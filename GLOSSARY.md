@@ -65,7 +65,7 @@ _Avoid_: Failure code (alone), notes
 ### Priority and planning
 
 **Criticality**:
-How much an asset matters to the operation, set once on the asset.
+How much an asset matters to the operation, as a level from A to D set by its criticality score.
 
 **Urgency**:
 How soon a particular problem needs attention, set on the request or work order.

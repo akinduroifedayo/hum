@@ -1,6 +1,6 @@
 # Hum (open-source CMMS): V1 spec
 
-**Status:** DRAFT, written 2026-12-02 by the product lead. Not yet approved by Ife. No design or code exists.
+**Status:** DRAFT, written 2026-12-02 by the product lead. Not yet approved by Ife as a whole. All six rule sets below were decided with him on Dec 2. Design prototypes are in progress with the design lead; no production code exists.
 **Name:** Hum ("the hum of a healthy plant"). Kept by Ife on Dec 2 after seeing the name clearance screen, which rated it high risk. See "Pre-launch gates".
 **Research:** competitive teardown (Dec 2) and competitor and pain-point studies (Nov 29) by the researcher, kept in the team's shared Product Ideas folder; public sources only, nothing tested hands-on.
 
@@ -91,10 +91,10 @@ Checked by the researcher on Nov 29 and Dec 2 unless marked otherwise.
 20. As a planner, I want AI-drafted PM schedules that cite the manual page they came from and wait for my approval, so that setup is fast and still mine.
 
 **Parts and purchasing**
-21. As a storeroom lead, I want parts by site, room and bin with quantities, so that techs can find them.
-22. As a planner, I want to reserve parts to a work order and see "parts ready", so that jobs are not scheduled without them.
+21. As a storeroom lead, I want parts by site, storeroom and bin with quantities, so that techs can find them.
+22. As a planner, I want to reserve parts to a work order and see when its parts are kitted, so that jobs are not scheduled without them.
 23. As a technician, I want to scan a part to use it on a job, so that stock updates without typing.
-24. As a storeroom lead, I want minimum levels, low-stock alerts and cycle counts, so that stock is right.
+24. As a storeroom lead, I want minimum and maximum levels, low-stock alerts and cycle counts, so that stock is right.
 25. As a buyer, I want purchase requests that become purchase orders with vendors, approval and receiving, so that ordering is tracked end to end.
 26. As a manager, I want usage and movement reports per part, so that I can set levels sensibly.
 
@@ -136,18 +136,18 @@ V1 is everything below. The build order further down sequences it; it does not c
 | Area | Done when |
 |---|---|
 | Requests | A person with no account reports a problem from a QR scan in under 60 seconds with a photo. The planner sees it within 5 seconds online. The requester can view status from a link. |
-| Assets | Hierarchy of at least 6 levels. Every asset shows history, open work, documents, meters, parts and cost. Nameplate photo fills make, model, serial and ratings for review before saving. QR labels print in a batch. |
+| Assets | Behaves as set out in "Assets, roles and multi-site rules". Hierarchy of at least 6 levels. Every asset shows history, open work, documents, meters, parts and cost. Nameplate photo fills make, model, serial and ratings for review before saving. QR labels print in a batch. |
 | Work orders | Behaves as set out in "Work order rules" below, on web and phone. Checklists with required readings and sign-off. |
 | Mobile apps, all roles | iOS and Android. Planners, managers, storeroom and admins can do their daily work on the phone: triage requests; create, assign, schedule and approve work orders; manage assets, PMs, parts and purchasing; view dashboards; manage people. Only heavy one-off setup stays web-only: bulk import, the custom report builder, integration and single sign-on configuration. The phone screens are designed for the phone, not shrunk web pages. |
 | Field reliability | Every technician action works with no signal. Closing a routine job takes under 30 seconds with photo and voice. Sync state is always visible. In a 500-action offline test across 3 phones with forced conflicts, zero entries are lost and every conflict is shown to a person. |
-| Preventive maintenance | Calendar, running-hours and meter triggers, alone or combined; fixed and floating. In a 2-year simulation of 500 PMs with late, early and skipped completions, zero duplicate and zero missed work orders. Compliance is reported by asset and team. |
-| Parts | Stock by site, room and bin. Reserve to a work order; "parts ready" flips automatically. Scan to issue. Minimums, alerts, cycle counts, movement history. Stock totals reconcile after an offline session. |
+| Preventive maintenance | Calendar, running-hours and meter triggers, alone or combined; fixed and floating. In a 2-year simulation of 500 PMs with late, early and skipped completions, zero duplicate work orders, and every due cycle is accounted for: completed, recorded as overdue, or skipped with a reason. Behaves as set out in "Preventive maintenance rules". Compliance is reported by asset and team. |
+| Parts | Behaves as set out in "Parts, storeroom and purchasing rules". Stock by site, storeroom and bin. Reserve to a work order; the "parts kitted" readiness check is met when the kit is marked ready. Scan to issue. Minimum and maximum levels, alerts, cycle counts, movement history. Stock totals reconcile after an offline session. |
 | Purchasing | Request, approve, order, receive (including partial), with vendors and cost landing on the work order and asset. |
 | Reports | Backlog, PM compliance, downtime, MTTR, MTBF, cost and parts dashboards. A saved custom report. CSV and PDF export. Definitions of each metric shown on the screen. |
-| Sites and access | Several sites in one account with separate assets, stock and teams and cross-site reporting. Roles and permissions, single sign-on, audit trail of every change. |
+| Sites and access | Several sites in one account with separate assets, stock and teams and cross-site reporting. Roles and permissions, single sign-on, audit trail of every change. All of it is built in V1 and free on self-host; on the cloud, single sign-on, custom roles, site groups and cross-site roll-up reports are in the Enterprise plan. |
 | Import and export | CSV plus MaintainX and UpKeep imports with preview, error report and undo. Counts reconcile to the source file. Full export restores into a clean install with identical counts. |
 | Integrations | Documented API, webhooks and MCP server, free on self-host and in the Standard cloud plan. Slack and Teams alerts. One ERP connector and one sensor or meter feed working end to end, with the framework for more. |
-| AI | On by default on cloud; own key, own agent or off on any install. Voice to structured close-out, plain-language questions with linked sources, triage suggestions, manual-cited PM drafts. Anything that changes schedules, stock or orders needs a person's approval. Every feature works fully with AI off. |
+| AI | On by default on cloud; own key, own agent or off on any install. Voice to structured close-out, plain-language questions with linked sources, triage suggestions, manual-cited PM drafts. Behaves as set out in "AI rules": every AI change is a proposal a person confirms. Every feature works fully with AI off. |
 | Design | Every role's screens pass the design lead's review against the competitor teardown. One design system across web and mobile. Accessible contrast and touch targets usable with gloves. |
 | Self-host | One documented install on a clean machine in under 30 minutes, with backup, upgrade and restore proven. |
 
@@ -236,7 +236,7 @@ Decided with Ife on 2026-12-02 (map ticket on assets, roles, permissions and mul
 
 10. **One organisation, many sites.** Each site has its own assets, storerooms, crews, shifts, time zone and currency. Vendors, the part catalogue, asset types, work types and roles can be shared across sites or kept local. One login covers every site a person belongs to.
 11. **Roles are given per site.** A person can be a planner at one site and read-only at another. Company-level roles see every site and get roll-up reports.
-12. **Site groups** are optional named sets of sites, used for reports and for giving a person several sites at once. There is no deeper hierarchy in V1.
+12. **Site groups** are optional named sets of sites, used for reports and for giving a person several sites at once. There is no deeper hierarchy in V1. On the cloud, site groups and company-level roll-up reports are in the Enterprise plan.
 
 ## AI rules
 
@@ -272,12 +272,12 @@ Known trade-off, accepted: a self-hoster, or a rival who hosts Hum, gets the Ent
 
 ## Implementation Decisions
 
-Decided by Ife: build fresh; native iOS and Android apps for every role, alongside the web; open-source core with a paid cloud; AI included on cloud and bring-your-own elsewhere.
+Decided by Ife: build fresh; native iOS and Android apps for every role, alongside the web; fully open source and free to self-host, with a paid cloud; AI included on cloud and bring-your-own elsewhere.
 
 Product lead's calls, logged here:
 - The data model carries site, sync and audit fields from the first table, so multi-site and offline are not bolted on.
 - Offline is designed first, because every field feature depends on it.
-- AI reads broadly and proposes; people approve consequential writes. The same rule applies to outside agents.
+- AI reads broadly and proposes; a person confirms every AI change. Outside agents act with the rights of their role. See "AI rules".
 - Stack, accepted by Ife on 2026-12-02 from the builder's proposal, as the basis for the offline sync proof: one TypeScript codebase; React for web; Expo React Native for iOS and Android; a Node server; PostgreSQL as the only database; and an offline sync layer we write ourselves. Records that are only ever added (meter readings, parts movements, checklist steps, time logs, photos) cannot conflict. Clashing edits to the same field keep both versions and go to a Conflict Inbox for a person. Photos and voice notes upload in resumable pieces and are verified. PowerSync Open Edition is the fallback for the read path if the proof shows we need it.
 - First connectors, accepted by Ife on 2026-12-02: ERPNext as the first ERP connector and one MQTT feed of running hours as the first machine feed, both chosen because they can be built and tested for free. SAP is the first real-world target after that, because Ife knows plants that run it; the connector interface is designed with SAP's records in mind from the start.
 - Design bar, set by Ife on 2026-12-02: be ambitious. "Go for 10x better design than the competition. Go for 100x better ux and ui. We need professional grade beauty and polish."
@@ -303,7 +303,7 @@ AI and design run through every step, not as a step of their own.
 3. **Five flows as clickable prototypes, each on phone and web:** request by QR; technician day and close-out; planner's week; asset page; parts and purchase. Plus the manager's phone home screen.
 4. **Ife reviews** the prototypes before the builder starts step 2 of the build order. The builder runs the three risk proofs in parallel with the design work.
 
-Not started. The design lead and builder have not been briefed; that waits for Ife's approval of this spec.
+Status on 2026-12-02: the teardown is done. The design lead has built a working direction ("Pulse") across the six flows; it awaits Ife's sign-off before the design system is written to `DESIGN.md`. The three risk proofs have not started; they wait for Ife's go-ahead.
 
 ## Testing Decisions
 
