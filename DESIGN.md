@@ -159,7 +159,7 @@ Hum Signature System v2 (`Quiet Flow`) pairs anodized test-instrument precision 
 - **Recessed chrome, lifted work:** Obsidian anchors navigation and sync telemetry; alabaster holds queues; crisp white ceramic carries active operational documents.
 - **Zero fake operational photos:** Assets scale to 10,000+ records via 5 orthographic `1.4px` CAD-line SVGs; only real user-captured floor photos appear inside the app.
 - **Unboxed procedures & inline telemetry:** `1px` hairline dividers replace nested boxes; thermal redline rulers and audio-waveform AI diffs live inline in the flow.
-- **State honesty over cosmetic polish:** Lifecycle Status is strictly decoupled from 4-Gate Readiness; offline queues, conflicts, meter jumps, and zero-stock counts are never hidden.
+- **State honesty over cosmetic polish:** Lifecycle Status is strictly decoupled from Readiness (`Ready` / `Not ready` across four readiness checks); offline queues, conflicts (`Needs review`), meter jumps, and zero-stock counts are never hidden.
 - **Human-confirmed inline AI:** Voice/photo proposals and schedule-leveling moves render as inspectable diffs (`Nothing saved until confirmed`), never floating sparkles or silent mutations.
 
 ---
@@ -182,9 +182,9 @@ Machined neutrals occupy >90% of every viewport so functional signals (`Cobalt`,
 | `--text-muted` | `textMuted` | `#636A75` (`5.46:1` AA) | `#9CA3AF` (`6.93:1` AA; `7.32:1` dock) | Eyebrows, timestamps, dock labels |
 | `--border-hairline` | `hairline` | `rgba(17,19,23,0.08)` | `rgba(255,255,255,0.08)` | Step dividers, rail rules, card strokes |
 | `--signal-focus` | `focus` | `#1D4ED8` (`6.70:1` AA) | `#2563EB` fill (`5.17:1` AA) / `#60A5FA` ink (`6.92:1` AA) | Focus ring, active WO, AI confirm, dark CTA |
-| `--signal-clear` | `clear` / `clearText` | `#0F8A5F` UI (`4.36:1` AA-UI) / `#0B6E4B` on `#ECFDF5` (`5.96:1` AA) | `#34D399` (`9.16:1` AAA) on `rgba(15,138,95,0.16)` | Cleared gates, `Pass`, `Kit ready`, `Synced` |
-| `--signal-amber` | `amber` / `amberText` | `#C26D00` UI (`3.83:1` AA-UI) / `#9A5600` on `#FEF7EC` (`5.32:1` AA) | `#FBBF24` (`10.55:1` AAA) on `rgba(194,109,0,0.18)` | Blocked gate, `Flag`, `Offline · N`, `On hold`, `-1` stock |
-| `--signal-redline` | `redline` / `redlineText` | `#D92D20` (`4.83:1` AA) / `#B42318` on `#FEF2F2` (`6.01:1` AA) | `#F87171` (`6.36:1` AA) on `rgba(217,45,32,0.18)` | `Asset down`, `Break-in`, `Fail`, `>100%`, `Conflict` |
+| `--signal-clear` | `clear` / `clearText` | `#0F8A5F` UI (`4.36:1` AA-UI) / `#0B6E4B` on `#ECFDF5` (`5.96:1` AA) | `#34D399` (`9.16:1` AAA) on `rgba(15,138,95,0.16)` | Readiness check met, `Pass`, `Kit ready`, `Synced` |
+| `--signal-amber` | `amber` / `amberText` | `#C26D00` UI (`3.83:1` AA-UI) / `#9A5600` on `#FEF7EC` (`5.32:1` AA) | `#FBBF24` (`10.55:1` AAA) on `rgba(194,109,0,0.18)` | `Not ready` check, `Flag`, `Saved on device`, `Queued`, `On hold`, `-1` stock, `Warning` condition |
+| `--signal-redline` | `redline` / `redlineText` | `#D92D20` (`4.83:1` AA) / `#B42318` on `#FEF2F2` (`6.01:1` AA) | `#F87171` (`6.36:1` AA) on `rgba(217,45,32,0.18)` | `Stopped` condition, `Break-in work`, `Fail`, `>100%`, `Needs review` |
 
 ### Three-Layer Token Implementation (Web CSS + Expo React Native)
 
@@ -282,13 +282,13 @@ export const humTheme = {
 4px base spatial grid (`4, 8, 12, 16, 20, 24, 32px`). Responsive behavior is structural—collapsing trays and rails—never fluidly shrinking desktop UI typography.
 
 - **Web Desktop (`≥1280px`):**
-  - Fixed `56px` Obsidian Dock (`#111317`: brand mark, site badge `D02`, 5 primary icon modules, bottom avatar/settings) + fixed `30px` bottom Obsidian Status Bar (`⌘K Command menu` left; live sync + conflict trigger right).
-  - **Workbench (Work Orders / Assets / Parts):** `260–280px` Alabaster Queue Tray (`#F2F3F6`, top filter chips `All / Ready / Gated / Down`) + elevated Ceramic Work Sheet (fluid center, `min-width: 540px`) + `260px` right rail with 2-tab switcher (`Details` | `Activity · N`).
-  - **Planner's Week:** Removes permanent right rail (`+260px` reclaimed) for a full-width Mon–Fri shift grid + on-demand `Backlog N` slide-over drawer + `40px` inline AI leveling strip when overloaded.
-- **Web Compact / Tablet (`768–1279px`):** Queue Tray collapses to a left slide-over drawer; right rail stacks below the procedure body or opens in a sheet; Planner pins the `200px` Shift Capacity column left while Mon–Fri scrolls horizontally.
+  - Fixed `56px` Obsidian Dock (`#111317`: brand mark, site badge `D02`, 5 primary icon modules, bottom avatar/settings) + fixed `30px` bottom Obsidian Status Bar (`⌘K Command menu` left; live sync + `Needs review` trigger right).
+  - **Workbench (Work Orders / Assets / Parts):** `260–280px` Alabaster Queue Tray (`#F2F3F6`, top filter chips `All / Ready / Not ready / Down`) + elevated Ceramic Work Sheet (fluid center, `min-width: 540px`) + `260px` right rail with 2-tab switcher (`Details` | `Activity · N`).
+  - **Planner's Week:** Removes permanent right rail (`+260px` reclaimed) for a full-width Mon–Fri crew-by-shift grid + on-demand `Backlog N` slide-over drawer + `40px` inline AI leveling strip when overloaded.
+- **Web Compact / Tablet (`768–1279px`):** Queue Tray collapses to a left slide-over drawer; right rail stacks below the procedure body or opens in a sheet; Planner pins the `200px` Crew Capacity column left while Mon–Fri scrolls horizontally.
 - **Native iOS (`375–430pt` phone; split view on iPad):** 2-plane `Today` screen (`Active Work Order` card with live clock & thermal flag folded into its top header + `Up next` inset grouped list). Floating translucent/ceramic pill tab bar (`Today`, `Assets`, `Parts`, `Inbox` — sections only) + detached `56×56pt` circular `+` FAB above the home-indicator safe area. Close-out and capture use native `presentation: 'formSheet'`. Honor safe areas (Dynamic Island/notch/home indicator), collapsing `Large Title`, left-edge swipe-back, and `44×44pt` min touch targets (`50pt` on floor controls).
 - **Native Android (`360–430dp` phone; `≥600dp` tablet):** Material 3 edge-to-edge applying status, navigation, cutout, and IME insets; bottom Material Navigation Bar (4 destinations) switching to a Navigation Rail at `≥600dp`; single Material FAB for `+`; native predictive Back gesture preserved; Material switches, dialogs, bottom sheets, and actionable Snackbars; `48×48dp` min touch targets with `≥8dp` separation.
-- **Future Desktop (macOS / Windows):** Reserve `38px` window-control titlebar inset in dock/header and preserve native menu bar + `⌘K` (macOS) / `Ctrl+K` (Windows) command palette parity.
+- **Out of Scope for V1:** Desktop apps (macOS / Windows) are out of scope for V1 per `specs/hum-v1.md`.
 
 ---
 
@@ -327,7 +327,7 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 - **`10px` (`--radius-lg`):** Mobile `50pt` gloved `Pass / Flag / Fail` detent pads inside `14px` cards.
 - **`8px` (`--radius-md`):** Primary/secondary buttons, `38px`/`34px` Interlock Bar, Planner shift cards, AI diff panel, text inputs.
 - **`6px` (`--radius-sm`):** Inline chips (`Clear →`, `NOW`, `⌘K` keycaps).
-- **`9999px` (`--radius-pill`):** Status pills, `Offline · N` pill, mobile floating tab bar, `56×56pt` `+` FAB, `5px` readiness pips.
+- **`9999px` (`--radius-pill`):** Status pills, `Queued · N` pill, mobile floating tab bar, `56×56pt` `+` FAB, `5px` readiness pips.
 - **`1px` Hairlines:** Separate procedure steps, close-out PCR fields, and right-rail sections with `1px solid var(--border-hairline)`—never boxed cards inside bordered cards.
 
 ---
@@ -336,35 +336,37 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 
 ### Core Primitives
 - **Primary / AI Confirm / Secondary Buttons:** Primary (`#111317` light / `#2563EB` dark, `34px` web / `44–50pt` mobile), AI Confirm (`#1D4ED8`), Secondary (`#FFFFFF`/`#1C222D` + `1px` strong border). Every button implements default, hover (fine pointer only), `2px solid #1D4ED8` `outline-offset: 2px` focus-visible, `scale(0.97)` active, `45%` disabled, and inline loading states.
-- **Inputs & Segmented Controls:** `1px` strong border, `8px` radius, `34px` web / `44pt` mobile, inline `#D92D20` error message beneath (never tooltip-only). Segmented switches (`Details | Activity`, `Draft Week | Locked Week`) use a recessed tray track + elevated thumb.
+- **Inputs & Segmented Controls:** `1px` strong border, `8px` radius, `34px` web / `44pt` mobile, inline `#D92D20` error message beneath (never tooltip-only). Segmented switches (`Details | Activity`, `Unlocked | Locked`) use a recessed tray track + elevated thumb.
 
 ### The 5 Signature Hum Components
 
-1. **SIG-01 · Hardware Interlock 4-Gate Readiness Bar (`38px` web / `34px` iOS):**
-   - Strictly separate from lifecycle Status. Collapsed default compresses cleared gates into quiet emerald ticks (`✓ Parts C-14 · ✓ Machine 09–11:30 · ✓ LOTO #14`; emerald dots on narrow mobile) and expands any blocked gate into an amber lockout pill with direct resolution (`● Tools · Bay 2  Laser aligner  Clear →`). Unrequired gates are omitted.
-   - Click/tap expands the 4-gate interlock deck (`01 Parts`, `02 Machine`, `03 Permit / LOTO`, `04 Tools / Contractor`) showing verifier, timestamp, bin/lock ID, and `Clear` toggle. Exposes `role="region"`, `aria-expanded`, and explicit text status (`Cleared`, `Blocked`, `Not required`).
+1. **SIG-01 · Hardware Interlock Readiness Bar (`38px` web / `34px` iOS):**
+   - Strictly separate from lifecycle Status. A work order is **`Ready`** when every applicable readiness check is met, or **`Not ready`** with the reason. Never display `"Blocked"` or `"Gated"` in labels, filter chips, or accessible text.
+   - Collapsed default compresses met readiness checks into quiet emerald ticks (`✓ Parts kitted · C-14 · ✓ Machine · 09–11:30 · ✓ Permit or lockout · #14`; emerald dots on narrow mobile) and expands any unmet readiness check into an amber pill with direct resolution (`● Tools or contractor · Bay 2  Laser aligner  Mark met →`). Unrequired checks are omitted.
+   - Click/tap expands the 4-check interlock deck (`01 Parts kitted`, `02 Machine available`, `03 Permit or lockout`, `04 Tools or contractor`) showing verifier, timestamp, bin/lock ID, and resolution toggle. Exposes `role="region"`, `aria-expanded`, and explicit text status (`Ready` / `Not ready`; per check: `Met`, `Not met`, `Not required`).
 2. **SIG-02 · Parametric CAD-Line Asset Nameplate & Thermal Redline Ruler:**
-   - `36×36px` (rail/mobile header) or `44×44px` (list) `8px`-radius subtle tile housing a `1.4px` orthographic SVG from 5 classes (`Motor`, `Pump`, `Conveyor`, `Compressor`, `Valve`) + live `6px` status pip (`#0F8A5F` In service, `#C26D00` Degraded/On hold, `#D92D20` Asset down, `#636A75` Out of service/Retired), paired with mono asset code (`AST-0304`), `CRIT A · 18/20`, runtime meter (`4,218 hr`), and independent `30d Downtime`.
+   - `36×36px` (rail/mobile header) or `44×44px` (list) `8px`-radius subtle tile housing a `1.4px` orthographic SVG from 5 asset types (`Motor`, `Pump`, `Conveyor`, `Compressor`, `Valve`), paired with mono asset code (`AST-0304`), `CRIT A · 18/20`, runtime meter (`14,280 hr`), and independent `30d Downtime` (with own stop/restart times).
+   - **Asset state vs. Condition signal (strictly separate):** Asset lifecycle states are **`In service`**, **`Out of service`** (pauses PMs), **`In storage`**, and **`Retired`** (read-only, never deleted) — never use `On hold` (work order status only) for an asset. The `6px` live telemetry pip signals **Condition signal** (proposed glossary terms): `Normal` (`#0F8A5F`), `Warning` (`#C26D00`, reading approaching/crossing a limit), or `Stopped` (`#D92D20`, active downtime logged).
    - Unboxed **Thermal Redline Ruler** inside numeric steps: left mono readout (`68.4 °C`), center `4px` calibrated track with `12px` vertical limit tick (`Limit 65.0 °C`) and crimson overshoot fill, right delta flag (`FLAGGED · +3.4 °C`) + timestamp, with `role="meter"`, `aria-valuenow/min/max`, and plain-text status.
 3. **SIG-03 · Audio-Waveform Diff Inline AI:**
-   - Recessed `10px`-radius inline card (`#F8F9FB` / `#1C222D`, `1px` hairline) with play/pause button, interactive waveform scrubber (`0:11 / 0:18`, speaker attribution), verbatim transcript quote, and tap-editable git-diff rows (`+ Problem`, `+ Cause`, `+ Remedy`, `+ Follow-up WO`, `+ Part`).
-   - Footer explicitly states `AI draft from voice · Nothing saved until you confirm` with `Dismiss` and Cobalt `Create draft` / `Confirm`. Zero floating sparkles; with AI off, standard inline PCR inputs replace the panel.
-4. **SIG-04 · Calibrated Shift Capacity & Lock Instrument (`Planner's Week`):**
-   - Top bar: week navigator (`< Wk 49 · Dec 7–11 >`), physical `Draft Week | Locked Week` switch, live break-in badge, `Backlog N` drawer trigger, and `Lock Wk N` primary CTA.
-   - Overloaded shifts reveal a `40px` inline Cobalt-tinted AI leveling strip (`Dismiss` / `Apply move`) paired with a dashed Cobalt ghost card (`↳ AI PROPOSAL`) in the target day/shift slot.
-   - Sticky left column renders shift load meters (`86%`, `108%`) with a `100%` vertical calibration pin and **crimson diagonal-hatched overflow zone**. Schedule tiles are 2-line cards (`WO-1042` + 4-pip readiness bar; concise title + mono hours) with `BREAK-IN` (crimson tint), `2 PMs · GROUPED` (cobalt tint, separate WOs underneath), and gated/move candidate (amber tint) variants.
+   - Recessed `10px`-radius inline card (`#F8F9FB` / `#1C222D`, `1px` hairline) with play/pause button, interactive waveform scrubber (`0:11 / 0:18`, speaker attribution), verbatim transcript quote, and tap-editable proposal rows (`+ Problem`, `+ Cause`, `+ Remedy`, `+ Follow-up work order`, `+ Part`).
+   - Footer explicitly states `AI proposal from voice · Nothing saved until you confirm` with `Dismiss` and Cobalt `Create draft` / `Confirm`. Zero floating sparkles; with AI off, standard inline PCR inputs replace the panel.
+4. **SIG-04 · Calibrated Crew Capacity & Week Lock Instrument (`Planner's Week`):**
+   - Top bar: week navigator (`< Wk 49 · Dec 7–11 >`), physical **`Unlocked | Locked`** week toggle (`Lock Wk N` / `Unlock`), separate `Draft week` AI proposal trigger (a **Draft week** is an AI-proposed schedule for the planner to edit and accept — never the label for an unlocked week), live `Break-in` badge (**shown only when the week is Locked** per Work Order rule 17), and `Backlog N` drawer trigger.
+   - Overloaded crews reveal a `40px` inline Cobalt-tinted AI leveling proposal strip (`Dismiss` / `Apply move`) paired with a dashed Cobalt ghost card (`↳ AI PROPOSAL`) in the target day/crew slot.
+   - Sticky left column labels rows by **Crew within Shift** (per Work Order rule 16, e.g. `Crew A · Mechanical · Day shift`, `Crew B · Mechanical · Swing shift`, `Crew C · Elec / I&C · Day shift`) with capacity load meters (`86%`, `108%`), a `100%` vertical calibration pin, and a **crimson diagonal-hatched overflow zone**. Schedule tiles are 2-line cards (`WO-1042` + 4-pip readiness bar; concise title + mono hours) with `BREAK-IN` (crimson tint, **Locked week only**), `2 PMs · GROUPED` (cobalt tint, separate work orders underneath), and `Not ready` / move-candidate (amber tint) variants.
 5. **SIG-05 · 5-State Sync & Glove-Safe Floor Controls:**
-   - Identical 5-state sync indicator across Web Status Bar & Mobile Header: `Synced · 2s` (emerald), `Syncing...` (cobalt pulse; static in Reduce Motion), `Saved on device` (amber), `Offline · N` (amber, opens local outbox), `Conflict · Resolve` (crimson, opens Conflict Inbox).
+   - Exact 5 agreed sync states across Web Status Bar & Mobile Header (aligned with engineering's accepted sync architecture): **`Saved on device`** (amber dot/pill — saved locally on phone), **`Queued`** (`Queued · 2`, amber pill — waiting in local outbox until online), **`Uploading`** (cobalt pulse; static in Reduce Motion — syncing edits/media chunks), **`Synced`** (`Synced · 2s`, emerald dot — confirmed in sync with server), and **`Needs review`** (`1 needs review`, crimson pill — field conflict awaiting human decision in Conflict Inbox).
    - Mobile floor checklists use `50pt`-tall `Pass / Flag / Fail` detent switches (`10px` radius, `8px` gap, top `18×3px` signal bar + bold label, semantic tint + `1.5px` border when selected).
-   - Mobile close-out uses a `56pt` `Slide to complete` safety track (`≥82%` drag threshold, `48×48pt` thumb) with an accessible double-tap + confirmation alert fallback for VoiceOver, TalkBack, and Switch Control.
+   - Mobile close-out records **`Time worked`** and **`Downtime`** (own stop and restart times on the asset) as separate rows, ending in a `56pt` `Slide to complete` safety track (`≥82%` drag threshold, `48×48pt` thumb) with an accessible double-tap + confirmation alert fallback for VoiceOver, TalkBack, and Switch Control.
 
 ### Complete State Matrix (Mandatory for Every Surface)
 
 | Category | Required States & Exact Behavior |
 |---|---|
 | **Empty** | **Zero open WOs:** Muted CAD check + `All caught up for [Shift]` + `Clear filters` / `+ New work order`. **Zero floor photos:** Dashed `1px` row `No floor photos yet · Queues offline` + `Capture` / `Add photo >`. **Zero pending approvals:** `No approvals waiting` + approval-rule note + `View approved history`. **Empty storeroom bin:** `0 on hand · 0 reserved · 0 avail` + amber `Below minimum` + `Create purchase request` / `Run cycle count`. **No search hits:** `No results for "<query>"` + scope hint (asset code, bin, WO number) + `Reset search`. |
-| **Loading** | **Sheet/queue:** Geometry-matched skeletons (`#E5E7EB`/`#1C222D`, `1.4s` opacity pulse, static under Reduce Motion, zero CLS—never blank spinners). **Sync:** Non-blocking `Syncing...` status indicator. **AI transcription:** Live waveform pulse `Transcribing floor audio...` + `Cancel` while manual PCR fields stay immediately editable below. |
-| **Error & Conflict** | **Conflict Inbox:** Side-by-side `Device` vs `Server` diff (`M-304 runtime meter: 4,218 hr vs 4,212 hr`, timestamps & authors) with `Keep device`, `Keep server`, or `Enter corrected value` recorded in audit trail. **Meter jump/backwards guard:** Inline amber/crimson alert (`+630 hr in 1 day` or lower than prior reading) blocking save until edited or `Confirm meter rollover / replacement` + required note. **Zero-stock issue (allowed):** Never blocks tech; sets stock to `-1`, displays inline amber callout (`Zero-stock issue allowed · Stock set to -1 & cycle count flagged`), and queues a storekeeper cycle count. **Network drop mid-close-out:** Lossless local save (`Saved on device · Syncs automatically`), zero error modal. **Failed PM step:** Selecting `Fail` prompts inline linked Corrective follow-up WO (pre-filled) while the parent PM still completes normally. |
+| **Loading** | **Sheet/queue:** Geometry-matched skeletons (`#E5E7EB`/`#1C222D`, `1.4s` opacity pulse, static under Reduce Motion, zero CLS—never blank spinners). **Sync:** Non-blocking `Uploading...` status indicator. **AI transcription:** Live waveform pulse `Transcribing floor audio...` + `Cancel` while manual PCR fields stay immediately editable below. |
+| **Error & Conflict** | **Conflict Inbox (`Needs review`):** Side-by-side `Device` vs `Server` diff (`M-304 runtime meter: 14,280 hr vs 14,274 hr`, timestamps & authors) with `Keep device`, `Keep server`, or `Enter corrected value` recorded in audit trail. **Meter jump/backwards guard:** Inline amber/crimson alert (`+630 hr in 1 day` or lower than prior reading) blocking save until edited or `Confirm meter rollover / replacement` + required note. **Zero-stock issue (allowed):** Never blocks tech; sets stock to `-1`, displays inline amber callout (`Zero-stock issue allowed · Stock set to -1 & cycle count flagged`), and queues a storekeeper cycle count. **Network drop mid-close-out:** Lossless local save (`Saved on device` → `Queued`), zero error modal. **Failed PM step:** Selecting `Fail` prompts inline linked Corrective follow-up work order (pre-filled) while the parent PM still completes normally. |
 | **Long Text & Stress** | **80-char WO titles:** Clamp 2 lines in Queue Tray; wrap up to 3 lines on Work Sheet & Mobile (`overflow-wrap: anywhere`). **Deep asset paths:** Middle-truncate (`Dallas Plant 02 › … › Line 3 › Drive Motor M-304`), full path on hover (web) / tap (mobile). **4-digit+ stock/meter counts:** Stack cleanly inside `260px` rails without overlapping badges. **200% iOS Dynamic Type / 2.0× Android scale:** Header telemetry wraps onto a new line, interlock ticks wrap onto 2 rows, and `Pass / Flag / Fail` pads grow vertically or stack. **Long vendor names:** Ellipsize before `(2d)` lead time and `+ Purchase request` action. |
 
 ---
@@ -375,13 +377,19 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 Use exact canonical terms in all labels, buttons, empty states, and toasts (`WO-1042` is permitted as a record ID prefix only):
 - **Work order** / **Follow-up work order** (not Job, ticket, task, sub-task)
 - **Complete** / **Closed** (not Done, finished)
-- **Readiness** / **Readiness check** (never a lifecycle status)
+- **Readiness** / **Readiness check** / **Ready** / **Not ready** with reason (never `Blocked`, `Gated`, or a lifecycle status)
+- **Permit or lockout** (not `Permit / LOTO`)
+- **Time worked** (not `Labor` on close-out) and **Downtime** (own stop and restart times on the asset; never derived from work order duration)
+- **Lead** (the one technician accountable for a work order; not `Tech`, `Owner`, or singular `Assignee`) and **Crew** (named group of technicians; not `Team`)
+- **Priority 1** to **Priority 4** (level 1–4 with target finish time; not `High` / `Medium` / `Low`)
+- **Asset states:** **In service**, **Out of service**, **In storage**, **Retired** (never `On hold`; live **Condition signal** `Normal` / `Warning` / `Stopped` stays separate)
+- **Week states:** **Unlocked** / **Locked** (**Draft week** is strictly an AI-proposed schedule before planner acceptance; **Break-in work** appears only in a **Locked** week)
+- **Sync states:** **Saved on device**, **Queued**, **Uploading**, **Synced**, **Needs review**
 - **Storeroom** / **Bin** (not Room, warehouse, stockroom)
 - **Vendor** (not Supplier)
 - **Purchase request** / **Purchase order** (not Requisition)
 - **Spare parts list** (not BOM)
 - **Proposal** / **Confirm** for AI (not Auto-fill, silent suggestion)
-- **Break-in work** for Locked Week additions (reserve "unplanned" for Breakdown / on-the-spot WOs)
 
 ### Operational Media Policy
 - **Inside core operational screens (Web, iOS, Android):** Zero fake AI-generated equipment or technician photos. Use the 5 orthographic CAD-line SVGs (`SIG-02`) plus real user-captured floor attachments only.
@@ -389,7 +397,7 @@ Use exact canonical terms in all labels, buttons, empty states, and toasts (`WO-
 
 ### Do:
 - **Do** build Web on the `56px` Obsidian Dock (`#111317`) + Alabaster Queue (`#F2F3F6`) + Ceramic Sheet (`#FFFFFF`) + `30px` Obsidian Status Bar shell.
-- **Do** keep 4-gate Readiness (`SIG-01`) separate from lifecycle Status across work orders, queues, and Planner cards.
+- **Do** keep Readiness (`Ready` / `Not ready` across readiness checks, `SIG-01`) separate from lifecycle Status across work orders, queues, and Planner cards.
 - **Do** divide procedure steps and PCR rows with `1px` hairlines (`--border-hairline`) and keep Planner's Week full-width via a `Backlog` drawer + `40px` inline AI leveling strip.
 - **Do** enforce `50pt` gloved floor targets (`44pt` iOS min; `48dp` + `8dp` gap Android) and verify Light, OLED Dark (`#0B0D11`), and `200%` Dynamic Type / Android font scale on real Simulator/Emulator builds.
 
