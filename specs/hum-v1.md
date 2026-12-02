@@ -290,14 +290,14 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
 5. **A late offline edit to a Retired asset's own fields** goes to the review queue like any late entry. Accepting it keeps it as a note on the asset; the Retired record's fields do not change.
 6. **Setup offline:** locations and assets can be created and edited with no signal. Sites, people and roles need signal to change.
 
-### What each role may do (PROPOSED by the product lead; awaiting Ife)
+### What each role may do (approved by Ife on 2026-12-02)
 
-Until Ife approves this table, only this is built: an Admin can do all setup, and a Viewer can read. Roles are per site. "Read" means everything at that site.
+Drafted by the product lead; Ife moved assets and locations to master data (not technicians or team leads) and then approved it ("Approve roles"). Roles are per site. "Read" means everything at that site.
 
 | Action | Requester | Viewer | Technician | Team lead | Planner | Storekeeper | Supervisor | Manager | Admin |
 |---|---|---|---|---|---|---|---|---|---|
 | Read the site's records | own requests only | yes | yes | yes | yes | yes | yes | yes | yes |
-| Add and edit assets and locations (master data; Ife, 2026-12-02: not technicians) | no | no | no | no | yes | yes | yes | yes | yes |
+| Add and edit assets and locations | no | no | no | no | yes | yes | yes | yes | yes |
 | Move an asset, change its state | no | no | no | no | yes | yes | yes | yes | yes |
 | Retire an asset | no | no | no | no | no | no | no | yes | yes |
 | Score criticality | no | no | no | no | yes | no | yes | yes | yes |
