@@ -12,14 +12,13 @@ import type { HumStore } from './store.ts';
 import type {
   AssetRecord,
   EntityKind,
-  FileRowAccounting,
+  FileRecordAccounting,
   ImportBatchRecord,
   ImportCommitResult,
   ImportError,
   ImportFileSet,
   ImportPreview,
   ImportReconciliation,
-  ImportSpecPolicy,
   ImportWarning,
   LocationRecord,
   PartMovementRecord,
@@ -83,10 +82,13 @@ function normalizePoStatus(raw: string): PurchaseOrderRecord['status'] | null {
   }
 }
 
+/**
+ * Preview an import without mutating the store.
+ * Implements specs/hum-v1.md "Import, export and restore rules" 1-7 directly.
+ */
 export function previewImport(
   store: HumStore,
   fileSet: ImportFileSet,
-  policy: ImportSpecPolicy,
   nowIso = '2026-12-02T12:00:00Z',
 ): ImportPreview {
   const stage = stageImportFiles(fileSet);
@@ -116,30 +118,25 @@ export function previewImport(
     });
   }
 
-  const accountingByFile = new Map<string, FileRowAccounting>();
+  const accountingByFile = new Map<string, FileRecordAccounting>();
   for (const meta of stage.fileMeta) {
     accountingByFile.set(meta.file, {
       file: meta.file,
       entityKind: meta.entityKind,
-      sourceDataRows: meta.sourceDataRows,
+      sourceFileLines: meta.sourceDataRows,
+      sourceRecords: meta.entityKind === 'purchase_order' ? 0 : meta.sourceDataRows,
       created: 0,
-      updated: 0,
-      mergedIntoParent: 0,
       skippedDuplicate: 0,
       errored: 0,
       reconciles: false,
     });
   }
 
-  const bump = (
-    file: string,
-    field: 'created' | 'updated' | 'mergedIntoParent' | 'skippedDuplicate' | 'errored',
-  ) => {
+  const bump = (file: string, field: 'created' | 'skippedDuplicate' | 'errored') => {
     const acc = accountingByFile.get(file);
     if (acc) acc[field]++;
   };
 
-  // Virtual ID registries for cross-file resolution during preview (no store mutation!)
   let previewSeq = 0;
   const tempId = (prefix: string) => `${prefix}-imp-${String(++previewSeq).padStart(5, '0')}`;
 
@@ -222,9 +219,9 @@ export function previewImport(
   let openingBalanceMovementsCreated = 0;
   let stockBinsCreatedFromInlineParts = 0;
 
-  // 1. Locations (two-pass so parent locations can appear in any order)
+  // 1. Locations
   const seenLocExtInBatch = new Set<string>();
-  const validLocRows: Array<{ row: typeof stage.locations[number]; id: string; action: 'create' | 'update' }> = [];
+  const validLocRows: Array<{ row: typeof stage.locations[number]; id: string }> = [];
 
   for (const row of stage.locations) {
     if (!row.externalId) {
@@ -252,28 +249,9 @@ export function previewImport(
       continue;
     }
 
-    const existingId = locationExtToId.get(row.externalId);
-    const isDup = existingId !== undefined || seenLocExtInBatch.has(row.externalId);
-    if (isDup) {
-      if (policy.duplicateExternalId === 'error') {
-        errors.push({
-          file: row.file,
-          rowNumber: row.rowNumber,
-          externalId: row.externalId,
-          code: 'DUPLICATE_EXTERNAL_ID',
-          field: 'external_id',
-          message: `Duplicate location external ID "${row.externalId}"`,
-        });
-        bump(row.file, 'errored');
-        continue;
-      }
-      if (policy.duplicateExternalId === 'skip') {
-        bump(row.file, 'skippedDuplicate');
-        continue;
-      }
-      // update
-      const targetId = existingId!;
-      validLocRows.push({ row, id: targetId, action: 'update' });
+    // Rule 3: re-import skips already-imported records by source ID; never updates or duplicates
+    if (locationExtToId.has(row.externalId) || seenLocExtInBatch.has(row.externalId)) {
+      bump(row.file, 'skippedDuplicate');
       continue;
     }
 
@@ -283,23 +261,20 @@ export function previewImport(
     const list = locationNameToIds.get(row.name.toLowerCase()) ?? [];
     list.push(id);
     locationNameToIds.set(row.name.toLowerCase(), list);
-    validLocRows.push({ row, id, action: 'create' });
+    validLocRows.push({ row, id });
   }
 
-  for (const item of validLocRows) {
-    const { row, id, action } = item;
+  for (const { row, id } of validLocRows) {
     let parentLocationId: string | null = null;
     if (row.parentExternalId) {
       const resolved = locationExtToId.get(row.parentExternalId);
       if (!resolved) {
-        if (action === 'create') {
-          locationExtToId.delete(row.externalId);
-          const list = locationNameToIds.get(row.name.toLowerCase());
-          if (list) {
-            const filtered = list.filter((x) => x !== id);
-            if (filtered.length === 0) locationNameToIds.delete(row.name.toLowerCase());
-            else locationNameToIds.set(row.name.toLowerCase(), filtered);
-          }
+        locationExtToId.delete(row.externalId);
+        const list = locationNameToIds.get(row.name.toLowerCase());
+        if (list) {
+          const filtered = list.filter((x) => x !== id);
+          if (filtered.length === 0) locationNameToIds.delete(row.name.toLowerCase());
+          else locationNameToIds.set(row.name.toLowerCase(), filtered);
         }
         errors.push({
           file: row.file,
@@ -327,18 +302,16 @@ export function previewImport(
       file: row.file,
       rowNumber: row.rowNumber,
       entityKind: 'location',
-      action,
       record,
     });
-    bump(row.file, action === 'create' ? 'created' : 'updated');
+    bump(row.file, 'created');
   }
 
-  // 2. Assets (pass 1: validate fields & register IDs/names; pass 2: resolve parent & location)
+  // 2. Assets
   const seenAssetExtInBatch = new Set<string>();
   const stagedValidAssets: Array<{
     row: typeof stage.assets[number];
     id: string;
-    action: 'create' | 'update';
     state: AssetRecord['state'];
     criticality: AssetRecord['criticality'];
   }> = [];
@@ -397,32 +370,8 @@ export function previewImport(
       continue;
     }
 
-    const existingId = assetExtToId.get(row.externalId);
-    const isDup = existingId !== undefined || seenAssetExtInBatch.has(row.externalId);
-    if (isDup) {
-      if (policy.duplicateExternalId === 'error') {
-        errors.push({
-          file: row.file,
-          rowNumber: row.rowNumber,
-          externalId: row.externalId,
-          code: 'DUPLICATE_EXTERNAL_ID',
-          field: 'external_id',
-          message: `Duplicate asset external ID "${row.externalId}"`,
-        });
-        bump(row.file, 'errored');
-        continue;
-      }
-      if (policy.duplicateExternalId === 'skip') {
-        bump(row.file, 'skippedDuplicate');
-        continue;
-      }
-      stagedValidAssets.push({
-        row,
-        id: existingId!,
-        action: 'update',
-        state,
-        criticality: crit,
-      });
+    if (assetExtToId.has(row.externalId) || seenAssetExtInBatch.has(row.externalId)) {
+      bump(row.file, 'skippedDuplicate');
       continue;
     }
 
@@ -432,11 +381,10 @@ export function previewImport(
     const list = assetNameToIds.get(row.name.toLowerCase()) ?? [];
     list.push(id);
     assetNameToIds.set(row.name.toLowerCase(), list);
-    stagedValidAssets.push({ row, id, action: 'create', state, criticality: crit });
+    stagedValidAssets.push({ row, id, state, criticality: crit });
   }
 
-  const removeStagedAsset = (externalId: string, name: string, id: string, action: 'create' | 'update') => {
-    if (action !== 'create') return;
+  const removeStagedAsset = (externalId: string, name: string, id: string) => {
     assetExtToId.delete(externalId);
     const list = assetNameToIds.get(name.toLowerCase());
     if (list) {
@@ -446,15 +394,13 @@ export function previewImport(
     }
   };
 
-  for (const item of stagedValidAssets) {
-    const { row, id, action, state, criticality } = item;
-
+  for (const { row, id, state, criticality } of stagedValidAssets) {
     let locationId: string | null = null;
     if (row.locationRef) {
       if (row.locationRef.kind === 'external_id') {
         const resolved = locationExtToId.get(row.locationRef.value);
         if (!resolved) {
-          removeStagedAsset(row.externalId, row.name, id, action);
+          removeStagedAsset(row.externalId, row.name, id);
           errors.push({
             file: row.file,
             rowNumber: row.rowNumber,
@@ -471,26 +417,21 @@ export function previewImport(
         const matches = locationNameToIds.get(row.locationRef.value.toLowerCase()) ?? [];
         if (matches.length === 1) {
           locationId = matches[0];
-        } else if (matches.length === 0) {
-          removeStagedAsset(row.externalId, row.name, id, action);
+        } else {
+          removeStagedAsset(row.externalId, row.name, id);
           errors.push({
             file: row.file,
             rowNumber: row.rowNumber,
             externalId: row.externalId,
-            code: 'BROKEN_LOCATION_REFERENCE',
+            code: matches.length === 0 ? 'BROKEN_LOCATION_REFERENCE' : 'AMBIGUOUS_LOCATION_NAME',
             field: 'location',
-            message: `Location name "${row.locationRef.value}" not found`,
+            message:
+              matches.length === 0
+                ? `Location name "${row.locationRef.value}" not found`
+                : `Location name "${row.locationRef.value}" matched ${matches.length} locations`,
           });
           bump(row.file, 'errored');
           continue;
-        } else {
-          warnings.push({
-            file: row.file,
-            rowNumber: row.rowNumber,
-            externalId: row.externalId,
-            code: 'AMBIGUOUS_LOCATION_NAME',
-            message: `Location name "${row.locationRef.value}" matched ${matches.length} locations; left unlinked`,
-          });
         }
       }
     }
@@ -500,7 +441,7 @@ export function previewImport(
       if (row.parentAssetRef.kind === 'external_id') {
         const resolved = assetExtToId.get(row.parentAssetRef.value);
         if (!resolved) {
-          removeStagedAsset(row.externalId, row.name, id, action);
+          removeStagedAsset(row.externalId, row.name, id);
           errors.push({
             file: row.file,
             rowNumber: row.rowNumber,
@@ -514,44 +455,25 @@ export function previewImport(
         }
         parentAssetId = resolved;
       } else {
-        // MaintainX parent-by-name lookup (SP-3)
+        // Rule 4: Unclear parents are errors; never imported unlinked
         const matches = assetNameToIds.get(row.parentAssetRef.value.toLowerCase()) ?? [];
         if (matches.length === 1) {
           parentAssetId = matches[0];
-        } else if (matches.length === 0) {
-          removeStagedAsset(row.externalId, row.name, id, action);
+        } else {
+          removeStagedAsset(row.externalId, row.name, id);
           errors.push({
             file: row.file,
             rowNumber: row.rowNumber,
             externalId: row.externalId,
-            code: 'BROKEN_PARENT_REFERENCE',
+            code: matches.length === 0 ? 'BROKEN_PARENT_REFERENCE' : 'AMBIGUOUS_PARENT_NAME',
             field: 'Parent',
-            message: `Parent asset name "${row.parentAssetRef.value}" not found`,
+            message:
+              matches.length === 0
+                ? `Parent asset name "${row.parentAssetRef.value}" not found`
+                : `Parent asset name "${row.parentAssetRef.value}" matched ${matches.length} assets`,
           });
           bump(row.file, 'errored');
           continue;
-        } else {
-          if (policy.ambiguousParentName === 'error') {
-            removeStagedAsset(row.externalId, row.name, id, action);
-            errors.push({
-              file: row.file,
-              rowNumber: row.rowNumber,
-              externalId: row.externalId,
-              code: 'AMBIGUOUS_PARENT_NAME',
-              field: 'Parent',
-              message: `Parent asset name "${row.parentAssetRef.value}" matched ${matches.length} assets`,
-            });
-            bump(row.file, 'errored');
-            continue;
-          }
-          warnings.push({
-            file: row.file,
-            rowNumber: row.rowNumber,
-            externalId: row.externalId,
-            code: 'AMBIGUOUS_PARENT_NAME',
-            message: `Parent asset name "${row.parentAssetRef.value}" matched ${matches.length} assets; imported unlinked for manual review`,
-          });
-          parentAssetId = null;
         }
       }
     }
@@ -579,6 +501,7 @@ export function previewImport(
       serialNumber: row.serialNumber,
       description: row.description,
       customFields: row.customFields,
+      markedUndone: false,
       externalSource: fileSet.format,
       externalId: row.externalId,
     };
@@ -586,13 +509,12 @@ export function previewImport(
       file: row.file,
       rowNumber: row.rowNumber,
       entityKind: 'asset',
-      action,
       record,
     });
-    bump(row.file, action === 'create' ? 'created' : 'updated');
+    bump(row.file, 'created');
   }
 
-  // 3. Parts (plus inline stock bin & optional opening_balance movement)
+  // 3. Parts (plus inline stock bin & Rule 7 opening_balance movement)
   const seenPartExtInBatch = new Set<string>();
   for (const row of stage.parts) {
     if (!row.externalId) {
@@ -665,46 +587,8 @@ export function previewImport(
       }
     }
 
-    const existingId = partExtToId.get(row.externalId);
-    const isDup = existingId !== undefined || seenPartExtInBatch.has(row.externalId);
-    if (isDup) {
-      if (policy.duplicateExternalId === 'error') {
-        errors.push({
-          file: row.file,
-          rowNumber: row.rowNumber,
-          externalId: row.externalId,
-          code: 'DUPLICATE_EXTERNAL_ID',
-          field: 'external_id',
-          message: `Duplicate part external ID "${row.externalId}"`,
-        });
-        bump(row.file, 'errored');
-        continue;
-      }
-      if (policy.duplicateExternalId === 'skip') {
-        bump(row.file, 'skippedDuplicate');
-        continue;
-      }
-      const updatedPart: PartRecord = {
-        id: existingId!,
-        siteId: fileSet.siteId,
-        name: row.name,
-        sku: row.sku,
-        preferredVendor: row.preferredVendor,
-        unitCostCents,
-        minQty,
-        maxQty,
-        externalSource: fileSet.format,
-        externalId: row.externalId,
-      };
-      partIdToUnitCost.set(existingId!, unitCostCents);
-      plannedOperations.push({
-        file: row.file,
-        rowNumber: row.rowNumber,
-        entityKind: 'part',
-        action: 'update',
-        record: updatedPart,
-      });
-      bump(row.file, 'updated');
+    if (partExtToId.has(row.externalId) || seenPartExtInBatch.has(row.externalId)) {
+      bump(row.file, 'skippedDuplicate');
       continue;
     }
 
@@ -728,7 +612,6 @@ export function previewImport(
       file: row.file,
       rowNumber: row.rowNumber,
       entityKind: 'part',
-      action: 'create',
       record: partRec,
     });
     bump(row.file, 'created');
@@ -751,12 +634,12 @@ export function previewImport(
         file: row.file,
         rowNumber: row.rowNumber,
         entityKind: 'stock_bin',
-        action: 'create',
         record: binRec,
       });
       stockBinsCreatedFromInlineParts++;
 
-      if (policy.openingStockLedgerMode === 'emit_opening_balance_movement' && inlineOnHand !== 0) {
+      // Rule 7: Opening stock is booked as an opening balance at the imported cost
+      if (inlineOnHand !== 0) {
         const mvRec: PartMovementRecord = {
           id: tempId('mov'),
           siteId: fileSet.siteId,
@@ -776,7 +659,6 @@ export function previewImport(
           file: row.file,
           rowNumber: row.rowNumber,
           entityKind: 'part_movement',
-          action: 'create',
           record: mvRec,
         });
         openingBalanceMovementsCreated++;
@@ -838,44 +720,8 @@ export function previewImport(
       continue;
     }
 
-    const existingId = binExtToId.get(row.externalId);
-    const isDup = existingId !== undefined || seenBinExtInBatch.has(row.externalId);
-    if (isDup) {
-      if (policy.duplicateExternalId === 'error') {
-        errors.push({
-          file: row.file,
-          rowNumber: row.rowNumber,
-          externalId: row.externalId,
-          code: 'DUPLICATE_EXTERNAL_ID',
-          field: 'Inventory Line ID',
-          message: `Duplicate inventory line ID "${row.externalId}"`,
-        });
-        bump(row.file, 'errored');
-        continue;
-      }
-      if (policy.duplicateExternalId === 'skip') {
-        bump(row.file, 'skippedDuplicate');
-        continue;
-      }
-      const updatedBin: StockBinRecord = {
-        id: existingId!,
-        siteId: fileSet.siteId,
-        partId,
-        storeroom: row.storeroom,
-        bin: row.bin,
-        onHand,
-        reserved: 0,
-        externalSource: fileSet.format,
-        externalId: row.externalId,
-      };
-      plannedOperations.push({
-        file: row.file,
-        rowNumber: row.rowNumber,
-        entityKind: 'stock_bin',
-        action: 'update',
-        record: updatedBin,
-      });
-      bump(row.file, 'updated');
+    if (binExtToId.has(row.externalId) || seenBinExtInBatch.has(row.externalId)) {
+      bump(row.file, 'skippedDuplicate');
       continue;
     }
 
@@ -899,12 +745,11 @@ export function previewImport(
       file: row.file,
       rowNumber: row.rowNumber,
       entityKind: 'stock_bin',
-      action: 'create',
       record: binRec,
     });
     bump(row.file, 'created');
 
-    if (policy.openingStockLedgerMode === 'emit_opening_balance_movement' && onHand !== 0) {
+    if (onHand !== 0) {
       const unitCostCents = partIdToUnitCost.get(partId) ?? 0;
       const mvRec: PartMovementRecord = {
         id: tempId('mov'),
@@ -925,14 +770,13 @@ export function previewImport(
         file: row.file,
         rowNumber: row.rowNumber,
         entityKind: 'part_movement',
-        action: 'create',
         record: mvRec,
       });
       openingBalanceMovementsCreated++;
     }
   }
 
-  // 5. PM Schedules
+  // 5. PM Schedules (Rule 5: imported PMs start paused for review)
   const seenPmExtInBatch = new Set<string>();
   for (const row of stage.pms) {
     if (!row.externalId) {
@@ -980,7 +824,6 @@ export function previewImport(
     const meterInterval = row.meterIntervalRaw ? parseStrictFloat(row.meterIntervalRaw) : null;
     const meterLeadShare = row.meterLeadShareRaw ? parseStrictFloat(row.meterLeadShareRaw) : null;
 
-    // PM rule 4: lead time must be strictly shorter than interval
     if (triggerKind === 'time' || triggerKind === 'whichever_first') {
       if (timeIntervalDays === null || timeIntervalDays <= 0) {
         errors.push({
@@ -1074,50 +917,8 @@ export function previewImport(
       }
     }
 
-    const existingId = pmExtToId.get(row.externalId);
-    const isDup = existingId !== undefined || seenPmExtInBatch.has(row.externalId);
-    if (isDup) {
-      if (policy.duplicateExternalId === 'error') {
-        errors.push({
-          file: row.file,
-          rowNumber: row.rowNumber,
-          externalId: row.externalId,
-          code: 'DUPLICATE_EXTERNAL_ID',
-          field: 'external_id',
-          message: `Duplicate PM external ID "${row.externalId}"`,
-        });
-        bump(row.file, 'errored');
-        continue;
-      }
-      if (policy.duplicateExternalId === 'skip') {
-        bump(row.file, 'skippedDuplicate');
-        continue;
-      }
-      const updatedPm: PmScheduleRecord = {
-        id: existingId!,
-        siteId: fileSet.siteId,
-        assetId,
-        locationId,
-        name: row.name,
-        mode,
-        triggerKind,
-        timeIntervalDays,
-        timeLeadDays,
-        meterInterval,
-        meterLeadShare: meterLeadShare ?? (triggerKind === 'time' ? null : 0.1),
-        status: row.sourceNote === 'paused_in_source' ? 'paused_for_review' : policy.importedPmInitialStatus,
-        timeZone: row.timeZone,
-        externalSource: fileSet.format,
-        externalId: row.externalId,
-      };
-      plannedOperations.push({
-        file: row.file,
-        rowNumber: row.rowNumber,
-        entityKind: 'pm',
-        action: 'update',
-        record: updatedPm,
-      });
-      bump(row.file, 'updated');
+    if (pmExtToId.has(row.externalId) || seenPmExtInBatch.has(row.externalId)) {
+      bump(row.file, 'skippedDuplicate');
       continue;
     }
 
@@ -1136,7 +937,7 @@ export function previewImport(
       timeLeadDays,
       meterInterval,
       meterLeadShare: meterLeadShare ?? (triggerKind === 'time' ? null : 0.1),
-      status: row.sourceNote === 'paused_in_source' ? 'paused_for_review' : policy.importedPmInitialStatus,
+      status: 'paused_for_review',
       timeZone: row.timeZone,
       externalSource: fileSet.format,
       externalId: row.externalId,
@@ -1145,18 +946,16 @@ export function previewImport(
       file: row.file,
       rowNumber: row.rowNumber,
       entityKind: 'pm',
-      action: 'create',
       record: pmRec,
     });
     bump(row.file, 'created');
   }
 
-  // 6. Work Orders (pass 1: validate + allocate IDs; pass 2: resolve parent WO & links)
+  // 6. Work Orders (Rule 6: closed WOs come in as Closed & marked imported without today's close-out fields)
   const seenWoExtInBatch = new Set<string>();
   const stagedValidWos: Array<{
     row: typeof stage.workOrders[number];
     id: string;
-    action: 'create' | 'update';
     workType: WorkOrderRecord['workType'];
     status: WorkOrderRecord['status'];
     priority: 1 | 2 | 3 | 4;
@@ -1203,7 +1002,7 @@ export function previewImport(
       continue;
     }
 
-    const status = normalizeWorkOrderStatus(row.statusRaw);
+    const status = normalizeWorkOrderStatus(row.statusRaw, fileSet.format);
     if (!status) {
       errors.push({
         file: row.file,
@@ -1246,88 +1045,23 @@ export function previewImport(
       continue;
     }
 
-    // SP-4: Historical Closed Breakdown/Corrective WOs vs WO rule 11 required close-out fields
-    const isClosedOrComplete = status === 'Complete' || status === 'Closed';
-    const requiresCloseout = workType === 'Breakdown' || workType === 'Corrective';
-    if (
-      isClosedOrComplete &&
-      requiresCloseout &&
-      (!row.problem || !row.cause || !row.remedy || timeWorkedMinutes === null)
-    ) {
-      if (policy.historicalWorkOrderCloseoutValidation === 'strict_v1') {
-        errors.push({
-          file: row.file,
-          rowNumber: row.rowNumber,
-          externalId: row.externalId,
-          code: 'MISSING_CLOSEOUT_FIELDS',
-          field: 'problem/cause/remedy/time_worked',
-          message: `Closed/Complete ${workType} work order is missing required WO rule 11 close-out fields`,
-        });
-        bump(row.file, 'errored');
-        continue;
-      }
-      warnings.push({
-        file: row.file,
-        rowNumber: row.rowNumber,
-        externalId: row.externalId,
-        code: 'HISTORICAL_CLOSEOUT_INCOMPLETE',
-        message: `Historical ${status} ${workType} work order imported without full V1 problem/cause/remedy/time fields`,
-      });
-    }
-
-    const existingId = woExtToId.get(row.externalId);
-    const isDup = existingId !== undefined || seenWoExtInBatch.has(row.externalId);
-    if (isDup) {
-      if (policy.duplicateExternalId === 'error') {
-        errors.push({
-          file: row.file,
-          rowNumber: row.rowNumber,
-          externalId: row.externalId,
-          code: 'DUPLICATE_EXTERNAL_ID',
-          field: 'external_id',
-          message: `Duplicate work order external ID "${row.externalId}"`,
-        });
-        bump(row.file, 'errored');
-        continue;
-      }
-      if (policy.duplicateExternalId === 'skip') {
-        bump(row.file, 'skippedDuplicate');
-        continue;
-      }
-      stagedValidWos.push({
-        row,
-        id: existingId!,
-        action: 'update',
-        workType,
-        status,
-        priority,
-        timeWorkedMinutes,
-      });
+    if (woExtToId.has(row.externalId) || seenWoExtInBatch.has(row.externalId)) {
+      bump(row.file, 'skippedDuplicate');
       continue;
     }
 
     seenWoExtInBatch.add(row.externalId);
     const id = tempId('wo');
     woExtToId.set(row.externalId, id);
-    stagedValidWos.push({
-      row,
-      id,
-      action: 'create',
-      workType,
-      status,
-      priority,
-      timeWorkedMinutes,
-    });
+    stagedValidWos.push({ row, id, workType, status, priority, timeWorkedMinutes });
   }
 
-  for (const item of stagedValidWos) {
-    const { row, id, action, workType, status, priority, timeWorkedMinutes } = item;
-
+  for (const { row, id, workType, status, priority, timeWorkedMinutes } of stagedValidWos) {
     let assetId: string | null = null;
     if (row.assetExternalId) {
       const resolved = assetExtToId.get(row.assetExternalId);
       if (!resolved) {
-        if (action === 'create') woExtToId.delete(row.externalId);
+        woExtToId.delete(row.externalId);
         errors.push({
           file: row.file,
           rowNumber: row.rowNumber,
@@ -1351,7 +1085,7 @@ export function previewImport(
         locationId = matches.length === 1 ? matches[0] : null;
       }
       if (!locationId) {
-        if (action === 'create') woExtToId.delete(row.externalId);
+        woExtToId.delete(row.externalId);
         errors.push({
           file: row.file,
           rowNumber: row.rowNumber,
@@ -1369,7 +1103,7 @@ export function previewImport(
     if (row.parentWorkOrderExternalId) {
       const resolved = woExtToId.get(row.parentWorkOrderExternalId);
       if (!resolved) {
-        if (action === 'create') woExtToId.delete(row.externalId);
+        woExtToId.delete(row.externalId);
         errors.push({
           file: row.file,
           rowNumber: row.rowNumber,
@@ -1388,7 +1122,7 @@ export function previewImport(
     if (row.pmExternalId) {
       const resolved = pmExtToId.get(row.pmExternalId);
       if (!resolved) {
-        if (action === 'create') woExtToId.delete(row.externalId);
+        woExtToId.delete(row.externalId);
         errors.push({
           file: row.file,
           rowNumber: row.rowNumber,
@@ -1436,6 +1170,7 @@ export function previewImport(
       timeWorkedMinutes,
       statusDates,
       isHistoricalImport: true,
+      markedUndone: false,
       externalSource: fileSet.format,
       externalId: row.externalId,
     };
@@ -1443,10 +1178,9 @@ export function previewImport(
       file: row.file,
       rowNumber: row.rowNumber,
       entityKind: 'work_order',
-      action,
       record: woRec,
     });
-    bump(row.file, action === 'create' ? 'created' : 'updated');
+    bump(row.file, 'created');
   }
 
   // 7. Part Movements
@@ -1556,49 +1290,8 @@ export function previewImport(
       assetId = resolved;
     }
 
-    const existingId = moveExtToId.get(row.externalId);
-    const isDup = existingId !== undefined || seenMoveExtInBatch.has(row.externalId);
-    if (isDup) {
-      if (policy.duplicateExternalId === 'error') {
-        errors.push({
-          file: row.file,
-          rowNumber: row.rowNumber,
-          externalId: row.externalId,
-          code: 'DUPLICATE_EXTERNAL_ID',
-          field: 'external_id',
-          message: `Duplicate part movement external ID "${row.externalId}"`,
-        });
-        bump(row.file, 'errored');
-        continue;
-      }
-      if (policy.duplicateExternalId === 'skip') {
-        bump(row.file, 'skippedDuplicate');
-        continue;
-      }
-      // update
-      const updatedMv: PartMovementRecord = {
-        id: existingId!,
-        siteId: fileSet.siteId,
-        partId,
-        stockBinId: partIdToDefaultBinId.get(partId) ?? null,
-        workOrderId,
-        assetId,
-        direction,
-        quantity,
-        unitCostCents,
-        occurredAt: row.occurredAt || nowIso,
-        reason: row.reason,
-        externalSource: fileSet.format,
-        externalId: row.externalId,
-      };
-      plannedOperations.push({
-        file: row.file,
-        rowNumber: row.rowNumber,
-        entityKind: 'part_movement',
-        action: 'update',
-        record: updatedMv,
-      });
-      bump(row.file, 'updated');
+    if (moveExtToId.has(row.externalId) || seenMoveExtInBatch.has(row.externalId)) {
+      bump(row.file, 'skippedDuplicate');
       continue;
     }
 
@@ -1624,185 +1317,169 @@ export function previewImport(
       file: row.file,
       rowNumber: row.rowNumber,
       entityKind: 'part_movement',
-      action: 'create',
       record: mvRec,
     });
     bump(row.file, 'created');
   }
 
-  // 8. Purchase Orders (grouped by PO ID so repeated MaintainX header rows don't double-count POs)
-  const batchPoByExtId = new Map<string, PurchaseOrderRecord>();
+  // 8. Purchase Orders — Rule 1: group multi-line PO rows by PO external ID first so
+  // reconciliation is strictly by record ("several lines that describe one purchase order count as one")
+  const poGroups = new Map<string, typeof stage.purchaseOrderRows>();
+  const orphanPoRows: typeof stage.purchaseOrderRows = [];
   for (const row of stage.purchaseOrderRows) {
-    if (!row.externalId || !row.orderNumber) {
-      errors.push({
-        file: row.file,
-        rowNumber: row.rowNumber,
-        externalId: row.externalId || null,
-        code: 'MISSING_REQUIRED_FIELD',
-        field: 'PO ID / PO Number',
-        message: 'Purchase order row requires PO ID and PO Number',
-      });
-      bump(row.file, 'errored');
+    if (!row.externalId) {
+      orphanPoRows.push(row);
       continue;
     }
-    const status = normalizePoStatus(row.statusRaw);
-    const lineNumber = parseStrictInt(row.lineNumberRaw);
-    const quantity = parseStrictInt(row.quantityRaw);
-    const unitCostCents = parseStrictInt(row.unitCostCentsRaw);
+    const list = poGroups.get(row.externalId) ?? [];
+    list.push(row);
+    poGroups.set(row.externalId, list);
+  }
 
-    if (!status || lineNumber === null || quantity === null || quantity <= 0 || unitCostCents === null || unitCostCents < 0) {
-      errors.push({
-        file: row.file,
-        rowNumber: row.rowNumber,
-        externalId: row.externalId,
-        code: 'INVALID_PO_LINE',
-        field: 'status/quantity/unit_cost',
-        message: `Invalid PO line values on PO "${row.orderNumber}"`,
-      });
-      bump(row.file, 'errored');
+  for (const row of orphanPoRows) {
+    const acc = accountingByFile.get(row.file);
+    if (acc) acc.sourceRecords++;
+    errors.push({
+      file: row.file,
+      rowNumber: row.rowNumber,
+      externalId: null,
+      code: 'MISSING_REQUIRED_FIELD',
+      field: 'PO ID',
+      message: 'Purchase order row is missing PO ID',
+    });
+    bump(row.file, 'errored');
+  }
+
+  for (const [extId, rows] of poGroups.entries()) {
+    const first = rows[0];
+    const acc = accountingByFile.get(first.file);
+    if (acc) acc.sourceRecords++;
+
+    if (poExtToId.has(extId)) {
+      bump(first.file, 'skippedDuplicate');
       continue;
     }
 
-    let partId: string | null = null;
-    if (row.partExternalId) {
-      const resolved = partExtToId.get(row.partExternalId);
-      if (!resolved) {
+    const status = normalizePoStatus(first.statusRaw);
+    if (!first.orderNumber || !status) {
+      errors.push({
+        file: first.file,
+        rowNumber: first.rowNumber,
+        externalId: extId,
+        code: 'INVALID_PO_HEADER',
+        field: 'PO Number / Status',
+        message: `Invalid PO header for "${extId}"`,
+      });
+      bump(first.file, 'errored');
+      continue;
+    }
+
+    const lines: PurchaseOrderLine[] = [];
+    let poHasError = false;
+    for (const row of rows) {
+      const lineNumber = parseStrictInt(row.lineNumberRaw);
+      const quantity = parseStrictInt(row.quantityRaw);
+      const unitCostCents = parseStrictInt(row.unitCostCentsRaw);
+
+      if (lineNumber === null || quantity === null || quantity <= 0 || unitCostCents === null || unitCostCents < 0) {
         errors.push({
           file: row.file,
           rowNumber: row.rowNumber,
-          externalId: row.externalId,
-          code: 'BROKEN_PART_REFERENCE',
-          field: 'Part ID',
-          message: `Part "${row.partExternalId}" not found for PO line`,
+          externalId: extId,
+          code: 'INVALID_PO_LINE',
+          field: 'quantity/unit_cost',
+          message: `Invalid PO line values on PO "${first.orderNumber}"`,
         });
-        bump(row.file, 'errored');
+        poHasError = true;
         continue;
       }
-      partId = resolved;
+
+      let partId: string | null = null;
+      if (row.partExternalId) {
+        const resolved = partExtToId.get(row.partExternalId);
+        if (!resolved) {
+          errors.push({
+            file: row.file,
+            rowNumber: row.rowNumber,
+            externalId: extId,
+            code: 'BROKEN_PART_REFERENCE',
+            field: 'Part ID',
+            message: `Part "${row.partExternalId}" not found for PO line`,
+          });
+          poHasError = true;
+          continue;
+        }
+        partId = resolved;
+      }
+
+      lines.push({
+        lineNumber,
+        partId,
+        description: row.description,
+        quantity,
+        unitCostCents,
+      });
     }
 
-    const line: PurchaseOrderLine = {
-      lineNumber,
-      partId,
-      description: row.description,
-      quantity,
-      unitCostCents,
-    };
-
-    const inBatch = batchPoByExtId.get(row.externalId);
-    if (inBatch) {
-      inBatch.lines.push(line);
-      plannedOperations.push({
-        file: row.file,
-        rowNumber: row.rowNumber,
-        entityKind: 'purchase_order',
-        action: 'merge_po_line',
-        record: { poId: inBatch.id, line },
-      });
-      bump(row.file, 'mergedIntoParent');
-      continue;
-    }
-
-    const existingId = poExtToId.get(row.externalId);
-    if (existingId) {
-      if (policy.duplicateExternalId === 'error') {
-        errors.push({
-          file: row.file,
-          rowNumber: row.rowNumber,
-          externalId: row.externalId,
-          code: 'DUPLICATE_EXTERNAL_ID',
-          field: 'PO ID',
-          message: `Duplicate PO external ID "${row.externalId}"`,
-        });
-        bump(row.file, 'errored');
-        continue;
-      }
-      if (policy.duplicateExternalId === 'skip') {
-        bump(row.file, 'skippedDuplicate');
-        continue;
-      }
-      const updatedPo: PurchaseOrderRecord = {
-        id: existingId,
-        siteId: fileSet.siteId,
-        orderNumber: row.orderNumber,
-        vendor: row.vendor,
-        status,
-        lines: [line],
-        externalSource: fileSet.format,
-        externalId: row.externalId,
-      };
-      batchPoByExtId.set(row.externalId, updatedPo);
-      plannedOperations.push({
-        file: row.file,
-        rowNumber: row.rowNumber,
-        entityKind: 'purchase_order',
-        action: 'update',
-        record: updatedPo,
-      });
-      bump(row.file, 'updated');
+    if (poHasError) {
+      bump(first.file, 'errored');
       continue;
     }
 
     const id = tempId('po');
-    poExtToId.set(row.externalId, id);
+    poExtToId.set(extId, id);
     const newPo: PurchaseOrderRecord = {
       id,
       siteId: fileSet.siteId,
-      orderNumber: row.orderNumber,
-      vendor: row.vendor,
+      orderNumber: first.orderNumber,
+      vendor: first.vendor,
       status,
-      lines: [line],
+      lines,
       externalSource: fileSet.format,
-      externalId: row.externalId,
+      externalId: extId,
     };
-    batchPoByExtId.set(row.externalId, newPo);
     plannedOperations.push({
-      file: row.file,
-      rowNumber: row.rowNumber,
+      file: first.file,
+      rowNumber: first.rowNumber,
       entityKind: 'purchase_order',
-      action: 'create',
       record: newPo,
     });
-    bump(row.file, 'created');
+    bump(first.file, 'created');
   }
 
-  // Finalize per-file & total reconciliation
-  const files: FileRowAccounting[] = [];
-  let totalSourceDataRows = 0;
+  // Finalize per-file & total record-based reconciliation (Rule 1)
+  const files: FileRecordAccounting[] = [];
+  let totalSourceFileLines = 0;
+  let totalSourceRecords = 0;
   let totalCreated = 0;
-  let totalUpdated = 0;
-  let totalMergedIntoParent = 0;
   let totalSkippedDuplicate = 0;
   let totalErrored = 0;
   let allFilesReconcile = true;
 
   for (const acc of accountingByFile.values()) {
-    const accounted =
-      acc.created + acc.updated + acc.mergedIntoParent + acc.skippedDuplicate + acc.errored;
-    acc.reconciles = accounted === acc.sourceDataRows;
+    const accounted = acc.created + acc.skippedDuplicate + acc.errored;
+    acc.reconciles = accounted === acc.sourceRecords;
     if (!acc.reconciles) allFilesReconcile = false;
     files.push(acc);
 
-    totalSourceDataRows += acc.sourceDataRows;
+    totalSourceFileLines += acc.sourceFileLines;
+    totalSourceRecords += acc.sourceRecords;
     totalCreated += acc.created;
-    totalUpdated += acc.updated;
-    totalMergedIntoParent += acc.mergedIntoParent;
     totalSkippedDuplicate += acc.skippedDuplicate;
     totalErrored += acc.errored;
   }
 
   const reconciliation: ImportReconciliation = {
-    totalSourceDataRows,
+    totalSourceFileLines,
+    totalSourceRecords,
     totalCreated,
-    totalUpdated,
-    totalMergedIntoParent,
     totalSkippedDuplicate,
     totalErrored,
     allFilesReconcile,
     files,
     derivedCounts: {
       openingBalanceMovementsCreated,
-      stockBinsCreated: stockBinsCreatedFromInlineParts,
+      stockBinsCreatedFromInlineParts,
     },
   };
 
@@ -1811,16 +1488,12 @@ export function previewImport(
   if (stage.parseErrors.length > 0 || !store.sites.has(fileSet.siteId)) {
     canCommit = false;
     blockReason = 'Fatal parse or site error prevents commit';
-  } else if (policy.errorMode === 'all_or_nothing' && errors.length > 0) {
-    canCommit = false;
-    blockReason = `Policy all_or_nothing blocks commit with ${errors.length} row error(s)`;
   }
 
   return {
     previewId: `prv-${fileSet.format}-${nowIso}`,
     format: fileSet.format,
     siteId: fileSet.siteId,
-    policy,
     canCommit,
     blockReason,
     errors,
@@ -1858,51 +1531,25 @@ export function commitImport(
     work_order: [],
     part_movement: [],
     purchase_order: [],
+    photo: [],
     recording: [],
   };
-  const updatedSnapshots: ImportBatchRecord['updatedSnapshots'] = [];
 
   for (const op of preview.plannedOperations) {
-    if (op.action === 'merge_po_line') {
-      // Line was already pushed onto the planned PO object before commit
-      continue;
-    }
-
     const col = store.getCollection(op.entityKind) as Map<string, { id: string }>;
     const rec = structuredClone(op.record) as { id: string };
-
-    if (op.action === 'update') {
-      const before = structuredClone(col.get(rec.id) ?? null);
-      updatedSnapshots.push({
-        entityKind: op.entityKind,
-        id: rec.id,
-        before,
-      });
-      col.set(rec.id, rec);
-      store.recordAudit({
-        siteId: preview.siteId,
-        entityKind: op.entityKind,
-        entityId: rec.id,
-        action: 'import.update',
-        actor,
-        occurredAt: nowIso,
-        before,
-        after: rec,
-      });
-    } else {
-      col.set(rec.id, rec);
-      createdIds[op.entityKind].push(rec.id);
-      store.recordAudit({
-        siteId: preview.siteId,
-        entityKind: op.entityKind,
-        entityId: rec.id,
-        action: 'import.create',
-        actor,
-        occurredAt: nowIso,
-        before: null,
-        after: rec,
-      });
-    }
+    col.set(rec.id, rec);
+    createdIds[op.entityKind].push(rec.id);
+    store.recordAudit({
+      siteId: preview.siteId,
+      entityKind: op.entityKind,
+      entityId: rec.id,
+      action: 'import.create',
+      actor,
+      occurredAt: nowIso,
+      before: null,
+      after: rec,
+    });
   }
 
   const batch: ImportBatchRecord = {
@@ -1913,8 +1560,7 @@ export function commitImport(
     actor,
     undoneAt: null,
     createdIds,
-    updatedSnapshots,
-    tombstonedImmutableIds: [],
+    retainedUndoneIds: [],
   };
   store.importBatches.set(batchId, batch);
   store.recordAudit({
@@ -1945,7 +1591,6 @@ function findExternalUndoBlockers(store: HumStore, batch: ImportBatchRecord): Un
     for (const id of ids) inBatch.add(id);
   }
 
-  // Check if any record NOT created by this batch references a record created by this batch
   for (const loc of store.locations.values()) {
     if (inBatch.has(loc.id)) continue;
     if (loc.parentLocationId && inBatch.has(loc.parentLocationId)) {
@@ -2037,10 +1682,14 @@ function findExternalUndoBlockers(store: HumStore, batch: ImportBatchRecord): Un
   return blockers;
 }
 
+/**
+ * Rule 2: Undo removes everything a batch created, as long as nothing made since depends on it.
+ * If something does, undo is blocked and shows what depends on it.
+ * Undo never hard-deletes a Retired asset or a Cancelled work order; those stay, marked as undone.
+ */
 export function undoImport(
   store: HumStore,
   batchId: string,
-  policy: ImportSpecPolicy,
   actor = 'admin@hum.example',
   nowIso = '2026-12-02T12:05:00Z',
 ): UndoResult {
@@ -2051,8 +1700,7 @@ export function undoImport(
       batchId,
       reason: `Import batch "${batchId}" not found`,
       removedCount: 0,
-      restoredUpdatedCount: 0,
-      tombstonedImmutableCount: 0,
+      retainedUndoneCount: 0,
       blockers: [],
     };
   }
@@ -2062,28 +1710,26 @@ export function undoImport(
       batchId,
       reason: `Import batch "${batchId}" was already undone at ${batch.undoneAt}`,
       removedCount: 0,
-      restoredUpdatedCount: 0,
-      tombstonedImmutableCount: 0,
+      retainedUndoneCount: 0,
       blockers: [],
     };
   }
 
   const blockers = findExternalUndoBlockers(store, batch);
-  if (blockers.length > 0 && policy.undoPolicy === 'block_if_referenced') {
+  if (blockers.length > 0) {
     return {
       undone: false,
       batchId,
       reason: `Undo blocked: ${blockers.length} post-import reference(s) depend on records in this batch`,
       removedCount: 0,
-      restoredUpdatedCount: 0,
-      tombstonedImmutableCount: 0,
+      retainedUndoneCount: 0,
       blockers,
     };
   }
 
-  // Delete in reverse dependency order
   const deleteOrder: EntityKind[] = [
     'recording',
+    'photo',
     'purchase_order',
     'part_movement',
     'work_order',
@@ -2095,7 +1741,7 @@ export function undoImport(
   ];
 
   let removedCount = 0;
-  let tombstonedImmutableCount = 0;
+  let retainedUndoneCount = 0;
 
   for (const kind of deleteOrder) {
     const col = store.getCollection(kind) as Map<string, { id: string }>;
@@ -2103,30 +1749,33 @@ export function undoImport(
       const existing = col.get(id);
       if (!existing) continue;
 
-      // SP-2: Check "never deleted" rules (Retired assets, Cancelled WOs)
-      const isImmutableAsset =
-        kind === 'asset' && (existing as AssetRecord).state === 'Retired';
-      const isImmutableWo =
-        kind === 'work_order' && (existing as WorkOrderRecord).status === 'Cancelled';
+      const isRetiredAsset = kind === 'asset' && (existing as AssetRecord).state === 'Retired';
+      const isCancelledWo = kind === 'work_order' && (existing as WorkOrderRecord).status === 'Cancelled';
 
-      if ((isImmutableAsset || isImmutableWo) && policy.undoImmutableRecords === 'preserve_tombstone_audit') {
-        batch.tombstonedImmutableIds.push({
+      if (isRetiredAsset || isCancelledWo) {
+        const before = structuredClone(existing);
+        if (isRetiredAsset) {
+          (existing as AssetRecord).markedUndone = true;
+        } else {
+          (existing as WorkOrderRecord).markedUndone = true;
+        }
+        batch.retainedUndoneIds.push({
           entityKind: kind as 'asset' | 'work_order',
           id,
-          reason: isImmutableAsset
-            ? 'Asset rule 3: Retired assets are never deleted; kept with undo tombstone in audit trail'
-            : 'WO rule 1: Cancelled work orders are never deleted; kept with undo tombstone in audit trail',
+          reason: isRetiredAsset
+            ? 'Import rule 2 / Asset rule 3: Retired asset kept and marked as undone'
+            : 'Import rule 2 / WO rule 1: Cancelled work order kept and marked as undone',
         });
-        tombstonedImmutableCount++;
+        retainedUndoneCount++;
         store.recordAudit({
           siteId: batch.siteId,
           entityKind: kind,
           entityId: id,
-          action: 'import.undo_tombstone',
+          action: 'import.undo_marked',
           actor,
           occurredAt: nowIso,
-          before: existing,
-          after: existing,
+          before,
+          after: structuredClone(existing),
         });
         continue;
       }
@@ -2146,26 +1795,6 @@ export function undoImport(
     }
   }
 
-  let restoredUpdatedCount = 0;
-  for (const snap of [...batch.updatedSnapshots].reverse()) {
-    const col = store.getCollection(snap.entityKind) as Map<string, { id: string }>;
-    const current = col.get(snap.id) ?? null;
-    if (snap.before) {
-      col.set(snap.id, structuredClone(snap.before) as { id: string });
-      restoredUpdatedCount++;
-      store.recordAudit({
-        siteId: batch.siteId,
-        entityKind: snap.entityKind,
-        entityId: snap.id,
-        action: 'import.undo_restore',
-        actor,
-        occurredAt: nowIso,
-        before: current,
-        after: snap.before,
-      });
-    }
-  }
-
   batch.undoneAt = nowIso;
   store.recordAudit({
     siteId: batch.siteId,
@@ -2175,7 +1804,7 @@ export function undoImport(
     actor,
     occurredAt: nowIso,
     before: null,
-    after: { removedCount, restoredUpdatedCount, tombstonedImmutableCount },
+    after: { removedCount, retainedUndoneCount },
   });
 
   return {
@@ -2183,8 +1812,7 @@ export function undoImport(
     batchId,
     reason: null,
     removedCount,
-    restoredUpdatedCount,
-    tombstonedImmutableCount,
-    blockers,
+    retainedUndoneCount,
+    blockers: [],
   };
 }

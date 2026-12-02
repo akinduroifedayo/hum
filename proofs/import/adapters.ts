@@ -222,7 +222,7 @@ export function normalizeWorkType(raw: string): WorkType | null {
   }
 }
 
-export function normalizeWorkOrderStatus(raw: string): WorkOrderStatus | null {
+export function normalizeWorkOrderStatus(raw: string, format: SourceFormat): WorkOrderStatus | null {
   const key = raw.trim().toLowerCase();
   switch (key) {
     case 'requested':
@@ -242,9 +242,12 @@ export function normalizeWorkOrderStatus(raw: string): WorkOrderStatus | null {
     case 'paused':
       return 'On hold';
     case 'complete':
+      return 'Complete';
     case 'completed':
     case 'done':
-      return 'Complete';
+      // Import rule 6: work orders already closed in the old system (MaintainX Done / UpKeep Completed)
+      // come in as Closed and marked imported.
+      return format === 'hum_csv' ? 'Complete' : 'Closed';
     case 'closed':
       return 'Closed';
     case 'cancelled':

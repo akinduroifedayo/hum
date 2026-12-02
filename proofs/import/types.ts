@@ -43,6 +43,7 @@ export type EntityKind =
   | 'work_order'
   | 'part_movement'
   | 'purchase_order'
+  | 'photo'
   | 'recording';
 
 export interface Site {
@@ -74,6 +75,7 @@ export interface AssetRecord {
   serialNumber: string | null;
   description: string | null;
   customFields: Record<string, string>;
+  markedUndone: boolean;
   externalSource: SourceFormat | null;
   externalId: string | null;
 }
@@ -138,6 +140,7 @@ export interface WorkOrderRecord {
   timeWorkedMinutes: number | null;
   statusDates: Partial<Record<WorkOrderStatus, string>>;
   isHistoricalImport: boolean;
+  markedUndone: boolean;
   externalSource: SourceFormat | null;
   externalId: string | null;
 }
@@ -177,6 +180,16 @@ export interface PurchaseOrderRecord {
   externalId: string | null;
 }
 
+export interface PhotoAttachmentRecord {
+  id: string;
+  siteId: string;
+  workOrderId: string | null;
+  assetId: string | null;
+  fileName: string;
+  contentSha256: string;
+  contentBase64: string;
+}
+
 export interface VoiceRecordingRecord {
   id: string;
   siteId: string;
@@ -210,57 +223,12 @@ export interface ImportBatchRecord {
   actor: string;
   undoneAt: string | null;
   createdIds: Record<EntityKind, string[]>;
-  updatedSnapshots: Array<{
-    entityKind: EntityKind;
-    id: string;
-    before: unknown;
-  }>;
-  tombstonedImmutableIds: Array<{
+  retainedUndoneIds: Array<{
     entityKind: 'asset' | 'work_order';
     id: string;
     reason: string;
   }>;
 }
-
-/**
- * Explicit policy switches for the 5 spec ambiguities found in specs/hum-v1.md.
- * Never silently hardcode a reading; callers and tests pass a policy explicitly.
- */
-export interface ImportSpecPolicy {
-  /** SP-1: What happens when a batch contains invalid rows. */
-  errorMode: 'partial_commit' | 'all_or_nothing';
-  /** SP-2: Undo behavior when records created by the import have downstream references. */
-  undoPolicy: 'block_if_referenced' | 'force_hard_delete';
-  /** SP-2: Undo behavior for imported Retired assets / Cancelled WOs ("never deleted" rules). */
-  undoImmutableRecords: 'preserve_tombstone_audit' | 'hard_delete';
-  /** SP-3: Duplicate external ID in the same file or across re-imports. */
-  duplicateExternalId: 'skip' | 'update' | 'error';
-  /** SP-3: MaintainX Parent name matching 2+ assets. */
-  ambiguousParentName: 'error' | 'import_unlinked_with_warning';
-  /** SP-4: Initial status of imported PM schedules. */
-  importedPmInitialStatus: 'paused_for_review' | 'active';
-  /** SP-4: Whether historical Closed Breakdown/Corrective WOs must satisfy V1 close-out fields. */
-  historicalWorkOrderCloseoutValidation: 'lenient_historical' | 'strict_v1';
-  /** SP-4: Whether imported part stock emits opening_balance movements for cost-ledger balance. */
-  openingStockLedgerMode: 'emit_opening_balance_movement' | 'bin_quantity_only';
-  /** SP-5: Whether restoring a full export into a non-empty store is rejected. */
-  restoreTargetMode: 'require_clean_install' | 'overwrite_existing';
-  /** SP-5: Whether restore appends a single system.restore audit entry alongside preserved audit rows. */
-  restoreAuditMode: 'preserve_plus_restore_event' | 'preserve_verbatim_only';
-}
-
-export const RECOMMENDED_SPEC_POLICY: ImportSpecPolicy = {
-  errorMode: 'partial_commit',
-  undoPolicy: 'block_if_referenced',
-  undoImmutableRecords: 'preserve_tombstone_audit',
-  duplicateExternalId: 'skip',
-  ambiguousParentName: 'import_unlinked_with_warning',
-  importedPmInitialStatus: 'paused_for_review',
-  historicalWorkOrderCloseoutValidation: 'lenient_historical',
-  openingStockLedgerMode: 'emit_opening_balance_movement',
-  restoreTargetMode: 'require_clean_install',
-  restoreAuditMode: 'preserve_plus_restore_event',
-};
 
 export interface ImportError {
   file: string;
@@ -279,31 +247,34 @@ export interface ImportWarning {
   message: string;
 }
 
-export interface FileRowAccounting {
+/**
+ * Per-file record-level reconciliation (Import rule 1:
+ * "Reconciliation is by record, not by file line: several lines that describe
+ * one purchase order count as one.")
+ */
+export interface FileRecordAccounting {
   file: string;
   entityKind: EntityKind;
-  sourceDataRows: number;
+  sourceFileLines: number;
+  sourceRecords: number;
   created: number;
-  updated: number;
-  mergedIntoParent: number;
   skippedDuplicate: number;
   errored: number;
   reconciles: boolean;
 }
 
 export interface ImportReconciliation {
-  totalSourceDataRows: number;
+  totalSourceFileLines: number;
+  totalSourceRecords: number;
   totalCreated: number;
-  totalUpdated: number;
-  totalMergedIntoParent: number;
   totalSkippedDuplicate: number;
   totalErrored: number;
-  /** True iff for every file: sourceDataRows === created + updated + mergedIntoParent + skippedDuplicate + errored */
+  /** True iff for every file: sourceRecords === created + skippedDuplicate + errored */
   allFilesReconcile: boolean;
-  files: FileRowAccounting[];
+  files: FileRecordAccounting[];
   derivedCounts: {
     openingBalanceMovementsCreated: number;
-    stockBinsCreated: number;
+    stockBinsCreatedFromInlineParts: number;
   };
 }
 
@@ -317,7 +288,6 @@ export interface PlannedOperation {
   file: string;
   rowNumber: number;
   entityKind: EntityKind;
-  action: 'create' | 'update' | 'merge_po_line';
   record: unknown;
 }
 
@@ -325,7 +295,6 @@ export interface ImportPreview {
   previewId: string;
   format: SourceFormat;
   siteId: string;
-  policy: ImportSpecPolicy;
   canCommit: boolean;
   blockReason: string | null;
   errors: ImportError[];
@@ -356,8 +325,7 @@ export interface UndoResult {
   batchId: string;
   reason: string | null;
   removedCount: number;
-  restoredUpdatedCount: number;
-  tombstonedImmutableCount: number;
+  retainedUndoneCount: number;
   blockers: UndoBlocker[];
 }
 
@@ -379,6 +347,7 @@ export interface FullExportPayload {
   workOrders: WorkOrderRecord[];
   partMovements: PartMovementRecord[];
   purchaseOrders: PurchaseOrderRecord[];
+  photos: PhotoAttachmentRecord[];
   recordings: VoiceRecordingRecord[];
   auditTrail: AuditEntry[];
   importBatches: ImportBatchRecord[];
@@ -393,8 +362,11 @@ export interface RestoreResult {
   restored: boolean;
   reason: string | null;
   manifestVerified: boolean;
+  photoChecksumsVerified: number;
+  photoChecksumsFailed: number;
   recordingChecksumsVerified: number;
   recordingChecksumsFailed: number;
+  deletedRecordingsRestoredAsDeleted: number;
   restoredCounts: Record<EntityKind | 'audit_trail' | 'import_batches', number>;
 }
 

@@ -4,7 +4,6 @@ import type {
   EntityKind,
   FullExportBundle,
   FullExportPayload,
-  ImportSpecPolicy,
   ParityMismatch,
   ParityReport,
   RestoreResult,
@@ -41,6 +40,7 @@ function buildCounts(payload: FullExportPayload): Record<EntityKind | 'audit_tra
     work_order: payload.workOrders.length,
     part_movement: payload.partMovements.length,
     purchase_order: payload.purchaseOrders.length,
+    photo: payload.photos.length,
     recording: payload.recordings.length,
     audit_trail: payload.auditTrail.length,
     import_batches: payload.importBatches.length,
@@ -62,6 +62,7 @@ export function exportFullBackup(
     workOrders: sortById(store.workOrders.values()),
     partMovements: sortById(store.partMovements.values()),
     purchaseOrders: sortById(store.purchaseOrders.values()),
+    photos: sortById(store.photos.values()),
     recordings: sortById(store.recordings.values()),
     auditTrail: structuredClone(store.auditTrail),
     importBatches: sortById(store.importBatches.values()),
@@ -81,10 +82,15 @@ export function exportFullBackup(
   };
 }
 
+/**
+ * Rule 8: Restore only into a clean install; a non-empty one is refused.
+ * The audit trail is restored as it was, with one added entry recording the restore.
+ * Photos and recordings are in the export with checksums, and a recording an admin
+ * deleted is restored as deleted.
+ */
 export function restoreFullBackup(
   targetStore: HumStore,
   bundle: FullExportBundle,
-  policy: ImportSpecPolicy,
   actor = 'admin@hum.example',
   restoredAt = '2026-12-02T14:05:00Z',
 ): RestoreResult {
@@ -98,23 +104,24 @@ export function restoreFullBackup(
     workOrders: [],
     partMovements: [],
     purchaseOrders: [],
+    photos: [],
     recordings: [],
     auditTrail: [],
     importBatches: [],
   });
 
   if (!targetStore.isEmpty()) {
-    if (policy.restoreTargetMode === 'require_clean_install') {
-      return {
-        restored: false,
-        reason: 'Target install is not empty; policy require_clean_install rejects restore',
-        manifestVerified: false,
-        recordingChecksumsVerified: 0,
-        recordingChecksumsFailed: 0,
-        restoredCounts: zeroCounts,
-      };
-    }
-    targetStore.clear();
+    return {
+      restored: false,
+      reason: 'Target install is not empty; Import rule 8 refuses restore into a non-empty install',
+      manifestVerified: false,
+      photoChecksumsVerified: 0,
+      photoChecksumsFailed: 0,
+      recordingChecksumsVerified: 0,
+      recordingChecksumsFailed: 0,
+      deletedRecordingsRestoredAsDeleted: 0,
+      restoredCounts: zeroCounts,
+    };
   }
 
   const computedHash = sha256Hex(canonicalJson(bundle.payload));
@@ -123,36 +130,66 @@ export function restoreFullBackup(
       restored: false,
       reason: `Export bundle checksum mismatch (expected ${bundle.manifest.payloadSha256}, got ${computedHash})`,
       manifestVerified: false,
+      photoChecksumsVerified: 0,
+      photoChecksumsFailed: 0,
       recordingChecksumsVerified: 0,
       recordingChecksumsFailed: 0,
+      deletedRecordingsRestoredAsDeleted: 0,
+      restoredCounts: zeroCounts,
+    };
+  }
+
+  let photoChecksumsVerified = 0;
+  let photoChecksumsFailed = 0;
+  for (const photo of bundle.payload.photos) {
+    const actual = sha256Hex(Buffer.from(photo.contentBase64, 'base64'));
+    if (actual === photo.contentSha256) photoChecksumsVerified++;
+    else photoChecksumsFailed++;
+  }
+  if (photoChecksumsFailed > 0) {
+    return {
+      restored: false,
+      reason: `${photoChecksumsFailed} photo binary checksum(s) failed verification`,
+      manifestVerified: true,
+      photoChecksumsVerified,
+      photoChecksumsFailed,
+      recordingChecksumsVerified: 0,
+      recordingChecksumsFailed: 0,
+      deletedRecordingsRestoredAsDeleted: 0,
       restoredCounts: zeroCounts,
     };
   }
 
   let recordingChecksumsVerified = 0;
   let recordingChecksumsFailed = 0;
+  let deletedRecordingsRestoredAsDeleted = 0;
   for (const rec of bundle.payload.recordings) {
-    if (rec.deletedAt === null && rec.contentBase64 !== null) {
-      const actual = sha256Hex(Buffer.from(rec.contentBase64, 'base64'));
-      if (actual === rec.contentSha256) {
-        recordingChecksumsVerified++;
-      } else {
-        recordingChecksumsFailed++;
-      }
+    if (rec.deletedAt !== null) {
+      deletedRecordingsRestoredAsDeleted++;
+      continue;
     }
+    if (rec.contentBase64 === null || rec.contentSha256 === null) {
+      recordingChecksumsFailed++;
+      continue;
+    }
+    const actual = sha256Hex(Buffer.from(rec.contentBase64, 'base64'));
+    if (actual === rec.contentSha256) recordingChecksumsVerified++;
+    else recordingChecksumsFailed++;
   }
   if (recordingChecksumsFailed > 0) {
     return {
       restored: false,
       reason: `${recordingChecksumsFailed} voice recording binary checksum(s) failed verification`,
       manifestVerified: true,
+      photoChecksumsVerified,
+      photoChecksumsFailed,
       recordingChecksumsVerified,
       recordingChecksumsFailed,
+      deletedRecordingsRestoredAsDeleted,
       restoredCounts: zeroCounts,
     };
   }
 
-  // Restore in dependency order preserving exact IDs, fields, and links
   for (const s of bundle.payload.sites) targetStore.sites.set(s.id, structuredClone(s));
   for (const l of bundle.payload.locations) targetStore.locations.set(l.id, structuredClone(l));
   for (const a of bundle.payload.assets) targetStore.assets.set(a.id, structuredClone(a));
@@ -162,6 +199,7 @@ export function restoreFullBackup(
   for (const wo of bundle.payload.workOrders) targetStore.workOrders.set(wo.id, structuredClone(wo));
   for (const mv of bundle.payload.partMovements) targetStore.partMovements.set(mv.id, structuredClone(mv));
   for (const po of bundle.payload.purchaseOrders) targetStore.purchaseOrders.set(po.id, structuredClone(po));
+  for (const ph of bundle.payload.photos) targetStore.photos.set(ph.id, structuredClone(ph));
   for (const rec of bundle.payload.recordings) targetStore.recordings.set(rec.id, structuredClone(rec));
   for (const batch of bundle.payload.importBatches) {
     targetStore.importBatches.set(batch.id, structuredClone(batch));
@@ -170,26 +208,28 @@ export function restoreFullBackup(
     targetStore.auditTrail.push(structuredClone(aud));
   }
 
-  if (policy.restoreAuditMode === 'preserve_plus_restore_event') {
-    const firstSiteId = bundle.payload.sites[0]?.id ?? 'system';
-    targetStore.recordAudit({
-      siteId: firstSiteId,
-      entityKind: 'system',
-      entityId: 'full-restore',
-      action: 'system.restore',
-      actor,
-      occurredAt: restoredAt,
-      before: null,
-      after: { formatVersion: bundle.manifest.formatVersion, counts: bundle.manifest.counts },
-    });
-  }
+  // Rule 8: Audit trail is restored as it was, with one added entry recording the restore
+  const firstSiteId = bundle.payload.sites[0]?.id ?? 'system';
+  targetStore.recordAudit({
+    siteId: firstSiteId,
+    entityKind: 'system',
+    entityId: 'full-restore',
+    action: 'system.restore',
+    actor,
+    occurredAt: restoredAt,
+    before: null,
+    after: { formatVersion: bundle.manifest.formatVersion, counts: bundle.manifest.counts },
+  });
 
   return {
     restored: true,
     reason: null,
     manifestVerified: true,
+    photoChecksumsVerified,
+    photoChecksumsFailed,
     recordingChecksumsVerified,
     recordingChecksumsFailed,
+    deletedRecordingsRestoredAsDeleted,
     restoredCounts: buildCounts(bundle.payload),
   };
 }
@@ -198,11 +238,7 @@ export function restoreFullBackup(
  * Verifies deep identity, field-value, and referential-link parity between
  * an original HumStore and a restored HumStore.
  */
-export function verifyRestoreParity(
-  original: HumStore,
-  restored: HumStore,
-  options: { ignoreSystemRestoreAuditEvent?: boolean } = {},
-): ParityReport {
+export function verifyRestoreParity(original: HumStore, restored: HumStore): ParityReport {
   const mismatches: ParityMismatch[] = [];
   let checkedRecords = 0;
   let checkedLinks = 0;
@@ -244,23 +280,21 @@ export function verifyRestoreParity(
   compareMap('workOrders', original.workOrders, restored.workOrders);
   compareMap('partMovements', original.partMovements, restored.partMovements);
   compareMap('purchaseOrders', original.purchaseOrders, restored.purchaseOrders);
+  compareMap('photos', original.photos, restored.photos);
   compareMap('recordings', original.recordings, restored.recordings);
   compareMap('importBatches', original.importBatches, restored.importBatches);
 
-  const restAudit = options.ignoreSystemRestoreAuditEvent
-    ? restored.auditTrail.filter((e) => e.action !== 'system.restore')
-    : restored.auditTrail;
-
-  if (original.auditTrail.length !== restAudit.length) {
+  // Rule 8: restored audit trail = original audit trail verbatim + 1 trailing system.restore entry
+  if (restored.auditTrail.length !== original.auditTrail.length + 1) {
     mismatches.push({
       collection: 'auditTrail',
       id: '(length)',
-      detail: `Audit trail length mismatch: original=${original.auditTrail.length}, restored=${restAudit.length}`,
+      detail: `Expected original (${original.auditTrail.length}) + 1 restore entry, got ${restored.auditTrail.length}`,
     });
   } else {
     for (let i = 0; i < original.auditTrail.length; i++) {
       checkedRecords++;
-      if (canonicalJson(original.auditTrail[i]) !== canonicalJson(restAudit[i])) {
+      if (canonicalJson(original.auditTrail[i]) !== canonicalJson(restored.auditTrail[i])) {
         mismatches.push({
           collection: 'auditTrail',
           id: original.auditTrail[i].id,
@@ -268,9 +302,16 @@ export function verifyRestoreParity(
         });
       }
     }
+    const last = restored.auditTrail.at(-1);
+    if (!last || last.action !== 'system.restore') {
+      mismatches.push({
+        collection: 'auditTrail',
+        id: last?.id ?? '(missing)',
+        detail: 'Expected trailing system.restore audit entry per Import rule 8',
+      });
+    }
   }
 
-  // Referential link integrity checks on the restored store
   const checkLink = (
     collection: string,
     id: string,
@@ -327,6 +368,11 @@ export function verifyRestoreParity(
     for (const line of po.lines) {
       checkLink('purchaseOrders', po.id, `line[${line.lineNumber}].partId`, line.partId, restored.parts);
     }
+  }
+  for (const ph of restored.photos.values()) {
+    checkLink('photos', ph.id, 'siteId', ph.siteId, restored.sites);
+    checkLink('photos', ph.id, 'workOrderId', ph.workOrderId, restored.workOrders);
+    checkLink('photos', ph.id, 'assetId', ph.assetId, restored.assets);
   }
   for (const rec of restored.recordings.values()) {
     checkLink('recordings', rec.id, 'siteId', rec.siteId, restored.sites);

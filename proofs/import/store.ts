@@ -6,6 +6,7 @@ import type {
   LocationRecord,
   PartMovementRecord,
   PartRecord,
+  PhotoAttachmentRecord,
   PmScheduleRecord,
   PurchaseOrderRecord,
   Site,
@@ -25,6 +26,7 @@ export class HumStore {
   readonly workOrders = new Map<string, WorkOrderRecord>();
   readonly partMovements = new Map<string, PartMovementRecord>();
   readonly purchaseOrders = new Map<string, PurchaseOrderRecord>();
+  readonly photos = new Map<string, PhotoAttachmentRecord>();
   readonly recordings = new Map<string, VoiceRecordingRecord>();
   readonly auditTrail: AuditEntry[] = [];
   readonly importBatches = new Map<string, ImportBatchRecord>();
@@ -48,26 +50,11 @@ export class HumStore {
       this.workOrders.size === 0 &&
       this.partMovements.size === 0 &&
       this.purchaseOrders.size === 0 &&
+      this.photos.size === 0 &&
       this.recordings.size === 0 &&
       this.auditTrail.length === 0 &&
       this.importBatches.size === 0
     );
-  }
-
-  clear(): void {
-    this.sites.clear();
-    this.locations.clear();
-    this.assets.clear();
-    this.parts.clear();
-    this.stockBins.clear();
-    this.pms.clear();
-    this.workOrders.clear();
-    this.partMovements.clear();
-    this.purchaseOrders.clear();
-    this.recordings.clear();
-    this.auditTrail.length = 0;
-    this.importBatches.clear();
-    this.idCounters.clear();
   }
 
   addSite(site: Site): void {
@@ -116,15 +103,13 @@ export class HumStore {
         return this.partMovements;
       case 'purchase_order':
         return this.purchaseOrders;
+      case 'photo':
+        return this.photos;
       case 'recording':
         return this.recordings;
     }
   }
 
-  /**
-   * Computes total stock value + net issue charges vs. total receipts/opening balances
-   * to verify that imported stock integrates cleanly with the parts cost ledger.
-   */
   getSiteInventorySummary(siteId: string): {
     totalOnHandUnits: number;
     totalStockValueCents: number;
