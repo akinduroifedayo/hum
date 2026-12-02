@@ -4,27 +4,25 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { FaultInjectingTransport } from "./fault-proxy.ts";
-import {
-  DEFAULT_SPEC_POLICY,
-  type AttachmentRegisterPayload,
-  type ChecklistCompletionPayload,
-  type DeviceSyncStatus,
-  type MeterReadingPayload,
-  type MutableWorkOrderField,
-  type MutationKind,
-  type MutationPayload,
-  type PartBinRecord,
-  type PartMovementPayload,
-  type PullResponse,
-  type PushMutationResponse,
-  type ReviewQueueRecord,
-  type SyncConflictRecord,
-  type SyncSpecPolicy,
-  type SyncState,
-  type TimeLogPayload,
-  type WorkOrderCloseoutPayload,
-  type WorkOrderPatchPayload,
-  type WorkOrderRecord,
+import type {
+  AttachmentRegisterPayload,
+  ChecklistCompletionPayload,
+  DeviceSyncStatus,
+  MeterReadingPayload,
+  MutableWorkOrderField,
+  MutationKind,
+  MutationPayload,
+  PartBinRecord,
+  PartMovementPayload,
+  PullResponse,
+  PushMutationResponse,
+  ReviewQueueRecord,
+  SyncConflictRecord,
+  SyncState,
+  TimeLogPayload,
+  WorkOrderCloseoutPayload,
+  WorkOrderPatchPayload,
+  WorkOrderRecord,
 } from "./types.ts";
 
 const LOCAL_SCHEMA = `
@@ -89,7 +87,6 @@ export class OfflineDevice {
   public readonly dbPath: string;
   public readonly mediaDir: string;
   private db: DatabaseSync;
-  private policy: SyncSpecPolicy;
   private seqCounter = 0;
 
   public openConflicts: SyncConflictRecord[] = [];
@@ -103,13 +100,11 @@ export class OfflineDevice {
     siteId: string;
     userId: string;
     transport: FaultInjectingTransport;
-    policy?: Partial<SyncSpecPolicy>;
   }) {
     this.deviceId = options.deviceId;
     this.siteId = options.siteId;
     this.userId = options.userId;
     this.transport = options.transport;
-    this.policy = { ...DEFAULT_SPEC_POLICY, ...(options.policy ?? {}) };
 
     this.dir = fs.mkdtempSync(
       path.join(os.tmpdir(), `hum-proof-15-${this.deviceId}-`)
@@ -122,10 +117,6 @@ export class OfflineDevice {
     this.db.exec("PRAGMA journal_mode = WAL;");
     this.db.exec("PRAGMA synchronous = FULL;");
     this.db.exec(LOCAL_SCHEMA);
-  }
-
-  setPolicy(patch: Partial<SyncSpecPolicy>): void {
-    this.policy = { ...this.policy, ...patch };
   }
 
   /**
@@ -523,12 +514,8 @@ export class OfflineDevice {
       return "saved_on_device";
     }
 
-    const hasPendingMedia = attRows.some((r) => r.sync_state !== "synced");
-    if (
-      hasPendingMedia &&
-      this.policy.workOrderSyncStateWithPendingMedia ===
-        "uploading_until_verified"
-    ) {
+    // WO rule 20: work order shows Uploading until every attached photo/recording is uploaded and verified
+    if (attRows.some((r) => r.sync_state !== "synced")) {
       return "uploading";
     }
     return "synced";

@@ -28,62 +28,6 @@ export type MutableWorkOrderField =
   | "cause"
   | "remedy";
 
-export interface SyncSpecPolicy {
-  /**
-   * Spec Problem 1 (WO rule 18 vs Glossary "Complete: Still editable"):
-   * - "base_version": an entry is late-after-Complete only if it was made before seeing
-   *   the Complete version (base_version < completed_at_version).
-   * - "arrival_time": literal wording — any offline entry arriving after Complete by
-   *   someone else is treated as late even if the author already synced the Complete state.
-   */
-  completeByOtherCheck: "base_version" | "arrival_time";
-
-  /**
-   * Spec Problem 2 (WO rule 18 + Assets/Roles rule 8):
-   * - "apply_on_arrival": literal wording — physical facts (parts/meters) from an expired
-   *   guest still apply immediately on arrival before supervisor review.
-   * - "quarantine_until_review": expired guest physical facts wait in the review queue
-   *   until a supervisor accepts them.
-   */
-  expiredGuestPhysicalFacts: "apply_on_arrival" | "quarantine_until_review";
-
-  /**
-   * Spec Problem 3 (WO rule 19 "from the same starting value"):
-   * - "version_history": detect conflict whenever server touched the field after base_version,
-   *   even if server bounced A -> B -> A so current value equals base value.
-   * - "value_equality": only conflict when current server value differs from base value.
-   */
-  bounceBackConflictDetection: "version_history" | "value_equality";
-
-  /**
-   * Spec Problem 4 (WO rule 18 + Parts rule 10):
-   * - "replay_subsequent_movements": when a cycle count dated before later movements arrives
-   *   late, recompute on_hand = late_count + sum(movements dated after late_count).
-   * - "overwrite_on_hand": literal "count moves stock at once" overwrites on_hand to count,
-   *   wiping out movements that happened after the count.
-   */
-  lateCycleCountPolicy: "replay_subsequent_movements" | "overwrite_on_hand";
-
-  /**
-   * Spec Problem 5 (WO rule 11 + Field reliability sync states):
-   * - "uploading_until_verified": a work order with pending media stays "uploading" until
-   *   all attached media finish resumable upload and pass SHA-256 verification.
-   * - "synced_metadata_separately": work order reports "synced" once text syncs while media
-   *   uploads independently.
-   */
-  workOrderSyncStateWithPendingMedia:
-    | "uploading_until_verified"
-    | "synced_metadata_separately";
-}
-
-export const DEFAULT_SPEC_POLICY: SyncSpecPolicy = {
-  completeByOtherCheck: "base_version",
-  expiredGuestPhysicalFacts: "apply_on_arrival",
-  bounceBackConflictDetection: "version_history",
-  lateCycleCountPolicy: "replay_subsequent_movements",
-  workOrderSyncStateWithPendingMedia: "uploading_until_verified",
-};
-
 export interface WorkOrderRecord {
   id: string;
   site_id: string;
@@ -122,6 +66,7 @@ export interface PartBinRecord {
   bin_code: string;
   on_hand: number;
   last_count_at: string | null;
+  needs_recount: boolean;
   version: number;
 }
 
@@ -246,6 +191,7 @@ export interface PushMutationResponse {
   review_item_id?: string;
   late_reasons?: string[];
   physical_fact_applied?: boolean;
+  recount_flagged?: boolean;
   pm_work_order_created_id?: string | null;
 }
 

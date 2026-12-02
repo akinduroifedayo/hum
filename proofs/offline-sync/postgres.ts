@@ -93,6 +93,7 @@ CREATE TABLE IF NOT EXISTS parts_bins (
   bin_code TEXT NOT NULL,
   on_hand INTEGER NOT NULL,
   last_count_at TIMESTAMPTZ,
+  needs_recount BOOLEAN NOT NULL DEFAULT FALSE,
   version INTEGER NOT NULL DEFAULT 1
 );
 
@@ -125,6 +126,8 @@ CREATE TABLE IF NOT EXISTS meter_readings (
   meter_id TEXT NOT NULL,
   value INTEGER NOT NULL,
   occurred_at TIMESTAMPTZ NOT NULL,
+  voided BOOLEAN NOT NULL DEFAULT FALSE,
+  void_reason TEXT,
   actor_user_id TEXT NOT NULL,
   device_id TEXT NOT NULL,
   idempotency_key TEXT NOT NULL UNIQUE,
@@ -139,6 +142,8 @@ CREATE TABLE IF NOT EXISTS part_movements (
   asset_id TEXT,
   kind TEXT NOT NULL,
   quantity INTEGER NOT NULL,
+  applied_delta INTEGER NOT NULL DEFAULT 0,
+  reason TEXT,
   occurred_at TIMESTAMPTZ NOT NULL,
   applied_to_on_hand BOOLEAN NOT NULL,
   charge_status TEXT NOT NULL,

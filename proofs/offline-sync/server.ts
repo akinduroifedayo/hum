@@ -4,23 +4,21 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import type { Pool, PoolClient } from "pg";
-import {
-  DEFAULT_SPEC_POLICY,
-  type AttachmentRegisterPayload,
-  type ChecklistCompletionPayload,
-  type MeterReadingPayload,
-  type MutableWorkOrderField,
-  type PartMovementPayload,
-  type PullResponse,
-  type PushMutationRequest,
-  type PushMutationResponse,
-  type ReviewQueueRecord,
-  type SyncConflictRecord,
-  type SyncSpecPolicy,
-  type TimeLogPayload,
-  type WorkOrderCloseoutPayload,
-  type WorkOrderPatchPayload,
-  type WorkOrderRecord,
+import type {
+  AttachmentRegisterPayload,
+  ChecklistCompletionPayload,
+  MeterReadingPayload,
+  MutableWorkOrderField,
+  PartMovementPayload,
+  PullResponse,
+  PushMutationRequest,
+  PushMutationResponse,
+  ReviewQueueRecord,
+  SyncConflictRecord,
+  TimeLogPayload,
+  WorkOrderCloseoutPayload,
+  WorkOrderPatchPayload,
+  WorkOrderRecord,
 } from "./types.ts";
 
 const MUTABLE_WO_FIELDS: ReadonlySet<string> = new Set<MutableWorkOrderField>([
@@ -34,8 +32,18 @@ const MUTABLE_WO_FIELDS: ReadonlySet<string> = new Set<MutableWorkOrderField>([
   "remedy",
 ]);
 
+const RECOUNT_WINDOW_MS = 5 * 60 * 1000;
+
 function deepEqual(a: unknown, b: unknown): boolean {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+class HttpError extends Error {
+  public readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
 }
 
 async function readBodyBuffer(req: http.IncomingMessage): Promise<Buffer> {
@@ -64,16 +72,10 @@ function sendJson(
 export interface SyncServer {
   baseUrl: string;
   mediaDir: string;
-  policy: SyncSpecPolicy;
-  setPolicy: (patch: Partial<SyncSpecPolicy>) => void;
   close: () => Promise<void>;
 }
 
-export async function startSyncServer(
-  pool: Pool,
-  initialPolicy: Partial<SyncSpecPolicy> = {}
-): Promise<SyncServer> {
-  const policy: SyncSpecPolicy = { ...DEFAULT_SPEC_POLICY, ...initialPolicy };
+export async function startSyncServer(pool: Pool): Promise<SyncServer> {
   const mediaDir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-proof-15-media-"));
 
   async function appendChangeLog(
@@ -159,16 +161,13 @@ export async function startSyncServer(
           wo.completed_by &&
           wo.completed_by !== actorUserId
         ) {
-          if (policy.completeByOtherCheck === "arrival_time") {
+          // WO rule 18: late only if made before the device had seen Complete
+          const completedAt = wo.completed_at_version ?? wo.version;
+          if (
+            entityBaseVersion === undefined ||
+            entityBaseVersion < completedAt
+          ) {
             reasons.push("work_order_completed_by_other");
-          } else {
-            const completedAt = wo.completed_at_version ?? wo.version;
-            if (
-              entityBaseVersion === undefined ||
-              entityBaseVersion < completedAt
-            ) {
-              reasons.push("work_order_completed_by_other");
-            }
           }
         }
       }
@@ -187,14 +186,33 @@ export async function startSyncServer(
     return { reasons, wo };
   }
 
+  async function assertAllMediaVerifiedForClose(
+    client: PoolClient,
+    workOrderId: string
+  ): Promise<void> {
+    // WO rule 20: a supervisor cannot Close a work order until every attached photo/recording is verified
+    const unverifiedRes = await client.query<{ id: string; upload_state: string }>(
+      `SELECT id, upload_state
+       FROM attachments
+       WHERE work_order_id = $1 AND upload_state != 'verified'`,
+      [workOrderId]
+    );
+    if (unverifiedRes.rows.length > 0) {
+      throw new HttpError(
+        409,
+        `WO rule 20: cannot Close work order ${workOrderId} while ${unverifiedRes.rows.length} attachment(s) are not verified`
+      );
+    }
+  }
+
   async function applyMeterReadingPhysical(
     client: PoolClient,
     req: PushMutationRequest,
     payload: MeterReadingPayload
   ): Promise<{ syncSeq: number; pmWorkOrderId: string | null }> {
     await client.query(
-      `INSERT INTO meter_readings (id, site_id, asset_id, meter_id, value, occurred_at, actor_user_id, device_id, idempotency_key)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      `INSERT INTO meter_readings (id, site_id, asset_id, meter_id, value, occurred_at, voided, actor_user_id, device_id, idempotency_key)
+       VALUES ($1, $2, $3, $4, $5, $6, FALSE, $7, $8, $9)`,
       [
         payload.reading_id,
         req.site_id,
@@ -280,15 +298,24 @@ export async function startSyncServer(
     req: PushMutationRequest,
     payload: PartMovementPayload,
     isLate: boolean
-  ): Promise<{ syncSeq: number; appliedToOnHand: boolean }> {
+  ): Promise<{
+    syncSeq: number;
+    appliedToOnHand: boolean;
+    recountFlagged: boolean;
+  }> {
     const binRes = await client.query<{
       id: string;
       on_hand: number;
       last_count_at: string | null;
+      needs_recount: boolean;
       version: number;
-    }>(`SELECT id, on_hand, last_count_at, version FROM parts_bins WHERE id = $1 FOR UPDATE`, [
-      payload.bin_id,
-    ]);
+    }>(
+      `SELECT id, on_hand, last_count_at, needs_recount, version
+       FROM parts_bins
+       WHERE id = $1
+       FOR UPDATE`,
+      [payload.bin_id]
+    );
     if (binRes.rows.length === 0) {
       throw new Error(`Unknown bin_id: ${payload.bin_id}`);
     }
@@ -301,8 +328,30 @@ export async function startSyncServer(
     let appliedToOnHand = true;
     let nextOnHand = bin.on_hand;
     let nextLastCountAt = bin.last_count_at;
+    let recountFlagged = bin.needs_recount;
 
     if (payload.kind === "issue" || payload.kind === "return") {
+      // Check WO rule 18 5-minute window against any cycle count on the same bin
+      const nearbyCounts = await client.query<{ occurred_at: string }>(
+        `SELECT occurred_at FROM part_movements
+         WHERE bin_id = $1 AND kind = 'cycle_count'`,
+        [payload.bin_id]
+      );
+      if (
+        lastCountMs !== null &&
+        Math.abs(occurredMs - lastCountMs) <= RECOUNT_WINDOW_MS
+      ) {
+        recountFlagged = true;
+      }
+      for (const c of nearbyCounts.rows) {
+        if (
+          Math.abs(occurredMs - new Date(c.occurred_at).getTime()) <=
+          RECOUNT_WINDOW_MS
+        ) {
+          recountFlagged = true;
+        }
+      }
+
       if (lastCountMs !== null && occurredMs < lastCountMs) {
         // WO rule 18: stock movement dated before a later count is already inside that count
         appliedToOnHand = false;
@@ -312,39 +361,49 @@ export async function startSyncServer(
         nextOnHand = bin.on_hand + delta;
       }
     } else if (payload.kind === "cycle_count") {
-      if (policy.lateCycleCountPolicy === "overwrite_on_hand") {
-        nextOnHand = payload.quantity;
-        nextLastCountAt = payload.occurred_at;
+      // Check WO rule 18 5-minute window against any issue/return on the same bin
+      const allMovements = await client.query<{
+        kind: string;
+        quantity: number;
+        occurred_at: string;
+      }>(
+        `SELECT kind, quantity, occurred_at
+         FROM part_movements
+         WHERE bin_id = $1 AND kind IN ('issue', 'return')`,
+        [payload.bin_id]
+      );
+      for (const m of allMovements.rows) {
+        if (
+          Math.abs(occurredMs - new Date(m.occurred_at).getTime()) <=
+          RECOUNT_WINDOW_MS
+        ) {
+          recountFlagged = true;
+        }
+      }
+
+      if (lastCountMs !== null && occurredMs < lastCountMs) {
+        // Older than an already-recorded later cycle count
+        appliedToOnHand = false;
       } else {
-        // Check if there is a newer cycle count already recorded
-        if (lastCountMs !== null && occurredMs < lastCountMs) {
-          appliedToOnHand = false;
-        } else {
-          // Replay any movements dated strictly after this cycle count
-          const laterRes = await client.query<{
-            kind: string;
-            quantity: number;
-          }>(
-            `SELECT kind, quantity
-             FROM part_movements
-             WHERE bin_id = $1 AND kind IN ('issue', 'return') AND occurred_at > $2`,
-            [payload.bin_id, payload.occurred_at]
-          );
-          let deltaAfter = 0;
-          for (const row of laterRes.rows) {
+        // WO rule 18: late count applies as of when it was taken, with later movements replayed on top
+        let deltaAfter = 0;
+        for (const row of allMovements.rows) {
+          if (new Date(row.occurred_at).getTime() > occurredMs) {
             deltaAfter += row.kind === "issue" ? -row.quantity : row.quantity;
           }
-          nextOnHand = payload.quantity + deltaAfter;
-          nextLastCountAt = payload.occurred_at;
         }
+        nextOnHand = payload.quantity + deltaAfter;
+        nextLastCountAt = payload.occurred_at;
       }
     }
 
+    const appliedDelta = appliedToOnHand ? nextOnHand - bin.on_hand : 0;
+
     await client.query(
       `INSERT INTO part_movements (
-         id, site_id, bin_id, work_order_id, asset_id, kind, quantity, occurred_at,
-         applied_to_on_hand, charge_status, actor_user_id, device_id, idempotency_key
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+         id, site_id, bin_id, work_order_id, asset_id, kind, quantity, applied_delta,
+         occurred_at, applied_to_on_hand, charge_status, actor_user_id, device_id, idempotency_key
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
       [
         payload.movement_id,
         req.site_id,
@@ -353,6 +412,7 @@ export async function startSyncServer(
         payload.asset_id,
         payload.kind,
         payload.quantity,
+        appliedDelta,
         payload.occurred_at,
         appliedToOnHand,
         isLate ? "pending_review" : "charged",
@@ -362,12 +422,12 @@ export async function startSyncServer(
       ]
     );
 
-    if (appliedToOnHand) {
+    if (appliedToOnHand || recountFlagged !== bin.needs_recount) {
       await client.query(
         `UPDATE parts_bins
-         SET on_hand = $1, last_count_at = $2, version = version + 1
-         WHERE id = $3`,
-        [nextOnHand, nextLastCountAt, payload.bin_id]
+         SET on_hand = $1, last_count_at = $2, needs_recount = $3, version = version + 1
+         WHERE id = $4`,
+        [nextOnHand, nextLastCountAt, recountFlagged, payload.bin_id]
       );
     }
 
@@ -381,9 +441,10 @@ export async function startSyncServer(
         movement_id: payload.movement_id,
         applied_to_on_hand: appliedToOnHand,
         on_hand: nextOnHand,
+        needs_recount: recountFlagged,
       }
     );
-    return { syncSeq, appliedToOnHand };
+    return { syncSeq, appliedToOnHand, recountFlagged };
   }
 
   async function handlePushMutation(
@@ -425,15 +486,14 @@ export async function startSyncServer(
           p.asset_id,
           req.entity_base_version
         );
-        const quarantineGuest =
-          reasons.includes("guest_access_ended") &&
-          policy.expiredGuestPhysicalFacts === "quarantine_until_review";
+        // WO rule 18 Guest exception: meter readings from an expired guest are held until accepted
+        const holdForGuest = reasons.includes("guest_access_ended");
 
         if (reasons.length > 0) {
           let syncSeq = 0;
           let pmWorkOrderId: string | null = null;
           let physicalApplied = false;
-          if (!quarantineGuest) {
+          if (!holdForGuest) {
             const res = await applyMeterReadingPhysical(client, req, p);
             syncSeq = res.syncSeq;
             pmWorkOrderId = res.pmWorkOrderId;
@@ -498,17 +558,19 @@ export async function startSyncServer(
           p.asset_id,
           req.entity_base_version
         );
-        const quarantineGuest =
-          reasons.includes("guest_access_ended") &&
-          policy.expiredGuestPhysicalFacts === "quarantine_until_review";
+        // WO rule 18 Guest exception: stock counts from an expired guest are held until accepted
+        const holdForGuest =
+          reasons.includes("guest_access_ended") && p.kind === "cycle_count";
 
         if (reasons.length > 0) {
           let syncSeq = 0;
           let physicalApplied = false;
-          if (!quarantineGuest) {
+          let recountFlagged = false;
+          if (!holdForGuest) {
             const res = await applyPartMovementPhysical(client, req, p, true);
             syncSeq = res.syncSeq;
             physicalApplied = true;
+            recountFlagged = res.recountFlagged;
           }
           const reviewId = `rev-${crypto.randomUUID()}`;
           await client.query(
@@ -545,9 +607,10 @@ export async function startSyncServer(
             review_item_id: reviewId,
             late_reasons: reasons,
             physical_fact_applied: physicalApplied,
+            recount_flagged: recountFlagged,
           };
         } else {
-          const { syncSeq } = await applyPartMovementPhysical(
+          const { syncSeq, recountFlagged } = await applyPartMovementPhysical(
             client,
             req,
             p,
@@ -558,6 +621,7 @@ export async function startSyncServer(
             outcome: "applied",
             sync_seq: syncSeq,
             physical_fact_applied: true,
+            recount_flagged: recountFlagged,
           };
         }
       } else if (req.kind === "checklist_completion") {
@@ -754,6 +818,31 @@ export async function startSyncServer(
           throw new Error(`Unknown work_order_id: ${p.work_order_id}`);
         }
 
+        // WO rule 20: register placeholder pending rows for attached media immediately on closeout push
+        if (req.kind === "work_order_closeout") {
+          const closeout = p as WorkOrderCloseoutPayload;
+          for (const attId of closeout.attachment_ids ?? []) {
+            await client.query(
+              `INSERT INTO attachments (id, site_id, work_order_id, kind, filename, total_bytes, uploaded_bytes, expected_sha256, upload_state, actor_user_id, device_id, idempotency_key)
+               VALUES ($1,$2,$3,'photo','pending',0,0,'pending','pending',$4,$5,$6)
+               ON CONFLICT (id) DO NOTHING`,
+              [
+                attId,
+                req.site_id,
+                p.work_order_id,
+                req.actor_user_id,
+                req.device_id,
+                `${req.idempotency_key}:${attId}`,
+              ]
+            );
+          }
+        }
+
+        // WO rule 20: a supervisor cannot Close a work order before all attached media are verified
+        if (p.changed_fields.status === "Closed") {
+          await assertAllMediaVerifiedForClose(client, p.work_order_id);
+        }
+
         const fieldVersions = wo.field_versions ?? {};
         const conflictingFields: Array<{
           field: MutableWorkOrderField;
@@ -772,13 +861,9 @@ export async function startSyncServer(
           if (deepEqual(serverValue, clientValue)) {
             continue;
           }
+          // WO rule 19: conflict is by per-field version, including change-and-change-back
           const fieldVersion = fieldVersions[typedField] ?? 1;
-          const fieldChangedOnServer =
-            policy.bounceBackConflictDetection === "version_history"
-              ? fieldVersion > p.base_version
-              : !deepEqual(serverValue, baseValue);
-
-          if (fieldChangedOnServer) {
+          if (fieldVersion > p.base_version) {
             conflictingFields.push({
               field: typedField,
               baseValue,
@@ -960,6 +1045,67 @@ export async function startSyncServer(
     }
   }
 
+  async function handleCloseWorkOrder(
+    workOrderId: string,
+    actorUserId: string
+  ): Promise<WorkOrderRecord> {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const woRes = await client.query<WorkOrderRecord>(
+        `SELECT * FROM work_orders WHERE id = $1 FOR UPDATE`,
+        [workOrderId]
+      );
+      if (woRes.rows.length === 0) {
+        throw new HttpError(404, `Unknown work_order_id: ${workOrderId}`);
+      }
+      await assertAllMediaVerifiedForClose(client, workOrderId);
+
+      const wo = woRes.rows[0];
+      const nextVersion = wo.version + 1;
+      const nextFieldVersions = {
+        ...(wo.field_versions ?? {}),
+        status: nextVersion,
+      };
+      const updated = (
+        await client.query<WorkOrderRecord>(
+          `UPDATE work_orders
+           SET status = 'Closed', version = $1, field_versions = $2::jsonb, updated_at = NOW()
+           WHERE id = $3
+           RETURNING *`,
+          [nextVersion, JSON.stringify(nextFieldVersions), workOrderId]
+        )
+      ).rows[0];
+
+      await appendAudit(
+        client,
+        wo.site_id,
+        "work_order",
+        workOrderId,
+        actorUserId,
+        "closed",
+        { status: wo.status },
+        { status: "Closed" }
+      );
+      await appendChangeLog(
+        client,
+        wo.site_id,
+        "work_order",
+        workOrderId,
+        "closed",
+        { version: nextVersion }
+      );
+
+      await client.query("COMMIT");
+      return updated;
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
   async function handleResolveConflict(
     conflictId: string,
     body: {
@@ -991,6 +1137,10 @@ export async function startSyncServer(
           : body.choice === "keep_client"
             ? conflict.client_value
             : body.merged_value;
+
+      if (conflict.field_name === "status" && resolvedValue === "Closed") {
+        await assertAllMediaVerifiedForClose(client, wo.id);
+      }
 
       const nextVersion = wo.version + 1;
       const nextFieldVersions = {
@@ -1082,23 +1232,102 @@ export async function startSyncServer(
 
       if (body.decision === "reject") {
         if (!body.reason) {
-          throw new Error("Rejecting a review item requires a reason");
+          throw new HttpError(400, "Rejecting a review item requires a reason");
         }
         if (item.kind === "part_movement") {
           const p = item.payload as PartMovementPayload;
-          if (
-            (p.kind === "issue" || p.kind === "return") &&
-            !body.recharge_target
-          ) {
-            throw new Error(
-              "WO rule 18: rejected parts issue or return must be re-charged or credited to an asset or cost centre"
+          if (p.kind === "issue" || p.kind === "return") {
+            if (!body.recharge_target) {
+              throw new HttpError(
+                400,
+                "WO rule 18: rejected parts issue or return must be re-charged or credited to an asset or cost centre"
+              );
+            }
+            await client.query(
+              `UPDATE part_movements SET charge_status = $1 WHERE id = $2`,
+              [`recharged:${body.recharge_target}`, p.movement_id]
+            );
+          } else if (p.kind === "cycle_count" && item.physical_fact_applied) {
+            // WO rule 18: a rejected late count is reversed by an adjustment with the supervisor's reason (never deleted)
+            const origRes = await client.query<{ applied_delta: number }>(
+              `SELECT applied_delta FROM part_movements WHERE id = $1`,
+              [p.movement_id]
+            );
+            const appliedDelta = origRes.rows[0]?.applied_delta ?? 0;
+            const reversalDelta = -appliedDelta;
+            const adjId = `adj-${crypto.randomUUID()}`;
+            await client.query(
+              `UPDATE parts_bins SET on_hand = on_hand + $1, version = version + 1 WHERE id = $2`,
+              [reversalDelta, p.bin_id]
+            );
+            await client.query(
+              `INSERT INTO part_movements (
+                 id, site_id, bin_id, work_order_id, asset_id, kind, quantity, applied_delta,
+                 reason, occurred_at, applied_to_on_hand, charge_status, actor_user_id, device_id, idempotency_key
+               ) VALUES ($1,$2,$3,NULL,NULL,'adjustment',$4,$4,$5,NOW(),TRUE,'adjusted',$6,'server',$7)`,
+              [
+                adjId,
+                item.site_id,
+                p.bin_id,
+                reversalDelta,
+                body.reason,
+                body.actor_user_id,
+                `rev-adj:${reviewId}`,
+              ]
+            );
+            await appendAudit(
+              client,
+              item.site_id,
+              "part_bin",
+              p.bin_id,
+              body.actor_user_id,
+              "rejected_late_count_adjustment",
+              { count_movement_id: p.movement_id, applied_delta: appliedDelta },
+              { adjustment_id: adjId, reversal_delta: reversalDelta },
+              body.reason
             );
           }
-          await client.query(
-            `UPDATE part_movements SET charge_status = $1 WHERE id = $2`,
-            [`recharged:${body.recharge_target ?? "none"}`, p.movement_id]
+        } else if (item.kind === "meter_reading") {
+          const p = item.payload as MeterReadingPayload;
+          // WO rule 18: a rejected late meter reading is marked void and ignored for due points (never deleted)
+          if (item.physical_fact_applied) {
+            await client.query(
+              `UPDATE meter_readings SET voided = TRUE, void_reason = $1 WHERE id = $2`,
+              [body.reason, p.reading_id]
+            );
+          } else {
+            // Held guest reading: record as voided so it is kept in history and ignored for due points
+            await client.query(
+              `INSERT INTO meter_readings (id, site_id, asset_id, meter_id, value, occurred_at, voided, void_reason, actor_user_id, device_id, idempotency_key)
+               VALUES ($1,$2,$3,$4,$5,$6,TRUE,$7,$8,$9,$10)
+               ON CONFLICT (id) DO UPDATE SET voided = TRUE, void_reason = EXCLUDED.void_reason`,
+              [
+                p.reading_id,
+                item.site_id,
+                p.asset_id,
+                p.meter_id,
+                p.value,
+                p.occurred_at,
+                body.reason,
+                item.actor_user_id,
+                item.device_id,
+                item.idempotency_key,
+              ]
+            );
+          }
+          await appendAudit(
+            client,
+            item.site_id,
+            "meter_reading",
+            p.reading_id,
+            body.actor_user_id,
+            "voided_late_meter_reading",
+            { voided: false },
+            { voided: true },
+            body.reason
           );
         }
+
         await client.query(
           `UPDATE review_queue
            SET status = 'rejected', decision_reason = $1, recharge_target = $2
@@ -1349,6 +1578,20 @@ export async function startSyncServer(
         return;
       }
 
+      const closeMatch = url.pathname.match(/^\/work-orders\/([^/]+)\/close$/);
+      if (method === "POST" && closeMatch) {
+        const buf = await readBodyBuffer(req);
+        const body = JSON.parse(buf.toString("utf8")) as {
+          actor_user_id: string;
+        };
+        const updated = await handleCloseWorkOrder(
+          closeMatch[1],
+          body.actor_user_id
+        );
+        sendJson(res, 200, updated);
+        return;
+      }
+
       const conflictMatch = url.pathname.match(
         /^\/sync\/conflicts\/([^/]+)\/resolve$/
       );
@@ -1390,7 +1633,12 @@ export async function startSyncServer(
         await pool.query(
           `INSERT INTO attachments (id, site_id, work_order_id, kind, filename, total_bytes, uploaded_bytes, expected_sha256, upload_state, actor_user_id, device_id, idempotency_key)
            VALUES ($1,$2,$3,$4,$5,$6,0,$7,'uploading',$8,$9,$10)
-           ON CONFLICT (id) DO UPDATE SET upload_state = CASE WHEN attachments.upload_state = 'verified' THEN 'verified' ELSE 'uploading' END`,
+           ON CONFLICT (id) DO UPDATE SET
+             kind = EXCLUDED.kind,
+             filename = EXCLUDED.filename,
+             total_bytes = EXCLUDED.total_bytes,
+             expected_sha256 = EXCLUDED.expected_sha256,
+             upload_state = CASE WHEN attachments.upload_state = 'verified' THEN 'verified' ELSE 'uploading' END`,
           [
             body.attachment_id,
             body.site_id,
@@ -1444,6 +1692,11 @@ export async function startSyncServer(
           : 0;
 
         if (method === "HEAD") {
+          // If only a placeholder row exists (total_bytes === 0), return 404 so client initializes via POST /tus/uploads
+          if (att.total_bytes === 0 && att.upload_state === "pending") {
+            sendJson(res, 404, { error: "upload_not_initialized" });
+            return;
+          }
           res.writeHead(200, {
             "upload-offset": String(currentOffset),
             "upload-length": String(att.total_bytes),
@@ -1511,7 +1764,8 @@ export async function startSyncServer(
 
       sendJson(res, 404, { error: "not_found" });
     } catch (err) {
-      sendJson(res, 500, {
+      const status = err instanceof HttpError ? err.status : 500;
+      sendJson(res, status, {
         error: err instanceof Error ? err.message : String(err),
       });
     }
@@ -1529,10 +1783,6 @@ export async function startSyncServer(
   return {
     baseUrl,
     mediaDir,
-    policy,
-    setPolicy(patch: Partial<SyncSpecPolicy>) {
-      Object.assign(policy, patch);
-    },
     close: async () => {
       await new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));

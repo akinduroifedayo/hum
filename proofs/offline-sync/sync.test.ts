@@ -49,13 +49,6 @@ describe("Hum #15 Offline Sync Risk Proof", () => {
 
   it("passes the 500-action hostile offline workload across 3 SQLite devices + PostgreSQL", async () => {
     await resetDatabase(pg.pool);
-    srv.setPolicy({
-      completeByOtherCheck: "base_version",
-      expiredGuestPhysicalFacts: "apply_on_arrival",
-      bounceBackConflictDetection: "version_history",
-      lateCycleCountPolicy: "replay_subsequent_movements",
-      workOrderSyncStateWithPendingMedia: "uploading_until_verified",
-    });
 
     const siteId = "site-1";
 
@@ -653,10 +646,20 @@ describe("Hum #15 Offline Sync Risk Proof", () => {
           (r.kind === "part_movement" || r.kind === "meter_reading") &&
           r.physical_fact_applied
       ).length;
+      const heldGuestPhysical = reviewRes.rows.filter(
+        (r) =>
+          (r.kind === "part_movement" || r.kind === "meter_reading") &&
+          !r.physical_fact_applied
+      ).length;
       assert.equal(
         latePhysicalApplied,
-        15,
-        "Expected all 15 late physical facts (5 retired-asset meters + 10 late parts issues) applied on arrival"
+        14,
+        "Expected 14 late physical facts applied on arrival (4 retired-asset meters + 10 late parts issues)"
+      );
+      assert.equal(
+        heldGuestPhysical,
+        1,
+        "Expected 1 expired-guest meter reading held until supervisor acceptance (WO rule 18 guest exception)"
       );
 
       // 5. Exact stock reconciliation across all 50 bins (including bins 46..50 with pre-count + post-count late issues!)
@@ -677,11 +680,11 @@ describe("Hum #15 Offline Sync Risk Proof", () => {
         assert.equal(b?.on_hand, 78, `bin-${i} should be 78 (pre-count ignored, post-count applied)`);
       }
 
-      // 6. Meter readings (120 normal + 5 late on Retired assets = 125) and PM triggers (exactly 10, zero duplicates)
+      // 6. Meter readings (120 normal + 4 late on Retired assets = 124; 1 expired-guest reading held) and PM triggers (exactly 10, zero duplicates)
       const mrCountRes = await pg.pool.query<{ c: string }>(
         `SELECT COUNT(*) AS c FROM meter_readings`
       );
-      assert.equal(Number(mrCountRes.rows[0].c), 125);
+      assert.equal(Number(mrCountRes.rows[0].c), 124);
       const pmFiredRes = await pg.pool.query<{ c: string }>(
         `SELECT COUNT(*) AS c FROM pm_triggers_fired`
       );
@@ -908,58 +911,72 @@ describe("Hum #15 Offline Sync Risk Proof", () => {
   });
 
   // =========================================================================
-  // MINIMAL REPRODUCERS FOR SPEC PROBLEMS (5)
+  // DIRECT COMPLIANCE TESTS FOR DECIDED RULES (PR #45: WO RULES 18, 19, 20)
   // =========================================================================
 
-  it("Spec Problem 1: post-Complete edit by another user after syncing Complete (base_version vs arrival_time)", async () => {
+  it("WO rule 18: late-after-Complete only when entry was made before device saw Complete", async () => {
     await resetDatabase(pg.pool);
     await pg.pool.query(
       `INSERT INTO assets (id, site_id, name, state) VALUES ('asset-1', 'site-1', 'Pump 1', 'In service')`
     );
     await pg.pool.query(
-      `INSERT INTO work_orders (id, site_id, asset_id, title, status, priority, completed_by, completed_at_version, version)
-       VALUES ('wo-1', 'site-1', 'asset-1', 'WO 1', 'Complete', 3, 'tech-alice', 2, 2)`
+      `INSERT INTO work_orders (id, site_id, asset_id, title, status, priority, version)
+       VALUES ('wo-1', 'site-1', 'asset-1', 'WO 1', 'In progress', 3, 1)`
     );
 
-    const devBob = new OfflineDevice({
-      deviceId: "phone-bob",
+    const devStale = new OfflineDevice({
+      deviceId: "phone-stale",
       siteId: "site-1",
       userId: "tech-bob",
       transport: new FaultInjectingTransport(srv.baseUrl),
     });
+    const devFresh = new OfflineDevice({
+      deviceId: "phone-fresh",
+      siteId: "site-1",
+      userId: "tech-carol",
+      transport: new FaultInjectingTransport(srv.baseUrl),
+    });
 
     try {
-      // Tech Bob syncs v2 (already sees WO-1 is Complete, which Glossary says is "Still editable")
-      await devBob.pull();
-      assert.equal(devBob.getLocalWorkOrder("wo-1")?.version, 2);
+      // Bob pulls v1 before Alice marks Complete
+      await devStale.pull();
+      await pg.pool.query(
+        `UPDATE work_orders
+         SET status = 'Complete', completed_by = 'tech-alice', completed_at_version = 2, version = 2
+         WHERE id = 'wo-1'`
+      );
+      // Carol pulls v2 (sees Complete, which stays editable until Closed)
+      await devFresh.pull();
 
-      // Policy A: base_version -> Bob's post-Complete time log applies directly
-      srv.setPolicy({ completeByOtherCheck: "base_version" });
-      devBob.recordTimeLog({
+      // Bob's entry made before seeing Complete -> late (review_queued)
+      devStale.recordTimeLog({
+        work_order_id: "wo-1",
+        minutes: 20,
+        occurred_at: new Date().toISOString(),
+      });
+      const resStale = await devStale.pushOutbox();
+      assert.equal(resStale[0].outcome, "review_queued");
+      assert.deepEqual(resStale[0].late_reasons, ["work_order_completed_by_other"]);
+
+      // Carol's entry made after seeing Complete -> normal (applied)
+      devFresh.recordTimeLog({
         work_order_id: "wo-1",
         minutes: 15,
         occurred_at: new Date().toISOString(),
       });
-      const resA = await devBob.pushOutbox();
-      assert.equal(resA[0].outcome, "applied");
-
-      // Policy B: literal arrival_time -> Bob's post-Complete time log is diverted to Review Queue
-      srv.setPolicy({ completeByOtherCheck: "arrival_time" });
-      devBob.recordTimeLog({
-        work_order_id: "wo-1",
-        minutes: 10,
-        occurred_at: new Date().toISOString(),
-      });
-      const resB = await devBob.pushOutbox();
-      assert.equal(resB[0].outcome, "review_queued");
-      assert.deepEqual(resB[0].late_reasons, ["work_order_completed_by_other"]);
+      const resFresh = await devFresh.pushOutbox();
+      assert.equal(resFresh[0].outcome, "applied");
     } finally {
-      devBob.closeAndCleanup();
+      devStale.closeAndCleanup();
+      devFresh.closeAndCleanup();
     }
   });
 
-  it("Spec Problem 2: expired guest physical facts mutate live stock before supervisor review", async () => {
+  it("WO rule 18 guest exception: expired guest counts and meter readings are held until accepted", async () => {
     await resetDatabase(pg.pool);
+    await pg.pool.query(
+      `INSERT INTO assets (id, site_id, name, state) VALUES ('asset-1', 'site-1', 'Pump 1', 'In service')`
+    );
     await pg.pool.query(
       `INSERT INTO parts_bins (id, site_id, part_id, bin_code, on_hand, version)
        VALUES ('bin-1', 'site-1', 'part-1', 'B-1', 50, 1)`
@@ -977,8 +994,6 @@ describe("Hum #15 Offline Sync Risk Proof", () => {
     });
 
     try {
-      // Policy A: literal WO rule 18 ("apply_on_arrival") -> expired guest zeros live bin before review!
-      srv.setPolicy({ expiredGuestPhysicalFacts: "apply_on_arrival" });
       devGuest.recordPartMovement({
         bin_id: "bin-1",
         work_order_id: null,
@@ -987,44 +1002,222 @@ describe("Hum #15 Offline Sync Risk Proof", () => {
         quantity: 0,
         occurred_at: new Date().toISOString(),
       });
-      const resA = await devGuest.pushOutbox();
-      assert.equal(resA[0].outcome, "review_queued");
-      assert.equal(resA[0].physical_fact_applied, true);
-      const onHandA = (
-        await pg.pool.query<{ on_hand: number }>(
-          `SELECT on_hand FROM parts_bins WHERE id = 'bin-1'`
-        )
-      ).rows[0].on_hand;
-      assert.equal(onHandA, 0, "Literal rule lets expired guest zero live stock before review");
+      devGuest.recordMeterReading({
+        asset_id: "asset-1",
+        meter_id: "hours-1",
+        value: 9999,
+        occurred_at: new Date().toISOString(),
+      });
+      const receipts = await devGuest.pushOutbox();
+      assert.equal(receipts.length, 2);
+      assert.equal(receipts[0].outcome, "review_queued");
+      assert.equal(receipts[0].physical_fact_applied, false);
+      assert.equal(receipts[1].outcome, "review_queued");
+      assert.equal(receipts[1].physical_fact_applied, false);
 
-      // Reset bin to 50 and test Policy B ("quarantine_until_review")
-      await pg.pool.query(
-        `UPDATE parts_bins SET on_hand = 50, last_count_at = NULL WHERE id = 'bin-1'`
-      );
-      srv.setPolicy({ expiredGuestPhysicalFacts: "quarantine_until_review" });
-      devGuest.recordPartMovement({
-        bin_id: "bin-1",
-        work_order_id: null,
-        asset_id: null,
-        kind: "cycle_count",
-        quantity: 0,
-        occurred_at: new Date().toISOString(),
-      });
-      const resB = await devGuest.pushOutbox();
-      assert.equal(resB[0].outcome, "review_queued");
-      assert.equal(resB[0].physical_fact_applied, false);
-      const onHandB = (
+      // Live stock remains 50 and meter_readings remains 0 while held
+      const binBefore = (
         await pg.pool.query<{ on_hand: number }>(
           `SELECT on_hand FROM parts_bins WHERE id = 'bin-1'`
         )
       ).rows[0].on_hand;
-      assert.equal(onHandB, 50, "Quarantine keeps live stock at 50 until supervisor accepts");
+      assert.equal(binBefore, 50);
+      const mrBefore = Number(
+        (await pg.pool.query<{ c: string }>(`SELECT COUNT(*) AS c FROM meter_readings`))
+          .rows[0].c
+      );
+      assert.equal(mrBefore, 0);
+
+      // Supervisor accepts the held count -> stock now updates to 0
+      await postJson(
+        `${srv.baseUrl}/sync/review-queue/${receipts[0].review_item_id}/decide`,
+        { decision: "accept", actor_user_id: "sup-1" }
+      );
+      const binAfter = (
+        await pg.pool.query<{ on_hand: number }>(
+          `SELECT on_hand FROM parts_bins WHERE id = 'bin-1'`
+        )
+      ).rows[0].on_hand;
+      assert.equal(binAfter, 0);
     } finally {
       devGuest.closeAndCleanup();
     }
   });
 
-  it("Spec Problem 3: bounce-back edit A -> B -> A vs offline edit A -> C (version_history vs value_equality)", async () => {
+  it("WO rule 18: rejected late count is reversed by adjustment and rejected reading is voided (neither deleted)", async () => {
+    await resetDatabase(pg.pool);
+    await pg.pool.query(
+      `INSERT INTO assets (id, site_id, name, state) VALUES ('asset-ret', 'site-1', 'Old Pump', 'Retired')`
+    );
+    await pg.pool.query(
+      `INSERT INTO parts_bins (id, site_id, part_id, bin_code, on_hand, version)
+       VALUES ('bin-1', 'site-1', 'part-1', 'B-1', 20, 1)`
+    );
+
+    const dev = new OfflineDevice({
+      deviceId: "phone-late-rev",
+      siteId: "site-1",
+      userId: "tech-1",
+      transport: new FaultInjectingTransport(srv.baseUrl),
+    });
+
+    try {
+      // Late cycle count on Retired asset (applied on arrival: 20 -> 14, delta = -6)
+      dev.recordPartMovement({
+        bin_id: "bin-1",
+        work_order_id: null,
+        asset_id: "asset-ret",
+        kind: "cycle_count",
+        quantity: 14,
+        occurred_at: new Date().toISOString(),
+      });
+      // Late meter reading on Retired asset (applied on arrival)
+      dev.recordMeterReading({
+        asset_id: "asset-ret",
+        meter_id: "hours-ret",
+        value: 8888,
+        occurred_at: new Date().toISOString(),
+      });
+      const receipts = await dev.pushOutbox();
+      assert.equal(receipts[0].physical_fact_applied, true);
+      assert.equal(receipts[1].physical_fact_applied, true);
+
+      const onHandApplied = (
+        await pg.pool.query<{ on_hand: number }>(
+          `SELECT on_hand FROM parts_bins WHERE id = 'bin-1'`
+        )
+      ).rows[0].on_hand;
+      assert.equal(onHandApplied, 14);
+
+      // Supervisor rejects the late count -> reversed by +6 adjustment, original count row preserved
+      await postJson(
+        `${srv.baseUrl}/sync/review-queue/${receipts[0].review_item_id}/decide`,
+        {
+          decision: "reject",
+          reason: "Miscounted wrong shelf",
+          actor_user_id: "sup-1",
+        }
+      );
+      const onHandReversed = (
+        await pg.pool.query<{ on_hand: number }>(
+          `SELECT on_hand FROM parts_bins WHERE id = 'bin-1'`
+        )
+      ).rows[0].on_hand;
+      assert.equal(onHandReversed, 20);
+      const movements = (
+        await pg.pool.query<{ kind: string; applied_delta: number; reason: string | null }>(
+          `SELECT kind, applied_delta, reason FROM part_movements WHERE bin_id = 'bin-1' ORDER BY created_at ASC`
+        )
+      ).rows;
+      assert.equal(movements.length, 2, "Original count must be kept, not deleted");
+      assert.equal(movements[0].kind, "cycle_count");
+      assert.equal(movements[1].kind, "adjustment");
+      assert.equal(movements[1].applied_delta, 6);
+      assert.equal(movements[1].reason, "Miscounted wrong shelf");
+
+      // Supervisor rejects the late meter reading -> marked voided, not deleted
+      await postJson(
+        `${srv.baseUrl}/sync/review-queue/${receipts[1].review_item_id}/decide`,
+        {
+          decision: "reject",
+          reason: "Typo on retired asset",
+          actor_user_id: "sup-1",
+        }
+      );
+      const mrRows = (
+        await pg.pool.query<{ voided: boolean; void_reason: string | null }>(
+          `SELECT voided, void_reason FROM meter_readings WHERE asset_id = 'asset-ret'`
+        )
+      ).rows;
+      assert.equal(mrRows.length, 1, "Rejected meter reading must be kept, not deleted");
+      assert.equal(mrRows[0].voided, true);
+      assert.equal(mrRows[0].void_reason, "Typo on retired asset");
+    } finally {
+      dev.closeAndCleanup();
+    }
+  });
+
+  it("WO rule 18: late count replays later movements and flags recount when within 5 minutes", async () => {
+    await resetDatabase(pg.pool);
+    await pg.pool.query(
+      `INSERT INTO parts_bins (id, site_id, part_id, bin_code, on_hand, version)
+       VALUES
+         ('bin-far', 'site-1', 'part-1', 'B-1', 10, 1),
+         ('bin-close', 'site-1', 'part-2', 'B-2', 10, 1)`
+    );
+
+    const devOnline = new OfflineDevice({
+      deviceId: "phone-online",
+      siteId: "site-1",
+      userId: "tech-b",
+      transport: new FaultInjectingTransport(srv.baseUrl),
+    });
+    const devLate = new OfflineDevice({
+      deviceId: "phone-late",
+      siteId: "site-1",
+      userId: "storekeeper-a",
+      transport: new FaultInjectingTransport(srv.baseUrl),
+    });
+
+    try {
+      // bin-far: 10:30 issue of 3, then late 10:00 count of 8 (30 min apart -> replay 8 - 3 = 5, NO recount flag)
+      devOnline.recordPartMovement({
+        bin_id: "bin-far",
+        work_order_id: null,
+        asset_id: null,
+        kind: "issue",
+        quantity: 3,
+        occurred_at: "2026-12-02T10:30:00.000Z",
+      });
+      // bin-close: 10:03 issue of 2, then late 10:00 count of 8 (3 min apart <= 5 min -> replay 8 - 2 = 6, AND flag recount!)
+      devOnline.recordPartMovement({
+        bin_id: "bin-close",
+        work_order_id: null,
+        asset_id: null,
+        kind: "issue",
+        quantity: 2,
+        occurred_at: "2026-12-02T10:03:00.000Z",
+      });
+      await devOnline.pushOutbox();
+
+      devLate.recordPartMovement({
+        bin_id: "bin-far",
+        work_order_id: null,
+        asset_id: null,
+        kind: "cycle_count",
+        quantity: 8,
+        occurred_at: "2026-12-02T10:00:00.000Z",
+      });
+      devLate.recordPartMovement({
+        bin_id: "bin-close",
+        work_order_id: null,
+        asset_id: null,
+        kind: "cycle_count",
+        quantity: 8,
+        occurred_at: "2026-12-02T10:00:00.000Z",
+      });
+      const res = await devLate.pushOutbox();
+      assert.equal(res[0].recount_flagged, false);
+      assert.equal(res[1].recount_flagged, true);
+
+      const bins = (
+        await pg.pool.query<{ id: string; on_hand: number; needs_recount: boolean }>(
+          `SELECT id, on_hand, needs_recount FROM parts_bins ORDER BY id ASC`
+        )
+      ).rows;
+      const binFar = bins.find((b) => b.id === "bin-far")!;
+      const binClose = bins.find((b) => b.id === "bin-close")!;
+      assert.equal(binFar.on_hand, 5);
+      assert.equal(binFar.needs_recount, false);
+      assert.equal(binClose.on_hand, 6);
+      assert.equal(binClose.needs_recount, true);
+    } finally {
+      devOnline.closeAndCleanup();
+      devLate.closeAndCleanup();
+    }
+  });
+
+  it("WO rule 19: field-version conflict detects change-and-change-back (3 -> 1 -> 3 vs offline 3 -> 2)", async () => {
     await resetDatabase(pg.pool);
     await pg.pool.query(
       `INSERT INTO assets (id, site_id, name, state) VALUES ('asset-1', 'site-1', 'Pump 1', 'In service')`
@@ -1043,138 +1236,28 @@ describe("Hum #15 Offline Sync Risk Proof", () => {
 
     try {
       await devA.pull();
-      // Server bounces priority 3 -> 1 (v2) -> 3 (v3)
+      // Server changes priority 3 -> 1 (v2) then explicitly reverts 1 -> 3 (v3)
       await pg.pool.query(
         `UPDATE work_orders SET priority = 3, version = 3, field_versions = '{"priority":3}'::jsonb WHERE id = 'wo-1'`
       );
 
-      // Policy A: version_history -> detects conflict because priority changed at v3 > base_version 1
-      srv.setPolicy({ bounceBackConflictDetection: "version_history" });
       devA.patchWorkOrder("wo-1", { priority: 2 });
-      const resA = await devA.pushOutbox();
-      assert.equal(resA[0].outcome, "conflict_open");
+      const res = await devA.pushOutbox();
+      assert.equal(res[0].outcome, "conflict_open");
+      assert.equal(res[0].conflict_ids?.length, 1);
 
-      // Policy B: value_equality -> silently overwrites because current server value (3) == base value (3)
-      srv.setPolicy({ bounceBackConflictDetection: "value_equality" });
-      // Reset local WO to v1 so next patch also has base_version=1, base_value=3
-      await pg.pool.query(
-        `UPDATE work_orders SET priority = 3, version = 3, field_versions = '{"priority":3}'::jsonb WHERE id = 'wo-1'`
-      );
-      const devB = new OfflineDevice({
-        deviceId: "phone-b",
-        siteId: "site-1",
-        userId: "tech-b",
-        transport: new FaultInjectingTransport(srv.baseUrl),
-      });
-      try {
-        await devB.pull();
-        // Force local copy to v1 to reproduce stale offline phone
-        await pg.pool.query(
-          `UPDATE work_orders SET priority = 3, version = 1, field_versions = '{"priority":1}'::jsonb WHERE id = 'wo-1'`
-        );
-        await devB.pull();
-        await pg.pool.query(
-          `UPDATE work_orders SET priority = 3, version = 3, field_versions = '{"priority":3}'::jsonb WHERE id = 'wo-1'`
-        );
-        devB.patchWorkOrder("wo-1", { priority: 2 });
-        const resB = await devB.pushOutbox();
-        assert.equal(resB[0].outcome, "merged");
-      } finally {
-        devB.closeAndCleanup();
-      }
+      const wo = (
+        await pg.pool.query<{ priority: number }>(
+          `SELECT priority FROM work_orders WHERE id = 'wo-1'`
+        )
+      ).rows[0];
+      assert.equal(wo.priority, 3, "Server value must not be silently overwritten");
     } finally {
       devA.closeAndCleanup();
     }
   });
 
-  it("Spec Problem 4: late cycle count dated before a newer online issue (replay vs overwrite)", async () => {
-    await resetDatabase(pg.pool);
-    await pg.pool.query(
-      `INSERT INTO parts_bins (id, site_id, part_id, bin_code, on_hand, version)
-       VALUES ('bin-1', 'site-1', 'part-1', 'B-1', 10, 1)`
-    );
-
-    const devOnline = new OfflineDevice({
-      deviceId: "phone-online",
-      siteId: "site-1",
-      userId: "tech-b",
-      transport: new FaultInjectingTransport(srv.baseUrl),
-    });
-    const devLate = new OfflineDevice({
-      deviceId: "phone-late",
-      siteId: "site-1",
-      userId: "storekeeper-a",
-      transport: new FaultInjectingTransport(srv.baseUrl),
-    });
-
-    try {
-      // 10:30: Tech B online issues 3 units (10 -> 7)
-      devOnline.recordPartMovement({
-        bin_id: "bin-1",
-        work_order_id: null,
-        asset_id: null,
-        kind: "issue",
-        quantity: 3,
-        occurred_at: "2026-12-02T10:30:00.000Z",
-      });
-      await devOnline.pushOutbox();
-
-      // Policy A: replay_subsequent_movements -> 10:00 count of 8 arrives at 11:00 -> 8 - 3 = 5 (true shelf!)
-      srv.setPolicy({ lateCycleCountPolicy: "replay_subsequent_movements" });
-      devLate.recordPartMovement({
-        bin_id: "bin-1",
-        work_order_id: null,
-        asset_id: null,
-        kind: "cycle_count",
-        quantity: 8,
-        occurred_at: "2026-12-02T10:00:00.000Z",
-      });
-      await devLate.pushOutbox();
-      const onHandReplay = (
-        await pg.pool.query<{ on_hand: number }>(
-          `SELECT on_hand FROM parts_bins WHERE id = 'bin-1'`
-        )
-      ).rows[0].on_hand;
-      assert.equal(onHandReplay, 5);
-
-      // Policy B: literal overwrite_on_hand -> wipes out Tech B's 10:30 issue of 3 units!
-      await resetDatabase(pg.pool);
-      await pg.pool.query(
-        `INSERT INTO parts_bins (id, site_id, part_id, bin_code, on_hand, version)
-         VALUES ('bin-1', 'site-1', 'part-1', 'B-1', 10, 1)`
-      );
-      srv.setPolicy({ lateCycleCountPolicy: "overwrite_on_hand" });
-      devOnline.recordPartMovement({
-        bin_id: "bin-1",
-        work_order_id: null,
-        asset_id: null,
-        kind: "issue",
-        quantity: 3,
-        occurred_at: "2026-12-02T10:30:00.000Z",
-      });
-      await devOnline.pushOutbox();
-      devLate.recordPartMovement({
-        bin_id: "bin-1",
-        work_order_id: null,
-        asset_id: null,
-        kind: "cycle_count",
-        quantity: 8,
-        occurred_at: "2026-12-02T10:00:00.000Z",
-      });
-      await devLate.pushOutbox();
-      const onHandOverwrite = (
-        await pg.pool.query<{ on_hand: number }>(
-          `SELECT on_hand FROM parts_bins WHERE id = 'bin-1'`
-        )
-      ).rows[0].on_hand;
-      assert.equal(onHandOverwrite, 8, "Overwrite policy silently drops the 10:30 issue of 3 units");
-    } finally {
-      devOnline.closeAndCleanup();
-      devLate.closeAndCleanup();
-    }
-  });
-
-  it("Spec Problem 5: work order sync state while metadata synced but photo still uploading", async () => {
+  it("WO rule 20: work order shows Uploading until all media are verified and cannot be Closed before then", async () => {
     await resetDatabase(pg.pool);
     await pg.pool.query(
       `INSERT INTO assets (id, site_id, name, state) VALUES ('asset-1', 'site-1', 'Pump 1', 'In service')`
@@ -1205,19 +1288,28 @@ describe("Hum #15 Offline Sync Risk Proof", () => {
         ]
       );
 
-      // Push structured metadata only; photo has not uploaded yet
+      // Push structured close-out metadata only; photo has not uploaded yet
       await dev.pushOutbox();
-
-      dev.setPolicy({ workOrderSyncStateWithPendingMedia: "uploading_until_verified" });
       assert.equal(dev.getWorkOrderSyncState("wo-1"), "uploading");
 
-      dev.setPolicy({ workOrderSyncStateWithPendingMedia: "synced_metadata_separately" });
+      // Supervisor attempt to Close while photo is unverified MUST be rejected (HTTP 409)
+      await assert.rejects(
+        postJson(`${srv.baseUrl}/work-orders/wo-1/close`, {
+          actor_user_id: "sup-1",
+        }),
+        /409.*WO rule 20/
+      );
+
+      // Complete resumable media upload & SHA-256 verification
+      await dev.uploadPendingMedia();
       assert.equal(dev.getWorkOrderSyncState("wo-1"), "synced");
 
-      // After media finishes uploading, both policies report "synced"
-      await dev.uploadPendingMedia();
-      dev.setPolicy({ workOrderSyncStateWithPendingMedia: "uploading_until_verified" });
-      assert.equal(dev.getWorkOrderSyncState("wo-1"), "synced");
+      // Supervisor can now Close the work order
+      const closed = await postJson<WorkOrderRecord>(
+        `${srv.baseUrl}/work-orders/wo-1/close`,
+        { actor_user_id: "sup-1" }
+      );
+      assert.equal(closed.status, "Closed");
     } finally {
       dev.closeAndCleanup();
     }
