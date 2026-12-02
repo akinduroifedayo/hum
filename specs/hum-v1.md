@@ -279,6 +279,39 @@ Decided with Ife on 2026-12-02 (map ticket on assets, roles, permissions and mul
 11. **Roles are given per site.** A person can be a Planner at one site and a Viewer at another. Company-level roles see every site and get roll-up reports.
 12. **Site groups** are optional named sets of sites, used for reports and for giving a person several sites at once. There is no deeper hierarchy in V1. On the cloud, site groups and company-level roll-up reports are in the Enterprise plan.
 
+## Foundation rules
+
+Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's pick" were his answers; the rest are the product lead's calls.
+
+1. **Sign-in before single sign-on: email and password.** (Ife's pick.) An admin adds a person and copies an invite link to them; the person sets a password. A forgotten password is reset by a link the admin copies. Once a site has a mail service set up, invites and resets can be emailed instead. Passwords are at least 12 characters and are checked against lists of known leaked passwords; there is no forced rotation.
+2. **Starter asset types: a large library.** (Ife's pick.) Hum ships these 34, each with its own fields, default PMs, spare parts list, default criticality answers and icon; admins can add their own: Motor, Pump, Gearbox, Conveyor, Compressor, Fan or blower, Valve, Actuator, Heat exchanger, Boiler, Chiller, Cooling tower, Air handling unit, Tank or vessel, Piping section, Filter, Mixer or agitator, Electrical panel, Transformer, Variable speed drive, Generator, UPS or battery system, Sensor or instrument, Control system (PLC), Robot, Machine tool, Press, Packaging machine, Crane or hoist, Forklift, Vehicle, Dock door or leveller, Fire protection system, Building or roof. The list is the product lead's proposal.
+3. **Codes and QR labels.** (Ife's pick.) Every asset and every location gets a short code that Hum assigns and a person can edit, unique within the site (for example AST-0304, LOC-0012). A label shows the QR code, the code and the name. Three sizes: small sticker, standard label, and a sheet for an office printer. The QR code carries a permanent link, not the code, so editing a code or name never breaks a printed label.
+4. **Criticality of a child asset that has a type:** it starts from its parent's answers; the type's default answers apply only to an asset with no parent asset.
+5. **A late offline edit to a Retired asset's own fields** goes to the review queue like any late entry. Accepting it keeps it as a note on the asset; the Retired record's fields do not change.
+6. **Setup offline:** locations and assets can be created and edited with no signal. Sites, people and roles need signal to change.
+
+### What each role may do (PROPOSED by the product lead; awaiting Ife)
+
+Until Ife approves this table, only this is built: an Admin can do all setup, and a Viewer can read. Roles are per site. "Read" means everything at that site.
+
+| Action | Requester | Viewer | Technician | Team lead | Planner | Storekeeper | Supervisor | Manager | Admin |
+|---|---|---|---|---|---|---|---|---|---|
+| Read the site's records | own requests only | yes | yes | yes | yes | yes | yes | yes | yes |
+| Add and edit assets and locations | no | no | yes | yes | yes | no | yes | yes | yes |
+| Move an asset, change its state | no | no | no | yes | yes | no | yes | yes | yes |
+| Retire an asset | no | no | no | no | no | no | no | yes | yes |
+| Score criticality | no | no | no | no | yes | no | yes | yes | yes |
+| Create and change asset types | no | no | no | no | no | no | no | yes | yes |
+| Print QR labels | no | no | yes | yes | yes | yes | yes | yes | yes |
+| See the audit trail on a record | no | yes | yes | yes | yes | yes | yes | yes | yes |
+| Export the audit trail | no | no | no | no | no | no | no | yes | yes |
+| Settle a conflict on their own edit | no | no | yes | yes | yes | yes | yes | yes | yes |
+| Settle anyone's conflict; work the review queue | no | no | no | no | no | no | yes | yes | yes |
+| Add people and give roles | no | no | no | no | no | no | no | no | yes |
+| Create and edit sites | no | no | no | no | no | no | no | no | yes |
+
+Work orders, PMs, parts and purchasing get their own rows when those milestones are ticketed.
+
 ## Import, export and restore rules
 
 Decided with Ife on 2026-12-02 from the import proof's findings ("Apply them").
