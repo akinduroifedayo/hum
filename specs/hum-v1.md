@@ -297,8 +297,8 @@ Until Ife approves this table, only this is built: an Admin can do all setup, an
 | Action | Requester | Viewer | Technician | Team lead | Planner | Storekeeper | Supervisor | Manager | Admin |
 |---|---|---|---|---|---|---|---|---|---|
 | Read the site's records | own requests only | yes | yes | yes | yes | yes | yes | yes | yes |
-| Add and edit assets and locations | no | no | yes | yes | yes | no | yes | yes | yes |
-| Move an asset, change its state | no | no | no | yes | yes | no | yes | yes | yes |
+| Add and edit assets and locations (master data; Ife, 2026-12-02: not technicians) | no | no | no | no | yes | yes | yes | yes | yes |
+| Move an asset, change its state | no | no | no | no | yes | yes | yes | yes | yes |
 | Retire an asset | no | no | no | no | no | no | no | yes | yes |
 | Score criticality | no | no | no | no | yes | no | yes | yes | yes |
 | Create and change asset types | no | no | no | no | no | no | no | yes | yes |
