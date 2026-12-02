@@ -102,6 +102,22 @@ importers:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@22.20.7)(terser@5.51.4)
 
+  packages/db:
+    dependencies:
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
   packages/tokens:
     devDependencies:
       '@types/node':
