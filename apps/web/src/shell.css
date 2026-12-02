@@ -131,6 +131,14 @@
   border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
   background: var(--hum-cobalt-600);
 }
+/* Modules not built yet sit dimmed until hovered or focused (48-01). */
+.dock-tile.is-unbuilt {
+  opacity: 0.4;
+}
+.dock-tile.is-unbuilt:hover,
+.dock-tile.is-unbuilt:focus-visible {
+  opacity: 1;
+}
 @media (hover: hover) and (pointer: fine) {
   .dock-tile.is-unbuilt:hover {
     background: var(--chrome-tile);
@@ -218,6 +226,7 @@
 .dock-tip-body {
   width: 204px;
   color: var(--chrome-muted);
+  font-size: var(--type-meta-size);
 }
 
 /* Tray */
@@ -317,7 +326,7 @@
   overflow-wrap: anywhere;
 }
 .tray-empty-hint {
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 .tray-foot {
   display: flex;
@@ -326,7 +335,8 @@
   height: 36px;
   padding: 0 14px;
   border-top: 1px solid var(--border-hairline);
-  color: var(--text-secondary);
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
 }
 .tray-foot-count {
   color: var(--text-muted);
@@ -412,7 +422,7 @@
   list-style: none;
   font-size: var(--type-title-section-size);
   letter-spacing: var(--type-title-section-tracking);
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 .sheet-crumbs li + li::before {
   content: "/";
@@ -491,7 +501,7 @@
   font-weight: 600;
 }
 .rail-body {
-  padding: var(--space-xl) 14px;
+  padding: var(--space-xl) var(--space-lg);
   overflow: auto;
 }
 .rail-intro {
@@ -506,7 +516,7 @@
   font-weight: 600;
 }
 .rail-help {
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 .rail-rows {
   display: grid;
@@ -516,11 +526,11 @@
 .rail-row {
   display: flex;
   justify-content: space-between;
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 .rail-row dd {
   margin: 0;
-  color: var(--text-muted);
+  opacity: 0.7;
 }
 
 /* Compact: the rail stacks under the sheet body on the tray surface. */
@@ -536,7 +546,7 @@
   border-bottom: 0;
 }
 .is-compact .rail-tabs {
-  width: 240px;
+  width: 220px;
 }
 .is-compact .rail-body {
   padding: var(--space-lg) var(--space-2xl) var(--space-xl);
@@ -567,7 +577,7 @@
   background: var(--bg-dock);
   border-top: 1px solid var(--chrome-line);
   color: var(--chrome-muted);
-  font-size: var(--type-body-size);
+  font-size: var(--type-meta-size);
 }
 .status-command {
   display: inline-flex;

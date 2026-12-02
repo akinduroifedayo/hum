@@ -98,7 +98,7 @@ export function Dock({
         <DockButton
           tooltip={{ title: copy.settings }}
           label={copy.settings}
-          className="dock-tile is-unbuilt"
+          className="dock-tile"
           onPress={() => notify(laterVersionMessage("settings"))}
         >
           <Icon id="gear" size={20} />
