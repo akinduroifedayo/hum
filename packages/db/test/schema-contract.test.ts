@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import type pg from "pg";
+import { migrate } from "../src/migrate.ts";
+import { checkSchemaContract } from "../src/schema-contract.ts";
+import { freshDatabase } from "./fresh-database.ts";
+
+// This file is the pull-request check for "every table carries site, sync and
+// audit fields": CI runs it on every PR through `pnpm test`, against the
+// real migrations, so a migration that adds a table without them turns CI red.
+
+describe("schema contract", () => {
+  let pool: pg.Pool;
+  let close = async () => {};
+
+  before(async () => {
+    ({ pool, close } = await freshDatabase());
+  });
+  after(() => close());
+
+  it("every table from the migrations carries site, sync and audit fields", async () => {
+    const violations = await checkSchemaContract(pool);
+    assert.deepEqual(violations, []);
+  });
+
+  it("migrating twice applies nothing the second time", async () => {
+    assert.deepEqual(await migrate(pool), []);
+  });
+
+  it("covers the first tables: organisation, site and the audit trail", async () => {
+    const res = await pool.query<{ table_name: string }>(
+      `SELECT table_name FROM information_schema.tables
+       WHERE table_schema = 'public' ORDER BY table_name`,
+    );
+    assert.deepEqual(
+      res.rows.map((r) => r.table_name),
+      ["audit_entry", "organisation", "schema_migration", "site"],
+    );
+  });
+
+  describe("a new table", () => {
+    const fails = async (ddl: string, expected: RegExp[]) => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(ddl);
+        const problems = (await checkSchemaContract(client))
+          .filter((v) => v.table === "contract_probe")
+          .map((v) => v.problem);
+        assert.ok(problems.length > 0, "expected the check to fail");
+        for (const re of expected)
+          assert.ok(
+            problems.some((p) => re.test(p)),
+            `expected a problem matching ${re}, got:\n${problems.join("\n")}`,
+          );
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
+      }
+    };
+
+    it("fails when it has none of the fields", async () => {
+      await fails(
+        "CREATE TABLE contract_probe (id uuid PRIMARY KEY, name text)",
+        [
+          /missing column version/,
+          /missing column sync_seq/,
+          /missing column deleted_at/,
+          /missing column created_by/,
+          /missing column updated_by/,
+          /missing trigger hum_record_audit/,
+          /needs a NOT NULL site_id/,
+        ],
+      );
+    });
+
+    it("fails when it has the fields but no site or organisation", async () => {
+      await fails(
+        `CREATE TABLE contract_probe (
+           id uuid PRIMARY KEY,
+           version integer NOT NULL, field_versions jsonb NOT NULL,
+           sync_seq bigint NOT NULL, deleted_at timestamptz,
+           created_at timestamptz NOT NULL, created_by text NOT NULL,
+           updated_at timestamptz NOT NULL, updated_by text NOT NULL);
+         SELECT hum_attach_record_table('contract_probe');`,
+        [/needs a NOT NULL site_id referencing site/],
+      );
+    });
+
+    it("fails when it has the fields but skips the audit triggers", async () => {
+      await fails(
+        `CREATE TABLE contract_probe (
+           id uuid PRIMARY KEY, site_id uuid NOT NULL REFERENCES site (id),
+           version integer NOT NULL, field_versions jsonb NOT NULL,
+           sync_seq bigint NOT NULL, deleted_at timestamptz,
+           created_at timestamptz NOT NULL, created_by text NOT NULL,
+           updated_at timestamptz NOT NULL, updated_by text NOT NULL)`,
+        [
+          /missing trigger hum_record_stamp/,
+          /missing trigger hum_record_audit/,
+        ],
+      );
+    });
+
+    it("passes when it carries a site, the fields and the triggers", async () => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(
+          `CREATE TABLE contract_probe (
+             id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+             site_id uuid NOT NULL REFERENCES site (id),
+             version integer NOT NULL DEFAULT 1, field_versions jsonb NOT NULL DEFAULT '{}',
+             sync_seq bigint NOT NULL DEFAULT 0, deleted_at timestamptz,
+             created_at timestamptz NOT NULL DEFAULT now(), created_by text NOT NULL DEFAULT '',
+             updated_at timestamptz NOT NULL DEFAULT now(), updated_by text NOT NULL DEFAULT '');
+           SELECT hum_attach_record_table('contract_probe');`,
+        );
+        assert.deepEqual(await checkSchemaContract(client), []);
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
+      }
+    });
+  });
+});
