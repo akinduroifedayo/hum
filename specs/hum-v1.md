@@ -183,7 +183,9 @@ Product lead's calls, logged here:
 - The data model carries site, sync and audit fields from the first table, so multi-site and offline are not bolted on.
 - Offline is designed first, because every field feature depends on it.
 - AI reads broadly and proposes; people approve consequential writes. The same rule applies to outside agents.
-- Stack, sync approach and shared mobile codebase are the builder's to propose.
+- Stack, accepted by Ife on 2026-12-02 from the builder's proposal, as the basis for the offline sync proof: one TypeScript codebase; React for web; Expo React Native for iOS and Android; a Node server; PostgreSQL as the only database; and an offline sync layer we write ourselves. Records that are only ever added (meter readings, parts movements, checklist steps, time logs, photos) cannot conflict. Clashing edits to the same field keep both versions and go to a Conflict Inbox for a person. Photos and voice notes upload in resumable pieces and are verified. PowerSync Open Edition is the fallback for the read path if the proof shows we need it.
+- First connectors, accepted by Ife on 2026-12-02: ERPNext as the first ERP connector and one MQTT feed of running hours as the first machine feed, both chosen because they can be built and tested for free. SAP is the first real-world target after that, because Ife knows plants that run it; the connector interface is designed with SAP's records in mind from the start.
+- Design bar, set by Ife on 2026-12-02: be ambitious. "Go for 10x better design than the competition. Go for 100x better ux and ui. We need professional grade beauty and polish."
 
 ## Build order (sequence, not scope)
 
@@ -248,9 +250,9 @@ For Ife:
 3. **Pricing shape** for cloud: per site, per seat, or flat tiers. Can wait until closer to launch.
 4. **Repo.** Answered Dec 2: private repo `hum`, opened on Ife's instruction ("open repo privately for now"). When it goes public is still his call.
 5. **Name.** Settled: Hum. Subject to the trademark gate under "Pre-launch gates".
-6. **Which ERP and which sensor feed** come first.
+6. **Which ERP and which sensor feed** come first. Settled: ERPNext and a running-hours MQTT feed first, SAP next.
 7. **Owner's pre-public checks.** Tracked outside this repo (see the product lead). Must be settled before anything is public.
 
 For the team:
-8. Stack and sync approach (builder).
+8. Stack and sync approach. Settled: see Implementation Decisions. To be proven by the offline sync proof.
 9. Fair-use allowance for included cloud AI, once usage cost is measured.
