@@ -1,6 +1,5 @@
 import { PLACEHOLDER_HEADERS } from "@hum/sync";
 
-/** Who is calling: a person, on one device. */
 export interface Identity {
   person_id: string;
   device_id: string;

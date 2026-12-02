@@ -18,7 +18,8 @@ Each was run and confirmed on macOS with Node 22.22 and pnpm 10.33.
 | Run locally (Postgres, server, web) | `pnpm dev` |
 | Start, verify, stop (no leftovers) | `pnpm dev --check` or `HUM_DEV_EXIT_AFTER_READY=1 pnpm dev` |
 | Phone app | `pnpm dev:mobile`, `pnpm dev:mobile:ios`, `pnpm dev:mobile:android` |
-| Test one app or package | `pnpm --filter @hum/server test` (also `@hum/web`, `@hum/mobile`, `@hum/db`, `@hum/tokens`) |
+| Test one app or package | `pnpm --filter @hum/server test` (also `@hum/web`, `@hum/mobile`, `@hum/db`, `@hum/tokens`, `@hum/sync`) |
+| Hostile offline sync test (prints its numbers) | `node --test apps/server/test/sync-hostile.test.ts` |
 | Test one file | `node --test apps/web/test/health.test.ts` |
 | App and package tests | `pnpm test:apps` (runs `apps/*` and `packages/*`) |
 | Apply database migrations | `DATABASE_URL=... pnpm db:migrate` (also runs the schema check) |
@@ -36,12 +37,13 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 
 ## Map
 
-- `apps/server` (`@hum/server`): Hono HTTP server. `src/app.ts` builds routes from injected dependencies, `src/index.ts` wires env, Postgres and signals. `src/health.ts` is the `HealthResponse` contract that web and mobile import as a type.
+- `apps/server` (`@hum/server`): Hono HTTP server. `src/app.ts` builds routes from injected dependencies, `src/index.ts` wires env, Postgres and signals. `src/health.ts` is the `HealthResponse` contract that web and mobile import as a type. `src/sync.ts` is the sync service behind `POST /api/sync/push` and `POST /api/sync/pull`; `src/identity.ts` holds the placeholder identity (see Sync).
 - `apps/web` (`@hum/web`): React and Vite. Pure logic sits in `src/*.ts` with `node --test` tests, and components in `.tsx`. Vite proxies `/api` to the server.
-- `apps/mobile` (`@hum/mobile`): Expo SDK 53. Entry is `index.ts`. Pure logic in `src/`, tested with `node --test`.
+- `apps/mobile` (`@hum/mobile`): Expo SDK 53. Entry is `index.ts`. Pure logic in `src/`, tested with `node --test`. `src/sync/` is the phone's sync store: the expo-sqlite driver and `openPhoneStore()`.
 - `packages/db` (`@hum/db`): the data model. SQL migrations in `migrations/`, applied in name order by `src/migrate.ts`. `src/records.ts` is the one write path (`withActor`, `createRecord`, `updateRecord`, `removeRecord`, `restoreRecord`, `readAuditTrail`). `src/schema-contract.ts` is the check that every table carries its site, sync and audit fields.
 - `packages/tokens` (`@hum/tokens`): the one design token source (`src/tokens.ts`, values from `DESIGN.md`). It generates the web `tokens.css` (committed, checked for drift by a test) and the Expo `humTheme`. Tests compare it to `DESIGN.md`'s CSS, `theme.ts` and front matter, and check every contrast ratio in its matrix.
-- `packages/`: other shared packages land here (sync #63).
+- `packages/sync` (`@hum/sync`): the sync layer. `src/protocol.ts` is the wire protocol both sides share (parsed at the server boundary), `src/registry.ts` lists the synced tables. `@hum/sync/device` is the phone side: `DeviceStore` (SQLite, through a `SqlDriver`), `SyncEngine` and `httpTransport`. `@hum/sync/node-sqlite` is the Node driver for tests; `@hum/sync/testing` has `FaultInjectingTransport`.
+- `packages/`: other shared packages land here.
 - Design token sample: web at `/tokens` (`apps/web/src/TokensSample.tsx`), phone from the `Design tokens` button on the home screen (`apps/mobile/src/TokensSample.tsx`).
 - `scripts/`: `dev.mjs` (local runner), `postgres.mjs` (dev and throwaway test clusters), `dev-mobile.mjs`, `run-proofs.mjs`.
 - `proofs/`: spec proofs. `offline-sync` and `pm-scheduling` are workspace packages; `import` and `parts-cost-ledger` have no dependencies.
@@ -57,16 +59,27 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 
 ## Data model
 
-- Every record table carries a scope (`site_id` referencing `site`, or `organisation_id` referencing `organisation` for organisation-wide tables), sync fields (`version`, `field_versions`, `sync_seq`, `deleted_at`) and audit fields (`created_at`, `created_by`, `updated_at`, `updated_by`). Copy the `site` table in `packages/db/migrations/0001_data_model_base.sql` and end the migration with `SELECT hum_attach_record_table('<table>');`.
-- Add-only tables (readings, movements, the audit trail) carry a scope, `sync_seq`, `created_at` and `created_by`, and the `hum_add_only_no_change` triggers. Copy `audit_entry`.
+- Every record table carries a scope (`site_id` referencing `site`, or `organisation_id` referencing `organisation` for organisation-wide tables), sync fields (`version`, `field_versions`, `sync_seq`, `sync_txid`, `deleted_at`) and audit fields (`created_at`, `created_by`, `updated_at`, `updated_by`). Copy the `site_member` table in `packages/db/migrations/0002_sync.sql` (0001's tables predate `sync_txid`) and end the migration with `SELECT hum_attach_record_table('<table>');`.
+- Add-only tables (readings, movements, the audit trail) carry a scope, `sync_seq`, `sync_txid`, `created_at` and `created_by`, and the `hum_add_only_no_change` triggers. Copy `sync_change` in `0002_sync.sql`, whose defaults stamp `sync_seq`, `sync_txid` and `created_by`.
+- `sync_txid` (`xid8`) is the transaction that last wrote the row; the triggers stamp it. A pull resumes from the oldest transaction still running when it last read, because `sync_seq` is taken at write time and can commit out of order.
 - `packages/db/test/schema-contract.test.ts` fails CI when a table breaks these rules. Only `schema_migration` is exempt.
 - Change records only inside `withActor()`. Database triggers stamp the sync and audit fields and write the audit entry; a write with no actor, a `DELETE` and a `TRUNCATE` are refused. Remove a record with `removeRecord()`, which sets `deleted_at`.
 - Never edit an applied migration; add a new numbered file.
+- The server must connect as a role that is not a superuser (a superuser can bypass the triggers). It needs `SELECT, INSERT, UPDATE` on the tables and `USAGE` on the sequences, nothing more.
+
+## Sync
+
+- `site_member` (site, `person_id`) says who belongs to a site. Pull returns only member sites, and push checks membership when a change arrives, not when it was made.
+- `sync_change` keeps every change a device sent, keyed by the device's `change_id`, with its receipt. A change sent again gets the stored receipt, so it applies once. Refused changes are kept too.
+- `sync_conflict` is one open row per clashing field edit (WO rule 19: the field changed since the device's base version, to a different value), keeping base, server and client values. `route` is `conflict_inbox`; resolving is #76.
+- To sync a record table: create it as a normal record table, then add an entry to `SYNC_REGISTRY` in `packages/sync/src/registry.ts` (its scope, the ops and fields a device may send). A site-scoped synced table also wants an index on `(site_id, sync_seq)`. Nothing else changes.
+- On the device, a record's view is the server's copy plus its unsent changes, and `recordSyncState()` gives one of the five glossary states.
+- **PLACEHOLDER identity (#64 removes):** until sign-in exists, the sync routes trust `x-hum-placeholder-person` and `x-hum-placeholder-device` headers, only when `HUM_PLACEHOLDER_IDENTITY=1` (`pnpm dev` sets it). The server refuses to start with it under `NODE_ENV=production`. Without it the sync routes answer 401. Tests and local development only.
 
 ## Testing
 
 - Prefer `node:test` with behavior assertions. Tests live in each app's `test/` folder.
-- Server and `@hum/db` tests use `DATABASE_URL` when set (CI does this) and otherwise start a throwaway cluster through `scripts/postgres.mjs`. This needs `initdb` and `pg_ctl` installed locally. Each `@hum/db` test file creates and drops its own database, so the role needs `CREATEDB`.
+- Server and `@hum/db` tests use `DATABASE_URL` when set (CI does this) and otherwise start a throwaway cluster through `scripts/postgres.mjs`. This needs `initdb` and `pg_ctl` installed locally. `freshDatabase()` from `@hum/db/testing` creates and drops a database per test file, with `pool` (setup) and `appPool` (a throwaway non-superuser role, the way the app runs), so the test role needs `CREATEDB` and `CREATEROLE`.
 - Before a PR: `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` all pass. CI (`.github/workflows/ci.yml`) runs exactly these on Ubuntu with a Postgres 16 service.
 
 ## Deploy
