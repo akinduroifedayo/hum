@@ -90,6 +90,9 @@ The hours a crew or shift has available, shown against the hours planned into it
 **Backlog**:
 Approved work orders not yet scheduled.
 
+**Unlocked week**:
+A week whose schedule has not been locked. Break-in work and schedule compliance are not counted.
+
 **Locked week**:
 A week's plan the planner has frozen so results can be measured against it. Changes after locking are allowed and recorded.
 
@@ -142,6 +145,29 @@ The share of due PM cycles completed inside their tolerance window. Skipped and 
 
 **Out of service**:
 An asset state that pauses its PMs.
+
+### Sync
+
+**Sync state**:
+Where a record stands between the device and the server. Always visible. One of the five below.
+
+**Saved on device**:
+The entry is safely stored on the phone or browser and has not been sent yet.
+
+**Queued**:
+Waiting to be sent when there is a connection.
+
+**Uploading**:
+Being sent now.
+
+**Synced**:
+Confirmed on the server.
+
+**Needs review**:
+Two people changed the same thing; a person must choose in the Conflict Inbox.
+
+**Conflict Inbox**:
+Where clashing edits wait for a person to keep one, the other, or enter a corrected value. Nothing is overwritten silently.
 
 ### Assets and downtime
 
@@ -310,6 +336,10 @@ _Avoid_: Seat, licence (for a person)
 
 **Contributor agreement**:
 What an outside contributor signs so the company may relicense their contribution.
+
+**Condition signal**:
+A live indication of how an asset is running right now: Normal, Warning (a reading is near or past a limit) or Stopped (downtime is being recorded). It is separate from the asset state.
+_Avoid_: Status (for an asset), health
 
 ### Approvals
 
