@@ -1,0 +1,26 @@
+{
+  "name": "hum",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:mobile": "node scripts/dev-mobile.mjs",
+    "dev:mobile:ios": "node scripts/dev-mobile.mjs --ios",
+    "dev:mobile:android": "node scripts/dev-mobile.mjs --android",
+    "typecheck": "pnpm --filter \"./apps/*\" run typecheck",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "build": "pnpm --filter @hum/server --filter @hum/web run build",
+    "test:apps": "pnpm --filter \"./apps/*\" run test",
+    "test:proofs": "node scripts/run-proofs.mjs",
+    "test": "pnpm test:apps && pnpm test:proofs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "pg": "^8.23.1"
+  }
+}

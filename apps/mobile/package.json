@@ -1,0 +1,24 @@
+{
+  "name": "@hum/mobile",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "expo": "~53.0.27",
+    "expo-status-bar": "~2.2.3",
+    "react": "19.0.0",
+    "react-native": "0.79.6"
+  },
+  "devDependencies": {
+    "@hum/server": "workspace:*",
+    "@types/node": "^22.20.7",
+    "@types/react": "~19.0.10",
+    "typescript": "^5.9.3"
+  }
+}
