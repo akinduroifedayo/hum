@@ -182,7 +182,7 @@ Being sent now.
 Confirmed on the server.
 
 **Needs review**:
-The same field of the same record was changed to two different values from the same starting value, by anyone, including one person on two devices. A person must choose in the Conflict Inbox.
+The same field of the same record was changed to two different values from the same starting value, by anyone, including one person on two devices. A person must choose in the Conflict Inbox. It also covers a change the server could not accept (for example a value that is not valid, or a field the person may not change): the device keeps showing what the person entered, marked Needs review, until a person deals with it.
 
 **Conflict Inbox**:
 Where clashing edits wait for a person to keep one, the other, or enter a corrected value. Nothing is overwritten silently. Meter readings and other add-only entries never appear here.
