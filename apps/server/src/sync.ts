@@ -1,0 +1,410 @@
+import { isDeepStrictEqual } from "node:util";
+import {
+  type ActorTx,
+  createRecord,
+  type RecordFields,
+  removeRecord,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import {
+  type Change,
+  type ConflictRef,
+  type Json,
+  type PullPage,
+  type PullRequest,
+  type PullResponse,
+  type Receipt,
+  type RefusalReason,
+  type ServerRow,
+  SYNC_REGISTRY,
+  type SyncedTable,
+} from "@hum/sync";
+import pg, { type Pool, type PoolClient } from "pg";
+import type { Identity } from "./identity.ts";
+
+export interface SyncService {
+  /** Applies each change once, in order, each in its own transaction. */
+  push(who: Identity, changes: Change[]): Promise<Receipt[]>;
+  pull(who: Identity, request: PullRequest): Promise<PullResponse>;
+}
+
+const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
+
+function ident(name: string): string {
+  if (!IDENTIFIER.test(name)) throw new Error(`invalid identifier: ${name}`);
+  return `"${name}"`;
+}
+
+function scopeColumn(entry: SyncedTable): string {
+  return entry.scope === "self" ? "id" : "site_id";
+}
+
+/** Data errors are the change's fault: retrying can't fix them, so it is refused, not retried. */
+function isDataError(err: unknown): err is pg.DatabaseError {
+  return (
+    err instanceof pg.DatabaseError &&
+    (err.code?.startsWith("22") ||
+      err.code?.startsWith("23") ||
+      err.code === "P0001")
+  );
+}
+
+function refuse(
+  change: Change,
+  reason: RefusalReason,
+  detail?: string,
+): Receipt {
+  return {
+    change_id: change.change_id,
+    outcome: "refused",
+    reason,
+    ...(detail ? { detail } : {}),
+  };
+}
+
+type JsonRow = Record<string, Json> & {
+  version: number;
+  field_versions: Record<string, number>;
+  deleted_at: string | null;
+};
+
+/**
+ * A pull cursor. Rows are read from transactions at or above `floor`, in
+ * sync_seq order after `after`. `next` is the floor the following session
+ * starts from: the oldest transaction still running during any page of this
+ * one, so a transaction that took a low sync_seq and committed late is
+ * still read next time.
+ */
+interface Cursor {
+  floor: bigint;
+  after: string | null;
+  next: bigint | null;
+}
+
+const START: Cursor = { floor: 0n, after: null, next: null };
+
+function encodeCursor(c: Cursor): string {
+  return `${c.floor}.${c.after ?? ""}.${c.next ?? ""}`;
+}
+
+/** A cursor the server can't read starts over; applying rows twice is harmless. */
+function decodeCursor(text: string | undefined): Cursor {
+  const match = /^(\d+)\.(\d*)\.(\d*)$/.exec(text ?? "");
+  if (!match) return START;
+  const [, floor = "0", after, next] = match;
+  return {
+    floor: BigInt(floor),
+    after: after || null,
+    next: next ? BigInt(next) : null,
+  };
+}
+
+export function createSyncService({
+  pool,
+  registry = SYNC_REGISTRY,
+  pageSize = 500,
+}: {
+  pool: Pool;
+  registry?: readonly SyncedTable[];
+  pageSize?: number;
+}): SyncService {
+  const tables = new Map(registry.map((t) => [t.table, t]));
+
+  async function isMember(
+    db: PoolClient,
+    siteId: string,
+    personId: string,
+  ): Promise<boolean> {
+    const res = await db.query(
+      "SELECT 1 FROM site_member WHERE site_id = $1 AND person_id = $2 AND deleted_at IS NULL",
+      [siteId, personId],
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  /** The value of `field`, and who set it, at given versions of a record, from its audit trail. */
+  async function history(
+    tx: ActorTx,
+    table: string,
+    recordId: string,
+    field: string,
+    versions: number[],
+  ): Promise<Map<number, { value: Json; by: string }>> {
+    const res = await tx.client.query<{
+      version: number;
+      value: Json;
+      created_by: string;
+    }>(
+      `SELECT DISTINCT ON (version) (after_value ->> 'version')::int AS version,
+              after_value -> $3 AS value, created_by
+       FROM audit_entry
+       WHERE table_name = $1 AND record_id = $2
+         AND (after_value ->> 'version')::int = ANY ($4::int[])
+       ORDER BY version, id DESC`,
+      [table, recordId, field, versions],
+    );
+    return new Map(
+      res.rows.map((r) => [r.version, { value: r.value, by: r.created_by }]),
+    );
+  }
+
+  async function update(
+    tx: ActorTx,
+    who: Identity,
+    entry: SyncedTable,
+    change: Change,
+    row: JsonRow,
+  ): Promise<Receipt> {
+    const write: Record<string, Json> = {};
+    const clashes: Array<{ field: string; base: number; server: number }> = [];
+    for (const [field, value] of Object.entries(change.fields)) {
+      const server = row.field_versions[field] ?? 0;
+      const base = change.base[field] ?? 0;
+      // WO rule 19: changed since the device saw it, to a different value.
+      // By version, so a change and change back still counts.
+      if (server > base && !isDeepStrictEqual(row[field], value))
+        clashes.push({ field, base, server });
+      else write[field] = value;
+    }
+
+    let current: Pick<RecordFields, "version" | "field_versions"> = row;
+    if (Object.keys(write).length > 0)
+      current = await updateRecord(tx, entry.table, change.record_id, write);
+
+    const conflicts: ConflictRef[] = [];
+    for (const clash of clashes) {
+      const seen = await history(
+        tx,
+        entry.table,
+        change.record_id,
+        clash.field,
+        [Math.max(clash.base, 1), clash.server],
+      );
+      const conflict = await createRecord<RecordFields>(tx, "sync_conflict", {
+        site_id: change.site_id,
+        table_name: entry.table,
+        record_id: change.record_id,
+        field: clash.field,
+        base_value: JSON.stringify(
+          seen.get(Math.max(clash.base, 1))?.value ?? null,
+        ),
+        server_value: JSON.stringify(row[clash.field] ?? null),
+        client_value: JSON.stringify(change.fields[clash.field] ?? null),
+        base_field_version: clash.base,
+        server_field_version: clash.server,
+        server_updated_by: seen.get(clash.server)?.by ?? row.updated_by,
+        client_person_id: who.person_id,
+        client_device_id: who.device_id,
+        change_id: change.change_id,
+      });
+      conflicts.push({ id: conflict.id, field: clash.field });
+    }
+
+    const outcome =
+      conflicts.length === 0
+        ? "applied"
+        : Object.keys(write).length > 0
+          ? "merged"
+          : "conflict";
+    return {
+      change_id: change.change_id,
+      outcome,
+      record_version: current.version,
+      field_versions: current.field_versions,
+      conflicts,
+    };
+  }
+
+  async function apply(
+    tx: ActorTx,
+    who: Identity,
+    entry: SyncedTable,
+    change: Change,
+  ): Promise<Receipt> {
+    if (change.op === "create") {
+      const created = await createRecord(tx, entry.table, {
+        ...change.fields,
+        id: change.record_id,
+        ...(entry.scope === "site_id" ? { site_id: change.site_id } : {}),
+      });
+      return {
+        change_id: change.change_id,
+        outcome: "applied",
+        record_version: created.version,
+        field_versions: created.field_versions,
+        conflicts: [],
+      };
+    }
+
+    const found = await tx.client.query<{ row: JsonRow; scope: string }>(
+      `SELECT to_jsonb(t) AS row, t.${scopeColumn(entry)}::text AS scope
+       FROM ${ident(entry.table)} t WHERE t.id = $1 FOR UPDATE`,
+      [change.record_id],
+    );
+    const record = found.rows[0];
+    if (!record) return refuse(change, "unknown_record");
+    if (record.scope !== change.site_id) return refuse(change, "wrong_site");
+
+    if (change.op === "update")
+      return update(tx, who, entry, change, record.row);
+
+    const removed =
+      record.row.deleted_at === null
+        ? await removeRecord(tx, entry.table, change.record_id)
+        : record.row;
+    return {
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: removed.version,
+      field_versions: removed.field_versions,
+      conflicts: [],
+    };
+  }
+
+  /** Checked when the change arrives, not when it was made (Compass's condition on Q1). */
+  async function decide(
+    tx: ActorTx,
+    who: Identity,
+    change: Change,
+  ): Promise<Receipt> {
+    if (!(await isMember(tx.client, change.site_id, who.person_id)))
+      return refuse(change, "not_a_member");
+    const entry = tables.get(change.table);
+    if (!entry) return refuse(change, "unknown_table");
+    if (!entry.ops.includes(change.op)) return refuse(change, "op_not_allowed");
+    const unwritable = Object.keys(change.fields).find(
+      (f) => !entry.writable.includes(f),
+    );
+    if (unwritable) return refuse(change, "field_not_writable", unwritable);
+
+    await tx.client.query("SAVEPOINT apply_change");
+    try {
+      const receipt = await apply(tx, who, entry, change);
+      await tx.client.query("RELEASE SAVEPOINT apply_change");
+      return receipt;
+    } catch (err) {
+      if (!isDataError(err)) throw err;
+      await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
+      return refuse(change, "invalid", err.message);
+    }
+  }
+
+  async function pushOne(who: Identity, change: Change): Promise<Receipt> {
+    return withActor(pool, who.person_id, async (tx) => {
+      // Serialises concurrent sends of one change, so the second sees the
+      // first's stored receipt instead of applying it again.
+      await tx.client.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+        [change.change_id],
+      );
+      const prior = await tx.client.query<{ response: Receipt }>(
+        "SELECT response FROM sync_change WHERE change_id = $1",
+        [change.change_id],
+      );
+      const stored = prior.rows[0]?.response;
+      if (stored) return { ...stored, replayed: true };
+
+      const receipt = await decide(tx, who, change);
+      await tx.client.query(
+        `INSERT INTO sync_change (change_id, site_id, device_id, person_id,
+                                  table_name, record_id, outcome, response, payload)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [
+          change.change_id,
+          change.site_id,
+          who.device_id,
+          who.person_id,
+          change.table,
+          change.record_id,
+          receipt.outcome,
+          JSON.stringify(receipt),
+          JSON.stringify(change),
+        ],
+      );
+      return receipt;
+    });
+  }
+
+  const pageSql = (() => {
+    const parts = registry.map(
+      (t) =>
+        `SELECT '${t.table}' AS table_name, x.sync_seq, to_jsonb(x) - 'sync_txid' AS row
+         FROM ${ident(t.table)} x
+         WHERE x.${scopeColumn(t)} = $1 AND x.sync_txid >= $2::xid8
+           AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)`,
+    );
+    return `${parts.join("\nUNION ALL\n")}\nORDER BY sync_seq LIMIT $4`;
+  })();
+
+  async function readPage(
+    db: PoolClient,
+    siteId: string,
+    cursor: Cursor,
+    xmin: bigint,
+  ): Promise<PullPage> {
+    const res = await db.query<{
+      table_name: string;
+      sync_seq: string;
+      row: ServerRow;
+    }>(pageSql, [siteId, String(cursor.floor), cursor.after, pageSize + 1]);
+    const more = res.rows.length > pageSize;
+    const rows = res.rows.slice(0, pageSize);
+    const next =
+      cursor.next === null || xmin < cursor.next ? xmin : cursor.next;
+    const last = rows.at(-1)?.sync_seq ?? cursor.after;
+    return {
+      site_id: siteId,
+      cursor: encodeCursor(
+        more
+          ? { floor: cursor.floor, after: last, next }
+          : { floor: next, after: null, next: null },
+      ),
+      rows: rows.map((r) => ({ table: r.table_name, row: r.row })),
+      more,
+    };
+  }
+
+  return {
+    async push(who, changes) {
+      const receipts: Receipt[] = [];
+      for (const change of changes) receipts.push(await pushOne(who, change));
+      return receipts;
+    },
+
+    async pull(who, request) {
+      const client = await pool.connect();
+      try {
+        // One snapshot for the whole pull, so the floor and the rows agree.
+        await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+        const snapshot = await client.query<{ xmin: string }>(
+          "SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS xmin",
+        );
+        const xmin = BigInt(snapshot.rows[0]?.xmin ?? "0");
+        const member = await client.query<{ site_id: string }>(
+          `SELECT site_id::text FROM site_member
+           WHERE person_id = $1 AND deleted_at IS NULL ORDER BY site_id`,
+          [who.person_id],
+        );
+        const sites = member.rows.map((r) => r.site_id);
+        const pages: PullPage[] = [];
+        for (const site of sites)
+          pages.push(
+            await readPage(
+              client,
+              site,
+              decodeCursor(request.cursors[site]),
+              xmin,
+            ),
+          );
+        await client.query("COMMIT");
+        return { sites, pages };
+      } catch (err) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+  };
+}
