@@ -149,6 +149,80 @@ An asset state that pauses its PMs.
 A period when an asset could not run, recorded on the asset with its own stop and restart times and linked to a work order. It is never derived from how long a work order was open.
 _Avoid_: Job duration, outage
 
+### Parts and purchasing
+
+**Part**:
+A stocked item used in maintenance, with counts in one or more bins.
+_Avoid_: Item, material, SKU
+
+**Storeroom**:
+A place at a site where parts are kept, such as a main store, a line-side cabinet or a van.
+_Avoid_: Warehouse, stockroom
+
+**Bin**:
+A named spot inside a storeroom with its own count of a part.
+
+**On hand**:
+How many of a part are physically in a bin.
+
+**Reserved**:
+How many of a part are held for work orders that have not taken them yet.
+
+**Available**:
+On hand minus reserved.
+
+**On order**:
+How many of a part are on purchase orders and not yet received.
+
+**Issue**:
+Taking a part out of stock and charging it to a work order, or to an asset or cost centre with a reason.
+
+**Return**:
+Putting an unused issued part back into stock.
+
+**Kit**:
+The parts for one work order, picked to a staging spot and marked ready.
+
+**Pick list**:
+The list of reserved parts and bins a storekeeper picks to make a kit.
+
+**Minimum and maximum**:
+The stock levels per part and storeroom that drive reordering: below minimum, Hum suggests buying up to maximum.
+_Avoid_: Reorder point (alone)
+
+**Purchase request**:
+A request to buy parts, non-stock items or services, waiting for approval.
+_Avoid_: Requisition
+
+**Purchase order**:
+An approved order to one vendor. It can be received in parts.
+
+**Receipt**:
+Recording goods that arrived against a purchase order. It updates stock and average cost.
+
+**Non-stock item**:
+Something bought straight to a work order that never enters a storeroom.
+
+**Cycle count**:
+A small, scheduled count of some parts, done on a phone.
+
+**Adjustment**:
+A correction to a count, with a reason and a name.
+
+**Transfer**:
+Moving stock between storerooms or sites, in transit until received.
+
+**Spare parts list**:
+The parts that fit an asset.
+_Avoid_: BOM
+
+**Serialised part**:
+A part tracked one by one by serial number, including through repair.
+
+**Vendor**:
+A company parts or services are bought from.
+_Avoid_: Supplier
+
 ### Approvals
 
 **Approval rule**:
