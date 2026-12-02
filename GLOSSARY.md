@@ -49,7 +49,7 @@ Work has started and stopped for a stated reason. Time on hold is counted separa
 The required reason a work order is on hold, picked from a list that ships with defaults and that an admin can change.
 
 **Complete**:
-The technician has finished and recorded the work. Still editable.
+The technician has finished and recorded the work. Still editable until Closed.
 _Avoid_: Done, finished
 
 **Closed**:
