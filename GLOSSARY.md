@@ -223,6 +223,54 @@ A part tracked one by one by serial number, including through repair.
 A company parts or services are bought from.
 _Avoid_: Supplier
 
+### Assets, roles and sites
+
+**Location**:
+A place where assets sit, such as a site, area or line. Locations nest to any depth.
+_Avoid_: Functional location
+
+**Asset**:
+A physical thing that is maintained. It sits in a location and can have child assets and components.
+_Avoid_: Equipment, machine (as the general word)
+
+**Component**:
+A child asset inside another asset, such as a motor on a conveyor.
+
+**Asset type**:
+A kind of asset, such as Motor or Pump, with its own fields, default PMs, spare parts list and default criticality answers.
+
+**Asset state**:
+In service, Out of service, In storage or Retired.
+
+**Retired**:
+An asset that has left use for good. Its record is read-only and is never deleted.
+
+**Criticality score**:
+The answers to four questions (safety, production, quality, repair cost), each 1 to 5, that set an asset's criticality level from A to D.
+
+**Role**:
+A named set of things a person may do. Hum ships eight; an admin can copy and change them.
+
+**Requester**:
+Anyone who reports a problem. No account is needed.
+
+**Guest**:
+A contractor with a login limited to the work orders assigned to them, for a limited time.
+
+**Organisation**:
+The company using Hum. It has one or more sites.
+_Avoid_: Tenant, account
+
+**Site**:
+One plant or facility, with its own assets, storerooms, crews, shifts, time zone and currency.
+
+**Site group**:
+A named set of sites used for reports and access.
+_Avoid_: Region (as a fixed level)
+
+**Audit trail**:
+The record of every change: who, when, and the value before and after.
+
 ### Approvals
 
 **Approval rule**:
