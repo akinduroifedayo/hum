@@ -1,0 +1,73 @@
+import {
+  type ButtonState,
+  type ButtonVariant,
+  buttonVariants,
+  colorTokenNames,
+  controlStates,
+  type InputState,
+  primitives,
+  radius,
+  spacing,
+  type TypeRole,
+  webType,
+} from "@hum/tokens";
+
+/** Which page to show. The design token sample lives at `/tokens` until the shells land. */
+export function pageForPath(pathname: string): "tokens" | "health" {
+  return pathname.replace(/\/+$/, "") === "/tokens" ? "tokens" : "health";
+}
+
+export const sampleText: Readonly<Record<TypeRole, string>> = {
+  "title-page": "WO-1042 Replace drive belt on Line 3",
+  "title-section": "Drive Motor M-304",
+  body: "Lock out the isolator, then check belt tension at both pulleys.",
+  meta: "BIN C-14 · LEAD TIME 2D",
+  telemetry: "00:42:18 · 68.4 °C · AST-0304",
+};
+
+export const buttonLabels: Readonly<Record<ButtonVariant, string>> = {
+  primary: "Mark met",
+  "ai-confirm": "Confirm",
+  secondary: "Dismiss",
+};
+
+export interface Sample {
+  primitives: { name: string; cssVar: string; value: string }[];
+  colors: { name: string; cssVar: string }[];
+  type: { role: TypeRole; text: string }[];
+  radii: { name: string; cssVar: string; px: number }[];
+  spacing: { name: string; cssVar: string; px: number }[];
+  buttons: { variant: ButtonVariant; states: readonly ButtonState[] }[];
+  inputs: readonly InputState[];
+}
+
+/** Everything the sample page shows, taken from the token source. */
+export function buildSample(): Sample {
+  return {
+    primitives: Object.entries(primitives).map(([name, value]) => ({
+      name,
+      cssVar: `--hum-${name}`,
+      value,
+    })),
+    colors: colorTokenNames.map((name) => ({ name, cssVar: `--${name}` })),
+    type: (Object.keys(webType) as TypeRole[]).map((role) => ({
+      role,
+      text: sampleText[role],
+    })),
+    radii: Object.entries(radius).map(([name, px]) => ({
+      name,
+      cssVar: `--radius-${name}`,
+      px,
+    })),
+    spacing: Object.entries(spacing).map(([name, px]) => ({
+      name,
+      cssVar: `--space-${name}`,
+      px,
+    })),
+    buttons: buttonVariants.map((variant) => ({
+      variant,
+      states: controlStates.button,
+    })),
+    inputs: controlStates.input,
+  };
+}

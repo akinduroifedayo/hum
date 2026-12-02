@@ -4,6 +4,7 @@
     "slug": "hum",
     "version": "0.0.0",
     "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "com.hum.app"

@@ -1,0 +1,107 @@
+import {
+  type ColorTokenName,
+  nativeType,
+  resolvedColors,
+  type Scheme,
+  type TypeRole,
+} from "./tokens.ts";
+
+/**
+ * Expo theme keys mapped to the web CSS token they share a value with
+ * (DESIGN.md contrast matrix columns "Semantic CSS Var" and "Expo theme Key").
+ * The first 22 keys are DESIGN.md's `humTheme`; the rest are added so phone
+ * controls can draw the strong border, AI confirm fill and interlock colours
+ * that the web CSS already has.
+ */
+export const themeKeyToCssToken = {
+  canvas: "bg-ios-canvas",
+  surface: "bg-sheet",
+  surfaceSubtle: "bg-tray",
+  surfaceElevated: "bg-elevated",
+  dock: "bg-dock",
+  textPrimary: "text-primary",
+  textSecondary: "text-secondary",
+  textMuted: "text-muted",
+  hairline: "border-hairline",
+  ctaPrimaryBg: "btn-primary-bg",
+  ctaPrimaryFg: "btn-primary-fg",
+  focus: "signal-focus",
+  focusBg: "signal-focus-bg",
+  clear: "signal-clear",
+  clearText: "signal-clear-text",
+  clearBg: "signal-clear-bg",
+  amber: "signal-amber",
+  amberText: "signal-amber-text",
+  amberBg: "signal-amber-bg",
+  redline: "signal-redline",
+  redlineText: "signal-redline-text",
+  redlineBg: "signal-redline-bg",
+  // Additions beyond DESIGN.md's theme.ts listing:
+  hairlineStrong: "border-strong",
+  aiConfirmBg: "btn-ai-bg",
+  interlockBg: "interlock-bg",
+  interlockBlockedBg: "interlock-blocked-bg",
+  interlockBlockedBorder: "interlock-blocked-border",
+} as const satisfies Record<string, ColorTokenName>;
+
+export type ThemeKey = keyof typeof themeKeyToCssToken;
+export type HumColors = Readonly<Record<ThemeKey, string>>;
+
+function buildColors(scheme: Scheme): HumColors {
+  const css = resolvedColors(scheme);
+  return Object.fromEntries(
+    Object.entries(themeKeyToCssToken).map(([key, token]) => [key, css[token]]),
+  ) as Record<ThemeKey, string>;
+}
+
+/** Expo / React Native 1:1 token map, generated from the same source as tokens.css. */
+export const humTheme: Readonly<Record<Scheme, HumColors>> = {
+  light: buildColors("light"),
+  dark: buildColors("dark"),
+};
+
+/**
+ * The theme for the system appearance. React Native's `useColorScheme()` can
+ * return `null` or `undefined` when unknown; that falls back to light.
+ */
+export function themeForScheme(scheme: string | null | undefined): HumColors {
+  return scheme === "dark" ? humTheme.dark : humTheme.light;
+}
+
+export type NativePlatform = "ios" | "android";
+
+export interface NativeTextStyle {
+  fontSize: number;
+  fontWeight: "400" | "500" | "600";
+  fontFamily?: string;
+  fontVariant?: "tabular-nums"[];
+}
+
+/**
+ * Platform mono face for telemetry until JetBrains Mono is bundled in the app.
+ * Both keep `tabular-nums` so ticking digits never jitter.
+ */
+export const nativeMonoFallback: Readonly<Record<NativePlatform, string>> = {
+  ios: "Menlo",
+  android: "monospace",
+};
+
+/**
+ * A React Native text style for a type role. Sizes are base sizes; leave
+ * `allowFontScaling` on so Dynamic Type and Android font scale apply.
+ */
+export function nativeTextStyle(
+  platform: NativePlatform,
+  role: TypeRole | "body-large",
+): NativeTextStyle {
+  const s = nativeType[platform][role];
+  const style: NativeTextStyle = {
+    fontSize: s.size,
+    fontWeight: String(s.weight) as NativeTextStyle["fontWeight"],
+  };
+  if (role === "telemetry") {
+    style.fontFamily = nativeMonoFallback[platform];
+    style.fontVariant = ["tabular-nums"];
+  }
+  return style;
+}

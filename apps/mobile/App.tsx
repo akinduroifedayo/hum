@@ -9,7 +9,9 @@ import {
   Text,
   View,
 } from "react-native";
+import { useHumAppearance } from "./src/appearance";
 import { resolveApiBaseUrl } from "./src/config";
+import { TokensSample } from "./src/TokensSample";
 
 const apiBaseUrl = resolveApiBaseUrl(
   Platform.OS,
@@ -34,6 +36,8 @@ async function fetchHealth(): Promise<HealthState> {
 }
 
 export function App() {
+  const [showTokens, setShowTokens] = useState(false);
+  const { colors } = useHumAppearance();
   const [state, setState] = useState<HealthState>({ status: "checking" });
 
   const check = useCallback(() => {
@@ -58,15 +62,26 @@ export function App() {
         ? "Checking..."
         : "Unknown";
 
+  if (showTokens) {
+    return (
+      <>
+        <StatusBar style="auto" />
+        <TokensSample onClose={() => setShowTokens(false)} />
+      </>
+    );
+  }
+
+  const text = { color: colors.textPrimary };
+
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.canvas }]}>
       <StatusBar style="auto" />
       <View style={styles.content}>
-        <Text style={styles.title}>Hum</Text>
-        <Text>Server: {server}</Text>
-        <Text>Database: {database}</Text>
+        <Text style={[styles.title, text]}>Hum</Text>
+        <Text style={text}>Server: {server}</Text>
+        <Text style={text}>Database: {database}</Text>
         {state.status === "failed" ? (
-          <Text style={styles.hint}>
+          <Text style={[styles.hint, { color: colors.textSecondary }]}>
             Can't reach {apiBaseUrl} ({state.error}). Is pnpm dev running?
           </Text>
         ) : null}
@@ -75,7 +90,14 @@ export function App() {
           disabled={state.status === "checking"}
           style={styles.button}
         >
-          <Text>Re-check</Text>
+          <Text style={{ color: colors.focus }}>Re-check</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setShowTokens(true)}
+          style={styles.button}
+        >
+          <Text style={{ color: colors.focus }}>Design tokens</Text>
         </Pressable>
       </View>
     </SafeAreaView>
