@@ -271,6 +271,27 @@ _Avoid_: Region (as a fixed level)
 **Audit trail**:
 The record of every change: who, when, and the value before and after.
 
+### Plans and licence
+
+**Self-host**:
+Running Hum on your own servers. Every feature is free.
+
+**Cloud**:
+Hum hosted by us, paid per site.
+
+**Standard plan**:
+The cloud plan with the whole product apart from the four Enterprise items.
+
+**Enterprise plan**:
+The cloud plan that adds single sign-on and provisioning, big-ERP connectors, company-wide control and custom roles.
+
+**Headcount band**:
+The size step that sets a site's cloud price, counted in people who do the work: technicians, leads and planners.
+_Avoid_: Seat, licence (for a person)
+
+**Contributor agreement**:
+What an outside contributor signs so the company may relicense their contribution.
+
 ### Approvals
 
 **Approval rule**:
