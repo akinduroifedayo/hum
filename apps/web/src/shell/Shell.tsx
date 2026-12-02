@@ -49,7 +49,8 @@ export function Shell({
 }) {
   const layout = useLayout();
   const site = currentSite(session);
-  const canAddAssets = can(currentRole(session), "editAssetsAndLocations");
+  const role = currentRole(session);
+  const canAddAssets = can(role, "editAssetsAndLocations");
   const assetCount = 0;
 
   const [query, setQuery] = useState("");
@@ -132,7 +133,7 @@ export function Shell({
 
   return (
     <div className={`shell is-${layout}`}>
-      <Dock person={session.person} site={site} notify={notify} />
+      <Dock person={session.person} site={site} role={role} notify={notify} />
       {compact ? (
         <>
           <div

@@ -1,4 +1,4 @@
-import type { Person, Site } from "@hum/session";
+import { manageGroup, type Person, type Role, type Site } from "@hum/session";
 import { type ReactNode, useId } from "react";
 import {
   copy,
@@ -56,10 +56,12 @@ function DockButton({
 export function Dock({
   person,
   site,
+  role,
   notify,
 }: {
   person: Person;
   site: Site;
+  role: Role;
   notify: (message: string) => void;
 }) {
   return (
@@ -95,19 +97,21 @@ export function Dock({
         ))}
       </ul>
       <div className="dock-bottom">
-        <DockButton
-          tooltip={{ title: copy.settings }}
-          label={copy.settings}
-          className="dock-tile"
-          onPress={() => notify(laterVersionMessage("settings"))}
-        >
-          <Icon id="gear" size={20} />
-        </DockButton>
+        {manageGroup(role).length > 0 ? (
+          <DockButton
+            tooltip={{ title: copy.manage }}
+            label={copy.manage}
+            className="dock-tile"
+            onPress={() => notify(laterVersionMessage("manage"))}
+          >
+            <Icon id="gear" size={20} />
+          </DockButton>
+        ) : null}
         <DockButton
           tooltip={{ title: person.name }}
-          label={person.name}
+          label={copy.accountLabel(person.name)}
           className="dock-avatar"
-          onPress={() => notify(laterVersionMessage("accountMenu"))}
+          onPress={() => notify(laterVersionMessage("account"))}
         >
           <span aria-hidden="true">{person.initials}</span>
         </DockButton>

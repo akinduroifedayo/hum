@@ -26,8 +26,8 @@ const laterFeatures: LaterFeature[] = [
   "addLocation",
   "commandMenu",
   "siteSwitcher",
-  "accountMenu",
-  "settings",
+  "account",
+  "manage",
   "conflictInbox",
 ];
 
@@ -176,6 +176,14 @@ describe("shell copy", () => {
     assert.equal(
       laterVersionMessage("newAsset"),
       "Adding assets is coming in a later version.",
+    );
+    assert.equal(
+      laterVersionMessage("manage"),
+      "The Manage menu is coming in a later version.",
+    );
+    assert.equal(
+      laterVersionMessage("account"),
+      "Your account is coming in a later version.",
     );
   });
 

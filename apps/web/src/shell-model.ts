@@ -23,7 +23,7 @@ export interface ShellModule {
   built: boolean;
 }
 
-/** The dock's primary modules, top to bottom. Settings sits apart at the bottom. */
+/** The dock's primary modules, top to bottom. Manage sits apart at the bottom. */
 export const modules: readonly ShellModule[] = [
   { id: "work-orders", label: "Work orders", icon: "doc", built: false },
   { id: "pms", label: "PMs", icon: "calendar", built: false },
@@ -59,8 +59,8 @@ export type LaterFeature =
   | "addLocation"
   | "commandMenu"
   | "siteSwitcher"
-  | "accountMenu"
-  | "settings"
+  | "account"
+  | "manage"
   | "conflictInbox";
 
 const laterMessages: Record<LaterFeature, string> = {
@@ -68,8 +68,8 @@ const laterMessages: Record<LaterFeature, string> = {
   addLocation: "Adding locations is coming in a later version.",
   commandMenu: "The command menu is coming in a later version.",
   siteSwitcher: "Switching sites is coming in a later version.",
-  accountMenu: "The account menu is coming in a later version.",
-  settings: "Settings are coming in a later version.",
+  account: "Your account is coming in a later version.",
+  manage: "The Manage menu is coming in a later version.",
   conflictInbox: "The Conflict Inbox is coming in a later version.",
 };
 
@@ -113,7 +113,8 @@ export const copy = {
   modulesNav: "Modules",
   hum: "Hum",
   siteBadgeLabel: (code: string, name: string) => `Site ${code}, ${name}`,
-  settings: "Settings",
+  manage: "Manage",
+  accountLabel: (name: string) => `Your account, ${name}`,
   commandMenu: "Command menu",
   commandKey: "⌘K",
   assets: "Assets",
