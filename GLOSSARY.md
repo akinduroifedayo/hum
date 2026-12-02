@@ -195,6 +195,10 @@ Where late entries wait for a supervisor to accept them or reject them with a re
 
 ### Assets and downtime
 
+**Equipment flag**:
+A note from someone on the floor that equipment exists with no record in Hum: a name, a location, and an optional photo and note. It is not an asset. A person who may add assets turns it into one or dismisses it with a reason.
+_Avoid_: Draft asset, pending asset, asset request
+
 **Downtime**:
 A period when an asset could not run, recorded on the asset with its own stop and restart times and linked to a work order. It is never derived from how long a work order was open.
 _Avoid_: Job duration, outage
