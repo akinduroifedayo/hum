@@ -289,6 +289,7 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
 4. **Criticality of a child asset that has a type:** it starts from its parent's answers; the type's default answers apply only to an asset with no parent asset.
 5. **A late offline edit to a Retired asset's own fields** goes to the review queue like any late entry. Accepting it keeps it as a note on the asset; the Retired record's fields do not change.
 6. **Setup offline:** locations and assets can be created and edited with no signal. Sites, people and roles need signal to change.
+7. **Who sees and creates sites.** A person sees only the sites they belong to, in the switcher and in the Sites list. Creating a site needs a company-level Admin (sites rule 11); the person who first sets up the organisation is one. Whoever creates a site is its Admin. A site's own Admin can edit that site and cannot create others. (Product lead's call, from the design lead's question on the sites screens.)
 
 ### What each role may do (approved by Ife on 2026-12-02)
 
