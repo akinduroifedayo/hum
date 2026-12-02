@@ -305,6 +305,12 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
    - **Who handles it:** flags wait in a list for the people who may add assets (Planner, Storekeeper, Supervisor, Manager, Admin). They either add the asset, which starts from the flag's name, location and photo and keeps a link to the flag, or dismiss the flag with a reason. A dismissed flag is kept, not deleted.
    - **The person who flagged it** sees whether it is waiting, added (with a link to the asset) or dismissed (with the reason).
    - **Two flags for the same equipment:** the handler can attach a second flag to the asset already added; nothing merges on its own.
+   - **Changing or withdrawing:** the person who raised a flag can edit it or withdraw it while it is waiting. A withdrawn flag shows as dismissed, with "Withdrawn by" and their name as the reason.
+   - **Who is told:** nobody is sent a message in the foundation. Handlers see the count of waiting flags on the list; the person who flagged sees the status in their own flags. Messages come with the notifications work.
+   - **Duplicates:** Hum does not suggest matches. The flag is offered when a search finds nothing, and a handler attaches a flag by hand, searching the whole site with the flag's location listed first.
+   - **Roles that may add assets** can also raise a flag, as a secondary action (for example when a search finds nothing); their main action stays adding the asset.
+   - **Kept:** added, dismissed and withdrawn flags are kept as records and are never removed. Lists open on waiting flags.
+   - **Two handlers act on one flag:** the first action to reach the server stands. The second is refused and shows as Needs review (work order rule 21); an asset the second handler created stays an asset, and they can attach the flag to it or leave it.
    - Every step is in the audit trail.
 10. **People and access.** (Product lead's calls, from the design lead's questions on the people and roles screens.)
    - **Roles combine.** A person may do whatever any one of their roles at that site allows, plus whatever their company-level role allows. A person has at most one company-level role.
