@@ -227,10 +227,10 @@ Decided with Ife on 2026-12-02 (map ticket on assets, roles, permissions and mul
 
 ### Roles and access
 
-6. **Built-in roles:** Requester, Technician, Lead, Planner, Storekeeper, Supervisor, Manager, Admin. An admin can copy a role and change what it may do. A person can hold more than one role.
+6. **Built-in roles:** Requester, Technician, Lead, Planner, Storekeeper, Supervisor, Manager, Admin. An admin can copy a role and change what it may do (on the cloud, custom roles are in the Enterprise plan). A person can hold more than one role.
 7. **Requesters need no account.** Anyone can scan an asset's QR code or open a link, submit a request with a photo, and follow it by link or email. An admin can require sign-in per site. Requesters are free and unlimited.
 8. **Contractors** get a guest login that sees only the work orders assigned to them and can log time, photos and close-out. Access ends on a set date or when the job closes.
-9. **Audit trail:** every change to a work order, asset, part, PM, role or setting records who, when, and the value before and after. It is visible on the record, exportable, and part of the open-source core.
+9. **Audit trail:** every change to a work order, asset, part, PM, role or setting records who, when, and the value before and after. It is visible on the record, exportable, and included in the Standard cloud plan as well as self-host.
 
 ### Sites
 
