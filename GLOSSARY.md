@@ -257,7 +257,10 @@ Recording goods that arrived against a purchase order. It updates stock and aver
 Something bought straight to a work order that never enters a storeroom. Until received, it keeps the parts kitted check unmet.
 
 **Cost variance**:
-The difference recorded on a part when units issued below zero are later received at a price other than the cost they were issued at.
+The cost difference recorded on a part when units issued below zero are later received at another price, or when a cycle count finds more or fewer than the books show.
+
+**Pending charge**:
+The cost of a late parts issue waiting in the review queue. It counts in the books until accepted or re-charged.
 
 **Cycle count**:
 A small, scheduled count of some parts, done on a phone.
