@@ -99,7 +99,11 @@ export async function startSyncHarness(
         transport,
         dbPath,
         restart() {
-          device.store.close();
+          try {
+            device.store.close();
+          } catch {
+            // A kill in the middle of a sync already closed it.
+          }
           Object.assign(device, open());
         },
       };
