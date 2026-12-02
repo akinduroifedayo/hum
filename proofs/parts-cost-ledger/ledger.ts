@@ -1,17 +1,15 @@
-import {
-  RECONCILING_POLICY,
-  type BinState,
-  type Cents,
-  type HoleEntry,
-  type InvariantReport,
-  type IssueRecord,
-  type LateEntryRecord,
-  type LedgerSpecPolicy,
-  type MovementRecord,
-  type PartLedgerState,
-  type Reservation,
-  type WorkOrderState,
-  type WorkOrderStatus,
+import type {
+  BinState,
+  Cents,
+  HoleEntry,
+  InvariantReport,
+  IssueRecord,
+  LateEntryRecord,
+  MovementRecord,
+  PartLedgerState,
+  Reservation,
+  WorkOrderState,
+  WorkOrderStatus,
 } from "./types.ts";
 
 export interface InitPartOptions {
@@ -19,7 +17,6 @@ export interface InitPartOptions {
   readonly binIds: readonly string[];
   readonly hasStorekeeper?: boolean;
   readonly preferredVendorLastPriceCents?: Cents | null;
-  readonly policy?: LedgerSpecPolicy;
 }
 
 export function createPartLedger(opts: InitPartOptions): PartLedgerState {
@@ -42,7 +39,6 @@ export function createPartLedger(opts: InitPartOptions): PartLedgerState {
   return {
     partId: opts.partId,
     hasStorekeeper: opts.hasStorekeeper ?? true,
-    policy: opts.policy ?? RECONCILING_POLICY,
     preferredVendorLastPriceCents: opts.preferredVendorLastPriceCents ?? null,
     hasBeenReceived: false,
     noCostFlag: opts.preferredVendorLastPriceCents == null,
@@ -56,7 +52,7 @@ export function createPartLedger(opts: InitPartOptions): PartLedgerState {
     averageCostCents: initialAvg,
     purchasesCents: 0,
     chargesCents: 0,
-    pendingLateChargesCents: 0,
+    pendingChargesCents: 0,
     costVarianceCents: 0,
     countVarianceCents: 0,
     lateEntries: [],
@@ -108,6 +104,10 @@ export function holeQty(state: PartLedgerState): number {
   return total;
 }
 
+/**
+ * Parts rule 9: Stock value below zero is minus the cost at which the unfilled units were issued,
+ * not on hand times the average.
+ */
 export function stockValueCents(state: PartLedgerState): Cents {
   const total = siteTotalStock(state);
   if (total > 0) {
@@ -116,14 +116,11 @@ export function stockValueCents(state: PartLedgerState): Cents {
   if (total === 0) {
     return 0;
   }
-  if (state.policy.valueNegativeStockByHoleLiabilities) {
-    let liability = 0;
-    for (const h of state.holeQueue) {
-      liability += h.qtyRemaining * h.unitCostCents;
-    }
-    return -liability;
+  let liability = 0;
+  for (const h of state.holeQueue) {
+    liability += h.qtyRemaining * h.unitCostCents;
   }
-  return Math.round(total * state.averageCostCents);
+  return -liability;
 }
 
 function requireBin(state: PartLedgerState, binId: string): BinState {
@@ -147,9 +144,10 @@ function requireNonNegativeInt(value: number, name: string): void {
 }
 
 /**
- * Unit cost used for below-zero issues or positive count valuation (Rule 4 + Rule 9).
+ * Unit cost in force right now: current moving average if received,
+ * else preferred vendor last price, else 0 ("no cost") (Parts rule 4).
  */
-function fallbackUnitCostCents(state: PartLedgerState): {
+function currentUnitCostCents(state: PartLedgerState): {
   unitCostCents: Cents;
   noCost: boolean;
 } {
@@ -185,7 +183,7 @@ function recomputeWorkOrderReadiness(
 }
 
 /**
- * Rule 2: Reservations are filled in the order they were made (FIFO).
+ * Parts rule 2: Reservations are filled in the order they were made (FIFO).
  */
 function fillShortagesFifo(
   bins: Readonly<Record<string, BinState>>,
@@ -230,7 +228,7 @@ function fillShortagesFifo(
 }
 
 /**
- * Rule 5: When stock drops below reserved, the newest unpicked reservation
+ * Parts rule 5: When stock drops below reserved, the newest unpicked reservation
  * loses cover first, becomes a shortage, and its work order goes back to Not ready.
  * Picked kits keep their parts.
  */
@@ -285,7 +283,7 @@ interface StockInResult {
 }
 
 /**
- * Core Rule 9 stock-in valuation used by receipts, returns, and positive count adjustments.
+ * Core Parts rule 9 stock-in valuation used by receipts, returns, and positive count adjustments.
  */
 function applyStockInValuation(
   state: PartLedgerState,
@@ -325,7 +323,7 @@ function applyStockInValuation(
     return {
       holeQueue: nextHoleQueue,
       positiveStockValueCents: remPositive > 0 ? remPositiveCostCents : 0,
-      // Rule 9 bullet 4: Any receipt arriving at or below zero sets average to receipt price.
+      // Parts rule 9: Any receipt arriving at or below zero sets average to receipt price.
       averageCostCents: unitPrice,
       costVarianceDeltaCents,
     };
@@ -358,7 +356,7 @@ interface StockOutResult {
 }
 
 /**
- * Core Rule 4 + Rule 9 stock-out valuation used by issues, kit issues, and negative count adjustments.
+ * Core Parts rules 4 & 9 stock-out valuation used by issues, kit issues, and negative count adjustments.
  */
 function applyStockOutValuation(
   state: PartLedgerState,
@@ -390,7 +388,7 @@ function applyStockOutValuation(
   let noCost = false;
 
   if (intoHole > 0) {
-    const fb = fallbackUnitCostCents(state);
+    const fb = currentUnitCostCents(state);
     noCost = fb.noCost;
     holeChargeCents = intoHole * fb.unitCostCents;
     nextHoleQueue.push({
@@ -604,7 +602,7 @@ export function moveReservation(
 }
 
 /**
- * Rule 5: Storekeeper picks reserved parts to a staging spot and marks the kit ready.
+ * Parts rule 5: Storekeeper picks reserved parts to a staging spot and marks the kit ready.
  * Picked parts leave bin.onHand into exclusive staging (still site inventory until issued).
  */
 export function pickKit(
@@ -670,9 +668,6 @@ export function pickKit(
   };
 }
 
-/**
- * Issue parts that were already picked to a work order's kit.
- */
 export function issueFromKit(
   state: PartLedgerState,
   args: {
@@ -739,9 +734,6 @@ export function issueFromKit(
   };
 }
 
-/**
- * Cancel a work order's kit/reservations, returning picked units to their bins.
- */
 export function cancelKit(
   state: PartLedgerState,
   args: {
@@ -798,8 +790,8 @@ export function cancelKit(
 }
 
 /**
- * Rule 3, 4, 5, 9 + Work Order Rule 18:
- * Issue stock directly from a bin (online or offline/late).
+ * Parts rules 3, 4, 5, 9 + Work order rule 18:
+ * Issue stock directly from a bin (online or offline, late or not).
  */
 export function issuePart(
   state: PartLedgerState,
@@ -827,9 +819,10 @@ export function issuePart(
   const seq = state.seq + 1;
 
   if (isPreCount) {
-    // Work Order Rule 18: dated before a later count of the same bin -> does not move onHand again.
-    const fb = fallbackUnitCostCents(state);
-    const chargeCents = args.qty * fb.unitCostCents;
+    // Work order rule 18 (Proof fix): applies to every offline stock movement, late or not.
+    // Cost uses the average in force when it arrives, and count variance is reduced by the same amount.
+    const cur = currentUnitCostCents(state);
+    const chargeCents = args.qty * cur.unitCostCents;
 
     const issueRecord: IssueRecord = {
       issueId: args.issueId,
@@ -838,8 +831,8 @@ export function issuePart(
       qty: args.qty,
       returnedQty: 0,
       totalCostCents: chargeCents,
-      unitCostCents: fb.unitCostCents,
-      noCost: fb.noCost,
+      unitCostCents: cur.unitCostCents,
+      noCost: cur.noCost,
       happenedAt: args.happenedAt,
     };
 
@@ -864,18 +857,13 @@ export function issuePart(
         ]
       : state.lateEntries;
 
-    const addChargeNow = !isLate || state.policy.includePendingLateChargesInLedger;
-    const countVarOffset = state.policy.offsetCountVarianceOnPreCountLateMovement
-      ? -chargeCents
-      : 0;
-
     return {
       ...state,
-      noCostFlag: state.noCostFlag || fb.noCost,
+      noCostFlag: state.noCostFlag || cur.noCost,
       issues: { ...state.issues, [args.issueId]: issueRecord },
-      chargesCents: state.chargesCents + (addChargeNow ? chargeCents : 0),
-      pendingLateChargesCents: state.pendingLateChargesCents + (isLate ? chargeCents : 0),
-      countVarianceCents: state.countVarianceCents + countVarOffset,
+      chargesCents: state.chargesCents + (isLate ? 0 : chargeCents),
+      pendingChargesCents: state.pendingChargesCents + (isLate ? chargeCents : 0),
+      countVarianceCents: state.countVarianceCents - chargeCents,
       lateEntries: nextLateEntries,
       movements: [
         ...state.movements,
@@ -886,14 +874,14 @@ export function issuePart(
           qtyDelta: 0,
           happenedAt: args.happenedAt,
           recordedAt: arrivedAt,
-          note: `Pre-count issue ${args.qty} (onHand unchanged; already in count)`,
+          note: `Pre-count issue ${args.qty} @ ${cur.unitCostCents}c (onHand unchanged; count variance reduced)`,
         },
       ],
       seq,
     };
   }
 
-  // Physical movement applies immediately on arrival (Rules 4, 5, 9, WO 18).
+  // Physical movement applies immediately on arrival.
   const out = applyStockOutValuation(state, args.qty, args.issueId);
   const newBinOnHand = bin.onHand - args.qty;
   const nextBins: Record<string, BinState> = {
@@ -944,8 +932,6 @@ export function issuePart(
       ]
     : state.lateEntries;
 
-  const addChargeNow = !isLate || state.policy.includePendingLateChargesInLedger;
-
   return {
     ...state,
     noCostFlag: state.noCostFlag || out.noCost,
@@ -957,9 +943,8 @@ export function issuePart(
     holeQueue: out.holeQueue,
     positiveStockValueCents: out.positiveStockValueCents,
     averageCostCents: out.averageCostCents,
-    chargesCents: state.chargesCents + (addChargeNow ? out.outCostCents : 0),
-    pendingLateChargesCents:
-      state.pendingLateChargesCents + (isLate ? out.outCostCents : 0),
+    chargesCents: state.chargesCents + (isLate ? 0 : out.outCostCents),
+    pendingChargesCents: state.pendingChargesCents + (isLate ? out.outCostCents : 0),
     lateEntries: nextLateEntries,
     movements: [
       ...state.movements,
@@ -978,7 +963,9 @@ export function issuePart(
 }
 
 /**
- * Rule 9 bullet 5: A return is treated as a receipt at the cost it was issued at.
+ * Parts rule 9 (Proof fix):
+ * A return is treated as a receipt at the cost it was issued at.
+ * A return of a part issued at "no cost" goes back at the current average and never resets it to zero.
  */
 export function returnPart(
   state: PartLedgerState,
@@ -1012,7 +999,7 @@ export function returnPart(
     (wo !== undefined &&
       (wo.status === "Closed" || wo.status === "Cancelled" || wo.status === "Complete"));
 
-  // Compute exact return cost so returning all units matches original totalCostCents exactly.
+  // Exact original charge reversal for normal issues; 0 charge reversal for "no cost" issues.
   const prevReturnedCost = Math.round(
     (issue.totalCostCents * issue.returnedQty) / issue.qty,
   );
@@ -1021,7 +1008,15 @@ export function returnPart(
     nextReturnedQty === issue.qty
       ? issue.totalCostCents
       : Math.round((issue.totalCostCents * nextReturnedQty) / issue.qty);
-  const returnCostCents = nextReturnedCost - prevReturnedCost;
+  const chargeCreditCents = nextReturnedCost - prevReturnedCost;
+
+  // For a "no cost" issue, stock re-enters at current average (never resetting avg to 0).
+  // Remaining spec ambiguity: the balancing offset reduces costVarianceCents rather than
+  // giving the work order a negative charge (flagged in README and tests).
+  const stockInCostCents = issue.noCost
+    ? args.qty * currentUnitCostCents(state).unitCostCents
+    : chargeCreditCents;
+  const noCostVarianceOffsetCents = issue.noCost ? -stockInCostCents : 0;
 
   const updatedIssue: IssueRecord = { ...issue, returnedQty: nextReturnedQty };
   const isPreCount = bin.lastCountAt !== null && args.happenedAt < bin.lastCountAt;
@@ -1040,7 +1035,7 @@ export function returnPart(
             happenedAt: args.happenedAt,
             arrivedAt,
             appliedToOnHand: false,
-            signedCostCents: -returnCostCents,
+            signedCostCents: -chargeCreditCents,
             status: "pending" as const,
             dispositionTarget: null,
             reason: null,
@@ -1049,18 +1044,12 @@ export function returnPart(
         ]
       : state.lateEntries;
 
-    const applyCreditNow = !isLate || state.policy.includePendingLateChargesInLedger;
-    const countVarOffset = state.policy.offsetCountVarianceOnPreCountLateMovement
-      ? returnCostCents
-      : 0;
-
     return {
       ...state,
       issues: { ...state.issues, [args.issueId]: updatedIssue },
-      chargesCents: state.chargesCents - (applyCreditNow ? returnCostCents : 0),
-      pendingLateChargesCents:
-        state.pendingLateChargesCents - (isLate ? returnCostCents : 0),
-      countVarianceCents: state.countVarianceCents + countVarOffset,
+      chargesCents: state.chargesCents - (isLate ? 0 : chargeCreditCents),
+      pendingChargesCents: state.pendingChargesCents - (isLate ? chargeCreditCents : 0),
+      countVarianceCents: state.countVarianceCents + chargeCreditCents,
       lateEntries: nextLateEntries,
       movements: [
         ...state.movements,
@@ -1071,14 +1060,14 @@ export function returnPart(
           qtyDelta: 0,
           happenedAt: args.happenedAt,
           recordedAt: arrivedAt,
-          note: `Pre-count return ${args.qty} (onHand unchanged; already in count)`,
+          note: `Pre-count return ${args.qty} (onHand unchanged; count variance adjusted)`,
         },
       ],
       seq,
     };
   }
 
-  const val = applyStockInValuation(state, args.qty, returnCostCents);
+  const val = applyStockInValuation(state, args.qty, stockInCostCents);
   const nextBins: Record<string, BinState> = {
     ...state.bins,
     [args.binId]: { ...bin, onHand: bin.onHand + args.qty },
@@ -1102,7 +1091,7 @@ export function returnPart(
           happenedAt: args.happenedAt,
           arrivedAt,
           appliedToOnHand: true,
-          signedCostCents: -returnCostCents,
+          signedCostCents: -chargeCreditCents,
           status: "pending" as const,
           dispositionTarget: null,
           reason: null,
@@ -1110,8 +1099,6 @@ export function returnPart(
         },
       ]
     : state.lateEntries;
-
-  const applyCreditNow = !isLate || state.policy.includePendingLateChargesInLedger;
 
   return {
     ...state,
@@ -1122,10 +1109,10 @@ export function returnPart(
     holeQueue: val.holeQueue,
     positiveStockValueCents: val.positiveStockValueCents,
     averageCostCents: val.averageCostCents,
-    chargesCents: state.chargesCents - (applyCreditNow ? returnCostCents : 0),
-    pendingLateChargesCents:
-      state.pendingLateChargesCents - (isLate ? returnCostCents : 0),
-    costVarianceCents: state.costVarianceCents + val.costVarianceDeltaCents,
+    chargesCents: state.chargesCents - (isLate ? 0 : chargeCreditCents),
+    pendingChargesCents: state.pendingChargesCents - (isLate ? chargeCreditCents : 0),
+    costVarianceCents:
+      state.costVarianceCents + val.costVarianceDeltaCents + noCostVarianceOffsetCents,
     lateEntries: nextLateEntries,
     movements: [
       ...state.movements,
@@ -1136,7 +1123,7 @@ export function returnPart(
         qtyDelta: args.qty,
         happenedAt: args.happenedAt,
         recordedAt: arrivedAt,
-        note: `Returned ${args.qty} from ${args.issueId} (credit ${returnCostCents}c)`,
+        note: `Returned ${args.qty} from ${args.issueId} (stock-in ${stockInCostCents}c)`,
       },
     ],
     seq,
@@ -1144,7 +1131,9 @@ export function returnPart(
 }
 
 /**
- * Rule 10: Cycle count on a bin. Differences become adjustments with a reason and name.
+ * Parts rule 10 (Proof fix):
+ * Cycle count differences become adjustments booked to cost variance at the average cost.
+ * A count that brings a part from below zero to zero or above clears the hole.
  */
 export function cycleCount(
   state: PartLedgerState,
@@ -1206,9 +1195,6 @@ export function cycleCount(
       nextReservations,
       state.hasStorekeeper,
     );
-    const countVarDelta = state.policy.bookCountAdjustmentToVariance
-      ? out.outCostCents
-      : 0;
 
     return {
       ...state,
@@ -1218,7 +1204,7 @@ export function cycleCount(
       holeQueue: out.holeQueue,
       positiveStockValueCents: out.positiveStockValueCents,
       averageCostCents: out.averageCostCents,
-      countVarianceCents: state.countVarianceCents + countVarDelta,
+      countVarianceCents: state.countVarianceCents + out.outCostCents,
       movements: [
         ...state.movements,
         {
@@ -1235,9 +1221,9 @@ export function cycleCount(
     };
   }
 
-  // delta > 0 (surplus)
-  const fb = fallbackUnitCostCents(state);
-  const gainCostCents = delta * fb.unitCostCents;
+  // delta > 0 (surplus): lifts from below zero -> clears hole via applyStockInValuation.
+  const cur = currentUnitCostCents(state);
+  const gainCostCents = delta * cur.unitCostCents;
   const val = applyStockInValuation(state, delta, gainCostCents);
   const nextReservations = fillShortagesFifo(nextBins, state.reservations, args.binId);
   const nextWorkOrders = recomputeWorkOrderReadiness(
@@ -1245,7 +1231,6 @@ export function cycleCount(
     nextReservations,
     state.hasStorekeeper,
   );
-  const countVarDelta = state.policy.bookCountAdjustmentToVariance ? -gainCostCents : 0;
 
   return {
     ...state,
@@ -1256,7 +1241,7 @@ export function cycleCount(
     positiveStockValueCents: val.positiveStockValueCents,
     averageCostCents: val.averageCostCents,
     costVarianceCents: state.costVarianceCents + val.costVarianceDeltaCents,
-    countVarianceCents: state.countVarianceCents + countVarDelta,
+    countVarianceCents: state.countVarianceCents - gainCostCents,
     movements: [
       ...state.movements,
       {
@@ -1274,7 +1259,8 @@ export function cycleCount(
 }
 
 /**
- * Work Order Rule 18: Supervisor accepts or rejects a late entry in the review queue.
+ * Work order rule 18: Supervisor accepts or rejects a late entry in the review queue,
+ * moving its cost from pendingChargesCents into chargesCents.
  */
 export function reviewLateEntry(
   state: PartLedgerState,
@@ -1327,31 +1313,28 @@ export function reviewLateEntry(
     };
   });
 
-  const deferredChargeToAdd = state.policy.includePendingLateChargesInLedger
-    ? 0
-    : entry.signedCostCents;
-
   return {
     ...state,
-    chargesCents: state.chargesCents + deferredChargeToAdd,
-    pendingLateChargesCents: state.pendingLateChargesCents - entry.signedCostCents,
+    chargesCents: state.chargesCents + entry.signedCostCents,
+    pendingChargesCents: state.pendingChargesCents - entry.signedCostCents,
     lateEntries: nextLateEntries,
   };
 }
 
 /**
- * Check all pass-check invariants on the current ledger state.
+ * Check all pass-check invariants under the written spec rules:
+ * purchases = stock value + charges + pending charges + variance.
  */
 export function checkInvariants(state: PartLedgerState): InvariantReport {
   const violations: string[] = [];
 
   const sv = stockValueCents(state);
   const totalVariance = state.costVarianceCents + state.countVarianceCents;
-  const rhs = sv + state.chargesCents + totalVariance;
+  const rhs = sv + state.chargesCents + state.pendingChargesCents + totalVariance;
   const diff = state.purchasesCents - rhs;
   if (diff !== 0) {
     violations.push(
-      `Accounting mismatch: purchases(${state.purchasesCents}) != stockValue(${sv}) + charges(${state.chargesCents}) + variance(${totalVariance}) [diff=${diff}]`,
+      `Accounting mismatch: purchases(${state.purchasesCents}) != stockValue(${sv}) + charges(${state.chargesCents}) + pendingCharges(${state.pendingChargesCents}) + variance(${totalVariance}) [diff=${diff}]`,
     );
   }
 
@@ -1359,7 +1342,6 @@ export function checkInvariants(state: PartLedgerState): InvariantReport {
     violations.push(`Invalid averageCostCents: ${state.averageCostCents}`);
   }
 
-  // Check reservation and kitting exclusivity per bin.
   let overReservedUnits = 0;
   for (const bin of Object.values(state.bins)) {
     const resQty = reservedInBin(state, bin.binId);
@@ -1372,10 +1354,6 @@ export function checkInvariants(state: PartLedgerState): InvariantReport {
     }
   }
 
-  // Check no two work orders share a kitted unit:
-  // Every picked unit sits in its own WO's staging slot (removed from bin.onHand),
-  // and unpicked reservations cannot exceed max(0, bin.onHand).
-  // Thus total (reserved + picked) across all WOs must not exceed sum(max(0, bin.onHand)) + totalPicked.
   let totalReserved = 0;
   let totalPicked = 0;
   for (const r of state.reservations) {
@@ -1394,7 +1372,6 @@ export function checkInvariants(state: PartLedgerState): InvariantReport {
     violations.push(`Double-kitted/over-allocated units detected: ${doubleKittedUnits}`);
   }
 
-  // Internal hole consistency when siteTotalStock < 0
   const siteTotal = siteTotalStock(state);
   if (siteTotal < 0 && holeQty(state) !== -siteTotal) {
     violations.push(
@@ -1410,6 +1387,7 @@ export function checkInvariants(state: PartLedgerState): InvariantReport {
     purchasesCents: state.purchasesCents,
     stockValueCents: sv,
     chargesCents: state.chargesCents,
+    pendingChargesCents: state.pendingChargesCents,
     varianceCents: totalVariance,
     reconciliationDiffCents: diff,
     averageCostCents: state.averageCostCents,

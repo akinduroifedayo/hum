@@ -21,7 +21,7 @@ import {
   siteTotalStock,
   stockValueCents,
 } from "./ledger.ts";
-import { RECONCILING_POLICY, type PartLedgerState } from "./types.ts";
+import type { PartLedgerState } from "./types.ts";
 
 function assertClean(state: PartLedgerState, label = ""): void {
   const report = checkInvariants(state);
@@ -37,12 +37,9 @@ describe("Parts rules 4 & 9: moving average, below zero, and returns", () => {
     let s = createPartLedger({ partId: "BEAR-6205", binIds: ["BIN-A", "BIN-B"] });
     assertClean(s, "init");
 
-    // Receive 5 @ $10 into BIN-A
     s = receiveStock(s, { binId: "BIN-A", qty: 5, unitPriceCents: 1000, happenedAt: 1 });
     assertClean(s, "receive BIN-A");
 
-    // Issue 2 from BIN-B (which has 0): BIN-B goes to -2, flagged for count,
-    // but site total is +3 so NO below-zero hole is created.
     s = issuePart(s, { issueId: "iss-1", binId: "BIN-B", qty: 2, happenedAt: 2 });
     assert.equal(s.bins["BIN-B"].onHand, -2);
     assert.equal(s.flaggedForCount, true);
@@ -50,30 +47,26 @@ describe("Parts rules 4 & 9: moving average, below zero, and returns", () => {
     assert.equal(holeQty(s), 0);
     assertClean(s, "issue BIN-B while site positive");
 
-    // Receive 2 @ $20 into BIN-B -> normal weighted average (3*$10 + 2*$20)/5 = $14
     s = receiveStock(s, { binId: "BIN-B", qty: 2, unitPriceCents: 2000, happenedAt: 3 });
     assert.equal(s.averageCostCents, 1400);
     assert.equal(s.costVarianceCents, 0);
     assertClean(s, "receive BIN-B normal average");
 
-    // Issue 6 from BIN-A -> crosses site zero (5 from stock, 1 into hole @ $14)
     s = issuePart(s, { issueId: "iss-2", binId: "BIN-A", qty: 6, happenedAt: 4 });
     assert.equal(siteTotalStock(s), -1);
     assert.equal(holeQty(s), 1);
     assert.equal(stockValueCents(s), -1400);
     assertClean(s, "cross zero");
 
-    // Receive 3 @ $20 into BIN-A -> fills 1-unit hole (+$6 variance), 2 units @ $20, avg=$20
     s = receiveStock(s, { binId: "BIN-A", qty: 3, unitPriceCents: 2000, happenedAt: 5 });
     assert.equal(siteTotalStock(s), 2);
     assert.equal(s.averageCostCents, 2000);
     assert.equal(s.costVarianceCents, 600);
-    assert.equal(s.issues["iss-2"].totalCostCents, 8400); // issue cost never rewritten
+    assert.equal(s.issues["iss-2"].totalCostCents, 8400);
     assertClean(s, "fill hole and cross back positive");
   });
 
   it("handles never-received parts with preferred vendor price or zero + no-cost flag", () => {
-    // Preferred vendor price
     let s1 = createPartLedger({
       partId: "BELT-A42",
       binIds: ["BIN-A"],
@@ -85,7 +78,6 @@ describe("Parts rules 4 & 9: moving average, below zero, and returns", () => {
     assert.equal(s1.issues["iss-v1"].totalCostCents, 2500);
     assertClean(s1, "vendor fallback issue");
 
-    // No preferred vendor price -> costed at 0, flagged "no cost" until first receipt
     let s2 = createPartLedger({ partId: "SEAL-9", binIds: ["BIN-A"] });
     assert.equal(s2.averageCostCents, 0);
     assert.equal(s2.noCostFlag, true);
@@ -94,37 +86,36 @@ describe("Parts rules 4 & 9: moving average, below zero, and returns", () => {
     assert.equal(s2.issues["iss-nc1"].noCost, true);
     assertClean(s2, "no-cost issue");
 
-    // First receipt fills the 2-unit hole at $15 -> variance = +$30, noCostFlag clears
     s2 = receiveStock(s2, { binId: "BIN-A", qty: 3, unitPriceCents: 1500, happenedAt: 2 });
     assert.equal(s2.noCostFlag, false);
     assert.equal(s2.averageCostCents, 1500);
     assert.equal(s2.costVarianceCents, 3000);
-    assert.equal(s2.issues["iss-nc1"].totalCostCents, 0); // never rewritten
+    assert.equal(s2.issues["iss-nc1"].totalCostCents, 0);
     assertClean(s2, "first receipt after no-cost");
   });
 
-  it("fills below-zero hole FIFO across multiple partial receipts and never lets avg go negative", () => {
+  it("fills below-zero hole FIFO across partial receipts with negative stock value = -sum(hole costs)", () => {
     let s = createPartLedger({
       partId: "FILTER-1",
       binIds: ["BIN-A"],
       preferredVendorLastPriceCents: 1000,
     });
-    // Issue 5 @ $10 -> hole = [5 @ $10]
     s = issuePart(s, { issueId: "iss-1", binId: "BIN-A", qty: 5, happenedAt: 1 });
+    assert.equal(stockValueCents(s), -5000);
     assertClean(s, "issue 5");
 
-    // Partial receipt 2 @ $15 -> fills 2 @ $10 (var +$10), sets avg = $15, hole = [3 @ $10]
+    // Partial receipt 2 @ $15 -> fills 2 @ $10 (var +$10), sets avg = $15, remaining 3 @ $10 = -$30
     s = receiveStock(s, { binId: "BIN-A", qty: 2, unitPriceCents: 1500, happenedAt: 2 });
     assert.equal(s.averageCostCents, 1500);
     assert.equal(s.costVarianceCents, 1000);
+    assert.equal(stockValueCents(s), -3000);
     assertClean(s, "partial fill 2 @ $15");
 
-    // Issue 1 more while still below zero -> uses new avg $15! hole = [3 @ $10, 1 @ $15]
     s = issuePart(s, { issueId: "iss-2", binId: "BIN-A", qty: 1, happenedAt: 3 });
     assert.equal(s.issues["iss-2"].totalCostCents, 1500);
+    assert.equal(stockValueCents(s), -4500);
     assertClean(s, "issue 1 @ $15");
 
-    // Receipt 4 @ $20 -> fills 3 @ $10 (var +$30) + 1 @ $15 (var +$5) -> total var = $45
     s = receiveStock(s, { binId: "BIN-A", qty: 4, unitPriceCents: 2000, happenedAt: 4 });
     assert.equal(siteTotalStock(s), 0);
     assert.equal(s.averageCostCents, 2000);
@@ -141,12 +132,30 @@ describe("Parts rules 4 & 9: moving average, below zero, and returns", () => {
     assert.equal(siteTotalStock(s), -1);
     assertClean(s, "below zero before return");
 
-    // Return iss-10 (issued @ $10) while site is at -1 (hole @ $20)
     s = returnPart(s, { issueId: "iss-10", binId: "BIN-A", qty: 1, happenedAt: 5 });
     assert.equal(siteTotalStock(s), 0);
     assert.equal(s.averageCostCents, 1000);
     assert.equal(s.costVarianceCents, -1000);
     assertClean(s, "return while below zero");
+  });
+
+  it("Proof fix (Parts rule 9): return of a no-cost issue goes back at current avg and never resets avg to 0", () => {
+    let s = createPartLedger({ partId: "NC-RET-1", binIds: ["BIN-A"] });
+    s = issuePart(s, { issueId: "nc", binId: "BIN-A", qty: 1, happenedAt: 1 });
+    s = receiveStock(s, { binId: "BIN-A", qty: 2, unitPriceCents: 2000, happenedAt: 2 });
+    s = issuePart(s, { issueId: "paid", binId: "BIN-A", qty: 1, happenedAt: 3 });
+    assert.equal(s.averageCostCents, 2000);
+    assert.equal(s.costVarianceCents, 2000);
+    assert.equal(s.chargesCents, 2000);
+
+    // Return the $0 "no cost" issue while onHand = 0 -> enters at $20, avg stays $20,
+    // and variance offset reverses the earlier $20 hole variance (keeping WO charge at $0).
+    s = returnPart(s, { issueId: "nc", binId: "BIN-A", qty: 1, happenedAt: 4 });
+    assert.equal(s.averageCostCents, 2000);
+    assert.equal(stockValueCents(s), 2000);
+    assert.equal(s.chargesCents, 2000);
+    assert.equal(s.costVarianceCents, 0);
+    assertClean(s, "no-cost return at current avg");
   });
 });
 
@@ -155,7 +164,6 @@ describe("Parts rules 2 & 5: reservations, kitting, and exclusivity", () => {
     let s = createPartLedger({ partId: "PUMP-KIT", binIds: ["BIN-A"], hasStorekeeper: true });
     s = receiveStock(s, { binId: "BIN-A", qty: 5, unitPriceCents: 5000, happenedAt: 1 });
 
-    // WO-1 reserves 3, WO-2 reserves 2, WO-3 tries to reserve 2 -> gets 0 reserved, 2 shortage
     s = reservePart(s, { reservationId: "r1", workOrderId: "WO-1", binId: "BIN-A", qty: 3 });
     s = reservePart(s, { reservationId: "r2", workOrderId: "WO-2", binId: "BIN-A", qty: 2 });
     s = reservePart(s, { reservationId: "r3", workOrderId: "WO-3", binId: "BIN-A", qty: 2 });
@@ -163,14 +171,11 @@ describe("Parts rules 2 & 5: reservations, kitting, and exclusivity", () => {
     assert.equal(s.reservations.find((r) => r.id === "r3")?.shortageQty, 2);
     assertClean(s, "initial reservations");
 
-    // Storekeeper picks WO-1's kit -> 3 units move to staging; WO-1 is Ready
     s = pickKit(s, { workOrderId: "WO-1", happenedAt: 2 });
     assert.equal(s.workOrders["WO-1"].partsKittedReady, true);
-    assert.equal(s.bins["BIN-A"].onHand, 2); // 3 are in staging, 2 remain on shelf for WO-2
+    assert.equal(s.bins["BIN-A"].onHand, 2);
     assertClean(s, "after pick WO-1");
 
-    // Floor issue of 2 from BIN-A drops shelf to 0 -> WO-2 (newest unpicked) loses cover,
-    // becomes shortage and Not ready; WO-1's picked kit keeps its 3 units untouched!
     s = issuePart(s, { issueId: "floor-1", binId: "BIN-A", qty: 2, happenedAt: 3 });
     assert.equal(s.workOrders["WO-1"].partsKittedReady, true);
     assert.equal(s.reservations.find((r) => r.id === "r1")?.pickedQty, 3);
@@ -179,14 +184,12 @@ describe("Parts rules 2 & 5: reservations, kitting, and exclusivity", () => {
     assert.equal(s.workOrders["WO-2"].partsKittedReady, false);
     assertClean(s, "after floor issue");
 
-    // Receive 3 -> fills shortages FIFO (WO-2 gets 2 first, then WO-3 gets 1)
     s = receiveStock(s, { binId: "BIN-A", qty: 3, unitPriceCents: 5200, happenedAt: 4 });
     assert.equal(s.reservations.find((r) => r.id === "r2")?.reservedQty, 2);
     assert.equal(s.reservations.find((r) => r.id === "r3")?.reservedQty, 1);
     assert.equal(s.reservations.find((r) => r.id === "r3")?.shortageQty, 1);
     assertClean(s, "FIFO refill");
 
-    // Planner moves 1 reserved unit from WO-2 to WO-3 -> WO-3 now fully reserved
     s = moveReservation(s, {
       fromReservationId: "r2",
       toReservationId: "r4",
@@ -196,11 +199,9 @@ describe("Parts rules 2 & 5: reservations, kitting, and exclusivity", () => {
     assert.equal(s.reservations.find((r) => r.id === "r2")?.reservedQty, 1);
     assertClean(s, "move reservation");
 
-    // Issue WO-1's picked kit and verify cost + reconciliation
     s = issueFromKit(s, { issueId: "kit-iss-1", workOrderId: "WO-1", happenedAt: 5 });
     assertClean(s, "issue from kit");
 
-    // Cancel WO-3 -> releases reservation back to WO-2 FIFO
     s = cancelKit(s, { workOrderId: "WO-3", happenedAt: 6 });
     assert.equal(s.reservations.find((r) => r.id === "r2")?.reservedQty, 2);
     assertClean(s, "cancel kit");
@@ -214,7 +215,6 @@ describe("Parts rules 2 & 5: reservations, kitting, and exclusivity", () => {
     assert.equal(s.workOrders["WO-1"].partsKittedReady, true);
     assert.equal(s.workOrders["WO-2"].partsKittedReady, true);
 
-    // Cycle count drops BIN-A from 4 to 3 -> WO-2 (newest) loses 1 and becomes Not ready
     s = cycleCount(s, {
       binId: "BIN-A",
       countedQty: 3,
@@ -229,8 +229,49 @@ describe("Parts rules 2 & 5: reservations, kitting, and exclusivity", () => {
   });
 });
 
-describe("Work order rule 18: late offline entries and cycle counts", () => {
-  it("keeps onHand equal to the physical shelf when a late issue arrives after a count", () => {
+describe("Proof fixes: Parts rule 10 (counts clear holes) & Work order rule 18 (arrival avg + pending charges)", () => {
+  it("Parts rule 10: positive count lifting part from below zero to zero or above clears the hole", () => {
+    let s = createPartLedger({
+      partId: "COUNT-HOLE",
+      binIds: ["BIN-A"],
+      preferredVendorLastPriceCents: 1000,
+    });
+    s = issuePart(s, { issueId: "i1", binId: "BIN-A", qty: 2, happenedAt: 1 });
+    s = receiveStock(s, { binId: "BIN-A", qty: 1, unitPriceCents: 1500, happenedAt: 2 });
+    assert.equal(siteTotalStock(s), -1);
+    assert.equal(holeQty(s), 1);
+    assertClean(s, "partial hole before count");
+
+    // Count finds 3 on the shelf (delta = +4) -> clears the hole completely
+    s = cycleCount(s, {
+      binId: "BIN-A",
+      countedQty: 3,
+      countedAt: 3,
+      reason: "found unreceived stock",
+      counterName: "Alex",
+    });
+    assert.equal(siteTotalStock(s), 3);
+    assert.equal(holeQty(s), 0);
+    assert.equal(stockValueCents(s), 4500);
+    assertClean(s, "positive count cleared hole to +3");
+
+    // Also test lifting from -2 to exactly 0
+    s = issuePart(s, { issueId: "i2", binId: "BIN-A", qty: 5, happenedAt: 4 });
+    assert.equal(siteTotalStock(s), -2);
+    assert.equal(holeQty(s), 2);
+    s = cycleCount(s, {
+      binId: "BIN-A",
+      countedQty: 0,
+      countedAt: 5,
+      reason: "shelf empty",
+      counterName: "Alex",
+    });
+    assert.equal(siteTotalStock(s), 0);
+    assert.equal(holeQty(s), 0);
+    assertClean(s, "positive count cleared hole to 0");
+  });
+
+  it("WO rule 18 + Parts rule 9: late pre-count issue uses arrival avg, offsets count variance, and holds pendingCharges separately", () => {
     let shelfBinA = 0;
     let s = createPartLedger({ partId: "GASKET-7", binIds: ["BIN-A"] });
     s = ensureWorkOrder(s, "WO-10", "Open");
@@ -239,10 +280,10 @@ describe("Work order rule 18: late offline entries and cycle counts", () => {
     s = receiveStock(s, { binId: "BIN-A", qty: 10, unitPriceCents: 1000, happenedAt: 1 });
     shelfBinA += 10;
 
-    // t=2: Tech takes 2 offline from BIN-A (physical shelf = 8; server unaware)
+    // t=2: Tech takes 2 offline from BIN-A (shelf = 8)
     shelfBinA -= 2;
 
-    // t=3: Storekeeper counts BIN-A and sees 8 on the shelf
+    // t=3: Storekeeper counts BIN-A = 8 -> countVariance = +$20
     s = cycleCount(s, {
       binId: "BIN-A",
       countedQty: shelfBinA,
@@ -250,13 +291,17 @@ describe("Work order rule 18: late offline entries and cycle counts", () => {
       reason: "weekly cycle count",
       counterName: "Sam",
     });
-    assert.equal(s.bins["BIN-A"].onHand, shelfBinA);
+    assert.equal(s.countVarianceCents, 2000);
     assertClean(s, "after count");
 
-    // t=4: WO-10 is Closed before tech's phone syncs
-    s = setWorkOrderStatus(s, "WO-10", "Closed");
+    // t=4: Receipt of 2 @ $20 changes avg from $10 to $12 (8*$10 + 2*$20 = $120 / 10 = $12)
+    s = receiveStock(s, { binId: "BIN-A", qty: 2, unitPriceCents: 2000, happenedAt: 4 });
+    shelfBinA += 2;
+    assert.equal(s.averageCostCents, 1200);
+    assertClean(s, "after intervening receipt");
 
-    // t=5: Tech's offline issue from t=2 arrives late
+    // t=5: WO-10 Closed, then tech's t=2 offline issue arrives late
+    s = setWorkOrderStatus(s, "WO-10", "Closed");
     s = issuePart(s, {
       issueId: "late-iss-1",
       binId: "BIN-A",
@@ -265,18 +310,48 @@ describe("Work order rule 18: late offline entries and cycle counts", () => {
       happenedAt: 2,
       arrivedAt: 5,
     });
-    assert.equal(s.bins["BIN-A"].onHand, shelfBinA); // 8 === 8!
-    assert.equal(s.lateEntries.length, 1);
-    assert.equal(s.lateEntries[0].appliedToOnHand, false);
-    assert.equal(s.lateEntries[0].status, "pending");
-    assertClean(s, "late pre-count issue pending");
+    assert.equal(s.bins["BIN-A"].onHand, shelfBinA); // 10 === 10
+    assert.equal(s.issues["late-iss-1"].totalCostCents, 2400); // arrival avg $12 * 2
+    assert.equal(s.chargesCents, 0); // NOT yet in accepted charges
+    assert.equal(s.pendingChargesCents, 2400); // held in pendingCharges
+    assert.equal(s.countVarianceCents, -400); // +$20 - $24 = -$4
+    assertClean(s, "late pre-count issue pending across price change");
 
-    // Supervisor accepts -> recorded as reopen on Closed WO
+    // t=6: Supervisor accepts -> moves from pendingCharges to charges; recorded as reopen
     s = reviewLateEntry(s, { lateEntryId: s.lateEntries[0].id, decision: "accept" });
-    assert.equal(s.lateEntries[0].status, "accepted");
+    assert.equal(s.chargesCents, 2400);
+    assert.equal(s.pendingChargesCents, 0);
     assert.equal(s.lateEntries[0].reopenedClosedWo, true);
-    assert.equal(s.bins["BIN-A"].onHand, shelfBinA);
     assertClean(s, "late pre-count issue accepted");
+  });
+
+  it("WO rule 18: non-late offline issue dated before a count also keeps onHand unchanged and offsets count variance", () => {
+    let s = createPartLedger({ partId: "SEAL-OPEN", binIds: ["BIN-A"] });
+    s = ensureWorkOrder(s, "WO-OPEN", "Open");
+    s = receiveStock(s, { binId: "BIN-A", qty: 10, unitPriceCents: 1000, happenedAt: 1 });
+    s = cycleCount(s, {
+      binId: "BIN-A",
+      countedQty: 8,
+      countedAt: 3,
+      reason: "count",
+      counterName: "Sam",
+    });
+
+    // Open WO offline issue dated at t=2 arrives at t=4 -> NOT late, goes straight to chargesCents
+    s = issuePart(s, {
+      issueId: "open-precount",
+      binId: "BIN-A",
+      qty: 2,
+      workOrderId: "WO-OPEN",
+      happenedAt: 2,
+      arrivedAt: 4,
+    });
+    assert.equal(s.bins["BIN-A"].onHand, 8);
+    assert.equal(s.lateEntries.length, 0);
+    assert.equal(s.chargesCents, 2000);
+    assert.equal(s.pendingChargesCents, 0);
+    assert.equal(s.countVarianceCents, 0);
+    assertClean(s, "non-late pre-count issue");
   });
 
   it("handles late issue on Cancelled WO and rejected late issue re-charged to cost centre", () => {
@@ -284,7 +359,6 @@ describe("Work order rule 18: late offline entries and cycle counts", () => {
     s = receiveStock(s, { binId: "BIN-A", qty: 10, unitPriceCents: 1500, happenedAt: 1 });
     s = ensureWorkOrder(s, "WO-CAN", "Cancelled");
 
-    // Late issue after no count -> moves onHand immediately, waits in review queue
     s = issuePart(s, {
       issueId: "late-can-1",
       binId: "BIN-A",
@@ -294,15 +368,16 @@ describe("Work order rule 18: late offline entries and cycle counts", () => {
       arrivedAt: 3,
     });
     assert.equal(s.bins["BIN-A"].onHand, 9);
+    assert.equal(s.chargesCents, 0);
+    assert.equal(s.pendingChargesCents, 1500);
     assertClean(s, "late issue on cancelled WO pending");
 
-    // Accepting attaches without changing Cancelled status
     s = reviewLateEntry(s, { lateEntryId: s.lateEntries[0].id, decision: "accept" });
     assert.equal(s.workOrders["WO-CAN"].status, "Cancelled");
-    assert.equal(s.lateEntries[0].reopenedClosedWo, false);
+    assert.equal(s.chargesCents, 1500);
+    assert.equal(s.pendingChargesCents, 0);
     assertClean(s, "late issue on cancelled WO accepted");
 
-    // Second late issue rejected -> must specify reason + recharge target
     s = issuePart(s, {
       issueId: "late-can-2",
       binId: "BIN-A",
@@ -325,112 +400,15 @@ describe("Work order rule 18: late offline entries and cycle counts", () => {
       reason: "wrong WO",
       rechargeTarget: "COST-CENTRE-LINE-2",
     });
+    assert.equal(s.chargesCents, 3000);
+    assert.equal(s.pendingChargesCents, 0);
     assert.equal(s.lateEntries[1].status, "rejected_recharged");
-    assert.equal(s.lateEntries[1].dispositionTarget, "COST-CENTRE-LINE-2");
     assertClean(s, "late issue rejected and recharged");
   });
 });
 
-describe("SPEC GAPS PROVED BY MINIMAL REPRODUCERS (do not pick silently)", () => {
-  it("Spec Problem 1: omitting cycle-count variance breaks Purchases = StockValue + Charges + Variance", () => {
-    let s = createPartLedger({
-      partId: "GAP-1",
-      binIds: ["BIN-A"],
-      policy: { ...RECONCILING_POLICY, bookCountAdjustmentToVariance: false },
-    });
-    s = receiveStock(s, { binId: "BIN-A", qty: 10, unitPriceCents: 1000, happenedAt: 1 });
-    s = cycleCount(s, {
-      binId: "BIN-A",
-      countedQty: 8,
-      countedAt: 2,
-      reason: "shrinkage",
-      counterName: "Alex",
-    });
-    const report = checkInvariants(s);
-    assert.equal(report.ok, false);
-    assert.equal(report.reconciliationDiffCents, 2000); // $20.00 unaccounted
-  });
-
-  it("Spec Problem 2: valuing negative stock as onHand * avgCost breaks after partial hole-fill receipt", () => {
-    let s = createPartLedger({
-      partId: "GAP-2",
-      binIds: ["BIN-A"],
-      preferredVendorLastPriceCents: 1000,
-      policy: { ...RECONCILING_POLICY, valueNegativeStockByHoleLiabilities: false },
-    });
-    s = issuePart(s, { issueId: "i1", binId: "BIN-A", qty: 5, happenedAt: 1 });
-    s = receiveStock(s, { binId: "BIN-A", qty: 2, unitPriceCents: 1500, happenedAt: 2 });
-    const report = checkInvariants(s);
-    assert.equal(report.ok, false);
-    assert.equal(report.reconciliationDiffCents, 1500); // $15.00 mismatch
-  });
-
-  it("Spec Problem 3a: pre-count late issue without count-variance offset double-counts $20", () => {
-    let s = createPartLedger({
-      partId: "GAP-3A",
-      binIds: ["BIN-A"],
-      policy: { ...RECONCILING_POLICY, offsetCountVarianceOnPreCountLateMovement: false },
-    });
-    s = ensureWorkOrder(s, "WO-1", "Open");
-    s = receiveStock(s, { binId: "BIN-A", qty: 10, unitPriceCents: 1000, happenedAt: 1 });
-    s = cycleCount(s, {
-      binId: "BIN-A",
-      countedQty: 8,
-      countedAt: 3,
-      reason: "count",
-      counterName: "Sam",
-    });
-    s = setWorkOrderStatus(s, "WO-1", "Closed");
-    s = issuePart(s, {
-      issueId: "late-1",
-      binId: "BIN-A",
-      qty: 2,
-      workOrderId: "WO-1",
-      happenedAt: 2,
-      arrivedAt: 5,
-    });
-    const report = checkInvariants(s);
-    assert.equal(report.ok, false);
-    assert.equal(report.reconciliationDiffCents, -2000); // $20.00 double-counted
-  });
-
-  it("Spec Problem 3b: excluding pending review-queue late charges breaks reconciliation until reviewed", () => {
-    let s = createPartLedger({
-      partId: "GAP-3B",
-      binIds: ["BIN-A"],
-      policy: { ...RECONCILING_POLICY, includePendingLateChargesInLedger: false },
-    });
-    s = receiveStock(s, { binId: "BIN-A", qty: 10, unitPriceCents: 1000, happenedAt: 1 });
-    s = ensureWorkOrder(s, "WO-1", "Closed");
-    s = issuePart(s, {
-      issueId: "late-2",
-      binId: "BIN-A",
-      qty: 2,
-      workOrderId: "WO-1",
-      happenedAt: 2,
-      arrivedAt: 3,
-    });
-    const report = checkInvariants(s);
-    assert.equal(report.ok, false);
-    assert.equal(report.reconciliationDiffCents, 2000); // $20.00 missing while pending
-  });
-
-  it("Spec Problem 4: returning a $0 no-cost issue at onHand=0 resets averageCostCents to $0", () => {
-    let s = createPartLedger({ partId: "GAP-4", binIds: ["BIN-A"] });
-    s = issuePart(s, { issueId: "nc", binId: "BIN-A", qty: 1, happenedAt: 1 });
-    s = receiveStock(s, { binId: "BIN-A", qty: 2, unitPriceCents: 2000, happenedAt: 2 });
-    s = issuePart(s, { issueId: "paid", binId: "BIN-A", qty: 1, happenedAt: 3 });
-    assert.equal(s.averageCostCents, 2000);
-    s = returnPart(s, { issueId: "nc", binId: "BIN-A", qty: 1, happenedAt: 4 });
-    // Ledger still reconciles and avg is non-negative, but avg silently resets to 0.
-    assert.equal(s.averageCostCents, 0);
-    assertClean(s, "no-cost return still reconciles");
-  });
-});
-
-describe("Deterministic 2,000-step multi-bin simulation (all 4 pass checks at every step)", () => {
+describe("Deterministic 2,000-step multi-bin simulation under written PR #41 rules", () => {
   it("passes all 4 invariants across 2,000 mixed operations with 0 violations", () => {
-    // Simple deterministic LCG (no external deps)
     let seed = 37_20261202;
     const nextRand = (): number => {
       seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
@@ -454,11 +432,14 @@ describe("Deterministic 2,000-step multi-bin simulation (all 4 pass checks at ev
       issuesBelowZero: 0,
       returns: 0,
       cycleCounts: 0,
+      positiveCountsClearingHole: 0,
       reservations: 0,
       kitsPicked: 0,
       kitsIssued: 0,
       latePreCountIssues: 0,
+      latePreCountWithPriceChange: 0,
       latePreCountShelfMatches: 0,
+      stepsWithPendingCharges: 0,
       reconciliationFailures: 0,
       invalidAvgCount: 0,
       doubleKittedViolations: 0,
@@ -468,18 +449,16 @@ describe("Deterministic 2,000-step multi-bin simulation (all 4 pass checks at ev
     let idCounter = 0;
 
     for (let step = 1; step <= 2000; step++) {
-      now += 2;
+      now += 3;
       const binId = binIds[randInt(0, binIds.length - 1)];
       const roll = nextRand();
 
       if (roll < 0.20) {
-        // Receipt
         const qty = randInt(1, 8);
         const price = randInt(500, 4500);
         state = receiveStock(state, { binId, qty, unitPriceCents: price, happenedAt: now });
         stats.receipts++;
-      } else if (roll < 0.50) {
-        // Direct issue (drives site below zero frequently)
+      } else if (roll < 0.48) {
         const qty = randInt(2, 12);
         idCounter++;
         const woId = `WO-${randInt(1, 40)}`;
@@ -493,8 +472,7 @@ describe("Deterministic 2,000-step multi-bin simulation (all 4 pass checks at ev
         });
         stats.issues++;
         if (siteTotalStock(state) < 0) stats.issuesBelowZero++;
-      } else if (roll < 0.58) {
-        // Return from an existing issue with remaining returnable qty
+      } else if (roll < 0.56) {
         const returnable = Object.values(state.issues).filter(
           (i) => i.qty - i.returnedQty > 0,
         );
@@ -509,8 +487,7 @@ describe("Deterministic 2,000-step multi-bin simulation (all 4 pass checks at ev
           });
           stats.returns++;
         }
-      } else if (roll < 0.72) {
-        // Reserve for a work order
+      } else if (roll < 0.70) {
         idCounter++;
         const woId = `WO-KIT-${idCounter}`;
         const qty = randInt(1, 5);
@@ -521,8 +498,7 @@ describe("Deterministic 2,000-step multi-bin simulation (all 4 pass checks at ev
           qty,
         });
         stats.reservations++;
-      } else if (roll < 0.80) {
-        // Pick a ready-to-pick kit or issue an already picked kit
+      } else if (roll < 0.78) {
         const pickableWos = Object.keys(state.workOrders).filter((woId) => {
           const rs = state.reservations.filter((r) => r.workOrderId === woId);
           return rs.length > 0 && rs.every((r) => r.shortageQty === 0 && r.reservedQty > 0);
@@ -544,9 +520,9 @@ describe("Deterministic 2,000-step multi-bin simulation (all 4 pass checks at ev
           });
           stats.kitsIssued++;
         }
-      } else if (roll < 0.90) {
-        // Cycle count
-        const countedQty = randInt(0, 15);
+      } else if (roll < 0.88) {
+        const wasNegative = siteTotalStock(state) < 0;
+        const countedQty = wasNegative ? randInt(10, 25) : randInt(0, 15);
         state = cycleCount(state, {
           binId,
           countedQty,
@@ -555,23 +531,40 @@ describe("Deterministic 2,000-step multi-bin simulation (all 4 pass checks at ev
           counterName: "SimCounter",
         });
         stats.cycleCounts++;
+        if (wasNegative && siteTotalStock(state) >= 0 && holeQty(state) === 0) {
+          stats.positiveCountsClearingHole++;
+        }
       } else {
-        // Late offline issue dated BEFORE a count (shelf sync check)
+        // Late offline issue dated BEFORE a count, optionally with a price-changing receipt in between
         const currentBin = state.bins[binId];
         const physicalShelf = Math.max(0, currentBin.onHand);
         const offlineQty = randInt(1, 3);
-        const happenedAt = now - 1; // happened before the count at `now`
+        const happenedAt = now - 2;
         const shelfAfterOfflineTake = Math.max(0, physicalShelf - offlineQty);
 
-        // Count sees the shelf after the offline take
         state = cycleCount(state, {
           binId,
           countedQty: shelfAfterOfflineTake,
-          countedAt: now,
+          countedAt: now - 1,
           reason: "post-offline shelf count",
           counterName: "SimCounter",
         });
         stats.cycleCounts++;
+
+        let expectedShelf = shelfAfterOfflineTake;
+        if (nextRand() < 0.5) {
+          const recvQty = randInt(1, 4);
+          const recvPrice = randInt(600, 4200);
+          state = receiveStock(state, {
+            binId,
+            qty: recvQty,
+            unitPriceCents: recvPrice,
+            happenedAt: now,
+          });
+          expectedShelf += recvQty;
+          stats.receipts++;
+          stats.latePreCountWithPriceChange++;
+        }
 
         idCounter++;
         const woId = `WO-LATE-${idCounter}`;
@@ -585,22 +578,30 @@ describe("Deterministic 2,000-step multi-bin simulation (all 4 pass checks at ev
           arrivedAt: now + 1,
         });
         stats.latePreCountIssues++;
-        if (state.bins[binId].onHand === shelfAfterOfflineTake) {
+        if (state.bins[binId].onHand === expectedShelf) {
           stats.latePreCountShelfMatches++;
         }
 
-        // Review the pending late entry
-        const pending = state.lateEntries[state.lateEntries.length - 1];
+        // Review only half immediately so pendingCharges stays non-zero across subsequent steps
         if (nextRand() < 0.5) {
-          state = reviewLateEntry(state, { lateEntryId: pending.id, decision: "accept" });
-        } else {
-          state = reviewLateEntry(state, {
-            lateEntryId: pending.id,
-            decision: "reject",
-            reason: "charged to line cost centre",
-            rechargeTarget: "CC-LINE-1",
-          });
+          const pending = state.lateEntries.find((e) => e.status === "pending");
+          if (pending) {
+            if (nextRand() < 0.5) {
+              state = reviewLateEntry(state, { lateEntryId: pending.id, decision: "accept" });
+            } else {
+              state = reviewLateEntry(state, {
+                lateEntryId: pending.id,
+                decision: "reject",
+                reason: "charged to line cost centre",
+                rechargeTarget: "CC-LINE-1",
+              });
+            }
+          }
         }
+      }
+
+      if (state.pendingChargesCents !== 0) {
+        stats.stepsWithPendingCharges++;
       }
 
       stats.steps++;
@@ -623,6 +624,18 @@ describe("Deterministic 2,000-step multi-bin simulation (all 4 pass checks at ev
     assert.equal(stats.doubleKittedViolations, 0);
     assert.equal(stats.latePreCountShelfMatches, stats.latePreCountIssues);
     assert.ok(stats.latePreCountIssues > 50, "expected >50 late pre-count issue checks");
+    assert.ok(
+      stats.latePreCountWithPriceChange > 25,
+      "expected >25 late pre-count issues across price-changing receipts",
+    );
     assert.ok(stats.issuesBelowZero > 50, "expected >50 below-zero issue steps");
+    assert.ok(
+      stats.positiveCountsClearingHole > 5,
+      "expected >5 positive counts clearing below-zero holes",
+    );
+    assert.ok(
+      stats.stepsWithPendingCharges > 100,
+      "expected >100 steps checked with non-zero pendingCharges",
+    );
   });
 });

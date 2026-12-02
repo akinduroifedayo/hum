@@ -76,33 +76,9 @@ export interface MovementRecord {
   readonly note: string;
 }
 
-/**
- * Explicit policy toggles for the spec ambiguities discovered during proof #37.
- * Each toggle defaults to the reconciling behavior needed to test the invariants,
- * and can be switched to the naive/literal reading in spec-gap reproducer tests.
- */
-export interface LedgerSpecPolicy {
-  /** Spec Problem 1: book cycle count adjustment value (-delta * avg) to countVarianceCents. */
-  readonly bookCountAdjustmentToVariance: boolean;
-  /** Spec Problem 2: below-zero stock value = -sum(hole liabilities) instead of onHand * avgCost. */
-  readonly valueNegativeStockByHoleLiabilities: boolean;
-  /** Spec Problem 3a: offset countVarianceCents when a pre-count late movement is costed without moving onHand. */
-  readonly offsetCountVarianceOnPreCountLateMovement: boolean;
-  /** Spec Problem 3b: include pending review-queue late charges in chargesCents immediately on arrival. */
-  readonly includePendingLateChargesInLedger: boolean;
-}
-
-export const RECONCILING_POLICY: LedgerSpecPolicy = {
-  bookCountAdjustmentToVariance: true,
-  valueNegativeStockByHoleLiabilities: true,
-  offsetCountVarianceOnPreCountLateMovement: true,
-  includePendingLateChargesInLedger: true,
-};
-
 export interface PartLedgerState {
   readonly partId: string;
   readonly hasStorekeeper: boolean;
-  readonly policy: LedgerSpecPolicy;
   readonly preferredVendorLastPriceCents: Cents | null;
   readonly hasBeenReceived: boolean;
   readonly noCostFlag: boolean;
@@ -115,8 +91,10 @@ export interface PartLedgerState {
   readonly positiveStockValueCents: Cents;
   readonly averageCostCents: number;
   readonly purchasesCents: Cents;
+  /** Accepted/applied charges net of accepted returns (excludes pending review-queue charges). */
   readonly chargesCents: Cents;
-  readonly pendingLateChargesCents: Cents;
+  /** Charges/credits of late entries currently waiting in the supervisor review queue. */
+  readonly pendingChargesCents: Cents;
   readonly costVarianceCents: Cents;
   readonly countVarianceCents: Cents;
   readonly lateEntries: readonly LateEntryRecord[];
@@ -129,6 +107,7 @@ export interface InvariantReport {
   readonly purchasesCents: Cents;
   readonly stockValueCents: Cents;
   readonly chargesCents: Cents;
+  readonly pendingChargesCents: Cents;
   readonly varianceCents: Cents;
   readonly reconciliationDiffCents: Cents;
   readonly averageCostCents: number;
