@@ -306,6 +306,17 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
    - **The person who flagged it** sees whether it is waiting, added (with a link to the asset) or dismissed (with the reason).
    - **Two flags for the same equipment:** the handler can attach a second flag to the asset already added; nothing merges on its own.
    - Every step is in the audit trail.
+10. **People and access.** (Product lead's calls, from the design lead's questions on the people and roles screens.)
+   - **Roles combine.** A person may do whatever any one of their roles at that site allows, plus whatever their company-level role allows. A person has at most one company-level role.
+   - **One email, one person.** An email is unique within the organisation and stays with that person's record after their access ends. Adding the same email again offers to restore that person; it never makes a second one.
+   - **Ending access** signs the person out everywhere. A device that is online is signed out at once; a device with no connection is signed out the next time it connects. Changes made on that device before access ended upload as normal; changes made after it ended go to the review queue as late entries (work order rule 18). The person, their work and their history stay; nothing is deleted.
+   - **Restoring access:** an Admin can restore a person whose access ended. They come back with the roles they had, which the Admin can change, and set a new password from a reset link. Ending and restoring are both in the audit trail.
+   - **An expired or used invite link** shows the person a plain message to ask their admin for a new one. The Admin sees the person as Invited with the link expired and can copy a new link (rule 8).
+   - **Who sees the people screens:** only an Admin opens People & roles, with emails, access and role changes. Everyone else sees a person's name wherever a record shows it, and their own account with what their roles allow.
+   - **Built-in roles cannot be edited.** Copying a role and changing what it may do (roles rule 6) is built in a later milestone; the foundation shows the nine built-in roles read-only.
+   - **Requester as a role** is only for sites where an admin requires sign-in to make a request (roles rule 7). Everywhere else a requester has no account and does not appear in the people list.
+   - **No seat counts on these screens.** Which roles count toward the cloud price is in the pricing rules; the foundation shows no counts.
+   - **A refused action online:** when a role changed while a screen was open and the server refuses the action, the person sees a plain message saying their role no longer allows it, and the screen reloads to what they may now do. Offline, work order rule 21 applies.
 
 ### What each role may do (approved by Ife on 2026-12-02)
 
