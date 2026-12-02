@@ -12,6 +12,7 @@ export const SYSTEM_FIELDS: ReadonlySet<string> = new Set([
   "version",
   "field_versions",
   "sync_seq",
+  "sync_txid",
   "deleted_at",
   "created_at",
   "created_by",
@@ -24,6 +25,7 @@ export interface RecordFields {
   version: number;
   field_versions: Record<string, number>;
   sync_seq: string;
+  sync_txid: string;
   deleted_at: Date | null;
   created_at: Date;
   created_by: string;
@@ -53,6 +55,7 @@ export interface AuditEntry {
   before_value: Record<string, unknown> | null;
   after_value: Record<string, unknown>;
   sync_seq: string;
+  sync_txid: string;
   created_at: Date;
   created_by: string;
 }
