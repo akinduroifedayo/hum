@@ -11,8 +11,8 @@ import {
 } from "react-native";
 import { useHumAppearance } from "./src/appearance";
 import { resolveApiBaseUrl } from "./src/config";
-import { TokensSample } from "./src/TokensSample";
 import { openPhoneStore } from "./src/sync";
+import { TokensSample } from "./src/TokensSample";
 
 const apiBaseUrl = resolveApiBaseUrl(
   Platform.OS,

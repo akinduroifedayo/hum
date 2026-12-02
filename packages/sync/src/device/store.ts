@@ -4,6 +4,7 @@ import type {
   Op,
   PullResponse,
   Receipt,
+  RefusalReason,
   ServerRow,
 } from "../protocol.ts";
 import type { SqlDriver } from "./driver.ts";
@@ -34,6 +35,12 @@ export interface LocalRecord {
   version: number;
   field_versions: Record<string, number>;
   data: Record<string, Json>;
+}
+
+export interface RefusedChange {
+  change: Change;
+  reason: RefusalReason;
+  detail?: string | undefined;
 }
 
 const SCHEMA = `
@@ -96,24 +103,85 @@ function toEntry(row: OutboxRow): OutboxEntry {
   };
 }
 
+function enteredFields(change: Change): Record<string, Json> {
+  return change.op === "remove"
+    ? { deleted_at: change.made_at }
+    : change.fields;
+}
+
 function writtenFields(change: Change, receipt: Receipt): Record<string, Json> {
   if (receipt.outcome !== "applied" && receipt.outcome !== "merged") return {};
   const conflicted = new Set(receipt.conflicts.map((c) => c.field));
   return Object.fromEntries(
-    Object.entries(change.fields).filter(([f]) => !conflicted.has(f)),
+    Object.entries(enteredFields(change)).filter(([f]) => !conflicted.has(f)),
   );
 }
 
-function visibleFields(
-  entry: OutboxEntry,
-  serverVersion: number,
-): Record<string, Json> | null {
-  if (entry.state !== "sent") return entry.change.fields;
-  const receipt = entry.receipt;
-  if (receipt?.outcome !== "applied" && receipt?.outcome !== "merged")
-    return null;
-  if (serverVersion >= receipt.record_version) return null;
-  return writtenFields(entry.change, receipt);
+/** Unsent, or refused and waiting for a person (WO rule 21): the device shows what was entered. */
+function shownAsEntered(entry: OutboxEntry): boolean {
+  return entry.state !== "sent" || entry.receipt?.outcome === "refused";
+}
+
+type RecordView = {
+  site_id: string;
+  data: Record<string, Json>;
+  /** Per field, the base a new edit carries. */
+  base: Record<string, number>;
+};
+
+/**
+ * Two layers over the server's copy. First what the device knows the server
+ * accepted after that copy. Then, per field, the person's latest entry if it
+ * is still shown as entered. A refused entry a later edit replaced no longer
+ * shows, and an accepted version is never hidden behind a refused one.
+ */
+function viewOf(
+  server: ServerRecord | undefined,
+  entries: OutboxEntry[],
+): RecordView | undefined {
+  let siteId = server?.site_id;
+  const data: Record<string, Json> = { ...server?.row };
+  const base: Record<string, number> = { ...server?.row.field_versions };
+  const layer = (
+    change: Change,
+    fields: [string, Json][],
+    version: (field: string) => number,
+  ) => {
+    if (change.op === "create" && !siteId) {
+      siteId = change.site_id;
+      Object.assign(data, { id: change.record_id, site_id: change.site_id });
+    }
+    for (const [f, value] of fields) {
+      data[f] = value;
+      base[f] = version(f);
+    }
+  };
+
+  for (const { change, receipt } of entries)
+    if (
+      (receipt?.outcome === "applied" || receipt?.outcome === "merged") &&
+      receipt.record_version > (server?.version ?? 0)
+    )
+      layer(
+        change,
+        Object.entries(writtenFields(change, receipt)),
+        (f) => receipt.field_versions[f] ?? 0,
+      );
+
+  const latest = new Map<string, OutboxEntry>();
+  for (const entry of entries)
+    for (const f of Object.keys(enteredFields(entry.change)))
+      latest.set(f, entry);
+  for (const entry of entries.filter(shownAsEntered))
+    layer(
+      entry.change,
+      Object.entries(enteredFields(entry.change)).filter(
+        ([f]) => latest.get(f) === entry,
+      ),
+      (f) => entry.change.base[f] ?? 0,
+    );
+
+  return siteId === undefined ? undefined : { site_id: siteId, data, base };
 }
 
 export class DeviceStore {
@@ -158,17 +226,15 @@ export class DeviceStore {
   /** Changes fields of a record on the device. Stored before this returns. */
   update(table: string, id: string, fields: Record<string, Json>): string {
     return this.db.transaction(() => {
-      const record = this.record(table, id);
-      if (!record) throw new Error(`${table} ${id} is not on this device`);
-      const server = this.serverRecord(table, id);
-      const entries = this.entries(table, id);
-      const base = Object.fromEntries(
-        Object.keys(fields).map((f) => [
-          f,
-          this.fieldVersionSeen(f, entries, server),
-        ]),
+      const view = viewOf(
+        this.serverRecord(table, id),
+        this.entries(table, id),
       );
-      return this.enqueue("update", table, id, record.site_id, fields, base);
+      if (!view) throw new Error(`${table} ${id} is not on this device`);
+      const base = Object.fromEntries(
+        Object.keys(fields).map((f) => [f, view.base[f] ?? 0]),
+      );
+      return this.enqueue("update", table, id, view.site_id, fields, base);
     });
   }
 
@@ -183,27 +249,15 @@ export class DeviceStore {
 
   record(table: string, id: string): LocalRecord | undefined {
     const server = this.serverRecord(table, id);
-    let data: Record<string, Json> | undefined = server && { ...server.row };
-    let siteId = server?.site_id;
-    for (const entry of this.entries(table, id)) {
-      const fields = visibleFields(entry, server?.version ?? 0);
-      if (!fields) continue;
-      if (entry.change.op === "create" && !data) {
-        data = { id, site_id: entry.change.site_id };
-        siteId = entry.change.site_id;
-      }
-      if (!data) continue;
-      if (entry.change.op === "remove") data.deleted_at = entry.change.made_at;
-      else Object.assign(data, fields);
-    }
-    if (!data || !siteId) return undefined;
+    const view = viewOf(server, this.entries(table, id));
+    if (!view) return undefined;
     return {
       table,
       id,
-      site_id: siteId,
+      site_id: view.site_id,
       version: server?.version ?? 0,
       field_versions: server?.row.field_versions ?? {},
-      data,
+      data: view.data,
     };
   }
 
@@ -222,10 +276,23 @@ export class DeviceStore {
   recordSyncState(table: string, id: string): SyncState | undefined {
     if (!this.record(table, id)) return undefined;
     const entries = this.entries(table, id);
-    if (this.hasOpenConflict(table, id, entries)) return "needs_review";
+    if (
+      this.hasOpenConflict(table, id, entries) ||
+      entries.some((e) => e.receipt?.outcome === "refused")
+    )
+      return "needs_review";
     for (const state of PENDING_STATES_MOST_BEHIND_FIRST)
       if (entries.some((e) => e.state === state)) return state;
     return "synced";
+  }
+
+  /** Changes the server refused for this record, oldest first. They stay until a person resends or discards them (#76). */
+  refusedChanges(table: string, id: string): RefusedChange[] {
+    return this.entries(table, id).flatMap(({ change, receipt }) =>
+      receipt?.outcome === "refused"
+        ? [{ change, reason: receipt.reason, detail: receipt.detail }]
+        : [],
+    );
   }
 
   outbox(): OutboxEntry[] {
@@ -360,6 +427,12 @@ export class DeviceStore {
       this.db.run("DELETE FROM server_record WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [site_id]);
     }
+    // Answered changes are kept on the server; unsent ones stay until answered.
+    this.db.run(
+      `DELETE FROM outbox WHERE state = 'sent' AND json_extract(change, '$.site_id')
+         NOT IN (SELECT value FROM json_each(?))`,
+      [JSON.stringify(sites)],
+    );
   }
 
   private enqueue(
@@ -386,25 +459,6 @@ export class DeviceStore {
       [change.change_id, table, recordId, JSON.stringify(change)],
     );
     return change.change_id;
-  }
-
-  private fieldVersionSeen(
-    field: string,
-    entries: OutboxEntry[],
-    server: ServerRecord | undefined,
-  ): number {
-    let latest: OutboxEntry | undefined;
-    for (const e of entries) if (field in e.change.fields) latest = e;
-    if (latest && latest.state !== "sent")
-      return latest.change.base[field] ?? 0;
-    const receipt = latest?.receipt;
-    if (
-      latest &&
-      (receipt?.outcome === "applied" || receipt?.outcome === "merged") &&
-      field in (visibleFields(latest, server?.version ?? 0) ?? {})
-    )
-      return receipt.field_versions[field] ?? 0;
-    return server?.row.field_versions[field] ?? 0;
   }
 
   private hasOpenConflict(

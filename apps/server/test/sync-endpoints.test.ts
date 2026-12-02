@@ -413,7 +413,9 @@ describe("sync endpoints", () => {
       const site = await h.createSite("Left Plant", [ADA]);
       const phone = h.device(ADA, "phone-left");
       await phone.engine.pull();
-      phone.store.update("site", site.id, { name: "Left Plant (queued)" });
+      const changeId = phone.store.update("site", site.id, {
+        name: "Left Plant (queued)",
+      });
       await withActor(h.pool, ADMIN, async (tx) => {
         const member = await tx.client.query<{ id: string }>(
           "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
@@ -424,23 +426,19 @@ describe("sync endpoints", () => {
 
       await phone.engine.syncUntilDrained();
 
-      const [entry] = phone.store.outbox();
-      assert.deepEqual(entry?.receipt, {
-        change_id: entry?.change.change_id,
-        outcome: "refused",
-        reason: "not_a_member",
-      });
       const kept = await h.pool.query(
-        "SELECT outcome, person_id, payload FROM sync_change WHERE change_id = $1",
-        [entry?.change.change_id],
+        "SELECT outcome, response, person_id, payload FROM sync_change WHERE change_id = $1",
+        [changeId],
       );
       assert.equal(kept.rows[0]?.outcome, "refused");
+      assert.equal(kept.rows[0]?.response.reason, "not_a_member");
       assert.equal(kept.rows[0]?.person_id, ADA);
       assert.deepEqual(kept.rows[0]?.payload.fields, {
         name: "Left Plant (queued)",
       });
       assert.equal((await siteRow(site.id)).name, "Left Plant");
       assert.equal(phone.store.record("site", site.id), undefined);
+      assert.deepEqual(phone.store.outbox(), []);
     });
 
     it("a change naming one site but touching another site's record is refused", async () => {

@@ -16,6 +16,7 @@ import type {
   PullResponse,
   PushRequest,
   Receipt,
+  RefusalReason,
   SyncedRow,
 } from "../src/protocol.ts";
 
@@ -101,6 +102,17 @@ function applied(
     record_version: recordVersion,
     field_versions: fieldVersions,
     conflicts: [],
+  };
+}
+
+function refused(change: Change, reason: RefusalReason): Receipt {
+  return { change_id: change.change_id, outcome: "refused", reason };
+}
+
+function probeRow(id: string, label: string): SyncedRow {
+  return {
+    table: "sync_probe",
+    row: { id, site_id: SITE, label, version: 1, field_versions: {} },
   };
 }
 
@@ -276,6 +288,35 @@ describe("device store: a device's own queued edits", () => {
     store.close();
   });
 
+  it("a correction after a refused edit builds on the device's own accepted edit", async () => {
+    const store = seededStore();
+    const server = new ScriptedServer();
+    server.answer = ({ changes }) =>
+      changes.map((c) =>
+        c.fields.name === ""
+          ? refused(c, "invalid")
+          : applied(c, 2, { name: 2 }),
+      );
+    const engine = new SyncEngine(store, server);
+    store.update("site", SITE, { name: "First" });
+    await engine.push();
+    store.update("site", SITE, { name: "" });
+    await engine.push();
+
+    store.update("site", SITE, { name: "Corrected" });
+    await engine.push();
+
+    assert.deepEqual(
+      server.pushes.map((p) => p.changes.map((c) => [c.fields.name, c.base])),
+      [
+        [["First", { name: 0 }]],
+        [["", { name: 2 }]],
+        [["Corrected", { name: 2 }]],
+      ],
+    );
+    store.close();
+  });
+
   it("an edit to a field another device changed keeps the base the person saw", async () => {
     const store = seededStore();
     store.update("site", SITE, { name: "Mine" });
@@ -310,19 +351,119 @@ describe("device store: a device's own queued edits", () => {
 });
 
 describe("device store: receipts and pulls", () => {
-  it("a refused change drops out of what the person sees", async () => {
+  it("a refused change stays on the record as needs review with its reason, and later changes still send", async () => {
     const store = seededStore();
     const server = new ScriptedServer();
     server.answer = ({ changes }) =>
-      changes.map((c) => ({
-        change_id: c.change_id,
-        outcome: "refused",
-        reason: "not_a_member",
-      }));
+      changes.map((c) =>
+        c.fields.time_zone === "Mars/Olympus"
+          ? refused(c, "invalid")
+          : applied(c, 2, { currency: 2 }),
+      );
+    const zone = store.update("site", SITE, { time_zone: "Mars/Olympus" });
+    store.update("site", SITE, { currency: "USD" });
+
+    await new SyncEngine(store, server).push();
+
+    assert.deepEqual(
+      server.pushes.map((p) => p.changes.map((c) => c.fields)),
+      [[{ time_zone: "Mars/Olympus" }], [{ currency: "USD" }]],
+    );
+    assert.equal(store.pendingCount(), 0);
+    store.applyPull(
+      pullOf([
+        SITE,
+        [
+          siteRow(
+            SITE,
+            2,
+            { name: "North Plant", currency: "USD" },
+            { currency: 2 },
+          ),
+        ],
+      ]),
+    );
+    assert.equal(store.record("site", SITE)?.data.time_zone, "Mars/Olympus");
+    assert.equal(store.record("site", SITE)?.data.currency, "USD");
+    assert.equal(store.recordSyncState("site", SITE), "needs_review");
+    assert.deepEqual(
+      store
+        .refusedChanges("site", SITE)
+        .map((r) => [r.change.change_id, r.reason]),
+      [[zone, "invalid"]],
+    );
+    store.close();
+  });
+
+  it("a later accepted edit replaces a refused value, also after a pull", async () => {
+    const store = seededStore();
+    const server = new ScriptedServer();
+    server.answer = ({ changes }) =>
+      changes.map((c) =>
+        c.fields.name === ""
+          ? refused(c, "invalid")
+          : applied(c, 2, { name: 2 }),
+      );
+    store.update("site", SITE, { name: "" });
+    store.update("site", SITE, { name: "Fixed" });
+    await new SyncEngine(store, server).push();
+    store.applyPull(
+      pullOf([SITE, [siteRow(SITE, 2, { name: "Fixed" }, { name: 2 })]]),
+    );
+    store.applyPull(
+      pullOf([SITE, [siteRow(SITE, 3, { name: "Theirs" }, { name: 3 })]]),
+    );
+    assert.equal(store.record("site", SITE)?.data.name, "Theirs");
+    store.close();
+  });
+
+  it("a correction over a refused value still catches another device's edit", async () => {
+    const store = seededStore();
+    const server = new ScriptedServer();
+    server.answer = ({ changes }) => changes.map((c) => refused(c, "invalid"));
+    store.update("site", SITE, { name: "" });
+    await new SyncEngine(store, server).push();
+    store.applyPull(
+      pullOf([SITE, [siteRow(SITE, 3, { name: "Theirs" }, { name: 3 })]]),
+    );
+    assert.equal(store.record("site", SITE)?.data.name, "");
+    store.update("site", SITE, { name: "Corrected" });
+    assert.deepEqual(store.outbox().at(-1)?.change.base, { name: 0 });
+    store.close();
+  });
+
+  it("a change refused because the person left the site leaves with the site's records", async () => {
+    const store = seededStore();
+    const server = new ScriptedServer();
+    server.answer = ({ changes }) =>
+      changes.map((c) => refused(c, "not_a_member"));
     store.update("site", SITE, { name: "Not allowed" });
     await new SyncEngine(store, server).push();
-    assert.equal(store.record("site", SITE)?.data.name, "North Plant");
-    assert.equal(store.outbox()[0]?.receipt?.outcome, "refused");
+
+    store.applyPull({ sites: [], pages: [] });
+
+    assert.equal(store.record("site", SITE), undefined);
+    assert.deepEqual(store.refusedChanges("site", SITE), []);
+    assert.deepEqual(store.outbox(), []);
+    store.close();
+  });
+
+  it("nothing of a site comes back after the person leaves it", async () => {
+    const store = seededStore();
+    const server = new ScriptedServer();
+    server.answer = ({ changes }) =>
+      changes.map((c) => applied(c, 1, { label: 1 }));
+    const engine = new SyncEngine(store, server);
+    const pulled = store.create("sync_probe", SITE, { label: "Pump 7" });
+    const notYetPulled = store.create("sync_probe", SITE, { label: "Pump 8" });
+    await engine.push();
+    store.applyPull(pullOf([SITE, [probeRow(pulled.record_id, "Pump 7")]]));
+
+    store.applyPull({ sites: [], pages: [] });
+
+    assert.deepEqual(store.records("sync_probe"), []);
+    assert.equal(store.record("sync_probe", notYetPulled.record_id), undefined);
+    assert.deepEqual(store.records("site"), []);
     store.close();
   });
 
