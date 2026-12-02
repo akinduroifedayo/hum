@@ -65,7 +65,7 @@ Nothing deploys yet. CI is the only pipeline, with one Ubuntu job on GitHub's fr
 - Expo dependency versions follow SDK 53. Move them only as a deliberate SDK upgrade, never one package at a time.
 - Ask before adding a new runtime dependency to an app.
 - No PR merges while CI fails. Server-side branch protection isn't available for a private repo on GitHub Free, so this rule is enforced by people and not by GitHub.
-- Merge authority: Patch must ask Ife to confirm each merge to main until Ife grants standing merge authority in this file.
+- Merge authority: Granted by Ife on 2026-12-02 ("You have authority to merge. Please run the rest of the build autonomously"). Patch may merge verified PRs into `main` autonomously once ticket acceptance checks pass and pstack's independent verifier seat posts `PASS` or `PASS+NOTES`. Still pause and ask Ife for force-push to shared branches, data deletion, destructive migrations, production secrets, or public/customer messages.
 
 ## Keeping this file true
 
