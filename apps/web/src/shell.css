@@ -131,6 +131,15 @@
   border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
   background: var(--hum-cobalt-600);
 }
+/* The dock is obsidian in both appearances, but 48-02 lightens the bar in dark. */
+[data-theme="dark"] .dock-tile.is-active::before {
+  background: var(--hum-cobalt-400);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .dock-tile.is-active::before {
+    background: var(--hum-cobalt-400);
+  }
+}
 /* Modules not built yet sit dimmed until hovered or focused (48-01). */
 .dock-tile.is-unbuilt {
   opacity: 0.4;
