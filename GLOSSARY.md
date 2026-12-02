@@ -132,7 +132,7 @@ A running count on an asset, such as run-hours or cycles, fed by typed, scanned,
 When a cycle ends, the trigger's start point moves on by exactly one interval, whenever the work was done. On a whichever-comes-first PM this applies to the governing trigger; the other restarts from where the cycle ended. The default for new PMs.
 
 **Floating schedule**:
-The next due point counts from the last completion: its date for a time trigger, the meter reading at completion for a meter trigger. After a skip it counts from the skipped cycle's due point.
+The next due point counts from the last completion: its date for a time trigger, the meter reading at completion for a meter trigger. After a skip it counts from the skipped cycle's due point or the skip itself, whichever is later.
 
 **Due point**:
 A trigger's start point plus one interval: a date for time, a reading for a meter.
@@ -147,7 +147,7 @@ How far ahead of the due point a PM's work order is created: days for a time tri
 The period on each side of a due point within which a PM counts as on time. Default 10% of the interval each side. Before it is early, after it is late.
 
 **Skipped**:
-A PM cycle a team lead or planner chose not to do, with a reason. It counts as missed.
+A PM cycle a team lead, planner or supervisor chose not to do, with a reason. It counts as missed. Cancelling a PM work order skips its cycle.
 
 **Overdue**:
 A cycle of a fixed PM whose due point arrived while the previous work order was still open, so no work order was made for it. Recorded once per cycle. It counts as missed. A work order finished after its own window is late, not overdue.
