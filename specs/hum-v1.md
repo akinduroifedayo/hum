@@ -175,6 +175,25 @@ Decided with Ife on 2026-12-02 (map ticket "Work order lifecycle and planning ru
 
 The numeric targets (30 seconds, 60 seconds, 5 seconds, 30 minutes, test sizes) are the product lead's proposals, not measured values. Changing them is Ife's call.
 
+## Preventive maintenance rules
+
+Decided with Ife on 2026-12-02 (map ticket "Preventive maintenance rules"). Terms are defined in `GLOSSARY.md`.
+
+1. **Asset PMs and routes.** A PM belongs to one asset. A route is one PM that walks many assets in order, with one work order and a checkpoint per asset.
+2. **Triggers:** a time interval, a meter reading, or whichever comes first. A condition trigger (a sensor crossing a limit) is a separate rule that raises a work order; it is not a PM schedule.
+3. **Fixed or floating, chosen per PM. New PMs start fixed.** Fixed: the next due date stays on the calendar whenever the last one was done. Floating: the next due date counts from actual completion.
+4. **Lead time.** A PM's work order is created a set number of days before it is due, so the planner can schedule it.
+5. **One open work order per PM.** If the previous one is still open when the next falls due, no new one is created and the missed cycle is recorded as overdue. Never a duplicate.
+6. **PMs on the same asset that fall in the same week stay separate work orders, shown grouped** so the planner can schedule them together. One does not absorb another.
+7. **On time** means completed within a tolerance window around the due date, sized as a share of the interval. Default 10% (3 days on a 30-day PM). An admin can change it per site or per PM.
+8. **Skipping:** a lead or planner can skip a cycle with a required reason. It shows as skipped, counts as missed in PM compliance, and the next cycle is scheduled as normal.
+9. **Out of service:** PMs on an asset marked out of service pause automatically and do not count against compliance.
+10. **Meter readings** come from a technician typing or scanning, from a route checkpoint, or from a connected sensor. Hum forecasts the due date from average use so the planner can schedule ahead, and flags readings that go backwards or jump oddly.
+11. **Checklist steps** are pass or fail, a reading with limits, or a note. A failed step prompts a follow-up Corrective work order, pre-filled and linked. The PM can still be completed.
+12. **PM changes are versioned** with who and when. Open work orders keep the version they were created with unless the planner chooses to update them. History shows what was asked at the time.
+13. **Parts** listed on a PM are reserved when its work order is created. If stock is short, the work order shows not ready for parts and Hum suggests a purchase request.
+14. **AI drafts and suggests; a planner approves.** Hum drafts a PM from a manual or description, and suggests interval changes from history with the evidence shown. Nothing changes until a planner approves. With AI off, PMs are built and tuned by hand.
+
 ## Implementation Decisions
 
 Decided by Ife: build fresh; native iOS and Android apps for every role, alongside the web; open-source core with a paid cloud; AI included on cloud and bring-your-own elsewhere.

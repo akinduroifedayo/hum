@@ -103,6 +103,46 @@ _Avoid_: Unplanned work (which means Breakdown and on-the-spot work orders)
 **Draft week**:
 A week's schedule proposed by Hum for the planner to edit and accept. Nothing is scheduled until the planner accepts it.
 
+### Preventive maintenance
+
+**PM**:
+A preventive maintenance plan for one asset: the tasks, the parts and the trigger that makes it come due. Each due cycle creates one Preventive work order.
+_Avoid_: Schedule (alone), recurring work order
+
+**Route**:
+A PM that walks many assets in order, with one work order and a checkpoint for each asset.
+_Avoid_: Round, tour
+
+**Trigger**:
+What makes a PM come due: a time interval, a meter reading, or whichever comes first.
+
+**Condition trigger**:
+A rule that raises a work order when a sensor reading crosses a limit. It is not a PM.
+
+**Meter**:
+A running count on an asset, such as run-hours or cycles, fed by typed, scanned, route or sensor readings.
+
+**Fixed schedule**:
+The next due date stays on the calendar whenever the last cycle was completed. The default for new PMs.
+
+**Floating schedule**:
+The next due date counts from when the last cycle was actually completed.
+
+**Lead time**:
+How many days before the due date a PM's work order is created.
+
+**Tolerance window**:
+The period around a due date within which a PM counts as on time. Default 10% of the interval.
+
+**Skipped**:
+A PM cycle a lead or planner chose not to do, with a reason. It counts as missed.
+
+**PM compliance**:
+The share of due PM cycles completed inside their tolerance window. Skipped and overdue cycles count as missed; cycles on out-of-service assets are left out.
+
+**Out of service**:
+An asset state that pauses its PMs.
+
 ### Assets and downtime
 
 **Downtime**:
