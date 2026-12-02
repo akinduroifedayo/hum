@@ -13,12 +13,6 @@ export interface Transport {
 
 export class TransportError extends Error {
   override name = "TransportError";
-  readonly status: number | undefined;
-
-  constructor(message: string, status?: number) {
-    super(message);
-    this.status = status;
-  }
 }
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -39,7 +33,6 @@ export function httpTransport(options: {
     if (!res.ok)
       throw new TransportError(
         `${path} answered ${res.status}: ${await res.text()}`,
-        res.status,
       );
     return (await res.json()) as T;
   };

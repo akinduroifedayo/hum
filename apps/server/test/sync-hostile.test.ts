@@ -22,6 +22,12 @@ const ZONES = [
 ];
 const CURRENCIES = ["USD", "GBP", "JPY", "NGN"];
 const SITE_COUNT = 50;
+const SERVER_EDITED_BACK = [1, 5] as const;
+const SERVER_EDITED = [6, 10] as const;
+const SERVER_VS_PHONE = [1, 10] as const;
+const PHONE_VS_PHONE = [11, 20] as const;
+const MERGED = [21, 30] as const;
+const OWN_EDITS = [31, 50] as const;
 
 interface HostileDevice {
   name: string;
@@ -51,7 +57,7 @@ describe("hostile offline sync on the site table", () => {
     hd.device = h.device(person, name, (http) => {
       faults = new FaultInjectingTransport(http, {}, seed);
       const inner = faults;
-      const killer: Transport = {
+      const killAfterCommitBeforeReceipt: Transport = {
         async push(request) {
           const response = await inner.push(request);
           if (killsDue > 0) {
@@ -64,7 +70,7 @@ describe("hostile offline sync on the site table", () => {
         },
         pull: (request) => inner.pull(request),
       };
-      return killer;
+      return killAfterCommitBeforeReceipt;
     });
     assert.ok(faults);
     hd.faults = faults;
@@ -104,13 +110,13 @@ describe("hostile offline sync on the site table", () => {
         await updateRecord(tx, "site", site(n).id, fields);
         serverEdits += 1;
       });
-    for (const n of range(1, 5)) {
+    for (const n of range(...SERVER_EDITED_BACK)) {
       await serverEdit(n, { name: `${site(n).name} (planner)` });
       await serverEdit(n, { name: site(n).name });
     }
-    for (const n of range(6, 10))
+    for (const n of range(...SERVER_EDITED))
       await serverEdit(n, { name: `${site(n).name} (planner)` });
-    for (const n of range(21, 30)) await serverEdit(n, { currency: "USD" });
+    for (const n of range(...MERGED)) await serverEdit(n, { currency: "USD" });
 
     const made: string[] = [];
     let offlineKills = 0;
@@ -123,23 +129,23 @@ describe("hostile offline sync on the site table", () => {
     };
 
     const expectedConflicts = { serverVsPhone: 0, phoneVsPhone: 0, merged: 0 };
-    for (const n of range(1, 10))
+    for (const n of range(...SERVER_VS_PHONE))
       for (const p of phones) {
         act(p, n, { name: `${site(n).name} (${p.name})` });
         expectedConflicts.serverVsPhone += 1;
       }
-    for (const n of range(11, 20)) {
+    for (const n of range(...PHONE_VS_PHONE)) {
       for (const p of phones)
         act(p, n, { name: `${site(n).name} (${p.name})` });
       expectedConflicts.phoneVsPhone += 2;
     }
-    for (const n of range(21, 30)) {
+    for (const n of range(...MERGED)) {
       act(a, n, { time_zone: ZONES[n % ZONES.length] as string });
       act(c, n, { name: `${site(n).name} (phone-c)`, currency: "GBP" });
       expectedConflicts.merged += 1;
     }
     for (let k = 1; k <= 21; k++)
-      for (const n of range(31, 50)) {
+      for (const n of range(...OWN_EDITS)) {
         const owner = phones[n % 3] as HostileDevice;
         const field = (["name", "time_zone", "currency"] as const)[k % 3];
         const round = Math.floor(k / 3);
@@ -265,10 +271,20 @@ describe("hostile offline sync on the site table", () => {
       conflicts.rows.filter((r) =>
         range(from, to).some((n) => site(n).id === r.record_id),
       ).length;
-    assert.equal(conflictsAt(1, 10), expectedConflicts.serverVsPhone);
-    assert.equal(conflictsAt(11, 20), expectedConflicts.phoneVsPhone);
-    assert.equal(conflictsAt(21, 30), expectedConflicts.merged);
-    assert.equal(conflictsAt(31, 50), 0, "a phone's own edits never conflict");
+    assert.equal(
+      conflictsAt(...SERVER_VS_PHONE),
+      expectedConflicts.serverVsPhone,
+    );
+    assert.equal(
+      conflictsAt(...PHONE_VS_PHONE),
+      expectedConflicts.phoneVsPhone,
+    );
+    assert.equal(conflictsAt(...MERGED), expectedConflicts.merged);
+    assert.equal(
+      conflictsAt(...OWN_EDITS),
+      0,
+      "a phone's own edits never conflict",
+    );
     assert.equal(outcomes.merged, expectedConflicts.merged);
     assert.equal(outcomes.refused, undefined);
     for (const r of conflicts.rows) {
@@ -305,7 +321,7 @@ describe("hostile offline sync on the site table", () => {
       for (const n of range(1, SITE_COUNT))
         assert.equal(
           p.device.store.recordSyncState("site", site(n).id),
-          n <= 30 ? "needs_review" : "synced",
+          n < OWN_EDITS[0] ? "needs_review" : "synced",
         );
     }
 
@@ -347,7 +363,7 @@ describe("hostile offline sync on the site table", () => {
             expectedConflicts.phoneVsPhone +
             expectedConflicts.merged
           }`,
-          own_edit_conflicts: conflictsAt(31, 50),
+          own_edit_conflicts: conflictsAt(...OWN_EDITS),
           writes_vs_versions: `${written + serverEdits}/${versions.rows[0]?.total}`,
           phones_converged:
             snapshot(a) === snapshot(b) && snapshot(b) === snapshot(c),

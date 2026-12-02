@@ -13,8 +13,6 @@ export interface FaultProfile {
 }
 
 export interface FaultStats {
-  requests: number;
-  blockedOffline: number;
   injected503s: number;
   droppedReplies: number;
 }
@@ -31,8 +29,6 @@ function mulberry32(seed: number): () => number {
 
 export class FaultInjectingTransport implements Transport {
   readonly stats: FaultStats = {
-    requests: 0,
-    blockedOffline: 0,
     injected503s: 0,
     droppedReplies: 0,
   };
@@ -66,14 +62,10 @@ export class FaultInjectingTransport implements Transport {
   }
 
   private gate(): void {
-    this.stats.requests += 1;
-    if (this.profile.offline) {
-      this.stats.blockedOffline += 1;
-      throw new TransportError("offline");
-    }
+    if (this.profile.offline) throw new TransportError("offline");
     if (this.random() < (this.profile.serverErrorRate ?? 0)) {
       this.stats.injected503s += 1;
-      throw new TransportError("injected 503", 503);
+      throw new TransportError("injected 503");
     }
   }
 }

@@ -69,26 +69,55 @@ type JsonRow = Record<string, Json> & {
 };
 
 interface Cursor {
-  floor: bigint;
+  txidFloor: bigint;
   after: string | null;
-  next: bigint | null;
+  nextTxidFloor: bigint | null;
 }
 
-const START: Cursor = { floor: 0n, after: null, next: null };
+const START: Cursor = { txidFloor: 0n, after: null, nextTxidFloor: null };
 
 function encodeCursor(c: Cursor): string {
-  return `${c.floor}.${c.after ?? ""}.${c.next ?? ""}`;
+  return `${c.txidFloor}.${c.after ?? ""}.${c.nextTxidFloor ?? ""}`;
 }
 
 function decodeCursor(text: string | undefined): Cursor {
   const match = /^(\d+)\.(\d*)\.(\d*)$/.exec(text ?? "");
   if (!match) return START;
-  const [, floor = "0", after, next] = match;
+  const [, txidFloor = "0", after, nextTxidFloor] = match;
   return {
-    floor: BigInt(floor),
+    txidFloor: BigInt(txidFloor),
     after: after || null,
-    next: next ? BigInt(next) : null,
+    nextTxidFloor: nextTxidFloor ? BigInt(nextTxidFloor) : null,
   };
+}
+
+function changedSinceSeenAndDiffers(
+  seenVersion: number,
+  serverVersion: number,
+  serverValue: Json | undefined,
+  clientValue: Json,
+): boolean {
+  return (
+    serverVersion > seenVersion && !isDeepStrictEqual(serverValue, clientValue)
+  );
+}
+
+async function lockChange(tx: ActorTx, changeId: string): Promise<void> {
+  await tx.client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+    [changeId],
+  );
+}
+
+async function storedReceipt(
+  tx: ActorTx,
+  changeId: string,
+): Promise<Receipt | undefined> {
+  const prior = await tx.client.query<{ response: Receipt }>(
+    "SELECT response FROM sync_change WHERE change_id = $1",
+    [changeId],
+  );
+  return prior.rows[0]?.response;
 }
 
 export function createSyncService({
@@ -151,7 +180,7 @@ export function createSyncService({
     for (const [field, value] of Object.entries(change.fields)) {
       const server = row.field_versions[field] ?? 0;
       const base = change.base[field] ?? 0;
-      if (server > base && !isDeepStrictEqual(row[field], value))
+      if (changedSinceSeenAndDiffers(base, server, row[field], value))
         clashes.push({ field, base, server });
       else write[field] = value;
     }
@@ -162,21 +191,20 @@ export function createSyncService({
 
     const conflicts: ConflictRef[] = [];
     for (const clash of clashes) {
+      const baseVersion = Math.max(clash.base, 1);
       const seen = await history(
         tx,
         entry.table,
         change.record_id,
         clash.field,
-        [Math.max(clash.base, 1), clash.server],
+        [baseVersion, clash.server],
       );
       const conflict = await createRecord<RecordFields>(tx, "sync_conflict", {
         site_id: change.site_id,
         table_name: entry.table,
         record_id: change.record_id,
         field: clash.field,
-        base_value: JSON.stringify(
-          seen.get(Math.max(clash.base, 1))?.value ?? null,
-        ),
+        base_value: JSON.stringify(seen.get(baseVersion)?.value ?? null),
         server_value: JSON.stringify(row[clash.field] ?? null),
         client_value: JSON.stringify(change.fields[clash.field] ?? null),
         base_field_version: clash.base,
@@ -279,15 +307,8 @@ export function createSyncService({
 
   async function pushOne(who: Identity, change: Change): Promise<Receipt> {
     return withActor(pool, who.person_id, async (tx) => {
-      await tx.client.query(
-        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-        [change.change_id],
-      );
-      const prior = await tx.client.query<{ response: Receipt }>(
-        "SELECT response FROM sync_change WHERE change_id = $1",
-        [change.change_id],
-      );
-      const stored = prior.rows[0]?.response;
+      await lockChange(tx, change.change_id);
+      const stored = await storedReceipt(tx, change.change_id);
       if (stored) return { ...stored, replayed: true };
 
       const receipt = await decide(tx, who, change);
@@ -332,18 +353,20 @@ export function createSyncService({
       table_name: string;
       sync_seq: string;
       row: ServerRow;
-    }>(pageSql, [siteId, String(cursor.floor), cursor.after, pageSize + 1]);
+    }>(pageSql, [siteId, String(cursor.txidFloor), cursor.after, pageSize + 1]);
     const more = res.rows.length > pageSize;
     const rows = res.rows.slice(0, pageSize);
-    const next =
-      cursor.next === null || xmin < cursor.next ? xmin : cursor.next;
+    const nextTxidFloor =
+      cursor.nextTxidFloor === null || xmin < cursor.nextTxidFloor
+        ? xmin
+        : cursor.nextTxidFloor;
     const last = rows.at(-1)?.sync_seq ?? cursor.after;
     return {
       site_id: siteId,
       cursor: encodeCursor(
         more
-          ? { floor: cursor.floor, after: last, next }
-          : { floor: next, after: null, next: null },
+          ? { txidFloor: cursor.txidFloor, after: last, nextTxidFloor }
+          : { txidFloor: nextTxidFloor, after: null, nextTxidFloor: null },
       ),
       rows: rows.map((r) => ({ table: r.table_name, row: r.row })),
       more,

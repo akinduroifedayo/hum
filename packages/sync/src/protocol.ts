@@ -57,8 +57,6 @@ export type Receipt = (
     }
 ) & { replayed?: true };
 
-export type Outcome = Receipt["outcome"];
-
 export interface PushRequest {
   changes: Change[];
 }

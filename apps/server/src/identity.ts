@@ -16,14 +16,10 @@ export function placeholderIdentity(headers: Headers): Identity | null {
   return { person_id: person, device_id: device };
 }
 
-export class PlaceholderInProductionError extends Error {
-  override name = "PlaceholderInProductionError";
-}
-
 export function identityFromEnv(env: NodeJS.ProcessEnv): Identify | undefined {
   if (env.HUM_PLACEHOLDER_IDENTITY !== "1") return undefined;
   if (env.NODE_ENV === "production")
-    throw new PlaceholderInProductionError(
+    throw new Error(
       "HUM_PLACEHOLDER_IDENTITY=1 is for tests and local development only; refusing to start with NODE_ENV=production.",
     );
   return placeholderIdentity;

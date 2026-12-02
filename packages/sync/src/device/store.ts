@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS sync_cursor (
 );
 `;
 
-const PENDING_STATES: readonly (OutboxState & SyncState)[] = [
+const PENDING_STATES_MOST_BEHIND_FIRST: readonly (OutboxState & SyncState)[] = [
   "saved_on_device",
   "queued",
   "uploading",
@@ -81,6 +81,10 @@ type OutboxRow = {
 };
 type ServerRecordRow = { site_id: string; version: number; row: string };
 type ServerRecord = { site_id: string; version: number; row: ServerRow };
+
+function requeueInterruptedUploads(db: SqlDriver): void {
+  db.run("UPDATE outbox SET state = 'queued' WHERE state = 'uploading'");
+}
 
 function toEntry(row: OutboxRow): OutboxEntry {
   return {
@@ -114,6 +118,7 @@ function visibleFields(
 
 export class DeviceStore {
   private readonly db: SqlDriver;
+  private closed = false;
 
   private constructor(db: SqlDriver) {
     this.db = db;
@@ -122,11 +127,13 @@ export class DeviceStore {
   /** Opens (or creates) the store. Call once per app start. */
   static open(db: SqlDriver): DeviceStore {
     db.exec(SCHEMA);
-    db.run("UPDATE outbox SET state = 'queued' WHERE state = 'uploading'");
+    requeueInterruptedUploads(db);
     return new DeviceStore(db);
   }
 
   close(): void {
+    if (this.closed) return;
+    this.closed = true;
     this.db.close();
   }
 
@@ -156,7 +163,10 @@ export class DeviceStore {
       const server = this.serverRecord(table, id);
       const entries = this.entries(table, id);
       const base = Object.fromEntries(
-        Object.keys(fields).map((f) => [f, this.baseFor(f, entries, server)]),
+        Object.keys(fields).map((f) => [
+          f,
+          this.fieldVersionSeen(f, entries, server),
+        ]),
       );
       return this.enqueue("update", table, id, record.site_id, fields, base);
     });
@@ -213,7 +223,7 @@ export class DeviceStore {
     if (!this.record(table, id)) return undefined;
     const entries = this.entries(table, id);
     if (this.hasOpenConflict(table, id, entries)) return "needs_review";
-    for (const state of PENDING_STATES)
+    for (const state of PENDING_STATES_MOST_BEHIND_FIRST)
       if (entries.some((e) => e.state === state)) return state;
     return "synced";
   }
@@ -238,7 +248,7 @@ export class DeviceStore {
     );
   }
 
-  nextBatch(limit: number): Change[] {
+  oldestQueuedPerRecord(limit: number): Change[] {
     return this.db
       .all<{ change: string }>(
         `SELECT o.change FROM outbox o
@@ -285,23 +295,7 @@ export class DeviceStore {
           "UPDATE outbox SET state = 'sent', receipt = ? WHERE seq = ?",
           [JSON.stringify(receipt), entry.seq],
         );
-        if (receipt.outcome !== "applied" && receipt.outcome !== "merged")
-          continue;
-        const written = Object.keys(writtenFields(entry.change, receipt));
-        const later = this.entries(
-          entry.change.table,
-          entry.change.record_id,
-        ).filter((e) => e.seq > entry.seq && e.state !== "sent");
-        for (const next of later) {
-          if (next.change.op !== "update") continue;
-          for (const f of written)
-            if (f in next.change.fields)
-              next.change.base[f] = receipt.field_versions[f] ?? 0;
-          this.db.run("UPDATE outbox SET change = ? WHERE seq = ?", [
-            JSON.stringify(next.change),
-            next.seq,
-          ]);
-        }
+        this.rebaseLaterEdits(entry, receipt);
       }
     });
   }
@@ -318,15 +312,7 @@ export class DeviceStore {
 
   applyPull(response: PullResponse): void {
     this.db.transaction(() => {
-      const member = new Set(response.sites);
-      const held = this.db.all<{ site_id: string }>(
-        "SELECT site_id FROM sync_cursor UNION SELECT site_id FROM server_record",
-      );
-      for (const { site_id } of held) {
-        if (member.has(site_id)) continue;
-        this.db.run("DELETE FROM server_record WHERE site_id = ?", [site_id]);
-        this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [site_id]);
-      }
+      this.dropSitesNoLongerMember(response.sites);
       for (const page of response.pages) {
         for (const { table, row } of page.rows)
           this.db.run(
@@ -343,6 +329,37 @@ export class DeviceStore {
         );
       }
     });
+  }
+
+  private rebaseLaterEdits(entry: OutboxEntry, receipt: Receipt): void {
+    if (receipt.outcome !== "applied" && receipt.outcome !== "merged") return;
+    const written = Object.keys(writtenFields(entry.change, receipt));
+    const later = this.entries(
+      entry.change.table,
+      entry.change.record_id,
+    ).filter((e) => e.seq > entry.seq && e.state !== "sent");
+    for (const next of later) {
+      if (next.change.op !== "update") continue;
+      for (const f of written)
+        if (f in next.change.fields)
+          next.change.base[f] = receipt.field_versions[f] ?? 0;
+      this.db.run("UPDATE outbox SET change = ? WHERE seq = ?", [
+        JSON.stringify(next.change),
+        next.seq,
+      ]);
+    }
+  }
+
+  private dropSitesNoLongerMember(sites: string[]): void {
+    const member = new Set(sites);
+    const held = this.db.all<{ site_id: string }>(
+      "SELECT site_id FROM sync_cursor UNION SELECT site_id FROM server_record",
+    );
+    for (const { site_id } of held) {
+      if (member.has(site_id)) continue;
+      this.db.run("DELETE FROM server_record WHERE site_id = ?", [site_id]);
+      this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [site_id]);
+    }
   }
 
   private enqueue(
@@ -371,7 +388,7 @@ export class DeviceStore {
     return change.change_id;
   }
 
-  private baseFor(
+  private fieldVersionSeen(
     field: string,
     entries: OutboxEntry[],
     server: ServerRecord | undefined,
@@ -404,13 +421,17 @@ export class DeviceStore {
        LIMIT 1`,
       [table, id],
     );
-    if (open) return true;
-    return entries.some((e) =>
-      e.receipt && e.receipt.outcome !== "refused"
-        ? e.receipt.conflicts.some(
-            (c) => this.serverRecord("sync_conflict", c.id) === undefined,
-          )
-        : false,
+    return open !== undefined || this.hasConflictNotYetPulled(entries);
+  }
+
+  private hasConflictNotYetPulled(entries: OutboxEntry[]): boolean {
+    return entries.some(
+      (e) =>
+        e.receipt !== null &&
+        e.receipt.outcome !== "refused" &&
+        e.receipt.conflicts.some(
+          (c) => this.serverRecord("sync_conflict", c.id) === undefined,
+        ),
     );
   }
 

@@ -93,9 +93,7 @@ export async function startSyncHarness(
         transport,
         dbPath,
         restart() {
-          try {
-            device.store.close();
-          } catch {}
+          device.store.close();
           Object.assign(device, open());
         },
       };
@@ -103,11 +101,7 @@ export async function startSyncHarness(
     },
 
     async close() {
-      for (const store of stores) {
-        try {
-          store.close();
-        } catch {}
-      }
+      for (const store of stores) store.close();
       fs.rmSync(tmp, { recursive: true, force: true });
       await db.close();
     },

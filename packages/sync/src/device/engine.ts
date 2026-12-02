@@ -21,7 +21,7 @@ export class SyncEngine {
   async push(): Promise<boolean> {
     this.store.queueSaved();
     for (;;) {
-      const batch = this.store.nextBatch(this.batchSize);
+      const batch = this.store.oldestQueuedPerRecord(this.batchSize);
       if (batch.length === 0) return true;
       const ids = batch.map((c) => c.change_id);
       this.store.markUploading(ids);

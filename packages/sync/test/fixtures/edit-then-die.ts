@@ -1,8 +1,16 @@
 import { DeviceStore, SyncEngine } from "../../src/device/index.ts";
 import { nodeSqliteDriver } from "../../src/device/node-sqlite.ts";
 
-const [dbPath, mode] = process.argv.slice(2);
+type Mode = "edit" | "upload";
+
+function parseMode(arg: string | undefined): Mode {
+  if (arg === "edit" || arg === "upload") return arg;
+  throw new Error(`mode must be "edit" or "upload", got ${arg}`);
+}
+
+const [dbPath, modeArg] = process.argv.slice(2);
 if (!dbPath) throw new Error("db path required");
+const mode = parseMode(modeArg);
 const store = DeviceStore.open(nodeSqliteDriver(dbPath));
 const [site] = store.records("site");
 if (!site) throw new Error("seed the site first");
