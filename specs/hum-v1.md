@@ -284,8 +284,8 @@ Decided with Ife on 2026-12-02 (map ticket on assets, roles, permissions and mul
 Decided with Ife on 2026-12-02 from the import proof's findings ("Apply them").
 
 1. **Good rows go in, bad rows are reported.** A file with some invalid rows imports the valid ones and lists every invalid row with its reason in the error report. A row that depends on an errored row errors too. Reconciliation is by record, not by file line: several lines that describe one purchase order count as one.
-2. **Undo** removes everything a batch created, as long as nothing made since depends on it. If something does, undo is blocked and shows what depends on it. Undo never hard-deletes a Retired asset or a Cancelled work order; those stay, marked as undone.
-3. **Re-importing** a file skips records already imported, matched by their ID in the source system, and reports them as skipped. It never updates or duplicates them.
+2. **Undo** removes everything a batch created, as long as nothing made since depends on it. If something does, undo is blocked and shows what depends on it. Undo never hard-deletes a Retired asset or a Cancelled work order, nor any record from the same batch that one of them links to (its parent, its location, the asset a work order belongs to). Those stay, marked as undone and hidden from everyday lists, so no kept record is left with a broken link.
+3. **Re-importing** a file skips records already imported, matched by their ID in the source system, and reports them as skipped. It never updates or duplicates them. A record that was undone and kept is brought back by a re-import, not skipped. (Product lead's call, from the import proof's last finding.)
 4. **Unclear parents are errors.** When a parent is given by name and two assets have that name, the row errors for a person to fix. It is never imported unlinked.
 5. **Imported PMs start paused for review.** A planner switches each on, so no work orders fire on day one.
 6. **Imported history is history.** Work orders already closed in the old system come in as Closed and marked imported, without today's required close-out fields.
@@ -342,7 +342,7 @@ Product lead's calls, logged here:
 ## Build order (sequence, not scope)
 
 0. **Design teardown and prototype** (see below). Before any production code.
-1. **Three risk proofs:** lossless offline sync, PM scheduling correctness, import with reconciliation. Added on 2026-12-02 as the condition of approval: the PM proof builds the scheduler as a small tested model, and a fourth small proof builds the parts cost ledger the same way. They pass when every due cycle has exactly one outcome, no due point is ever created behind the current date or reading, and purchases equal stock value plus charges plus variance. Where a model shows a rule is wrong, the rule is changed with Ife, not worked around.
+1. **Risk proofs (all four passed and were independently verified on 2026-12-02; code under `proofs/`):** lossless offline sync, PM scheduling correctness, import with reconciliation. Added on 2026-12-02 as the condition of approval: the PM proof builds the scheduler as a small tested model, and a fourth small proof builds the parts cost ledger the same way. They pass when every due cycle has exactly one outcome, no due point is ever created behind the current date or reading, and purchases equal stock value plus charges plus variance. Where a model shows a rule is wrong, the rule is changed with Ife, not worked around.
 2. **Foundation:** sites, people, roles, asset hierarchy, QR, audit trail.
 3. **Work:** requests, work orders, field app close-out, checklists.
 4. **PM:** calendar and meter schedules, compliance.
