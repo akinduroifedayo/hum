@@ -12,6 +12,7 @@ import {
 import { useHumAppearance } from "./src/appearance";
 import { resolveApiBaseUrl } from "./src/config";
 import { TokensSample } from "./src/TokensSample";
+import { openPhoneStore } from "./src/sync";
 
 const apiBaseUrl = resolveApiBaseUrl(
   Platform.OS,
@@ -46,6 +47,18 @@ export function App() {
   }, []);
 
   useEffect(check, [check]);
+
+  // Opens the sync store at start, so the bundle carries it; no screen shows
+  // it until the phone shell (#62) and offline records (#75) land.
+  useEffect(() => {
+    try {
+      const store = openPhoneStore();
+      console.log(`phone store ready, ${store.pendingCount()} changes waiting`);
+      return () => store.close();
+    } catch (err) {
+      console.error("phone store failed to open:", err);
+    }
+  }, []);
 
   const server =
     state.status === "checking"
