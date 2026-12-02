@@ -1,0 +1,226 @@
+# Hum (open-source CMMS): V1 spec
+
+**Status:** DRAFT, written 2026-12-02 by the product lead. Not yet approved by Ife. No design or code exists.
+**Working name:** Hum ("the hum of a healthy plant"). Picked by Ife on Dec 2, relayed by Bjorn. A working brand until the researcher's trademark and domain screen clears.
+**Research:** competitive teardown (Dec 2) and competitor and pain-point studies (Nov 29) by the researcher, kept in the team's shared Product Ideas folder; public sources only, nothing tested hands-on.
+
+## Decisions Ife made on Dec 2 (his words or his picks)
+
+| # | Decision | Source |
+|---|---|---|
+| 1 | A full CMMS that competes with MaintainX, not a narrow small-shop tool. Existing competitors do not disqualify it. | His words, via Bjorn |
+| 2 | Open source: free to self-host, plus a paid hosted version. Cheaper and better than the incumbents. | His words, via Bjorn |
+| 3 | Three mandatory pillars: every core CMMS feature done fully; polished design, UX and UI for every role on web and mobile; AI-native from the start. | His words, via Bjorn |
+| 4 | Product quality first. Distribution and marketing are deferred and do not gate this spec. Deadlines sequence the work; they never shrink the vision. | His words, via Bjorn |
+| 5 | We must be best at all four moments: closing work at the machine, planning the week, PMs worth doing, and parts. | His answer to the product lead |
+| 6 | Build fresh. No fork of Atlas. | His pick |
+| 7 | Native iOS and Android apps, plus the web. Corrected by Ife on Dec 2: the apps are for every role, not only technician entry; the CMMS can be managed from the phone. | His pick, then his correction |
+| 8 | V1 also includes multiple sites, purchasing, single sign-on and approvals, and ERP and sensor connections. | His pick |
+| 9 | AI works out of the box on our cloud, inside the subscription; bring-your-own key or agent is an option everywhere, and the way AI runs on self-host. An exception to his bring-your-own rule, for this product only. We build no models. | His pick |
+
+## Problem Statement
+
+Maintenance teams run on software that has the features but is unpleasant to use. Ife's view after going through the competitors: "the product doesn't look as polished ... they have all these features and they advertise it, but ... we can build a much better product." Three things follow for the people who use it:
+
+- **Technicians** skip or delay records because logging at the machine is slow, breaks without signal, or loses what they typed.
+- **Planners and managers** get scheduling, parts and reports that technically exist but take too many clicks and don't match how a week is really planned.
+- **Buyers** pay per seat, so adding every technician and occasional user gets expensive fast, and the features they need (meter-based PM, parts, API, offline) sit in higher tiers.
+
+## Solution
+
+A complete CMMS, open source and free to self-host, with a paid cloud version. It does everything the incumbents do and is clearly nicer to use in every role. Reliability is part of the polish: a record is never lost. AI is part of how the product works from the first screen, not an add-on.
+
+**What makes it clearly better than MaintainX**
+
+1. **Craft across every role.** Each screen for technician, planner, manager, requester and admin is designed, not just functional. Measured side by side against MaintainX, UpKeep, Limble and Atlas, screen by screen.
+2. **It never loses a record.** Works with no signal, shows sync state plainly, and resolves conflicts without silent overwrites.
+3. **Nothing important is locked in a top tier.** Meter-based PM, parts, purchasing, offline, API and agent access are in the open-source core.
+4. **AI built into the workflows**, with a visible source and a human sign-off for anything that changes a schedule, a stock level or an order.
+5. **You own it.** Self-host it, export everything, restore it elsewhere.
+
+## Evidence
+
+Checked by the researcher on Nov 29 and Dec 2 unless marked otherwise.
+
+- **Incumbents gate core features by seat tier.** MaintainX: $20 Essential, $65 Premium per user per month (annual); meter PM, parts, purchasing and API start at Premium. UpKeep: offline at Professional, API at Enterprise. Fiix: full database export at Enterprise.
+- **MaintainX already ships much of the AI.** Nameplate-to-asset, voice work summaries, photo troubleshooting and AI procedure generation are vendor claims, not independently tested. These are table stakes, not our edge.
+- **Reliability complaints recur.** UpKeep photo sync failures, crash reports in low-star iOS reviews, and Atlas issue reports of lost meter input and repeated meter-triggered work orders. Individual reports, not rates.
+- **Planning gaps are specific.** A Limble manager: "you cannot have different dates for when orders are planned, kitted, due etc." An eMaint reviewer could not see a calendar for a continental shift.
+- **Open-source rivals exist.** Atlas (AGPL, about 880 stars, cloud tiers) is real and active. MantPro is small. Open source alone is not the edge.
+- **Not established:** willingness to pay, on-prem demand, how common any complaint is, and whether our design is in fact better. Ife has chosen to prove it by building.
+
+## Users and their jobs
+
+| Role | Where | The job |
+|---|---|---|
+| Technician | Phone, at the machine | See my work, do it, record it in seconds, find the part |
+| Planner / supervisor | Web, phone and tablet | Turn requests and PMs into a week that holds |
+| Maintenance manager | Web and phone | Know backlog, compliance, downtime and cost; decide where to spend |
+| Storeroom / buyer | Web and phone | Keep the right parts in stock and order what's needed |
+| Requester (operator, office) | Phone or web, no account | Report a problem in under a minute and see what happened |
+| Admin | Web; day-to-day admin on phone | Set up sites, people, roles, imports, integrations, AI |
+
+## User Stories
+
+**Requests**
+1. As a requester, I want to scan a QR code on a machine and report a problem without logging in, so that reporting takes less time than finding someone.
+2. As a requester, I want to see the status of what I reported, so that I don't ask twice.
+3. As a planner, I want new requests in one queue with the asset, photo and history beside them, so that I can approve, merge or reject quickly.
+
+**Assets**
+4. As an admin, I want a hierarchy of site, area, line, machine and component, so that history and cost roll up.
+5. As an admin, I want to create an asset from a nameplate photo and check what was read, so that setup is fast and correct.
+6. As a technician, I want an asset's full history, documents and open work on one screen, so that I know what was done before.
+7. As a manager, I want downtime and cost per asset, so that I can spot the bad actors.
+
+**Work orders**
+8. As a planner, I want stages (requested, planned, parts ready, scheduled, in progress, done) each with its own date, so that the schedule reflects reality.
+9. As a planner, I want to assign by person, crew and shift, including rotating shifts, so that the calendar matches the plant.
+10. As a technician, I want my list for today in priority order and available offline, so that I can start without signal.
+11. As a technician, I want to close a job with a photo and a spoken note, so that the record takes seconds.
+12. As a technician, I want to see that my entry is saved on the phone and whether it has synced, so that I trust it.
+13. As a technician, I want checklists and procedures with required steps, readings and sign-offs, so that the job is done the same way each time.
+14. As a manager, I want failure codes (problem, cause, remedy) on closed work, so that reports mean something.
+15. As a manager, I want approval steps on chosen work types or costs, so that controls are followed.
+
+**Preventive maintenance**
+16. As a planner, I want PMs triggered by calendar, running hours or meter readings, alone or combined, so that work is due when it is needed.
+17. As a planner, I want exactly one work order per due PM, so that there are no duplicates.
+18. As a planner, I want to choose fixed or floating schedules, so that a late PM does not bunch up the next one.
+19. As a manager, I want PM compliance by asset and team, so that I can see what is slipping.
+20. As a planner, I want AI-drafted PM schedules that cite the manual page they came from and wait for my approval, so that setup is fast and still mine.
+
+**Parts and purchasing**
+21. As a storeroom lead, I want parts by site, room and bin with quantities, so that techs can find them.
+22. As a planner, I want to reserve parts to a work order and see "parts ready", so that jobs are not scheduled without them.
+23. As a technician, I want to scan a part to use it on a job, so that stock updates without typing.
+24. As a storeroom lead, I want minimum levels, low-stock alerts and cycle counts, so that stock is right.
+25. As a buyer, I want purchase requests that become purchase orders with vendors, approval and receiving, so that ordering is tracked end to end.
+26. As a manager, I want usage and movement reports per part, so that I can set levels sensibly.
+
+**Managing from the phone**
+43. As a planner, I want to triage requests, create, assign and reschedule work orders, and approve work from my phone, so that I can run the day from the floor.
+44. As a manager, I want dashboards, approvals and asset, PM and parts management on my phone, so that I am not tied to a desk.
+45. As a storeroom lead or buyer, I want to manage stock, counts, purchase requests and receiving on my phone, so that I work where the parts are.
+
+**Reports**
+27. As a manager, I want backlog, PM compliance, downtime, MTTR, MTBF, cost and parts dashboards, so that I can run the department.
+28. As a manager, I want to build and save my own report and export it, so that I am not limited to presets.
+
+**Sites, people and access**
+29. As an admin, I want several sites in one account with their own assets, stock and teams, so that one company runs on one system.
+30. As an admin, I want roles and permissions, single sign-on and an audit trail, so that access is controlled.
+31. As a buyer of the software, I want free requesters and pricing that does not punish adding technicians, so that everyone can take part.
+
+**Data in and out**
+32. As an admin, I want to import assets, PMs, parts and history from CSV, MaintainX and UpKeep with a preview and an error report, so that moving in is safe.
+33. As an admin, I want a full export and a restore, so that my data is mine.
+34. As an integrator, I want a documented API, webhooks and an MCP server on every plan, so that my tools and agents can work with it.
+35. As an admin, I want ERP connections for parts, purchasing and cost, and sensor or meter feeds that update readings and trigger work, so that maintenance is tied to the rest of the plant.
+36. As an admin, I want Slack and Teams alerts, so that people hear about work where they already are.
+
+**AI**
+37. As a technician, I want my spoken note turned into problem, cause, remedy, parts and time, shown for me to confirm, so that closing is fast and right.
+38. As any user, I want to ask a question in plain words ("what failed most on line 3 this quarter?") and get an answer with links to the records, so that I don't need to build a report.
+39. As a planner, I want suggested priorities, duplicates and likely parts on new requests, so that triage is quicker.
+40. As an admin, I want to choose the AI provider, bring my own key or agent, or turn AI off, so that our data rules are respected.
+41. As an agent builder, I want agents to read broadly and propose changes that a person approves, so that automation is safe.
+
+**Self-host**
+42. As a self-hoster, I want one documented install, backups, upgrades and restore, so that running it is not a project.
+
+## V1 Scope and acceptance criteria
+
+V1 is everything below. The build order further down sequences it; it does not cut it.
+
+| Area | Done when |
+|---|---|
+| Requests | A person with no account reports a problem from a QR scan in under 60 seconds with a photo. The planner sees it within 5 seconds online. The requester can view status from a link. |
+| Assets | Hierarchy of at least 6 levels. Every asset shows history, open work, documents, meters, parts and cost. Nameplate photo fills make, model, serial and ratings for review before saving. QR labels print in a batch. |
+| Work orders | Six stages, each with its own date and owner. Assignment by person, crew and shift pattern. Checklists with required readings and sign-off. Failure codes on close. Approval rules by type or cost. |
+| Mobile apps, all roles | iOS and Android. Planners, managers, storeroom and admins can do their daily work on the phone: triage requests; create, assign, schedule and approve work orders; manage assets, PMs, parts and purchasing; view dashboards; manage people. Only heavy one-off setup stays web-only: bulk import, the custom report builder, integration and single sign-on configuration. The phone screens are designed for the phone, not shrunk web pages. |
+| Field reliability | Every technician action works with no signal. Closing a routine job takes under 30 seconds with photo and voice. Sync state is always visible. In a 500-action offline test across 3 phones with forced conflicts, zero entries are lost and every conflict is shown to a person. |
+| Preventive maintenance | Calendar, running-hours and meter triggers, alone or combined; fixed and floating. In a 2-year simulation of 500 PMs with late, early and skipped completions, zero duplicate and zero missed work orders. Compliance is reported by asset and team. |
+| Parts | Stock by site, room and bin. Reserve to a work order; "parts ready" flips automatically. Scan to issue. Minimums, alerts, cycle counts, movement history. Stock totals reconcile after an offline session. |
+| Purchasing | Request, approve, order, receive (including partial), with vendors and cost landing on the work order and asset. |
+| Reports | Backlog, PM compliance, downtime, MTTR, MTBF, cost and parts dashboards. A saved custom report. CSV and PDF export. Definitions of each metric shown on the screen. |
+| Sites and access | Several sites in one account with separate assets, stock and teams and cross-site reporting. Roles and permissions, single sign-on, audit trail of every change. |
+| Import and export | CSV plus MaintainX and UpKeep imports with preview, error report and undo. Counts reconcile to the source file. Full export restores into a clean install with identical counts. |
+| Integrations | Documented API, webhooks and MCP server in the open core. Slack and Teams alerts. One ERP connector and one sensor or meter feed working end to end, with the framework for more. |
+| AI | On by default on cloud; own key, own agent or off on any install. Voice to structured close-out, plain-language questions with linked sources, triage suggestions, manual-cited PM drafts. Anything that changes schedules, stock or orders needs a person's approval. Every feature works fully with AI off. |
+| Design | Every role's screens pass the design lead's review against the competitor teardown. One design system across web and mobile. Accessible contrast and touch targets usable with gloves. |
+| Self-host | One documented install on a clean machine in under 30 minutes, with backup, upgrade and restore proven. |
+
+The numeric targets (30 seconds, 60 seconds, 5 seconds, 30 minutes, test sizes) are the product lead's proposals, not measured values. Changing them is Ife's call.
+
+## Implementation Decisions
+
+Decided by Ife: build fresh; native iOS and Android apps for every role, alongside the web; open-source core with a paid cloud; AI included on cloud and bring-your-own elsewhere.
+
+Product lead's calls, logged here:
+- The data model carries site, sync and audit fields from the first table, so multi-site and offline are not bolted on.
+- Offline is designed first, because every field feature depends on it.
+- AI reads broadly and proposes; people approve consequential writes. The same rule applies to outside agents.
+- Stack, sync approach and shared mobile codebase are the builder's to propose.
+
+## Build order (sequence, not scope)
+
+0. **Design teardown and prototype** (see below). Before any production code.
+1. **Three risk proofs:** lossless offline sync, PM scheduling correctness, import with reconciliation.
+2. **Foundation:** sites, people, roles, asset hierarchy, QR, audit trail.
+3. **Work:** requests, work orders, field app close-out, checklists.
+4. **PM:** calendar and meter schedules, compliance.
+5. **Parts and purchasing.**
+6. **Reports, custom reports, AI questions.**
+7. **Imports, export and restore, API, webhooks, MCP, Slack and Teams.**
+8. **Single sign-on, approvals, ERP connector, sensor feed, self-host packaging.**
+
+AI and design run through every step, not as a step of their own.
+
+## Prototype plan with the design lead
+
+1. **Teardown.** Screen-by-screen review of MaintainX, UpKeep, Limble and Atlas for the six roles, from public sources and screen libraries. Output: what each does badly and well, per flow.
+2. **Design language.** One direction for web and mobile: type, colour, density, motion, and how sync state and AI suggestions look.
+3. **Five flows as clickable prototypes, each on phone and web:** request by QR; technician day and close-out; planner's week; asset page; parts and purchase. Plus the manager's phone home screen.
+4. **Ife reviews** the prototypes before the builder starts step 2 of the build order. The builder runs the three risk proofs in parallel with the design work.
+
+Not started. The design lead and builder have not been briefed; that waits for Ife's approval of this spec.
+
+## Testing Decisions
+
+- Test what a person can observe, not how it is built.
+- The three risk proofs each have a repeatable test that stays in the suite: the offline conflict run, the PM simulation, the import reconciliation.
+- The QA lead checks every row of the acceptance table before anything is called done.
+- Sample data is invented. No data from any real employer or plant.
+
+## Success Metrics
+
+- Every acceptance row passes.
+- Side by side with MaintainX on the five prototype flows, Ife judges ours better on each.
+- Zero lost records in the offline test, repeated on each release.
+
+Commercial targets are deferred with distribution.
+
+## Out of Scope
+
+- Our own AI models.
+- Marketing, launch, SEO and distribution plans.
+- Predictive maintenance from sensor data (beyond readings and threshold triggers).
+- Desktop apps.
+- Outreach, interviews, or anything posted publicly.
+- Any real employer's systems, data and vendors, entirely.
+
+## Open Questions
+
+For Ife:
+1. **Approve this spec**, or say what to change.
+2. **Licence.** The playbook he shared suggests AGPL for the core plus a separate enterprise folder. Which v1 features, if any, sit in the paid enterprise folder? Decision 8 put single sign-on and approvals in v1 but not whether they are free. Needs a licence review before release.
+3. **Pricing shape** for cloud: per site, per seat, or flat tiers. Can wait until closer to launch.
+4. **Repo.** Answered Dec 2: private repo `hum`, opened on Ife's instruction ("open repo privately for now"). When it goes public is still his call.
+5. **Name.** Answered: Hum, as a working brand. Still pending: the researcher's trademark and domain screen.
+6. **Which ERP and which sensor feed** come first.
+7. **Owner's pre-public checks.** Tracked outside this repo (see the product lead). Must be settled before anything is public.
+
+For the team:
+8. Stack and sync approach (builder).
+9. Fair-use allowance for included cloud AI, once usage cost is measured.
