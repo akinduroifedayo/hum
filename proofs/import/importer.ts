@@ -84,7 +84,7 @@ function normalizePoStatus(raw: string): PurchaseOrderRecord['status'] | null {
 
 /**
  * Preview an import without mutating the store.
- * Implements specs/hum-v1.md "Import, export and restore rules" 1-7 directly.
+ * Implements specs/hum-v1.md "Import, export and restore rules" 1-7 (including PR #46).
  */
 export function previewImport(
   store: HumStore,
@@ -126,24 +126,53 @@ export function previewImport(
       sourceFileLines: meta.sourceDataRows,
       sourceRecords: meta.entityKind === 'purchase_order' ? 0 : meta.sourceDataRows,
       created: 0,
+      restoredFromUndone: 0,
       skippedDuplicate: 0,
       errored: 0,
       reconciles: false,
     });
   }
 
-  const bump = (file: string, field: 'created' | 'skippedDuplicate' | 'errored') => {
+  const bump = (
+    file: string,
+    field: 'created' | 'restoredFromUndone' | 'skippedDuplicate' | 'errored',
+  ) => {
     const acc = accountingByFile.get(file);
     if (acc) acc[field]++;
   };
 
+  const existingIds = new Set<string>([
+    ...store.locations.keys(),
+    ...store.assets.keys(),
+    ...store.parts.keys(),
+    ...store.stockBins.keys(),
+    ...store.pms.keys(),
+    ...store.workOrders.keys(),
+    ...store.partMovements.keys(),
+    ...store.purchaseOrders.keys(),
+  ]);
   let previewSeq = 0;
-  const tempId = (prefix: string) => `${prefix}-imp-${String(++previewSeq).padStart(5, '0')}`;
+  const tempId = (prefix: string) => {
+    let candidate: string;
+    do {
+      candidate = `${prefix}-imp-${String(++previewSeq).padStart(5, '0')}`;
+    } while (existingIds.has(candidate));
+    existingIds.add(candidate);
+    return candidate;
+  };
 
+  // Active vs undone-kept registries (Rule 3: active records skip; undone-kept records are brought back)
   const locationExtToId = new Map<string, string>();
+  const undoneLocationExtToId = new Map<string, string>();
   const locationNameToIds = new Map<string, string[]>();
   for (const loc of store.locations.values()) {
     if (loc.siteId !== fileSet.siteId) continue;
+    if (loc.markedUndone) {
+      if (loc.externalSource === fileSet.format && loc.externalId) {
+        undoneLocationExtToId.set(loc.externalId, loc.id);
+      }
+      continue;
+    }
     if (loc.externalSource === fileSet.format && loc.externalId) {
       locationExtToId.set(loc.externalId, loc.id);
     }
@@ -153,9 +182,16 @@ export function previewImport(
   }
 
   const assetExtToId = new Map<string, string>();
+  const undoneAssetExtToId = new Map<string, string>();
   const assetNameToIds = new Map<string, string[]>();
   for (const asset of store.assets.values()) {
     if (asset.siteId !== fileSet.siteId) continue;
+    if (asset.markedUndone) {
+      if (asset.externalSource === fileSet.format && asset.externalId) {
+        undoneAssetExtToId.set(asset.externalId, asset.id);
+      }
+      continue;
+    }
     if (asset.externalSource === fileSet.format && asset.externalId) {
       assetExtToId.set(asset.externalId, asset.id);
     }
@@ -185,16 +221,30 @@ export function previewImport(
   }
 
   const pmExtToId = new Map<string, string>();
+  const undonePmExtToId = new Map<string, string>();
   for (const pm of store.pms.values()) {
     if (pm.siteId !== fileSet.siteId) continue;
+    if (pm.markedUndone) {
+      if (pm.externalSource === fileSet.format && pm.externalId) {
+        undonePmExtToId.set(pm.externalId, pm.id);
+      }
+      continue;
+    }
     if (pm.externalSource === fileSet.format && pm.externalId) {
       pmExtToId.set(pm.externalId, pm.id);
     }
   }
 
   const woExtToId = new Map<string, string>();
+  const undoneWoExtToId = new Map<string, string>();
   for (const wo of store.workOrders.values()) {
     if (wo.siteId !== fileSet.siteId) continue;
+    if (wo.markedUndone) {
+      if (wo.externalSource === fileSet.format && wo.externalId) {
+        undoneWoExtToId.set(wo.externalId, wo.id);
+      }
+      continue;
+    }
     if (wo.externalSource === fileSet.format && wo.externalId) {
       woExtToId.set(wo.externalId, wo.id);
     }
@@ -221,7 +271,11 @@ export function previewImport(
 
   // 1. Locations
   const seenLocExtInBatch = new Set<string>();
-  const validLocRows: Array<{ row: typeof stage.locations[number]; id: string }> = [];
+  const validLocRows: Array<{
+    row: typeof stage.locations[number];
+    id: string;
+    action: 'create' | 'restore_undone';
+  }> = [];
 
   for (const row of stage.locations) {
     if (!row.externalId) {
@@ -249,22 +303,23 @@ export function previewImport(
       continue;
     }
 
-    // Rule 3: re-import skips already-imported records by source ID; never updates or duplicates
     if (locationExtToId.has(row.externalId) || seenLocExtInBatch.has(row.externalId)) {
       bump(row.file, 'skippedDuplicate');
       continue;
     }
 
     seenLocExtInBatch.add(row.externalId);
-    const id = tempId('loc');
+    const undoneId = undoneLocationExtToId.get(row.externalId);
+    const id = undoneId ?? tempId('loc');
+    const action: 'create' | 'restore_undone' = undoneId ? 'restore_undone' : 'create';
     locationExtToId.set(row.externalId, id);
     const list = locationNameToIds.get(row.name.toLowerCase()) ?? [];
     list.push(id);
     locationNameToIds.set(row.name.toLowerCase(), list);
-    validLocRows.push({ row, id });
+    validLocRows.push({ row, id, action });
   }
 
-  for (const { row, id } of validLocRows) {
+  for (const { row, id, action } of validLocRows) {
     let parentLocationId: string | null = null;
     if (row.parentExternalId) {
       const resolved = locationExtToId.get(row.parentExternalId);
@@ -295,6 +350,7 @@ export function previewImport(
       siteId: fileSet.siteId,
       parentLocationId,
       name: row.name,
+      markedUndone: false,
       externalSource: fileSet.format,
       externalId: row.externalId,
     };
@@ -302,9 +358,10 @@ export function previewImport(
       file: row.file,
       rowNumber: row.rowNumber,
       entityKind: 'location',
+      action,
       record,
     });
-    bump(row.file, 'created');
+    bump(row.file, action === 'restore_undone' ? 'restoredFromUndone' : 'created');
   }
 
   // 2. Assets
@@ -312,6 +369,7 @@ export function previewImport(
   const stagedValidAssets: Array<{
     row: typeof stage.assets[number];
     id: string;
+    action: 'create' | 'restore_undone';
     state: AssetRecord['state'];
     criticality: AssetRecord['criticality'];
   }> = [];
@@ -376,12 +434,14 @@ export function previewImport(
     }
 
     seenAssetExtInBatch.add(row.externalId);
-    const id = tempId('ast');
+    const undoneId = undoneAssetExtToId.get(row.externalId);
+    const id = undoneId ?? tempId('ast');
+    const action: 'create' | 'restore_undone' = undoneId ? 'restore_undone' : 'create';
     assetExtToId.set(row.externalId, id);
     const list = assetNameToIds.get(row.name.toLowerCase()) ?? [];
     list.push(id);
     assetNameToIds.set(row.name.toLowerCase(), list);
-    stagedValidAssets.push({ row, id, state, criticality: crit });
+    stagedValidAssets.push({ row, id, action, state, criticality: crit });
   }
 
   const removeStagedAsset = (externalId: string, name: string, id: string) => {
@@ -394,7 +454,7 @@ export function previewImport(
     }
   };
 
-  for (const { row, id, state, criticality } of stagedValidAssets) {
+  for (const { row, id, action, state, criticality } of stagedValidAssets) {
     let locationId: string | null = null;
     if (row.locationRef) {
       if (row.locationRef.kind === 'external_id') {
@@ -509,9 +569,10 @@ export function previewImport(
       file: row.file,
       rowNumber: row.rowNumber,
       entityKind: 'asset',
+      action,
       record,
     });
-    bump(row.file, 'created');
+    bump(row.file, action === 'restore_undone' ? 'restoredFromUndone' : 'created');
   }
 
   // 3. Parts (plus inline stock bin & Rule 7 opening_balance movement)
@@ -612,6 +673,7 @@ export function previewImport(
       file: row.file,
       rowNumber: row.rowNumber,
       entityKind: 'part',
+      action: 'create',
       record: partRec,
     });
     bump(row.file, 'created');
@@ -634,11 +696,11 @@ export function previewImport(
         file: row.file,
         rowNumber: row.rowNumber,
         entityKind: 'stock_bin',
+        action: 'create',
         record: binRec,
       });
       stockBinsCreatedFromInlineParts++;
 
-      // Rule 7: Opening stock is booked as an opening balance at the imported cost
       if (inlineOnHand !== 0) {
         const mvRec: PartMovementRecord = {
           id: tempId('mov'),
@@ -659,6 +721,7 @@ export function previewImport(
           file: row.file,
           rowNumber: row.rowNumber,
           entityKind: 'part_movement',
+          action: 'create',
           record: mvRec,
         });
         openingBalanceMovementsCreated++;
@@ -745,6 +808,7 @@ export function previewImport(
       file: row.file,
       rowNumber: row.rowNumber,
       entityKind: 'stock_bin',
+      action: 'create',
       record: binRec,
     });
     bump(row.file, 'created');
@@ -770,6 +834,7 @@ export function previewImport(
         file: row.file,
         rowNumber: row.rowNumber,
         entityKind: 'part_movement',
+        action: 'create',
         record: mvRec,
       });
       openingBalanceMovementsCreated++;
@@ -923,7 +988,9 @@ export function previewImport(
     }
 
     seenPmExtInBatch.add(row.externalId);
-    const id = tempId('pm');
+    const undoneId = undonePmExtToId.get(row.externalId);
+    const id = undoneId ?? tempId('pm');
+    const action: 'create' | 'restore_undone' = undoneId ? 'restore_undone' : 'create';
     pmExtToId.set(row.externalId, id);
     const pmRec: PmScheduleRecord = {
       id,
@@ -939,6 +1006,7 @@ export function previewImport(
       meterLeadShare: meterLeadShare ?? (triggerKind === 'time' ? null : 0.1),
       status: 'paused_for_review',
       timeZone: row.timeZone,
+      markedUndone: false,
       externalSource: fileSet.format,
       externalId: row.externalId,
     };
@@ -946,9 +1014,10 @@ export function previewImport(
       file: row.file,
       rowNumber: row.rowNumber,
       entityKind: 'pm',
+      action,
       record: pmRec,
     });
-    bump(row.file, 'created');
+    bump(row.file, action === 'restore_undone' ? 'restoredFromUndone' : 'created');
   }
 
   // 6. Work Orders (Rule 6: closed WOs come in as Closed & marked imported without today's close-out fields)
@@ -956,6 +1025,7 @@ export function previewImport(
   const stagedValidWos: Array<{
     row: typeof stage.workOrders[number];
     id: string;
+    action: 'create' | 'restore_undone';
     workType: WorkOrderRecord['workType'];
     status: WorkOrderRecord['status'];
     priority: 1 | 2 | 3 | 4;
@@ -1051,12 +1121,14 @@ export function previewImport(
     }
 
     seenWoExtInBatch.add(row.externalId);
-    const id = tempId('wo');
+    const undoneId = undoneWoExtToId.get(row.externalId);
+    const id = undoneId ?? tempId('wo');
+    const action: 'create' | 'restore_undone' = undoneId ? 'restore_undone' : 'create';
     woExtToId.set(row.externalId, id);
-    stagedValidWos.push({ row, id, workType, status, priority, timeWorkedMinutes });
+    stagedValidWos.push({ row, id, action, workType, status, priority, timeWorkedMinutes });
   }
 
-  for (const { row, id, workType, status, priority, timeWorkedMinutes } of stagedValidWos) {
+  for (const { row, id, action, workType, status, priority, timeWorkedMinutes } of stagedValidWos) {
     let assetId: string | null = null;
     if (row.assetExternalId) {
       const resolved = assetExtToId.get(row.assetExternalId);
@@ -1178,9 +1250,10 @@ export function previewImport(
       file: row.file,
       rowNumber: row.rowNumber,
       entityKind: 'work_order',
+      action,
       record: woRec,
     });
-    bump(row.file, 'created');
+    bump(row.file, action === 'restore_undone' ? 'restoredFromUndone' : 'created');
   }
 
   // 7. Part Movements
@@ -1317,13 +1390,13 @@ export function previewImport(
       file: row.file,
       rowNumber: row.rowNumber,
       entityKind: 'part_movement',
+      action: 'create',
       record: mvRec,
     });
     bump(row.file, 'created');
   }
 
-  // 8. Purchase Orders — Rule 1: group multi-line PO rows by PO external ID first so
-  // reconciliation is strictly by record ("several lines that describe one purchase order count as one")
+  // 8. Purchase Orders — Rule 1: group multi-line PO rows by PO external ID first
   const poGroups = new Map<string, typeof stage.purchaseOrderRows>();
   const orphanPoRows: typeof stage.purchaseOrderRows = [];
   for (const row of stage.purchaseOrderRows) {
@@ -1442,6 +1515,7 @@ export function previewImport(
       file: first.file,
       rowNumber: first.rowNumber,
       entityKind: 'purchase_order',
+      action: 'create',
       record: newPo,
     });
     bump(first.file, 'created');
@@ -1452,12 +1526,14 @@ export function previewImport(
   let totalSourceFileLines = 0;
   let totalSourceRecords = 0;
   let totalCreated = 0;
+  let totalRestoredFromUndone = 0;
   let totalSkippedDuplicate = 0;
   let totalErrored = 0;
   let allFilesReconcile = true;
 
   for (const acc of accountingByFile.values()) {
-    const accounted = acc.created + acc.skippedDuplicate + acc.errored;
+    const accounted =
+      acc.created + acc.restoredFromUndone + acc.skippedDuplicate + acc.errored;
     acc.reconciles = accounted === acc.sourceRecords;
     if (!acc.reconciles) allFilesReconcile = false;
     files.push(acc);
@@ -1465,6 +1541,7 @@ export function previewImport(
     totalSourceFileLines += acc.sourceFileLines;
     totalSourceRecords += acc.sourceRecords;
     totalCreated += acc.created;
+    totalRestoredFromUndone += acc.restoredFromUndone;
     totalSkippedDuplicate += acc.skippedDuplicate;
     totalErrored += acc.errored;
   }
@@ -1473,6 +1550,7 @@ export function previewImport(
     totalSourceFileLines,
     totalSourceRecords,
     totalCreated,
+    totalRestoredFromUndone,
     totalSkippedDuplicate,
     totalErrored,
     allFilesReconcile,
@@ -1538,16 +1616,17 @@ export function commitImport(
   for (const op of preview.plannedOperations) {
     const col = store.getCollection(op.entityKind) as Map<string, { id: string }>;
     const rec = structuredClone(op.record) as { id: string };
+    const before = op.action === 'restore_undone' ? structuredClone(col.get(rec.id) ?? null) : null;
     col.set(rec.id, rec);
     createdIds[op.entityKind].push(rec.id);
     store.recordAudit({
       siteId: preview.siteId,
       entityKind: op.entityKind,
       entityId: rec.id,
-      action: 'import.create',
+      action: op.action === 'restore_undone' ? 'import.restore_undone' : 'import.create',
       actor,
       occurredAt: nowIso,
-      before: null,
+      before,
       after: rec,
     });
   }
@@ -1683,9 +1762,76 @@ function findExternalUndoBlockers(store: HumStore, batch: ImportBatchRecord): Un
 }
 
 /**
- * Rule 2: Undo removes everything a batch created, as long as nothing made since depends on it.
- * If something does, undo is blocked and shows what depends on it.
- * Undo never hard-deletes a Retired asset or a Cancelled work order; those stay, marked as undone.
+ * Rule 2 (PR #46): Compute the transitive closure of same-batch records linked from
+ * any Retired asset or Cancelled work order in this batch so no kept record is left
+ * with a broken link.
+ */
+function computeRetainedUndoneClosure(store: HumStore, batch: ImportBatchRecord): Map<string, string> {
+  const inBatch = new Set<string>();
+  for (const ids of Object.values(batch.createdIds)) {
+    for (const id of ids) inBatch.add(id);
+  }
+
+  const retainedReason = new Map<string, string>();
+  const queue: string[] = [];
+
+  const enqueue = (id: string | null, reason: string) => {
+    if (!id || !inBatch.has(id) || retainedReason.has(id)) return;
+    retainedReason.set(id, reason);
+    queue.push(id);
+  };
+
+  for (const id of batch.createdIds.asset) {
+    const asset = store.assets.get(id);
+    if (asset && asset.state === 'Retired') {
+      enqueue(id, 'Import rule 2 / Asset rule 3: Retired asset kept, marked undone and hidden');
+    }
+  }
+  for (const id of batch.createdIds.work_order) {
+    const wo = store.workOrders.get(id);
+    if (wo && wo.status === 'Cancelled') {
+      enqueue(id, 'Import rule 2 / WO rule 1: Cancelled work order kept, marked undone and hidden');
+    }
+  }
+
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    const wo = store.workOrders.get(id);
+    if (wo) {
+      enqueue(wo.assetId, `Import rule 2: same-batch asset linked from retained work order ${id}`);
+      enqueue(wo.locationId, `Import rule 2: same-batch location linked from retained work order ${id}`);
+      enqueue(wo.parentWorkOrderId, `Import rule 2: same-batch parent WO linked from retained work order ${id}`);
+      enqueue(wo.pmId, `Import rule 2: same-batch PM linked from retained work order ${id}`);
+      continue;
+    }
+    const pm = store.pms.get(id);
+    if (pm) {
+      enqueue(pm.assetId, `Import rule 2: same-batch asset linked from retained PM ${id}`);
+      enqueue(pm.locationId, `Import rule 2: same-batch location linked from retained PM ${id}`);
+      continue;
+    }
+    const asset = store.assets.get(id);
+    if (asset) {
+      enqueue(asset.locationId, `Import rule 2: same-batch location linked from retained asset ${id}`);
+      enqueue(asset.parentAssetId, `Import rule 2: same-batch parent asset linked from retained asset ${id}`);
+      continue;
+    }
+    const loc = store.locations.get(id);
+    if (loc) {
+      enqueue(loc.parentLocationId, `Import rule 2: same-batch parent location linked from retained location ${id}`);
+    }
+  }
+
+  return retainedReason;
+}
+
+/**
+ * Rule 2 (PR #46): Undo removes everything a batch created, as long as nothing made since
+ * depends on it. If something does, undo is blocked and shows what depends on it.
+ * Undo never hard-deletes a Retired asset or a Cancelled work order, nor any record from
+ * the same batch that one of them links to (its parent, its location, the asset a work
+ * order belongs to). Those stay, marked as undone and hidden from everyday lists, so no
+ * kept record is left with a broken link.
  */
 export function undoImport(
   store: HumStore,
@@ -1727,6 +1873,8 @@ export function undoImport(
     };
   }
 
+  const retainedReasons = computeRetainedUndoneClosure(store, batch);
+
   const deleteOrder: EntityKind[] = [
     'recording',
     'photo',
@@ -1749,23 +1897,13 @@ export function undoImport(
       const existing = col.get(id);
       if (!existing) continue;
 
-      const isRetiredAsset = kind === 'asset' && (existing as AssetRecord).state === 'Retired';
-      const isCancelledWo = kind === 'work_order' && (existing as WorkOrderRecord).status === 'Cancelled';
-
-      if (isRetiredAsset || isCancelledWo) {
+      const reason = retainedReasons.get(id);
+      if (reason) {
         const before = structuredClone(existing);
-        if (isRetiredAsset) {
-          (existing as AssetRecord).markedUndone = true;
-        } else {
-          (existing as WorkOrderRecord).markedUndone = true;
+        if (kind === 'location' || kind === 'asset' || kind === 'pm' || kind === 'work_order') {
+          (existing as { markedUndone: boolean }).markedUndone = true;
         }
-        batch.retainedUndoneIds.push({
-          entityKind: kind as 'asset' | 'work_order',
-          id,
-          reason: isRetiredAsset
-            ? 'Import rule 2 / Asset rule 3: Retired asset kept and marked as undone'
-            : 'Import rule 2 / WO rule 1: Cancelled work order kept and marked as undone',
-        });
+        batch.retainedUndoneIds.push({ entityKind: kind, id, reason });
         retainedUndoneCount++;
         store.recordAudit({
           siteId: batch.siteId,
