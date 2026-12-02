@@ -47,6 +47,14 @@ export const permissions = {
     label: "Move an asset, change its state",
     allowed: masterData,
   },
+  flagEquipment: {
+    label: "Flag equipment that is not in Hum",
+    allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),
+  },
+  handleEquipmentFlag: {
+    label: "Add an asset from a flag, or dismiss a flag",
+    allowed: masterData,
+  },
   retireAsset: { label: "Retire an asset", allowed: ["Manager", "Admin"] },
   scoreCriticality: {
     label: "Score criticality",
