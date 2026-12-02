@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "Hum",
+    "slug": "hum",
+    "version": "0.0.0",
+    "orientation": "portrait",
+    "newArchEnabled": true,
+    "ios": {
+      "bundleIdentifier": "com.hum.app"
+    },
+    "android": {
+      "package": "com.hum.app"
+    }
+  }
+}
