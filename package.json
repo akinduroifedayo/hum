@@ -11,11 +11,11 @@
     "dev:mobile": "node scripts/dev-mobile.mjs",
     "dev:mobile:ios": "node scripts/dev-mobile.mjs --ios",
     "dev:mobile:android": "node scripts/dev-mobile.mjs --android",
-    "typecheck": "pnpm --filter \"./apps/*\" run typecheck",
+    "typecheck": "pnpm --filter \"./apps/*\" --filter \"./packages/*\" run typecheck",
     "lint": "biome check .",
     "format": "biome check --write .",
     "build": "pnpm --filter @hum/server --filter @hum/web run build",
-    "test:apps": "pnpm --filter \"./apps/*\" run test",
+    "test:apps": "pnpm --filter \"./apps/*\" --filter \"./packages/*\" run test",
     "test:proofs": "node scripts/run-proofs.mjs",
     "test": "pnpm test:apps && pnpm test:proofs"
   },

@@ -13,7 +13,8 @@
       "!**/dist",
       "!**/.expo",
       "!.impeccable",
-      "!**/*.md"
+      "!**/*.md",
+      "!packages/tokens/tokens.css"
     ]
   },
   "formatter": {

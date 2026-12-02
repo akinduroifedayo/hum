@@ -10,6 +10,7 @@
     "test": "node --test test/*.test.ts"
   },
   "dependencies": {
+    "@hum/tokens": "workspace:*",
     "expo": "~53.0.27",
     "expo-status-bar": "~2.2.3",
     "react": "19.0.0",
