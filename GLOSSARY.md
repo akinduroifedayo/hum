@@ -271,6 +271,25 @@ _Avoid_: Region (as a fixed level)
 **Audit trail**:
 The record of every change: who, when, and the value before and after.
 
+### AI
+
+**Proposal**:
+A change drafted by AI that does nothing until a person confirms it.
+_Avoid_: Suggestion (for something that will change a record), auto-fill
+
+**Confirm**:
+A person accepting a proposal, with or without edits. The person, not the AI, is recorded as making the change.
+
+**Source**:
+A record, manual page or reading that an AI answer links to as its support.
+
+**Agent**:
+An outside AI program connected through the API or MCP server, acting as a named user or service account with a role.
+_Avoid_: Bot
+
+**Service account**:
+A non-person user with a role, used by an agent or an integration.
+
 ### Plans and licence
 
 **Self-host**:
