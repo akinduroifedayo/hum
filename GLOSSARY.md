@@ -112,7 +112,7 @@ A week's schedule proposed by Hum for the planner to edit and accept. Nothing is
 ### Preventive maintenance
 
 **PM**:
-A preventive maintenance plan: the tasks, the parts and the trigger that makes it come due. An asset PM belongs to one asset; a route belongs to a location. A PM never has more than one open work order, so a cycle that falls due while the last work order is still open is recorded as overdue instead of creating another.
+A preventive maintenance plan: the tasks, the parts and the trigger that makes it come due. An asset PM belongs to one asset; a route belongs to a location. A PM never has more than one open work order. On a fixed PM, a cycle that falls due while the last work order is still open is recorded as overdue instead of creating another, unless the asset is paused, in which case it is recorded as paused.
 _Avoid_: Schedule (alone), recurring work order
 
 **Route**:
@@ -129,10 +129,10 @@ A rule that raises a work order when a sensor reading crosses a limit. It is not
 A running count on an asset, such as run-hours or cycles, fed by typed, scanned, route or sensor readings.
 
 **Fixed schedule**:
-When a cycle ends, the trigger's start point moves on by exactly one interval, whenever the work was done. The default for new PMs.
+When a cycle ends, the trigger's start point moves on by exactly one interval, whenever the work was done. On a whichever-comes-first PM this applies to the governing trigger; the other restarts from where the cycle ended. The default for new PMs.
 
 **Floating schedule**:
-The next due point counts from the last completion: its date for a time trigger, the meter reading at completion for a meter trigger.
+The next due point counts from the last completion: its date for a time trigger, the meter reading at completion for a meter trigger. After a skip it counts from the skipped cycle's due point.
 
 **Due point**:
 A trigger's start point plus one interval: a date for time, a reading for a meter.
@@ -191,7 +191,7 @@ Where clashing edits wait for a person to keep one, the other, or enter a correc
 An offline entry that arrived after its work order was Closed, Cancelled or marked Complete by someone else, after its asset was Retired, or after the author's guest access ended. It is kept and waits in the review queue; stock and meter readings are updated at once.
 
 **Review queue**:
-Where late entries wait for a supervisor to accept them, as a reopen with a reason, or reject them with a reason.
+Where late entries wait for a supervisor to accept them or reject them with a reason. Accepting one on a Closed work order is recorded as a reopen.
 
 ### Assets and downtime
 
@@ -367,7 +367,7 @@ Hum hosted by us, paid per site.
 The cloud plan with the whole product apart from the four Enterprise items.
 
 **Enterprise plan**:
-The cloud plan that adds single sign-on and provisioning, big-ERP connectors, company-wide control and custom roles.
+The cloud plan that adds single sign-on and provisioning, big-ERP connectors (built after V1), company-wide control and custom roles.
 
 **User provisioning**:
 People and their site roles created, changed and removed automatically from the company's identity system.
