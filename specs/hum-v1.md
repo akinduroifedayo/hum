@@ -194,6 +194,25 @@ Decided with Ife on 2026-12-02 (map ticket "Preventive maintenance rules"). Term
 13. **Parts** listed on a PM are reserved when its work order is created. If stock is short, the work order shows not ready for parts and Hum suggests a purchase request.
 14. **AI drafts and suggests; a planner approves.** Hum drafts a PM from a manual or description, and suggests interval changes from history with the evidence shown. Nothing changes until a planner approves. With AI off, PMs are built and tuned by hand.
 
+## Parts, storeroom and purchasing rules
+
+Decided with Ife on 2026-12-02 (map ticket "Parts, storeroom and purchasing rules"). Terms are defined in `GLOSSARY.md`.
+
+1. **Locations:** site, then storeroom, then bin. A part can sit in several storerooms and bins, each with its own count.
+2. **Stock counts** per part and place: on hand, reserved, available and on order. Available is on hand minus reserved. Reserved comes from work orders; on order comes from purchase orders.
+3. **Issuing:** a technician or storekeeper scans a part to charge it to a work order. Unused parts can be returned to stock. A part can be issued without a work order, with a reason, to an asset or cost centre.
+4. **Zero stock never blocks the floor.** Issuing a part that Hum shows at zero goes through, the count goes negative, and the part is flagged for a count.
+5. **Kitting:** reserved parts make a pick list. The storekeeper picks them to a staging spot and marks the kit ready, which meets the "parts kitted" readiness check. A site without a storekeeper can let the check be met once everything is reserved from stock on hand.
+6. **Reordering:** each part has a minimum and maximum per storeroom. Below minimum, Hum raises a suggested purchase request up to the maximum for a person to approve. Hum can propose better minimums and maximums from usage. Hum never orders on its own.
+7. **Purchasing:** a purchase request is approved into a purchase order to a vendor. Goods can be received in parts; each receipt updates stock and the order shows what is outstanding. Approval limits by amount are optional and off by default.
+8. **Non-stock items and services** can be bought straight to a work order. They never enter the storeroom, and the work order shows not ready until they are received.
+9. **Cost:** moving average per part, in one currency per site. Each receipt updates the average; issues use it.
+10. **Cycle counts** are scheduled by Hum and done on a phone, with high-value and fast-moving parts counted more often. Differences become adjustments with a reason and a name. Large differences can require approval.
+11. **Spare parts list:** each asset lists the parts that fit it.
+12. **Transfers** between storerooms and sites pass through an in-transit state.
+13. **Vendors:** several per part, with a preferred vendor, last price and typical lead time. These feed purchase requests and readiness dates.
+14. **Serialised and repairable parts** are tracked one by one by serial number through install, removal, repair and return to stock.
+
 ## Implementation Decisions
 
 Decided by Ife: build fresh; native iOS and Android apps for every role, alongside the web; open-source core with a paid cloud; AI included on cloud and bring-your-own elsewhere.
