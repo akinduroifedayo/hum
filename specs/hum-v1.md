@@ -213,6 +213,31 @@ Decided with Ife on 2026-12-02 (map ticket "Parts, storeroom and purchasing rule
 13. **Vendors:** several per part, with a preferred vendor, last price and typical lead time. These feed purchase requests and readiness dates.
 14. **Serialised and repairable parts** are tracked one by one by serial number through install, removal, repair and return to stock.
 
+## Assets, roles and multi-site rules
+
+Decided with Ife on 2026-12-02 (map ticket on assets, roles, permissions and multi-site). Terms are defined in `GLOSSARY.md`.
+
+### Assets
+
+1. **Two trees.** Locations nest to any depth (site, area, line). Assets sit in a location and can have child assets and components to any depth. Costs and history roll up both trees.
+2. **History follows the asset.** A moved asset keeps its full history, and both the old and new place show the move.
+3. **Asset states:** In service, Out of service, In storage, Retired. Retired assets are read-only and never deleted.
+4. **Asset types** (Motor, Pump, Vehicle and so on) each carry their own extra fields, default PMs, spare parts list and default criticality answers. Hum ships a starter set, and can read a nameplate photo to fill fields for a person to confirm.
+5. **Criticality is scored.** Four questions (safety, production, quality, repair cost), each scored 1 to 5, give a level A to D. An asset takes its type's default answers, children inherit from the parent, and Hum pre-fills from history for a person to confirm. Unscored assets are flagged, never blocked.
+
+### Roles and access
+
+6. **Built-in roles:** Requester, Technician, Lead, Planner, Storekeeper, Supervisor, Manager, Admin. An admin can copy a role and change what it may do. A person can hold more than one role.
+7. **Requesters need no account.** Anyone can scan an asset's QR code or open a link, submit a request with a photo, and follow it by link or email. An admin can require sign-in per site. Requesters are free and unlimited.
+8. **Contractors** get a guest login that sees only the work orders assigned to them and can log time, photos and close-out. Access ends on a set date or when the job closes.
+9. **Audit trail:** every change to a work order, asset, part, PM, role or setting records who, when, and the value before and after. It is visible on the record, exportable, and part of the open-source core.
+
+### Sites
+
+10. **One organisation, many sites.** Each site has its own assets, storerooms, crews, shifts, time zone and currency. Vendors, the part catalogue, asset types, work types and roles can be shared across sites or kept local. One login covers every site a person belongs to.
+11. **Roles are given per site.** A person can be a planner at one site and read-only at another. Company-level roles see every site and get roll-up reports.
+12. **Site groups** are optional named sets of sites, used for reports and for giving a person several sites at once. There is no deeper hierarchy in V1.
+
 ## Implementation Decisions
 
 Decided by Ife: build fresh; native iOS and Android apps for every role, alongside the web; open-source core with a paid cloud; AI included on cloud and bring-your-own elsewhere.
