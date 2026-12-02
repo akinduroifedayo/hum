@@ -238,6 +238,22 @@ Decided with Ife on 2026-12-02 (map ticket on assets, roles, permissions and mul
 11. **Roles are given per site.** A person can be a planner at one site and read-only at another. Company-level roles see every site and get roll-up reports.
 12. **Site groups** are optional named sets of sites, used for reports and for giving a person several sites at once. There is no deeper hierarchy in V1.
 
+## AI rules
+
+Decided with Ife on 2026-12-02 (map ticket on AI behaviours and approval rules). Terms are defined in `GLOSSARY.md`.
+
+1. **AI reads, drafts and suggests. It never acts alone.** It can answer questions, pre-fill forms, draft PMs, draft weeks and suggest purchase requests. It never changes a schedule, stock, an order, a status or a record by itself. Every AI change is a proposal that a person confirms.
+2. **Who can confirm.** A person can confirm an AI proposal only if their role could make the same change by hand. If an approval rule applies to that change, it still applies. (Product lead's call, following from rule 1.)
+3. **Sources.** Every answer links the records, manual pages or readings it used, and every proposal says why. When Hum cannot find support, it says so instead of guessing.
+4. **AI-written text is marked as AI** until a person confirms it.
+5. **Safety content.** AI can find and show the company's approved lockout or safety procedure, word for word with its source. It never drafts, shortens or changes a safety step, and never meets a permit or lockout readiness check. A person does.
+6. **Record.** Every AI proposal that was accepted, edited or rejected is in the audit trail with the person who decided. Records show which fields AI drafted. Managers can see how often AI drafts are accepted unchanged.
+7. **Outside agents** connect through the API or MCP server as a named user or service account with a role. An agent can do exactly what that role can. Its actions are marked in the audit trail as done by an agent. An admin can make an agent read-only or require a person's approval for its changes.
+8. **Data.** Customer data is never used to train models, ours or a provider's. An admin can see which AI provider is used and what kinds of data are sent to it, and can switch AI off per site or per feature. On self-host, AI can point to a local model so nothing leaves the building.
+9. **Voice and language.** A technician can speak or type in their own language. Hum fills the fields in the site's language and keeps the original recording and transcript on the record.
+10. **Corrections.** A person fixes a bad draft by editing the field; there is no separate feedback step. Hum uses that site's own corrections and history as context for later drafts at that site. Nothing crosses to other customers.
+11. **Every feature works fully with AI off.**
+
 ## Free and paid
 
 Decided with Ife on 2026-12-02 (map ticket on the free and paid split). This replaces the earlier idea of an open core with separately licensed enterprise files.
