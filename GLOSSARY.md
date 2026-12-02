@@ -29,7 +29,10 @@ One of a fixed set that every work order carries: Breakdown, Corrective, Prevent
 _Avoid_: Category
 
 **Status**:
-Where a work order is in its life: Requested, Approved, Planned, Scheduled, In progress, On hold, Complete, Closed. Each change of status keeps its own date.
+Where a work order is in its life: Requested, Approved, Planned, Scheduled, In progress, On hold, Complete, Closed, Cancelled. Each change of status keeps its own date.
+
+**Cancelled**:
+A work order stopped for good before Complete, with a reason. It is locked, kept, and no longer open. Skipping a PM cycle cancels its work order.
 _Avoid_: Stage, state
 
 **Readiness**:
@@ -113,7 +116,7 @@ A preventive maintenance plan: the tasks, the parts and the trigger that makes i
 _Avoid_: Schedule (alone), recurring work order
 
 **Route**:
-A PM that belongs to a location and walks many assets in order, with one work order and a checkpoint for each asset. Compliance is scored per checkpoint.
+A PM that belongs to a location and walks many assets in order, with one work order and a checkpoint for each asset. Compliance is scored per checkpoint. Time trigger only in V1.
 _Avoid_: Round, tour
 
 **Trigger**:
@@ -126,13 +129,19 @@ A rule that raises a work order when a sensor reading crosses a limit. It is not
 A running count on an asset, such as run-hours or cycles, fed by typed, scanned, route or sensor readings.
 
 **Fixed schedule**:
-Due points sit on a grid set when the PM starts, whenever the last cycle was completed: dates for a time trigger, steps of the meter for a meter trigger. The default for new PMs.
+When a cycle ends, the trigger's start point moves on by exactly one interval, whenever the work was done. The default for new PMs.
 
 **Floating schedule**:
 The next due point counts from the last completion: its date for a time trigger, the meter reading at completion for a meter trigger.
 
+**Due point**:
+A trigger's start point plus one interval: a date for time, a reading for a meter.
+
+**Governing trigger**:
+On a whichever-comes-first PM, the trigger further through its interval when a cycle ends. A tie goes to time.
+
 **Lead time**:
-How many days before the due date a PM's work order is created. Always shorter than the interval.
+How far ahead of the due point a PM's work order is created: days for a time trigger, a share of the interval for a meter trigger. Always shorter than the interval.
 
 **Tolerance window**:
 The period on each side of a due point within which a PM counts as on time. Default 10% of the interval each side. Before it is early, after it is late.
@@ -141,13 +150,13 @@ The period on each side of a due point within which a PM counts as on time. Defa
 A PM cycle a team lead or planner chose not to do, with a reason. It counts as missed.
 
 **Overdue**:
-A PM cycle whose due date passed with no work order completed for it. Recorded once per cycle. It counts as missed.
+A cycle of a fixed PM whose due point arrived while the previous work order was still open, so no work order was made for it. Recorded once per cycle. It counts as missed. A work order finished after its own window is late, not overdue.
 
 **Paused**:
-A PM cycle that fell due while its asset was Out of service or In storage. No work order is made and it is left out of PM compliance.
+A PM cycle that fell due while its asset was Out of service or In storage. No work order is made and it is left out of PM compliance. Paused wins over overdue.
 
 **Open (PM work order)**:
-Not yet Complete.
+Not yet Complete and not Cancelled.
 
 **PM compliance**:
 The share of due PM cycles completed inside their tolerance window. Early, late, skipped and overdue cycles do not count as on time; paused cycles are left out.
@@ -179,7 +188,7 @@ The same field of the same record was changed to two different values from the s
 Where clashing edits wait for a person to keep one, the other, or enter a corrected value. Nothing is overwritten silently. Meter readings and other add-only entries never appear here.
 
 **Late entry**:
-An offline entry that arrived after its record was Closed, locked or finished by someone else. It is kept and waits in the review queue.
+An offline entry that arrived after its work order was Closed, Cancelled or marked Complete by someone else, after its asset was Retired, or after the author's guest access ended. It is kept and waits in the review queue; stock and meter readings are updated at once.
 
 **Review queue**:
 Where late entries wait for a supervisor to accept them, as a reopen with a reason, or reject them with a reason.
@@ -207,7 +216,7 @@ A named spot inside a storeroom with its own count of a part.
 How many of a part are physically in a bin.
 
 **Reserved**:
-How many of a part are held for work orders that have not taken them yet. Never more than is on hand.
+How many of a part are held for work orders that have not taken them yet. A reservation never takes more than is available when it is made.
 
 **Shortage**:
 The part of a work order's need that could not be reserved because nothing was available.
@@ -248,7 +257,7 @@ Recording goods that arrived against a purchase order. It updates stock and aver
 Something bought straight to a work order that never enters a storeroom. Until received, it keeps the parts kitted check unmet.
 
 **Cost variance**:
-The difference recorded on a part when stock issued below zero is later received at a different price.
+The difference recorded on a part when units issued below zero are later received at a price other than the cost they were issued at.
 
 **Cycle count**:
 A small, scheduled count of some parts, done on a phone.
@@ -293,7 +302,7 @@ In service, Out of service, In storage or Retired.
 An asset that has left use for good. Its record is read-only and is never deleted.
 
 **Criticality score**:
-The answers to four questions (safety, production, quality, repair cost), each 1 to 5, that set an asset's criticality level from A to D.
+The answers to four questions (safety, production, quality, repair cost), each 1 to 5, that set an asset's criticality level from A to D. The highest single answer sets the level: 5 is A, 4 is B, 3 is C, 1 or 2 is D.
 
 **Role**:
 A named set of things a person may do. Hum ships nine: Requester, Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager, Admin. An admin can copy and change them.
