@@ -1,6 +1,6 @@
 # Hum (open-source CMMS): V1 spec
 
-**Status:** DRAFT, written 2026-12-02 by the product lead. Not yet approved by Ife as a whole. All six rule sets below were decided with him on Dec 2. Design prototypes are in progress with the design lead; no production code exists.
+**Status:** DRAFT, written 2026-12-02 by the product lead. Not yet approved by Ife as a whole. All six rule sets below were decided with him on Dec 2. An adversarial review the same day proved 17 gaps in them; all were fixed on his instruction ("Fix them all") and are marked "Review fix" where the rule changed. The design system ("Quiet Flow") is locked in `DESIGN.md`; no production code exists.
 **Name:** Hum ("the hum of a healthy plant"). Kept by Ife on Dec 2 after seeing the name clearance screen, which rated it high risk. See "Pre-launch gates".
 **Research:** competitive teardown (Dec 2) and competitor and pain-point studies (Nov 29) by the researcher, kept in the team's shared Product Ideas folder; public sources only, nothing tested hands-on.
 
@@ -139,15 +139,15 @@ V1 is everything below. The build order further down sequences it; it does not c
 | Assets | Behaves as set out in "Assets, roles and multi-site rules". Hierarchy of at least 6 levels. Every asset shows history, open work, documents, meters, parts and cost. Nameplate photo fills make, model, serial and ratings for review before saving. QR labels print in a batch. |
 | Work orders | Behaves as set out in "Work order rules" below, on web and phone. Checklists with required readings and sign-off. |
 | Mobile apps, all roles | iOS and Android. Planners, managers, storeroom and admins can do their daily work on the phone: triage requests; create, assign, schedule and approve work orders; manage assets, PMs, parts and purchasing; view dashboards; manage people. Only heavy one-off setup stays web-only: bulk import, the custom report builder, integration and single sign-on configuration. The phone screens are designed for the phone, not shrunk web pages. |
-| Field reliability | Every technician action works with no signal. Closing a routine job takes under 30 seconds with photo and voice. Sync state is always visible. In a 500-action offline test across 3 phones with forced conflicts, zero entries are lost and every conflict is shown to a person. |
-| Preventive maintenance | Calendar, running-hours and meter triggers, alone or combined; fixed and floating. In a 2-year simulation of 500 PMs with late, early and skipped completions, zero duplicate work orders, and every due cycle is accounted for: completed, recorded as overdue, or skipped with a reason. Behaves as set out in "Preventive maintenance rules". Compliance is reported by asset and team. |
-| Parts | Behaves as set out in "Parts, storeroom and purchasing rules". Stock by site, storeroom and bin. Reserve to a work order; the "parts kitted" readiness check is met when the kit is marked ready. Scan to issue. Minimum and maximum levels, alerts, cycle counts, movement history. Stock totals reconcile after an offline session. |
+| Field reliability | Every technician action works with no signal. Closing a routine job takes under 30 seconds with photo and voice, timed from opening close-out to Complete showing Saved on device, online or offline. Sync state is always visible. In a 500-action offline test across 3 phones with forced conflicts, zero entries are lost and every conflict is shown to a person, and every entry that arrives for a locked record lands in the review queue. |
+| Preventive maintenance | Calendar, running-hours and meter triggers, alone or combined; fixed and floating. In a 2-year simulation of 500 PMs with late, early and skipped completions, zero duplicate work orders, and every due cycle ends in exactly one outcome: completed on time, completed early or late, overdue, skipped with a reason, or paused. Behaves as set out in "Preventive maintenance rules". Compliance is reported by asset and team. |
+| Parts | Behaves as set out in "Parts, storeroom and purchasing rules". Stock by site, storeroom and bin. Reserve to a work order, never more than is available; the "parts kitted" readiness check is met when the kit is marked ready, and no two work orders are ever both kitted on the same unit of stock. Scan to issue. Minimum and maximum levels, alerts, cycle counts, movement history. Stock totals reconcile after an offline session. |
 | Purchasing | Request, approve, order, receive (including partial), with vendors and cost landing on the work order and asset. |
 | Reports | Backlog, PM compliance, downtime, MTTR, MTBF, cost and parts dashboards. A saved custom report. CSV and PDF export. Definitions of each metric shown on the screen. |
 | Sites and access | Several sites in one account with separate assets, stock and teams and cross-site reporting. Roles and permissions, single sign-on, audit trail of every change. All of it is built in V1 and free on self-host; on the cloud, single sign-on, custom roles, site groups and cross-site roll-up reports are in the Enterprise plan. |
-| Import and export | CSV plus MaintainX and UpKeep imports with preview, error report and undo. Counts reconcile to the source file. Full export restores into a clean install with identical counts. |
+| Import and export | CSV plus MaintainX and UpKeep imports with preview, error report and undo. Counts reconcile to the source file. Full export restores into a clean install where every record matches the original by identity, field values and links (each work order, part movement and history entry still belongs to the same asset), not only by counts. |
 | Integrations | Documented API, webhooks and MCP server, free on self-host and in the Standard cloud plan. Slack and Teams alerts. One ERP connector and one sensor or meter feed working end to end, with the framework for more. |
-| AI | On by default on cloud; own key, own agent or off on any install. Voice to structured close-out, plain-language questions with linked sources, triage suggestions, manual-cited PM drafts. Behaves as set out in "AI rules": every AI change is a proposal a person confirms. Every feature works fully with AI off. |
+| AI | On by default on cloud; own key, own agent or off on any install. Voice to structured close-out, plain-language questions with linked sources, triage suggestions, manual-cited PM drafts. Behaves as set out in "AI rules": every AI change is a proposal a person confirms; the only exception is an outside agent an admin has granted direct writes. Every feature works fully with AI off. |
 | Design | Every role's screens pass the design lead's review against the competitor teardown. One design system across web and mobile. Accessible contrast and touch targets usable with gloves. |
 | Self-host | One documented install on a clean machine in under 30 minutes, with backup, upgrade and restore proven. |
 
@@ -156,22 +156,33 @@ V1 is everything below. The build order further down sequences it; it does not c
 Decided with Ife on 2026-12-02 (map ticket "Work order lifecycle and planning rules"). Terms are defined in `GLOSSARY.md`.
 
 1. **Status and readiness are separate.** Statuses: Requested, Approved, Planned, Scheduled, In progress, On hold, Complete, Closed. Each change keeps its own date. Readiness sits beside status.
-2. **Readiness checks:** parts kitted, machine available, permit or lockout, tools or contractor booked. Each applies only to work orders that need it. Ready means every applicable check is met.
+2. **Readiness checks:** parts kitted, machine available, permit or lockout, tools or contractor booked. Each applies only to work orders that need it. Ready means every applicable check is met. Non-stock items bought for the work order count under parts kitted; bought services count under tools or contractor booked. Readiness is checked again whenever stock, reservations or orders change, so a Ready work order can go back to Not ready. (Review fix.)
 3. **Requests** are their own records. A planner approves a request into a new work order, merges it into an existing one, or rejects it with a reason the requester sees.
-4. **On-the-spot work orders:** a technician can create and start a Breakdown or Safety work order in one move. The planner sees it at once and it is flagged unplanned.
+4. **On-the-spot work orders:** a technician can create and start a Breakdown or Safety work order in one move. It starts on the phone at once, with or without signal, and is flagged unplanned. The planner sees it within 5 seconds of the phone syncing. (Review fix.)
 5. **Work types** are a fixed set: Breakdown, Corrective, Preventive, Inspection, Safety, Improvement. Companies add sub-types beneath each.
-6. **Priority** is proposed from the asset's criticality and the problem's urgency, as a level 1 to 4 with a target finish time. A planner can override it with a reason.
+6. **Priority** is read from the table below, from the asset's criticality and the problem's urgency, as a level 1 to 4 with a target finish time. A planner can override it with a reason. The table works with AI off: a person picks the urgency, and AI may only suggest it. An unscored asset is treated as C. Admins can change the table and the targets per site. (Review fix. The table and targets are the product lead's proposals.)
+
+   | Urgency | A | B | C | D |
+   |---|---|---|---|---|
+   | Emergency: someone could be hurt, or production is stopped | 1 | 1 | 1 | 1 |
+   | High: will stop production or cause harm soon | 1 | 2 | 2 | 3 |
+   | Normal: needs doing, nothing is at risk yet | 2 | 3 | 3 | 4 |
+   | Low: can wait | 3 | 4 | 4 | 4 |
+
+   Default target finish: Priority 1 within 4 hours, Priority 2 within 24 hours, Priority 3 within 7 days, Priority 4 within 30 days.
 7. **Scheduling** is to a day and shift with an estimated duration. Exact start times are optional.
-8. **Assignment:** one lead, plus any number of other technicians or a crew. Each person logs their own time.
+8. **Assignment:** one lead (the technician accountable for this work order; not the Team lead role), plus any number of other technicians or a crew. Each person logs their own time.
 9. **On hold** requires a reason from a list that ships with defaults (waiting for parts, machine access, vendor, approval, information) and that an admin can change. Time on hold is counted separately from working time.
 10. **Complete, then Closed.** The technician marks Complete; a supervisor reviews and Closes. Admins can set a work type to close automatically.
-11. **Close-out** for Breakdown and Corrective work requires problem, cause, remedy, time worked and parts used. Hum pre-fills these from the spoken note and photo for the technician to confirm. Admins choose required fields per work type; Preventive and Inspection default to checklist plus time. With AI off, the same fields are entered by hand.
+11. **Close-out** for Breakdown and Corrective work requires problem, cause, remedy, time worked and parts used. Hum pre-fills these from the spoken note and photo for the technician to confirm. Admins choose required fields per work type; Preventive and Inspection default to checklist plus time. With AI off, the same fields are entered by hand. Offline with AI on, the technician records the note and photo and marks Complete; Hum drafts the fields after the phone syncs and the technician confirms them. The work order cannot be Closed until they are confirmed. The technician can always type the fields instead. (Review fix.)
 12. **Closed work orders are locked.** A supervisor can reopen one with a reason that stays in its history.
 13. **Follow-up work orders** are raised from inside a work order, linked to it, and land in the planner's queue.
 14. **Downtime** is recorded on the asset with its own stop and restart times, linked to the work order. It is not derived from work order duration.
 15. **Approval rules** are optional and off by default. An admin can switch them on by work type, estimated cost or site. Approval works from the phone and records who and when.
 16. **Planner's week:** the backlog beside a week grid of shifts and crews showing capacity against planned hours. The planner drags work orders in, sees which are not ready and why, and can ask Hum for a draft week to edit and accept.
 17. **Locked week:** locking is optional. Once locked, Hum reports schedule compliance and break-in work. Later changes are allowed and recorded.
+18. **Late offline entries.** An entry made offline that arrives after its record was Closed, locked, or finished by someone else is never dropped and never applied silently. It is kept, shown on the record as a late entry, and sent to a supervisor review queue. The supervisor accepts it, which is recorded as a reopen with the reason "late offline entry", or rejects it with a reason the author sees. This covers every kind of entry, including time logs, parts issued and readings. (Review fix.)
+19. **Conflicts are by field, not by person.** A conflict is two different values for the same field of the same record, both changed from the same starting value. It does not matter who made them: one person on two devices counts. (Review fix.)
 
 The numeric targets (30 seconds, 60 seconds, 5 seconds, 30 minutes, test sizes) are the product lead's proposals, not measured values. Changing them is Ife's call.
 
@@ -179,17 +190,26 @@ The numeric targets (30 seconds, 60 seconds, 5 seconds, 30 minutes, test sizes) 
 
 Decided with Ife on 2026-12-02 (map ticket "Preventive maintenance rules"). Terms are defined in `GLOSSARY.md`.
 
-1. **Asset PMs and routes.** A PM belongs to one asset. A route is one PM that walks many assets in order, with one work order and a checkpoint per asset.
+1. **Asset PMs and routes.** An asset PM belongs to one asset. A route belongs to a location and walks many assets in order, with one work order and a checkpoint per asset. PM compliance for a route is scored per checkpoint, against each asset. A checkpoint on a paused asset is left out, and the route's work order can be completed once every other checkpoint is done or skipped with a reason. (Review fix.)
 2. **Triggers:** a time interval, a meter reading, or whichever comes first. A condition trigger (a sensor crossing a limit) is a separate rule that raises a work order; it is not a PM schedule.
-3. **Fixed or floating, chosen per PM. New PMs start fixed.** Fixed: the next due date stays on the calendar whenever the last one was done. Floating: the next due date counts from actual completion.
-4. **Lead time.** A PM's work order is created a set number of days before it is due, so the planner can schedule it.
-5. **One open work order per PM.** If the previous one is still open when the next falls due, no new one is created and the missed cycle is recorded as overdue. Never a duplicate.
+3. **Fixed or floating, chosen per PM. New PMs start fixed.** (Review fix: meter and combined PMs are now defined.)
+   - **Fixed** keeps a grid set when the PM starts. For time, the grid is dates. For a meter, it is steps of the meter: a 500-hour PM is due at 500, 1,000, 1,500, whenever the last one was done.
+   - **Floating** counts from actual completion: from the completion date for time, from the meter reading at completion for a meter.
+   - **Whichever comes first:** one cycle covers both triggers. On a fixed PM, the trigger that came first keeps its grid and the other restarts from the completion. On a floating PM, both restart from the completion.
+4. **Lead time.** A PM's work order is created a set number of days before it is due, so the planner can schedule it. Lead time must be shorter than the interval; Hum will not save a PM where it is not. For a meter PM, lead time counts back from the forecast due date. (Review fix.)
+5. **One open work order per PM.** Open means not yet Complete; a Complete work order waiting to be Closed does not hold up the next one. Never a duplicate. (Review fix.)
+   - If the previous work order is still open when the next one's creation day arrives, nothing is created yet. If it is completed before the next due date, the next work order is created then.
+   - If the next due date arrives and the previous one is still open, that cycle is recorded once as overdue and no work order is made for it.
+   - **Catch-up on a fixed PM:** when a late work order is finally completed, it counts as completed late for its own cycle. Every grid point passed while it was open is already recorded as overdue, once each. The next work order is for the next grid point still in the future. Hum never creates a backlog of missed work orders.
 6. **PMs on the same asset that fall in the same week stay separate work orders, shown grouped** so the planner can schedule them together. One does not absorb another.
-7. **On time** means completed within a tolerance window around the due date, sized as a share of the interval. Default 10% (3 days on a 30-day PM). An admin can change it per site or per PM.
-8. **Skipping:** a lead or planner can skip a cycle with a required reason. It shows as skipped, counts as missed in PM compliance, and the next cycle is scheduled as normal.
-9. **Out of service:** PMs on an asset marked out of service pause automatically and do not count against compliance.
-10. **Meter readings** come from a technician typing or scanning, from a route checkpoint, or from a connected sensor. Hum forecasts the due date from average use so the planner can schedule ahead, and flags readings that go backwards or jump oddly.
-11. **Checklist steps** are pass or fail, a reading with limits, or a note. A failed step prompts a follow-up Corrective work order, pre-filled and linked. The PM can still be completed.
+7. **On time** means completed inside the tolerance window: a share of the interval on each side of the due point. Default 10% each side, so a 30-day PM is on time from 3 days before to 3 days after its due date, and a 500-hour PM from 450 to 550 hours. On a combined PM, the window belongs to the trigger that came first. Completed before the window is early; after it is late. Early and late are reported separately and neither counts as on time. PM compliance is cycles completed on time divided by all due cycles except paused ones. An admin can change the share per site or per PM. (Review fix: one reading of the window.)
+8. **Skipping:** a team lead or planner can skip a cycle with a required reason. It shows as skipped and counts as missed in PM compliance. The next cycle is the next grid point on a fixed PM; on a floating PM it counts from the skipped cycle's due date or due reading. (Review fix.)
+9. **Pausing.** PMs pause automatically while an asset is Out of service or In storage, and end when it is Retired. (Review fix.)
+   - A cycle that falls due while paused is recorded as paused: no work order, and it is left out of PM compliance.
+   - A PM work order already open stays open and is flagged to the planner. If the planner skips it because the asset is not in service, it is recorded as paused, not missed.
+   - **Resume** on return to In service. A fixed PM picks up at its next future grid point. A floating time PM counts one full interval from the return date. Meter counts carry on from the current reading. Hum shows the planner every PM whose last completion is more than one interval old, so they can raise one now.
+10. **Meter readings** come from a technician typing or scanning, from a route checkpoint, or from a connected sensor. Hum forecasts the due date from average use so the planner can schedule ahead, and flags readings that go backwards or jump oddly. A flagged reading is saved, never blocked. It does not move a PM's due point until a person confirms it or records a meter rollover or replacement. Readings are only ever added, so they never go to the Conflict Inbox. (Review fix.)
+11. **Checklist steps** are pass or fail (two choices, no third), a reading with limits, or a note. A failed step prompts a follow-up Corrective work order, pre-filled and linked. The PM can still be completed.
 12. **PM changes are versioned** with who and when. Open work orders keep the version they were created with unless the planner chooses to update them. History shows what was asked at the time.
 13. **Parts** listed on a PM are reserved when its work order is created. If stock is short, the work order shows not ready for parts and Hum suggests a purchase request.
 14. **AI drafts and suggests; a planner approves.** Hum drafts a PM from a manual or description, and suggests interval changes from history with the evidence shown. Nothing changes until a planner approves. With AI off, PMs are built and tuned by hand.
@@ -199,14 +219,14 @@ Decided with Ife on 2026-12-02 (map ticket "Preventive maintenance rules"). Term
 Decided with Ife on 2026-12-02 (map ticket "Parts, storeroom and purchasing rules"). Terms are defined in `GLOSSARY.md`.
 
 1. **Locations:** site, then storeroom, then bin. A part can sit in several storerooms and bins, each with its own count.
-2. **Stock counts** per part and place: on hand, reserved, available and on order. Available is on hand minus reserved. Reserved comes from work orders; on order comes from purchase orders.
+2. **Stock counts** per part and place: on hand, reserved, available and on order. Available is on hand minus reserved. Reserved comes from work orders; on order comes from purchase orders. A reservation can only hold stock that is available: reserved never exceeds on hand, and available never goes below zero through reserving. What cannot be held shows as a shortage on the work order. Reservations are filled in the order they were made, and a planner can move one to another work order. (Review fix.)
 3. **Issuing:** a technician or storekeeper scans a part to charge it to a work order. Unused parts can be returned to stock. A part can be issued without a work order, with a reason, to an asset or cost centre.
-4. **Zero stock never blocks the floor.** Issuing a part that Hum shows at zero goes through, the count goes negative, and the part is flagged for a count.
-5. **Kitting:** reserved parts make a pick list. The storekeeper picks them to a staging spot and marks the kit ready, which meets the "parts kitted" readiness check. A site without a storekeeper can let the check be met once everything is reserved from stock on hand.
+4. **Zero stock never blocks the floor.** Issuing a part that Hum shows at zero goes through, the count goes negative, and the part is flagged for a count. The issue is costed at the last average cost. (Review fix.)
+5. **Kitting:** reserved parts make a pick list. The storekeeper picks them to a staging spot and marks the kit ready, which meets the "parts kitted" readiness check. A site without a storekeeper can let the check be met once everything is reserved from stock on hand. Picked parts belong to that kit and no other. If stock later drops below what is reserved (an issue elsewhere, a count adjustment, a negative count), Hum re-checks every work order holding that part, and the ones made last lose their cover first and go back to Not ready. (Review fix.)
 6. **Reordering:** each part has a minimum and maximum per storeroom. Below minimum, Hum raises a suggested purchase request up to the maximum for a person to approve. Hum can propose better minimums and maximums from usage. Hum never orders on its own.
 7. **Purchasing:** a purchase request is approved into a purchase order to a vendor. Goods can be received in parts; each receipt updates stock and the order shows what is outstanding. Approval limits by amount are optional and off by default.
-8. **Non-stock items and services** can be bought straight to a work order. They never enter the storeroom, and the work order shows not ready until they are received.
-9. **Cost:** moving average per part, in one currency per site. Each receipt updates the average; issues use it.
+8. **Non-stock items and services** can be bought straight to a work order. They never enter the storeroom. A non-stock item keeps the parts kitted check unmet until it is received. A service keeps the tools or contractor booked check unmet until its purchase order is sent and the vendor's date is recorded. (Review fix.)
+9. **Cost:** moving average per part, in one currency per site. Each receipt updates the average; issues use it. When a receipt arrives while on hand is zero or below, the receipt's price becomes the new average, and the difference on units already issued is recorded as a cost variance on the part. Costs on closed work orders are not rewritten. The average can never be negative. (Review fix.)
 10. **Cycle counts** are scheduled by Hum and done on a phone, with high-value and fast-moving parts counted more often. Differences become adjustments with a reason and a name. Large differences can require approval.
 11. **Spare parts list:** each asset lists the parts that fit it.
 12. **Transfers** between storerooms and sites pass through an in-transit state.
@@ -221,36 +241,36 @@ Decided with Ife on 2026-12-02 (map ticket on assets, roles, permissions and mul
 
 1. **Two trees.** Locations nest to any depth (site, area, line). Assets sit in a location and can have child assets and components to any depth. Costs and history roll up both trees.
 2. **History follows the asset.** A moved asset keeps its full history, and both the old and new place show the move.
-3. **Asset states:** In service, Out of service, In storage, Retired. Retired assets are read-only and never deleted.
+3. **Asset states:** In service, Out of service, In storage, Retired. Retired assets are read-only and never deleted. Separate from the state, an asset shows a live condition signal: Normal, Warning (a reading is near or past a limit) or Stopped (downtime is being recorded).
 4. **Asset types** (Motor, Pump, Vehicle and so on) each carry their own extra fields, default PMs, spare parts list and default criticality answers. Hum ships a starter set, and can read a nameplate photo to fill fields for a person to confirm.
 5. **Criticality is scored.** Four questions (safety, production, quality, repair cost), each scored 1 to 5, give a level A to D. An asset takes its type's default answers, children inherit from the parent, and Hum pre-fills from history for a person to confirm. Unscored assets are flagged, never blocked.
 
 ### Roles and access
 
-6. **Built-in roles:** Requester, Technician, Lead, Planner, Storekeeper, Supervisor, Manager, Admin. An admin can copy a role and change what it may do (on the cloud, custom roles are in the Enterprise plan). A person can hold more than one role.
-7. **Requesters need no account.** Anyone can scan an asset's QR code or open a link, submit a request with a photo, and follow it by link or email. An admin can require sign-in per site. Requesters are free and unlimited.
-8. **Contractors** get a guest login that sees only the work orders assigned to them and can log time, photos and close-out. Access ends on a set date or when the job closes.
+6. **Built-in roles:** Requester, Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager, Admin. A Viewer can read everything at their site and change nothing. "Team lead" is the role; the "lead" on a work order is whichever technician is accountable for it. (Review fix: Viewer added, Lead renamed.) An admin can copy a role and change what it may do (on the cloud, custom roles are in the Enterprise plan). A person can hold more than one role.
+7. **Requesters need no account.** Anyone can scan an asset's QR code or open a link, submit a request with a photo, and follow it by link or email. An admin can require sign-in per site. Requesters are free and unlimited. Open request links are limited per QR code and per device, with a cap on photos per request; an admin can change the limits or pause a code. Defaults, proposed by the product lead: 10 requests an hour per code, 5 an hour per device, 5 photos per request. (Review fix.)
+8. **Contractors** get a guest login that sees only the work orders assigned to them and can log time, photos and close-out. A guest is a kind of login, not a role. Access ends on a set date or when the last work order assigned to them is Closed, whichever is first. Offline entries that arrive after access ended go to the supervisor review queue (work order rule 18). (Review fix.)
 9. **Audit trail:** every change to a work order, asset, part, PM, role or setting records who, when, and the value before and after. It is visible on the record, exportable, and included in the Standard cloud plan as well as self-host.
 
 ### Sites
 
 10. **One organisation, many sites.** Each site has its own assets, storerooms, crews, shifts, time zone and currency. Vendors, the part catalogue, asset types, work types and roles can be shared across sites or kept local. One login covers every site a person belongs to.
-11. **Roles are given per site.** A person can be a planner at one site and read-only at another. Company-level roles see every site and get roll-up reports.
+11. **Roles are given per site.** A person can be a Planner at one site and a Viewer at another. Company-level roles see every site and get roll-up reports.
 12. **Site groups** are optional named sets of sites, used for reports and for giving a person several sites at once. There is no deeper hierarchy in V1. On the cloud, site groups and company-level roll-up reports are in the Enterprise plan.
 
 ## AI rules
 
 Decided with Ife on 2026-12-02 (map ticket on AI behaviours and approval rules). Terms are defined in `GLOSSARY.md`.
 
-1. **AI reads, drafts and suggests. It never acts alone.** It can answer questions, pre-fill forms, draft PMs, draft weeks and suggest purchase requests. It never changes a schedule, stock, an order, a status or a record by itself. Every AI change is a proposal that a person confirms.
+1. **AI reads, drafts and suggests. It never acts alone.** It can answer questions, pre-fill forms, draft PMs, draft weeks and suggest purchase requests. It never changes a schedule, stock, an order, a status or a record by itself. Every AI change is a proposal that a person confirms. The only exception is an outside agent that an admin has granted direct writes (rule 7).
 2. **Who can confirm.** A person can confirm an AI proposal only if their role could make the same change by hand. If an approval rule applies to that change, it still applies. (Product lead's call, following from rule 1.)
 3. **Sources.** Every answer links the records, manual pages or readings it used, and every proposal says why. When Hum cannot find support, it says so instead of guessing.
 4. **AI-written text is marked as AI** until a person confirms it.
 5. **Safety content.** AI can find and show the company's approved lockout or safety procedure, word for word with its source. It never drafts, shortens or changes a safety step, and never meets a permit or lockout readiness check. A person does.
 6. **Record.** Every AI proposal that was accepted, edited or rejected is in the audit trail with the person who decided. Records show which fields AI drafted. Managers can see how often AI drafts are accepted unchanged.
-7. **Outside agents** connect through the API or MCP server as a named user or service account with a role. An agent can do exactly what that role can. Its actions are marked in the audit trail as done by an agent. An admin can make an agent read-only or require a person's approval for its changes.
+7. **Outside agents** connect through the API or MCP server as a named user or service account with a role. An agent can read whatever that role can. By default its changes are proposals that a person confirms, the same as Hum's own AI. An admin can grant a named agent direct writes, per agent and per kind of change; the grant is recorded in the audit trail with the admin's name. With a grant, the agent is still limited to its role, approval rules still apply, and it can never write safety content or meet a permit or lockout check (rule 5). An admin can also make an agent read-only. Every agent action is marked in the audit trail as done by an agent. (Review fix, decided by Ife on 2026-12-02: proposals by default, direct writes only by admin grant.)
 8. **Data.** Customer data is never used to train models, ours or a provider's. An admin can see which AI provider is used and what kinds of data are sent to it, and can switch AI off per site or per feature. On self-host, AI can point to a local model so nothing leaves the building.
-9. **Voice and language.** A technician can speak or type in their own language. Hum fills the fields in the site's language and keeps the original recording and transcript on the record.
+9. **Voice and language.** A technician can speak or type in their own language. Hum fills the fields in the site's language and keeps the original transcript on the record. The recording is kept for a time set per site (default 90 days, the product lead's proposal; a site can choose to keep it for good or delete it once the draft is confirmed). The speaker, and supervisors and above at that site, can play it. An admin can delete a recording; the delete is in the audit trail. Recordings are part of the full export. (Review fix.)
 10. **Corrections.** A person fixes a bad draft by editing the field; there is no separate feedback step. Hum uses that site's own corrections and history as context for later drafts at that site. Nothing crosses to other customers.
 11. **Every feature works fully with AI off.**
 
@@ -263,8 +283,11 @@ Decided with Ife on 2026-12-02 (map ticket on the free and paid split). This rep
 3. **Contributor agreement.** Outside contributors sign an agreement that lets the company relicense their contribution, so a later licence change or paid edition stays possible.
 4. **We charge for the hosted cloud.** Two plans only: Standard and Enterprise.
 5. **Standard** is the whole product apart from the four Enterprise items.
-6. **Enterprise** adds, on the cloud: single sign-on and user provisioning; SAP and other big-ERP connectors; company-wide control (roll-up reports across sites, site groups, multi-step approval chains, policies pushed to every site); and custom roles. A Standard site still has its own reports, simple approval rules, the eight built-in roles, ERPNext, the sensor feed, the API, webhooks and agent access.
-7. **Cloud price is per site, in bands by headcount.** The band counts people who do the work at that site: technicians, leads, planners. Requesters, managers, viewers and guests never count. It is not a per-seat price. Band sizes and amounts are not set yet.
+6. **Enterprise** adds, on the cloud: single sign-on and user provisioning; SAP and other big-ERP connectors; company-wide control (roll-up reports across sites, site groups, multi-step approval chains, policies pushed to every site); and custom roles. A Standard site still has its own reports, simple approval rules, the nine built-in roles, ERPNext, the sensor feed, the API, webhooks and agent access. Three of these items are defined here (review fix):
+   - **User provisioning:** people and their site roles are created, changed and removed automatically from the company's identity system (the SCIM standard). Removing a person there ends their Hum access.
+   - **Multi-step approval chains:** an approval rule with two or more approvers in order, each with their own limit. Standard has single-step approval rules.
+   - **Policies pushed to every site:** settings a company-level admin sets once and locks so a site cannot change them: required close-out fields, hold reasons, approval rules, the priority table, AI settings and how long recordings are kept.
+7. **Cloud price is per site, in bands by headcount.** The band counts people who do the work at that site: technicians, team leads, planners and storekeepers. Requesters, viewers, guests, supervisors, managers and admins never count. A person with a counted role and an uncounted one counts once; a person with a counted role at two sites counts at each. (Review fix.) It is not a per-seat price. Band sizes and amounts are not set yet.
 8. **Cloud AI** is included in both plans with a generous fair-use allowance. Beyond it, AI keeps working on the customer's own key or a top-up.
 9. **Paid support for self-hosters comes later.** At launch they get documentation and community help.
 
@@ -277,8 +300,8 @@ Decided by Ife: build fresh; native iOS and Android apps for every role, alongsi
 Product lead's calls, logged here:
 - The data model carries site, sync and audit fields from the first table, so multi-site and offline are not bolted on.
 - Offline is designed first, because every field feature depends on it.
-- AI reads broadly and proposes; a person confirms every AI change. Outside agents act with the rights of their role. See "AI rules".
-- Stack, accepted by Ife on 2026-12-02 from the builder's proposal, as the basis for the offline sync proof: one TypeScript codebase; React for web; Expo React Native for iOS and Android; a Node server; PostgreSQL as the only database; and an offline sync layer we write ourselves. Records that are only ever added (meter readings, parts movements, checklist steps, time logs, photos) cannot conflict. Clashing edits to the same field keep both versions and go to a Conflict Inbox for a person. Photos and voice notes upload in resumable pieces and are verified. PowerSync Open Edition is the fallback for the read path if the proof shows we need it.
+- AI reads broadly and proposes; a person confirms every AI change. Outside agents propose by default and write directly only where an admin grants it, within their role. See "AI rules".
+- Stack, accepted by Ife on 2026-12-02 from the builder's proposal, as the basis for the offline sync proof: one TypeScript codebase; React for web; Expo React Native for iOS and Android; a Node server; PostgreSQL as the only database; and an offline sync layer we write ourselves. Records that are only ever added (meter readings, parts movements, checklist steps, time logs, photos) cannot conflict. Clashing edits to the same field keep both versions and go to a Conflict Inbox for a person, whoever made them. Entries that arrive for a locked record go to the supervisor review queue. Photos and voice notes upload in resumable pieces and are verified. PowerSync Open Edition is the fallback for the read path if the proof shows we need it.
 - First connectors, accepted by Ife on 2026-12-02: ERPNext as the first ERP connector and one MQTT feed of running hours as the first machine feed, both chosen because they can be built and tested for free. SAP is the first real-world target after that, because Ife knows plants that run it; the connector interface is designed with SAP's records in mind from the start.
 - Design bar, set by Ife on 2026-12-02: be ambitious. "Go for 10x better design than the competition. Go for 100x better ux and ui. We need professional grade beauty and polish."
 
@@ -303,7 +326,7 @@ AI and design run through every step, not as a step of their own.
 3. **Five flows as clickable prototypes, each on phone and web:** request by QR; technician day and close-out; planner's week; asset page; parts and purchase. Plus the manager's phone home screen.
 4. **Ife reviews** the prototypes before the builder starts step 2 of the build order. The builder runs the three risk proofs in parallel with the design work.
 
-Status on 2026-12-02: the teardown is done. The design lead has built a working direction ("Pulse") across the six flows; it awaits Ife's sign-off before the design system is written to `DESIGN.md`. The three risk proofs have not started; they wait for Ife's go-ahead.
+Status on 2026-12-02: the teardown is done. Ife locked the design system ("Quiet Flow") and it is written to `DESIGN.md`. Where `DESIGN.md` and this spec disagree, this spec wins and the design lead corrects `DESIGN.md`. No production screens are approved yet. The three risk proofs have not started; they wait for Ife's go-ahead.
 
 ## Testing Decisions
 
