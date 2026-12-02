@@ -1,3 +1,4 @@
+import "./fonts.css";
 import "@hum/tokens/tokens.css";
 import "./primitives.css";
 import "./shell.css";
