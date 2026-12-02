@@ -1,63 +1,27 @@
-# Spec Problems Found in PM Rules 1–10 (`specs/hum-v1.md`, 2026-12-02)
+# Remaining Spec Edge Cases in PM Rules 1–10 (`specs/hum-v1.md` after PR #41)
 
-Per issue #16, none of these were resolved silently. Each is exposed as an explicit `SpecPolicy` option in `src/types.ts` and reproduced side-by-side in `test/spec-problems.test.ts`.
+All 5 spec problems from the initial proof (SP-1 through SP-5) were decided by Ife and merged in PR #41 ("Proof fix"). Policy toggles were removed from `PmScheduler`, which now implements the written rules directly.
 
----
-
-## SP-1: Rule 3 ("Never behind") omits fixed, meter-only PMs
-
-- **Rules:** PM Rule 3 ("Never behind", Third review fix) vs PM Rule 5 ("Catch-up on a fixed PM").
-- **Wording:** Rule 3 says *"When a cycle ends so late that this would happen, a time trigger moves to its next due point still ahead, and a meter trigger on a combined PM restarts from the reading at completion."* It does not say what a **fixed, meter-only PM** does when `start + interval <= lastConfirmedReading`.
-- **Minimal example:** Fixed meter-only PM, interval 500h, start 0, Cycle 1 due 500h. WO #1 opens at 450h, meter reaches 1,100h while WO #1 is open (Cycle 2 at 1,000h is recorded overdue under Rule 5), and WO #1 completes at 1,100h.
-- **Two readings:**
-  - `advance_grid` (matches Rule 5 catch-up): next due point advances on the fixed 500h grid to **1,500h** (start 1,000h).
-  - `restart_from_completion` (matches combined-PM meter wording): next due point restarts from completion reading to **1,600h** (start 1,100h).
-- **Repro test:** `test/spec-problems.test.ts` — `SP-1`.
+While implementing the two newly added Rule 10 behaviors from PR #41, two edge cases surfaced in the written Rule 10 wording (reproduced in `test/spec-problems.test.ts`):
 
 ---
 
-## SP-2: Rule 9 ("Resume") pushes a floating time PM out by a full interval even after a brief pause before its due date
+## SP-6: Rule 10 — Literal 30-day average formula goes negative across a meter rollover or replacement
 
-- **Rule:** PM Rule 9 ("Resume"): *"A floating time PM counts one full interval from the return date."*
-- **Minimal example:** Floating annual time PM (365d), last completed Day 0, next due Day 365. Asset goes `Out of service` on Day 300 and returns to `In service` on Day 302 (2-day pause; no cycle fell due while paused, no WO open).
-- **Two readings:**
-  - `reset_from_return` (literal Rule 9): next due jumps from Day 365 to **Day 667** (302 + 365). A 2-day outage delays an annual PM by ~10 months and drops the Day 365 cycle without an outcome.
-  - `keep_due_if_no_cycle_paused`: because no cycle fell due during the pause, next due remains **Day 365**.
-- **Repro test:** `test/spec-problems.test.ts` — `SP-2`.
-
----
-
-## SP-3: Rule 9 ("Resume") — "Meter counts carry on from the current reading" has two readings
-
-- **Rule:** PM Rule 9 ("Resume"): *"Meter counts carry on from the current reading."*
-- **Minimal example:** 500-hour meter PM, start 0h, due 500h. Asset pauses at 400h and returns to `In service` at 400h.
-- **Two readings:**
-  - `keep_due_point`: meter keeps counting toward the existing due point **500h** (100h remaining).
-  - `restart_from_current_reading`: meter resets its start point to 400h, so next due becomes **900h** (500h remaining).
-- **Sub-case:** If readings advance past 500h while paused (e.g., bench test to 600h), `keep_due_point` would leave due 500h behind 600h unless the 500h cycle was recorded as paused and advanced/restarted on resume.
-- **Repro test:** `test/spec-problems.test.ts` — `SP-3`.
+- **Rule:** PM Rule 10: *"Average use is the change in reading divided by the days between the first and last confirmed reading in that window."* + *"Meter rollover or replacement. The person records the old meter's final reading and the new meter's starting reading. Every due point on that meter shifts by the difference, so the amount left before each PM is due does not change."*
+- **Minimal example:** Hour meter at `9,700h` (Day 0), `9,800h` (Day 10, 10h/day). On Day 20 the meter is replaced (`oldFinal = 9,900h`, `newStart = 0h`). On Day 25 a confirmed reading of `50h` arrives (true use is still 10h/day).
+- **Bad result under literal wording:** `(last - first) / days = (50 - 9,700) / 25 = -386 h/day` (negative average). That breaks both the due-date forecast and the 3× daily average flagging check for up to 30 days after a swap.
+- **Two clean fixes:**
+  - **Offset-adjusted (used in this proof model):** subtract the rollover shift (`newStart - oldFinal`) when computing usage across the 30-day window -> `(50 - 9,700 - (-9,900)) / 25 = +10 h/day`.
+  - **Reset window at replacement:** compute the 30-day average only from confirmed readings on the new meter starting at `newStart` (`(50 - 0) / 5 = +10 h/day`; shows `"no forecast"` until at least one reading arrives after replacement).
+- **Repro test:** `test/spec-problems.test.ts` — `SP-6`.
 
 ---
 
-## SP-4: Rule 9 + Work Order Rule 1 — Retiring an asset while an asset PM work order is already open
+## SP-7: Rule 10 — 3× 30-day average flagging when 30-day average is `0` (idle/standby equipment)
 
-- **Rules:** PM Rule 9 (*"PMs pause automatically while an asset is Out of service or In storage, and end when it is Retired"*) and Work Order Rule 1 (*"Cancelling a Preventive work order skips its PM cycle with the same reason"*).
-- **Minimal example:** Asset PM has WO #1 open (created Day 25, due Day 30). On Day 26, the asset is `Retired`.
-- **Two readings:**
-  - `auto_cancel_as_paused`: Hum cancels WO #1 automatically and records the cycle as `paused` (excluded from PM compliance, matching how Rule 1 handles an all-paused route).
-  - `leave_open_cancel_as_skipped`: WO #1 stays open; when the planner cancels it, WO Rule 1 records the cycle as `skipped` (counts as missed in PM compliance for a retired machine).
-- **Repro test:** `test/spec-problems.test.ts` — `SP-4`.
-
----
-
-## SP-5: Rule 10 — Confirming a flagged reading AFTER the next cycle's work order is already open (plus two undefined parameters)
-
-- **Rule:** PM Rule 10: *"If a cycle was completed while its reading was flagged, a later confirmation corrects the start point for the next cycle and does not re-score the finished one."*
-- **Minimal example:** Floating 500h meter PM, due 500h. Last confirmed reading 460h (WO #1 open). Day 12: tech logs 1,200h (flagged as odd jump) and completes WO #1; Cycle 2 starts at 460h (due 960h, lead 910h). Day 13: confirmed reading 920h arrives, opening WO #2 for Cycle 2 (due 960h). Day 14: supervisor confirms the Day 12 reading of 1,200h -> Cycle 2's due point moves to 1,700h (lead 1,650h) while WO #2 is already open.
-- **Two readings:**
-  - `update_open_wo_due`: WO #2 stays open with due reading updated to 1,700h (450h before its new lead point).
-  - `cancel_and_reschedule`: premature WO #2 is cancelled without recording a skipped cycle, and recreated when meter reaches 1,650h.
-- **Related unspecified details in Rule 10:**
-  1. *"jump oddly"* has no formula or numeric threshold in the spec (`oddJumpThreshold` is parameterized in `SpecPolicy`).
-  2. *"records a meter rollover or replacement"* does not specify how a meter rollover or replacement adjusts an active PM's start/due point.
-- **Repro test:** `test/spec-problems.test.ts` — `SP-5`.
+- **Rule:** PM Rule 10: *"Hum flags a reading that is lower than the last confirmed one, or that implies use since the last confirmed reading of more than three times the 30-day average per day, or more than 24 hours a day on an hour meter."*
+- **Minimal example:** Standby generator records confirmed readings of `100h` on Day 0 and `100h` on Day 10 (idle for 10 days -> 30-day average = `0 h/day`). On Day 15 it runs a normal 2-hour test -> reading `102h` (`0.4 h/day`).
+- **Bad result under literal wording:** `0.4 > 3 × 0 = 0`, so every non-zero run after an idle stretch is flagged.
+- **Suggested wording fix:** Apply the 3× average check only when the 30-day average is above zero (the backwards check and 24h/day hour-meter check still apply when the average is zero or unavailable).
+- **Repro test:** `test/spec-problems.test.ts` — `SP-7`.

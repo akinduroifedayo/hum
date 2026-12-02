@@ -7,11 +7,13 @@ import type {
   DuePointAuditEntry,
   GoverningTrigger,
   InvariantReport,
+  MeterKind,
   MeterReading,
+  MeterRolloverRecord,
   PmInput,
   PmRecord,
+  ReadingFlagReason,
   RouteCheckpoint,
-  SpecPolicy,
   WorkOrder,
 } from "./types.ts";
 
@@ -44,8 +46,14 @@ interface OpenFixedTrackers {
   nextMeterGridDue: number | null;
 }
 
+export interface AddAssetOptions {
+  initialReading?: number;
+  state?: AssetState;
+  meterKind?: MeterKind;
+  spikeMultiple?: number;
+}
+
 export class PmScheduler {
-  readonly policy: SpecPolicy;
   currentDay: number;
 
   readonly assets = new Map<string, Asset>();
@@ -60,8 +68,7 @@ export class PmScheduler {
   private maxConcurrentOpenPerPm = 0;
   private seq = 0;
 
-  constructor(policy: SpecPolicy, startDay = 0) {
-    this.policy = policy;
+  constructor(startDay = 0) {
     this.currentDay = startDay;
   }
 
@@ -70,10 +77,18 @@ export class PmScheduler {
     return `${prefix}-${this.seq}`;
   }
 
-  addAsset(id: string, name: string, initialReading = 0, state: AssetState = "in_service"): Asset {
+  addAsset(id: string, name: string, options: AddAssetOptions = {}): Asset {
     if (this.assets.has(id)) {
       throw new Error(`Asset ${id} already exists`);
     }
+    const initialReading = options.initialReading ?? 0;
+    const state = options.state ?? "in_service";
+    const meterKind = options.meterKind ?? "hours";
+    const spikeMultiple = options.spikeMultiple ?? 3;
+    if (spikeMultiple <= 0) {
+      throw new Error(`Asset ${id}: spikeMultiple must be positive`);
+    }
+
     const reading: MeterReading = {
       id: this.nextId("rdg"),
       assetId: id,
@@ -88,9 +103,12 @@ export class PmScheduler {
       id,
       name,
       state,
+      meterKind,
+      spikeMultiple,
       lastConfirmedReading: initialReading,
       lastConfirmedReadingDay: this.currentDay,
       readings: [reading],
+      rollovers: [],
     };
     this.assets.set(id, asset);
     return asset;
@@ -243,6 +261,37 @@ export class PmScheduler {
     }
   }
 
+  /**
+   * Computes the 30-day average daily usage for an asset from confirmed readings in [day - 30, day].
+   * Adjusts for any meter rollover/replacement shifts recorded inside that window so usage stays
+   * continuous across a meter swap (see SP-6 in SPEC-PROBLEMS.md).
+   */
+  compute30DayAverage(asset: Asset, day: number): { avgPerDay: number | null; count: number } {
+    const windowStart = day - 30;
+    const confirmed = asset.readings.filter(
+      (r) => r.confirmed && r.day >= windowStart && r.day <= day
+    );
+    if (confirmed.length < 2) {
+      return { avgPerDay: null, count: confirmed.length };
+    }
+    const first = confirmed[0]!;
+    const last = confirmed[confirmed.length - 1]!;
+    const spanDays = last.day - first.day;
+    if (spanDays <= 0) {
+      return { avgPerDay: null, count: confirmed.length };
+    }
+    // Subtract rollover shifts that occurred strictly after `first` within the window.
+    let rolloverShiftSum = 0;
+    for (let i = 1; i < confirmed.length; i += 1) {
+      const r = confirmed[i]!;
+      if (r.rolloverDelta !== undefined) {
+        rolloverShiftSum += r.rolloverDelta;
+      }
+    }
+    const usage = last.value - first.value - rolloverShiftSum;
+    return { avgPerDay: usage / spanDays, count: confirmed.length };
+  }
+
   recordMeterReading(assetId: string, day: number, value: number): MeterReading {
     if (day < this.currentDay) {
       throw new Error(`Reading day ${day} is behind current day ${this.currentDay}`);
@@ -251,16 +300,31 @@ export class PmScheduler {
       this.tick(day);
     }
     const asset = this.getAssetOrThrow(assetId);
-    const isBackwards = value < asset.lastConfirmedReading;
-    const isOddJump = !isBackwards && value - asset.lastConfirmedReading > this.policy.oddJumpThreshold;
-    const flagged = isBackwards || isOddJump;
+    const delta = value - asset.lastConfirmedReading;
+    const elapsedDays = day - asset.lastConfirmedReadingDay;
+    const impliedPerDay =
+      delta === 0 ? 0 : elapsedDays > 0 ? delta / elapsedDays : Number.POSITIVE_INFINITY;
+
+    let flagReason: ReadingFlagReason | null = null;
+    if (value < asset.lastConfirmedReading) {
+      flagReason = "backwards";
+    } else if (asset.meterKind === "hours" && impliedPerDay > 24) {
+      flagReason = "over_24h_per_day";
+    } else {
+      const { avgPerDay } = this.compute30DayAverage(asset, day);
+      if (avgPerDay !== null && avgPerDay > 0 && impliedPerDay > asset.spikeMultiple * avgPerDay) {
+        flagReason = "over_3x_average";
+      }
+    }
+
+    const flagged = flagReason !== null;
     const reading: MeterReading = {
       id: this.nextId("rdg"),
       assetId,
       day,
       value,
       flagged,
-      flagReason: isBackwards ? "backwards" : isOddJump ? "odd_jump" : null,
+      flagReason,
       confirmed: !flagged,
       confirmedDay: flagged ? null : day,
     };
@@ -276,6 +340,118 @@ export class PmScheduler {
       }
     }
     return reading;
+  }
+
+  /**
+   * PM Rule 10 (Proof fix): Meter rollover or replacement.
+   * Records oldFinalReading and newStartReading; every due point on that meter
+   * shifts by (newStartReading - oldFinalReading) so the amount left before each
+   * PM is due does not change.
+   */
+  recordMeterRolloverOrReplacement(
+    assetId: string,
+    day: number,
+    oldFinalReading: number,
+    newStartReading: number
+  ): MeterRolloverRecord {
+    if (day < this.currentDay) {
+      throw new Error(`Rollover day ${day} is behind current day ${this.currentDay}`);
+    }
+    if (day > this.currentDay) {
+      this.tick(day);
+    }
+    const asset = this.getAssetOrThrow(assetId);
+    if (oldFinalReading < asset.lastConfirmedReading) {
+      throw new Error(
+        `Old final reading (${oldFinalReading}) cannot be lower than last confirmed reading (${asset.lastConfirmedReading})`
+      );
+    }
+    if (newStartReading < 0) {
+      throw new Error(`New start reading (${newStartReading}) cannot be negative`);
+    }
+
+    // First, if the old meter accumulated additional units before removal, record that final
+    // reading as confirmed and process any triggers crossed on the old meter.
+    if (oldFinalReading > asset.lastConfirmedReading) {
+      const finalRdg: MeterReading = {
+        id: this.nextId("rdg"),
+        assetId,
+        day,
+        value: oldFinalReading,
+        flagged: false,
+        flagReason: null,
+        confirmed: true,
+        confirmedDay: day,
+      };
+      asset.readings.push(finalRdg);
+      asset.lastConfirmedReading = oldFinalReading;
+      asset.lastConfirmedReadingDay = day;
+      for (const pm of this.pms.values()) {
+        if (pm.kind === "asset" && pm.assetId === assetId) {
+          this.evaluatePmAt(pm, day);
+        }
+      }
+    }
+
+    const delta = newStartReading - oldFinalReading;
+    const rollover: MeterRolloverRecord = {
+      id: this.nextId("rol"),
+      assetId,
+      day,
+      oldFinalReading,
+      newStartReading,
+      delta,
+    };
+    asset.rollovers.push(rollover);
+
+    // Record the new meter's starting reading (tagged with rolloverDelta for 30-day usage continuity).
+    const startRdg: MeterReading = {
+      id: this.nextId("rdg"),
+      assetId,
+      day,
+      value: newStartReading,
+      flagged: false,
+      flagReason: null,
+      confirmed: true,
+      confirmedDay: day,
+      rolloverDelta: delta,
+    };
+    asset.readings.push(startRdg);
+    asset.lastConfirmedReading = newStartReading;
+    asset.lastConfirmedReadingDay = day;
+
+    // Shift every due point (and start point / open WO due / fixed grid tracker) on this meter by delta.
+    for (const pm of this.pms.values()) {
+      if (pm.kind !== "asset" || pm.assetId !== assetId || pm.ended || !pm.meter) {
+        continue;
+      }
+      if (pm.active.meterStartReading !== null) {
+        pm.active.meterStartReading += delta;
+      }
+      if (pm.active.meterDueReading !== null) {
+        pm.active.meterDueReading += delta;
+      }
+      if (pm.active.lastCompletedReading !== null) {
+        pm.active.lastCompletedReading += delta;
+      }
+      if (pm.openWorkOrderId) {
+        const wo = this.workOrders.get(pm.openWorkOrderId);
+        if (wo && wo.status === "open" && wo.dueReading !== null) {
+          wo.dueReading += delta;
+        }
+      }
+      const tracker = this.openFixedTrackers.get(pm.id);
+      if (tracker && tracker.nextMeterGridDue !== null) {
+        tracker.nextMeterGridDue += delta;
+      }
+      // Audit shifted due point when no open WO holds an already-past-due cycle
+      if (pm.openWorkOrderId === null) {
+        this.auditDuePoint(pm, "meter_rollover_shift");
+      }
+      this.evaluatePmAt(pm, day);
+    }
+
+    return rollover;
   }
 
   confirmFlaggedReading(assetId: string, readingId: string, day: number): MeterReading {
@@ -303,8 +479,9 @@ export class PmScheduler {
       }
       if (pm.active.pendingFlaggedReadingId === readingId) {
         pm.active.pendingFlaggedReadingId = null;
-        // Rule 10: later confirmation corrects the start point for the next cycle
-        // and does not re-score the finished one.
+        // Rule 10 (Proof fix): later confirmation corrects the start point for the next cycle
+        // without re-scoring the finished one. If the next WO is already open, it stays open
+        // and its due point is updated; Hum never cancels and recreates it.
         if (pm.scheduleMode === "floating" || pm.triggerKind === "combined") {
           const newStart = reading.value;
           const newDue = newStart + pm.meter.intervalUnits;
@@ -315,16 +492,7 @@ export class PmScheduler {
           if (pm.openWorkOrderId) {
             const wo = this.workOrders.get(pm.openWorkOrderId);
             if (wo && wo.status === "open") {
-              if (this.policy.sp5FlaggedConfirmWithOpenNextWo === "update_open_wo_due") {
-                wo.dueReading = newDue;
-              } else {
-                wo.status = "cancelled";
-                wo.cancelledDay = day;
-                wo.cancelReason = "Rescheduled after flagged meter confirmation (SP-5)";
-                pm.openWorkOrderId = null;
-                this.openFixedTrackers.delete(pm.id);
-                this.cycleIdsWithWorkOrder.delete(wo.cycleId);
-              }
+              wo.dueReading = newDue;
             }
           }
         }
@@ -340,12 +508,9 @@ export class PmScheduler {
       return { status: "no_forecast", forecastDay: null, avgPerDay: null, reason: "no_meter_trigger" };
     }
     const asset = this.getAssetOrThrow(pm.assetId);
-    const windowStart = day - 30;
-    const confirmedInWindow = asset.readings
-      .filter((r) => r.confirmed && r.day >= windowStart && r.day <= day)
-      .sort((a, b) => a.day - b.day);
+    const { avgPerDay, count } = this.compute30DayAverage(asset, day);
 
-    if (confirmedInWindow.length < 2) {
+    if (count < 2) {
       return {
         status: "no_forecast",
         forecastDay: null,
@@ -353,13 +518,9 @@ export class PmScheduler {
         reason: "fewer_than_two_confirmed_readings",
       };
     }
-    const first = confirmedInWindow[0]!;
-    const last = confirmedInWindow[confirmedInWindow.length - 1]!;
-    const spanDays = last.day - first.day;
-    if (spanDays <= 0) {
+    if (avgPerDay === null) {
       return { status: "no_forecast", forecastDay: null, avgPerDay: null, reason: "zero_day_span" };
     }
-    const avgPerDay = (last.value - first.value) / spanDays;
     if (avgPerDay <= 0) {
       return {
         status: "no_forecast",
@@ -615,7 +776,6 @@ export class PmScheduler {
       return;
     }
 
-    // Track which routes were paused before the transition
     const routeWasPaused = new Map<string, boolean>();
     for (const pm of this.pms.values()) {
       if (pm.kind === "route" && pm.routeAssetIds.includes(assetId)) {
@@ -643,8 +803,6 @@ export class PmScheduler {
           if (this.isPmPaused(pm)) {
             pm.active.pausedCycleRecordedSinceOutage = false;
             if (pm.openWorkOrderId) {
-              // Rule 1: if every asset on a route is paused and its WO already exists,
-              // Hum cancels it and records the cycle as paused.
               const wo = this.getWorkOrderOrThrow(pm.openWorkOrderId);
               wo.status = "cancelled";
               wo.cancelledDay = day;
@@ -706,31 +864,31 @@ export class PmScheduler {
         if (pm.kind === "asset" && pm.assetId === assetId) {
           pm.ended = true;
           pm.endedDay = day;
+          // Rule 9 (Proof fix): retiring an asset with an open PM WO cancels it
+          // and records its cycle as paused, not missed.
           if (pm.openWorkOrderId) {
-            if (this.policy.sp4RetireWithOpenWorkOrder === "auto_cancel_as_paused") {
-              const wo = this.getWorkOrderOrThrow(pm.openWorkOrderId);
-              wo.status = "cancelled";
-              wo.cancelledDay = day;
-              wo.cancelReason = "Asset retired";
-              pm.openWorkOrderId = null;
-              this.openFixedTrackers.delete(pm.id);
-              this.dueCycles.push({
-                cycleId: wo.cycleId,
-                pmId: pm.id,
-                cycleNumber: wo.cycleNumber,
-                kind: "asset",
-                assetId: pm.assetId,
-                dueDate: wo.dueDate,
-                dueReading: wo.dueReading,
-                governingTrigger: this.computeGoverningTrigger(pm, day, asset.lastConfirmedReading),
-                outcome: "paused",
-                workOrderId: wo.id,
-                reason: "Asset retired",
-                resolvedDay: day,
-                resolvedReading: asset.lastConfirmedReading,
-                checkpointOutcomes: [],
-              });
-            }
+            const wo = this.getWorkOrderOrThrow(pm.openWorkOrderId);
+            wo.status = "cancelled";
+            wo.cancelledDay = day;
+            wo.cancelReason = "Asset retired";
+            pm.openWorkOrderId = null;
+            this.openFixedTrackers.delete(pm.id);
+            this.dueCycles.push({
+              cycleId: wo.cycleId,
+              pmId: pm.id,
+              cycleNumber: wo.cycleNumber,
+              kind: "asset",
+              assetId: pm.assetId,
+              dueDate: wo.dueDate,
+              dueReading: wo.dueReading,
+              governingTrigger: this.computeGoverningTrigger(pm, day, asset.lastConfirmedReading),
+              outcome: "paused",
+              workOrderId: wo.id,
+              reason: "Asset retired",
+              resolvedDay: day,
+              resolvedReading: asset.lastConfirmedReading,
+              checkpointOutcomes: [],
+            });
           }
         } else if (pm.kind === "route" && pm.routeAssetIds.includes(assetId)) {
           pm.routeAssetIds = pm.routeAssetIds.filter((id) => id !== assetId);
@@ -834,12 +992,12 @@ export class PmScheduler {
         pm.active.timeStartDate = start;
         pm.active.timeDueDate = due;
       } else {
-        // Floating time trigger (SP-2)
+        // Rule 9 (Proof fix): floating time PM keeps its due date if no cycle fell due
+        // during the pause; if one did, it counts one full interval from the return date.
         const shouldReset =
           pm.active.timeDueDate === null ||
           pm.active.timeDueDate <= day ||
-          pm.active.pausedCycleRecordedSinceOutage ||
-          this.policy.sp2FloatingTimeResumeBeforeDue === "reset_from_return";
+          pm.active.pausedCycleRecordedSinceOutage;
         if (shouldReset) {
           pm.active.timeStartDate = day;
           pm.active.timeDueDate = day + pm.time.intervalDays;
@@ -849,20 +1007,11 @@ export class PmScheduler {
     }
 
     if (pm.meter && confirmedReading !== null) {
-      // Meter trigger on resume (SP-3)
+      // Rule 9 (Proof fix): a meter trigger keeps the due reading it had before the pause,
+      // advancing/restarting only if a cycle fell due (or reading surpassed due) while paused.
       const currentDue = pm.active.meterDueReading;
-      if (
-        this.policy.sp3MeterResume === "restart_from_current_reading" ||
-        currentDue === null ||
-        currentDue <= confirmedReading
-      ) {
-        if (
-          pm.scheduleMode === "fixed" &&
-          pm.triggerKind === "meter" &&
-          currentDue !== null &&
-          currentDue <= confirmedReading &&
-          this.policy.sp1FixedMeterNeverBehind === "advance_grid"
-        ) {
+      if (currentDue === null || currentDue <= confirmedReading) {
+        if (pm.scheduleMode === "fixed" && pm.triggerKind === "meter" && currentDue !== null) {
           let start = pm.active.meterStartReading ?? pm.meter.startReading;
           let due = currentDue;
           while (due <= confirmedReading) {
@@ -899,7 +1048,6 @@ export class PmScheduler {
         : null;
 
     if (pm.openWorkOrderId !== null) {
-      // Open WO exists: check Fixed PM due points arriving while WO is open (Rules 5 & 9).
       if (pm.scheduleMode !== "fixed") {
         return;
       }
@@ -909,7 +1057,6 @@ export class PmScheduler {
       }
 
       if (pm.time && tracker.nextTimeGridDue !== null) {
-        // Applies to fixed time-only AND fixed combined (Rule 5: time trigger only on combined).
         while (tracker.nextTimeGridDue !== null && day >= tracker.nextTimeGridDue) {
           const gridDue: number = tracker.nextTimeGridDue;
           pm.active.cycleNumber += 1;
@@ -931,7 +1078,9 @@ export class PmScheduler {
             governingTrigger: "time",
             outcome,
             workOrderId: null,
-            reason: paused ? "Due while paused (paused wins over overdue)" : "Previous work order still open",
+            reason: paused
+              ? "Due while paused (paused wins over overdue)"
+              : "Previous work order still open",
             resolvedDay: day,
             resolvedReading: confirmedReading,
             checkpointOutcomes,
@@ -967,7 +1116,9 @@ export class PmScheduler {
             governingTrigger: "meter",
             outcome,
             workOrderId: null,
-            reason: paused ? "Due while paused (paused wins over overdue)" : "Previous work order still open",
+            reason: paused
+              ? "Due while paused (paused wins over overdue)"
+              : "Previous work order still open",
             resolvedDay: day,
             resolvedReading: confirmedReading,
             checkpointOutcomes: [],
@@ -981,9 +1132,7 @@ export class PmScheduler {
       return;
     }
 
-    // No open WO.
     if (paused) {
-      // Check if scheduled due point arrived while paused (Rule 9).
       while (true) {
         const timeDueArrived =
           pm.time !== null && pm.active.timeDueDate !== null && day >= pm.active.timeDueDate;
@@ -1033,7 +1182,6 @@ export class PmScheduler {
       return;
     }
 
-    // Active (not paused) and no open WO: check lead point for WO creation (Rule 4 & Rule 5).
     const timeLeadReached =
       pm.time !== null &&
       pm.active.timeDueDate !== null &&
@@ -1108,7 +1256,6 @@ export class PmScheduler {
       });
     }
 
-    // Track max concurrent open WOs per PM
     let openForPm = 0;
     for (const w of this.workOrders.values()) {
       if (w.pmId === pm.id && w.status === "open") {
@@ -1148,18 +1295,12 @@ export class PmScheduler {
       }
     } else if (pm.triggerKind === "meter" && pm.meter && confirmedReading !== null) {
       if (pm.scheduleMode === "fixed") {
+        // Rule 3 (Proof fix): fixed meter-only PM moves to its next step still ahead.
         let start = pm.active.meterDueReading!;
         let due = start + pm.meter.intervalUnits;
-        if (due <= confirmedReading) {
-          if (this.policy.sp1FixedMeterNeverBehind === "advance_grid") {
-            while (due <= confirmedReading) {
-              start = due;
-              due = start + pm.meter.intervalUnits;
-            }
-          } else {
-            start = confirmedReading;
-            due = confirmedReading + pm.meter.intervalUnits;
-          }
+        while (due <= confirmedReading) {
+          start = due;
+          due = start + pm.meter.intervalUnits;
         }
         pm.active.meterStartReading = start;
         pm.active.meterDueReading = due;
@@ -1174,7 +1315,6 @@ export class PmScheduler {
         pm.active.meterStartReading = confirmedReading;
         pm.active.meterDueReading = confirmedReading + pm.meter.intervalUnits;
       } else {
-        // Fixed combined (Rule 3)
         if (governing === "time") {
           let tStart = pm.active.timeDueDate!;
           let tDue = tStart + pm.time.intervalDays;
@@ -1190,7 +1330,6 @@ export class PmScheduler {
           let mStart = pm.active.meterDueReading!;
           let mDue = mStart + pm.meter.intervalUnits;
           if (mDue <= confirmedReading) {
-            // Rule 3 Never behind: meter trigger on a combined PM restarts from reading at completion.
             mStart = confirmedReading;
             mDue = confirmedReading + pm.meter.intervalUnits;
           }
@@ -1226,7 +1365,6 @@ export class PmScheduler {
         pm.active.timeStartDate = start;
         pm.active.timeDueDate = due;
       } else {
-        // Rule 8: floating skip counts from skipped due point or skip date, whichever is later.
         const base = Math.max(pm.active.timeDueDate ?? day, day);
         pm.active.timeStartDate = base;
         pm.active.timeDueDate = base + pm.time.intervalDays;
@@ -1235,16 +1373,9 @@ export class PmScheduler {
       if (pm.scheduleMode === "fixed") {
         let start = pm.active.meterDueReading!;
         let due = start + pm.meter.intervalUnits;
-        if (due <= confirmedReading) {
-          if (this.policy.sp1FixedMeterNeverBehind === "advance_grid") {
-            while (due <= confirmedReading) {
-              start = due;
-              due = start + pm.meter.intervalUnits;
-            }
-          } else {
-            start = confirmedReading;
-            due = confirmedReading + pm.meter.intervalUnits;
-          }
+        while (due <= confirmedReading) {
+          start = due;
+          due = start + pm.meter.intervalUnits;
         }
         pm.active.meterStartReading = start;
         pm.active.meterDueReading = due;
@@ -1326,10 +1457,14 @@ export class PmScheduler {
         this.auditDuePoint(pm, "paused_cycle_advanced");
       }
     } else {
-      // Floating PM paused: no next due point until asset resumes.
       pm.active.timeStartDate = null;
       pm.active.timeDueDate = null;
-      if (pm.meter && confirmedReading !== null && pm.active.meterDueReading !== null && confirmedReading >= pm.active.meterDueReading) {
+      if (
+        pm.meter &&
+        confirmedReading !== null &&
+        pm.active.meterDueReading !== null &&
+        confirmedReading >= pm.active.meterDueReading
+      ) {
         pm.active.meterStartReading = null;
         pm.active.meterDueReading = null;
       }
@@ -1343,7 +1478,6 @@ export class PmScheduler {
   ): GoverningTrigger {
     if (pm.triggerKind === "time") return "time";
     if (pm.triggerKind === "meter") return "meter";
-    // Combined (Rule 3): further through its interval as a share; tie goes to time.
     const timeStart = pm.active.timeStartDate ?? day;
     const meterStart = pm.active.meterStartReading ?? (confirmedReading ?? 0);
     const timeShare = (day - timeStart) / pm.time!.intervalDays;
@@ -1484,10 +1618,6 @@ export class PmScheduler {
     };
   }
 
-  /**
-   * Rule 6: PMs on the same asset that fall in the same week stay separate work orders,
-   * shown grouped so the planner can schedule them together.
-   */
   getSameWeekGroupedWorkOrders(assetId: string, weekStartDay: number): WorkOrder[] {
     const weekEndDay = weekStartDay + 6;
     const grouped: WorkOrder[] = [];
@@ -1521,7 +1651,9 @@ export class PmScheduler {
         const seenAssets = new Set<string>();
         for (const cp of c.checkpointOutcomes) {
           if (seenAssets.has(cp.assetId)) {
-            violations.push(`Route cycle ${c.cycleId} has duplicate checkpoint outcome for ${cp.assetId}`);
+            violations.push(
+              `Route cycle ${c.cycleId} has duplicate checkpoint outcome for ${cp.assetId}`
+            );
           }
           seenAssets.add(cp.assetId);
           if (!validOutcomes.has(cp.outcome)) {
@@ -1541,7 +1673,6 @@ export class PmScheduler {
       }
     }
 
-    // Check no PM currently has > 1 open work order
     const openByPm = new Map<string, number>();
     for (const wo of this.workOrders.values()) {
       if (wo.status === "open") {
@@ -1599,14 +1730,14 @@ export class PmScheduler {
         }
       } else if (pm.scheduleMode === "fixed") {
         const tracker = this.openFixedTrackers.get(pm.id);
-        if (tracker?.nextTimeGridDue !== null && tracker && tracker.nextTimeGridDue <= this.currentDay) {
+        if (tracker && tracker.nextTimeGridDue !== null && tracker.nextTimeGridDue <= this.currentDay) {
           violations.push(
             `Unrecorded fixed time grid cycle: ${pm.id} nextTimeGridDue=${tracker.nextTimeGridDue} <= day=${this.currentDay}`
           );
         }
         if (
-          tracker?.nextMeterGridDue !== null &&
           tracker &&
+          tracker.nextMeterGridDue !== null &&
           reading !== null &&
           tracker.nextMeterGridDue <= reading
         ) {
