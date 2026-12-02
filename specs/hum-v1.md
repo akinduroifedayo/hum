@@ -34,7 +34,7 @@ A complete CMMS, open source and free to self-host, with a paid cloud version. I
 
 1. **Craft across every role.** Each screen for technician, planner, manager, requester and admin is designed, not just functional. Measured side by side against MaintainX, UpKeep, Limble and Atlas, screen by screen.
 2. **It never loses a record.** Works with no signal, shows sync state plainly, and resolves conflicts without silent overwrites.
-3. **Nothing important is locked in a top tier.** Meter-based PM, parts, purchasing, offline, API and agent access are in the open-source core.
+3. **Nothing is locked away.** Every feature is open source and free to self-host. On our cloud, the Standard plan includes meter-based PM, parts, purchasing, offline, API and agent access; only four large-company items sit in the Enterprise plan (see "Free and paid").
 4. **AI built into the workflows**, with a visible source and a human sign-off for anything that changes a schedule, a stock level or an order.
 5. **You own it.** Self-host it, export everything, restore it elsewhere.
 
@@ -146,7 +146,7 @@ V1 is everything below. The build order further down sequences it; it does not c
 | Reports | Backlog, PM compliance, downtime, MTTR, MTBF, cost and parts dashboards. A saved custom report. CSV and PDF export. Definitions of each metric shown on the screen. |
 | Sites and access | Several sites in one account with separate assets, stock and teams and cross-site reporting. Roles and permissions, single sign-on, audit trail of every change. |
 | Import and export | CSV plus MaintainX and UpKeep imports with preview, error report and undo. Counts reconcile to the source file. Full export restores into a clean install with identical counts. |
-| Integrations | Documented API, webhooks and MCP server in the open core. Slack and Teams alerts. One ERP connector and one sensor or meter feed working end to end, with the framework for more. |
+| Integrations | Documented API, webhooks and MCP server, free on self-host and in the Standard cloud plan. Slack and Teams alerts. One ERP connector and one sensor or meter feed working end to end, with the framework for more. |
 | AI | On by default on cloud; own key, own agent or off on any install. Voice to structured close-out, plain-language questions with linked sources, triage suggestions, manual-cited PM drafts. Anything that changes schedules, stock or orders needs a person's approval. Every feature works fully with AI off. |
 | Design | Every role's screens pass the design lead's review against the competitor teardown. One design system across web and mobile. Accessible contrast and touch targets usable with gloves. |
 | Self-host | One documented install on a clean machine in under 30 minutes, with backup, upgrade and restore proven. |
@@ -238,6 +238,22 @@ Decided with Ife on 2026-12-02 (map ticket on assets, roles, permissions and mul
 11. **Roles are given per site.** A person can be a planner at one site and read-only at another. Company-level roles see every site and get roll-up reports.
 12. **Site groups** are optional named sets of sites, used for reports and for giving a person several sites at once. There is no deeper hierarchy in V1.
 
+## Free and paid
+
+Decided with Ife on 2026-12-02 (map ticket on the free and paid split). This replaces the earlier idea of an open core with separately licensed enterprise files.
+
+1. **Every feature is free to self-host.** All code is open source. Nothing is held back from a self-hosted install, at any number of users or sites.
+2. **One licence: AGPL for all code.** There are no separately licensed enterprise files.
+3. **Contributor agreement.** Outside contributors sign an agreement that lets the company relicense their contribution, so a later licence change or paid edition stays possible.
+4. **We charge for the hosted cloud.** Two plans only: Standard and Enterprise.
+5. **Standard** is the whole product apart from the four Enterprise items.
+6. **Enterprise** adds, on the cloud: single sign-on and user provisioning; SAP and other big-ERP connectors; company-wide control (roll-up reports across sites, site groups, multi-step approval chains, policies pushed to every site); and custom roles. A Standard site still has its own reports, simple approval rules, the eight built-in roles, ERPNext, the sensor feed, the API, webhooks and agent access.
+7. **Cloud price is per site, in bands by headcount.** The band counts people who do the work at that site: technicians, leads, planners. Requesters, managers, viewers and guests never count. It is not a per-seat price. Band sizes and amounts are not set yet.
+8. **Cloud AI** is included in both plans with a generous fair-use allowance. Beyond it, AI keeps working on the customer's own key or a top-up.
+9. **Paid support for self-hosters comes later.** At launch they get documentation and community help.
+
+Known trade-off, accepted: a self-hoster, or a rival who hosts Hum, gets the Enterprise items for nothing. AGPL makes a rival host publish its changes; it does not stop the hosting.
+
 ## Implementation Decisions
 
 Decided by Ife: build fresh; native iOS and Android apps for every role, alongside the web; open-source core with a paid cloud; AI included on cloud and bring-your-own elsewhere.
@@ -302,15 +318,15 @@ Commercial targets are deferred with distribution.
 Nothing below blocks private development. Each must be cleared before anything goes public: a public repo, an app store listing, a domain, or a launch.
 
 1. **Trademark attorney's clearance and coexistence review of the name Hum.** The name screen of 2026-12-02 rated it high risk. Main conflicts: Hum Industrial (predictive-maintenance software for rail) and the live HUM trademark, registration 5147228 (vehicle diagnostics and maintenance records). Set by Ife on 2026-12-02.
-2. **Licence review** of the open core and any enterprise folder.
+2. **Licence review** of the AGPL licence and the contributor agreement.
 3. **The owner's own pre-public checks**, tracked outside this repo.
 
 ## Open Questions
 
 For Ife:
 1. **Approve this spec**, or say what to change.
-2. **Licence.** The playbook he shared suggests AGPL for the core plus a separate enterprise folder. Which v1 features, if any, sit in the paid enterprise folder? Decision 8 put single sign-on and approvals in v1 but not whether they are free. Needs a licence review before release.
-3. **Pricing shape** for cloud: per site, per seat, or flat tiers. Can wait until closer to launch.
+2. **Licence.** Settled: AGPL for all code, with a contributor agreement; no enterprise files. See "Free and paid". Needs a licence review before release.
+3. **Pricing shape** for cloud. Settled: per site, in bands by headcount, two plans. Band sizes and amounts are still open and can wait until closer to launch.
 4. **Repo.** Answered Dec 2: private repo `hum`, opened on Ife's instruction ("open repo privately for now"). When it goes public is still his call.
 5. **Name.** Settled: Hum. Subject to the trademark gate under "Pre-launch gates".
 6. **Which ERP and which sensor feed** come first. Settled: ERPNext and a running-hours MQTT feed first, SAP next.
