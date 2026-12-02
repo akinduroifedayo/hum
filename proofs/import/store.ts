@@ -110,6 +110,30 @@ export class HumStore {
     }
   }
 
+  listActiveLocations(siteId?: string): LocationRecord[] {
+    return Array.from(this.locations.values()).filter(
+      (r) => !r.markedUndone && (siteId === undefined || r.siteId === siteId),
+    );
+  }
+
+  listActiveAssets(siteId?: string): AssetRecord[] {
+    return Array.from(this.assets.values()).filter(
+      (r) => !r.markedUndone && (siteId === undefined || r.siteId === siteId),
+    );
+  }
+
+  listActivePms(siteId?: string): PmScheduleRecord[] {
+    return Array.from(this.pms.values()).filter(
+      (r) => !r.markedUndone && (siteId === undefined || r.siteId === siteId),
+    );
+  }
+
+  listActiveWorkOrders(siteId?: string): WorkOrderRecord[] {
+    return Array.from(this.workOrders.values()).filter(
+      (r) => !r.markedUndone && (siteId === undefined || r.siteId === siteId),
+    );
+  }
+
   getSiteInventorySummary(siteId: string): {
     totalOnHandUnits: number;
     totalStockValueCents: number;

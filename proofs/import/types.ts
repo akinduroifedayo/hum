@@ -58,6 +58,7 @@ export interface LocationRecord {
   siteId: string;
   parentLocationId: string | null;
   name: string;
+  markedUndone: boolean;
   externalSource: SourceFormat | null;
   externalId: string | null;
 }
@@ -119,6 +120,7 @@ export interface PmScheduleRecord {
   meterLeadShare: number | null;
   status: PmImportStatus;
   timeZone: string;
+  markedUndone: boolean;
   externalSource: SourceFormat | null;
   externalId: string | null;
 }
@@ -224,7 +226,7 @@ export interface ImportBatchRecord {
   undoneAt: string | null;
   createdIds: Record<EntityKind, string[]>;
   retainedUndoneIds: Array<{
-    entityKind: 'asset' | 'work_order';
+    entityKind: EntityKind;
     id: string;
     reason: string;
   }>;
@@ -258,6 +260,7 @@ export interface FileRecordAccounting {
   sourceFileLines: number;
   sourceRecords: number;
   created: number;
+  restoredFromUndone: number;
   skippedDuplicate: number;
   errored: number;
   reconciles: boolean;
@@ -267,9 +270,10 @@ export interface ImportReconciliation {
   totalSourceFileLines: number;
   totalSourceRecords: number;
   totalCreated: number;
+  totalRestoredFromUndone: number;
   totalSkippedDuplicate: number;
   totalErrored: number;
-  /** True iff for every file: sourceRecords === created + skippedDuplicate + errored */
+  /** True iff for every file: sourceRecords === created + restoredFromUndone + skippedDuplicate + errored */
   allFilesReconcile: boolean;
   files: FileRecordAccounting[];
   derivedCounts: {
@@ -288,6 +292,7 @@ export interface PlannedOperation {
   file: string;
   rowNumber: number;
   entityKind: EntityKind;
+  action: 'create' | 'restore_undone';
   record: unknown;
 }
 

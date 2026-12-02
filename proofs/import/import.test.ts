@@ -36,12 +36,10 @@ test('Rule 1 & Rule 7 (Hum CSV): preview is side-effect-free, good rows import, 
 
   const preview = previewImport(store, dataset);
 
-  // Preview must not mutate store
   assert.equal(store.locations.size, 0);
   assert.equal(store.assets.size, 0);
   assert.equal(store.parts.size, 0);
 
-  // Rule 1: 4 bad rows reported, 19 valid records planned, 23/23 reconciled
   assert.equal(preview.canCommit, true);
   assert.equal(preview.errors.length, 4);
   assert.deepEqual(
@@ -56,6 +54,7 @@ test('Rule 1 & Rule 7 (Hum CSV): preview is side-effect-free, good rows import, 
   assert.equal(preview.reconciliation.allFilesReconcile, true);
   assert.equal(preview.reconciliation.totalSourceRecords, 23);
   assert.equal(preview.reconciliation.totalCreated, 19);
+  assert.equal(preview.reconciliation.totalRestoredFromUndone, 0);
   assert.equal(preview.reconciliation.totalErrored, 4);
 
   const commit = commitImport(store, preview);
@@ -67,16 +66,13 @@ test('Rule 1 & Rule 7 (Hum CSV): preview is side-effect-free, good rows import, 
   assert.equal(store.stockBins.size, 3);
   assert.equal(store.pms.size, 2);
   assert.equal(store.workOrders.size, 3);
-  // 2 imported part movements + 3 Rule 7 opening_balance movements
   assert.equal(store.partMovements.size, 5);
 
-  // Rule 5: imported PMs start paused for review
   assert.equal(
     Array.from(store.pms.values()).every((p) => p.status === 'paused_for_review'),
     true,
   );
 
-  // Rule 7: opening stock booked as opening_balance at imported cost
   const inv = store.getSiteInventorySummary('site-northbend');
   assert.equal(inv.totalStockValueCents, inv.openingBalanceValueCents);
   assert.equal(inv.totalOnHandUnits, 42);
@@ -142,7 +138,7 @@ test('Rule 1 (dependent row errors): a child row depending on an errored parent 
   );
 });
 
-test('Rules 1, 3, 4, 6 (MaintainX): record-level PO reconciliation, ambiguous Parent name errors, legacy Done WO imports as Closed, re-import skips', () => {
+test('Rules 1, 3, 4, 6 (MaintainX): record-level PO reconciliation, ambiguous Parent name errors, legacy Done WO imports as Closed, re-import skips without altering existing fields', () => {
   const store = createSeededStore();
   const dataset = buildMaintainXDataset('site-eastmill');
 
@@ -150,12 +146,10 @@ test('Rules 1, 3, 4, 6 (MaintainX): record-level PO reconciliation, ambiguous Pa
   assert.equal(preview.canCommit, true);
   assert.equal(preview.reconciliation.allFilesReconcile, true);
 
-  // Rule 4: MX-A5 has Parent = "Transfer Pump" which matches 2 assets (MX-A3, MX-A4) -> MUST error, never import unlinked
   assert.equal(preview.errors.length, 1);
   assert.equal(preview.errors[0].code, 'AMBIGUOUS_PARENT_NAME');
   assert.equal(preview.errors[0].externalId, 'MX-A5');
 
-  // Rule 1: purchase_orders.csv has 3 file lines describing 2 PO records -> reconciled by record (2/2)
   const poAcc = preview.reconciliation.files.find((f) => f.file === 'purchase_orders.csv');
   assert.ok(poAcc);
   assert.equal(poAcc.sourceFileLines, 3);
@@ -171,7 +165,6 @@ test('Rules 1, 3, 4, 6 (MaintainX): record-level PO reconciliation, ambiguous Pa
   assert.ok(po1);
   assert.equal(po1.lines.length, 2);
 
-  // Rule 6: MaintainX Done Breakdown WO (MX-WO1) missing cause/remedy imports as Closed and marked imported
   const mxWo1 = Array.from(store.workOrders.values()).find((w) => w.externalId === 'MX-WO1');
   assert.ok(mxWo1);
   assert.equal(mxWo1.status, 'Closed');
@@ -179,13 +172,32 @@ test('Rules 1, 3, 4, 6 (MaintainX): record-level PO reconciliation, ambiguous Pa
   assert.equal(mxWo1.cause, null);
   assert.equal(mxWo1.remedy, null);
 
-  // Rule 3: re-importing the same MaintainX dataset skips all 16 already-imported records and still errors MX-A5 (17 records total)
-  const rePreview = previewImport(store, dataset);
+  // Rule 3: re-import with modified field values skips all 16 existing records AND leaves their fields unchanged
+  const beforeAssets = structuredClone(Array.from(store.assets.values()));
+  const beforeWos = structuredClone(Array.from(store.workOrders.values()));
+  const mutatedReimport = {
+    ...dataset,
+    files: {
+      ...dataset.files,
+      'assets.csv': dataset.files['assets.csv']!.replace('500L stainless batch mixer', 'MUTATED DESCRIPTION'),
+      'work_orders.csv': dataset.files['work_orders.csv']!.replace(
+        'Replace leaking transfer pump seal',
+        'MUTATED WO TITLE',
+      ),
+    },
+  };
+  const rePreview = previewImport(store, mutatedReimport);
   assert.equal(rePreview.reconciliation.totalCreated, 0);
+  assert.equal(rePreview.reconciliation.totalRestoredFromUndone, 0);
   assert.equal(rePreview.reconciliation.totalSkippedDuplicate, 16);
   assert.equal(rePreview.reconciliation.totalErrored, 1);
   assert.equal(rePreview.reconciliation.totalSourceRecords, 17);
   assert.equal(rePreview.reconciliation.allFilesReconcile, true);
+
+  const reCommit = commitImport(store, rePreview);
+  assert.equal(reCommit.committed, true);
+  assert.deepEqual(Array.from(store.assets.values()), beforeAssets);
+  assert.deepEqual(Array.from(store.workOrders.values()), beforeWos);
 
   // Rule 2: untouched MaintainX batch undoes cleanly to 0 records
   const undo = undoImport(store, commit.batchId!);
@@ -221,25 +233,22 @@ test('Rules 1, 5, 6, 7 (UpKeep): joins multi-line inventory_lines, preserves Cus
   assert.equal(fan.parentAssetId, chiller.id);
   assert.deepEqual(chiller.customFields, { Voltage: '480V', Refrigerant: 'R-449A' });
 
-  // Rule 5: imported PMs start paused_for_review
   assert.equal(
     Array.from(store.pms.values()).every((p) => p.status === 'paused_for_review'),
     true,
   );
 
-  // Rule 6: UpKeep "Completed" historical WO imports as Closed + marked imported
   const ukWo1 = Array.from(store.workOrders.values()).find((w) => w.externalId === 'UK-WO1');
   assert.ok(ukWo1);
   assert.equal(ukWo1.status, 'Closed');
   assert.equal(ukWo1.isHistoricalImport, true);
 
-  // Rule 7: opening stock matches opening_balance movements
   const inv = store.getSiteInventorySummary('site-westcold');
   assert.equal(inv.totalStockValueCents, inv.openingBalanceValueCents);
-  assert.equal(inv.totalOnHandUnits, 8 + 3 + 4);
+  assert.equal(inv.totalOnHandUnits, 15);
 });
 
-test('Rule 2 (Undo): blocked when post-import work depends on batch; never hard-deletes Retired assets or Cancelled WOs', () => {
+test('Rule 2 (PR #46 Undo): blocked when post-import work depends on batch; retains Retired/Cancelled and linked same-batch records hidden as undone with 0 broken links, and Rule 3 re-import brings them back', () => {
   // Part A: post-import WO blocks undo and reports dependency
   const storeBlocked = createSeededStore();
   const c1 = commitImport(storeBlocked, previewImport(storeBlocked, buildHumCsvDataset('site-northbend')));
@@ -272,20 +281,87 @@ test('Rule 2 (Undo): blocked when post-import work depends on batch; never hard-
   assert.equal(blockedUndo.blockers[0].dependentEntityId, 'wo-live-999');
   assert.equal(storeBlocked.assets.has(importedAsset.id), true);
 
-  // Part B: untouched batch with Retired asset + Cancelled WO keeps both marked as undone
-  const storeUntouched = createSeededStore();
-  const c2 = commitImport(storeUntouched, previewImport(storeUntouched, buildHumCsvDataset('site-northbend')));
-  const undo = undoImport(storeUntouched, c2.batchId!);
+  // Part B (SP-6 settled in PR #46): untouched batch with Retired asset (AST-5) + Cancelled WO (WO-3)
+  // retains AST-5, WO-3, AND all same-batch linked parents (LOC-1, LOC-2, LOC-3, AST-1, PM-1) = 7 records,
+  // all markedUndone = true and hidden from everyday lists, while removing all 18 unlinked records.
+  const store = createSeededStore();
+  const dataset = buildHumCsvDataset('site-northbend');
+  const commit = commitImport(store, previewImport(store, dataset));
+  assert.equal(commit.committed, true);
+
+  const retainedBeforeIds = new Map<string, string>();
+  for (const loc of store.locations.values()) {
+    if (loc.externalId === 'LOC-1' || loc.externalId === 'LOC-2' || loc.externalId === 'LOC-3') {
+      retainedBeforeIds.set(loc.externalId, loc.id);
+    }
+  }
+  for (const a of store.assets.values()) {
+    if (a.externalId === 'AST-1' || a.externalId === 'AST-5') {
+      retainedBeforeIds.set(a.externalId, a.id);
+    }
+  }
+  for (const pm of store.pms.values()) {
+    if (pm.externalId === 'PM-1') retainedBeforeIds.set(pm.externalId, pm.id);
+  }
+  for (const wo of store.workOrders.values()) {
+    if (wo.externalId === 'WO-3') retainedBeforeIds.set(wo.externalId, wo.id);
+  }
+
+  const undo = undoImport(store, commit.batchId!);
   assert.equal(undo.undone, true);
-  assert.equal(undo.retainedUndoneCount, 2);
-  assert.equal(storeUntouched.assets.size, 1);
-  assert.equal(storeUntouched.workOrders.size, 1);
-  const retainedAsset = Array.from(storeUntouched.assets.values())[0];
-  const retainedWo = Array.from(storeUntouched.workOrders.values())[0];
-  assert.equal(retainedAsset.state, 'Retired');
-  assert.equal(retainedAsset.markedUndone, true);
-  assert.equal(retainedWo.status, 'Cancelled');
-  assert.equal(retainedWo.markedUndone, true);
+  assert.equal(undo.retainedUndoneCount, 7);
+  assert.equal(undo.removedCount, 18); // 19 created + 3 bins + 3 opening_balance = 25 total; 25 - 7 = 18 removed
+
+  // All 7 retained records are marked undone and hidden from everyday lists
+  assert.equal(store.listActiveLocations().length, 0);
+  assert.equal(store.listActiveAssets().length, 0);
+  assert.equal(store.listActivePms().length, 0);
+  assert.equal(store.listActiveWorkOrders().length, 0);
+  assert.equal(store.locations.size, 3);
+  assert.equal(store.assets.size, 2);
+  assert.equal(store.pms.size, 1);
+  assert.equal(store.workOrders.size, 1);
+  assert.equal(store.parts.size, 0);
+  assert.equal(store.stockBins.size, 0);
+  assert.equal(store.partMovements.size, 0);
+
+  // Full export -> clean-install restore right after that undo has 0 broken links and exact parity
+  const bundleAfterUndo = exportFullBackup(store);
+  const cleanAfterUndo = new HumStore();
+  const restoreAfterUndo = restoreFullBackup(cleanAfterUndo, bundleAfterUndo);
+  assert.equal(restoreAfterUndo.restored, true);
+  const parityAfterUndo = verifyRestoreParity(store, cleanAfterUndo);
+  assert.equal(parityAfterUndo.exactMatch, true, JSON.stringify(parityAfterUndo.mismatches, null, 2));
+  assert.equal(parityAfterUndo.brokenLinks, 0);
+
+  // Rule 3 (PR #46): re-importing the file brings all 7 undone, kept records back instead of skipping them
+  const rePreview = previewImport(store, dataset);
+  assert.equal(rePreview.reconciliation.allFilesReconcile, true);
+  assert.equal(rePreview.reconciliation.totalSourceRecords, 23);
+  assert.equal(rePreview.reconciliation.totalRestoredFromUndone, 7);
+  assert.equal(rePreview.reconciliation.totalCreated, 12);
+  assert.equal(rePreview.reconciliation.totalSkippedDuplicate, 0);
+  assert.equal(rePreview.reconciliation.totalErrored, 4);
+
+  const reCommit = commitImport(store, rePreview);
+  assert.equal(reCommit.committed, true);
+
+  // Every restored record keeps its original identity and is visible again (markedUndone = false)
+  assert.equal(store.listActiveLocations().length, 4);
+  assert.equal(store.listActiveAssets().length, 5);
+  assert.equal(store.listActivePms().length, 2);
+  assert.equal(store.listActiveWorkOrders().length, 3);
+  assert.equal(store.assets.size, 5); // zero duplicates
+  assert.equal(store.workOrders.size, 3); // zero duplicates
+  for (const [extId, origId] of retainedBeforeIds.entries()) {
+    const found =
+      store.locations.get(origId) ??
+      store.assets.get(origId) ??
+      store.pms.get(origId) ??
+      store.workOrders.get(origId);
+    assert.ok(found, `Expected restored record ${extId} to keep ID ${origId}`);
+    assert.equal(found.markedUndone, false);
+  }
 });
 
 test('Rule 8 (Full export & clean-install restore): refuses non-empty install, verifies photo & recording checksums, preserves deleted recordings & audit trail + 1 restore entry', () => {
@@ -298,7 +374,6 @@ test('Rule 8 (Full export & clean-install restore): refuses non-empty install, v
   const sampleWo = Array.from(sourceStore.workOrders.values())[0];
   const sampleAsset = Array.from(sourceStore.assets.values())[0];
 
-  // Add photo attachment with SHA-256 checksum
   const photoBytes = Buffer.from('FAKE-JPEG-NAMEPLATE-PHOTO-PROOF-17', 'utf8');
   const photo: PhotoAttachmentRecord = {
     id: sourceStore.nextId('pho'),
@@ -311,7 +386,6 @@ test('Rule 8 (Full export & clean-install restore): refuses non-empty install, v
   };
   sourceStore.photos.set(photo.id, photo);
 
-  // Add active voice recording + admin-deleted voice recording
   const audioBytes = Buffer.from('FAKE-OPUS-AUDIO-STREAM-FOR-PROOF-17', 'utf8');
   const activeRecording: VoiceRecordingRecord = {
     id: sourceStore.nextId('rec'),
@@ -342,12 +416,9 @@ test('Rule 8 (Full export & clean-install restore): refuses non-empty install, v
 
   const bundle = exportFullBackup(sourceStore);
 
-  // Rule 8: refuse non-empty install
   const nonEmptyTarget = createSeededStore();
-  const refused = restoreFullBackup(nonEmptyTarget, bundle);
-  assert.equal(refused.restored, false);
+  assert.equal(restoreFullBackup(nonEmptyTarget, bundle).restored, false);
 
-  // Rule 8: restore into clean install
   const cleanStore = new HumStore();
   const restored = restoreFullBackup(cleanStore, bundle);
   assert.equal(restored.restored, true);
@@ -358,53 +429,21 @@ test('Rule 8 (Full export & clean-install restore): refuses non-empty install, v
   assert.equal(restored.recordingChecksumsFailed, 0);
   assert.equal(restored.deletedRecordingsRestoredAsDeleted, 1);
 
-  // Verify deleted recording stayed deleted
   const restDeleted = cleanStore.recordings.get(deletedRecording.id);
   assert.ok(restDeleted);
   assert.equal(restDeleted.deletedAt, '2026-12-01T10:00:00Z');
   assert.equal(restDeleted.contentBase64, null);
 
-  // Verify full identity, field, link, and audit trail (+1 system.restore) parity
   const parity = verifyRestoreParity(sourceStore, cleanStore);
   assert.equal(parity.exactMatch, true, JSON.stringify(parity.mismatches, null, 2));
   assert.equal(parity.brokenLinks, 0);
   assert.equal(cleanStore.auditTrail.length, sourceStore.auditTrail.length + 1);
   assert.equal(cleanStore.auditTrail.at(-1)?.action, 'system.restore');
 
-  // Tampered photo checksum rejected
   const badPhotoBundle = structuredClone(bundle);
   badPhotoBundle.payload.photos[0].contentSha256 = '0'.repeat(64);
   const badPhotoStore = new HumStore();
   assert.equal(restoreFullBackup(badPhotoStore, badPhotoBundle).restored, false);
-});
-
-test('SP-6 (remaining Rule 2 edge case): undoing a batch with Retired/Cancelled records deletes their batch-created parents, leaving dangling links and skipping on re-import', () => {
-  const store = createSeededStore();
-  const dataset = buildHumCsvDataset('site-northbend');
-  const commit = commitImport(store, previewImport(store, dataset));
-  assert.equal(commit.committed, true);
-
-  // Undo batch under literal Rule 2: AST-5 (Retired) and WO-3 (Cancelled) stay marked as undone,
-  // while their batch-created parents (LOC-2, LOC-3, AST-1, PM-1) are deleted.
-  const undo = undoImport(store, commit.batchId!);
-  assert.equal(undo.undone, true);
-  assert.equal(undo.retainedUndoneCount, 2);
-
-  // Exporting and restoring after that undo exposes 4 broken referential links on the retained records:
-  // AST-5.locationId -> deleted LOC-2; WO-3.assetId -> deleted AST-1; WO-3.locationId -> deleted LOC-3; WO-3.pmId -> deleted PM-1
-  const bundle = exportFullBackup(store);
-  const cleanStore = new HumStore();
-  const restored = restoreFullBackup(cleanStore, bundle);
-  assert.equal(restored.restored, true);
-
-  const parity = verifyRestoreParity(store, cleanStore);
-  assert.equal(parity.brokenLinks, 4);
-  assert.equal(parity.exactMatch, false);
-
-  // Corollary (Rule 2 + Rule 3): re-importing the same CSV skips AST-5 and WO-3 because their
-  // externalIds are still present on the retained undone records.
-  const rePreview = previewImport(store, dataset);
-  assert.equal(rePreview.reconciliation.totalSkippedDuplicate, 2);
 });
 
 test('Scale reconciliation & round-trip proof: 641 records across CSV + MaintainX + UpKeep -> full export -> clean restore', () => {
@@ -556,15 +595,13 @@ test('Scale reconciliation & round-trip proof: 641 records across CSV + Maintain
     pMx.reconciliation.totalErrored +
     pUk.reconciliation.totalErrored;
 
-  // Rule 1 record-level reconciliation: 642 file lines -> 641 records (2 lines for MX-PO1 = 1 PO record)
   assert.equal(totalSourceFileLines, 642);
   assert.equal(totalSourceRecords, 641);
   assert.equal(totalSourceRecords, totalCreated + totalSkipped + totalErrored);
-  assert.equal(totalCreated, 629); // MX-A5 now errors under Rule 4
+  assert.equal(totalCreated, 629);
   assert.equal(totalSkipped, 0);
-  assert.equal(totalErrored, 12); // 10 CSV + 1 MaintainX ambiguous parent (MX-A5) + 1 UpKeep broken part
+  assert.equal(totalErrored, 12);
 
-  // Full export -> clean install restore -> 100% parity
   const bundle = exportFullBackup(store);
   const cleanTarget = new HumStore();
   const restored = restoreFullBackup(cleanTarget, bundle);

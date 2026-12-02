@@ -1,6 +1,6 @@
 # Proof #17: Import that Reconciles & Full Export/Restore
 
-Throwaway TypeScript proof for Hum V1 ticket **#17**, implementing the 8 written **"Import, export and restore rules"** in `specs/hum-v1.md` (PR #45) directly with zero policy toggles and zero external dependencies (Node 22+ native TypeScript).
+Throwaway TypeScript proof for Hum V1 ticket **#17**, implementing all 8 written **"Import, export and restore rules"** in `specs/hum-v1.md` (PR #45 + PR #46) directly with zero policy toggles and zero external dependencies (Node 22+ native TypeScript).
 
 ## Repeatable test command
 
@@ -16,12 +16,11 @@ node --test proofs/import/import.test.ts
    - **UpKeep-shaped** (`upkeep`): `Parent Asset ID` hierarchy, `Custom:*` asset fields, separate `parts.csv` + multi-line `inventory_lines.csv` join without duplicating parts, completion-based & meter PMs starting `paused_for_review` per Rule 5, legacy `Completed` work orders imported as `Closed` per Rule 6.
 2. **Written rules 1–8 verified directly:**
    - Partial commit with every bad row and dependent row reported; record-level reconciliation (Rule 1).
-   - Undo blocked when post-import records depend on the batch; `Retired` assets and `Cancelled` WOs kept marked as undone (Rule 2).
-   - Re-import skips already-imported records by source ID; never updates or duplicates (Rule 3).
+   - Undo blocked when post-import records depend on the batch; `Retired` assets, `Cancelled` WOs, and all same-batch linked records kept marked undone and hidden from everyday lists with `0` broken links on export and restore (Rule 2, PR #46).
+   - Re-import skips already-imported active records by source ID without changing their fields, and brings undone-kept records back instead of skipping them (Rule 3, PR #46).
    - Ambiguous parent names error; never imported unlinked (Rule 4).
    - Imported PMs start `paused_for_review` (Rule 5).
    - Legacy closed work orders import as `Closed` and marked imported without V1 close-out fields (Rule 6).
    - Opening stock booked as `opening_balance` movements at imported cost (Rule 7).
    - Full export restores only into a clean install, preserves audit trail verbatim + 1 `system.restore` entry, verifies SHA-256 checksums for photos and active voice recordings, and restores admin-deleted recordings as deleted (Rule 8).
-3. **Remaining spec edge case (1):**
-   - See [SPEC-PROBLEMS.md](./SPEC-PROBLEMS.md) (`SP-6`: Rule 2 retaining undone `Retired`/`Cancelled` records while deleting their batch-created parents leaves dangling links and causes Rule 3 re-import to skip them).
+3. **Remaining spec problems:** none (SP-1..SP-6 all resolved in PR #45 and PR #46; see [SPEC-PROBLEMS.md](./SPEC-PROBLEMS.md)).
