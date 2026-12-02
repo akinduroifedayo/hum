@@ -299,6 +299,13 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
    - **Self-host server address:** an invite link carries the server's address and opens the phone app with it filled in. A person without a link types the address once on the first sign-in screen; the cloud address is the default.
    - **First run** (create the organisation, the first admin and the first site) works on web and on the phone.
    - **Organisation name on the sign-in screen:** shown when the person arrives from an invite link or the device has signed in before. It is never looked up from a typed email.
+9. **Flag equipment that is not in Hum.** (Ife's pick, 2026-12-02: "add the flag".) A Technician or Team lead cannot add assets, so they, and every role above them, can flag equipment they find that has no record. A Requester and a Viewer cannot.
+   - **What a flag holds:** a name in the person's own words and the location it is in (both required), plus a photo and a note (optional). It works with no signal.
+   - **A flag is not an asset.** It has no code, no QR label and no history, and work orders, PMs and parts cannot be put on it.
+   - **Who handles it:** flags wait in a list for the people who may add assets (Planner, Storekeeper, Supervisor, Manager, Admin). They either add the asset, which starts from the flag's name, location and photo and keeps a link to the flag, or dismiss the flag with a reason. A dismissed flag is kept, not deleted.
+   - **The person who flagged it** sees whether it is waiting, added (with a link to the asset) or dismissed (with the reason).
+   - **Two flags for the same equipment:** the handler can attach a second flag to the asset already added; nothing merges on its own.
+   - Every step is in the audit trail.
 
 ### What each role may do (approved by Ife on 2026-12-02)
 
@@ -308,6 +315,8 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 |---|---|---|---|---|---|---|---|---|---|
 | Read the site's records | own requests only | yes | yes | yes | yes | yes | yes | yes | yes |
 | Add and edit assets and locations | no | no | no | no | yes | yes | yes | yes | yes |
+| Flag equipment that is not in Hum | no | no | yes | yes | yes | yes | yes | yes | yes |
+| Add an asset from a flag, or dismiss a flag | no | no | no | no | yes | yes | yes | yes | yes |
 | Move an asset, change its state | no | no | no | no | yes | yes | yes | yes | yes |
 | Retire an asset | no | no | no | no | no | no | no | yes | yes |
 | Score criticality | no | no | no | no | yes | no | yes | yes | yes |
