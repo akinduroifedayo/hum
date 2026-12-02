@@ -1,9 +1,5 @@
 import type { Op } from "./protocol.ts";
 
-/**
- * One entry per table that devices receive. To sync a new record table, add
- * an entry here; push and pull read nothing else.
- */
 export interface SyncedTable {
   table: string;
   /** "self": the row is a site (its id is the site). "site_id": a site table. */

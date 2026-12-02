@@ -40,7 +40,6 @@ function scopeColumn(entry: SyncedTable): string {
   return entry.scope === "self" ? "id" : "site_id";
 }
 
-/** Data errors are the change's fault: retrying can't fix them, so it is refused, not retried. */
 function isDataError(err: unknown): err is pg.DatabaseError {
   return (
     err instanceof pg.DatabaseError &&
@@ -69,13 +68,6 @@ type JsonRow = Record<string, Json> & {
   deleted_at: string | null;
 };
 
-/**
- * A pull cursor. Rows are read from transactions at or above `floor`, in
- * sync_seq order after `after`. `next` is the floor the following session
- * starts from: the oldest transaction still running during any page of this
- * one, so a transaction that took a low sync_seq and committed late is
- * still read next time.
- */
 interface Cursor {
   floor: bigint;
   after: string | null;
@@ -88,7 +80,6 @@ function encodeCursor(c: Cursor): string {
   return `${c.floor}.${c.after ?? ""}.${c.next ?? ""}`;
 }
 
-/** A cursor the server can't read starts over; applying rows twice is harmless. */
 function decodeCursor(text: string | undefined): Cursor {
   const match = /^(\d+)\.(\d*)\.(\d*)$/.exec(text ?? "");
   if (!match) return START;
@@ -123,7 +114,6 @@ export function createSyncService({
     return (res.rowCount ?? 0) > 0;
   }
 
-  /** The value of `field`, and who set it, at given versions of a record, from its audit trail. */
   async function history(
     tx: ActorTx,
     table: string,
@@ -161,8 +151,6 @@ export function createSyncService({
     for (const [field, value] of Object.entries(change.fields)) {
       const server = row.field_versions[field] ?? 0;
       const base = change.base[field] ?? 0;
-      // WO rule 19: changed since the device saw it, to a different value.
-      // By version, so a change and change back still counts.
       if (server > base && !isDeepStrictEqual(row[field], value))
         clashes.push({ field, base, server });
       else write[field] = value;
@@ -262,7 +250,6 @@ export function createSyncService({
     };
   }
 
-  /** Checked when the change arrives, not when it was made (Compass's condition on Q1). */
   async function decide(
     tx: ActorTx,
     who: Identity,
@@ -292,8 +279,6 @@ export function createSyncService({
 
   async function pushOne(who: Identity, change: Change): Promise<Receipt> {
     return withActor(pool, who.person_id, async (tx) => {
-      // Serialises concurrent sends of one change, so the second sees the
-      // first's stored receipt instead of applying it again.
       await tx.client.query(
         "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
         [change.change_id],
@@ -375,7 +360,6 @@ export function createSyncService({
     async pull(who, request) {
       const client = await pool.connect();
       try {
-        // One snapshot for the whole pull, so the floor and the rows agree.
         await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
         const snapshot = await client.query<{ xmin: string }>(
           "SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS xmin",

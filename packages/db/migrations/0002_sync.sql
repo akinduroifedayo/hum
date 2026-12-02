@@ -1,14 +1,5 @@
--- Sync (#63): the tables and stamps the sync layer in packages/sync needs.
---
--- sync_txid: sync_seq is taken when a row is written, not when it commits, so
--- a pull can see seq 101 before seq 100 commits. Every row also records the
--- transaction that wrote it, and a pull resumes from the oldest transaction
--- that was still running when it last read (see apps/server/src/sync.ts).
---
--- site_member: who belongs to which site. Pull and push are filtered by it.
--- sync_change: every change a device sent, applied or not. Add-only.
--- sync_conflict: one row per clashing field edit, keeping both values.
-
+-- sync_seq is taken when a row is written, not when it commits, so a pull can
+-- see seq 101 before seq 100 commits.
 ALTER TABLE organisation ADD COLUMN sync_txid xid8 NOT NULL DEFAULT pg_current_xact_id();
 ALTER TABLE site ADD COLUMN sync_txid xid8 NOT NULL DEFAULT pg_current_xact_id();
 ALTER TABLE audit_entry ADD COLUMN sync_txid xid8 NOT NULL DEFAULT pg_current_xact_id();
@@ -79,7 +70,6 @@ CREATE INDEX site_member_person_idx ON site_member (person_id)
   WHERE deleted_at IS NULL;
 SELECT hum_attach_record_table('site_member');
 
--- change_id is the device's idempotency key: a change sent twice is stored once.
 CREATE TABLE sync_change (
   change_id text PRIMARY KEY CHECK (length(change_id) BETWEEN 1 AND 200),
   site_id uuid NOT NULL,

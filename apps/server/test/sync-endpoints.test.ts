@@ -19,12 +19,9 @@ import {
   startSyncHarness,
 } from "./sync-harness.ts";
 
-// Invented sample data only.
 const ADA = "person:ada-tech";
 const BEN = "person:ben-tech";
 
-// A second, site-scoped table registered only in this test, to show the
-// layer is the same for every record: create, update and remove included.
 const PROBE: SyncedTable = {
   table: "sync_probe",
   scope: "site_id",

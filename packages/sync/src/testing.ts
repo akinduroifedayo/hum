@@ -8,9 +8,7 @@ import type {
 
 export interface FaultProfile {
   offline?: boolean;
-  /** Chance of a 503 before the request reaches the server. */
   serverErrorRate?: number;
-  /** Chance a push reply is lost after the server committed it. */
   dropReplyRate?: number;
 }
 
@@ -21,7 +19,6 @@ export interface FaultStats {
   droppedReplies: number;
 }
 
-/** Seeded PRNG, so a failing run can be replayed exactly. */
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -32,7 +29,6 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-/** A hostile network for tests: airplane mode, 503s and replies lost after commit. */
 export class FaultInjectingTransport implements Transport {
   readonly stats: FaultStats = {
     requests: 0,

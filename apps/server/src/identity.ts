@@ -7,11 +7,7 @@ export interface Identity {
 
 export type Identify = (headers: Headers) => Identity | null;
 
-/**
- * PLACEHOLDER (#64 removes): believes whatever person and device the request
- * names in its headers. For tests and local development only; identityFromEnv
- * refuses to hand it out in production.
- */
+/** PLACEHOLDER (#64 removes). */
 export function placeholderIdentity(headers: Headers): Identity | null {
   const person = headers.get(PLACEHOLDER_HEADERS.person)?.trim();
   const device = headers.get(PLACEHOLDER_HEADERS.device)?.trim();
@@ -24,7 +20,6 @@ export class PlaceholderInProductionError extends Error {
   override name = "PlaceholderInProductionError";
 }
 
-/** The identity check for this environment. Without one, sync answers 401. */
 export function identityFromEnv(env: NodeJS.ProcessEnv): Identify | undefined {
   if (env.HUM_PLACEHOLDER_IDENTITY !== "1") return undefined;
   if (env.NODE_ENV === "production")

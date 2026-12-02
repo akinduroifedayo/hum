@@ -1,5 +1,3 @@
-// Run as a child process: makes one edit, then the process is killed with
-// SIGKILL, the way a phone's OS kills an app. Usage: <db path> edit|upload
 import { DeviceStore, SyncEngine } from "../../src/device/index.ts";
 import { nodeSqliteDriver } from "../../src/device/node-sqlite.ts";
 

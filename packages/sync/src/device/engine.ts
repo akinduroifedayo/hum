@@ -53,7 +53,6 @@ export class SyncEngine {
     }
   }
 
-  /** Pushes and pulls until nothing is waiting, or gives up after maxRounds. */
   async syncUntilDrained(maxRounds = 25): Promise<void> {
     for (let round = 0; round < maxRounds; round++) {
       const pushed = await this.push();

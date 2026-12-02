@@ -1,6 +1,5 @@
 import type { SqlDriver, SqlValue } from "@hum/sync/device";
 
-/** The synchronous part of expo-sqlite's SQLiteDatabase that the device store uses. */
 export interface ExpoSqliteDatabase {
   execSync(source: string): void;
   runSync(source: string, params: SqlValue[]): unknown;

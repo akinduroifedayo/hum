@@ -16,7 +16,6 @@ import { createApp } from "../src/app.ts";
 import { placeholderIdentity } from "../src/identity.ts";
 import { createSyncService } from "../src/sync.ts";
 
-// Invented sample data only.
 export const ADMIN = "person:ada-admin";
 
 export interface Device {
@@ -24,14 +23,9 @@ export interface Device {
   engine: SyncEngine;
   transport: Transport;
   dbPath: string;
-  /** Closes the store without warning and opens it again, like a force-killed app. */
   restart(): void;
 }
 
-/**
- * A migrated database, the sync server running as a non-superuser role, and
- * devices that talk to it in-process over HTTP.
- */
 export async function startSyncHarness(
   options: { registry?: readonly SyncedTable[]; pageSize?: number } = {},
 ) {
@@ -101,9 +95,7 @@ export async function startSyncHarness(
         restart() {
           try {
             device.store.close();
-          } catch {
-            // A kill in the middle of a sync already closed it.
-          }
+          } catch {}
           Object.assign(device, open());
         },
       };
@@ -114,9 +106,7 @@ export async function startSyncHarness(
       for (const store of stores) {
         try {
           store.close();
-        } catch {
-          // Already closed by a restart.
-        }
+        } catch {}
       }
       fs.rmSync(tmp, { recursive: true, force: true });
       await db.close();

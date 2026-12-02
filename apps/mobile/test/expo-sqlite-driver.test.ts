@@ -36,7 +36,6 @@ function expoLike(file: string): ExpoSqliteDatabase {
   };
 }
 
-// Invented sample data only.
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
 
 describe("the device store on the expo-sqlite driver", () => {

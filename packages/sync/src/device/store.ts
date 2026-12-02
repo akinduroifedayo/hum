@@ -8,7 +8,6 @@ import type {
 } from "../protocol.ts";
 import type { SqlDriver } from "./driver.ts";
 
-/** Glossary "Sync state": one of these for every record on the device. */
 export type SyncState =
   | "saved_on_device"
   | "queued"
@@ -37,9 +36,6 @@ export interface LocalRecord {
   data: Record<string, Json>;
 }
 
-// server_record holds only what the server sent; outbox holds only what the
-// device made. The record a person sees is derived from both on read, so a
-// pull never has to merge local edits and a refused change simply drops out.
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = FULL;
@@ -70,7 +66,6 @@ CREATE TABLE IF NOT EXISTS sync_cursor (
 );
 `;
 
-/** Most behind first: a record shows the furthest-behind state of its changes. */
 const PENDING_STATES: readonly (OutboxState & SyncState)[] = [
   "saved_on_device",
   "queued",
@@ -97,7 +92,6 @@ function toEntry(row: OutboxRow): OutboxEntry {
   };
 }
 
-/** The fields a change actually wrote on the server, per its receipt. */
 function writtenFields(change: Change, receipt: Receipt): Record<string, Json> {
   if (receipt.outcome !== "applied" && receipt.outcome !== "merged") return {};
   const conflicted = new Set(receipt.conflicts.map((c) => c.field));
@@ -106,10 +100,6 @@ function writtenFields(change: Change, receipt: Receipt): Record<string, Json> {
   );
 }
 
-/**
- * What an outbox entry still adds on top of the server's copy: everything if
- * it is unsent, and what it wrote until a pull brings the version it made.
- */
 function visibleFields(
   entry: OutboxEntry,
   serverVersion: number,
@@ -132,8 +122,6 @@ export class DeviceStore {
   /** Opens (or creates) the store. Call once per app start. */
   static open(db: SqlDriver): DeviceStore {
     db.exec(SCHEMA);
-    // A send cut off by the app dying is sent again; the server applies a
-    // change_id once, so this can't double-apply.
     db.run("UPDATE outbox SET state = 'queued' WHERE state = 'uploading'");
     return new DeviceStore(db);
   }
@@ -209,7 +197,6 @@ export class DeviceStore {
     };
   }
 
-  /** Every record of a table on the device, by id. */
   records(table: string): LocalRecord[] {
     return this.db
       .all<{ id: string }>(
@@ -245,18 +232,12 @@ export class DeviceStore {
     );
   }
 
-  /** The engine is trying to send: saved changes now wait for the connection. */
   queueSaved(): void {
     this.db.run(
       "UPDATE outbox SET state = 'queued' WHERE state = 'saved_on_device'",
     );
   }
 
-  /**
-   * The next changes to send: the oldest unsent change of each record. A
-   * later change to the same record waits for the earlier one's receipt, so
-   * it can be rebased before it goes.
-   */
   nextBatch(limit: number): Change[] {
     return this.db
       .all<{ change: string }>(
@@ -291,11 +272,6 @@ export class DeviceStore {
     });
   }
 
-  /**
-   * Stores the server's receipts. When a change wrote a field, later unsent
-   * changes to that field now build on the version it made, so a device's
-   * second edit never conflicts with its own first.
-   */
   applyReceipts(receipts: Receipt[]): void {
     this.db.transaction(() => {
       for (const receipt of receipts) {
@@ -340,11 +316,6 @@ export class DeviceStore {
     );
   }
 
-  /**
-   * Stores one pull. A row replaces the device's copy only when its version
-   * is higher, so a row sent twice is harmless. Sites the person no longer
-   * belongs to are dropped; the outbox is never touched.
-   */
   applyPull(response: PullResponse): void {
     this.db.transaction(() => {
       const member = new Set(response.sites);
@@ -400,10 +371,6 @@ export class DeviceStore {
     return change.change_id;
   }
 
-  /**
-   * The version of `field` the person is looking at: their latest unsent
-   * edit's base, else what their latest sent edit wrote, else the server's.
-   */
   private baseFor(
     field: string,
     entries: OutboxEntry[],
@@ -438,7 +405,6 @@ export class DeviceStore {
       [table, id],
     );
     if (open) return true;
-    // A receipt can name a conflict before a pull has brought its row.
     return entries.some((e) =>
       e.receipt && e.receipt.outcome !== "refused"
         ? e.receipt.conflicts.some(

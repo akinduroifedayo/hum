@@ -1,9 +1,3 @@
-/**
- * The wire protocol between a device and the server. Both sides import these
- * types; the server parses every request with parsePushRequest and
- * parsePullRequest before trusting it.
- */
-
 export type Json =
   | string
   | number

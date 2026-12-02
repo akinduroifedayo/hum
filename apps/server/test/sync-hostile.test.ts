@@ -12,10 +12,7 @@ import {
   startSyncHarness,
 } from "./sync-harness.ts";
 
-// The proof's hostile test (proofs/offline-sync, #15), ported to the
-// product's sync layer on the site table. Invented sample data only.
-
-const ADA = "person:ada-tech"; // two phones: one person on two devices counts
+const ADA = "person:ada-tech";
 const BEN = "person:ben-tech";
 const ZONES = [
   "Asia/Tokyo",
@@ -54,8 +51,6 @@ describe("hostile offline sync on the site table", () => {
     hd.device = h.device(person, name, (http) => {
       faults = new FaultInjectingTransport(http, {}, seed);
       const inner = faults;
-      // A force-kill after the server committed but before the phone
-      // stored the receipt: the store closes under the running engine.
       const killer: Transport = {
         async push(request) {
           const response = await inner.push(request);
@@ -103,7 +98,6 @@ describe("hostile offline sync on the site table", () => {
     const range = (from: number, to: number) =>
       Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
-    // While the phones are offline, a planner edits on the server.
     let serverEdits = 0;
     const serverEdit = (n: number, fields: Record<string, string>) =>
       withActor(h.pool, ADMIN, async (tx) => {
@@ -111,7 +105,6 @@ describe("hostile offline sync on the site table", () => {
         serverEdits += 1;
       });
     for (const n of range(1, 5)) {
-      // Changed and changed back: WO rule 19 still counts it.
       await serverEdit(n, { name: `${site(n).name} (planner)` });
       await serverEdit(n, { name: site(n).name });
     }
@@ -130,27 +123,21 @@ describe("hostile offline sync on the site table", () => {
     };
 
     const expectedConflicts = { serverVsPhone: 0, phoneVsPhone: 0, merged: 0 };
-    // Sites 1-10: every phone renames a site the planner renamed: 30 conflicts.
     for (const n of range(1, 10))
       for (const p of phones) {
         act(p, n, { name: `${site(n).name} (${p.name})` });
         expectedConflicts.serverVsPhone += 1;
       }
-    // Sites 11-20: all three phones rename the same site: first in wins, 20 conflicts.
     for (const n of range(11, 20)) {
       for (const p of phones)
         act(p, n, { name: `${site(n).name} (${p.name})` });
       expectedConflicts.phoneVsPhone += 2;
     }
-    // Sites 21-30: different fields merge cleanly; phone C's currency clashes
-    // with the planner's while its name in the same change is written.
     for (const n of range(21, 30)) {
       act(a, n, { time_zone: ZONES[n % ZONES.length] as string });
       act(c, n, { name: `${site(n).name} (phone-c)`, currency: "GBP" });
       expectedConflicts.merged += 1;
     }
-    // Sites 31-50: each phone keeps editing its own sites, the same fields
-    // again and again: its own queued edits must never conflict.
     for (let k = 1; k <= 21; k++)
       for (const n of range(31, 50)) {
         const owner = phones[n % 3] as HostileDevice;
@@ -184,8 +171,6 @@ describe("hostile offline sync on the site table", () => {
           ),
         );
 
-    // Signal returns, hostile: 15% 503s, 12% replies lost after commit, and
-    // each phone force-killed mid-sync three times.
     for (const p of phones)
       p.faults.setProfile({
         offline: false,
@@ -212,9 +197,6 @@ describe("hostile offline sync on the site table", () => {
     for (const p of phones) await p.device.engine.syncUntilDrained();
     for (const p of phones) assert.equal(await p.device.engine.pull(), true);
 
-    // Zero lost: every change made on a phone is in sync_change, and each of
-    // its fields is either in the record at the version it made or held by
-    // a conflict row.
     const changes = await h.pool.query<{
       change_id: string;
       record_id: string;
@@ -276,7 +258,6 @@ describe("hostile offline sync on the site table", () => {
     }
     assert.equal(lost, 0, "no change and no field value is lost");
 
-    // Every forced conflict surfaces, open, with both values.
     const outcomes: Record<string, number> = {};
     for (const r of changes.rows)
       outcomes[r.outcome] = (outcomes[r.outcome] ?? 0) + 1;
@@ -295,7 +276,6 @@ describe("hostile offline sync on the site table", () => {
       assert.notDeepEqual(r.server_value, r.client_value);
     }
 
-    // No change applied twice: each write is one version and one audit entry.
     const written = (outcomes.applied ?? 0) + (outcomes.merged ?? 0);
     const versions = await h.pool.query<{ total: string; updates: string }>(
       `SELECT sum(version - 1) AS total,
@@ -305,7 +285,6 @@ describe("hostile offline sync on the site table", () => {
     assert.equal(Number(versions.rows[0]?.total), serverEdits + written);
     assert.equal(Number(versions.rows[0]?.updates), serverEdits + written);
 
-    // All three phones converge on the server's records.
     const serverSites = await h.pool.query<{ row: Record<string, Json> }>(
       "SELECT to_jsonb(s) - 'sync_txid' AS row FROM site s ORDER BY id",
     );
@@ -321,7 +300,6 @@ describe("hostile offline sync on the site table", () => {
       serverSites.rows.map((r) => r.row),
     );
 
-    // Each record shows one of the five states: conflicts need review.
     for (const p of phones) {
       assert.equal(p.device.store.pendingCount(), 0);
       for (const n of range(1, SITE_COUNT))

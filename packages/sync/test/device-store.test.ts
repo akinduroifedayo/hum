@@ -19,7 +19,6 @@ import type {
   SyncedRow,
 } from "../src/protocol.ts";
 
-// Invented sample data only.
 const ORG = "0b7e2f4a-1c3d-4e5f-8a9b-0c1d2e3f4a5b";
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
 const OTHER_SITE = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
@@ -105,7 +104,6 @@ function applied(
   };
 }
 
-/** A server stand-in that records what it is sent and answers from a script. */
 class ScriptedServer implements Transport {
   readonly pushes: PushRequest[] = [];
   answer: (request: PushRequest) => Promise<Receipt[]> | Receipt[] = () => [];
