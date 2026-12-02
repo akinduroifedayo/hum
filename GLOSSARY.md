@@ -1,0 +1,115 @@
+# Hum
+
+Hum is a maintenance management system (CMMS): it records the equipment a company runs and the work done to keep it running. This glossary fixes the words the product, the spec and the team use.
+
+## Language
+
+### Requests and work orders
+
+**Request**:
+A report from anyone that something needs attention. It is its own record, not a work order.
+_Avoid_: Ticket, work request, call
+
+**Triage**:
+A planner's decision on a request: approve it into a new work order, merge it into an existing one, or reject it with a reason the requester sees.
+
+**Work order**:
+One job of maintenance work on one asset or location, with its own history, people, time and parts.
+_Avoid_: Job (in the product), task, WO in user-facing text
+
+**On-the-spot work order**:
+A Breakdown or Safety work order that a technician creates and starts in one move, skipping triage. It is always flagged as unplanned.
+
+**Follow-up work order**:
+A new work order raised from inside another and linked to it, for extra work found during the job.
+_Avoid_: Sub-task, child job
+
+**Work type**:
+One of a fixed set that every work order carries: Breakdown, Corrective, Preventive, Inspection, Safety, Improvement. Companies add their own sub-types beneath each.
+_Avoid_: Category
+
+**Status**:
+Where a work order is in its life: Requested, Approved, Planned, Scheduled, In progress, On hold, Complete, Closed. Each change of status keeps its own date.
+_Avoid_: Stage, state
+
+**Readiness**:
+Whether a work order can start, judged separately from its status. A work order is Ready when every readiness check that applies to it is met.
+_Avoid_: "Parts ready" as a status
+
+**Readiness check**:
+One condition for starting: parts kitted, machine available, permit or lockout in place, tools or contractor booked. Each is switched on only for work orders that need it.
+
+**On hold**:
+Work has started and stopped for a stated reason. Time on hold is counted separately from working time.
+
+**Hold reason**:
+The required reason a work order is on hold, picked from a list that ships with defaults and that an admin can change.
+
+**Complete**:
+The technician has finished and recorded the work. Still editable.
+_Avoid_: Done, finished
+
+**Closed**:
+A supervisor has reviewed a Complete work order, or its work type closes automatically. Closed work orders are locked.
+
+**Reopen**:
+A supervisor unlocking a Closed work order to correct it, with a reason kept in its history.
+
+**Close-out**:
+What a technician records to mark a work order Complete. For Breakdown and Corrective work: problem, cause, remedy, time worked and parts used.
+
+**Problem, cause, remedy**:
+The three parts of a failure record: what failed, why, and what was done.
+_Avoid_: Failure code (alone), notes
+
+### Priority and planning
+
+**Criticality**:
+How much an asset matters to the operation, set once on the asset.
+
+**Urgency**:
+How soon a particular problem needs attention, set on the request or work order.
+
+**Priority**:
+A level from 1 to 4 with a target finish time, proposed from criticality and urgency. A planner can override it with a reason.
+
+**Lead**:
+The one technician accountable for a work order. Others may be assigned alongside.
+_Avoid_: Owner, assignee (singular)
+
+**Crew**:
+A named group of technicians that work can be assigned to.
+_Avoid_: Team (reserved for a site's whole maintenance team)
+
+**Shift**:
+A named working period on a day. Work orders are scheduled to a day and shift, not to the minute.
+
+**Capacity**:
+The hours a crew or shift has available, shown against the hours planned into it.
+
+**Backlog**:
+Approved work orders not yet scheduled.
+
+**Locked week**:
+A week's plan the planner has frozen so results can be measured against it. Changes after locking are allowed and recorded.
+
+**Schedule compliance**:
+The share of a locked week's planned work that was actually completed in that week.
+
+**Break-in work**:
+Work done in a locked week that was not in its plan.
+_Avoid_: Unplanned work (which means Breakdown and on-the-spot work orders)
+
+**Draft week**:
+A week's schedule proposed by Hum for the planner to edit and accept. Nothing is scheduled until the planner accepts it.
+
+### Assets and downtime
+
+**Downtime**:
+A period when an asset could not run, recorded on the asset with its own stop and restart times and linked to a work order. It is never derived from how long a work order was open.
+_Avoid_: Job duration, outage
+
+### Approvals
+
+**Approval rule**:
+A condition an admin switches on that makes a work order wait for a named person's approval, for example by work type, estimated cost or site. None are on by default.
