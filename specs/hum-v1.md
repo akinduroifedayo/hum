@@ -290,6 +290,14 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
 5. **A late offline edit to a Retired asset's own fields** goes to the review queue like any late entry. Accepting it keeps it as a note on the asset; the Retired record's fields do not change.
 6. **Setup offline:** locations and assets can be created and edited with no signal. Sites, people and roles need signal to change.
 7. **Who sees and creates sites.** A person sees only the sites they belong to, in the switcher and in the Sites list. Creating a site needs a company-level Admin (sites rule 11); the person who first sets up the organisation is one. Whoever creates a site is its Admin. A site's own Admin can edit that site and cannot create others. (Product lead's call, from the design lead's question on the sites screens.)
+8. **Sign-in details.** (Product lead's calls, from the design lead's questions on the sign-in screens; the numbers are proposals an admin can change.)
+   - **Wrong passwords:** after 10 wrong tries in 15 minutes, sign-in for that person is locked for 15 minutes. An Admin can unlock sooner. The message never says whether the email exists.
+   - **Session:** a device stays signed in until 30 days pass with no use. A session never ends while the device has no connection, and ending a session never removes work saved on the device.
+   - **Links:** an invite link works once and expires after 7 days. A reset link works once and expires after 24 hours. An Admin can copy a new one at any time, which cancels the old one.
+   - **Signing out with changes queued:** the changes stay on the device, tied to the person who made them, and upload the next time that person signs in on that device. Another person who signs in on the same device does not see them and cannot send or discard them. Nothing is discarded by signing out.
+   - **Self-host server address:** an invite link carries the server's address and opens the phone app with it filled in. A person without a link types the address once on the first sign-in screen; the cloud address is the default.
+   - **First run** (create the organisation, the first admin and the first site) works on web and on the phone.
+   - **Organisation name on the sign-in screen:** shown when the person arrives from an invite link or the device has signed in before. It is never looked up from a typed email.
 
 ### What each role may do (approved by Ife on 2026-12-02)
 
