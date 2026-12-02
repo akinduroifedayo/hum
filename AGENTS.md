@@ -18,7 +18,7 @@ Each was run and confirmed on macOS with Node 22.22 and pnpm 10.33.
 | Run locally (Postgres, server, web) | `pnpm dev` |
 | Start, verify, stop (no leftovers) | `pnpm dev --check` or `HUM_DEV_EXIT_AFTER_READY=1 pnpm dev` |
 | Phone app | `pnpm dev:mobile`, `pnpm dev:mobile:ios`, `pnpm dev:mobile:android` |
-| Test one app or package | `pnpm --filter @hum/server test` (also `@hum/web`, `@hum/mobile`, `@hum/db`, `@hum/tokens`, `@hum/sync`) |
+| Test one app or package | `pnpm --filter @hum/server test` (also `@hum/web`, `@hum/mobile`, `@hum/db`, `@hum/tokens`, `@hum/sync`, `@hum/session`) |
 | Hostile offline sync test (prints its numbers) | `node --test apps/server/test/sync-hostile.test.ts` |
 | Test one file | `node --test apps/web/test/health.test.ts` |
 | App and package tests | `pnpm test:apps` (runs `apps/*` and `packages/*`) |
@@ -38,11 +38,13 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 ## Map
 
 - `apps/server` (`@hum/server`): Hono HTTP server. `src/app.ts` builds routes from injected dependencies, `src/index.ts` wires env, Postgres and signals. `src/health.ts` is the `HealthResponse` contract that web and mobile import as a type. `src/sync.ts` is the sync service behind `POST /api/sync/push` and `POST /api/sync/pull`; `src/identity.ts` holds the placeholder identity (see Sync).
-- `apps/web` (`@hum/web`): React and Vite. Pure logic sits in `src/*.ts` with `node --test` tests, and components in `.tsx`. Vite proxies `/api` to the server.
+- `apps/web` (`@hum/web`): React and Vite. Pure logic sits in `src/*.ts` with `node --test` tests, and components in `.tsx`. Vite proxies `/api` to the server. Routes: `/` the shell, `/tokens` the token sample, `/health` the health check (`src/tokens-sample.ts` `pageForPath`).
+- Web shell: `apps/web/src/shell/` (`Shell.tsx` and its parts), `src/shell.css`, and `src/shell-model.ts`, which holds the modules, sync pill and every on-screen word (its test checks the glossary). In development builds `/?role=Technician` previews any built-in role.
 - `apps/mobile` (`@hum/mobile`): Expo SDK 53. Entry is `index.ts`. Pure logic in `src/`, tested with `node --test`. `src/sync/` is the phone's sync store: the expo-sqlite driver and `openPhoneStore()`.
 - `packages/db` (`@hum/db`): the data model. SQL migrations in `migrations/`, applied in name order by `src/migrate.ts`. `src/records.ts` is the one write path (`withActor`, `createRecord`, `updateRecord`, `removeRecord`, `restoreRecord`, `readAuditTrail`). `src/schema-contract.ts` is the check that every table carries its site, sync and audit fields.
 - `packages/tokens` (`@hum/tokens`): the one design token source (`src/tokens.ts`, values from `DESIGN.md`). It generates the web `tokens.css` (committed, checked for drift by a test) and the Expo `humTheme`. Tests compare it to `DESIGN.md`'s CSS, `theme.ts` and front matter, and check every contrast ratio in its matrix.
 - `packages/sync` (`@hum/sync`): the sync layer. `src/protocol.ts` is the wire protocol both sides share (parsed at the server boundary), `src/registry.ts` lists the synced tables. `@hum/sync/device` is the phone side: `DeviceStore` (SQLite, through a `SqlDriver`), `SyncEngine` and `httpTransport`. `@hum/sync/node-sqlite` is the Node driver for tests; `@hum/sync/testing` has `FaultInjectingTransport`.
+- `packages/session` (`@hum/session`): the role table from `specs/hum-v1.md` (`can(role, action)`, tested against the spec table) and the invented sample session the web and phone shells use until sign-in.
 - `packages/`: other shared packages land here.
 - Design token sample: web at `/tokens` (`apps/web/src/TokensSample.tsx`), phone from the `Design tokens` button on the home screen (`apps/mobile/src/TokensSample.tsx`).
 - `scripts/`: `dev.mjs` (local runner), `postgres.mjs` (dev and throwaway test clusters), `dev-mobile.mjs`, `run-proofs.mjs`.
