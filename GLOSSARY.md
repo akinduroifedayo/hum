@@ -37,7 +37,7 @@ Whether a work order can start, judged separately from its status. A work order 
 _Avoid_: "Parts ready" as a status
 
 **Readiness check**:
-One condition for starting: parts kitted, machine available, permit or lockout in place, tools or contractor booked. Each is switched on only for work orders that need it.
+One condition for starting: parts kitted, machine available, permit or lockout in place, tools or contractor booked. Each is switched on only for work orders that need it. Non-stock items count under parts kitted; bought services count under tools or contractor booked.
 
 **On hold**:
 Work has started and stopped for a stated reason. Time on hold is counted separately from working time.
@@ -68,13 +68,13 @@ _Avoid_: Failure code (alone), notes
 How much an asset matters to the operation, as a level from A to D set by its criticality score.
 
 **Urgency**:
-How soon a particular problem needs attention, set on the request or work order.
+How soon a particular problem needs attention, set on the request or work order: Emergency, High, Normal or Low.
 
 **Priority**:
-A level from 1 to 4 with a target finish time, proposed from criticality and urgency. A planner can override it with a reason.
+A level from 1 to 4 with a target finish time, read from the site's priority table of criticality against urgency. A planner can override it with a reason.
 
 **Lead**:
-The one technician accountable for a work order. Others may be assigned alongside.
+The one technician accountable for a work order. Others may be assigned alongside. Not the same as the Team lead role.
 _Avoid_: Owner, assignee (singular)
 
 **Crew**:
@@ -109,11 +109,11 @@ A week's schedule proposed by Hum for the planner to edit and accept. Nothing is
 ### Preventive maintenance
 
 **PM**:
-A preventive maintenance plan for one asset: the tasks, the parts and the trigger that makes it come due. Each due cycle creates one Preventive work order.
+A preventive maintenance plan: the tasks, the parts and the trigger that makes it come due. An asset PM belongs to one asset; a route belongs to a location. A PM never has more than one open work order, so a cycle that falls due while the last work order is still open is recorded as overdue instead of creating another.
 _Avoid_: Schedule (alone), recurring work order
 
 **Route**:
-A PM that walks many assets in order, with one work order and a checkpoint for each asset.
+A PM that belongs to a location and walks many assets in order, with one work order and a checkpoint for each asset. Compliance is scored per checkpoint.
 _Avoid_: Round, tour
 
 **Trigger**:
@@ -126,25 +126,34 @@ A rule that raises a work order when a sensor reading crosses a limit. It is not
 A running count on an asset, such as run-hours or cycles, fed by typed, scanned, route or sensor readings.
 
 **Fixed schedule**:
-The next due date stays on the calendar whenever the last cycle was completed. The default for new PMs.
+Due points sit on a grid set when the PM starts, whenever the last cycle was completed: dates for a time trigger, steps of the meter for a meter trigger. The default for new PMs.
 
 **Floating schedule**:
-The next due date counts from when the last cycle was actually completed.
+The next due point counts from the last completion: its date for a time trigger, the meter reading at completion for a meter trigger.
 
 **Lead time**:
-How many days before the due date a PM's work order is created.
+How many days before the due date a PM's work order is created. Always shorter than the interval.
 
 **Tolerance window**:
-The period around a due date within which a PM counts as on time. Default 10% of the interval.
+The period on each side of a due point within which a PM counts as on time. Default 10% of the interval each side. Before it is early, after it is late.
 
 **Skipped**:
-A PM cycle a lead or planner chose not to do, with a reason. It counts as missed.
+A PM cycle a team lead or planner chose not to do, with a reason. It counts as missed.
+
+**Overdue**:
+A PM cycle whose due date passed with no work order completed for it. Recorded once per cycle. It counts as missed.
+
+**Paused**:
+A PM cycle that fell due while its asset was Out of service or In storage. No work order is made and it is left out of PM compliance.
+
+**Open (PM work order)**:
+Not yet Complete.
 
 **PM compliance**:
-The share of due PM cycles completed inside their tolerance window. Skipped and overdue cycles count as missed; cycles on out-of-service assets are left out.
+The share of due PM cycles completed inside their tolerance window. Early, late, skipped and overdue cycles do not count as on time; paused cycles are left out.
 
 **Out of service**:
-An asset state that pauses its PMs.
+An asset state that pauses its PMs until the asset returns to In service. In storage pauses them too.
 
 ### Sync
 
@@ -164,10 +173,16 @@ Being sent now.
 Confirmed on the server.
 
 **Needs review**:
-Two people changed the same thing; a person must choose in the Conflict Inbox.
+The same field of the same record was changed to two different values from the same starting value, by anyone, including one person on two devices. A person must choose in the Conflict Inbox.
 
 **Conflict Inbox**:
-Where clashing edits wait for a person to keep one, the other, or enter a corrected value. Nothing is overwritten silently.
+Where clashing edits wait for a person to keep one, the other, or enter a corrected value. Nothing is overwritten silently. Meter readings and other add-only entries never appear here.
+
+**Late entry**:
+An offline entry that arrived after its record was Closed, locked or finished by someone else. It is kept and waits in the review queue.
+
+**Review queue**:
+Where late entries wait for a supervisor to accept them, as a reopen with a reason, or reject them with a reason.
 
 ### Assets and downtime
 
@@ -192,7 +207,10 @@ A named spot inside a storeroom with its own count of a part.
 How many of a part are physically in a bin.
 
 **Reserved**:
-How many of a part are held for work orders that have not taken them yet.
+How many of a part are held for work orders that have not taken them yet. Never more than is on hand.
+
+**Shortage**:
+The part of a work order's need that could not be reserved because nothing was available.
 
 **Available**:
 On hand minus reserved.
@@ -207,7 +225,7 @@ Taking a part out of stock and charging it to a work order, or to an asset or co
 Putting an unused issued part back into stock.
 
 **Kit**:
-The parts for one work order, picked to a staging spot and marked ready.
+The parts for one work order, picked to a staging spot and marked ready. Picked parts belong to that kit only.
 
 **Pick list**:
 The list of reserved parts and bins a storekeeper picks to make a kit.
@@ -227,7 +245,10 @@ An approved order to one vendor. It can be received in parts.
 Recording goods that arrived against a purchase order. It updates stock and average cost.
 
 **Non-stock item**:
-Something bought straight to a work order that never enters a storeroom.
+Something bought straight to a work order that never enters a storeroom. Until received, it keeps the parts kitted check unmet.
+
+**Cost variance**:
+The difference recorded on a part when stock issued below zero is later received at a different price.
 
 **Cycle count**:
 A small, scheduled count of some parts, done on a phone.
@@ -275,13 +296,19 @@ An asset that has left use for good. Its record is read-only and is never delete
 The answers to four questions (safety, production, quality, repair cost), each 1 to 5, that set an asset's criticality level from A to D.
 
 **Role**:
-A named set of things a person may do. Hum ships eight; an admin can copy and change them.
+A named set of things a person may do. Hum ships nine: Requester, Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager, Admin. An admin can copy and change them.
+
+**Viewer**:
+A role that can read everything at a site and change nothing. Free on every plan.
+
+**Team lead**:
+The role of a technician who also runs a crew. Not the same as the lead on a work order.
 
 **Requester**:
 Anyone who reports a problem. No account is needed.
 
 **Guest**:
-A contractor with a login limited to the work orders assigned to them, for a limited time.
+A contractor with a login limited to the work orders assigned to them, for a limited time. A kind of login, not a role.
 
 **Organisation**:
 The company using Hum. It has one or more sites.
@@ -310,7 +337,10 @@ A person accepting a proposal, with or without edits. The person, not the AI, is
 A record, manual page or reading that an AI answer links to as its support.
 
 **Agent**:
-An outside AI program connected through the API or MCP server, acting as a named user or service account with a role.
+An outside AI program connected through the API or MCP server, acting as a named user or service account with a role. Its changes are proposals unless an admin has granted it direct writes.
+
+**Direct-write grant**:
+An admin's recorded permission for one named agent to make one kind of change without a person confirming each time.
 _Avoid_: Bot
 
 **Service account**:
@@ -330,8 +360,17 @@ The cloud plan with the whole product apart from the four Enterprise items.
 **Enterprise plan**:
 The cloud plan that adds single sign-on and provisioning, big-ERP connectors, company-wide control and custom roles.
 
+**User provisioning**:
+People and their site roles created, changed and removed automatically from the company's identity system.
+
+**Approval chain**:
+An approval rule with two or more approvers in order. Enterprise on the cloud.
+
+**Pushed policy**:
+A setting a company-level admin sets once and locks for every site.
+
 **Headcount band**:
-The size step that sets a site's cloud price, counted in people who do the work: technicians, leads and planners.
+The size step that sets a site's cloud price, counted in people who do the work: technicians, team leads, planners and storekeepers.
 _Avoid_: Seat, licence (for a person)
 
 **Contributor agreement**:
