@@ -74,7 +74,7 @@ Checked by the researcher on Nov 29 and Dec 2 unless marked otherwise.
 7. As a manager, I want downtime and cost per asset, so that I can spot the bad actors.
 
 **Work orders**
-8. As a planner, I want stages (requested, planned, parts ready, scheduled, in progress, done) each with its own date, so that the schedule reflects reality.
+8. As a planner, I want every status change (Requested, Approved, Planned, Scheduled, In progress, On hold, Complete, Closed) to keep its own date, and readiness shown separately, so that the schedule reflects reality.
 9. As a planner, I want to assign by person, crew and shift, including rotating shifts, so that the calendar matches the plant.
 10. As a technician, I want my list for today in priority order and available offline, so that I can start without signal.
 11. As a technician, I want to close a job with a photo and a spoken note, so that the record takes seconds.
@@ -137,7 +137,7 @@ V1 is everything below. The build order further down sequences it; it does not c
 |---|---|
 | Requests | A person with no account reports a problem from a QR scan in under 60 seconds with a photo. The planner sees it within 5 seconds online. The requester can view status from a link. |
 | Assets | Hierarchy of at least 6 levels. Every asset shows history, open work, documents, meters, parts and cost. Nameplate photo fills make, model, serial and ratings for review before saving. QR labels print in a batch. |
-| Work orders | Six stages, each with its own date and owner. Assignment by person, crew and shift pattern. Checklists with required readings and sign-off. Failure codes on close. Approval rules by type or cost. |
+| Work orders | Behaves as set out in "Work order rules" below, on web and phone. Checklists with required readings and sign-off. |
 | Mobile apps, all roles | iOS and Android. Planners, managers, storeroom and admins can do their daily work on the phone: triage requests; create, assign, schedule and approve work orders; manage assets, PMs, parts and purchasing; view dashboards; manage people. Only heavy one-off setup stays web-only: bulk import, the custom report builder, integration and single sign-on configuration. The phone screens are designed for the phone, not shrunk web pages. |
 | Field reliability | Every technician action works with no signal. Closing a routine job takes under 30 seconds with photo and voice. Sync state is always visible. In a 500-action offline test across 3 phones with forced conflicts, zero entries are lost and every conflict is shown to a person. |
 | Preventive maintenance | Calendar, running-hours and meter triggers, alone or combined; fixed and floating. In a 2-year simulation of 500 PMs with late, early and skipped completions, zero duplicate and zero missed work orders. Compliance is reported by asset and team. |
@@ -150,6 +150,28 @@ V1 is everything below. The build order further down sequences it; it does not c
 | AI | On by default on cloud; own key, own agent or off on any install. Voice to structured close-out, plain-language questions with linked sources, triage suggestions, manual-cited PM drafts. Anything that changes schedules, stock or orders needs a person's approval. Every feature works fully with AI off. |
 | Design | Every role's screens pass the design lead's review against the competitor teardown. One design system across web and mobile. Accessible contrast and touch targets usable with gloves. |
 | Self-host | One documented install on a clean machine in under 30 minutes, with backup, upgrade and restore proven. |
+
+## Work order rules
+
+Decided with Ife on 2026-12-02 (map ticket "Work order lifecycle and planning rules"). Terms are defined in `GLOSSARY.md`.
+
+1. **Status and readiness are separate.** Statuses: Requested, Approved, Planned, Scheduled, In progress, On hold, Complete, Closed. Each change keeps its own date. Readiness sits beside status.
+2. **Readiness checks:** parts kitted, machine available, permit or lockout, tools or contractor booked. Each applies only to work orders that need it. Ready means every applicable check is met.
+3. **Requests** are their own records. A planner approves a request into a new work order, merges it into an existing one, or rejects it with a reason the requester sees.
+4. **On-the-spot work orders:** a technician can create and start a Breakdown or Safety work order in one move. The planner sees it at once and it is flagged unplanned.
+5. **Work types** are a fixed set: Breakdown, Corrective, Preventive, Inspection, Safety, Improvement. Companies add sub-types beneath each.
+6. **Priority** is proposed from the asset's criticality and the problem's urgency, as a level 1 to 4 with a target finish time. A planner can override it with a reason.
+7. **Scheduling** is to a day and shift with an estimated duration. Exact start times are optional.
+8. **Assignment:** one lead, plus any number of other technicians or a crew. Each person logs their own time.
+9. **On hold** requires a reason from a list that ships with defaults (waiting for parts, machine access, vendor, approval, information) and that an admin can change. Time on hold is counted separately from working time.
+10. **Complete, then Closed.** The technician marks Complete; a supervisor reviews and Closes. Admins can set a work type to close automatically.
+11. **Close-out** for Breakdown and Corrective work requires problem, cause, remedy, time worked and parts used. Hum pre-fills these from the spoken note and photo for the technician to confirm. Admins choose required fields per work type; Preventive and Inspection default to checklist plus time. With AI off, the same fields are entered by hand.
+12. **Closed work orders are locked.** A supervisor can reopen one with a reason that stays in its history.
+13. **Follow-up work orders** are raised from inside a work order, linked to it, and land in the planner's queue.
+14. **Downtime** is recorded on the asset with its own stop and restart times, linked to the work order. It is not derived from work order duration.
+15. **Approval rules** are optional and off by default. An admin can switch them on by work type, estimated cost or site. Approval works from the phone and records who and when.
+16. **Planner's week:** the backlog beside a week grid of shifts and crews showing capacity against planned hours. The planner drags work orders in, sees which are not ready and why, and can ask Hum for a draft week to edit and accept.
+17. **Locked week:** locking is optional. Once locked, Hum reports schedule compliance and break-in work. Later changes are allowed and recorded.
 
 The numeric targets (30 seconds, 60 seconds, 5 seconds, 30 minutes, test sizes) are the product lead's proposals, not measured values. Changing them is Ife's call.
 
