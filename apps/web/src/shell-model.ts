@@ -112,6 +112,7 @@ export function syncPill(state: SyncState): { text: string; tone: SyncTone } {
 export const copy = {
   modulesNav: "Modules",
   hum: "Hum",
+  siteBadgeLabel: (code: string, name: string) => `Site ${code}, ${name}`,
   settings: "Settings",
   commandMenu: "Command menu",
   commandKey: "⌘K",
@@ -145,7 +146,7 @@ export const copy = {
   noActivity: "No activity yet",
   railRows: ["Asset state", "Condition signal", "Criticality", "QR label"],
   emptyValue: "—",
-  syncLabel: "Sync status",
+  syncLabel: "Sync status: ",
 } as const;
 
 export type Layout = "wide" | "compact";

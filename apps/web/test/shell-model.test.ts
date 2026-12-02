@@ -42,7 +42,9 @@ const syncStates: SyncState[] = [
 /** Every string the shell can put on screen, with sample values filled in. */
 function onScreenStrings(): string[] {
   const fromCopy = Object.values(copy).flatMap((v) => {
-    if (typeof v === "function") return [v(2 as never)];
+    if (typeof v === "function") {
+      return [(v as (...args: unknown[]) => string)("Sample", 2)];
+    }
     return typeof v === "string" ? [v] : [...v];
   });
   return [
