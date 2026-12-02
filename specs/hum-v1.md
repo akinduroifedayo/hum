@@ -1,7 +1,7 @@
 # Hum (open-source CMMS): V1 spec
 
 **Status:** DRAFT, written 2026-12-02 by the product lead. Not yet approved by Ife. No design or code exists.
-**Working name:** Hum ("the hum of a healthy plant"). Picked by Ife on Dec 2, relayed by Bjorn. A working brand until the researcher's trademark and domain screen clears.
+**Name:** Hum ("the hum of a healthy plant"). Kept by Ife on Dec 2 after seeing the name clearance screen, which rated it high risk. See "Pre-launch gates".
 **Research:** competitive teardown (Dec 2) and competitor and pain-point studies (Nov 29) by the researcher, kept in the team's shared Product Ideas folder; public sources only, nothing tested hands-on.
 
 ## Decisions Ife made on Dec 2 (his words or his picks)
@@ -210,6 +210,14 @@ Commercial targets are deferred with distribution.
 - Outreach, interviews, or anything posted publicly.
 - Any real employer's systems, data and vendors, entirely.
 
+## Pre-launch gates
+
+Nothing below blocks private development. Each must be cleared before anything goes public: a public repo, an app store listing, a domain, or a launch.
+
+1. **Trademark attorney's clearance and coexistence review of the name Hum.** The name screen of 2026-12-02 rated it high risk. Main conflicts: Hum Industrial (predictive-maintenance software for rail) and the live HUM trademark, registration 5147228 (vehicle diagnostics and maintenance records). Set by Ife on 2026-12-02.
+2. **Licence review** of the open core and any enterprise folder.
+3. **The owner's own pre-public checks**, tracked outside this repo.
+
 ## Open Questions
 
 For Ife:
@@ -217,7 +225,7 @@ For Ife:
 2. **Licence.** The playbook he shared suggests AGPL for the core plus a separate enterprise folder. Which v1 features, if any, sit in the paid enterprise folder? Decision 8 put single sign-on and approvals in v1 but not whether they are free. Needs a licence review before release.
 3. **Pricing shape** for cloud: per site, per seat, or flat tiers. Can wait until closer to launch.
 4. **Repo.** Answered Dec 2: private repo `hum`, opened on Ife's instruction ("open repo privately for now"). When it goes public is still his call.
-5. **Name.** Answered: Hum, as a working brand. Still pending: the researcher's trademark and domain screen.
+5. **Name.** Settled: Hum. Subject to the trademark gate under "Pre-launch gates".
 6. **Which ERP and which sensor feed** come first.
 7. **Owner's pre-public checks.** Tracked outside this repo (see the product lead). Must be settled before anything is public.
 
