@@ -18,9 +18,11 @@ Each was run and confirmed on macOS with Node 22.22 and pnpm 10.33.
 | Run locally (Postgres, server, web) | `pnpm dev` |
 | Start, verify, stop (no leftovers) | `pnpm dev --check` or `HUM_DEV_EXIT_AFTER_READY=1 pnpm dev` |
 | Phone app | `pnpm dev:mobile`, `pnpm dev:mobile:ios`, `pnpm dev:mobile:android` |
-| Test one app | `pnpm --filter @hum/server test` (also `@hum/web`, `@hum/mobile`) |
+| Test one app | `pnpm --filter @hum/server test` (also `@hum/web`, `@hum/mobile`, `@hum/db`) |
 | Test one file | `node --test apps/web/test/health.test.ts` |
-| App tests | `pnpm test:apps` |
+| App and package tests | `pnpm test:apps` |
+| Apply database migrations | `DATABASE_URL=... pnpm db:migrate` (also runs the schema check) |
+| Check every table has site, sync and audit fields | `DATABASE_URL=... pnpm db:check` |
 | Proofs | `pnpm test:proofs` |
 | Test everything | `pnpm test` |
 | Lint and format check | `pnpm lint` |
@@ -36,7 +38,8 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 - `apps/server` (`@hum/server`): Hono HTTP server. `src/app.ts` builds routes from injected dependencies, `src/index.ts` wires env, Postgres and signals. `src/health.ts` is the `HealthResponse` contract that web and mobile import as a type.
 - `apps/web` (`@hum/web`): React and Vite. Pure logic sits in `src/*.ts` with `node --test` tests, and components in `.tsx`. Vite proxies `/api` to the server.
 - `apps/mobile` (`@hum/mobile`): Expo SDK 53. Entry is `index.ts`. Pure logic in `src/`, tested with `node --test`.
-- `packages/`: shared packages, empty for now (data model #59, design tokens #60, sync #63 land here).
+- `packages/db` (`@hum/db`): the data model. SQL migrations in `migrations/`, applied in name order by `src/migrate.ts`. `src/records.ts` is the one write path (`withActor`, `createRecord`, `updateRecord`, `removeRecord`, `restoreRecord`, `readAuditTrail`). `src/schema-contract.ts` is the check that every table carries its site, sync and audit fields.
+- `packages/`: other shared packages land here (design tokens #60, sync #63).
 - `scripts/`: `dev.mjs` (local runner), `postgres.mjs` (dev and throwaway test clusters), `dev-mobile.mjs`, `run-proofs.mjs`.
 - `proofs/`: spec proofs. `offline-sync` and `pm-scheduling` are workspace packages; `import` and `parts-cost-ledger` have no dependencies.
 - `.hum/`: local Postgres data and logs, gitignored. Delete it to reset the dev database.
@@ -48,10 +51,18 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 - Biome owns formatting and lint for code and JSON. It skips `proofs/` and Markdown.
 - The server build emits with `rewriteRelativeImportExtensions`, so `.ts` imports become `.js` in `dist/`.
 
+## Data model
+
+- Every record table carries a scope (`site_id` referencing `site`, or `organisation_id` referencing `organisation` for organisation-wide tables), sync fields (`version`, `field_versions`, `sync_seq`, `deleted_at`) and audit fields (`created_at`, `created_by`, `updated_at`, `updated_by`). Copy the `site` table in `packages/db/migrations/0001_data_model_base.sql` and end the migration with `SELECT hum_attach_record_table('<table>');`.
+- Add-only tables (readings, movements, the audit trail) carry a scope, `sync_seq`, `created_at` and `created_by`, and the `hum_add_only_no_change` triggers. Copy `audit_entry`.
+- `packages/db/test/schema-contract.test.ts` fails CI when a table breaks these rules. Only `schema_migration` is exempt.
+- Change records only inside `withActor()`. Database triggers stamp the sync and audit fields and write the audit entry; a write with no actor, a `DELETE` and a `TRUNCATE` are refused. Remove a record with `removeRecord()`, which sets `deleted_at`.
+- Never edit an applied migration; add a new numbered file.
+
 ## Testing
 
 - Prefer `node:test` with behavior assertions. Tests live in each app's `test/` folder.
-- Server tests use `DATABASE_URL` when set (CI does this) and otherwise start a throwaway cluster through `scripts/postgres.mjs`. This needs `initdb` and `pg_ctl` installed locally.
+- Server and `@hum/db` tests use `DATABASE_URL` when set (CI does this) and otherwise start a throwaway cluster through `scripts/postgres.mjs`. This needs `initdb` and `pg_ctl` installed locally. Each `@hum/db` test file creates and drops its own database, so the role needs `CREATEDB`.
 - Before a PR: `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` all pass. CI (`.github/workflows/ci.yml`) runs exactly these on Ubuntu with a Postgres 16 service.
 
 ## Deploy
