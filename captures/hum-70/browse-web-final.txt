@@ -1,0 +1,156 @@
+- generic [ref=e698] clickable [onclick]
+  - navigation "Modules" [ref=e699]
+    - image "Hum"
+    - button "Site EXP, Example Plant" [expanded=false, ref=e705]
+      - StaticText "EXP"
+    - separator
+    - list
+      - listitem [level=1]
+        - generic
+          - button "Work orders" [ref=e724]
+      - listitem [level=1]
+        - generic
+          - button "PMs" [ref=e725]
+      - listitem [level=1]
+        - button "Assets" [ref=e726]
+      - listitem [level=1]
+        - generic
+          - button "Parts" [ref=e727]
+      - listitem [level=1]
+        - generic
+          - button "Reports" [ref=e728]
+    - button "Settings" [ref=e706]
+    - button "Your account, Avery Sample" [expanded=false, ref=e707]
+  - complementary "Locations and assets at Example Plant"
+    - heading "Assets 27" [level=2, ref=e700]
+      - StaticText "Assets"
+      - StaticText "27"
+    - group "Assets view"
+      - button "Tree" [ref=e708]
+      - button "List" [ref=e709]
+    - generic
+      - searchbox "Find location, asset or code" [ref=e710]: AST-0022
+        - StaticText "AST-0022"
+      - button "Clear filter" [ref=e711]
+    - paragraph
+      - StaticText "Searching all of Example Plant"
+    - tree "Locations and assets at Example Plant" [ref=e701] focusable [tabindex]
+      - treeitem "Example Plant, 27 assets" [level=1, expanded=true, ref=e712]
+        - StaticText "Example Plant"
+        - button "Actions for Example Plant" [ref=e721]
+      - treeitem "Packaging Hall, LOC-0001, 27 assets" [level=2, expanded=true, ref=e713]
+        - StaticText "Packaging Hall"
+        - button "Actions for Packaging Hall" [ref=e722]
+      - treeitem "Line 3, LOC-0002, 27 assets" [level=3, expanded=true, ref=e714]
+        - StaticText "Line 3"
+        - button "Actions for Line 3" [ref=e723]
+      - treeitem "Browser Pump 70 L1, AST-0022" [level=4, ref=e715]
+        - StaticText "Browser Pump 70 L1"
+    - StaticText "Example Plant"
+    - StaticText "8 locations"
+  - main
+    - sectionheader
+      - navigation "Breadcrumb" [ref=e716]
+        - list
+          - listitem [level=1]
+            - button "Example Plant" [ref=e729]
+          - listitem [level=1]
+            - StaticText "›"
+            - generic
+              - StaticText "…"
+              - StaticText "›"
+            - button "Browser Pump 70 L5" [ref=e730] hint="in:…"
+          - listitem [level=1]
+            - StaticText "›"
+            - StaticText "Browser Pump 70 L6 revised"
+      - button "Edit" [ref=e717]
+      - button "Add child asset" [ref=e718]
+    - heading "Browser Pump 70 L6 revised" [level=1, ref=e702]
+    - paragraph
+      - StaticText "AST-0027 · Pump"
+    - StaticText "In service"
+    - generic
+      - heading "Pump fields" [level=2, ref=e719]
+      - paragraph
+        - StaticText "From the Pump asset type"
+      - DescriptionList
+        - term "Make"
+        - definition
+          - StaticText "—"
+        - term "Model"
+        - definition
+          - StaticText "P-411"
+        - term "Serial number"
+        - definition
+          - StaticText "—"
+        - term "Installed"
+        - definition
+          - StaticText "—"
+        - term "Flow rate"
+        - definition
+          - StaticText "48.5 L/min"
+        - term "Head"
+        - definition
+          - StaticText "—"
+        - term "Seal type"
+        - definition
+          - StaticText "—"
+        - term "Fluid"
+        - definition
+          - StaticText "—"
+    - generic
+      - heading "Child assets" [level=2, ref=e720]
+      - paragraph
+        - StaticText "0"
+      - paragraph
+        - StaticText "No child assets yet."
+  - complementary "Asset details"
+    - heading "DETAILS" [level=2, ref=e703]
+    - DescriptionList
+      - term "Asset state"
+      - definition
+        - StaticText "In service"
+      - term "Asset type"
+      - definition
+        - StaticText "Pump"
+      - term "Location path"
+      - definition
+        - list
+          - listitem [level=1]
+            - button "Example Plant" [ref=e731]
+          - listitem [level=1]
+            - StaticText "›"
+            - button "Packaging Hall" [ref=e732]
+          - listitem [level=1]
+            - StaticText "›"
+            - button "Line 3" [ref=e733]
+      - term "Asset path"
+      - definition
+        - list
+          - listitem [level=1]
+            - button "Browser Pump 70 L1" [ref=e734]
+          - listitem [level=1]
+            - StaticText "›"
+            - button "Browser Pump 70 L2" [ref=e735]
+          - listitem [level=1]
+            - StaticText "›"
+            - button "Browser Pump 70 L3" [ref=e736]
+          - listitem [level=1]
+            - StaticText "›"
+            - button "Browser Pump 70 L4" [ref=e737]
+          - listitem [level=1]
+            - StaticText "›"
+            - button "Browser Pump 70 L5" [ref=e738]
+          - listitem [level=1]
+            - StaticText "›"
+            - StaticText "Browser Pump 70 L6 revised"
+      - term "Added"
+      - definition
+        - StaticText "3 Dec 2026 · Avery Sample"
+  - contentinfo
+    - button "Command menu" [ref=e704]
+    - StaticText "Example Plant"
+    - status
+      - StaticText "Sync status:"
+      - StaticText "Synced"
+  - status

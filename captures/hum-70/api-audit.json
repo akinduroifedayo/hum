@@ -1,0 +1,87 @@
+{
+  "chain": [
+    {
+      "id": "97da6cf0-81a2-44e0-b5e9-c5bb5641a5b5",
+      "code": "AST-0016",
+      "name": "API acceptance d5279156 level 1",
+      "parent_id": null
+    },
+    {
+      "id": "6efd3237-1de7-413d-a273-9003bd9ba67a",
+      "code": "AST-0017",
+      "name": "API acceptance d5279156 level 2",
+      "parent_id": "97da6cf0-81a2-44e0-b5e9-c5bb5641a5b5"
+    },
+    {
+      "id": "46f083b6-0707-486b-ba14-d140aa370210",
+      "code": "AST-0018",
+      "name": "API acceptance d5279156 level 3",
+      "parent_id": "6efd3237-1de7-413d-a273-9003bd9ba67a"
+    },
+    {
+      "id": "43196f31-074a-4302-8647-f1bb9fe0a262",
+      "code": "AST-0019",
+      "name": "API acceptance d5279156 level 4",
+      "parent_id": "46f083b6-0707-486b-ba14-d140aa370210"
+    },
+    {
+      "id": "218dc4ad-5e4c-4e2c-bb26-2a7a12abfe9a",
+      "code": "AST-0020",
+      "name": "API acceptance d5279156 level 5",
+      "parent_id": "43196f31-074a-4302-8647-f1bb9fe0a262"
+    },
+    {
+      "id": "8e6716f7-4e45-4d4c-9c4e-8a391ddc8f90",
+      "code": "AST-0021",
+      "name": "API acceptance d5279156 level 6",
+      "parent_id": "218dc4ad-5e4c-4e2c-bb26-2a7a12abfe9a"
+    }
+  ],
+  "refusedCrossLocation": "asset_parent_other_location",
+  "exactAudit": [
+    {
+      "action": "create",
+      "before": null,
+      "after": {
+        "name": "API acceptance d5279156 level 6",
+        "model": "P-410",
+        "field_values": {
+          "45ec2555-a2aa-4213-b04f-94f6e080ff5e": 35.25,
+          "fe267ebf-ba44-41f3-8289-bc1d97230b97": "e5f41c5d-bde8-40f4-8bf3-2cb874823b76"
+        },
+        "parent_id": "218dc4ad-5e4c-4e2c-bb26-2a7a12abfe9a",
+        "location_id": "b61869d7-5332-44a7-9f36-aecab32f1e55",
+        "state": "in_service"
+      },
+      "actor": "8a28e70f-44df-415a-b070-0ef91b1feea1",
+      "time": "2026-12-03T17:50:17.327Z"
+    },
+    {
+      "action": "update",
+      "before": {
+        "name": "API acceptance d5279156 level 6",
+        "model": "P-410",
+        "field_values": {
+          "45ec2555-a2aa-4213-b04f-94f6e080ff5e": 35.25,
+          "fe267ebf-ba44-41f3-8289-bc1d97230b97": "e5f41c5d-bde8-40f4-8bf3-2cb874823b76"
+        },
+        "parent_id": "218dc4ad-5e4c-4e2c-bb26-2a7a12abfe9a",
+        "location_id": "b61869d7-5332-44a7-9f36-aecab32f1e55",
+        "state": "in_service"
+      },
+      "after": {
+        "name": "API acceptance d5279156 level 6 revised",
+        "model": "P-411",
+        "field_values": {
+          "45ec2555-a2aa-4213-b04f-94f6e080ff5e": 48.5,
+          "fe267ebf-ba44-41f3-8289-bc1d97230b97": "e5f41c5d-bde8-40f4-8bf3-2cb874823b76"
+        },
+        "parent_id": "218dc4ad-5e4c-4e2c-bb26-2a7a12abfe9a",
+        "location_id": "b61869d7-5332-44a7-9f36-aecab32f1e55",
+        "state": "in_service"
+      },
+      "actor": "8a28e70f-44df-415a-b070-0ef91b1feea1",
+      "time": "2026-12-03T17:50:17.348Z"
+    }
+  ]
+}
