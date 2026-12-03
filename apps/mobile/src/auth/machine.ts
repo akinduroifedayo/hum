@@ -1,4 +1,5 @@
 import type { Profile } from "./profile.ts";
+import type { SavedToken } from "./saved.ts";
 
 /** The server a phone that never signed in talks to, and whether the person typed it. */
 export interface ServerChoice {
@@ -39,7 +40,7 @@ export type AppEvent =
   | {
       type: "booted";
       profile: Profile | null;
-      token: string | null;
+      token: SavedToken | null;
       humCloud: string;
     }
   | {
@@ -75,14 +76,22 @@ const freshSignIn = (
   notice: SignInNotice | null,
 ): AppState => ({ kind: "sign-in", server, profile: null, email: "", notice });
 
-/** The screen for what the phone holds when it opens. */
+/**
+ * The screen for what the phone holds when it opens. Signed in only when the
+ * token was issued to the profile's person on the profile's server; any other
+ * token opens no store.
+ */
 function opened(
   profile: Profile | null,
-  token: string | null,
+  token: SavedToken | null,
   humCloud: string,
 ): AppState {
-  if (profile && token)
-    return { kind: "signed-in", profile, token, via: "boot" };
+  if (
+    profile &&
+    token?.personId === profile.view.person.id &&
+    token.server === profile.server
+  )
+    return { kind: "signed-in", profile, token: token.token, via: "boot" };
   if (profile?.ended === "session_ended")
     return { kind: "session-ended", profile };
   if (profile)

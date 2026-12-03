@@ -29,6 +29,7 @@ import {
   type Profile,
   parseProfile,
 } from "../src/auth/profile.ts";
+import type { Saved } from "../src/auth/saved.ts";
 import { displayServer, normaliseServer } from "../src/auth/server.ts";
 import { liveStatus } from "../src/shell/sync.ts";
 import { storeFileName, watchSession } from "../src/sync/person-store.ts";
@@ -53,9 +54,12 @@ const profile: Profile = newProfile(HUM_CLOUD, view);
 
 const run = (events: AppEvent[], from: AppState = initialState) =>
   events.reduce(reduce, from);
-const boot = (saved: { profile: Profile | null; token: string | null }) =>
+const boot = (saved: Saved) =>
   run([{ type: "booted", ...saved, humCloud: HUM_CLOUD }]);
-const signedIn = boot({ profile, token: "t-1" });
+const signedIn = boot({
+  profile,
+  token: { token: "t-1", personId: "p-1", server: HUM_CLOUD },
+});
 
 describe("opening the app", () => {
   it("opens straight to the shell when signed in, with no network call first", () => {

@@ -13,12 +13,39 @@ export interface ProfileFile {
   set(text: string): void;
 }
 
+/**
+ * The session token with the person and server it was issued to, kept as one
+ * secure value so the two can never come from different sign-ins.
+ */
+export interface SavedToken {
+  token: string;
+  personId: string;
+  server: string;
+}
+
 export interface Saved {
   profile: Profile | null;
-  token: string | null;
+  token: SavedToken | null;
 }
 
 const TOKEN = "hum.token";
+
+/** Null for anything else, including the bare token an older build saved. */
+function parseSavedToken(text: string | null): SavedToken | null {
+  if (text === null) return null;
+  try {
+    const body: unknown = JSON.parse(text);
+    if (typeof body !== "object" || body === null) return null;
+    const { token, personId, server } = body as Record<string, unknown>;
+    return typeof token === "string" &&
+      typeof personId === "string" &&
+      typeof server === "string"
+      ? { token, personId, server }
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * What the phone keeps between launches. The token is the one secret, so it
@@ -44,13 +71,21 @@ export function phoneStorage(secure: SecureSlots, profiles: ProfileFile) {
         await forgetToken();
         return { profile, token: null };
       }
-      return { profile, token };
+      return { profile, token: parseSavedToken(token) };
     },
     saveProfile,
-    /** Keeps a new sign-in: the token, then the profile that says who it is. */
+    /**
+     * Keeps a new sign-in: the profile first, then the token with its owner.
+     * Dying between the two leaves the new profile and no token for it.
+     */
     async saveSignIn(profile: Profile, token: string): Promise<void> {
-      await secure.set(TOKEN, token);
       saveProfile(profile);
+      const saved: SavedToken = {
+        token,
+        personId: profile.view.person.id,
+        server: profile.server,
+      };
+      await secure.set(TOKEN, JSON.stringify(saved));
     },
     forgetToken,
   };
