@@ -25,6 +25,7 @@ import { codeTile, HumText, inverse, Press, useShell } from "./ui";
 const linkIcons: Record<LinkId | ScreenId, IconName> = {
   sites: "building",
   locations: "pin",
+  "asset-types": "layers",
   people: "people",
   audit: "clock",
   settings: "sliders",
@@ -33,11 +34,13 @@ const linkIcons: Record<LinkId | ScreenId, IconName> = {
 export function SheetSection({
   title,
   first = false,
+  foot,
   radioGroup = false,
   children,
 }: {
   title: string | null;
   first?: boolean;
+  foot?: string;
   radioGroup?: boolean;
   children: ReactNode;
 }) {
@@ -67,6 +70,15 @@ export function SheetSection({
           </HumText>
         ) : null}
         {children}
+        {foot ? (
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            style={styles.flatFoot}
+          >
+            {foot}
+          </HumText>
+        ) : null}
       </View>
     );
   return (
@@ -103,6 +115,15 @@ export function SheetSection({
           </Fragment>
         ))}
       </View>
+      {foot ? (
+        <HumText
+          type="body"
+          color={colors.textMuted}
+          style={styles.sectionTitle}
+        >
+          {foot}
+        </HumText>
+      ) : null}
     </View>
   );
 }
@@ -245,6 +266,25 @@ function Row({
       />
     );
   }
+  if (row.kind === "screen" && row.id === "asset-types") {
+    return (
+      <SheetButton
+        label={row.label}
+        spokenLabel={
+          row.count === null ? row.label : `${row.label}, ${row.count}`
+        }
+        icon={<IconTile name={linkIcons[row.id]} />}
+        trailing={
+          row.count === null ? null : (
+            <HumText type="body-large" color={colors.textSecondary}>
+              {String(row.count)}
+            </HumText>
+          )
+        }
+        onPress={() => onOpenScreen(row.id)}
+      />
+    );
+  }
   if (row.kind === "screen") {
     return (
       <SheetButton
@@ -303,6 +343,7 @@ export function SiteSheet({
   onClose,
   onSelectSite,
   onOpenScreen,
+  typesCount,
   onMessage,
   onSignOut,
   footer,
@@ -312,6 +353,7 @@ export function SiteSheet({
   onClose: () => void;
   onSelectSite: (siteCode: string) => void;
   onOpenScreen: (id: ScreenId) => void;
+  typesCount: number | null;
   onMessage: (message: string) => void;
   onSignOut: () => void;
   footer?: ReactNode;
@@ -323,7 +365,7 @@ export function SiteSheet({
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const avatar = inverse(colors, scheme);
-  const groups = sheetGroups(session);
+  const groups = sheetGroups(session, typesCount);
   const choosing = (groups.find((g) => g.id === "site")?.rows.length ?? 0) > 1;
 
   const scrollY = useRef(0);
@@ -365,6 +407,7 @@ export function SiteSheet({
         <SheetSection
           key={group.id}
           title={group.title}
+          foot={group.foot}
           radioGroup={group.id === "site" && choosing}
         >
           {group.rows.map((row) => (
@@ -512,6 +555,7 @@ const styles = StyleSheet.create({
   flatContent: {},
   section: { gap: spacing.sm },
   flatSection: { paddingVertical: spacing.sm },
+  flatFoot: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   flatTitle: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,

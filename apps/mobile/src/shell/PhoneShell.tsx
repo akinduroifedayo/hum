@@ -363,6 +363,8 @@ export interface PhoneShellProps {
   onSiteChange: (siteCode: string) => boolean;
   screen?: ManageOverlay | null;
   onOpenScreen: (id: ManageOverlay) => void;
+  /** Live asset types the phone last saw at this site, for the sheet's row. */
+  typesCount: number | null;
   onSignOut: () => void;
   onRetrySync: () => void;
   /** The current site's locations, read from and written to the phone's store. */
@@ -385,6 +387,7 @@ function Frame({
   onSiteChange,
   screen,
   onOpenScreen,
+  typesCount,
   onSignOut,
   onRetrySync,
   locations,
@@ -576,6 +579,7 @@ function Frame({
             onOpenScreen(id);
           }
         }}
+        typesCount={typesCount}
         onMessage={showMessage}
         onSignOut={onSignOut}
         footer={sheetFooter}

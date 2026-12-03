@@ -6,11 +6,14 @@ import "./auth.css";
 import "./sites.css";
 import "./people.css";
 import "./locations.css";
-import { type Role, sampleSession, withRole } from "@hum/session";
-import { StrictMode, useMemo, useState } from "react";
+import "./asset-types.css";
+import { can, type Role, sampleSession, withRole } from "@hum/session";
+import { StrictMode, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { createPreviewAssetTypesApi } from "./asset-types/preview-api.ts";
 import { AuthApp } from "./auth/AuthApp.tsx";
+import { memoryStore } from "./device.ts";
 import { createPreviewLocationsApi } from "./locations/preview-api.ts";
 import { createPeopleApi } from "./people-api.ts";
 import { mayManagePeople } from "./people-model.ts";
@@ -29,12 +32,36 @@ const previewRole = roleFromSearch(window.location.search, import.meta.env.DEV);
 
 const defaults = { timeZone: "America/Chicago", currency: "USD" };
 
+function subscribeOnline(onChange: () => void) {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+}
+
 function Preview({ role }: { role: Role }) {
+  const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
   const [code, setCode] = useState(sampleSession.currentSiteCode);
-  const session = { ...withRole(sampleSession, role), currentSiteCode: code };
+  // Asset types change only for a company-level role, so the preview holds the role company-wide.
+  const companyRole = can(role, "editAssetTypes") ? role : null;
+  const session = {
+    ...withRole(sampleSession, role),
+    currentSiteCode: code,
+    companyRole,
+  };
   const api = useMemo(() => createSitesApi(), []);
   const peopleApi = useMemo(() => createPeopleApi(), []);
   const locationsApi = useMemo(() => createPreviewLocationsApi(), []);
+  const assetTypes = useMemo(
+    () => ({
+      api: createPreviewAssetTypesApi(companyRole !== null),
+      identity: { organisationId: "preview", personId: "preview" },
+      store: memoryStore(),
+    }),
+    [companyRole],
+  );
   const choices = useMemo(() => {
     let made: ReturnType<typeof siteChoices> | null = null;
     return () => {
@@ -47,7 +74,7 @@ function Preview({ role }: { role: Role }) {
       session={session}
       sites={{
         organisation: "Northfield Foods",
-        online: true,
+        online,
         api,
         choices,
         locale: "en-US",
@@ -62,6 +89,7 @@ function Preview({ role }: { role: Role }) {
         onPeopleChanged: () => {},
       }}
       locationsApi={locationsApi}
+      assetTypes={assetTypes}
       sync={{ kind: "synced" }}
       onSignOut={() => window.location.assign("/")}
     />

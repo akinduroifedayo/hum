@@ -411,6 +411,10 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
           person_id: personId,
           roles: ["Admin"],
         });
+        // The 34 starter asset types, in the units just picked (Foundation rule 12).
+        await tx.client.query("SELECT hum_provision_starter_asset_types($1)", [
+          organisation.id,
+        ]);
         return openSession(
           tx,
           organisation.id,
