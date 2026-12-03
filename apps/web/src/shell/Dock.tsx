@@ -199,7 +199,7 @@ function AccountMenu({
   );
 }
 
-export type ShellPage = "assets" | "sites" | "asset-types";
+export type ShellPage = "assets" | "sites" | "people" | "asset-types";
 
 export function Dock({
   session,
@@ -224,7 +224,7 @@ export function Dock({
   const site = currentSite(session);
   const role = currentRole(session);
   const admin = managesSites(session);
-  const managing = page === "sites" || page === "asset-types";
+  const managing = page !== "assets";
   const [tip, setTip] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);

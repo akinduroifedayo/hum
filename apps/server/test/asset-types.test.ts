@@ -24,6 +24,7 @@ import { createApp } from "../src/app.ts";
 import { createAssetTypesService } from "../src/asset-types.ts";
 import { createAuthService } from "../src/auth.ts";
 import { createLocationsService } from "../src/locations.ts";
+import { createPeopleService } from "../src/people.ts";
 import { createSitesService } from "../src/sites.ts";
 import {
   PASSWORD,
@@ -55,6 +56,7 @@ describe("asset types API (Foundation rules 2, 4 and 12)", () => {
         sync: h.sync,
         sites: createSitesService({ pool: h.appPool }),
         locations: createLocationsService({ pool: h.appPool }),
+        people: createPeopleService({ pool: h.appPool, auth: h.auth }),
         assetTypes: createAssetTypesService({ pool: h.appPool }),
       },
     });

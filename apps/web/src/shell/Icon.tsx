@@ -148,7 +148,6 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M12 5h7M12 12h7M12 19h7" />
     </>
   ),
-  plus: <path d="M12 5v14M5 12h14" />,
   "arrow-up": <path d="M12 19V5M6.5 10.5L12 5l5.5 5.5" />,
   "arrow-down": <path d="M12 5v14M6.5 13.5L12 19l5.5-5.5" />,
   archive: (
@@ -190,6 +189,37 @@ const paths: Record<IconId, ReactNode> = {
     <>
       <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />
       <path d="M14 8l4 4-4 4M18 12H9" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  copy: (
+    <>
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+      <path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
+    </>
+  ),
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  ban: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M6.5 6.5l11 11" />
+    </>
+  ),
+  "person-plus": (
+    <>
+      <circle cx="10" cy="8.5" r="3.5" />
+      <path d="M3.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M18 8v6M15 11h6" />
+    </>
+  ),
+  "link-off": (
+    <>
+      <path d="M10 14.5l-1.8 1.8a3 3 0 0 1-4.2-4.2L6 10M14 9.5l1.8-1.8a3 3 0 0 1 4.2 4.2L18 14" />
+      <path d="M9.5 12h1M13.5 12h1M4 4l16 16" />
     </>
   ),
 };

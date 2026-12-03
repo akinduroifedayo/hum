@@ -37,6 +37,7 @@ import {
 import { EmptyState, NoConnection, SyncPill } from "./parts";
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
+import type { ManageOverlay } from "./sheet.ts";
 import { type ShellStatus, syncPill } from "./sync.ts";
 import {
   defaultTab,
@@ -47,6 +48,8 @@ import {
   tabs,
 } from "./tabs.ts";
 import { HumText, inverse, Press, ShellProvider, useShell } from "./ui";
+
+export { SyncPill } from "./parts";
 
 const tabIcons: Record<TabId, IconName> = {
   today: "today",
@@ -358,8 +361,8 @@ export interface PhoneShellProps {
   /** A message shown once when the shell opens, such as first run's done toast. */
   openingMessage?: string;
   onSiteChange: (siteCode: string) => boolean;
-  onOpenSites: () => void;
-  onOpenAssetTypes: () => void;
+  screen?: ManageOverlay | null;
+  onOpenScreen: (id: ManageOverlay) => void;
   /** Live asset types the phone last saw at this site, for the sheet's row. */
   typesCount: number | null;
   onSignOut: () => void;
@@ -381,8 +384,8 @@ function Frame({
   status,
   openingMessage,
   onSiteChange,
-  onOpenSites,
-  onOpenAssetTypes,
+  screen,
+  onOpenScreen,
   typesCount,
   onSignOut,
   locations,
@@ -560,24 +563,20 @@ function Frame({
       )}
 
       <SiteSheet
-        visible={sheetOpen}
+        visible={sheetOpen && !screen}
         session={session}
         onClose={() => setSheetOpen(false)}
         onSelectSite={(code) => {
           if (onSiteChange(code)) setSheetOpen(false);
         }}
-        onOpenSites={() => {
-          setSheetOpen(false);
-          onOpenSites();
-        }}
-        onOpenLocations={() => {
-          setSheetOpen(false);
-          assets.open(null);
-          selectTab("assets");
-        }}
-        onOpenAssetTypes={() => {
-          setSheetOpen(false);
-          onOpenAssetTypes();
+        onOpenScreen={(id) => {
+          if (id === "locations") {
+            setSheetOpen(false);
+            assets.open(null);
+            selectTab("assets");
+          } else {
+            onOpenScreen(id);
+          }
         }}
         typesCount={typesCount}
         onMessage={showMessage}

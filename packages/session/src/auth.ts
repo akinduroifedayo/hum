@@ -130,7 +130,7 @@ export function passwordProblem(password: string): SetupProblem | null {
   return null;
 }
 
-function emailProblem(email: string): SetupProblem | null {
+export function emailProblem(email: string): SetupProblem | null {
   const normal = normaliseEmail(email);
   if (normal === "") return "blank";
   if (!EMAIL.test(normal) || normal.length > MAX_EMAIL_LENGTH)

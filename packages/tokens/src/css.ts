@@ -5,13 +5,16 @@ import {
   controlHeight,
   disabledOpacity,
   fontFamilies,
+  iconSize,
   motion,
+  peopleStyle,
   primitives,
   radius,
   shadows,
   spacing,
   type TokenValue,
   type TypeRole,
+  webDimensions,
   webType,
 } from "./tokens.ts";
 
@@ -72,6 +75,22 @@ export function generateCss(): string {
   for (const [name, value] of Object.entries(spacing)) {
     root.push(`--space-${name}: ${value}px;`);
   }
+  for (const [name, value] of Object.entries(webDimensions)) {
+    root.push(`--${name}: ${value}px;`);
+  }
+  root.push(`--opacity-access-ended: ${peopleStyle.endedOpacity};`);
+  root.push(`--opacity-people-submitting: ${peopleStyle.submittingOpacity};`);
+  root.push(`--people-empty-top: ${peopleStyle.emptyTop};`);
+  root.push(`--icon-compact-size: ${iconSize.compact}px;`);
+  root.push("--people-gutter: var(--space-3xl);");
+  root.push("--people-pair-columns: repeat(2, minmax(0, 1fr));");
+  root.push("--people-site-picker-max: calc(50% - var(--space-sm));");
+  root.push(
+    "--people-role-columns: var(--site-code-tile) minmax(0, var(--site-role-name-max)) minmax(0, 1fr);",
+  );
+  root.push("--people-role-chips-column: auto;");
+  root.push("--people-empty-padding-start: calc(var(--space-3xl) * 3);");
+  root.push("--people-empty-padding-end: var(--space-3xl);");
   root.push(`--height-btn-primary: ${controlHeight.web.buttonPrimary}px;`);
   root.push(`--height-btn-ai: ${controlHeight.web.buttonAiConfirm}px;`);
   root.push(`--height-btn-secondary: ${controlHeight.web.buttonSecondary}px;`);
@@ -111,6 +130,17 @@ export function generateCss(): string {
       darkLines(),
     ),
     block('[data-theme="dark"]', darkLines()),
+    media(`(max-width: ${peopleStyle.web.narrowMax}px)`, ":root", [
+      "--people-gutter: var(--space-lg);",
+    ]),
+    media(`(max-width: ${peopleStyle.web.stackedMax}px)`, ":root", [
+      "--people-pair-columns: minmax(0, 1fr);",
+      "--people-site-picker-max: none;",
+      "--people-role-columns: var(--site-code-tile) minmax(0, 1fr);",
+      "--people-role-chips-column: 2;",
+      "--people-empty-padding-start: var(--space-lg);",
+      "--people-empty-padding-end: var(--space-lg);",
+    ]),
     media("(prefers-reduced-motion: reduce)", ":root", reduced),
   ].join("\n\n")}\n`;
 }

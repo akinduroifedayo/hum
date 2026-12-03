@@ -13,9 +13,12 @@ import { sheet, sheetLinks } from "./copy.ts";
 
 export type LinkId = keyof typeof sheetLinks;
 
+export type ManageOverlay = "sites" | "people" | "asset-types";
+export type ScreenId = ManageOverlay | "locations";
+
 export type SheetRow =
   | { kind: "site"; site: Site; role: Role; current: boolean }
-  | { kind: "screen"; id: "sites" | "locations"; label: string }
+  | { kind: "screen"; id: Exclude<ScreenId, "asset-types">; label: string }
   | {
       kind: "screen";
       id: "asset-types";
@@ -46,7 +49,7 @@ function link(id: LinkId): SheetRow {
 const manageRows: Record<ManageItem, SheetRow> = {
   "Sites & locations": { kind: "screen", id: "sites", label: sheet.sites },
   Locations: { kind: "screen", id: "locations", label: sheet.locations },
-  "People & roles": link("people"),
+  "People & roles": { kind: "screen", id: "people", label: sheet.people },
   "Audit trail": link("audit"),
 };
 
@@ -98,7 +101,9 @@ export function sheetGroups(
   );
   if (editor) {
     // After Sites or Locations, before People & roles and Audit trail (54-19).
-    const at = manage.findIndex((r) => r.kind === "link");
+    const at = manage.findIndex(
+      (r) => r.kind === "link" || (r.kind === "screen" && r.id === "people"),
+    );
     manage.splice(at === -1 ? manage.length : at, 0, types);
   }
   if (manage.length > 0) {

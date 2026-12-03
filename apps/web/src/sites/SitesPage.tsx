@@ -4,8 +4,10 @@ import {
   type Session,
   type SiteDetails,
 } from "@hum/session";
+import { iconSize } from "@hum/tokens";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { assetTypesCopy } from "../asset-types-copy.ts";
+import { peopleCopy } from "../people-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { type SiteChoices, timeZoneLabel } from "../site-fields.ts";
@@ -35,6 +37,8 @@ export interface SitesPageProps {
   notify: (message: string) => void;
   onSitesChanged: () => void;
   onAssetTypes: () => void;
+  /** Opens Settings › People & roles; absent when the person may not. */
+  onPeople?: () => void;
 }
 
 function SettingsTray({
@@ -42,12 +46,14 @@ function SettingsTray({
   count,
   notify,
   onAssetTypes,
+  onPeople,
   onClose,
 }: {
   organisation: string;
   count: number | null;
   notify: (message: string) => void;
   onAssetTypes: () => void;
+  onPeople?: () => void;
   onClose?: () => void;
 }) {
   return (
@@ -74,6 +80,12 @@ function SettingsTray({
             <span className="settings-count">{count}</span>
           )}
         </span>
+        {onPeople ? (
+          <button type="button" className="settings-item" onClick={onPeople}>
+            <Icon id="person" size={iconSize.small} />
+            {peopleCopy.peopleAndRoles}
+          </button>
+        ) : null}
         <button type="button" className="settings-item" onClick={onAssetTypes}>
           <Icon id="cube" size={16} />
           {assetTypesCopy.assetTypes}
@@ -84,7 +96,7 @@ function SettingsTray({
           className="settings-item"
           onClick={() => notify(sitesCopy.profileLater)}
         >
-          <Icon id="person" size={16} />
+          <Icon id="person" size={iconSize.small} />
           {sitesCopy.yourProfile}
         </button>
       </nav>
@@ -209,6 +221,7 @@ export function SitesPage({
   notify,
   onSitesChanged,
   onAssetTypes,
+  onPeople,
 }: SitesPageProps) {
   const compact = layout === "compact";
   const [list, setList] = useState<SitesList>({ kind: "loading" });
@@ -294,6 +307,7 @@ export function SitesPage({
       count={count}
       notify={notify}
       onAssetTypes={onAssetTypes}
+      onPeople={onPeople}
       onClose={
         compact
           ? () => {

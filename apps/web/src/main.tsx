@@ -4,6 +4,7 @@ import "./primitives.css";
 import "./shell.css";
 import "./auth.css";
 import "./sites.css";
+import "./people.css";
 import "./locations.css";
 import "./asset-types.css";
 import { can, type Role, sampleSession, withRole } from "@hum/session";
@@ -14,6 +15,8 @@ import { createPreviewAssetTypesApi } from "./asset-types/preview-api.ts";
 import { AuthApp } from "./auth/AuthApp.tsx";
 import { memoryStore } from "./device.ts";
 import { createPreviewLocationsApi } from "./locations/preview-api.ts";
+import { createPeopleApi } from "./people-api.ts";
+import { mayManagePeople } from "./people-model.ts";
 import { Shell } from "./shell/Shell.tsx";
 import { roleFromSearch } from "./shell-model.ts";
 import { siteChoices } from "./site-fields.ts";
@@ -49,6 +52,7 @@ function Preview({ role }: { role: Role }) {
     companyRole,
   };
   const api = useMemo(() => createSitesApi(), []);
+  const peopleApi = useMemo(() => createPeopleApi(), []);
   const locationsApi = useMemo(() => createPreviewLocationsApi(), []);
   const assetTypes = useMemo(
     () => ({
@@ -78,6 +82,11 @@ function Preview({ role }: { role: Role }) {
         onSitesChanged: () => {},
         onSwitchSite: (id) =>
           setCode(session.sites.find((s) => s.id === id)?.code ?? code),
+      }}
+      people={{
+        api: peopleApi,
+        sites: mayManagePeople([role]) ? session.sites : [],
+        onPeopleChanged: () => {},
       }}
       locationsApi={locationsApi}
       assetTypes={assetTypes}

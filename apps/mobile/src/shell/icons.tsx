@@ -67,6 +67,10 @@ const glyphs = {
   "chevron-down": { strokeWidth: 2.4, shapes: [{ d: "M6 9l6 6 6-6" }] },
   "chevron-right": { strokeWidth: 2.4, shapes: [{ d: "M9 5l7 7-7 7" }] },
   "chevron-left": { strokeWidth: 2.4, shapes: [{ d: "M15 5l-7 7 7 7" }] },
+  "chevron-up-down": {
+    strokeWidth: 2.4,
+    shapes: [{ d: "M8 9l4-4 4 4M8 15l4 4 4-4" }],
+  },
   "arrow-left": { strokeWidth: 2, shapes: [{ d: "M19 12H5M11 6l-6 6 6 6" }] },
   check: { strokeWidth: 2.4, shapes: [{ d: "M5 12.5l4.5 4.5L19 7.5" }] },
   close: { shapes: [{ d: "M6 6l12 12M18 6L6 18" }] },
@@ -209,6 +213,22 @@ const glyphs = {
         d: "M3 3l18 18M10.6 6.1A9 9 0 0 1 12 6c6 0 9.5 6 9.5 6a16 16 0 0 1-2.6 3.3M6.6 7.6C4 9.3 2.5 12 2.5 12s3.5 6 9.5 6a9 9 0 0 0 4.3-1.1M9.9 10a3 3 0 0 0 4.1 4.1",
       },
     ],
+  },
+  "people-search": {
+    shapes: [{ circle: [11, 11, 6.5] }, { d: "M20 20l-4.4-4.4" }],
+  },
+  share: {
+    shapes: [
+      {
+        d: "M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7",
+      },
+    ],
+  },
+  ban: {
+    shapes: [{ circle: [12, 12, 9] }, { d: "M5.6 5.6l12.8 12.8" }],
+  },
+  house: {
+    shapes: [{ d: "M4 10.5 12 4l8 6.5V20H4zM10 20v-5h4v5" }],
   },
   waveform: {
     strokeWidth: 2,

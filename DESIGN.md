@@ -494,6 +494,8 @@ Email and password only, before SSO (Foundation rule 1): the admin adds a person
 
 ### People & Roles Components (#51)
 
+The People screens take dimensions, icon sizes, sheet geometry and responsive layout from `@hum/tokens`. Its web variables and native values preserve the approved layouts, including the compact gutters through 599px and stacked columns through 899px.
+
 The person page rail `Activity · N` uses the Audit Trail (#56) entry layout (Foundation rule 13: one Activity layout everywhere).
 
 | Component | Default | Hover / pressed | Focus | Selected / special | Dark |

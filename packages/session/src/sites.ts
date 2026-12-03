@@ -1,5 +1,5 @@
 import type { SetupProblem } from "./auth.ts";
-import { isObject, role, SessionViewError, str } from "./parse.ts";
+import { bool, isObject, role, SessionViewError, str } from "./parse.ts";
 import type { Role } from "./roles.ts";
 
 export interface SiteInput {
@@ -172,12 +172,6 @@ export function siteDay(
 function int(value: unknown, path: string): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 0)
     throw new SessionViewError(`${path} is not a count`);
-  return value;
-}
-
-function bool(value: unknown, path: string): boolean {
-  if (typeof value !== "boolean")
-    throw new SessionViewError(`${path} is not true or false`);
   return value;
 }
 
