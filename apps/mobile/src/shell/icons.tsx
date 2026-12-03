@@ -141,6 +141,22 @@ const glyphs = {
       },
     ],
   },
+  search: {
+    shapes: [{ circle: [11, 11, 6.5] }, { d: "M20 20l-4.4-4.4" }],
+  },
+  share: {
+    shapes: [
+      {
+        d: "M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7",
+      },
+    ],
+  },
+  ban: {
+    shapes: [{ circle: [12, 12, 9] }, { d: "M5.6 5.6l12.8 12.8" }],
+  },
+  house: {
+    shapes: [{ d: "M4 10.5 12 4l8 6.5V20H4zM10 20v-5h4v5" }],
+  },
   waveform: {
     strokeWidth: 2,
     shapes: [{ d: "M5 10v4M8.5 7v10M12 4v16M15.5 8v8M19 10.5v3" }],

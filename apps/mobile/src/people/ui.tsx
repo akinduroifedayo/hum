@@ -1,0 +1,436 @@
+import type { PersonAccess } from "@hum/session";
+import { radius, spacing } from "@hum/tokens";
+import { Children, Fragment, isValidElement, type ReactNode } from "react";
+import { ActivityIndicator, Share, StyleSheet, View } from "react-native";
+import { Icon, type IconName } from "../shell/icons";
+import { touchTarget } from "../shell/layout.ts";
+import { codeTile, HumText, Press, useShell } from "../shell/ui";
+import type { Chip } from "./model.ts";
+
+/**
+ * Opens the system share sheet with a link; its Copy stands in for a
+ * clipboard the phone doesn't have. True once the person shared or copied it.
+ */
+export async function shareLink(url: string, title: string): Promise<boolean> {
+  try {
+    const result = await Share.share(
+      { message: url, title },
+      { dialogTitle: title, subject: title },
+    );
+    return result.action === Share.sharedAction;
+  } catch {
+    return false;
+  }
+}
+
+/** Initials on the elevated fill; a dashed ring while invited, faded once access ended. */
+export function Avatar({
+  initials,
+  access,
+  size = 40,
+}: {
+  initials: string;
+  access: PersonAccess;
+  size?: number;
+}) {
+  const { colors, scheme } = useShell();
+  const invited = access === "invited";
+  return (
+    <View
+      style={[
+        styles.avatar,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: invited
+            ? "transparent"
+            : scheme === "dark"
+              ? colors.surfaceElevated
+              : colors.surfaceSubtle,
+          borderColor: invited ? colors.hairlineStrong : "transparent",
+          borderStyle: invited ? "dashed" : "solid",
+          opacity: access === "ended" ? 0.6 : 1,
+        },
+      ]}
+    >
+      <HumText
+        type={size > 48 ? "title-section" : "meta"}
+        color={colors.textSecondary}
+        maxScale={1}
+        style={styles.strong}
+      >
+        {initials}
+      </HumText>
+    </View>
+  );
+}
+
+/** A neutral status word: `Invited`, `Active`. */
+export function Badge({ label }: { label: string }) {
+  const { colors, scheme } = useShell();
+  return (
+    <View
+      style={[
+        styles.badge,
+        {
+          backgroundColor:
+            scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
+        },
+      ]}
+    >
+      <HumText type="meta" color={colors.textSecondary}>
+        {label}
+      </HumText>
+    </View>
+  );
+}
+
+/**
+ * A role chip: tray fill, the inherited company role dashed, or `muted`
+ * outlines for the roles a person had before their access ended.
+ */
+export function RoleChip({
+  chip,
+  muted = false,
+}: {
+  chip: Chip;
+  muted?: boolean;
+}) {
+  const { colors, scheme } = useShell();
+  const plain = chip.inherited || muted;
+  return (
+    <View
+      style={[
+        styles.chip,
+        {
+          backgroundColor: plain
+            ? "transparent"
+            : scheme === "dark"
+              ? colors.surfaceElevated
+              : colors.surfaceSubtle,
+          borderColor: colors.hairlineStrong,
+          borderStyle: chip.inherited ? "dashed" : "solid",
+        },
+      ]}
+    >
+      <HumText
+        type="meta"
+        color={chip.inherited ? colors.textSecondary : colors.textPrimary}
+        style={chip.inherited ? undefined : styles.medium}
+      >
+        {chip.label}
+      </HumText>
+    </View>
+  );
+}
+
+export function Chips({ chips, muted }: { chips: Chip[]; muted?: boolean }) {
+  return (
+    <View style={styles.chips}>
+      {chips.map((chip) => (
+        <RoleChip key={chip.label} chip={chip} muted={muted} />
+      ))}
+    </View>
+  );
+}
+
+/** The site code tile: filled for the open site, outlined otherwise. */
+export function CodeTile({
+  code,
+  current,
+}: {
+  code: string;
+  current: boolean;
+}) {
+  const { colors, scheme } = useShell();
+  const tile = codeTile(colors, scheme, current);
+  return (
+    <View style={[styles.codeTile, tile.style]}>
+      <HumText type="meta" mono color={tile.fg} style={styles.strong}>
+        {code}
+      </HumText>
+    </View>
+  );
+}
+
+/** A small rounded tile holding an icon, as the company-level role's house. */
+export function IconTile({
+  name,
+  dashed = false,
+}: {
+  name: IconName;
+  dashed?: boolean;
+}) {
+  const { colors, scheme } = useShell();
+  return (
+    <View
+      style={[
+        styles.iconTile,
+        {
+          backgroundColor: dashed
+            ? "transparent"
+            : scheme === "dark"
+              ? colors.surfaceElevated
+              : colors.surfaceSubtle,
+          borderColor: dashed ? colors.hairlineStrong : "transparent",
+          borderStyle: dashed ? "dashed" : "solid",
+        },
+      ]}
+    >
+      <Icon name={name} size={16} color={colors.textSecondary} />
+    </View>
+  );
+}
+
+/** A section title with an optional quiet note at its end: `Roles by site` · `More than one is fine`. */
+export function SectionTitle({
+  title,
+  aside,
+}: {
+  title: string;
+  aside?: string;
+}) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.sectionTitle}>
+      <HumText
+        type="meta"
+        color={colors.textSecondary}
+        accessibilityRole="header"
+        style={[styles.fill, styles.medium]}
+      >
+        {title}
+      </HumText>
+      {aside ? (
+        <HumText type="meta" color={colors.textMuted}>
+          {aside}
+        </HumText>
+      ) : null}
+    </View>
+  );
+}
+
+/** A rounded white card whose rows are split by hairlines. */
+export function Card({ children }: { children: ReactNode }) {
+  const { colors, scheme } = useShell();
+  const rows = Children.toArray(children).filter(isValidElement);
+  return (
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: colors.surface,
+          borderColor: scheme === "dark" ? colors.hairline : "transparent",
+        },
+      ]}
+    >
+      {rows.map((row, i) => (
+        <Fragment key={row.key ?? i}>
+          {i > 0 ? (
+            <View
+              style={[styles.divider, { backgroundColor: colors.hairline }]}
+            />
+          ) : null}
+          {row}
+        </Fragment>
+      ))}
+    </View>
+  );
+}
+
+/** A row in a card that acts: `Share reset link`, `End access`, `Give a role at another site`. */
+export function ActionRow({
+  icon,
+  label,
+  danger = false,
+  busy = false,
+  done = false,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  danger?: boolean;
+  busy?: boolean;
+  /** The action finished: a check takes the icon's place. */
+  done?: boolean;
+  onPress: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const color = danger ? colors.redlineText : colors.textPrimary;
+  return (
+    <Press
+      label={label}
+      state={{ busy }}
+      onPress={busy ? undefined : onPress}
+      style={[styles.actionRow, { minHeight: platform === "ios" ? 52 : 56 }]}
+    >
+      {busy ? (
+        <ActivityIndicator size="small" color={colors.textSecondary} />
+      ) : (
+        <Icon name={done ? "check" : icon} size={20} color={color} />
+      )}
+      <HumText type="body-large" color={color} style={styles.fill}>
+        {label}
+      </HumText>
+    </Press>
+  );
+}
+
+/** The one pinned bottom button of a sheet or page, with its helper line above. */
+export function PinnedPrimary({
+  helper,
+  label,
+  icon,
+  busy = false,
+  bottom,
+  onPress,
+  below,
+}: {
+  helper?: string;
+  label: string;
+  icon?: IconName;
+  busy?: boolean;
+  bottom: number;
+  onPress: () => void;
+  below?: ReactNode;
+}) {
+  const { colors, platform } = useShell();
+  const ios = platform === "ios";
+  return (
+    <View
+      style={[
+        styles.pinned,
+        { paddingBottom: bottom, borderTopColor: colors.hairline },
+      ]}
+    >
+      {helper ? (
+        <HumText type="body" color={colors.textSecondary} style={styles.centre}>
+          {helper}
+        </HumText>
+      ) : null}
+      <Press
+        label={label}
+        state={{ busy }}
+        onPress={busy ? undefined : onPress}
+        style={[
+          styles.primary,
+          {
+            minHeight: ios ? 50 : 48,
+            borderRadius: ios ? radius.lg : radius.pill,
+            backgroundColor: colors.ctaPrimaryBg,
+          },
+        ]}
+      >
+        {busy ? (
+          <ActivityIndicator size="small" color={colors.ctaPrimaryFg} />
+        ) : icon ? (
+          <Icon name={icon} size={18} color={colors.ctaPrimaryFg} />
+        ) : null}
+        <HumText
+          type="body-large"
+          color={colors.ctaPrimaryFg}
+          style={styles.strong}
+        >
+          {label}
+        </HumText>
+      </Press>
+      {below}
+    </View>
+  );
+}
+
+/** A centred text button under a primary: `Add another person`. */
+export function QuietButton({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  const { colors, platform } = useShell();
+  return (
+    <Press
+      label={label}
+      onPress={onPress}
+      style={[styles.quiet, { minHeight: touchTarget[platform].size }]}
+    >
+      <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+        {label}
+      </HumText>
+    </Press>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  centre: { textAlign: "center" },
+  strong: { fontWeight: "600" },
+  medium: { fontWeight: "500" },
+  avatar: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+  },
+  badge: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    alignSelf: "flex-start",
+  },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  chip: {
+    minHeight: 28,
+    justifyContent: "center",
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+  },
+  codeTile: {
+    minWidth: 40,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.unit,
+    borderRadius: radius.sm,
+    alignItems: "center",
+  },
+  iconTile: {
+    width: 28,
+    height: 28,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sectionTitle: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.unit,
+  },
+  card: {
+    borderRadius: radius.sheet,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
+  actionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+  },
+  pinned: {
+    gap: spacing.sm,
+    paddingTop: spacing.md,
+    paddingHorizontal: spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  primary: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+  },
+  quiet: { alignItems: "center", justifyContent: "center" },
+});
