@@ -26,7 +26,8 @@ import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
 import type { SyncService } from "./sync.ts";
 
 export const SESSION_COOKIE = "hum_session";
-// Browsers cap cookie lifetimes near 400 days; the server ends idle sessions.
+// Browsers cap cookie lifetimes near 400 days; the server ends idle sessions
+// and re-issues the cookie on every signed-in answer.
 const COOKIE_MAX_AGE = 400 * 24 * 60 * 60;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const MAX_EMAIL = 320;
@@ -136,14 +137,7 @@ function deny(c: Context, error: AuthError, status: 400 | 401 | 409 | 429) {
   return c.json(error, status);
 }
 
-/** Answers with the session view, plus the token for a phone or a cookie for web. */
-function signedIn(
-  c: Context,
-  client: Client,
-  token: string,
-  view: SessionView,
-) {
-  if (client === "phone") return c.json({ ...view, token });
+function setSessionCookie(c: Context, token: string) {
   const url = new URL(c.req.url);
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
@@ -152,6 +146,17 @@ function signedIn(
     secure: !(url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname)),
     maxAge: COOKIE_MAX_AGE,
   });
+}
+
+/** Answers with the session view, plus the token for a phone or a cookie for web. */
+function signedIn(
+  c: Context,
+  client: Client,
+  token: string,
+  view: SessionView,
+) {
+  if (client === "phone") return c.json({ ...view, token });
+  setSessionCookie(c, token);
   return c.json(view);
 }
 
@@ -186,15 +191,22 @@ export function createApp({
     await next();
   });
 
+  /**
+   * Re-issues the session cookie on every signed-in answer to a cookie
+   * request, so its Max-Age never runs out while it is in use.
+   */
   async function identify(
     c: Context,
   ): Promise<
     { ok: true; identity: Identity } | { ok: false; error: AuthError }
   > {
-    const token = credential(c);
+    const fromHeader = bearer(c);
+    const token = fromHeader ?? getCookie(c, SESSION_COOKIE);
     if (!token) return { ok: false, error: { error: "signed_out" } };
     const found = await auth.authenticate(token);
-    return found.ok ? found : { ok: false, error: { error: found.error } };
+    if (!found.ok) return { ok: false, error: { error: found.error } };
+    if (!fromHeader) setSessionCookie(c, token);
+    return found;
   }
 
   app.get("/api/setup", async (c) =>

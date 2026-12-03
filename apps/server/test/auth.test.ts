@@ -315,6 +315,26 @@ describe("signing in and out", () => {
     assert.match(proxied.headers.get("set-cookie") ?? "", /Secure/);
   });
 
+  it("a web cookie gets a fresh Max-Age on every signed-in answer; a bearer gets none", async () => {
+    const token = cookieOf(await signIn({ client: "web" }));
+    const res = await s.get("/api/session", { cookie: `hum_session=${token}` });
+    assert.equal(res.status, 200);
+    const cookie = res.headers.get("set-cookie") ?? "";
+    assert.match(cookie, new RegExp(`^hum_session=${token};`));
+    assert.match(cookie, /Max-Age=34560000/);
+    assert.match(cookie, /HttpOnly/);
+    assert.match(cookie, /SameSite=Lax/);
+
+    const { token: phone } = (await (await signIn()).json()) as {
+      token: string;
+    };
+    const bearer = await s.get("/api/session", {
+      authorization: `Bearer ${phone}`,
+    });
+    assert.equal(bearer.status, 200);
+    assert.equal(bearer.headers.get("set-cookie"), null);
+  });
+
   it("wrong details get one message, whether or not the email exists, and both are audited", async () => {
     const wrong = await signIn({ password: "pump room seven kez" });
     const unknown = await signIn({ email: "nobody@example.test" });
