@@ -78,7 +78,7 @@ function toneColors(colors: HumColors, tone: Tone) {
   }
 }
 
-function SyncPill({ status }: { status: ShellStatus }) {
+export function SyncPill({ status }: { status: ShellStatus }) {
   const { colors, platform, fontScale } = useShell();
   const p = syncPill(status.sync);
   const c = toneColors(colors, p.tone);

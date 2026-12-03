@@ -4,8 +4,10 @@ import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { ActivityIndicator, Share, StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
+import { SyncPill } from "../shell/PhoneShell";
+import type { ShellStatus } from "../shell/sync.ts";
 import { codeTile, HumText, Press, useShell } from "../shell/ui";
-import { BarIcon } from "../sites/ui";
+import { BarIcon, ScreenBar } from "../sites/ui";
 import type { Chip } from "./model.ts";
 
 /**
@@ -49,6 +51,30 @@ export function BackButton({
     >
       <Icon name="chevron-left" size={20} color={colors.textPrimary} />
     </Press>
+  );
+}
+
+export function PeopleHeader({
+  title,
+  backLabel,
+  status,
+  onBack,
+}: {
+  title: string | null;
+  backLabel: string;
+  status: ShellStatus;
+  onBack: () => void;
+}) {
+  return (
+    <>
+      <ScreenBar
+        title={title}
+        leading={<BackButton label={backLabel} onPress={onBack} />}
+      />
+      <View style={styles.syncRow}>
+        <SyncPill status={status} />
+      </View>
+    </>
   );
 }
 
@@ -399,6 +425,12 @@ export function QuietButton({
 }
 
 const styles = StyleSheet.create({
+  syncRow: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+  },
   fill: { flex: 1 },
   centre: { textAlign: "center" },
   strong: { fontWeight: "600" },

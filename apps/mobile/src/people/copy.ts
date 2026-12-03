@@ -9,6 +9,7 @@ export const peopleScreen = {
   back: "Back",
   addPerson: "Add person",
   filter: "Filter name or email",
+  clearFilter: "Clear filter",
   loading: "Loading people",
   you: "(you)",
   invited: "Invited",

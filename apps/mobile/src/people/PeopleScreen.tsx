@@ -17,11 +17,11 @@ import { Alert, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
-import type { Connection } from "../shell/sync.ts";
+import type { Connection, ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { refused } from "../sites/copy.ts";
 import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
-import { Banner, ScreenBar, Snackbar, useBack } from "../sites/ui";
+import { Banner, BarIcon, Snackbar, useBack } from "../sites/ui";
 import { AddPersonSheet } from "./AddPersonSheet";
 import { peopleApi } from "./api.ts";
 import {
@@ -41,7 +41,7 @@ import {
 } from "./model.ts";
 import { PersonAdded } from "./PersonAdded";
 import { PersonScreen } from "./PersonScreen";
-import { Avatar, BackButton, Badge, PinnedPrimary } from "./ui";
+import { Avatar, Badge, PeopleHeader, PinnedPrimary } from "./ui";
 
 /** The large title grows less than the rows at the biggest text sizes (51-31). */
 const titleScale = 1.2;
@@ -58,6 +58,7 @@ export function PeopleScreen({
   server,
   token,
   connection,
+  status,
   memory,
   onChanged,
   onLost,
@@ -69,6 +70,7 @@ export function PeopleScreen({
   server: string;
   token: string;
   connection: Connection;
+  status: ShellStatus;
   memory: PeopleMemory;
   /** Ask the server for the session again: roles may have changed. */
   onChanged: () => void;
@@ -199,9 +201,11 @@ export function PeopleScreen({
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
-      <ScreenBar
+      <PeopleHeader
         title={ios ? null : peopleScreen.title}
-        leading={<BackButton label={peopleScreen.back} onPress={onClose} />}
+        backLabel={peopleScreen.back}
+        status={status}
+        onBack={onClose}
       />
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -234,11 +238,11 @@ export function PeopleScreen({
         {banner ? (
           <View style={ios ? null : styles.inset}>{banner}</View>
         ) : null}
-        {large || notice || (!list && reach !== "asking") ? null : (
+        {list || (!notice && reach === "asking") ? (
           <View style={ios ? null : styles.inset}>
             <Filter value={query} onChange={setQuery} />
           </View>
-        )}
+        ) : null}
         {ios || large ? null : (
           <HumText
             type="meta"
@@ -329,6 +333,7 @@ export function PeopleScreen({
           organisation={view.organisation.name}
           api={api}
           live={live}
+          status={status}
           memory={memory}
           onRefused={refuse}
           onUnreachable={unreachable}
@@ -425,38 +430,52 @@ function Filter({
   value: string;
   onChange: (v: string) => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
+  const large = fontScale >= largeTextScale;
   return (
-    <View
-      style={[
-        styles.filter,
-        {
-          minHeight: ios ? 40 : 56,
-          borderRadius: ios ? radius.md : radius.pill,
-          backgroundColor: colors.surface,
-          borderColor: ios ? colors.hairline : "transparent",
-        },
-      ]}
-    >
-      <Icon name="search" size={18} color={colors.textSecondary} />
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder={peopleScreen.filter}
-        placeholderTextColor={colors.textMuted}
-        selectionColor={colors.focus}
-        accessibilityLabel={peopleScreen.filter}
-        autoCapitalize="none"
-        autoCorrect={false}
-        clearButtonMode="while-editing"
-        returnKeyType="search"
+    <View style={styles.filterGroup}>
+      {large ? (
+        <HumText type="body" color={colors.textSecondary} accessible={false}>
+          {peopleScreen.filter}
+        </HumText>
+      ) : null}
+      <View
         style={[
-          styles.filterInput,
-          nativeTextStyle(platform, "body-large"),
-          { color: colors.textPrimary },
+          styles.filter,
+          {
+            minHeight: ios ? 40 : 56,
+            borderRadius: ios ? radius.md : radius.pill,
+            backgroundColor: colors.surface,
+            borderColor: ios ? colors.hairline : "transparent",
+          },
         ]}
-      />
+      >
+        <Icon name="search" size={18} color={colors.textSecondary} />
+        <TextInput
+          value={value}
+          onChangeText={onChange}
+          placeholder={large ? undefined : peopleScreen.filter}
+          placeholderTextColor={colors.textMuted}
+          selectionColor={colors.focus}
+          accessibilityLabel={peopleScreen.filter}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          style={[
+            styles.filterInput,
+            nativeTextStyle(platform, "body-large"),
+            { color: colors.textPrimary },
+          ]}
+        />
+        {value ? (
+          <BarIcon
+            label={peopleScreen.clearFilter}
+            icon="close"
+            onPress={() => onChange("")}
+          />
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -542,6 +561,7 @@ const styles = StyleSheet.create({
   },
   rowTop: { alignItems: "flex-start", paddingVertical: spacing.md },
   rowText: { flex: 1, gap: 2 },
+  filterGroup: { gap: spacing.unit },
   filter: {
     flexDirection: "row",
     alignItems: "center",

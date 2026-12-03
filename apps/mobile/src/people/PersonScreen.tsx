@@ -1,11 +1,19 @@
 import type { PersonDetail, PersonRow, PersonWithLink } from "@hum/session";
 import { radius, shadows, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../shell/icons";
+import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
-import { Banner, ScreenBar } from "../sites/ui";
+import { Banner } from "../sites/ui";
 import type { PeopleAnswer, PeopleApi } from "./api.ts";
 import {
   endAccess,
@@ -30,12 +38,12 @@ import {
 import {
   ActionRow,
   Avatar,
-  BackButton,
   Badge,
   Card,
   Chips,
   CodeTile,
   IconTile,
+  PeopleHeader,
   PinnedPrimary,
   SectionTitle,
   shareLink,
@@ -51,6 +59,7 @@ export function PersonScreen({
   organisation,
   api,
   live,
+  status,
   memory,
   onRefused,
   onUnreachable,
@@ -68,6 +77,7 @@ export function PersonScreen({
   api: PeopleApi;
   /** The list has the latest answer: changes may be offered. */
   live: boolean;
+  status: ShellStatus;
   memory: PeopleMemory;
   onRefused: (action: string) => void;
   onUnreachable: () => void;
@@ -197,9 +207,11 @@ export function PersonScreen({
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
-      <ScreenBar
+      <PeopleHeader
         title={ios ? null : personScreen.title}
-        leading={<BackButton label={personScreen.back} onPress={onBack} />}
+        backLabel={personScreen.back}
+        status={status}
+        onBack={onBack}
       />
       <ScrollView
         contentContainerStyle={[
@@ -566,6 +578,7 @@ function EndAccessBody({
 }) {
   const { colors, platform, scheme } = useShell();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const ios = platform === "ios";
   const lines = endingRoles(detail);
   const tray =
@@ -587,6 +600,7 @@ function EndAccessBody({
           styles.sheet,
           {
             backgroundColor: colors.surface,
+            maxHeight: height - insets.top - spacing.lg,
             paddingBottom: insets.bottom + spacing.lg,
           },
         ]}
@@ -606,7 +620,10 @@ function EndAccessBody({
           {endAccess.body(firstName(detail.name))}
         </HumText>
         {lines.length > 0 ? (
-          <View style={[styles.ending, { backgroundColor: tray }]}>
+          <ScrollView
+            style={[styles.ending, { backgroundColor: tray }]}
+            contentContainerStyle={styles.endingContent}
+          >
             <HumText type="meta" color={colors.textSecondary}>
               {endAccess.rolesThatEnd}
             </HumText>
@@ -615,7 +632,7 @@ function EndAccessBody({
                 {line}
               </HumText>
             ))}
-          </View>
+          </ScrollView>
         ) : null}
         <Press
           label={endAccess.confirm}
@@ -628,8 +645,8 @@ function EndAccessBody({
         >
           <HumText
             type="body-large"
-            color={colors.ctaPrimaryFg}
-            style={styles.strong}
+            color={scheme === "dark" ? colors.dock : colors.ctaPrimaryFg}
+            style={styles.sheetButtonLabel}
           >
             {endAccess.confirm}
           </HumText>
@@ -642,7 +659,7 @@ function EndAccessBody({
           <HumText
             type="body-large"
             color={colors.textPrimary}
-            style={styles.strong}
+            style={styles.sheetButtonLabel}
           >
             {endAccess.keep}
           </HumText>
@@ -701,6 +718,13 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     marginBottom: spacing.sm,
   },
-  ending: { gap: spacing.unit, padding: spacing.md, borderRadius: radius.md },
-  sheetButton: { alignItems: "center", justifyContent: "center" },
+  ending: { flexGrow: 0, flexShrink: 1, borderRadius: radius.md },
+  endingContent: { gap: spacing.unit, padding: spacing.md },
+  sheetButton: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  sheetButtonLabel: { fontWeight: "600", textAlign: "center" },
 });

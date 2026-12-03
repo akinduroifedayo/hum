@@ -225,13 +225,14 @@ export function SignedIn({
     failed: syncFailed,
     now: Date.now(),
   });
+  const shellStatus = preview?.status ?? live;
 
   return (
     <View style={styles.fill}>
       <PhoneShell
         platform={platform}
         session={shown}
-        status={preview?.status ?? live}
+        status={shellStatus}
         openingMessage={
           via === "setup"
             ? firstRun.done(
@@ -300,6 +301,7 @@ export function SignedIn({
             server={server}
             token={token}
             connection={connection}
+            status={shellStatus}
             memory={people.current}
             onChanged={() => refresh.current()}
             onLost={onLost}
