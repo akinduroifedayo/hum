@@ -294,6 +294,7 @@ export function SignInScreen({
         placeholder={serverCopy.placeholder}
         keyboardType="url"
         textContentType="URL"
+        clearButtonMode="while-editing"
         autoCapitalize="none"
         autoCorrect={false}
         autoFocus
