@@ -31,6 +31,8 @@ export type RefusalReason =
   | "not_a_member"
   | "unknown_table"
   | "op_not_allowed"
+  /** The person's roles at that site don't allow this write. */
+  | "not_allowed"
   | "field_not_writable"
   | "unknown_record"
   | "wrong_site"

@@ -139,11 +139,11 @@ export function createSitesService({ pool }: { pool: Pool }): SitesService {
             organisation_id: person.rows[0]?.organisation_id,
             ...site,
           });
-          // Whoever creates a site is its Admin (Foundation rule 7). Today
-          // that is their company role; #67 records the site-level Admin.
+          // Whoever creates a site is its Admin (Foundation rule 7).
           await createRecord(tx, "site_member", {
             site_id: created.id,
             person_id: personId,
+            roles: ["Admin"],
           });
           return created.id;
         });

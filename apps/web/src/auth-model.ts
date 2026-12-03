@@ -1,6 +1,9 @@
 import {
   DEFAULT_UNITS,
+  type LinkInfo,
+  nameProblem,
   normaliseEmail,
+  passwordProblem,
   SETUP_STEPS,
   type SessionView,
   type SetupField,
@@ -9,9 +12,10 @@ import {
   setupProblem,
   type Units,
 } from "@hum/session";
-import type { Failure, Result, SetupState } from "./auth-api.ts";
+import type { Result, SetupState } from "./auth-api.ts";
 import { authCopy } from "./auth-copy.ts";
 import { firstName, type Remembered, rememberedFrom } from "./device.ts";
+import type { LinkResult, LinkRoute } from "./links.ts";
 
 /** Foundation rule 8: sign-in pauses for 15 minutes. */
 export const PAUSE_MS = 15 * 60 * 1000;
@@ -70,6 +74,30 @@ export interface FirstRunScreen {
   busy: boolean;
 }
 
+/** Your name shows only on an invite; a reset sets just the password. */
+export type LinkField = "name" | "password";
+
+export type LinkStep =
+  | { kind: "reading"; note: SheetNote | null }
+  | {
+      kind: "form";
+      info: Extract<LinkInfo, { state: "ok" }>;
+      name: string;
+      password: string;
+      problem: { field: LinkField; problem: SetupProblem } | null;
+      note: SheetNote | null;
+      busy: boolean;
+    }
+  /** Used, expired, replaced or unknown: one screen for all (Foundation rule 8). */
+  | { kind: "broken" };
+
+/** An invite or reset link opened in this browser: set a password, then signed in. */
+export interface LinkScreen {
+  kind: "link";
+  route: LinkRoute;
+  step: LinkStep;
+}
+
 export type LeavingSheet =
   | SignInScreen
   | FirstRunScreen
@@ -88,6 +116,7 @@ export type Screen =
   | SignInScreen
   | ForgotScreen
   | FirstRunScreen
+  | LinkScreen
   | SignedInScreen;
 
 export interface AuthState {
@@ -108,7 +137,8 @@ export type AuthEvent =
   | { type: "sign_in_edited"; field: "email" | "password"; value: string }
   | { type: "sign_in_sent" }
   | { type: "sign_in_answered"; result: Result<SessionView> }
-  | { type: "pause_over" }
+  | { type: "pause_notice_dismissed" }
+  | { type: "paused_sign_in_retried" }
   | { type: "forgot_opened" }
   | { type: "forgot_closed" }
   | { type: "different_email" }
@@ -120,13 +150,26 @@ export type AuthEvent =
   | { type: "entered" }
   | { type: "site_opened"; site: string }
   | { type: "session_reread"; result: Result<SessionView> }
-  | { type: "sign_out_answered"; result: Result<null> };
+  | { type: "sign_out_answered"; result: Result<null> }
+  | { type: "link_read"; result: LinkResult<LinkInfo> }
+  | { type: "link_edited"; field: LinkField; value: string }
+  | { type: "link_sent" }
+  | { type: "link_answered"; result: LinkResult<SessionView> }
+  | { type: "link_left" };
 
 export function initialAuthState(
   remembered: Remembered | null,
   lastSite: string | null = null,
+  link: LinkRoute | null = null,
 ): AuthState {
-  return { booted: false, remembered, lastSite, screen: { kind: "loading" } };
+  const screen: Screen = link
+    ? {
+        kind: "link",
+        route: link,
+        step: link.token ? { kind: "reading", note: null } : { kind: "broken" },
+      }
+    : { kind: "loading" };
+  return { booted: false, remembered, lastSite, screen };
 }
 
 export function openableSites(view: SessionView): SessionView["sites"] {
@@ -149,7 +192,7 @@ function signInScreen(arrival: Arrival, email = ""): SignInScreen {
   };
 }
 
-function sheetNote(failure: Failure): SheetNote {
+function sheetNote(failure: { error: string }): SheetNote {
   return failure.error === "no_connection"
     ? { kind: "no_connection" }
     : { kind: "server_error" };
@@ -219,7 +262,7 @@ function boot(
   state: AuthState,
   event: Extract<AuthEvent, { type: "booted" }>,
 ): AuthState {
-  if (state.booted) return state;
+  if (state.booted || state.screen.kind === "link") return state;
   const current = state.screen.kind === "sign_in" ? state.screen : null;
   const signIn = (note: SheetNote | null): SignInScreen =>
     current ? { ...current, note } : { ...signInScreen("fresh"), note };
@@ -349,9 +392,20 @@ export function authReducer(state: AuthState, event: AuthEvent): AuthState {
           : state;
       case "sign_in_answered":
         return screen.busy ? answerSignIn(state, screen, event.result) : state;
-      case "pause_over":
+      case "pause_notice_dismissed":
+      case "paused_sign_in_retried":
         return screen.note?.kind === "paused"
-          ? { ...state, screen: { ...screen, note: null } }
+          ? {
+              ...state,
+              screen: {
+                ...screen,
+                password:
+                  event.type === "paused_sign_in_retried"
+                    ? ""
+                    : screen.password,
+                note: null,
+              },
+            }
           : state;
       case "forgot_opened":
         return screen.busy
@@ -487,7 +541,104 @@ export function authReducer(state: AuthState, event: AuthEvent): AuthState {
     }
   }
 
+  if (screen.kind === "link") return linkReducer(state, screen, event);
+
   return state;
+}
+
+function linkReducer(
+  state: AuthState,
+  screen: LinkScreen,
+  event: AuthEvent,
+): AuthState {
+  const { step } = screen;
+  const at = (next: LinkStep): AuthState => ({
+    ...state,
+    screen: { ...screen, step: next },
+  });
+  switch (event.type) {
+    case "link_read": {
+      if (step.kind !== "reading") return state;
+      const { result } = event;
+      if (!result.ok)
+        return at({ kind: "reading", note: sheetNote(result.error) });
+      const info = result.value;
+      return info.state === "ok"
+        ? at({
+            kind: "form",
+            info,
+            name: info.person.name,
+            password: "",
+            problem: null,
+            note: null,
+            busy: false,
+          })
+        : at({ kind: "broken" });
+    }
+    case "link_edited":
+      return step.kind === "form" && !step.busy
+        ? at({ ...step, [event.field]: event.value, problem: null, note: null })
+        : state;
+    case "link_sent": {
+      if (step.kind !== "form" || step.busy) return state;
+      const problem = linkProblem(step);
+      return problem
+        ? at({ ...step, problem })
+        : at({ ...step, problem: null, note: null, busy: true });
+    }
+    case "link_answered": {
+      if (step.kind !== "form" || !step.busy) return state;
+      const { result } = event;
+      if (result.ok) return signedIn(state, result.value, null, null, true);
+      const done = { ...step, busy: false };
+      const failure = result.error;
+      switch (failure.error) {
+        case "expired":
+        case "link_unusable":
+          return at({ kind: "broken" });
+        case "invalid":
+          return failure.field === "name" || failure.field === "password"
+            ? at({
+                ...done,
+                problem: { field: failure.field, problem: failure.problem },
+              })
+            : at({ ...done, note: { kind: "server_error" } });
+        default:
+          return at({ ...done, note: sheetNote(failure) });
+      }
+    }
+    case "link_left":
+      return { ...state, booted: false, screen: signInScreen("fresh") };
+    default:
+      return state;
+  }
+}
+
+function linkProblem(
+  step: Extract<LinkStep, { kind: "form" }>,
+): { field: LinkField; problem: SetupProblem } | null {
+  const name = step.info.kind === "invite" ? nameProblem(step.name) : null;
+  if (name) return { field: "name", problem: name };
+  const password =
+    step.password === "" ? "blank" : passwordProblem(step.password);
+  return password && { field: "password", problem: password };
+}
+
+/** What setting the password sends: the name only from an invite. */
+export function linkRequest(step: Extract<LinkStep, { kind: "form" }>): {
+  password: string;
+  name?: string;
+} {
+  return step.info.kind === "invite"
+    ? { password: step.password, name: step.name }
+    : { password: step.password };
+}
+
+/** The link screen's words: invite or reset, from the server's word once read. */
+export function linkKind(screen: LinkScreen) {
+  return screen.step.kind === "form"
+    ? screen.step.info.kind
+    : screen.route.kind;
 }
 
 /** False while a sign-in is out, or while paused for the email as typed. */
@@ -547,7 +698,9 @@ export function signedOutStatus(
       ? screen.note
       : screen.kind === "forgot"
         ? screen.back.note
-        : null;
+        : screen.kind === "link" && screen.step.kind !== "broken"
+          ? screen.step.note
+          : null;
   return !online || note?.kind === "no_connection"
     ? authCopy.noConnection
     : null;

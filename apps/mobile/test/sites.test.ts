@@ -10,6 +10,7 @@ import {
 } from "@hum/session";
 import { sitesApi } from "../src/sites/api.ts";
 import {
+  discard,
   loadError,
   noConnection,
   notOnDevice,
@@ -18,6 +19,7 @@ import {
   sitesScreen,
 } from "../src/sites/copy.ts";
 import {
+  closeAction,
   editSiteForm,
   newSiteForm,
   reduceSiteForm,
@@ -190,12 +192,16 @@ describe("Manage › Sites list", () => {
     });
   });
 
-  it("follows its own last answer after that, so Save comes back with the connection", () => {
+  it("disables Save on connection loss even after a successful load", () => {
     assert.deepEqual(sitesStatus("unreachable", "online"), {
       connected: false,
       notice: "no-connection",
     });
     assert.deepEqual(sitesStatus("answered", "offline"), {
+      connected: false,
+      notice: "no-connection",
+    });
+    assert.deepEqual(sitesStatus("answered", "online"), {
       connected: true,
       notice: null,
     });
@@ -446,6 +452,56 @@ describe("site form", () => {
       "Your roles at Dallas Plant 02 no longer let you edit this site. Nothing was changed. This screen now shows what you can do.",
     );
     assert.equal(refused.addSites, "add sites");
+  });
+
+  it("closes an untouched form, and one whose every field went back", () => {
+    assert.equal(closeAction(fresh), "close");
+    assert.equal(closeAction(editSiteForm(tulsa)), "close");
+    const reverted = run(
+      editSiteForm(tulsa),
+      { type: "typed", field: "name", value: "Tulsa Plant 1" },
+      { type: "typed", field: "currency", value: "CAD" },
+      { type: "typed", field: "name", value: "Tulsa Plant 01" },
+      { type: "typed", field: "currency", value: "USD" },
+    );
+    assert.equal(closeAction(reverted), "close");
+  });
+
+  it("asks before dropping any changed field, picked ones included", () => {
+    assert.equal(closeAction(typed), "ask");
+    for (const [field, value] of [
+      ["name", "Tulsa Plant 1"],
+      ["code", "T02"],
+      ["time_zone", "America/Denver"],
+      ["currency", "CAD"],
+    ] as const)
+      assert.equal(
+        closeAction(run(editSiteForm(tulsa), { type: "typed", field, value })),
+        "ask",
+        field,
+      );
+  });
+
+  it("keeps the form open while a save is in flight, and asks again after it fails", () => {
+    const saving = run(typed, { type: "save" });
+    assert.equal(closeAction(saving), "wait");
+    assert.equal(
+      closeAction(
+        run(saving, { type: "answered", answer: { kind: "unreachable" } }),
+      ),
+      "ask",
+    );
+  });
+
+  it("names the site in Discard your changes?", () => {
+    assert.equal(discard.title, "Discard your changes?");
+    assert.equal(
+      discard.body(tulsa.name),
+      "Your edits to Tulsa Plant 01 aren’t saved.",
+    );
+    assert.equal(discard.body(null), "This site isn’t saved yet.");
+    assert.equal(discard.keep, "Keep editing");
+    assert.equal(discard.discard, "Discard");
   });
 });
 

@@ -123,10 +123,110 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M9.5 5v14" />
     </>
   ),
+  pin: (
+    <>
+      <path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z" />
+      <circle cx="12" cy="10" r="2.25" />
+    </>
+  ),
+  move: (
+    <>
+      <path d="M4 5v6a3 3 0 0 0 3 3h12" />
+      <path d="M15 10l4 4-4 4" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="6" cy="12" r="0.75" />
+      <circle cx="12" cy="12" r="0.75" />
+      <circle cx="18" cy="12" r="0.75" />
+    </>
+  ),
+  tree: (
+    <>
+      <path d="M5 5h3M5 5v14M5 12h3M5 19h3" />
+      <path d="M12 5h7M12 12h7M12 19h7" />
+    </>
+  ),
+  "arrow-up": <path d="M12 19V5M6.5 10.5L12 5l5.5 5.5" />,
+  "arrow-down": <path d="M12 5v14M6.5 13.5L12 19l5.5-5.5" />,
+  power: <path d="M12 3v8M6.5 6a8 8 0 1 0 11 0" />,
+  pause: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9v6M14.5 9v6" />
+    </>
+  ),
+  archive: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="4" rx="1" />
+      <path d="M5 8.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V8.5M10 12.5h4" />
+    </>
+  ),
+  history: (
+    <>
+      <path d="M4 12a8 8 0 1 0 2.3-5.6M4 4.5v4h4" />
+      <path d="M12 8v4.5l3 1.8" />
+    </>
+  ),
+  refresh: (
+    <>
+      <path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1" />
+      <path d="M17.5 3.5v3.4h-3.4M6.5 20.5v-3.4h3.4" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5.5M12 7.5v.01" />
+    </>
+  ),
+  "kind-text": <path d="M5 6h14M12 6v13M9.5 19h5" />,
+  "kind-number": <path d="M9.5 4l-2 16M16.5 4l-2 16M4.5 9h16M3.5 15h16" />,
+  "kind-choice": (
+    <path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" />
+  ),
+  "kind-boolean": (
+    <>
+      <rect x="3" y="7" width="18" height="10" rx="5" />
+      <circle cx="16" cy="12" r="2.5" />
+    </>
+  ),
   "sign-out": (
     <>
       <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />
       <path d="M14 8l4 4-4 4M18 12H9" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  copy: (
+    <>
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+      <path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
+    </>
+  ),
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  ban: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M6.5 6.5l11 11" />
+    </>
+  ),
+  "person-plus": (
+    <>
+      <circle cx="10" cy="8.5" r="3.5" />
+      <path d="M3.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M18 8v6M15 11h6" />
+    </>
+  ),
+  "link-off": (
+    <>
+      <path d="M10 14.5l-1.8 1.8a3 3 0 0 1-4.2-4.2L6 10M14 9.5l1.8-1.8a3 3 0 0 1 4.2 4.2L18 14" />
+      <path d="M9.5 12h1M13.5 12h1M4 4l16 16" />
     </>
   ),
 };

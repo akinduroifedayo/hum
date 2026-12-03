@@ -1,12 +1,16 @@
 import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp, createDatabaseCheck } from "./app.ts";
+import { createAssetTypesService } from "./asset-types.ts";
+import { createAssetsService } from "./assets.ts";
 import { createAuthService } from "./auth.ts";
 import {
   databaseLocation,
   databaseLoginProblem,
   databaseUnreachableMessage,
 } from "./database-login.ts";
+import { createLocationsService } from "./locations.ts";
+import { createPeopleService } from "./people.ts";
 import { createSitesService } from "./sites.ts";
 import { createSyncService } from "./sync.ts";
 
@@ -42,11 +46,16 @@ const checkDatabase = databaseUrl
   ? createDatabaseCheck(pool)
   : () => Promise.reject(new Error("DATABASE_URL is not set"));
 
+const auth = createAuthService({ pool });
 const services = databaseUrl
   ? {
-      auth: createAuthService({ pool }),
+      auth,
       sync: createSyncService({ pool }),
       sites: createSitesService({ pool }),
+      locations: createLocationsService({ pool }),
+      assetTypes: createAssetTypesService({ pool }),
+      assets: createAssetsService({ pool }),
+      people: createPeopleService({ pool, auth }),
     }
   : undefined;
 
