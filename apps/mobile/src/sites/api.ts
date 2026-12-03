@@ -11,11 +11,9 @@ import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 
 export type SiteAnswer<T> = Answer<T, SiteError>;
 
-/** The sites API (#65), as the signed-in person on this phone's token. */
 export interface SitesApi {
   list(): Promise<SiteAnswer<SitesView>>;
   create(site: SiteInput): Promise<SiteAnswer<SiteDetails>>;
-  /** Sends only the fields that changed. */
   update(
     id: string,
     changes: Partial<SiteInput>,

@@ -66,9 +66,7 @@ export const sheet = {
   done: "Done",
   close: "Close",
   siteGroup: "Site",
-  /** The Manage row that opens the Sites screen (50-10). */
   sites: "Sites",
-  /** The account line of a company-level role (50-10): `Admin · all sites`. */
   allSites: "all sites",
   currentSite: "Current site",
   manageGroup: "Manage",

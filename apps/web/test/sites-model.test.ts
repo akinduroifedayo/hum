@@ -98,7 +98,6 @@ describe("the site switcher", () => {
 });
 
 describe("the Sites list", () => {
-  // 05:30 UTC on 3 Dec is still 2 Dec in Chicago (UTC-6).
   const lateEvening = new Date("2026-12-03T05:45:00.000Z");
   const nextMorning = new Date("2026-12-03T15:00:00.000Z");
 
@@ -117,9 +116,7 @@ describe("the Sites list", () => {
 
   it("days follow the site's time zone, not the viewer's", () => {
     const berlin = { ...tulsa, time_zone: "Europe/Berlin" };
-    // 05:30 UTC is 06:30 on 3 Dec in Berlin, and 15:00 UTC is the same day.
     assert.equal(siteTag(berlin, "s1", nextMorning), "created_today");
-    // In Chicago 15:00 UTC is 3 Dec, but Tulsa was created on 2 Dec there.
     assert.equal(siteTag(tulsa, "s1", nextMorning), null);
   });
 

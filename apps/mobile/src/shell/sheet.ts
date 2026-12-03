@@ -14,7 +14,6 @@ export type LinkId = keyof typeof sheetLinks;
 
 export type SheetRow =
   | { kind: "site"; site: Site; role: Role; current: boolean }
-  /** Opens a screen of its own rather than saying it is coming later. */
   | { kind: "screen"; id: "sites"; label: string }
   | {
       kind: "link";
@@ -43,17 +42,12 @@ const manageRows: Record<ManageItem, SheetRow> = {
   "Audit trail": link("audit"),
 };
 
-/** `Technician · Dallas Plant 02`, or `Admin · all sites` for a company-level role. */
 export function accountLine(session: Session): string {
   return session.companyRole
     ? `${session.companyRole} · ${sheet.allSites}`
     : `${currentRole(session)} · ${currentSite(session).name}`;
 }
 
-/**
- * A site row's second line. At large text the check mark sits far from the
- * name, so the current site also says so in words (50-11).
- */
 export function siteDetail(
   row: { role: Role; current: boolean },
   largeText: boolean,

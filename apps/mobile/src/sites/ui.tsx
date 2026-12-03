@@ -7,7 +7,6 @@ import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { noConnection } from "./copy.ts";
 
-/** Android's back button runs `onBack` while the screen is open. */
 export function useBack(onBack: () => void) {
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -18,7 +17,6 @@ export function useBack(onBack: () => void) {
   }, [onBack]);
 }
 
-/** A cobalt header button: `Back`, `Cancel`, `Save`, `New site`. 45% when it takes no press. */
 export function BarButton({
   label,
   icon,
@@ -62,7 +60,6 @@ export function BarButton({
   );
 }
 
-/** Android's top app bar icon button: back arrow or close. */
 export function BarIcon({
   label,
   icon,
@@ -80,16 +77,11 @@ export function BarIcon({
   );
 }
 
-/**
- * iOS navigation bar (side buttons, centred title) or Android top app bar
- * (icon, title, action), below the status bar.
- */
 export function ScreenBar({
   title,
   leading,
   trailing,
 }: {
-  /** Shown in the bar; null when the screen has its own large title. */
   title: string | null;
   leading: React.ReactNode;
   trailing?: React.ReactNode;
@@ -126,7 +118,6 @@ export function ScreenBar({
   );
 }
 
-/** 50-14: a full-width strip under the header, `No connection.` in bold then the rule. */
 export function NoConnectionBanner() {
   const { colors, scheme } = useShell();
   const lead = `${noConnection.title} `;
@@ -191,7 +182,6 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
     minHeight: 64,
   },
-  /** Material 3 title large: regular weight. */
   androidTitle: { paddingHorizontal: spacing.sm, fontWeight: "400" },
   banner: {
     flexDirection: "row",

@@ -218,7 +218,6 @@ export function AuthApp() {
 
   const view = screen.kind === "signed_in" ? screen.view : null;
   const openSite = screen.kind === "signed_in" ? screen.site : null;
-  // Any session for the person (the chooser reads its sites and roles), and the open one.
   const anySession = useMemo(
     () => (view ? sessionFromView(view) : null),
     [view],

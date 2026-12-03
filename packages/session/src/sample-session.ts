@@ -19,7 +19,6 @@ export interface Session {
   /** The person's role at each site, by site code. */
   roleAt: Readonly<Record<string, Role>>;
   currentSiteCode: string;
-  /** The person's company-level role (Sites rule 11), if they hold one. */
   companyRole: Role | null;
 }
 

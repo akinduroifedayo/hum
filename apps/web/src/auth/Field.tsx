@@ -173,7 +173,6 @@ export function Primary({
   );
 }
 
-/** A searchable time zone: plain words, matched by label or IANA name. */
 export function TimeZoneInput({
   control,
   value,

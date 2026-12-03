@@ -13,25 +13,17 @@ import { problemText } from "../auth/first-run.ts";
 import type { SiteAnswer } from "./api.ts";
 import { siteForm } from "./copy.ts";
 
-/**
- * Where a save stands. `saving` is the cue to send `saveRequest(state)`;
- * `done`, `refused` and `ended` close the form (`refused` after the plain
- * message of Foundation rule 10, `ended` signs the phone out).
- */
 export type SaveStatus =
   | { kind: "editing" }
   | { kind: "saving" }
   | { kind: "done"; site: SiteDetails | null }
   | { kind: "refused" }
-  /** The save got no answer: the no-connection banner shows. */
   | { kind: "unreachable" }
   | { kind: "failed" }
   | { kind: "ended"; error: "signed_out" | "session_ended" };
 
 export interface SiteFormState {
-  /** null for a new site. */
   id: string | null;
-  /** What the form opened with, so an edit sends only what changed. */
   initial: SiteInput;
   values: SiteInput;
   problem: { field: SiteField; text: string } | null;
@@ -82,7 +74,6 @@ export type SaveRequest =
   | { kind: "create"; site: SiteInput }
   | { kind: "update"; id: string; changes: Partial<SiteInput> };
 
-/** What a save sends: every field for a new site, only the changed ones for an edit. */
 export function saveRequest(state: SiteFormState): SaveRequest {
   const values = normaliseSite(state.values);
   if (state.id === null) return { kind: "create", site: values };
@@ -100,7 +91,6 @@ const SETUP_FIELD: Record<SiteField, SetupField> = {
   currency: "site.currency",
 };
 
-/** A field's message, in first run's words for the same site fields. */
 const message = (field: SiteField, problem: SetupProblem) => ({
   field,
   text: problemText(SETUP_FIELD[field], problem),
@@ -150,7 +140,6 @@ function answered(
   }
 }
 
-/** Pure: the site form's one reducer. Typing clears that field's message. */
 export function reduceSiteForm(
   state: SiteFormState,
   event: SiteFormEvent,

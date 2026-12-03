@@ -29,7 +29,6 @@ export type AppState =
       notice: SignInNotice | null;
     }
   | { kind: "session-ended"; profile: Profile }
-  /** Just signed in and belongs to more than one site (49-24, 49-31). Never on boot. */
   | { kind: "choose-site"; profile: Profile; token: string }
   | {
       kind: "signed-in";
@@ -62,7 +61,6 @@ export type AppEvent =
     }
   /** The server answered 401 to this phone's token. */
   | { type: "session-lost"; error: "signed_out" | "session_ended" }
-  /** The person tapped a site on `Choose a site`. */
   | { type: "site-chosen"; siteCode: string }
   /** The person signed out. */
   | { type: "signed-out" }

@@ -45,7 +45,6 @@ import {
 const FormBusy = createContext(false);
 const useFormLook = () => formLook(useContext(FormBusy));
 
-/** A form outside `AuthFrame` whose request is running: its fields dim and take no press. */
 export const BusyForm = FormBusy.Provider;
 
 /** Below the status bar: room for a native navigation bar above the mark tile. */

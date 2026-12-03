@@ -1,6 +1,3 @@
-/** Every word the phone's site screens show (DESIGN.md "Sites & Site Switcher (#50)"). */
-
-/** The native alert for a site this phone hasn't pulled, opened with no connection (50-12). */
 export const notOnDevice = {
   title: (site: string) => `${site} isn’t on this device yet`,
   body: (current: string) =>
@@ -47,7 +44,6 @@ export const siteForm = {
   failed: "Hum couldn’t save this site. Try again.",
 };
 
-/** Foundation rule 10, DESIGN.md "Refused online": the server refused because roles changed. */
 export const refused = {
   title: "Your roles changed",
   body: (site: string, action: string) =>

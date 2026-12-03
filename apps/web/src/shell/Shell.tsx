@@ -40,7 +40,6 @@ function useLayout(): Layout {
 const focusable =
   'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
-/** What Settings › Sites needs from outside the shell. */
 export type ShellSites = Omit<
   SitesPageProps,
   "session" | "layout" | "notify"

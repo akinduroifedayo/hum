@@ -136,10 +136,6 @@ function readSetup(
   };
 }
 
-/**
- * The site fields a sites request sends. Each must be text within its
- * first-run cap and free of U+0000; any other key is refused.
- */
 function readSiteFields(body: unknown): Partial<SiteInput> | SiteError {
   if (!isObject(body)) return { error: "bad_request" };
   const fields: readonly string[] = SITE_FIELDS;

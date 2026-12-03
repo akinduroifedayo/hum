@@ -1,7 +1,5 @@
 import { isRole, type Role } from "./roles.ts";
 
-/** Readers for the API's JSON at the client boundary. */
-
 export class SessionViewError extends Error {
   override name = "SessionViewError";
 }

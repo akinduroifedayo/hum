@@ -39,7 +39,6 @@ export interface SitesPageProps {
   defaults: { timeZone: string; currency: string };
   layout: Layout;
   notify: (message: string) => void;
-  /** Re-read `GET /api/session` so the switcher and the shell follow. */
   onSitesChanged: () => void;
 }
 
@@ -197,7 +196,6 @@ function PanelSkeleton() {
   );
 }
 
-/** Settings › Sites (DESIGN.md "Sites list"): only the person's own sites. */
 export function SitesPage({
   session,
   organisation,

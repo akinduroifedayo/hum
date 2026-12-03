@@ -70,7 +70,6 @@ export interface FirstRunScreen {
   busy: boolean;
 }
 
-/** The sheet that fades out over the shell in the signed-in moment. */
 export type LeavingSheet =
   | SignInScreen
   | FirstRunScreen
@@ -79,10 +78,6 @@ export type LeavingSheet =
 export interface SignedInScreen {
   kind: "signed_in";
   view: SessionView;
-  /**
-   * The open site's id, or null while the person chooses one (after a
-   * sign-in with more than one site, DESIGN.md "Choose a site").
-   */
   site: string | null;
   toast: { id: number; text: string; done: boolean } | null;
   leaving: LeavingSheet | null;
@@ -99,7 +94,6 @@ export interface AuthState {
   /** False until the server has said whether it is new and who is signed in. */
   booted: boolean;
   remembered: Remembered | null;
-  /** The site this browser last opened, by id. */
   lastSite: string | null;
   screen: Screen;
 }
@@ -125,7 +119,6 @@ export type AuthEvent =
   | { type: "setup_answered"; result: Result<SessionView> }
   | { type: "entered" }
   | { type: "site_opened"; site: string }
-  /** `GET /api/session` read again, after the sites changed. */
   | { type: "session_reread"; result: Result<SessionView> }
   | { type: "sign_out_answered"; result: Result<null> };
 
@@ -136,12 +129,10 @@ export function initialAuthState(
   return { booted: false, remembered, lastSite, screen: { kind: "loading" } };
 }
 
-/** The sites a person can open: those where they hold a role (as `sessionFromView`). */
 export function openableSites(view: SessionView): SessionView["sites"] {
   return view.sites.filter((s) => s.roles.length > 0);
 }
 
-/** `wanted` when the person can still open it, else their first site. */
 function siteToOpen(view: SessionView, wanted: string | null): string | null {
   const sites = openableSites(view);
   return (sites.find((s) => s.id === wanted) ?? sites[0])?.id ?? null;
@@ -199,10 +190,6 @@ function stepOf(field: SetupField): SetupStep | null {
   return index === 0 ? 1 : index === 1 ? 2 : index === 2 ? 3 : null;
 }
 
-/**
- * Signed in, on the last-opened site. `choose` asks which site first when
- * there is more than one; a reload with a session never asks.
- */
 function signedIn(
   state: AuthState,
   view: SessionView,

@@ -3,7 +3,6 @@ import { useEffect, useId, useRef } from "react";
 import { Icon } from "../shell/Icon.tsx";
 import { sitesCopy } from "../sites-copy.ts";
 
-/** After a sign-in with more than one site (DESIGN.md "Choose a site"): tapping a row opens it. */
 export function ChooseSiteSheet({
   session,
   organisation,
@@ -13,7 +12,6 @@ export function ChooseSiteSheet({
   onOpen,
   onSignOut,
 }: {
-  /** Any session for the person: only its sites and roles are read. */
   session: Session;
   organisation: string;
   email: string;

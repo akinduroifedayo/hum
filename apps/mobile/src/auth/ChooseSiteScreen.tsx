@@ -12,10 +12,6 @@ import { look } from "./look.ts";
 import type { Profile } from "./profile.ts";
 import { TextButton, useBackground } from "./ui";
 
-/**
- * After sign-in, for a person with more than one site (49-24 iOS, 49-31
- * Android). Tapping a row opens that site; there is no primary button.
- */
 export function ChooseSiteScreen({
   profile,
   onChoose,

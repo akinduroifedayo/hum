@@ -19,15 +19,9 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 
-/**
- * Creating, editing and listing sites (Sites rule 10). Sites change only
- * here, online (Foundation rule 6); devices read them through sync.
- */
 export interface SitesService {
-  /** The person's own sites, by code (Foundation rule 7). */
   list(personId: string): Promise<SitesView>;
   create(personId: string, input: SiteInput): Promise<SiteDetails | SiteError>;
-  /** Changes only the fields given. */
   update(
     personId: string,
     siteId: string,
@@ -109,7 +103,6 @@ function isCodeTaken(err: unknown): boolean {
   );
 }
 
-/** Names the code's holder only when it is one of the person's sites. */
 async function codeTaken(
   db: Db,
   personId: string,
@@ -184,7 +177,6 @@ export function createSitesService({ pool }: { pool: Pool }): SitesService {
               (field) =>
                 normal[field] !== undefined && normal[field] !== current[field],
             );
-            // Nothing new writes nothing, so the audit trail stays quiet.
             if (changed.length > 0)
               await updateRecord(
                 tx,

@@ -529,9 +529,7 @@ export interface PhoneShellProps {
   status: ShellStatus;
   /** A message shown once when the shell opens, such as first run's done toast. */
   openingMessage?: string;
-  /** Opens a site; false keeps the current one and the sheet open (the caller says why). */
   onSiteChange: (siteCode: string) => boolean;
-  /** Manage › Sites. */
   onOpenSites: () => void;
   onSignOut: () => void;
   sheetFooter?: ReactNode;

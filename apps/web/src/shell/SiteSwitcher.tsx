@@ -13,13 +13,8 @@ import { sitesCopy } from "../sites-copy.ts";
 import { filterSites, stepRow, switcherHeading } from "../sites-model.ts";
 import { Icon } from "./Icon.tsx";
 
-/** Matches the `100ms` exit in shell.css. */
 const exitMs = 100;
 
-/**
- * The dock badge's popover (DESIGN.md "Web switcher"): `Find a site`, the
- * person's own sites, `↑ ↓ Enter` to pick, `Esc` to close. It only switches.
- */
 export function SiteSwitcher({
   id,
   anchor,
@@ -33,10 +28,8 @@ export function SiteSwitcher({
   anchor: RefObject<HTMLElement | null>;
   session: Session;
   organisation: string;
-  /** `Manage sites`, for an Admin only. */
   manage: (() => void) | null;
   onPick: (siteId: string) => void;
-  /** `refocus` returns focus to the badge (Esc, a pick). */
   onClose: (refocus: boolean) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -179,7 +172,6 @@ export function SiteSwitcher({
         {rows.map((site) => {
           const isCurrent = site.id === current?.id;
           return (
-            // The combobox above owns the keys (aria-activedescendant); rows take the pointer.
             // biome-ignore lint/a11y/useKeyWithClickEvents: keys go through the combobox.
             <div
               key={site.id}

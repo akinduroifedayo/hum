@@ -18,7 +18,6 @@ export type SiteFormOutcome = Exclude<
   { kind: "editing" } | { kind: "saving" }
 >;
 
-/** New site and Edit site (DESIGN.md "Site form"): a `520px` dialog, sites change online only. */
 export function SiteForm({
   mode,
   organisation,
@@ -69,7 +68,6 @@ export function SiteForm({
     if (status.kind !== "editing" && status.kind !== "saving") onDone(status);
   }, [status, onDone]);
 
-  // The reducer decides whether to send; the handler sends what it asked for.
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const event = { type: "submitted", online } as const;

@@ -3,8 +3,6 @@ import { describe, it } from "node:test";
 import { roles } from "@hum/session";
 import { heldList, mayCreateSite, mayEditSite } from "../src/access.ts";
 
-// The spec's role table gives "Create and edit sites" to Admin alone, and
-// Foundation rule 7 keeps creating to a company-level Admin.
 describe("site permissions (Foundation rules 7 and 10)", () => {
   it("a company-level Admin may create and edit; no other company role may", () => {
     for (const role of roles) {

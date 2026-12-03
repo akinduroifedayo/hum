@@ -44,8 +44,7 @@ const next = <T,>(items: readonly T[], item: T) =>
  * The shell for a signed-in person, on their own sync store. When it opens it
  * pushes then pulls once; opened at launch, it also asks the server whether
  * the session still stands, staying in the shell when no answer comes and
- * asking again on foreground and every minute until one does. After a site
- * changes it syncs and reads the session again.
+ * asking again on foreground and every minute until one does.
  */
 export function SignedIn({
   platform,
@@ -77,7 +76,6 @@ export function SignedIn({
   const [role, setRole] = useState<Role | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [showSites, setShowSites] = useState(false);
-  /** Pushes, pulls and reads the session again, on the open store. */
   const refresh = useRef(() => {});
   const callbacks = useRef({ onProfile, onLost });
   callbacks.current = { onProfile, onLost };
@@ -200,7 +198,6 @@ export function SignedIn({
     );
   const shown = __DEV__ && role ? previewAs(role, session) : session;
 
-  /** Opens a site, or says why not and stays put (50-12). */
   const openSite = (code: string): boolean => {
     const site = session.sites.find((s) => s.code === code);
     if (!site) return false;

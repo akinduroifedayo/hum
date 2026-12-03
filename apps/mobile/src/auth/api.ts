@@ -52,12 +52,6 @@ function parseSetupState(body: unknown): "new" | "ready" {
   throw new Error("not a setup state");
 }
 
-/**
- * One JSON call to a Hum server, answered as an `Answer`: a 4xx the API
- * names through `parseError` is refused, anything else unusable is
- * unreachable. A secret call (password or token) goes through
- * `credentialFetch`.
- */
 export function apiCaller<E>(
   baseUrl: string,
   parseError: (body: unknown) => E | null,

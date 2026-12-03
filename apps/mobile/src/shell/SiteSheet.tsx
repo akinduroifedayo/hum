@@ -23,10 +23,6 @@ const linkIcons: Record<LinkId | "sites", IconName> = {
   settings: "sliders",
 };
 
-/**
- * iOS: an inset group with a caps title. Android: a Material 3 list section,
- * flat, after a full-width divider (50-13).
- */
 export function SheetSection({
   title,
   first = false,
@@ -122,11 +118,8 @@ export function SheetButton({
   strong?: boolean;
   chevron?: boolean;
   selected?: boolean;
-  /** Lines before an ellipsis; unset wraps in full. */
   lines?: number;
-  /** The icon above the text, as site rows at large text (50-11). */
   stacked?: boolean;
-  /** Android: the chosen site's tinted row (50-13). */
   tinted?: boolean;
   onPress?: () => void;
 }) {
@@ -199,7 +192,6 @@ function IconTile({ name }: { name: IconName }) {
   );
 }
 
-/** Material 3 radio button, drawn: a ring, and a dot when chosen. */
 function Radio({ chosen }: { chosen: boolean }) {
   const { colors } = useShell();
   const color = chosen ? colors.focus : colors.textSecondary;
@@ -221,7 +213,6 @@ function Row({
   onSignOut,
 }: {
   row: SheetRow;
-  /** More than one site to choose from: Android draws radio buttons. */
   choosing: boolean;
   onSelectSite: (siteCode: string) => void;
   onOpenSites: () => void;

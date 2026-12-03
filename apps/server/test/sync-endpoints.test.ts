@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { removeRecord, type Site, updateRecord, withActor } from "@hum/db";
-import {
-  type Change,
-  type Json,
-  type PullResponse,
-  type PushResponse,
-  type Receipt,
-  type SyncedTable,
+import type {
+  Change,
+  Json,
+  PullResponse,
+  PushResponse,
+  Receipt,
+  SyncedTable,
 } from "@hum/sync";
 import { FaultInjectingTransport } from "@hum/sync/testing";
 import {

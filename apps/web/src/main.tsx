@@ -24,7 +24,6 @@ const previewRole = roleFromSearch(window.location.search, import.meta.env.DEV);
 
 const defaults = { timeZone: "America/Chicago", currency: "USD" };
 
-/** The sample session in any role; switching sites works, the sites API needs a sign-in. */
 function Preview({ role }: { role: Role }) {
   const [code, setCode] = useState(sampleSession.currentSiteCode);
   const session = { ...withRole(sampleSession, role), currentSiteCode: code };

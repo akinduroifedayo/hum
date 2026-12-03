@@ -3,7 +3,6 @@ import { authCopy, setupProblemMessage } from "./auth-copy.ts";
 
 const sites = (n: number) => `${n} ${n === 1 ? "site" : "sites"}`;
 
-/** Every word the site switcher, Settings › Sites, the site form and `Choose a site` show (DESIGN.md "Sites & Site Switcher", "Choose a site"). */
 export const sitesCopy = {
   switchSite: "Switch site",
   findSite: "Find a site",
@@ -98,7 +97,6 @@ export const sitesCopy = {
   signOut: authCopy.signOut,
 } as const;
 
-/** What the site form shows under a field. */
 export type SiteFieldProblem =
   | { field: SiteField; problem: SetupProblem }
   | { field: "code"; taken: { code: string; by: string | null } };

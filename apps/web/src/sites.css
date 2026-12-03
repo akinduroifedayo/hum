@@ -1,8 +1,4 @@
-/* Sites (DESIGN.md "Sites & Site Switcher (#50)"): the dock badge's switcher,
-   Settings › Sites, the site form and `Choose a site` (#49). */
-
 :root {
-  /* A picked or hovered row: a tint of the text, so it lifts in light and dark. */
   --sites-row-tint: color-mix(in srgb, var(--text-primary) 5%, transparent);
 }
 
@@ -29,7 +25,6 @@
   border-color: var(--text-primary);
   color: var(--bg-sheet);
 }
-/* Long site names wrap to 2 lines, then ellipsis, everywhere. */
 .site-name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -39,7 +34,6 @@
   overflow-wrap: anywhere;
 }
 
-/* The switcher: a 320px popover beside the dock, entering from the badge. */
 .site-switcher {
   position: fixed;
   z-index: 20;
@@ -201,7 +195,6 @@
   color: var(--text-primary);
 }
 
-/* Settings tray. */
 .settings-tray {
   overflow: hidden;
 }
@@ -270,7 +263,6 @@
   }
 }
 
-/* Settings › Sites. */
 .sites-sheet .sheet-head {
   gap: var(--space-md);
 }
@@ -470,7 +462,6 @@
   padding: 0 var(--space-3xl);
 }
 
-/* The side panel for the selected site. */
 .site-panel {
   overflow-y: auto;
 }
@@ -578,7 +569,6 @@
   }
 }
 
-/* Choose a site (#49): a 440px sheet, tapping a row opens the site. */
 .auth-sheet.is-choose {
   max-width: 440px;
   gap: var(--space-xl);
@@ -652,7 +642,6 @@
   }
 }
 
-/* The site form: a 520px dialog, full screen on phones. */
 .site-form {
   width: 520px;
   max-width: calc(100vw - 32px);

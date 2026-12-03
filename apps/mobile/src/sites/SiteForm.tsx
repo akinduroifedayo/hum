@@ -42,10 +42,6 @@ import {
   useBack,
 } from "./ui";
 
-/**
- * New site and Edit site, full-screen (DESIGN.md "Site form"). Save sits in
- * the header and needs a connection (Foundation rule 6).
- */
 export function SiteForm({
   start,
   api,
@@ -59,10 +55,8 @@ export function SiteForm({
   start: SiteFormState;
   api: SitesApi;
   connected: boolean;
-  /** The current site, for the refused message. */
   siteName: string;
   onDone: (site: SiteDetails | null) => void;
-  /** After the plain message of Foundation rule 10: the list reloads. */
   onRefused: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
@@ -76,7 +70,6 @@ export function SiteForm({
   const codeRef = useRef<TextInputInstance>(null);
   const isNew = state.id === null;
   const { values, status, problem } = state;
-  /** A save that got no answer shows the banner but may be tried again. */
   const banner = !connected || status.kind === "unreachable";
   const saving = status.kind === "saving";
 

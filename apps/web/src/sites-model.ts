@@ -12,7 +12,6 @@ import {
 import type { SitesFailure, SitesResult } from "./sites-api.ts";
 import { type SiteFieldProblem, sitesCopy } from "./sites-copy.ts";
 
-/** Only an Admin manages sites (Foundation rule 7): a company Admin, or a site's own Admin. */
 export function managesSites(session: Session): boolean {
   return (
     session.companyRole === "Admin" ||
@@ -20,7 +19,6 @@ export function managesSites(session: Session): boolean {
   );
 }
 
-/** The switcher's rows for what is typed in `Find a site`: code or name, any case. */
 export function filterSites(sites: readonly Site[], query: string): Site[] {
   const wanted = query.trim().toLowerCase();
   if (wanted === "") return [...sites];
@@ -31,13 +29,11 @@ export function filterSites(sites: readonly Site[], query: string): Site[] {
   );
 }
 
-/** `↑ ↓` through `count` rows, wrapping at either end. */
 export function stepRow(index: number, count: number, step: 1 | -1): number {
   if (count === 0) return 0;
   return (index + step + count) % count;
 }
 
-/** The switcher's group heading: a company Admin sees the organisation's count. */
 export function switcherHeading(
   session: Session,
   organisation: string,
@@ -50,7 +46,6 @@ export function switcherHeading(
 
 export type SiteTag = "current" | "created_today" | null;
 
-/** A Sites list row's tag: `Current` wins over `Created today` (in the site's own time zone). */
 export function siteTag(
   site: SiteDetails,
   currentSiteId: string,
@@ -62,7 +57,6 @@ export function siteTag(
     : null;
 }
 
-/** The side panel's line under the name. */
 export function siteSubtitle(
   site: SiteDetails,
   currentSiteId: string,
@@ -76,12 +70,9 @@ export function siteSubtitle(
   );
 }
 
-/** The role the side panel shows: the last one the person holds, in the spec's order. */
 export function shownRole(site: SiteDetails, session: Session): Role | null {
   return session.roleAt[site.code] ?? site.roles.at(-1) ?? null;
 }
-
-// The site form (New and Edit), one reducer.
 
 export type SiteFormMode =
   | { kind: "new" }
@@ -96,9 +87,7 @@ export type SiteFormStatus =
       note: SiteFormNote | null;
     }
   | { kind: "saving" }
-  /** Done: close the dialog, re-read the session and the list. */
   | { kind: "saved"; site: SiteDetails | null }
-  /** The server refused (Foundation rule 10): show the plain message and reload. */
   | { kind: "refused"; reason: "not_allowed" | "not_found" }
   | { kind: "signed_out"; reason: "signed_out" | "session_ended" };
 
@@ -139,7 +128,6 @@ const editing = (
   note: SiteFormNote | null,
 ): SiteFormStatus => ({ kind: "editing", problem, note });
 
-/** What a save sends: every field for a new site, only the changed ones for an edit. */
 export function siteRequest(state: SiteFormState): Partial<SiteInput> {
   const values = normaliseSite(state.values);
   if (state.mode.kind === "new") return values;

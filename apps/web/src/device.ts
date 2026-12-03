@@ -79,10 +79,6 @@ export function saveRemembered(
   write(store, REMEMBERED_KEY, JSON.stringify(remembered));
 }
 
-/**
- * The site this browser last opened, by id: a site's code can be edited, its
- * id never changes.
- */
 export function readLastSite(store: KeyValueStore): string | null {
   return read(store, LAST_SITE_KEY);
 }

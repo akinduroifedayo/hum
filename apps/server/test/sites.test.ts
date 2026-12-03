@@ -16,7 +16,6 @@ import {
   startSyncHarness,
 } from "./sync-harness.ts";
 
-// Invented sample data only. The harness runs the production sync registry.
 const TULSA = {
   name: " Tulsa Plant 01 ",
   code: "t01",

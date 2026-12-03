@@ -21,11 +21,6 @@ import { createSyncService } from "../src/sync.ts";
 
 export const PASSWORD = "sample password for tests";
 
-/**
- * The production registry with sites writable from devices, for sync tests
- * that need a synced table a device may update. Devices never write sites
- * in production (Foundation rule 6).
- */
 export const WRITABLE_SITES: readonly SyncedTable[] = SYNC_REGISTRY.map((t) =>
   t.table === "site"
     ? { ...t, ops: ["update"], writable: ["name", "time_zone", "currency"] }

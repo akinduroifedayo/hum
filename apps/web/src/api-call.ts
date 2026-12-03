@@ -1,4 +1,3 @@
-/** Why a call to the server didn't give its value, with `E` the API's own errors. */
 export type Failure<E> =
   | E
   | { error: "no_connection" }
@@ -12,11 +11,6 @@ export type Request =
   | { method: "GET" }
   | { method: "POST" | "PATCH"; body?: unknown };
 
-/**
- * Same-origin JSON calls answered as typed results: no connection when the
- * request never reached the server, the API's own error when the body parses
- * as one, and `server_error` for anything else.
- */
 export function createCaller<E>(
   fetchImpl: typeof fetch,
   parseError: (body: unknown) => E | null,

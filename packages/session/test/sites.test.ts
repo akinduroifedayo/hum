@@ -162,14 +162,12 @@ describe("site day", () => {
   });
 
   it("counts days at the site, not in UTC", () => {
-    // 03:00 UTC on 3 Dec is 21:00 on 2 Dec in Chicago.
     const lateEvening = "2026-12-03T03:00:00Z";
     assert.deepEqual(siteDay(lateEvening, "UTC", now), { kind: "today" });
     assert.deepEqual(siteDay(lateEvening, "America/Chicago", now), {
       kind: "date",
       text: "2 Dec 2026",
     });
-    // 02:00 UTC on 4 Dec is still 3 Dec in Chicago.
     const chicagoEvening = new Date("2026-12-04T02:00:00Z");
     assert.deepEqual(
       siteDay("2026-12-03T15:00:00Z", "America/Chicago", chicagoEvening),

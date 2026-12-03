@@ -2,12 +2,6 @@ import type { SetupProblem } from "./auth.ts";
 import { isObject, role, SessionViewError, str } from "./parse.ts";
 import type { Role } from "./roles.ts";
 
-/**
- * The sites API's shapes (Sites rule 10, Foundation rule 7), shared by the
- * server, the web app and the phone. Sites change online only (Foundation
- * rule 6); devices read them through the session and sync.
- */
-
 export interface SiteInput {
   name: string;
   code: string;
@@ -25,7 +19,6 @@ export const SITE_FIELDS: readonly SiteField[] = [
   "currency",
 ];
 
-/** One site as `GET /api/sites` lists it. */
 export interface SiteDetails {
   id: string;
   code: string;
@@ -71,7 +64,6 @@ export function nameProblem(name: string): SetupProblem | null {
   return null;
 }
 
-/** Site codes are stored upper-case (DESIGN.md: 2–4 characters). */
 export function normaliseSiteCode(code: string): string {
   return code.trim().toUpperCase();
 }

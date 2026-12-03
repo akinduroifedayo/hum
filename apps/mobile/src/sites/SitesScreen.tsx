@@ -28,14 +28,8 @@ import {
   useBack,
 } from "./ui";
 
-/** Whether the sites API answered: a fresh answer proves a connection either way. */
 type Reach = "asking" | "answered" | "unreachable";
 
-/**
- * Manage › Sites (Admin): the person's own sites, readable with no signal
- * from the session saved on the phone. No artboard: built from the sheet's
- * rows, an iOS inset grouped list under a large title and a Material 3 list.
- */
 export function SitesScreen({
   view,
   currentCode,
@@ -51,7 +45,6 @@ export function SitesScreen({
   server: string;
   token: string;
   connection: Connection;
-  /** A site was created or changed, or a save was refused: re-read the session and pull. */
   onChanged: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;

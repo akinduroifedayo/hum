@@ -9,7 +9,6 @@ import {
 } from "@hum/session";
 import * as api from "./api-call.ts";
 
-/** Why a call to the sites API didn't give its value. */
 export type SitesFailure = api.Failure<SiteError>;
 
 export type SitesResult<T> = api.Result<T, SiteError>;
@@ -23,7 +22,6 @@ export interface SitesApi {
   ): Promise<SitesResult<SiteDetails>>;
 }
 
-/** Same-origin calls to the server's sites API, answered as typed results. */
 export function createSitesApi(
   fetchImpl: typeof fetch = (input, init) => fetch(input, init),
 ): SitesApi {
