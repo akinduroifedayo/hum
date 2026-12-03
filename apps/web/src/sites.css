@@ -1,6 +1,11 @@
 /* Sites (DESIGN.md "Sites & Site Switcher (#50)"): the dock badge's switcher,
    Settings › Sites, the site form and `Choose a site` (#49). */
 
+:root {
+  /* A picked or hovered row: a tint of the text, so it lifts in light and dark. */
+  --sites-row-tint: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
 .site-tile {
   display: inline-grid;
   place-items: center;
@@ -134,7 +139,7 @@
   cursor: pointer;
 }
 .switcher-row.is-active {
-  background: var(--bg-tray);
+  background: var(--sites-row-tint);
 }
 .switcher-row > .shell-icon {
   color: var(--signal-focus);
@@ -342,11 +347,11 @@
   cursor: pointer;
 }
 .sites-table tbody tr.is-selected td {
-  background: var(--bg-tray);
+  background: var(--sites-row-tint);
 }
 @media (hover: hover) and (pointer: fine) {
   .sites-table tbody tr:not(.is-skeleton):hover td {
-    background: var(--bg-tray);
+    background: var(--sites-row-tint);
   }
 }
 .sites-row-button {
@@ -368,8 +373,9 @@
 }
 .sites-name {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-sm);
+  gap: 2px var(--space-sm);
   color: var(--text-primary);
 }
 .is-selected .sites-name .site-name {
@@ -476,6 +482,7 @@
   border-bottom: 1px solid var(--border-hairline);
 }
 .panel-title-row {
+  justify-self: stretch;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -624,6 +631,7 @@
 }
 .site-form-body {
   display: grid;
+  align-content: start;
   gap: var(--space-xl);
   padding: var(--space-xl) var(--space-2xl) var(--space-2xl);
   overflow-y: auto;
@@ -697,6 +705,10 @@
   .site-form-foot {
     flex-wrap: wrap;
   }
+  .site-form-note {
+    flex-basis: 100%;
+    margin-bottom: var(--space-unit);
+  }
 }
 
 /* Choose a site (#49): a 440px sheet, tapping a row opens the site. */
@@ -732,11 +744,11 @@
   cursor: pointer;
 }
 .choose-row.is-last {
-  background: var(--bg-tray);
+  background: var(--sites-row-tint);
 }
 @media (hover: hover) and (pointer: fine) {
   .choose-row:hover {
-    background: var(--bg-tray);
+    background: var(--sites-row-tint);
   }
 }
 .auth-sheet .choose-row:focus-visible {
@@ -755,4 +767,20 @@
 .choose-last {
   color: var(--text-muted);
   font-size: 12px;
+}
+@media (max-width: 479px) {
+  .choose-row {
+    row-gap: 0;
+  }
+  .choose-row > .site-tile,
+  .choose-row > .shell-icon {
+    grid-row: span 2;
+  }
+  .choose-text {
+    grid-column: 2 / 4;
+  }
+  .choose-last {
+    grid-column: 2;
+    grid-row: 2;
+  }
 }
