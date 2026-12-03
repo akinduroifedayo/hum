@@ -30,6 +30,27 @@ describe("currency label", () => {
     assert.equal(currencyLabel("EUR", "en"), "Euro (EUR)");
   });
 
+  it("keeps proper names and lowercases the unit when Intl uses title case", (t) => {
+    for (const [code, titleCase, expected] of [
+      ["USD", "US Dollar", "US dollar (USD)"],
+      ["CAD", "Canadian Dollar", "Canadian dollar (CAD)"],
+      ["MXN", "Mexican Peso", "Mexican peso (MXN)"],
+      ["HKD", "Hong Kong Dollar", "Hong Kong dollar (HKD)"],
+      ["EUR", "Euro", "Euro (EUR)"],
+    ]) {
+      const format = t.mock.method(
+        Intl.NumberFormat.prototype,
+        "formatToParts",
+        () => [{ type: "currency", value: titleCase }],
+      );
+      try {
+        assert.equal(currencyLabel(code, "en"), expected);
+      } finally {
+        format.mock.restore();
+      }
+    }
+  });
+
   it("shows a code it has no name for as the code alone", () => {
     assert.equal(currencyLabel("ZZZ", "en"), "ZZZ");
     assert.equal(currencyLabel("not a code", "en"), "not a code");
