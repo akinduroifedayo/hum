@@ -22,7 +22,13 @@ import {
   type SyncedTable,
 } from "@hum/sync";
 import pg, { type Pool, type PoolClient } from "pg";
-import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
+import {
+  heldAt,
+  mayDo,
+  personRoles,
+  rolesAt,
+  siteVisibleTo,
+} from "./access.ts";
 import type { Identity } from "./auth.ts";
 
 export interface SyncService {
@@ -313,7 +319,9 @@ export function createSyncService({
     )
       return refuse(change, "not_allowed");
     const unwritable = Object.keys(change.fields).find(
-      (f) => !entry.writable.includes(f),
+      (f) =>
+        !entry.writable.includes(f) &&
+        !(change.op === "create" && entry.createOnly?.includes(f)),
     );
     if (unwritable) return refuse(change, "field_not_writable", unwritable);
 
@@ -440,7 +448,10 @@ export function createSyncService({
            WHERE ${siteVisibleTo("$1")} ORDER BY s.id`,
           [who.person_id],
         );
-        const sites = visible.rows.map((r) => r.site_id);
+        const roles = await personRoles(client, who.person_id);
+        const sites = visible.rows
+          .map(({ site_id }) => site_id)
+          .filter((site) => mayDo(heldAt(roles, site), "readSiteRecords"));
         const pages: PullPage[] = [];
         for (const site of sites)
           pages.push(
