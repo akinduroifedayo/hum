@@ -480,6 +480,7 @@ export function createApp({
   app.get("/api/people/:id", personRoute(people.detail));
   app.post("/api/people/:id/link", personRoute(people.issueLink));
   app.post("/api/people/:id/end-access", personRoute(people.endAccess));
+  app.post("/api/people/:id/unlock", personRoute(people.unlock));
   app.post("/api/people/:id/restore", personRoute(people.restore));
 
   // Invite and reset links: no session, since the person has no password yet.

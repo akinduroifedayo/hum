@@ -213,7 +213,10 @@ export function AuthApp() {
       : null;
   useEffect(() => {
     if (pausedFor === null) return;
-    const timer = setTimeout(() => dispatch({ type: "pause_over" }), PAUSE_MS);
+    const timer = setTimeout(
+      () => dispatch({ type: "pause_notice_dismissed" }),
+      PAUSE_MS,
+    );
     return () => clearTimeout(timer);
   }, [pausedFor]);
 

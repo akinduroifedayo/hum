@@ -64,10 +64,47 @@ export interface PersonRow {
   company_role: Role | null;
   access: PersonAccess;
   link: LinkState | null;
+  /**
+   * ISO 8601: when sign-in, locked after too many wrong passwords, unlocks by
+   * itself (Foundation rule 8). Null when it isn't locked.
+   */
+  locked_until: string | null;
   /** The row is the signed-in person. */
   you: boolean;
   /** The signed-in person may issue links and change access for this account. */
   may_act: boolean;
+}
+
+/** When a still-locked sign-in unlocks by itself, or null once it has. */
+export function signInLockedUntil(
+  person: Pick<PersonRow, "locked_until">,
+  now: Date,
+): string | null {
+  return person.locked_until !== null &&
+    Date.parse(person.locked_until) > now.getTime()
+    ? person.locked_until
+    : null;
+}
+
+/** The list with a changed person's row brought up to date at once. */
+export function withPerson(view: PeopleView, person: PersonDetail): PeopleView {
+  return {
+    ...view,
+    people: view.people.map((row) =>
+      row.id === person.id
+        ? {
+            ...row,
+            name: person.name,
+            initials: person.initials,
+            company_role: person.company_role,
+            access: person.access,
+            link: person.link,
+            locked_until: person.locked_until,
+            may_act: person.may_act,
+          }
+        : row,
+    ),
+  };
 }
 
 /** What `GET /api/people?site=` answers. */
@@ -368,6 +405,10 @@ function personFields(body: Record<string, unknown>, path: string) {
         expired: bool(link.expired, `${path}.link.expired`),
       };
     }),
+    // A server from before #191 doesn't send it: nobody shows as locked.
+    locked_until: nullable(body.locked_until ?? null, (at) =>
+      str(at, `${path}.locked_until`),
+    ),
     you: bool(body.you, `${path}.you`),
     may_act: bool(body.may_act, `${path}.may_act`),
   };

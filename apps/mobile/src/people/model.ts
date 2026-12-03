@@ -7,6 +7,7 @@ import {
   type PersonDetail,
   type PersonRow,
   type SessionView,
+  signInLockedUntil,
 } from "@hum/session";
 import type { PeopleAnswer } from "./api.ts";
 import { linkStep, peopleScreen, personScreen } from "./copy.ts";
@@ -163,6 +164,19 @@ export function shareableLink(detail: PersonDetail): LinkKind | null {
   if (!detail.may_act || detail.access === "ended") return null;
   if (detail.access === "active") return "reset";
   return detail.link?.kind ?? "reset";
+}
+
+/**
+ * A locked sign-in's card: when it unlocks by itself, and whether this Admin
+ * may unlock it now (online, and may act on the whole account).
+ */
+export function signInLock(
+  person: Pick<PersonRow, "locked_until" | "may_act">,
+  live: boolean,
+  now: Date,
+): { until: string; mayUnlock: boolean } | null {
+  const until = signInLockedUntil(person, now);
+  return until ? { until, mayUnlock: live && person.may_act } : null;
 }
 
 export function mayEndAccess(detail: PersonDetail, live: boolean): boolean {

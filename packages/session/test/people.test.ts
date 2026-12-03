@@ -16,9 +16,12 @@ import {
   parsePeopleError,
   parsePeopleView,
   parsePersonDetail,
+  parsePersonRow,
   parsePersonWithLink,
   personAccess,
   ROLE_SUMMARIES,
+  signInLockedUntil,
+  withPerson,
 } from "../src/people.ts";
 import { roles } from "../src/roles.ts";
 
@@ -39,6 +42,7 @@ const row: PersonRow = {
     expires_at: "2026-12-10T09:00:00.000Z",
     expired: false,
   },
+  locked_until: null,
   you: false,
   may_act: true,
 };
@@ -51,6 +55,7 @@ const detail: PersonDetail = {
   company_role: "Viewer",
   access: "ended",
   link: null,
+  locked_until: null,
   you: false,
   may_act: true,
   sites: [{ id: SITE, code: "D02", name: "Dallas Plant 02", roles: [] }],
@@ -366,5 +371,49 @@ describe("people answers", () => {
       { error: "invalid", field: "name", problem: "blank" },
     );
     assert.equal(parseLinkError({ error: "not_allowed" }), null);
+  });
+});
+
+describe("a locked sign-in (#191)", () => {
+  const until = "2026-12-03T15:42:00.000Z";
+
+  it("reads locked_until, and an answer from before #191 as not locked", () => {
+    assert.equal(
+      parsePersonRow({ ...row, locked_until: until }).locked_until,
+      until,
+    );
+    const { locked_until: _, ...old } = detail;
+    assert.equal(parsePersonDetail(old).locked_until, null);
+    assert.throws(
+      () => parsePersonRow({ ...row, locked_until: 42 }),
+      SessionViewError,
+    );
+  });
+
+  it("counts as locked only until its time", () => {
+    const locked = { locked_until: until };
+    assert.equal(
+      signInLockedUntil(locked, new Date("2026-12-03T15:41:59Z")),
+      until,
+    );
+    assert.equal(signInLockedUntil(locked, new Date(until)), null);
+    assert.equal(signInLockedUntil(row, new Date(0)), null);
+  });
+
+  it("brings the changed person's row up to date and leaves the rest", () => {
+    const other = { ...row, id: "p-2", locked_until: until };
+    const view = {
+      people: [{ ...row, locked_until: until }, other],
+      may_give_company_role: false,
+    };
+    const next = withPerson(view, { ...detail, id: row.id, access: "active" });
+    assert.deepEqual(next.people[0], {
+      ...row,
+      company_role: "Viewer",
+      access: "active",
+      link: null,
+      locked_until: null,
+    });
+    assert.equal(next.people[1], other);
   });
 });

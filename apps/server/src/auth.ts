@@ -80,6 +80,66 @@ export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
+/**
+ * SQL for when an email's sign-in unlocks by itself, or null while it isn't
+ * locked: its last ten wrong tries since `cleared` fall within 15 minutes and
+ * the newest is under 15 minutes old. `pending` counts a try not yet stored.
+ * Every argument is SQL.
+ */
+export function lockedUntil(
+  organisation: string,
+  email: string,
+  cleared: string,
+  pending?: string,
+): string {
+  return `(SELECT max(recent.created_at) + interval '${LOCKOUT_WINDOW}'
+     FROM (SELECT created_at FROM sign_in_failure
+           WHERE organisation_id = ${organisation} AND email = ${email}
+             AND reason = 'wrong_details'
+             AND created_at > coalesce(${cleared}, '-infinity'::timestamptz)
+           ${pending ? `UNION ALL SELECT ${pending}` : ""}
+           ORDER BY created_at DESC LIMIT ${LOCKOUT_TRIES}) recent
+     HAVING count(*) = ${LOCKOUT_TRIES}
+       AND max(recent.created_at) - min(recent.created_at) <= interval '${LOCKOUT_WINDOW}'
+       AND max(recent.created_at) > clock_timestamp() - interval '${LOCKOUT_WINDOW}')`;
+}
+
+export async function lockEmail(
+  client: PoolClient,
+  organisationId: string,
+  email: string,
+) {
+  await client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2, 0))",
+    [organisationId, email],
+  );
+}
+
+export async function lockEmailAndGetClearFields(
+  client: PoolClient,
+  loginId: string,
+  reason: "unlock" | "new_password",
+): Promise<Record<string, unknown> | null> {
+  const login = await client.query<{ organisation_id: string; email: string }>(
+    "SELECT organisation_id, email FROM login WHERE id = $1",
+    [loginId],
+  );
+  const row = login.rows[0];
+  if (!row) throw new Error(`login ${loginId} not found`);
+  await lockEmail(client, row.organisation_id, row.email);
+  // As text, so the watermark keeps the database's microseconds.
+  const locked = await client.query<{ now: string }>(
+    `SELECT clock_timestamp()::text AS now FROM login l
+     WHERE l.id = $1
+       AND ${lockedUntil("l.organisation_id", "l.email", "l.failures_cleared_at")} IS NOT NULL`,
+    [loginId],
+  );
+  const now = locked.rows[0]?.now;
+  return now
+    ? { failures_cleared_at: now, failures_cleared_reason: reason }
+    : null;
+}
+
 function newToken(): { token: string; tokenHash: string } {
   const token = randomBytes(32).toString("base64url");
   return { token, tokenHash: hashToken(token) };
@@ -177,22 +237,6 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
     return null;
   }
 
-  async function lockedOut(
-    db: PoolClient,
-    organisationId: string,
-    email: string,
-  ) {
-    const res = await db.query<{ locked: boolean }>(
-      `SELECT count(*) = $3 AND max(created_at) - min(created_at) <= $4::interval
-              AND max(created_at) > clock_timestamp() - $4::interval AS locked
-       FROM (SELECT created_at FROM sign_in_failure
-             WHERE organisation_id = $1 AND email = $2 AND reason = 'wrong_details'
-             ORDER BY created_at DESC LIMIT $3) recent`,
-      [organisationId, email, LOCKOUT_TRIES, LOCKOUT_WINDOW],
-    );
-    return res.rows[0]?.locked === true;
-  }
-
   async function endSession(
     actor: string,
     sessionId: string,
@@ -247,10 +291,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
     | { ok: false; error: "wrong_details" | "paused" }
   > {
     return withActor(pool, SIGN_IN_ACTOR, async ({ client }) => {
-      await client.query(
-        "SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2, 0))",
-        [organisationId, email],
-      );
+      await lockEmail(client, organisationId, email);
       const found = await client.query<{
         id: string;
         person_id: string;
@@ -264,16 +305,31 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
         [organisationId, email],
       );
       const login = found.rows[0];
+      const until = (pending?: string) =>
+        lockedUntil(
+          "$1::uuid",
+          "$2::text",
+          `(SELECT failures_cleared_at FROM login
+            WHERE organisation_id = $1::uuid AND email = $2::text)`,
+          pending,
+        );
       const fail = async (reason: "wrong_details" | "paused") => {
         await client.query(
-          `INSERT INTO sign_in_failure (organisation_id, email, person_id, device_id, reason)
-           VALUES ($1, $2, $3, $4, $5)`,
+          `INSERT INTO sign_in_failure
+             (organisation_id, email, person_id, device_id, reason, created_at, starts_lock)
+           SELECT $1::uuid, $2::text, $3::uuid, $4::text, $5::text, attempt.at,
+                  $5::text = 'wrong_details' AND ${until("attempt.at")} IS NOT NULL
+           FROM (SELECT clock_timestamp() AS at) attempt`,
           [organisationId, email, login?.person_id ?? null, deviceId, reason],
         );
         return { ok: false, error: reason } as const;
       };
 
-      if (await lockedOut(client, organisationId, email)) return fail("paused");
+      const paused = await client.query<{ locked: boolean }>(
+        `SELECT ${until()} IS NOT NULL AS locked`,
+        [organisationId, email],
+      );
+      if (paused.rows[0]?.locked) return fail("paused");
       const { ok, rehash } = await verifyPassword(
         password,
         login?.password_hash ?? DUMMY_HASH,

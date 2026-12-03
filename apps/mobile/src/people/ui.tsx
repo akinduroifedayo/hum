@@ -139,8 +139,7 @@ export function Avatar({
   );
 }
 
-/** A neutral status word: `Invited`, `Active`. */
-export function Badge({ label }: { label: string }) {
+export function Badge({ label, icon }: { label: string; icon?: IconName }) {
   const { colors, scheme } = useShell();
   return (
     <View
@@ -152,6 +151,13 @@ export function Badge({ label }: { label: string }) {
         },
       ]}
     >
+      {icon ? (
+        <Icon
+          name={icon}
+          size={iconSize.compact}
+          color={colors.textSecondary}
+        />
+      ) : null}
       <HumText type="meta" color={colors.textSecondary}>
         {label}
       </HumText>
@@ -481,6 +487,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   badge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.unit / 2,
     borderRadius: radius.pill,

@@ -1,4 +1,9 @@
-import type { PersonDetail, PersonRow, PersonWithLink } from "@hum/session";
+import {
+  type PersonDetail,
+  type PersonRow,
+  type PersonWithLink,
+  siteClock,
+} from "@hum/session";
 import {
   controlHeight,
   iconSize,
@@ -7,8 +12,9 @@ import {
   shadows,
   spacing,
 } from "@hum/tokens";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -18,10 +24,10 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../shell/icons";
-import { touchTarget } from "../shell/layout.ts";
+import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
-import { Banner } from "../sites/ui";
+import { Banner, Snackbar } from "../sites/ui";
 import type { PeopleAnswer, PeopleApi } from "./api.ts";
 import {
   endAccess,
@@ -42,6 +48,7 @@ import {
   type PeopleMemory,
   shareableLink,
   shortDate,
+  signInLock,
   siteChips,
 } from "./model.ts";
 import {
@@ -58,7 +65,9 @@ import {
   shareLink,
 } from "./ui";
 
-type Working = "link" | "end" | "restore" | null;
+type Working = "link" | "end" | "restore" | "unlock" | null;
+
+const NOTICE_MS = 4000;
 
 export function PersonScreen({
   id,
@@ -73,6 +82,7 @@ export function PersonScreen({
   onRefused,
   onUnreachable,
   onChanged,
+  onPerson,
   onRestored,
   onLost,
   onBack,
@@ -80,7 +90,7 @@ export function PersonScreen({
   id: string;
   /** The list row it opened from, shown until the page loads. */
   row: PersonRow | null;
-  site: { id: string };
+  site: { id: string; time_zone: string };
   server: string;
   organisation: string;
   api: PeopleApi;
@@ -92,6 +102,7 @@ export function PersonScreen({
   onUnreachable: () => void;
   /** The person changed: the list loads again. */
   onChanged: () => void;
+  onPerson: (person: PersonDetail) => void;
   onRestored: (result: PersonWithLink) => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onBack: () => void;
@@ -104,22 +115,39 @@ export function PersonScreen({
   );
   const [working, setWorking] = useState<Working>(null);
   const [shared, setShared] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const detailRequest = useRef(0);
   const callbacks = useRef({
     onRefused,
     onUnreachable,
     onChanged,
+    onPerson,
     onLost,
     onBack,
   });
-  callbacks.current = { onRefused, onUnreachable, onChanged, onLost, onBack };
+  callbacks.current = {
+    onRefused,
+    onUnreachable,
+    onChanged,
+    onPerson,
+    onLost,
+    onBack,
+  };
 
   const keep = useCallback(
     (person: PersonDetail) => {
       memory.people.set(person.id, person);
       setDetail(person);
+      callbacks.current.onPerson(person);
     },
     [memory],
   );
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   /** Handles a refusal, a lost session or no connection; true on success. */
   const settle = useCallback(
@@ -147,7 +175,9 @@ export function PersonScreen({
   );
 
   const load = useCallback(() => {
+    const request = ++detailRequest.current;
     api.detail(id).then((answer) => {
+      if (request !== detailRequest.current) return;
       const result = outcome(answer);
       if (result.kind === "stale") {
         callbacks.current.onChanged();
@@ -174,6 +204,7 @@ export function PersonScreen({
       const result = outcome(answer);
       if (result.kind === "stale") return load();
       if (!settle(result, action)) return;
+      detailRequest.current++;
       callbacks.current.onChanged();
       done(result.value);
     });
@@ -195,6 +226,16 @@ export function PersonScreen({
   const end = () => {
     act("end", refusedAction.end, () => api.endAccess(id), keep);
   };
+  const unlock = () =>
+    act(
+      "unlock",
+      refusedAction.unlock,
+      () => api.unlock(id),
+      (person) => {
+        keep(person);
+        setNotice(personScreen.locked.unlocked(firstName(person.name)));
+      },
+    );
   const restore = () =>
     act(
       "restore",
@@ -212,6 +253,8 @@ export function PersonScreen({
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
   const ended = detail?.access === "ended";
   const mayRestore = live && ended && detail.may_act;
+  const lock = shown ? signInLock(shown, live, new Date()) : null;
+  useLockExpiry(lock?.until ?? null);
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
@@ -255,11 +298,21 @@ export function PersonScreen({
             ) : null}
           </View>
         ) : null}
+        {lock ? (
+          <LockCard
+            first={first}
+            lockedTime={siteClock(lock.until, site.time_zone)}
+            mayAct={shown?.may_act ?? false}
+            mayUnlock={lock.mayUnlock}
+            busy={working === "unlock"}
+            onUnlock={unlock}
+          />
+        ) : null}
         {live ? null : (
           <Banner
             icon="no-connection"
             lead={noConnection.title}
-            body={noConnection.body}
+            body={lock ? personScreen.locked.offline : noConnection.body}
             inset
             stacked
           />
@@ -287,6 +340,106 @@ export function PersonScreen({
           onPress={restore}
         />
       ) : null}
+      {notice ? (
+        <Snackbar text={notice} bottom={insets.bottom + spacing.lg} />
+      ) : null}
+    </View>
+  );
+}
+
+export function useLockExpiry(until: string | null) {
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!until) return;
+    const timer = setTimeout(rerender, Date.parse(until) - Date.now() + 1);
+    return () => clearTimeout(timer);
+  }, [until]);
+}
+
+function LockCard({
+  first,
+  lockedTime,
+  mayAct,
+  mayUnlock,
+  busy,
+  onUnlock,
+}: {
+  first: string;
+  lockedTime: string;
+  mayAct: boolean;
+  mayUnlock: boolean;
+  busy: boolean;
+  onUnlock: () => void;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
+  const ios = platform === "ios";
+  return (
+    <View style={styles.section}>
+      <View
+        style={[
+          styles.lockCard,
+          {
+            backgroundColor: colors.surfaceSubtle,
+            borderColor: colors.hairline,
+          },
+        ]}
+      >
+        <View accessible style={[styles.lockStatus, large && styles.stacked]}>
+          <Icon
+            name="lock"
+            size={iconSize.standard}
+            color={colors.textSecondary}
+          />
+          <View style={[styles.lockCopy, !large && styles.fill]}>
+            <HumText
+              type="body-large"
+              color={colors.textPrimary}
+              style={styles.strong}
+            >
+              {personScreen.locked.title(lockedTime)}
+            </HumText>
+            <HumText type="body" color={colors.textSecondary}>
+              {personScreen.locked.body(lockedTime)}
+            </HumText>
+            {mayAct ? null : (
+              <HumText type="body" color={colors.textSecondary}>
+                {personScreen.locked.sooner(first)}
+              </HumText>
+            )}
+          </View>
+        </View>
+        {mayUnlock ? (
+          <Press
+            label={personScreen.locked.unlock}
+            state={{ busy }}
+            onPress={busy ? undefined : onUnlock}
+            style={[
+              styles.unlock,
+              !ios && !large && styles.unlockAndroid,
+              ios && [styles.unlockIos, { borderTopColor: colors.hairline }],
+              { minHeight: touchTarget[platform].size },
+            ]}
+          >
+            {busy ? (
+              <ActivityIndicator size="small" color={colors.focus} />
+            ) : (
+              <HumText
+                type="body-large"
+                color={colors.focus}
+                style={styles.strong}
+              >
+                {personScreen.locked.unlock}
+              </HumText>
+            )}
+          </Press>
+        ) : null}
+      </View>
+      {mayAct ? null : (
+        <HumText type="meta" color={colors.textMuted}>
+          {personScreen.locked.onlyAdmin(first)}
+        </HumText>
+      )}
     </View>
   );
 }
@@ -734,6 +887,24 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   trayHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  lockCard: {
+    borderRadius: radius.sheet,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  lockStatus: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.md,
+    padding: spacing.lg,
+  },
+  lockCopy: { gap: spacing.unit },
+  stacked: { flexDirection: "column", alignItems: "stretch" },
+  unlock: {
+    justifyContent: "center",
+    paddingHorizontal: spacing.lg,
+  },
+  unlockAndroid: { alignSelf: "flex-end", marginBottom: spacing.sm },
+  unlockIos: { borderTopWidth: StyleSheet.hairlineWidth },
   note: {
     flexDirection: "row",
     gap: spacing.md,

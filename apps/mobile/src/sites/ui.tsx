@@ -214,14 +214,17 @@ export function NoConnectionBanner({ inset = false }: { inset?: boolean }) {
   );
 }
 
-/** An Android Snackbar that stays until its action or the state behind it ends. */
+/**
+ * An Android Snackbar that stays until its action or the state behind it
+ * ends. With no action it only tells, and its owner takes it away.
+ */
 export function Snackbar({
   text,
   action,
   bottom,
 }: {
   text: string;
-  action: { label: string; onPress: () => void };
+  action?: { label: string; onPress: () => void };
   bottom: number;
 }) {
   const { scheme } = useShell();
@@ -232,6 +235,7 @@ export function Snackbar({
       accessibilityLiveRegion="polite"
       style={[
         styles.snackbar,
+        !action && styles.snackbarTold,
         {
           bottom,
           backgroundColor: dark ? snack.surfaceSubtle : snack.surfaceElevated,
@@ -242,15 +246,17 @@ export function Snackbar({
       <HumText type="body" color={snack.textPrimary} style={styles.fill}>
         {text}
       </HumText>
-      <Press
-        label={action.label}
-        onPress={action.onPress}
-        style={[styles.bannerAction, { minHeight: touchTarget.android.size }]}
-      >
-        <HumText type="body" color={snack.focus} style={styles.strong}>
-          {action.label}
-        </HumText>
-      </Press>
+      {action ? (
+        <Press
+          label={action.label}
+          onPress={action.onPress}
+          style={[styles.bannerAction, { minHeight: touchTarget.android.size }]}
+        >
+          <HumText type="body" color={snack.focus} style={styles.strong}>
+            {action.label}
+          </HumText>
+        </Press>
+      ) : null}
     </View>
   );
 }
@@ -319,5 +325,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.unit,
     borderRadius: radius.md,
   },
+  snackbarTold: { paddingVertical: spacing.md, paddingRight: spacing.lg },
   bannerAction: { justifyContent: "center", paddingHorizontal: spacing.unit },
 });

@@ -183,7 +183,7 @@ export function failureEffect(failure: PeopleFailure): FailureEffect {
 
 /* The person page. */
 
-export type PersonAction = "link" | "end" | "restore";
+export type PersonAction = "link" | "end" | "restore" | "unlock";
 
 export type PersonPage =
   | { kind: "loading"; id: string }
@@ -231,6 +231,8 @@ export function mayStart(person: PersonDetail, action: PersonAction): boolean {
       return person.may_end && person.access !== "ended";
     case "restore":
       return person.access === "ended";
+    case "unlock":
+      return person.locked_until !== null;
   }
 }
 
@@ -276,9 +278,13 @@ export function personPageReducer(
       const done = { ...page, busy: null, confirming: false };
       if (!event.result.ok) return done;
       const value = event.result.value;
-      return "link" in value && "person" in value
-        ? { ...done, person: value.person, link: value.link }
-        : { ...done, person: value, link: null };
+      if ("link" in value && "person" in value)
+        return { ...done, person: value.person, link: value.link };
+      return {
+        ...done,
+        person: value,
+        link: page.busy === "unlock" ? page.link : null,
+      };
     }
   }
 }

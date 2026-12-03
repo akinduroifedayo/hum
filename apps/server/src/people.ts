@@ -44,7 +44,14 @@ import {
   rolesOf,
   siteVisibleTo,
 } from "./access.ts";
-import { type AuthService, hashToken, openSession } from "./auth.ts";
+import {
+  type AuthService,
+  hashToken,
+  lockEmail,
+  lockEmailAndGetClearFields,
+  lockedUntil,
+  openSession,
+} from "./auth.ts";
 import { hashPassword, newPasswordProblem } from "./passwords.ts";
 
 export type UseLinkResult =
@@ -68,6 +75,11 @@ export interface PeopleService {
   ): Promise<PersonWithLink | PeopleError>;
   /** Signs them out everywhere and blocks sign-in; running it again changes nothing. */
   endAccess(
+    actorId: string,
+    personId: string,
+  ): Promise<PersonDetail | PeopleError>;
+  /** Ends a sign-in lock now; a person who isn't locked is left as they are. */
+  unlock(
     actorId: string,
     personId: string,
   ): Promise<PersonDetail | PeopleError>;
@@ -115,6 +127,7 @@ interface PersonRecord {
   link_kind: LinkKind | null;
   link_expires_at: Date | null;
   link_expired: boolean;
+  locked_until: Date | null;
 }
 
 /** People in the actor's organisation; `$1` is the actor. */
@@ -123,7 +136,10 @@ const PEOPLE = `
          l.password_hash IS NOT NULL AS has_password,
          p.access_ended_at, ender.name AS ended_by_name,
          l.link_kind, l.link_expires_at,
-         coalesce(l.link_expires_at <= clock_timestamp(), false) AS link_expired
+         coalesce(l.link_expires_at <= clock_timestamp(), false) AS link_expired,
+         CASE WHEN p.access_ended_at IS NULL
+           THEN ${lockedUntil("l.organisation_id", "l.email", "l.failures_cleared_at")}
+         END AS locked_until
   FROM person p
   JOIN login l ON l.person_id = p.id AND l.deleted_at IS NULL
   LEFT JOIN person ender ON ender.id::text = p.access_ended_by
@@ -163,6 +179,7 @@ function rowFields(
             expired: record.link_expired,
           }
         : null,
+    locked_until: record.locked_until?.toISOString() ?? null,
     you: record.id === actorId,
     may_act: mayAct,
   };
@@ -248,11 +265,16 @@ async function readDetail(
   };
 }
 
-/** Locks the person, so every change to one person runs one at a time. */
+/**
+ * Locks the person, so every change to one person runs one at a time. Not
+ * FOR UPDATE: a failed sign-in holding the email's lock references the
+ * person, and must not wait on a change that waits on that lock.
+ */
 async function lockPerson(tx: ActorTx, personId: string) {
-  await tx.client.query("SELECT 1 FROM person WHERE id = $1 FOR UPDATE", [
-    personId,
-  ]);
+  await tx.client.query(
+    "SELECT 1 FROM person WHERE id = $1 FOR NO KEY UPDATE",
+    [personId],
+  );
 }
 
 /** A new link's login fields, and the link to show once. */
@@ -430,12 +452,9 @@ export function createPeopleService({
             [actorId],
           );
           const organisationId = org.rows[0]?.organisation_id;
-          // One email, one person (Foundation rule 10), even when two Admins
-          // add the same email at once.
-          await tx.client.query(
-            "SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2, 0))",
-            [organisationId, email],
-          );
+          if (!organisationId)
+            throw new Error(`person ${actorId} has no organisation`);
+          await lockEmail(tx.client, organisationId, email);
           const holder = await tx.client.query<{ person_id: string }>(
             "SELECT person_id FROM login WHERE organisation_id = $1 AND email = $2",
             [organisationId, email],
@@ -507,6 +526,27 @@ export function createPeopleService({
           await endOpenSessions(tx, personId, "access_ended");
           if (record.link_kind)
             await updateRecord(tx, "login", record.login_id, NO_LINK);
+          return null;
+        },
+      );
+      return done ?? readDetail(pool, actorId, personId);
+    },
+
+    async unlock(actorId, personId) {
+      const done = await withActor(
+        pool,
+        actorId,
+        async (tx): Promise<PeopleError | null> => {
+          await lockPerson(tx, personId);
+          const record = await guard(tx.client, actorId, personId);
+          if ("error" in record) return record;
+          const cleared = await lockEmailAndGetClearFields(
+            tx.client,
+            record.login_id,
+            "unlock",
+          );
+          if (cleared)
+            await updateRecord(tx, "login", record.login_id, cleared);
           return null;
         },
       );
@@ -593,6 +633,11 @@ export function createPeopleService({
           await updateRecord(tx, "login", holder.login_id, {
             password_hash: passwordHash,
             ...NO_LINK,
+            ...(await lockEmailAndGetClearFields(
+              tx.client,
+              holder.login_id,
+              "new_password",
+            )),
           });
           const newName = name?.trim();
           if (newName && newName !== holder.name)

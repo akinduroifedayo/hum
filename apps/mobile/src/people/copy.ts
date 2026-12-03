@@ -51,6 +51,20 @@ export const personScreen = {
   shareReset: "Share reset link",
   shared: "Shared",
   endAccess: "End access",
+  locked: {
+    badge: "Locked",
+    title: (time: string) => `Sign-in locked until ${time}`,
+    body: (time: string) =>
+      `Too many wrong passwords. It unlocks by itself at ${time}.`,
+    unlock: "Unlock now",
+    sooner: (first: string) =>
+      `An Admin for all of ${first}’s sites can unlock it sooner.`,
+    onlyAdmin: (first: string) =>
+      `Only an Admin for all of ${first}’s sites can share ${first} a reset link, unlock sign-in or end access.`,
+    offline:
+      "Unlocking, reset links and ending access come back when this phone reconnects.",
+    unlocked: (first: string) => `${first} can sign in again.`,
+  },
   inviteExpired: {
     title: (first: string, date: string) =>
       `${first}’s invite link expired on ${date}`,
@@ -156,4 +170,5 @@ export const refusedAction = {
   link: "share a link for this person",
   end: "end this person’s access",
   restore: "restore this person’s access",
+  unlock: "unlock this person’s sign-in",
 };

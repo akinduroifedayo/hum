@@ -22,6 +22,7 @@ export interface PeopleApi {
   /** A new invite or reset link; the old one stops working. */
   issueLink(id: string): Promise<PeopleResult<PersonWithLink>>;
   endAccess(id: string): Promise<PeopleResult<PersonDetail>>;
+  unlock(id: string): Promise<PeopleResult<PersonDetail>>;
   restore(id: string): Promise<PeopleResult<PersonWithLink>>;
 }
 
@@ -50,6 +51,10 @@ export function createPeopleApi(
       call(person(id, "/link"), { method: "POST" }, parsePersonWithLink),
     endAccess: (id) =>
       call(person(id, "/end-access"), { method: "POST" }, (body) =>
+        parsePersonDetail(body),
+      ),
+    unlock: (id) =>
+      call(person(id, "/unlock"), { method: "POST" }, (body) =>
         parsePersonDetail(body),
       ),
     restore: (id) =>

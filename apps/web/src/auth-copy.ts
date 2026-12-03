@@ -25,7 +25,7 @@ export const authCopy = {
     "That email and password don’t match. Check both and try again.",
   pausedTitle: "Sign-in is paused",
   pausedBody:
-    "Too many wrong tries. Try again in 15 minutes, or ask your admin to unlock it.",
+    "Too many wrong tries. Wait 15 minutes, or try again after your admin unlocks sign-in.",
   noConnectionBody:
     "Signing in needs a connection. Check Wi-Fi or the network, then try again.",
   setupNoConnectionBody:

@@ -1,8 +1,12 @@
-import type {
-  PeopleView,
-  PersonRow,
-  PersonWithLink,
-  SessionView,
+import {
+  type PeopleView,
+  type PersonDetail,
+  type PersonRow,
+  type PersonWithLink,
+  type SessionView,
+  signInLockedUntil,
+  siteClock,
+  withPerson,
 } from "@hum/session";
 import {
   iconSize,
@@ -35,6 +39,7 @@ import {
   loadError,
   noConnection,
   peopleScreen,
+  personScreen,
   refusedAction,
 } from "./copy.ts";
 import {
@@ -47,7 +52,7 @@ import {
   rowMeta,
 } from "./model.ts";
 import { PersonAdded } from "./PersonAdded";
-import { PersonScreen } from "./PersonScreen";
+import { PersonScreen, useLockExpiry } from "./PersonScreen";
 import { Avatar, Badge, PeopleHeader, PinnedPrimary } from "./ui";
 
 /** What sits over the list, last on top. */
@@ -70,7 +75,7 @@ export function PeopleScreen({
 }: {
   view: SessionView;
   /** The open site, whose people the list shows. */
-  site: { id: string; name: string };
+  site: { id: string; name: string; time_zone: string };
   server: string;
   token: string;
   connection: Connection;
@@ -92,6 +97,7 @@ export function PeopleScreen({
   const [reach, setReach] = useState<Reach>("asking");
   const [query, setQuery] = useState("");
   const [layers, setLayers] = useState<Layer[]>([]);
+  const listRequest = useRef(0);
   const { connected, notice } = sitesStatus(reach, connection);
   // People change only once this screen's own request has the latest list.
   const live = connected && reach === "answered";
@@ -101,8 +107,27 @@ export function PeopleScreen({
   const callbacks = useRef({ onChanged, onClose, onLost });
   callbacks.current = { onChanged, onClose, onLost };
 
+  const showPerson = useCallback(
+    (person: PersonDetail) => {
+      const saved = memory.lists.get(siteId);
+      if (!saved) return;
+      const next = { ...saved, view: withPerson(saved.view, person) };
+      memory.lists.set(siteId, next);
+      setList(next);
+    },
+    [memory, siteId],
+  );
+  const now = new Date();
+  useLockExpiry(
+    (list?.view.people ?? [])
+      .flatMap((p) => signInLockedUntil(p, now) ?? [])
+      .sort()[0] ?? null,
+  );
+
   const load = useCallback(() => {
+    const request = ++listRequest.current;
     api.list(siteId).then((answer) => {
+      if (request !== listRequest.current) return;
       const result = outcome(answer);
       switch (result.kind) {
         case "ok": {
@@ -285,6 +310,7 @@ export function PeopleScreen({
                   ) : null}
                   <Row
                     row={row}
+                    timeZone={site.time_zone}
                     onPress={
                       mayOpenPerson(row.id, live, memory)
                         ? () => push({ kind: "person", id: row.id, row })
@@ -342,6 +368,7 @@ export function PeopleScreen({
           onRefused={refuse}
           onUnreachable={unreachable}
           onChanged={load}
+          onPerson={showPerson}
           onRestored={(result) =>
             push({ kind: "link", result, via: "restored" })
           }
@@ -382,17 +409,33 @@ export function PeopleScreen({
   );
 }
 
-function Row({ row, onPress }: { row: PersonRow; onPress?: () => void }) {
+function Row({
+  row,
+  timeZone,
+  onPress,
+}: {
+  row: PersonRow;
+  timeZone: string;
+  onPress?: () => void;
+}) {
   const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const meta = rowMeta(row);
   const ended = row.access === "ended";
   const invited = row.access === "invited";
+  const lockedUntil = signInLockedUntil(row, new Date());
   const name = row.you ? `${row.name} ${peopleScreen.you}` : row.name;
   return (
     <Press
-      label={[name, meta, invited ? peopleScreen.invited : null]
+      label={[
+        name,
+        meta,
+        invited ? peopleScreen.invited : null,
+        lockedUntil
+          ? personScreen.locked.title(siteClock(lockedUntil, timeZone))
+          : null,
+      ]
         .filter(Boolean)
         .join(", ")}
       onPress={onPress}
@@ -415,13 +458,19 @@ function Row({ row, onPress }: { row: PersonRow; onPress?: () => void }) {
         <HumText type="body" color={colors.textSecondary}>
           {meta}
         </HumText>
-        {invited && large ? (
-          <View style={styles.start}>
-            <Badge label={peopleScreen.invited} />
+        {(invited || lockedUntil) && large ? (
+          <View style={[styles.start, styles.badges]}>
+            {invited ? <Badge label={peopleScreen.invited} /> : null}
+            {lockedUntil ? (
+              <Badge icon="lock" label={personScreen.locked.badge} />
+            ) : null}
           </View>
         ) : null}
       </View>
       {invited && !large ? <Badge label={peopleScreen.invited} /> : null}
+      {lockedUntil && !large ? (
+        <Badge icon="lock" label={personScreen.locked.badge} />
+      ) : null}
       {ios && onPress ? (
         <View style={styles.centred}>
           <Icon
@@ -562,6 +611,7 @@ const styles = StyleSheet.create({
   strong: { fontWeight: "600" },
   medium: { fontWeight: "500" },
   start: { alignItems: "flex-start" },
+  badges: { flexDirection: "row", gap: spacing.sm },
   centred: { alignSelf: "center" },
   body: { gap: spacing.lg, paddingTop: spacing.sm },
   iosBody: { paddingHorizontal: spacing.lg },

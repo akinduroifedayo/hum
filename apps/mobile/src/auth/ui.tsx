@@ -284,12 +284,14 @@ export function Note({
   title,
   chip,
   body,
+  action,
 }: {
   tone: NoteTone;
   icon?: IconName;
   title?: string;
   chip?: string;
   body: string;
+  action?: ReactNode;
 }) {
   const { colors, scheme } = useShell();
   const fill = {
@@ -311,7 +313,7 @@ export function Note({
   }[tone];
   return (
     <View
-      accessible
+      accessible={action === undefined}
       accessibilityLiveRegion="polite"
       style={[
         styles.note,
@@ -333,6 +335,7 @@ export function Note({
         <HumText type="body" color={colors.textSecondary}>
           {body}
         </HumText>
+        {action}
       </View>
     </View>
   );

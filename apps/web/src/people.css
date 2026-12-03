@@ -212,6 +212,12 @@
   font-size: var(--type-meta-size);
   line-height: var(--badge-line-height);
 }
+.lock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  background: var(--bg-tray);
+}
 
 .skeleton.is-avatar,
 .skeleton.is-avatar-row {
@@ -457,6 +463,7 @@
 .link-card,
 .invite-card,
 .ended-card,
+.lock-card,
 .taken-card {
   padding: var(--space-xl);
   border-radius: var(--radius-lg);
@@ -469,14 +476,16 @@
 }
 .link-card-title,
 .invite-card-title,
-.ended-card-title {
+.ended-card-title,
+.lock-card-title {
   margin: 0;
   font-size: var(--type-title-section-size);
   font-weight: 600;
 }
 .link-card-body,
 .invite-card-body,
-.ended-card-body {
+.ended-card-body,
+.lock-card-body {
   margin: 0;
   color: var(--text-secondary);
 }
@@ -511,19 +520,22 @@
   flex-shrink: 0;
 }
 .invite-card,
-.ended-card {
+.ended-card,
+.lock-card {
   display: flex;
   align-items: flex-start;
   gap: var(--space-md);
 }
 .invite-card > .shell-icon,
-.ended-card > .shell-icon {
+.ended-card > .shell-icon,
+.lock-card > .shell-icon {
   flex-shrink: 0;
   margin-top: calc(var(--space-unit) / 2);
   color: var(--text-secondary);
 }
 .invite-card > div,
-.ended-card > div {
+.ended-card > div,
+.lock-card > div {
   display: grid;
   gap: var(--space-sm);
 }
@@ -536,6 +548,17 @@
 }
 .ended-card {
   background: var(--bg-sheet);
+}
+.lock-card {
+  flex-wrap: wrap;
+}
+.lock-card > div {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+.lock-card-action {
+  margin-inline-start: auto;
+  align-self: center;
 }
 
 .end-confirm {
