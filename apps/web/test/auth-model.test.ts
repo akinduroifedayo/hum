@@ -134,7 +134,7 @@ describe("opening Hum", () => {
     assert.equal(screen.email, "dana@northfieldfoods.example");
     assert.deepEqual(signInText(screen, state.remembered), {
       title: "Your session ended",
-      help: "This device hasn't connected to Hum for 30 days. Sign in to Northfield Foods again to carry on.",
+      help: "This device hasn’t connected to Hum for 30 days. Sign in to Northfield Foods again to carry on.",
       foot: {
         text: "Not Dana?",
         action: "Sign in with a different email.",

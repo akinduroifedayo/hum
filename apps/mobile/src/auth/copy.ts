@@ -45,9 +45,9 @@ export const server = {
   inviteFooter:
     "Have an invite link? Open it on this phone and the server fills in for you.",
   unreachable: (address: string) =>
-    `Hum can't find a server at ${address}. Check the address with your admin.`,
+    `Hum can’t find a server at ${address}. Check the address with your admin.`,
   insecure: (address: string) =>
-    `Hum can't sign in at ${address} because the connection isn't secure. Check the address with your admin.`,
+    `Hum can’t sign in at ${address} because the connection isn’t secure. Check the address with your admin.`,
   badAddress: "Type the address your admin gave you, like hum.yourcompany.com.",
 };
 
@@ -61,7 +61,7 @@ export const forgotPassword = {
 export const sessionEnded = {
   title: "Your session ended",
   body: (organisation: string) =>
-    `This phone hasn't connected to Hum for 30 days. Sign in to ${organisation} again to carry on.`,
+    `This phone hasn’t connected to Hum for 30 days. Sign in to ${organisation} again to carry on.`,
   queuedChip: (n: number) => `Queued · ${n}`,
   queuedBody: (n: number) =>
     `${changes(n)} ${n === 1 ? "is" : "are"} safe on this phone. They upload as soon as you sign in.`,
@@ -71,7 +71,7 @@ export const sessionEnded = {
 
 export const signOut = {
   title: (n: number) =>
-    `${changes(n)} ${n === 1 ? "hasn't" : "haven't"} uploaded yet`,
+    `${changes(n)} ${n === 1 ? "hasn’t" : "haven’t"} uploaded yet`,
   body: "They stay on this phone and upload when you sign in here again. Nobody else who signs in on this phone sees them.",
   confirm: "Sign out",
   cancel: "Cancel",

@@ -7,6 +7,7 @@ import type { SessionView } from "@hum/session";
 import { DeviceStore, TransportError } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { authApi } from "../src/auth/api.ts";
+import * as copy from "../src/auth/copy.ts";
 import { firstRun, sessionEnded, signIn, signOut } from "../src/auth/copy.ts";
 import { newDeviceId } from "../src/auth/device-id.ts";
 import {
@@ -277,7 +278,7 @@ describe("copy", () => {
   it("uses the product lead's phone wording for a session that ended", () => {
     assert.equal(
       sessionEnded.body("Northfield Foods"),
-      "This phone hasn't connected to Hum for 30 days. Sign in to Northfield Foods again to carry on.",
+      "This phone hasn’t connected to Hum for 30 days. Sign in to Northfield Foods again to carry on.",
     );
     assert.equal(sessionEnded.queuedChip(2), "Queued · 2");
     assert.equal(
@@ -291,12 +292,24 @@ describe("copy", () => {
   });
 
   it("tells the person what happens to queued changes on sign-out", () => {
-    assert.equal(signOut.title(2), "2 changes haven't uploaded yet");
-    assert.equal(signOut.title(1), "1 change hasn't uploaded yet");
+    assert.equal(signOut.title(2), "2 changes haven’t uploaded yet");
+    assert.equal(signOut.title(1), "1 change hasn’t uploaded yet");
     assert.equal(
       signOut.body,
       "They stay on this phone and upload when you sign in here again. Nobody else who signs in on this phone sees them.",
     );
+  });
+
+  it("uses typographic apostrophes in every line", () => {
+    const lines = (value: unknown): string[] =>
+      typeof value === "string"
+        ? [value]
+        : typeof value === "function"
+          ? lines(value("Northfield Foods"))
+          : value && typeof value === "object"
+            ? Object.values(value).flatMap(lines)
+            : [];
+    for (const line of lines(copy)) assert.doesNotMatch(line, /'/, line);
   });
 });
 

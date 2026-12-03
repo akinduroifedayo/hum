@@ -42,6 +42,14 @@ describe("sign-in copy", () => {
     ]);
   });
 
+  it("uses typographic apostrophes in every line", () => {
+    for (const line of [
+      ...allCopy(),
+      ...fieldProblems.map(([f, p]) => setupProblemMessage(f, p) ?? ""),
+    ])
+      assert.doesNotMatch(line, /'/, line);
+  });
+
   it("uses DESIGN.md's words for every line it defines", () => {
     const verbatim = [
       authCopy.signInTo("Hum"),
@@ -87,7 +95,7 @@ describe("sign-in copy", () => {
   it("uses the product lead's session-ended line", () => {
     assert.equal(
       authCopy.sessionEndedHelp("Northfield Foods"),
-      "This device hasn't connected to Hum for 30 days. Sign in to Northfield Foods again to carry on.",
+      "This device hasn’t connected to Hum for 30 days. Sign in to Northfield Foods again to carry on.",
     );
     assert.equal(authCopy.notYou("Dana"), "Not Dana?");
   });

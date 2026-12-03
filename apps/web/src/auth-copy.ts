@@ -10,7 +10,7 @@ export const authCopy = {
   signedOutHelp: "You signed out. Sign in again when you’re ready.",
   sessionEndedTitle: "Your session ended",
   sessionEndedHelp: (organisation: string) =>
-    `This device hasn't connected to Hum for 30 days. Sign in to ${organisation} again to carry on.`,
+    `This device hasn’t connected to Hum for 30 days. Sign in to ${organisation} again to carry on.`,
   notYou: (firstName: string) => `Not ${firstName}?`,
   differentEmail: "Sign in with a different email.",
   newToHum: "New to Hum? Ask your admin for an invite link.",
@@ -30,7 +30,7 @@ export const authCopy = {
     "Signing in needs a connection. Check Wi-Fi or the network, then try again.",
   setupNoConnectionBody:
     "Setting up Hum needs a connection. Check Wi-Fi or the network, then try again.",
-  serverErrorTitle: "Hum's server didn't answer",
+  serverErrorTitle: "Hum’s server didn’t answer",
   serverErrorBody:
     "Try again in a moment. If it keeps happening, tell your admin.",
 
