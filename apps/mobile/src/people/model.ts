@@ -165,6 +165,10 @@ export function shareableLink(detail: PersonDetail): LinkKind | null {
   return detail.link?.kind ?? "reset";
 }
 
+export function mayEndAccess(detail: PersonDetail, live: boolean): boolean {
+  return live && detail.access !== "ended" && detail.may_end;
+}
+
 /** When an invited person's invite link expired, or null. */
 export function expiredInvite(detail: PersonDetail): string | null {
   return detail.access === "invited" &&

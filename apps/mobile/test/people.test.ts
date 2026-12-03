@@ -25,6 +25,7 @@ import {
   firstName,
   linkUrl,
   manageableSites,
+  mayEndAccess,
   mayOpenPerson,
   newPeopleMemory,
   outcome,
@@ -100,6 +101,14 @@ const ruth: TakenPerson = {
     { id: D02, code: "D02", name: "Dallas Plant 02", roles: ["Technician"] },
   ],
 };
+
+it("withdraws End access, including its confirmation, when offline or permission ends", () => {
+  const active = { ...sam, access: "active", may_end: true } as const;
+  assert.equal(mayEndAccess(active, true), true);
+  assert.equal(mayEndAccess(active, false), false);
+  assert.equal(mayEndAccess({ ...active, may_end: false }, true), false);
+  assert.equal(mayEndAccess({ ...active, access: "ended" }, true), false);
+});
 
 describe("people API client", () => {
   const calls: { url: string; init: RequestInit }[] = [];

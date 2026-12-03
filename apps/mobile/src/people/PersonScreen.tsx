@@ -28,6 +28,7 @@ import {
   expiredInvite,
   firstName,
   linkUrl,
+  mayEndAccess,
   type Outcome,
   outcome,
   type PeopleMemory,
@@ -95,7 +96,6 @@ export function PersonScreen({
   );
   const [working, setWorking] = useState<Working>(null);
   const [shared, setShared] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const callbacks = useRef({
     onRefused,
     onUnreachable,
@@ -159,6 +159,7 @@ export function PersonScreen({
     send: () => Promise<PeopleAnswer<T>>,
     done: (value: T) => void,
   ) => {
+    if (!live || working) return;
     setWorking(which);
     send().then((answer) => {
       setWorking(null);
@@ -184,7 +185,6 @@ export function PersonScreen({
       },
     );
   const end = () => {
-    setConfirming(false);
     act("end", refusedAction.end, () => api.endAccess(id), keep);
   };
   const restore = () =>
@@ -266,7 +266,7 @@ export function PersonScreen({
             working={working}
             shared={shared}
             onShare={share}
-            onEnd={() => setConfirming(true)}
+            onEnd={end}
           />
         ) : null}
       </ScrollView>
@@ -277,14 +277,6 @@ export function PersonScreen({
           busy={working === "restore"}
           bottom={insets.bottom + spacing.sm}
           onPress={restore}
-        />
-      ) : null}
-      {detail ? (
-        <EndAccessSheet
-          visible={confirming}
-          detail={detail}
-          onEnd={end}
-          onKeep={() => setConfirming(false)}
         />
       ) : null}
     </View>
@@ -372,7 +364,7 @@ function Current({
   const first = firstName(detail.name);
   const kind = live ? shareableLink(detail) : null;
   const expired = kind ? expiredInvite(detail) : null;
-  const mayEnd = live && detail.may_end;
+  const mayEnd = mayEndAccess(detail, live);
   const shareLabel = shared
     ? personScreen.shared
     : kind === "invite"
@@ -464,16 +456,47 @@ function Current({
               />
             ) : null}
             {mayEnd ? (
-              <ActionRow
-                icon="ban"
-                label={personScreen.endAccess}
-                danger
+              <EndAccessAction
+                detail={detail}
                 busy={working === "end"}
-                onPress={onEnd}
+                onEnd={onEnd}
               />
             ) : null}
           </Card>
         </View>
+      ) : null}
+    </>
+  );
+}
+
+function EndAccessAction({
+  detail,
+  busy,
+  onEnd,
+}: {
+  detail: PersonDetail;
+  busy: boolean;
+  onEnd: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <>
+      <ActionRow
+        icon="ban"
+        label={personScreen.endAccess}
+        danger
+        busy={busy}
+        onPress={() => setConfirming(true)}
+      />
+      {confirming ? (
+        <EndAccessSheet
+          detail={detail}
+          onEnd={() => {
+            setConfirming(false);
+            onEnd();
+          }}
+          onKeep={() => setConfirming(false)}
+        />
       ) : null}
     </>
   );
@@ -540,12 +563,10 @@ function Ended({ detail, siteId }: { detail: PersonDetail; siteId: string }) {
 
 /** The bottom confirm sheet for ending access (51-32). */
 function EndAccessSheet({
-  visible,
   detail,
   onEnd,
   onKeep,
 }: {
-  visible: boolean;
   detail: PersonDetail;
   onEnd: () => void;
   onKeep: () => void;
@@ -553,7 +574,6 @@ function EndAccessSheet({
   const { platform } = useShell();
   return (
     <Modal
-      visible={visible}
       transparent
       animationType="fade"
       statusBarTranslucent
