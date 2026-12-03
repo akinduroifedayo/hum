@@ -11,6 +11,7 @@ import {
 import type pg from "pg";
 import { createApp } from "../src/app.ts";
 import { createAuthService } from "../src/auth.ts";
+import { createLocationsService } from "../src/locations.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
 import {
@@ -177,6 +178,7 @@ describe("a phone whose pull cursor is refused or foreign (#142)", () => {
             registry: WRITABLE_SITES,
           }),
           sites: createSitesService({ pool: restored.appPool }),
+          locations: createLocationsService({ pool: restored.appPool }),
         },
       });
       target = httpTransport({

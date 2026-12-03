@@ -279,7 +279,7 @@ export function createSyncService({
 
     const found = await tx.client.query<{ row: JsonRow; scope: string }>(
       `SELECT to_jsonb(t) AS row, t.${scopeColumn(entry)}::text AS scope
-       FROM ${ident(entry.table)} t WHERE t.id = $1 FOR UPDATE`,
+       FROM ${ident(entry.table)} t WHERE t.id = $1 FOR NO KEY UPDATE`,
       [change.record_id],
     );
     const record = found.rows[0];

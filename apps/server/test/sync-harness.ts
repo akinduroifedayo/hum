@@ -16,6 +16,7 @@ import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import type pg from "pg";
 import { createApp } from "../src/app.ts";
 import { createAuthService } from "../src/auth.ts";
+import { createLocationsService } from "../src/locations.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
@@ -63,9 +64,10 @@ export async function startSyncHarness(
   const auth = createAuthService({ pool: db.appPool });
   const sync = createSyncService({ pool: db.appPool, ...options });
   const sites = createSitesService({ pool: db.appPool });
+  const locations = createLocationsService({ pool: db.appPool });
   const app = createApp({
     checkDatabase: async () => ({ version: "test" }),
-    services: { auth, sync, sites },
+    services: { auth, sync, sites, locations },
   });
   const first = await auth.setup({
     organisation: { name: "Example Foods Ltd", units: "metric" },

@@ -4,6 +4,8 @@ import {
   isClient,
   isDeviceId,
   isUnits,
+  type LocationChanges,
+  type LocationError,
   normalisePassword,
   type SessionView,
   type SetupField,
@@ -29,6 +31,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Pool } from "pg";
 import type { AuthService, Identity } from "./auth.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
+import type { LocationsService } from "./locations.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
 import type { SitesService } from "./sites.ts";
 import type { SyncService } from "./sync.ts";
@@ -71,6 +74,19 @@ const SITE_STATUS = {
   not_found: 404,
   code_taken: 409,
 } as const satisfies Record<SiteError["error"], ContentfulStatusCode>;
+
+const LOCATION_STATUS = {
+  invalid: 400,
+  bad_request: 400,
+  signed_out: 401,
+  session_ended: 401,
+  role_refused: 403,
+  not_found: 404,
+  id_taken: 409,
+  location_cycle: 409,
+  location_parent_missing: 409,
+  location_parent_other_site: 409,
+} as const satisfies Record<LocationError["error"], ContentfulStatusCode>;
 
 export function createDatabaseCheck(pool: Pool): DatabaseCheck {
   return async () => {
@@ -153,6 +169,31 @@ function readSiteFields(body: unknown): Partial<SiteInput> | SiteError {
   return input;
 }
 
+/** A location body: `id` (create only), `name` and `parent_id`, each optional here. */
+function readLocationFields(
+  body: unknown,
+  keys: readonly string[],
+): (LocationChanges & { id?: string }) | LocationError {
+  const bad = { error: "bad_request" } as const;
+  if (!isObject(body) || Object.keys(body).some((k) => !keys.includes(k)))
+    return bad;
+  const { id, name, parent_id } = body;
+  const isId = (v: unknown): v is string =>
+    typeof v === "string" && UUID.test(v);
+  if (id !== undefined && !isId(id)) return bad;
+  if (name !== undefined && (typeof name !== "string" || name.includes("\0")))
+    return bad;
+  if (parent_id !== undefined && parent_id !== null && !isId(parent_id))
+    return bad;
+  return {
+    ...(id === undefined ? {} : { id: id.toLowerCase() }),
+    ...(name === undefined ? {} : { name }),
+    ...(parent_id === undefined
+      ? {}
+      : { parent_id: parent_id && parent_id.toLowerCase() }),
+  };
+}
+
 async function readBody(c: Context): Promise<unknown> {
   return c.req.json().catch(() => undefined);
 }
@@ -212,7 +253,12 @@ export function createApp({
 }: {
   checkDatabase: DatabaseCheck;
   /** Without them, only the health routes exist. */
-  services?: { auth: AuthService; sync: SyncService; sites: SitesService };
+  services?: {
+    auth: AuthService;
+    sync: SyncService;
+    sites: SitesService;
+    locations: LocationsService;
+  };
 }) {
   const app = new Hono();
 
@@ -224,7 +270,7 @@ export function createApp({
   }
 
   if (!services) return app;
-  const { auth, sync, sites } = services;
+  const { auth, sync, sites, locations } = services;
 
   app.use("/api/*", csrf());
   app.use("/api/*", async (c, next) => {
@@ -350,6 +396,49 @@ export function createApp({
       c,
       await sites.update(who.identity.person_id, id, fields),
     );
+  });
+
+  const locationError = (c: Context, error: LocationError) =>
+    c.json(error, LOCATION_STATUS[error.error]);
+
+  app.get("/api/sites/:siteId/locations", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    const siteId = c.req.param("siteId");
+    if (!UUID.test(siteId)) return locationError(c, { error: "not_found" });
+    const result = await locations.list(who.identity.person_id, siteId);
+    return "error" in result ? locationError(c, result) : c.json(result);
+  });
+
+  app.post("/api/sites/:siteId/locations", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    const siteId = c.req.param("siteId");
+    if (!UUID.test(siteId)) return locationError(c, { error: "not_found" });
+    const fields = readLocationFields(await readBody(c), [
+      "id",
+      "name",
+      "parent_id",
+    ]);
+    if ("error" in fields) return locationError(c, fields);
+    const result = await locations.create(who.identity.person_id, siteId, {
+      ...fields,
+      name: fields.name ?? "",
+      parent_id: fields.parent_id ?? null,
+    });
+    if ("error" in result) return locationError(c, result);
+    return c.json({ location: result.location }, result.created ? 201 : 200);
+  });
+
+  app.patch("/api/locations/:id", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return locationError(c, { error: "not_found" });
+    const fields = readLocationFields(await readBody(c), ["name", "parent_id"]);
+    if ("error" in fields) return locationError(c, fields);
+    const result = await locations.update(who.identity.person_id, id, fields);
+    return "error" in result ? locationError(c, result) : c.json(result);
   });
 
   const syncRoute = <T>(
