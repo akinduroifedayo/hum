@@ -69,7 +69,7 @@ async function startupFailure(url: string) {
   const code = await server.exited;
   const { stdout, stderr } = server.output();
   assert.equal(code, 1);
-  for (const secret of [password, url]) {
+  for (const secret of [new URL(url).password, url]) {
     assert.ok(!stdout.includes(secret), `stdout leaks ${secret}`);
     assert.ok(!stderr.includes(secret), `stderr leaks ${secret}`);
   }
@@ -121,7 +121,8 @@ describe("the server when its database can't be reached", () => {
   it("names a database that doesn't exist", async () => {
     const url = new URL(appUrl);
     const missing = `hum_missing_${randomBytes(4).toString("hex")}`;
-    url.password = password;
+    // The app login's real password: a server that checks passwords (CI)
+    // must get past the login to say the database is missing.
     url.pathname = `/${missing}`;
     const stderr = await startupFailure(url.toString());
     assert.match(

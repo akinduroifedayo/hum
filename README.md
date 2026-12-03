@@ -69,7 +69,7 @@ The server checks its login before it starts. If the login is a superuser, owns 
 
 Hum exits on purpose when it can't reach its database at start, because it can't confirm its login is safe. It prints one line saying why: the database at host:port didn't answer, refused the password or the login, has no database by that name, or is still starting up. The line never shows the password or the full `DATABASE_URL`. Run Hum under a host that restarts it after a pause, so it comes up once the database does.
 
-With systemd, keep `DATABASE_URL` in a file only root can read (`/etc/hum/hum.env`, mode `600`) and add `/etc/systemd/system/hum.service` (fix the paths and user for your machine; `command -v pnpm` gives the pnpm path):
+With systemd, after the build above, keep `DATABASE_URL` in a file only root can read (`/etc/hum/hum.env`, mode `600`) and add `/etc/systemd/system/hum.service` (fix the paths and user for your machine; `command -v pnpm` gives the pnpm path):
 
 ```ini
 [Unit]
@@ -95,7 +95,7 @@ WantedBy=multi-user.target
 
 Then `sudo systemctl daemon-reload && sudo systemctl enable --now hum`, and `journalctl -u hum` shows why it stopped. Older systemd ignores the two `Restart...` back-off lines with a warning and keeps a steady 5 seconds.
 
-With Docker, give the Hum container `restart: unless-stopped` in Compose (or `docker run --restart unless-stopped`). Docker doubles its wait after each failed start. In Compose, also start Hum after the database's healthcheck passes:
+With Docker, give the Hum container `restart: unless-stopped` in Compose (or `docker run --restart unless-stopped`). Docker doubles its wait after each failed start. In Compose, also start Hum once the database's healthcheck passes (the `postgres` service needs one, like the one in `docker-compose.yml`):
 
 ```yaml
 services:
