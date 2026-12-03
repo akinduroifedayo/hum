@@ -6,3 +6,6 @@ dist/
 .env.local
 *.log
 .DS_Store
+# Expo prebuild output (app.json and plugins/ generate it)
+apps/mobile/android/
+apps/mobile/ios/

@@ -73,3 +73,15 @@ export function fieldWraps(field: {
     (field.platform === "android" && field.wrapsOnAndroid)
   );
 }
+
+/**
+ * The line height of a field's typed text: Material Body Large 16/24 when an
+ * Android field wraps (49-45), so its lines sit 24dp apart; otherwise the
+ * platform's own.
+ */
+export function inputLineHeight(field: {
+  platform: NativePlatform;
+  wraps: boolean;
+}): number | undefined {
+  return field.platform === "android" && field.wraps ? 24 : undefined;
+}
