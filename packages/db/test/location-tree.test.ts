@@ -21,9 +21,11 @@ interface Location extends RecordFields {
   site_id: string;
   parent_id: string | null;
   name: string;
+  code: string;
 }
 
 describe("location tree rules hold for every writer", () => {
+  let pool: pg.Pool;
   let appPool: pg.Pool;
   let close = async () => {};
   let north: Site;
@@ -51,26 +53,28 @@ describe("location tree rules hold for every writer", () => {
       )
     ).rows[0]?.parent_id;
 
+  let org: Organisation;
+  let siteCount = 0;
+  const site = (name: string) =>
+    withActor(pool, PLANNER, (tx) =>
+      createRecord<Site>(tx, "site", {
+        organisation_id: org.id,
+        name,
+        code: `S${++siteCount}`,
+        time_zone: "Europe/Berlin",
+        currency: "EUR",
+      }),
+    );
+
   before(async () => {
-    let pool: pg.Pool;
     ({ pool, appPool, close } = await freshDatabase());
-    const org = await withActor(pool, PLANNER, (tx) =>
+    org = await withActor(pool, PLANNER, (tx) =>
       createRecord<Organisation>(tx, "organisation", {
         name: "Example Foods Ltd",
       }),
     );
-    const site = (name: string, code: string) =>
-      withActor(pool, PLANNER, (tx) =>
-        createRecord<Site>(tx, "site", {
-          organisation_id: org.id,
-          name,
-          code,
-          time_zone: "Europe/Berlin",
-          currency: "EUR",
-        }),
-      );
-    north = await site("North Plant", "NP");
-    south = await site("South Plant", "SP");
+    north = await site("North Plant");
+    south = await site("South Plant");
   });
   after(() => close());
 
@@ -168,5 +172,74 @@ describe("location tree rules hold for every writer", () => {
         `round ${round}: one stays at the site`,
       );
     }
+  });
+
+  it("gives each new location the next code in its own site", async () => {
+    const east = await site("East Plant");
+    const west = await site("West Plant");
+    const codes: string[] = [];
+    for (const [where, name] of [
+      [east, "E1"],
+      [east, "E2"],
+      [west, "W1"],
+      [east, "E3"],
+    ] as const)
+      codes.push((await add(where, name)).code);
+    assert.deepEqual(codes, ["LOC-0001", "LOC-0002", "LOC-0001", "LOC-0003"]);
+  });
+
+  it("replaces a code sent with an insert", async () => {
+    const plant = await site("Code Plant");
+    const made = await write((tx) =>
+      createRecord<Location>(tx, "location", {
+        site_id: plant.id,
+        parent_id: null,
+        name: "Dock",
+        code: "LOC-0500",
+      }),
+    );
+    assert.equal(made.code, "LOC-0001");
+  });
+
+  it("keeps the code through renames and moves, and refuses changing it", async () => {
+    const plant = await site("Keep Plant");
+    const hall = await add(plant, "Hall");
+    const room = await add(plant, "Room");
+    await write((tx) =>
+      updateRecord(tx, "location", room.id, {
+        name: "Room A",
+        parent_id: hall.id,
+      }),
+    );
+    await assert.rejects(
+      write((tx) =>
+        updateRecord(tx, "location", room.id, { code: "LOC-0009" }),
+      ),
+      { code: "P0001", message: "location_code_fixed" },
+    );
+    const row = await appPool.query<{ code: string }>(
+      "SELECT code FROM location WHERE id = $1",
+      [room.id],
+    );
+    assert.equal(row.rows[0]?.code, "LOC-0002");
+  });
+
+  it("counts past 9999 and skips codes that aren't LOC-<number>", async () => {
+    const plant = await site("Big Plant");
+    // Codes a person's edit (#73) could leave, written past the triggers.
+    const client = await pool.connect();
+    try {
+      await client.query("SET session_replication_role = replica");
+      for (const code of ["LOC-9999", "LOC-20000X", "DOCK-50000", "loc-30000"])
+        await client.query(
+          "INSERT INTO location (site_id, name, code) VALUES ($1, $2, $2)",
+          [plant.id, code],
+        );
+    } finally {
+      await client.query("RESET session_replication_role");
+      client.release();
+    }
+    assert.equal((await add(plant, "Next")).code, "LOC-10000");
+    assert.equal((await add(plant, "After")).code, "LOC-10001");
   });
 });

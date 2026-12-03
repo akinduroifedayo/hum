@@ -5,6 +5,9 @@ CREATE TABLE location (
   site_id uuid NOT NULL REFERENCES site (id),
   parent_id uuid REFERENCES location (id),
   name text NOT NULL CHECK (name = btrim(name) AND length(name) BETWEEN 1 AND 200),
+  -- LOC-0001, LOC-0002, ... per site; only the server assigns it (Foundation
+  -- rule 3), in hum_location_tree() below.
+  code text NOT NULL,
   version integer NOT NULL DEFAULT 1,
   field_versions jsonb NOT NULL DEFAULT '{}'::jsonb,
   sync_seq bigint NOT NULL DEFAULT 0,
@@ -17,21 +20,33 @@ CREATE TABLE location (
 );
 CREATE INDEX location_site_sync_idx ON location (site_id, sync_seq);
 CREATE INDEX location_parent_idx ON location (parent_id);
+CREATE UNIQUE INDEX location_site_code_idx ON location (site_id, code);
 
 -- The tree's rules, for every writer (sites API, sync, conflict resolution).
 -- The lock judges one site's writes one at a time across server processes,
 -- so two moves that each look fine alone (A under B, B under A) can't both
--- land and form a cycle.
+-- land and form a cycle, and two creates can't take the same code.
 CREATE FUNCTION hum_location_tree() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
   parent location%ROWTYPE;
   ancestor uuid;
+  n numeric;
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('location:' || NEW.site_id::text, 0));
 
   IF TG_OP = 'UPDATE' AND NEW.site_id IS DISTINCT FROM OLD.site_id THEN
     RAISE EXCEPTION 'location_site_fixed';
+  END IF;
+
+  -- Any code sent with the insert is replaced: the server owns it.
+  IF TG_OP = 'INSERT' THEN
+    SELECT coalesce(max(substring(l.code FROM '^LOC-([0-9]+)$')::numeric), 0) + 1
+      INTO n FROM location l WHERE l.site_id = NEW.site_id;
+    NEW.code := 'LOC-' || lpad(n::text, greatest(4, length(n::text)), '0');
+  -- #73 lets a person edit the code; until then it never changes.
+  ELSIF NEW.code IS DISTINCT FROM OLD.code THEN
+    RAISE EXCEPTION 'location_code_fixed';
   END IF;
 
   IF NEW.parent_id IS NOT NULL AND NEW.deleted_at IS NULL THEN
