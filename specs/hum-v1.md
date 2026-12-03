@@ -415,6 +415,7 @@ Decided with Ife on 2026-12-02 from the import proof's findings ("Apply them").
 6. **Imported history is history.** Work orders already closed in the old system come in as Closed and marked imported, without today's required close-out fields.
 7. **Opening stock** is booked as an opening balance at the imported cost, so the cost books balance from the first day.
 8. **Restore** only into a clean install; a non-empty one is refused. The audit trail is restored as it was, with one added entry recording the restore. Photos and recordings are in the export with checksums, and a recording an admin deleted is restored as deleted.
+   - **Phones after a restore.** (Product lead's call, from the builder's finding on #142.) Every restore, through Hum or from a whole-database backup, gives the server a new sync identity, so phones re-download instead of skipping records; the backup and restore steps must include this. A restore returns Hum to the point of the export: phones resend changes the server never confirmed, but changes confirmed after that point are not recovered. The restore screen says so before it starts.
 
 ## AI rules
 
