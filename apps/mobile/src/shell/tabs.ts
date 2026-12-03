@@ -42,6 +42,9 @@ export function tabById(id: TabId): Tab {
   return tab;
 }
 
+export const hasAddButton = (role: Role) =>
+  tabs.some((t) => addButton(t.id, role) !== null);
+
 export function addButton(id: TabId, role: Role): { message: string } | null {
   const tab = tabById(id);
   if (!tab.built || !tab.add || !can(role, tab.add.needs)) return null;

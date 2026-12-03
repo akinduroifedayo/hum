@@ -109,6 +109,7 @@ export function Press({
   state,
   onPress,
   hitSlop,
+  largeContentTitle,
   style,
   children,
 }: {
@@ -118,6 +119,7 @@ export function Press({
   state?: AccessibilityState;
   onPress: () => void;
   hitSlop?: number;
+  largeContentTitle?: string;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
@@ -139,6 +141,8 @@ export function Press({
       onPressIn={() => to(motion.pressScale)}
       onPressOut={() => to(1)}
       hitSlop={hitSlop}
+      accessibilityShowsLargeContentViewer={largeContentTitle !== undefined}
+      accessibilityLargeContentTitle={largeContentTitle}
       style={[style, { transform: [{ scale }] }]}
     >
       {children}

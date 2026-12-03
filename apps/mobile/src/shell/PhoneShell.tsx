@@ -31,6 +31,8 @@ import {
   fabSize,
   headerGap,
   headerLayout,
+  messageLayout,
+  messagePad,
   pill,
   screenMargin,
   tabLabelMaxScale,
@@ -39,7 +41,14 @@ import {
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import { type ShellStatus, syncPill, type Tone } from "./sync.ts";
-import { addButton, defaultTab, type TabId, tabById, tabs } from "./tabs.ts";
+import {
+  addButton,
+  defaultTab,
+  hasAddButton,
+  type TabId,
+  tabById,
+  tabs,
+} from "./tabs.ts";
 import { HumText, inverse, Press, ShellProvider, useShell } from "./ui";
 
 const tabIcons: Record<TabId, IconName> = {
@@ -69,7 +78,7 @@ function toneColors(colors: HumColors, tone: Tone) {
 }
 
 function SyncPill({ status }: { status: ShellStatus }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const p = syncPill(status.sync);
   const c = toneColors(colors, p.tone);
   const borderRadius = platform === "ios" ? radius.pill : radius.md;
@@ -77,7 +86,10 @@ function SyncPill({ status }: { status: ShellStatus }) {
     <View
       accessible
       accessibilityLabel={p.spokenLabel}
-      style={[styles.pill, { backgroundColor: c.bg, borderRadius }]}
+      style={[
+        styles.pill,
+        { backgroundColor: c.bg, borderRadius, gap: pill.gap * fontScale },
+      ]}
     >
       <View
         style={[
@@ -356,6 +368,7 @@ function TabItems({
             label={tab.label}
             hint={tab.built ? undefined : tab.message}
             state={{ selected }}
+            largeContentTitle={ios ? tab.label : undefined}
             onPress={() =>
               tab.built ? onSelect(tab.id) : onMessage(tab.message)
             }
@@ -377,7 +390,7 @@ function TabItems({
             <HumText
               type="meta"
               color={color}
-              maxScale={tabLabelMaxScale}
+              maxScale={tabLabelMaxScale[platform]}
               style={[styles.center, selected && styles.selectedLabel]}
             >
               {tab.label}
@@ -428,7 +441,8 @@ function MessageCard({
   message: Message;
   onAction: () => void;
 }) {
-  const { colors, scheme, platform } = useShell();
+  const { colors, scheme, platform, fontScale } = useShell();
+  const { width } = useWindowDimensions();
   const ios = platform === "ios";
   const dark = scheme === "dark";
   const snack = dark ? humTheme.light : humTheme.dark;
@@ -447,11 +461,23 @@ function MessageCard({
       };
   const action = message.kind === "later" ? toast.ok : syncError.action;
   const target = touchTarget[platform].size;
+  const bodyRole = ios ? "body" : "meta";
+  const layout = messageLayout({
+    platform,
+    fontScale,
+    windowWidth: width,
+    text:
+      message.kind === "later" ? message.text : syncError.body(message.queued),
+    textRole: message.kind === "later" ? "body" : bodyRole,
+    action,
+  });
+  const stacked = layout.action === "own-row";
   return (
     <View
       accessibilityLiveRegion="polite"
       style={[
         styles.message,
+        stacked && styles.messageStacked,
         {
           backgroundColor: look.bg,
           borderRadius: ios ? radius.sheet : radius.md,
@@ -460,7 +486,7 @@ function MessageCard({
         },
       ]}
     >
-      <View style={styles.messageText}>
+      <View style={[styles.messageText, !stacked && styles.fill]}>
         {message.kind === "later" ? (
           <HumText type="body" color={look.text}>
             {message.text}
@@ -471,7 +497,7 @@ function MessageCard({
               {syncError.title}
             </HumText>
             <HumText
-              type={ios ? "body" : "meta"}
+              type={bodyRole}
               color={look.body}
               style={!ios && styles.regular}
             >
@@ -483,7 +509,11 @@ function MessageCard({
       <Press
         label={action}
         onPress={onAction}
-        style={[styles.messageAction, { minWidth: target, minHeight: target }]}
+        style={[
+          styles.messageAction,
+          stacked && styles.messageActionStacked,
+          { minWidth: target, minHeight: target },
+        ]}
       >
         <HumText type="body" color={look.action} style={styles.selectedLabel}>
           {action}
@@ -514,26 +544,31 @@ function Frame({ session: initial, status, sheetFooter }: PhoneShellProps) {
   const [tab, setTab] = useState<TabId>(defaultTab);
   const [siteCode, setSiteCode] = useState(initial.currentSiteCode);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [later, setLater] = useState<string | null>(null);
+  const [later, setLater] = useState<{ text: string } | null>(null);
   const [dismissedError, setDismissedError] =
     useState<ShellStatus["syncError"]>(null);
   const [barHeight, setBarHeight] = useState(0);
 
   const session = { ...initial, currentSiteCode: siteCode };
   const add = addButton(tab, currentRole(session));
+  const centreBar = !hasAddButton(currentRole(session));
   const ios = platform === "ios";
   const dark = scheme === "dark";
 
   useEffect(() => {
     if (!later) return;
-    AccessibilityInfo.announceForAccessibility(later);
+    AccessibilityInfo.announceForAccessibility(later.text);
     const timer = setTimeout(() => setLater(null), messageDuration);
     return () => clearTimeout(timer);
   }, [later]);
 
   const showMessage = (text: string) => {
     setSheetOpen(false);
-    setLater(text);
+    setLater({ text });
+  };
+  const selectTab = (id: TabId) => {
+    setTab(id);
+    setLater(null);
   };
 
   const error =
@@ -586,7 +621,7 @@ function Frame({ session: initial, status, sheetFooter }: PhoneShellProps) {
         ) : null}
         {later ? (
           <MessageCard
-            message={{ kind: "later", text: later }}
+            message={{ kind: "later", text: later.text }}
             onAction={() => setLater(null)}
           />
         ) : null}
@@ -600,6 +635,7 @@ function Frame({ session: initial, status, sheetFooter }: PhoneShellProps) {
           <View
             style={[
               styles.iosBar,
+              centreBar && styles.iosBarCentred,
               {
                 backgroundColor: colors.surface,
                 borderColor: dark ? colors.hairlineStrong : colors.hairline,
@@ -607,11 +643,19 @@ function Frame({ session: initial, status, sheetFooter }: PhoneShellProps) {
               },
             ]}
           >
-            <TabItems active={tab} onSelect={setTab} onMessage={showMessage} />
+            <TabItems
+              active={tab}
+              onSelect={selectTab}
+              onMessage={showMessage}
+            />
           </View>
-          <View style={styles.fabSlot}>
-            {add ? <Fab message={add.message} onMessage={showMessage} /> : null}
-          </View>
+          {centreBar ? null : (
+            <View style={styles.fabSlot}>
+              {add ? (
+                <Fab message={add.message} onMessage={showMessage} />
+              ) : null}
+            </View>
+          )}
         </View>
       ) : (
         <>
@@ -630,7 +674,11 @@ function Frame({ session: initial, status, sheetFooter }: PhoneShellProps) {
             ]}
             onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
           >
-            <TabItems active={tab} onSelect={setTab} onMessage={showMessage} />
+            <TabItems
+              active={tab}
+              onSelect={selectTab}
+              onMessage={showMessage}
+            />
           </View>
         </>
       )}
@@ -691,7 +739,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     flexShrink: 1,
-    gap: pill.gap,
     minHeight: pill.height,
     paddingHorizontal: pill.padX,
     paddingVertical: spacing.unit,
@@ -785,6 +832,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  iosBarCentred: { marginHorizontal: (fabSize + spacing.md) / 2 },
   fabSlot: { width: fabSize, height: fabSize },
   fab: {
     width: fabSize,
@@ -803,15 +851,17 @@ const styles = StyleSheet.create({
   message: {
     flexDirection: "row",
     alignItems: "center",
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.unit,
+    paddingLeft: messagePad.start,
+    paddingRight: messagePad.end,
     paddingVertical: spacing.sm,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  messageText: { flex: 1, gap: 2, paddingVertical: spacing.sm },
+  messageStacked: { flexDirection: "column", alignItems: "stretch" },
+  messageText: { gap: 2, paddingVertical: spacing.sm },
   messageAction: {
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: messagePad.action,
   },
+  messageActionStacked: { alignSelf: "flex-end" },
 });

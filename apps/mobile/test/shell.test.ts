@@ -6,12 +6,23 @@ import {
   emptyAssets,
   emptyInbox,
   sheetLinks,
+  syncError,
 } from "../src/shell/copy.ts";
-import { fabSize, headerLayout, touchTarget } from "../src/shell/layout.ts";
+import {
+  fabSize,
+  headerLayout,
+  messageLayout,
+  touchTarget,
+} from "../src/shell/layout.ts";
 import { previewAs, shortName } from "../src/shell/session.ts";
 import { accountLine, sheetGroups } from "../src/shell/sheet.ts";
 import { syncPill } from "../src/shell/sync.ts";
-import { addButton, defaultTab, tabs } from "../src/shell/tabs.ts";
+import {
+  addButton,
+  defaultTab,
+  hasAddButton,
+  tabs,
+} from "../src/shell/tabs.ts";
 
 describe("tabs", () => {
   it("keeps Today, Assets, Parts and Inbox in place and opens on Assets", () => {
@@ -49,6 +60,8 @@ describe("tabs", () => {
       "Adding assets and locations is coming in a later version.",
     );
     assert.equal(addButton("inbox", "Admin"), null);
+    assert.equal(hasAddButton("Admin"), true);
+    assert.equal(hasAddButton("Technician"), false);
   });
 });
 
@@ -216,5 +229,27 @@ describe("copy", () => {
       body: "Changes that need a decision show up here.",
     });
     assert.equal(sheetLinks["sign-out"].label, "Sign out");
+  });
+});
+
+describe("message layout", () => {
+  const error = (fontScale: number, windowWidth: number) =>
+    messageLayout({
+      platform: "android",
+      fontScale,
+      windowWidth,
+      text: syncError.body(2),
+      textRole: "meta",
+      action: syncError.action,
+    }).action;
+
+  it("keeps the action beside a message that fits on two lines", () => {
+    assert.equal(error(1, 412), "inline");
+    assert.equal(error(1, 360), "inline");
+  });
+
+  it("gives the action its own row when the message runs longer", () => {
+    assert.equal(error(2, 412), "own-row");
+    assert.equal(error(2, 360), "own-row");
   });
 });

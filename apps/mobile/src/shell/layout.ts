@@ -1,4 +1,8 @@
-import { type NativePlatform, nativeType } from "@hum/tokens";
+import {
+  type NativePlatform,
+  type NativeTypeRole,
+  nativeType,
+} from "@hum/tokens";
 
 export const touchTarget: Readonly<
   Record<NativePlatform, { size: number; gap: number }>
@@ -11,7 +15,10 @@ export const fabSize = 56;
 
 export const largeTextScale = 1.5;
 
-export const tabLabelMaxScale = 1.5;
+export const tabLabelMaxScale: Readonly<Record<NativePlatform, number>> = {
+  ios: 1,
+  android: 1.5,
+};
 
 export const chip = {
   height: 36,
@@ -52,7 +59,7 @@ export function headerLayout(input: {
   const pillWidth =
     pill.padX * 2 +
     pill.dot +
-    pill.gap +
+    pill.gap * input.fontScale +
     monoWidth(input.pillLabel.length, type.meta.size, input.fontScale);
   const needed =
     screenMargin * 2 +
@@ -61,4 +68,41 @@ export function headerLayout(input: {
     pillWidth +
     touchTarget[input.platform].size;
   return { pill: needed > input.windowWidth ? "own-row" : "top-row" };
+}
+
+export const messagePad = { start: 16, end: 4, action: 8 };
+const textGlyphWidthRatio = 0.5;
+const textWidth = (chars: number, size: number, scale: number) =>
+  chars * size * textGlyphWidthRatio * scale;
+
+export interface MessageLayout {
+  action: "inline" | "own-row";
+}
+
+export function messageLayout(input: {
+  platform: NativePlatform;
+  fontScale: number;
+  windowWidth: number;
+  text: string;
+  textRole: NativeTypeRole;
+  action: string;
+}): MessageLayout {
+  const type = nativeType[input.platform];
+  const actionWidth = Math.max(
+    touchTarget[input.platform].size,
+    messagePad.action * 2 +
+      textWidth(input.action.length, type.body.size, input.fontScale),
+  );
+  const available =
+    input.windowWidth -
+    screenMargin * 2 -
+    messagePad.start -
+    messagePad.end -
+    actionWidth;
+  const needed = textWidth(
+    input.text.length,
+    type[input.textRole].size,
+    input.fontScale,
+  );
+  return { action: needed > available * 2 ? "own-row" : "inline" };
 }
