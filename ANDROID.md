@@ -22,9 +22,9 @@ The 50-change run seeded the isolated device queue through Hum's own store APIs 
 
 ## Try again
 
-On the old build, pressing Try again sent no request. The new zero-queue card shows the approved message. A persistent cursor refusal made a real manual retry issue two pulls and bring the card back as a new failure. After the API recovered, Try again cleared the card. The focused tests check exact zero, one and many copy, dismissal across re-renders, ordered push then pull, and one person's outbox staying with that person's bearer session.
+On the old build, pressing Try again sent no request. The new zero-queue card shows the approved message. A persistent cursor refusal made a real manual retry issue two pulls and bring the card back as a new failure. After the API recovered, Try again cleared the card. With one and two queued edits, Android showed both approved strings. With two queued edits, Try again sent a push before a pull, cleared the banner, and PostgreSQL recorded two unique changes once each. Focused tests also check dismissal across re-renders and one person's outbox staying with that person's bearer session.
 
-[Sync error before](before-sync-error.png) · [Sync error after](after-sync-error.png)
+[Sync error before](before-sync-error.png) · [Sync error after](after-sync-error.png) · [One queued](Qa204TryA.png) · [Two queued](Qa204TryB.png)
 
 ## Gates
 
