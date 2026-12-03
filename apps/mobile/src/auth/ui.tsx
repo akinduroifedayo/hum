@@ -221,7 +221,7 @@ export function AuthFrame({
               style={{
                 fontSize: size.title * titleScale,
                 lineHeight: size.titleLine * titleScale,
-                fontWeight: "700",
+                fontWeight: size.titleWeight,
               }}
             >
               {title}

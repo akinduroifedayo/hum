@@ -6,6 +6,7 @@ export const look = {
     mark: 44,
     title: 32,
     titleLine: 38,
+    titleWeight: "700",
     afterTitle: spacing.lg,
     headerTop: spacing["3xl"] + spacing.sm,
     afterHeader: spacing.lg,
@@ -18,6 +19,8 @@ export const look = {
     mark: 48,
     title: 28,
     titleLine: 36,
+    /** Material Headline 28/36. */
+    titleWeight: "400",
     afterTitle: spacing["2xl"],
     headerTop: spacing["3xl"] + spacing.md,
     afterHeader: spacing.xl,
