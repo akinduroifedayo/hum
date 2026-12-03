@@ -44,6 +44,11 @@ pnpm dev:mobile:android  # opens the Android Emulator
 
 The app calls `http://127.0.0.1:4000` on iOS and `http://10.0.2.2:4000` on Android. To use a physical phone, set `EXPO_PUBLIC_API_URL` to your computer's LAN address, for example `EXPO_PUBLIC_API_URL=http://192.168.1.20:4000 pnpm dev:mobile`. The server only listens on 127.0.0.1 by default, so start it with `HOST=0.0.0.0 pnpm dev`.
 
+To open it on your own phone, with no paid account and no store listing, use the free Expo Go app. Expo Go must match the app's Expo SDK (53):
+
+- **Android:** install the SDK 53 build from [expo.dev/go](https://expo.dev/go), run `pnpm dev:mobile`, and scan the QR code. The phone and computer must be on the same network.
+- **iPhone:** not yet. The App Store only has the newest Expo Go, and an iPhone can't install an older one. This works after the SDK upgrade (#106).
+
 ## Checks
 
 ```sh

@@ -224,23 +224,26 @@ export interface NativeTypeStyle {
   readonly role: string;
 }
 
+export type NativeTypeRole = TypeRole | "body-large" | "large-title";
+
 /**
  * Native text roles (DESIGN.md "1.20 Tight Operate Scale & Native Role Mapping").
  * Sizes DESIGN.md states are used as written. Where it names a role without a
  * size, the platform default for that role is used: iOS `Title 2` = 22pt,
  * Material `Body Large` = 16sp. Weights the table leaves out follow the web role.
+ * `large-title` is the root screen title ("`Large Title` on roots"): iOS
+ * `Large Title` = 34pt, and Material `Headline Medium` = 28sp as in the
+ * approved Android shell screens (#48).
  */
 export const nativeType: Readonly<
-  Record<
-    "ios" | "android",
-    Readonly<Record<TypeRole | "body-large", NativeTypeStyle>>
-  >
+  Record<"ios" | "android", Readonly<Record<NativeTypeRole, NativeTypeStyle>>>
 > = {
   ios: {
     "title-page": { role: "Title 2", size: 22, weight: 600 },
     "title-section": { role: "Headline", size: 17, weight: 600 },
     body: { role: "Subheadline", size: 15, weight: 400 },
     "body-large": { role: "Body", size: 17, weight: 400 },
+    "large-title": { role: "Large Title", size: 34, weight: 600 },
     meta: { role: "Caption 1", size: 12, weight: 500 },
     telemetry: { role: "JetBrains Mono (scaled)", size: 14, weight: 500 },
   },
@@ -249,6 +252,7 @@ export const nativeType: Readonly<
     "title-section": { role: "Title Medium", size: 16, weight: 600 },
     body: { role: "Body Medium", size: 14, weight: 400 },
     "body-large": { role: "Body Large", size: 16, weight: 400 },
+    "large-title": { role: "Headline Medium", size: 28, weight: 600 },
     meta: { role: "Label Medium", size: 12, weight: 500 },
     telemetry: { role: "JetBrains Mono (scaled)", size: 14, weight: 500 },
   },

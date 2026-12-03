@@ -1,0 +1,162 @@
+import { View } from "react-native";
+import Svg, { Circle, Path, Rect } from "react-native-svg";
+
+type Shape = (
+  | { d: string }
+  | { rect: readonly [x: number, y: number, w: number, h: number, rx?: number] }
+  | { circle: readonly [cx: number, cy: number, r: number] }
+) & {
+  fill?: true;
+  muted?: true;
+  strokeWidth?: number;
+};
+
+interface Glyph {
+  viewBox?: number;
+  strokeWidth?: number;
+  shapes: readonly Shape[];
+}
+
+const glyphs = {
+  today: {
+    strokeWidth: 1.8,
+    shapes: [{ rect: [4, 3, 16, 18, 2] }, { d: "M8 8h8M8 12h8M8 16h5" }],
+  },
+  assets: {
+    strokeWidth: 1.85,
+    shapes: [
+      { rect: [3, 6.5, 13.5, 11, 2] },
+      {
+        d: "M7.5 6.5v11M11.5 6.5v11M16.5 9.5h3a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-3M20.5 12H22",
+      },
+    ],
+  },
+  "assets-tile": {
+    viewBox: 32,
+    strokeWidth: 1.5,
+    shapes: [
+      { rect: [4, 9, 18, 14, 2.5] },
+      { d: "M8.5 9v14M13 9v14M17.5 9v14", muted: true, strokeWidth: 1.4 },
+      { d: "M22 13h4.5v6H22M26.5 16H29" },
+    ],
+  },
+  parts: {
+    strokeWidth: 1.8,
+    shapes: [
+      {
+        d: "M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z",
+      },
+    ],
+  },
+  inbox: {
+    strokeWidth: 1.8,
+    shapes: [{ rect: [3, 5, 18, 14, 2] }, { d: "m3 8 9 6 9-6" }],
+  },
+  scan: {
+    strokeWidth: 1.8,
+    shapes: [
+      {
+        d: "M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2",
+      },
+      { rect: [8, 8, 3, 3], fill: true },
+      { rect: [13, 8, 3, 3], fill: true },
+      { rect: [8, 13, 3, 3], fill: true },
+      { rect: [13, 13, 3, 3], fill: true },
+    ],
+  },
+  "chevron-down": { strokeWidth: 2.4, shapes: [{ d: "M6 9l6 6 6-6" }] },
+  "chevron-right": { strokeWidth: 2.4, shapes: [{ d: "M9 5l7 7-7 7" }] },
+  check: { strokeWidth: 2.4, shapes: [{ d: "M5 12.5l4.5 4.5L19 7.5" }] },
+  close: { shapes: [{ d: "M6 6l12 12M18 6L6 18" }] },
+  pin: {
+    shapes: [
+      { d: "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" },
+      { circle: [12, 10, 2.5] },
+    ],
+  },
+  people: {
+    shapes: [
+      {
+        d: "M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M15.5 4.9a3.25 3.25 0 0 1 0 6.2M17.5 13.8c2 .7 3.5 2.6 3.5 5.2",
+      },
+      { circle: [9, 8, 3.25] },
+    ],
+  },
+  clock: { shapes: [{ d: "M12 7v5l3 2" }, { circle: [12, 12, 9] }] },
+  sliders: {
+    shapes: [
+      { d: "M4 8h3M11 8h9M4 16h9M17 16h3" },
+      { circle: [9, 8, 2] },
+      { circle: [15, 16, 2] },
+    ],
+  },
+  "no-connection": {
+    shapes: [
+      {
+        d: "M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.9M16.9 11.3A10 10 0 0 1 19 13M2 8.8a15 15 0 0 1 4.2-2.6M10.7 5c4-.4 8.1.9 11.3 3.8",
+      },
+      { circle: [12, 20, 0.75], fill: true },
+    ],
+  },
+  plus: { shapes: [{ d: "M12 5v14M5 12h14" }] },
+} satisfies Record<string, Glyph>;
+
+export type IconName = keyof typeof glyphs;
+
+function ShapeView({ shape, color }: { shape: Shape; color: string }) {
+  const paint = shape.fill
+    ? { fill: color, stroke: "none" }
+    : { stroke: color, strokeWidth: shape.strokeWidth };
+  if ("d" in shape) return <Path d={shape.d} {...paint} />;
+  if ("rect" in shape) {
+    const [x, y, width, height, rx] = shape.rect;
+    return (
+      <Rect x={x} y={y} width={width} height={height} rx={rx} {...paint} />
+    );
+  }
+  const [cx, cy, r] = shape.circle;
+  return <Circle cx={cx} cy={cy} r={r} {...paint} />;
+}
+
+export function Icon({
+  name,
+  color,
+  mutedColor = color,
+  size = 24,
+  strokeWidth,
+}: {
+  name: IconName;
+  color: string;
+  mutedColor?: string;
+  size?: number;
+  strokeWidth?: number;
+}) {
+  const glyph: Glyph = glyphs[name];
+  const box = glyph.viewBox ?? 24;
+  return (
+    <View
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+    >
+      <Svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${box} ${box}`}
+        fill="none"
+        strokeWidth={strokeWidth ?? glyph.strokeWidth ?? 1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {glyph.shapes.map((shape) => (
+          <ShapeView
+            key={JSON.stringify(shape)}
+            shape={shape}
+            color={shape.muted ? mutedColor : color}
+          />
+        ))}
+      </Svg>
+    </View>
+  );
+}
