@@ -63,13 +63,17 @@ describe("asset types API (Foundation rules 2, 4 and 12)", () => {
     ADA = h.admin;
     MIA = await h.person("Mia Manager", "Manager");
     const PIA = await h.person("Pia Planner", "Planner");
-    const SAM = await h.person("Sam Sitemember");
+    const SAM = await h.person("Sam Site Manager");
     const OLU = await h.person("Olu Outsider");
     home = (await h.pool.query<Site>("SELECT * FROM site WHERE code = 'HOME'"))
       .rows[0] as Site;
     away = await h.createSite("Away Plant", [ADA, MIA, PIA, OLU]);
     await withActor(h.pool, ADA, (tx) =>
-      createRecord(tx, "site_member", { site_id: home.id, person_id: SAM }),
+      createRecord(tx, "site_member", {
+        site_id: home.id,
+        person_id: SAM,
+        roles: ["Manager", "Admin"],
+      }),
     );
     ada = h.bearer((await h.signIn(ADA)).token);
     mia = h.bearer((await h.signIn(MIA)).token);
