@@ -1,4 +1,4 @@
-import { can, isRole, type Role } from "@hum/session";
+import { type Action, can, isRole, type Role } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 
 export interface HeldRoles {
@@ -37,6 +37,15 @@ export function mayCreateSite(held: HeldRoles): boolean {
   return held.company !== null && can(held.company, "editSites");
 }
 
+/** Whether any role the person holds at the site allows `action`. */
+export function mayDo(held: HeldRoles, action: Action): boolean {
+  return heldList(held).some((role) => can(role, action));
+}
+
 export function mayEditSite(held: HeldRoles): boolean {
-  return heldList(held).some((role) => can(role, "editSites"));
+  return mayDo(held, "editSites");
+}
+
+export function mayEditLocations(held: HeldRoles): boolean {
+  return mayDo(held, "editAssetsAndLocations");
 }

@@ -1,58 +1,94 @@
-import { useId, useState } from "react";
-import { copy } from "../shell-model.ts";
+import type { CSSProperties } from "react";
+import { locationsCopy as words } from "../locations-copy.ts";
+import type { LocationsState } from "../locations-model.ts";
 
-type Tab = "details" | "activity";
-
-export function Rail({ activityCount }: { activityCount: number }) {
-  const [tab, setTab] = useState<Tab>("details");
-  const panelId = useId();
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "details", label: copy.details },
-    { id: "activity", label: copy.activity(activityCount) },
-  ];
-
+export function Rail({
+  state,
+  siteName,
+  siteCode,
+}: {
+  state: LocationsState;
+  siteName: string;
+  siteCode: string;
+}) {
+  const { load } = state;
   return (
-    <aside className="shell-rail" aria-label={copy.railLabel}>
+    <aside className="shell-rail" aria-label={words.detailsLabel}>
       <div className="rail-head">
-        <fieldset
-          className="hum-segmented rail-tabs"
-          aria-label={copy.railTabs}
-        >
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              aria-pressed={tab === t.id}
-              aria-controls={panelId}
-              onClick={() => setTab(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </fieldset>
+        <h2 className="loc-rail-heading">{words.details}</h2>
       </div>
-      <div className="rail-body" id={panelId}>
-        {tab === "details" ? (
-          <>
-            <div className="rail-intro">
-              <h2 className="rail-title">{copy.noAssetSelected}</h2>
-              <p className="hum-type-body rail-help">
-                {copy.noAssetSelectedHelp}
-              </p>
-            </div>
-            <dl className="rail-rows">
-              {copy.railRows.map((label) => (
-                <div key={label} className="rail-row">
-                  <dt>{label}</dt>
-                  <dd>{copy.emptyValue}</dd>
-                </div>
-              ))}
-            </dl>
-          </>
-        ) : (
-          <p className="rail-title">{copy.noActivity}</p>
-        )}
+      <div className="rail-body">
+        {load.kind === "loaded" ? (
+          <Details state={state} siteName={siteName} siteCode={siteCode} />
+        ) : load.kind === "loading" ? (
+          <div className="loc-rail-skeleton" aria-hidden="true">
+            {[60, 200, 180, 190, 170].map((w) => (
+              <span key={w} className="skeleton" style={{ width: w }} />
+            ))}
+          </div>
+        ) : null}
       </div>
     </aside>
+  );
+}
+
+function Details({
+  state,
+  siteName,
+  siteCode,
+}: {
+  state: LocationsState;
+  siteName: string;
+  siteCode: string;
+}) {
+  const { load, selected } = state;
+  if (load.kind !== "loaded") return null;
+  const { tree, rows } = load;
+  const self = selected === null ? undefined : tree.get(selected);
+  const path = self ? tree.path(self.id) : [];
+  const items: [string, string][] = [
+    [words.rows.code, self ? self.code : siteCode],
+  ];
+  if (self) items.push([words.rows.inside, path.at(-1)?.name ?? siteName]);
+  items.push(
+    [words.rows.directlyInside, words.number(tree.children(selected).length)],
+    [
+      words.rows.inAll,
+      words.number(self ? tree.countBelow(self.id) : rows.length),
+    ],
+  );
+  const full = self ? [siteName, ...path.map((p) => p.name), self.name] : [];
+
+  return (
+    <>
+      <dl className="rail-rows loc-rail-rows">
+        {items.map(([label, value]) => (
+          <div key={label} className="rail-row">
+            <dt>{label}</dt>
+            <dd className={label === words.rows.code ? "loc-code" : undefined}>
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {full.length > 2 ? (
+        <section className="loc-path">
+          <h3 className="loc-rail-heading">{words.fullPathHeading}</h3>
+          <ol>
+            {full.map((name, i) => (
+              <li
+                // biome-ignore lint/suspicious/noArrayIndexKey: a path's places are positional
+                key={i}
+                style={{ "--level": i } as CSSProperties}
+                aria-current={i === full.length - 1 ? "location" : undefined}
+                title={name}
+              >
+                {name}
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+    </>
   );
 }

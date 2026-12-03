@@ -11,6 +11,7 @@ import {
   SESSIONS_ACTOR,
   SIGN_IN_ACTOR,
 } from "../src/auth.ts";
+import { createLocationsService } from "../src/locations.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
 
@@ -48,6 +49,7 @@ async function start() {
       auth,
       sync: createSyncService({ pool: db.appPool }),
       sites: createSitesService({ pool: db.appPool }),
+      locations: createLocationsService({ pool: db.appPool }),
     },
   });
   const post = (path: string, body: unknown, headers = {}, base = BASE) =>
@@ -691,6 +693,7 @@ describe("repeated wrong tries pause sign-in (Foundation rule 8)", () => {
             auth: createAuthService({ pool }),
             sync: createSyncService({ pool }),
             sites: createSitesService({ pool }),
+            locations: createLocationsService({ pool }),
           },
         }),
       );
