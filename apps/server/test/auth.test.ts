@@ -195,6 +195,8 @@ describe("first run (Sites rule 10, Foundation rule 7)", () => {
     assert.deepEqual(
       written.map((r) => [r.table_name, r.created_by]),
       [
+        // The 34 starter asset types, made in the same transaction.
+        "asset_type",
         "auth_session",
         "login",
         "organisation",

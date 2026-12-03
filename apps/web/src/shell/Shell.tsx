@@ -14,6 +14,10 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { AssetTypesPage } from "../asset-types/AssetTypesPage.tsx";
+import type { AssetTypesApi } from "../asset-types-api.ts";
+import { type Identity, scopeKey } from "../asset-types-model.ts";
+import type { KeyValueStore } from "../device.ts";
 import { MoveDialog } from "../locations/MoveDialog.tsx";
 import { RowMenu } from "../locations/RowMenu.tsx";
 import { useLocations } from "../locations/useLocations.ts";
@@ -56,7 +60,7 @@ const focusable =
 
 export type ShellSites = Omit<
   SitesPageProps,
-  "session" | "layout" | "notify"
+  "session" | "layout" | "notify" | "onAssetTypes"
 > & {
   onSwitchSite: (siteId: string) => void;
 };
@@ -73,6 +77,7 @@ export function Shell({
   sites,
   people,
   locationsApi,
+  assetTypes,
   email,
   sync,
   toast: announced = null,
@@ -84,6 +89,8 @@ export function Shell({
   /** People & roles shows at the open site only when it is in `people.sites`. */
   people?: ShellPeople;
   locationsApi: LocationsApi;
+  /** Who is signed in, the asset types API and where this browser keeps its saved copy. */
+  assetTypes: { api: AssetTypesApi; identity: Identity; store: KeyValueStore };
   /** The signed-in person's email; the development preview has none. */
   email?: string;
   sync: SyncState;
@@ -107,7 +114,11 @@ export function Shell({
   const railless = load.kind === "loaded" && load.rows.length === 0;
 
   const [trayOpen, setTrayOpen] = useState(false);
-  const [page, setPage] = useState<ShellPage>("assets");
+  const [page, setPageState] = useState<ShellPage>("assets");
+  const setPage = useCallback((next: ShellPage) => {
+    setTrayOpen(false);
+    setPageState(next);
+  }, []);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const mayPeople = people?.sites.some((s) => s.id === site.id) ?? false;
 
@@ -136,7 +147,7 @@ export function Shell({
       setPage(managesSites(session) ? "sites" : "assets");
     }
     siteWas.current = site.id;
-  }, [lostPeople, notify, session, site.id, site.name]);
+  }, [lostPeople, notify, session, site.id, site.name, setPage]);
   const settings = page === "people" && !mayPeople ? "sites" : page;
 
   const compact = layout === "compact";
@@ -236,7 +247,28 @@ export function Shell({
           session={session}
           layout={layout}
           notify={notify}
+          onAssetTypes={() => setPage("asset-types")}
           onPeople={mayPeople ? () => setPage("people") : undefined}
+        />
+      ) : settings === "asset-types" ? (
+        <AssetTypesPage
+          key={scopeKey(assetTypes.identity, site.id)}
+          session={session}
+          organisation={sites.organisation}
+          identity={assetTypes.identity}
+          api={assetTypes.api}
+          store={assetTypes.store}
+          online={sites.online}
+          layout={layout}
+          filterRef={filterRef}
+          drawer={{
+            open: drawerOpen,
+            onOpen: () => setTrayOpen(true),
+            onClose: () => setTrayOpen(false),
+          }}
+          notify={notify}
+          onSignedOut={sites.onSitesChanged}
+          onManage={managesSites(session) ? () => setPage("sites") : undefined}
         />
       ) : compact ? (
         <>

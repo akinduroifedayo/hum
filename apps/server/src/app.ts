@@ -1,4 +1,6 @@
 import {
+  type AssetTypeDetail,
+  type AssetTypeError,
   type AuthError,
   type Client,
   isClient,
@@ -33,6 +35,11 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Pool } from "pg";
+import {
+  type AssetTypesService,
+  readAssetTypePatch,
+  readCreateAssetType,
+} from "./asset-types.ts";
 import type { AuthService, Identity } from "./auth.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import type { LocationsService } from "./locations.ts";
@@ -110,6 +117,20 @@ const LOCATION_STATUS = {
   location_parent_missing: 409,
   location_parent_other_site: 409,
 } as const satisfies Record<LocationError["error"], ContentfulStatusCode>;
+
+const ASSET_TYPE_STATUS = {
+  invalid: 400,
+  bad_request: 400,
+  signed_out: 401,
+  session_ended: 401,
+  role_refused: 403,
+  not_found: 404,
+  field_not_found: 409,
+  version_conflict: 409,
+  starter_locked: 409,
+  type_in_use: 409,
+  archived: 409,
+} as const satisfies Record<AssetTypeError["error"], ContentfulStatusCode>;
 
 export function createDatabaseCheck(pool: Pool): DatabaseCheck {
   return async () => {
@@ -284,6 +305,8 @@ export function createApp({
     sites: SitesService;
     locations: LocationsService;
     people: PeopleService;
+    /** Without it, the asset types routes don't exist. */
+    assetTypes?: AssetTypesService;
   };
 }) {
   const app = new Hono();
@@ -296,7 +319,7 @@ export function createApp({
   }
 
   if (!services) return app;
-  const { auth, sync, sites, locations, people } = services;
+  const { auth, sync, sites, locations, people, assetTypes } = services;
 
   app.use("/api/*", csrf());
   app.use("/api/*", async (c, next) => {
@@ -568,6 +591,75 @@ export function createApp({
     const result = await locations.update(who.identity.person_id, id, fields);
     return "error" in result ? locationError(c, result) : c.json(result);
   });
+
+  if (assetTypes) {
+    const assetTypeAnswer = (
+      c: Context,
+      result: AssetTypeDetail | AssetTypeError,
+      status: 200 | 201 = 200,
+    ) =>
+      "error" in result
+        ? c.json(result, ASSET_TYPE_STATUS[result.error])
+        : c.json(result, status);
+
+    /** The signed-in person and a well-formed site id, or the answer to send. */
+    const assetTypeRequest = async (c: Context) => {
+      const who = await identify(c);
+      if (!who.ok) return { answer: deny(c, who.error, 401) };
+      const siteId = c.req.param("siteId") ?? "";
+      const id = c.req.param("id");
+      if (!UUID.test(siteId) || (id !== undefined && !UUID.test(id)))
+        return { answer: assetTypeAnswer(c, { error: "not_found" }) };
+      return {
+        personId: who.identity.person_id,
+        siteId: siteId.toLowerCase(),
+        id: id?.toLowerCase() ?? "",
+      };
+    };
+
+    app.get("/api/sites/:siteId/asset-types", async (c) => {
+      const req = await assetTypeRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await assetTypes.list(req.personId, req.siteId, {
+        archived: c.req.query("archived") === "include",
+      });
+      return "error" in result
+        ? c.json(result, ASSET_TYPE_STATUS[result.error])
+        : c.json(result);
+    });
+
+    app.post("/api/sites/:siteId/asset-types", async (c) => {
+      const req = await assetTypeRequest(c);
+      if ("answer" in req) return req.answer;
+      const input = readCreateAssetType(await readBody(c));
+      if ("error" in input) return assetTypeAnswer(c, input);
+      return assetTypeAnswer(
+        c,
+        await assetTypes.create(req.personId, req.siteId, input),
+        201,
+      );
+    });
+
+    app.get("/api/sites/:siteId/asset-types/:id", async (c) => {
+      const req = await assetTypeRequest(c);
+      if ("answer" in req) return req.answer;
+      return assetTypeAnswer(
+        c,
+        await assetTypes.detail(req.personId, req.siteId, req.id),
+      );
+    });
+
+    app.patch("/api/sites/:siteId/asset-types/:id", async (c) => {
+      const req = await assetTypeRequest(c);
+      if ("answer" in req) return req.answer;
+      const patch = readAssetTypePatch(await readBody(c));
+      if ("error" in patch) return assetTypeAnswer(c, patch);
+      return assetTypeAnswer(
+        c,
+        await assetTypes.change(req.personId, req.siteId, req.id, patch),
+      );
+    });
+  }
 
   const syncRoute = <T>(
     parse: (body: unknown) => T,

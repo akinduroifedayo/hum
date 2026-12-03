@@ -148,6 +148,43 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M12 5h7M12 12h7M12 19h7" />
     </>
   ),
+  "arrow-up": <path d="M12 19V5M6.5 10.5L12 5l5.5 5.5" />,
+  "arrow-down": <path d="M12 5v14M6.5 13.5L12 19l5.5-5.5" />,
+  archive: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="4" rx="1" />
+      <path d="M5 8.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V8.5M10 12.5h4" />
+    </>
+  ),
+  history: (
+    <>
+      <path d="M4 12a8 8 0 1 0 2.3-5.6M4 4.5v4h4" />
+      <path d="M12 8v4.5l3 1.8" />
+    </>
+  ),
+  refresh: (
+    <>
+      <path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1" />
+      <path d="M17.5 3.5v3.4h-3.4M6.5 20.5v-3.4h3.4" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5.5M12 7.5v.01" />
+    </>
+  ),
+  "kind-text": <path d="M5 6h14M12 6v13M9.5 19h5" />,
+  "kind-number": <path d="M9.5 4l-2 16M16.5 4l-2 16M4.5 9h16M3.5 15h16" />,
+  "kind-choice": (
+    <path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" />
+  ),
+  "kind-boolean": (
+    <>
+      <rect x="3" y="7" width="18" height="10" rx="5" />
+      <circle cx="16" cy="12" r="2.5" />
+    </>
+  ),
   "sign-out": (
     <>
       <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />

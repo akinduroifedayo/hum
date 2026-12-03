@@ -1,6 +1,7 @@
 import {
   currentRole,
   currentSite,
+  pickableAssetTypes,
   type Role,
   roles,
   sessionFromView,
@@ -10,6 +11,9 @@ import type { NativePlatform } from "@hum/tokens";
 import { useNetworkState } from "expo-network";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState, StyleSheet, View } from "react-native";
+import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
+import { assetTypesApi } from "./asset-types/api.ts";
+import { phoneTypesCache } from "./asset-types/storage.ts";
 import { authApi } from "./auth/api.ts";
 import { firstRun, noSite, signOut } from "./auth/copy.ts";
 import type { Profile } from "./auth/profile.ts";
@@ -79,6 +83,8 @@ export function SignedIn({
   const [preview, setPreview] = useState<Preview | null>(null);
   const [screen, setScreen] = useState<ManageOverlay | null>(null);
   const people = useRef(newPeopleMemory());
+  /** Live asset types at the open site, by site id, as the phone last saw them. */
+  const [typesCounts, setTypesCounts] = useState<Record<string, number>>({});
   /** Bumped after every local write and sync, so screens read the store again. */
   const [revision, setRevision] = useState(0);
   const refresh = useRef(() => {});
@@ -217,6 +223,38 @@ export function SignedIn({
         : [],
     [ready, siteId, revision],
   );
+  const typesScope = `${server}|${personId}|${siteId}`;
+  const typeCache = useMemo(
+    () => (siteId ? phoneTypesCache({ server, personId, siteId }) : null),
+    [server, personId, siteId],
+  );
+  const savedTypesCount = useMemo(() => {
+    const saved = typeCache?.list();
+    return saved ? pickableAssetTypes(saved.value.types).length : null;
+  }, [typeCache]);
+  const mayReadTypes = session !== null && currentRole(session) !== "Requester";
+  useEffect(() => {
+    if (
+      !siteId ||
+      !typeCache ||
+      !mayReadTypes ||
+      connection !== "online" ||
+      typeCache.list()
+    )
+      return;
+    let current = true;
+    void assetTypesApi(server, token, siteId)
+      .list(true)
+      .then((answer) => {
+        if (!current || answer.kind !== "ok" || typeCache.list()) return;
+        typeCache.saveList(answer.value, Date.now());
+        const count = pickableAssetTypes(answer.value.types).length;
+        setTypesCounts((counts) => ({ ...counts, [typesScope]: count }));
+      });
+    return () => {
+      current = false;
+    };
+  }, [connection, mayReadTypes, server, siteId, token, typeCache, typesScope]);
   if (!session)
     return (
       <ShellProvider platform={platform}>
@@ -224,6 +262,8 @@ export function SignedIn({
       </ShellProvider>
     );
   const shown = __DEV__ && role ? previewAs(role, session) : session;
+  const typesSite = currentSite(session);
+  const typesCount = typesCounts[typesScope] ?? savedTypesCount;
 
   const openSite = (code: string): boolean => {
     const site = session.sites.find((s) => s.code === code);
@@ -286,6 +326,7 @@ export function SignedIn({
         onSiteChange={openSite}
         screen={screen}
         onOpenScreen={setScreen}
+        typesCount={typesCount}
         onSignOut={confirmSignOut}
         onRetrySync={() => lane.current?.sync("try-again")}
         locations={locations}
@@ -313,6 +354,25 @@ export function SignedIn({
           ) : null
         }
       />
+      {screen === "asset-types" ? (
+        <ShellProvider platform={platform}>
+          <AssetTypesScreen
+            view={profile.view}
+            site={typesSite}
+            server={server}
+            token={token}
+            connection={connection}
+            status={shellStatus}
+            onCount={(n) =>
+              setTypesCounts((was) =>
+                was[typesScope] === n ? was : { ...was, [typesScope]: n },
+              )
+            }
+            onLost={onLost}
+            onClose={() => setScreen(null)}
+          />
+        </ShellProvider>
+      ) : null}
       {screen === "sites" ? (
         <ShellProvider platform={platform}>
           <SitesScreen

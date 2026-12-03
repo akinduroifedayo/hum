@@ -13,6 +13,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
+import { createAssetTypesApi } from "../asset-types-api.ts";
 import { createAuthApi } from "../auth-api.ts";
 import {
   type AuthEvent,
@@ -128,6 +129,7 @@ export function AuthApp() {
   const linksApi = useMemo(() => createLinksApi(), []);
   const peopleApi = useMemo(() => createPeopleApi(), []);
   const locationsApi = useMemo(() => createLocationsApi(), []);
+  const assetTypesApi = useMemo(() => createAssetTypesApi(), []);
   const store = useMemo(browserStore, []);
   const [state, dispatch] = useReducer(authReducer, store, (s) =>
     initialAuthState(
@@ -338,6 +340,18 @@ export function AuthApp() {
     [view, online, sitesApi, choices, locale, defaults, onSitesChanged],
   );
 
+  const organisationId = view?.organisation.id;
+  const assetTypes = useMemo(
+    () =>
+      personId && organisationId
+        ? {
+            api: assetTypesApi,
+            identity: { organisationId, personId },
+            store,
+          }
+        : null,
+    [assetTypesApi, personId, organisationId, store],
+  );
   const people = useMemo<ShellPeople | undefined>(
     () =>
       view
@@ -367,7 +381,7 @@ export function AuthApp() {
       </div>
     ) : null;
 
-  if (screen.kind === "signed_in" && session && sites) {
+  if (screen.kind === "signed_in" && session && sites && assetTypes) {
     return (
       <>
         <Shell
@@ -375,6 +389,7 @@ export function AuthApp() {
           sites={sites}
           people={people}
           locationsApi={locationsApi}
+          assetTypes={assetTypes}
           email={screen.view.person.email}
           sync={{ kind: "synced" }}
           toast={screen.toast}

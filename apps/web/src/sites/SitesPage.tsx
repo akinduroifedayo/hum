@@ -6,6 +6,7 @@ import {
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { assetTypesCopy } from "../asset-types-copy.ts";
 import { peopleCopy } from "../people-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { copy, type Layout } from "../shell-model.ts";
@@ -35,6 +36,7 @@ export interface SitesPageProps {
   layout: Layout;
   notify: (message: string) => void;
   onSitesChanged: () => void;
+  onAssetTypes: () => void;
   /** Opens Settings › People & roles; absent when the person may not. */
   onPeople?: () => void;
 }
@@ -43,12 +45,14 @@ function SettingsTray({
   organisation,
   count,
   notify,
+  onAssetTypes,
   onPeople,
   onClose,
 }: {
   organisation: string;
   count: number | null;
   notify: (message: string) => void;
+  onAssetTypes: () => void;
   onPeople?: () => void;
   onClose?: () => void;
 }) {
@@ -82,6 +86,10 @@ function SettingsTray({
             {peopleCopy.peopleAndRoles}
           </button>
         ) : null}
+        <button type="button" className="settings-item" onClick={onAssetTypes}>
+          <Icon id="cube" size={16} />
+          {assetTypesCopy.assetTypes}
+        </button>
         <p className="settings-group">{sitesCopy.you}</p>
         <button
           type="button"
@@ -212,6 +220,7 @@ export function SitesPage({
   layout,
   notify,
   onSitesChanged,
+  onAssetTypes,
   onPeople,
 }: SitesPageProps) {
   const compact = layout === "compact";
@@ -297,6 +306,7 @@ export function SitesPage({
       organisation={organisation}
       count={count}
       notify={notify}
+      onAssetTypes={onAssetTypes}
       onPeople={onPeople}
       onClose={
         compact

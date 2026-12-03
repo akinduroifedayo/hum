@@ -54,6 +54,9 @@ export const sheet = {
   sites: "Sites",
   people: "People & roles",
   locations: "Locations",
+  assetTypes: "Asset types",
+  assetTypesNote:
+    "Company-level Manager and Admin can create and change asset types.",
   allSites: "all sites",
   currentSite: "Current site",
   manageGroup: "Manage",
