@@ -12,6 +12,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  useContext,
   useState,
 } from "react";
 import {
@@ -27,34 +28,51 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { TextScaleOverride } from "../shell/textScale.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { firstRun, server as serverCopy, signIn } from "./copy.ts";
 
 /** DESIGN.md "Phone auth screens": sizes that differ by platform. */
 const look = {
-  ios: { mark: 44, title: 32, titleLine: 38, row: 52, label: 84, primary: 50 },
+  ios: {
+    mark: 44,
+    title: 32,
+    titleLine: 38,
+    afterTitle: spacing.lg,
+    headerTop: spacing["3xl"] + spacing.sm,
+    afterHeader: spacing.lg,
+    row: 52,
+    label: 84,
+    primary: 50,
+    margin: spacing.xl,
+  },
   android: {
     mark: 48,
     title: 28,
     titleLine: 36,
+    afterTitle: spacing["2xl"],
+    headerTop: spacing["3xl"] + spacing.md,
+    afterHeader: spacing.xl,
     row: 56,
     label: 0,
     primary: 48,
+    margin: spacing["2xl"],
   },
 } as const;
 
-/** The auth screens' background: iOS grouped canvas, Android surface (dark: canvas). */
+/** Below the status bar: room for a native navigation bar above the mark tile. */
+const markTop = spacing["3xl"] + spacing.xl;
+
+/** The auth screens' background: iOS grouped canvas, Android elevated surface (dark: canvas). */
 function useBackground(): string {
   const { colors, platform, scheme } = useShell();
-  return platform === "ios" || scheme === "dark"
-    ? colors.canvas
-    : colors.surface;
+  if (scheme === "dark" || platform === "ios") return colors.canvas;
+  return colors.surfaceElevated;
 }
 
 export function Mark() {
-  const { platform } = useShell();
+  const { colors, platform, scheme } = useShell();
   const size = look[platform].mark;
-  const tile = humTheme.dark;
   return (
     <View
       accessible={false}
@@ -63,12 +81,17 @@ export function Mark() {
         {
           width: size,
           height: size,
-          backgroundColor: tile.surfaceElevated,
+          backgroundColor:
+            scheme === "dark" ? colors.surfaceElevated : colors.dock,
           borderRadius: platform === "ios" ? radius.lg : radius.sheet,
         },
       ]}
     >
-      <Icon name="waveform" size={size * 0.55} color={tile.textPrimary} />
+      <Icon
+        name="waveform"
+        size={size * 0.55}
+        color={humTheme.dark.textPrimary}
+      />
     </View>
   );
 }
@@ -122,10 +145,13 @@ export function TextButton({
   label,
   onPress,
   align = "center",
+  tone = "link",
 }: {
   label: string;
   onPress: () => void;
   align?: "center" | "start" | "end";
+  /** `neutral` for `Back`, which leaves rather than acts. */
+  tone?: "link" | "neutral";
 }) {
   const { colors, platform } = useShell();
   return (
@@ -134,18 +160,19 @@ export function TextButton({
       onPress={onPress}
       style={[
         styles.textButton,
-        {
-          minHeight: touchTarget[platform].size,
-          alignSelf:
-            align === "center"
-              ? "center"
-              : align === "start"
-                ? "flex-start"
-                : "flex-end",
-        },
+        { minHeight: touchTarget[platform].size },
+        align === "center"
+          ? styles.middle
+          : align === "start"
+            ? styles.start
+            : styles.end,
       ]}
     >
-      <HumText type="body-large" color={colors.focus} style={styles.strong}>
+      <HumText
+        type="body"
+        color={tone === "neutral" ? colors.textSecondary : colors.focus}
+        style={styles.strong}
+      >
         {label}
       </HumText>
     </Press>
@@ -170,10 +197,16 @@ export function AuthFrame({
   below?: ReactNode;
   footnote?: ReactNode;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const insets = useSafeAreaInsets();
   const background = useBackground();
   const size = look[platform];
+  const large = fontScale >= largeTextScale;
+  const showMark = !header && !large;
+  const titleScale = Math.min(
+    useContext(TextScaleOverride) ?? 1,
+    largeTextScale,
+  );
   return (
     <KeyboardAvoidingView
       behavior="padding"
@@ -184,37 +217,48 @@ export function AuthFrame({
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.scroll,
-          { paddingTop: insets.top + spacing["2xl"] },
+          {
+            paddingTop: insets.top + (showMark ? markTop : size.headerTop),
+            paddingHorizontal: size.margin,
+          },
         ]}
       >
-        {header}
-        <Mark />
-        <View style={styles.titleBlock}>
+        {header ? (
+          <View style={{ marginBottom: size.afterHeader }}>{header}</View>
+        ) : null}
+        {showMark ? <Mark /> : null}
+        <View style={[styles.titleBlock, { marginBottom: size.afterTitle }]}>
           <HumText
             type="large-title"
             color={colors.textPrimary}
             accessibilityRole="header"
+            maxScale={largeTextScale}
             style={{
-              fontSize: size.title,
-              lineHeight: size.titleLine,
+              fontSize: size.title * titleScale,
+              lineHeight: size.titleLine * titleScale,
               fontWeight: "700",
             }}
           >
             {title}
           </HumText>
           {help ? (
-            <HumText type="body-large" color={colors.textSecondary}>
+            <HumText
+              type={platform === "ios" ? "body" : "body-large"}
+              color={colors.textSecondary}
+            >
               {help}
             </HumText>
           ) : null}
         </View>
         {children}
+        {large ? footnote : null}
       </ScrollView>
       <View
         style={[
           styles.bar,
           {
-            paddingBottom: Math.max(insets.bottom, spacing.lg),
+            paddingHorizontal: size.margin,
+            paddingBottom: insets.bottom + spacing.sm,
             backgroundColor: background,
             borderTopColor: colors.hairline,
           },
@@ -222,7 +266,7 @@ export function AuthFrame({
       >
         {primary}
         {below}
-        {footnote}
+        {large ? null : footnote}
       </View>
     </KeyboardAvoidingView>
   );
@@ -242,11 +286,13 @@ export type NoteTone = "neutral" | "redline" | "amber";
 /** A note above the fields: neutral for no connection, redline for paused, amber for queued. */
 export function Note({
   tone,
+  icon,
   title,
   chip,
   body,
 }: {
   tone: NoteTone;
+  icon?: IconName;
   title?: string;
   chip?: string;
   body: string;
@@ -254,7 +300,7 @@ export function Note({
   const { colors, scheme } = useShell();
   const fill = {
     neutral: {
-      bg: scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
+      bg: scheme === "dark" ? colors.surfaceElevated : colors.hairline,
       title: colors.textPrimary,
       border: colors.hairline,
     },
@@ -278,19 +324,22 @@ export function Note({
         { backgroundColor: fill.bg, borderColor: fill.border },
       ]}
     >
-      {chip ? (
-        <HumText type="meta" mono color={fill.title} style={styles.strong}>
-          {chip}
+      {icon ? <Icon name={icon} size={18} color={fill.title} /> : null}
+      <View style={styles.noteText}>
+        {chip ? (
+          <HumText type="meta" mono color={fill.title} style={styles.strong}>
+            {chip}
+          </HumText>
+        ) : null}
+        {title ? (
+          <HumText type="body" color={fill.title} style={styles.strong}>
+            {title}
+          </HumText>
+        ) : null}
+        <HumText type="body" color={colors.textSecondary}>
+          {body}
         </HumText>
-      ) : null}
-      {title ? (
-        <HumText type="body-large" color={fill.title} style={styles.strong}>
-          {title}
-        </HumText>
-      ) : null}
-      <HumText type="body" color={colors.textSecondary}>
-        {body}
-      </HumText>
+      </View>
     </View>
   );
 }
@@ -299,7 +348,7 @@ export function StepHeader({ step }: { step: number }) {
   const { colors, platform } = useShell();
   return (
     <View style={styles.steps}>
-      <HumText type="meta" color={colors.textSecondary}>
+      <HumText type="meta" color={colors.textMuted}>
         {firstRun.stepOf(step + 1)}
       </HumText>
       <View style={styles.bars}>
@@ -324,8 +373,6 @@ export function StepHeader({ step }: { step: number }) {
 interface FieldMessages {
   /** Shown in redline under the field (Android) or under the group (iOS). */
   error?: string;
-  /** Marks the field in redline without a message of its own. */
-  invalid?: boolean;
   help?: string;
 }
 
@@ -335,28 +382,30 @@ type FieldProps = FieldMessages &
     label: string;
     /** iOS: label above the value, as for `Organisation name`. */
     stacked?: boolean;
+    /** Android: an icon before the value, as the globe on the server address. */
+    leading?: ReactNode;
     trailing?: ReactNode;
   };
 
-function GroupMessages({ items }: { items: FieldMessages[] }) {
-  const { colors } = useShell();
+/** A field's error, after the redline `!` icon, or its help. */
+function Message({ error, help }: FieldMessages) {
+  const { colors, platform } = useShell();
+  const type = platform === "ios" ? "body" : "meta";
+  if (!error)
+    return help ? (
+      <HumText type={type} color={colors.textSecondary}>
+        {help}
+      </HumText>
+    ) : null;
   return (
-    <>
-      {items.map((m, i) =>
-        m.error || m.help ? (
-          <HumText
-            // biome-ignore lint/suspicious/noArrayIndexKey: messages follow their fields' order
-            key={i}
-            type="body"
-            color={m.error ? colors.redlineText : colors.textSecondary}
-            accessibilityLiveRegion={m.error ? "polite" : undefined}
-            style={styles.groupMessage}
-          >
-            {m.error ?? m.help}
-          </HumText>
-        ) : null,
-      )}
-    </>
+    <View style={styles.error} accessible accessibilityLiveRegion="polite">
+      <View style={styles.errorIcon}>
+        <Icon name="alert" size={16} color={colors.redline} />
+      </View>
+      <HumText type={type} color={colors.redlineText} style={styles.fill}>
+        {error}
+      </HumText>
+    </View>
   );
 }
 
@@ -366,24 +415,20 @@ function GroupMessages({ items }: { items: FieldMessages[] }) {
  */
 export function FieldGroup({
   children,
-  footer,
+  aside,
 }: {
   children: ReactNode;
-  footer?: ReactNode;
+  /** iOS: an action at the end of the messages under the group, as `Use Hum Cloud`. */
+  aside?: ReactNode;
 }) {
   const { colors, platform, scheme } = useShell();
   const rows = Children.toArray(children).filter(isValidElement);
   if (platform === "android")
-    return (
-      <View style={styles.androidFields}>
-        {rows}
-        {footer}
-      </View>
-    );
-  const messages = rows.map(
-    (row) => (row as ReactElement<FieldMessages>).props,
-  );
-  const invalid = messages.some((m) => m.error || m.invalid);
+    return <View style={styles.androidFields}>{rows}</View>;
+  const messages = rows
+    .map((row) => (row as ReactElement<FieldMessages>).props)
+    .filter((m) => m.error || m.help);
+  const invalid = messages.some((m) => m.error);
   return (
     <View style={styles.groupWrap}>
       <View
@@ -411,36 +456,50 @@ export function FieldGroup({
           </Fragment>
         ))}
       </View>
-      <GroupMessages items={messages} />
-      {footer}
+      {messages.length > 0 || aside ? (
+        <View style={styles.groupFoot}>
+          <View style={styles.groupMessages}>
+            {messages.map((m, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: messages follow their fields' order
+              <Message key={i} error={m.error} help={m.help} />
+            ))}
+          </View>
+          {aside ? <View style={styles.aside}>{aside}</View> : null}
+        </View>
+      ) : null}
     </View>
   );
 }
 
-const inputText = (platform: "ios" | "android") => {
+const inputText = (platform: "ios" | "android", scale: number) => {
   const base = nativeTextStyle(platform, "body-large");
-  return { fontSize: base.fontSize, fontWeight: base.fontWeight };
+  return { fontSize: base.fontSize * scale, fontWeight: base.fontWeight };
 };
 
 export function Field({
   ref,
   label,
   error,
-  invalid,
   help,
   stacked,
+  leading,
   trailing,
   editable,
   ...input
 }: FieldProps) {
   const { colors, platform, fontScale } = useShell();
-  const background = useBackground();
   const [focused, setFocused] = useState(false);
-  const red = Boolean(error) || Boolean(invalid);
+  const red = Boolean(error);
   const dim = editable === false ? 0.6 : 1;
+  const wrap = fontScale >= largeTextScale && !input.secureTextEntry;
+  const scale = useContext(TextScaleOverride) ?? 1;
   const common = {
     ref,
     editable,
+    multiline: wrap,
+    submitBehavior: wrap
+      ? (input.submitBehavior ?? "blurAndSubmit")
+      : input.submitBehavior,
     accessibilityLabel: label,
     placeholderTextColor: colors.textMuted,
     selectionColor: colors.focus,
@@ -466,7 +525,7 @@ export function Field({
       >
         <HumText
           type="body-large"
-          color={red ? colors.redlineText : colors.textPrimary}
+          color={colors.textPrimary}
           style={stack ? undefined : { width: look.ios.label }}
         >
           {label}
@@ -477,7 +536,8 @@ export function Field({
             {...common}
             style={[
               styles.iosInput,
-              inputText("ios"),
+              stack && styles.iosInputStacked,
+              inputText("ios", scale),
               { color: colors.textPrimary },
             ]}
           />
@@ -502,16 +562,18 @@ export function Field({
             minHeight: look.android.row,
             borderColor,
             borderWidth: focused || red ? 2 : 1,
+            backgroundColor: colors.surface,
           },
         ]}
       >
+        {leading ? <View style={styles.leading}>{leading}</View> : null}
         <TextInput
           {...input}
           {...common}
           placeholder={floated ? input.placeholder : undefined}
           style={[
             styles.androidInput,
-            inputText("android"),
+            inputText("android", scale),
             { color: colors.textPrimary },
           ]}
         />
@@ -521,10 +583,11 @@ export function Field({
           style={[
             styles.floatLabel,
             floated
-              ? [styles.floatLabelUp, { backgroundColor: background }]
-              : styles.floatLabelIn,
+              ? styles.floatLabelUp
+              : [styles.floatLabelIn, leading ? styles.afterLeading : null],
           ]}
         >
+          {floated ? <Notch /> : null}
           <HumText
             type={floated ? "meta" : "body-large"}
             color={
@@ -540,15 +603,22 @@ export function Field({
         </View>
       </View>
       {error || help ? (
-        <HumText
-          type="meta"
-          color={error ? colors.redlineText : colors.textSecondary}
-          accessibilityLiveRegion={error ? "polite" : undefined}
-          style={styles.androidMessage}
-        >
-          {error ?? help}
-        </HumText>
+        <View style={styles.androidMessage}>
+          <Message error={error} help={help} />
+        </View>
       ) : null}
+    </View>
+  );
+}
+
+/** Behind a floating label on the outline: the screen above the line, the field below it. */
+function Notch() {
+  const { colors } = useShell();
+  const background = useBackground();
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <View style={[styles.fill, { backgroundColor: background }]} />
+      <View style={[styles.fill, { backgroundColor: colors.surface }]} />
     </View>
   );
 }
@@ -566,7 +636,6 @@ export function ChoiceField({
   onPress: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
-  const background = useBackground();
   if (platform === "ios") {
     const stack = fontScale >= largeTextScale;
     return (
@@ -611,6 +680,7 @@ export function ChoiceField({
             minHeight: look.android.row,
             borderColor: error ? colors.redline : colors.hairlineStrong,
             borderWidth: error ? 2 : 1,
+            backgroundColor: colors.surface,
           },
         ]}
       >
@@ -624,25 +694,21 @@ export function ChoiceField({
         <Icon name="chevron-down" size={18} color={colors.textSecondary} />
         <View
           pointerEvents="none"
-          style={[
-            styles.floatLabel,
-            styles.floatLabelUp,
-            { backgroundColor: background },
-          ]}
+          style={[styles.floatLabel, styles.floatLabelUp]}
         >
-          <HumText type="meta" color={colors.textSecondary}>
+          <Notch />
+          <HumText
+            type="meta"
+            color={error ? colors.redlineText : colors.textSecondary}
+          >
             {label}
           </HumText>
         </View>
       </Press>
       {error || help ? (
-        <HumText
-          type="meta"
-          color={error ? colors.redlineText : colors.textSecondary}
-          style={styles.androidMessage}
-        >
-          {error ?? help}
-        </HumText>
+        <View style={styles.androidMessage}>
+          <Message error={error} help={help} />
+        </View>
       ) : null}
     </View>
   );
@@ -658,7 +724,7 @@ export function ServerRow({
 }) {
   const { colors, platform, scheme } = useShell();
   const change = (
-    <HumText type="body-large" color={colors.focus} style={styles.strong}>
+    <HumText type="body" color={colors.focus} style={styles.strong}>
       {serverCopy.change}
     </HumText>
   );
@@ -733,18 +799,17 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   shrink: { flexShrink: 1, textAlign: "right" },
   center: { textAlign: "center" },
+  /** Laid out as one line of text; the touch target reaches into the gaps around it. */
+  middle: { alignSelf: "center", marginVertical: -spacing.md },
+  start: { alignSelf: "flex-start", marginLeft: -spacing.sm },
+  end: { alignSelf: "flex-end", marginRight: -spacing.sm },
   strong: { fontWeight: "600" },
-  scroll: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing["2xl"],
-    gap: spacing.xl,
-  },
+  scroll: { paddingBottom: spacing["2xl"], gap: spacing.md },
   mark: { alignItems: "center", justifyContent: "center" },
   titleBlock: { gap: spacing.sm },
   bar: {
-    paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
-    gap: spacing.sm,
+    gap: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   primary: {
@@ -759,18 +824,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
   },
   note: {
-    gap: spacing.unit,
-    padding: spacing.md,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.md,
+    padding: spacing.lg,
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  steps: { gap: spacing.sm },
-  bars: { flexDirection: "row", gap: spacing.unit + 2 },
+  noteText: { flex: 1, gap: spacing.unit },
+  steps: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  bars: { flex: 1, flexDirection: "row", gap: spacing.unit + 2 },
   bar3: { flex: 1, borderRadius: radius.pill },
   groupWrap: { gap: spacing.sm },
   group: { borderRadius: radius.sheet, overflow: "hidden" },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
-  groupMessage: { paddingHorizontal: spacing.lg },
+  groupFoot: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.md,
+    paddingLeft: spacing.lg,
+  },
+  groupMessages: { flex: 1, gap: spacing.sm },
+  aside: { marginTop: -spacing.md },
+  error: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
+  errorIcon: { paddingTop: 2 },
   iosRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -781,6 +858,7 @@ const styles = StyleSheet.create({
   iosRowStacked: { flexDirection: "column", alignItems: "stretch", gap: 2 },
   iosInputLine: { flex: 1, flexDirection: "row", alignItems: "center" },
   iosInput: { flex: 1, paddingVertical: spacing.sm },
+  iosInputStacked: { paddingTop: 0 },
   choiceValue: {
     flexDirection: "row",
     alignItems: "center",
@@ -800,13 +878,16 @@ const styles = StyleSheet.create({
   floatLabel: { position: "absolute", left: spacing.md - 2 },
   floatLabelUp: { top: -9, paddingHorizontal: spacing.unit },
   floatLabelIn: { top: 0, bottom: 0, justifyContent: "center", paddingLeft: 2 },
+  leading: { marginRight: spacing.sm },
+  afterLeading: { paddingLeft: spacing["3xl"] + 2 },
   androidMessage: { paddingHorizontal: spacing.lg, paddingTop: spacing.unit },
   tonalRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
+    gap: spacing.sm,
     minHeight: 48,
-    paddingHorizontal: spacing.lg,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.lg,
     borderRadius: radius.pill,
   },
   eye: { alignItems: "center", justifyContent: "center", alignSelf: "stretch" },

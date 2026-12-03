@@ -7,6 +7,8 @@ import {
   type TextInputInstance,
   View,
 } from "react-native";
+import { Icon } from "../shell/icons";
+import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { authApi, type PhoneSignIn } from "./api.ts";
 import {
@@ -87,7 +89,7 @@ export function SignInScreen({
   );
   const [paused, setPaused] = useState(false);
   const [forgot, setForgot] = useState(false);
-  const { colors, platform } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const emailRef = useRef<TextInputInstance>(null);
   const passwordRef = useRef<TextInputInstance>(null);
 
@@ -205,7 +207,7 @@ export function SignInScreen({
         clearWrong();
       }}
       editable={!loading}
-      invalid={wrong}
+      placeholder={signIn.emailPlaceholder}
       keyboardType="email-address"
       textContentType="username"
       autoComplete="email"
@@ -228,6 +230,7 @@ export function SignInScreen({
       }}
       editable={!loading}
       error={wrong ? signIn.wrongDetails : undefined}
+      placeholder={platform === "ios" ? signIn.passwordPlaceholder : undefined}
       secureTextEntry={!showPassword}
       textContentType="password"
       autoComplete="current-password"
@@ -245,72 +248,71 @@ export function SignInScreen({
     />
   );
 
-  const serverName = editingServer
-    ? displayServer(serverText)
-    : serverCopy.humCloud;
   const serverRow =
     fresh && !editingServer ? (
       <ServerRow
         key="server"
-        name={serverName}
+        name={serverCopy.humCloud}
         onChange={() => {
           setEditingServer(true);
           if (failure?.kind === "no-connection") setFailure(null);
         }}
       />
     ) : null;
+  const useHumCloud =
+    fresh && editingServer ? (
+      <TextButton
+        key="use-hum-cloud"
+        label={serverCopy.useHumCloud}
+        align="end"
+        onPress={() => {
+          setEditingServer(false);
+          setServerText("");
+          setFailure(null);
+        }}
+      />
+    ) : null;
   const serverField =
     fresh && editingServer ? (
-      <FieldGroup
-        footer={
-          <View>
-            <TextButton
-              label={serverCopy.useHumCloud}
-              align="start"
-              onPress={() => {
-                setEditingServer(false);
-                setServerText("");
-                setFailure(null);
-              }}
-            />
-            <Footnote>{serverCopy.inviteFooter}</Footnote>
-          </View>
+      <Field
+        key="server-address"
+        label={platform === "ios" ? serverCopy.label : serverCopy.address}
+        leading={
+          platform === "android" ? (
+            <Icon name="globe" size={20} color={colors.textSecondary} />
+          ) : undefined
         }
-      >
-        <Field
-          label={serverCopy.address}
-          value={serverText}
-          onChangeText={(text) => {
-            setServerText(text);
-            if (
-              failure?.kind === "unreachable" ||
-              failure?.kind === "insecure" ||
-              failure?.kind === "bad-address"
-            )
-              setFailure(null);
-          }}
-          editable={!loading}
-          placeholder={serverCopy.placeholder}
-          keyboardType="url"
-          textContentType="URL"
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoFocus
-          returnKeyType="next"
-          submitBehavior="submit"
-          onSubmitEditing={() => emailRef.current?.focus()}
-          help={serverCopy.help}
-          error={
-            failure?.kind === "unreachable"
-              ? serverCopy.unreachable(failure.address)
-              : failure?.kind === "insecure"
-                ? serverCopy.insecure(failure.address)
-                : failure?.kind === "bad-address"
-                  ? serverCopy.badAddress
-                  : undefined
-          }
-        />
-      </FieldGroup>
+        value={serverText}
+        onChangeText={(text) => {
+          setServerText(text);
+          if (
+            failure?.kind === "unreachable" ||
+            failure?.kind === "insecure" ||
+            failure?.kind === "bad-address"
+          )
+            setFailure(null);
+        }}
+        editable={!loading}
+        placeholder={serverCopy.placeholder}
+        keyboardType="url"
+        textContentType="URL"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoFocus
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => emailRef.current?.focus()}
+        help={serverCopy.help}
+        error={
+          failure?.kind === "unreachable"
+            ? serverCopy.unreachable(failure.address)
+            : failure?.kind === "insecure"
+              ? serverCopy.insecure(failure.address)
+              : failure?.kind === "bad-address"
+                ? serverCopy.badAddress
+                : undefined
+        }
+      />
     ) : null;
 
   return (
@@ -327,7 +329,9 @@ export function SignInScreen({
         />
       }
       footnote={
-        ended && profile ? (
+        fresh && editingServer ? (
+          <Footnote>{serverCopy.inviteFooter}</Footnote>
+        ) : ended && profile ? (
           <Press
             label={`${notYou} ${sessionEnded.differentEmail}`}
             onPress={() => dispatch({ type: "different-email" })}
@@ -352,6 +356,7 @@ export function SignInScreen({
       {ended && queued > 0 ? (
         <Note
           tone="amber"
+          icon="upload"
           chip={sessionEnded.queuedChip(queued)}
           body={sessionEnded.queuedBody(queued)}
         />
@@ -359,6 +364,7 @@ export function SignInScreen({
       {failure?.kind === "paused" ? (
         <Note
           tone="redline"
+          icon="lock"
           title={signIn.paused.title}
           body={signIn.paused.body}
         />
@@ -366,21 +372,24 @@ export function SignInScreen({
       {failure?.kind === "no-connection" ? (
         <Note
           tone="neutral"
+          icon="no-connection"
           title={signIn.noConnection.title}
           body={signIn.noConnection.body}
         />
       ) : null}
-      {serverField}
-      {platform === "android" && serverRow}
-      <View style={styles.group}>
-        <FieldGroup>
-          {platform === "ios" && serverRow}
+      <View style={platform === "ios" ? styles.groupIos : styles.groupAndroid}>
+        <FieldGroup aside={platform === "ios" ? useHumCloud : undefined}>
+          {serverRow}
+          {serverField}
+          {platform === "android" ? useHumCloud : null}
           {emailField}
           {passwordField}
         </FieldGroup>
         <TextButton
           label={signIn.forgot}
-          align="start"
+          align={
+            platform === "ios" && fontScale < largeTextScale ? "end" : "start"
+          }
           onPress={() => setForgot(true)}
         />
       </View>
@@ -389,8 +398,13 @@ export function SignInScreen({
 }
 
 const styles = StyleSheet.create({
-  group: { gap: spacing.unit },
+  groupIos: { gap: spacing.md },
+  groupAndroid: { gap: spacing.lg },
   center: { textAlign: "center" },
   strong: { fontWeight: "600" },
-  notYou: { minHeight: 44, justifyContent: "center" },
+  notYou: {
+    minHeight: 44,
+    marginVertical: -spacing.md,
+    justifyContent: "center",
+  },
 });

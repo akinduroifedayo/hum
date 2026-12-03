@@ -10,6 +10,9 @@ export const signIn = {
   footer: "New to Hum? Ask your admin for an invite link.",
   email: "Email",
   password: "Password",
+  emailPlaceholder: "name@company.com",
+  /** iOS only, as in Settings rows. */
+  passwordPlaceholder: "Required",
   showPassword: "Show password",
   forgot: "Forgot password?",
   primary: "Sign in",
@@ -32,7 +35,8 @@ export const server = {
   change: "Change",
   androidRow: (name: string) => `Server: ${name}`,
   spokenRow: (name: string) => `Server: ${name}. Change`,
-  address: "Address",
+  /** Android's floating label; iOS uses `label` in its inline column. */
+  address: "Server address",
   placeholder: "hum.yourcompany.com",
   help: "For a company that runs Hum on its own server. Your admin has the address. You type it once on this phone.",
   useHumCloud: "Use Hum Cloud",
