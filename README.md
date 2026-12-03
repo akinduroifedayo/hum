@@ -20,7 +20,7 @@ pnpm dev
 
 This one command installs dependencies if they are missing, starts PostgreSQL, the server and the web app, and prints the URLs:
 
-- Web: http://127.0.0.1:5173 shows whether the server and database are reachable
+- Web: http://127.0.0.1:5173 opens first run on a new database (your organisation, your admin login and the first site), then sign-in. Delete `.hum/` to start again from first run.
 - Server health: http://127.0.0.1:4000/health
 
 Ctrl+C stops everything it started, including PostgreSQL.
@@ -47,7 +47,7 @@ The free Expo Go app runs the app on an iPhone or an Android phone, with no paid
    HOST=0.0.0.0 pnpm dev
    ```
 
-   Until sign-in exists the sync routes trust placeholder headers, so do this only on a network you trust.
+   The phone sends its session token over plain HTTP here, so do this only on a network you trust.
 
 4. In another terminal, start the phone app with your computer's LAN address (`ipconfig getifaddr en0` prints it on a Mac):
 
