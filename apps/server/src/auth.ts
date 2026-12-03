@@ -67,6 +67,7 @@ export const SESSIONS_ACTOR = "system:sessions";
 const LOCKOUT_TRIES = 10;
 const LOCKOUT_WINDOW = "15 minutes";
 const IDLE_LIMIT = "30 days";
+// last_seen_at can lag the last contact by up to this, so idle allows for it.
 const TOUCH_EVERY = "1 minute";
 // Any fixed number; serialises concurrent first runs.
 const SETUP_LOCK = 6_400_064;
@@ -252,7 +253,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
     }>(
       `SELECT s.id, s.person_id, s.device_id, s.ended_reason,
               p.deleted_at IS NOT NULL AS removed,
-              s.last_seen_at < clock_timestamp() - $2::interval AS idle,
+              s.last_seen_at < clock_timestamp() - $2::interval - $3::interval AS idle,
               s.last_seen_at < clock_timestamp() - $3::interval AS stale
        FROM auth_session s JOIN person p ON p.id = s.person_id
        WHERE s.token_hash = $1`,

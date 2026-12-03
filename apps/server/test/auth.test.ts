@@ -389,7 +389,7 @@ describe("signing in and out", () => {
     const bearer = { authorization: `Bearer ${token}` };
     await withActor(s.pool, "test:clock", (tx) =>
       tx.client.query(
-        "UPDATE auth_session SET last_seen_at = now() - interval '30 days 1 minute' WHERE deleted_at IS NULL",
+        "UPDATE auth_session SET last_seen_at = now() - interval '30 days 2 minutes' WHERE deleted_at IS NULL",
       ),
     );
     for (let i = 0; i < 2; i++) {
@@ -405,6 +405,24 @@ describe("signing in and out", () => {
     );
     assert.ok(ended.length >= 1);
     assert.ok(ended.every((e) => e.reason === "idle"));
+  });
+
+  it("a session never ends under 30 days after the device's last contact", async () => {
+    const { token } = (await (await signIn()).json()) as { token: string };
+    const bearer = { authorization: `Bearer ${token}` };
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    const shift = (by: string) =>
+      withActor(s.pool, "test:clock", (tx) =>
+        tx.client.query(
+          "UPDATE auth_session SET last_seen_at = last_seen_at - $2::interval WHERE token_hash = $1",
+          [tokenHash, by],
+        ),
+      );
+    await shift("45 seconds");
+    assert.equal((await s.get("/api/session", bearer)).status, 200);
+    await shift("29 days 23 hours 59 minutes 30 seconds");
+    const next = await s.get("/api/session", bearer);
+    assert.equal(next.status, 200);
   });
 
   it("signing out of a session already past the idle limit ends it as idle, by system:sessions", async () => {
