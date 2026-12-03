@@ -1,0 +1,212 @@
+import { type FormEvent, useEffect, useId, useRef } from "react";
+import { authCopy, setupProblemMessage } from "../auth-copy.ts";
+import {
+  type AuthEvent,
+  type LinkScreen,
+  type LinkStep,
+  linkKind,
+} from "../auth-model.ts";
+import { firstName } from "../device.ts";
+import { Icon } from "../shell/Icon.tsx";
+import { Field, PasswordInput, Primary, SheetNote } from "./Field.tsx";
+
+function LockedInput({ control, value }: { control: object; value: string }) {
+  return (
+    <div className="auth-input-wrap">
+      <input
+        {...control}
+        className="hum-input auth-input has-trailing is-locked"
+        readOnly
+        value={value}
+      />
+      <span className="auth-lock" aria-hidden="true">
+        <Icon id="lock" size={14} />
+      </span>
+    </div>
+  );
+}
+
+function Note({
+  note,
+}: {
+  note: Exclude<LinkStep, { kind: "broken" }>["note"];
+}) {
+  if (!note) return null;
+  return note.kind === "no_connection" ? (
+    <SheetNote
+      tone="neutral"
+      icon="wifi-off"
+      title={authCopy.noConnection}
+      body={authCopy.linkNoConnectionBody}
+    />
+  ) : (
+    <SheetNote
+      tone="neutral"
+      title={authCopy.serverErrorTitle}
+      body={authCopy.serverErrorBody}
+    />
+  );
+}
+
+/** 49-10 and 49-48: one screen for a used, expired, replaced or unknown link. */
+function BrokenSheet({
+  invite,
+  onLeave,
+}: {
+  invite: boolean;
+  onLeave: () => void;
+}) {
+  const titleId = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => buttonRef.current?.focus(), []);
+  return (
+    <section className="auth-sheet" aria-labelledby={titleId}>
+      <div className="auth-tile is-broken" aria-hidden="true">
+        <Icon id="link-off" size={20} />
+      </div>
+      <header className="auth-head">
+        <h1 id={titleId} className="hum-type-title-page">
+          {invite ? authCopy.inviteBrokenTitle : authCopy.resetBrokenTitle}
+        </h1>
+        <p className="hum-type-body auth-help">
+          {invite ? authCopy.inviteBrokenBody : authCopy.resetBrokenBody}
+        </p>
+      </header>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="hum-btn hum-btn--primary auth-primary"
+        onClick={onLeave}
+      >
+        {authCopy.goToSignIn}
+      </button>
+    </section>
+  );
+}
+
+/** 49-08, 49-09 and 49-47: set a password from an invite or reset link. */
+export function LinkSheet({
+  screen,
+  dispatch,
+  onSubmit,
+  onRetry,
+}: {
+  screen: LinkScreen;
+  dispatch: (event: AuthEvent) => void;
+  onSubmit: (screen: LinkScreen) => void;
+  onRetry: () => void;
+}) {
+  const titleId = useId();
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const { step } = screen;
+  const invite = linkKind(screen) === "invite";
+  const formShown = step.kind === "form";
+  const problem = step.kind === "form" ? step.problem : null;
+
+  useEffect(() => {
+    if (formShown) passwordRef.current?.focus();
+  }, [formShown]);
+
+  useEffect(() => {
+    if (problem) passwordRef.current?.focus();
+  }, [problem]);
+
+  if (step.kind === "broken")
+    return (
+      <BrokenSheet
+        invite={invite}
+        onLeave={() => dispatch({ type: "link_left" })}
+      />
+    );
+
+  if (step.kind === "reading")
+    return step.note ? (
+      <section className="auth-sheet">
+        <Note note={step.note} />
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={onRetry}
+        >
+          {authCopy.tryAgain}
+        </button>
+      </section>
+    ) : null;
+
+  const { info, password, busy } = step;
+  const first = firstName(info.person.name);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    onSubmit(screen);
+  };
+
+  return (
+    <>
+      <section
+        className={`auth-sheet${invite ? " is-invite" : ""}`}
+        aria-labelledby={titleId}
+      >
+        <header className="auth-head">
+          <h1 id={titleId} className="hum-type-title-page">
+            {invite
+              ? authCopy.joinTitle(info.organisation.name)
+              : authCopy.resetTitle}
+          </h1>
+          <p className="hum-type-body auth-help">
+            {invite ? authCopy.joinHelp : authCopy.resetHelp}
+          </p>
+        </header>
+        <form className="auth-form" onSubmit={submit} noValidate>
+          <Note note={step.note} />
+          <div className={`auth-fields${busy ? " is-busy" : ""}`}>
+            <Field label={authCopy.email}>
+              {(control) => (
+                <LockedInput control={control} value={info.person.email} />
+              )}
+            </Field>
+            {invite ? (
+              <Field label={authCopy.yourName}>
+                {(control) => (
+                  <LockedInput control={control} value={info.person.name} />
+                )}
+              </Field>
+            ) : null}
+            <Field
+              label={invite ? authCopy.password : authCopy.newPassword}
+              help={problem ? undefined : authCopy.newPasswordHelp}
+              error={
+                problem ? setupProblemMessage("admin.password", problem) : null
+              }
+            >
+              {(control) => (
+                <PasswordInput
+                  {...control}
+                  inputRef={passwordRef}
+                  name="password"
+                  autoComplete="new-password"
+                  readOnly={busy}
+                  value={password}
+                  onChange={(e) =>
+                    dispatch({ type: "link_edited", value: e.target.value })
+                  }
+                />
+              )}
+            </Field>
+          </div>
+          <Primary
+            busy={busy}
+            label={
+              invite
+                ? authCopy.setPasswordAndJoin
+                : authCopy.savePasswordAndSignIn
+            }
+            busyLabel={authCopy.savingPassword}
+          />
+        </form>
+      </section>
+      <p className="auth-foot">
+        {invite ? authCopy.notInvitee(first) : authCopy.notResetHolder(first)}
+      </p>
+    </>
+  );
+}

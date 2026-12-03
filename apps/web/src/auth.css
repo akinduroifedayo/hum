@@ -353,3 +353,22 @@
     opacity: 0;
   }
 }
+
+/* Invite and reset links (49-08 to 49-10, 49-47, 49-48). */
+.auth-sheet.is-invite {
+  max-width: 420px;
+}
+.auth-input.is-locked {
+  background: var(--bg-tray);
+  color: var(--text-secondary);
+}
+.auth-lock {
+  position: absolute;
+  right: var(--space-md);
+  display: grid;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.auth-tile.is-broken {
+  color: var(--signal-redline);
+}

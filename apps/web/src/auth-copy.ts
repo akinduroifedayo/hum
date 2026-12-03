@@ -79,6 +79,31 @@ export const authCopy = {
   setUp: (organisation: string, site: string) =>
     `${organisation} and ${site} are set up.`,
 
+  joinTitle: (organisation: string) => `Join ${organisation} on Hum`,
+  joinHelp: "Set a password to finish.",
+  yourName: "Your name",
+  setPasswordAndJoin: "Set password and join",
+  notInvitee: (firstName: string) =>
+    `Not ${firstName}? Ask your admin to check the invite.`,
+  resetTitle: "Set a new password",
+  resetHelp:
+    "This reset link works once, for 24 hours. Your old password stops working when you save.",
+  newPassword: "New password",
+  savePasswordAndSignIn: "Save password and sign in",
+  notResetHolder: (firstName: string) =>
+    `Not ${firstName}? Ask your admin to check the link.`,
+  savingPassword: "Saving password…",
+  inviteBrokenTitle: "This invite link no longer works",
+  inviteBrokenBody:
+    "Invite links work once, for 7 days. Ask your admin to copy you a new one. If you already set a password, sign in instead.",
+  resetBrokenTitle: "This reset link no longer works",
+  resetBrokenBody:
+    "Reset links work once, for 24 hours. Ask your admin to copy you a new one.",
+  goToSignIn: "Go to sign in",
+  linkNoConnectionBody:
+    "Setting a password needs a connection. Check Wi-Fi or the network, then try again.",
+  tryAgain: "Try again",
+
   noSiteTitle: "You don’t belong to a site yet",
   noSiteBody: "Ask your admin to add you to a site, then sign in again.",
   signedInAs: (email: string) => `Signed in as ${email}`,

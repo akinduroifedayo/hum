@@ -15,6 +15,7 @@ import {
   ENTER_MS,
   type FirstRunScreen,
   initialAuthState,
+  type LinkScreen,
   PAUSE_MS,
   type Screen,
   type SignInScreen,
@@ -32,12 +33,14 @@ import {
   saveLastSite,
   saveRemembered,
 } from "../device.ts";
+import { createLinksApi, linkRoute } from "../links.ts";
 import { Shell, type ShellSites } from "../shell/Shell.tsx";
 import { type SiteChoices, siteChoices, usableLocale } from "../site-fields.ts";
 import { createSitesApi } from "../sites-api.ts";
 import { AuthFrame } from "./AuthFrame.tsx";
 import { ChooseSiteSheet } from "./ChooseSiteSheet.tsx";
 import { FirstRunSheet } from "./FirstRunSheet.tsx";
+import { LinkSheet } from "./LinkSheet.tsx";
 import { ForgotSheet, NoSiteSheet, SignInSheet } from "./SignInSheet.tsx";
 
 function browserStore(): KeyValueStore {
@@ -67,7 +70,7 @@ function Sheet({
   onSignIn,
   onNext,
 }: {
-  screen: Exclude<Screen, { kind: "signed_in" }>;
+  screen: Exclude<Screen, { kind: "signed_in" } | { kind: "link" }>;
   remembered: Remembered | null;
   choices: () => SiteChoices;
   dispatch: (event: AuthEvent) => void;
@@ -112,9 +115,14 @@ function Sheet({
 export function AuthApp() {
   const api = useMemo(() => createAuthApi(), []);
   const sitesApi = useMemo(() => createSitesApi(), []);
+  const linksApi = useMemo(() => createLinksApi(), []);
   const store = useMemo(browserStore, []);
   const [state, dispatch] = useReducer(authReducer, store, (s) =>
-    initialAuthState(readRemembered(s), readLastSite(s)),
+    initialAuthState(
+      readRemembered(s),
+      readLastSite(s),
+      linkRoute(window.location.pathname),
+    ),
   );
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
   const { screen } = state;
@@ -143,7 +151,35 @@ export function AuthApp() {
     })();
   }, [api, defaults]);
 
-  useEffect(boot, [boot]);
+  // An opened invite or reset link waits to boot until the person leaves it.
+  const onLink = screen.kind === "link";
+  useEffect(() => {
+    if (!onLink) boot();
+  }, [boot, onLink]);
+
+  useEffect(() => {
+    if (!onLink && linkRoute(window.location.pathname))
+      window.history.replaceState(null, "", "/");
+  }, [onLink]);
+
+  const linkToken =
+    screen.kind === "link" && screen.step.kind === "reading"
+      ? screen.route.token
+      : null;
+  const readLink = useCallback(() => {
+    if (linkToken === null) return;
+    linksApi
+      .info(linkToken)
+      .then((result) => dispatch({ type: "link_read", result }));
+  }, [linksApi, linkToken]);
+
+  useEffect(readLink, [readLink]);
+
+  useEffect(() => {
+    if (linkToken === null) return;
+    window.addEventListener("online", readLink);
+    return () => window.removeEventListener("online", readLink);
+  }, [linkToken, readLink]);
 
   useEffect(() => {
     if (state.booted) return;
@@ -202,6 +238,29 @@ export function AuthApp() {
         .then((result) => dispatch({ type: "setup_answered", result }));
     },
     [api, store],
+  );
+
+  const onLinkSubmit = useCallback(
+    (current: LinkScreen) => {
+      const after = authReducer(state, { type: "link_sent" });
+      dispatch({ type: "link_sent" });
+      if (
+        current.step.kind !== "form" ||
+        current.step.busy ||
+        current.route.token === null ||
+        after.screen.kind !== "link" ||
+        after.screen.step.kind !== "form" ||
+        !after.screen.step.busy
+      )
+        return;
+      linksApi
+        .use(current.route.token, {
+          password: current.step.password,
+          device_id: deviceId(store),
+        })
+        .then((result) => dispatch({ type: "link_answered", result }));
+    },
+    [linksApi, state, store],
   );
 
   const onSignOut = useCallback(() => {
@@ -309,6 +368,21 @@ export function AuthApp() {
             email={screen.view.person.email}
             message={screen.toast?.text ?? null}
             onSignOut={onSignOut}
+          />
+        </div>
+      </AuthFrame>
+    );
+  }
+
+  if (screen.kind === "link") {
+    return (
+      <AuthFrame status={signedOutStatus(state, online)}>
+        <div key={`link-${screen.step.kind}`} className="auth-swap">
+          <LinkSheet
+            screen={screen}
+            dispatch={dispatch}
+            onSubmit={onLinkSubmit}
+            onRetry={readLink}
           />
         </div>
       </AuthFrame>

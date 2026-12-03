@@ -25,7 +25,13 @@ export type IconId =
   | "building"
   | "pencil"
   | "person"
-  | "sidebar";
+  | "sidebar"
+  | "plus"
+  | "copy"
+  | "clock"
+  | "ban"
+  | "person-plus"
+  | "link-off";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";

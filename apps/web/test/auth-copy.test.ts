@@ -80,6 +80,20 @@ describe("sign-in copy", () => {
       authCopy.creating("Northfield Foods"),
       authCopy.setUp("Northfield Foods", "Dallas Plant 02"),
       setupProblemMessage("admin.password", "password_leaked") ?? "",
+      authCopy.joinTitle("Northfield Foods"),
+      authCopy.yourName,
+      authCopy.setPasswordAndJoin,
+      authCopy.notInvitee("Marcus"),
+      authCopy.inviteBrokenTitle,
+      authCopy.inviteBrokenBody,
+      authCopy.goToSignIn,
+      authCopy.resetTitle,
+      authCopy.resetHelp,
+      authCopy.newPassword,
+      authCopy.savePasswordAndSignIn,
+      authCopy.notResetHolder("Dana"),
+      authCopy.resetBrokenTitle,
+      authCopy.resetBrokenBody,
     ];
     for (const text of verbatim) {
       assert.ok(designMd.includes(text), `"${text}" is not in DESIGN.md`);
