@@ -6,14 +6,17 @@ import type {
   AssetTypeField,
   AssetTypesView,
 } from "@hum/session";
+import { createPreviewAssetTypesApi } from "../src/asset-types/preview-api.ts";
 import {
   activityLine,
+  catalogReachable,
   fieldDraft,
   fieldInput,
   fieldProblems,
   mayChange,
   openTypes,
   readSaved,
+  refreshProblem,
   removalImpact,
   savedFrom,
   scopeKey,
@@ -117,6 +120,7 @@ describe("asset types answers never cross scope or go back in time", () => {
       const confirmed = typesReducer(state, {
         type: "confirmed",
         key: other,
+        seq: 2,
         detail: detail(type({ version: 9, name: "Kiln" })),
       });
       assert.equal(confirmed, state);
@@ -161,6 +165,7 @@ describe("asset types answers never cross scope or go back in time", () => {
     state = typesReducer(state, {
       type: "confirmed",
       key,
+      seq: 3,
       detail: detail(type({ version: 5, name: "Belt conveyor" })),
     });
     state = typesReducer(state, {
@@ -177,13 +182,13 @@ describe("asset types answers never cross scope or go back in time", () => {
       type: "detail_requested",
       key,
       id: "t-conveyor",
-      seq: 3,
+      seq: 4,
     });
     state = typesReducer(state, {
       type: "detail_answered",
       key,
       id: "t-conveyor",
-      seq: 3,
+      seq: 4,
       result: { ok: true, value: detail(type({ version: 4 })) },
     });
     const shown = state.details["t-conveyor"];
@@ -207,6 +212,135 @@ describe("asset types answers never cross scope or go back in time", () => {
       assert.equal(state.list.view.types.length, 1);
       assert.deepEqual(state.list.refreshFailed, { error: "no_connection" });
     }
+  });
+});
+
+describe("reaching Hum decides whether types can change (#54 offline)", () => {
+  const key = scopeKey(dana, DALLAS);
+  const wash = type({ id: "t-wash", name: "Washdown station", starter: false });
+  const down = { error: "server_error" as const, status: 502 };
+  const askDetail = (state: TypesState, id: string, seq: number) =>
+    typesReducer(state, { type: "detail_requested", key, id, seq });
+  const detailFailed = (state: TypesState, id: string, seq: number) =>
+    typesReducer(state, {
+      type: "detail_answered",
+      key,
+      id,
+      seq,
+      result: { ok: false, error: down },
+    });
+  const detailOk = (state: TypesState, t: AssetType, seq: number) =>
+    typesReducer(state, {
+      type: "detail_answered",
+      key,
+      id: t.id,
+      seq,
+      result: { ok: true, value: detail(t) },
+    });
+
+  it("a detail that fails after a good list takes the edit controls away, keeps the list and says why", () => {
+    let state = loaded(key, type(), wash);
+    state = detailOk(askDetail(state, "t-conveyor", 2), type(), 2);
+    assert.equal(mayChange(state, true), true);
+
+    state = detailFailed(askDetail(state, "t-wash", 3), "t-wash", 3);
+    assert.equal(mayChange(state, true), false);
+    assert.equal(catalogReachable(state, true), false);
+    assert.deepEqual(refreshProblem(state), down);
+    assert.equal(state.list.kind, "loaded");
+    if (state.list.kind === "loaded")
+      assert.deepEqual(
+        state.list.view.types.map((t) => t.id),
+        ["t-conveyor", "t-wash"],
+      );
+    assert.equal(state.details["t-conveyor"]?.kind, "loaded");
+
+    state = typesReducer(state, { type: "list_requested", key, seq: 4 });
+    state = askDetail(state, "t-wash", 5);
+    assert.equal(mayChange(state, true), false, "still read-only while asking");
+    state = typesReducer(state, {
+      type: "list_answered",
+      key,
+      seq: 4,
+      result: { ok: true, value: view(type(), wash) },
+    });
+    state = detailOk(state, wash, 5);
+    assert.equal(refreshProblem(state), null);
+    assert.equal(mayChange(state, true), true);
+  });
+
+  it("an older answer arriving late never undoes what a newer one said", () => {
+    let state = loaded(key, type(), wash);
+    state = typesReducer(state, { type: "list_requested", key, seq: 2 });
+    state = askDetail(state, "t-wash", 3);
+    state = detailFailed(state, "t-wash", 3);
+    state = typesReducer(state, {
+      type: "list_answered",
+      key,
+      seq: 2,
+      result: { ok: true, value: view(type(), wash) },
+    });
+    assert.equal(mayChange(state, true), false, "late good list ignored");
+
+    state = askDetail(state, "t-conveyor", 4);
+    state = askDetail(state, "t-wash", 5);
+    state = detailOk(state, wash, 5);
+    assert.equal(mayChange(state, true), true);
+    state = detailFailed(state, "t-conveyor", 4);
+    assert.equal(mayChange(state, true), true, "late failure ignored");
+  });
+
+  it("ignores another scope's failure and a refusal Hum did answer", () => {
+    let state = loaded(key, type(), wash);
+    const other = typesReducer(state, {
+      type: "detail_answered",
+      key: scopeKey(dana, TULSA),
+      id: "t-wash",
+      seq: 9,
+      result: { ok: false, error: down },
+    });
+    assert.equal(other, state);
+    state = typesReducer(askDetail(state, "t-gone", 2), {
+      type: "detail_answered",
+      key,
+      id: "t-gone",
+      seq: 2,
+      result: { ok: false, error: { error: "not_found" } },
+    });
+    assert.equal(mayChange(state, true), true);
+  });
+
+  it("a write that can't reach Hum takes editing away until a newer answer arrives", () => {
+    let state = loaded(key, type());
+    state = typesReducer(state, {
+      type: "write_failed",
+      key,
+      seq: 2,
+      failure: { error: "no_connection" },
+    });
+    assert.equal(mayChange(state, true), false);
+    assert.deepEqual(refreshProblem(state), { error: "no_connection" });
+    state = typesReducer(state, {
+      type: "confirmed",
+      key,
+      seq: 3,
+      detail: detail(type({ version: 5 })),
+    });
+    assert.equal(mayChange(state, true), true);
+  });
+
+  it("opening another scope starts with nothing lost", () => {
+    const state = detailFailed(
+      askDetail(loaded(key, type()), "t-conveyor", 2),
+      "t-conveyor",
+      2,
+    );
+    const tulsa = typesReducer(state, {
+      type: "opened",
+      key: scopeKey(dana, TULSA),
+      saved: { view: view(type()), details: {} },
+    });
+    assert.equal(tulsa.lost, null);
   });
 });
 
@@ -295,23 +429,33 @@ describe("the tray", () => {
   });
 
   it("changing types needs the server's yes and a connection", () => {
-    const onlineList = {
-      kind: "loaded" as const,
-      view: { types: [], mayEdit: true },
-      saved: false,
-      refreshFailed: null,
-    };
-    assert.equal(mayChange(onlineList, true), true);
-    assert.equal(mayChange(onlineList, false), false);
-    assert.equal(
-      mayChange({ ...onlineList, view: { types: [], mayEdit: false } }, true),
-      false,
-    );
-    assert.equal(mayChange({ kind: "loading" }, true), false);
-    assert.equal(mayChange({ ...onlineList, saved: true }, true), false);
+    const key = scopeKey(dana, DALLAS);
+    const confirmed = loaded(key, type());
+    assert.equal(mayChange(confirmed, true), true);
+    assert.equal(mayChange(confirmed, false), false);
+    if (confirmed.list.kind !== "loaded") return;
+    const list = confirmed.list;
     assert.equal(
       mayChange(
-        { ...onlineList, refreshFailed: { error: "no_connection" } },
+        {
+          ...confirmed,
+          list: { ...list, view: { ...list.view, mayEdit: false } },
+        },
+        true,
+      ),
+      false,
+    );
+    assert.equal(mayChange(openTypes(key, null), true), false);
+    assert.equal(
+      mayChange({ ...confirmed, list: { ...list, saved: true } }, true),
+      false,
+    );
+    assert.equal(
+      mayChange(
+        {
+          ...confirmed,
+          list: { ...list, refreshFailed: { error: "no_connection" } },
+        },
         true,
       ),
       false,
@@ -441,27 +585,143 @@ describe("activity lines", () => {
     after,
   });
 
-  it("names the field a change was about and the values kept", () => {
-    const fields = [
-      { id: "f1", name: "Drive power" },
-      { id: "f2", name: "Belt speed" },
-    ];
+  const note = {
+    id: "f1",
+    name: "Surface note",
+    kind: "text",
+    required: false,
+    unit: null,
+    options: [],
+    removedAt: null,
+    removedBy: null,
+  };
+
+  it("names the field added, renamed and removed, with the old and new name", () => {
+    assert.deepEqual(activityLine(entry("add-field", null, note)), {
+      title: "Added Surface note",
+      detail: null,
+    });
+    const record = { ...note, name: "Surface record" };
+    assert.deepEqual(activityLine(entry("edit-field", note, record)), {
+      title: "Changed Surface note",
+      detail: "Surface note → Surface record",
+    });
     assert.deepEqual(
       activityLine(
-        entry(
-          "edit-field",
-          { fields },
-          {
-            fields: [{ id: "f1", name: "Motor power" }, fields[1]],
-          },
-        ),
+        entry("remove-field", record, {
+          ...record,
+          removedAt: "2026-12-02T10:00:00.000Z",
+          removedBy: "p1",
+        }),
       ),
-      { title: "Changed Drive power", detail: "Drive power → Motor power" },
+      { title: "Removed Surface record", detail: "Saved values kept" },
+    );
+  });
+
+  it("shows before and after for a field's type, unit, required and choices", () => {
+    const speed = { ...note, name: "Belt speed", kind: "number", unit: "m/s" };
+    assert.deepEqual(
+      activityLine(
+        entry("edit-field", speed, {
+          ...speed,
+          unit: "ft/min",
+          required: true,
+        }),
+      ),
+      {
+        title: "Changed Belt speed",
+        detail: "Unit: m/s → ft/min · Optional → Required",
+      },
     );
     assert.deepEqual(
-      activityLine(entry("remove-field", { fields }, { fields: [fields[0]] })),
-      { title: "Removed Belt speed", detail: "Saved values kept" },
+      activityLine(entry("edit-field", note, { ...note, kind: "date" })).detail,
+      "Field type: Text → Date",
     );
+    const seal = {
+      ...note,
+      name: "Seal type",
+      kind: "choice",
+      options: [
+        { id: "o1", label: "Mechanical", removedAt: null },
+        { id: "o2", label: "Packing", removedAt: null },
+      ],
+    };
+    assert.deepEqual(
+      activityLine(
+        entry("edit-field", seal, {
+          ...seal,
+          options: [
+            { id: "o1", label: "Mechanical seal", removedAt: null },
+            { id: "o2", label: "Packing", removedAt: "2026-12-02T10:00:00Z" },
+          ],
+        }),
+      ).detail,
+      "Choices: Mechanical, Packing → Mechanical seal",
+    );
+  });
+
+  it("shows the new field order", () => {
+    assert.deepEqual(
+      activityLine(
+        entry("move-field", ["Length", "Belt width"], ["Belt width", "Length"]),
+      ),
+      {
+        title: "Changed the field order",
+        detail: "New order: Belt width, Length",
+      },
+    );
+  });
+
+  it("the preview records field changes the way the server does", async () => {
+    const api = createPreviewAssetTypesApi(true);
+    const list = await api.list("site");
+    assert.ok(list.ok);
+    const cip = list.value.types.find((t) => t.name === "CIP skid");
+    assert.ok(cip);
+    let version = cip.version;
+    const send = async (command: Parameters<typeof api.change>[3]) => {
+      const answer = await api.change("site", cip.id, version, command);
+      assert.ok(answer.ok);
+      version = answer.value.type.version;
+      return answer.value;
+    };
+    const field = { kind: "text" as const, required: false, options: [] };
+    let shown = await send({
+      kind: "add-field",
+      field: { ...field, name: "Surface note" },
+    });
+    const added = shown.type.fields.find((f) => f.name === "Surface note");
+    assert.ok(added);
+    await send({
+      kind: "edit-field",
+      fieldId: added.id,
+      field: { ...field, name: "Surface record" },
+    });
+    shown = await send({ kind: "remove-field", fieldId: added.id });
+    assert.deepEqual(shown.activity.slice(0, 3).map(activityLine), [
+      { title: "Removed Surface record", detail: "Saved values kept" },
+      {
+        title: "Changed Surface note",
+        detail: "Surface note → Surface record",
+      },
+      { title: "Added Surface note", detail: null },
+    ]);
+  });
+
+  it("a type copied from a starter in the preview starts Not scored, like the server", async () => {
+    const api = createPreviewAssetTypesApi(true);
+    const list = await api.list("site");
+    assert.ok(list.ok);
+    const pump = list.value.types.find((t) => t.name === "Pump");
+    assert.ok(pump?.defaults);
+    const made = await api.create("site", {
+      name: "Dosing station",
+      drawing: null,
+      copyFromId: pump.id,
+    });
+    assert.ok(made.ok);
+    assert.equal(made.value.type.fields.length, pump.fields.length);
+    assert.equal(made.value.type.defaults, null);
   });
 
   it("shows default criticality as levels, never a sum", () => {

@@ -18,9 +18,11 @@ import type {
   AssetTypesResult,
 } from "../asset-types-api.ts";
 import {
+  catalogReachable,
   type Identity,
   openTypes,
   readSaved,
+  refreshProblem,
   savedFrom,
   scopeKey,
   type TypesState,
@@ -75,6 +77,8 @@ export function useAssetTypes({
   );
   const stateRef = useRef(state);
   stateRef.current = state;
+  const onlineRef = useRef(online);
+  onlineRef.current = online;
   // The scope answers belong to: read when they arrive, never captured.
   const scope = useRef({ key, siteId });
   const seq = useRef(0);
@@ -135,14 +139,22 @@ export function useAssetTypes({
   const settle = useCallback(
     (
       askedKey: string,
+      n: number,
       result: AssetTypesResult<AssetTypeDetail>,
     ): WriteOutcome => {
       if (scope.current.key !== askedKey) return { kind: "left" };
       if (result.ok) {
-        dispatch({ type: "confirmed", key: askedKey, detail: result.value });
+        dispatch({
+          type: "confirmed",
+          key: askedKey,
+          seq: n,
+          detail: result.value,
+        });
         return { kind: "saved", detail: result.value };
       }
       const failure = result.error;
+      if (!signedOut(failure))
+        dispatch({ type: "write_failed", key: askedKey, seq: n, failure });
       switch (failure.error) {
         case "signed_out":
         case "session_ended":
@@ -160,6 +172,7 @@ export function useAssetTypes({
           dispatch({
             type: "confirmed",
             key: askedKey,
+            seq: n,
             detail: failure.current,
           });
           return { kind: "conflict", detail: failure.current };
@@ -178,8 +191,19 @@ export function useAssetTypes({
     [onSignedOut, reload],
   );
 
+  const unsendable = useCallback((): WriteOutcome | null => {
+    const now = stateRef.current;
+    if (catalogReachable(now, onlineRef.current)) return null;
+    return {
+      kind: "failed",
+      failure: refreshProblem(now) ?? { error: "no_connection" },
+    };
+  }, []);
+
   const change = useCallback(
     async (id: string, command: AssetTypeCommand): Promise<WriteOutcome> => {
+      const refused = unsendable();
+      if (refused) return refused;
       const asked = scope.current;
       const now = stateRef.current;
       const detail = now.details[id];
@@ -193,19 +217,23 @@ export function useAssetTypes({
         fromDetail?.version ?? 0,
         fromList?.version ?? 0,
       );
+      const n = ++seq.current;
       const result = await api.change(asked.siteId, id, version, command);
-      return settle(asked.key, result);
+      return settle(asked.key, n, result);
     },
-    [api, settle],
+    [api, settle, unsendable],
   );
 
   const create = useCallback(
     async (input: CreateAssetType): Promise<WriteOutcome> => {
+      const refused = unsendable();
+      if (refused) return refused;
       const asked = scope.current;
+      const n = ++seq.current;
       const result = await api.create(asked.siteId, input);
-      return settle(asked.key, result);
+      return settle(asked.key, n, result);
     },
-    [api, settle],
+    [api, settle, unsendable],
   );
 
   return { state, reload, loadDetail, change, create };

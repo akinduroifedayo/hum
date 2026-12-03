@@ -7,7 +7,11 @@ function strings(value: unknown): string[] {
   if (typeof value === "string") return [value];
   if (typeof value === "function") {
     const fn = value as (...args: unknown[]) => string;
-    if (value === assetTypesCopy.choicesList) return [fn(["PVC", "Rubber"])];
+    if (
+      value === assetTypesCopy.choicesList ||
+      value === assetTypesCopy.activityOrder
+    )
+      return [fn(["PVC", "Rubber"])];
     return [
       fn("Conveyor", 142, "Belt speed", "Dallas Plant 02"),
       fn(1, 1, "Conveyor", "Belt speed"),
@@ -53,5 +57,15 @@ describe("asset types copy", () => {
     );
     assert.equal(w.offlineTitle, "No connection · Asset types are read-only");
     assert.equal(w.usedOn(1204, 1248), "1,204 of 1,248");
+  });
+
+  it("never promises that copying a starter copies its defaults (54-10)", () => {
+    const w = assetTypesCopy;
+    assert.doesNotMatch(w.startFieldsHelp, /defaults/i);
+    assert.match(
+      w.startFieldsHelp,
+      /extra fields from an existing starter type/,
+    );
+    assert.match(w.newNotScoredBody("Dosing station"), /Not scored/);
   });
 });

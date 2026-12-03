@@ -21,11 +21,13 @@ import type { AssetTypesApi } from "../asset-types-api.ts";
 import { assetTypesCopy as words } from "../asset-types-copy.ts";
 import {
   activityPeople,
+  catalogReachable,
   type DetailState,
   formatDay,
   type Identity,
   levelSummary,
   mayChange,
+  refreshProblem,
   shownTypeId,
   starterCount,
   type TypeFilter,
@@ -103,12 +105,9 @@ export function AssetTypesPage({
   const { list } = state;
   const view = list.kind === "loaded" ? list.view : null;
   const all = view?.types ?? [];
-  const editable = mayChange(list, online);
-  const catalogReachable =
-    online &&
-    list.kind === "loaded" &&
-    !list.saved &&
-    list.refreshFailed === null;
+  const editable = mayChange(state, online);
+  const reachable = catalogReachable(state, online);
+  const refreshFailed = refreshProblem(state);
 
   const [filter, setFilter] = useState<TypeFilter>("all");
   const [query, setQuery] = useState("");
@@ -134,6 +133,11 @@ export function AssetTypesPage({
   useEffect(() => {
     if (!editable) setMenu(null);
   }, [editable]);
+
+  const retry = () => {
+    reload();
+    if (shownId !== null) loadDetail(shownId);
+  };
 
   const openDialog = (mode: TypeDialogMode) => {
     returnTo.current =
@@ -453,17 +457,21 @@ export function AssetTypesPage({
                 <p>{words.offlineBody}</p>
               </div>
             </div>
-          ) : list.kind === "loaded" && list.refreshFailed ? (
+          ) : refreshFailed ? (
             <div className="at-note" role="status">
               <Icon id="wifi-off" size={16} />
               <div>
                 <p className="at-note-title">{words.savedCopy}</p>
-                <p>{words.savedCopyBody}</p>
+                <p>
+                  {refreshFailed.error === "no_connection"
+                    ? words.savedCopyBody
+                    : words.serverErrorBody}
+                </p>
               </div>
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
-                onClick={reload}
+                onClick={retry}
               >
                 {words.tryAgain}
               </button>
@@ -473,6 +481,7 @@ export function AssetTypesPage({
             <PageBanner
               banner={banner}
               busy={retrying}
+              mayRetry={editable}
               onDismiss={() => setBanner(null)}
             />
           ) : null}
@@ -583,7 +592,7 @@ export function AssetTypesPage({
           types={all}
           organisation={organisation}
           siteName={site.name}
-          online={catalogReachable}
+          online={reachable}
           onChange={async (target, command, what, done) => {
             const outcome = await change(target, command, what, done);
             if (outcome.kind !== "invalid" && outcome.kind !== "in_use")
@@ -605,10 +614,12 @@ export function AssetTypesPage({
 function PageBanner({
   banner,
   busy,
+  mayRetry,
   onDismiss,
 }: {
   banner: Banner;
   busy: boolean;
+  mayRetry: boolean;
   onDismiss: () => void;
 }) {
   if (banner.kind === "save_failed")
@@ -621,16 +632,18 @@ function PageBanner({
           </p>
           <p>{words.saveFailedBody}</p>
         </div>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          aria-busy={busy || undefined}
-          disabled={busy}
-          onClick={banner.retry}
-        >
-          <Icon id="refresh" size={14} />
-          {words.tryAgain}
-        </button>
+        {mayRetry ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            aria-busy={busy || undefined}
+            disabled={busy}
+            onClick={banner.retry}
+          >
+            <Icon id="refresh" size={14} />
+            {words.tryAgain}
+          </button>
+        ) : null}
       </div>
     );
   const [title, body] =

@@ -16,6 +16,7 @@ import {
   criticalitySetBy,
   type FieldKind,
   fieldInputProblem,
+  fieldKindLabels,
   isCriticalityAnswers,
   MAX_FIELD_NAME_LENGTH,
   MAX_UNIT_LENGTH,
@@ -113,6 +114,13 @@ export interface TypesState {
   listSeq: number;
   details: Record<string, DetailState>;
   detailSeq: Record<string, number>;
+  /**
+   * Hum's newest answer to any list, detail or write request failed to
+   * arrive or came back as a server error. Only an answer to a newer
+   * request (`reachSeq`) changes it, so a late one never undoes it.
+   */
+  lost: AssetTypesFailure | null;
+  reachSeq: number;
 }
 
 export type TypesEvent =
@@ -133,7 +141,13 @@ export type TypesEvent =
       result: AssetTypesResult<AssetTypeDetail>;
     }
   /** A write's answer, or the server's copy in a version conflict. */
-  | { type: "confirmed"; key: string; detail: AssetTypeDetail };
+  | { type: "confirmed"; key: string; seq: number; detail: AssetTypeDetail }
+  | {
+      type: "write_failed";
+      key: string;
+      seq: number;
+      failure: AssetTypesFailure;
+    };
 
 export function openTypes(key: string, saved: SavedTypes | null): TypesState {
   const details: Record<string, DetailState> = {};
@@ -147,7 +161,22 @@ export function openTypes(key: string, saved: SavedTypes | null): TypesState {
     listSeq: 0,
     details,
     detailSeq: {},
+    lost: null,
+    reachSeq: 0,
   };
+}
+
+const unanswered = (failure: AssetTypesFailure) =>
+  failure.error === "no_connection" || failure.error === "server_error";
+
+function observe(
+  state: TypesState,
+  seq: number,
+  result: AssetTypesResult<unknown>,
+): TypesState {
+  if (seq <= state.reachSeq) return state;
+  const lost = !result.ok && unanswered(result.error) ? result.error : null;
+  return { ...state, lost, reachSeq: seq };
 }
 
 const newer = (incoming: AssetType, shown: AssetType | undefined) =>
@@ -196,11 +225,12 @@ export function typesReducer(state: TypesState, event: TypesEvent): TypesState {
         list: state.list.kind === "failed" ? { kind: "loading" } : state.list,
       };
     case "list_answered": {
-      if (event.seq !== state.listSeq) return state;
+      const seen = observe(state, event.seq, event.result);
+      if (event.seq !== state.listSeq) return seen;
       const { list } = state;
       if (event.result.ok)
         return {
-          ...state,
+          ...seen,
           list: {
             kind: "loaded",
             view: mergeView(
@@ -212,7 +242,7 @@ export function typesReducer(state: TypesState, event: TypesEvent): TypesState {
           },
         };
       return {
-        ...state,
+        ...seen,
         list:
           list.kind === "loaded"
             ? { ...list, refreshFailed: event.result.error }
@@ -234,22 +264,28 @@ export function typesReducer(state: TypesState, event: TypesEvent): TypesState {
       };
     }
     case "detail_answered": {
-      if (event.seq !== state.detailSeq[event.id]) return state;
+      const seen = observe(state, event.seq, event.result);
+      if (event.seq !== state.detailSeq[event.id]) return seen;
       const was = state.details[event.id];
       if (!event.result.ok)
         return was?.kind === "loaded"
-          ? state
+          ? seen
           : {
-              ...state,
+              ...seen,
               details: {
                 ...state.details,
                 [event.id]: { kind: "failed", saved: shownDetail(was) },
               },
             };
-      return confirm(state, event.result.value);
+      return confirm(seen, event.result.value);
     }
     case "confirmed":
-      return confirm(state, event.detail);
+      return confirm(
+        observe(state, event.seq, { ok: true, value: null }),
+        event.detail,
+      );
+    case "write_failed":
+      return observe(state, event.seq, { ok: false, error: event.failure });
   }
 }
 
@@ -332,14 +368,29 @@ export function starterCount(types: readonly AssetType[]): number {
   return types.filter((t) => t.starter).length;
 }
 
-/** Edit, add, rename, remove, archive and bring back are shown: the server says so and there is a connection. */
-export function mayChange(list: ListState, online: boolean): boolean {
+/** Why what is shown may be out of date: the list couldn't refresh, or Hum's newest answer to anything failed. */
+export function refreshProblem(state: TypesState): AssetTypesFailure | null {
+  return state.list.kind === "loaded"
+    ? (state.list.refreshFailed ?? state.lost)
+    : null;
+}
+
+/** The one connectivity decision: the browser is online and Hum confirmed the list and is answering now. */
+export function catalogReachable(state: TypesState, online: boolean): boolean {
   return (
     online &&
-    list.kind === "loaded" &&
-    !list.saved &&
-    list.refreshFailed === null &&
-    list.view.mayEdit
+    state.list.kind === "loaded" &&
+    !state.list.saved &&
+    refreshProblem(state) === null
+  );
+}
+
+/** Edit, add, rename, remove, archive and bring back are shown: the server says so and Hum is reachable. */
+export function mayChange(state: TypesState, online: boolean): boolean {
+  return (
+    catalogReachable(state, online) &&
+    state.list.kind === "loaded" &&
+    state.list.view.mayEdit
   );
 }
 
@@ -578,22 +629,7 @@ type Columns = Record<string, unknown>;
 const columns = (value: unknown): Columns =>
   typeof value === "object" && value !== null ? (value as Columns) : {};
 
-const fieldsIn = (value: unknown): { id: string; name: string }[] =>
-  Array.isArray(value)
-    ? value.flatMap((f) =>
-        typeof f === "object" &&
-        f !== null &&
-        typeof (f as Columns).id === "string" &&
-        typeof (f as Columns).name === "string"
-          ? [
-              {
-                id: (f as Columns).id as string,
-                name: (f as Columns).name as string,
-              },
-            ]
-          : [],
-      )
-    : [];
+const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 function levelText(value: unknown): string {
   const answers = isCriticalityAnswers(value) ? value : null;
@@ -601,33 +637,67 @@ function levelText(value: unknown): string {
   return level ? words.crit(level) : words.notScored;
 }
 
-/** The field a field change is about: added, removed, renamed or moved. */
-function changedField(before: Columns, after: Columns) {
-  const was = fieldsIn(before.fields);
-  const now = fieldsIn(after.fields);
-  const added = now.find((f) => !was.some((w) => w.id === f.id));
-  const gone = was.find((f) => !now.some((n) => n.id === f.id));
-  const renamed = now.find((f) =>
-    was.some((w) => w.id === f.id && w.name !== f.name),
-  );
-  const moved = now.find((f, i) => was.findIndex((w) => w.id === f.id) !== i);
-  return {
-    added,
-    gone,
-    renamed,
-    renamedFrom: renamed
-      ? was.find((w) => w.id === renamed.id)?.name
-      : undefined,
-    moved,
-  };
+const kindText = (value: unknown) =>
+  typeof value === "string" && value in fieldKindLabels
+    ? fieldKindLabels[value as FieldKind]
+    : text(value);
+
+const offered = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.flatMap((o) => {
+        const c = columns(o);
+        return typeof c.label === "string" && !c.removedAt && !c.removed
+          ? [c.label]
+          : [];
+      })
+    : [];
+
+function fieldEdits(before: Columns, after: Columns): string[] {
+  const c = words.activityField;
+  const edits: string[] = [];
+  if (text(before.name) !== text(after.name))
+    edits.push(words.activityChange(text(before.name), text(after.name)));
+  if (before.kind !== after.kind)
+    edits.push(
+      c.kind(words.activityChange(kindText(before.kind), kindText(after.kind))),
+    );
+  if (text(before.unit) !== text(after.unit))
+    edits.push(
+      c.unit(
+        words.activityChange(
+          text(before.unit) || c.none,
+          text(after.unit) || c.none,
+        ),
+      ),
+    );
+  if (Boolean(before.required) !== Boolean(after.required))
+    edits.push(
+      words.activityChange(
+        before.required ? words.required : words.optional,
+        after.required ? words.required : words.optional,
+      ),
+    );
+  const was = offered(before.options);
+  const now = offered(after.options);
+  if (was.join("\n") !== now.join("\n"))
+    edits.push(
+      c.choices(
+        words.activityChange(
+          words.choicesList(was) || c.none,
+          words.choicesList(now) || c.none,
+        ),
+      ),
+    );
+  return edits;
 }
 
 export function activityLine(entry: AssetTypeActivity): ActivityLine {
   const before = columns(entry.before);
   const after = columns(entry.after);
   const a = words.activityActions;
-  const field = changedField(before, after);
-  const fieldName = (f?: { name: string }) => f?.name ?? words.thisField;
+  const fieldName =
+    text(entry.action === "edit-field" ? before.name : after.name) ||
+    words.thisField;
   switch (entry.action) {
     case "create":
       return { title: a.created, detail: null };
@@ -664,19 +734,26 @@ export function activityLine(entry: AssetTypeActivity): ActivityLine {
         ),
       };
     case "add-field":
-      return { title: a.fieldAdded(fieldName(field.added)), detail: null };
-    case "edit-field":
-      return field.renamed && field.renamedFrom
-        ? {
-            title: a.fieldEdited(field.renamedFrom),
-            detail: words.activityChange(field.renamedFrom, field.renamed.name),
-          }
-        : { title: a.fieldEdited(fieldName(field.renamed)), detail: null };
-    case "move-field":
-      return { title: a.fieldMoved(fieldName(field.moved)), detail: null };
+      return { title: a.fieldAdded(fieldName), detail: null };
+    case "edit-field": {
+      const edits = fieldEdits(before, after);
+      return {
+        title: a.fieldEdited(fieldName),
+        detail: edits.length > 0 ? edits.join(" · ") : null,
+      };
+    }
+    case "move-field": {
+      const order = Array.isArray(entry.after)
+        ? entry.after.filter((n): n is string => typeof n === "string")
+        : [];
+      return {
+        title: a.fieldsReordered,
+        detail: order.length > 0 ? words.activityOrder(order) : null,
+      };
+    }
     case "remove-field":
       return {
-        title: a.fieldRemoved(fieldName(field.gone)),
+        title: a.fieldRemoved(fieldName),
         detail: words.activityValuesKept,
       };
     case "archive":

@@ -509,12 +509,9 @@ function NewTypeDialog({
             onChange={setDrawing}
             disabled={busy}
           />
-          {copyFrom === "" ||
-          !types.find((t) => t.id === copyFrom)?.defaults ? (
-            <Impact title={words.newNotScoredTitle}>
-              <p>{words.newNotScoredBody(shownName)}</p>
-            </Impact>
-          ) : null}
+          <Impact title={words.newNotScoredTitle}>
+            <p>{words.newNotScoredBody(shownName)}</p>
+          </Impact>
         </>
       }
       note={footNote(online, failed, words.auditFoot)}

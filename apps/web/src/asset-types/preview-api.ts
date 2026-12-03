@@ -214,6 +214,7 @@ export function createPreviewAssetTypesApi(mayEdit: boolean): AssetTypesApi {
     type: AssetType,
     action: AssetTypeActivity["action"],
     before: unknown,
+    after: unknown,
   ) => {
     type.version += 1;
     type.updatedAt = new Date().toISOString();
@@ -222,16 +223,16 @@ export function createPreviewAssetTypesApi(mayEdit: boolean): AssetTypesApi {
       at: type.updatedAt,
       actor: ACTOR,
       action,
-      before,
-      after: clone({
-        name: type.name,
-        drawing: type.drawing,
-        defaults: type.defaults,
-        fields: type.fields,
-        archivedAt: type.archivedAt,
-      }),
+      before: clone(before),
+      after: clone(after),
     });
   };
+  const columns = (type: AssetType) => ({
+    name: type.name,
+    drawing: type.drawing,
+    defaults: type.defaults,
+  });
+  const order = (type: AssetType) => type.fields.map((f) => f.name);
   const fieldFrom = (
     input: AssetTypeFieldInput,
     was?: AssetTypeField,
@@ -295,7 +296,7 @@ export function createPreviewAssetTypesApi(mayEdit: boolean): AssetTypesApi {
           samples: [],
         })),
         removedFields: [],
-        defaults: from?.defaults ? { ...from.defaults } : null,
+        defaults: null,
       };
       types.set(type.id, type);
       activity.set(type.id, [
@@ -321,25 +322,26 @@ export function createPreviewAssetTypesApi(mayEdit: boolean): AssetTypesApi {
         };
       if (type.archivedAt !== null && command.kind !== "restore")
         return { ok: false, error: { error: "archived" } };
-      const before = clone({
-        name: type.name,
-        drawing: type.drawing,
-        defaults: type.defaults,
-        fields: type.fields,
-      });
+      let before: unknown = clone(columns(type));
+      let after: unknown = null;
       switch (command.kind) {
         case "edit-type":
           type.name = command.name.trim();
           type.drawing = command.drawing;
+          after = columns(type);
           break;
         case "set-defaults":
           type.defaults = command.defaults;
+          after = columns(type);
           break;
         case "add-field": {
           const problem = fieldInputProblem(command.field, type.fields);
           if (problem)
             return { ok: false, error: { error: "invalid", ...problem } };
-          type.fields.push(fieldFrom(command.field));
+          const added = fieldFrom(command.field);
+          type.fields.push(added);
+          before = null;
+          after = added;
           break;
         }
         case "edit-field": {
@@ -349,7 +351,10 @@ export function createPreviewAssetTypesApi(mayEdit: boolean): AssetTypesApi {
           const problem = fieldInputProblem(command.field, type.fields, was);
           if (problem)
             return { ok: false, error: { error: "invalid", ...problem } };
-          type.fields[at] = fieldFrom(command.field, was);
+          const edited = fieldFrom(command.field, was);
+          type.fields[at] = edited;
+          before = was;
+          after = edited;
           break;
         }
         case "move-field": {
@@ -359,19 +364,24 @@ export function createPreviewAssetTypesApi(mayEdit: boolean): AssetTypesApi {
           const other = type.fields[to];
           if (!moving || !other)
             return { ok: false, error: { error: "field_not_found" } };
+          before = order(type);
           type.fields[to] = moving;
           type.fields[at] = other;
+          after = order(type);
           break;
         }
         case "remove-field": {
           const at = type.fields.findIndex((f) => f.id === command.fieldId);
           const [gone] = type.fields.splice(at, 1);
           if (!gone) return { ok: false, error: { error: "field_not_found" } };
-          type.removedFields.unshift({
+          const removed = {
             ...gone,
             removedAt: new Date().toISOString(),
             removedBy: ACTOR,
-          });
+          };
+          type.removedFields.unshift(removed);
+          before = gone;
+          after = removed;
           break;
         }
         case "archive":
@@ -383,12 +393,14 @@ export function createPreviewAssetTypesApi(mayEdit: boolean): AssetTypesApi {
               error: { error: "type_in_use", assets: type.totalCount },
             };
           type.archivedAt = new Date().toISOString();
+          before = null;
           break;
         case "restore":
           type.archivedAt = null;
+          before = null;
           break;
       }
-      record(type, command.kind, before);
+      record(type, command.kind, before, after);
       return ok(detail(type));
     },
   };
