@@ -568,6 +568,7 @@ export function Field({
     );
   }
 
+  const staticLabel = fontScale >= largeTextScale;
   const floated = focused || Boolean(input.value);
   const borderColor = red
     ? colors.redline
@@ -576,6 +577,7 @@ export function Field({
       : colors.hairlineStrong;
   return (
     <View style={{ opacity: form.opacity }}>
+      {staticLabel ? <StaticFieldLabel label={label} /> : null}
       <View
         style={[
           styles.outlined,
@@ -593,9 +595,10 @@ export function Field({
         <TextInput
           {...input}
           {...common}
-          placeholder={floated ? input.placeholder : undefined}
+          placeholder={staticLabel || floated ? input.placeholder : undefined}
           style={[
             styles.androidInput,
+            staticLabel && styles.largeFieldPadding,
             inputText("android", scale, mono),
             {
               color: colors.textPrimary,
@@ -607,29 +610,31 @@ export function Field({
           ]}
         />
         {trailing}
-        <View
-          pointerEvents="none"
-          style={[
-            styles.floatLabel,
-            floated
-              ? styles.floatLabelUp
-              : [styles.floatLabelIn, leading ? styles.afterLeading : null],
-          ]}
-        >
-          {floated ? <Notch /> : null}
-          <HumText
-            type={floated ? "meta" : "body-large"}
-            color={
-              red
-                ? colors.redlineText
-                : focused
-                  ? colors.focus
-                  : colors.textSecondary
-            }
+        {staticLabel ? null : (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.floatLabel,
+              floated
+                ? styles.floatLabelUp
+                : [styles.floatLabelIn, leading ? styles.afterLeading : null],
+            ]}
           >
-            {label}
-          </HumText>
-        </View>
+            {floated ? <Notch /> : null}
+            <HumText
+              type={floated ? "meta" : "body-large"}
+              color={
+                red
+                  ? colors.redlineText
+                  : focused
+                    ? colors.focus
+                    : colors.textSecondary
+              }
+            >
+              {label}
+            </HumText>
+          </View>
+        )}
       </View>
       {error || help ? (
         <View style={styles.androidMessage}>
@@ -637,6 +642,20 @@ export function Field({
         </View>
       ) : null}
     </View>
+  );
+}
+
+function StaticFieldLabel({ label }: { label: string }) {
+  const { colors } = useShell();
+  return (
+    <HumText
+      type="body"
+      color={colors.textSecondary}
+      importantForAccessibility="no"
+      style={styles.staticFieldLabel}
+    >
+      {label}
+    </HumText>
   );
 }
 
@@ -725,14 +744,17 @@ export function ChoiceField({
       </Press>
     );
   }
+  const staticLabel = fontScale >= largeTextScale;
   return (
     <View style={{ opacity: form.opacity }}>
+      {staticLabel ? <StaticFieldLabel label={label} /> : null}
       <Press
         label={`${label}, ${value}`}
         onPress={press}
         style={[
           styles.outlined,
           styles.dropdown,
+          staticLabel && styles.largeFieldPadding,
           {
             minHeight: look.android.row,
             borderColor: error ? colors.redline : colors.hairlineStrong,
@@ -749,18 +771,20 @@ export function ChoiceField({
           {value}
         </HumText>
         <Icon name="chevron-down" size={18} color={colors.textSecondary} />
-        <View
-          pointerEvents="none"
-          style={[styles.floatLabel, styles.floatLabelUp]}
-        >
-          <Notch />
-          <HumText
-            type="meta"
-            color={error ? colors.redlineText : colors.textSecondary}
+        {staticLabel ? null : (
+          <View
+            pointerEvents="none"
+            style={[styles.floatLabel, styles.floatLabelUp]}
           >
-            {label}
-          </HumText>
-        </View>
+            <Notch />
+            <HumText
+              type="meta"
+              color={error ? colors.redlineText : colors.textSecondary}
+            >
+              {label}
+            </HumText>
+          </View>
+        )}
       </Press>
       {error || help ? (
         <View style={styles.androidMessage}>
@@ -1034,6 +1058,8 @@ const styles = StyleSheet.create({
   },
   dropdown: { paddingRight: spacing.md, gap: spacing.sm },
   androidInput: { flex: 1, minWidth: 0, paddingVertical: spacing.md },
+  largeFieldPadding: { paddingVertical: spacing.lg },
+  staticFieldLabel: { marginBottom: spacing.unit },
   floatLabel: { position: "absolute", left: spacing.md - 2 },
   floatLabelUp: { top: -9, paddingHorizontal: spacing.unit },
   floatLabelIn: { top: 0, bottom: 0, justifyContent: "center", paddingLeft: 2 },

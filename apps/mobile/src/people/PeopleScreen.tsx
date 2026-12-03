@@ -88,9 +88,9 @@ export function PeopleScreen({
   const [reach, setReach] = useState<Reach>("asking");
   const [query, setQuery] = useState("");
   const [layers, setLayers] = useState<Layer[]>([]);
-  const { notice } = sitesStatus(reach, connection);
+  const { connected, notice } = sitesStatus(reach, connection);
   // People change only once this screen's own request has the latest list.
-  const live = reach === "answered";
+  const live = connected && reach === "answered";
 
   // The session rebuilds `site` on every render; its fields are what count.
   const { id: siteId, name: siteName } = site;

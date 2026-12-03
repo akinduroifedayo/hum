@@ -403,7 +403,11 @@ function RoleList({
   const tint =
     scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle;
   return (
-    <Card>
+    <Card
+      radioGroup={
+        single && platform === "android" ? addPerson.companyRole : undefined
+      }
+    >
       {ADD_FORM_ROLES.map((role) => {
         const on = chosen.includes(role);
         return (
@@ -411,7 +415,9 @@ function RoleList({
             key={role}
             label={`${role}, ${ROLE_SUMMARIES[role]}`}
             role={single ? "radio" : "checkbox"}
-            state={single ? { selected: on } : { checked: on }}
+            state={
+              single && platform === "ios" ? { selected: on } : { checked: on }
+            }
             onPress={() => onToggle(role)}
             style={[styles.roleRow, on && { backgroundColor: tint }]}
           >

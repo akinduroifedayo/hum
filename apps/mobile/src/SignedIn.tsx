@@ -7,6 +7,7 @@ import {
 } from "@hum/session";
 import { type DeviceStore, httpTransport, SyncEngine } from "@hum/sync/device";
 import type { NativePlatform } from "@hum/tokens";
+import { useNetworkState } from "expo-network";
 import { useEffect, useRef, useState } from "react";
 import { Alert, AppState, StyleSheet, View } from "react-native";
 import { authApi } from "./auth/api.ts";
@@ -74,13 +75,22 @@ export function SignedIn({
   const [storeStatus, setStoreStatus] = useState<StoreStatus>({
     status: "opening",
   });
-  const [connection, setConnection] = useState<Connection>("online");
+  const [serverConnection, setServerConnection] =
+    useState<Connection>("online");
+  const network = useNetworkState();
+  const networkDown = network.isConnected === false;
+  const connection = networkDown ? "offline" : serverConnection;
   const [syncFailed, setSyncFailed] = useState(false);
   const [role, setRole] = useState<Role | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [screen, setScreen] = useState<ScreenId | null>(null);
   const people = useRef(newPeopleMemory());
   const refresh = useRef(() => {});
+  const wasOffline = useRef(networkDown);
+  useEffect(() => {
+    if (wasOffline.current && !networkDown) refresh.current();
+    wasOffline.current = networkDown;
+  }, [networkDown]);
   const callbacks = useRef({ onProfile, onLost });
   callbacks.current = { onProfile, onLost };
 
@@ -121,10 +131,10 @@ export function SignedIn({
         if (!live) return;
         setStoreStatus({ status: "ready", pending: opened.pendingCount() });
         if (pulled) {
-          setConnection("online");
+          setServerConnection("online");
           setSyncFailed(false);
           callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
-        } else setConnection("offline");
+        } else setServerConnection("offline");
       } catch (err) {
         if (!live) return;
         console.error("sync failed:", err);
@@ -141,9 +151,11 @@ export function SignedIn({
         .session(token)
         .then((answer) => {
           if (!live) return;
-          if (answer.kind === "ok")
+          if (answer.kind === "ok") {
+            setServerConnection("online");
             callbacks.current.onProfile((p) => ({ ...p, view: answer.value }));
-          else if (answer.kind === "unreachable") setConnection("offline");
+          } else if (answer.kind === "unreachable")
+            setServerConnection("offline");
           else if (
             answer.error.error === "session_ended" ||
             answer.error.error === "signed_out"
@@ -242,6 +254,7 @@ export function SignedIn({
             : undefined
         }
         onSiteChange={openSite}
+        screen={screen}
         onOpenScreen={setScreen}
         onSignOut={confirmSignOut}
         sheetFooter={

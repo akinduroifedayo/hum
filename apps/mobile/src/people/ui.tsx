@@ -274,11 +274,19 @@ export function SectionTitle({
 }
 
 /** A rounded white card whose rows are split by hairlines. */
-export function Card({ children }: { children: ReactNode }) {
+export function Card({
+  children,
+  radioGroup,
+}: {
+  children: ReactNode;
+  radioGroup?: string;
+}) {
   const { colors, scheme } = useShell();
   const rows = Children.toArray(children).filter(isValidElement);
   return (
     <View
+      accessibilityRole={radioGroup ? "radiogroup" : undefined}
+      accessibilityLabel={radioGroup}
       style={[
         styles.card,
         {

@@ -109,6 +109,8 @@ function Body({
         ]}
       />
       <FlatList
+        accessibilityRole={platform === "android" ? "radiogroup" : undefined}
+        accessibilityLabel={title}
         data={data}
         keyExtractor={(row, i) => `${i}-${row.value}`}
         keyboardShouldPersistTaps="handled"
@@ -118,7 +120,12 @@ function Body({
           return (
             <Press
               label={item.label}
-              state={{ selected: current }}
+              role={platform === "android" ? "radio" : "button"}
+              state={
+                platform === "android"
+                  ? { checked: current }
+                  : { selected: current }
+              }
               onPress={() => onPick(item.value)}
               style={[
                 styles.row,

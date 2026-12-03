@@ -190,12 +190,16 @@ describe("Manage › Sites list", () => {
     });
   });
 
-  it("follows its own last answer after that, so Save comes back with the connection", () => {
+  it("disables Save on connection loss even after a successful load", () => {
     assert.deepEqual(sitesStatus("unreachable", "online"), {
       connected: false,
       notice: "no-connection",
     });
     assert.deepEqual(sitesStatus("answered", "offline"), {
+      connected: false,
+      notice: "no-connection",
+    });
+    assert.deepEqual(sitesStatus("answered", "online"), {
       connected: true,
       notice: null,
     });

@@ -531,6 +531,7 @@ export interface PhoneShellProps {
   /** A message shown once when the shell opens, such as first run's done toast. */
   openingMessage?: string;
   onSiteChange: (siteCode: string) => boolean;
+  screen?: ScreenId | null;
   onOpenScreen: (id: ScreenId) => void;
   onSignOut: () => void;
   sheetFooter?: ReactNode;
@@ -549,6 +550,7 @@ function Frame({
   status,
   openingMessage,
   onSiteChange,
+  screen,
   onOpenScreen,
   onSignOut,
   sheetFooter,
@@ -698,16 +700,13 @@ function Frame({
       )}
 
       <SiteSheet
-        visible={sheetOpen}
+        visible={sheetOpen && !screen}
         session={session}
         onClose={() => setSheetOpen(false)}
         onSelectSite={(code) => {
           if (onSiteChange(code)) setSheetOpen(false);
         }}
-        onOpenScreen={(id) => {
-          setSheetOpen(false);
-          onOpenScreen(id);
-        }}
+        onOpenScreen={onOpenScreen}
         onMessage={showMessage}
         onSignOut={onSignOut}
         footer={sheetFooter}
