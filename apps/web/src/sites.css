@@ -1,5 +1,17 @@
 :root {
   --sites-row-tint: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  --sites-tile-bg: var(--bg-tray);
+  --sites-popover-bg: var(--bg-sheet);
+}
+[data-theme="dark"] {
+  --sites-tile-bg: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  --sites-popover-bg: var(--bg-elevated);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --sites-tile-bg: color-mix(in srgb, var(--text-primary) 6%, transparent);
+    --sites-popover-bg: var(--bg-elevated);
+  }
 }
 
 .site-tile {
@@ -11,7 +23,7 @@
   box-sizing: border-box;
   padding: 0 var(--space-unit);
   border-radius: var(--radius-sm);
-  background: var(--bg-tray);
+  background: var(--sites-tile-bg);
   border: 1px solid var(--border-hairline);
   color: var(--text-primary);
   font-family: var(--font-mono);
@@ -43,7 +55,7 @@
   max-height: calc(100dvh - var(--status-height) - 24px);
   box-sizing: border-box;
   border-radius: var(--radius-lg);
-  background: var(--bg-sheet);
+  background: var(--sites-popover-bg);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--shadow-float);
   color: var(--text-primary);
@@ -307,7 +319,7 @@
 .sites-table th {
   height: 30px;
   padding: 0 var(--space-lg);
-  background: var(--bg-tray);
+  background: var(--bg-elevated);
   border-block: 1px solid var(--border-hairline);
   color: var(--text-secondary);
   font-size: 12px;
@@ -421,7 +433,7 @@
   height: 40px;
   box-sizing: border-box;
   border-radius: var(--radius-md);
-  background: var(--bg-tray);
+  background: var(--sites-tile-bg);
   border: 1px solid var(--border-hairline);
   color: var(--text-secondary);
 }
