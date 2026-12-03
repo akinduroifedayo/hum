@@ -2,11 +2,15 @@ import {
   ADD_FORM_ROLES,
   currentSite,
   type PersonAccess,
+  type PersonDetail,
   type PersonRow,
   type PersonWithLink,
   type Role,
   type Session,
   type Site,
+  signInLockedUntil,
+  siteClock,
+  withPerson,
 } from "@hum/session";
 import { iconSize, peopleStyle } from "@hum/tokens";
 import {
@@ -35,7 +39,12 @@ import {
 import { Icon } from "../shell/Icon.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { type AddOutcome, AddPerson, PersonAdded } from "./AddPerson.tsx";
-import { Avatar, PersonPage, PersonSkeleton } from "./PersonPage.tsx";
+import {
+  Avatar,
+  PersonPage,
+  PersonSkeleton,
+  useLockExpiry,
+} from "./PersonPage.tsx";
 
 export interface PeoplePageProps {
   session: Session;
@@ -61,10 +70,12 @@ const accessStates: readonly PersonAccess[] = ["active", "invited", "ended"];
 
 function PersonListRow({
   row,
+  lockedTime,
   selected,
   onPick,
 }: {
   row: PersonRow;
+  lockedTime: string | null;
   selected: boolean;
   onPick: () => void;
 }) {
@@ -89,6 +100,15 @@ function PersonListRow({
         </span>
         {row.access === "invited" ? (
           <span className="access-pill">{peopleCopy.accessStates.invited}</span>
+        ) : null}
+        {lockedTime ? (
+          <span className="access-pill lock-pill">
+            <Icon id="lock" size={iconSize.compact} />
+            <span aria-hidden="true">{peopleCopy.lockedBadge}</span>
+            <span className="sr-only">
+              {peopleCopy.lockedUntil(lockedTime)}
+            </span>
+          </span>
         ) : null}
       </button>
     </li>
@@ -133,6 +153,7 @@ function PeopleTray({
   list,
   filter,
   siteName,
+  timeZone,
   selectedId,
   onFilter,
   onPick,
@@ -141,6 +162,7 @@ function PeopleTray({
   list: PeopleList;
   filter: PeopleFilter;
   siteName: string;
+  timeZone: string;
   selectedId: string | null;
   onFilter: (filter: PeopleFilter) => void;
   onPick: (id: string) => void;
@@ -149,6 +171,15 @@ function PeopleTray({
   const view = list.kind === "loaded" ? list.view : null;
   const alone = view ? onlyYou(view) : false;
   const rows = view ? filterPeople(view.people, filter) : [];
+  const now = new Date();
+  const locked = (view?.people ?? []).flatMap((p) => {
+    const until = signInLockedUntil(p, now);
+    return until ? [{ id: p.id, until }] : [];
+  });
+  useLockExpiry(locked.map((l) => l.until).sort()[0] ?? null);
+  const lockedTime = new Map(
+    locked.map((l) => [l.id, siteClock(l.until, timeZone)]),
+  );
   return (
     <>
       <div className="settings-head">
@@ -228,6 +259,7 @@ function PeopleTray({
               <PersonListRow
                 key={row.id}
                 row={row}
+                lockedTime={lockedTime.get(row.id) ?? null}
                 selected={row.id === selectedId}
                 onPick={() => onPick(row.id)}
               />
@@ -306,6 +338,7 @@ export function PeoplePage({
   const drawerId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const listRequest = useRef(0);
 
   const react = useCallback(
     (effect: FailureEffect) => {
@@ -335,7 +368,9 @@ export function PeoplePage({
   );
 
   const load = useCallback(() => {
+    const request = ++listRequest.current;
     api.list(site.id).then((result) => {
+      if (request !== listRequest.current) return;
       if (result.ok) {
         setList({ kind: "loaded", view: result.value, at: new Date() });
         return;
@@ -404,6 +439,7 @@ export function PeoplePage({
       list={list}
       filter={filter}
       siteName={site.name}
+      timeZone={site.time_zone}
       selectedId={selectedId}
       onFilter={setFilter}
       onPick={(id) => {
@@ -501,8 +537,16 @@ export function PeoplePage({
         site={site}
         online={online}
         compact={compact}
+        notify={notify}
         onFailure={onFailure}
-        onChanged={load}
+        onChanged={(person: PersonDetail) => {
+          setList((was) =>
+            was.kind === "loaded"
+              ? { ...was, view: withPerson(was.view, person) }
+              : was,
+          );
+          load();
+        }}
       />
     );
   else

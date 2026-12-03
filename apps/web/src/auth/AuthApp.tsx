@@ -11,6 +11,7 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 import { createAssetTypesApi } from "../asset-types-api.ts";
@@ -139,6 +140,8 @@ export function AuthApp() {
     ),
   );
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
+  const [apiReachable, setApiReachable] = useState(true);
+  const connected = online && apiReachable;
   const { screen } = state;
 
   const locale = useMemo(() => usableLocale(navigator.language), []);
@@ -215,7 +218,10 @@ export function AuthApp() {
       : null;
   useEffect(() => {
     if (pausedFor === null) return;
-    const timer = setTimeout(() => dispatch({ type: "pause_over" }), PAUSE_MS);
+    const timer = setTimeout(
+      () => dispatch({ type: "pause_notice_dismissed" }),
+      PAUSE_MS,
+    );
     return () => clearTimeout(timer);
   }, [pausedFor]);
 
@@ -304,12 +310,18 @@ export function AuthApp() {
           type: "session_reread",
           result: { ok: false, error: { error } },
         }),
+      onReachability: (reachable) =>
+        setApiReachable(reachable && navigator.onLine),
     });
+    const offline = () => setApiReachable(false);
     window.addEventListener("online", observer.wake);
+    window.addEventListener("offline", offline);
     document.addEventListener("visibilitychange", observer.wake);
     return () => {
       observer.stop();
+      setApiReachable(true);
       window.removeEventListener("online", observer.wake);
+      window.removeEventListener("offline", offline);
       document.removeEventListener("visibilitychange", observer.wake);
     };
   }, [personId]);
@@ -328,7 +340,7 @@ export function AuthApp() {
       view
         ? {
             organisation: view.organisation.name,
-            online,
+            online: connected,
             api: sitesApi,
             choices,
             locale,
@@ -337,7 +349,7 @@ export function AuthApp() {
             onSwitchSite: (site) => dispatch({ type: "site_opened", site }),
           }
         : null,
-    [view, online, sitesApi, choices, locale, defaults, onSitesChanged],
+    [view, connected, sitesApi, choices, locale, defaults, onSitesChanged],
   );
 
   const organisationId = view?.organisation.id;

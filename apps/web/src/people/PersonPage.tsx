@@ -1,4 +1,11 @@
-import type { PersonDetail, PersonWithLink, Role, Site } from "@hum/session";
+import {
+  type PersonDetail,
+  type PersonWithLink,
+  type Role,
+  type Site,
+  signInLockedUntil,
+  siteClock,
+} from "@hum/session";
 import { iconSize, peopleStyle } from "@hum/tokens";
 import {
   type ReactNode,
@@ -227,6 +234,59 @@ function EndConfirm({
   );
 }
 
+function LockCard({
+  person,
+  until,
+  timeZone,
+  mayUnlock,
+  busy,
+  onUnlock,
+}: {
+  person: PersonDetail;
+  until: string;
+  timeZone: string;
+  mayUnlock: boolean;
+  busy: boolean;
+  onUnlock: () => void;
+}) {
+  const time = siteClock(until, timeZone);
+  return (
+    <section className="lock-card">
+      <Icon id="lock" />
+      <div>
+        <h2 className="lock-card-title">{peopleCopy.lockedUntil(time)}</h2>
+        <p className="lock-card-body">{peopleCopy.lockedBody(time)}</p>
+        {person.may_act ? null : (
+          <p className="lock-card-body">
+            {peopleCopy.unlockSooner(firstName(person.name))}
+          </p>
+        )}
+      </div>
+      {mayUnlock ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary lock-card-action"
+          aria-busy={busy}
+          disabled={busy}
+          onClick={onUnlock}
+        >
+          {busy ? <span className="hum-spinner" aria-hidden="true" /> : null}
+          {peopleCopy.unlockNow}
+        </button>
+      ) : null}
+    </section>
+  );
+}
+
+export function useLockExpiry(until: string | null) {
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!until) return;
+    const timer = setTimeout(rerender, Date.parse(until) - Date.now() + 1);
+    return () => clearTimeout(timer);
+  }, [until]);
+}
+
 function AccessRow({
   title,
   help,
@@ -259,6 +319,7 @@ export function PersonPage({
   site,
   online,
   compact,
+  notify,
   onFailure,
   onChanged,
 }: {
@@ -269,18 +330,21 @@ export function PersonPage({
   site: Site;
   online: boolean;
   compact: boolean;
+  notify: (message: string) => void;
   onFailure: (failure: PeopleFailure) => void;
-  /** The person changed: the list reloads. */
-  onChanged: () => void;
+  onChanged: (person: PersonDetail) => void;
 }) {
   const [page, dispatch] = useReducer(personPageReducer, null, () =>
     openPersonPage(id, issued),
   );
   const [linkShown, setLinkShown] = useState(issued !== null);
   const sending = useRef(false);
+  const detailRequest = useRef(0);
 
   const load = useCallback(() => {
+    const request = ++detailRequest.current;
     api.detail(id).then((result) => {
+      if (request !== detailRequest.current) return;
       dispatch({ type: "loaded", result });
       if (!result.ok) onFailure(result.error);
     });
@@ -294,8 +358,12 @@ export function PersonPage({
     (result: PeopleResult<PersonDetail | PersonWithLink>) => {
       sending.current = false;
       dispatch({ type: "answered", result });
-      if (result.ok) onChanged();
-      else {
+      if (result.ok) {
+        detailRequest.current++;
+        onChanged(
+          "person" in result.value ? result.value.person : result.value,
+        );
+      } else {
         onFailure(result.error);
         if (result.error.error !== "no_connection") load();
       }
@@ -315,9 +383,14 @@ export function PersonPage({
         ? api.issueLink(id)
         : action === "end"
           ? api.endAccess(id)
-          : api.restore(id);
+          : action === "unlock"
+            ? api.unlock(id)
+            : api.restore(id);
     return call.then(answered);
   };
+
+  const shownLock = page.kind === "ready" ? page.person.locked_until : null;
+  useLockExpiry(shownLock);
 
   if (page.kind === "loading") return <PersonSkeleton />;
   if (page.kind === "failed") return null;
@@ -326,6 +399,7 @@ export function PersonPage({
   const first = firstName(person.name);
   const now = new Date();
   const mayAct = online && person.may_act;
+  const locked = signInLockedUntil(person, now);
   const url = link ? linkUrl(window.location.origin, link) : null;
 
   const copyNewLink = async () => {
@@ -353,6 +427,24 @@ export function PersonPage({
         </div>
         <AccessPill access={person.access} />
       </header>
+
+      {locked ? (
+        <LockCard
+          person={person}
+          until={locked}
+          timeZone={site.time_zone}
+          mayUnlock={mayAct}
+          busy={busy === "unlock"}
+          onUnlock={() => {
+            run("unlock")?.then((result) => {
+              if (result.ok) notify(peopleCopy.canSignInAgain(first));
+            });
+          }}
+        />
+      ) : null}
+      {locked && !person.may_act ? (
+        <p className="person-note">{peopleCopy.onlyAdminForAll(first)}</p>
+      ) : null}
 
       {url && linkShown && link && mayAct ? (
         <section className="link-card">
@@ -451,7 +543,9 @@ export function PersonPage({
             </h2>
           </div>
           {!online ? (
-            <p className="person-note">{peopleCopy.accessOffline}</p>
+            <p className="person-note">
+              {locked ? peopleCopy.lockedOffline : peopleCopy.accessOffline}
+            </p>
           ) : (
             <ul className="person-rows">
               {person.access === "active" ? (

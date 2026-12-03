@@ -44,6 +44,7 @@ function row(over: Partial<PersonRow>): PersonRow {
     company_role: null,
     access: "active",
     link: null,
+    locked_until: null,
     you: false,
     may_act: true,
     ...over,
@@ -373,6 +374,33 @@ describe("person page", () => {
     }) as Extract<PersonPage, { kind: "ready" }>;
     assert.equal(page.busy, null);
     assert.equal(page.person, lenaPage);
+  });
+
+  it("unlocks only a locked person it may act on, and keeps a copied link", () => {
+    assert.equal(
+      personPageReducer(ready, { type: "started", action: "unlock" }),
+      ready,
+      "not locked",
+    );
+    const locked = { ...lenaPage, locked_until: "2026-12-03T15:42:00Z" };
+    assert.equal(mayStart({ ...locked, may_act: false }, "unlock"), false);
+    const withLink = openPersonPage("lena", { person: locked, link });
+    const busy = personPageReducer(withLink, {
+      type: "started",
+      action: "unlock",
+    });
+    assert.equal(busy.kind === "ready" && busy.busy, "unlock");
+    const done = personPageReducer(busy, {
+      type: "answered",
+      result: { ok: true, value: lenaPage },
+    });
+    assert.deepEqual(done, {
+      kind: "ready",
+      person: lenaPage,
+      link,
+      busy: null,
+      confirming: false,
+    });
   });
 });
 

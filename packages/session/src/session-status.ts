@@ -22,15 +22,20 @@ export async function checkSessionStatus(
   return "unreachable";
 }
 
-/** A wake event queues one fresh check even if another check is underway. */
+/**
+ * A wake event queues one fresh check even if another check is underway.
+ * Each finished check that keeps the session reports whether the server answered.
+ */
 export function observeSession({
   check,
   canCheck,
   onLost,
+  onReachability,
 }: {
   check: (signal: AbortSignal) => Promise<SessionStatus>;
   canCheck: () => boolean;
   onLost: (reason: SessionLoss) => void;
+  onReachability?: (reachable: boolean) => void;
 }) {
   let stopped = false;
   let inFlight: AbortController | undefined;
@@ -47,13 +52,14 @@ export function observeSession({
     clearTimeout(deadline);
     inFlight = undefined;
     if (stopped) return;
-    if (
-      !request.signal.aborted &&
-      (answer === "signed_out" || answer === "session_ended")
-    ) {
+    const status = request.signal.aborted ? "unreachable" : answer;
+    if (status === "signed_out" || status === "session_ended") {
       stop();
-      onLost(answer);
-    } else if (queued) void run();
+      onLost(status);
+      return;
+    }
+    onReachability?.(status === "active");
+    if (queued) void run();
   };
 
   const timer = setInterval(() => void run(), SESSION_CHECK_MS);

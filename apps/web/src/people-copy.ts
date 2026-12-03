@@ -47,6 +47,18 @@ export const peopleCopy = {
     `${first} can’t join with any link. The record and history stay.`,
   accessOffline:
     "Reset links and ending access come back when this computer reconnects.",
+  lockedOffline:
+    "Unlocking, reset links and ending access come back when this computer reconnects.",
+  lockedUntil: (time: string) => `Sign-in locked until ${time}`,
+  lockedBody: (time: string) =>
+    `Too many wrong passwords. It unlocks by itself at ${time}.`,
+  lockedBadge: "Locked",
+  unlockNow: "Unlock now",
+  unlockSooner: (first: string) =>
+    `An Admin for all of ${first}’s sites can unlock it sooner.`,
+  onlyAdminForAll: (first: string) =>
+    `Only an Admin for all of ${first}’s sites can copy ${first} a reset link, unlock sign-in or end access.`,
+  canSignInAgain: (first: string) => `${first} can sign in again.`,
   copied: "Copied",
   copyFailed: "Copy the link below and send it yourself.",
 

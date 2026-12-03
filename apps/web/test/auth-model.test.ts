@@ -245,7 +245,7 @@ describe("signing in", () => {
     assert.equal(canSignIn(signIn(otherEmail)), true);
   });
 
-  it("a pause lifts after its time", () => {
+  it("dismissing the pause lets the same email retry without retaining the password", () => {
     const paused = run(
       start(),
       { type: "sign_in_sent" },
@@ -254,7 +254,12 @@ describe("signing in", () => {
         result: { ok: false, error: { error: "paused" } },
       },
     );
-    assert.equal(canSignIn(signIn(run(paused, { type: "pause_over" }))), true);
+    const retry = run(paused, edit("password", "another try"), {
+      type: "paused_sign_in_retried",
+    });
+    assert.equal(signIn(retry).email, signIn(paused).email);
+    assert.equal(signIn(retry).password, "");
+    assert.equal(canSignIn(signIn(retry)), true);
   });
 
   it("no connection shows the neutral note and keeps what was typed", () => {

@@ -33,6 +33,7 @@ import {
   rowMeta,
   shareableLink,
   shortDate,
+  signInLock,
   siteChips,
 } from "../src/people/model.ts";
 
@@ -50,6 +51,7 @@ const row = (over: Partial<PersonRow>): PersonRow => ({
   company_role: null,
   access: "active",
   link: null,
+  locked_until: null,
   you: false,
   may_act: true,
   ...over,
@@ -63,6 +65,7 @@ const sam: PersonDetail = {
   company_role: "Manager",
   access: "active",
   link: null,
+  locked_until: null,
   you: false,
   may_act: true,
   sites: [
@@ -722,5 +725,43 @@ describe("people copy", () => {
       copy.addPerson.helper("Grace"),
       "You share an invite link with Grace next",
     );
+  });
+});
+
+describe("a locked sign-in (#191)", () => {
+  const until = "2026-12-03T15:42:00.000Z";
+  const before = new Date("2026-12-03T15:30:00Z");
+
+  it("offers Unlock now only online, to an Admin who may act on the account", () => {
+    const locked = { ...sam, locked_until: until };
+    assert.deepEqual(signInLock(locked, true, before), {
+      until,
+      mayUnlock: true,
+    });
+    assert.deepEqual(signInLock(locked, false, before), {
+      until,
+      mayUnlock: false,
+    });
+    assert.deepEqual(signInLock({ ...locked, may_act: false }, true, before), {
+      until,
+      mayUnlock: false,
+    });
+  });
+
+  it("goes by itself once its time passes", () => {
+    const locked = { ...sam, locked_until: until };
+    assert.equal(signInLock(locked, true, new Date(until)), null);
+    assert.equal(signInLock(sam, true, before), null);
+  });
+
+  it("unlocks through its own path", async () => {
+    const calls: string[] = [];
+    const fetch = async (url: string, init: RequestInit) => {
+      calls.push(`${init.method} ${url}`);
+      return Response.json(sam);
+    };
+    const answer = await peopleApi(SERVER, "token", { fetch }).unlock(sam.id);
+    assert.equal(answer.kind, "ok");
+    assert.deepEqual(calls, [`POST ${SERVER}/api/people/${sam.id}/unlock`]);
   });
 });

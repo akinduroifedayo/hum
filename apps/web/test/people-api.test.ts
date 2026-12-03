@@ -20,6 +20,7 @@ const owenRow: PersonRow = {
     expires_at: "2026-11-26T09:12:00.000Z",
     expired: true,
   },
+  locked_until: null,
   you: false,
   may_act: true,
 };
@@ -32,6 +33,7 @@ const owen: PersonDetail = {
   company_role: null,
   access: "invited",
   link: owenRow.link,
+  locked_until: null,
   you: false,
   may_act: true,
   sites: [
@@ -120,6 +122,15 @@ describe("people API client", () => {
       value: owen,
     });
     assert.equal(ended.sent[0]?.url, `/api/people/${OWEN}/end-access`);
+    const unlocked = server(200, owen);
+    assert.deepEqual(await createPeopleApi(unlocked.fetchImpl).unlock(OWEN), {
+      ok: true,
+      value: owen,
+    });
+    assert.deepEqual(
+      unlocked.sent.map((s) => `${s.method} ${s.url}`),
+      [`POST /api/people/${OWEN}/unlock`],
+    );
   });
 
   it("reads a role change as not_allowed and a taken email with its holder", async () => {
