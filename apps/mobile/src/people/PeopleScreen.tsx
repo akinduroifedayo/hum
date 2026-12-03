@@ -464,7 +464,7 @@ function Filter({
         ]}
       >
         <Icon
-          name="search"
+          name="people-search"
           size={iconSize.standard}
           color={colors.textSecondary}
         />

@@ -24,6 +24,7 @@ const PROBE: SyncedTable = {
   scope: "site_id",
   ops: ["create", "update", "remove"],
   writable: ["label"],
+  needs: "membership",
 };
 
 function siteChange(

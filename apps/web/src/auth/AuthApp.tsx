@@ -41,6 +41,7 @@ import {
   saveRemembered,
 } from "../device.ts";
 import { createLinksApi, linkRoute } from "../links.ts";
+import { createLocationsApi } from "../locations-api.ts";
 import { createPeopleApi } from "../people-api.ts";
 import { mayManagePeople } from "../people-model.ts";
 import { Shell, type ShellPeople, type ShellSites } from "../shell/Shell.tsx";
@@ -126,6 +127,7 @@ export function AuthApp() {
   const sitesApi = useMemo(() => createSitesApi(), []);
   const linksApi = useMemo(() => createLinksApi(), []);
   const peopleApi = useMemo(() => createPeopleApi(), []);
+  const locationsApi = useMemo(() => createLocationsApi(), []);
   const store = useMemo(browserStore, []);
   const [state, dispatch] = useReducer(authReducer, store, (s) =>
     initialAuthState(
@@ -372,6 +374,7 @@ export function AuthApp() {
           session={session}
           sites={sites}
           people={people}
+          locationsApi={locationsApi}
           email={screen.view.person.email}
           sync={{ kind: "synced" }}
           toast={screen.toast}

@@ -11,8 +11,8 @@ import { sheet, sheetLinks } from "./copy.ts";
 
 export type LinkId = keyof typeof sheetLinks;
 
-/** A Manage row that opens its own screen. */
-export type ScreenId = "sites" | "people";
+export type ManageOverlay = "sites" | "people";
+export type ScreenId = ManageOverlay | "locations";
 
 export type SheetRow =
   | { kind: "site"; site: Site; role: Role; current: boolean }
@@ -37,7 +37,7 @@ function link(id: LinkId): SheetRow {
 
 const manageRows: Record<ManageItem, SheetRow> = {
   "Sites & locations": { kind: "screen", id: "sites", label: sheet.sites },
-  Locations: link("locations"),
+  Locations: { kind: "screen", id: "locations", label: sheet.locations },
   "People & roles": { kind: "screen", id: "people", label: sheet.people },
   "Audit trail": link("audit"),
 };

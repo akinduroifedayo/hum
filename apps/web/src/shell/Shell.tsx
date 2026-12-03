@@ -14,11 +14,15 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { MoveDialog } from "../locations/MoveDialog.tsx";
+import { RowMenu } from "../locations/RowMenu.tsx";
+import { useLocations } from "../locations/useLocations.ts";
+import type { LocationsApi } from "../locations-api.ts";
+import { locationsCopy } from "../locations-copy.ts";
 import { PeoplePage } from "../people/PeoplePage.tsx";
 import type { PeopleApi } from "../people-api.ts";
 import { peopleCopy } from "../people-copy.ts";
 import {
-  copy,
   isFilterShortcut,
   type Layout,
   layoutFor,
@@ -68,6 +72,7 @@ export function Shell({
   session,
   sites,
   people,
+  locationsApi,
   email,
   sync,
   toast: announced = null,
@@ -78,6 +83,7 @@ export function Shell({
   sites: ShellSites;
   /** People & roles shows at the open site only when it is in `people.sites`. */
   people?: ShellPeople;
+  locationsApi: LocationsApi;
   /** The signed-in person's email; the development preview has none. */
   email?: string;
   sync: SyncState;
@@ -90,10 +96,16 @@ export function Shell({
   const layout = useLayout();
   const site = currentSite(session);
   const role = currentRole(session);
-  const canAddAssets = can(role, "editAssetsAndLocations");
-  const assetCount = 0;
+  const locations = useLocations({
+    api: locationsApi,
+    siteId: site.id,
+    roleMayEdit: can(role, "editAssetsAndLocations"),
+    online: sites.online,
+    onSignedOut: sites.onSitesChanged,
+  });
+  const { load } = locations.state;
+  const railless = load.kind === "loaded" && load.rows.length === 0;
 
-  const [query, setQuery] = useState("");
   const [trayOpen, setTrayOpen] = useState(false);
   const [page, setPage] = useState<ShellPage>("assets");
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -181,19 +193,20 @@ export function Shell({
 
   const tray = (
     <Tray
-      query={query}
-      onQuery={setQuery}
+      locations={locations}
       filterRef={filterRef}
       siteName={site.name}
-      assetCount={assetCount}
       onClose={compact ? closeTray : undefined}
+      onOpened={compact ? closeTray : undefined}
     />
   );
-  const rail = <Rail activityCount={0} />;
+  const rail = railless ? null : (
+    <Rail state={locations.state} siteName={site.name} siteCode={site.code} />
+  );
 
   return (
     <div
-      className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" ? " has-no-rail" : ""}`}
+      className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
     >
       <Dock
         session={session}
@@ -238,7 +251,7 @@ export function Shell({
             className={`shell-tray is-drawer${drawerOpen ? " is-open" : ""}`}
             role="dialog"
             aria-modal="true"
-            aria-label={copy.assets}
+            aria-label={locationsCopy.treeLabel(site.name)}
             inert={!drawerOpen}
             onKeyDown={onDrawerKey}
           >
@@ -246,16 +259,18 @@ export function Shell({
           </aside>
         </>
       ) : (
-        <aside className="shell-tray" aria-label={copy.assets}>
+        <aside
+          className="shell-tray"
+          aria-label={locationsCopy.treeLabel(site.name)}
+        >
           {tray}
         </aside>
       )}
       {settings !== "assets" ? null : (
         <WorkSheet
           siteName={site.name}
-          canAddAssets={canAddAssets}
-          assetCount={assetCount}
-          notify={notify}
+          siteCode={site.code}
+          locations={locations}
           drawer={
             compact
               ? {
@@ -278,6 +293,12 @@ export function Shell({
         commandRef={commandRef}
         notify={notify}
       />
+      {settings !== "assets" ? null : (
+        <>
+          <RowMenu locations={locations} siteName={site.name} />
+          <MoveDialog locations={locations} siteName={site.name} />
+        </>
+      )}
       <Toast message={toast} onDone={clearToast} />
     </div>
   );

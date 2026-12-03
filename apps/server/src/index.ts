@@ -7,6 +7,7 @@ import {
   databaseLoginProblem,
   databaseUnreachableMessage,
 } from "./database-login.ts";
+import { createLocationsService } from "./locations.ts";
 import { createPeopleService } from "./people.ts";
 import { createSitesService } from "./sites.ts";
 import { createSyncService } from "./sync.ts";
@@ -49,6 +50,7 @@ const services = databaseUrl
       auth,
       sync: createSyncService({ pool }),
       sites: createSitesService({ pool }),
+      locations: createLocationsService({ pool }),
       people: createPeopleService({ pool, auth }),
     }
   : undefined;

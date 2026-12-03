@@ -6,11 +6,7 @@ import { freshDatabase } from "@hum/db/testing";
 import type { SessionView, SetupRequest } from "@hum/session";
 import pg from "pg";
 import { createApp } from "../src/app.ts";
-import {
-  createAuthService,
-  SESSIONS_ACTOR,
-  SIGN_IN_ACTOR,
-} from "../src/auth.ts";
+import { SESSIONS_ACTOR, SIGN_IN_ACTOR } from "../src/auth.ts";
 import { services } from "./sync-harness.ts";
 
 // Invented sample data only.
@@ -40,10 +36,10 @@ function setupBody(overrides: Partial<SetupRequest> = {}): SetupRequest {
 
 async function start() {
   const db = await freshDatabase();
-  const auth = createAuthService({ pool: db.appPool });
+  const appServices = services(db.appPool);
   const app = createApp({
     checkDatabase: async () => ({ version: "test" }),
-    services: { ...services(db.appPool), auth },
+    services: appServices,
   });
   const post = (path: string, body: unknown, headers = {}, base = BASE) =>
     app.request(`${base}${path}`, {
@@ -53,7 +49,7 @@ async function start() {
     });
   const get = (path: string, headers = {}) =>
     app.request(`${BASE}${path}`, { headers });
-  return { ...db, auth, app, post, get };
+  return { ...db, auth: appServices.auth, app, post, get };
 }
 
 type Server = Awaited<ReturnType<typeof start>>;

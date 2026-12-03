@@ -43,6 +43,12 @@ export interface RefusedChange {
   detail?: string | undefined;
 }
 
+export interface RecordWithSync {
+  record: LocalRecord;
+  sync: SyncState;
+  refusal: RefusedChange | null;
+}
+
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = FULL;
@@ -196,6 +202,50 @@ function viewOf(
   return siteId === undefined ? undefined : { site_id: siteId, data, base };
 }
 
+function localRecord(
+  table: string,
+  id: string,
+  server: ServerRecord | undefined,
+  entries: OutboxEntry[],
+): LocalRecord | undefined {
+  const view = viewOf(server, entries);
+  if (!view) return undefined;
+  return {
+    table,
+    id,
+    site_id: view.site_id,
+    version: server?.version ?? 0,
+    field_versions: server?.row.field_versions ?? {},
+    data: view.data,
+  };
+}
+
+function syncStateOf(entries: OutboxEntry[], openConflict: boolean): SyncState {
+  if (openConflict || entries.some((e) => e.receipt?.outcome === "refused"))
+    return "needs_review";
+  for (const state of PENDING_STATES_MOST_BEHIND_FIRST)
+    if (entries.some((e) => e.state === state)) return state;
+  return "synced";
+}
+
+function refusalOf({ change, receipt }: OutboxEntry): RefusedChange | null {
+  return receipt?.outcome === "refused"
+    ? { change, reason: receipt.reason, detail: receipt.detail }
+    : null;
+}
+
+function hasConflictNotYetPulled(
+  entries: OutboxEntry[],
+  hasConflict: (id: string) => boolean,
+): boolean {
+  return entries.some(
+    (e) =>
+      e.receipt !== null &&
+      e.receipt.outcome !== "refused" &&
+      e.receipt.conflicts.some((c) => !hasConflict(c.id)),
+  );
+}
+
 export class DeviceStore {
   private readonly db: SqlDriver;
   private closed = false;
@@ -260,17 +310,12 @@ export class DeviceStore {
   }
 
   record(table: string, id: string): LocalRecord | undefined {
-    const server = this.serverRecord(table, id);
-    const view = viewOf(server, this.entries(table, id));
-    if (!view) return undefined;
-    return {
+    return localRecord(
       table,
       id,
-      site_id: view.site_id,
-      version: server?.version ?? 0,
-      field_versions: server?.row.field_versions ?? {},
-      data: view.data,
-    };
+      this.serverRecord(table, id),
+      this.entries(table, id),
+    );
   }
 
   records(table: string): LocalRecord[] {
@@ -285,26 +330,74 @@ export class DeviceStore {
       .filter((r): r is LocalRecord => r !== undefined);
   }
 
+  /** A table's device views, with sync state and latest refusal, read in batches. */
+  recordsWithSync(table: string): RecordWithSync[] {
+    const server = new Map(
+      this.db
+        .all<ServerRecordRow & { id: string }>(
+          "SELECT id, site_id, version, row FROM server_record WHERE table_name = ?",
+          [table],
+        )
+        .map((r) => [r.id, { ...r, row: JSON.parse(r.row) as ServerRow }]),
+    );
+    const entries = new Map<string, OutboxEntry[]>();
+    for (const row of this.db.all<OutboxRow & { record_id: string }>(
+      "SELECT * FROM outbox WHERE table_name = ? ORDER BY seq",
+      [table],
+    )) {
+      const group = entries.get(row.record_id);
+      if (group) group.push(toEntry(row));
+      else entries.set(row.record_id, [toEntry(row)]);
+    }
+    const knownConflicts = new Set<string>();
+    const openConflicts = new Set<string>();
+    for (const conflict of this.db.all<{
+      id: string;
+      open_record: string | null;
+    }>(
+      `SELECT id, CASE WHEN json_extract(row, '$.table_name') = ?
+                         AND json_extract(row, '$.status') = 'open'
+                      THEN json_extract(row, '$.record_id') END AS open_record
+       FROM server_record WHERE table_name = 'sync_conflict'`,
+      [table],
+    )) {
+      knownConflicts.add(conflict.id);
+      if (conflict.open_record !== null)
+        openConflicts.add(conflict.open_record);
+    }
+
+    const views: RecordWithSync[] = [];
+    for (const id of new Set([...server.keys(), ...entries.keys()])) {
+      const outbox = entries.get(id) ?? [];
+      const record = localRecord(table, id, server.get(id), outbox);
+      if (!record) continue;
+      const openConflict =
+        openConflicts.has(id) ||
+        hasConflictNotYetPulled(outbox, (id) => knownConflicts.has(id));
+      const latestRefusal = outbox.findLast(
+        (e) => e.receipt?.outcome === "refused",
+      );
+      views.push({
+        record,
+        sync: syncStateOf(outbox, openConflict),
+        refusal: latestRefusal ? refusalOf(latestRefusal) : null,
+      });
+    }
+    return views;
+  }
+
   recordSyncState(table: string, id: string): SyncState | undefined {
-    if (!this.record(table, id)) return undefined;
     const entries = this.entries(table, id);
-    if (
-      this.hasOpenConflict(table, id, entries) ||
-      entries.some((e) => e.receipt?.outcome === "refused")
-    )
-      return "needs_review";
-    for (const state of PENDING_STATES_MOST_BEHIND_FIRST)
-      if (entries.some((e) => e.state === state)) return state;
-    return "synced";
+    if (!localRecord(table, id, this.serverRecord(table, id), entries))
+      return undefined;
+    return syncStateOf(entries, this.hasOpenConflict(table, id, entries));
   }
 
   /** Changes the server refused for this record, oldest first. They stay until a person resends or discards them (#76). */
   refusedChanges(table: string, id: string): RefusedChange[] {
-    return this.entries(table, id).flatMap(({ change, receipt }) =>
-      receipt?.outcome === "refused"
-        ? [{ change, reason: receipt.reason, detail: receipt.detail }]
-        : [],
-    );
+    return this.entries(table, id)
+      .map(refusalOf)
+      .filter((refusal) => refusal !== null);
   }
 
   outbox(): OutboxEntry[] {
@@ -566,13 +659,9 @@ export class DeviceStore {
   }
 
   private hasConflictNotYetPulled(entries: OutboxEntry[]): boolean {
-    return entries.some(
-      (e) =>
-        e.receipt !== null &&
-        e.receipt.outcome !== "refused" &&
-        e.receipt.conflicts.some(
-          (c) => this.serverRecord("sync_conflict", c.id) === undefined,
-        ),
+    return hasConflictNotYetPulled(
+      entries,
+      (id) => this.serverRecord("sync_conflict", id) !== undefined,
     );
   }
 

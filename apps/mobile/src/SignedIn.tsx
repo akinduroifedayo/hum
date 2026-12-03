@@ -8,7 +8,7 @@ import {
 import { type DeviceStore, httpTransport, SyncEngine } from "@hum/sync/device";
 import type { NativePlatform } from "@hum/tokens";
 import { useNetworkState } from "expo-network";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState, StyleSheet, View } from "react-native";
 import { authApi } from "./auth/api.ts";
 import { firstRun, noSite, signOut } from "./auth/copy.ts";
@@ -21,13 +21,15 @@ import {
   type SessionCheck,
 } from "./auth/session-check.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
+import type { LocationsData } from "./locations/AssetsTab";
+import { editLocations, locationsOf } from "./locations/store.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import type { StoreStatus } from "./shell/copy";
 import { DevGroup } from "./shell/DevGroup";
 import { PhoneShell } from "./shell/PhoneShell";
 import { previewAs } from "./shell/session";
-import type { ScreenId } from "./shell/sheet.ts";
+import type { ManageOverlay } from "./shell/sheet.ts";
 import {
   type Connection,
   liveStatus,
@@ -83,9 +85,12 @@ export function SignedIn({
   const [syncFailed, setSyncFailed] = useState(false);
   const [role, setRole] = useState<Role | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [screen, setScreen] = useState<ScreenId | null>(null);
+  const [screen, setScreen] = useState<ManageOverlay | null>(null);
   const people = useRef(newPeopleMemory());
+  /** Bumped after every local write and sync, so screens read the store again. */
+  const [revision, setRevision] = useState(0);
   const refresh = useRef(() => {});
+  const syncNow = useRef(() => {});
   const wasOffline = useRef(networkDown);
   useEffect(() => {
     if (wasOffline.current && !networkDown) refresh.current();
@@ -124,7 +129,15 @@ export function SignedIn({
       ),
     );
 
+    // One push and pull at a time; a change made meanwhile goes up right after.
+    let running = false;
+    let again = false;
     const sync = async () => {
+      if (running) {
+        again = true;
+        return;
+      }
+      running = true;
       try {
         const pushed = await engine.push();
         const pulled = pushed && (await engine.pull());
@@ -140,9 +153,17 @@ export function SignedIn({
         console.error("sync failed:", err);
         setStoreStatus({ status: "ready", pending: opened.pendingCount() });
         setSyncFailed(true);
+      } finally {
+        running = false;
+        if (live) setRevision((r) => r + 1);
+      }
+      if (again && live) {
+        again = false;
+        sync();
       }
     };
     sync();
+    syncNow.current = sync;
 
     let check: SessionCheck = "done";
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -191,6 +212,7 @@ export function SignedIn({
       foreground.remove();
       clearInterval(timer);
       refresh.current = () => {};
+      syncNow.current = () => {};
       store.current = null;
       opened.close();
     };
@@ -206,6 +228,16 @@ export function SignedIn({
   };
 
   const session = sessionFromView(profile.view, profile.siteCode ?? undefined);
+  const siteId = session ? currentSite(session).id : null;
+  const ready = storeStatus.status === "ready";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks a write or sync the store ref can't show
+  const nodes = useMemo(
+    () =>
+      ready && siteId && store.current
+        ? locationsOf(store.current, siteId)
+        : [],
+    [ready, siteId, revision],
+  );
   if (!session)
     return (
       <ShellProvider platform={platform}>
@@ -229,6 +261,26 @@ export function SignedIn({
     onProfile((p) => ({ ...p, siteCode: code }));
     if (!onDevice) refresh.current();
     return true;
+  };
+  const opened = store.current;
+  const locations: LocationsData = {
+    nodes,
+    loading:
+      storeStatus.status === "opening" ||
+      (opened?.record("site", currentSite(session).id) === undefined &&
+        connection === "online" &&
+        !syncFailed),
+    edit: opened
+      ? (edit) => {
+          const result = editLocations(opened, currentSite(session).id, edit);
+          if (result.ok) {
+            setStoreStatus({ status: "ready", pending: opened.pendingCount() });
+            setRevision((r) => r + 1);
+            syncNow.current();
+          }
+          return result;
+        }
+      : null,
   };
   const live = liveStatus({
     pending: storeStatus.status === "ready" ? storeStatus.pending : 0,
@@ -257,6 +309,7 @@ export function SignedIn({
         screen={screen}
         onOpenScreen={setScreen}
         onSignOut={confirmSignOut}
+        locations={locations}
         sheetFooter={
           __DEV__ ? (
             <DevGroup

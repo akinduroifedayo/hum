@@ -1,17 +1,11 @@
 export const comingLater = {
   today: "Work orders are coming in a later version.",
   parts: "Parts are coming in a later version.",
-  add: "Adding assets and locations is coming in a later version.",
   scan: "Scanning QR labels is coming in a later version.",
-  addLocation: "Adding locations is coming in a later version.",
   account: "Your account is coming in a later version.",
 };
 
 export const sheetLinks = {
-  locations: {
-    label: "Locations",
-    message: "Locations are coming in a later version.",
-  },
   audit: {
     label: "Audit trail",
     message: "The audit trail is coming in a later version.",
@@ -29,14 +23,6 @@ export const tabLabels = {
   inbox: "Inbox",
 };
 
-export const emptyAssets = {
-  title: "No assets yet",
-  canAdd: (site: string) =>
-    `Tap + to add the first asset for ${site}. It works without signal.`,
-  readOnly: (site: string) => `No assets have been added to ${site} yet.`,
-  addLocation: "Add location",
-};
-
 export const emptyInbox = {
   title: "Nothing needs review",
   body: "Changes that need a decision show up here.",
@@ -46,7 +32,6 @@ export const header = {
   noConnection: "No connection",
   siteChip: (site: string) => `${site}, site and account`,
   scan: "Scan QR label",
-  add: "Add asset",
 };
 
 export const syncError = {
@@ -64,6 +49,7 @@ export const sheet = {
   siteGroup: "Site",
   sites: "Sites",
   people: "People & roles",
+  locations: "Locations",
   allSites: "all sites",
   currentSite: "Current site",
   manageGroup: "Manage",

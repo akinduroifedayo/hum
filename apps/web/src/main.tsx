@@ -5,11 +5,13 @@ import "./shell.css";
 import "./auth.css";
 import "./sites.css";
 import "./people.css";
+import "./locations.css";
 import { type Role, sampleSession, withRole } from "@hum/session";
 import { StrictMode, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { AuthApp } from "./auth/AuthApp.tsx";
+import { createPreviewLocationsApi } from "./locations/preview-api.ts";
 import { createPeopleApi } from "./people-api.ts";
 import { mayManagePeople } from "./people-model.ts";
 import { Shell } from "./shell/Shell.tsx";
@@ -32,6 +34,7 @@ function Preview({ role }: { role: Role }) {
   const session = { ...withRole(sampleSession, role), currentSiteCode: code };
   const api = useMemo(() => createSitesApi(), []);
   const peopleApi = useMemo(() => createPeopleApi(), []);
+  const locationsApi = useMemo(() => createPreviewLocationsApi(), []);
   const choices = useMemo(() => {
     let made: ReturnType<typeof siteChoices> | null = null;
     return () => {
@@ -58,6 +61,7 @@ function Preview({ role }: { role: Role }) {
         sites: mayManagePeople([role]) ? session.sites : [],
         onPeopleChanged: () => {},
       }}
+      locationsApi={locationsApi}
       sync={{ kind: "synced" }}
       onSignOut={() => window.location.assign("/")}
     />

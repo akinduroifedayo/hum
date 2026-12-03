@@ -380,7 +380,10 @@ export function SiteSheet({
               choosing={choosing}
               onSelectSite={onSelectSite}
               onOpenScreen={(id) => {
-                returnOffset.current = { x: 0, y: scrollY.current };
+                returnOffset.current = {
+                  x: 0,
+                  y: id === "locations" ? 0 : scrollY.current,
+                };
                 onOpenScreen(id);
               }}
               onMessage={onMessage}

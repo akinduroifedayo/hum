@@ -3,7 +3,6 @@ import { describe, it } from "node:test";
 import { type Role, roles, sampleSession } from "@hum/session";
 import {
   comingLater,
-  emptyAssets,
   emptyInbox,
   storeLine,
   syncError,
@@ -17,12 +16,7 @@ import {
 import { previewAs, shortName } from "../src/shell/session.ts";
 import { accountLine, sheetGroups, siteDetail } from "../src/shell/sheet.ts";
 import { syncPill } from "../src/shell/sync.ts";
-import {
-  addButton,
-  defaultTab,
-  hasAddButton,
-  tabs,
-} from "../src/shell/tabs.ts";
+import { defaultTab, hasAddButton, mayAdd, tabs } from "../src/shell/tabs.ts";
 
 describe("tabs", () => {
   it("keeps Today, Assets, Parts and Inbox in place and opens on Assets", () => {
@@ -47,7 +41,7 @@ describe("tabs", () => {
   });
 
   it("shows + on Assets only to roles that may add assets and locations", () => {
-    const withAdd = roles.filter((r) => addButton("assets", r) !== null);
+    const withAdd = roles.filter((r) => mayAdd("assets", r));
     assert.deepEqual(withAdd, [
       "Planner",
       "Storekeeper",
@@ -55,11 +49,7 @@ describe("tabs", () => {
       "Manager",
       "Admin",
     ]);
-    assert.equal(
-      addButton("assets", "Planner")?.message,
-      "Adding assets and locations is coming in a later version.",
-    );
-    assert.equal(addButton("inbox", "Admin"), null);
+    assert.equal(mayAdd("inbox", "Admin"), false);
     assert.equal(hasAddButton("Admin"), true);
     assert.equal(hasAddButton("Technician"), false);
   });
@@ -143,11 +133,12 @@ describe("site & account sheet", () => {
     });
   });
 
-  it("says Locations are coming later on a Supervisor's sheet", () => {
-    const [locations] = links("Supervisor");
-    assert.deepEqual(locations && [locations.id, locations.message], [
-      "locations",
-      "Locations are coming in a later version.",
+  it("opens Locations from a Supervisor's Manage group", () => {
+    const manage = sheetGroups(previewAs("Supervisor")).find(
+      (g) => g.id === "manage",
+    );
+    assert.deepEqual(manage?.rows, [
+      { kind: "screen", id: "locations", label: "Locations" },
     ]);
   });
 
@@ -164,7 +155,9 @@ describe("site & account sheet", () => {
     const screens = (role: Role) =>
       sheetGroups(previewAs(role))
         .flatMap((g) => g.rows)
-        .filter((r) => r.kind === "screen");
+        .filter(
+          (r) => r.kind === "screen" && (r.id === "sites" || r.id === "people"),
+        );
     assert.deepEqual(screens("Admin"), [
       { kind: "screen", id: "sites", label: "Sites" },
       { kind: "screen", id: "people", label: "People & roles" },
@@ -241,18 +234,6 @@ describe("copy", () => {
     assert.equal(
       comingLater.scan,
       "Scanning QR labels is coming in a later version.",
-    );
-    assert.equal(
-      comingLater.addLocation,
-      "Adding locations is coming in a later version.",
-    );
-    assert.equal(
-      emptyAssets.canAdd("Dallas Plant 02"),
-      "Tap + to add the first asset for Dallas Plant 02. It works without signal.",
-    );
-    assert.equal(
-      emptyAssets.readOnly("Dallas Plant 02"),
-      "No assets have been added to Dallas Plant 02 yet.",
     );
     assert.deepEqual(emptyInbox, {
       title: "Nothing needs review",

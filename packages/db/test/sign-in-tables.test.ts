@@ -111,6 +111,7 @@ describe("sign-in tables (#64)", () => {
           "0004_add_only_actor.sql",
           "0005_organisation_units.sql",
           "0006_sync_epoch.sql",
+          "0007_location.sql",
           "0007_people.sql",
         ]);
         const units = await old.query<{ units: string }>(
