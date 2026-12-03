@@ -45,6 +45,7 @@ describe("records: one write path with an audit entry", () => {
       createRecord<Site>(tx, "site", {
         organisation_id: org.id,
         name: "North Plant",
+        code: "NP",
         time_zone: "Europe/Berlin",
         currency: "EUR",
       }),
@@ -60,6 +61,7 @@ describe("records: one write path with an audit entry", () => {
         createRecord(tx, "site", {
           organisation_id: org.id,
           name: "Nowhere",
+          code: "NW1",
           time_zone: "Mars/Olympus",
           currency: "EUR",
         }),
@@ -71,6 +73,7 @@ describe("records: one write path with an audit entry", () => {
         createRecord(tx, "site", {
           organisation_id: org.id,
           name: "Nowhere",
+          code: "NW2",
           time_zone: "UTC",
           currency: "eu",
         }),
@@ -84,6 +87,7 @@ describe("records: one write path with an audit entry", () => {
       createRecord<Site>(tx, "site", {
         organisation_id: org.id,
         name: "South Plant",
+        code: "SP",
         time_zone: "America/Chicago",
         currency: "USD",
       }),
@@ -114,6 +118,7 @@ describe("records: one write path with an audit entry", () => {
       createRecord<Site>(tx, "site", {
         organisation_id: org.id,
         name: "East Plant",
+        code: "EP",
         time_zone: "Asia/Tokyo",
         currency: "JPY",
       }),
@@ -138,6 +143,7 @@ describe("records: one write path with an audit entry", () => {
       const site = await createRecord<Site>(tx, "site", {
         organisation_id: org.id,
         name: "Harbour Plant",
+        code: "HP",
         time_zone: "Europe/Lisbon",
         currency: "EUR",
       });
@@ -156,6 +162,7 @@ describe("records: one write path with an audit entry", () => {
       createRecord<Site>(tx, "site", {
         organisation_id: org.id,
         name: "West Plant",
+        code: "WP",
         time_zone: "UTC",
         currency: "GBP",
       }),
@@ -188,6 +195,7 @@ describe("records: one write path with an audit entry", () => {
       createRecord<Site>(tx, "site", {
         organisation_id: org.id,
         name: "Spare Plant",
+        code: "XP",
         time_zone: "UTC",
         currency: "GBP",
       }),

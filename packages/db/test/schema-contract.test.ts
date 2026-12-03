@@ -27,7 +27,7 @@ describe("schema contract", () => {
     assert.deepEqual(await migrate(pool), []);
   });
 
-  it("covers the tables so far: organisation, site, the audit trail and sync", async () => {
+  it("covers the tables so far: organisation, site, the audit trail, sync and sign-in", async () => {
     const res = await pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' ORDER BY table_name`,
@@ -36,8 +36,12 @@ describe("schema contract", () => {
       res.rows.map((r) => r.table_name),
       [
         "audit_entry",
+        "auth_session",
+        "login",
         "organisation",
+        "person",
         "schema_migration",
+        "sign_in_failure",
         "site",
         "site_member",
         "sync_change",

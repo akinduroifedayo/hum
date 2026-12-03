@@ -41,6 +41,7 @@ export async function startSyncHarness(
     createRecord(tx, "organisation", { name: "Example Foods Ltd" }),
   );
   const stores: DeviceStore[] = [];
+  let sites = 0;
 
   const harness = {
     ...db,
@@ -56,6 +57,7 @@ export async function startSyncHarness(
         const site = await createRecord<Site>(tx, "site", {
           organisation_id: org.id,
           name,
+          code: `S${++sites}`,
           time_zone: "Europe/Berlin",
           currency: "EUR",
         });
