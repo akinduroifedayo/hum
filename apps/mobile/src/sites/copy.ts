@@ -35,7 +35,7 @@ export const siteForm = {
   nameInlinePlaceholder: "Dallas Plant 02",
   code: "Short code",
   codePlaceholder: "D02",
-  codeHelp: "Shown on the site badge. 2 to 4 letters or numbers.",
+  codeHelp: "Shown on the site chip at the top of the app. 2 to 4 characters.",
   timeZone: "Time zone",
   currency: "Currency",
   adminNote: "You’ll be the Admin of this site.",
@@ -49,6 +49,6 @@ export const refused = {
   body: (site: string, action: string) =>
     `Your roles at ${site} no longer let you ${action}. Nothing was changed. This screen now shows what you can do.`,
   addSites: "add sites",
-  editSite: "change this site",
+  editSite: "edit this site",
   ok: "OK",
 };

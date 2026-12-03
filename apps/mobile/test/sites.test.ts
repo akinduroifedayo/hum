@@ -382,14 +382,14 @@ describe("site form", () => {
       refused.title,
     ])
       assert.ok(design.includes(text.replaceAll("’", "'")), text);
-    assert.equal(
-      siteForm.codeHelp,
-      "Shown on the site badge. 2 to 4 letters or numbers.",
+    assert.ok(
+      designMd.includes(`Short code help on phones: \`${siteForm.codeHelp}\``),
     );
     assert.equal(
       refused.body("Dallas Plant 02", refused.editSite),
-      "Your roles at Dallas Plant 02 no longer let you change this site. Nothing was changed. This screen now shows what you can do.",
+      "Your roles at Dallas Plant 02 no longer let you edit this site. Nothing was changed. This screen now shows what you can do.",
     );
+    assert.equal(refused.addSites, "add sites");
   });
 });
 
