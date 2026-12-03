@@ -1,74 +1,230 @@
-import { currentRole, type Role, roles, sampleSession } from "@hum/session";
+import {
+  checkSessionStatus,
+  observeSession,
+  SESSION_STATUS_PATH,
+  type SessionLoss,
+} from "@hum/session";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
-import { Platform } from "react-native";
+import { useCallback, useEffect, useReducer, useState } from "react";
+import { Alert, AppState, Platform, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useHumAppearance } from "./src/appearance";
-import type { StoreStatus } from "./src/shell/copy";
-import { DevGroup } from "./src/shell/DevGroup";
-import { PhoneShell } from "./src/shell/PhoneShell";
-import { previewAs } from "./src/shell/session";
-import { previewStatuses } from "./src/shell/sync";
+import { authApi, type PhoneSignIn } from "./src/auth/api.ts";
+import { ChooseSiteScreen } from "./src/auth/ChooseSiteScreen";
+import { signOut } from "./src/auth/copy.ts";
+import { FirstRunScreen } from "./src/auth/FirstRunScreen";
+import { humCloudUrl } from "./src/auth/hum-cloud";
+import { initialState, profileOf, reduce } from "./src/auth/machine.ts";
+import { newProfile, type Profile } from "./src/auth/profile.ts";
+import { SignInScreen } from "./src/auth/SignInScreen";
+import { credentialFetch, devBuild } from "./src/auth/server.ts";
+import {
+  deviceId,
+  forgetToken,
+  holdSignOut,
+  loadSaved,
+  saveProfile,
+  saveSignIn,
+  sendPendingSignOut,
+} from "./src/auth/storage";
+import { SignedIn } from "./src/SignedIn";
+import { ShellProvider } from "./src/shell/ui";
 import { openPhoneStore } from "./src/sync";
 import { TokensSample } from "./src/TokensSample";
 
 const platform = Platform.OS === "android" ? "android" : "ios";
 
-const next = <T,>(items: readonly T[], item: T) =>
-  items[(items.indexOf(item) + 1) % items.length] as T;
+/** This person's queued changes, read from their own store and closed again. */
+function queuedFor(profile: Profile): number {
+  try {
+    const store = openPhoneStore(profile.server, profile.view.person.id);
+    try {
+      return store.pendingCount();
+    } finally {
+      store.close();
+    }
+  } catch {
+    return 0;
+  }
+}
 
 export function App() {
-  const { scheme } = useHumAppearance();
-  const [role, setRole] = useState<Role>(currentRole(sampleSession));
-  const [preview, setPreview] = useState(previewStatuses[0]);
+  const { scheme, colors } = useHumAppearance();
+  const [state, dispatch] = useReducer(reduce, initialState);
   const [showTokens, setShowTokens] = useState(false);
-  const [storeStatus, setStoreStatus] = useState<StoreStatus>({
-    status: "opening",
-  });
+  const profile = profileOf(state);
 
-  // Opens the sync store at start, so the bundle carries it; the shell shows
-  // sample sync states until offline records (#75) land.
   useEffect(() => {
-    try {
-      const store = openPhoneStore();
-      const pending = store.pendingCount();
-      console.log(`phone store ready, ${pending} changes waiting`);
-      setStoreStatus({ status: "ready", pending });
-      return () => store.close();
-    } catch (err) {
-      console.error("phone store failed to open:", err);
-      setStoreStatus({
-        status: "failed",
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
+    loadSaved().then(({ profile, token }) => {
+      dispatch({ type: "booted", profile, token, humCloud: humCloudUrl });
+      sendPendingSignOut(authApi);
+    });
+    const foreground = AppState.addEventListener("change", (now) => {
+      if (now === "active") sendPendingSignOut(authApi);
+    });
+    return () => foreground.remove();
   }, []);
+
+  useEffect(() => {
+    if (profile) saveProfile(profile);
+  }, [profile]);
+
+  const token = "token" in state ? state.token : null;
+  const server = profile?.server;
+  const loseSession = useCallback((error: SessionLoss) => {
+    dispatch({ type: "session-lost", error });
+    void forgetToken();
+  }, []);
+  useEffect(() => {
+    if (!token || !server) return;
+    const send = credentialFetch(server, devBuild);
+    const observer = observeSession({
+      check: (signal) =>
+        checkSessionStatus(() =>
+          send(server + SESSION_STATUS_PATH, {
+            headers: { authorization: `Bearer ${token}` },
+            signal,
+          }),
+        ),
+      canCheck: () => AppState.currentState !== "background",
+      onLost: loseSession,
+    });
+    const subscription = AppState.addEventListener("change", (now) => {
+      if (now === "active") observer.wake();
+    });
+    return () => {
+      observer.stop();
+      subscription.remove();
+    };
+  }, [server, token, loseSession]);
+
+  const checking = state.kind === "checking" ? state.server : null;
+  useEffect(() => {
+    if (!checking) return;
+    authApi(checking.address)
+      .setupState()
+      .then((answer) =>
+        dispatch({
+          type: "setup-checked",
+          server: checking,
+          answer: answer.kind === "ok" ? answer.value : "unreachable",
+        }),
+      );
+  }, [checking]);
+
+  const [queued, setQueued] = useState(0);
+  const endedProfile = state.kind === "session-ended" ? state.profile : null;
+  useEffect(() => {
+    if (endedProfile) setQueued(queuedFor(endedProfile));
+  }, [endedProfile]);
+
+  const signedIn = useCallback(
+    async (
+      server: string,
+      { session, token }: PhoneSignIn,
+      via: "sign-in" | "setup",
+      siteCode: string | null,
+    ) => {
+      const profile = { ...newProfile(server, session), siteCode };
+      await saveSignIn(profile, token);
+      dispatch({ type: "signed-in", profile, token, via });
+      sendPendingSignOut(authApi);
+    },
+    [],
+  );
+
+  const lastSiteFor = (server: string, personId: string) =>
+    profile?.server === server && profile.view.person.id === personId
+      ? profile.siteCode
+      : null;
+
+  const screen = (() => {
+    switch (state.kind) {
+      case "booting":
+      case "checking":
+        return <View style={{ flex: 1, backgroundColor: colors.canvas }} />;
+      case "first-run":
+        return (
+          <FirstRunScreen
+            state={state}
+            deviceId={deviceId}
+            dispatch={dispatch}
+            onSignedIn={(server, answer, siteCode) =>
+              signedIn(server, answer, "setup", siteCode)
+            }
+          />
+        );
+      case "sign-in":
+      case "session-ended":
+        return (
+          <SignInScreen
+            key={state.kind}
+            state={state}
+            humCloud={humCloudUrl}
+            queued={state.kind === "session-ended" ? queued : 0}
+            deviceId={deviceId}
+            dispatch={dispatch}
+            onSignedIn={(server, answer) =>
+              signedIn(
+                server,
+                answer,
+                "sign-in",
+                lastSiteFor(server, answer.session.person.id),
+              )
+            }
+          />
+        );
+      case "choose-site":
+        return (
+          <ChooseSiteScreen
+            profile={state.profile}
+            onChoose={(siteCode) => dispatch({ type: "site-chosen", siteCode })}
+            onSignOut={() => {
+              const leave = async () => {
+                await holdSignOut(state.profile, state.token);
+                dispatch({ type: "signed-out" });
+                sendPendingSignOut(authApi);
+              };
+              const pending = queuedFor(state.profile);
+              if (pending === 0) return leave();
+              Alert.alert(signOut.title(pending), signOut.body, [
+                { text: signOut.cancel, style: "cancel" },
+                { text: signOut.confirm, onPress: leave },
+              ]);
+            }}
+          />
+        );
+      case "signed-in":
+        return showTokens ? (
+          <TokensSample onClose={() => setShowTokens(false)} />
+        ) : (
+          <SignedIn
+            platform={platform}
+            profile={state.profile}
+            token={state.token}
+            via={state.via}
+            onProfile={(change) =>
+              dispatch({ type: "profile-changed", change })
+            }
+            onLost={loseSession}
+            onSignOut={async () => {
+              await holdSignOut(state.profile, state.token);
+              dispatch({ type: "signed-out" });
+              sendPendingSignOut(authApi);
+            }}
+            onDesignTokens={() => setShowTokens(true)}
+          />
+        );
+    }
+  })();
 
   return (
     <SafeAreaProvider>
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-      {showTokens ? (
-        <TokensSample onClose={() => setShowTokens(false)} />
+      {state.kind === "signed-in" ? (
+        screen
       ) : (
-        <PhoneShell
-          platform={platform}
-          session={previewAs(role)}
-          status={preview.status}
-          sheetFooter={
-            __DEV__ ? (
-              <DevGroup
-                role={role}
-                syncState={preview.name}
-                store={storeStatus}
-                onNextRole={() => setRole(next(roles, role))}
-                onNextSyncState={() =>
-                  setPreview(next(previewStatuses, preview))
-                }
-                onDesignTokens={() => setShowTokens(true)}
-              />
-            ) : null
-          }
-        />
+        <ShellProvider platform={platform}>{screen}</ShellProvider>
       )}
     </SafeAreaProvider>
   );

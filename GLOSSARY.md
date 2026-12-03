@@ -13,6 +13,10 @@ _Avoid_: Ticket, work request, call
 **Triage**:
 A planner's decision on a request: approve it into a new work order, merge it into an existing one, or reject it with a reason the requester sees.
 
+**Request state**:
+What the requester sees on their request: Sent (waiting for triage), Approved (a work order was made from it), Merged (added to an existing work order or request), or Rejected (with the reason). Separate from a work order's status.
+_Avoid_: Open, pending, closed (for requests)
+
 **Work order**:
 One job of maintenance work on one asset or location, with its own history, people, time and parts.
 _Avoid_: Job (in the product), task, WO in user-facing text
@@ -64,6 +68,18 @@ What a technician records to mark a work order Complete. For Breakdown and Corre
 **Problem, cause, remedy**:
 The three parts of a failure record: what failed, why, and what was done.
 _Avoid_: Failure code (alone), notes
+
+**Checklist**:
+Steps on a work order (pass or fail, a reading with limits, or a note), grouped in sections. Any step can be required.
+_Avoid_: Procedure (for the checklist itself), form
+
+**Checklist template**:
+A checklist a Planner saved at a site for reuse. Applying it copies it into a work order; later changes to the template do not change that copy.
+_Avoid_: Library item, master checklist
+
+**Sign-off**:
+The confirmation by the person who completed a checklist that these are the results they recorded. Hum records their name and the time.
+_Avoid_: Signature, approval (for a checklist)
 
 ### Priority and planning
 
@@ -189,6 +205,17 @@ Where clashing edits wait for a person to keep one, the other, or enter a correc
 
 **Late entry**:
 An offline entry that arrived after its work order was Closed, Cancelled or marked Complete by someone else, after its asset was Retired, or after the author's guest access ended. It is kept and waits in the review queue; stock and meter readings are updated at once.
+
+**Technical document**:
+A file that describes equipment: an assembly drawing, manual, wiring diagram, parts list or data sheet. Attached to an asset, an asset type, a location or a part.
+_Avoid_: Attachment (too vague), drawing (only one kind)
+
+**Work instruction**:
+Step-by-step directions for doing a job, attached to a PM or a work order. A work order keeps the version it was issued with.
+_Avoid_: SOP, procedure document
+
+**Safety procedure**:
+A work instruction marked as safety, such as lockout. It needs a supervisor's approval before it shows on work, and AI never changes it.
 
 **Review queue**:
 Where late entries wait for a supervisor to accept them or reject them with a reason. Accepting one on a Closed work order is recorded as a reopen.

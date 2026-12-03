@@ -43,6 +43,12 @@ export interface RefusedChange {
   detail?: string | undefined;
 }
 
+export interface RecordWithSync {
+  record: LocalRecord;
+  sync: SyncState;
+  refusal: RefusedChange | null;
+}
+
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = FULL;
@@ -71,6 +77,18 @@ CREATE TABLE IF NOT EXISTS sync_cursor (
   site_id TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sync_redownload (
+  site_id TEXT PRIMARY KEY
+);
+CREATE TABLE IF NOT EXISTS redownload_record (
+  table_name TEXT NOT NULL,
+  id TEXT NOT NULL,
+  site_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  row TEXT NOT NULL,
+  PRIMARY KEY (table_name, id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS redownload_record_site ON redownload_record (site_id);
 `;
 
 const PENDING_STATES_MOST_BEHIND_FIRST: readonly (OutboxState & SyncState)[] = [
@@ -184,6 +202,50 @@ function viewOf(
   return siteId === undefined ? undefined : { site_id: siteId, data, base };
 }
 
+function localRecord(
+  table: string,
+  id: string,
+  server: ServerRecord | undefined,
+  entries: OutboxEntry[],
+): LocalRecord | undefined {
+  const view = viewOf(server, entries);
+  if (!view) return undefined;
+  return {
+    table,
+    id,
+    site_id: view.site_id,
+    version: server?.version ?? 0,
+    field_versions: server?.row.field_versions ?? {},
+    data: view.data,
+  };
+}
+
+function syncStateOf(entries: OutboxEntry[], openConflict: boolean): SyncState {
+  if (openConflict || entries.some((e) => e.receipt?.outcome === "refused"))
+    return "needs_review";
+  for (const state of PENDING_STATES_MOST_BEHIND_FIRST)
+    if (entries.some((e) => e.state === state)) return state;
+  return "synced";
+}
+
+function refusalOf({ change, receipt }: OutboxEntry): RefusedChange | null {
+  return receipt?.outcome === "refused"
+    ? { change, reason: receipt.reason, detail: receipt.detail }
+    : null;
+}
+
+function hasConflictNotYetPulled(
+  entries: OutboxEntry[],
+  hasConflict: (id: string) => boolean,
+): boolean {
+  return entries.some(
+    (e) =>
+      e.receipt !== null &&
+      e.receipt.outcome !== "refused" &&
+      e.receipt.conflicts.some((c) => !hasConflict(c.id)),
+  );
+}
+
 export class DeviceStore {
   private readonly db: SqlDriver;
   private closed = false;
@@ -248,17 +310,12 @@ export class DeviceStore {
   }
 
   record(table: string, id: string): LocalRecord | undefined {
-    const server = this.serverRecord(table, id);
-    const view = viewOf(server, this.entries(table, id));
-    if (!view) return undefined;
-    return {
+    return localRecord(
       table,
       id,
-      site_id: view.site_id,
-      version: server?.version ?? 0,
-      field_versions: server?.row.field_versions ?? {},
-      data: view.data,
-    };
+      this.serverRecord(table, id),
+      this.entries(table, id),
+    );
   }
 
   records(table: string): LocalRecord[] {
@@ -273,26 +330,74 @@ export class DeviceStore {
       .filter((r): r is LocalRecord => r !== undefined);
   }
 
+  /** A table's device views, with sync state and latest refusal, read in batches. */
+  recordsWithSync(table: string): RecordWithSync[] {
+    const server = new Map(
+      this.db
+        .all<ServerRecordRow & { id: string }>(
+          "SELECT id, site_id, version, row FROM server_record WHERE table_name = ?",
+          [table],
+        )
+        .map((r) => [r.id, { ...r, row: JSON.parse(r.row) as ServerRow }]),
+    );
+    const entries = new Map<string, OutboxEntry[]>();
+    for (const row of this.db.all<OutboxRow & { record_id: string }>(
+      "SELECT * FROM outbox WHERE table_name = ? ORDER BY seq",
+      [table],
+    )) {
+      const group = entries.get(row.record_id);
+      if (group) group.push(toEntry(row));
+      else entries.set(row.record_id, [toEntry(row)]);
+    }
+    const knownConflicts = new Set<string>();
+    const openConflicts = new Set<string>();
+    for (const conflict of this.db.all<{
+      id: string;
+      open_record: string | null;
+    }>(
+      `SELECT id, CASE WHEN json_extract(row, '$.table_name') = ?
+                         AND json_extract(row, '$.status') = 'open'
+                      THEN json_extract(row, '$.record_id') END AS open_record
+       FROM server_record WHERE table_name = 'sync_conflict'`,
+      [table],
+    )) {
+      knownConflicts.add(conflict.id);
+      if (conflict.open_record !== null)
+        openConflicts.add(conflict.open_record);
+    }
+
+    const views: RecordWithSync[] = [];
+    for (const id of new Set([...server.keys(), ...entries.keys()])) {
+      const outbox = entries.get(id) ?? [];
+      const record = localRecord(table, id, server.get(id), outbox);
+      if (!record) continue;
+      const openConflict =
+        openConflicts.has(id) ||
+        hasConflictNotYetPulled(outbox, (id) => knownConflicts.has(id));
+      const latestRefusal = outbox.findLast(
+        (e) => e.receipt?.outcome === "refused",
+      );
+      views.push({
+        record,
+        sync: syncStateOf(outbox, openConflict),
+        refusal: latestRefusal ? refusalOf(latestRefusal) : null,
+      });
+    }
+    return views;
+  }
+
   recordSyncState(table: string, id: string): SyncState | undefined {
-    if (!this.record(table, id)) return undefined;
     const entries = this.entries(table, id);
-    if (
-      this.hasOpenConflict(table, id, entries) ||
-      entries.some((e) => e.receipt?.outcome === "refused")
-    )
-      return "needs_review";
-    for (const state of PENDING_STATES_MOST_BEHIND_FIRST)
-      if (entries.some((e) => e.state === state)) return state;
-    return "synced";
+    if (!localRecord(table, id, this.serverRecord(table, id), entries))
+      return undefined;
+    return syncStateOf(entries, this.hasOpenConflict(table, id, entries));
   }
 
   /** Changes the server refused for this record, oldest first. They stay until a person resends or discards them (#76). */
   refusedChanges(table: string, id: string): RefusedChange[] {
-    return this.entries(table, id).flatMap(({ change, receipt }) =>
-      receipt?.outcome === "refused"
-        ? [{ change, reason: receipt.reason, detail: receipt.detail }]
-        : [],
-    );
+    return this.entries(table, id)
+      .map(refusalOf)
+      .filter((refusal) => refusal !== null);
   }
 
   outbox(): OutboxEntry[] {
@@ -377,25 +482,97 @@ export class DeviceStore {
     );
   }
 
+  /**
+   * Downloads `site` again from the start, after the server refused its
+   * cursor. The old copy stays shown until the whole new copy is in. Then the
+   * new copy replaces it and what accepted changes showed on it (Restore rule
+   * 8). Refused and unsent changes stay as they are.
+   */
+  startRedownload(siteId: string): void {
+    this.db.transaction(() => {
+      this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [siteId]);
+      this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [siteId]);
+      this.db.run(
+        "INSERT OR IGNORE INTO sync_redownload (site_id) VALUES (?)",
+        [siteId],
+      );
+    });
+  }
+
   applyPull(response: PullResponse): void {
     this.db.transaction(() => {
       this.dropSitesNoLongerMember(response.sites);
+      const redownloading = new Set(
+        this.db
+          .all<{ site_id: string }>("SELECT site_id FROM sync_redownload")
+          .map((r) => r.site_id),
+      );
       for (const page of response.pages) {
+        const into = redownloading.has(page.site_id)
+          ? "redownload_record"
+          : "server_record";
         for (const { table, row } of page.rows)
           this.db.run(
-            `INSERT INTO server_record (table_name, id, site_id, version, row)
+            `INSERT INTO ${into} (table_name, id, site_id, version, row)
              VALUES (?, ?, ?, ?, ?)
              ON CONFLICT (table_name, id) DO UPDATE
                SET site_id = excluded.site_id, version = excluded.version, row = excluded.row
-               WHERE excluded.version > server_record.version`,
+               WHERE excluded.version > ${into}.version`,
             [table, row.id, page.site_id, row.version, JSON.stringify(row)],
           );
         this.db.run(
           "INSERT OR REPLACE INTO sync_cursor (site_id, value) VALUES (?, ?)",
           [page.site_id, page.cursor],
         );
+        if (into === "redownload_record" && !page.more)
+          this.finishRedownload(page.site_id);
       }
+      this.dropChangesThePulledCopyShows();
     });
+  }
+
+  private finishRedownload(siteId: string): void {
+    this.db.run("DELETE FROM server_record WHERE site_id = ?", [siteId]);
+    this.db.run(
+      `INSERT OR REPLACE INTO server_record (table_name, id, site_id, version, row)
+       SELECT table_name, id, site_id, version, row FROM redownload_record
+       WHERE site_id = ?`,
+      [siteId],
+    );
+    this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [siteId]);
+    this.db.run("DELETE FROM sync_redownload WHERE site_id = ?", [siteId]);
+    this.letTheNewCopyStandForAcceptedChanges(siteId);
+  }
+
+  private letTheNewCopyStandForAcceptedChanges(siteId: string): void {
+    this.db.run(
+      `UPDATE outbox
+       SET receipt = json_set(receipt, '$.record_version', 0, '$.conflicts', json('[]'))
+       WHERE state = 'sent' AND json_extract(change, '$.site_id') = ?
+         AND json_extract(receipt, '$.outcome') <> 'refused'`,
+      [siteId],
+    );
+  }
+
+  private dropChangesThePulledCopyShows(): void {
+    const recordsWithAShownChange = new Set<string>();
+    for (const entry of this.outbox()) {
+      const key = JSON.stringify([entry.change.table, entry.change.record_id]);
+      if (shownAsEntered(entry)) recordsWithAShownChange.add(key);
+      else if (!recordsWithAShownChange.has(key) && this.serverCopyHolds(entry))
+        this.db.run("DELETE FROM outbox WHERE seq = ?", [entry.seq]);
+    }
+  }
+
+  private serverCopyHolds(entry: OutboxEntry): boolean {
+    const { change, receipt } = entry;
+    return (
+      receipt !== null &&
+      receipt.outcome !== "refused" &&
+      receipt.record_version <=
+        (this.serverRecord(change.table, change.record_id)?.version ?? 0) &&
+      !this.hasConflictNotYetPulled([entry])
+    );
   }
 
   private rebaseLaterEdits(entry: OutboxEntry, receipt: Receipt): void {
@@ -420,12 +597,15 @@ export class DeviceStore {
   private dropSitesNoLongerMember(sites: string[]): void {
     const member = new Set(sites);
     const held = this.db.all<{ site_id: string }>(
-      "SELECT site_id FROM sync_cursor UNION SELECT site_id FROM server_record",
+      `SELECT site_id FROM sync_cursor UNION SELECT site_id FROM server_record
+       UNION SELECT site_id FROM sync_redownload`,
     );
     for (const { site_id } of held) {
       if (member.has(site_id)) continue;
       this.db.run("DELETE FROM server_record WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [site_id]);
+      this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [site_id]);
+      this.db.run("DELETE FROM sync_redownload WHERE site_id = ?", [site_id]);
     }
     // Answered changes are kept on the server; unsent ones stay until answered.
     this.db.run(
@@ -479,13 +659,9 @@ export class DeviceStore {
   }
 
   private hasConflictNotYetPulled(entries: OutboxEntry[]): boolean {
-    return entries.some(
-      (e) =>
-        e.receipt !== null &&
-        e.receipt.outcome !== "refused" &&
-        e.receipt.conflicts.some(
-          (c) => this.serverRecord("sync_conflict", c.id) === undefined,
-        ),
+    return hasConflictNotYetPulled(
+      entries,
+      (id) => this.serverRecord("sync_conflict", id) !== undefined,
     );
   }
 

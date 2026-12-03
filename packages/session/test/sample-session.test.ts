@@ -10,10 +10,9 @@ import {
 describe("sample session", () => {
   it("is Dana Reyes, Supervisor at Dallas Plant 02", () => {
     assert.equal(sampleSession.person.initials, "DR");
-    assert.deepEqual(currentSite(sampleSession), {
-      code: "D02",
-      name: "Dallas Plant 02",
-    });
+    const site = currentSite(sampleSession);
+    assert.equal(site.code, "D02");
+    assert.equal(site.name, "Dallas Plant 02");
     assert.equal(currentRole(sampleSession), "Supervisor");
   });
 

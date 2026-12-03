@@ -76,7 +76,8 @@ export type Connection = "online" | "offline";
 export interface ShellStatus {
   sync: SyncState;
   connection: Connection;
-  syncError: null | { queued: number };
+
+  syncError: null | { failureId: number; queued: number };
 }
 
 export const sampleStatus: ShellStatus = {
@@ -84,6 +85,41 @@ export const sampleStatus: ShellStatus = {
   connection: "online",
   syncError: null,
 };
+
+export function liveStatus(input: {
+  pending: number;
+  uploading: { done: number; total: number } | null;
+  connection: Connection;
+  syncedAt: number | null;
+  failureId: number | null;
+  now: number;
+}): ShellStatus {
+  const seconds =
+    input.syncedAt === null
+      ? 0
+      : Math.max(0, Math.floor((input.now - input.syncedAt) / 1000));
+  return {
+    sync: input.uploading
+      ? { kind: "uploading", ...input.uploading }
+      : input.pending > 0
+        ? { kind: "queued", count: input.pending }
+        : input.syncedAt === null
+          ? { kind: "saved-on-device" }
+          : { kind: "synced", ago: seconds < 5 ? "just-now" : { seconds } },
+    connection: input.uploading ? "online" : input.connection,
+    syncError:
+      input.failureId === null || input.connection === "offline"
+        ? null
+        : { failureId: input.failureId, queued: input.pending },
+  };
+}
+
+export function shownSyncError(
+  status: ShellStatus,
+  dismissed: number | null,
+): ShellStatus["syncError"] {
+  return status.syncError?.failureId === dismissed ? null : status.syncError;
+}
 
 export interface Preview {
   name: string;
@@ -124,7 +160,7 @@ export const previewStatuses: readonly [Preview, ...Preview[]] = [
     status: {
       sync: { kind: "queued", count: 2 },
       connection: "online",
-      syncError: { queued: 2 },
+      syncError: { failureId: 0, queued: 2 },
     },
   },
 ];

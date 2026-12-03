@@ -1,16 +1,18 @@
 import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp, createDatabaseCheck } from "./app.ts";
-import { type Identify, identityFromEnv } from "./identity.ts";
+import { createAssetTypesService } from "./asset-types.ts";
+import { createAssetsService } from "./assets.ts";
+import { createAuthService } from "./auth.ts";
+import {
+  databaseLocation,
+  databaseLoginProblem,
+  databaseUnreachableMessage,
+} from "./database-login.ts";
+import { createLocationsService } from "./locations.ts";
+import { createPeopleService } from "./people.ts";
+import { createSitesService } from "./sites.ts";
 import { createSyncService } from "./sync.ts";
-
-let identify: Identify | undefined;
-try {
-  identify = identityFromEnv(process.env);
-} catch (err) {
-  console.error(err instanceof Error ? err.message : err);
-  process.exit(1);
-}
 
 const port = Number(process.env.PORT ?? 4000);
 const hostname = process.env.HOST ?? "127.0.0.1";
@@ -29,14 +31,36 @@ const pool = new pg.Pool({
 // An idle client losing its connection must not crash the server.
 pool.on("error", (err) => console.error("postgres pool error:", err.message));
 
+if (databaseUrl) {
+  const problem = await databaseLoginProblem(pool).catch((err) =>
+    databaseUnreachableMessage(err, databaseLocation(databaseUrl)),
+  );
+  if (problem) {
+    console.error(problem);
+    await pool.end();
+    process.exit(1);
+  }
+}
+
 const checkDatabase = databaseUrl
   ? createDatabaseCheck(pool)
   : () => Promise.reject(new Error("DATABASE_URL is not set"));
 
-const sync = databaseUrl ? createSyncService({ pool }) : undefined;
+const auth = createAuthService({ pool });
+const services = databaseUrl
+  ? {
+      auth,
+      sync: createSyncService({ pool }),
+      sites: createSitesService({ pool }),
+      locations: createLocationsService({ pool }),
+      assetTypes: createAssetTypesService({ pool }),
+      assets: createAssetsService({ pool }),
+      people: createPeopleService({ pool, auth }),
+    }
+  : undefined;
 
 const server = serve(
-  { fetch: createApp({ checkDatabase, sync, identify }).fetch, port, hostname },
+  { fetch: createApp({ checkDatabase, services }).fetch, port, hostname },
   (info) =>
     console.log(`hum-server listening on http://${hostname}:${info.port}`),
 );

@@ -1,0 +1,490 @@
+import {
+  type AssetTypesView,
+  can,
+  currentRole,
+  currentSite,
+  pickableAssetTypes,
+  type Role,
+  roles,
+  sessionFromView,
+} from "@hum/session";
+import { type DeviceStore, httpTransport } from "@hum/sync/device";
+import type { NativePlatform } from "@hum/tokens";
+import { useNetworkState } from "expo-network";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Alert, AppState, StyleSheet, View } from "react-native";
+import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
+import { assetTypesApi } from "./asset-types/api.ts";
+import type { Saved } from "./asset-types/cache.ts";
+import { phoneTypesCache } from "./asset-types/storage.ts";
+import { assetsOf, editAssets } from "./assets/store.ts";
+import { authApi } from "./auth/api.ts";
+import { firstRun, noSite, signOut } from "./auth/copy.ts";
+import type { Profile } from "./auth/profile.ts";
+import { credentialFetch, devBuild } from "./auth/server.ts";
+import {
+  type CheckEvent,
+  nextCheck,
+  RECHECK_MS,
+  type SessionCheck,
+} from "./auth/session-check.ts";
+import { AuthFrame, PrimaryButton } from "./auth/ui";
+import type { AssetsData } from "./locations/AssetsTab";
+import { editLocations, locationsOf } from "./locations/store.ts";
+import { newPeopleMemory } from "./people/model.ts";
+import { PeopleScreen } from "./people/PeopleScreen";
+import type { StoreStatus } from "./shell/copy";
+import { DevGroup } from "./shell/DevGroup";
+import { PhoneShell } from "./shell/PhoneShell";
+import { previewAs } from "./shell/session";
+import type { ManageOverlay } from "./shell/sheet.ts";
+import { liveStatus, type Preview, previewStatuses } from "./shell/sync";
+import { ShellProvider } from "./shell/ui";
+import { notOnDevice } from "./sites/copy.ts";
+import { mayOpenSite, withSavedSite } from "./sites/open.ts";
+import { SitesScreen } from "./sites/SitesScreen";
+import { openPhoneStore } from "./sync";
+import { type LaneStatus, type SyncLane, syncLane } from "./sync/lane.ts";
+
+const next = <T,>(items: readonly T[], item: T) =>
+  items[(items.indexOf(item) + 1) % items.length] as T;
+
+export function SignedIn({
+  platform,
+  profile,
+  token,
+  via,
+  onProfile,
+  onLost,
+  onSignOut,
+  onDesignTokens,
+}: {
+  platform: NativePlatform;
+  profile: Profile;
+  token: string;
+  via: "boot" | "sign-in" | "setup";
+  onProfile: (change: (profile: Profile) => Profile) => void;
+  onLost: (error: "signed_out" | "session_ended") => void;
+  onSignOut: () => void;
+  onDesignTokens: () => void;
+}) {
+  const { server } = profile;
+  const personId = profile.view.person.id;
+  const store = useRef<DeviceStore | null>(null);
+  const [storeStatus, setStoreStatus] = useState<StoreStatus>({
+    status: "opening",
+  });
+  const network = useNetworkState();
+  const networkDown = network.isConnected === false;
+  const [syncStatus, setSyncStatus] = useState<LaneStatus>({
+    pending: 0,
+    uploading: null,
+    connection: networkDown ? "offline" : "online",
+    failureId: null,
+  });
+  const { connection } = syncStatus;
+  const [role, setRole] = useState<Role | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [screen, setScreen] = useState<ManageOverlay | null>(null);
+  const people = useRef(newPeopleMemory());
+  const [assetsVisible, setAssetsVisible] = useState(false);
+  const [catalog, setCatalog] = useState<{
+    scope: string;
+    saved: Saved<AssetTypesView> | null;
+  } | null>(null);
+  /** Bumped after every local write and sync, so screens read the store again. */
+  const [revision, setRevision] = useState(0);
+  const refresh = useRef(() => {});
+  const askAgain = useRef(() => {});
+  const lane = useRef<SyncLane | null>(null);
+  const linkUp = useRef(!networkDown);
+  linkUp.current = !networkDown;
+  const wasOffline = useRef(networkDown);
+  useEffect(() => {
+    lane.current?.setLink(!networkDown);
+    if (wasOffline.current && !networkDown) askAgain.current();
+    wasOffline.current = networkDown;
+  }, [networkDown]);
+  const callbacks = useRef({ onProfile, onLost });
+  callbacks.current = { onProfile, onLost };
+
+  useEffect(() => {
+    let live = true;
+    let opened: DeviceStore;
+    try {
+      opened = openPhoneStore(server, personId);
+    } catch (err) {
+      console.error("phone store failed to open:", err);
+      setStoreStatus({
+        status: "failed",
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return;
+    }
+    store.current = opened;
+    setStoreStatus({ status: "ready", pending: opened.pendingCount() });
+    const lost = (error: "signed_out" | "session_ended") => {
+      if (live) callbacks.current.onLost(error);
+    };
+    const started = syncLane({
+      store: opened,
+      transport: httpTransport({
+        baseUrl: server,
+        token: () => token,
+        fetch: credentialFetch(server, devBuild),
+      }),
+      linkUp: linkUp.current,
+      active:
+        AppState.currentState == null || AppState.currentState === "active",
+      onStatus: (status) => {
+        setStoreStatus({ status: "ready", pending: status.pending });
+        setSyncStatus(status);
+        setRevision((r) => r + 1);
+      },
+      onSynced: () =>
+        callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() })),
+      onLost: lost,
+    });
+    lane.current = started;
+    started.sync();
+
+    let check: SessionCheck = "done";
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const ask = () =>
+      authApi(server)
+        .session(token)
+        .then((answer) => {
+          if (!live) return;
+          if (answer.kind === "ok") {
+            started.serverAnswered();
+            callbacks.current.onProfile((p) => ({ ...p, view: answer.value }));
+          } else if (
+            answer.kind === "refused" &&
+            (answer.error.error === "session_ended" ||
+              answer.error.error === "signed_out")
+          ) {
+            started.retire();
+            lost(answer.error.error);
+          }
+          move({ type: "answer", answer });
+        });
+    const move = (event: CheckEvent) => {
+      const was = check;
+      check = nextCheck(check, event);
+      if (check === "failing")
+        timer ??= setInterval(() => move({ type: "tick" }), RECHECK_MS);
+      else {
+        clearInterval(timer);
+        timer = undefined;
+      }
+      if (check === "due" && was !== "due") ask();
+    };
+    const foreground = AppState.addEventListener("change", (now) => {
+      started.setActive(now === "active");
+      if (now === "active") move({ type: "foreground" });
+    });
+    if (via === "boot") {
+      check = "due";
+      ask();
+    }
+    refresh.current = () => {
+      started.sync();
+      ask();
+    };
+    askAgain.current = ask;
+
+    return () => {
+      live = false;
+      started.retire();
+      foreground.remove();
+      clearInterval(timer);
+      refresh.current = () => {};
+      askAgain.current = () => {};
+      lane.current = null;
+      store.current = null;
+      opened.close();
+    };
+  }, [server, personId, token, via]);
+
+  const confirmSignOut = () => {
+    const leave = () => {
+      lane.current?.retire();
+      onSignOut();
+    };
+    const pending = store.current?.pendingCount() ?? 0;
+    if (pending === 0) return leave();
+    Alert.alert(signOut.title(pending), signOut.body, [
+      { text: signOut.cancel, style: "cancel" },
+      { text: signOut.confirm, onPress: leave },
+    ]);
+  };
+
+  const session = sessionFromView(profile.view, profile.siteCode ?? undefined);
+  const siteId = session ? currentSite(session).id : null;
+  const ready = storeStatus.status === "ready";
+  const mayReadRecords =
+    session !== null && can(currentRole(session), "readSiteRecords");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks a write or sync the store ref can't show
+  const nodes = useMemo(
+    () =>
+      ready && mayReadRecords && siteId && store.current
+        ? locationsOf(store.current, siteId)
+        : [],
+    [ready, mayReadRecords, siteId, revision],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
+  const assetNodes = useMemo(
+    () =>
+      ready && mayReadRecords && siteId && store.current
+        ? assetsOf(store.current, siteId)
+        : [],
+    [ready, mayReadRecords, siteId, revision],
+  );
+  const typesScope = `${server}|${personId}|${siteId}`;
+  const typeCache = useMemo(
+    () => (siteId ? phoneTypesCache({ server, personId, siteId }) : null),
+    [server, personId, siteId],
+  );
+  const diskCatalog = useMemo(() => typeCache?.list() ?? null, [typeCache]);
+  const cached = catalog?.scope === typesScope ? catalog.saved : diskCatalog;
+  const types = mayReadRecords ? (cached?.value.types ?? null) : null;
+  const typesCount = types ? pickableAssetTypes(types).length : null;
+  useEffect(() => {
+    if (
+      !siteId ||
+      !typeCache ||
+      !mayReadRecords ||
+      connection !== "online" ||
+      screen === "asset-types"
+    )
+      return;
+    if (!assetsVisible && typeCache.list()) return;
+    let current = true;
+    let latest = 0;
+    const load = () => {
+      const attempt = ++latest;
+      void assetTypesApi(server, token, siteId)
+        .list(true)
+        .then((answer) => {
+          if (!current || attempt !== latest || answer.kind !== "ok") return;
+          const saved = { value: answer.value, savedAt: Date.now() };
+          typeCache.saveList(saved.value, saved.savedAt);
+          setCatalog({ scope: typesScope, saved });
+        });
+    };
+    load();
+    const foreground = AppState.addEventListener("change", (now) => {
+      if (now === "active") load();
+    });
+    return () => {
+      current = false;
+      foreground.remove();
+    };
+  }, [
+    assetsVisible,
+    connection,
+    mayReadRecords,
+    screen,
+    server,
+    siteId,
+    token,
+    typeCache,
+    typesScope,
+  ]);
+  if (!session)
+    return (
+      <ShellProvider platform={platform}>
+        <NoSite onSignOut={confirmSignOut} />
+      </ShellProvider>
+    );
+  const shown = __DEV__ && role ? previewAs(role, session) : session;
+  const typesSite = currentSite(session);
+
+  const openSite = (code: string): boolean => {
+    const site = session.sites.find((s) => s.code === code);
+    if (!site) return false;
+    const onDevice = store.current?.record("site", site.id) !== undefined;
+    if (!mayOpenSite({ onDevice }, connection)) {
+      Alert.alert(
+        notOnDevice.title(site.name),
+        notOnDevice.body(currentSite(session).name),
+        [{ text: notOnDevice.ok }],
+      );
+      return false;
+    }
+    onProfile((p) => ({ ...p, siteCode: code }));
+    if (!onDevice) refresh.current();
+    return true;
+  };
+  const opened = store.current;
+  const onLocalWrite = () => {
+    if (!opened) return;
+    setStoreStatus({ status: "ready", pending: opened.pendingCount() });
+    setRevision((r) => r + 1);
+    lane.current?.sync();
+  };
+  const locations: AssetsData = {
+    nodes,
+    assets: assetNodes,
+    types,
+    loading:
+      storeStatus.status === "opening" ||
+      (opened?.record("site", currentSite(session).id) === undefined &&
+        connection === "online" &&
+        syncStatus.failureId === null),
+    edit: opened
+      ? (edit) => {
+          const result = editLocations(opened, currentSite(session).id, edit);
+          if (result.ok) onLocalWrite();
+          return result;
+        }
+      : null,
+    editAsset: opened
+      ? (edit) => {
+          if (!can(currentRole(session), "editAssetsAndLocations"))
+            return { ok: false, problem: "not_allowed" };
+          const result = editAssets(opened, currentSite(session).id, edit);
+          if (result.ok) onLocalWrite();
+          return result;
+        }
+      : null,
+  };
+  const live = liveStatus({
+    ...syncStatus,
+    pending: storeStatus.status === "ready" ? storeStatus.pending : 0,
+    syncedAt: profile.syncedAt,
+    now: Date.now(),
+  });
+  const shellStatus = preview?.status ?? live;
+
+  return (
+    <View style={styles.fill}>
+      <PhoneShell
+        platform={platform}
+        session={shown}
+        status={shellStatus}
+        openingMessage={
+          via === "setup"
+            ? firstRun.done(
+                profile.view.organisation.name,
+                currentSite(session).name,
+              )
+            : undefined
+        }
+        onSiteChange={openSite}
+        screen={screen}
+        onOpenScreen={setScreen}
+        typesCount={typesCount}
+        onSignOut={confirmSignOut}
+        onRetrySync={() => lane.current?.sync("try-again")}
+        locations={locations}
+        onAssetsVisible={setAssetsVisible}
+        sheetFooter={
+          __DEV__ ? (
+            <DevGroup
+              server={server}
+              role={role ?? currentRole(session)}
+              syncState={preview?.name ?? "Live"}
+              store={storeStatus}
+              onNextRole={() =>
+                setRole(next(roles, role ?? currentRole(session)))
+              }
+              onNextSyncState={() =>
+                setPreview(
+                  preview === previewStatuses.at(-1)
+                    ? null
+                    : preview
+                      ? next(previewStatuses, preview)
+                      : previewStatuses[0],
+                )
+              }
+              onDesignTokens={onDesignTokens}
+            />
+          ) : null
+        }
+      />
+      {screen === "asset-types" ? (
+        <ShellProvider platform={platform}>
+          <AssetTypesScreen
+            view={profile.view}
+            site={typesSite}
+            server={server}
+            token={token}
+            connection={connection}
+            status={shellStatus}
+            onCount={() =>
+              setCatalog({
+                scope: typesScope,
+                saved: typeCache?.list() ?? null,
+              })
+            }
+            onLost={onLost}
+            onClose={() => {
+              setCatalog({
+                scope: typesScope,
+                saved: typeCache?.list() ?? null,
+              });
+              setScreen(null);
+            }}
+          />
+        </ShellProvider>
+      ) : null}
+      {screen === "sites" ? (
+        <ShellProvider platform={platform}>
+          <SitesScreen
+            view={profile.view}
+            currentCode={session.currentSiteCode}
+            server={server}
+            token={token}
+            connection={connection}
+            onChanged={(saved) => {
+              if (saved)
+                onProfile((p) => {
+                  const next = withSavedSite(
+                    p.view,
+                    session.currentSiteCode,
+                    saved,
+                  );
+                  return { ...p, view: next.view, siteCode: next.openCode };
+                });
+              refresh.current();
+            }}
+            onLost={onLost}
+            onClose={() => setScreen(null)}
+          />
+        </ShellProvider>
+      ) : null}
+      {screen === "people" ? (
+        <ShellProvider platform={platform}>
+          <PeopleScreen
+            view={profile.view}
+            site={currentSite(session)}
+            server={server}
+            token={token}
+            connection={connection}
+            status={shellStatus}
+            memory={people.current}
+            onChanged={() => refresh.current()}
+            onLost={onLost}
+            onClose={() => setScreen(null)}
+          />
+        </ShellProvider>
+      ) : null}
+    </View>
+  );
+}
+
+/** A person who belongs to no site yet (choosing and joining sites are #65 and #66). */
+function NoSite({ onSignOut }: { onSignOut: () => void }) {
+  return (
+    <AuthFrame
+      title={noSite.title}
+      help={noSite.body}
+      primary={<PrimaryButton label={signOut.confirm} onPress={onSignOut} />}
+    >
+      {null}
+    </AuthFrame>
+  );
+}
+
+const styles = StyleSheet.create({ fill: { flex: 1 } });

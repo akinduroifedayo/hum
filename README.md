@@ -20,7 +20,7 @@ pnpm dev
 
 This one command installs dependencies if they are missing, starts PostgreSQL, the server and the web app, and prints the URLs:
 
-- Web: http://127.0.0.1:5173 shows whether the server and database are reachable
+- Web: http://127.0.0.1:5173 opens first run on a new database (your organisation, your admin login and the first site), then sign-in. Delete `.hum/` to start again from first run.
 - Server health: http://127.0.0.1:4000/health
 
 Ctrl+C stops everything it started, including PostgreSQL.
@@ -32,6 +32,79 @@ How it finds a database, in order:
 3. `docker compose up postgres`, if no local PostgreSQL is installed and Docker is running.
 
 To start everything, check it answers, and stop again: `pnpm dev --check`.
+
+The server runs as a separate login, `hum_app`, that `pnpm dev` creates and grants on each start, because the server refuses to run as a superuser.
+
+## Host Hum yourself
+
+Hum uses two PostgreSQL logins. The owner creates and migrates the tables. The app login is what the server runs as: it is not a superuser and owns nothing, so it cannot switch off the triggers that write the audit trail.
+
+As a superuser, once (in `psql`; pick your own passwords):
+
+```sql
+CREATE ROLE hum_owner LOGIN PASSWORD 'owner-password';
+CREATE ROLE hum_app LOGIN PASSWORD 'app-password';
+CREATE DATABASE hum OWNER hum_owner;
+\c hum
+GRANT USAGE ON SCHEMA public TO hum_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE ON TABLES TO hum_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO hum_app;
+```
+
+The last two lines give the app login the tables and sequences each migration creates, so later migrations need nothing more.
+
+Migrate as the owner, then build and start the server as the app login:
+
+```sh
+DATABASE_URL=postgres://hum_owner:owner-password@db-host/hum pnpm db:migrate
+pnpm build
+DATABASE_URL=postgres://hum_app:app-password@db-host/hum HOST=0.0.0.0 PORT=4000 pnpm --filter @hum/server start
+```
+
+The server checks its login before it starts. If the login is a superuser, owns the schema, a table or a function, can create roles, or may set `session_replication_role`, it prints what to change and exits.
+
+### Restart Hum when it exits
+
+Hum exits on purpose when it can't reach its database at start, because it can't confirm its login is safe. It prints one line saying why: the database at host:port didn't answer, refused the password or the login, has no database by that name, or is still starting up. The line never shows the password or the full `DATABASE_URL`. Run Hum under a host that restarts it after a pause, so it comes up once the database does.
+
+With systemd, after the build above, keep `DATABASE_URL` in a file only root can read (`/etc/hum/hum.env`, mode `600`) and add `/etc/systemd/system/hum.service` (fix the paths and user for your machine; `command -v pnpm` gives the pnpm path):
+
+```ini
+[Unit]
+Description=Hum server
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=hum
+WorkingDirectory=/opt/hum
+EnvironmentFile=/etc/hum/hum.env
+Environment=HOST=0.0.0.0 PORT=4000
+ExecStart=/usr/local/bin/pnpm --filter @hum/server start
+Restart=on-failure
+RestartSec=5s
+# systemd 254 and later: wait longer after each failed start, up to a minute.
+RestartSteps=5
+RestartMaxDelaySec=60s
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then `sudo systemctl daemon-reload && sudo systemctl enable --now hum`, and `journalctl -u hum` shows why it stopped. Older systemd ignores the two `Restart...` back-off lines with a warning and keeps a steady 5 seconds.
+
+With Docker, give the Hum container `restart: unless-stopped` in Compose (or `docker run --restart unless-stopped`). Docker doubles its wait after each failed start. In Compose, also start Hum once the database's healthcheck passes (the `postgres` service needs one, like the one in `docker-compose.yml`):
+
+```yaml
+services:
+  hum:
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+```
 
 ## Run the phone app
 
@@ -47,15 +120,19 @@ The free Expo Go app runs the app on an iPhone or an Android phone, with no paid
    HOST=0.0.0.0 pnpm dev
    ```
 
-   Until sign-in exists the sync routes trust placeholder headers, so do this only on a network you trust.
+   The phone sends its session token over plain HTTP here, so do this only on a network you trust.
 
-4. In another terminal, start the phone app with your computer's LAN address (`ipconfig getifaddr en0` prints it on a Mac):
+4. In another terminal, start the phone app with your computer's LAN address. On a Mac this finds it from the interface that carries the default route, whatever that interface is called:
 
    ```sh
-   EXPO_PUBLIC_API_URL=http://192.168.1.20:4000 pnpm dev:mobile
+   EXPO_PUBLIC_API_URL="http://$(ipconfig getifaddr "$(route -n get default | awk '/interface:/{print $2}')"):4000" pnpm dev:mobile
    ```
 
+   Elsewhere, put the address in by hand: `EXPO_PUBLIC_API_URL=http://192.168.1.20:4000 pnpm dev:mobile`.
+
    It may warn that the iOS Simulator or Android tools are missing. A real phone doesn't need them.
+
+   If another program holds port 8081, Expo offers 8082 instead, and the QR code follows it. You can also pick the port yourself by adding `--port 8082` to the command.
 
 5. Scan the QR code it prints. On an iPhone use the Camera app. On Android use the scanner in Expo Go.
 

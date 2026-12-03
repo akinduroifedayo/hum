@@ -6,6 +6,8 @@ import {
   can,
   type Grant,
   grant,
+  type Level,
+  level,
   permissions,
   roles,
 } from "../src/roles.ts";
@@ -32,6 +34,27 @@ function specTable(): { header: string[]; rows: string[][] } {
   return { header, rows };
 }
 
+function parseRowLabel(raw: string): {
+  label: string;
+  level?: Level;
+  rule?: string;
+  note?: string;
+} {
+  const match = /^(.*?) \(([^()]+)\)$/.exec(raw);
+  if (!match) return { label: raw };
+  const [, label = "", qualifier = ""] = match;
+  const [scope, ...rest] = qualifier.split(";").map((p) => p.trim());
+  if (scope === "company level only") {
+    return { label, level: "company", rule: rest.join("; ") || undefined };
+  }
+  const workOrderRule = /^(?:(.+), )?(WO rule \d+)$/.exec(qualifier);
+  assert.ok(
+    workOrderRule,
+    `spec row "${raw}": unknown qualifier "${qualifier}"`,
+  );
+  return { label, note: workOrderRule[1], rule: workOrderRule[2] };
+}
+
 const cellGrant: Record<string, Grant> = {
   yes: true,
   no: false,
@@ -46,22 +69,69 @@ describe("role table", () => {
   });
 
   it("matches every cell of the spec table", () => {
+    // Collect every difference, so a failure names each spec row to fix.
+    const problems: string[] = [];
     const byLabel = new Map<string, Action>(
       (Object.keys(permissions) as Action[]).map((a) => [
         permissions[a].specLabel,
         a,
       ]),
     );
-    assert.equal(rows.length, byLabel.size, "row count differs from spec");
-    for (const [label = "", ...cells] of rows) {
+    const seen = new Set<Action>();
+    for (const [rawLabel = "", ...cells] of rows) {
+      const { label, level: specLevel, rule, note } = parseRowLabel(rawLabel);
       const action = byLabel.get(label);
-      assert.ok(action, `no action for spec row "${label}"`);
+      if (!action) {
+        problems.push(`spec row "${rawLabel}" has no action in roles.ts`);
+        continue;
+      }
+      seen.add(action);
+      if (level(action) !== specLevel) {
+        problems.push(
+          `spec row "${rawLabel}": level is ${specLevel ?? "any site"} in the spec, ${level(action) ?? "any site"} in roles.ts (${action})`,
+        );
+      }
+      const row: { specLabel: string; specRule?: string; specNote?: string } =
+        permissions[action];
+      if (row.specRule !== rule) {
+        problems.push(
+          `spec row "${rawLabel}": rule is ${rule ?? "none"} in the spec, ${row.specRule ?? "none"} in roles.ts (${action})`,
+        );
+      }
+      if (row.specNote !== note) {
+        problems.push(
+          `spec row "${rawLabel}": note is ${note ?? "none"} in the spec, ${row.specNote ?? "none"} in roles.ts (${action})`,
+        );
+      }
       roles.forEach((role, i) => {
-        const expected = cellGrant[cells[i] ?? ""];
-        assert.notEqual(expected, undefined, `unknown cell "${cells[i]}"`);
-        assert.equal(grant(role, action), expected, `${label} / ${role}`);
+        const cell = cells[i] ?? "";
+        const expected = cellGrant[cell];
+        if (expected === undefined) {
+          problems.push(
+            `spec row "${rawLabel}" / ${role}: unknown cell "${cell}"`,
+          );
+          return;
+        }
+        const actual = grant(role, action);
+        if (actual !== expected) {
+          problems.push(
+            `spec row "${rawLabel}" / ${role}: spec says "${cell}", roles.ts (${action}) gives ${JSON.stringify(actual)}`,
+          );
+        }
       });
     }
+    for (const [label, action] of byLabel) {
+      if (!seen.has(action)) {
+        problems.push(
+          `roles.ts action ${action} ("${label}") is not in the spec table`,
+        );
+      }
+    }
+    assert.deepEqual(
+      problems,
+      [],
+      `role table differs from specs/hum-v1.md:\n${problems.join("\n")}`,
+    );
   });
 
   it("does not treat own requests only as a full grant", () => {

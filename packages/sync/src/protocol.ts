@@ -31,10 +31,14 @@ export type RefusalReason =
   | "not_a_member"
   | "unknown_table"
   | "op_not_allowed"
+  /** The person's roles at that site don't allow this write. */
+  | "not_allowed"
   | "field_not_writable"
   | "unknown_record"
   | "wrong_site"
-  | "invalid";
+  | "invalid"
+  /** The change_id is already stored for another person or device. */
+  | "change_id_taken";
 
 /**
  * applied: every field written (or already equal). merged: some fields
@@ -95,16 +99,27 @@ export interface PullResponse {
   pages: PullPage[];
 }
 
-/** PLACEHOLDER (#64 removes): who is calling, until sign-in exists. */
-export const PLACEHOLDER_HEADERS = {
-  person: "x-hum-placeholder-person",
-  device: "x-hum-placeholder-device",
-} as const;
-
 export const MAX_CHANGES_PER_PUSH = 500;
 
 export class ProtocolError extends Error {
   override name = "ProtocolError";
+}
+
+/**
+ * Pull cursors this server did not give out: malformed, or from another
+ * server or install. The answer is 400
+ * `{ "error": "cursor_refused", "sites": [...] }`.
+ */
+export class CursorRefused extends Error {
+  override name = "CursorRefused";
+  readonly sites: readonly string[];
+
+  constructor(sites: readonly string[]) {
+    super(
+      `cursors for ${sites.join(", ")} are not cursors this server gave out`,
+    );
+    this.sites = sites;
+  }
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

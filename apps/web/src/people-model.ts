@@ -1,0 +1,531 @@
+import {
+  type Action,
+  type AddPersonRequest,
+  addPersonProblem,
+  can,
+  type IssuedLink,
+  level,
+  type PeopleView,
+  type PersonAccess,
+  type PersonDetail,
+  type PersonField,
+  type PersonProblem,
+  type PersonRow,
+  type PersonSite,
+  type PersonWithLink,
+  permissions,
+  type Role,
+  type TakenPerson,
+} from "@hum/session";
+import type { PeopleFailure, PeopleResult } from "./people-api.ts";
+import { peopleCopy } from "./people-copy.ts";
+
+/** Foundation rule 10: an Admin role at the site opens People & roles. */
+export function mayManagePeople(roles: readonly Role[]): boolean {
+  return roles.some((r) => can(r, "managePeople"));
+}
+
+export interface PeopleFilter {
+  query: string;
+  role: Role | "all";
+  access: PersonAccess | "all";
+}
+
+export const NO_FILTER: PeopleFilter = {
+  query: "",
+  role: "all",
+  access: "all",
+};
+
+export function filterPeople(
+  people: readonly PersonRow[],
+  filter: PeopleFilter,
+): PersonRow[] {
+  const wanted = filter.query.trim().toLowerCase();
+  return people.filter(
+    (p) =>
+      (wanted === "" ||
+        p.name.toLowerCase().includes(wanted) ||
+        p.email.toLowerCase().includes(wanted)) &&
+      (filter.role === "all" ||
+        p.roles.includes(filter.role) ||
+        p.company_role === filter.role) &&
+      (filter.access === "all" || p.access === filter.access),
+  );
+}
+
+/** Nobody but the signed-in person yet (51-06). */
+export function onlyYou(view: PeopleView): boolean {
+  return view.people.every((p) => p.you);
+}
+
+/** The row's second line: site roles, a company role at every site (once), then its state. */
+export function rowMeta(row: PersonRow): string {
+  const parts: string[] = row.roles.filter((r) => r !== row.company_role);
+  if (row.company_role) parts.push(row.company_role, peopleCopy.everySite);
+  if (row.access === "ended") parts.push(peopleCopy.accessStates.ended);
+  else if (row.access === "invited" && row.link?.expired)
+    parts.push(peopleCopy.linkExpired);
+  return parts.join(" · ");
+}
+
+const LATER: readonly Action[] = [
+  "editDocuments",
+  "markDocumentNeedsUpdate",
+  "approveSafetyProcedure",
+  "planWorkOrders",
+  "triageRequests",
+  "buildChecklists",
+  "confirmCloseOutForTechnician",
+];
+
+/**
+ * What a person's roles at a site allow, in the role table's words: roles
+ * combine, and a company-level-only row counts only the company role.
+ */
+export function abilities(
+  siteRoles: readonly Role[],
+  companyRole: Role | null,
+): { may: string[]; mayNot: string[] } {
+  const may: string[] = [];
+  const mayNot: string[] = [];
+  for (const action of Object.keys(permissions) as Action[]) {
+    if (LATER.includes(action)) continue;
+    const held =
+      level(action) === "company"
+        ? companyRole
+          ? [companyRole]
+          : []
+        : [...siteRoles, ...(companyRole ? [companyRole] : [])];
+    const label = permissions[action].specLabel.replaceAll("'", "’");
+    (held.some((r) => can(r, action)) ? may : mayNot).push(label);
+  }
+  return { may, mayNot };
+}
+
+/** The confirm's `Roles that end` lines, as `Planner, Storekeeper · Dallas Plant 02`. */
+export function rolesThatEnd(person: PersonDetail): string[] {
+  const lines = person.sites
+    .filter((s) => s.roles.length > 0)
+    .map((s) => `${s.roles.join(", ")} · ${s.name}`);
+  if (person.company_role)
+    lines.push(`${person.company_role} · ${peopleCopy.everySite}`);
+  return lines;
+}
+
+/** `Technician at Dallas Plant 02`, for the Person added header. */
+export function rolesSummary(person: {
+  sites: readonly PersonSite[];
+  company_role: Role | null;
+}): string {
+  const parts = person.sites
+    .filter((s) => s.roles.length > 0)
+    .map((s) => peopleCopy.roleAtSite(s.roles.join(", "), s.name));
+  if (person.company_role)
+    parts.push(peopleCopy.roleEverySite(person.company_role));
+  return parts.join(" · ");
+}
+
+/** `Nov 26`, with the year when it isn't this year. */
+export function shortDay(iso: string, now: Date, locale = "en-US"): string {
+  const date = new Date(iso);
+  return date.toLocaleDateString(locale, {
+    month: "short",
+    day: "numeric",
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  });
+}
+
+/** `09:42` on a 24-hour clock. */
+export function clockTime(date: Date, locale = "en-US"): string {
+  return date.toLocaleTimeString(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+}
+
+export type PeopleList =
+  | { kind: "loading" }
+  | { kind: "loaded"; view: PeopleView; at: Date }
+  | { kind: "failed"; failure: PeopleFailure };
+
+/**
+ * What the page does with a failed people call. `refused`: their roles
+ * changed (Foundation rule 10), so it says so and reloads. `signed_out`: the
+ * session ended, so the app goes back to sign-in. `stale`: the person changed
+ * under them, so the page reloads them.
+ */
+export type FailureEffect =
+  | "refused"
+  | "signed_out"
+  | "stale"
+  | "no_connection"
+  | "server_error";
+
+export function failureEffect(failure: PeopleFailure): FailureEffect {
+  switch (failure.error) {
+    case "not_allowed":
+      return "refused";
+    case "signed_out":
+    case "session_ended":
+      return "signed_out";
+    case "not_found":
+    case "not_ended":
+    case "access_ended":
+      return "stale";
+    case "no_connection":
+      return "no_connection";
+    default:
+      return "server_error";
+  }
+}
+
+/* The person page. */
+
+export type PersonAction = "link" | "end" | "restore" | "unlock";
+
+export type PersonPage =
+  | { kind: "loading"; id: string }
+  | { kind: "failed"; id: string; failure: PeopleFailure }
+  | {
+      kind: "ready";
+      person: PersonDetail;
+      /** A link issued on this page, shown once to copy. */
+      link: IssuedLink | null;
+      busy: PersonAction | null;
+      confirming: boolean;
+    };
+
+export type PersonPageEvent =
+  | { type: "loaded"; result: PeopleResult<PersonDetail> }
+  | { type: "confirm_opened" }
+  | { type: "confirm_closed" }
+  | { type: "started"; action: PersonAction }
+  | {
+      type: "answered";
+      result: PeopleResult<PersonDetail | PersonWithLink>;
+    };
+
+export function openPersonPage(
+  id: string,
+  issued: PersonWithLink | null = null,
+): PersonPage {
+  return issued && issued.person.id === id
+    ? {
+        kind: "ready",
+        person: issued.person,
+        link: issued.link,
+        busy: null,
+        confirming: false,
+      }
+    : { kind: "loading", id };
+}
+
+export function mayStart(person: PersonDetail, action: PersonAction): boolean {
+  if (!person.may_act) return false;
+  switch (action) {
+    case "link":
+      return person.access !== "ended";
+    case "end":
+      return person.may_end && person.access !== "ended";
+    case "restore":
+      return person.access === "ended";
+    case "unlock":
+      return person.locked_until !== null;
+  }
+}
+
+export function personPageReducer(
+  page: PersonPage,
+  event: PersonPageEvent,
+): PersonPage {
+  switch (event.type) {
+    case "loaded": {
+      if (page.kind === "ready" && page.busy) return page;
+      const id = page.kind === "ready" ? page.person.id : page.id;
+      if (!event.result.ok)
+        return page.kind === "ready"
+          ? page
+          : { kind: "failed", id, failure: event.result.error };
+      return {
+        kind: "ready",
+        person: event.result.value,
+        link:
+          page.kind === "ready" && event.result.value.may_act
+            ? page.link
+            : null,
+        busy: null,
+        confirming: false,
+      };
+    }
+    case "confirm_opened":
+      return page.kind === "ready" && !page.busy && mayStart(page.person, "end")
+        ? { ...page, confirming: true }
+        : page;
+    case "confirm_closed":
+      return page.kind === "ready" && page.busy !== "end"
+        ? { ...page, confirming: false }
+        : page;
+    case "started":
+      return page.kind === "ready" &&
+        !page.busy &&
+        mayStart(page.person, event.action)
+        ? { ...page, busy: event.action }
+        : page;
+    case "answered": {
+      if (page.kind !== "ready" || !page.busy) return page;
+      const done = { ...page, busy: null, confirming: false };
+      if (!event.result.ok) return done;
+      const value = event.result.value;
+      if ("link" in value && "person" in value)
+        return { ...done, person: value.person, link: value.link };
+      return {
+        ...done,
+        person: value,
+        link: page.busy === "unlock" ? page.link : null,
+      };
+    }
+  }
+}
+
+/* The add form. */
+
+export interface SiteRoles {
+  site_id: string;
+  roles: Role[];
+}
+
+export interface AddValues {
+  name: string;
+  email: string;
+  sites: SiteRoles[];
+  /** Undefined while the company-level role isn't offered on the form. */
+  companyRole: Role | null | undefined;
+}
+
+export type AddNote = "no_connection" | "server_error";
+
+/** `person` when the server may say who holds the email; null when it may not. */
+export type Taken = { person: TakenPerson | null };
+
+export type AddStatus =
+  | {
+      kind: "editing";
+      problem: { field: PersonField; problem: PersonProblem } | null;
+      taken: Taken | null;
+      note: AddNote | null;
+    }
+  | { kind: "adding" }
+  | { kind: "restoring"; person: TakenPerson }
+  | { kind: "added"; answer: PersonWithLink }
+  | { kind: "restored"; answer: PersonWithLink }
+  | { kind: "failed"; effect: "refused" | "signed_out" };
+
+export interface AddForm {
+  values: AddValues;
+  status: AddStatus;
+}
+
+export type AddEvent =
+  | { type: "edited"; field: "name" | "email"; value: string }
+  | { type: "site_picked"; index: number; siteId: string }
+  | { type: "role_toggled"; index: number; role: Role }
+  | { type: "site_added"; siteId: string }
+  | { type: "site_removed"; index: number }
+  | { type: "company_opened" }
+  | { type: "company_picked"; role: Role }
+  | { type: "company_removed" }
+  | { type: "submitted"; online: boolean }
+  | { type: "answered"; result: PeopleResult<PersonWithLink> }
+  | { type: "restore_started"; online: boolean }
+  | { type: "restore_answered"; result: PeopleResult<PersonWithLink> };
+
+const editing = (
+  problem: { field: PersonField; problem: PersonProblem } | null = null,
+  taken: Taken | null = null,
+  note: AddNote | null = null,
+): AddStatus => ({ kind: "editing", problem, taken, note });
+
+export function openAddForm(siteId: string): AddForm {
+  return {
+    values: {
+      name: "",
+      email: "",
+      sites: [{ site_id: siteId, roles: [] }],
+      companyRole: undefined,
+    },
+    status: editing(),
+  };
+}
+
+export function addRequest(values: AddValues): AddPersonRequest {
+  return {
+    name: values.name.trim(),
+    email: values.email.trim(),
+    sites: values.sites
+      .filter((s) => s.roles.length > 0)
+      .map((s) => ({ site_id: s.site_id, roles: s.roles })),
+    company_role: values.companyRole ?? null,
+  };
+}
+
+/** Sites the form can still offer for another row. */
+export function sitesLeft<T extends { id: string }>(
+  sites: readonly T[],
+  values: AddValues,
+): T[] {
+  return sites.filter((s) => !values.sites.some((r) => r.site_id === s.id));
+}
+
+function failed(
+  form: AddForm,
+  failure: PeopleFailure,
+  taken: Taken | null,
+): AddForm {
+  const effect = failureEffect(failure);
+  if (effect === "refused" || effect === "signed_out")
+    return { ...form, status: { kind: "failed", effect } };
+  if (failure.error === "invalid")
+    return {
+      ...form,
+      status: editing({ field: failure.field, problem: failure.problem }),
+    };
+  if (failure.error === "email_taken")
+    return {
+      ...form,
+      status: editing(null, { person: failure.person ?? null }),
+    };
+  return {
+    ...form,
+    status: editing(
+      null,
+      taken,
+      effect === "no_connection" ? "no_connection" : "server_error",
+    ),
+  };
+}
+
+function editValues(
+  form: AddForm,
+  values: AddValues,
+  keepTaken: boolean,
+): AddForm {
+  if (form.status.kind !== "editing") return form;
+  return {
+    values,
+    status: editing(null, keepTaken ? form.status.taken : null),
+  };
+}
+
+export function addFormReducer(form: AddForm, event: AddEvent): AddForm {
+  const { values, status } = form;
+  switch (event.type) {
+    case "edited":
+      return editValues(
+        form,
+        { ...values, [event.field]: event.value },
+        event.field !== "email",
+      );
+    case "site_picked":
+      return editValues(
+        form,
+        {
+          ...values,
+          sites: values.sites.map((s, i) =>
+            i === event.index ? { ...s, site_id: event.siteId } : s,
+          ),
+        },
+        true,
+      );
+    case "role_toggled":
+      return editValues(
+        form,
+        {
+          ...values,
+          sites: values.sites.map((s, i) =>
+            i !== event.index
+              ? s
+              : {
+                  ...s,
+                  roles: s.roles.includes(event.role)
+                    ? s.roles.filter((r) => r !== event.role)
+                    : [...s.roles, event.role],
+                },
+          ),
+        },
+        true,
+      );
+    case "site_added":
+      return values.sites.some((s) => s.site_id === event.siteId)
+        ? form
+        : editValues(
+            form,
+            {
+              ...values,
+              sites: [...values.sites, { site_id: event.siteId, roles: [] }],
+            },
+            true,
+          );
+    case "site_removed":
+      return event.index === 0
+        ? form
+        : editValues(
+            form,
+            {
+              ...values,
+              sites: values.sites.filter((_, i) => i !== event.index),
+            },
+            true,
+          );
+    case "company_opened":
+      return values.companyRole === undefined
+        ? editValues(form, { ...values, companyRole: null }, true)
+        : form;
+    case "company_picked":
+      return editValues(form, { ...values, companyRole: event.role }, true);
+    case "company_removed":
+      return editValues(form, { ...values, companyRole: undefined }, true);
+    case "submitted": {
+      if (status.kind !== "editing") return form;
+      const problem = addPersonProblem(addRequest(values));
+      if (problem) return { ...form, status: editing(problem, status.taken) };
+      if (status.taken) return form;
+      if (!event.online)
+        return { ...form, status: editing(null, null, "no_connection") };
+      return { ...form, status: { kind: "adding" } };
+    }
+    case "answered":
+      if (status.kind !== "adding") return form;
+      return event.result.ok
+        ? { ...form, status: { kind: "added", answer: event.result.value } }
+        : failed(form, event.result.error, null);
+    case "restore_started": {
+      const person =
+        status.kind === "editing" ? status.taken?.person : undefined;
+      if (person?.access !== "ended") return form;
+      if (!event.online)
+        return {
+          ...form,
+          status: editing(null, { person }, "no_connection"),
+        };
+      return { ...form, status: { kind: "restoring", person } };
+    }
+    case "restore_answered":
+      if (status.kind !== "restoring") return form;
+      return event.result.ok
+        ? { ...form, status: { kind: "restored", answer: event.result.value } }
+        : failed(form, event.result.error, { person: status.person });
+  }
+}
+
+/** True when this event sends the form: the caller makes the call. */
+export function started(
+  before: AddForm,
+  after: AddForm,
+): "add" | "restore" | null {
+  if (before.status.kind === after.status.kind) return null;
+  if (after.status.kind === "adding") return "add";
+  if (after.status.kind === "restoring") return "restore";
+  return null;
+}

@@ -1,8 +1,11 @@
 import { DeviceStore } from "@hum/sync/device";
 import { openDatabaseSync } from "expo-sqlite";
 import { expoSqliteDriver } from "./expo-sqlite-driver";
+import { storeFileName } from "./person-store.ts";
 
-/** The phone's sync store, in the app's own SQLite file. Open it once at start. */
-export function openPhoneStore(): DeviceStore {
-  return DeviceStore.open(expoSqliteDriver(openDatabaseSync("hum-sync.db")));
+/** A person's sync store on this phone, in its own SQLite file (`storeFileName`). */
+export function openPhoneStore(server: string, personId: string): DeviceStore {
+  return DeviceStore.open(
+    expoSqliteDriver(openDatabaseSync(storeFileName(server, personId))),
+  );
 }

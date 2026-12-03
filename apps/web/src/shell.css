@@ -18,9 +18,10 @@
   --sheet-head-height: 52px;
   --dock-bg: var(--bg-dock);
   display: grid;
-  grid-template-columns: var(--dock-width) var(--tray-width) minmax(540px, 1fr) var(
-      --rail-width
-    );
+  grid-template-columns: var(--dock-width) var(--tray-width) minmax(
+      var(--work-sheet-min),
+      1fr
+    ) var(--rail-width);
   grid-template-rows: minmax(0, 1fr) var(--status-height);
   height: 100dvh;
   overflow: hidden;
@@ -701,24 +702,54 @@ button.sync-pill {
   border-radius: var(--radius-pill);
   background: var(--tone);
 }
+.sync-pill.is-offline .sync-dot {
+  background: var(--text-muted);
+}
 
 .shell-toast-region {
   position: fixed;
   z-index: 20;
-  left: 50%;
-  bottom: calc(var(--status-height) + var(--space-lg));
+  left: calc(50% + var(--dock-width) / 2);
+  bottom: calc(var(--status-height) + var(--space-2xl));
   transform: translateX(-50%);
   pointer-events: none;
 }
 .shell-toast {
-  padding: 10px var(--space-lg);
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 10px var(--space-lg) 10px var(--space-md);
   border-radius: var(--radius-md);
   background: var(--hum-obsidian-900);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--shadow-float);
   color: var(--text-primary);
   white-space: nowrap;
+  pointer-events: auto;
   animation: shell-toast-in var(--duration-fade) var(--ease-out);
+}
+.shell-toast > .shell-icon {
+  color: var(--signal-clear);
+}
+.shell-toast-dismiss {
+  margin-left: var(--space-2xl);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .shell-toast-dismiss:hover {
+    color: var(--text-primary);
+  }
+}
+.shell-toast-dismiss:focus-visible {
+  outline: 2px solid var(--signal-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
 }
 @keyframes shell-toast-in {
   from {
@@ -734,5 +765,109 @@ button.sync-pill {
     from {
       opacity: 0;
     }
+  }
+}
+
+/* The account menu: name, email, role · site, Sign out (#49). */
+.dock-item {
+  position: relative;
+}
+.account-menu {
+  position: fixed;
+  z-index: 20;
+  left: calc(var(--dock-width) + var(--space-sm));
+  display: grid;
+  gap: 2px;
+  width: 272px;
+  box-sizing: border-box;
+  padding: var(--space-md) var(--space-unit) var(--space-unit);
+  border-radius: var(--radius-lg);
+  background: var(--bg-sheet);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-float);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  transform-origin: left bottom;
+  animation: account-menu-in var(--duration-fade) var(--ease-out);
+}
+.account-menu p {
+  margin: 0;
+  padding: 0 var(--space-md);
+}
+.account-name {
+  font-weight: 600;
+}
+.account-email,
+.account-line {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+.account-sign-out {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  height: 32px;
+  margin-top: var(--space-sm);
+  padding: 0 var(--space-md);
+  border: 0;
+  border-top: 1px solid var(--border-hairline);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .account-sign-out:hover {
+    background: var(--bg-tray);
+  }
+}
+.account-sign-out .shell-icon {
+  color: var(--text-muted);
+}
+@keyframes account-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+/* The signed-in moment: after the auth sheet fades out, the dock icons
+   stagger in top to bottom and the work sheet fades in. The dock frame and
+   its mark never move. */
+.shell.is-entering {
+  background: var(--bg-tray);
+}
+.shell.is-entering .shell-dock :is(.dock-item, .dock-divider) {
+  animation: dock-item-in 200ms var(--ease-out) both;
+  animation-delay: calc(var(--duration-fade) + var(--i, 0) * 30ms);
+}
+.shell.is-entering
+  > :is(.shell-tray:not(.is-drawer), .shell-sheet, .shell-rail) {
+  animation: shell-fade-in var(--duration-fade) var(--ease-out)
+    var(--duration-fade) both;
+}
+@keyframes dock-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes shell-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-menu {
+    animation-name: shell-fade-in;
+  }
+  /* One 150ms opacity cross-fade with the auth sheet. */
+  .shell.is-entering .shell-dock :is(.dock-item, .dock-divider),
+  .shell.is-entering
+    > :is(.shell-tray:not(.is-drawer), .shell-sheet, .shell-rail) {
+    animation: shell-fade-in var(--duration-fade) linear both;
   }
 }

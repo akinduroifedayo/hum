@@ -18,6 +18,7 @@
     "test:apps": "pnpm --filter \"./apps/*\" --filter \"./packages/*\" run test",
     "db:migrate": "pnpm --filter @hum/db run migrate",
     "db:check": "pnpm --filter @hum/db run check:schema",
+    "passwords:update": "node scripts/leaked-passwords.mjs",
     "test:proofs": "node scripts/run-proofs.mjs",
     "test": "pnpm test:apps && pnpm test:proofs"
   },

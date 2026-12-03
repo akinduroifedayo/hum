@@ -59,6 +59,176 @@ const paths: Record<IconId, ReactNode> = {
   ),
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  eye: (
+    <>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  "chevron-down": <path d="M7 10l5 5 5-5" />,
+  alert: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5v5.5M12 16.5v.01" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="10.5" width="14" height="10" rx="2" />
+      <path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3" />
+    </>
+  ),
+  "wifi-off": (
+    <>
+      <path d="M3 3l18 18" />
+      <path d="M8.5 16.4a5 5 0 0 1 5.8-.9M5 12.9a10 10 0 0 1 4.1-2.6M15.5 10.5a10 10 0 0 1 3.5 2.4M2 9.3a15 15 0 0 1 3.6-2.5M10.6 5.1A15 15 0 0 1 22 9.3" />
+      <path d="M12 20v.01" />
+    </>
+  ),
+  "check-circle": (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12.5l2.8 2.8L16.5 9.5" />
+    </>
+  ),
+  key: (
+    <>
+      <circle cx="8" cy="16" r="4" />
+      <path d="M11 13l9-9M16.5 7.5l2.5 2.5M14.5 9.5l2 2" />
+    </>
+  ),
+  "chevron-right": <path d="M10 7l5 5-5 5" />,
+  check: <path d="M5.5 12.5l4 4 9-9" />,
+  building: (
+    <>
+      <path d="M4 20V8.5L10 5v15M10 9l7 2.5V20M3 20h18" />
+      <path d="M13 13.5h1.5M13 16.5h1.5M6.5 11h1M6.5 14h1" />
+    </>
+  ),
+  pencil: (
+    <>
+      <path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5z" />
+      <path d="M13.5 7l3 3" />
+    </>
+  ),
+  person: (
+    <>
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />
+    </>
+  ),
+  sidebar: (
+    <>
+      <rect x="4" y="5" width="16" height="14" rx="2" />
+      <path d="M9.5 5v14" />
+    </>
+  ),
+  pin: (
+    <>
+      <path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z" />
+      <circle cx="12" cy="10" r="2.25" />
+    </>
+  ),
+  move: (
+    <>
+      <path d="M4 5v6a3 3 0 0 0 3 3h12" />
+      <path d="M15 10l4 4-4 4" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="6" cy="12" r="0.75" />
+      <circle cx="12" cy="12" r="0.75" />
+      <circle cx="18" cy="12" r="0.75" />
+    </>
+  ),
+  tree: (
+    <>
+      <path d="M5 5h3M5 5v14M5 12h3M5 19h3" />
+      <path d="M12 5h7M12 12h7M12 19h7" />
+    </>
+  ),
+  "arrow-up": <path d="M12 19V5M6.5 10.5L12 5l5.5 5.5" />,
+  "arrow-down": <path d="M12 5v14M6.5 13.5L12 19l5.5-5.5" />,
+  power: <path d="M12 3v8M6.5 6a8 8 0 1 0 11 0" />,
+  pause: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9v6M14.5 9v6" />
+    </>
+  ),
+  archive: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="4" rx="1" />
+      <path d="M5 8.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V8.5M10 12.5h4" />
+    </>
+  ),
+  history: (
+    <>
+      <path d="M4 12a8 8 0 1 0 2.3-5.6M4 4.5v4h4" />
+      <path d="M12 8v4.5l3 1.8" />
+    </>
+  ),
+  refresh: (
+    <>
+      <path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1" />
+      <path d="M17.5 3.5v3.4h-3.4M6.5 20.5v-3.4h3.4" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5.5M12 7.5v.01" />
+    </>
+  ),
+  "kind-text": <path d="M5 6h14M12 6v13M9.5 19h5" />,
+  "kind-number": <path d="M9.5 4l-2 16M16.5 4l-2 16M4.5 9h16M3.5 15h16" />,
+  "kind-choice": (
+    <path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" />
+  ),
+  "kind-boolean": (
+    <>
+      <rect x="3" y="7" width="18" height="10" rx="5" />
+      <circle cx="16" cy="12" r="2.5" />
+    </>
+  ),
+  "sign-out": (
+    <>
+      <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />
+      <path d="M14 8l4 4-4 4M18 12H9" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  copy: (
+    <>
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+      <path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
+    </>
+  ),
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  ban: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M6.5 6.5l11 11" />
+    </>
+  ),
+  "person-plus": (
+    <>
+      <circle cx="10" cy="8.5" r="3.5" />
+      <path d="M3.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M18 8v6M15 11h6" />
+    </>
+  ),
+  "link-off": (
+    <>
+      <path d="M10 14.5l-1.8 1.8a3 3 0 0 1-4.2-4.2L6 10M14 9.5l1.8-1.8a3 3 0 0 1 4.2 4.2L18 14" />
+      <path d="M9.5 12h1M13.5 12h1M4 4l16 16" />
+    </>
+  ),
 };
 
 export function Icon({ id, size = 18 }: { id: IconId; size?: number }) {

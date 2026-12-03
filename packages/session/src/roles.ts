@@ -15,10 +15,21 @@ export type Role = (typeof roles)[number];
 /** `"own"` is the spec's "own requests only". */
 export type Grant = boolean | "own";
 
+/**
+ * `"company"` is the spec's "company level only": the grant holds only for a
+ * company-level role (sites rule 11), never for the same role held at a site.
+ */
+export type Level = "company";
+
 interface Row {
   specLabel: string;
   allowed: readonly Role[];
   ownOnly?: readonly Role[];
+  /** Unset means the role may act at any site where they hold it. */
+  level?: Level;
+  /** Spec rule the row's qualifier comes from, as written in the table. */
+  specRule?: string;
+  specNote?: string;
 }
 
 const masterData: readonly Role[] = [
@@ -59,6 +70,8 @@ export const permissions = {
   editAssetTypes: {
     specLabel: "Create and change asset types",
     allowed: ["Manager", "Admin"],
+    level: "company",
+    specRule: "Foundation rule 12",
   },
   printQrLabels: {
     specLabel: "Print QR labels",
@@ -76,12 +89,44 @@ export const permissions = {
     specLabel: "Settle a conflict on their own edit",
     allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),
   },
+  // Documents and work instructions are milestone 2: data only for now.
+  editDocuments: {
+    specLabel: "Add, replace and archive documents and work instructions",
+    allowed: masterData,
+  },
+  markDocumentNeedsUpdate: {
+    specLabel: 'Mark a document "Needs update"',
+    allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),
+  },
+  approveSafetyProcedure: {
+    specLabel: "Approve a safety procedure",
+    allowed: ["Supervisor", "Manager", "Admin"],
+  },
   settleAnyConflict: {
     specLabel: "Settle anyone's conflict; work the review queue",
     allowed: ["Supervisor", "Manager", "Admin"],
   },
   managePeople: { specLabel: "Add people and give roles", allowed: ["Admin"] },
   editSites: { specLabel: "Create and edit sites", allowed: ["Admin"] },
+  planWorkOrders: {
+    specLabel: "Create, assign and schedule work orders",
+    allowed: ["Planner"],
+    specRule: "WO rule 4",
+    specNote: "technicians still create on-the-spot work",
+  },
+  triageRequests: {
+    specLabel: "Triage requests and pick their urgency",
+    allowed: ["Planner"],
+  },
+  buildChecklists: {
+    specLabel: "Build checklists and save checklist templates",
+    allowed: ["Planner"],
+  },
+  confirmCloseOutForTechnician: {
+    specLabel: "Confirm a close-out for a technician who cannot",
+    allowed: ["Planner", "Supervisor", "Manager", "Admin"],
+    specRule: "WO rule 11",
+  },
 } as const satisfies Record<string, Row>;
 
 export type Action = keyof typeof permissions;
@@ -90,6 +135,12 @@ export function grant(role: Role, action: Action): Grant {
   const row: Row = permissions[action];
   if (row.ownOnly?.includes(role)) return "own";
   return row.allowed.includes(role);
+}
+
+/** `"company"` when only a company-level role may take the action. */
+export function level(action: Action): Level | undefined {
+  const row: Row = permissions[action];
+  return row.level;
 }
 
 /** True only for a full grant; "own requests only" is not enough. */

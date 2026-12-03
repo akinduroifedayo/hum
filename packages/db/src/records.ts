@@ -36,11 +36,13 @@ export interface RecordFields {
 export interface Organisation extends RecordFields {
   organisation_id: string;
   name: string;
+  units: "us" | "metric";
 }
 
 export interface Site extends RecordFields {
   organisation_id: string;
   name: string;
+  code: string;
   time_zone: string;
   currency: string;
 }
@@ -148,11 +150,15 @@ async function setRemoved<T extends RecordFields>(
   table: string,
   id: string,
   removed: boolean,
+  changes: Record<string, unknown> = {},
 ): Promise<T> {
+  assertNoSystemFields(changes);
+  if ("id" in changes) throw new Error("id cannot change");
+  const keys = Object.keys(changes);
   const res = await tx.client.query<T>(
-    `UPDATE ${ident(table)} SET deleted_at = ${removed ? "clock_timestamp()" : "NULL"}
+    `UPDATE ${ident(table)} SET deleted_at = ${removed ? "clock_timestamp()" : "NULL"}${keys.map((k, i) => `, ${ident(k)} = $${i + 3}`).join("")}
      WHERE id = $1 AND (deleted_at IS NULL) = $2 RETURNING *`,
-    [id, removed],
+    [id, removed, ...keys.map((k) => changes[k])],
   );
   if (res.rowCount === 0)
     throw new Error(
@@ -161,13 +167,17 @@ async function setRemoved<T extends RecordFields>(
   return res.rows[0] as T;
 }
 
-/** Marks a record removed. The row stays, so sync and the audit trail see it. */
+/**
+ * Marks a record removed. The row stays, so sync and the audit trail see it.
+ * `changes` are written in the same update, so one audit entry holds both.
+ */
 export function removeRecord<T extends RecordFields>(
   tx: ActorTx,
   table: string,
   id: string,
+  changes?: Record<string, unknown>,
 ): Promise<T> {
-  return setRemoved<T>(tx, table, id, true);
+  return setRemoved<T>(tx, table, id, true, changes);
 }
 
 /** Brings a removed record back. */

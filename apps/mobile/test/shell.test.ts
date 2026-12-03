@@ -3,9 +3,7 @@ import { describe, it } from "node:test";
 import { type Role, roles, sampleSession } from "@hum/session";
 import {
   comingLater,
-  emptyAssets,
   emptyInbox,
-  sheetLinks,
   storeLine,
   syncError,
 } from "../src/shell/copy.ts";
@@ -16,14 +14,9 @@ import {
   touchTarget,
 } from "../src/shell/layout.ts";
 import { previewAs, shortName } from "../src/shell/session.ts";
-import { accountLine, sheetGroups } from "../src/shell/sheet.ts";
+import { accountLine, sheetGroups, siteDetail } from "../src/shell/sheet.ts";
 import { syncPill } from "../src/shell/sync.ts";
-import {
-  addButton,
-  defaultTab,
-  hasAddButton,
-  tabs,
-} from "../src/shell/tabs.ts";
+import { defaultTab, hasAddButton, mayAdd, tabs } from "../src/shell/tabs.ts";
 
 describe("tabs", () => {
   it("keeps Today, Assets, Parts and Inbox in place and opens on Assets", () => {
@@ -48,7 +41,7 @@ describe("tabs", () => {
   });
 
   it("shows + on Assets only to roles that may add assets and locations", () => {
-    const withAdd = roles.filter((r) => addButton("assets", r) !== null);
+    const withAdd = roles.filter((r) => mayAdd("assets", r));
     assert.deepEqual(withAdd, [
       "Planner",
       "Storekeeper",
@@ -56,11 +49,7 @@ describe("tabs", () => {
       "Manager",
       "Admin",
     ]);
-    assert.equal(
-      addButton("assets", "Planner")?.message,
-      "Adding assets and locations is coming in a later version.",
-    );
-    assert.equal(addButton("inbox", "Admin"), null);
+    assert.equal(mayAdd("inbox", "Admin"), false);
     assert.equal(hasAddButton("Admin"), true);
     assert.equal(hasAddButton("Technician"), false);
   });
@@ -76,7 +65,7 @@ describe("site & account sheet", () => {
     const manage = (role: Role) =>
       sheetGroups(previewAs(role))
         .find((g) => g.id === "manage")
-        ?.rows.flatMap((r) => (r.kind === "link" ? [r.label] : [])) ?? [];
+        ?.rows.flatMap((r) => (r.kind === "site" ? [] : [r.label])) ?? [];
     assert.deepEqual(
       roles.map((role) => [role, manage(role)]),
       [
@@ -88,7 +77,7 @@ describe("site & account sheet", () => {
         ["Storekeeper", ["Locations"]],
         ["Supervisor", ["Locations"]],
         ["Manager", ["Locations", "Audit trail"]],
-        ["Admin", ["Sites & locations", "People & roles", "Audit trail"]],
+        ["Admin", ["Sites", "People & roles", "Audit trail"]],
       ],
     );
     assert.deepEqual(
@@ -126,33 +115,66 @@ describe("site & account sheet", () => {
     assert.equal(sheetGroups(one)[0]?.rows.length, 1);
   });
 
-  it("shows the people count and later-version messages on Admin rows", () => {
+  it("shows later-version messages and no counts on Admin rows", () => {
     assert.deepEqual(
-      links("Admin").map((r) => [r.label, r.count, r.message]),
+      links("Admin").map((r) => [r.label, "count" in r, r.message]),
       [
-        [
-          "Sites & locations",
-          null,
-          "Sites & locations are coming in a later version.",
-        ],
-        ["People & roles", 12, "People & roles are coming in a later version."],
-        ["Audit trail", null, "The audit trail is coming in a later version."],
-        ["Settings", null, "Settings are coming in a later version."],
-        ["Sign out", null, "Signing out is coming in a later version."],
+        ["Audit trail", false, "The audit trail is coming in a later version."],
+        ["Settings", false, "Settings are coming in a later version."],
       ],
     );
   });
 
-  it("says Locations are coming later on a Supervisor's sheet", () => {
-    const [locations] = links("Supervisor");
-    assert.deepEqual(locations && [locations.id, locations.message], [
-      "locations",
-      "Locations are coming in a later version.",
+  it("ends the account group with Sign out, which signs out", () => {
+    const account = sheetGroups(previewAs("Technician")).at(-1);
+    assert.deepEqual(account?.rows.at(-1), {
+      kind: "sign-out",
+      label: "Sign out",
+    });
+  });
+
+  it("opens Locations from a Supervisor's Manage group", () => {
+    const manage = sheetGroups(previewAs("Supervisor")).find(
+      (g) => g.id === "manage",
+    );
+    assert.deepEqual(manage?.rows, [
+      { kind: "screen", id: "locations", label: "Locations" },
     ]);
   });
 
   it("puts role and site under the person's name", () => {
     assert.equal(accountLine(sampleSession), "Supervisor · Dallas Plant 02");
+  });
+
+  it("says `all sites` for a company-level role (50-10)", () => {
+    const admin = { ...previewAs("Admin"), companyRole: "Admin" as const };
+    assert.equal(accountLine(admin), "Admin · all sites");
+  });
+
+  it("opens Sites and People & roles from Manage, for an Admin only (51-11, 51-12)", () => {
+    const screens = (role: Role) =>
+      sheetGroups(previewAs(role))
+        .flatMap((g) => g.rows)
+        .filter(
+          (r) => r.kind === "screen" && (r.id === "sites" || r.id === "people"),
+        );
+    assert.deepEqual(screens("Admin"), [
+      { kind: "screen", id: "sites", label: "Sites" },
+      { kind: "screen", id: "people", label: "People & roles" },
+    ]);
+    assert.deepEqual(
+      roles.filter((r) => screens(r).length > 0),
+      ["Admin"],
+    );
+  });
+
+  it("names the current site in words at large text, where the check sits far off (50-11)", () => {
+    assert.equal(
+      siteDetail({ role: "Admin", current: true }, true),
+      "Admin · Current site",
+    );
+    assert.equal(siteDetail({ role: "Admin", current: true }, false), "Admin");
+    assert.equal(siteDetail({ role: "Admin", current: false }, true), "Admin");
   });
 
   it("shortens the name in the header to the first initial and surname", () => {
@@ -213,23 +235,31 @@ describe("copy", () => {
       comingLater.scan,
       "Scanning QR labels is coming in a later version.",
     );
-    assert.equal(
-      comingLater.addLocation,
-      "Adding locations is coming in a later version.",
-    );
-    assert.equal(
-      emptyAssets.canAdd("Dallas Plant 02"),
-      "Tap + to add the first asset for Dallas Plant 02. It works without signal.",
-    );
-    assert.equal(
-      emptyAssets.readOnly("Dallas Plant 02"),
-      "No assets have been added to Dallas Plant 02 yet.",
-    );
     assert.deepEqual(emptyInbox, {
       title: "Nothing needs review",
       body: "Changes that need a decision show up here.",
     });
-    assert.equal(sheetLinks["sign-out"].label, "Sign out");
+  });
+
+  it("says the sync error plainly, with what stays queued on the phone", () => {
+    assert.equal(syncError.title, "Couldn’t sync with the Hum server");
+    assert.equal(
+      syncError.body(0),
+      "Nothing on this phone is waiting to upload.",
+    );
+    assert.equal(
+      syncError.body(1),
+      "1 change is queued on this phone and stays here until Hum syncs.",
+    );
+    assert.equal(
+      syncError.body(2),
+      "2 changes are queued on this phone and stay here until Hum syncs.",
+    );
+    assert.equal(
+      syncError.body(17),
+      "17 changes are queued on this phone and stay here until Hum syncs.",
+    );
+    assert.equal(syncError.action, "Try again");
   });
 
   it("says whether the phone store opened and how many changes wait", () => {

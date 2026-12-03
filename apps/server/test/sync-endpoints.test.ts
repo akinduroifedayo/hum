@@ -2,31 +2,29 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { removeRecord, type Site, updateRecord, withActor } from "@hum/db";
-import {
-  type Change,
-  type Json,
-  type PushResponse,
-  type Receipt,
-  SYNC_REGISTRY,
-  type SyncedTable,
+import type {
+  Change,
+  Json,
+  PullResponse,
+  PushResponse,
+  Receipt,
+  SyncedTable,
 } from "@hum/sync";
 import { FaultInjectingTransport } from "@hum/sync/testing";
-import { createApp } from "../src/app.ts";
 import {
-  ADMIN,
   count,
+  type SignedIn,
   type SyncHarness,
   startSyncHarness,
+  WRITABLE_SITES,
 } from "./sync-harness.ts";
-
-const ADA = "person:ada-tech";
-const BEN = "person:ben-tech";
 
 const PROBE: SyncedTable = {
   table: "sync_probe",
   scope: "site_id",
   ops: ["create", "update", "remove"],
   writable: ["label"],
+  needs: "membership",
 };
 
 function siteChange(
@@ -48,12 +46,19 @@ function siteChange(
 
 describe("sync endpoints", () => {
   let h: SyncHarness;
+  let ADA: string;
+  let BEN: string;
+  let CARA: string;
+  const phoneOne = new Map<string, SignedIn>();
 
   before(async () => {
     h = await startSyncHarness({
-      registry: [...SYNC_REGISTRY, PROBE],
+      registry: [...WRITABLE_SITES, PROBE],
       pageSize: 3,
     });
+    ADA = await h.person("Ada Tech");
+    BEN = await h.person("Ben Tech");
+    CARA = await h.person("Cara Tech");
     await h.pool.query(`
       CREATE TABLE sync_probe (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -73,17 +78,23 @@ describe("sync endpoints", () => {
   });
   after(() => h.close());
 
-  async function push(
-    person: string,
-    device: string,
+  /** Pushes as `person` from one signed-in phone per person. */
+  async function push(person: string, changes: Change[]): Promise<Receipt[]> {
+    let session = phoneOne.get(person);
+    if (!session) {
+      session = await h.signIn(person);
+      phoneOne.set(person, session);
+    }
+    return pushWith(h.bearer(session.token), changes);
+  }
+
+  async function pushWith(
+    credentials: Record<string, string>,
     changes: Change[],
   ): Promise<Receipt[]> {
     const res = await h.app.request("/api/sync/push", {
       method: "POST",
-      headers: {
-        ...h.headers(person, device),
-        "content-type": "application/json",
-      },
+      headers: { ...credentials, "content-type": "application/json" },
       body: JSON.stringify({ changes }),
     });
     assert.equal(res.status, 200, await res.clone().text());
@@ -107,39 +118,110 @@ describe("sync endpoints", () => {
     return res.rows;
   }
 
-  describe("placeholder identity (PLACEHOLDER, #64 removes)", () => {
-    it("answers 401 when the server has no identity check", async () => {
-      const app = createApp({
-        checkDatabase: async () => ({ version: "test" }),
-        sync: h.sync,
-      });
-      for (const path of ["/api/sync/push", "/api/sync/pull"]) {
-        const res = await app.request(path, {
+  async function outcomesFrom(deviceId: string) {
+    const res = await h.pool.query<{ outcome: string }>(
+      "SELECT outcome FROM sync_change WHERE device_id = $1 ORDER BY created_at",
+      [deviceId],
+    );
+    return res.rows.map((r) => r.outcome);
+  }
+
+  describe("every sync request carries a session", () => {
+    async function answers(credentials: Record<string, string>) {
+      const out: Array<[number, unknown]> = [];
+      for (const [path, body] of [
+        ["/api/sync/push", { changes: [] }],
+        ["/api/sync/pull", { cursors: {} }],
+      ] as const) {
+        const res = await h.app.request(path, {
           method: "POST",
-          headers: {
-            ...h.headers(ADA, "phone-1"),
-            "content-type": "application/json",
-          },
-          body: "{}",
+          headers: { ...credentials, "content-type": "application/json" },
+          body: JSON.stringify(body),
         });
-        assert.equal(res.status, 401);
+        out.push([res.status, await res.json()]);
       }
+      return out;
+    }
+    const refused = (error: string) => [
+      [401, { error }],
+      [401, { error }],
+    ];
+
+    it("refuses a request with no credentials", async () => {
+      assert.deepEqual(await answers({}), refused("signed_out"));
     });
 
-    it("answers 401 without the placeholder headers", async () => {
-      const res = await h.app.request("/api/sync/pull", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ cursors: {} }),
+    it("refuses a made-up token, as a bearer or a cookie", async () => {
+      const madeUp = "A".repeat(43);
+      assert.deepEqual(await answers(h.bearer(madeUp)), refused("signed_out"));
+      assert.deepEqual(
+        await answers({ cookie: `hum_session=${madeUp}` }),
+        refused("signed_out"),
+      );
+    });
+
+    it("refuses the person and device headers sync used to trust before sign-in", async () => {
+      const old = "placeholder";
+      assert.deepEqual(
+        await answers({
+          [`x-hum-${old}-person`]: ADA,
+          [`x-hum-${old}-device`]: randomUUID(),
+        }),
+        refused("signed_out"),
+      );
+    });
+
+    it("refuses a session that was signed out", async () => {
+      const session = await h.signIn(ADA);
+      assert.equal((await answers(h.bearer(session.token)))[0]?.[0], 200);
+      await h.auth.signOut(session.token);
+      assert.deepEqual(
+        await answers(h.bearer(session.token)),
+        refused("signed_out"),
+      );
+    });
+
+    it("refuses a session idle for 30 days with session_ended", async () => {
+      const session = await h.signIn(ADA);
+      await withActor(h.pool, "test:clock", (tx) =>
+        tx.client.query(
+          `UPDATE auth_session SET last_seen_at = now() - interval '31 days'
+           WHERE device_id = $1`,
+          [session.device_id],
+        ),
+      );
+      assert.deepEqual(
+        await answers(h.bearer(session.token)),
+        refused("session_ended"),
+      );
+    });
+
+    it("acts as the session's person and device, whatever the request says", async () => {
+      const site = await h.createSite("Identity Plant", [ADA]);
+      const session = await h.signIn(ADA);
+      const change = siteChange(site, { name: "Identity Plant 2" });
+      const [receipt] = await pushWith(
+        { ...h.bearer(session.token), "x-hum-person": BEN },
+        [change],
+      );
+      assert.equal(receipt?.outcome, "applied");
+      const kept = await h.pool.query(
+        "SELECT person_id, device_id, created_by FROM sync_change WHERE change_id = $1",
+        [change.change_id],
+      );
+      assert.deepEqual(kept.rows[0], {
+        person_id: ADA,
+        device_id: session.device_id,
+        created_by: ADA,
       });
-      assert.equal(res.status, 401);
     });
 
     it("answers 400 for a push that isn't one", async () => {
+      const session = await h.signIn(ADA);
       const res = await h.app.request("/api/sync/push", {
         method: "POST",
         headers: {
-          ...h.headers(ADA, "phone-1"),
+          ...h.bearer(session.token),
           "content-type": "application/json",
         },
         body: JSON.stringify({ changes: [{ op: "upsert" }] }),
@@ -159,8 +241,8 @@ describe("sync endpoints", () => {
     it("a change sent twice is applied once", async () => {
       const site = await h.createSite("Twice Plant", [ADA]);
       const change = siteChange(site, { name: "Twice Plant A" });
-      const [first] = await push(ADA, "phone-1", [change]);
-      const [second] = await push(ADA, "phone-1", [change]);
+      const [first] = await push(ADA, [change]);
+      const [second] = await push(ADA, [change]);
       assert.equal(first?.outcome, "applied");
       assert.equal(first?.replayed, undefined);
       assert.deepEqual(second, { ...first, replayed: true });
@@ -175,12 +257,35 @@ describe("sync endpoints", () => {
       );
     });
 
+    it("a change_id already stored for another person or device is refused, not replayed", async () => {
+      const site = await h.createSite("Taken Plant", [ADA, BEN]);
+      const change = siteChange(site, { name: "Taken Plant A" });
+      const [first] = await push(ADA, [change]);
+      assert.equal(first?.outcome, "applied");
+
+      const otherPerson = await h.signIn(BEN);
+      const otherDevice = await h.signIn(ADA);
+      for (const session of [otherPerson, otherDevice]) {
+        const [receipt] = await pushWith(h.bearer(session.token), [
+          { ...change, fields: { name: "Taken Plant B" } },
+        ]);
+        assert.deepEqual(receipt, {
+          change_id: change.change_id,
+          outcome: "refused",
+          reason: "change_id_taken",
+        });
+      }
+      assert.equal((await siteRow(site.id)).name, "Taken Plant A");
+      const [again] = await push(ADA, [change]);
+      assert.deepEqual(again, { ...first, replayed: true });
+    });
+
     it("two concurrent pushes of the same change apply it once", async () => {
       const site = await h.createSite("Race Plant", [ADA]);
       const change = siteChange(site, { name: "Race Plant A" });
       const results = await Promise.all([
-        push(ADA, "phone-1", [change]),
-        push(ADA, "phone-1", [change]),
+        push(ADA, [change]),
+        push(ADA, [change]),
       ]);
       const receipts = results.flat();
       assert.deepEqual(
@@ -202,7 +307,7 @@ describe("sync endpoints", () => {
     it("a change whose reply was dropped is sent again and applied once", async () => {
       const site = await h.createSite("Dropped Plant", [ADA]);
       let faults: FaultInjectingTransport | undefined;
-      const phone = h.device(ADA, "phone-drop", (t) => {
+      const phone = await h.device(ADA, "phone-drop", (t) => {
         faults = new FaultInjectingTransport(t, { dropReplyRate: 1 });
         return faults;
       });
@@ -225,8 +330,8 @@ describe("sync endpoints", () => {
   describe("clashing edits (WO rule 19)", () => {
     it("two devices changing a field to different values open a conflict that keeps both", async () => {
       const site = await h.createSite("Clash Plant", [ADA, BEN]);
-      const ada = h.device(ADA, "phone-clash-a");
-      const ben = h.device(BEN, "phone-clash-b");
+      const ada = await h.device(ADA, "phone-clash-a");
+      const ben = await h.device(BEN, "phone-clash-b");
       await ada.engine.pull();
       await ben.engine.pull();
       ada.store.update("site", site.id, { name: "Clash Plant (Ada)" });
@@ -246,7 +351,7 @@ describe("sync endpoints", () => {
       assert.equal(conflict.client_value, "Clash Plant (Ben)");
       assert.equal(conflict.server_updated_by, ADA);
       assert.equal(conflict.client_person_id, BEN);
-      assert.equal(conflict.client_device_id, "phone-clash-b");
+      assert.equal(conflict.client_device_id, ben.id);
 
       await ada.engine.pull();
       for (const phone of [ada, ben]) {
@@ -263,8 +368,8 @@ describe("sync endpoints", () => {
 
     it("one person on two devices counts", async () => {
       const site = await h.createSite("Two Phones Plant", [ADA]);
-      const first = h.device(ADA, "phone-two-1");
-      const second = h.device(ADA, "phone-two-2");
+      const first = await h.device(ADA, "phone-two-1");
+      const second = await h.device(ADA, "phone-two-2");
       await first.engine.pull();
       await second.engine.pull();
       first.store.update("site", site.id, { currency: "USD" });
@@ -287,15 +392,15 @@ describe("sync endpoints", () => {
 
     it("a field changed and changed back still counts", async () => {
       const site = await h.createSite("Back Plant", [ADA]);
-      const phone = h.device(ADA, "phone-back");
+      const phone = await h.device(ADA, "phone-back");
       await phone.engine.pull();
       phone.store.update("site", site.id, { name: "Back Plant (offline)" });
-      await withActor(h.pool, ADMIN, async (tx) => {
+      await withActor(h.pool, h.admin, async (tx) => {
         await updateRecord(tx, "site", site.id, {
           name: "Back Plant (renamed)",
         });
       });
-      await withActor(h.pool, ADMIN, async (tx) => {
+      await withActor(h.pool, h.admin, async (tx) => {
         await updateRecord(tx, "site", site.id, { name: "Back Plant" });
       });
 
@@ -315,8 +420,8 @@ describe("sync endpoints", () => {
 
     it("different fields of the same record merge with no conflict", async () => {
       const site = await h.createSite("Merge Plant", [ADA, BEN]);
-      const ada = h.device(ADA, "phone-merge-a");
-      const ben = h.device(BEN, "phone-merge-b");
+      const ada = await h.device(ADA, "phone-merge-a");
+      const ben = await h.device(BEN, "phone-merge-b");
       await ada.engine.pull();
       await ben.engine.pull();
       ada.store.update("site", site.id, { name: "Merge Plant North" });
@@ -340,7 +445,7 @@ describe("sync endpoints", () => {
 
     it("a device's own second queued edit to a field does not conflict with its first", async () => {
       const site = await h.createSite("Own Plant", [ADA]);
-      const phone = h.device(ADA, "phone-own");
+      const phone = await h.device(ADA, "phone-own");
       await phone.engine.pull();
       phone.store.update("site", site.id, { name: "Own Plant 1" });
       phone.store.update("site", site.id, { name: "Own Plant 2" });
@@ -360,17 +465,19 @@ describe("sync endpoints", () => {
       assert.equal(row.currency, "CHF");
       assert.equal(row.version, 4);
       assert.deepEqual(await conflictsOn(site.id), []);
-      assert.deepEqual(
-        phone.store.outbox().map((e) => e.receipt?.outcome),
-        ["applied", "applied", "applied"],
-      );
+      assert.deepEqual(await outcomesFrom(phone.id), [
+        "applied",
+        "applied",
+        "applied",
+      ]);
+      assert.deepEqual(phone.store.outbox(), []);
       assert.equal(phone.store.recordSyncState("site", site.id), "synced");
     });
 
     it("a change with clashing and clean fields writes the clean ones and is merged", async () => {
       const site = await h.createSite("Half Plant", [ADA, BEN]);
-      const ada = h.device(ADA, "phone-half-a");
-      const ben = h.device(BEN, "phone-half-b");
+      const ada = await h.device(ADA, "phone-half-a");
+      const ben = await h.device(BEN, "phone-half-b");
       await ada.engine.pull();
       await ben.engine.pull();
       ada.store.update("site", site.id, { name: "Half Plant (Ada)" });
@@ -384,7 +491,7 @@ describe("sync endpoints", () => {
       const row = await siteRow(site.id);
       assert.equal(row.name, "Half Plant (Ada)");
       assert.equal(row.currency, "SEK");
-      assert.equal(ben.store.outbox()[0]?.receipt?.outcome, "merged");
+      assert.deepEqual(await outcomesFrom(ben.id), ["merged"]);
       assert.deepEqual(
         (await conflictsOn(site.id)).map((c) => c.field),
         ["name"],
@@ -396,11 +503,11 @@ describe("sync endpoints", () => {
     it("a device only receives records of sites its person belongs to", async () => {
       const mine = await h.createSite("Ada's Plant", [ADA]);
       const theirs = await h.createSite("Ben's Plant", [BEN]);
-      const phone = h.device("person:cara-tech", "phone-only");
-      await withActor(h.pool, ADMIN, (tx) =>
+      const phone = await h.device(CARA, "phone-only");
+      await withActor(h.pool, h.admin, (tx) =>
         updateRecord(tx, "site", theirs.id, { name: "Ben's Plant 2" }),
       );
-      const only = await h.createSite("Cara's Plant", ["person:cara-tech"]);
+      const only = await h.createSite("Cara's Plant", [CARA]);
       await phone.engine.pull();
       assert.deepEqual(
         phone.store.records("site").map((r) => r.id),
@@ -411,12 +518,12 @@ describe("sync endpoints", () => {
 
     it("a queued change from a person removed from the site is refused and kept on the server", async () => {
       const site = await h.createSite("Left Plant", [ADA]);
-      const phone = h.device(ADA, "phone-left");
+      const phone = await h.device(ADA, "phone-left");
       await phone.engine.pull();
       const changeId = phone.store.update("site", site.id, {
         name: "Left Plant (queued)",
       });
-      await withActor(h.pool, ADMIN, async (tx) => {
+      await withActor(h.pool, h.admin, async (tx) => {
         const member = await tx.client.query<{ id: string }>(
           "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
           [site.id, ADA],
@@ -444,7 +551,7 @@ describe("sync endpoints", () => {
     it("a change naming one site but touching another site's record is refused", async () => {
       const mine = await h.createSite("Own Site", [ADA]);
       const other = await h.createSite("Other Site", [BEN]);
-      const [receipt] = await push(ADA, "phone-1", [
+      const [receipt] = await push(ADA, [
         { ...siteChange(other, { name: "Hijacked" }), site_id: mine.id },
       ]);
       assert.equal(receipt?.outcome, "refused");
@@ -459,8 +566,8 @@ describe("sync endpoints", () => {
   describe("one layer for every record", () => {
     it("creates, updates and removes a record of any registered table", async () => {
       const site = await h.createSite("Probe Plant", [ADA, BEN]);
-      const ada = h.device(ADA, "phone-probe-a");
-      const ben = h.device(BEN, "phone-probe-b");
+      const ada = await h.device(ADA, "phone-probe-a");
+      const ben = await h.device(BEN, "phone-probe-b");
       await ada.engine.pull();
       const { record_id } = ada.store.create("sync_probe", site.id, {
         label: "Pump 7",
@@ -494,10 +601,10 @@ describe("sync endpoints", () => {
 
     it("a change that breaks a record rule is refused and kept, not retried forever", async () => {
       const site = await h.createSite("Rule Plant", [ADA]);
-      const [badZone] = await push(ADA, "phone-1", [
+      const [badZone] = await push(ADA, [
         siteChange(site, { time_zone: "Mars/Olympus" }),
       ]);
-      const [notWritable] = await push(ADA, "phone-1", [
+      const [notWritable] = await push(ADA, [
         siteChange(site, { organisation_id: randomUUID() }),
       ]);
       assert.equal(badZone?.outcome === "refused" && badZone.reason, "invalid");
@@ -518,10 +625,124 @@ describe("sync endpoints", () => {
   });
 
   describe("pull", () => {
+    async function pullWith(token: string, cursors: Record<string, string>) {
+      const res = await h.app.request("/api/sync/pull", {
+        method: "POST",
+        headers: { ...h.bearer(token), "content-type": "application/json" },
+        body: JSON.stringify({ cursors }),
+      });
+      return { status: res.status, body: await res.json() };
+    }
+
+    async function thisEpoch(): Promise<string> {
+      const res = await h.pool.query<{ id: string }>(
+        "SELECT id::text FROM sync_epoch",
+      );
+      return res.rows[0]?.id ?? "";
+    }
+
+    it("refuses a cursor the server never gave out, naming its site", async () => {
+      const site = await h.createSite("Cursor Plant", [ADA]);
+      const session = await h.signIn(ADA);
+      const epoch = await thisEpoch();
+      const refused = {
+        status: 400,
+        body: { error: "cursor_refused", sites: [site.id] },
+      };
+      for (const form of [
+        "garbage",
+        "",
+        "12.34",
+        "12.34.",
+        "12..56",
+        "-1..",
+        "007..",
+        `${2n ** 64n}..`,
+        `0.${2n ** 63n}.1`,
+        `0.1.${2n ** 64n}`,
+      ])
+        for (const cursor of [form, `${epoch}:${form}`])
+          assert.deepEqual(
+            await pullWith(session.token, { [site.id]: cursor }),
+            refused,
+            cursor,
+          );
+      assert.deepEqual(
+        await pullWith(session.token, {
+          [site.id]: `${epoch.toUpperCase()}:0..`,
+        }),
+        refused,
+      );
+    });
+
+    it("refuses a cursor from another install, and one from before install ids, naming every such site", async () => {
+      const site = await h.createSite("Foreign Plant", [ADA]);
+      const other = await h.createSite("Old Cursor Plant", [ADA]);
+      const session = await h.signIn(ADA);
+      const first = await pullWith(session.token, {});
+      const given = (first.body as PullResponse).pages.find(
+        (p) => p.site_id === site.id,
+      )?.cursor;
+      assert.ok(given);
+      const floor = given.slice(given.indexOf(":") + 1);
+
+      const refused = (...sites: string[]) => ({
+        status: 400,
+        body: { error: "cursor_refused", sites },
+      });
+      assert.deepEqual(
+        await pullWith(session.token, { [other.id]: floor }),
+        refused(other.id),
+      );
+      assert.deepEqual(
+        await pullWith(session.token, {
+          [site.id]: `${randomUUID()}:${floor}`,
+          [other.id]: given,
+        }),
+        refused(site.id),
+      );
+      assert.deepEqual(
+        await pullWith(session.token, {
+          [site.id]: `${randomUUID()}:${floor}`,
+          [other.id]: `${randomUUID()}:${floor}`,
+        }),
+        refused(site.id, other.id),
+      );
+    });
+
+    it("a cursor the server gave out still pulls from where it left off", async () => {
+      const site = await h.createSite("Resume Plant", [ADA]);
+      const session = await h.signIn(ADA);
+      const first = await pullWith(session.token, {});
+      assert.equal(first.status, 200);
+      const cursor = (first.body as PullResponse).pages.find(
+        (p) => p.site_id === site.id,
+      )?.cursor;
+      assert.ok(cursor);
+
+      await withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site", site.id, { name: "Resume Plant 2" }),
+      );
+      const next = await pullWith(session.token, { [site.id]: cursor });
+      assert.equal(next.status, 200);
+      assert.deepEqual(
+        (next.body as PullResponse).pages
+          .find((p) => p.site_id === site.id)
+          ?.rows.map((r) => r.row.name),
+        ["Resume Plant 2"],
+      );
+
+      const highest = `${await thisEpoch()}:${2n ** 64n - 1n}.${2n ** 63n - 1n}.${2n ** 64n - 1n}`;
+      assert.equal(
+        (await pullWith(session.token, { [site.id]: highest })).status,
+        200,
+      );
+    });
+
     it("pulls page by page until every row is on the device", async () => {
       const site = await h.createSite("Paged Plant", [ADA]);
-      const phone = h.device(ADA, "phone-paged");
-      await withActor(h.pool, ADMIN, async (tx) => {
+      const phone = await h.device(ADA, "phone-paged");
+      await withActor(h.pool, h.admin, async (tx) => {
         for (let i = 1; i <= 7; i++)
           await tx.client.query(
             "INSERT INTO sync_probe (site_id, label) VALUES ($1, $2)",
@@ -541,18 +762,18 @@ describe("sync endpoints", () => {
 
     it("a transaction that took a lower sync_seq and commits after a pull saw a higher one still reaches the device", async () => {
       const site = await h.createSite("Late Plant", [ADA]);
-      const phone = h.device(ADA, "phone-late");
+      const phone = await h.device(ADA, "phone-late");
       await phone.engine.pull();
 
       const slow = await h.pool.connect();
       try {
         await slow.query("BEGIN");
-        await slow.query("SELECT set_config('hum.actor', $1, true)", [ADMIN]);
+        await slow.query("SELECT set_config('hum.actor', $1, true)", [h.admin]);
         const early = await slow.query<{ id: string; sync_seq: string }>(
           "INSERT INTO sync_probe (site_id, label) VALUES ($1, 'Committed late') RETURNING id, sync_seq",
           [site.id],
         );
-        const later = await withActor(h.pool, ADMIN, (tx) =>
+        const later = await withActor(h.pool, h.admin, (tx) =>
           updateRecord<Site>(tx, "site", site.id, { name: "Late Plant 2" }),
         );
         assert.ok(

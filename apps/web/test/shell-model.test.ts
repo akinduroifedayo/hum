@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { roles } from "@hum/session";
 import {
@@ -15,18 +14,10 @@ import {
   type SyncState,
   syncPill,
 } from "../src/shell-model.ts";
-
-const designMd = readFileSync(
-  new URL("../../../DESIGN.md", import.meta.url),
-  "utf8",
-);
+import { assertNoBannedTerms, designMd } from "./glossary.ts";
 
 const laterFeatures: LaterFeature[] = [
-  "newAsset",
-  "addLocation",
   "commandMenu",
-  "siteSwitcher",
-  "account",
   "manage",
   "conflictInbox",
 ];
@@ -48,8 +39,6 @@ function onScreenStrings(): string[] {
   });
   return [
     ...fromCopy,
-    copy.emptyBody("Dallas Plant 02"),
-    copy.noResults("pump-99"),
     ...modules.flatMap((m) => {
       const t = moduleTooltip(m);
       return [t.title, t.badge ?? "", t.body ?? "", moduleMessage(m) ?? ""];
@@ -136,33 +125,8 @@ describe("sync pill", () => {
 });
 
 describe("shell copy", () => {
-  const banned = [
-    "Equipment",
-    "Job",
-    "ticket",
-    "task",
-    "Blocked",
-    "Gated",
-    "Supplier",
-    "Requisition",
-    "BOM",
-    "Labor",
-    "Tech",
-    "Owner",
-    "stockroom",
-    "warehouse",
-  ];
-
   it("avoids every term DESIGN.md bans", () => {
-    for (const text of onScreenStrings()) {
-      for (const term of banned) {
-        assert.doesNotMatch(
-          text,
-          new RegExp(`\\b${term}s?\\b`, "i"),
-          `"${text}" uses "${term}"`,
-        );
-      }
-    }
+    assertNoBannedTerms(onScreenStrings());
   });
 
   it("gives every control that is not built yet a message", () => {
@@ -173,31 +137,16 @@ describe("shell copy", () => {
       );
     }
     assert.equal(
-      laterVersionMessage("newAsset"),
-      "Adding assets is coming in a later version.",
-    );
-    assert.equal(
       laterVersionMessage("manage"),
       "The Manage menu is coming in a later version.",
     );
-    assert.equal(
-      laterVersionMessage("account"),
-      "Your account is coming in a later version.",
-    );
   });
 
-  it("names the site in the empty work sheet and the search query when nothing matches", () => {
+  it("names the role and the site in the account menu", () => {
     assert.equal(
-      copy.emptyBody("Dallas Plant 02"),
-      "Build your location and asset tree for Dallas Plant 02 to print QR labels and record every change in the audit trail.",
+      copy.roleAtSite("Admin", "Dallas Plant 02"),
+      "Admin · Dallas Plant 02",
     );
-    assert.equal(
-      copy.emptyBodyReadOnly("Dallas Plant 02"),
-      "No assets have been added to Dallas Plant 02 yet.",
-    );
-    assert.equal(copy.noResults("pump-99"), 'No results for "pump-99"');
-    assert.equal(copy.assetCount(0), "0 assets");
-    assert.equal(copy.assetCount(1), "1 asset");
   });
 
   it("shows an empty rail value as the design's em dash", () => {

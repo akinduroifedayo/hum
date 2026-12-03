@@ -1,4 +1,5 @@
 import {
+  can,
   currentRole,
   currentSite,
   type ManageItem,
@@ -7,44 +8,82 @@ import {
   type Session,
   type Site,
 } from "@hum/session";
+import { editsTypes } from "../asset-types/list.ts";
 import { sheet, sheetLinks } from "./copy.ts";
-import { samplePeopleCount } from "./session.ts";
 
 export type LinkId = keyof typeof sheetLinks;
 
+export type ManageOverlay = "sites" | "people" | "asset-types";
+export type ScreenId = ManageOverlay | "locations";
+
 export type SheetRow =
   | { kind: "site"; site: Site; role: Role; current: boolean }
+  | { kind: "screen"; id: Exclude<ScreenId, "asset-types">; label: string }
+  | {
+      kind: "screen";
+      id: "asset-types";
+      label: string;
+      /** Live types the phone last saw, when it has seen them. */
+      count: number | null;
+    }
   | {
       kind: "link";
       id: LinkId;
       label: string;
-      count: number | null;
       message: string;
-    };
+    }
+  | { kind: "sign-out"; label: string };
 
 export interface SheetGroup {
   id: "site" | "manage" | "account";
   title: string | null;
   rows: SheetRow[];
+  /** A note under the group. */
+  foot?: string;
 }
 
-const manageLinks: Record<ManageItem, LinkId> = {
-  "Sites & locations": "sites",
-  Locations: "locations",
-  "People & roles": "people",
-  "Audit trail": "audit",
+function link(id: LinkId): SheetRow {
+  return { kind: "link", id, ...sheetLinks[id] };
+}
+
+const manageRows: Record<ManageItem, SheetRow> = {
+  "Sites & locations": { kind: "screen", id: "sites", label: sheet.sites },
+  Locations: { kind: "screen", id: "locations", label: sheet.locations },
+  "People & roles": { kind: "screen", id: "people", label: sheet.people },
+  "Audit trail": link("audit"),
 };
 
-function link(id: LinkId) {
-  const count = id === "people" ? samplePeopleCount : null;
-  return { kind: "link", id, count, ...sheetLinks[id] } as const;
-}
-
 export function accountLine(session: Session): string {
-  return `${currentRole(session)} · ${currentSite(session).name}`;
+  return session.companyRole
+    ? `${session.companyRole} · ${sheet.allSites}`
+    : `${currentRole(session)} · ${currentSite(session).name}`;
 }
 
-export function sheetGroups(session: Session): SheetGroup[] {
+export function siteDetail(
+  row: { role: Role; current: boolean },
+  largeText: boolean,
+): string {
+  return row.current && largeText
+    ? `${row.role} · ${sheet.currentSite}`
+    : row.role;
+}
+
+/**
+ * Asset types (Foundation rule 12): a company-level Manager or Admin finds
+ * them under Manage, where they change them; anyone else who reads the site
+ * browses them, read-only, from the account group.
+ */
+export function sheetGroups(
+  session: Session,
+  typesCount: number | null = null,
+): SheetGroup[] {
+  const types: SheetRow = {
+    kind: "screen",
+    id: "asset-types",
+    label: sheet.assetTypes,
+    count: typesCount,
+  };
+  const editor = editsTypes(session.companyRole);
   const groups: SheetGroup[] = [
     {
       id: "site",
@@ -57,18 +96,33 @@ export function sheetGroups(session: Session): SheetGroup[] {
       }),
     },
   ];
-  const manage = manageGroup(currentRole(session));
+  const manage = manageGroup(currentRole(session)).map(
+    (item) => manageRows[item],
+  );
+  if (editor) {
+    // After Sites or Locations, before People & roles and Audit trail (54-19).
+    const at = manage.findIndex(
+      (r) => r.kind === "link" || (r.kind === "screen" && r.id === "people"),
+    );
+    manage.splice(at === -1 ? manage.length : at, 0, types);
+  }
   if (manage.length > 0) {
     groups.push({
       id: "manage",
       title: sheet.manageGroup,
-      rows: manage.map((item) => link(manageLinks[item])),
+      rows: manage,
+      ...(editor ? { foot: sheet.assetTypesNote } : {}),
     });
   }
+  const reads = can(currentRole(session), "readSiteRecords");
   groups.push({
     id: "account",
     title: null,
-    rows: [link("settings"), link("sign-out")],
+    rows: [
+      ...(!editor && reads ? [types] : []),
+      link("settings"),
+      { kind: "sign-out", label: sheet.signOut },
+    ],
   });
   return groups;
 }

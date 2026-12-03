@@ -10,6 +10,7 @@ import {
 import {
   type Change,
   type ConflictRef,
+  CursorRefused,
   type Json,
   type PullPage,
   type PullRequest,
@@ -21,7 +22,14 @@ import {
   type SyncedTable,
 } from "@hum/sync";
 import pg, { type Pool, type PoolClient } from "pg";
-import type { Identity } from "./identity.ts";
+import {
+  heldAt,
+  mayDo,
+  personRoles,
+  rolesAt,
+  siteVisibleTo,
+} from "./access.ts";
+import type { Identity } from "./auth.ts";
 
 export interface SyncService {
   /** Applies each change once, in order, each in its own transaction. */
@@ -76,18 +84,34 @@ interface Cursor {
 
 const START: Cursor = { txidFloor: 0n, after: null, nextTxidFloor: null };
 
-function encodeCursor(c: Cursor): string {
-  return `${c.txidFloor}.${c.after ?? ""}.${c.nextTxidFloor ?? ""}`;
+function encodeCursor(epoch: string, c: Cursor): string {
+  return `${epoch}:${c.txidFloor}.${c.after ?? ""}.${c.nextTxidFloor ?? ""}`;
 }
 
-function decodeCursor(text: string | undefined): Cursor {
-  const match = /^(\d+)\.(\d*)\.(\d*)$/.exec(text ?? "");
-  if (!match) return START;
-  const [, txidFloor = "0", after, nextTxidFloor] = match;
+const XID8_MAX = 2n ** 64n - 1n;
+const INT8_MAX = 2n ** 63n - 1n;
+const ENCODED_CURSOR =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(0|[1-9]\d*)\.(?:\.|(0|[1-9]\d*)\.(0|[1-9]\d*))$/;
+
+function decodeCursor(
+  text: string,
+): { epoch: string; cursor: Cursor } | undefined {
+  const [, epoch, floor, after, next] = ENCODED_CURSOR.exec(text) ?? [];
+  if (
+    epoch === undefined ||
+    floor === undefined ||
+    BigInt(floor) > XID8_MAX ||
+    BigInt(after ?? 0) > INT8_MAX ||
+    BigInt(next ?? 0) > XID8_MAX
+  )
+    return undefined;
   return {
-    txidFloor: BigInt(txidFloor),
-    after: after || null,
-    nextTxidFloor: nextTxidFloor ? BigInt(nextTxidFloor) : null,
+    epoch,
+    cursor: {
+      txidFloor: BigInt(floor),
+      after: after ?? null,
+      nextTxidFloor: next === undefined ? null : BigInt(next),
+    },
   };
 }
 
@@ -109,15 +133,21 @@ async function lockChange(tx: ActorTx, changeId: string): Promise<void> {
   );
 }
 
-async function storedReceipt(
+async function storedChange(
   tx: ActorTx,
   changeId: string,
-): Promise<Receipt | undefined> {
-  const prior = await tx.client.query<{ response: Receipt }>(
-    "SELECT response FROM sync_change WHERE change_id = $1",
+): Promise<
+  { response: Receipt; person_id: string; device_id: string } | undefined
+> {
+  const prior = await tx.client.query<{
+    response: Receipt;
+    person_id: string;
+    device_id: string;
+  }>(
+    "SELECT response, person_id, device_id FROM sync_change WHERE change_id = $1",
     [changeId],
   );
-  return prior.rows[0]?.response;
+  return prior.rows[0];
 }
 
 export function createSyncService({
@@ -130,18 +160,6 @@ export function createSyncService({
   pageSize?: number;
 }): SyncService {
   const tables = new Map(registry.map((t) => [t.table, t]));
-
-  async function isMember(
-    db: PoolClient,
-    siteId: string,
-    personId: string,
-  ): Promise<boolean> {
-    const res = await db.query(
-      "SELECT 1 FROM site_member WHERE site_id = $1 AND person_id = $2 AND deleted_at IS NULL",
-      [siteId, personId],
-    );
-    return (res.rowCount ?? 0) > 0;
-  }
 
   async function history(
     tx: ActorTx,
@@ -255,7 +273,7 @@ export function createSyncService({
 
     const found = await tx.client.query<{ row: JsonRow; scope: string }>(
       `SELECT to_jsonb(t) AS row, t.${scopeColumn(entry)}::text AS scope
-       FROM ${ident(entry.table)} t WHERE t.id = $1 FOR UPDATE`,
+       FROM ${ident(entry.table)} t WHERE t.id = $1 FOR NO KEY UPDATE`,
       [change.record_id],
     );
     const record = found.rows[0];
@@ -283,13 +301,27 @@ export function createSyncService({
     who: Identity,
     change: Change,
   ): Promise<Receipt> {
-    if (!(await isMember(tx.client, change.site_id, who.person_id)))
-      return refuse(change, "not_a_member");
+    const visible = await tx.client.query(
+      `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+      [who.person_id, change.site_id],
+    );
+    if (visible.rows.length === 0) return refuse(change, "not_a_member");
     const entry = tables.get(change.table);
     if (!entry) return refuse(change, "unknown_table");
-    if (!entry.ops.includes(change.op)) return refuse(change, "op_not_allowed");
+    if (!("needs" in entry) || !entry.ops.includes(change.op))
+      return refuse(change, "op_not_allowed");
+    if (
+      entry.needs !== "membership" &&
+      !mayDo(
+        await rolesAt(tx.client, who.person_id, change.site_id),
+        entry.needs,
+      )
+    )
+      return refuse(change, "not_allowed");
     const unwritable = Object.keys(change.fields).find(
-      (f) => !entry.writable.includes(f),
+      (f) =>
+        !entry.writable.includes(f) &&
+        !(change.op === "create" && entry.createOnly?.includes(f)),
     );
     if (unwritable) return refuse(change, "field_not_writable", unwritable);
 
@@ -308,8 +340,12 @@ export function createSyncService({
   async function pushOne(who: Identity, change: Change): Promise<Receipt> {
     return withActor(pool, who.person_id, async (tx) => {
       await lockChange(tx, change.change_id);
-      const stored = await storedReceipt(tx, change.change_id);
-      if (stored) return { ...stored, replayed: true };
+      const stored = await storedChange(tx, change.change_id);
+      if (stored)
+        return stored.person_id === who.person_id &&
+          stored.device_id === who.device_id
+          ? { ...stored.response, replayed: true }
+          : refuse(change, "change_id_taken");
 
       const receipt = await decide(tx, who, change);
       await tx.client.query(
@@ -345,6 +381,7 @@ export function createSyncService({
 
   async function readPage(
     db: PoolClient,
+    epoch: string,
     siteId: string,
     cursor: Cursor,
     xmin: bigint,
@@ -364,6 +401,7 @@ export function createSyncService({
     return {
       site_id: siteId,
       cursor: encodeCursor(
+        epoch,
         more
           ? { txidFloor: cursor.txidFloor, after: last, nextTxidFloor }
           : { txidFloor: nextTxidFloor, after: null, nextTxidFloor: null },
@@ -381,26 +419,47 @@ export function createSyncService({
     },
 
     async pull(who, request) {
+      const cursors = new Map<string, { epoch: string; cursor: Cursor }>();
+      const malformed: string[] = [];
+      for (const [site, text] of Object.entries(request.cursors)) {
+        const decoded = decodeCursor(text);
+        if (decoded) cursors.set(site, decoded);
+        else malformed.push(site);
+      }
+      if (malformed.length > 0) throw new CursorRefused(malformed);
       const client = await pool.connect();
       try {
         await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+        const install = await client.query<{ id: string }>(
+          "SELECT id::text FROM sync_epoch",
+        );
+        const epoch = install.rows[0]?.id;
+        if (!epoch) throw new Error("sync_epoch is empty; run the migrations");
+        const foreign = [...cursors]
+          .filter(([, c]) => c.epoch !== epoch)
+          .map(([site]) => site);
+        if (foreign.length > 0) throw new CursorRefused(foreign);
         const snapshot = await client.query<{ xmin: string }>(
           "SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS xmin",
         );
         const xmin = BigInt(snapshot.rows[0]?.xmin ?? "0");
-        const member = await client.query<{ site_id: string }>(
-          `SELECT site_id::text FROM site_member
-           WHERE person_id = $1 AND deleted_at IS NULL ORDER BY site_id`,
+        const visible = await client.query<{ site_id: string }>(
+          `SELECT s.id::text AS site_id FROM site s
+           WHERE ${siteVisibleTo("$1")} ORDER BY s.id`,
           [who.person_id],
         );
-        const sites = member.rows.map((r) => r.site_id);
+        const roles = await personRoles(client, who.person_id);
+        const sites = visible.rows
+          .map(({ site_id }) => site_id)
+          .filter((site) => mayDo(heldAt(roles, site), "readSiteRecords"));
         const pages: PullPage[] = [];
         for (const site of sites)
           pages.push(
             await readPage(
               client,
+              epoch,
               site,
-              decodeCursor(request.cursors[site]),
+              cursors.get(site)?.cursor ?? START,
               xmin,
             ),
           );

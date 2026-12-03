@@ -9,8 +9,13 @@
       "bundleIdentifier": "com.hum.app"
     },
     "android": {
-      "package": "com.hum.app"
+      "package": "com.hum.app",
+      "predictiveBackGestureEnabled": true
     },
-    "plugins": ["expo-sqlite"]
+    "plugins": [
+      "expo-sqlite",
+      "expo-secure-store",
+      "./plugins/android-dialog-theme.cjs"
+    ]
   }
 }
