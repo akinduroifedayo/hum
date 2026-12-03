@@ -56,6 +56,8 @@ try {
   start("server", ["--filter", "@hum/server", "dev"], {
     DATABASE_URL: postgres.databaseUrl,
     PORT: serverPort,
+    // PLACEHOLDER (#64 removes): lets a phone sync locally before sign-in exists.
+    HUM_PLACEHOLDER_IDENTITY: "1",
   });
   start("web", ["--filter", "@hum/web", "dev"], {
     HUM_SERVER_PORT: serverPort,

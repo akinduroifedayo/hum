@@ -11,7 +11,7 @@ import {
   updateRecord,
   withActor,
 } from "../src/records.ts";
-import { freshDatabase } from "./fresh-database.ts";
+import { freshDatabase } from "../src/testing.ts";
 
 // Invented sample data only.
 const ADMIN = "person:ada-admin";
@@ -131,6 +131,24 @@ describe("records: one write path with an audit entry", () => {
     assert.ok(BigInt(v2.sync_seq) < BigInt(v3.sync_seq));
     assert.equal(v3.created_by, ADMIN);
     assert.equal(v3.updated_by, PLANNER);
+  });
+
+  it("stamps the writing transaction in sync_txid, and the audit entry too", async () => {
+    const { site, txid } = await withActor(pool, ADMIN, async (tx) => {
+      const site = await createRecord<Site>(tx, "site", {
+        organisation_id: org.id,
+        name: "Harbour Plant",
+        time_zone: "Europe/Lisbon",
+        currency: "EUR",
+      });
+      const res = await tx.client.query<{ txid: string }>(
+        "SELECT pg_current_xact_id()::text AS txid",
+      );
+      return { site, txid: res.rows[0]?.txid };
+    });
+    assert.equal(site.sync_txid, txid);
+    const [entry] = await readAuditTrail(pool, "site", site.id);
+    assert.equal(entry?.sync_txid, txid);
   });
 
   it("removing marks the record; it is never hard-deleted", async () => {

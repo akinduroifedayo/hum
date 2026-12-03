@@ -3,7 +3,7 @@ import { after, before, describe, it } from "node:test";
 import type pg from "pg";
 import { migrate } from "../src/migrate.ts";
 import { checkSchemaContract } from "../src/schema-contract.ts";
-import { freshDatabase } from "./fresh-database.ts";
+import { freshDatabase } from "../src/testing.ts";
 
 // This file is the pull-request check for "every table carries site, sync and
 // audit fields": CI runs it on every PR through `pnpm test`, against the
@@ -27,14 +27,22 @@ describe("schema contract", () => {
     assert.deepEqual(await migrate(pool), []);
   });
 
-  it("covers the first tables: organisation, site and the audit trail", async () => {
+  it("covers the tables so far: organisation, site, the audit trail and sync", async () => {
     const res = await pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' ORDER BY table_name`,
     );
     assert.deepEqual(
       res.rows.map((r) => r.table_name),
-      ["audit_entry", "organisation", "schema_migration", "site"],
+      [
+        "audit_entry",
+        "organisation",
+        "schema_migration",
+        "site",
+        "site_member",
+        "sync_change",
+        "sync_conflict",
+      ],
     );
   });
 
@@ -65,6 +73,7 @@ describe("schema contract", () => {
         [
           /missing column version/,
           /missing column sync_seq/,
+          /missing column sync_txid/,
           /missing column deleted_at/,
           /missing column created_by/,
           /missing column updated_by/,
@@ -111,7 +120,8 @@ describe("schema contract", () => {
              id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
              site_id uuid NOT NULL REFERENCES site (id),
              version integer NOT NULL DEFAULT 1, field_versions jsonb NOT NULL DEFAULT '{}',
-             sync_seq bigint NOT NULL DEFAULT 0, deleted_at timestamptz,
+             sync_seq bigint NOT NULL DEFAULT 0, sync_txid xid8 NOT NULL DEFAULT pg_current_xact_id(),
+             deleted_at timestamptz,
              created_at timestamptz NOT NULL DEFAULT now(), created_by text NOT NULL DEFAULT '',
              updated_at timestamptz NOT NULL DEFAULT now(), updated_by text NOT NULL DEFAULT '');
            SELECT hum_attach_record_table('contract_probe');`,

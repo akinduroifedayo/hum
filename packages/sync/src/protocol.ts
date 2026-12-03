@@ -1,0 +1,185 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | Json[]
+  | { [key: string]: Json };
+
+export type Op = "create" | "update" | "remove";
+
+export interface Change {
+  /** Made on the device; the server applies a change_id once. */
+  change_id: string;
+  table: string;
+  record_id: string;
+  site_id: string;
+  op: Op;
+  /** create: initial values. update: only the changed fields. remove: {}. */
+  fields: Record<string, Json>;
+  /** update: per changed field, the field version this device last saw. */
+  base: Record<string, number>;
+  made_at: string;
+}
+
+export interface ConflictRef {
+  id: string;
+  field: string;
+}
+
+export type RefusalReason =
+  | "not_a_member"
+  | "unknown_table"
+  | "op_not_allowed"
+  | "field_not_writable"
+  | "unknown_record"
+  | "wrong_site"
+  | "invalid";
+
+/**
+ * applied: every field written (or already equal). merged: some fields
+ * written, some became conflicts. conflict: every field became a conflict.
+ * refused: nothing written; the change is still kept on the server.
+ */
+export type Receipt = (
+  | {
+      change_id: string;
+      outcome: "applied" | "merged" | "conflict";
+      record_version: number;
+      field_versions: Record<string, number>;
+      conflicts: ConflictRef[];
+    }
+  | {
+      change_id: string;
+      outcome: "refused";
+      reason: RefusalReason;
+      detail?: string;
+    }
+) & { replayed?: true };
+
+export interface PushRequest {
+  changes: Change[];
+}
+
+export interface PushResponse {
+  receipts: Receipt[];
+}
+
+export interface ServerRow {
+  id: string;
+  version: number;
+  field_versions: Record<string, number>;
+  [field: string]: Json;
+}
+
+export interface SyncedRow {
+  table: string;
+  row: ServerRow;
+}
+
+export interface PullRequest {
+  /** One opaque cursor per site the device already holds. */
+  cursors: Record<string, string>;
+}
+
+export interface PullPage {
+  site_id: string;
+  cursor: string;
+  rows: SyncedRow[];
+  more: boolean;
+}
+
+export interface PullResponse {
+  /** Every site the person belongs to now. */
+  sites: string[];
+  pages: PullPage[];
+}
+
+/** PLACEHOLDER (#64 removes): who is calling, until sign-in exists. */
+export const PLACEHOLDER_HEADERS = {
+  person: "x-hum-placeholder-person",
+  device: "x-hum-placeholder-device",
+} as const;
+
+export const MAX_CHANGES_PER_PUSH = 500;
+
+export class ProtocolError extends Error {
+  override name = "ProtocolError";
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
+const OPS: ReadonlySet<string> = new Set<Op>(["create", "update", "remove"]);
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function fail(path: string, problem: string): never {
+  throw new ProtocolError(`${path} ${problem}`);
+}
+
+function text(value: unknown, path: string, max = 200): string {
+  if (typeof value !== "string" || value.length === 0 || value.length > max)
+    fail(path, `must be a string of 1 to ${max} characters`);
+  return value;
+}
+
+function uuid(value: unknown, path: string): string {
+  if (typeof value !== "string" || !UUID.test(value))
+    fail(path, "must be a uuid");
+  return value.toLowerCase();
+}
+
+function parseChange(value: unknown, path: string): Change {
+  if (!isObject(value)) fail(path, "must be an object");
+  const op = value.op;
+  if (typeof op !== "string" || !OPS.has(op))
+    fail(`${path}.op`, "must be create, update or remove");
+  const table = text(value.table, `${path}.table`, 63);
+  if (!IDENTIFIER.test(table)) fail(`${path}.table`, "is not a table name");
+  const fields = value.fields;
+  if (!isObject(fields)) fail(`${path}.fields`, "must be an object");
+  for (const key of Object.keys(fields))
+    if (!IDENTIFIER.test(key)) fail(`${path}.fields`, `has a bad name ${key}`);
+  const base = value.base;
+  if (!isObject(base)) fail(`${path}.base`, "must be an object");
+  for (const [key, version] of Object.entries(base))
+    if (!Number.isSafeInteger(version) || (version as number) < 0)
+      fail(`${path}.base.${key}`, "must be a whole number, 0 or more");
+  const madeAt = text(value.made_at, `${path}.made_at`, 40);
+  if (Number.isNaN(Date.parse(madeAt)))
+    fail(`${path}.made_at`, "must be a timestamp");
+  return {
+    change_id: text(value.change_id, `${path}.change_id`),
+    table,
+    record_id: uuid(value.record_id, `${path}.record_id`),
+    site_id: uuid(value.site_id, `${path}.site_id`),
+    op: op as Op,
+    fields: fields as Record<string, Json>,
+    base: base as Record<string, number>,
+    made_at: madeAt,
+  };
+}
+
+export function parsePushRequest(body: unknown): PushRequest {
+  if (!isObject(body) || !Array.isArray(body.changes))
+    fail("body.changes", "must be a list");
+  if (body.changes.length > MAX_CHANGES_PER_PUSH)
+    fail("body.changes", `must hold at most ${MAX_CHANGES_PER_PUSH} changes`);
+  return {
+    changes: body.changes.map((c, i) => parseChange(c, `changes[${i}]`)),
+  };
+}
+
+export function parsePullRequest(body: unknown): PullRequest {
+  if (!isObject(body) || !isObject(body.cursors))
+    fail("body.cursors", "must be an object");
+  const cursors: Record<string, string> = {};
+  for (const [site, cursor] of Object.entries(body.cursors)) {
+    if (typeof cursor !== "string" || cursor.length > 200)
+      fail(`cursors.${site}`, "must be a cursor string");
+    cursors[uuid(site, "cursors key")] = cursor;
+  }
+  return { cursors };
+}

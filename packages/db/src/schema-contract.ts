@@ -4,7 +4,7 @@ import { MIGRATIONS_TABLE } from "./migrate.ts";
 /**
  * The fields every record table must carry (#59). A table is either:
  * - a record table: scope + sync + audit fields and the record triggers, or
- * - an add-only table (like audit_entry): scope, sync_seq, created_at and
+ * - an add-only table (like audit_entry): scope, sync_seq, sync_txid, created_at and
  *   created_by, with triggers that refuse every update and delete.
  * Only migration bookkeeping is exempt.
  */
@@ -17,6 +17,7 @@ const RECORD_COLUMNS: Record<string, Column> = {
   version: { type: "integer", nullable: false },
   field_versions: { type: "jsonb", nullable: false },
   sync_seq: { type: "bigint", nullable: false },
+  sync_txid: { type: "xid8", nullable: false },
   deleted_at: { type: "timestamp with time zone", nullable: true },
   created_at: { type: "timestamp with time zone", nullable: false },
   created_by: { type: "text", nullable: false },
@@ -26,6 +27,7 @@ const RECORD_COLUMNS: Record<string, Column> = {
 
 const ADD_ONLY_COLUMNS: Record<string, Column> = {
   sync_seq: { type: "bigint", nullable: false },
+  sync_txid: { type: "xid8", nullable: false },
   created_at: { type: "timestamp with time zone", nullable: false },
   created_by: { type: "text", nullable: false },
 };
