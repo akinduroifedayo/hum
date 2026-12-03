@@ -109,6 +109,11 @@
 .auth-input {
   width: 100%;
 }
+/* Site codes are mono everywhere (DESIGN.md "Sign in & First Run"). */
+.auth-input.is-code {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
 .auth-input-wrap {
   position: relative;
   display: flex;

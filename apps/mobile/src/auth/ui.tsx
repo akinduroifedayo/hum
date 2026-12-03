@@ -1,6 +1,7 @@
 import {
   disabledOpacity,
   humTheme,
+  nativeMonoFallback,
   nativeTextStyle,
   radius,
   spacing,
@@ -387,6 +388,8 @@ type FieldProps = FieldMessages &
     stacked?: boolean;
     /** Android: an icon before the value, as the globe on the server address. */
     leading?: ReactNode;
+    /** Typed in mono, as every site code. */
+    mono?: boolean;
     trailing?: ReactNode;
   };
 
@@ -474,9 +477,20 @@ export function FieldGroup({
   );
 }
 
-const inputText = (platform: "ios" | "android", scale: number) => {
+const inputText = (
+  platform: "ios" | "android",
+  scale: number,
+  mono: boolean | undefined,
+) => {
   const base = nativeTextStyle(platform, "body-large");
-  return { fontSize: base.fontSize * scale, fontWeight: base.fontWeight };
+  return {
+    fontSize: base.fontSize * scale,
+    fontWeight: base.fontWeight,
+    ...(mono && {
+      fontFamily: nativeMonoFallback[platform],
+      fontVariant: ["tabular-nums" as const],
+    }),
+  };
 };
 
 export function Field({
@@ -487,6 +501,7 @@ export function Field({
   help,
   stacked,
   leading,
+  mono,
   trailing,
   editable,
   ...input
@@ -541,7 +556,7 @@ export function Field({
             style={[
               styles.iosInput,
               stack && styles.iosInputStacked,
-              inputText("ios", scale),
+              inputText("ios", scale, mono),
               { color: colors.textPrimary },
             ]}
           />
@@ -577,7 +592,7 @@ export function Field({
           placeholder={floated ? input.placeholder : undefined}
           style={[
             styles.androidInput,
-            inputText("android", scale),
+            inputText("android", scale, mono),
             { color: colors.textPrimary },
           ]}
         />

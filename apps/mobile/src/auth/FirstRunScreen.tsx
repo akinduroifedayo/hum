@@ -268,6 +268,7 @@ export function FirstRunScreen({
               error={errorFor("site.code")}
               help={firstRun.siteCodeHelp}
               editable={!loading}
+              mono
               autoCapitalize="characters"
               autoCorrect={false}
               maxLength={4}

@@ -162,7 +162,8 @@ export function FirstRunSheet({
       type?: string;
       autoComplete?: string;
       maxLength?: number;
-      upper?: boolean;
+      /** A site code: typed in upper case, in mono. */
+      code?: boolean;
     } = {},
   ) => (
     <Field
@@ -174,18 +175,18 @@ export function FirstRunSheet({
       {(control) => (
         <input
           {...control}
-          className="hum-input auth-input"
+          className={`hum-input auth-input${extra.code ? " is-code" : ""}`}
           type={extra.type ?? "text"}
           placeholder={extra.placeholder}
           autoComplete={extra.autoComplete ?? "off"}
           maxLength={extra.maxLength}
-          autoCapitalize={extra.upper ? "characters" : undefined}
+          autoCapitalize={extra.code ? "characters" : undefined}
           spellCheck={false}
           readOnly={busy}
           value={form[key]}
           onChange={(e) =>
             edit(key)(
-              extra.upper ? e.target.value.toUpperCase() : e.target.value,
+              extra.code ? e.target.value.toUpperCase() : e.target.value,
             )
           }
         />
@@ -289,7 +290,7 @@ export function FirstRunSheet({
                 helpBeside: true,
                 placeholder: authCopy.shortCodeExample,
                 maxLength: 4,
-                upper: true,
+                code: true,
               })}
               <div className="auth-pair">
                 <Field
