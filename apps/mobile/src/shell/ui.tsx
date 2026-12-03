@@ -69,7 +69,14 @@ export function codeTile(colors: HumColors, scheme: Scheme, inverted: boolean) {
   const dark = scheme === "dark";
   if (inverted) {
     const { bg, fg } = inverse(colors, scheme);
-    return { style: { backgroundColor: bg }, fg };
+    return {
+      style: {
+        backgroundColor: bg,
+        borderColor: bg,
+        borderWidth: StyleSheet.hairlineWidth,
+      },
+      fg,
+    };
   }
   return {
     style: {
