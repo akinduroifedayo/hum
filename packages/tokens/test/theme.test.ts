@@ -49,6 +49,11 @@ describe("nativeTextStyle", () => {
     });
   });
 
+  it("gives root screens a large title", () => {
+    assert.equal(nativeTextStyle("ios", "large-title").fontSize, 34);
+    assert.equal(nativeTextStyle("android", "large-title").fontSize, 28);
+  });
+
   it("renders telemetry in mono with tabular figures", () => {
     const s = nativeTextStyle("ios", "telemetry");
     assert.deepEqual(s.fontVariant, ["tabular-nums"]);

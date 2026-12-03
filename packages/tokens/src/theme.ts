@@ -1,9 +1,9 @@
 import {
   type ColorTokenName,
+  type NativeTypeRole,
   nativeType,
   resolvedColors,
   type Scheme,
-  type TypeRole,
 } from "./tokens.ts";
 
 /**
@@ -92,7 +92,7 @@ export const nativeMonoFallback: Readonly<Record<NativePlatform, string>> = {
  */
 export function nativeTextStyle(
   platform: NativePlatform,
-  role: TypeRole | "body-large",
+  role: NativeTypeRole,
 ): NativeTextStyle {
   const s = nativeType[platform][role];
   const style: NativeTextStyle = {
