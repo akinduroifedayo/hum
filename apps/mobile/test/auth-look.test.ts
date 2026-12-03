@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { humTheme } from "@hum/tokens";
-import { fieldWraps, formLook, look, noteBorder } from "../src/auth/look.ts";
+import {
+  fieldWraps,
+  formLook,
+  inputLineHeight,
+  look,
+  noteBorder,
+} from "../src/auth/look.ts";
 import { touchTarget } from "../src/shell/layout.ts";
 
 describe("auth screen look", () => {
@@ -43,6 +49,15 @@ describe("auth screen look", () => {
       true,
     );
     assert.equal(fieldWraps({ ...field, secure: true, fontScale: 2 }), false);
+  });
+
+  it("spaces a wrapping Android field's lines 24dp apart, Material Body Large 16/24 (49-45)", () => {
+    assert.equal(inputLineHeight({ platform: "android", wraps: true }), 24);
+    assert.equal(
+      inputLineHeight({ platform: "android", wraps: false }),
+      undefined,
+    );
+    assert.equal(inputLineHeight({ platform: "ios", wraps: true }), undefined);
   });
 
   it("centres Android's eye 12dp in from the outline, in its 48dp target", () => {

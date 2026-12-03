@@ -34,7 +34,13 @@ import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { TextScaleOverride } from "../shell/textScale.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { firstRun, server as serverCopy, signIn } from "./copy.ts";
-import { fieldWraps, formLook, look, noteBorder } from "./look.ts";
+import {
+  fieldWraps,
+  formLook,
+  inputLineHeight,
+  look,
+  noteBorder,
+} from "./look.ts";
 
 const FormBusy = createContext(false);
 const useFormLook = () => formLook(useContext(FormBusy));
@@ -462,6 +468,9 @@ export function FieldGroup({
   );
 }
 
+const lineHeightAt = (lineHeight: number | undefined, scale: number) =>
+  lineHeight === undefined ? undefined : lineHeight * scale;
+
 const inputText = (
   platform: "ios" | "android",
   scale: number,
@@ -586,7 +595,13 @@ export function Field({
           style={[
             styles.androidInput,
             inputText("android", scale, mono),
-            { color: colors.textPrimary },
+            {
+              color: colors.textPrimary,
+              lineHeight: lineHeightAt(
+                inputLineHeight({ platform, wraps: wrap }),
+                scale,
+              ),
+            },
           ]}
         />
         {trailing}
