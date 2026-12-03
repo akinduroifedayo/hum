@@ -1,5 +1,11 @@
 import type { PersonAccess } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import {
+  controlHeight,
+  iconSize,
+  peopleStyle,
+  radius,
+  spacing,
+} from "@hum/tokens";
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { ActivityIndicator, Share, StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../shell/icons";
@@ -49,7 +55,11 @@ export function BackButton({
         },
       ]}
     >
-      <Icon name="chevron-left" size={20} color={colors.textPrimary} />
+      <Icon
+        name="chevron-left"
+        size={iconSize.prominent}
+        color={colors.textPrimary}
+      />
     </Press>
   );
 }
@@ -85,15 +95,16 @@ export function PeopleHeader({
 export function Avatar({
   initials,
   access,
-  size = 40,
+  variant = "row",
   onCanvas = false,
 }: {
   initials: string;
   access: PersonAccess;
-  size?: number;
+  variant?: keyof typeof peopleStyle.native.avatar;
   onCanvas?: boolean;
 }) {
   const { colors, scheme } = useShell();
+  const size = peopleStyle.native.avatar[variant];
   const invited = access === "invited";
   return (
     <View
@@ -112,12 +123,12 @@ export function Avatar({
                 : colors.surfaceSubtle,
           borderColor: invited ? colors.hairlineStrong : "transparent",
           borderStyle: invited ? "dashed" : "solid",
-          opacity: access === "ended" ? 0.6 : 1,
+          opacity: access === "ended" ? peopleStyle.endedOpacity : 1,
         },
       ]}
     >
       <HumText
-        type={size > 48 ? "title-section" : "meta"}
+        type={variant === "row" ? "meta" : "title-section"}
         color={colors.textSecondary}
         maxScale={1}
         style={styles.strong}
@@ -240,7 +251,7 @@ export function IconTile({
         },
       ]}
     >
-      <Icon name={name} size={16} color={colors.textSecondary} />
+      <Icon name={name} size={iconSize.small} color={colors.textSecondary} />
     </View>
   );
 }
@@ -333,12 +344,19 @@ export function ActionRow({
       label={label}
       state={{ busy }}
       onPress={busy ? undefined : onPress}
-      style={[styles.actionRow, { minHeight: platform === "ios" ? 52 : 56 }]}
+      style={[
+        styles.actionRow,
+        { minHeight: peopleStyle.native.actionHeight[platform] },
+      ]}
     >
       {busy ? (
         <ActivityIndicator size="small" color={colors.textSecondary} />
       ) : (
-        <Icon name={done ? "check" : icon} size={20} color={color} />
+        <Icon
+          name={done ? "check" : icon}
+          size={iconSize.prominent}
+          color={color}
+        />
       )}
       <HumText type="body-large" color={color} style={styles.fill}>
         {label}
@@ -386,7 +404,9 @@ export function PinnedPrimary({
         style={[
           styles.primary,
           {
-            minHeight: ios ? 50 : 48,
+            minHeight: ios
+              ? controlHeight.native.buttonFloor
+              : touchTarget.android.size,
             borderRadius: ios ? radius.lg : radius.pill,
             backgroundColor: colors.ctaPrimaryBg,
           },
@@ -395,7 +415,11 @@ export function PinnedPrimary({
         {busy ? (
           <ActivityIndicator size="small" color={colors.ctaPrimaryFg} />
         ) : icon ? (
-          <Icon name={icon} size={18} color={colors.ctaPrimaryFg} />
+          <Icon
+            name={icon}
+            size={iconSize.standard}
+            color={colors.ctaPrimaryFg}
+          />
         ) : null}
         <HumText
           type="body-large"
@@ -446,42 +470,42 @@ const styles = StyleSheet.create({
   avatar: {
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
+    borderWidth: peopleStyle.native.outlineWidth,
   },
   back: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: touchTarget.ios.size,
+    height: touchTarget.ios.size,
+    borderRadius: touchTarget.ios.size / 2,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
   },
   badge: {
     paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
+    paddingVertical: spacing.unit / 2,
     borderRadius: radius.pill,
     alignSelf: "center",
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   chip: {
-    minHeight: 28,
+    minHeight: peopleStyle.native.tileSize,
     justifyContent: "center",
     paddingHorizontal: spacing.sm,
     borderRadius: radius.sm,
-    borderWidth: 1,
+    borderWidth: peopleStyle.native.outlineWidth,
   },
   codeTile: {
-    minWidth: 40,
+    minWidth: peopleStyle.native.avatar.row,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.unit,
     borderRadius: radius.sm,
     alignItems: "center",
   },
   iconTile: {
-    width: 28,
-    height: 28,
+    width: peopleStyle.native.tileSize,
+    height: peopleStyle.native.tileSize,
     borderRadius: radius.sm,
-    borderWidth: 1,
+    borderWidth: peopleStyle.native.outlineWidth,
     alignItems: "center",
     justifyContent: "center",
   },

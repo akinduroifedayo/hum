@@ -1,5 +1,12 @@
 import type { PersonDetail, PersonRow, PersonWithLink } from "@hum/session";
-import { radius, shadows, spacing } from "@hum/tokens";
+import {
+  controlHeight,
+  iconSize,
+  nativeSheet,
+  radius,
+  shadows,
+  spacing,
+} from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Modal,
@@ -11,6 +18,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../shell/icons";
+import { touchTarget } from "../shell/layout.ts";
 import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
 import { Banner } from "../sites/ui";
@@ -224,7 +232,7 @@ export function PersonScreen({
             <Avatar
               initials={shown.initials}
               access={shown.access}
-              size={56}
+              variant="detail"
               onCanvas
             />
             <View style={styles.fill}>
@@ -383,7 +391,11 @@ function Current({
           ]}
         >
           <View style={styles.trayHead}>
-            <Icon name="clock" size={18} color={colors.textSecondary} />
+            <Icon
+              name="clock"
+              size={iconSize.standard}
+              color={colors.textSecondary}
+            />
             <HumText
               type="body-large"
               color={colors.textPrimary}
@@ -518,7 +530,11 @@ function Ended({ detail, siteId }: { detail: PersonDetail; siteId: string }) {
             },
           ]}
         >
-          <Icon name="ban" size={18} color={colors.textSecondary} />
+          <Icon
+            name="ban"
+            size={iconSize.standard}
+            color={colors.textSecondary}
+          />
           <View style={styles.fill}>
             <HumText
               type="body"
@@ -604,7 +620,9 @@ function EndAccessBody({
   const tray =
     scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle;
   const button = {
-    minHeight: ios ? 50 : 48,
+    minHeight: ios
+      ? controlHeight.native.buttonFloor
+      : touchTarget.android.size,
     borderRadius: ios ? radius.lg : radius.pill,
   };
   return (
@@ -728,14 +746,14 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: nativeSheet.androidRadius,
+    borderTopRightRadius: nativeSheet.androidRadius,
   },
   handle: {
     alignSelf: "center",
-    width: 36,
-    height: 4,
-    borderRadius: 2,
+    width: nativeSheet.handleWidth,
+    height: nativeSheet.handleHeight,
+    borderRadius: nativeSheet.handleHeight / 2,
     marginBottom: spacing.sm,
   },
   ending: { flexGrow: 0, flexShrink: 1, borderRadius: radius.md },

@@ -6,7 +6,13 @@ import {
   type Role,
   type TakenPerson,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import {
+  iconSize,
+  nativeSheet,
+  peopleStyle,
+  radius,
+  spacing,
+} from "@hum/tokens";
 import { useEffect, useReducer, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -381,7 +387,7 @@ function FieldError({ text }: { text: string }) {
   const { colors } = useShell();
   return (
     <View accessible accessibilityLiveRegion="polite" style={styles.error}>
-      <Icon name="alert" size={16} color={colors.redline} />
+      <Icon name="alert" size={iconSize.small} color={colors.redline} />
       <HumText type="body" color={colors.redlineText} style={styles.fill}>
         {text}
       </HumText>
@@ -448,7 +454,9 @@ function Mark({ on, round }: { on: boolean; round: boolean }) {
       style={[
         styles.mark,
         {
-          borderRadius: round ? 12 : 3,
+          borderRadius: round
+            ? peopleStyle.native.mark.roundRadius
+            : peopleStyle.native.mark.squareRadius,
           borderColor: on ? colors.ctaPrimaryBg : colors.textMuted,
           backgroundColor: on ? colors.ctaPrimaryBg : "transparent",
         },
@@ -457,8 +465,8 @@ function Mark({ on, round }: { on: boolean; round: boolean }) {
       {on ? (
         <Icon
           name="check"
-          size={16}
-          strokeWidth={2.4}
+          size={iconSize.small}
+          strokeWidth={peopleStyle.native.mark.checkStroke}
           color={colors.ctaPrimaryFg}
         />
       ) : null}
@@ -548,8 +556,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   grabber: {
     alignSelf: "center",
-    width: 36,
-    height: 5,
+    width: nativeSheet.handleWidth,
+    height: nativeSheet.grabberHeight,
     borderRadius: radius.pill,
     marginTop: spacing.unit,
   },
@@ -569,10 +577,10 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   mark: {
-    width: 22,
-    height: 22,
-    marginTop: 2,
-    borderWidth: 2,
+    width: peopleStyle.native.mark.size,
+    height: peopleStyle.native.mark.size,
+    marginTop: spacing.unit / 2,
+    borderWidth: peopleStyle.native.mark.stroke,
     alignItems: "center",
     justifyContent: "center",
   },

@@ -1,6 +1,7 @@
 import {
   disabledOpacity,
   humTheme,
+  iconSize,
   nativeMonoFallback,
   nativeTextStyle,
   radius,
@@ -709,7 +710,11 @@ export function ChoiceField({
             {value}
           </HumText>
         </View>
-        <Icon name="chevron-up-down" size={16} color={colors.textSecondary} />
+        <Icon
+          name="chevron-up-down"
+          size={iconSize.small}
+          color={colors.textSecondary}
+        />
       </Press>
     );
   if (platform === "ios") {
@@ -1037,7 +1042,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
-  stackedChoice: { gap: 2 },
+  stackedChoice: { gap: spacing.unit / 2 },
   iosRowStacked: { flexDirection: "column", alignItems: "stretch", gap: 2 },
   iosInputLine: { flex: 1, flexDirection: "row", alignItems: "center" },
   iosInput: { flex: 1, minWidth: 0, paddingVertical: spacing.sm },

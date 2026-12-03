@@ -1,3 +1,4 @@
+import { iconSize } from "@hum/tokens";
 import { useEffect, useState } from "react";
 import { peopleCopy } from "../people-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -62,7 +63,7 @@ export function CopyButton({
         }}
       >
         <span key={copied ? "copied" : "copy"} className="copy-label">
-          <Icon id={copied ? "check" : "copy"} size={14} />
+          <Icon id={copied ? "check" : "copy"} size={iconSize.compact} />
           {copied ? peopleCopy.copied : label}
         </span>
       </button>

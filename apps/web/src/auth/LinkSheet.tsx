@@ -1,3 +1,4 @@
+import { iconSize } from "@hum/tokens";
 import { type FormEvent, useEffect, useId, useRef } from "react";
 import { authCopy, joinHelp, setupProblemMessage } from "../auth-copy.ts";
 import {
@@ -20,7 +21,7 @@ function LockedInput({ control, value }: { control: object; value: string }) {
         value={value}
       />
       <span className="auth-lock" aria-hidden="true">
-        <Icon id="lock" size={14} />
+        <Icon id="lock" size={iconSize.compact} />
       </span>
     </div>
   );
@@ -62,7 +63,7 @@ function BrokenSheet({
   return (
     <section className="auth-sheet" aria-labelledby={titleId}>
       <div className="auth-tile is-broken" aria-hidden="true">
-        <Icon id="link-off" size={20} />
+        <Icon id="link-off" size={iconSize.prominent} />
       </div>
       <header className="auth-head">
         <h1 id={titleId} className="hum-type-title-page">

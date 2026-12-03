@@ -1,4 +1,5 @@
 import type { PersonDetail, PersonWithLink, Role, Site } from "@hum/session";
+import { iconSize, peopleStyle } from "@hum/tokens";
 import {
   type ReactNode,
   useCallback,
@@ -101,7 +102,7 @@ function RolesSection({
         ))}
         <li className="site-role-row">
           <span className="site-tile is-company" aria-hidden="true">
-            <Icon id="building" size={14} />
+            <Icon id="building" size={iconSize.compact} />
           </span>
           <span className="site-role-name">
             {peopleCopy.companyRole}
@@ -138,7 +139,7 @@ function CanDo({ person, site }: { person: PersonDetail; site: Site }) {
           {may.map((label) => (
             <li key={label}>
               <span className="can-do-mark is-may" aria-hidden="true">
-                <Icon id="check" size={14} />
+                <Icon id="check" size={iconSize.compact} />
               </span>
               {label}
             </li>
@@ -387,7 +388,7 @@ export function PersonPage({
 
       {person.access === "invited" && person.link && mayAct && !linkShown ? (
         <section className="invite-card">
-          <Icon id="clock" size={18} />
+          <Icon id="clock" />
           <div>
             <h2 className="invite-card-title">
               {person.link.expired
@@ -422,7 +423,7 @@ export function PersonPage({
 
       {person.access === "ended" && person.ended ? (
         <section className="ended-card">
-          <Icon id="ban" size={18} />
+          <Icon id="ban" />
           <div>
             <h2 className="ended-card-title">
               {peopleCopy.accessEndedOn(shortDay(person.ended.at, now))}
@@ -530,14 +531,17 @@ export function PersonSkeleton() {
       <div className="person-head">
         <span className="skeleton is-avatar" />
         <div className="person-head-text">
-          <span className="skeleton" style={{ width: 180, height: 14 }} />
-          <span className="skeleton" style={{ width: 240 }} />
+          <span className="skeleton" style={peopleStyle.web.skeleton.title} />
+          <span
+            className="skeleton"
+            style={peopleStyle.web.skeleton.subtitle}
+          />
         </div>
       </div>
       <div className="person-section">
-        <span className="skeleton" style={{ width: 110, height: 10 }} />
+        <span className="skeleton" style={peopleStyle.web.skeleton.section} />
         <div className="person-rows">
-          {[120, 104, 140].map((w) => (
+          {peopleStyle.web.skeleton.roles.map((w) => (
             <div key={w} className="site-role-row">
               <span className="skeleton is-tile" />
               <span className="skeleton" style={{ width: w }} />
@@ -546,7 +550,7 @@ export function PersonSkeleton() {
         </div>
       </div>
       <div className="person-section">
-        {[200, 300, 260, 280].map((w) => (
+        {peopleStyle.web.skeleton.actions.map((w) => (
           <span key={w} className="skeleton" style={{ width: w }} />
         ))}
       </div>

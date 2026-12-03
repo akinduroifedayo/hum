@@ -4,7 +4,14 @@ import type {
   PersonWithLink,
   SessionView,
 } from "@hum/session";
-import { nativeTextStyle, radius, shadows, spacing } from "@hum/tokens";
+import {
+  iconSize,
+  nativeTextStyle,
+  peopleStyle,
+  radius,
+  shadows,
+  spacing,
+} from "@hum/tokens";
 import {
   Fragment,
   useCallback,
@@ -16,7 +23,7 @@ import {
 import { Alert, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../shell/icons";
-import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { fabSize, largeTextScale } from "../shell/layout.ts";
 import type { Connection, ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { refused } from "../sites/copy.ts";
@@ -42,9 +49,6 @@ import {
 import { PersonAdded } from "./PersonAdded";
 import { PersonScreen } from "./PersonScreen";
 import { Avatar, Badge, PeopleHeader, PinnedPrimary } from "./ui";
-
-/** The large title grows less than the rows at the biggest text sizes (51-31). */
-const titleScale = 1.2;
 
 /** What sits over the list, last on top. */
 type Layer =
@@ -224,7 +228,7 @@ export function PeopleScreen({
               type="large-title"
               color={colors.textPrimary}
               accessibilityRole="header"
-              maxScale={titleScale}
+              maxScale={peopleStyle.native.largeTitleMaxScale}
             >
               {peopleScreen.title}
             </HumText>
@@ -392,7 +396,11 @@ function Row({ row, onPress }: { row: PersonRow; onPress?: () => void }) {
         .filter(Boolean)
         .join(", ")}
       onPress={onPress}
-      style={[styles.row, { minHeight: ios ? 60 : 72 }, large && styles.rowTop]}
+      style={[
+        styles.row,
+        { minHeight: peopleStyle.native.rowHeight[platform] },
+        large && styles.rowTop,
+      ]}
     >
       {large ? null : <Avatar initials={row.initials} access={row.access} />}
       <View style={styles.rowText}>
@@ -416,7 +424,11 @@ function Row({ row, onPress }: { row: PersonRow; onPress?: () => void }) {
       {invited && !large ? <Badge label={peopleScreen.invited} /> : null}
       {ios && onPress ? (
         <View style={styles.centred}>
-          <Icon name="chevron-right" size={14} color={colors.textMuted} />
+          <Icon
+            name="chevron-right"
+            size={iconSize.compact}
+            color={colors.textMuted}
+          />
         </View>
       ) : null}
     </Press>
@@ -444,14 +456,18 @@ function Filter({
         style={[
           styles.filter,
           {
-            minHeight: ios ? 40 : 56,
+            minHeight: peopleStyle.native.filterHeight[platform],
             borderRadius: ios ? radius.md : radius.pill,
             backgroundColor: colors.surface,
             borderColor: ios ? colors.hairline : "transparent",
           },
         ]}
       >
-        <Icon name="search" size={18} color={colors.textSecondary} />
+        <Icon
+          name="search"
+          size={iconSize.standard}
+          color={colors.textSecondary}
+        />
         <TextInput
           value={value}
           onChangeText={onChange}
@@ -489,7 +505,7 @@ function Skeleton() {
       accessibilityLabel={peopleScreen.loading}
       style={styles.skeleton}
     >
-      {[150, 110, 170, 130, 150, 110, 160].map((width, i) => (
+      {peopleStyle.native.skeleton.widths.map((width, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: fixed placeholder rows
         <View key={i} style={styles.skeletonRow}>
           <View style={[styles.skeletonAvatar, { backgroundColor: fill }]} />
@@ -519,13 +535,18 @@ function AddFab({ onPress }: { onPress: () => void }) {
       style={[
         styles.fab,
         {
-          minHeight: touchTarget.android.size + spacing.sm,
+          minHeight: fabSize,
           backgroundColor: colors.ctaPrimaryBg,
           boxShadow: scheme === "dark" ? undefined : shadows.light.float,
         },
       ]}
     >
-      <Icon name="plus" size={24} strokeWidth={2} color={colors.ctaPrimaryFg} />
+      <Icon
+        name="plus"
+        size={iconSize.large}
+        strokeWidth={peopleStyle.native.fabIconStroke}
+        color={colors.ctaPrimaryFg}
+      />
       <HumText
         type="body-large"
         color={colors.ctaPrimaryFg}
@@ -545,7 +566,7 @@ const styles = StyleSheet.create({
   body: { gap: spacing.lg, paddingTop: spacing.sm },
   iosBody: { paddingHorizontal: spacing.lg },
   inset: { marginHorizontal: spacing.lg },
-  titleBlock: { gap: 2, paddingHorizontal: spacing.unit },
+  titleBlock: { gap: spacing.unit / 2, paddingHorizontal: spacing.unit },
   group: {
     borderRadius: radius.sheet,
     borderWidth: StyleSheet.hairlineWidth,
@@ -560,7 +581,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   rowTop: { alignItems: "flex-start", paddingVertical: spacing.md },
-  rowText: { flex: 1, gap: 2 },
+  rowText: { flex: 1, gap: spacing.unit / 2 },
   filterGroup: { gap: spacing.unit },
   filter: {
     flexDirection: "row",
@@ -576,9 +597,16 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
   },
   skeletonRow: { flexDirection: "row", alignItems: "center", gap: spacing.lg },
-  skeletonAvatar: { width: 40, height: 40, borderRadius: 20 },
+  skeletonAvatar: {
+    width: peopleStyle.native.avatar.row,
+    height: peopleStyle.native.avatar.row,
+    borderRadius: peopleStyle.native.avatar.row / 2,
+  },
   skeletonLines: { gap: spacing.sm },
-  skeletonLine: { height: 12, borderRadius: radius.sm },
+  skeletonLine: {
+    height: peopleStyle.native.skeleton.lineHeight,
+    borderRadius: radius.sm,
+  },
   fabSlot: { position: "absolute", right: spacing.lg },
   fab: {
     flexDirection: "row",
@@ -586,6 +614,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingLeft: spacing.lg,
     paddingRight: spacing.xl,
-    borderRadius: 16,
+    borderRadius: peopleStyle.native.fabRadius,
   },
 });

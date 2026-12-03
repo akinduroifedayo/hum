@@ -356,7 +356,7 @@
 
 /* Invite and reset links (49-08 to 49-10, 49-47, 49-48). */
 .auth-sheet.is-invite {
-  max-width: 420px;
+  max-width: var(--auth-link-max);
 }
 .auth-input.is-locked {
   background: var(--bg-tray);

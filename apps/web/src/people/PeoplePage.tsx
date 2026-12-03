@@ -8,6 +8,7 @@ import {
   type Session,
   type Site,
 } from "@hum/session";
+import { iconSize, peopleStyle } from "@hum/tokens";
 import {
   type ReactNode,
   useCallback,
@@ -56,7 +57,6 @@ type SheetView =
   | { kind: "added"; answer: PersonWithLink }
   | null;
 
-const skeletonRows = [72, 56, 64, 52, 68, 58, 62];
 const accessStates: readonly PersonAccess[] = ["active", "invited", "ended"];
 
 function PersonListRow({
@@ -124,7 +124,7 @@ function Select<T extends string>({
           </option>
         ))}
       </select>
-      <Icon id="chevron-down" size={14} />
+      <Icon id="chevron-down" size={iconSize.compact} />
     </label>
   );
 }
@@ -160,14 +160,14 @@ function PeopleTray({
             aria-label={peopleCopy.closePeopleTray}
             onClick={onClose}
           >
-            <Icon id="close" size={16} />
+            <Icon id="close" size={iconSize.small} />
           </button>
         ) : null}
       </div>
       {alone || list.kind === "failed" ? null : (
         <div className="people-filters">
           <div className="tray-filter">
-            <Icon id="search" size={14} />
+            <Icon id="search" size={iconSize.compact} />
             <input
               className="hum-input"
               type="search"
@@ -201,12 +201,17 @@ function PeopleTray({
       <div className="people-list">
         {list.kind === "loading" ? (
           <ul aria-busy="true" aria-label={peopleCopy.loading}>
-            {skeletonRows.map((w) => (
+            {peopleStyle.web.skeleton.rowWidths.map((w) => (
               <li key={w} className="person-row is-skeleton">
                 <span className="skeleton is-avatar-row" />
                 <span className="person-row-text">
                   <span className="skeleton" style={{ width: `${w}%` }} />
-                  <span className="skeleton" style={{ width: `${w - 24}%` }} />
+                  <span
+                    className="skeleton"
+                    style={{
+                      width: `${w - peopleStyle.web.skeleton.rowMetaWidthOffset}%`,
+                    }}
+                  />
                 </span>
               </li>
             ))}
@@ -252,7 +257,7 @@ function OnlyYou({
   return (
     <div className="only-you">
       <span className="only-you-tile" aria-hidden="true">
-        <Icon id="person-plus" size={20} />
+        <Icon id="person-plus" size={iconSize.prominent} />
       </span>
       <h1 className="only-you-title">{peopleCopy.onlyYouTitle}</h1>
       <p className="hum-type-body only-you-body">
@@ -272,7 +277,7 @@ function OnlyYou({
           className="hum-btn hum-btn--primary"
           onClick={onAdd}
         >
-          <Icon id="plus" size={14} />
+          <Icon id="plus" size={iconSize.compact} />
           {peopleCopy.addPerson}
         </button>
       ) : null}
@@ -553,7 +558,7 @@ export function PeoplePage({
               aria-controls={drawerId}
               onClick={() => setDrawerOpen(true)}
             >
-              <Icon id="sidebar" size={16} />
+              <Icon id="sidebar" size={iconSize.small} />
             </button>
           ) : null}
           <nav aria-label={copy.breadcrumb}>
@@ -570,7 +575,7 @@ export function PeoplePage({
               className={`hum-btn ${addIsSecondary ? "hum-btn--secondary" : "hum-btn--primary"} sites-new`}
               onClick={() => show({ kind: "add" })}
             >
-              <Icon id="plus" size={14} />
+              <Icon id="plus" size={iconSize.compact} />
               {peopleCopy.addPerson}
             </button>
           ) : null}

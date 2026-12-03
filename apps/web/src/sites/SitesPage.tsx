@@ -4,6 +4,7 @@ import {
   type Session,
   type SiteDetails,
 } from "@hum/session";
+import { iconSize } from "@hum/tokens";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { peopleCopy } from "../people-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -77,7 +78,7 @@ function SettingsTray({
         </span>
         {onPeople ? (
           <button type="button" className="settings-item" onClick={onPeople}>
-            <Icon id="person" size={16} />
+            <Icon id="person" size={iconSize.small} />
             {peopleCopy.peopleAndRoles}
           </button>
         ) : null}
@@ -87,7 +88,7 @@ function SettingsTray({
           className="settings-item"
           onClick={() => notify(sitesCopy.profileLater)}
         >
-          <Icon id="person" size={16} />
+          <Icon id="person" size={iconSize.small} />
           {sitesCopy.yourProfile}
         </button>
       </nav>

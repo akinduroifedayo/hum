@@ -70,7 +70,7 @@ export function PersonAdded({
           <Avatar
             initials={person.initials}
             access={person.access}
-            size={64}
+            variant="added"
             onCanvas
           />
           <HumText

@@ -7,6 +7,7 @@ import {
   type Site,
   type TakenPerson,
 } from "@hum/session";
+import { iconSize } from "@hum/tokens";
 import { type FormEvent, useEffect, useId, useReducer, useRef } from "react";
 import { Field, SheetNote } from "../auth/Field.tsx";
 import { authCopy } from "../auth-copy.ts";
@@ -64,7 +65,7 @@ function SitePicker({
               </option>
             ))}
           </select>
-          <Icon id="chevron-down" size={14} />
+          <Icon id="chevron-down" size={iconSize.compact} />
         </div>
       )}
     </Field>
@@ -412,7 +413,7 @@ export function AddPerson({
             {rolesError ? (
               <p className="hum-field-error auth-error" role="alert">
                 <span>
-                  <Icon id="alert" size={14} />
+                  <Icon id="alert" size={iconSize.compact} />
                   {rolesError}
                 </span>
               </p>
@@ -427,7 +428,7 @@ export function AddPerson({
                     dispatch({ type: "site_added", siteId: left[0].id })
                   }
                 >
-                  <Icon id="plus" size={14} />
+                  <Icon id="plus" size={iconSize.compact} />
                   {peopleCopy.giveAnotherSite}
                 </button>
               ) : null}
@@ -437,7 +438,7 @@ export function AddPerson({
                   className="add-more-button"
                   onClick={() => dispatch({ type: "company_opened" })}
                 >
-                  <Icon id="plus" size={14} />
+                  <Icon id="plus" size={iconSize.compact} />
                   {peopleCopy.giveCompanyRole}
                 </button>
               ) : null}
