@@ -1,5 +1,5 @@
 import type { DeviceStore } from "./store.ts";
-import type { Transport } from "./transport.ts";
+import { type Transport, TransportError } from "./transport.ts";
 
 /**
  * Moves changes between the device store and the server. Every step is safe
@@ -18,7 +18,8 @@ export class SyncEngine {
   }
 
   /** Sends the outbox in order. False when the connection failed; the rest waits. */
-  async push(): Promise<boolean> {
+  async push(signal?: AbortSignal): Promise<boolean> {
+    if (signal?.aborted) return false;
     this.store.queueSaved();
     for (;;) {
       const batch = this.store.oldestQueuedPerRecord(this.batchSize);
@@ -27,11 +28,12 @@ export class SyncEngine {
       this.store.markUploading(ids);
       let receipts: Awaited<ReturnType<Transport["push"]>>["receipts"];
       try {
-        ({ receipts } = await this.transport.push({ changes: batch }));
+        ({ receipts } = await this.transport.push({ changes: batch }, signal));
       } catch {
-        this.store.markQueued(ids);
+        if (!signal?.aborted) this.store.markQueued(ids);
         return false;
       }
+      if (signal?.aborted) return false;
       this.store.applyReceipts(receipts);
       this.store.markQueued(ids);
       const answered = new Set(receipts.map((r) => r.change_id));
@@ -39,15 +41,34 @@ export class SyncEngine {
     }
   }
 
-  /** Pulls every site until no page has more. False when the connection failed. */
-  async pull(): Promise<boolean> {
+  /**
+   * Pulls every site until no page has more. False when the connection
+   * failed. A site whose cursor the server refuses is downloaded again from
+   * the start; refused again after that, the error is thrown.
+   */
+  async pull(signal?: AbortSignal): Promise<boolean> {
+    if (signal?.aborted) return false;
+    const restarted = new Set<string>();
     for (;;) {
       let response: Awaited<ReturnType<Transport["pull"]>>;
       try {
-        response = await this.transport.pull({ cursors: this.store.cursors() });
-      } catch {
-        return false;
+        response = await this.transport.pull(
+          { cursors: this.store.cursors() },
+          signal,
+        );
+      } catch (err) {
+        if (signal?.aborted) return false;
+        const refused =
+          err instanceof TransportError ? err.refusedCursors : undefined;
+        if (!refused) return false;
+        if (refused.some((site) => restarted.has(site))) throw err;
+        for (const site of refused) {
+          this.store.startRedownload(site);
+          restarted.add(site);
+        }
+        continue;
       }
+      if (signal?.aborted) return false;
       this.store.applyPull(response);
       if (!response.pages.some((p) => p.more)) return true;
     }

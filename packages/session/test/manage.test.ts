@@ -41,14 +41,20 @@ describe("Manage group", () => {
 
   for (const role of roles) {
     it(`matches DESIGN.md for ${role}`, () => {
-      assert.deepEqual(manageGroup(role), table.get(role));
+      assert.deepEqual(manageGroup([role]), table.get(role));
     });
   }
+
+  it("combines every role held at the site (Foundation rule 10)", () => {
+    assert.deepEqual(manageGroup(["Viewer", "Planner"]), ["Locations"]);
+    assert.deepEqual(manageGroup(["Technician", "Admin"]), table.get("Admin"));
+    assert.deepEqual(manageGroup([]), []);
+  });
 
   it("is empty for the roles with nothing to manage", () => {
     const none: Role[] = ["Requester", "Viewer", "Technician", "Team lead"];
     assert.deepEqual(
-      roles.filter((r) => manageGroup(r).length === 0),
+      roles.filter((r) => manageGroup([r]).length === 0),
       none,
     );
   });

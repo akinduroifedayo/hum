@@ -30,6 +30,23 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const textOrNull = (value: unknown): string | null =>
   typeof value === "string" ? value : null;
 
+/**
+ * A view saved before sites carried a currency (#65) has none on its sites.
+ * It reads with an empty currency until the next session answer fills it in,
+ * so the person stays signed in.
+ */
+function withCurrency(view: unknown): unknown {
+  if (!isObject(view) || !Array.isArray(view.sites)) return view;
+  return {
+    ...view,
+    sites: view.sites.map((site) =>
+      isObject(site) && site.currency === undefined
+        ? { ...site, currency: "" }
+        : site,
+    ),
+  };
+}
+
 /** Reads a saved profile, or null when there is none or it no longer reads. */
 export function parseProfile(text: string | null): Profile | null {
   if (text === null) return null;
@@ -38,7 +55,7 @@ export function parseProfile(text: string | null): Profile | null {
     if (!isObject(body) || typeof body.server !== "string") return null;
     return {
       server: body.server,
-      view: parseSessionView(body.view),
+      view: parseSessionView(withCurrency(body.view)),
       siteCode: textOrNull(body.siteCode),
       ended:
         body.ended === "signed_out" || body.ended === "session_ended"

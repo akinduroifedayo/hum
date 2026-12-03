@@ -18,6 +18,7 @@ const viewOf = (id: string, name: string): SessionView => ({
       code: "D02",
       name: "Dallas Plant 02",
       time_zone: "America/Chicago",
+      currency: "USD",
       roles: ["Technician"],
     },
   ],

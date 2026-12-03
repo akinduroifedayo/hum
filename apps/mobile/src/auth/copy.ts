@@ -23,7 +23,8 @@ export const signIn = {
     "That email and password don’t match. Check both and try again.",
   paused: {
     title: "Sign-in is paused",
-    body: "Too many wrong tries. Try again in 15 minutes, or ask your admin to unlock it.",
+    body: "Too many wrong tries. Wait 15 minutes, or try again after your admin unlocks sign-in.",
+    retry: "Try again",
   },
   noConnection: {
     title: "No connection",
@@ -168,4 +169,13 @@ export const firstRun = {
     badUnits: "Choose US or metric.",
     failed: "Hum couldn’t set up this phone. Try again.",
   },
+};
+
+export const chooseSite = {
+  title: "Choose a site",
+  help: (sites: number, organisation: string) =>
+    `You belong to ${sites} sites at ${organisation}. You can switch later by tapping the site code at the top.`,
+  lastOpened: "Last opened",
+  signedInAs: (email: string) => `Signed in as ${email}`,
+  signOut: "Sign out",
 };

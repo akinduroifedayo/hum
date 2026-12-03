@@ -1,4 +1,4 @@
-import { manageGroup, type Person, type Role, type Site } from "@hum/session";
+import { currentRole, currentSite, mayHere, type Session } from "@hum/session";
 import {
   type CSSProperties,
   type ReactNode,
@@ -12,13 +12,14 @@ import {
 } from "react";
 import {
   copy,
-  laterVersionMessage,
   moduleMessage,
   modules,
   moduleTooltip,
   type Tooltip,
 } from "../shell-model.ts";
+import { managesSites } from "../sites-model.ts";
 import { Icon } from "./Icon.tsx";
+import { SiteSwitcher } from "./SiteSwitcher.tsx";
 
 const tipGap = 18;
 const tipLift = 8;
@@ -37,6 +38,7 @@ function DockButton({
   tipOpen,
   onTip,
   onPress,
+  buttonRef: outerRef,
   children,
 }: {
   tooltip: Tooltip;
@@ -49,10 +51,12 @@ function DockButton({
   tipOpen: boolean;
   onTip: (show: boolean) => void;
   onPress: () => void;
+  buttonRef?: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
 }) {
   const tipId = useId();
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  const ownRef = useRef<HTMLButtonElement>(null);
+  const buttonRef = outerRef ?? ownRef;
   const tipRef = useRef<HTMLSpanElement>(null);
 
   // Fixed, so the scrolling module group can't clip it, and kept above the status bar.
@@ -75,7 +79,7 @@ function DockButton({
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
-  }, [tipOpen]);
+  }, [tipOpen, buttonRef]);
 
   return (
     <div className="dock-item" style={staggerAt(order)}>
@@ -195,23 +199,41 @@ function AccountMenu({
   );
 }
 
+export type ShellPage = "assets" | "sites" | "people" | "asset-types";
+
 export function Dock({
-  person,
+  session,
+  organisation,
   email,
-  site,
-  role,
+  page,
   notify,
+  onPage,
+  onSwitchSite,
   onSignOut,
 }: {
-  person: Person;
+  session: Session;
+  organisation: string;
   email?: string;
-  site: Site;
-  role: Role;
+  page: ShellPage;
   notify: (message: string) => void;
+  onPage: (page: ShellPage) => void;
+  onSwitchSite: (siteId: string) => void;
   onSignOut: () => void;
 }) {
+  const { person } = session;
+  const site = currentSite(session);
+  const role = currentRole(session);
+  const admin = managesSites(session);
+  const managing = page !== "assets";
   const [tip, setTip] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const switcherId = useId();
+  const badgeRef = useRef<HTMLButtonElement>(null);
+  const closeSwitcher = useCallback((refocus: boolean) => {
+    setSwitcherOpen(false);
+    if (refocus) badgeRef.current?.focus();
+  }, []);
   const menuId = useId();
   const avatarRef = useRef<HTMLDivElement>(null);
   const closeMenu = useCallback((refocus: boolean) => {
@@ -248,8 +270,12 @@ export function Dock({
           label={copy.siteBadgeLabel(site.code, site.name)}
           className="dock-badge"
           order={0}
+          buttonRef={badgeRef}
+          expanded={switcherOpen}
+          controls={switcherOpen ? switcherId : undefined}
           {...tipFor("site")}
-          onPress={() => notify(laterVersionMessage("siteSwitcher"))}
+          tipOpen={tip === "site" && !switcherOpen}
+          onPress={() => setSwitcherOpen((open) => !open)}
         >
           {site.code}
         </DockButton>
@@ -260,13 +286,14 @@ export function Dock({
               <DockButton
                 tooltip={moduleTooltip(m)}
                 label={m.label}
-                className={`dock-tile${m.built ? " is-active" : " is-unbuilt"}`}
-                current={m.built}
+                className={`dock-tile${m.built ? (page === "assets" ? " is-active" : "") : " is-unbuilt"}`}
+                current={m.built && page === "assets"}
                 order={i + 2}
                 {...tipFor(m.id)}
                 onPress={() => {
                   const message = moduleMessage(m);
                   if (message) notify(message);
+                  else onPage("assets");
                 }}
               >
                 <Icon id={m.icon} size={20} />
@@ -275,14 +302,27 @@ export function Dock({
           ))}
         </ul>
         <div className="dock-bottom">
-          {manageGroup(role).length > 0 ? (
+          {admin ? (
+            <DockButton
+              tooltip={{ title: copy.settings }}
+              label={copy.settings}
+              className={`dock-tile${managing ? " is-active" : ""}`}
+              current={managing}
+              order={modules.length + 2}
+              {...tipFor("manage")}
+              onPress={() => onPage("sites")}
+            >
+              <Icon id="gear" size={20} />
+            </DockButton>
+          ) : mayHere(session, "readSiteRecords") ? (
             <DockButton
               tooltip={{ title: copy.manage }}
               label={copy.manage}
-              className="dock-tile"
+              className={`dock-tile${managing ? " is-active" : ""}`}
+              current={managing}
               order={modules.length + 2}
               {...tipFor("manage")}
-              onPress={() => notify(laterVersionMessage("manage"))}
+              onPress={() => onPage("asset-types")}
             >
               <Icon id="gear" size={20} />
             </DockButton>
@@ -304,6 +344,17 @@ export function Dock({
           </div>
         </div>
       </nav>
+      {switcherOpen ? (
+        <SiteSwitcher
+          id={switcherId}
+          anchor={badgeRef}
+          session={session}
+          organisation={organisation}
+          manage={admin ? () => onPage("sites") : null}
+          onPick={onSwitchSite}
+          onClose={closeSwitcher}
+        />
+      ) : null}
       {menuOpen ? (
         <AccountMenu
           id={menuId}

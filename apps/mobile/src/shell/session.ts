@@ -1,7 +1,5 @@
 import { type Role, type Session, sampleSession } from "@hum/session";
 
-export const samplePeopleCount = 12;
-
 export function shortName(name: string): string {
   const [first = "", ...rest] = name.split(" ");
   const last = rest.at(-1);
@@ -15,6 +13,6 @@ export function previewAs(
 ): Session {
   return {
     ...session,
-    roleAt: Object.fromEntries(session.sites.map((s) => [s.code, role])),
+    rolesAt: Object.fromEntries(session.sites.map((s) => [s.code, [role]])),
   };
 }

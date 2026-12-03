@@ -55,6 +55,16 @@ export async function freshDatabase(): Promise<{
       await pool.end();
       const dropper = new pg.Client({ connectionString: serverUrl });
       await dropper.connect();
+      // Pool.end() resolves before its backends exit; FORCE would kill one
+      // mid-close and its FATAL would surface as an uncaughtException.
+      for (let waited = 0; waited < 5000; waited += 10) {
+        const { rowCount } = await dropper.query(
+          "SELECT 1 FROM pg_stat_activity WHERE datname = $1",
+          [name],
+        );
+        if (rowCount === 0) break;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
       await dropper.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
       await dropper.query(`DROP ROLE IF EXISTS ${appRole}`);
       await dropper.end();

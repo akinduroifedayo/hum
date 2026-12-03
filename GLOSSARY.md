@@ -13,6 +13,10 @@ _Avoid_: Ticket, work request, call
 **Triage**:
 A planner's decision on a request: approve it into a new work order, merge it into an existing one, or reject it with a reason the requester sees.
 
+**Request state**:
+What the requester sees on their request: Sent (waiting for triage), Approved (a work order was made from it), Merged (added to an existing work order or request), or Rejected (with the reason). Separate from a work order's status.
+_Avoid_: Open, pending, closed (for requests)
+
 **Work order**:
 One job of maintenance work on one asset or location, with its own history, people, time and parts.
 _Avoid_: Job (in the product), task, WO in user-facing text
@@ -64,6 +68,18 @@ What a technician records to mark a work order Complete. For Breakdown and Corre
 **Problem, cause, remedy**:
 The three parts of a failure record: what failed, why, and what was done.
 _Avoid_: Failure code (alone), notes
+
+**Checklist**:
+Steps on a work order (pass or fail, a reading with limits, or a note), grouped in sections. Any step can be required.
+_Avoid_: Procedure (for the checklist itself), form
+
+**Checklist template**:
+A checklist a Planner saved at a site for reuse. Applying it copies it into a work order; later changes to the template do not change that copy.
+_Avoid_: Library item, master checklist
+
+**Sign-off**:
+The confirmation by the person who completed a checklist that these are the results they recorded. Hum records their name and the time.
+_Avoid_: Signature, approval (for a checklist)
 
 ### Priority and planning
 

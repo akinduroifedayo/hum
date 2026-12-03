@@ -1,3 +1,4 @@
+import { siteChoices } from "./choose-site.ts";
 import type { Profile } from "./profile.ts";
 import type { SavedToken } from "./saved.ts";
 
@@ -28,6 +29,7 @@ export type AppState =
       notice: SignInNotice | null;
     }
   | { kind: "session-ended"; profile: Profile }
+  | { kind: "choose-site"; profile: Profile; token: string }
   | {
       kind: "signed-in";
       profile: Profile;
@@ -59,6 +61,7 @@ export type AppEvent =
     }
   /** The server answered 401 to this phone's token. */
   | { type: "session-lost"; error: "signed_out" | "session_ended" }
+  | { type: "site-chosen"; siteCode: string }
   /** The person signed out. */
   | { type: "signed-out" }
   /** A change to the signed-in profile: the site shown, a fresher session view, the last sync. */
@@ -132,18 +135,36 @@ export function reduce(state: AppState, event: AppEvent): AppState {
         ? freshSignIn(state.server, "already-set-up")
         : state;
     case "signed-in":
-      return state.kind === "sign-in" ||
-        state.kind === "session-ended" ||
-        state.kind === "first-run"
+      if (
+        state.kind !== "sign-in" &&
+        state.kind !== "session-ended" &&
+        state.kind !== "first-run"
+      )
+        return state;
+      if (event.via === "sign-in" && siteChoices(event.profile).length > 1)
+        return {
+          kind: "choose-site",
+          profile: event.profile,
+          token: event.token,
+        };
+      return {
+        kind: "signed-in",
+        profile: event.profile,
+        token: event.token,
+        via: event.via,
+      };
+    case "site-chosen":
+      return state.kind === "choose-site"
         ? {
             kind: "signed-in",
-            profile: event.profile,
-            token: event.token,
-            via: event.via,
+            profile: { ...state.profile, siteCode: event.siteCode },
+            token: state.token,
+            via: "sign-in",
           }
         : state;
     case "session-lost":
-      if (state.kind !== "signed-in") return state;
+      if (state.kind !== "signed-in" && state.kind !== "choose-site")
+        return state;
       return event.error === "session_ended"
         ? {
             kind: "session-ended",
@@ -151,7 +172,7 @@ export function reduce(state: AppState, event: AppEvent): AppState {
           }
         : signIn({ ...state.profile, ended: null }, null);
     case "signed-out":
-      return state.kind === "signed-in"
+      return state.kind === "signed-in" || state.kind === "choose-site"
         ? signIn({ ...state.profile, ended: "signed_out" }, "signed-out")
         : state;
     case "profile-changed":

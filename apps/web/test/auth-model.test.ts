@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { SessionView } from "@hum/session";
+import type { LinkInfo, SessionView } from "@hum/session";
 import type { Result, SetupState } from "../src/auth-api.ts";
 import {
   type AuthEvent,
@@ -9,6 +9,9 @@ import {
   canSignIn,
   type FirstRunScreen,
   initialAuthState,
+  type LinkScreen,
+  linkKind,
+  linkRequest,
   type SignInScreen,
   setupRequest,
   signedOutStatus,
@@ -30,6 +33,7 @@ const view: SessionView = {
       code: "D02",
       name: "Dallas Plant 02",
       time_zone: "America/Chicago",
+      currency: "USD",
       roles: ["Admin"],
     },
   ],
@@ -241,7 +245,7 @@ describe("signing in", () => {
     assert.equal(canSignIn(signIn(otherEmail)), true);
   });
 
-  it("a pause lifts after its time", () => {
+  it("dismissing the pause lets the same email retry without retaining the password", () => {
     const paused = run(
       start(),
       { type: "sign_in_sent" },
@@ -250,7 +254,12 @@ describe("signing in", () => {
         result: { ok: false, error: { error: "paused" } },
       },
     );
-    assert.equal(canSignIn(signIn(run(paused, { type: "pause_over" }))), true);
+    const retry = run(paused, edit("password", "another try"), {
+      type: "paused_sign_in_retried",
+    });
+    assert.equal(signIn(retry).email, signIn(paused).email);
+    assert.equal(signIn(retry).password, "");
+    assert.equal(canSignIn(signIn(retry)), true);
   });
 
   it("no connection shows the neutral note and keeps what was typed", () => {
@@ -497,5 +506,373 @@ describe("signing out", () => {
       text: "Signing out needs a connection. Check Wi-Fi or the network, then try again.",
       done: false,
     });
+  });
+});
+
+describe("the open site", () => {
+  const site = (id: string, code: string, name: string) => ({
+    id,
+    code,
+    name,
+    time_zone: "America/Chicago",
+    currency: "USD",
+    roles: ["Admin" as const],
+  });
+  const dallas = site("s1", "D02", "Dallas Plant 02");
+  const tulsa = site("s2", "T01", "Tulsa Plant 01");
+  const twoSites: SessionView = { ...view, sites: [dallas, tulsa] };
+
+  const signInWith = (session: SessionView, lastSite: string | null) =>
+    run(
+      initialAuthState(remembered, lastSite),
+      {
+        type: "booted",
+        setup: ok("ready"),
+        session: { ok: false, error: { error: "signed_out" } },
+        defaults,
+      },
+      edit("email", "dana@northfieldfoods.example"),
+      edit("password", "a long enough password"),
+      { type: "sign_in_sent" },
+      { type: "sign_in_answered", result: ok(session) },
+    );
+  const screenOf = (state: AuthState) => {
+    assert.equal(state.screen.kind, "signed_in");
+    return state.screen as Extract<AuthState["screen"], { kind: "signed_in" }>;
+  };
+
+  it("asks which site after a sign-in with more than one, the sheet not leaving yet", () => {
+    const state = signInWith(twoSites, "s2");
+    assert.equal(screenOf(state).site, null);
+    assert.equal(screenOf(state).leaving, null);
+    assert.equal(state.lastSite, "s2");
+  });
+
+  it("goes straight in after a sign-in with one site", () => {
+    const state = signInWith(view, "gone");
+    assert.equal(screenOf(state).site, "s1");
+    assert.equal(screenOf(state).leaving?.kind, "sign_in");
+    assert.equal(state.lastSite, "s1");
+  });
+
+  it("opens the chosen site and plays the signed-in moment from the chooser", () => {
+    const state = run(signInWith(twoSites, null), {
+      type: "site_opened",
+      site: "s2",
+    });
+    assert.equal(screenOf(state).site, "s2");
+    assert.deepEqual(screenOf(state).leaving, { kind: "choose_site" });
+    assert.equal(state.lastSite, "s2");
+  });
+
+  it("ignores a site the person can't open", () => {
+    const state = signInWith(twoSites, null);
+    assert.equal(run(state, { type: "site_opened", site: "nope" }), state);
+  });
+
+  it("reopens the last site on a reload with a session, with no chooser", () => {
+    const state = run(initialAuthState(remembered, "s2"), {
+      type: "booted",
+      setup: ok("ready"),
+      session: ok(twoSites),
+      defaults,
+    });
+    assert.equal(screenOf(state).site, "s2");
+    assert.equal(screenOf(state).leaving, null);
+  });
+
+  it("falls back to the first site when the last one is no longer the person's", () => {
+    const state = run(initialAuthState(remembered, "s9"), {
+      type: "booted",
+      setup: ok("ready"),
+      session: ok(twoSites),
+      defaults,
+    });
+    assert.equal(screenOf(state).site, "s1");
+    assert.equal(state.lastSite, "s1");
+  });
+
+  it("switches between sites and remembers the switch", () => {
+    const open = run(initialAuthState(remembered, "s1"), {
+      type: "booted",
+      setup: ok("ready"),
+      session: ok(twoSites),
+      defaults,
+    });
+    const switched = run(open, { type: "site_opened", site: "s2" });
+    assert.equal(screenOf(switched).site, "s2");
+    assert.equal(screenOf(switched).leaving, null);
+    assert.equal(switched.lastSite, "s2");
+  });
+
+  it("keeps the open site through a reread that edits its code", () => {
+    const open = run(initialAuthState(remembered, "s2"), {
+      type: "booted",
+      setup: ok("ready"),
+      session: ok(twoSites),
+      defaults,
+    });
+    const renamed: SessionView = {
+      ...twoSites,
+      sites: [dallas, { ...tulsa, code: "T1" }],
+    };
+    const state = run(open, { type: "session_reread", result: ok(renamed) });
+    assert.equal(screenOf(state).site, "s2");
+    assert.equal(screenOf(state).view, renamed);
+  });
+
+  it("adds a new site from a reread and stays on the open one", () => {
+    const open = run(initialAuthState(remembered, "s1"), {
+      type: "booted",
+      setup: ok("ready"),
+      session: ok(view),
+      defaults,
+    });
+    const state = run(open, { type: "session_reread", result: ok(twoSites) });
+    assert.equal(screenOf(state).site, "s1");
+    assert.equal(screenOf(state).view.sites.length, 2);
+  });
+
+  it("signs out on a reread the server refuses, and keeps going without a connection", () => {
+    const open = run(initialAuthState(remembered, "s1"), {
+      type: "booted",
+      setup: ok("ready"),
+      session: ok(twoSites),
+      defaults,
+    });
+    assert.equal(
+      run(open, { type: "session_reread", result: noConnection }),
+      open,
+    );
+    const ended = run(open, {
+      type: "session_reread",
+      result: { ok: false, error: { error: "session_ended" } },
+    });
+    assert.equal(signIn(ended).arrival, "session_ended");
+  });
+});
+
+describe("invite and reset links", () => {
+  const linkOk = <T>(value: T) => ({ ok: true, value }) as const;
+  const route = { kind: "invite", token: "7Q4M-XK2P-91RD-3FZA" } as const;
+  const info: Extract<LinkInfo, { state: "ok" }> = {
+    state: "ok",
+    kind: "invite",
+    organisation: { name: "Northfield Foods" },
+    person: {
+      name: "Marcus Bell",
+      email: "marcus.bell@northfieldfoods.example",
+    },
+    added_by: "Dana Reyes",
+    first_site: { name: "Dallas Plant 02", roles: ["Technician"] },
+  };
+  const opened = () => initialAuthState(null, null, route);
+  const linkOf = (state: AuthState): LinkScreen => {
+    assert.equal(state.screen.kind, "link");
+    return state.screen as LinkScreen;
+  };
+  const form = run(opened(), { type: "link_read", result: linkOk(info) });
+  const typed = run(form, {
+    type: "link_edited",
+    field: "password",
+    value: "a long new password",
+  });
+
+  it("reads the link before anything boots, and ignores the boot answer", () => {
+    assert.deepEqual(linkOf(opened()).step, { kind: "reading", note: null });
+    const booted = run(opened(), {
+      type: "booted",
+      setup: ok("ready"),
+      session: ok(view),
+      defaults,
+    });
+    assert.equal(booted.screen.kind, "link");
+    assert.equal(linkKind(linkOf(form)), "invite");
+  });
+
+  it("goes straight to the broken link screen for a path with no token", () => {
+    const state = initialAuthState(null, null, { kind: "reset", token: null });
+    assert.deepEqual(linkOf(state).step, { kind: "broken" });
+    assert.equal(linkKind(linkOf(state)), "reset");
+  });
+
+  it("shows one broken screen for an expired, used or unknown link", () => {
+    for (const read of [
+      {
+        state: "expired",
+        kind: "invite",
+        organisation: { name: "N" },
+      } as const,
+      { state: "used_or_unknown" } as const,
+    ]) {
+      const state = run(opened(), { type: "link_read", result: linkOk(read) });
+      assert.deepEqual(linkOf(state).step, { kind: "broken" });
+    }
+  });
+
+  it("keeps reading with a note when there is no connection", () => {
+    const state = run(opened(), { type: "link_read", result: noConnection });
+    assert.deepEqual(linkOf(state).step, {
+      kind: "reading",
+      note: { kind: "no_connection" },
+    });
+    assert.equal(signedOutStatus(state, true), "No connection");
+    assert.equal(
+      linkOf(run(state, { type: "link_read", result: linkOk(info) })).step.kind,
+      "form",
+    );
+  });
+
+  it("checks the new-password rule before sending", () => {
+    const blank = run(form, { type: "link_sent" });
+    const step = linkOf(blank).step;
+    assert.deepEqual(step.kind === "form" && step.problem, {
+      field: "password",
+      problem: "blank",
+    });
+    const short = run(
+      form,
+      { type: "link_edited", field: "password", value: "short" },
+      {
+        type: "link_sent",
+      },
+    );
+    const shortStep = linkOf(short).step;
+    assert.deepEqual(shortStep.kind === "form" && shortStep.problem, {
+      field: "password",
+      problem: "password_too_short",
+    });
+    const sent = linkOf(run(typed, { type: "link_sent" })).step;
+    assert.equal(sent.kind === "form" && sent.busy, true);
+  });
+
+  it("shows the leaked-password problem under the field", () => {
+    const state = run(
+      typed,
+      { type: "link_sent" },
+      {
+        type: "link_answered",
+        result: {
+          ok: false,
+          error: {
+            error: "invalid",
+            field: "password",
+            problem: "password_leaked",
+          },
+        },
+      },
+    );
+    const step = linkOf(state).step;
+    assert.deepEqual(step.kind === "form" && step.problem, {
+      field: "password",
+      problem: "password_leaked",
+    });
+    assert.equal(step.kind === "form" && step.busy, false);
+    const edited = linkOf(
+      run(state, { type: "link_edited", field: "password", value: "x" }),
+    ).step;
+    assert.equal(edited.kind === "form" && edited.problem, null);
+  });
+
+  it("starts the invitee's name from the link and sends it as edited", () => {
+    const step = linkOf(typed).step;
+    assert.equal(step.kind === "form" && step.name, "Marcus Bell");
+    const renamed = run(typed, {
+      type: "link_edited",
+      field: "name",
+      value: "Marcus Bell-Okafor",
+    });
+    const renamedStep = linkOf(renamed).step;
+    assert.ok(renamedStep.kind === "form");
+    assert.deepEqual(linkRequest(renamedStep), {
+      password: "a long new password",
+      name: "Marcus Bell-Okafor",
+    });
+  });
+
+  it("asks for a name before the password, and shows the server's name problem", () => {
+    const blank = run(
+      typed,
+      { type: "link_edited", field: "name", value: "  " },
+      { type: "link_sent" },
+    );
+    const step = linkOf(blank).step;
+    assert.deepEqual(step.kind === "form" && step.problem, {
+      field: "name",
+      problem: "blank",
+    });
+    assert.equal(step.kind === "form" && step.busy, false);
+    const refused = run(
+      typed,
+      { type: "link_sent" },
+      {
+        type: "link_answered",
+        result: {
+          ok: false,
+          error: { error: "invalid", field: "name", problem: "too_long" },
+        },
+      },
+    );
+    const refusedStep = linkOf(refused).step;
+    assert.deepEqual(refusedStep.kind === "form" && refusedStep.problem, {
+      field: "name",
+      problem: "too_long",
+    });
+  });
+
+  it("sends no name from a reset link", () => {
+    const reset = run(
+      initialAuthState(null, null, { ...route, kind: "reset" }),
+      { type: "link_read", result: linkOk({ ...info, kind: "reset" }) },
+      { type: "link_edited", field: "name", value: "" },
+      { type: "link_edited", field: "password", value: "a long new password" },
+      { type: "link_sent" },
+    );
+    const step = linkOf(reset).step;
+    assert.ok(step.kind === "form" && step.busy, "a blank name is no problem");
+    assert.deepEqual(linkRequest(step), { password: "a long new password" });
+  });
+
+  it("turns a link that stopped working while open into the broken screen", () => {
+    const state = run(
+      typed,
+      { type: "link_sent" },
+      {
+        type: "link_answered",
+        result: { ok: false, error: { error: "expired" } },
+      },
+    );
+    assert.deepEqual(linkOf(state).step, { kind: "broken" });
+  });
+
+  it("signs in like sign-in once the password is set", () => {
+    const state = run(
+      typed,
+      { type: "link_sent" },
+      {
+        type: "link_answered",
+        result: linkOk(view),
+      },
+    );
+    assert.equal(state.booted, true);
+    assert.equal(state.screen.kind, "signed_in");
+    assert.equal(state.remembered?.organisation, "Northfield Foods");
+  });
+
+  it("leaves for sign-in and boots again from there", () => {
+    const broken = initialAuthState(null, null, {
+      kind: "invite",
+      token: null,
+    });
+    const left = run(broken, { type: "link_left" });
+    assert.equal(signIn(left).arrival, "fresh");
+    const booted = run(left, {
+      type: "booted",
+      setup: ok("ready"),
+      session: { ok: false, error: { error: "signed_out" } },
+      defaults,
+    });
+    assert.equal(booted.booted, true);
+    assert.equal(booted.screen.kind, "sign_in");
   });
 });

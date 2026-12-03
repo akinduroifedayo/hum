@@ -19,7 +19,36 @@ export type IconId =
   | "wifi-off"
   | "check-circle"
   | "sign-out"
-  | "key";
+  | "key"
+  | "chevron-right"
+  | "check"
+  | "building"
+  | "pencil"
+  | "person"
+  | "sidebar"
+  | "plus"
+  | "copy"
+  | "clock"
+  | "ban"
+  | "person-plus"
+  | "link-off"
+  | "pin"
+  | "move"
+  | "more"
+  | "tree"
+  | "plus"
+  | "archive"
+  | "power"
+  | "pause"
+  | "history"
+  | "refresh"
+  | "info"
+  | "kind-text"
+  | "kind-number"
+  | "kind-choice"
+  | "kind-boolean"
+  | "arrow-up"
+  | "arrow-down";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";
@@ -57,19 +86,10 @@ export function moduleMessage(module: ShellModule): string | null {
     : `${module.label} will be added in a later version.`;
 }
 
-export type LaterFeature =
-  | "newAsset"
-  | "addLocation"
-  | "commandMenu"
-  | "siteSwitcher"
-  | "manage"
-  | "conflictInbox";
+export type LaterFeature = "commandMenu" | "manage" | "conflictInbox";
 
 const laterMessages: Record<LaterFeature, string> = {
-  newAsset: "Adding assets is coming in a later version.",
-  addLocation: "Adding locations is coming in a later version.",
   commandMenu: "The command menu is coming in a later version.",
-  siteSwitcher: "Switching sites is coming in a later version.",
   manage: "The Manage menu is coming in a later version.",
   conflictInbox: "The Conflict Inbox is coming in a later version.",
 };
@@ -113,6 +133,7 @@ export const copy = {
   hum: "Hum",
   siteBadgeLabel: (code: string, name: string) => `Site ${code}, ${name}`,
   manage: "Manage",
+  settings: "Settings",
   accountLabel: (name: string) => `Your account, ${name}`,
   roleAtSite: (role: string, site: string) => `${role} · ${site}`,
   signOut: "Sign out",
@@ -120,36 +141,11 @@ export const copy = {
   commandMenu: "Command menu",
   commandKey: "⌘K",
   assets: "Assets",
-  filterLabel: "Filter assets",
-  filterPlaceholder: "Filter asset, location, code…",
   clearFilter: "Clear filter",
-  noAssets: "No assets yet",
-  noResults: (query: string) => `No results for "${query}"`,
-  noResultsHint: "Try an asset code, location name, or serial number.",
-  resetSearch: "Reset search",
-  assetCount: (n: number) => `${n} ${n === 1 ? "asset" : "assets"}`,
-  openTray: (n: number) => `Assets · ${n}`,
-  closeTray: "Close assets",
   breadcrumb: "Breadcrumb",
-  emptyTitle: "Add your first asset",
-  emptyBody: (site: string) =>
-    `Build your location and asset tree for ${site} to print QR labels and record every change in the audit trail.`,
-  emptyTitleReadOnly: "No assets yet",
-  emptyBodyReadOnly: (site: string) =>
-    `No assets have been added to ${site} yet.`,
-  newAsset: "+ New asset",
-  addLocation: "Add location",
-  railLabel: "Asset details",
-  railTabs: "Asset panel",
-  details: "Details",
-  activity: (n: number) => `Activity · ${n}`,
-  noAssetSelected: "No asset selected",
-  noAssetSelectedHelp:
-    "Select an asset to view its state, condition signal, criticality, and audit trail.",
-  noActivity: "No activity yet",
-  railRows: ["Asset state", "Condition signal", "Criticality", "QR label"],
   emptyValue: "—",
   syncLabel: "Sync status: ",
+  noConnection: "No connection",
 } as const;
 
 export type Layout = "wide" | "compact";

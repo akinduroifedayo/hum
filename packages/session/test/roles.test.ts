@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { roleMatrixGroups, roleMatrixQualifier } from "../src/role-matrix.ts";
 import {
   type Action,
   can,
@@ -34,25 +35,25 @@ function specTable(): { header: string[]; rows: string[][] } {
   return { header, rows };
 }
 
-/**
- * Splits "Create and change asset types (company level only; Foundation rule 12)"
- * into its label, level and rule. A qualifier the test does not know fails.
- */
 function parseRowLabel(raw: string): {
   label: string;
   level?: Level;
   rule?: string;
+  note?: string;
 } {
   const match = /^(.*?) \(([^()]+)\)$/.exec(raw);
   if (!match) return { label: raw };
   const [, label = "", qualifier = ""] = match;
   const [scope, ...rest] = qualifier.split(";").map((p) => p.trim());
-  assert.equal(
-    scope,
-    "company level only",
-    `spec row "${raw}": unknown qualifier "${scope}"`,
+  if (scope === "company level only") {
+    return { label, level: "company", rule: rest.join("; ") || undefined };
+  }
+  const workOrderRule = /^(?:(.+), )?(WO rule \d+)$/.exec(qualifier);
+  assert.ok(
+    workOrderRule,
+    `spec row "${raw}": unknown qualifier "${qualifier}"`,
   );
-  return { label, level: "company", rule: rest.join("; ") || undefined };
+  return { label, note: workOrderRule[1], rule: workOrderRule[2] };
 }
 
 const cellGrant: Record<string, Grant> = {
@@ -79,7 +80,7 @@ describe("role table", () => {
     );
     const seen = new Set<Action>();
     for (const [rawLabel = "", ...cells] of rows) {
-      const { label, level: specLevel, rule } = parseRowLabel(rawLabel);
+      const { label, level: specLevel, rule, note } = parseRowLabel(rawLabel);
       const action = byLabel.get(label);
       if (!action) {
         problems.push(`spec row "${rawLabel}" has no action in roles.ts`);
@@ -91,10 +92,16 @@ describe("role table", () => {
           `spec row "${rawLabel}": level is ${specLevel ?? "any site"} in the spec, ${level(action) ?? "any site"} in roles.ts (${action})`,
         );
       }
-      const row: { specLabel: string; specRule?: string } = permissions[action];
+      const row: { specLabel: string; specRule?: string; specNote?: string } =
+        permissions[action];
       if (row.specRule !== rule) {
         problems.push(
           `spec row "${rawLabel}": rule is ${rule ?? "none"} in the spec, ${row.specRule ?? "none"} in roles.ts (${action})`,
+        );
+      }
+      if (row.specNote !== note) {
+        problems.push(
+          `spec row "${rawLabel}": note is ${note ?? "none"} in the spec, ${row.specNote ?? "none"} in roles.ts (${action})`,
         );
       }
       roles.forEach((role, i) => {
@@ -132,5 +139,18 @@ describe("role table", () => {
     assert.equal(grant("Requester", "readSiteRecords"), "own");
     assert.equal(can("Requester", "readSiteRecords"), false);
     assert.equal(can("Viewer", "readSiteRecords"), true);
+  });
+});
+
+describe("read-only Roles matrix (#51)", () => {
+  it("shows every permission row once and explains company-level grants", () => {
+    const displayed = roleMatrixGroups.flatMap(({ actions }) => [...actions]);
+    assert.deepEqual(displayed.sort(), Object.keys(permissions).sort());
+    assert.equal(roleMatrixQualifier("editAssetTypes"), "Company level only");
+    assert.equal(
+      roleMatrixQualifier("editSites"),
+      "Creating a site requires company-level Admin",
+    );
+    assert.equal(roleMatrixQualifier("readSiteRecords"), null);
   });
 });
