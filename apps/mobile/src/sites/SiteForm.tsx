@@ -132,6 +132,39 @@ export function SiteForm({
     />
   );
 
+  const nameField = (
+    <Field
+      label={siteForm.name}
+      value={values.name}
+      placeholder={
+        ios ? siteForm.nameInlinePlaceholder : siteForm.namePlaceholder
+      }
+      onChangeText={set("name")}
+      error={errorFor("name")}
+      autoCapitalize="words"
+      autoFocus={isNew}
+      returnKeyType="next"
+      submitBehavior="submit"
+      onSubmitEditing={() => codeRef.current?.focus()}
+    />
+  );
+  const codeField = (
+    <Field
+      ref={codeRef}
+      label={siteForm.code}
+      value={values.code}
+      placeholder={siteForm.codePlaceholder}
+      onChangeText={set("code")}
+      error={errorFor("code")}
+      help={siteForm.codeHelp}
+      mono
+      autoCapitalize="characters"
+      autoCorrect={false}
+      maxLength={4}
+      returnKeyType="done"
+    />
+  );
+
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <ScreenBar
@@ -161,38 +194,17 @@ export function SiteForm({
             {status.kind === "failed" ? (
               <Note tone="redline" icon="alert" body={siteForm.failed} />
             ) : null}
-            <FieldGroup>
-              <Field
-                label={siteForm.name}
-                value={values.name}
-                placeholder={
-                  ios
-                    ? siteForm.nameInlinePlaceholder
-                    : siteForm.namePlaceholder
-                }
-                onChangeText={set("name")}
-                error={errorFor("name")}
-                autoCapitalize="words"
-                autoFocus={isNew}
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => codeRef.current?.focus()}
-              />
-              <Field
-                ref={codeRef}
-                label={siteForm.code}
-                value={values.code}
-                placeholder={siteForm.codePlaceholder}
-                onChangeText={set("code")}
-                error={errorFor("code")}
-                help={siteForm.codeHelp}
-                mono
-                autoCapitalize="characters"
-                autoCorrect={false}
-                maxLength={4}
-                returnKeyType="done"
-              />
-            </FieldGroup>
+            {ios ? (
+              <>
+                <FieldGroup>{nameField}</FieldGroup>
+                <FieldGroup>{codeField}</FieldGroup>
+              </>
+            ) : (
+              <FieldGroup>
+                {nameField}
+                {codeField}
+              </FieldGroup>
+            )}
             <FieldGroup>
               <ChoiceField
                 label={siteForm.timeZone}
