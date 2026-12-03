@@ -180,14 +180,14 @@ export function MoveDialog({
               </div>
             ) : null}
             <p className="loc-move-note-line" aria-live="polite">
-              {moving.problem?.kind === "cycle" ? (
-                <span className="hum-field-error">
-                  {words.cycle(self.name)}
-                </span>
-              ) : offline ? (
+              {offline ? (
                 <>
                   <strong>{words.noConnection}</strong> {words.moveOffline}
                 </>
+              ) : moving.problem?.kind === "cycle" ? (
+                <span className="hum-field-error">
+                  {words.cycle(self.name)}
+                </span>
               ) : moving.problem?.kind === "server_error" ? (
                 <>
                   <strong>{words.serverErrorTitle}.</strong>{" "}

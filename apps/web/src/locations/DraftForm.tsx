@@ -86,15 +86,15 @@ export function DraftForm({
         </button>
       </div>
       <p id={noteId} className="loc-draft-note" aria-live="polite">
-        {nameProblem ? (
-          <span className="hum-field-error">{nameMessage(nameProblem)}</span>
-        ) : offline ? (
+        {offline ? (
           <>
             <Icon id="wifi-off" size={14} />
             <span>
               <strong>{words.noConnection}</strong> {offlineText}
             </span>
           </>
+        ) : nameProblem ? (
+          <span className="hum-field-error">{nameMessage(nameProblem)}</span>
         ) : problem?.kind === "server_error" ? (
           <span>
             <strong>{words.serverErrorTitle}.</strong> {words.serverErrorBody}

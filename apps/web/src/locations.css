@@ -508,13 +508,11 @@ button.loc-crumb {
   list-style: none;
 }
 .loc-path li {
-  overflow: hidden;
-  padding-left: calc(10px * var(--level));
+  padding-left: min(calc(10px * var(--level)), 40%);
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 22px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .loc-path li[aria-current] {
   color: var(--text-primary);

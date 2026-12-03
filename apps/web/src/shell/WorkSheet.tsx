@@ -144,7 +144,10 @@ export function WorkSheet({
             </button>
           </div>
         ) : null}
-        {load.kind === "loaded" && load.mayEdit && !locations.online ? (
+        {load.kind === "loaded" &&
+        load.mayEdit &&
+        !locations.online &&
+        edit.kind === "none" ? (
           <div className="loc-offline" role="status">
             <Icon id="wifi-off" size={16} />
             <div>
