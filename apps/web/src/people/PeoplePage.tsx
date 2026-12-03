@@ -22,6 +22,7 @@ import type { PeopleApi, PeopleFailure } from "../people-api.ts";
 import { peopleCopy } from "../people-copy.ts";
 import {
   clockTime,
+  type FailureEffect,
   failureEffect,
   filterPeople,
   NO_FILTER,
@@ -301,9 +302,9 @@ export function PeoplePage({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
-  const onFailure = useCallback(
-    (failure: PeopleFailure) => {
-      switch (failureEffect(failure)) {
+  const react = useCallback(
+    (effect: FailureEffect) => {
+      switch (effect) {
         case "refused":
           setRefused(peopleCopy.refusedBody(site.name));
           onPeopleChanged();
@@ -322,6 +323,10 @@ export function PeoplePage({
       }
     },
     [notify, onPeopleChanged, site.name],
+  );
+  const onFailure = useCallback(
+    (failure: PeopleFailure) => react(failureEffect(failure)),
+    [react],
   );
 
   const load = useCallback(() => {
@@ -371,11 +376,7 @@ export function PeoplePage({
   const onAddDone = useCallback(
     (outcome: AddOutcome) => {
       if (outcome.kind === "failed") {
-        onFailure(
-          outcome.effect === "refused"
-            ? { error: "not_allowed" }
-            : { error: "signed_out" },
-        );
+        react(outcome.effect);
         setSheet(null);
         return;
       }
@@ -390,7 +391,7 @@ export function PeoplePage({
       );
       load();
     },
-    [load, onFailure],
+    [load, react],
   );
 
   const tray = (
