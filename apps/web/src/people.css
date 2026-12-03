@@ -840,6 +840,9 @@
     padding-inline: var(--space-lg);
   }
 }
+.people-body .sites-banner {
+  max-width: calc(792px - 2 * var(--space-lg));
+}
 .is-compact :is(.person-page, .person-added, .add-person, .people-offline),
 .is-compact .people-body .sites-banner {
   max-width: none;
@@ -863,7 +866,4 @@
   .only-you {
     padding-inline: var(--space-lg);
   }
-}
-.people-body .sites-banner {
-  max-width: calc(792px - 2 * var(--space-lg));
 }
