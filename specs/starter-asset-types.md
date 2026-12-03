@@ -75,26 +75,26 @@ Units with no pair stay as they are (V, A, kVA, RPM, %, µm, min, cal/cm², pack
 
 ## Choice field options (21 fields)
 
-| # | Asset type | Field | Starter options |
+| # | Asset type | Field | Starter options (every list ends with Other) |
 |---|---|---|---|
-| 02 | `Pump` | `Seal type` | `Mechanical`, `Packing`, `Magnetic drive`, `Diaphragm` |
-| 06 | `Fan or blower` | `Drive type` | `Direct drive`, `Belt drive`, `Gear drive` |
-| 07 | `Valve` | `Valve type` | `Ball`, `Butterfly`, `Gate`, `Globe`, `Check`, `Diaphragm`, `Relief`, `Control` |
-| 08 | `Actuator` | `Actuation` | `Pneumatic`, `Electric`, `Hydraulic`, `Manual` |
-| 08 | `Actuator` | `Fail position` | `Fail closed`, `Fail open`, `Fail in place` |
-| 09 | `Heat exchanger` | `Design` | `Plate`, `Shell and tube`, `Air cooled`, `Spiral`, `Coil` |
-| 10 | `Boiler` | `Fuel` | `Natural gas`, `Fuel oil`, `Dual fuel`, `Electric`, `Propane`, `Biomass` |
-| 14 | `Tank or vessel` | `Material` | `Stainless steel`, `Carbon steel`, `Plastic`, `Fibreglass`, `Lined steel` |
-| 15 | `Piping section` | `Material` | `Stainless steel`, `Carbon steel`, `Galvanised steel`, `Copper`, `PVC`, `HDPE` |
-| 17 | `Mixer or agitator` | `Impeller type` | `Propeller`, `Turbine`, `Paddle`, `Anchor`, `Ribbon`, `High-shear` |
-| 19 | `Transformer` | `Cooling type` | `Dry type`, `Oil-filled`, `Cast resin`, `Water-cooled` |
-| 21 | `Generator` | `Fuel type` | `Diesel`, `Natural gas`, `Propane`, `Dual fuel` |
-| 23 | `Sensor or instrument` | `Measured variable` | `Temperature`, `Pressure`, `Flow`, `Level`, `Vibration`, `Speed`, `pH`, `Weight` |
-| 23 | `Sensor or instrument` | `Output signal` | `4–20 mA`, `0–10 V`, `Digital on/off`, `RTD / thermocouple`, `HART`, `Fieldbus` |
-| 27 | `Press` | `Drive type` | `Hydraulic`, `Mechanical`, `Pneumatic`, `Servo` |
-| 30 | `Forklift` | `Power source` | `Electric`, `Propane (LPG)`, `Diesel`, `Natural gas` |
-| 30 | `Forklift` | `Tyre type` | `Cushion`, `Solid pneumatic`, `Air pneumatic`, `Non-marking` |
-| 31 | `Vehicle` | `Fuel type` | `Diesel`, `Petrol`, `Electric`, `Hybrid`, `Propane (LPG)` |
-| 32 | `Dock door or leveller` | `Door type` | `Sectional overhead`, `Roll-up`, `High-speed`, `Sliding`, `Pit leveller`, `Edge-of-dock leveller` |
-| 33 | `Fire protection system` | `System type` | `Wet sprinkler`, `Dry sprinkler`, `Pre-action`, `Deluge`, `Foam`, `Clean agent`, `Fire alarm` |
-| 34 | `Building or roof` | `Structure type` | `Steel frame`, `Pre-engineered metal`, `Concrete`, `Masonry`, `Wood frame` |
+| 02 | `Pump` | `Seal type` | `Mechanical`, `Packing`, `Magnetic drive`, `Diaphragm`, `Other` |
+| 06 | `Fan or blower` | `Drive type` | `Direct drive`, `Belt drive`, `Gear drive`, `Other` |
+| 07 | `Valve` | `Valve type` | `Ball`, `Butterfly`, `Gate`, `Globe`, `Check`, `Diaphragm`, `Relief`, `Control`, `Other` |
+| 08 | `Actuator` | `Actuation` | `Pneumatic`, `Electric`, `Hydraulic`, `Manual`, `Other` |
+| 08 | `Actuator` | `Fail position` | `Fail closed`, `Fail open`, `Fail in place`, `Other` |
+| 09 | `Heat exchanger` | `Design` | `Plate`, `Shell and tube`, `Air cooled`, `Spiral`, `Coil`, `Other` |
+| 10 | `Boiler` | `Fuel` | `Natural gas`, `Fuel oil`, `Dual fuel`, `Electric`, `Propane`, `Biomass`, `Other` |
+| 14 | `Tank or vessel` | `Material` | `Stainless steel`, `Carbon steel`, `Plastic`, `Fibreglass`, `Lined steel`, `Other` |
+| 15 | `Piping section` | `Material` | `Stainless steel`, `Carbon steel`, `Galvanised steel`, `Copper`, `PVC`, `HDPE`, `Other` |
+| 17 | `Mixer or agitator` | `Impeller type` | `Propeller`, `Turbine`, `Paddle`, `Anchor`, `Ribbon`, `High-shear`, `Other` |
+| 19 | `Transformer` | `Cooling type` | `Dry type`, `Oil-filled`, `Cast resin`, `Water-cooled`, `Other` |
+| 21 | `Generator` | `Fuel type` | `Diesel`, `Natural gas`, `Propane`, `Dual fuel`, `Other` |
+| 23 | `Sensor or instrument` | `Measured variable` | `Temperature`, `Pressure`, `Flow`, `Level`, `Vibration`, `Speed`, `pH`, `Weight`, `Other` |
+| 23 | `Sensor or instrument` | `Output signal` | `4–20 mA`, `0–10 V`, `Digital on/off`, `RTD / thermocouple`, `HART`, `Fieldbus`, `Other` |
+| 27 | `Press` | `Drive type` | `Hydraulic`, `Mechanical`, `Pneumatic`, `Servo`, `Other` |
+| 30 | `Forklift` | `Power source` | `Electric`, `Propane (LPG)`, `Diesel`, `Natural gas`, `Other` |
+| 30 | `Forklift` | `Tyre type` | `Cushion`, `Solid pneumatic`, `Air pneumatic`, `Non-marking`, `Other` |
+| 31 | `Vehicle` | `Fuel type` | `Diesel`, `Gasoline`, `Electric`, `Hybrid`, `Propane (LPG)`, `Other` |
+| 32 | `Dock door or leveller` | `Door type` | `Sectional overhead`, `Roll-up`, `High-speed`, `Sliding`, `Pit leveller`, `Edge-of-dock leveller`, `Other` |
+| 33 | `Fire protection system` | `System type` | `Wet sprinkler`, `Dry sprinkler`, `Pre-action`, `Deluge`, `Foam`, `Clean agent`, `Fire alarm`, `Other` |
+| 34 | `Building or roof` | `Structure type` | `Steel frame`, `Pre-engineered metal`, `Concrete`, `Masonry`, `Wood frame`, `Other` |
