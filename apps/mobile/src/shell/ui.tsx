@@ -137,6 +137,7 @@ export function Press({
   role = "button",
   state,
   onPress,
+  onLongPress,
   hitSlop,
   largeContentTitle,
   style,
@@ -147,6 +148,7 @@ export function Press({
   role?: AccessibilityRole;
   state?: AccessibilityState;
   onPress?: () => void;
+  onLongPress?: () => void;
   hitSlop?: number;
   largeContentTitle?: string;
   style?: StyleProp<ViewStyle>;
@@ -167,7 +169,8 @@ export function Press({
       accessibilityHint={hint}
       accessibilityState={state}
       onPress={onPress}
-      disabled={onPress === undefined}
+      onLongPress={onLongPress}
+      disabled={onPress === undefined && onLongPress === undefined}
       onPressIn={() => to(motion.pressScale)}
       onPressOut={() => to(1)}
       hitSlop={hitSlop}

@@ -76,6 +76,39 @@ const glyphs = {
       { circle: [12, 10, 2.5] },
     ],
   },
+  "pin-plus": {
+    shapes: [
+      { d: "M11 20.5s-6-5.2-6-10.5a6 6 0 0 1 11.6-2.2" },
+      { circle: [11, 10, 2.2] },
+      { d: "M18 13v6M15 16h6" },
+    ],
+  },
+  search: {
+    strokeWidth: 2,
+    shapes: [{ circle: [11, 11, 6.5] }, { d: "M20 20l-4.2-4.2" }],
+  },
+  "search-x": {
+    strokeWidth: 2,
+    shapes: [
+      { circle: [11, 11, 6.5] },
+      { d: "M20 20l-4.2-4.2M8.8 8.8l4.4 4.4M13.2 8.8l-4.4 4.4" },
+    ],
+  },
+  pencil: {
+    shapes: [{ d: "M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" }],
+  },
+  "folder-move": {
+    shapes: [
+      {
+        d: "M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h9A1.5 1.5 0 0 1 21 10v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V7.5z",
+      },
+      { d: "M9 14h6M12.5 11.5 15 14l-2.5 2.5" },
+    ],
+  },
+  "corner-down-right": {
+    strokeWidth: 1.8,
+    shapes: [{ d: "M5 5v6a3 3 0 0 0 3 3h11M15 10l4 4-4 4" }],
+  },
   building: {
     strokeWidth: 1.8,
     shapes: [

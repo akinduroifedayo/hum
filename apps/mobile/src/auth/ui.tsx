@@ -568,7 +568,7 @@ export function Field({
     );
   }
 
-  const floated = focused || Boolean(input.value);
+  const floated = focused || Boolean(input.value) || editable === false;
   const borderColor = red
     ? colors.redline
     : focused
