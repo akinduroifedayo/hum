@@ -191,10 +191,6 @@ export function createApp({
     await next();
   });
 
-  /**
-   * Re-issues the session cookie on every signed-in answer to a cookie
-   * request, so its Max-Age never runs out while it is in use.
-   */
   async function identify(
     c: Context,
   ): Promise<
