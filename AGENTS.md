@@ -96,6 +96,7 @@ Nothing deploys yet. CI is the only pipeline, with one Ubuntu job on GitHub's fr
 - Ask before adding a new runtime dependency to an app.
 - No PR merges while CI fails. Server-side branch protection isn't available for a private repo on GitHub Free, so this rule is enforced by people and not by GitHub.
 - Merge authority: Granted by Ife on 2026-12-02 ("You have authority to merge. Please run the rest of the build autonomously"). Patch may merge verified PRs into `main` autonomously once ticket acceptance checks pass and pstack's independent verifier seat posts `PASS` or `PASS+NOTES`. Still pause and ask Ife for force-push to shared branches, data deletion, destructive migrations, production secrets, or public/customer messages.
+- Re-check before merge: any commit on the branch or on `main` after the verifier's pass, docs included, means bringing `main` in, re-running the full gate and a new verifier pass. Merge only the exact head it passed, with `main` unchanged since.
 
 ## Keeping this file true
 
