@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useHumAppearance } from "./src/appearance";
+import type { StoreStatus } from "./src/shell/copy";
 import { DevGroup } from "./src/shell/DevGroup";
 import { PhoneShell } from "./src/shell/PhoneShell";
 import { previewAs } from "./src/shell/session";
@@ -21,16 +22,25 @@ export function App() {
   const [role, setRole] = useState<Role>(currentRole(sampleSession));
   const [preview, setPreview] = useState(previewStatuses[0]);
   const [showTokens, setShowTokens] = useState(false);
+  const [storeStatus, setStoreStatus] = useState<StoreStatus>({
+    status: "opening",
+  });
 
   // Opens the sync store at start, so the bundle carries it; the shell shows
   // sample sync states until offline records (#75) land.
   useEffect(() => {
     try {
       const store = openPhoneStore();
-      console.log(`phone store ready, ${store.pendingCount()} changes waiting`);
+      const pending = store.pendingCount();
+      console.log(`phone store ready, ${pending} changes waiting`);
+      setStoreStatus({ status: "ready", pending });
       return () => store.close();
     } catch (err) {
       console.error("phone store failed to open:", err);
+      setStoreStatus({
+        status: "failed",
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   }, []);
 
@@ -49,6 +59,7 @@ export function App() {
               <DevGroup
                 role={role}
                 syncState={preview.name}
+                store={storeStatus}
                 onNextRole={() => setRole(next(roles, role))}
                 onNextSyncState={() =>
                   setPreview(next(previewStatuses, preview))

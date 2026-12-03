@@ -32,6 +32,7 @@ Each was run and confirmed on macOS with Node 22.22 and pnpm 10.33.
 | Regenerate `tokens.css` after editing tokens | `pnpm --filter @hum/tokens generate` |
 | Build | `pnpm build` |
 | Bundle the phone app (no simulator) | `cd apps/mobile && CI=1 pnpm exec expo export --platform ios --platform android --output-dir dist` |
+| Check Expo dependencies and config match the SDK | `cd apps/mobile && pnpm exec expo install --check && pnpm dlx expo-doctor@latest` |
 
 Tests run `.ts` files directly through Node's type stripping, so Node must be 22.18 or newer. Relative imports carry the `.ts` extension.
 
@@ -40,8 +41,8 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 - `apps/server` (`@hum/server`): Hono HTTP server. `src/app.ts` builds routes from injected dependencies, `src/index.ts` wires env, Postgres and signals. `src/health.ts` is the `HealthResponse` contract that web and mobile import as a type. `src/sync.ts` is the sync service behind `POST /api/sync/push` and `POST /api/sync/pull`; `src/identity.ts` holds the placeholder identity (see Sync).
 - `apps/web` (`@hum/web`): React and Vite. Pure logic sits in `src/*.ts` with `node --test` tests, and components in `.tsx`. Vite proxies `/api` to the server. Routes: `/` the shell, `/tokens` the token sample, `/health` the health check (`src/tokens-sample.ts` `pageForPath`).
 - Web shell: `apps/web/src/shell/` (`Shell.tsx` and its parts), `src/shell.css`, and `src/shell-model.ts`, which holds the modules, sync pill and every on-screen word (its test checks the glossary). In development builds `/?role=Technician` previews any built-in role.
-- `apps/mobile` (`@hum/mobile`): Expo SDK 53. Entry is `index.ts`. Pure logic in `src/`, tested with `node --test`. `src/sync/` is the phone's sync store: the expo-sqlite driver and `openPhoneStore()`.
-- `apps/mobile/src/shell/`: the phone shell (#62). Decisions in `.ts` (`tabs.ts`, `sheet.ts`, `layout.ts`, `session.ts`), the sync pill and preview states in `sync.ts`, every string it shows in `copy.ts`, components in `.tsx`. The role and sync-state switches are the `Development` group at the bottom of the site & account sheet (`DevGroup.tsx`), held in `App.tsx` and shown only when `__DEV__`.
+- `apps/mobile` (`@hum/mobile`): Expo SDK 58, the SDK store Expo Go runs. Entry is `index.ts`. Pure logic in `src/`, tested with `node --test`. `src/sync/` is the phone's sync store: the expo-sqlite driver and `openPhoneStore()`.
+- `apps/mobile/src/shell/`: the phone shell (#62). Decisions in `.ts` (`tabs.ts`, `sheet.ts`, `layout.ts`, `session.ts`), the sync pill and preview states in `sync.ts`, every string it shows in `copy.ts`, components in `.tsx`. The role and sync-state switches, the server health line and the phone store line are the `Development` group at the bottom of the site & account sheet (`DevGroup.tsx`), held in `App.tsx` and shown only when `__DEV__`.
 - `packages/db` (`@hum/db`): the data model. SQL migrations in `migrations/`, applied in name order by `src/migrate.ts`. `src/records.ts` is the one write path (`withActor`, `createRecord`, `updateRecord`, `removeRecord`, `restoreRecord`, `readAuditTrail`). `src/schema-contract.ts` is the check that every table carries its site, sync and audit fields.
 - `packages/tokens` (`@hum/tokens`): the one design token source (`src/tokens.ts`, values from `DESIGN.md`). It generates the web `tokens.css` (committed, checked for drift by a test) and the Expo `humTheme`. Tests compare it to `DESIGN.md`'s CSS, `theme.ts` and front matter, and check every contrast ratio in its matrix.
 - `packages/sync` (`@hum/sync`): the sync layer. `src/protocol.ts` is the wire protocol both sides share (parsed at the server boundary), `src/registry.ts` lists the synced tables. `@hum/sync/device` is the phone side: `DeviceStore` (SQLite, through a `SqlDriver`), `SyncEngine` and `httpTransport`. `@hum/sync/node-sqlite` is the Node driver for tests; `@hum/sync/testing` has `FaultInjectingTransport`.
@@ -93,7 +94,7 @@ Nothing deploys yet. CI is the only pipeline, with one Ubuntu job on GitHub's fr
 
 - Don't change test assertions or logic under `proofs/`.
 - Don't add a LICENSE file yet. That waits for the pre-launch gate.
-- Expo dependency versions follow SDK 53. Move them only as a deliberate SDK upgrade, never one package at a time.
+- Expo dependency versions follow SDK 58. Move them only as a deliberate SDK upgrade, never one package at a time (steps in `README.md`, "On your own phone, with Expo Go"). `pnpm-workspace.yaml` publicly hoists `@types/react` because React Native libraries import `react` in their type definitions without declaring it; keep it.
 - Ask before adding a new runtime dependency to an app.
 - No PR merges while CI fails. Server-side branch protection isn't available for a private repo on GitHub Free, so this rule is enforced by people and not by GitHub.
 - Merge authority: Granted by Ife on 2026-12-02 ("You have authority to merge. Please run the rest of the build autonomously"). Patch may merge verified PRs into `main` autonomously once ticket acceptance checks pass and pstack's independent verifier seat posts `PASS` or `PASS+NOTES`. Still pause and ask Ife for force-push to shared branches, data deletion, destructive migrations, production secrets, or public/customer messages.

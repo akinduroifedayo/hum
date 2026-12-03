@@ -2,7 +2,7 @@ import type { HealthResponse } from "@hum/server/health";
 import { useCallback, useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { resolveApiBaseUrl } from "../config";
-import { sheet } from "./copy.ts";
+import { type StoreStatus, sheet, storeLine } from "./copy.ts";
 import { SheetButton, SheetSection } from "./SiteSheet";
 
 const apiBaseUrl = resolveApiBaseUrl(
@@ -43,12 +43,14 @@ function healthLine(state: HealthState): string {
 export function DevGroup({
   role,
   syncState,
+  store,
   onNextRole,
   onNextSyncState,
   onDesignTokens,
 }: {
   role: string;
   syncState: string;
+  store: StoreStatus;
   onNextRole: () => void;
   onNextSyncState: () => void;
   onDesignTokens: () => void;
@@ -66,6 +68,7 @@ export function DevGroup({
       <SheetButton label={sheet.devSync(syncState)} onPress={onNextSyncState} />
       <SheetButton label={sheet.designTokens} onPress={onDesignTokens} />
       <SheetButton label={healthLine(health)} chevron={false} onPress={check} />
+      <SheetButton label={storeLine(store)} chevron={false} />
     </SheetSection>
   );
 }

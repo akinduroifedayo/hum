@@ -81,3 +81,19 @@ export const sheet = {
   devSync: (state: string) => `Sync state: ${state}`,
   designTokens: "Design tokens",
 };
+
+export type StoreStatus =
+  | { status: "opening" }
+  | { status: "ready"; pending: number }
+  | { status: "failed"; error: string };
+
+export function storeLine(store: StoreStatus): string {
+  switch (store.status) {
+    case "opening":
+      return "Phone store: Opening...";
+    case "ready":
+      return `Phone store: Ready · ${store.pending === 1 ? "1 change" : `${store.pending} changes`} waiting`;
+    case "failed":
+      return `Phone store: Failed (${store.error})`;
+  }
+}

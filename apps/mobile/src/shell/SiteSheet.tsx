@@ -89,7 +89,7 @@ export function SheetButton({
   strong?: boolean;
   chevron?: boolean;
   selected?: boolean;
-  onPress: () => void;
+  onPress?: () => void;
 }) {
   const { colors, platform } = useShell();
   return (
