@@ -51,8 +51,11 @@ function Details({
   ];
   if (self) items.push([words.rows.inside, path.at(-1)?.name ?? siteName]);
   items.push(
-    [words.rows.directlyInside, String(tree.children(selected).length)],
-    [words.rows.inAll, String(self ? tree.countBelow(self.id) : rows.length)],
+    [words.rows.directlyInside, words.number(tree.children(selected).length)],
+    [
+      words.rows.inAll,
+      words.number(self ? tree.countBelow(self.id) : rows.length),
+    ],
   );
   const full = self ? [siteName, ...path.map((p) => p.name), self.name] : [];
 

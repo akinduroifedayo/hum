@@ -71,6 +71,7 @@ describe("locations copy", () => {
   it("counts locations in plain words", () => {
     assert.equal(locationsCopy.locationCount(1), "1 location");
     assert.equal(locationsCopy.locationCount(214), "214 locations");
+    assert.equal(locationsCopy.locationCount(10_010), "10,010 locations");
     assert.equal(locationsCopy.inside(4, 4), "4 locations directly inside");
     assert.equal(
       locationsCopy.inside(4, 12),

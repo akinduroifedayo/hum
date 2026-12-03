@@ -615,6 +615,8 @@ button.loc-crumb {
   white-space: nowrap;
 }
 .loc-move-row .loc-code {
+  flex-shrink: 0;
+  white-space: nowrap;
   color: var(--text-muted);
   font-size: var(--type-meta-size);
 }
@@ -689,8 +691,20 @@ button.loc-crumb {
 }
 
 @media (max-width: 640px) {
-  .loc-col-inside {
+  .loc-table .loc-col-inside {
+    width: 0;
+    padding: 0;
+    font-size: 0;
+  }
+  .loc-crumbs li:not(:nth-last-child(2)) {
     display: none;
+  }
+  .sheet-crumbs.loc-crumbs li::before,
+  .sheet-crumbs.loc-crumbs .loc-crumb-gap {
+    display: none;
+  }
+  .is-compact .loc-rail-rows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .loc-title,
   .loc-offline,

@@ -2,7 +2,10 @@ import { LOCATION_NAME_MESSAGES, type LocationNameProblem } from "@hum/session";
 import { authCopy } from "./auth-copy.ts";
 import { sitesCopy } from "./sites-copy.ts";
 
-const locations = (n: number) => `${n} ${n === 1 ? "location" : "locations"}`;
+const number = (n: number) => n.toLocaleString("en-US");
+
+const locations = (n: number) =>
+  `${number(n)} ${n === 1 ? "location" : "locations"}`;
 
 const checkNetwork = "Check Wi-Fi or the network, then try again.";
 
@@ -20,6 +23,7 @@ export const locationsCopy = {
   moreMatches: (shown: number, all: number) =>
     `Showing ${shown} of ${all} matches. Keep typing to narrow it.`,
   locationCount: locations,
+  number,
   expand: (name: string) => `Open ${name}`,
   collapse: (name: string) => `Close ${name}`,
 
@@ -30,7 +34,7 @@ export const locationsCopy = {
   inside: (direct: number, all: number) =>
     direct === all
       ? `${locations(direct)} directly inside`
-      : `${locations(direct)} directly inside · ${all} in all`,
+      : `${locations(direct)} directly inside · ${number(all)} in all`,
   columns: { code: "Code", name: "Name", inside: "Inside" },
   rowActions: (name: string) => `Actions for ${name}`,
   nothingInside: (name: string) => `No locations inside ${name} yet.`,
