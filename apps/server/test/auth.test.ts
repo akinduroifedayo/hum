@@ -590,6 +590,87 @@ describe("repeated wrong tries pause sign-in (Foundation rule 8)", () => {
   it.todo("an Admin can unlock sign-in sooner (#66)");
 });
 
+describe("text the database can't hold (U+0000, over-long fields)", () => {
+  let s: Server;
+  before(async () => {
+    s = await start();
+  });
+  after(() => s.close());
+
+  const NUL = String.fromCharCode(0);
+
+  it("first run refuses it field by field as invalid, never a 500", async () => {
+    const site = setupBody().site;
+    const admin = setupBody().admin;
+    const cases: Array<[SetupRequest, string, string]> = [
+      [
+        setupBody({ organisation: { name: `North${NUL}field` } }),
+        "organisation.name",
+        "too_long",
+      ],
+      [
+        setupBody({ admin: { ...admin, email: `dana${NUL}@example.test` } }),
+        "admin.email",
+        "bad_email",
+      ],
+      [
+        setupBody({ admin: { ...admin, password: `${PASSWORD}${NUL}` } }),
+        "admin.password",
+        "password_too_long",
+      ],
+      [
+        setupBody({ admin: { ...admin, name: "D".repeat(201) } }),
+        "admin.name",
+        "too_long",
+      ],
+      [
+        setupBody({ admin: { ...admin, password: "p".repeat(1025) } }),
+        "admin.password",
+        "password_too_long",
+      ],
+      [
+        setupBody({ site: { ...site, time_zone: `America/Chicago${NUL}` } }),
+        "site.time_zone",
+        "bad_time_zone",
+      ],
+      [
+        setupBody({ site: { ...site, name: `Dallas${NUL}` } }),
+        "site.name",
+        "too_long",
+      ],
+    ];
+    for (const [body, field, problem] of cases) {
+      const res = await s.post("/api/setup", body);
+      assert.equal(res.status, 400, `${field} ${problem}`);
+      assert.deepEqual(await res.json(), { error: "invalid", field, problem });
+    }
+    assert.deepEqual(await (await s.get("/api/setup")).json(), {
+      state: "new",
+    });
+  });
+
+  it("sign-in answers wrong details, never a 500, and records no try", async () => {
+    assert.equal((await s.post("/api/setup", setupBody())).status, 200);
+    const tries: Array<[string, string]> = [
+      [`${EMAIL}${NUL}`, PASSWORD],
+      [EMAIL, `${PASSWORD}${NUL}`],
+      [`${"d".repeat(310)}@example.test`, PASSWORD],
+      [EMAIL, "p".repeat(1025)],
+    ];
+    for (const [email, password] of tries) {
+      const res = await s.post("/api/auth/sign-in", {
+        email,
+        password,
+        client: "phone",
+        device_id: randomUUID(),
+      });
+      assert.equal(res.status, 401, JSON.stringify(email.slice(-20)));
+      assert.deepEqual(await res.json(), { error: "wrong_details" });
+    }
+    assert.deepEqual(await rows(s.pool, "SELECT 1 FROM sign_in_failure"), []);
+  });
+});
+
 describe("requests a browser could forge", () => {
   let s: Server;
   before(async () => {

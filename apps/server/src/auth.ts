@@ -374,7 +374,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
     async signIn({ email: typed, password, client, device_id }) {
       const email = normaliseEmail(typed);
       const organisation = await theOrganisation(pool);
-      if (!organisation || email === "" || email.length > 320)
+      if (!organisation || email === "")
         return { ok: false, error: "wrong_details" };
       return perEmail(email, () =>
         tryPassword(organisation.id, email, password, client, device_id),

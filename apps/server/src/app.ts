@@ -5,6 +5,8 @@ import {
   isDeviceId,
   normalisePassword,
   type SessionView,
+  type SetupField,
+  type SetupProblem,
   type SetupRequest,
 } from "@hum/session";
 import {
@@ -20,12 +22,32 @@ import { csrf } from "hono/csrf";
 import type { Pool } from "pg";
 import type { AuthService, Identity } from "./auth.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
+import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
 import type { SyncService } from "./sync.ts";
 
 export const SESSION_COOKIE = "hum_session";
 // Browsers cap cookie lifetimes near 400 days; the server ends idle sessions.
 const COOKIE_MAX_AGE = 400 * 24 * 60 * 60;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const MAX_EMAIL = 320;
+const MAX_PASSWORD = 1024;
+
+type SetupText = Exclude<SetupField, "client" | "device_id">;
+
+/**
+ * Each first-run text field's cap, and the problem it answers when it runs
+ * over the cap or holds U+0000.
+ */
+const SETUP_TEXT: Record<SetupText, { cap: number; problem: SetupProblem }> = {
+  "organisation.name": { cap: 200, problem: "too_long" },
+  "admin.name": { cap: 200, problem: "too_long" },
+  "admin.email": { cap: MAX_EMAIL, problem: "bad_email" },
+  "admin.password": { cap: MAX_PASSWORD, problem: "password_too_long" },
+  "site.name": { cap: 200, problem: "too_long" },
+  "site.code": { cap: 16, problem: "bad_code" },
+  "site.time_zone": { cap: 64, problem: "bad_time_zone" },
+  "site.currency": { cap: 16, problem: "bad_currency" },
+};
 
 export function createDatabaseCheck(pool: Pool): DatabaseCheck {
   return async () => {
@@ -46,6 +68,42 @@ function field(body: unknown, ...path: string[]): string {
   let value: unknown = body;
   for (const key of path) value = isObject(value) ? value[key] : undefined;
   return typeof value === "string" ? value : "";
+}
+
+/**
+ * A text field of a request body: "" when absent, null when it holds U+0000
+ * (Postgres can't store it) or runs over its cap.
+ */
+function text(body: unknown, cap: number, ...path: string[]): string | null {
+  const value = field(body, ...path);
+  return value.length > cap || value.includes("\0") ? null : value;
+}
+
+function readSetup(
+  body: unknown,
+): Omit<SetupRequest, "client" | "device_id"> | AuthError {
+  const values = {} as Record<SetupText, string>;
+  for (const [name, { cap, problem }] of Object.entries(SETUP_TEXT) as Array<
+    [SetupText, (typeof SETUP_TEXT)[SetupText]]
+  >) {
+    const value = text(body, cap, ...name.split("."));
+    if (value === null) return { error: "invalid", field: name, problem };
+    values[name] = value;
+  }
+  return {
+    organisation: { name: values["organisation.name"] },
+    admin: {
+      name: values["admin.name"],
+      email: values["admin.email"],
+      password: normalisePassword(values["admin.password"]),
+    },
+    site: {
+      name: values["site.name"],
+      code: values["site.code"],
+      time_zone: values["site.time_zone"],
+      currency: values["site.currency"],
+    },
+  };
 }
 
 async function readBody(c: Context): Promise<unknown> {
@@ -147,24 +205,10 @@ export function createApp({
     const body = await readBody(c);
     const device = readDevice(body);
     if ("error" in device) return deny(c, device, 400);
+    const form = readSetup(body);
+    if ("error" in form) return deny(c, form, 400);
     const { client, device_id } = device;
-    const request: SetupRequest = {
-      organisation: { name: field(body, "organisation", "name") },
-      admin: {
-        name: field(body, "admin", "name"),
-        email: field(body, "admin", "email"),
-        password: normalisePassword(field(body, "admin", "password")),
-      },
-      site: {
-        name: field(body, "site", "name"),
-        code: field(body, "site", "code"),
-        time_zone: field(body, "site", "time_zone"),
-        currency: field(body, "site", "currency"),
-      },
-      client,
-      device_id,
-    };
-    const result = await auth.setup(request);
+    const result = await auth.setup({ ...form, client, device_id });
     if (result.ok) return signedIn(c, client, result.token, result.view);
     if (result.error === "already_set_up")
       return deny(c, { error: "already_set_up" }, 409);
@@ -179,10 +223,16 @@ export function createApp({
     const body = await readBody(c);
     const device = readDevice(body);
     if ("error" in device) return deny(c, device, 400);
+    const email = text(body, MAX_EMAIL, "email");
+    const password = text(body, MAX_PASSWORD, "password");
+    if (email === null || password === null) {
+      await verifyPassword("", DUMMY_HASH);
+      return deny(c, { error: "wrong_details" }, 401);
+    }
     const { client, device_id } = device;
     const result = await auth.signIn({
-      email: field(body, "email"),
-      password: normalisePassword(field(body, "password")),
+      email,
+      password: normalisePassword(password),
       client,
       device_id,
     });
