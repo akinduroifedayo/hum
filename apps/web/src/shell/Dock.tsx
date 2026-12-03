@@ -1,5 +1,12 @@
 import { manageGroup, type Person, type Role, type Site } from "@hum/session";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   copy,
   laterVersionMessage,
@@ -9,6 +16,9 @@ import {
   type Tooltip,
 } from "../shell-model.ts";
 import { Icon } from "./Icon.tsx";
+
+const tipGap = 18;
+const tipLift = 8;
 
 function DockButton({
   tooltip,
@@ -30,9 +40,35 @@ function DockButton({
   children: ReactNode;
 }) {
   const tipId = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const tipRef = useRef<HTMLSpanElement>(null);
+
+  // Fixed, so the scrolling module group can't clip it, and kept above the status bar.
+  useLayoutEffect(() => {
+    const button = buttonRef.current;
+    const tip = tipRef.current;
+    if (!tipOpen || !button || !tip) return;
+    const place = () => {
+      const anchor = button.getBoundingClientRect();
+      const floor =
+        button.closest(".shell-dock")?.getBoundingClientRect().bottom ??
+        window.innerHeight;
+      tip.style.left = `${anchor.right + tipGap}px`;
+      tip.style.top = `${Math.max(0, Math.min(anchor.top - tipLift, floor - tip.offsetHeight))}px`;
+    };
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [tipOpen]);
+
   return (
     <div className="dock-item">
       <button
+        ref={buttonRef}
         type="button"
         className={className}
         aria-label={label}
@@ -47,6 +83,7 @@ function DockButton({
         {children}
       </button>
       <span
+        ref={tipRef}
         className={`dock-tip${tipOpen ? " is-open" : ""}`}
         role="tooltip"
         id={tipId}
