@@ -128,42 +128,46 @@ export function PeopleScreen({
       .sort()[0] ?? null,
   );
 
-  const load = useCallback(() => {
-    const request = ++listRequest.current;
-    api.list(siteId).then((answer) => {
-      if (request !== listRequest.current) return;
-      const result = outcome(answer);
-      switch (result.kind) {
-        case "ok": {
-          const loaded = { view: result.value, at: Date.now() };
-          memory.lists.set(siteId, loaded);
-          setList(loaded);
-          return setReach("answered");
-        }
-        case "unreachable":
-          return setReach("unreachable");
-        case "lost":
-          return callbacks.current.onLost(result.error);
-        case "refused":
-          return Alert.alert(
-            refused.title,
-            refused.body(siteName, refusedAction.open),
-            [
-              {
-                text: refused.ok,
-                onPress: () => {
-                  callbacks.current.onChanged();
-                  callbacks.current.onClose();
+  const load = useCallback(
+    (refusalAlreadyShown = false) => {
+      const request = ++listRequest.current;
+      api.list(siteId).then((answer) => {
+        if (request !== listRequest.current) return;
+        const result = outcome(answer);
+        switch (result.kind) {
+          case "ok": {
+            const loaded = { view: result.value, at: Date.now() };
+            memory.lists.set(siteId, loaded);
+            setList(loaded);
+            return setReach("answered");
+          }
+          case "unreachable":
+            return setReach("unreachable");
+          case "lost":
+            return callbacks.current.onLost(result.error);
+          case "refused":
+            if (refusalAlreadyShown) return callbacks.current.onClose();
+            return Alert.alert(
+              refused.title,
+              refused.body(siteName, refusedAction.open),
+              [
+                {
+                  text: refused.ok,
+                  onPress: () => {
+                    callbacks.current.onChanged();
+                    callbacks.current.onClose();
+                  },
                 },
-              },
-            ],
-            { cancelable: false },
-          );
-        default:
-          return setReach("failed");
-      }
-    });
-  }, [api, memory, siteId, siteName]);
+              ],
+              { cancelable: false },
+            );
+          default:
+            return setReach("failed");
+        }
+      });
+    },
+    [api, memory, siteId, siteName],
+  );
 
   useEffect(load, [load]);
   useEffect(() => {
@@ -194,7 +198,7 @@ export function PeopleScreen({
           text: refused.ok,
           onPress: () => {
             setLayers([]);
-            load();
+            load(true);
             onChanged();
           },
         },
