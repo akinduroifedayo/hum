@@ -190,7 +190,7 @@ function readLocationFields(
     ...(name === undefined ? {} : { name }),
     ...(parent_id === undefined
       ? {}
-      : { parent_id: parent_id && parent_id.toLowerCase() }),
+      : { parent_id: parent_id === null ? null : parent_id.toLowerCase() }),
   };
 }
 
