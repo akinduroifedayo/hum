@@ -173,13 +173,13 @@ export function SignedIn({
     ]);
   };
 
-  if (profile.view.sites.length === 0)
+  const session = sessionFromView(profile.view, profile.siteCode ?? undefined);
+  if (!session)
     return (
       <ShellProvider platform={platform}>
         <NoSite onSignOut={confirmSignOut} />
       </ShellProvider>
     );
-  const session = sessionFromView(profile.view, profile.siteCode ?? undefined);
   const shown = __DEV__ && role ? previewAs(role, session) : session;
   const live = liveStatus({
     pending: storeStatus.status === "ready" ? storeStatus.pending : 0,

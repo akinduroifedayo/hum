@@ -88,21 +88,40 @@ describe("session view", () => {
 
   it("builds the shells' session on the remembered site, else the first", () => {
     const session = sessionFromView(view, "T01");
+    assert.ok(session);
     assert.equal(session.person.initials, "DR");
     assert.deepEqual(currentSite(session), {
       code: "T01",
       name: "Tulsa Plant 01",
     });
     assert.equal(currentRole(session), "Viewer");
-    assert.equal(sessionFromView(view, "GONE").currentSiteCode, "D02");
+    assert.equal(sessionFromView(view, "GONE")?.currentSiteCode, "D02");
   });
 
   it("shows the person's strongest-listed role at a site", () => {
-    assert.equal(currentRole(sessionFromView(view)), "Supervisor");
+    const session = sessionFromView(view);
+    assert.ok(session);
+    assert.equal(currentRole(session), "Supervisor");
   });
 
   it("a person with no site has no shell session yet (#65, #66)", () => {
-    assert.throws(() => sessionFromView({ ...view, sites: [] }));
+    assert.equal(sessionFromView({ ...view, sites: [] }), null);
+  });
+
+  it("a person with no role at any of their sites has no shell session", () => {
+    const sites = view.sites.map((s) => ({ ...s, roles: [] }));
+    assert.equal(sessionFromView({ ...view, sites }), null);
+  });
+
+  it("leaves out a site where the person holds no role, remembered or not", () => {
+    const [d02, t01] = view.sites;
+    assert.ok(d02 && t01);
+    const session = sessionFromView(
+      { ...view, sites: [{ ...d02, roles: [] }, t01] },
+      "D02",
+    );
+    assert.deepEqual(session?.sites, [{ code: "T01", name: "Tulsa Plant 01" }]);
+    assert.equal(session?.currentSiteCode, "T01");
   });
 });
 

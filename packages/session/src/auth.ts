@@ -304,18 +304,21 @@ function shownRole(held: readonly Role[]): Role {
 
 /**
  * The shells' `Session` for a signed-in person, opened on `siteCode` when the
- * person still belongs to it, else on their first site. Throws when the person
- * belongs to no site (choosing and joining sites is #65 and #66).
+ * person still holds a role there, else on their first such site. Sites where
+ * they hold no role are left out, and null means no site is left to open
+ * (choosing and joining sites are #65, #66).
  */
-export function sessionFromView(view: SessionView, siteCode?: string): Session {
-  const current = view.sites.find((s) => s.code === siteCode) ?? view.sites[0];
-  if (!current) throw new Error(`${view.person.name} belongs to no site`);
+export function sessionFromView(
+  view: SessionView,
+  siteCode?: string,
+): Session | null {
+  const sites = view.sites.filter((s) => s.roles.length > 0);
+  const current = sites.find((s) => s.code === siteCode) ?? sites[0];
+  if (!current) return null;
   return {
     person: { name: view.person.name, initials: initials(view.person.name) },
-    sites: view.sites.map((s) => ({ code: s.code, name: s.name })),
-    roleAt: Object.fromEntries(
-      view.sites.map((s) => [s.code, shownRole(s.roles)]),
-    ),
+    sites: sites.map((s) => ({ code: s.code, name: s.name })),
+    roleAt: Object.fromEntries(sites.map((s) => [s.code, shownRole(s.roles)])),
     currentSiteCode: current.code,
   };
 }

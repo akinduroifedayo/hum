@@ -11,7 +11,6 @@ import {
   initialAuthState,
   type SignInScreen,
   setupRequest,
-  shellSession,
   signedOutStatus,
   signInText,
 } from "../src/auth-model.ts";
@@ -498,44 +497,5 @@ describe("signing out", () => {
       text: "Signing out needs a connection. Check Wi-Fi or the network, then try again.",
       done: false,
     });
-  });
-});
-
-describe("shellSession", () => {
-  const site = (
-    code: string,
-    roles: SessionView["sites"][number]["roles"],
-  ) => ({
-    id: `s-${code}`,
-    code,
-    name: `Site ${code}`,
-    time_zone: "America/Chicago",
-    roles,
-  });
-
-  it("opens the shell on the person's first site", () => {
-    assert.equal(shellSession(view)?.currentSiteCode, "D02");
-  });
-
-  it("gives no shell to a person who belongs to no site", () => {
-    assert.equal(
-      shellSession({ ...view, company_role: null, sites: [] }),
-      null,
-    );
-  });
-
-  it("gives no shell to a person with no role at any of their sites", () => {
-    const noRole = { ...view, company_role: null, sites: [site("D02", [])] };
-    assert.equal(shellSession(noRole), null);
-  });
-
-  it("leaves out a site where the person has no role", () => {
-    const session = shellSession({
-      ...view,
-      company_role: null,
-      sites: [site("A01", []), site("D02", ["Technician"])],
-    });
-    assert.deepEqual(session?.sites, [{ code: "D02", name: "Site D02" }]);
-    assert.equal(session?.currentSiteCode, "D02");
   });
 });

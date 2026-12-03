@@ -1,4 +1,4 @@
-import { currencyForLocale } from "@hum/session";
+import { currencyForLocale, sessionFromView } from "@hum/session";
 import {
   useCallback,
   useEffect,
@@ -20,7 +20,6 @@ import {
   type SignInScreen,
   setupProblemForStep,
   setupRequest,
-  shellSession,
   signedOutStatus,
 } from "../auth-model.ts";
 import {
@@ -203,7 +202,7 @@ export function AuthApp() {
   }, [api]);
 
   const view = screen.kind === "signed_in" ? screen.view : null;
-  const session = useMemo(() => (view ? shellSession(view) : null), [view]);
+  const session = useMemo(() => (view ? sessionFromView(view) : null), [view]);
 
   if (screen.kind === "signed_in" && session) {
     return (
