@@ -40,6 +40,7 @@ import {
 } from "./layout.ts";
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
+import type { ScreenId } from "./sheet.ts";
 import { type ShellStatus, syncPill, type Tone } from "./sync.ts";
 import {
   addButton,
@@ -530,7 +531,7 @@ export interface PhoneShellProps {
   /** A message shown once when the shell opens, such as first run's done toast. */
   openingMessage?: string;
   onSiteChange: (siteCode: string) => boolean;
-  onOpenSites: () => void;
+  onOpenScreen: (id: ScreenId) => void;
   onSignOut: () => void;
   sheetFooter?: ReactNode;
 }
@@ -548,7 +549,7 @@ function Frame({
   status,
   openingMessage,
   onSiteChange,
-  onOpenSites,
+  onOpenScreen,
   onSignOut,
   sheetFooter,
 }: PhoneShellProps) {
@@ -703,9 +704,9 @@ function Frame({
         onSelectSite={(code) => {
           if (onSiteChange(code)) setSheetOpen(false);
         }}
-        onOpenSites={() => {
+        onOpenScreen={(id) => {
           setSheetOpen(false);
-          onOpenSites();
+          onOpenScreen(id);
         }}
         onMessage={showMessage}
         onSignOut={onSignOut}

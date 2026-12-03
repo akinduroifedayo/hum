@@ -12,10 +12,6 @@ export const sheetLinks = {
     label: "Locations",
     message: "Locations are coming in a later version.",
   },
-  people: {
-    label: "People & roles",
-    message: "People & roles are coming in a later version.",
-  },
   audit: {
     label: "Audit trail",
     message: "The audit trail is coming in a later version.",
@@ -67,6 +63,7 @@ export const sheet = {
   close: "Close",
   siteGroup: "Site",
   sites: "Sites",
+  people: "People & roles",
   allSites: "all sites",
   currentSite: "Current site",
   manageGroup: "Manage",

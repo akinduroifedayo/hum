@@ -20,10 +20,13 @@ import {
   type SessionCheck,
 } from "./auth/session-check.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
+import { newPeopleMemory } from "./people/model.ts";
+import { PeopleScreen } from "./people/PeopleScreen";
 import type { StoreStatus } from "./shell/copy";
 import { DevGroup } from "./shell/DevGroup";
 import { PhoneShell } from "./shell/PhoneShell";
 import { previewAs } from "./shell/session";
+import type { ScreenId } from "./shell/sheet.ts";
 import {
   type Connection,
   liveStatus,
@@ -75,7 +78,8 @@ export function SignedIn({
   const [syncFailed, setSyncFailed] = useState(false);
   const [role, setRole] = useState<Role | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [showSites, setShowSites] = useState(false);
+  const [screen, setScreen] = useState<ScreenId | null>(null);
+  const people = useRef(newPeopleMemory());
   const refresh = useRef(() => {});
   const callbacks = useRef({ onProfile, onLost });
   callbacks.current = { onProfile, onLost };
@@ -237,7 +241,7 @@ export function SignedIn({
             : undefined
         }
         onSiteChange={openSite}
-        onOpenSites={() => setShowSites(true)}
+        onOpenScreen={setScreen}
         onSignOut={confirmSignOut}
         sheetFooter={
           __DEV__ ? (
@@ -263,7 +267,7 @@ export function SignedIn({
           ) : null
         }
       />
-      {showSites ? (
+      {screen === "sites" ? (
         <ShellProvider platform={platform}>
           <SitesScreen
             view={profile.view}
@@ -284,7 +288,22 @@ export function SignedIn({
               refresh.current();
             }}
             onLost={onLost}
-            onClose={() => setShowSites(false)}
+            onClose={() => setScreen(null)}
+          />
+        </ShellProvider>
+      ) : null}
+      {screen === "people" ? (
+        <ShellProvider platform={platform}>
+          <PeopleScreen
+            view={profile.view}
+            site={currentSite(session)}
+            server={server}
+            token={token}
+            connection={connection}
+            memory={people.current}
+            onChanged={() => refresh.current()}
+            onLost={onLost}
+            onClose={() => setScreen(null)}
           />
         </ShellProvider>
       ) : null}

@@ -9,13 +9,14 @@ import { largeTextScale, touchTarget } from "./layout.ts";
 import {
   accountLine,
   type LinkId,
+  type ScreenId,
   type SheetRow,
   sheetGroups,
   siteDetail,
 } from "./sheet.ts";
 import { codeTile, HumText, inverse, Press, useShell } from "./ui";
 
-const linkIcons: Record<LinkId | "sites", IconName> = {
+const linkIcons: Record<LinkId | ScreenId, IconName> = {
   sites: "building",
   locations: "pin",
   people: "people",
@@ -201,14 +202,14 @@ function Row({
   row,
   choosing,
   onSelectSite,
-  onOpenSites,
+  onOpenScreen,
   onMessage,
   onSignOut,
 }: {
   row: SheetRow;
   choosing: boolean;
   onSelectSite: (siteCode: string) => void;
-  onOpenSites: () => void;
+  onOpenScreen: (id: ScreenId) => void;
   onMessage: (message: string) => void;
   onSignOut: () => void;
 }) {
@@ -229,7 +230,7 @@ function Row({
       <SheetButton
         label={row.label}
         icon={<IconTile name={linkIcons[row.id]} />}
-        onPress={onOpenSites}
+        onPress={() => onOpenScreen(row.id)}
       />
     );
   }
@@ -280,7 +281,7 @@ export function SiteSheet({
   session,
   onClose,
   onSelectSite,
-  onOpenSites,
+  onOpenScreen,
   onMessage,
   onSignOut,
   footer,
@@ -289,7 +290,7 @@ export function SiteSheet({
   session: Session;
   onClose: () => void;
   onSelectSite: (siteCode: string) => void;
-  onOpenSites: () => void;
+  onOpenScreen: (id: ScreenId) => void;
   onMessage: (message: string) => void;
   onSignOut: () => void;
   footer?: ReactNode;
@@ -341,7 +342,7 @@ export function SiteSheet({
               row={row}
               choosing={choosing}
               onSelectSite={onSelectSite}
-              onOpenSites={onOpenSites}
+              onOpenScreen={onOpenScreen}
               onMessage={onMessage}
               onSignOut={onSignOut}
             />
