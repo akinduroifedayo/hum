@@ -1,6 +1,7 @@
 import {
   type AssetTypeField,
   assetFieldsOf,
+  assetNameProblem,
   assetStateLabels,
   creatableAssetStates,
   fieldDraftOf,
@@ -14,6 +15,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -24,13 +26,17 @@ import {
   type AssetProblems,
   answerProblems,
   assetWrite,
+  availableAssetParents,
+  changeAssetDraftLocation,
   openAssetDraft,
 } from "../assets-model.ts";
 import { locationsCopy } from "../locations-copy.ts";
+import { matches } from "../locations-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { Assets } from "./useAssets.ts";
 
 export const formId = "asset-edit-form";
+const parentOptionLimit = 100;
 
 const failureMessage = (failure: AssetsFailure): string => {
   switch (failure.error) {
@@ -74,6 +80,7 @@ export function AssetForm({
   onAddLocation?: () => void;
 }) {
   const [draft, setDraft] = useState(() => openAssetDraft(target));
+  const [parentQuery, setParentQuery] = useState("");
   const [problems, setProblems] = useState<AssetProblems>({});
   const [failure, setFailure] = useState<AssetsFailure | null>(null);
   const [saving, setSaving] = useState(false);
@@ -81,6 +88,7 @@ export function AssetForm({
   const title = useRef<HTMLHeadingElement>(null);
   const name = useRef<HTMLInputElement>(null);
   const summary = useRef<HTMLDivElement>(null);
+  const focusSummary = useRef(false);
   const base = useId();
   const fieldId = (field: string) => `${base}-${field}`;
   const original = target.kind === "edit" ? target.detail : null;
@@ -91,6 +99,26 @@ export function AssetForm({
       : assets.activeAsset?.parent_id
         ? assets.tree.get(assets.activeAsset.parent_id)
         : null;
+  const mayChooseParent = creating && !parent;
+  const choices = useMemo(
+    () =>
+      mayChooseParent && draft.locationId
+        ? availableAssetParents(assets.tree, draft.locationId)
+        : [],
+    [mayChooseParent, draft.locationId, assets.tree],
+  );
+  const selectedParent = useMemo(
+    () => choices.find((row) => row.id === draft.parentId),
+    [choices, draft.parentId],
+  );
+  const visibleParents = useMemo(() => {
+    const rows = choices
+      .filter((row) => matches(row, parentQuery))
+      .slice(0, parentOptionLimit);
+    if (selectedParent && !rows.includes(selectedParent))
+      rows.unshift(selectedParent);
+    return rows;
+  }, [choices, parentQuery, selectedParent]);
   const place = assets.tree.locations.get(draft.locationId);
   const locationPath = (id: string) =>
     locationsCopy.fullPath([
@@ -112,6 +140,7 @@ export function AssetForm({
     name: words.name,
     type: words.type,
     location: words.place,
+    parent: words.parent,
     ...nameplateLabels,
     ...Object.fromEntries(
       type?.fields.map((field) => [field.id, field.name]) ?? [],
@@ -124,12 +153,27 @@ export function AssetForm({
     else title.current?.focus();
   }, []);
   useEffect(() => {
-    if (Object.keys(problems).length > 0) summary.current?.focus();
+    if (!focusSummary.current || Object.keys(problems).length === 0) return;
+    focusSummary.current = false;
+    summary.current?.focus();
   }, [problems]);
   useEffect(() => {
     if (assets.online)
       setFailure((was) => (was?.error === "no_connection" ? null : was));
   }, [assets.online]);
+
+  const reportProblems = (next: AssetProblems) => {
+    focusSummary.current = true;
+    setProblems(next);
+  };
+  const updateName = (value: string) => {
+    setDraft((was) => ({ ...was, name: value }));
+    if (problems.name && assetNameProblem(value) === null) {
+      const next = { ...problems };
+      delete next.name;
+      setProblems(next);
+    }
+  };
 
   const updateField = (id: string, value: string) => {
     setDraft((was) => ({ ...was, fields: { ...was.fields, [id]: value } }));
@@ -139,8 +183,11 @@ export function AssetForm({
     event.preventDefault();
     if (sending.current || !assets.online || !assets.mayEdit) return;
     const write = assetWrite(target, draft, type);
-    if (!write.ok) {
-      setProblems(write.problems);
+    if (!write.ok || (mayChooseParent && draft.parentId && !selectedParent)) {
+      const next = write.ok ? {} : write.problems;
+      if (mayChooseParent && draft.parentId && !selectedParent)
+        next.parent = words.parentGone;
+      reportProblems(next);
       return;
     }
     sending.current = true;
@@ -159,7 +206,7 @@ export function AssetForm({
         );
       else {
         const fieldProblems = answerProblems(result.error);
-        if (fieldProblems) setProblems(fieldProblems);
+        if (fieldProblems) reportProblems(fieldProblems);
         else setFailure(result.error);
       }
     } finally {
@@ -349,9 +396,7 @@ export function AssetForm({
                   ref={name}
                   aria-required="true"
                   value={draft.name}
-                  onChange={(event) =>
-                    setDraft({ ...draft, name: event.target.value })
-                  }
+                  onChange={(event) => updateName(event.target.value)}
                 />
               ),
               undefined,
@@ -430,9 +475,13 @@ export function AssetForm({
                     {...props}
                     aria-required="true"
                     value={draft.locationId}
-                    onChange={(event) =>
-                      setDraft({ ...draft, locationId: event.target.value })
-                    }
+                    onChange={(event) => {
+                      const locationId = event.target.value;
+                      setDraft((was) =>
+                        changeAssetDraftLocation(was, locationId),
+                      );
+                      setParentQuery("");
+                    }}
                   >
                     <option value="">{words.chooseLocation}</option>
                     {places.map((row) => (
@@ -448,13 +497,67 @@ export function AssetForm({
                   ? words.formLocationFirst
                   : undefined,
             )}
-            {control("parent", words.parent, (props) => (
-              <input
-                {...props}
-                readOnly
-                value={parent?.name ?? words.noParent}
-              />
-            ))}
+            <div className="hum-field asset-control">
+              {mayChooseParent && choices.length > parentOptionLimit ? (
+                <input
+                  type="search"
+                  className="hum-input"
+                  aria-label={words.findParent}
+                  placeholder={words.findParent}
+                  value={parentQuery}
+                  onChange={(event) => setParentQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter") return;
+                    event.preventDefault();
+                    document.getElementById(fieldId("parent"))?.focus();
+                  }}
+                />
+              ) : null}
+              {mayChooseParent
+                ? control(
+                    "parent",
+                    words.optionalParent,
+                    (props) => (
+                      <select
+                        {...props}
+                        disabled={!draft.locationId}
+                        value={draft.parentId ?? ""}
+                        onChange={(event) => {
+                          const parentId = event.target.value || null;
+                          setDraft((was) => ({ ...was, parentId }));
+                        }}
+                      >
+                        <option value="">{words.noParent}</option>
+                        {draft.parentId && !selectedParent ? (
+                          <option disabled value={draft.parentId}>
+                            {words.parentGone}
+                          </option>
+                        ) : null}
+                        {visibleParents.map((row) => {
+                          const above = row.parent_id
+                            ? assets.tree.get(row.parent_id)
+                            : undefined;
+                          return (
+                            <option key={row.id} value={row.id}>
+                              {above ? `${above.name} › ` : ""}
+                              {row.name} · {row.code}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    ),
+                    parentQuery.trim() && visibleParents.length === 0
+                      ? words.noParentMatches
+                      : words.parentHelp,
+                  )
+                : control("parent", words.parent, (props) => (
+                    <input
+                      {...props}
+                      readOnly
+                      value={parent?.name ?? words.noParent}
+                    />
+                  ))}
+            </div>
           </div>
           {places.length === 0 && onAddLocation ? (
             <button

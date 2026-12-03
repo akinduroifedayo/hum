@@ -1,6 +1,7 @@
 import {
   type AssetChanges,
   type AssetState,
+  type AssetTree,
   type AssetType,
   type AssetTypeField,
   type AssetValues,
@@ -18,16 +19,20 @@ import {
   pickableAssetTypes,
   readFieldDrafts,
 } from "@hum/session";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { FormSheet, OptionSheet } from "../asset-types/ui";
+import { Picker } from "../auth/Picker";
 import { ChoiceField, Field, FieldGroup } from "../auth/ui";
 import { locations } from "../locations/copy.ts";
+import type { LocationNode } from "../locations/store.ts";
+import { SEPARATOR } from "../locations/view.ts";
 import { HumText, useShell } from "../shell/ui";
 import {
   assetEditProblem,
   assetCopy as copy,
   nameplateLabels,
 } from "./copy.ts";
+import { locationChoices, parentChoices, selectLocation } from "./placement.ts";
 import type { AssetEdit, AssetEditResult, AssetNode } from "./store.ts";
 
 type Choice = {
@@ -45,7 +50,8 @@ const sameValues = (a: AssetValues, b: AssetValues) =>
 export function AssetForm({
   asset,
   parent,
-  place,
+  locationId,
+  tree,
   types,
   offline,
   onSave,
@@ -54,7 +60,8 @@ export function AssetForm({
 }: {
   asset?: AssetNode;
   parent?: AssetNode;
-  place: { id: string; path: string };
+  locationId: string;
+  tree: AssetTree<AssetNode, LocationNode>;
   types: readonly AssetType[] | null;
   offline: boolean;
   onSave: (edit: AssetEdit) => AssetEditResult;
@@ -72,6 +79,37 @@ export function AssetForm({
   });
   const [typeId, setTypeId] = useState(assetAtOpen?.asset_type_id ?? "");
   const [state, setState] = useState<AssetState>("in_service");
+  const [placement, setPlacement] = useState({
+    locationId,
+    parentId: parent?.id ?? null,
+  });
+  const [placePicker, setPlacePicker] = useState<"location" | "parent" | null>(
+    null,
+  );
+  const canChoosePlace = !assetAtOpen && !parent;
+  const chosenLocation = tree.locations.get(placement.locationId);
+  const locationPath = chosenLocation
+    ? [...tree.locations.path(chosenLocation.id), chosenLocation]
+        .map((node) => node.name)
+        .join(SEPARATOR)
+    : copy.placeUnavailable;
+  const chosenParent = placement.parentId
+    ? tree.get(placement.parentId)
+    : undefined;
+  const placeOptions = useMemo(() => {
+    const rows =
+      placePicker === "location"
+        ? locationChoices(tree.locations)
+        : placePicker === "parent"
+          ? parentChoices(tree, placement.locationId)
+          : [];
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return {
+      ids: rows.map((row) => row.id),
+      labelOf: (id: string) => byId.get(id)?.label ?? "",
+      detailOf: (id: string) => byId.get(id)?.detail,
+    };
+  }, [placePicker, tree, placement.locationId]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [choice, setChoice] = useState<Choice | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -114,8 +152,8 @@ export function AssetForm({
           input: {
             ...plate,
             name: name.trim(),
-            location_id: place.id,
-            parent_id: parent?.id ?? null,
+            location_id: placement.locationId,
+            parent_id: placement.parentId,
             state,
             asset_type_id: typeId || null,
             field_values: fieldCheck?.values ?? {},
@@ -326,18 +364,34 @@ export function AssetForm({
             }
           />
         )}
-        <Field
-          label={copy.location}
-          value={place.path}
-          editable={false}
-          wraps
-        />
-        <Field
-          label={assetAtOpen ? copy.parent : copy.optionalParent}
-          value={parent?.name ?? copy.none}
-          editable={false}
-          wraps
-        />
+        {canChoosePlace ? (
+          <ChoiceField
+            label={copy.location}
+            value={locationPath}
+            onPress={() => setPlacePicker("location")}
+          />
+        ) : (
+          <Field
+            label={copy.location}
+            value={locationPath}
+            editable={false}
+            wraps
+          />
+        )}
+        {canChoosePlace ? (
+          <ChoiceField
+            label={copy.optionalParent}
+            value={chosenParent?.name ?? copy.none}
+            onPress={() => setPlacePicker("parent")}
+          />
+        ) : (
+          <Field
+            label={copy.parent}
+            value={chosenParent?.name ?? copy.none}
+            editable={false}
+            wraps
+          />
+        )}
       </FieldGroup>
       <HumText
         type="title-section"
@@ -391,6 +445,34 @@ export function AssetForm({
             ))}
           </FieldGroup>
         </>
+      ) : null}
+      {placePicker ? (
+        <Picker
+          visible
+          allowCustom={false}
+          title={
+            placePicker === "location" ? copy.pickLocation : copy.pickParent
+          }
+          options={placeOptions.ids}
+          selected={
+            placePicker === "location"
+              ? placement.locationId
+              : (placement.parentId ?? "")
+          }
+          labelOf={placeOptions.labelOf}
+          detailOf={placeOptions.detailOf}
+          empty={copy.noMatchingPlaces}
+          onPick={(id) => {
+            if (!placeOptions.ids.includes(id)) return;
+            setPlacement((current) =>
+              placePicker === "location"
+                ? selectLocation(current, id)
+                : { ...current, parentId: id || null },
+            );
+            setPlacePicker(null);
+          }}
+          onClose={() => setPlacePicker(null)}
+        />
       ) : null}
       {choice ? (
         <OptionSheet

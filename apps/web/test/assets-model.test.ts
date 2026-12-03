@@ -12,6 +12,8 @@ import {
   type AssetFormTarget,
   assetNavigation,
   assetWrite,
+  availableAssetParents,
+  changeAssetDraftLocation,
   openAssetDraft,
   searchAssets,
 } from "../src/assets-model.ts";
@@ -178,6 +180,52 @@ const catalogType: AssetType = {
 };
 
 describe("asset form writes", () => {
+  it("offers live parents from the chosen location and clears the parent on a location change", () => {
+    const line = location("line", null);
+    const utilities = location("utilities", null);
+    const root = asset(1, line.id, null);
+    const child = asset(2, line.id, root.id);
+    const retired = { ...asset(3, line.id, null), state: "retired" } as const;
+    const elsewhere = asset(4, utilities.id, null);
+    const tree = buildAssetTree(
+      [line, utilities],
+      [root, child, retired, elsewhere],
+    );
+    assert.deepEqual(
+      availableAssetParents(tree, line.id).map(({ id }) => id),
+      [root.id, child.id],
+    );
+    assert.deepEqual(
+      availableAssetParents(tree, utilities.id).map(({ id }) => id),
+      [elsewhere.id],
+    );
+
+    const target = {
+      kind: "create",
+      id: "new",
+      locationId: line.id,
+      parent: null,
+    } as const;
+    const draft = {
+      ...openAssetDraft(target),
+      name: "New motor",
+      parentId: child.id,
+    };
+    const first = assetWrite(target, draft, undefined);
+    assert(first.ok && first.kind === "create");
+    assert.equal(first.body.location_id, line.id);
+    assert.equal(first.body.parent_id, child.id);
+
+    const moved = assetWrite(
+      target,
+      changeAssetDraftLocation(draft, utilities.id),
+      undefined,
+    );
+    assert(moved.ok && moved.kind === "create");
+    assert.equal(moved.body.location_id, utilities.id);
+    assert.equal(moved.body.parent_id, null);
+  });
+
   it("creates a child asset with the default state and sends typed fields, leaving the code to the server", () => {
     const target: AssetFormTarget = {
       kind: "create",

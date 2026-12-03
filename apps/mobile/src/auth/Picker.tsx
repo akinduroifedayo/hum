@@ -15,11 +15,14 @@ export interface PickerProps {
   selected: string;
   /** The words shown for an option, such as `Central Time (Chicago)`. */
   labelOf: (option: string) => string;
+  detailOf?: (option: string) => string | undefined;
+  /** Offer a typed value for time zones and currencies. Record pickers use known IDs only. */
+  allowCustom?: boolean;
+  empty?: string;
   onPick: (option: string) => void;
   onClose: () => void;
 }
 
-/** A searchable list for time zone and currency, full-screen on both platforms. */
 export function Picker(props: PickerProps) {
   const { platform } = useShell();
   return (
@@ -41,6 +44,9 @@ function Body({
   options,
   selected,
   labelOf,
+  detailOf,
+  allowCustom = true,
+  empty,
   onPick,
   onClose,
 }: PickerProps) {
@@ -48,20 +54,37 @@ function Body({
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
   const labelled = useMemo(
-    () => options.map((value) => ({ value, label: labelOf(value) })),
-    [options, labelOf],
-  );
-  const q = query.trim().toLowerCase();
-  const found = labelled.filter(
-    (o) =>
-      o.value.toLowerCase().includes(q) || o.label.toLowerCase().includes(q),
+    () =>
+      options.map((value) => {
+        const label = labelOf(value);
+        const detail = detailOf?.(value);
+        return {
+          value,
+          label,
+          detail,
+          search: [label, detail].filter(Boolean).join(" ").toLowerCase(),
+        };
+      }),
+    [options, labelOf, detailOf],
   );
   const typed = query.trim();
-  const rows =
-    typed && !options.some((o) => o.toLowerCase() === typed.toLowerCase())
-      ? [{ value: typed, label: firstRun.use(typed) }]
-      : [];
-  const data = [...rows, ...found];
+  const needle = typed.toLowerCase();
+  const words = needle.split(/\s+/);
+  const found = typed
+    ? labelled.filter((row) =>
+        allowCustom
+          ? row.value.toLowerCase().includes(needle) ||
+            row.label.toLowerCase().includes(needle)
+          : words.every((word) => row.search.includes(word)),
+      )
+    : labelled;
+  const data =
+    allowCustom && typed && !options.some((o) => o.toLowerCase() === needle)
+      ? [
+          { value: typed, label: firstRun.use(typed), detail: undefined },
+          ...found,
+        ]
+      : found;
   return (
     <View
       style={[
@@ -112,14 +135,30 @@ function Body({
         accessibilityRole={platform === "android" ? "radiogroup" : undefined}
         accessibilityLabel={title}
         data={data}
-        keyExtractor={(row, i) => `${i}-${row.value}`}
+        keyExtractor={(row, i) =>
+          allowCustom ? `${i}-${row.value}` : row.value
+        }
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        ListEmptyComponent={
+          empty ? (
+            <HumText
+              type="body"
+              color={colors.textSecondary}
+              style={styles.empty}
+            >
+              {empty}
+            </HumText>
+          ) : undefined
+        }
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: insets.bottom + spacing.lg }}
         renderItem={({ item }) => {
           const current = item.value === selected;
           return (
             <Press
-              label={item.label}
+              label={item.detail ? `${item.label}, ${item.detail}` : item.label}
               role={platform === "android" ? "radio" : "button"}
               state={
                 platform === "android"
@@ -131,17 +170,21 @@ function Body({
                 styles.row,
                 {
                   minHeight: touchTarget[platform].size + 8,
+                  paddingVertical: item.detail ? spacing.sm : 0,
                   borderBottomColor: colors.hairline,
                 },
               ]}
             >
-              <HumText
-                type="body-large"
-                color={colors.textPrimary}
-                style={styles.fill}
-              >
-                {item.label}
-              </HumText>
+              <View style={styles.fill}>
+                <HumText type="body-large" color={colors.textPrimary}>
+                  {item.label}
+                </HumText>
+                {item.detail ? (
+                  <HumText type="meta" color={colors.textSecondary}>
+                    {item.detail}
+                  </HumText>
+                ) : null}
+              </View>
               {current ? (
                 <Icon name="check" size={20} color={colors.focus} />
               ) : null}
@@ -170,6 +213,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     fontSize: 17,
   },
+  empty: { padding: spacing.lg },
   row: {
     flexDirection: "row",
     alignItems: "center",

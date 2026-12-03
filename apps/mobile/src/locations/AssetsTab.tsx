@@ -526,7 +526,7 @@ export function AssetsTab({
                       : undefined
                   }
                   path={item.path}
-                  childCount={assetTree.countBelow(row.id)}
+                  childCount={assetTree.children(row.id).length}
                   onOpen={() => assets.openAsset(row.id)}
                 />
               ) : (
@@ -642,12 +642,8 @@ export function AssetsTab({
         <AssetForm
           asset={overlay.kind === "edit-asset" ? asset : undefined}
           parent={overlay.kind === "edit-asset" ? parent : newParent}
-          place={{
-            id: formLocation.id,
-            path: [...tree.path(formLocation.id), formLocation]
-              .map((l) => l.name)
-              .join(SEPARATOR),
-          }}
+          locationId={formLocation.id}
+          tree={assetTree}
           types={data.types}
           offline={status.connection === "offline"}
           onSave={data.editAsset}

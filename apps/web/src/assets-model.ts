@@ -191,6 +191,7 @@ export interface AssetDraft {
   name: string;
   typeId: string;
   locationId: string;
+  parentId: string | null;
   state: AssetState;
   nameplate: Record<NameplateField, string>;
   fields: Record<string, FieldDraft>;
@@ -205,6 +206,10 @@ export function openAssetDraft(target: AssetFormTarget): AssetDraft {
     typeId: detail?.asset_type_id ?? "",
     locationId:
       target.kind === "create" ? target.locationId : target.detail.location_id,
+    parentId:
+      target.kind === "create"
+        ? (target.parent?.id ?? null)
+        : target.detail.parent_id,
     state: detail?.state ?? "in_service",
     nameplate: {
       make: detail?.make ?? "",
@@ -214,6 +219,23 @@ export function openAssetDraft(target: AssetFormTarget): AssetDraft {
     },
     fields: {},
   };
+}
+
+export function changeAssetDraftLocation(
+  draft: AssetDraft,
+  locationId: string,
+): AssetDraft {
+  return { ...draft, locationId, parentId: null };
+}
+
+export function availableAssetParents(
+  tree: SiteAssetTree,
+  locationId: string,
+): AssetRow[] {
+  return tree
+    .parentChoices(locationId)
+    .filter(({ asset }) => asset.state !== "retired")
+    .map(({ asset }) => asset);
 }
 
 function fieldProblems(
@@ -290,7 +312,7 @@ export function assetWrite(
         id: target.id,
         name: draft.name.trim(),
         location_id: draft.locationId,
-        parent_id: target.parent?.id ?? null,
+        parent_id: draft.parentId,
         asset_type_id: typeId,
         state: draft.state,
         field_values: fields.values,

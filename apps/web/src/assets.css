@@ -310,3 +310,28 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+@media (max-width: 480px) {
+  .asset-table th {
+    box-sizing: border-box;
+  }
+  .asset-table .loc-col-code {
+    width: 84px;
+    padding-right: var(--space-unit);
+  }
+  .asset-table .asset-col-state {
+    width: 82px;
+    padding-inline: var(--space-unit);
+  }
+  .asset-table .loc-col-menu {
+    padding-inline: var(--space-unit);
+  }
+  .asset-table .loc-col-name,
+  .asset-table th:nth-child(2) {
+    padding: var(--space-sm);
+  }
+  .asset-table .loc-open span:not(.at-tile) {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}

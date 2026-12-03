@@ -449,6 +449,12 @@ function Frame({
     ? barHeight + bottomInset + spacing.md
     : fabBottom + (add ? fabSize + spacing.lg : 0);
 
+  // #53: leave a 16dp gap above and below the 56dp Android child-asset button.
+  const androidAssetClearance = fabSize + 2 * spacing.lg;
+  const assetsBottom =
+    !ios && assets.asset && add
+      ? barHeight + androidAssetClearance
+      : messagesBottom + spacing["3xl"];
   const rootHeader = (
     <Header
       session={session}
@@ -476,7 +482,7 @@ function Frame({
           mayEdit={mayEdit}
           rootHeader={rootHeader}
           top={insets.top + spacing.sm}
-          bottom={messagesBottom + spacing["3xl"]}
+          bottom={assetsBottom}
           onMessage={showMessage}
         />
       ) : (
@@ -507,7 +513,7 @@ function Frame({
               ? { bottom: 0, height: bottomInset + barHeight + spacing.xl }
               : {
                   bottom: barHeight,
-                  height: fabSize + spacing.xl + spacing.lg,
+                  height: androidAssetClearance + spacing.sm,
                 },
           ]}
         >
