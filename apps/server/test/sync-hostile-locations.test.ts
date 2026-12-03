@@ -393,6 +393,31 @@ describe("hostile offline sync on the location tree", () => {
         false,
         true,
       ]);
+    // Codes: each site's run LOC-0001..LOC-n with none twice, and every
+    // phone shows the server's code for each location it holds.
+    const codesBySite = new Map<string, string[]>();
+    for (const { row } of rows.rows) {
+      const list = codesBySite.get(row.site_id as string) ?? [];
+      list.push(row.code as string);
+      codesBySite.set(row.site_id as string, list);
+    }
+    let duplicateCodes = 0;
+    for (const codes of codesBySite.values()) {
+      duplicateCodes += codes.length - new Set(codes).size;
+      assert.deepEqual(
+        [...codes].sort(),
+        codes.map((_, i) => `LOC-${String(i + 1).padStart(4, "0")}`),
+      );
+    }
+    assert.equal(duplicateCodes, 0);
+    for (const p of phones)
+      for (const { row } of rows.rows)
+        assert.equal(
+          p.device.store.record("location", row.id as string)?.data.code,
+          row.code,
+          `${p.name} shows ${row.id}'s code`,
+        );
+
     const versions = await h.pool.query<{ updates: string }>(
       "SELECT sum(version - 1) AS updates FROM location",
     );
@@ -483,6 +508,7 @@ describe("hostile offline sync on the location tree", () => {
           conflicts: conflicts.rows.length,
           refusals,
           cycles_in_final_tree: cycles,
+          duplicate_codes: duplicateCodes,
           locations_on_server: rows.rows.length,
           phones_converged: converged,
           outbox_after_sync: phones.map((p) => p.device.store.outbox().length),
