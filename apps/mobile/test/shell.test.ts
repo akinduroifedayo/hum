@@ -125,13 +125,17 @@ describe("site & account sheet", () => {
     assert.equal(sheetGroups(one)[0]?.rows.length, 1);
   });
 
-  it("shows the people count and later-version messages on Admin rows", () => {
+  it("shows later-version messages and no counts on Admin rows", () => {
     assert.deepEqual(
-      links("Admin").map((r) => [r.label, r.count, r.message]),
+      links("Admin").map((r) => [r.label, "count" in r, r.message]),
       [
-        ["People & roles", 12, "People & roles are coming in a later version."],
-        ["Audit trail", null, "The audit trail is coming in a later version."],
-        ["Settings", null, "Settings are coming in a later version."],
+        [
+          "People & roles",
+          false,
+          "People & roles are coming in a later version.",
+        ],
+        ["Audit trail", false, "The audit trail is coming in a later version."],
+        ["Settings", false, "Settings are coming in a later version."],
       ],
     );
   });

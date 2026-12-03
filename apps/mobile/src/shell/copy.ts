@@ -70,7 +70,6 @@ export const sheet = {
   allSites: "all sites",
   currentSite: "Current site",
   manageGroup: "Manage",
-  peopleCount: (n: number) => `${n} people`,
   devGroup: "Development",
   devRole: (role: string) => `Role: ${role}`,
   devSync: (state: string) => `Sync state: ${state}`,

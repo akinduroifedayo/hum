@@ -8,7 +8,6 @@ import {
   type Site,
 } from "@hum/session";
 import { sheet, sheetLinks } from "./copy.ts";
-import { samplePeopleCount } from "./session.ts";
 
 export type LinkId = keyof typeof sheetLinks;
 
@@ -19,7 +18,6 @@ export type SheetRow =
       kind: "link";
       id: LinkId;
       label: string;
-      count: number | null;
       message: string;
     }
   | { kind: "sign-out"; label: string };
@@ -31,8 +29,7 @@ export interface SheetGroup {
 }
 
 function link(id: LinkId): SheetRow {
-  const count = id === "people" ? samplePeopleCount : null;
-  return { kind: "link", id, count, ...sheetLinks[id] };
+  return { kind: "link", id, ...sheetLinks[id] };
 }
 
 const manageRows: Record<ManageItem, SheetRow> = {

@@ -1,7 +1,5 @@
 import { type Role, type Session, sampleSession } from "@hum/session";
 
-export const samplePeopleCount = 12;
-
 export function shortName(name: string): string {
   const [first = "", ...rest] = name.split(" ");
   const last = rest.at(-1);

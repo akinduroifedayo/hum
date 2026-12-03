@@ -244,19 +244,7 @@ function Row({
     return (
       <SheetButton
         label={row.label}
-        spokenLabel={
-          row.count === null
-            ? row.label
-            : `${row.label}, ${sheet.peopleCount(row.count)}`
-        }
         icon={<IconTile name={linkIcons[row.id]} />}
-        trailing={
-          row.count === null ? null : (
-            <HumText type="telemetry" color={colors.textSecondary}>
-              {row.count}
-            </HumText>
-          )
-        }
         onPress={() => onMessage(row.message)}
       />
     );
