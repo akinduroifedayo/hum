@@ -19,6 +19,12 @@ export const sitesScreen = {
   },
 };
 
+export const loadError = {
+  title: "Couldn’t refresh.",
+  body: "Showing what this phone saved.",
+  action: "Try again",
+};
+
 export const noConnection = {
   title: "No connection.",
   body: "Sites need a connection to change.",

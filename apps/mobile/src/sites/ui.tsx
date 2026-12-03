@@ -1,4 +1,10 @@
-import { disabledOpacity, radius, spacing } from "@hum/tokens";
+import {
+  disabledOpacity,
+  humTheme,
+  radius,
+  shadows,
+  spacing,
+} from "@hum/tokens";
 import { useEffect } from "react";
 import { BackHandler, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -191,6 +197,47 @@ export function NoConnectionBanner({ inset = false }: { inset?: boolean }) {
   );
 }
 
+/** An Android Snackbar that stays until its action or the state behind it ends. */
+export function Snackbar({
+  text,
+  action,
+  bottom,
+}: {
+  text: string;
+  action: { label: string; onPress: () => void };
+  bottom: number;
+}) {
+  const { scheme } = useShell();
+  const dark = scheme === "dark";
+  const snack = dark ? humTheme.light : humTheme.dark;
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      style={[
+        styles.snackbar,
+        {
+          bottom,
+          backgroundColor: dark ? snack.surfaceSubtle : snack.surfaceElevated,
+          boxShadow: dark ? undefined : shadows.light.float,
+        },
+      ]}
+    >
+      <HumText type="body" color={snack.textPrimary} style={styles.fill}>
+        {text}
+      </HumText>
+      <Press
+        label={action.label}
+        onPress={action.onPress}
+        style={[styles.bannerAction, { minHeight: touchTarget.android.size }]}
+      >
+        <HumText type="body" color={snack.focus} style={styles.strong}>
+          {action.label}
+        </HumText>
+      </Press>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   centre: { textAlign: "center" },
@@ -241,6 +288,18 @@ const styles = StyleSheet.create({
   insetBanner: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.sheet,
+  },
+  snackbar: {
+    position: "absolute",
+    left: spacing.lg,
+    right: spacing.lg,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.sm,
+    paddingVertical: spacing.unit,
+    borderRadius: radius.md,
   },
   bannerAction: { justifyContent: "center", paddingHorizontal: spacing.unit },
 });

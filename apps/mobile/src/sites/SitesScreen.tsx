@@ -16,19 +16,25 @@ import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import type { Connection } from "../shell/sync.ts";
 import { codeTile, HumText, Press, useShell } from "../shell/ui";
 import { sitesApi } from "./api.ts";
-import { sitesScreen } from "./copy.ts";
+import { loadError, sitesScreen } from "./copy.ts";
 import { editSiteForm, newSiteForm, type SiteFormState } from "./form.ts";
-import { type SiteRow, sitesList } from "./list.ts";
+import {
+  RETRY_MS,
+  type Reach,
+  type SiteRow,
+  sitesList,
+  sitesStatus,
+} from "./list.ts";
 import { SiteForm } from "./SiteForm";
 import {
+  Banner,
   BarButton,
   BarIcon,
   NoConnectionBanner,
   ScreenBar,
+  Snackbar,
   useBack,
 } from "./ui";
-
-type Reach = "asking" | "answered" | "unreachable";
 
 export function SitesScreen({
   view,
@@ -56,8 +62,7 @@ export function SitesScreen({
   const [online, setOnline] = useState<SitesView | null>(null);
   const [reach, setReach] = useState<Reach>("asking");
   const [form, setForm] = useState<SiteFormState | null>(null);
-  const connected =
-    reach === "answered" || (reach === "asking" && connection === "online");
+  const { connected, notice } = sitesStatus(reach, connection);
   const list = sitesList(view, currentCode, online, connected);
   const current = view.sites.find((s) => s.code === currentCode);
 
@@ -65,7 +70,6 @@ export function SitesScreen({
   lost.current = onLost;
 
   const load = useCallback(() => {
-    setReach("asking");
     api.list().then((answer) => {
       if (answer.kind === "ok") {
         setOnline(answer.value);
@@ -76,11 +80,19 @@ export function SitesScreen({
         answer.error.error === "session_ended"
       )
         lost.current(answer.error.error);
-      else setReach("answered");
+      else {
+        setOnline(null);
+        setReach("failed");
+      }
     });
   }, [api]);
 
   useEffect(load, [load]);
+  useEffect(() => {
+    if (reach !== "unreachable") return;
+    const timer = setInterval(load, RETRY_MS);
+    return () => clearInterval(timer);
+  }, [load, reach]);
   useBack(
     useCallback(() => (form ? setForm(null) : onClose()), [form, onClose]),
   );
@@ -126,7 +138,7 @@ export function SitesScreen({
           ) : null
         }
       />
-      {!ios && !connected ? <NoConnectionBanner /> : null}
+      {!ios && notice === "no-connection" ? <NoConnectionBanner /> : null}
       <ScrollView
         contentContainerStyle={[
           ios ? styles.iosBody : styles.androidBody,
@@ -143,7 +155,18 @@ export function SitesScreen({
             {sitesScreen.title}
           </HumText>
         ) : null}
-        {ios && !connected ? <NoConnectionBanner inset /> : null}
+        {ios && notice === "no-connection" ? (
+          <NoConnectionBanner inset />
+        ) : null}
+        {ios && notice === "load-error" ? (
+          <Banner
+            icon="alert"
+            lead={loadError.title}
+            body={loadError.body}
+            inset
+            action={{ label: loadError.action, onPress: load }}
+          />
+        ) : null}
         <View
           style={
             ios
@@ -194,11 +217,23 @@ export function SitesScreen({
           <NewSiteFab disabled={!list.createEnabled} onPress={openNew} />
         </View>
       ) : null}
+      {!ios && notice === "load-error" ? (
+        <Snackbar
+          text={`${loadError.title} ${loadError.body}`}
+          action={{ label: loadError.action, onPress: load }}
+          bottom={
+            insets.bottom +
+            spacing.lg +
+            (list.mayCreate ? fabHeight + spacing.lg : 0)
+          }
+        />
+      ) : null}
       {form ? (
         <SiteForm
           start={form}
           api={api}
           connected={connected}
+          onUnreachable={() => setReach("unreachable")}
           siteName={current?.name ?? ""}
           onDone={changed}
           onRefused={() => changed(null)}
@@ -296,6 +331,8 @@ function Row({ row, onPress }: { row: SiteRow; onPress?: () => void }) {
   );
 }
 
+const fabHeight = touchTarget.android.size + spacing.sm;
+
 function NewSiteFab({
   disabled,
   onPress,
@@ -312,7 +349,7 @@ function NewSiteFab({
       style={[
         styles.fab,
         {
-          minHeight: touchTarget.android.size + spacing.sm,
+          minHeight: fabHeight,
           backgroundColor: colors.ctaPrimaryBg,
           opacity: disabled ? disabledOpacity : 1,
           boxShadow: scheme === "dark" ? undefined : shadows.light.float,

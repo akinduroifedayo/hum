@@ -46,6 +46,7 @@ export function SiteForm({
   start,
   api,
   connected,
+  onUnreachable,
   siteName,
   onDone,
   onRefused,
@@ -55,6 +56,8 @@ export function SiteForm({
   start: SiteFormState;
   api: SitesApi;
   connected: boolean;
+  /** A save found no connection; the screen asks again until one returns. */
+  onUnreachable: () => void;
   siteName: string;
   onDone: (site: SiteDetails | null) => void;
   onRefused: () => void;
@@ -70,7 +73,6 @@ export function SiteForm({
   const codeRef = useRef<TextInputInstance>(null);
   const isNew = state.id === null;
   const { values, status, problem } = state;
-  const banner = !connected || status.kind === "unreachable";
   const saving = status.kind === "saving";
 
   const timeZones = useMemo(
@@ -82,8 +84,8 @@ export function SiteForm({
     [values.currency],
   );
 
-  const callbacks = useRef({ onDone, onLost, onRefused });
-  callbacks.current = { onDone, onLost, onRefused };
+  const callbacks = useRef({ onDone, onLost, onRefused, onUnreachable });
+  callbacks.current = { onDone, onLost, onRefused, onUnreachable };
 
   useEffect(() => {
     if (status.kind !== "saving") return;
@@ -101,6 +103,8 @@ export function SiteForm({
         return on.onDone(status.site);
       case "ended":
         return on.onLost(status.error);
+      case "unreachable":
+        return on.onUnreachable();
       case "refused":
         Alert.alert(
           refused.title,
@@ -178,7 +182,7 @@ export function SiteForm({
         }
         trailing={saveButton}
       />
-      {banner ? <NoConnectionBanner /> : null}
+      {connected ? null : <NoConnectionBanner />}
       <KeyboardAvoidingView behavior="padding" style={styles.fill}>
         <BusyForm value={saving}>
           <ScrollView

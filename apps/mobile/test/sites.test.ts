@@ -10,6 +10,7 @@ import {
 } from "@hum/session";
 import { sitesApi } from "../src/sites/api.ts";
 import {
+  loadError,
   noConnection,
   notOnDevice,
   refused,
@@ -24,7 +25,7 @@ import {
   type SiteFormState,
   saveRequest,
 } from "../src/sites/form.ts";
-import { sitesList } from "../src/sites/list.ts";
+import { sitesList, sitesStatus } from "../src/sites/list.ts";
 import { mayOpenSite, withSavedSite } from "../src/sites/open.ts";
 
 const SERVER = "http://127.0.0.1:4000";
@@ -176,6 +177,43 @@ describe("Manage › Sites list", () => {
       false,
     );
     assert.equal(sitesList(view, "D02", online, false).createEnabled, false);
+  });
+
+  it("trusts the shell's connection until the server first answers", () => {
+    assert.deepEqual(sitesStatus("asking", "online"), {
+      connected: true,
+      notice: null,
+    });
+    assert.deepEqual(sitesStatus("asking", "offline"), {
+      connected: false,
+      notice: "no-connection",
+    });
+  });
+
+  it("follows its own last answer after that, so Save comes back with the connection", () => {
+    assert.deepEqual(sitesStatus("unreachable", "online"), {
+      connected: false,
+      notice: "no-connection",
+    });
+    assert.deepEqual(sitesStatus("answered", "offline"), {
+      connected: true,
+      notice: null,
+    });
+  });
+
+  it("says when an error answer left the saved list, with Try again, as DESIGN.md words it", () => {
+    assert.deepEqual(sitesStatus("failed", "online"), {
+      connected: true,
+      notice: "load-error",
+    });
+    const design = designMd.replaceAll("’", "'");
+    const snackbar = `${loadError.title} ${loadError.body}`;
+    assert.ok(
+      design.includes(
+        `Snackbar \`${snackbar.replaceAll("’", "'")}\` + \`${loadError.action}\``,
+      ),
+      snackbar,
+    );
   });
 
   it("puts the time zone in plain words, then the currency", () => {
@@ -359,6 +397,24 @@ describe("site form", () => {
         kind: "failed",
       },
     );
+  });
+
+  it("keeps typed edits when a save finds no connection, and saves them once it returns", () => {
+    const edit = editSiteForm(tulsa);
+    const offline = run(
+      edit,
+      { type: "typed", field: "name", value: "Tulsa Plant 1" },
+      { type: "save" },
+      { type: "answered", answer: { kind: "unreachable" } },
+    );
+    assert.equal(offline.values.name, "Tulsa Plant 1");
+    const again = run(offline, { type: "save" });
+    assert.deepEqual(again.status, { kind: "saving" });
+    assert.deepEqual(saveRequest(again), {
+      kind: "update",
+      id: "s-2",
+      changes: { name: "Tulsa Plant 1" },
+    });
   });
 
   it("takes no typing or second save while saving, and ignores a late answer", () => {
