@@ -101,7 +101,7 @@ function RolesSection({
         ))}
         <li className="site-role-row">
           <span className="site-tile is-company" aria-hidden="true">
-            <Icon id="building" size={12} />
+            <Icon id="building" size={14} />
           </span>
           <span className="site-role-name">
             {peopleCopy.companyRole}

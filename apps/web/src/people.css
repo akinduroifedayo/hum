@@ -1,5 +1,20 @@
 /* Settings › People & roles (#66, DESIGN.md "People & Roles Components"). */
 
+:root {
+  --people-fill: var(--bg-tray);
+  --people-link-bg: var(--bg-sheet);
+}
+[data-theme="dark"] {
+  --people-fill: var(--bg-elevated);
+  --people-link-bg: var(--bg-tray);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --people-fill: var(--bg-elevated);
+    --people-link-bg: var(--bg-tray);
+  }
+}
+
 /* The Activity rail is the audit trail ticket's, so the sheet takes its column. */
 .shell.has-no-rail:not(.is-compact) {
   grid-template-columns: var(--dock-width) var(--tray-width) minmax(540px, 1fr);
@@ -213,6 +228,9 @@
   max-width: 792px;
   padding: var(--space-2xl) var(--space-3xl) 0;
 }
+.people-offline .auth-note {
+  background: var(--people-fill);
+}
 .people-body .sites-failed {
   padding: var(--space-2xl) var(--space-3xl);
 }
@@ -298,6 +316,7 @@
 }
 .site-tile.is-company {
   border-style: dashed;
+  border-color: var(--border-strong);
   background: transparent;
   color: var(--text-muted);
 }
@@ -324,7 +343,7 @@
   box-sizing: border-box;
   padding: 0 var(--space-sm);
   border-radius: var(--radius-sm);
-  background: var(--bg-tray);
+  background: var(--people-fill);
   border: 1px solid var(--border-strong);
   color: var(--text-primary);
   font-size: 13px;
@@ -469,15 +488,12 @@
   box-sizing: border-box;
   padding: 6px var(--space-md);
   border-radius: var(--radius-md);
-  background: var(--bg-sheet);
+  background: var(--people-link-bg);
   border: 1px solid var(--border-strong);
   font-family: var(--font-mono);
   font-size: 13px;
   overflow-wrap: anywhere;
   user-select: all;
-}
-[data-theme="dark"] .link-field {
-  background: var(--bg-tray);
 }
 .link-card-help,
 .invite-card-help {
@@ -757,8 +773,7 @@
   justify-items: start;
   gap: var(--space-md);
   max-width: 480px;
-  margin: 0 auto;
-  padding: 18vh var(--space-3xl) var(--space-3xl);
+  padding: 20vh var(--space-3xl) var(--space-3xl) calc(var(--space-3xl) * 3);
 }
 .only-you-tile {
   display: grid;
@@ -778,6 +793,8 @@
 }
 .only-you-body {
   color: var(--text-secondary);
+  font-size: var(--type-title-section-size);
+  line-height: 1.4;
 }
 .only-you-steps {
   width: 100%;
@@ -788,6 +805,7 @@
 }
 .only-you-steps li {
   display: flex;
+  color: var(--text-secondary);
   gap: var(--space-lg);
   padding: var(--space-md) 0;
   border-bottom: 1px solid var(--border-hairline);
@@ -801,7 +819,29 @@
 .is-compact .people-body {
   overflow: visible;
 }
-.is-compact :is(.person-page, .person-added, .add-person) {
+.people-sheet .sheet-head nav {
+  flex: 1;
+  min-width: 0;
+}
+.people-sheet .sheet-crumbs {
+  white-space: nowrap;
+}
+.people-sheet .sheet-crumbs li:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.people-sheet .sites-new {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+@media (max-width: 599px) {
+  :is(.person-page, .person-added, .add-person, .people-offline) {
+    padding-inline: var(--space-lg);
+  }
+}
+.is-compact :is(.person-page, .person-added, .add-person, .people-offline),
+.is-compact .people-body .sites-banner {
   max-width: none;
 }
 @media (max-width: 899px) {
@@ -819,6 +859,9 @@
   .site-role-row .role-chips,
   .site-role-row .site-role-none {
     grid-column: 2;
+  }
+  .only-you {
+    padding-inline: var(--space-lg);
   }
 }
 .people-body .sites-banner {
