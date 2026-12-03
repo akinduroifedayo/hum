@@ -11,11 +11,7 @@ export interface SyncedTable {
 }
 
 export const SYNC_REGISTRY: readonly SyncedTable[] = [
-  {
-    table: "site",
-    scope: "self",
-    ops: ["update"],
-    writable: ["name", "time_zone", "currency"],
-  },
+  // Sites change online only, through the sites API (Foundation rule 6).
+  { table: "site", scope: "self", ops: [], writable: [] },
   { table: "sync_conflict", scope: "site_id", ops: [], writable: [] },
 ];

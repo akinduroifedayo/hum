@@ -9,6 +9,7 @@ import {
   type Device,
   type SyncHarness,
   startSyncHarness,
+  WRITABLE_SITES,
 } from "./sync-harness.ts";
 
 const ZONES = [
@@ -42,7 +43,7 @@ describe("hostile offline sync on the site table", () => {
   const sites: Site[] = [];
 
   before(async () => {
-    h = await startSyncHarness();
+    h = await startSyncHarness({ registry: WRITABLE_SITES });
     ADA = await h.person("Ada Tech");
     BEN = await h.person("Ben Tech");
     for (let i = 1; i <= SITE_COUNT; i++)
