@@ -49,13 +49,17 @@ The free Expo Go app runs the app on an iPhone or an Android phone, with no paid
 
    The phone sends its session token over plain HTTP here, so do this only on a network you trust.
 
-4. In another terminal, start the phone app with your computer's LAN address (`ipconfig getifaddr en0` prints it on a Mac):
+4. In another terminal, start the phone app with your computer's LAN address. On a Mac this finds it from the interface that carries the default route, whatever that interface is called:
 
    ```sh
-   EXPO_PUBLIC_API_URL=http://192.168.1.20:4000 pnpm dev:mobile
+   EXPO_PUBLIC_API_URL="http://$(ipconfig getifaddr "$(route -n get default | awk '/interface:/{print $2}')"):4000" pnpm dev:mobile
    ```
 
+   Elsewhere, put the address in by hand: `EXPO_PUBLIC_API_URL=http://192.168.1.20:4000 pnpm dev:mobile`.
+
    It may warn that the iOS Simulator or Android tools are missing. A real phone doesn't need them.
+
+   If another program holds port 8081, Expo offers 8082 instead, and the QR code follows it. You can also pick the port yourself by adding `--port 8082` to the command.
 
 5. Scan the QR code it prints. On an iPhone use the Camera app. On Android use the scanner in Expo Go.
 
