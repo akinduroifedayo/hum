@@ -27,3 +27,16 @@ export const look = {
     margin: spacing["2xl"],
   },
 } as const;
+
+/**
+ * DESIGN.md "Loading": while a request runs, every row (the Server row and
+ * its `Change` included) dims to 60% and nothing in the form takes a press.
+ */
+export function formLook(busy: boolean): {
+  opacity: number;
+  pressable: boolean;
+} {
+  return busy
+    ? { opacity: 0.6, pressable: false }
+    : { opacity: 1, pressable: true };
+}

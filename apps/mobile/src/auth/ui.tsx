@@ -8,6 +8,7 @@ import {
 } from "@hum/tokens";
 import {
   Children,
+  createContext,
   Fragment,
   isValidElement,
   type ReactElement,
@@ -33,7 +34,11 @@ import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { TextScaleOverride } from "../shell/textScale.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { firstRun, server as serverCopy, signIn } from "./copy.ts";
-import { look } from "./look.ts";
+import { formLook, look } from "./look.ts";
+
+/** True while the screen's request runs (`AuthFrame` `busy`). */
+const FormBusy = createContext(false);
+const useFormLook = () => formLook(useContext(FormBusy));
 
 /** Below the status bar: room for a native navigation bar above the mark tile. */
 const markTop = spacing["3xl"] + spacing.xl;
@@ -129,13 +134,14 @@ export function TextButton({
   tone?: "link" | "neutral";
 }) {
   const { colors, platform } = useShell();
+  const form = useFormLook();
   return (
     <Press
       label={label}
-      onPress={onPress}
+      onPress={form.pressable ? onPress : undefined}
       style={[
         styles.textButton,
-        { minHeight: touchTarget[platform].size },
+        { minHeight: touchTarget[platform].size, opacity: form.opacity },
         align === "center"
           ? styles.middle
           : align === "start"
@@ -163,6 +169,7 @@ export function AuthFrame({
   primary,
   below,
   footnote,
+  busy = false,
 }: {
   header?: ReactNode;
   title: string;
@@ -171,6 +178,8 @@ export function AuthFrame({
   primary: ReactNode;
   below?: ReactNode;
   footnote?: ReactNode;
+  /** A request is running: the form dims and takes no press. */
+  busy?: boolean;
 }) {
   const { colors, platform, fontScale } = useShell();
   const insets = useSafeAreaInsets();
@@ -183,67 +192,69 @@ export function AuthFrame({
     largeTextScale,
   );
   return (
-    <KeyboardAvoidingView
-      behavior="padding"
-      style={[styles.fill, { backgroundColor: background }]}
-    >
-      <ScrollView
-        style={styles.fill}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          styles.scroll,
-          {
-            paddingTop: insets.top + (showMark ? markTop : size.headerTop),
-            paddingHorizontal: size.margin,
-          },
-        ]}
+    <FormBusy.Provider value={busy}>
+      <KeyboardAvoidingView
+        behavior="padding"
+        style={[styles.fill, { backgroundColor: background }]}
       >
-        {header ? (
-          <View style={{ marginBottom: size.afterHeader }}>{header}</View>
-        ) : null}
-        {showMark ? <Mark /> : null}
-        <View style={[styles.titleBlock, { marginBottom: size.afterTitle }]}>
-          <HumText
-            type="large-title"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-            maxScale={largeTextScale}
-            style={{
-              fontSize: size.title * titleScale,
-              lineHeight: size.titleLine * titleScale,
-              fontWeight: "700",
-            }}
-          >
-            {title}
-          </HumText>
-          {help ? (
-            <HumText
-              type={platform === "ios" ? "body" : "body-large"}
-              color={colors.textSecondary}
-            >
-              {help}
-            </HumText>
+        <ScrollView
+          style={styles.fill}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[
+            styles.scroll,
+            {
+              paddingTop: insets.top + (showMark ? markTop : size.headerTop),
+              paddingHorizontal: size.margin,
+            },
+          ]}
+        >
+          {header ? (
+            <View style={{ marginBottom: size.afterHeader }}>{header}</View>
           ) : null}
+          {showMark ? <Mark /> : null}
+          <View style={[styles.titleBlock, { marginBottom: size.afterTitle }]}>
+            <HumText
+              type="large-title"
+              color={colors.textPrimary}
+              accessibilityRole="header"
+              maxScale={largeTextScale}
+              style={{
+                fontSize: size.title * titleScale,
+                lineHeight: size.titleLine * titleScale,
+                fontWeight: "700",
+              }}
+            >
+              {title}
+            </HumText>
+            {help ? (
+              <HumText
+                type={platform === "ios" ? "body" : "body-large"}
+                color={colors.textSecondary}
+              >
+                {help}
+              </HumText>
+            ) : null}
+          </View>
+          {children}
+          {large ? footnote : null}
+        </ScrollView>
+        <View
+          style={[
+            styles.bar,
+            {
+              paddingHorizontal: size.margin,
+              paddingBottom: insets.bottom + spacing.sm,
+              backgroundColor: background,
+              borderTopColor: colors.hairline,
+            },
+          ]}
+        >
+          {primary}
+          {below}
+          {large ? null : footnote}
         </View>
-        {children}
-        {large ? footnote : null}
-      </ScrollView>
-      <View
-        style={[
-          styles.bar,
-          {
-            paddingHorizontal: size.margin,
-            paddingBottom: insets.bottom + spacing.sm,
-            backgroundColor: background,
-            borderTopColor: colors.hairline,
-          },
-        ]}
-      >
-        {primary}
-        {below}
-        {large ? null : footnote}
-      </View>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </FormBusy.Provider>
   );
 }
 
@@ -482,12 +493,13 @@ export function Field({
   const { colors, platform, fontScale } = useShell();
   const [focused, setFocused] = useState(false);
   const red = Boolean(error) || Boolean(invalid);
-  const dim = editable === false ? 0.6 : 1;
+  const form = useFormLook();
+  const dim = form.opacity;
   const wrap = fontScale >= largeTextScale && !input.secureTextEntry;
   const scale = useContext(TextScaleOverride) ?? 1;
   const common = {
     ref,
-    editable,
+    editable: form.pressable && editable !== false,
     multiline: wrap,
     submitBehavior: wrap
       ? (input.submitBehavior ?? "blurAndSubmit")
@@ -628,16 +640,18 @@ export function ChoiceField({
   onPress: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
+  const form = useFormLook();
+  const press = form.pressable ? onPress : undefined;
   if (platform === "ios") {
     const stack = fontScale >= largeTextScale;
     return (
       <Press
         label={`${label}, ${value}`}
-        onPress={onPress}
+        onPress={press}
         style={[
           styles.iosRow,
           stack && styles.iosRowStacked,
-          { minHeight: look.ios.row },
+          { minHeight: look.ios.row, opacity: form.opacity },
         ]}
       >
         <HumText
@@ -661,10 +675,10 @@ export function ChoiceField({
     );
   }
   return (
-    <View>
+    <View style={{ opacity: form.opacity }}>
       <Press
         label={`${label}, ${value}`}
-        onPress={onPress}
+        onPress={press}
         style={[
           styles.outlined,
           styles.dropdown,
@@ -723,8 +737,9 @@ export function SegmentedField<T extends string>({
   const { colors, platform, scheme } = useShell();
   const seg = segmentedLook(colors, scheme, platform);
   const ios = platform === "ios";
+  const form = useFormLook();
   return (
-    <View style={styles.segmentedField}>
+    <View style={[styles.segmentedField, { opacity: form.opacity }]}>
       <HumText
         type={ios ? "body" : "meta"}
         color={colors.textSecondary}
@@ -755,7 +770,9 @@ export function SegmentedField<T extends string>({
               label={choice.label}
               role="radio"
               state={{ checked: chosen }}
-              onPress={() => onChange(choice.value)}
+              onPress={
+                form.pressable ? () => onChange(choice.value) : undefined
+              }
               style={[
                 styles.segment,
                 {
@@ -801,6 +818,8 @@ export function ServerRow({
   onChange: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
+  const form = useFormLook();
+  const press = form.pressable ? onChange : undefined;
   const change = (
     <HumText type="body" color={colors.focus} style={styles.strong}>
       {serverCopy.change}
@@ -810,8 +829,11 @@ export function ServerRow({
     return (
       <Press
         label={serverCopy.spokenRow(name)}
-        onPress={onChange}
-        style={[styles.iosRow, { minHeight: look.ios.row }]}
+        onPress={press}
+        style={[
+          styles.iosRow,
+          { minHeight: look.ios.row, opacity: form.opacity },
+        ]}
       >
         <HumText
           type="body-large"
@@ -833,12 +855,13 @@ export function ServerRow({
   return (
     <Press
       label={serverCopy.spokenRow(name)}
-      onPress={onChange}
+      onPress={press}
       style={[
         styles.tonalRow,
         {
           backgroundColor:
             scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
+          opacity: form.opacity,
         },
       ]}
     >
@@ -860,12 +883,13 @@ export function EyeButton({
 }) {
   const { colors, platform } = useShell();
   const icon: IconName = shown ? "eye-off" : "eye";
+  const form = useFormLook();
   return (
     <Press
       label={signIn.showPassword}
       role="switch"
       state={{ checked: shown }}
-      onPress={onPress}
+      onPress={form.pressable ? onPress : undefined}
       style={[styles.eye, { minWidth: touchTarget[platform].size }]}
     >
       <Icon name={icon} size={22} color={colors.textSecondary} />

@@ -138,6 +138,7 @@ export function FirstRunScreen({
       header={<StepHeader step={step} />}
       title={copy.title}
       help={copy.intro(organisation)}
+      busy={loading}
       primary={
         <PrimaryButton
           label={step === 2 ? firstRun.create : firstRun.next}
@@ -252,7 +253,6 @@ export function FirstRunScreen({
               placeholder={firstRun.siteNamePlaceholder}
               onChangeText={set("siteName", "site.name")}
               error={errorFor("site.name")}
-              editable={!loading}
               autoCapitalize="words"
               autoFocus
               returnKeyType="next"
@@ -267,7 +267,6 @@ export function FirstRunScreen({
               onChangeText={set("siteCode", "site.code")}
               error={errorFor("site.code")}
               help={firstRun.siteCodeHelp}
-              editable={!loading}
               mono
               autoCapitalize="characters"
               autoCorrect={false}

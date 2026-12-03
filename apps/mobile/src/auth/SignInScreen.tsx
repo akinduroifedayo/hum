@@ -206,7 +206,6 @@ export function SignInScreen({
         setEmail(text);
         clearWrong();
       }}
-      editable={!loading}
       invalid={wrong}
       placeholder={signIn.emailPlaceholder}
       keyboardType="email-address"
@@ -229,7 +228,6 @@ export function SignInScreen({
         setPassword(text);
         clearWrong();
       }}
-      editable={!loading}
       error={wrong ? signIn.wrongDetails : undefined}
       placeholder={platform === "ios" ? signIn.passwordPlaceholder : undefined}
       secureTextEntry={!showPassword}
@@ -293,7 +291,6 @@ export function SignInScreen({
           )
             setFailure(null);
         }}
-        editable={!loading}
         placeholder={serverCopy.placeholder}
         keyboardType="url"
         textContentType="URL"
@@ -320,6 +317,7 @@ export function SignInScreen({
     <AuthFrame
       title={title}
       help={help}
+      busy={loading}
       primary={
         <PrimaryButton
           label={signIn.primary}
