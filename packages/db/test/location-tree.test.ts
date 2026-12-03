@@ -148,9 +148,24 @@ describe("location tree rules hold for every writer", () => {
   });
 
   it("refuses a blank or untrimmed name, and one past 200 characters", async () => {
-    for (const name of ["", " Hall", "x".repeat(201)])
+    const nameAtLimit = "🔧".repeat(200);
+    for (const name of [
+      "",
+      " Hall",
+      "\t",
+      "\tHall",
+      "\u00a0",
+      "Hall\u2003",
+      "\ufeffHall",
+      "🔧".repeat(201),
+    ])
       await assert.rejects(add(north, name), { code: "23514" });
-    assert.equal((await add(north, "é".repeat(200))).name.length, 200);
+    assert.equal((await add(north, nameAtLimit)).name, nameAtLimit);
+    const nameWithInternalWhitespace = "Hall\tA\u00a0West";
+    assert.equal(
+      (await add(north, nameWithInternalWhitespace)).name,
+      nameWithInternalWhitespace,
+    );
   });
 
   it("judges concurrent crossing moves one at a time, so no cycle forms", async () => {

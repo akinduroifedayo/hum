@@ -4,7 +4,12 @@ CREATE TABLE location (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   site_id uuid NOT NULL REFERENCES site (id),
   parent_id uuid REFERENCES location (id),
-  name text NOT NULL CHECK (name = btrim(name) AND length(name) BETWEEN 1 AND 200),
+  -- Match the whitespace and line terminators removed by JavaScript trim().
+  name text NOT NULL CHECK (
+    name = btrim(name,
+      U&'\0009\000A\000B\000C\000D\0020\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000\FEFF')
+    AND length(name) BETWEEN 1 AND 200
+  ),
   -- LOC-0001, LOC-0002, ... per site; only the server assigns it (Foundation
   -- rule 3), in hum_location_tree() below.
   code text NOT NULL,
