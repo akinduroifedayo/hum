@@ -1,0 +1,605 @@
+import {
+  ADD_FORM_ROLES,
+  initials,
+  type PersonWithLink,
+  ROLE_SUMMARIES,
+  type Role,
+  type TakenPerson,
+} from "@hum/session";
+import {
+  iconSize,
+  nativeSheet,
+  peopleStyle,
+  radius,
+  spacing,
+} from "@hum/tokens";
+import { useEffect, useReducer, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  KeyboardAvoidingView,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  type TextInputInstance,
+  View,
+} from "react-native";
+import {
+  SafeAreaInsetsContext,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
+import { Picker } from "../auth/Picker";
+import {
+  BusyForm,
+  ChoiceField,
+  Field,
+  FieldGroup,
+  Note,
+  useBackground,
+} from "../auth/ui";
+import { Icon } from "../shell/icons";
+import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
+import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
+import { addRequest, newAddForm, reduceAddForm } from "./add-form.ts";
+import type { PeopleApi } from "./api.ts";
+import { addPerson, noConnection, refusedAction } from "./copy.ts";
+import { firstName, type SiteChoice, shortDate } from "./model.ts";
+import {
+  ActionRow,
+  Avatar,
+  Card,
+  Chips,
+  CodeTile,
+  PinnedPrimary,
+  SectionTitle,
+} from "./ui";
+
+export function AddPersonSheet({
+  organisation,
+  sites,
+  openSiteId,
+  mayGiveCompanyRole,
+  api,
+  live,
+  onUnreachable,
+  onDone,
+  onOpenPerson,
+  onRefused,
+  onLost,
+  onClose,
+}: {
+  organisation: string;
+  /** Where the signed-in person may add people; never empty. */
+  sites: SiteChoice[];
+  openSiteId: string;
+  mayGiveCompanyRole: boolean;
+  api: PeopleApi;
+  live: boolean;
+  onUnreachable: () => void;
+  onDone: (result: PersonWithLink, via: "added" | "restored") => void;
+  onOpenPerson: (id: string) => void;
+  onRefused: (action: string) => void;
+  onLost: (error: "signed_out" | "session_ended") => void;
+  onClose: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const insets = useSafeAreaInsets();
+  const background = useBackground();
+  const ios = platform === "ios";
+  const [state, dispatch] = useReducer(reduceAddForm, undefined, () =>
+    newAddForm(
+      organisation,
+      sites.some((s) => s.id === openSiteId)
+        ? openSiteId
+        : (sites[0]?.id ?? openSiteId),
+    ),
+  );
+  const [picking, setPicking] = useState<number | null>(null);
+  const emailRef = useRef<TextInputInstance>(null);
+  const { status, problem, grants } = state;
+  const busy = status.kind === "saving" || status.kind === "restoring";
+  const siteName = (id: string) => sites.find((s) => s.id === id)?.name ?? "";
+  const free = (except: number) =>
+    sites.filter(
+      (s) => !grants.some((g, i) => i !== except && g.siteId === s.id),
+    );
+
+  const callbacks = useRef({ onDone, onLost, onRefused, onUnreachable });
+  callbacks.current = { onDone, onLost, onRefused, onUnreachable };
+
+  useEffect(() => {
+    if (status.kind !== "saving" && status.kind !== "restoring") return;
+    const send =
+      status.kind === "saving"
+        ? api.add(addRequest(state))
+        : api.restore(status.person.id);
+    send.then((answer) => {
+      if (answer.kind === "unreachable") callbacks.current.onUnreachable();
+      dispatch({ type: "answered", answer });
+    });
+  }, [status, api, state]);
+
+  useEffect(() => {
+    const on = callbacks.current;
+    if (status.kind === "done") on.onDone(status.result, status.via);
+    else if (status.kind === "ended") on.onLost(status.error);
+    else if (status.kind === "refused") on.onRefused(refusedAction.add);
+  }, [status]);
+
+  useEffect(() => {
+    if (problem) AccessibilityInfo.announceForAccessibility(problem.text);
+  }, [problem]);
+
+  const errorFor = (field: "name" | "email") =>
+    problem?.field === field ? problem.text : undefined;
+  const rolesError =
+    problem && (problem.field === "roles" || problem.field === "sites")
+      ? problem.text
+      : null;
+  const first = firstName(state.name);
+  const taken =
+    status.kind === "taken" || status.kind === "restoring"
+      ? status.person
+      : null;
+  const another = free(-1)[0];
+
+  const primary = !live ? null : taken ? (
+    taken.access === "ended" ? (
+      <PinnedPrimary
+        helper={addPerson.taken.restoreHelp(firstName(taken.name))}
+        label={addPerson.taken.restore(firstName(taken.name))}
+        busy={status.kind === "restoring"}
+        bottom={insets.bottom + spacing.sm}
+        onPress={() => dispatch({ type: "restore" })}
+      />
+    ) : (
+      <PinnedPrimary
+        label={addPerson.taken.open(firstName(taken.name))}
+        bottom={insets.bottom + spacing.sm}
+        onPress={() => onOpenPerson(taken.id)}
+      />
+    )
+  ) : (
+    <PinnedPrimary
+      helper={addPerson.helper(first)}
+      label={addPerson.title}
+      busy={status.kind === "saving"}
+      bottom={insets.bottom + spacing.sm}
+      onPress={() => dispatch({ type: "save" })}
+    />
+  );
+
+  const page = (
+    <View
+      style={[
+        ios ? styles.fill : StyleSheet.absoluteFill,
+        { backgroundColor: background },
+      ]}
+    >
+      {ios ? (
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.grabber, { backgroundColor: colors.hairlineStrong }]}
+        />
+      ) : null}
+      <ScreenBar
+        title={addPerson.title}
+        leading={
+          ios ? (
+            <BarButton label={addPerson.cancel} onPress={onClose} />
+          ) : (
+            <BarIcon label={addPerson.close} icon="close" onPress={onClose} />
+          )
+        }
+      />
+      {live ? null : (
+        <Banner
+          icon="no-connection"
+          lead={noConnection.title}
+          body={noConnection.body}
+        />
+      )}
+      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+        <BusyForm value={busy}>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[
+              styles.body,
+              { paddingBottom: insets.bottom + spacing["2xl"] },
+            ]}
+          >
+            {status.kind === "failed" ? (
+              <Note
+                tone="redline"
+                icon="alert"
+                body={addPerson.problems.failed}
+              />
+            ) : null}
+            <FieldGroup>
+              <Field
+                label={addPerson.name}
+                value={state.name}
+                onChangeText={(value) =>
+                  dispatch({ type: "typed", field: "name", value })
+                }
+                error={errorFor("name")}
+                stacked
+                autoCapitalize="words"
+                autoComplete="name"
+                autoFocus
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => emailRef.current?.focus()}
+              />
+              <Field
+                ref={emailRef}
+                label={addPerson.email}
+                value={state.email}
+                onChangeText={(value) =>
+                  dispatch({ type: "typed", field: "email", value })
+                }
+                error={errorFor("email")}
+                stacked
+                wraps
+                autoCapitalize="none"
+                autoComplete="email"
+                autoCorrect={false}
+                keyboardType="email-address"
+                returnKeyType="done"
+              />
+              <ChoiceField
+                label={addPerson.site}
+                stacked
+                value={siteName(grants[0]?.siteId ?? "")}
+                onPress={() => setPicking(0)}
+              />
+            </FieldGroup>
+            {taken ? (
+              <TakenCard person={taken} organisation={organisation} />
+            ) : (
+              <>
+                <View style={styles.section}>
+                  <SectionTitle
+                    title={addPerson.rolesAt(siteName(grants[0]?.siteId ?? ""))}
+                    aside={addPerson.pickOneOrMore}
+                  />
+                  <RoleList
+                    chosen={grants[0]?.roles ?? []}
+                    onToggle={(role) =>
+                      dispatch({ type: "role", index: 0, role })
+                    }
+                  />
+                  {rolesError ? <FieldError text={rolesError} /> : null}
+                </View>
+                {grants.slice(1).map((grant, offset) => {
+                  const index = offset + 1;
+                  return (
+                    <View key={grant.siteId} style={styles.section}>
+                      <FieldGroup>
+                        <ChoiceField
+                          label={addPerson.site}
+                          stacked
+                          value={siteName(grant.siteId)}
+                          onPress={() => setPicking(index)}
+                        />
+                      </FieldGroup>
+                      <SectionTitle
+                        title={addPerson.rolesAt(siteName(grant.siteId))}
+                        aside={addPerson.pickOneOrMore}
+                      />
+                      <RoleList
+                        chosen={grant.roles}
+                        onToggle={(role) =>
+                          dispatch({ type: "role", index, role })
+                        }
+                      />
+                      <Card>
+                        <ActionRow
+                          icon="close"
+                          label={addPerson.removeSite}
+                          onPress={() =>
+                            dispatch({ type: "remove-site", index })
+                          }
+                        />
+                      </Card>
+                    </View>
+                  );
+                })}
+                {state.companyOpen ? (
+                  <View style={styles.section}>
+                    <SectionTitle
+                      title={addPerson.companyRole}
+                      aside={addPerson.companyApplies}
+                    />
+                    <RoleList
+                      single
+                      chosen={state.companyRole ? [state.companyRole] : []}
+                      onToggle={(role) =>
+                        dispatch({ type: "company-role", role })
+                      }
+                    />
+                  </View>
+                ) : null}
+                <Card>
+                  {another ? (
+                    <ActionRow
+                      icon="plus"
+                      label={addPerson.anotherSite}
+                      onPress={() =>
+                        dispatch({ type: "add-site", siteId: another.id })
+                      }
+                    />
+                  ) : null}
+                  {mayGiveCompanyRole ? (
+                    <ActionRow
+                      icon={state.companyOpen ? "close" : "plus"}
+                      label={
+                        state.companyOpen
+                          ? addPerson.removeCompanyRole
+                          : addPerson.giveCompanyRole
+                      }
+                      onPress={() =>
+                        dispatch({ type: "company", open: !state.companyOpen })
+                      }
+                    />
+                  ) : null}
+                </Card>
+              </>
+            )}
+          </ScrollView>
+        </BusyForm>
+      </KeyboardAvoidingView>
+      {primary}
+      <Picker
+        visible={picking !== null}
+        title={addPerson.site}
+        options={picking === null ? [] : free(picking).map((s) => s.id)}
+        selected={picking === null ? "" : (grants[picking]?.siteId ?? "")}
+        labelOf={siteName}
+        onPick={(siteId) => {
+          if (picking !== null && sites.some((s) => s.id === siteId))
+            dispatch({ type: "site", index: picking, siteId });
+          setPicking(null);
+        }}
+        onClose={() => setPicking(null)}
+      />
+    </View>
+  );
+  if (!ios) return page;
+  // iOS shows it as a page sheet, as the site & account sheet is.
+  return (
+    <Modal
+      visible
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+    >
+      <ShellProvider platform={platform}>
+        <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
+          {page}
+        </SafeAreaInsetsContext.Provider>
+      </ShellProvider>
+    </Modal>
+  );
+}
+
+function FieldError({ text }: { text: string }) {
+  const { colors } = useShell();
+  return (
+    <View accessible accessibilityLiveRegion="polite" style={styles.error}>
+      <Icon name="alert" size={iconSize.small} color={colors.redline} />
+      <HumText type="body" color={colors.redlineText} style={styles.fill}>
+        {text}
+      </HumText>
+    </View>
+  );
+}
+
+/** The roles to pick from, each with its job in one line: checkboxes on Android, checks on iOS. */
+export function RoleList({
+  chosen,
+  single = false,
+  onToggle,
+}: {
+  chosen: readonly Role[];
+  single?: boolean;
+  onToggle: (role: Role) => void;
+}) {
+  const { colors, platform, scheme } = useShell();
+  const tint =
+    scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle;
+  return (
+    <Card
+      radioGroup={
+        single && platform === "android" ? addPerson.companyRole : undefined
+      }
+    >
+      {ADD_FORM_ROLES.map((role) => {
+        const on = chosen.includes(role);
+        return (
+          <Press
+            key={role}
+            label={`${role}, ${ROLE_SUMMARIES[role]}`}
+            role={single ? "radio" : "checkbox"}
+            state={
+              single && platform === "ios" ? { selected: on } : { checked: on }
+            }
+            onPress={() => onToggle(role)}
+            style={[styles.roleRow, on && { backgroundColor: tint }]}
+          >
+            <Mark on={on} round={platform === "ios" || single} />
+            <View style={styles.fill}>
+              <HumText
+                type="body-large"
+                color={colors.textPrimary}
+                style={on ? styles.strong : undefined}
+              >
+                {role}
+              </HumText>
+              <HumText type="body" color={colors.textSecondary}>
+                {ROLE_SUMMARIES[role]}
+              </HumText>
+            </View>
+          </Press>
+        );
+      })}
+    </Card>
+  );
+}
+
+function Mark({ on, round }: { on: boolean; round: boolean }) {
+  const { colors } = useShell();
+  return (
+    <View
+      style={[
+        styles.mark,
+        {
+          borderRadius: round
+            ? peopleStyle.native.mark.roundRadius
+            : peopleStyle.native.mark.squareRadius,
+          borderColor: on ? colors.ctaPrimaryBg : colors.textMuted,
+          backgroundColor: on ? colors.ctaPrimaryBg : "transparent",
+        },
+      ]}
+    >
+      {on ? (
+        <Icon
+          name="check"
+          size={iconSize.small}
+          strokeWidth={peopleStyle.native.mark.checkStroke}
+          color={colors.ctaPrimaryFg}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/** One email, one person (Foundation rule 10): who already holds this email. */
+function TakenCard({
+  person,
+  organisation,
+}: {
+  person: TakenPerson;
+  organisation: string;
+}) {
+  const { colors, scheme } = useShell();
+  const first = firstName(person.name);
+  const ended = person.access === "ended";
+  const held = person.company_role
+    ? [person.company_role]
+    : person.sites.flatMap((s) => s.roles);
+  return (
+    <View
+      accessible
+      style={[
+        styles.taken,
+        {
+          backgroundColor: colors.surface,
+          borderColor: scheme === "dark" ? colors.hairline : "transparent",
+        },
+      ]}
+    >
+      <View style={styles.takenHead}>
+        <Avatar initials={initials(person.name)} access={person.access} />
+        <View style={styles.fill}>
+          <HumText
+            type="body-large"
+            color={colors.textPrimary}
+            style={styles.medium}
+          >
+            {ended
+              ? addPerson.taken.title(person.name)
+              : addPerson.taken.here(person.name)}
+          </HumText>
+          {ended && person.ended_at ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {addPerson.taken.ended(
+                held.join(" · "),
+                shortDate(person.ended_at),
+              )}
+            </HumText>
+          ) : null}
+        </View>
+      </View>
+      {ended ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {addPerson.taken.body(organisation, first)}
+        </HumText>
+      ) : null}
+      <View style={[styles.takenRoles, { borderTopColor: colors.hairline }]}>
+        <HumText type="meta" color={colors.textSecondary}>
+          {addPerson.taken.rolesHad(first)}
+        </HumText>
+        {person.sites
+          .filter((s) => s.roles.length > 0)
+          .map((site) => (
+            <View key={site.id} style={styles.takenSite}>
+              <CodeTile code={site.code} current />
+              <Chips
+                chips={site.roles.map((label) => ({ label, inherited: false }))}
+                muted
+              />
+            </View>
+          ))}
+        {person.company_role ? (
+          <Chips
+            chips={[{ label: person.company_role, inherited: false }]}
+            muted
+          />
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  grabber: {
+    alignSelf: "center",
+    width: nativeSheet.handleWidth,
+    height: nativeSheet.grabberHeight,
+    borderRadius: radius.pill,
+    marginTop: spacing.unit,
+  },
+  strong: { fontWeight: "600" },
+  medium: { fontWeight: "500" },
+  body: {
+    gap: spacing.xl,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+  },
+  section: { gap: spacing.sm },
+  roleRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  mark: {
+    width: peopleStyle.native.mark.size,
+    height: peopleStyle.native.mark.size,
+    marginTop: spacing.unit / 2,
+    borderWidth: peopleStyle.native.mark.stroke,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  error: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.unit,
+  },
+  taken: {
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radius.sheet,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  takenHead: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  takenRoles: {
+    gap: spacing.sm,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  takenSite: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+});

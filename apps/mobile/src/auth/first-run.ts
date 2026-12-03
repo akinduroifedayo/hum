@@ -142,7 +142,11 @@ export function problemText(field: SetupField, problem: SetupProblem): string {
   }
 }
 
-/** The time zone in plain words first, as DESIGN.md asks: `Central Time (Chicago)`. */
+/**
+ * The time zone in plain words first, as DESIGN.md asks: `Central Time
+ * (Chicago)`, `Mountain Time (Edmonton)`. The country some names carry,
+ * `Mountain Time (Canada)`, gives way to the city.
+ */
 export function timeZoneLabel(timeZone: string): string {
   const city = timeZone.split("/").at(-1)?.replaceAll("_", " ") ?? timeZone;
   try {
@@ -152,7 +156,8 @@ export function timeZoneLabel(timeZone: string): string {
     })
       .formatToParts(new Date())
       .find((part) => part.type === "timeZoneName")?.value;
-    return name && name !== city ? `${name} (${city})` : city;
+    const plain = name?.replace(/\s*\(.*\)$/, "");
+    return plain && plain !== city ? `${plain} (${city})` : city;
   } catch {
     return timeZone;
   }

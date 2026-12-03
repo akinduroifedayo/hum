@@ -87,7 +87,7 @@ export function SignInScreen({
       ? { kind: "no-connection" }
       : null,
   );
-  const [paused, setPaused] = useState(false);
+  const paused = failure?.kind === "paused";
   const [forgot, setForgot] = useState(false);
   const { colors, platform, fontScale } = useShell();
   const emailRef = useRef<TextInputInstance>(null);
@@ -95,7 +95,9 @@ export function SignInScreen({
 
   useEffect(() => {
     if (!paused) return;
-    const timer = setTimeout(() => setPaused(false), PAUSE_MS);
+    const timer = setTimeout(() => {
+      setFailure((current) => (current?.kind === "paused" ? null : current));
+    }, PAUSE_MS);
     return () => clearTimeout(timer);
   }, [paused]);
 
@@ -157,7 +159,6 @@ export function SignInScreen({
     if (answer.kind === "unreachable") return fail(offline());
     if (answer.error.error === "paused") {
       setPassword("");
-      setPaused(true);
       return fail({ kind: "paused" });
     }
     fail({ kind: "wrong" });
@@ -357,12 +358,23 @@ export function SignInScreen({
           body={sessionEnded.queuedBody(queued)}
         />
       ) : null}
-      {failure?.kind === "paused" ? (
+      {paused ? (
         <Note
           tone="redline"
           icon="lock"
           title={signIn.paused.title}
           body={signIn.paused.body}
+          action={
+            <TextButton
+              label={signIn.paused.retry}
+              align="start"
+              onPress={() => {
+                setFailure(null);
+                setPassword("");
+                passwordRef.current?.focus();
+              }}
+            />
+          }
         />
       ) : null}
       {failure?.kind === "no-connection" ? (

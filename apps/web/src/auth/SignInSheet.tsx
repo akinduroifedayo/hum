@@ -17,7 +17,13 @@ import {
   SheetNote,
 } from "./Field.tsx";
 
-function Note({ note }: { note: SignInNote | null }) {
+function Note({
+  note,
+  onRetry,
+}: {
+  note: SignInNote | null;
+  onRetry: () => void;
+}) {
   switch (note?.kind) {
     case "paused":
       return (
@@ -26,6 +32,11 @@ function Note({ note }: { note: SignInNote | null }) {
           icon="lock"
           title={authCopy.pausedTitle}
           body={authCopy.pausedBody}
+          action={
+            <button type="button" className="auth-link" onClick={onRetry}>
+              {authCopy.tryAgain}
+            </button>
+          }
         />
       );
     case "no_connection":
@@ -94,7 +105,13 @@ export function SignInSheet({
           <p className="hum-type-body auth-help">{text.help}</p>
         </header>
         <form className="auth-form" onSubmit={submit} noValidate>
-          <Note note={screen.note} />
+          <Note
+            note={screen.note}
+            onRetry={() => {
+              dispatch({ type: "paused_sign_in_retried" });
+              passwordRef.current?.focus();
+            }}
+          />
           <div className={`auth-fields${screen.busy ? " is-busy" : ""}`}>
             <Field label={authCopy.email} errorId={wrong ? errorId : undefined}>
               {(control) => (

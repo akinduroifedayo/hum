@@ -13,6 +13,7 @@ import {
   Animated,
   Pressable,
   type StyleProp,
+  StyleSheet,
   Text,
   type TextStyle,
   useWindowDimensions,
@@ -57,6 +58,34 @@ export function inverse(colors: HumColors, scheme: Scheme) {
   return scheme === "dark"
     ? { bg: colors.textPrimary, fg: colors.canvas }
     : { bg: colors.dock, fg: colors.ctaPrimaryFg };
+}
+
+/**
+ * A site code tile's fill and text. The current or last-opened site's tile is
+ * inverted; any other sits one step above its surface (the tray in light, a
+ * hairline-white tint with a hairline edge in dark).
+ */
+export function codeTile(colors: HumColors, scheme: Scheme, inverted: boolean) {
+  const dark = scheme === "dark";
+  if (inverted) {
+    const { bg, fg } = inverse(colors, scheme);
+    return {
+      style: {
+        backgroundColor: bg,
+        borderColor: bg,
+        borderWidth: StyleSheet.hairlineWidth,
+      },
+      fg,
+    };
+  }
+  return {
+    style: {
+      backgroundColor: dark ? colors.hairline : colors.surfaceSubtle,
+      borderColor: dark ? colors.hairline : "transparent",
+      borderWidth: StyleSheet.hairlineWidth,
+    },
+    fg: colors.textPrimary,
+  };
 }
 
 export function HumText({
@@ -108,6 +137,7 @@ export function Press({
   role = "button",
   state,
   onPress,
+  onLongPress,
   hitSlop,
   largeContentTitle,
   style,
@@ -118,6 +148,7 @@ export function Press({
   role?: AccessibilityRole;
   state?: AccessibilityState;
   onPress?: () => void;
+  onLongPress?: () => void;
   hitSlop?: number;
   largeContentTitle?: string;
   style?: StyleProp<ViewStyle>;
@@ -138,7 +169,8 @@ export function Press({
       accessibilityHint={hint}
       accessibilityState={state}
       onPress={onPress}
-      disabled={onPress === undefined}
+      onLongPress={onLongPress}
+      disabled={onPress === undefined && onLongPress === undefined}
       onPressIn={() => to(motion.pressScale)}
       onPressOut={() => to(1)}
       hitSlop={hitSlop}

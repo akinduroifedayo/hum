@@ -157,7 +157,8 @@
   padding-right: calc(var(--space-md) + 20px);
 }
 .auth-chevron input::-webkit-calendar-picker-indicator {
-  display: none;
+  /* biome-ignore lint/complexity/noImportantStyles: Chrome's own datalist arrow wins otherwise. */
+  display: none !important;
 }
 .auth-chevron .shell-icon {
   position: absolute;
@@ -238,13 +239,21 @@
   grid-template-columns: auto minmax(0, 1fr);
 }
 .auth-note > .shell-icon {
-  grid-row: span 2;
+  grid-row: 1 / span 2;
   margin-top: 1px;
   color: var(--text-muted);
+}
+.auth-note > [role="status"] {
+  display: grid;
+  gap: inherit;
 }
 .auth-note p {
   margin: 0;
   color: var(--text-secondary);
+}
+.auth-note-action {
+  color: var(--text-secondary);
+  justify-self: start;
 }
 .auth-note p.auth-note-title {
   font-weight: 600;
@@ -351,4 +360,23 @@
   to {
     opacity: 0;
   }
+}
+
+/* Invite and reset links (49-08 to 49-10, 49-47, 49-48). */
+.auth-sheet.is-invite {
+  max-width: var(--auth-link-max);
+}
+.auth-input.is-locked {
+  background: var(--bg-tray);
+  color: var(--text-secondary);
+}
+.auth-lock {
+  position: absolute;
+  right: var(--space-md);
+  display: grid;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.auth-tile.is-broken {
+  color: var(--signal-redline);
 }

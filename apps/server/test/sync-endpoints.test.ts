@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { removeRecord, type Site, updateRecord, withActor } from "@hum/db";
-import {
-  type Change,
-  type Json,
-  type PullResponse,
-  type PushResponse,
-  type Receipt,
-  SYNC_REGISTRY,
-  type SyncedTable,
+import type {
+  Change,
+  Json,
+  PullResponse,
+  PushResponse,
+  Receipt,
+  SyncedTable,
 } from "@hum/sync";
 import { FaultInjectingTransport } from "@hum/sync/testing";
 import {
@@ -17,6 +16,7 @@ import {
   type SignedIn,
   type SyncHarness,
   startSyncHarness,
+  WRITABLE_SITES,
 } from "./sync-harness.ts";
 
 const PROBE: SyncedTable = {
@@ -24,6 +24,7 @@ const PROBE: SyncedTable = {
   scope: "site_id",
   ops: ["create", "update", "remove"],
   writable: ["label"],
+  needs: "membership",
 };
 
 function siteChange(
@@ -52,7 +53,7 @@ describe("sync endpoints", () => {
 
   before(async () => {
     h = await startSyncHarness({
-      registry: [...SYNC_REGISTRY, PROBE],
+      registry: [...WRITABLE_SITES, PROBE],
       pageSize: 3,
     });
     ADA = await h.person("Ada Tech");

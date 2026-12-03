@@ -15,9 +15,9 @@ import { credentialFetch, devBuild } from "./server.ts";
  * something at that address that isn't a Hum server, or a password or token
  * this build won't send over plain http, see `mayCarryCredentials`).
  */
-export type Answer<T> =
+export type Answer<T, E = AuthError> =
   | { kind: "ok"; value: T }
-  | { kind: "refused"; error: AuthError }
+  | { kind: "refused"; error: E }
   | { kind: "unreachable" };
 
 export interface PhoneSignIn {
@@ -25,7 +25,12 @@ export interface PhoneSignIn {
   token: string;
 }
 
-type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+
+export interface ApiOptions {
+  fetch?: Fetch;
+  timeoutMs?: number;
+}
 
 export interface AuthApi {
   setupState(): Promise<Answer<"new" | "ready">>;
@@ -47,24 +52,25 @@ function parseSetupState(body: unknown): "new" | "ready" {
   throw new Error("not a setup state");
 }
 
-export function authApi(
+export function apiCaller<E>(
   baseUrl: string,
-  options: { fetch?: Fetch; timeoutMs?: number } = {},
-): AuthApi {
+  parseError: (body: unknown) => E | null,
+  options: ApiOptions = {},
+) {
   const send = options.fetch ?? ((url, init) => fetch(url, init));
   const sendSecret = credentialFetch(baseUrl, devBuild, send);
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
 
-  async function call<T>(
+  return async function call<T>(
     path: string,
     init: {
-      method: "GET" | "POST";
+      method: "GET" | "POST" | "PATCH";
       secret: boolean;
       token?: string;
       body?: unknown;
     },
     parse: (body: unknown) => T,
-  ): Promise<Answer<T>> {
+  ): Promise<Answer<T, E>> {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), timeoutMs);
     try {
@@ -81,15 +87,18 @@ export function authApi(
       });
       const body: unknown = await res.json().catch(() => undefined);
       if (res.ok) return { kind: "ok", value: parse(body) };
-      const error = res.status < 500 ? parseAuthError(body) : null;
+      const error = res.status < 500 ? parseError(body) : null;
       return error ? { kind: "refused", error } : { kind: "unreachable" };
     } catch {
       return { kind: "unreachable" };
     } finally {
       clearTimeout(timer);
     }
-  }
+  };
+}
 
+export function authApi(baseUrl: string, options: ApiOptions = {}): AuthApi {
+  const call = apiCaller(baseUrl, parseAuthError, options);
   return {
     setupState: () =>
       call("/api/setup", { method: "GET", secret: false }, parseSetupState),

@@ -6,8 +6,10 @@ import {
   firstName,
   type KeyValueStore,
   memoryStore,
+  readLastSite,
   readRemembered,
   rememberedFrom,
+  saveLastSite,
   saveRemembered,
 } from "../src/device.ts";
 
@@ -76,6 +78,23 @@ describe("this browser's memory", () => {
       deviceId(refusing, () => uuid),
       uuid,
     );
+  });
+
+  it("remembers the last site it opened, and forgets nothing when storage refuses", () => {
+    const store = memoryStore();
+    assert.equal(readLastSite(store), null);
+    saveLastSite(store, "site-2");
+    assert.equal(readLastSite(store), "site-2");
+    const refusing: KeyValueStore = {
+      getItem: () => {
+        throw new Error("SecurityError");
+      },
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    };
+    saveLastSite(refusing, "site-2");
+    assert.equal(readLastSite(refusing), null);
   });
 
   it("finds a first name", () => {

@@ -1,8 +1,17 @@
 import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp, createDatabaseCheck } from "./app.ts";
+import { createAssetTypesService } from "./asset-types.ts";
+import { createAssetsService } from "./assets.ts";
 import { createAuthService } from "./auth.ts";
-import { databaseLoginProblem } from "./database-login.ts";
+import {
+  databaseLocation,
+  databaseLoginProblem,
+  databaseUnreachableMessage,
+} from "./database-login.ts";
+import { createLocationsService } from "./locations.ts";
+import { createPeopleService } from "./people.ts";
+import { createSitesService } from "./sites.ts";
 import { createSyncService } from "./sync.ts";
 
 const port = Number(process.env.PORT ?? 4000);
@@ -23,9 +32,8 @@ const pool = new pg.Pool({
 pool.on("error", (err) => console.error("postgres pool error:", err.message));
 
 if (databaseUrl) {
-  const problem = await databaseLoginProblem(pool).catch(
-    (err: Error) =>
-      `Hum won't start: it could not check its database login (${err.message}).`,
+  const problem = await databaseLoginProblem(pool).catch((err) =>
+    databaseUnreachableMessage(err, databaseLocation(databaseUrl)),
   );
   if (problem) {
     console.error(problem);
@@ -38,8 +46,17 @@ const checkDatabase = databaseUrl
   ? createDatabaseCheck(pool)
   : () => Promise.reject(new Error("DATABASE_URL is not set"));
 
+const auth = createAuthService({ pool });
 const services = databaseUrl
-  ? { auth: createAuthService({ pool }), sync: createSyncService({ pool }) }
+  ? {
+      auth,
+      sync: createSyncService({ pool }),
+      sites: createSitesService({ pool }),
+      locations: createLocationsService({ pool }),
+      assetTypes: createAssetTypesService({ pool }),
+      assets: createAssetsService({ pool }),
+      people: createPeopleService({ pool, auth }),
+    }
   : undefined;
 
 const server = serve(

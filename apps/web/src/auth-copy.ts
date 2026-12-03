@@ -1,4 +1,4 @@
-import type { SetupField, SetupProblem } from "@hum/session";
+import type { LinkInfo, SetupField, SetupProblem } from "@hum/session";
 
 /** Every word the signed-out screens show (DESIGN.md "Sign in & First Run"). */
 export const authCopy = {
@@ -25,7 +25,7 @@ export const authCopy = {
     "That email and password don’t match. Check both and try again.",
   pausedTitle: "Sign-in is paused",
   pausedBody:
-    "Too many wrong tries. Try again in 15 minutes, or ask your admin to unlock it.",
+    "Too many wrong tries. Wait 15 minutes, or try again after your admin unlocks sign-in.",
   noConnectionBody:
     "Signing in needs a connection. Check Wi-Fi or the network, then try again.",
   setupNoConnectionBody:
@@ -79,6 +79,30 @@ export const authCopy = {
   setUp: (organisation: string, site: string) =>
     `${organisation} and ${site} are set up.`,
 
+  joinTitle: (organisation: string) => `Join ${organisation} on Hum`,
+  yourName: "Your name",
+  setPasswordAndJoin: "Set password and join",
+  notInvitee: (firstName: string) =>
+    `Not ${firstName}? Ask your admin to check the invite.`,
+  resetTitle: "Set a new password",
+  resetHelp:
+    "This reset link works once, for 24 hours. Your old password stops working when you save.",
+  newPassword: "New password",
+  savePasswordAndSignIn: "Save password and sign in",
+  notResetHolder: (firstName: string) =>
+    `Not ${firstName}? Ask your admin to check the link.`,
+  savingPassword: "Saving password…",
+  inviteBrokenTitle: "This invite link no longer works",
+  inviteBrokenBody:
+    "Invite links work once, for 7 days. Ask your admin to copy you a new one. If you already set a password, sign in instead.",
+  resetBrokenTitle: "This reset link no longer works",
+  resetBrokenBody:
+    "Reset links work once, for 24 hours. Ask your admin to copy you a new one.",
+  goToSignIn: "Go to sign in",
+  linkNoConnectionBody:
+    "Setting a password needs a connection. Check Wi-Fi or the network, then try again.",
+  tryAgain: "Try again",
+
   noSiteTitle: "You don’t belong to a site yet",
   noSiteBody: "Ask your admin to add you to a site, then sign in again.",
   signedInAs: (email: string) => `Signed in as ${email}`,
@@ -117,4 +141,19 @@ export function setupProblemMessage(
   problem: SetupProblem,
 ): string | null {
   return (problem === "blank" ? blank[field] : problems[problem]) ?? null;
+}
+
+/** 49-08's line under the title: who added them, as what and where, when the link says. */
+export function joinHelp({
+  added_by,
+  first_site,
+}: Pick<Extract<LinkInfo, { state: "ok" }>, "added_by" | "first_site">) {
+  const finish = "Set a password to finish.";
+  const [first, ...rest] = first_site?.roles ?? [];
+  if (!added_by || !first_site || !first) return finish;
+  const roles = rest.length
+    ? `${[first, ...rest.slice(0, -1)].join(", ")} and ${rest.at(-1)}`
+    : first;
+  const article = /^[AEIOU]/.test(roles) ? "an" : "a";
+  return `${added_by} added you as ${article} ${roles} at ${first_site.name}. ${finish}`;
 }

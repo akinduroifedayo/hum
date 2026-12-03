@@ -37,6 +37,17 @@ function zoneName(
   );
 }
 
+/**
+ * `Mountain Time (Edmonton)`: the generic name with the city after it. Some
+ * engines name a region inside the generic name (`Mountain Time (Canada)`);
+ * the city already says where, so that part goes.
+ */
+export function plainZoneLabel(generic: string, id: string): string {
+  if (!id.includes("/")) return generic || id;
+  const name = generic.replace(/\s*\([^)]*\)$/, "");
+  return `${name} (${city(id)})`;
+}
+
 function city(id: string): string {
   return (id.split("/").at(-1) ?? id).replaceAll("_", " ");
 }
@@ -55,7 +66,7 @@ export function timeZoneOptions(
     );
     return {
       id,
-      label: id.includes("/") ? `${generic} (${city(id)})` : generic || id,
+      label: plainZoneLabel(generic, id),
       detail: `${id} · ${offset || "UTC"}`,
     };
   });

@@ -1,17 +1,12 @@
 import { type SetupField, UNITS, type Units } from "@hum/session";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef } from "react";
 import { authCopy, setupProblemMessage } from "../auth-copy.ts";
 import type {
   AuthEvent,
   FirstRunScreen,
   SetupTextField,
 } from "../auth-model.ts";
-import {
-  resolveTimeZone,
-  type SiteChoices,
-  type TimeZoneOption,
-  timeZoneLabel,
-} from "../site-fields.ts";
+import type { SiteChoices } from "../site-fields.ts";
 import {
   Chevron,
   Field,
@@ -19,50 +14,8 @@ import {
   PasswordInput,
   Primary,
   SheetNote,
+  TimeZoneInput,
 } from "./Field.tsx";
-
-function TimeZoneInput({
-  control,
-  value,
-  options,
-  readOnly,
-  onChange,
-}: {
-  control: object;
-  value: string;
-  options: readonly TimeZoneOption[];
-  readOnly: boolean;
-  onChange: (zone: string) => void;
-}) {
-  const listId = useId();
-  const [text, setText] = useState(() =>
-    value ? timeZoneLabel(value, options) : "",
-  );
-  return (
-    <>
-      <input
-        {...control}
-        className="hum-input auth-input has-trailing"
-        list={listId}
-        autoComplete="off"
-        spellCheck={false}
-        readOnly={readOnly}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          onChange(resolveTimeZone(e.target.value, options) ?? "");
-        }}
-      />
-      <datalist id={listId}>
-        {options.map((o) => (
-          <option key={o.id} value={o.label}>
-            {o.detail}
-          </option>
-        ))}
-      </datalist>
-    </>
-  );
-}
 
 /** `US | Metric` as native radios, so arrow keys move the choice. */
 function UnitsField({

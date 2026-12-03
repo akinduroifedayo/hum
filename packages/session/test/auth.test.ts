@@ -22,6 +22,7 @@ const view: SessionView = {
       code: "D02",
       name: "Dallas Plant 02",
       time_zone: "America/Chicago",
+      currency: "USD",
       roles: ["Technician", "Supervisor"],
     },
     {
@@ -29,6 +30,7 @@ const view: SessionView = {
       code: "T01",
       name: "Tulsa Plant 01",
       time_zone: "America/Chicago",
+      currency: "USD",
       roles: ["Viewer"],
     },
   ],
@@ -52,6 +54,21 @@ const form = {
 describe("session view", () => {
   it("round-trips through JSON", () => {
     assert.deepEqual(parseSessionView(JSON.parse(JSON.stringify(view))), view);
+  });
+
+  it("refuses a view whose site has no currency", () => {
+    const [d02] = view.sites;
+    assert.throws(
+      () => parseSessionView({ ...view, sites: [{ ...d02, currency: 840 }] }),
+      SessionViewError,
+    );
+  });
+
+  it("carries the company-level role to the shells' session", () => {
+    assert.equal(
+      sessionFromView({ ...view, company_role: "Admin" })?.companyRole,
+      "Admin",
+    );
   });
 
   it("refuses a view with units other than US or metric", () => {
@@ -91,9 +108,13 @@ describe("session view", () => {
     assert.ok(session);
     assert.equal(session.person.initials, "DR");
     assert.deepEqual(currentSite(session), {
+      id: "s-2",
       code: "T01",
       name: "Tulsa Plant 01",
+      time_zone: "America/Chicago",
+      currency: "USD",
     });
+    assert.equal(session.companyRole, null);
     assert.equal(currentRole(session), "Viewer");
     assert.equal(sessionFromView(view, "GONE")?.currentSiteCode, "D02");
   });
@@ -120,7 +141,10 @@ describe("session view", () => {
       { ...view, sites: [{ ...d02, roles: [] }, t01] },
       "D02",
     );
-    assert.deepEqual(session?.sites, [{ code: "T01", name: "Tulsa Plant 01" }]);
+    assert.deepEqual(
+      session?.sites.map((s) => s.code),
+      ["T01"],
+    );
     assert.equal(session?.currentSiteCode, "T01");
   });
 });
@@ -161,6 +185,12 @@ describe("first-run form", () => {
         { ...form, site: { ...form.site, currency: "dollars" } },
         "site.currency",
         "bad_currency",
+      ],
+      [{ ...form, site: { ...form.site, name: " " } }, "site.name", "blank"],
+      [
+        { ...form, site: { ...form.site, time_zone: "" } },
+        "site.time_zone",
+        "blank",
       ],
     ];
     for (const [input, field, problem] of cases)

@@ -9,7 +9,8 @@ export type Tab =
       id: TabId;
       label: string;
       built: true;
-      add: { needs: Action; message: string } | null;
+      /** The action a role needs to see `+`; what `+` adds is the tab's own. */
+      add: { needs: Action } | null;
     };
 
 export const tabs: readonly Tab[] = [
@@ -23,7 +24,7 @@ export const tabs: readonly Tab[] = [
     id: "assets",
     label: tabLabels.assets,
     built: true,
-    add: { needs: "editAssetsAndLocations", message: comingLater.add },
+    add: { needs: "editAssetsAndLocations" },
   },
   {
     id: "parts",
@@ -42,11 +43,13 @@ export function tabById(id: TabId): Tab {
   return tab;
 }
 
-export const hasAddButton = (role: Role) =>
-  tabs.some((t) => addButton(t.id, role) !== null);
+export const hasAddButton = (held: readonly Role[]) =>
+  tabs.some((t) => mayAdd(t.id, held));
 
-export function addButton(id: TabId, role: Role): { message: string } | null {
+/** Any role held at the site that allows the tab's add combines (Foundation rule 10). */
+export function mayAdd(id: TabId, held: readonly Role[]): boolean {
   const tab = tabById(id);
-  if (!tab.built || !tab.add || !can(role, tab.add.needs)) return null;
-  return { message: tab.add.message };
+  if (!tab.built || tab.add === null) return false;
+  const { needs } = tab.add;
+  return held.some((r) => can(r, needs));
 }
