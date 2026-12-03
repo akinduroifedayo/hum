@@ -3,6 +3,7 @@ import pg from "pg";
 import { createApp, createDatabaseCheck } from "./app.ts";
 import { createAuthService } from "./auth.ts";
 import { databaseLoginProblem } from "./database-login.ts";
+import { createSitesService } from "./sites.ts";
 import { createSyncService } from "./sync.ts";
 
 const port = Number(process.env.PORT ?? 4000);
@@ -39,7 +40,11 @@ const checkDatabase = databaseUrl
   : () => Promise.reject(new Error("DATABASE_URL is not set"));
 
 const services = databaseUrl
-  ? { auth: createAuthService({ pool }), sync: createSyncService({ pool }) }
+  ? {
+      auth: createAuthService({ pool }),
+      sync: createSyncService({ pool }),
+      sites: createSitesService({ pool }),
+    }
   : undefined;
 
 const server = serve(
