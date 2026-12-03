@@ -110,6 +110,11 @@ export function mayEditLocations(held: HeldRoles): boolean {
   return mayDo(held, "editAssetsAndLocations");
 }
 
+/** Add and edit assets: the same role table row as locations. */
+export function mayEditAssets(held: HeldRoles): boolean {
+  return mayDo(held, "editAssetsAndLocations");
+}
+
 /** A company-level Manager or Admin; the same role held at a site never counts (Foundation rule 12). */
 export function mayEditAssetTypes(held: HeldRoles): boolean {
   return held.company !== null && can(held.company, "editAssetTypes");

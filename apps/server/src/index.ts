@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp, createDatabaseCheck } from "./app.ts";
 import { createAssetTypesService } from "./asset-types.ts";
+import { createAssetsService } from "./assets.ts";
 import { createAuthService } from "./auth.ts";
 import {
   databaseLocation,
@@ -53,6 +54,7 @@ const services = databaseUrl
       sites: createSitesService({ pool }),
       locations: createLocationsService({ pool }),
       assetTypes: createAssetTypesService({ pool }),
+      assets: createAssetsService({ pool }),
       people: createPeopleService({ pool, auth }),
     }
   : undefined;

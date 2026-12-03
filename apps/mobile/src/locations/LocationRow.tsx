@@ -1,6 +1,7 @@
 import { radius, spacing } from "@hum/tokens";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, View, type ViewInstance } from "react-native";
+import { assetCopy } from "../assets/copy.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { toneColors } from "../shell/parts";
@@ -109,7 +110,9 @@ export function LocationRow({
         label={[
           row.name,
           row.code ?? locations.codeLater,
-          locations.insideCount(row.inside),
+          row.assetCount === undefined
+            ? locations.insideCount(row.inside)
+            : assetCopy.assetCount(row.assetCount),
           row.pill?.label,
           path,
         ]
@@ -173,7 +176,7 @@ export function LocationRow({
           ) : null}
         </View>
         <HumText type="meta" mono color={colors.textSecondary}>
-          {row.inside}
+          {row.assetCount ?? row.inside}
         </HumText>
         {ios && onOpen ? (
           <Icon name="chevron-right" size={14} color={colors.textMuted} />

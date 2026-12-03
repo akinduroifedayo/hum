@@ -2,162 +2,210 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
+  type RefObject,
   useEffect,
   useId,
-  useMemo,
+  useLayoutEffect,
   useState,
 } from "react";
+import { Drawing } from "../asset-types/Drawing.tsx";
+import { assetsCopy as assetWords } from "../assets-copy.ts";
+import type { AssetTreeRow } from "../assets-model.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
-import {
-  type NodeId,
-  type TreeKey,
-  type TreeRow,
-  visibleRows,
-} from "../locations-model.ts";
+import type { NodeId } from "../locations-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import type { Assets } from "./useAssets.ts";
 import type { Locations } from "./useLocations.ts";
 
-type ClosingBranch = { siteId: string; id: NodeId; children: TreeRow[] };
-
-const treeKeys = new Set<string>([
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "Home",
-  "End",
-]);
+const height = 28;
+const overscan = 8;
 
 export function LocationTree({
   locations,
+  assets,
+  rows,
   siteName,
+  scrolling,
+  list,
   onOpened,
 }: {
   locations: Locations;
+  assets: Assets;
+  rows: readonly AssetTreeRow[];
   siteName: string;
+  scrolling: RefObject<HTMLDivElement | null>;
+  list: boolean;
   onOpened?: () => void;
 }) {
   const { state, dispatch, editable, openMenu, startRename } = locations;
   const base = useId();
   const rowId = (id: NodeId) => `${base}-${id ?? "site"}`;
-  const rows = useMemo(() => visibleRows(state, siteName), [state, siteName]);
-  const { selected } = state;
-  const [closing, setClosing] = useState<ClosingBranch | null>(null);
+  const selected = assets.activeAsset?.id ?? state.selected;
+  const selectedAt = rows.findIndex((row) => row.id === selected);
+  const search = state.query.trim() !== "";
+  const [windowRows, setWindowRows] = useState({ first: 0, last: 35 });
+  useLayoutEffect(() => {
+    const el = scrolling.current;
+    if (!el) return;
+    const sync = () => {
+      const first = Math.max(0, Math.floor(el.scrollTop / height) - overscan);
+      const last =
+        Math.ceil((el.scrollTop + el.clientHeight) / height) + overscan;
+      setWindowRows((was) =>
+        was.first === first && was.last === last ? was : { first, last },
+      );
+    };
+    const resize = new ResizeObserver(sync);
+    resize.observe(el);
+    el.addEventListener("scroll", sync, { passive: true });
+    sync();
+    return () => {
+      el.removeEventListener("scroll", sync);
+      resize.disconnect();
+    };
+  }, [scrolling]);
 
   useEffect(() => {
-    document
-      .getElementById(`${base}-${selected ?? "site"}`)
-      ?.scrollIntoView({ block: "nearest" });
-  }, [base, selected]);
+    const el = scrolling.current;
+    if (!el || selectedAt < 0) return;
+    const y = selectedAt * height;
+    if (y < el.scrollTop) el.scrollTop = y;
+    else if (y + height > el.scrollTop + el.clientHeight - 12)
+      el.scrollTop = y + height - el.clientHeight + 12;
+  }, [selectedAt, scrolling]);
 
   if (state.load.kind === "loading")
     return <TreeSkeleton siteName={siteName} />;
 
+  const choose = (row: AssetTreeRow | undefined) => {
+    if (!row) return;
+    if (row.asset) assets.openAsset(row.asset);
+    else assets.openLocation(row.id);
+  };
+  const toggle = (row: AssetTreeRow) => {
+    if (search || !row.hasChildren) return;
+    if (row.asset) assets.toggleAsset(row.asset.id);
+    else dispatch({ type: "toggled", id: row.id });
+  };
   const menuAtRow = (id: NodeId) => {
     const rect = document.getElementById(rowId(id))?.getBoundingClientRect();
     if (rect) openMenu(id, { x: rect.left + 24, y: rect.bottom + 2 });
   };
 
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (treeKeys.has(e.key)) {
-      e.preventDefault();
-      setClosing(null);
-      dispatch({ type: "tree_key", key: e.key as TreeKey });
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      onOpened?.();
-    } else if (e.key === "F2" && editable && selected !== null) {
-      e.preventDefault();
-      startRename(selected);
-    } else if (
-      editable &&
-      (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey))
-    ) {
-      e.preventDefault();
-      menuAtRow(selected);
+  const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const current = rows[selectedAt];
+    switch (event.key) {
+      case "ArrowDown":
+        choose(rows[selectedAt + 1]);
+        break;
+      case "ArrowUp":
+        choose(rows[selectedAt < 0 ? 0 : selectedAt - 1]);
+        break;
+      case "Home":
+        choose(rows[0]);
+        break;
+      case "End":
+        choose(rows.at(-1));
+        break;
+      case "ArrowRight":
+        if (current?.open) choose(rows[selectedAt + 1]);
+        else if (current) toggle(current);
+        break;
+      case "ArrowLeft":
+        if (current?.open && !search) toggle(current);
+        else if (current && current.id !== null && !list)
+          choose(rows.find((row) => row.id === current.parent));
+        break;
+      case "Enter":
+        if (current) onOpened?.();
+        else choose(rows[0]);
+        break;
+      case "F2":
+        if (!editable || !current || current.asset || current.id === null)
+          return;
+        startRename(current.id);
+        break;
+      case "ContextMenu":
+      case "F10":
+        if (
+          !editable ||
+          list ||
+          !current ||
+          current.asset ||
+          (event.key === "F10" && !event.shiftKey)
+        )
+          return;
+        menuAtRow(current.id);
+        break;
+      default:
+        return;
     }
+    event.preventDefault();
   };
 
-  const toggle = (row: TreeRow) => {
-    if (state.search !== null) return;
-    const start = rows.indexOf(row) + 1;
-    let end = start;
-    if (row.open)
-      while (end < rows.length && (rows[end]?.depth ?? 0) > row.depth) end++;
-    setClosing(
-      start === end
-        ? null
-        : {
-            siteId: state.siteId,
-            id: row.id,
-            children: rows.slice(start, end),
-          },
-    );
-    dispatch({ type: "toggled", id: row.id });
-  };
-  const drawn = rows.map((row) => ({ row, leaving: false }));
-  if (closing?.siteId === state.siteId && state.search === null) {
-    const index = rows.findIndex((row) => row.id === closing.id && !row.open);
-    if (index >= 0)
-      drawn.splice(
-        index + 1,
-        0,
-        ...closing.children.map((row) => ({ row, leaving: true })),
-      );
-  }
-  const selectedAt = drawn.findIndex(
-    ({ row, leaving }) => !leaving && row.id === selected,
-  );
-  const selectedDepth = drawn[selectedAt]?.row.depth ?? -1;
-  let inSelected = false;
+  const first = Math.min(windowRows.first, Math.max(0, rows.length - overscan));
+  const last = Math.min(rows.length, Math.max(first, windowRows.last));
+  const selectedDepth = selectedAt < 0 ? -1 : (rows[selectedAt]?.depth ?? -1);
+  const showSelected = selectedAt >= first && selectedAt < last;
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useAriaPropsSupportedByRole: both runtime roles are interactive and support aria-label.
     <div
       className="loc-tree"
-      role="tree"
+      role={list ? "listbox" : "tree"}
       tabIndex={0}
-      aria-label={words.treeLabel(siteName)}
-      aria-activedescendant={selectedAt >= 0 ? rowId(selected) : undefined}
+      aria-label={assetWords.treeLabel(siteName)}
+      aria-activedescendant={showSelected ? rowId(selected) : undefined}
       onKeyDown={onKey}
     >
-      {drawn.map(({ row, leaving }, i) => {
-        if (i === selectedAt) inSelected = true;
-        else if (inSelected && row.depth <= selectedDepth) inSelected = false;
-        const hotGuide = inSelected && i !== selectedAt ? selectedDepth : -1;
+      <div aria-hidden="true" style={{ height: first * height }} />
+      {rows.slice(first, last).map((row, offset) => {
+        const i = first + offset;
         const isSelected = i === selectedAt;
-        const select = () => dispatch({ type: "selected", id: row.id });
-        const onContext = (e: MouseEvent) => {
-          if (!editable) return;
-          e.preventDefault();
-          select();
-          openMenu(row.id, { x: e.clientX, y: e.clientY });
+        const menuAllowed = editable && !row.asset && !list;
+        const onContext = (event: MouseEvent) => {
+          if (!menuAllowed) return;
+          event.preventDefault();
+          choose(row);
+          openMenu(row.id, { x: event.clientX, y: event.clientY });
         };
+        const hotGuide =
+          row.parent === selected && i > selectedAt && !list && selectedAt >= 0
+            ? Math.min(selectedDepth, 10)
+            : -1;
         return (
-          // biome-ignore lint/a11y/useKeyWithClickEvents: the tree handles keys; focus stays on it (aria-activedescendant)
+          // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions lint/a11y/useAriaPropsSupportedByRole: both roles accept aria-label and use the parent keyboard controller.
           <div
-            key={row.id ?? ""}
+            key={row.id ?? "site"}
             id={rowId(row.id)}
-            role="treeitem"
-            aria-hidden={leaving || undefined}
-            inert={leaving}
-            onAnimationEnd={leaving ? () => setClosing(null) : undefined}
-            tabIndex={-1}
-            aria-label={row.code ? `${row.name}, ${row.code}` : row.name}
-            aria-level={row.depth + 1}
+            role={list ? "option" : "treeitem"}
+            aria-label={[
+              row.name,
+              row.code,
+              row.count === undefined ? null : assetWords.count(row.count),
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            aria-level={list ? undefined : row.depth + 1}
+            aria-posinset={list ? i + 1 : undefined}
+            aria-setsize={list ? rows.length : undefined}
             aria-selected={isSelected}
-            aria-expanded={row.hasChildren ? row.open : undefined}
-            className={`loc-row${isSelected ? " is-selected" : ""}${row.id === null ? " is-site" : ""}${row.match ? " is-match" : ""}${leaving ? " is-closing" : ""}${hotGuide >= 0 ? " has-hot-guide" : ""}`}
+            aria-expanded={!list && row.hasChildren ? row.open : undefined}
+            className={`loc-row${isSelected ? " is-selected" : ""}${row.id === null ? " is-site" : ""}${row.match ? " is-match" : ""}${hotGuide >= 0 ? " has-hot-guide" : ""}`}
             style={
-              { "--depth": row.depth, "--hot-guide": hotGuide } as CSSProperties
+              {
+                "--depth": Math.min(row.depth, 10),
+                "--hot-guide": hotGuide,
+              } as CSSProperties
             }
             title={row.code ? `${row.code} · ${row.name}` : row.name}
             onClick={() => {
-              select();
+              choose(row);
               onOpened?.();
             }}
             onContextMenu={onContext}
           >
-            {row.hasChildren ? (
+            {list ? null : row.hasChildren && !search ? (
               <button
                 type="button"
                 tabIndex={-1}
@@ -165,8 +213,8 @@ export function LocationTree({
                 aria-label={
                   row.open ? words.collapse(row.name) : words.expand(row.name)
                 }
-                onClick={(e) => {
-                  e.stopPropagation();
+                onClick={(event) => {
+                  event.stopPropagation();
                   toggle(row);
                 }}
               >
@@ -178,19 +226,38 @@ export function LocationTree({
             ) : (
               <span className="loc-chevron" aria-hidden="true" />
             )}
-            <Icon id={row.id === null ? "building" : "pin"} size={14} />
+            {row.asset ? (
+              <Drawing
+                className="asset-row-drawing"
+                size={24}
+                id={
+                  assets.assetTypes.get(row.asset.asset_type_id ?? "")
+                    ?.drawing ?? null
+                }
+              />
+            ) : (
+              <Icon id={row.id === null ? "building" : "pin"} size={14} />
+            )}
             <span className="loc-row-name">{row.name}</span>
-            {editable ? (
+            {list && row.code ? (
+              <span className="loc-count">{row.code}</span>
+            ) : null}
+            {row.count !== undefined ? (
+              <span className="loc-count" aria-hidden="true">
+                {words.number(row.count)}
+              </span>
+            ) : null}
+            {menuAllowed ? (
               <button
                 type="button"
                 tabIndex={-1}
                 className="loc-row-more"
                 aria-label={words.rowActions(row.name)}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  select();
-                  const r = e.currentTarget.getBoundingClientRect();
-                  openMenu(row.id, { x: r.left, y: r.bottom + 2 });
+                onClick={(event) => {
+                  event.stopPropagation();
+                  choose(row);
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  openMenu(row.id, { x: rect.left, y: rect.bottom + 2 });
                 }}
               >
                 <Icon id="more" size={14} />
@@ -199,6 +266,10 @@ export function LocationTree({
           </div>
         );
       })}
+      <div
+        aria-hidden="true"
+        style={{ height: (rows.length - last) * height }}
+      />
     </div>
   );
 }

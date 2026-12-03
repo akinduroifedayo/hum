@@ -15,6 +15,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createAssetTypesApi } from "../asset-types-api.ts";
+import { createAssetsApi } from "../assets-api.ts";
 import { createAuthApi } from "../auth-api.ts";
 import {
   type AuthEvent,
@@ -130,6 +131,7 @@ export function AuthApp() {
   const linksApi = useMemo(() => createLinksApi(), []);
   const peopleApi = useMemo(() => createPeopleApi(), []);
   const locationsApi = useMemo(() => createLocationsApi(), []);
+  const assetsApi = useMemo(() => createAssetsApi(), []);
   const assetTypesApi = useMemo(() => createAssetTypesApi(), []);
   const store = useMemo(browserStore, []);
   const [state, dispatch] = useReducer(authReducer, store, (s) =>
@@ -401,6 +403,7 @@ export function AuthApp() {
           sites={sites}
           people={people}
           locationsApi={locationsApi}
+          assetsApi={assetsApi}
           assetTypes={assetTypes}
           email={screen.view.person.email}
           sync={{ kind: "synced" }}
