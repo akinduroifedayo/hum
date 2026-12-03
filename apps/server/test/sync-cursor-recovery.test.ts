@@ -3,7 +3,11 @@ import { DatabaseSync } from "node:sqlite";
 import { after, before, describe, it } from "node:test";
 import { updateRecord, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
-import { httpTransport, type Transport } from "@hum/sync/device";
+import {
+  httpTransport,
+  type Transport,
+  TransportError,
+} from "@hum/sync/device";
 import type pg from "pg";
 import { createApp } from "../src/app.ts";
 import { createAuthService } from "../src/auth.ts";
@@ -195,5 +199,58 @@ describe("a phone whose pull cursor is refused or foreign (#142)", () => {
     } finally {
       await restored.close();
     }
+  });
+
+  it("a cursor refused again after its reset stops the sync with an error, keeping the work", async () => {
+    const site = await h.createSite("Stubborn Cursor Plant", [ADA]);
+    let refusing = false;
+    let refusals = 0;
+    const refuser = httpTransport({
+      baseUrl: "http://hum.test",
+      token: () => null,
+      fetch: async () => {
+        refusals++;
+        return Response.json(
+          { error: "cursor_refused", sites: [site.id] },
+          { status: 400 },
+        );
+      },
+    });
+    const phone = await h.device(ADA, "phone-stubborn", (http) => ({
+      push: (r) => http.push(r),
+      pull: (r) => (refusing ? refuser : http).pull(r),
+    }));
+    await phone.engine.syncUntilDrained();
+    phone.store.update("site", site.id, { time_zone: "Mars/Olympus" });
+    await phone.engine.syncUntilDrained();
+
+    refusing = true;
+    phone.store.update("site", site.id, { currency: "GBP" });
+    await assert.rejects(
+      phone.engine.syncUntilDrained(),
+      (err) => err instanceof TransportError && err.error === "cursor_refused",
+    );
+
+    assert.equal(refusals, 2);
+    const shown = phone.store.record("site", site.id)?.data;
+    assert.equal(shown?.currency, "GBP");
+    assert.equal(shown?.time_zone, "Mars/Olympus");
+    assert.equal(phone.store.recordSyncState("site", site.id), "needs_review");
+    assert.equal(phone.store.refusedChanges("site", site.id).length, 1);
+    assert.equal(phone.store.pendingCount(), 1);
+
+    refusing = false;
+    await phone.engine.syncUntilDrained();
+    const server = await h.pool.query(
+      "SELECT currency, time_zone FROM site WHERE id = $1",
+      [site.id],
+    );
+    assert.deepEqual(server.rows[0], {
+      currency: "GBP",
+      time_zone: "Europe/Berlin",
+    });
+    assert.equal(phone.store.record("site", site.id)?.data.currency, "GBP");
+    assert.equal(phone.store.refusedChanges("site", site.id).length, 1);
+    assert.equal(phone.store.pendingCount(), 0);
   });
 });
