@@ -332,6 +332,7 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
    - **Shared across the organisation.** Every asset type, starter or custom, is shared by all sites (sites rule 10). Only a company-level Manager or Admin creates or changes asset types; everyone else reads them. Types kept local to one site come in a later milestone.
    - **Fields every asset has:** name, code, location, parent asset, asset state, criticality, make, model, serial number and installed date. These are not type fields and cannot be removed. A type adds its own extra fields on top.
    - **Changing a type needs a connection**, like sites, people and roles (rule 6). Offline, types are read-only.
+   - **US or metric units.** The organisation picks US or metric at first run; starter types are created in that system (`specs/starter-asset-types.md`). Each field's unit can be changed later; Hum does not convert stored values. No starter field is required.
    - **Removing a field** never deletes saved values: assets keep them read-only, in exports and in the audit trail. The field's type (text, number, date, choice, yes or no) cannot change once any asset has a value.
    - **A custom type with no assets** can be archived: it leaves the lists and pickers, stays in the audit trail and can be brought back. A type with assets cannot be archived. Starter types cannot be archived or deleted; their fields and defaults can be changed.
 
