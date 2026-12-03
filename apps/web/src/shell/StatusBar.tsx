@@ -28,7 +28,7 @@ export function StatusBar({
     </>
   );
   return (
-    <footer className="shell-status">
+    <footer className="shell-status" data-theme="dark">
       <button
         ref={commandRef}
         type="button"

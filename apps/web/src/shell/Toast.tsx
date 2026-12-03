@@ -23,7 +23,7 @@ export function Toast({
   return (
     <div className="shell-toast-region" role="status" aria-live="polite">
       {message ? (
-        <div key={message.id} className="shell-toast">
+        <div key={message.id} className="shell-toast" data-theme="dark">
           {message.text}
         </div>
       ) : null}

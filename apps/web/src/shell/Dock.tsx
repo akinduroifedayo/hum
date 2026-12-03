@@ -130,7 +130,7 @@ export function Dock({
   }, [tip]);
 
   return (
-    <nav className="shell-dock" aria-label={copy.modulesNav}>
+    <nav className="shell-dock" data-theme="dark" aria-label={copy.modulesNav}>
       <div className="dock-brand" role="img" aria-label={copy.hum}>
         <Icon id="brand" size={20} />
       </div>
