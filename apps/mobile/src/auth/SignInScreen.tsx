@@ -207,6 +207,7 @@ export function SignInScreen({
         clearWrong();
       }}
       editable={!loading}
+      invalid={wrong}
       placeholder={signIn.emailPlaceholder}
       keyboardType="email-address"
       textContentType="username"

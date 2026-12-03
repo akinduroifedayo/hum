@@ -373,6 +373,8 @@ export function StepHeader({ step }: { step: number }) {
 interface FieldMessages {
   /** Shown in redline under the field (Android) or under the group (iOS). */
   error?: string;
+  /** Marks the field in redline without a message of its own. */
+  invalid?: boolean;
   help?: string;
 }
 
@@ -480,6 +482,7 @@ export function Field({
   ref,
   label,
   error,
+  invalid,
   help,
   stacked,
   leading,
@@ -489,7 +492,7 @@ export function Field({
 }: FieldProps) {
   const { colors, platform, fontScale } = useShell();
   const [focused, setFocused] = useState(false);
-  const red = Boolean(error);
+  const red = Boolean(error) || Boolean(invalid);
   const dim = editable === false ? 0.6 : 1;
   const wrap = fontScale >= largeTextScale && !input.secureTextEntry;
   const scale = useContext(TextScaleOverride) ?? 1;
