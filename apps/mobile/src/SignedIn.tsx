@@ -6,7 +6,7 @@ import {
   roles,
   sessionFromView,
 } from "@hum/session";
-import { type DeviceStore, httpTransport, SyncEngine } from "@hum/sync/device";
+import { type DeviceStore, httpTransport } from "@hum/sync/device";
 import type { NativePlatform } from "@hum/tokens";
 import { useNetworkState } from "expo-network";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -34,28 +34,17 @@ import { DevGroup } from "./shell/DevGroup";
 import { PhoneShell } from "./shell/PhoneShell";
 import { previewAs } from "./shell/session";
 import type { ManageOverlay } from "./shell/sheet.ts";
-import {
-  type Connection,
-  liveStatus,
-  type Preview,
-  previewStatuses,
-} from "./shell/sync";
+import { liveStatus, type Preview, previewStatuses } from "./shell/sync";
 import { ShellProvider } from "./shell/ui";
 import { notOnDevice } from "./sites/copy.ts";
 import { mayOpenSite, withSavedSite } from "./sites/open.ts";
 import { SitesScreen } from "./sites/SitesScreen";
 import { openPhoneStore } from "./sync";
-import { watchSession } from "./sync/person-store.ts";
+import { type LaneStatus, type SyncLane, syncLane } from "./sync/lane.ts";
 
 const next = <T,>(items: readonly T[], item: T) =>
   items[(items.indexOf(item) + 1) % items.length] as T;
 
-/**
- * The shell for a signed-in person, on their own sync store. When it opens it
- * pushes then pulls once; opened at launch, it also asks the server whether
- * the session still stands, staying in the shell when no answer comes and
- * asking again on foreground and every minute until one does.
- */
 export function SignedIn({
   platform,
   profile,
@@ -81,12 +70,15 @@ export function SignedIn({
   const [storeStatus, setStoreStatus] = useState<StoreStatus>({
     status: "opening",
   });
-  const [serverConnection, setServerConnection] =
-    useState<Connection>("online");
   const network = useNetworkState();
   const networkDown = network.isConnected === false;
-  const connection = networkDown ? "offline" : serverConnection;
-  const [syncFailed, setSyncFailed] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<LaneStatus>({
+    pending: 0,
+    uploading: null,
+    connection: networkDown ? "offline" : "online",
+    failureId: null,
+  });
+  const { connection } = syncStatus;
   const [role, setRole] = useState<Role | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [screen, setScreen] = useState<ManageOverlay | null>(null);
@@ -96,10 +88,14 @@ export function SignedIn({
   /** Bumped after every local write and sync, so screens read the store again. */
   const [revision, setRevision] = useState(0);
   const refresh = useRef(() => {});
-  const syncNow = useRef(() => {});
+  const askAgain = useRef(() => {});
+  const lane = useRef<SyncLane | null>(null);
+  const linkUp = useRef(!networkDown);
+  linkUp.current = !networkDown;
   const wasOffline = useRef(networkDown);
   useEffect(() => {
-    if (wasOffline.current && !networkDown) refresh.current();
+    lane.current?.setLink(!networkDown);
+    if (wasOffline.current && !networkDown) askAgain.current();
     wasOffline.current = networkDown;
   }, [networkDown]);
   const callbacks = useRef({ onProfile, onLost });
@@ -123,53 +119,27 @@ export function SignedIn({
     const lost = (error: "signed_out" | "session_ended") => {
       if (live) callbacks.current.onLost(error);
     };
-    const engine = new SyncEngine(
-      opened,
-      watchSession(
-        httpTransport({
-          baseUrl: server,
-          token: () => token,
-          fetch: credentialFetch(server, devBuild),
-        }),
-        lost,
-      ),
-    );
-
-    // One push and pull at a time; a change made meanwhile goes up right after.
-    let running = false;
-    let again = false;
-    const sync = async () => {
-      if (running) {
-        again = true;
-        return;
-      }
-      running = true;
-      try {
-        const pushed = await engine.push();
-        const pulled = pushed && (await engine.pull());
-        if (!live) return;
-        setStoreStatus({ status: "ready", pending: opened.pendingCount() });
-        if (pulled) {
-          setServerConnection("online");
-          setSyncFailed(false);
-          callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
-        } else setServerConnection("offline");
-      } catch (err) {
-        if (!live) return;
-        console.error("sync failed:", err);
-        setStoreStatus({ status: "ready", pending: opened.pendingCount() });
-        setSyncFailed(true);
-      } finally {
-        running = false;
-        if (live) setRevision((r) => r + 1);
-      }
-      if (again && live) {
-        again = false;
-        sync();
-      }
-    };
-    sync();
-    syncNow.current = sync;
+    const started = syncLane({
+      store: opened,
+      transport: httpTransport({
+        baseUrl: server,
+        token: () => token,
+        fetch: credentialFetch(server, devBuild),
+      }),
+      linkUp: linkUp.current,
+      active:
+        AppState.currentState == null || AppState.currentState === "active",
+      onStatus: (status) => {
+        setStoreStatus({ status: "ready", pending: status.pending });
+        setSyncStatus(status);
+        setRevision((r) => r + 1);
+      },
+      onSynced: () =>
+        callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() })),
+      onLost: lost,
+    });
+    lane.current = started;
+    started.sync();
 
     let check: SessionCheck = "done";
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -179,15 +149,16 @@ export function SignedIn({
         .then((answer) => {
           if (!live) return;
           if (answer.kind === "ok") {
-            setServerConnection("online");
+            started.serverAnswered();
             callbacks.current.onProfile((p) => ({ ...p, view: answer.value }));
-          } else if (answer.kind === "unreachable")
-            setServerConnection("offline");
-          else if (
-            answer.error.error === "session_ended" ||
-            answer.error.error === "signed_out"
-          )
+          } else if (
+            answer.kind === "refused" &&
+            (answer.error.error === "session_ended" ||
+              answer.error.error === "signed_out")
+          ) {
+            started.retire();
             lost(answer.error.error);
+          }
           move({ type: "answer", answer });
         });
     const move = (event: CheckEvent) => {
@@ -202,6 +173,7 @@ export function SignedIn({
       if (check === "due" && was !== "due") ask();
     };
     const foreground = AppState.addEventListener("change", (now) => {
+      started.setActive(now === "active");
       if (now === "active") move({ type: "foreground" });
     });
     if (via === "boot") {
@@ -209,27 +181,34 @@ export function SignedIn({
       ask();
     }
     refresh.current = () => {
-      sync();
+      started.sync();
       ask();
     };
+    askAgain.current = ask;
 
     return () => {
       live = false;
+      started.retire();
       foreground.remove();
       clearInterval(timer);
       refresh.current = () => {};
-      syncNow.current = () => {};
+      askAgain.current = () => {};
+      lane.current = null;
       store.current = null;
       opened.close();
     };
   }, [server, personId, token, via]);
 
   const confirmSignOut = () => {
+    const leave = () => {
+      lane.current?.retire();
+      onSignOut();
+    };
     const pending = store.current?.pendingCount() ?? 0;
-    if (pending === 0) return onSignOut();
+    if (pending === 0) return leave();
     Alert.alert(signOut.title(pending), signOut.body, [
       { text: signOut.cancel, style: "cancel" },
-      { text: signOut.confirm, onPress: onSignOut },
+      { text: signOut.confirm, onPress: leave },
     ]);
   };
 
@@ -309,24 +288,23 @@ export function SignedIn({
       storeStatus.status === "opening" ||
       (opened?.record("site", currentSite(session).id) === undefined &&
         connection === "online" &&
-        !syncFailed),
+        syncStatus.failureId === null),
     edit: opened
       ? (edit) => {
           const result = editLocations(opened, currentSite(session).id, edit);
           if (result.ok) {
             setStoreStatus({ status: "ready", pending: opened.pendingCount() });
             setRevision((r) => r + 1);
-            syncNow.current();
+            lane.current?.sync();
           }
           return result;
         }
       : null,
   };
   const live = liveStatus({
+    ...syncStatus,
     pending: storeStatus.status === "ready" ? storeStatus.pending : 0,
-    connection,
     syncedAt: profile.syncedAt,
-    failed: syncFailed,
     now: Date.now(),
   });
   const shellStatus = preview?.status ?? live;
@@ -350,6 +328,7 @@ export function SignedIn({
         onOpenScreen={setScreen}
         typesCount={typesCount}
         onSignOut={confirmSignOut}
+        onRetrySync={() => lane.current?.sync("try-again")}
         locations={locations}
         sheetFooter={
           __DEV__ ? (
