@@ -21,6 +21,7 @@ export function Field({
   label,
   aside,
   help,
+  helpBeside = false,
   error,
   errorId,
   children,
@@ -28,6 +29,8 @@ export function Field({
   label: string;
   aside?: ReactNode;
   help?: string;
+  /** Help to the right of a narrow control (the site's short code). */
+  helpBeside?: boolean;
   error?: string | null;
   /** Another field's error this one is described by (wrong details). */
   errorId?: string;
@@ -48,7 +51,7 @@ export function Field({
     .filter(Boolean)
     .join(" ");
   return (
-    <div className="hum-field auth-field">
+    <div className={`hum-field auth-field${helpBeside ? " is-beside" : ""}`}>
       <div className="auth-label-row">
         <label className="auth-label" htmlFor={id}>
           {label}
@@ -66,6 +69,16 @@ export function Field({
         </p>
       ) : null}
       {error !== undefined ? <FieldError id={ownErrorId} text={error} /> : null}
+    </div>
+  );
+}
+
+/** A control drawn as a select: the chevron sits where the native arrow was. */
+export function Chevron({ children }: { children: ReactNode }) {
+  return (
+    <div className="auth-input-wrap auth-chevron">
+      {children}
+      <Icon id="chevron-down" size={14} />
     </div>
   );
 }

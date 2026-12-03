@@ -101,6 +101,7 @@ export function SignInSheet({
                   className="hum-input auth-input"
                   type="email"
                   name="email"
+                  placeholder={authCopy.emailExample}
                   autoComplete="username"
                   spellCheck={false}
                   readOnly={screen.busy}

@@ -94,7 +94,7 @@ export function currencyOptions(
   const names = new Intl.DisplayNames([locale], { type: "currency" });
   return codes.map((code) => {
     const name = names.of(code);
-    return { code, label: name && name !== code ? `${code} · ${name}` : code };
+    return { code, label: name && name !== code ? `${name} (${code})` : code };
   });
 }
 

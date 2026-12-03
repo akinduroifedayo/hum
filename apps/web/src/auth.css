@@ -115,11 +115,46 @@
 .auth-eye[aria-pressed="true"] {
   color: var(--text-primary);
 }
+.auth-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-lg);
+  align-items: start;
+}
+@media (max-width: 479px) {
+  .auth-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.auth-chevron select {
+  appearance: none;
+}
+.auth-chevron input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+.auth-chevron .shell-icon {
+  position: absolute;
+  right: var(--space-md);
+  color: var(--text-muted);
+  pointer-events: none;
+}
 .auth-help-text {
   margin: 0;
   color: var(--text-muted);
   font-size: 12px;
   line-height: 17px;
+}
+.auth-field.is-beside {
+  grid-template-columns: 120px minmax(0, 1fr);
+  column-gap: var(--space-md);
+  align-items: center;
+}
+.auth-field.is-beside > :not(.hum-input) {
+  grid-column: 1 / -1;
+}
+.auth-field.is-beside > .auth-help-text {
+  grid-column: 2;
+  grid-row: 2;
 }
 .auth-error {
   margin: 0;
@@ -198,12 +233,17 @@
 }
 
 .auth-steps {
-  display: grid;
-  gap: var(--space-sm);
-  margin-bottom: var(--space-sm);
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
+}
+.auth-step {
+  white-space: nowrap;
 }
 .auth-bars {
   display: grid;
+  flex: 1;
   grid-template-columns: repeat(3, 1fr);
   gap: var(--space-unit);
 }

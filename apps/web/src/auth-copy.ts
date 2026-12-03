@@ -15,6 +15,7 @@ export const authCopy = {
   differentEmail: "Sign in with a different email.",
   newToHum: "New to Hum? Ask your admin for an invite link.",
   email: "Email",
+  emailExample: "name@company.com",
   password: "Password",
   forgotLink: "Forgot password?",
   showPassword: "Show password",
@@ -45,15 +46,25 @@ export const authCopy = {
     "Create your admin login",
     "Add your first site",
   ] as const,
+  setupIntro:
+    "This server is new. Create your organisation, your admin login and your first site.",
+  adminIntro: (organisation: string) =>
+    `You’ll be the first admin of ${organisation}. You can add more admins later.`,
+  siteIntro:
+    "A site is one plant or facility, with its own assets, storerooms, crews, time zone and currency. You can add more sites later.",
   organisationName: "Organisation name",
+  organisationExample: "For example, Northfield Foods",
   organisationHelp:
     "The company using Hum. Every site and person sits inside it.",
   yourName: "Your name",
+  workEmail: "Work email",
   newPasswordHelp:
     "At least 12 characters. Hum checks it against lists of leaked passwords.",
   siteName: "Site name",
+  siteNameExample: "For example, Dallas Plant 02",
   shortCode: "Short code",
-  shortCodeHelp: "Shown on the site badge in the dock",
+  shortCodeExample: "D02",
+  shortCodeHelp: "Shown on the site badge in the dock. 2 to 4 characters.",
   timeZone: "Time zone",
   currency: "Currency",
   chooseCurrency: "Choose a currency",

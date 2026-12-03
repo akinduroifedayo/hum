@@ -12,7 +12,13 @@ export type IconId =
   | "search"
   | "menu"
   | "close"
-  | "eye";
+  | "eye"
+  | "chevron-down"
+  | "alert"
+  | "lock"
+  | "wifi-off"
+  | "check-circle"
+  | "sign-out";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";

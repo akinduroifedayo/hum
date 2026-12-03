@@ -8,7 +8,7 @@ import {
   type TimeZoneOption,
   timeZoneLabel,
 } from "../site-fields.ts";
-import { Field, PasswordInput, Primary, SheetNote } from "./Field.tsx";
+import { Chevron, Field, PasswordInput, Primary, SheetNote } from "./Field.tsx";
 
 function TimeZoneInput({
   control,
@@ -31,7 +31,7 @@ function TimeZoneInput({
     <>
       <input
         {...control}
-        className="hum-input auth-input"
+        className="hum-input auth-input has-trailing"
         list={listId}
         autoComplete="off"
         spellCheck={false}
@@ -86,7 +86,6 @@ export function FirstRunSheet({
       : null;
   const edit = (field: keyof SetupForm) => (value: string) =>
     dispatch({ type: "setup_edited", field, value });
-  const zone = choices.timeZones.find((o) => o.id === form.timeZone);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -99,18 +98,26 @@ export function FirstRunSheet({
     label: string,
     extra: {
       help?: string;
+      helpBeside?: boolean;
+      placeholder?: string;
       type?: string;
       autoComplete?: string;
       maxLength?: number;
       upper?: boolean;
     } = {},
   ) => (
-    <Field label={label} help={extra.help} error={errorFor(field)}>
+    <Field
+      label={label}
+      help={extra.help}
+      helpBeside={extra.helpBeside}
+      error={errorFor(field)}
+    >
       {(control) => (
         <input
           {...control}
           className="hum-input auth-input"
           type={extra.type ?? "text"}
+          placeholder={extra.placeholder}
           autoComplete={extra.autoComplete ?? "off"}
           maxLength={extra.maxLength}
           autoCapitalize={extra.upper ? "characters" : undefined}
@@ -131,7 +138,7 @@ export function FirstRunSheet({
     <section className="auth-sheet is-wide" aria-labelledby={titleId}>
       <header className="auth-head">
         <div className="auth-steps">
-          <p className="hum-type-meta">{authCopy.stepOf(step)}</p>
+          <p className="hum-type-meta auth-step">{authCopy.stepOf(step)}</p>
           <div className="auth-bars" aria-hidden="true">
             {[1, 2, 3].map((n) => (
               <span key={n} className={n <= step ? "is-done" : undefined} />
@@ -141,6 +148,13 @@ export function FirstRunSheet({
         <h1 id={titleId} className="hum-type-title-page">
           {authCopy.setupTitles[step - 1]}
         </h1>
+        <p className="hum-type-body auth-help">
+          {step === 1
+            ? authCopy.setupIntro
+            : step === 2
+              ? authCopy.adminIntro(form.organisation.trim())
+              : authCopy.siteIntro}
+        </p>
       </header>
       <form ref={formRef} className="auth-form" onSubmit={submit} noValidate>
         {screen.note ? (
@@ -166,6 +180,7 @@ export function FirstRunSheet({
                 authCopy.organisationName,
                 {
                   help: authCopy.organisationHelp,
+                  placeholder: authCopy.organisationExample,
                   autoComplete: "organization",
                 },
               )
@@ -175,8 +190,9 @@ export function FirstRunSheet({
               {text("admin.name", "name", authCopy.yourName, {
                 autoComplete: "name",
               })}
-              {text("admin.email", "email", authCopy.email, {
+              {text("admin.email", "email", authCopy.workEmail, {
                 type: "email",
+                placeholder: authCopy.emailExample,
                 autoComplete: "username",
               })}
               <Field
@@ -198,50 +214,59 @@ export function FirstRunSheet({
           ) : null}
           {step === 3 ? (
             <>
-              {text("site.name", "siteName", authCopy.siteName)}
+              {text("site.name", "siteName", authCopy.siteName, {
+                placeholder: authCopy.siteNameExample,
+              })}
               {text("site.code", "siteCode", authCopy.shortCode, {
                 help: authCopy.shortCodeHelp,
+                helpBeside: true,
+                placeholder: authCopy.shortCodeExample,
                 maxLength: 4,
                 upper: true,
               })}
-              <Field
-                label={authCopy.timeZone}
-                help={zone?.detail}
-                error={errorFor("site.time_zone")}
-              >
-                {(control) => (
-                  <TimeZoneInput
-                    control={control}
-                    value={form.timeZone}
-                    options={choices.timeZones}
-                    readOnly={busy}
-                    onChange={edit("timeZone")}
-                  />
-                )}
-              </Field>
-              <Field
-                label={authCopy.currency}
-                error={errorFor("site.currency")}
-              >
-                {(control) => (
-                  <select
-                    {...control}
-                    className="hum-input auth-input"
-                    disabled={busy}
-                    value={form.currency}
-                    onChange={(e) => edit("currency")(e.target.value)}
-                  >
-                    {form.currency === "" ? (
-                      <option value="">{authCopy.chooseCurrency}</option>
-                    ) : null}
-                    {choices.currencies.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
+              <div className="auth-pair">
+                <Field
+                  label={authCopy.timeZone}
+                  error={errorFor("site.time_zone")}
+                >
+                  {(control) => (
+                    <Chevron>
+                      <TimeZoneInput
+                        control={control}
+                        value={form.timeZone}
+                        options={choices.timeZones}
+                        readOnly={busy}
+                        onChange={edit("timeZone")}
+                      />
+                    </Chevron>
+                  )}
+                </Field>
+                <Field
+                  label={authCopy.currency}
+                  error={errorFor("site.currency")}
+                >
+                  {(control) => (
+                    <Chevron>
+                      <select
+                        {...control}
+                        className="hum-input auth-input has-trailing"
+                        disabled={busy}
+                        value={form.currency}
+                        onChange={(e) => edit("currency")(e.target.value)}
+                      >
+                        {form.currency === "" ? (
+                          <option value="">{authCopy.chooseCurrency}</option>
+                        ) : null}
+                        {choices.currencies.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                    </Chevron>
+                  )}
+                </Field>
+              </div>
             </>
           ) : null}
         </div>

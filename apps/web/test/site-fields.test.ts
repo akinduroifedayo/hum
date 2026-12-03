@@ -56,9 +56,9 @@ describe("time zone choices", () => {
 });
 
 describe("currency choices", () => {
-  it("leads with the code, so typing it finds it", () => {
+  it("names the currency in words, then its code", () => {
     const [usd] = currencyOptions(["USD"], "en-US");
-    assert.deepEqual(usd, { code: "USD", label: "USD · US Dollar" });
+    assert.deepEqual(usd, { code: "USD", label: "US Dollar (USD)" });
   });
 });
 

@@ -65,7 +65,6 @@ describe("sign-in copy", () => {
       authCopy.organisationName,
       authCopy.organisationHelp,
       authCopy.newPasswordHelp,
-      authCopy.shortCodeHelp,
       authCopy.createOrganisation,
       authCopy.creating("Northfield Foods"),
       authCopy.setUp("Northfield Foods", "Dallas Plant 02"),
@@ -74,6 +73,12 @@ describe("sign-in copy", () => {
     for (const text of verbatim) {
       assert.ok(designMd.includes(text), `"${text}" is not in DESIGN.md`);
     }
+  });
+
+  it("starts the short code help with DESIGN.md's site form helper", () => {
+    const helper = "Shown on the site badge in the dock";
+    assert.ok(designMd.includes(`helper \`${helper}\``));
+    assert.ok(authCopy.shortCodeHelp.startsWith(`${helper}. `));
   });
 
   it("uses the product lead's session-ended line", () => {
