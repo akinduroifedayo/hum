@@ -66,6 +66,7 @@ export type Notice =
 
 export interface LocationsState {
   siteId: string;
+  siteVisit: number;
   load: Load;
   /** Bumped to ask for the list again; the screen fetches on each change. */
   loadCount: number;
@@ -108,16 +109,17 @@ export type LocationsEvent =
   | { type: "submitted"; online: boolean }
   | {
       type: "write_answered";
-      siteId: string;
+      siteVisit: number;
       result: LocationsResult<LocationRow>;
     }
   | { type: "cancelled" }
   | { type: "notice_dismissed" }
   | { type: "reconnected" };
 
-export function openLocations(siteId: string): LocationsState {
+export function openLocations(siteId: string, siteVisit = 0): LocationsState {
   return {
     siteId,
+    siteVisit,
     load: { kind: "loading" },
     loadCount: 0,
     selected: null,
@@ -520,7 +522,7 @@ export function locationsReducer(
     case "site_opened":
       return event.siteId === state.siteId
         ? state
-        : openLocations(event.siteId);
+        : openLocations(event.siteId, state.siteVisit + 1);
     case "list_answered": {
       if (event.siteId !== state.siteId) return state;
       if (event.result.ok)
@@ -618,7 +620,7 @@ export function locationsReducer(
     case "submitted":
       return submit(state, event.online);
     case "write_answered":
-      if (event.siteId !== state.siteId || !busy) return state;
+      if (event.siteVisit !== state.siteVisit || !busy) return state;
       return answerWrite(state, event.result);
     case "cancelled":
       return busy ? state : { ...state, edit: none };

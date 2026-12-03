@@ -58,7 +58,7 @@ const names = (s: LocationsState) =>
 
 const answer = (row: LocationRow): LocationsEvent => ({
   type: "write_answered",
-  siteId: SITE,
+  siteVisit: 0,
   result: { ok: true, value: row },
 });
 
@@ -108,6 +108,36 @@ describe("loading the tree", () => {
     assert.equal(moved.load.kind, "loading");
     assert.equal(moved.siteId, "site-t01");
   });
+});
+
+it("keeps a new save in progress when an earlier visit to the same site answers", () => {
+  const start = (s: LocationsState, id: string) =>
+    run(
+      s,
+      { type: "add_started", parent: null, id },
+      { type: "draft_edited", name: id },
+      { type: "submitted", online: true },
+    );
+  const listAgain = run(
+    start(loaded(), "Old draft"),
+    { type: "site_opened", siteId: "site-t01" },
+    { type: "site_opened", siteId: SITE },
+    {
+      type: "list_answered",
+      siteId: SITE,
+      result: { ok: true, value: { locations: rows, may_edit: true } },
+      roleMayEdit: true,
+    },
+  );
+  const current = start(listAgain, "New draft");
+  assert.equal(current.edit.kind === "adding" && current.edit.phase, "saving");
+  assert.equal(run(current, answer(loc("Old draft", null))), current);
+  const saved = run(current, {
+    type: "write_answered",
+    siteVisit: current.siteVisit,
+    result: { ok: true, value: loc("New draft", null) },
+  });
+  assert.equal(saved.edit.kind, "none");
 });
 
 describe("browsing the tree", () => {
@@ -259,7 +289,7 @@ describe("adding a location", () => {
     });
     const dropped = run(sending, {
       type: "write_answered",
-      siteId: SITE,
+      siteVisit: 0,
       result: { ok: false, error: { error: "no_connection" } },
     });
     const again = run(dropped, { type: "submitted", online: true });
@@ -301,7 +331,7 @@ describe("adding a location", () => {
     );
     const refused = run(sending, {
       type: "write_answered",
-      siteId: SITE,
+      siteVisit: 0,
       result: {
         ok: false,
         error: { error: "invalid", field: "name", problem: "too_long" },
@@ -430,7 +460,7 @@ describe("moving", () => {
     );
     const refused = run(sending, {
       type: "write_answered",
-      siteId: SITE,
+      siteVisit: 0,
       result: { ok: false, error: { error: "location_cycle" } },
     });
     assert.deepEqual(refused.edit.kind === "moving" && refused.edit.problem, {
@@ -470,7 +500,7 @@ describe("refusals", () => {
     );
     const refused = run(sending, {
       type: "write_answered",
-      siteId: SITE,
+      siteVisit: 0,
       result: { ok: false, error: { error: "role_refused" } },
     });
     assert.equal(refused.edit.kind, "none");

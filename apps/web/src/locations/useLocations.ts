@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import type { LocationsApi, LocationsFailure } from "../locations-api.ts";
 import {
   type LocationsEvent,
@@ -54,11 +61,14 @@ export function useLocations({
   const [menu, setMenu] = useState<RowMenu | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
-  const sending = useRef(false);
+  const sending = useRef<number | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     dispatch({ type: "site_opened", siteId });
     setMenu(null);
+    return () => {
+      sending.current = null;
+    };
   }, [siteId]);
 
   const { loadCount } = state;
@@ -88,20 +98,23 @@ export function useLocations({
 
   const submit = useCallback(() => {
     const before = stateRef.current;
+    const visit = before.siteVisit;
+    if (sending.current === visit) return;
     const event = { type: "submitted", online } as const;
     const after = locationsReducer(before, event);
     dispatch(event);
     const request = writeRequest(after);
-    if (sending.current || !saveStarted(before, after) || !request) return;
-    sending.current = true;
+    if (!saveStarted(before, after) || !request) return;
+    sending.current = visit;
     const call =
       request.kind === "create"
         ? api.create(request.siteId, request.body)
         : api.edit(request.id, request.body);
     call.then((result) => {
-      sending.current = false;
+      if (sending.current !== visit) return;
+      sending.current = null;
       if (!result.ok && signedOut(result.error)) onSignedOut();
-      dispatch({ type: "write_answered", siteId: after.siteId, result });
+      dispatch({ type: "write_answered", siteVisit: visit, result });
     });
   }, [api, online, onSignedOut]);
 
