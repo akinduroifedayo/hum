@@ -99,6 +99,17 @@ const glyphs = {
     ],
   },
   plus: { shapes: [{ d: "M12 5v14M5 12h14" }] },
+  lock: {
+    shapes: [{ rect: [5, 11, 14, 10, 2] }, { d: "M8 11V7.5a4 4 0 0 1 8 0V11" }],
+  },
+  upload: { shapes: [{ d: "M12 15.5V4M7.5 8.5 12 4l4.5 4.5M5 20h14" }] },
+  alert: {
+    shapes: [
+      { circle: [12, 12, 9] },
+      { d: "M12 7.5V13" },
+      { circle: [12, 16.5, 0.75], fill: true },
+    ],
+  },
   globe: {
     shapes: [
       { circle: [12, 12, 9] },
