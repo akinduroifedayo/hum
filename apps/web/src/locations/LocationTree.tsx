@@ -5,11 +5,19 @@ import {
   useEffect,
   useId,
   useMemo,
+  useState,
 } from "react";
 import { locationsCopy as words } from "../locations-copy.ts";
-import { type NodeId, type TreeKey, visibleRows } from "../locations-model.ts";
+import {
+  type NodeId,
+  type TreeKey,
+  type TreeRow,
+  visibleRows,
+} from "../locations-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { Locations } from "./useLocations.ts";
+
+type ClosingBranch = { siteId: string; id: NodeId; children: TreeRow[] };
 
 const treeKeys = new Set<string>([
   "ArrowUp",
@@ -34,6 +42,7 @@ export function LocationTree({
   const rowId = (id: NodeId) => `${base}-${id ?? "site"}`;
   const rows = useMemo(() => visibleRows(state, siteName), [state, siteName]);
   const { selected } = state;
+  const [closing, setClosing] = useState<ClosingBranch | null>(null);
 
   useEffect(() => {
     document
@@ -52,6 +61,7 @@ export function LocationTree({
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (treeKeys.has(e.key)) {
       e.preventDefault();
+      setClosing(null);
       dispatch({ type: "tree_key", key: e.key as TreeKey });
     } else if (e.key === "Enter") {
       e.preventDefault();
@@ -68,8 +78,37 @@ export function LocationTree({
     }
   };
 
-  const selectedAt = rows.findIndex((r) => r.id === selected);
-  const selectedDepth = rows[selectedAt]?.depth ?? -1;
+  const toggle = (row: TreeRow) => {
+    if (state.search !== null) return;
+    const start = rows.indexOf(row) + 1;
+    let end = start;
+    if (row.open)
+      while (end < rows.length && (rows[end]?.depth ?? 0) > row.depth) end++;
+    setClosing(
+      start === end
+        ? null
+        : {
+            siteId: state.siteId,
+            id: row.id,
+            children: rows.slice(start, end),
+          },
+    );
+    dispatch({ type: "toggled", id: row.id });
+  };
+  const drawn = rows.map((row) => ({ row, leaving: false }));
+  if (closing?.siteId === state.siteId && state.search === null) {
+    const index = rows.findIndex((row) => row.id === closing.id && !row.open);
+    if (index >= 0)
+      drawn.splice(
+        index + 1,
+        0,
+        ...closing.children.map((row) => ({ row, leaving: true })),
+      );
+  }
+  const selectedAt = drawn.findIndex(
+    ({ row, leaving }) => !leaving && row.id === selected,
+  );
+  const selectedDepth = drawn[selectedAt]?.row.depth ?? -1;
   let inSelected = false;
 
   return (
@@ -81,7 +120,7 @@ export function LocationTree({
       aria-activedescendant={selectedAt >= 0 ? rowId(selected) : undefined}
       onKeyDown={onKey}
     >
-      {rows.map((row, i) => {
+      {drawn.map(({ row, leaving }, i) => {
         if (i === selectedAt) inSelected = true;
         else if (inSelected && row.depth <= selectedDepth) inSelected = false;
         const hotGuide = inSelected && i !== selectedAt ? selectedDepth : -1;
@@ -98,13 +137,16 @@ export function LocationTree({
           <div
             key={row.id ?? ""}
             id={rowId(row.id)}
-            role="treeitem"
+            role={leaving ? undefined : "treeitem"}
+            aria-hidden={leaving || undefined}
+            inert={leaving}
+            onAnimationEnd={leaving ? () => setClosing(null) : undefined}
             tabIndex={-1}
             aria-label={row.code ? `${row.name}, ${row.code}` : row.name}
             aria-level={row.depth + 1}
             aria-selected={isSelected}
             aria-expanded={row.hasChildren ? row.open : undefined}
-            className={`loc-row${isSelected ? " is-selected" : ""}${row.id === null ? " is-site" : ""}${row.match ? " is-match" : ""}`}
+            className={`loc-row${isSelected ? " is-selected" : ""}${row.id === null ? " is-site" : ""}${row.match ? " is-match" : ""}${leaving ? " is-closing" : ""}`}
             style={{ "--depth": row.depth } as CSSProperties}
             title={row.code ? `${row.code} · ${row.name}` : row.name}
             onClick={() => {
@@ -132,8 +174,7 @@ export function LocationTree({
                 }
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (state.search === null)
-                    dispatch({ type: "toggled", id: row.id });
+                  toggle(row);
                 }}
               >
                 <Icon

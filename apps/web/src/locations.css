@@ -61,6 +61,9 @@
   user-select: none;
   animation: loc-row-in 120ms var(--ease-out);
 }
+.loc-row.is-closing {
+  animation: loc-row-out 80ms var(--ease-out) forwards;
+}
 .loc-row.is-site {
   font-weight: 600;
 }
@@ -158,6 +161,17 @@
   from {
     opacity: 0;
     transform: translateY(-4px);
+  }
+}
+@keyframes loc-row-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes loc-fade-out {
+  to {
+    opacity: 0;
   }
 }
 @keyframes loc-fade-in {
@@ -679,6 +693,9 @@ button.loc-crumb {
 @media (prefers-reduced-motion: reduce) {
   .loc-row {
     animation-name: loc-fade-in;
+  }
+  .loc-row.is-closing {
+    animation-name: loc-fade-out;
   }
   .loc-menu {
     animation-name: loc-fade-in;
