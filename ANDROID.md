@@ -1,0 +1,33 @@
+# Android sync verification for Hum #204 and #182
+
+Tested a synthetic Clover fixture, Pixel 7 API 35, Expo Go SDK 58, real Hum API, PostgreSQL and the phone's SQLite. Baseline was main at de0ff63. The zero-queue error pair and offline add, rename and move retest used the compiled f1d768b bundle.
+
+## Reconnect
+
+Compass approved this target for Android and for iOS under #78.
+
+> The first queued push reaches the API within 15 seconds of the API becoming reachable, while the phone is signed in, the app is in the foreground and the network is usable.
+
+On baseline, the phone kept three changes queued for 62 seconds after the API came back. PostgreSQL had zero matching rows and receipts. A new edit pushed the queue. [Baseline screenshot](before-passive-reconnect.png)
+
+| Candidate check | First push at the API | Last push confirmed | Server readback |
+| --- | ---: | ---: | --- |
+| Foreground, connection to API restored | 4.1 s | 4.1 s | One row and one receipt |
+| Offline relaunch, add, rename and move | 4.9 s | 9.9 s | One correctly moved row, three distinct change receipts, one create and two update audit entries |
+| 50 distinct queued creates | 1.8 s | 2.5 s | 50 rows, 50 unique codes, 50 receipts and 50 create audit entries |
+
+The 50-change run seeded the isolated device queue through Hum's own store APIs and measured the time until the last HTTP push response. It had a 2.9 s pull completion. The foreground run delayed forwarding one request to keep Uploading observable. In the offline relaunch case the fixture dropped a committed reply, so the phone retried the same change. Its audit and receipt counts showed one application per change.
+
+[Queued before reconnect](three-queued.png) · [Uploading as the push begins](three-uploading.png) · [Synced after pull](three-synced.png)
+
+## Try again
+
+On the old build, pressing Try again sent no request. The new zero-queue card shows the approved message. A persistent cursor refusal made a real manual retry issue two pulls and bring the card back as a new failure. After the API recovered, Try again cleared the card. The focused tests check exact zero, one and many copy, dismissal across re-renders, ordered push then pull, and one person's outbox staying with that person's bearer session.
+
+[Sync error before](before-sync-error.png) · [Sync error after](after-sync-error.png)
+
+## Gates
+
+Lint, typecheck, build, app and package tests, and all four proofs passed on a dedicated local PostgreSQL cluster. The Android and iOS bundles built. The independent Shipping verifier exercised the exact f1d768b head with live Hono and PostgreSQL and on-disk SQLite, including a hung request, a dropped reply and two account tokens. [Independent verdict](https://github.com/akinduroifedayo/hum/pull/209#issuecomment-7384151578)
+
+The iOS runtime was unavailable on this Mac. [Native iOS follow-up](https://github.com/akinduroifedayo/hum/issues/78)
