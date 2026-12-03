@@ -1,0 +1,567 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import type { PushRequest, Receipt, SyncedRow } from "@hum/sync";
+import { DeviceStore, httpTransport } from "@hum/sync/device";
+import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { addLocation, renameLocation } from "../src/locations/store.ts";
+import { liveStatus, shownSyncError } from "../src/shell/sync.ts";
+import {
+  type LaneStatus,
+  REQUEST_MS,
+  RETRY_MS,
+  type SyncLane,
+  syncLane,
+} from "../src/sync/lane.ts";
+import { storeFileName } from "../src/sync/person-store.ts";
+
+const SERVER = "https://hum.example.test";
+const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
+
+let dir: string;
+const lanes: SyncLane[] = [];
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-lane-"));
+  mock.timers.enable({ apis: ["setTimeout"] });
+});
+afterEach(() => {
+  for (const lane of lanes.splice(0)) lane.retire();
+  mock.timers.reset();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const openStore = (personId = "p-dana") =>
+  DeviceStore.open(
+    nodeSqliteDriver(path.join(dir, storeFileName(SERVER, personId))),
+  );
+
+/** Lets every answer that is already due arrive; no real time passes. */
+async function settle() {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+}
+
+/** Moves the fake clock on, letting answers arrive after each timer. */
+async function wait(ms: number) {
+  for (let step = 0; step < ms; step += 500) {
+    mock.timers.tick(Math.min(500, ms - step));
+    await settle();
+  }
+}
+
+type Mode = "up" | "down" | "hang" | { status: number; error?: string };
+
+/**
+ * A Hum server behind `fetch`, as the phone's real `httpTransport` sees it:
+ * push answers a receipt per change and pull hands back every location.
+ * `down` refuses the connection, `hang` never answers, and a status answers
+ * that error. `hold` keeps answers back until `release`.
+ */
+function hum() {
+  const rows = new Map<string, SyncedRow>();
+  const requests: { path: string; token: string | null; changes: string[] }[] =
+    [];
+  const held: (() => void)[] = [];
+  let inFlight = 0;
+  const server = {
+    mode: "up" as Mode,
+    hold: false,
+    refuseCursors: 0,
+    requests,
+    aborted: [] as string[],
+    maxInFlight: 0,
+    pushes: () => requests.filter((r) => r.path === "/api/sync/push"),
+    release() {
+      for (const go of held.splice(0)) go();
+    },
+    async fetch(url: string, init: RequestInit): Promise<Response> {
+      const route = new URL(url).pathname;
+      init.signal?.addEventListener("abort", () => server.aborted.push(route), {
+        once: true,
+      });
+      const body = JSON.parse(String(init.body));
+      const auth = new Headers(init.headers).get("authorization");
+      requests.push({
+        path: route,
+        token: auth?.replace(/^Bearer /, "") ?? null,
+        changes:
+          route === "/api/sync/push"
+            ? (body as PushRequest).changes.map((c) => c.change_id)
+            : [],
+      });
+      const mode = server.mode;
+      if (mode === "down") throw new TypeError("Network request failed");
+      if (mode === "hang") return new Promise<Response>(() => {});
+      inFlight++;
+      server.maxInFlight = Math.max(server.maxInFlight, inFlight);
+      if (server.hold) await new Promise<void>((go) => held.push(go));
+      inFlight--;
+      if (typeof mode === "object")
+        return Response.json({ error: mode.error ?? "unavailable" }, mode);
+      if (route === "/api/sync/push") {
+        const receipts = (body as PushRequest).changes.map((change) => {
+          const before = rows.get(change.record_id)?.row;
+          const version = Number(before?.version ?? 0) + 1;
+          rows.set(change.record_id, {
+            table: "location",
+            row: {
+              id: change.record_id,
+              site_id: change.site_id,
+              parent_id: null,
+              code: before?.code ?? `LOC-${rows.size + 1}`,
+              deleted_at: null,
+              ...before,
+              ...change.fields,
+              version,
+              field_versions: Object.fromEntries(
+                Object.keys(change.fields).map((f) => [f, version]),
+              ),
+            },
+          });
+          const receipt: Receipt = {
+            change_id: change.change_id,
+            outcome: "applied",
+            record_version: version,
+            field_versions: Object.fromEntries(
+              Object.keys(change.fields).map((f) => [f, version]),
+            ),
+            conflicts: [],
+          };
+          return receipt;
+        });
+        return Response.json({ receipts });
+      }
+      if (server.refuseCursors > 0) {
+        server.refuseCursors--;
+        return Response.json(
+          { error: "cursor_refused", sites: [SITE] },
+          { status: 400 },
+        );
+      }
+      return Response.json({
+        sites: [SITE],
+        pages: [
+          { site_id: SITE, cursor: "c", rows: [...rows.values()], more: false },
+        ],
+      });
+    },
+  };
+  return server;
+}
+
+function start(
+  store: DeviceStore,
+  server: ReturnType<typeof hum>,
+  options: { token?: string; linkUp?: boolean } = {},
+) {
+  const seen: LaneStatus[] = [];
+  const events = { synced: 0, lost: [] as string[] };
+  const lane = syncLane({
+    store,
+    transport: httpTransport({
+      baseUrl: SERVER,
+      token: () => options.token ?? "token-dana",
+      fetch: (url, init) => server.fetch(url, init),
+    }),
+    linkUp: options.linkUp ?? true,
+    active: true,
+    onStatus: (status) => seen.push(status),
+    onSynced: () => events.synced++,
+    onLost: (error) => events.lost.push(error),
+  });
+  lanes.push(lane);
+  return { lane, seen, events, last: () => seen.at(-1) };
+}
+
+const add = (store: DeviceStore, name: string) => {
+  const added = addLocation(store, SITE, name, null);
+  assert.ok(added.ok);
+  return added.id;
+};
+
+describe("phone sync lane", () => {
+  it("uploads queued work on its own once the server answers again, while the link stays up", async () => {
+    const store = openStore();
+    add(store, "Packaging Hall");
+    const server = hum();
+    server.mode = "down";
+    const { lane, last } = start(store, server);
+    lane.sync();
+    await settle();
+    assert.deepEqual(last(), {
+      pending: 1,
+      uploading: null,
+      connection: "offline",
+      failureId: null,
+    });
+
+    server.mode = "up";
+    const before = server.pushes().length;
+    await wait(RETRY_MS);
+    assert.equal(server.pushes().length, before + 1);
+    assert.deepEqual(last(), {
+      pending: 0,
+      uploading: null,
+      connection: "online",
+      failureId: null,
+    });
+
+    const settled = server.requests.length;
+    await wait(60_000);
+    assert.equal(server.requests.length, settled, "no calls while healthy");
+  });
+
+  it("first queued push reaches the server within 15 s of it coming back", async () => {
+    const store = openStore();
+    add(store, "Line 3");
+    const server = hum();
+    server.mode = "hang";
+    const { lane, last } = start(store, server);
+    lane.sync();
+    await wait(1_000);
+    server.mode = "up";
+    let elapsed = 0;
+    while (last()?.pending !== 0) {
+      await wait(500);
+      elapsed += 500;
+      assert.ok(elapsed <= 15_000, `still queued after ${elapsed} ms`);
+    }
+  });
+
+  it("caps an unanswered request at 8 s, then shows No connection and retries", async () => {
+    const store = openStore();
+    add(store, "Line 3");
+    const server = hum();
+    server.mode = "hang";
+    const { lane, last } = start(store, server);
+    lane.sync();
+    await wait(REQUEST_MS - 500);
+    assert.deepEqual(last()?.uploading, { done: 0, total: 1 });
+    await wait(500);
+    assert.deepEqual(server.aborted, ["/api/sync/push"]);
+    assert.equal(last()?.connection, "offline");
+    assert.equal(last()?.pending, 1);
+    server.mode = "up";
+    await wait(RETRY_MS);
+    assert.equal(last()?.pending, 0);
+  });
+
+  it("after an offline relaunch, keeps work queued with no calls, then uploads the moment the link returns", async () => {
+    const before = openStore();
+    add(before, "Packaging Hall");
+    before.close();
+
+    const store = openStore();
+    const server = hum();
+    const { lane, last } = start(store, server, { linkUp: false });
+    lane.sync();
+    await wait(30_000);
+    assert.equal(server.requests.length, 0);
+    assert.deepEqual(last(), {
+      pending: 1,
+      uploading: null,
+      connection: "offline",
+      failureId: null,
+    });
+    assert.equal(store.outbox()[0]?.state, "queued");
+
+    lane.setLink(true);
+    await settle();
+    assert.equal(server.pushes().length, 1);
+    assert.equal(last()?.pending, 0);
+    assert.equal(last()?.connection, "online");
+  });
+
+  it("syncs at once when another call reaches the server after no answer, and not while healthy", async () => {
+    const store = openStore();
+    add(store, "Line 3");
+    const server = hum();
+    server.mode = "down";
+    const { lane, last } = start(store, server);
+    lane.sync();
+    await settle();
+    server.mode = "up";
+    lane.serverAnswered();
+    await settle();
+    assert.equal(last()?.pending, 0);
+    const calls = server.requests.length;
+    lane.serverAnswered();
+    await settle();
+    assert.equal(server.requests.length, calls);
+  });
+
+  it("stops retrying while the link is down", async () => {
+    const store = openStore();
+    add(store, "Line 3");
+    const server = hum();
+    server.mode = "down";
+    const { lane, last } = start(store, server);
+    lane.sync();
+    await settle();
+    lane.setLink(false);
+    const calls = server.requests.length;
+    await wait(60_000);
+    assert.equal(server.requests.length, calls);
+    assert.equal(last()?.connection, "offline");
+  });
+
+  it("stops retrying in the background and syncs again on foreground", async () => {
+    const store = openStore();
+    add(store, "Line 3");
+    const server = hum();
+    server.mode = "down";
+    const { lane, last } = start(store, server);
+    lane.sync();
+    await settle();
+    lane.setActive(false);
+    const calls = server.requests.length;
+    server.mode = "up";
+    await wait(60_000);
+    assert.equal(server.requests.length, calls);
+    lane.setActive(true);
+    await settle();
+    assert.equal(last()?.pending, 0);
+  });
+
+  it("shows Uploading while queued work is in flight, with each record's badge, and Queued before that", async () => {
+    const store = openStore();
+    const hall = add(store, "Packaging Hall");
+    add(store, "Line 3");
+    const server = hum();
+    server.hold = true;
+    const { lane, seen, last } = start(store, server);
+    lane.sync();
+    await settle();
+    assert.deepEqual(last(), {
+      pending: 2,
+      uploading: { done: 0, total: 2 },
+      connection: "online",
+      failureId: null,
+    });
+    assert.equal(store.recordSyncState("location", hall), "uploading");
+    server.hold = false;
+    assert.deepEqual(
+      liveStatus({ ...(last() as LaneStatus), syncedAt: null, now: 0 }).sync,
+      {
+        kind: "uploading",
+        done: 0,
+        total: 2,
+      },
+    );
+    server.release();
+    await settle();
+    assert.deepEqual(last(), {
+      pending: 0,
+      uploading: null,
+      connection: "online",
+      failureId: null,
+    });
+    assert.ok(
+      seen.every((s) => s.uploading === null || s.pending > 0),
+      "never Uploading with nothing queued",
+    );
+  });
+
+  it("runs one push and pull at a time, and catches up once after triggers that land mid-sync", async () => {
+    const store = openStore();
+    const hall = add(store, "Packaging Hall");
+    const server = hum();
+    server.hold = true;
+    const { lane, events } = start(store, server);
+    lane.sync();
+    await settle();
+    assert.ok(renameLocation(store, SITE, hall, "Hall A").ok);
+    lane.sync();
+    lane.sync("try-again");
+    lane.serverAnswered();
+    lane.setActive(false);
+    lane.setActive(true);
+    for (let i = 0; i < 5; i++) {
+      server.release();
+      await settle();
+    }
+    assert.equal(server.maxInFlight, 1);
+    assert.deepEqual(
+      server.requests.map((r) => r.path),
+      ["/api/sync/push", "/api/sync/pull", "/api/sync/push", "/api/sync/pull"],
+    );
+    assert.equal(events.synced, 2);
+    assert.equal(store.pendingCount(), 0);
+  });
+
+  it("shows an answered 5xx as the sync error, online, and recovers on its own", async () => {
+    const store = openStore();
+    add(store, "Line 3");
+    const server = hum();
+    server.mode = { status: 503 };
+    const { lane, last } = start(store, server);
+    lane.sync();
+    await settle();
+    assert.equal(last()?.connection, "online");
+    assert.equal(typeof last()?.failureId, "number");
+    server.mode = "up";
+    await wait(RETRY_MS);
+    assert.deepEqual(last(), {
+      pending: 0,
+      uploading: null,
+      connection: "online",
+      failureId: null,
+    });
+  });
+
+  it("does not retry a refusal on its own, and Try again sends a real push then pull", async () => {
+    const store = openStore();
+    add(store, "Line 3");
+    const server = hum();
+    server.mode = { status: 400, error: "bad_request" };
+    const { lane, last } = start(store, server);
+    lane.sync();
+    await settle();
+    assert.equal(typeof last()?.failureId, "number");
+    const calls = server.requests.length;
+    await wait(60_000);
+    assert.equal(server.requests.length, calls);
+
+    server.mode = "up";
+    lane.sync("try-again");
+    await settle();
+    assert.deepEqual(
+      server.requests.slice(calls).map((r) => r.path),
+      ["/api/sync/push", "/api/sync/pull"],
+    );
+    assert.equal(last()?.failureId, null);
+  });
+
+  it("keeps a dismissed failure hidden through re-renders and automatic retries, and brings it back after a failed Try again", async () => {
+    const store = openStore();
+    add(store, "Line 3");
+    const server = hum();
+    server.mode = { status: 503 };
+    const { lane, last } = start(store, server);
+    lane.sync();
+    await settle();
+    const render = () =>
+      liveStatus({ ...(last() as LaneStatus), syncedAt: null, now: 0 });
+    const first = render().syncError;
+    assert.ok(first);
+    const dismissed = first.failureId;
+    assert.equal(shownSyncError(render(), dismissed), null);
+
+    await wait(RETRY_MS * 3);
+    assert.ok(server.pushes().length >= 3, "retried on its own");
+    assert.equal(shownSyncError(render(), dismissed), null);
+
+    lane.sync("try-again");
+    await settle();
+    const again = shownSyncError(render(), dismissed);
+    assert.ok(again, "a failed Try again shows the message again");
+    assert.notEqual(again.failureId, dismissed);
+    assert.equal(again.queued, 1);
+  });
+
+  it("downloads a refused cursor again once, and shows the error when refused twice", async () => {
+    const store = openStore();
+    const server = hum();
+    const { lane, last } = start(store, server);
+    lane.sync();
+    await settle();
+    server.refuseCursors = 1;
+    lane.sync();
+    await settle();
+    assert.equal(last()?.failureId, null);
+    server.refuseCursors = 2;
+    lane.sync();
+    await settle();
+    assert.equal(typeof last()?.failureId, "number");
+  });
+
+  it("retires on a refused session: reports it once, shows no error and never calls again", async () => {
+    const store = openStore();
+    add(store, "Line 3");
+    const server = hum();
+    server.mode = { status: 401, error: "session_ended" };
+    const { lane, seen, events } = start(store, server);
+    lane.sync();
+    await settle();
+    assert.deepEqual(events.lost, ["session_ended"]);
+    assert.ok(seen.every((s) => s.failureId === null));
+    const calls = server.requests.length;
+    server.mode = "up";
+    lane.sync();
+    lane.sync("try-again");
+    lane.setLink(false);
+    lane.setLink(true);
+    await wait(60_000);
+    assert.equal(server.requests.length, calls);
+    assert.equal(store.pendingCount(), 1);
+  });
+
+  it("once retired, never touches the store when a late answer arrives, and starts nothing", async () => {
+    const store = openStore();
+    add(store, "Line 3");
+    const server = hum();
+    server.hold = true;
+    const { lane, seen, events } = start(store, server);
+    lane.sync();
+    await settle();
+    const statuses = seen.length;
+    lane.retire();
+    assert.deepEqual(server.aborted, ["/api/sync/push"]);
+    server.release();
+    await wait(60_000);
+    lane.sync();
+    lane.setActive(true);
+    await settle();
+    assert.equal(server.requests.length, 1);
+    assert.equal(seen.length, statuses);
+    assert.equal(events.synced, 0);
+    assert.deepEqual(
+      store.outbox().map((e) => [e.state, e.receipt]),
+      [["uploading", null]],
+      "the late receipt was never applied",
+    );
+    store.close();
+
+    const reopened = openStore();
+    assert.equal(reopened.outbox()[0]?.state, "queued");
+    reopened.close();
+  });
+
+  it("sends each person's work only with their own token, from their own store", async () => {
+    const dana = openStore("p-dana");
+    add(dana, "Dana's cage");
+    const danaChange = dana.outbox()[0]?.change.change_id;
+    const server = hum();
+    server.hold = true;
+    const first = start(dana, server, { token: "token-dana" });
+    first.lane.sync();
+    await settle();
+    first.lane.retire();
+    dana.close();
+
+    const marcus = openStore("p-marcus");
+    assert.equal(marcus.pendingCount(), 0);
+    add(marcus, "Marcus's bench");
+    const second = start(marcus, server, { token: "token-marcus" });
+    second.lane.sync();
+    for (let i = 0; i < 3; i++) {
+      server.release();
+      await settle();
+    }
+
+    assert.deepEqual(
+      server
+        .pushes()
+        .map((p) => [p.token, p.changes.includes(danaChange as string)]),
+      [
+        ["token-dana", true],
+        ["token-marcus", false],
+      ],
+    );
+    assert.equal(marcus.pendingCount(), 0);
+    const danaAgain = openStore("p-dana");
+    assert.equal(danaAgain.pendingCount(), 1);
+    danaAgain.close();
+  });
+});
