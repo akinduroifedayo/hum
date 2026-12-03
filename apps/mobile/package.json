@@ -13,18 +13,18 @@
     "@hum/session": "workspace:*",
     "@hum/sync": "workspace:*",
     "@hum/tokens": "workspace:*",
-    "expo": "~53.0.27",
-    "expo-sqlite": "~15.2.14",
-    "expo-status-bar": "~2.2.3",
-    "react": "19.0.0",
-    "react-native": "0.79.6",
-    "react-native-safe-area-context": "5.4.0",
-    "react-native-svg": "15.11.2"
+    "expo": "~58.1.1",
+    "expo-sqlite": "~58.0.18",
+    "expo-status-bar": "~58.0.5",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "5.11.1",
+    "react-native-svg": "15.16.0"
   },
   "devDependencies": {
     "@hum/server": "workspace:*",
     "@types/node": "^22.20.7",
-    "@types/react": "~19.0.10",
-    "typescript": "^5.9.3"
+    "@types/react": "~19.3.3",
+    "typescript": "^6.0.3"
   }
 }
