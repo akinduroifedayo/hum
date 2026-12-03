@@ -8,10 +8,16 @@ import {
 import { type DeviceStore, httpTransport, SyncEngine } from "@hum/sync/device";
 import type { NativePlatform } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
-import { Alert } from "react-native";
+import { Alert, AppState } from "react-native";
 import { authApi } from "./auth/api.ts";
 import { firstRun, noSite, signOut } from "./auth/copy.ts";
 import type { Profile } from "./auth/profile.ts";
+import {
+  type CheckEvent,
+  nextCheck,
+  RECHECK_MS,
+  type SessionCheck,
+} from "./auth/session-check.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
 import type { StoreStatus } from "./shell/copy";
 import { DevGroup } from "./shell/DevGroup";
@@ -33,7 +39,8 @@ const next = <T,>(items: readonly T[], item: T) =>
 /**
  * The shell for a signed-in person, on their own sync store. When it opens it
  * pushes then pulls once; opened at launch, it also asks the server whether
- * the session still stands, staying in the shell when no answer comes.
+ * the session still stands, staying in the shell when no answer comes and
+ * asking again on foreground and every minute until one does.
  */
 export function SignedIn({
   platform,
@@ -107,7 +114,9 @@ export function SignedIn({
       }
     })();
 
-    if (via === "boot")
+    let check: SessionCheck = "done";
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const ask = () =>
       authApi(server)
         .session(token)
         .then((answer) => {
@@ -120,10 +129,31 @@ export function SignedIn({
             answer.error.error === "signed_out"
           )
             lost(answer.error.error);
+          move({ type: "answer", answer });
         });
+    const move = (event: CheckEvent) => {
+      const was = check;
+      check = nextCheck(check, event);
+      if (check === "failing")
+        timer ??= setInterval(() => move({ type: "tick" }), RECHECK_MS);
+      else {
+        clearInterval(timer);
+        timer = undefined;
+      }
+      if (check === "due" && was !== "due") ask();
+    };
+    const foreground = AppState.addEventListener("change", (now) => {
+      if (now === "active") move({ type: "foreground" });
+    });
+    if (via === "boot") {
+      check = "due";
+      ask();
+    }
 
     return () => {
       live = false;
+      foreground.remove();
+      clearInterval(timer);
       store.current = null;
       opened.close();
     };
