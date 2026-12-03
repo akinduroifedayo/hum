@@ -176,6 +176,16 @@ describe("browsing the tree", () => {
     assert.equal(none.search?.total, 0);
     const cleared = run(none, { type: "query_changed", query: "  " });
     assert.equal(cleared.search, null);
+    const picked = run(
+      loaded(),
+      { type: "query_changed", query: "drive" },
+      { type: "selected", id: "drive" },
+      { type: "query_changed", query: "" },
+    );
+    assert.ok(
+      names(picked).includes("        Drive Unit"),
+      "clearing the search keeps the picked location in view",
+    );
   });
 
   it("draws at most the match limit and says how many more there are", () => {

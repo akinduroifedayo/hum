@@ -548,9 +548,13 @@ export function locationsReducer(
     case "tree_key":
       return step(state, event.key);
     case "query_changed": {
-      const search =
-        load.kind === "loaded" ? searchTree(load.tree, event.query) : null;
-      return { ...state, query: event.query, search };
+      if (load.kind !== "loaded") return { ...state, query: event.query };
+      const search = searchTree(load.tree, event.query);
+      if (search || state.selected === null)
+        return { ...state, query: event.query, search };
+      const expanded = new Set(state.expanded);
+      for (const a of load.tree.path(state.selected)) expanded.add(a.id);
+      return { ...state, query: event.query, search, expanded };
     }
     case "add_started":
       if (busy || load.kind !== "loaded" || !load.mayEdit) return state;
