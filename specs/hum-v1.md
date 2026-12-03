@@ -136,8 +136,8 @@ V1 is everything below. The build order further down sequences it; it does not c
 | Area | Done when |
 |---|---|
 | Requests | A person with no account reports a problem from a QR scan in under 60 seconds with a photo. The planner sees it within 5 seconds online. The requester can view status from a link. |
-| Assets | Behaves as set out in "Assets, roles and multi-site rules". Hierarchy of at least 6 levels. Every asset shows history, open work, documents, meters, parts and cost. Nameplate photo fills make, model, serial and ratings for review before saving. QR labels print in a batch. |
-| Work orders | Behaves as set out in "Work order rules" below, on web and phone. Checklists with required readings and sign-off. |
+| Assets | Behaves as set out in "Assets, roles and multi-site rules". Hierarchy of at least 6 levels. Every asset shows history, open work, documents (as set out in "Documents and work instructions rules"), meters, parts and cost. Nameplate photo fills make, model, serial and ratings for review before saving. QR labels print in a batch. |
+| Work orders | Behaves as set out in "Work order rules" below, on web and phone. Checklists with required readings and sign-off. Work instructions and the asset's technical documents on every work order, available offline for assigned work. |
 | Mobile apps, all roles | iOS and Android. Planners, managers, storeroom and admins can do their daily work on the phone: triage requests; create, assign, schedule and approve work orders; manage assets, PMs, parts and purchasing; view dashboards; manage people. Only heavy one-off setup stays web-only: bulk import, the custom report builder, integration and single sign-on configuration. The phone screens are designed for the phone, not shrunk web pages. |
 | Field reliability | Every technician action works with no signal. Closing a routine job takes under 30 seconds with photo and voice, timed from opening close-out to Complete showing Saved on device, online or offline. Sync state is always visible. In a 500-action offline test across 3 phones with forced conflicts, zero entries are lost and every conflict is shown to a person, and every late entry (work order rule 18) lands in the review queue with stock already correct. |
 | Preventive maintenance | Calendar, running-hours and meter triggers, alone or combined; fixed and floating. In a 2-year simulation of 500 PMs with late, early and skipped completions, zero duplicate work orders, and every due cycle ends in exactly one outcome: completed on time, completed early or late, overdue, skipped with a reason, or paused. Behaves as set out in "Preventive maintenance rules". Compliance is reported by asset and team. |
@@ -353,11 +353,29 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | See the audit trail on a record | no | yes | yes | yes | yes | yes | yes | yes | yes |
 | Export the audit trail | no | no | no | no | no | no | no | yes | yes |
 | Settle a conflict on their own edit | no | no | yes | yes | yes | yes | yes | yes | yes |
+| Add, replace and archive documents and work instructions | no | no | no | no | yes | yes | yes | yes | yes |
+| Mark a document "Needs update" | no | no | yes | yes | yes | yes | yes | yes | yes |
+| Approve a safety procedure | no | no | no | no | no | no | yes | yes | yes |
 | Settle anyone's conflict; work the review queue | no | no | no | no | no | no | yes | yes | yes |
 | Add people and give roles | no | no | no | no | no | no | no | no | yes |
 | Create and edit sites | no | no | no | no | no | no | no | no | yes |
 
 Work orders, PMs, parts and purchasing get their own rows when those milestones are ticketed.
+
+## Documents and work instructions rules
+
+Added on 2026-12-02 at Ife's request: people must be able to attach assembly drawings and technical documentation to assets, and work instructions to PMs and work orders, so the person doing the job can follow them, and these must be easy to reach while working. The defaults below are the product lead's calls; Ife can change them.
+
+1. **Two kinds.** A **technical document** describes equipment: assembly drawings, manuals, wiring diagrams, parts lists, data sheets. A **work instruction** says how to do a job, step by step. A **safety procedure** (for example lockout) is a work instruction marked as safety.
+2. **Where they attach.** Technical documents attach to an asset, an asset type (shown on every asset of that type, so one manual serves 40 motors), a location, and later a part. Work instructions attach to a PM and to a work order. A PM's instructions are copied to every work order it creates.
+3. **Easy to reach while working.** A work order shows its own instructions first, then the technical documents of its asset, the asset's parent assets, its asset type and its location, without searching. They are one tap from the asset page and from a QR scan. PDFs and images open inside Hum on web and phone; other files can be downloaded.
+4. **Who adds them.** Planner, Storekeeper, Supervisor, Manager and Admin add, replace and archive documents and instructions; they are master data, like assets. Everyone who can read the site can open them. A Technician or Team lead can mark a document "Needs update" with a note, which shows to the people who can change it.
+5. **Versions.** Uploading a new version keeps the old ones. People see the newest. A work order keeps the version it was issued with, so the record shows what the person actually followed; it can be moved to the newest version before work starts.
+6. **Safety procedures need approval.** A Supervisor, Manager or Admin approves a safety procedure and each new version before it shows on work. AI never drafts, shortens or changes a safety step (AI rule 5).
+7. **Offline.** A phone keeps, with no signal, the instructions for work assigned to its person, and the technical documents a planner has marked "Keep on phones" for that work's asset. Everything else opens when there is signal. The phone shows which documents are on it.
+8. **Nothing is deleted.** Archiving a document removes it from everyday views; work orders that used it keep the version they used. Adding, replacing, approving and archiving are in the audit trail.
+9. **Size.** An admin sets the largest file a site accepts; the proposed default is 100 MB.
+10. **Sequence.** Technical documents on assets, asset types and locations, and work instructions on work orders, come in milestone 2 with photo upload. Instructions on PMs come in milestone 3. Documents on parts come in milestone 4.
 
 ## Import, export and restore rules
 
