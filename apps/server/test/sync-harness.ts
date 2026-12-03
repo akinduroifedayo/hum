@@ -16,6 +16,7 @@ import type pg from "pg";
 import { createApp } from "../src/app.ts";
 import { createAuthService } from "../src/auth.ts";
 import { hashPassword } from "../src/passwords.ts";
+import { createPeopleService } from "../src/people.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
 
@@ -44,6 +45,21 @@ export interface Device {
   restart(): void;
 }
 
+/** Every service the app takes, on one pool. */
+export function services(
+  pool: pg.Pool,
+  registry?: readonly SyncedTable[],
+  pageSize?: number,
+) {
+  const auth = createAuthService({ pool });
+  return {
+    auth,
+    sync: createSyncService({ pool, registry, pageSize }),
+    sites: createSitesService({ pool }),
+    people: createPeopleService({ pool, auth }),
+  };
+}
+
 /**
  * A migrated database behind the real app, set up through first run. People
  * sign in through the auth service and sync with their session's token.
@@ -53,12 +69,14 @@ export async function startSyncHarness(
 ) {
   const db = await freshDatabase();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hum-sync-server-"));
-  const auth = createAuthService({ pool: db.appPool });
-  const sync = createSyncService({ pool: db.appPool, ...options });
-  const sites = createSitesService({ pool: db.appPool });
+  const { auth, sync, ...rest } = services(
+    db.appPool,
+    options.registry,
+    options.pageSize,
+  );
   const app = createApp({
     checkDatabase: async () => ({ version: "test" }),
-    services: { auth, sync, sites },
+    services: { auth, sync, ...rest },
   });
   const first = await auth.setup({
     organisation: { name: "Example Foods Ltd", units: "metric" },

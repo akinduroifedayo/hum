@@ -9,10 +9,8 @@ import {
 } from "@hum/db";
 import {
   type Client,
-  isRole,
   normaliseEmail,
   normaliseSite,
-  type Role,
   type SessionView,
   type SetupField,
   type SetupProblem,
@@ -22,7 +20,7 @@ import {
   type Units,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import { siteVisibleTo } from "./access.ts";
+import { heldAt, heldList, personRoles, siteVisibleTo } from "./access.ts";
 import {
   DUMMY_HASH,
   hashPassword,
@@ -75,7 +73,7 @@ const TOUCH_EVERY = "1 minute";
 const SETUP_LOCK = 6_400_064;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
-function hashToken(token: string): string {
+export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
@@ -93,7 +91,7 @@ async function theOrganisation(
   return res.rows[0];
 }
 
-async function openSession(
+export async function openSession(
   tx: ActorTx,
   organisationId: string,
   personId: string,
@@ -117,12 +115,11 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       id: string;
       name: string;
       email: string;
-      company_role: string | null;
       organisation_id: string;
       organisation_name: string;
       organisation_units: Units;
     }>(
-      `SELECT p.id, p.name, l.email, p.company_role,
+      `SELECT p.id, p.name, l.email,
               o.id AS organisation_id, o.name AS organisation_name,
               o.units AS organisation_units
        FROM person p
@@ -133,10 +130,6 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
     );
     const person = res.rows[0];
     if (!person) throw new Error(`person ${personId} has no login`);
-    const companyRole =
-      person.company_role && isRole(person.company_role)
-        ? person.company_role
-        : null;
     const sites = await pool.query<{
       id: string;
       code: string;
@@ -149,7 +142,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
        ORDER BY s.code`,
       [personId],
     );
-    const roles: Role[] = companyRole ? [companyRole] : [];
+    const held = await personRoles(pool, personId);
     return {
       person: { id: person.id, name: person.name, email: person.email },
       organisation: {
@@ -157,8 +150,11 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
         name: person.organisation_name,
         units: person.organisation_units,
       },
-      company_role: companyRole,
-      sites: sites.rows.map((s) => ({ ...s, roles })),
+      company_role: held.company,
+      sites: sites.rows.map((s) => ({
+        ...s,
+        roles: heldList(heldAt(held, s.id)),
+      })),
     };
   }
 
@@ -217,13 +213,13 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       id: string;
       person_id: string;
       device_id: string;
-      ended_reason: "signed_out" | "idle" | null;
+      ended_reason: "signed_out" | "idle" | "access_ended" | null;
       removed: boolean;
       idle: boolean;
       stale: boolean;
     }>(
       `SELECT s.id, s.person_id, s.device_id, s.ended_reason,
-              p.deleted_at IS NOT NULL AS removed,
+              p.deleted_at IS NOT NULL OR p.access_ended_at IS NOT NULL AS removed,
               s.last_seen_at < clock_timestamp() - $2::interval - $3::interval AS idle,
               s.last_seen_at < clock_timestamp() - $3::interval AS stale
        FROM auth_session s JOIN person p ON p.id = s.person_id
@@ -255,12 +251,13 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       const found = await client.query<{
         id: string;
         person_id: string;
-        password_hash: string;
+        password_hash: string | null;
       }>(
         `SELECT l.id, l.person_id, l.password_hash FROM login l
          JOIN person p ON p.id = l.person_id
          WHERE l.organisation_id = $1 AND l.email = $2
-           AND l.deleted_at IS NULL AND p.deleted_at IS NULL`,
+           AND l.deleted_at IS NULL AND p.deleted_at IS NULL
+           AND p.access_ended_at IS NULL`,
         [organisationId, email],
       );
       const login = found.rows[0];
@@ -278,7 +275,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
         password,
         login?.password_hash ?? DUMMY_HASH,
       );
-      if (!login || !ok) return fail("wrong_details");
+      if (!login?.password_hash || !ok) return fail("wrong_details");
       return { ok: true, login, rehash };
     });
   }
@@ -353,6 +350,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
         await createRecord(tx, "site_member", {
           site_id: site.id,
           person_id: personId,
+          roles: ["Admin"],
         });
         return openSession(
           tx,

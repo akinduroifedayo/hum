@@ -11,8 +11,7 @@ import {
   SESSIONS_ACTOR,
   SIGN_IN_ACTOR,
 } from "../src/auth.ts";
-import { createSitesService } from "../src/sites.ts";
-import { createSyncService } from "../src/sync.ts";
+import { services } from "./sync-harness.ts";
 
 // Invented sample data only.
 const PASSWORD = "pump room seven key";
@@ -44,11 +43,7 @@ async function start() {
   const auth = createAuthService({ pool: db.appPool });
   const app = createApp({
     checkDatabase: async () => ({ version: "test" }),
-    services: {
-      auth,
-      sync: createSyncService({ pool: db.appPool }),
-      sites: createSitesService({ pool: db.appPool }),
-    },
+    services: { ...services(db.appPool), auth },
   });
   const post = (path: string, body: unknown, headers = {}, base = BASE) =>
     app.request(`${base}${path}`, {
@@ -687,11 +682,7 @@ describe("repeated wrong tries pause sign-in (Foundation rule 8)", () => {
       const servers = pools.map((pool) =>
         createApp({
           checkDatabase: async () => ({ version: "test" }),
-          services: {
-            auth: createAuthService({ pool }),
-            sync: createSyncService({ pool }),
-            sites: createSitesService({ pool }),
-          },
+          services: services(pool),
         }),
       );
       const answers = await Promise.all(
