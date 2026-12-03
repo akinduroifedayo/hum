@@ -31,6 +31,7 @@ This document specifies the starter data for the 34 built-in asset types listed 
 | DN | NPS (in) |
 
 Units with no pair stay as they are (V, A, kVA, RPM, %, µm, min, cal/cm², packs/min); kW for duty, capacity and heat rejection stays kW.
+- **Choice field options:** Starter option lists for all 21 `Choice` fields appear in the table below. A company-level `Manager` or `Admin` can add, rename, reorder or remove options later without clearing values already saved on assets.
 - **Out of scope in M1:** default PMs (milestone 3) and spare parts lists (milestone 4).
 
 ## Starter library (34 types)
@@ -71,3 +72,31 @@ Units with no pair stay as they are (V, A, kVA, RPM, %, µm, min, cal/cm², pack
 | 32 | `Dock door or leveller` | Material handling & mobile | `4 / 3 / 2 / 3` → `Crit B` | Bay number (`Text`); Door type (`Choice`); Leveller capacity (`Number`, `t`) |
 | 33 | `Fire protection system` | Safety & building | `5 / 3 / 2 / 4` → `Crit A` | System type (`Choice`); Zone covered (`Text`); Next inspection (`Date`) |
 | 34 | `Building or roof` | Safety & building | `3 / 3 / 3 / 4` → `Crit B` | Structure type (`Choice`); Floor area (`Number`, `m²`); Roof material (`Text`); Drainage zone (`Text`); Last survey (`Date`) |
+
+## Choice field option lists (21 fields)
+
+Every `Choice` field in the starter library ships with the options below. Each list is plain-word, covers common plant equipment, and ends with `Other` (or `Not applicable` where appropriate) so teams can record uncommon hardware without blocking entry.
+
+| # | Asset type | Field | Starter options |
+|---|---|---|---|
+| 02 | `Pump` | `Seal type` | `Mechanical seal`, `Gland packing`, `Magnetic drive`, `Diaphragm`, `Lip seal`, `Other` |
+| 06 | `Fan or blower` | `Drive type` | `Direct drive`, `Belt drive`, `Variable speed`, `Other` |
+| 07 | `Valve` | `Valve type` | `Ball`, `Butterfly`, `Gate`, `Globe`, `Check`, `Diaphragm`, `Control`, `Pressure relief`, `Solenoid`, `Other` |
+| 08 | `Actuator` | `Actuation` | `Pneumatic`, `Electric`, `Hydraulic`, `Manual`, `Other` |
+| 08 | `Actuator` | `Fail position` | `Fail closed`, `Fail open`, `Fail in place`, `Not applicable` |
+| 09 | `Heat exchanger` | `Design` | `Plate and frame`, `Shell and tube`, `Brazed plate`, `Fin-fan (air cooled)`, `Double pipe`, `Scraped surface`, `Other` |
+| 10 | `Boiler` | `Fuel` | `Natural gas`, `Propane (LPG)`, `Fuel oil`, `Electric`, `Dual fuel`, `Biomass`, `Other` |
+| 14 | `Tank or vessel` | `Material` | `Stainless steel (304)`, `Stainless steel (316)`, `Carbon steel`, `HDPE / plastic`, `Fibreglass (FRP)`, `Glass-lined`, `Other` |
+| 15 | `Piping section` | `Material` | `Stainless steel (304)`, `Stainless steel (316)`, `Carbon steel`, `Copper`, `PVC / CPVC`, `HDPE`, `PEX`, `Other` |
+| 17 | `Mixer or agitator` | `Impeller type` | `Propeller`, `Pitched-blade turbine`, `Flat-blade turbine`, `Anchor`, `High-shear`, `Ribbon / helical`, `Paddle`, `Other` |
+| 19 | `Transformer` | `Cooling type` | `Dry type (air cooled)`, `Mineral oil (ONAN / ONAF)`, `Silicone / ester fluid`, `Cast resin`, `Other` |
+| 21 | `Generator` | `Fuel type` | `Diesel`, `Natural gas`, `Propane (LPG)`, `Bi-fuel`, `Other` |
+| 23 | `Sensor or instrument` | `Measured variable` | `Temperature`, `Pressure`, `Flow`, `Level`, `Vibration`, `Speed / RPM`, `pH / conductivity`, `Weight / load`, `Gas / leak`, `Position / proximity`, `Other` |
+| 23 | `Sensor or instrument` | `Output signal` | `4–20 mA`, `0–10 V`, `Digital (switch)`, `HART`, `Modbus / Profibus`, `IO-Link`, `Ethernet / IP`, `Wireless`, `Local gauge only`, `Other` |
+| 27 | `Press` | `Drive type` | `Hydraulic`, `Mechanical`, `Pneumatic`, `Servo-electric`, `Other` |
+| 30 | `Forklift` | `Power source` | `Electric (lead-acid)`, `Electric (lithium-ion)`, `Propane (LPG)`, `Diesel`, `Gasoline / petrol`, `Other` |
+| 30 | `Forklift` | `Tyre type` | `Cushion`, `Solid pneumatic`, `Air pneumatic`, `Polyurethane`, `Non-marking`, `Other` |
+| 31 | `Vehicle` | `Fuel type` | `Gasoline / petrol`, `Diesel`, `Electric`, `Hybrid`, `Propane (LPG)`, `CNG`, `Other` |
+| 32 | `Dock door or leveller` | `Door type` | `Sectional overhead`, `Roll-up steel`, `High-speed fabric`, `Cold-storage / insulated`, `Strip curtain`, `Hydraulic leveller`, `Mechanical leveller`, `Air-powered leveller`, `Other` |
+| 33 | `Fire protection system` | `System type` | `Wet sprinkler`, `Dry sprinkler`, `Pre-action`, `Deluge`, `Clean agent`, `CO₂`, `Foam`, `Kitchen / hood suppression`, `Fire alarm panel`, `Standpipe / hydrant`, `Other` |
+| 34 | `Building or roof` | `Structure type` | `Steel frame`, `Pre-engineered metal`, `Tilt-up concrete`, `Concrete block (CMU)`, `Wood frame`, `Membrane / flat roof`, `Standing-seam metal roof`, `Other` |
