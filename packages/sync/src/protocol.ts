@@ -34,7 +34,9 @@ export type RefusalReason =
   | "field_not_writable"
   | "unknown_record"
   | "wrong_site"
-  | "invalid";
+  | "invalid"
+  /** The change_id is already stored for another person or device. */
+  | "change_id_taken";
 
 /**
  * applied: every field written (or already equal). merged: some fields
@@ -94,12 +96,6 @@ export interface PullResponse {
   sites: string[];
   pages: PullPage[];
 }
-
-/** PLACEHOLDER (#64 removes): who is calling, until sign-in exists. */
-export const PLACEHOLDER_HEADERS = {
-  person: "x-hum-placeholder-person",
-  device: "x-hum-placeholder-device",
-} as const;
 
 export const MAX_CHANGES_PER_PUSH = 500;
 

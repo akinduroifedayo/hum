@@ -27,7 +27,7 @@ describe("schema contract", () => {
     assert.deepEqual(await migrate(pool), []);
   });
 
-  it("covers the tables so far: organisation, site, the audit trail and sync", async () => {
+  it("covers the tables so far: organisation, site, the audit trail, sync and sign-in", async () => {
     const res = await pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' ORDER BY table_name`,
@@ -36,8 +36,12 @@ describe("schema contract", () => {
       res.rows.map((r) => r.table_name),
       [
         "audit_entry",
+        "auth_session",
+        "login",
         "organisation",
+        "person",
         "schema_migration",
+        "sign_in_failure",
         "site",
         "site_member",
         "sync_change",
@@ -108,6 +112,20 @@ describe("schema contract", () => {
           /missing trigger hum_record_stamp/,
           /missing trigger hum_record_audit/,
         ],
+      );
+    });
+
+    it("fails when it is add-only but takes created_by from the insert", async () => {
+      await fails(
+        `CREATE TABLE contract_probe (
+           id uuid PRIMARY KEY, site_id uuid NOT NULL REFERENCES site (id),
+           sync_seq bigint NOT NULL, sync_txid xid8 NOT NULL,
+           created_at timestamptz NOT NULL, created_by text NOT NULL);
+         CREATE TRIGGER hum_add_only_no_change BEFORE UPDATE OR DELETE ON contract_probe
+           FOR EACH ROW EXECUTE FUNCTION hum_add_only_no_change();
+         CREATE TRIGGER hum_add_only_no_truncate BEFORE TRUNCATE ON contract_probe
+           FOR EACH STATEMENT EXECUTE FUNCTION hum_add_only_no_change();`,
+        [/missing trigger hum_add_only_stamp/],
       );
     });
 

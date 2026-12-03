@@ -1,4 +1,16 @@
 import {
+  type AuthError,
+  type Client,
+  isClient,
+  isDeviceId,
+  isUnits,
+  normalisePassword,
+  type SessionView,
+  type SetupField,
+  type SetupProblem,
+  type SetupRequest,
+} from "@hum/session";
+import {
   ProtocolError,
   type PullResponse,
   type PushResponse,
@@ -6,10 +18,41 @@ import {
   parsePushRequest,
 } from "@hum/sync";
 import { type Context, Hono } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { csrf } from "hono/csrf";
 import type { Pool } from "pg";
+import type { AuthService, Identity } from "./auth.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
-import type { Identify, Identity } from "./identity.ts";
+import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
 import type { SyncService } from "./sync.ts";
+
+export const SESSION_COOKIE = "hum_session";
+// Browsers cap cookie lifetimes near 400 days; the server ends idle sessions
+// and re-issues the cookie on every signed-in answer.
+const COOKIE_MAX_AGE = 400 * 24 * 60 * 60;
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const MAX_EMAIL = 320;
+const MAX_PASSWORD = 1024;
+
+type SetupText = Exclude<
+  SetupField,
+  "organisation.units" | "client" | "device_id"
+>;
+
+/**
+ * Each first-run text field's cap, and the problem it answers when it runs
+ * over the cap or holds U+0000.
+ */
+const SETUP_TEXT: Record<SetupText, { cap: number; problem: SetupProblem }> = {
+  "organisation.name": { cap: 200, problem: "too_long" },
+  "admin.name": { cap: 200, problem: "too_long" },
+  "admin.email": { cap: MAX_EMAIL, problem: "bad_email" },
+  "admin.password": { cap: MAX_PASSWORD, problem: "password_too_long" },
+  "site.name": { cap: 200, problem: "too_long" },
+  "site.code": { cap: 16, problem: "bad_code" },
+  "site.time_zone": { cap: 64, problem: "bad_time_zone" },
+  "site.currency": { cap: 16, problem: "bad_currency" },
+};
 
 export function createDatabaseCheck(pool: Pool): DatabaseCheck {
   return async () => {
@@ -22,15 +65,119 @@ export function createDatabaseCheck(pool: Pool): DatabaseCheck {
   };
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function field(body: unknown, ...path: string[]): string {
+  let value: unknown = body;
+  for (const key of path) value = isObject(value) ? value[key] : undefined;
+  return typeof value === "string" ? value : "";
+}
+
+/**
+ * A text field of a request body: "" when absent, null when it holds U+0000
+ * (Postgres can't store it) or runs over its cap.
+ */
+function text(body: unknown, cap: number, ...path: string[]): string | null {
+  const value = field(body, ...path);
+  return value.length > cap || value.includes("\0") ? null : value;
+}
+
+function readSetup(
+  body: unknown,
+): Omit<SetupRequest, "client" | "device_id"> | AuthError {
+  const values = {} as Record<SetupText, string>;
+  for (const [name, { cap, problem }] of Object.entries(SETUP_TEXT) as Array<
+    [SetupText, (typeof SETUP_TEXT)[SetupText]]
+  >) {
+    const value = text(body, cap, ...name.split("."));
+    if (value === null) return { error: "invalid", field: name, problem };
+    values[name] = value;
+  }
+  const units = field(body, "organisation", "units");
+  if (!isUnits(units))
+    return {
+      error: "invalid",
+      field: "organisation.units",
+      problem: "bad_units",
+    };
+  return {
+    organisation: { name: values["organisation.name"], units },
+    admin: {
+      name: values["admin.name"],
+      email: values["admin.email"],
+      password: normalisePassword(values["admin.password"]),
+    },
+    site: {
+      name: values["site.name"],
+      code: values["site.code"],
+      time_zone: values["site.time_zone"],
+      currency: values["site.currency"],
+    },
+  };
+}
+
+async function readBody(c: Context): Promise<unknown> {
+  return c.req.json().catch(() => undefined);
+}
+
+/** The client kind and device id every sign-in and first run carries. */
+function readDevice(
+  body: unknown,
+): { client: Client; device_id: string } | AuthError {
+  const client = field(body, "client");
+  const deviceId = field(body, "device_id");
+  if (!isClient(client))
+    return { error: "invalid", field: "client", problem: "bad_client" };
+  if (!isDeviceId(deviceId))
+    return { error: "invalid", field: "device_id", problem: "bad_device_id" };
+  return { client, device_id: deviceId.toLowerCase() };
+}
+
+function bearer(c: Context): string | undefined {
+  const match = /^Bearer (\S+)$/.exec(c.req.header("authorization") ?? "");
+  return match?.[1];
+}
+
+function credential(c: Context): string | undefined {
+  return bearer(c) ?? getCookie(c, SESSION_COOKIE);
+}
+
+function deny(c: Context, error: AuthError, status: 400 | 401 | 409 | 429) {
+  return c.json(error, status);
+}
+
+function setSessionCookie(c: Context, token: string) {
+  const url = new URL(c.req.url);
+  setCookie(c, SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "Lax",
+    path: "/",
+    secure: !(url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname)),
+    maxAge: COOKIE_MAX_AGE,
+  });
+}
+
+/** Answers with the session view, plus the token for a phone or a cookie for web. */
+function signedIn(
+  c: Context,
+  client: Client,
+  token: string,
+  view: SessionView,
+) {
+  if (client === "phone") return c.json({ ...view, token });
+  setSessionCookie(c, token);
+  return c.json(view);
+}
+
 export function createApp({
   checkDatabase,
-  sync,
-  identify,
+  services,
 }: {
   checkDatabase: DatabaseCheck;
-  sync?: SyncService;
-  /** Without one, the sync routes answer 401. */
-  identify?: Identify;
+  /** Without them, only the health routes exist. */
+  services?: { auth: AuthService; sync: SyncService };
 }) {
   const app = new Hono();
 
@@ -41,14 +188,99 @@ export function createApp({
     });
   }
 
+  if (!services) return app;
+  const { auth, sync } = services;
+
+  app.use("/api/*", csrf());
+  app.use("/api/*", async (c, next) => {
+    if (
+      c.req.method !== "GET" &&
+      c.req.method !== "HEAD" &&
+      !/^application\/json\b/i.test(c.req.header("content-type") ?? "")
+    )
+      return c.json({ error: "unsupported_media_type" }, 415);
+    await next();
+  });
+
+  async function identify(
+    c: Context,
+  ): Promise<
+    { ok: true; identity: Identity } | { ok: false; error: AuthError }
+  > {
+    const fromHeader = bearer(c);
+    const token = fromHeader ?? getCookie(c, SESSION_COOKIE);
+    if (!token) return { ok: false, error: { error: "signed_out" } };
+    const found = await auth.authenticate(token);
+    if (!found.ok) return { ok: false, error: { error: found.error } };
+    if (!fromHeader) setSessionCookie(c, token);
+    return found;
+  }
+
+  app.get("/api/setup", async (c) =>
+    c.json({ state: await auth.setupState() }),
+  );
+
+  app.post("/api/setup", async (c) => {
+    const body = await readBody(c);
+    const device = readDevice(body);
+    if ("error" in device) return deny(c, device, 400);
+    const form = readSetup(body);
+    if ("error" in form) return deny(c, form, 400);
+    const { client, device_id } = device;
+    const result = await auth.setup({ ...form, client, device_id });
+    if (result.ok) return signedIn(c, client, result.token, result.view);
+    if (result.error === "already_set_up")
+      return deny(c, { error: "already_set_up" }, 409);
+    return deny(
+      c,
+      { error: "invalid", field: result.field, problem: result.problem },
+      400,
+    );
+  });
+
+  app.post("/api/auth/sign-in", async (c) => {
+    const body = await readBody(c);
+    const device = readDevice(body);
+    if ("error" in device) return deny(c, device, 400);
+    const email = text(body, MAX_EMAIL, "email");
+    const password = text(body, MAX_PASSWORD, "password");
+    if (email === null || password === null) {
+      await verifyPassword("", DUMMY_HASH);
+      return deny(c, { error: "wrong_details" }, 401);
+    }
+    const { client, device_id } = device;
+    const result = await auth.signIn({
+      email,
+      password: normalisePassword(password),
+      client,
+      device_id,
+    });
+    if (result.ok) return signedIn(c, client, result.token, result.view);
+    return result.error === "paused"
+      ? deny(c, { error: "paused" }, 429)
+      : deny(c, { error: "wrong_details" }, 401);
+  });
+
+  app.post("/api/auth/sign-out", async (c) => {
+    const token = credential(c);
+    if (token) await auth.signOut(token);
+    deleteCookie(c, SESSION_COOKIE, { path: "/" });
+    return c.body(null, 204);
+  });
+
+  app.get("/api/session", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    return c.json(await auth.view(who.identity.person_id));
+  });
+
   const syncRoute = <T>(
     parse: (body: unknown) => T,
-    run: (service: SyncService, who: Identity, request: T) => Promise<unknown>,
+    run: (who: Identity, request: T) => Promise<unknown>,
   ) =>
     async function handle(c: Context) {
-      const who = identify?.(c.req.raw.headers);
-      if (!who) return c.json({ error: "unauthorized" }, 401);
-      if (!sync) return c.json({ error: "sync is not configured" }, 503);
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
       let request: T;
       try {
         request = parse(await c.req.json());
@@ -57,15 +289,15 @@ export function createApp({
           return c.json({ error: err.message }, 400);
         throw err;
       }
-      return c.json(await run(sync, who, request));
+      return c.json(await run(who.identity, request));
     };
 
   app.post(
     "/api/sync/push",
     syncRoute(
       parsePushRequest,
-      async (service, who, { changes }): Promise<PushResponse> => ({
-        receipts: await service.push(who, changes),
+      async (who, { changes }): Promise<PushResponse> => ({
+        receipts: await sync.push(who, changes),
       }),
     ),
   );
@@ -73,8 +305,7 @@ export function createApp({
     "/api/sync/pull",
     syncRoute(
       parsePullRequest,
-      (service, who, request): Promise<PullResponse> =>
-        service.pull(who, request),
+      (who, request): Promise<PullResponse> => sync.pull(who, request),
     ),
   );
 

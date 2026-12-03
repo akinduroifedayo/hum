@@ -8,9 +8,13 @@ export function shortName(name: string): string {
   return last ? `${first[0]}. ${last}` : first;
 }
 
-export function previewAs(role: Role): Session {
+/** The session with `role` at every site, for the development role preview. */
+export function previewAs(
+  role: Role,
+  session: Session = sampleSession,
+): Session {
   return {
-    ...sampleSession,
-    roleAt: Object.fromEntries(sampleSession.sites.map((s) => [s.code, role])),
+    ...session,
+    roleAt: Object.fromEntries(session.sites.map((s) => [s.code, role])),
   };
 }

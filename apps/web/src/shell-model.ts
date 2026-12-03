@@ -11,7 +11,15 @@ export type IconId =
   | "gear"
   | "search"
   | "menu"
-  | "close";
+  | "close"
+  | "eye"
+  | "chevron-down"
+  | "alert"
+  | "lock"
+  | "wifi-off"
+  | "check-circle"
+  | "sign-out"
+  | "key";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";
@@ -54,7 +62,6 @@ export type LaterFeature =
   | "addLocation"
   | "commandMenu"
   | "siteSwitcher"
-  | "account"
   | "manage"
   | "conflictInbox";
 
@@ -63,7 +70,6 @@ const laterMessages: Record<LaterFeature, string> = {
   addLocation: "Adding locations is coming in a later version.",
   commandMenu: "The command menu is coming in a later version.",
   siteSwitcher: "Switching sites is coming in a later version.",
-  account: "Your account is coming in a later version.",
   manage: "The Manage menu is coming in a later version.",
   conflictInbox: "The Conflict Inbox is coming in a later version.",
 };
@@ -108,6 +114,9 @@ export const copy = {
   siteBadgeLabel: (code: string, name: string) => `Site ${code}, ${name}`,
   manage: "Manage",
   accountLabel: (name: string) => `Your account, ${name}`,
+  roleAtSite: (role: string, site: string) => `${role} · ${site}`,
+  signOut: "Sign out",
+  dismiss: "Dismiss",
   commandMenu: "Command menu",
   commandKey: "⌘K",
   assets: "Assets",

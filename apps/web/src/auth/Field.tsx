@@ -1,0 +1,169 @@
+import {
+  type InputHTMLAttributes,
+  type ReactNode,
+  type Ref,
+  useId,
+  useState,
+} from "react";
+import { authCopy } from "../auth-copy.ts";
+import { Icon } from "../shell/Icon.tsx";
+
+export function FieldError({ id, text }: { id: string; text: string | null }) {
+  return (
+    <p id={id} className="hum-field-error auth-error" aria-live="polite">
+      {text ? (
+        <span key={text}>
+          <Icon id="alert" size={14} />
+          {text}
+        </span>
+      ) : null}
+    </p>
+  );
+}
+
+/** Label above, the control, then help and the inline error beneath. */
+export function Field({
+  label,
+  aside,
+  help,
+  helpBeside = false,
+  error,
+  errorId,
+  children,
+}: {
+  label: string;
+  aside?: ReactNode;
+  help?: string;
+  /** Help to the right of a narrow control (the site's short code). */
+  helpBeside?: boolean;
+  error?: string | null;
+  /** Another field's error this one is described by (wrong details). */
+  errorId?: string;
+  children: (control: {
+    id: string;
+    "aria-invalid": boolean | undefined;
+    "aria-describedby": string | undefined;
+  }) => ReactNode;
+}) {
+  const id = useId();
+  const helpId = `${id}-help`;
+  const ownErrorId = `${id}-error`;
+  const describedBy = [
+    error ? ownErrorId : null,
+    errorId ?? null,
+    help ? helpId : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <div className={`hum-field auth-field${helpBeside ? " is-beside" : ""}`}>
+      <div className="auth-label-row">
+        <label className="auth-label" htmlFor={id}>
+          {label}
+        </label>
+        {aside}
+      </div>
+      {children({
+        id,
+        "aria-invalid": error || errorId ? true : undefined,
+        "aria-describedby": describedBy || undefined,
+      })}
+      {help ? (
+        <p id={helpId} className="auth-help-text">
+          {help}
+        </p>
+      ) : null}
+      {error !== undefined ? <FieldError id={ownErrorId} text={error} /> : null}
+    </div>
+  );
+}
+
+/** A control drawn as a select: the chevron sits where the native arrow was. */
+export function Chevron({ children }: { children: ReactNode }) {
+  return (
+    <div className="auth-input-wrap auth-chevron">
+      {children}
+      <Icon id="chevron-down" size={14} />
+    </div>
+  );
+}
+
+/** A password input with the `Show password` eye button. */
+export function PasswordInput({
+  inputRef,
+  ...input
+}: InputHTMLAttributes<HTMLInputElement> & {
+  inputRef?: Ref<HTMLInputElement>;
+}) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="auth-input-wrap">
+      <input
+        {...input}
+        ref={inputRef}
+        type={shown ? "text" : "password"}
+        className="hum-input auth-input has-trailing"
+        spellCheck={false}
+      />
+      <button
+        type="button"
+        className="auth-eye"
+        aria-label={authCopy.showPassword}
+        aria-pressed={shown}
+        onClick={() => setShown((s) => !s)}
+      >
+        <Icon id="eye" size={16} />
+      </button>
+    </div>
+  );
+}
+
+export function SheetNote({
+  tone,
+  icon,
+  title,
+  body,
+}: {
+  tone: "neutral" | "redline";
+  icon?: "lock" | "wifi-off";
+  title: string;
+  body: string;
+}) {
+  return (
+    <div className={`auth-note tone-${tone}`} role="status">
+      {icon ? <Icon id={icon} size={16} /> : null}
+      <p className="auth-note-title">{title}</p>
+      <p>{body}</p>
+    </div>
+  );
+}
+
+export function Primary({
+  busy,
+  disabled,
+  label,
+  busyLabel,
+}: {
+  busy: boolean;
+  disabled?: boolean;
+  label: string;
+  busyLabel: string;
+}) {
+  return (
+    <button
+      type="submit"
+      className="hum-btn hum-btn--primary auth-primary"
+      aria-busy={busy}
+      disabled={disabled}
+    >
+      {busy ? (
+        <>
+          <span className="hum-spinner" aria-hidden="true" />
+          {busyLabel}
+        </>
+      ) : (
+        label
+      )}
+    </button>
+  );
+}

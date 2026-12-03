@@ -1,0 +1,1023 @@
+import {
+  disabledOpacity,
+  humTheme,
+  nativeMonoFallback,
+  nativeTextStyle,
+  radius,
+  spacing,
+} from "@hum/tokens";
+import {
+  Children,
+  createContext,
+  Fragment,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  useContext,
+  useState,
+} from "react";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  type TextInputInstance,
+  type TextInputProps,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { segmentedLook } from "../primitives.ts";
+import { Icon, type IconName } from "../shell/icons";
+import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { TextScaleOverride } from "../shell/textScale.ts";
+import { HumText, Press, useShell } from "../shell/ui";
+import { firstRun, server as serverCopy, signIn } from "./copy.ts";
+import { fieldWraps, formLook, look, noteBorder } from "./look.ts";
+
+const FormBusy = createContext(false);
+const useFormLook = () => formLook(useContext(FormBusy));
+
+/** Below the status bar: room for a native navigation bar above the mark tile. */
+const markTop = spacing["3xl"] + spacing.xl;
+
+/** The auth screens' background: iOS grouped canvas, Android elevated surface (dark: canvas). */
+function useBackground(): string {
+  const { colors, platform, scheme } = useShell();
+  if (scheme === "dark" || platform === "ios") return colors.canvas;
+  return colors.surfaceElevated;
+}
+
+export function Mark() {
+  const { colors, platform, scheme } = useShell();
+  const size = look[platform].mark;
+  return (
+    <View
+      accessible={false}
+      style={[
+        styles.mark,
+        {
+          width: size,
+          height: size,
+          backgroundColor:
+            scheme === "dark" ? colors.surfaceElevated : colors.dock,
+          borderRadius: platform === "ios" ? radius.lg : radius.sheet,
+        },
+      ]}
+    >
+      <Icon
+        name="waveform"
+        size={size * 0.55}
+        color={humTheme.dark.textPrimary}
+      />
+    </View>
+  );
+}
+
+export function PrimaryButton({
+  label,
+  loadingLabel,
+  loading = false,
+  disabled = false,
+  onPress,
+}: {
+  label: string;
+  loadingLabel?: string;
+  loading?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const ios = platform === "ios";
+  const shown = loading && loadingLabel ? loadingLabel : label;
+  return (
+    <Press
+      label={shown}
+      state={{ disabled: disabled || loading, busy: loading }}
+      onPress={disabled || loading ? undefined : onPress}
+      style={[
+        styles.primary,
+        {
+          minHeight: look[platform].primary,
+          borderRadius: ios ? radius.lg : radius.pill,
+          backgroundColor: colors.ctaPrimaryBg,
+          opacity: disabled ? disabledOpacity : 1,
+        },
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator size="small" color={colors.ctaPrimaryFg} />
+      ) : null}
+      <HumText
+        type="body-large"
+        color={colors.ctaPrimaryFg}
+        style={styles.strong}
+      >
+        {shown}
+      </HumText>
+    </Press>
+  );
+}
+
+export function TextButton({
+  label,
+  onPress,
+  align = "center",
+  tone = "link",
+}: {
+  label: string;
+  onPress: () => void;
+  align?: "center" | "start" | "end";
+  /** `neutral` for `Back`, which leaves rather than acts. */
+  tone?: "link" | "neutral";
+}) {
+  const { colors, platform } = useShell();
+  const form = useFormLook();
+  return (
+    <Press
+      label={label}
+      onPress={form.pressable ? onPress : undefined}
+      style={[
+        styles.textButton,
+        { minHeight: touchTarget[platform].size, opacity: form.opacity },
+        align === "center"
+          ? styles.middle
+          : align === "start"
+            ? styles.start
+            : styles.end,
+      ]}
+    >
+      <HumText
+        type="body"
+        color={tone === "neutral" ? colors.textMuted : colors.focus}
+        style={tone === "neutral" ? undefined : styles.strong}
+      >
+        {label}
+      </HumText>
+    </Press>
+  );
+}
+
+/** One screen of sign-in or first run: mark, title, help, then the form, with the primary pinned. */
+export function AuthFrame({
+  header,
+  title,
+  help,
+  children,
+  primary,
+  below,
+  footnote,
+  busy = false,
+}: {
+  header?: ReactNode;
+  title: string;
+  help?: string | null;
+  children: ReactNode;
+  primary: ReactNode;
+  below?: ReactNode;
+  footnote?: ReactNode;
+  /** A request is running: the form dims and takes no press. */
+  busy?: boolean;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const insets = useSafeAreaInsets();
+  const background = useBackground();
+  const size = look[platform];
+  const large = fontScale >= largeTextScale;
+  const showMark = !header && !large;
+  const titleScale = Math.min(
+    useContext(TextScaleOverride) ?? 1,
+    largeTextScale,
+  );
+  return (
+    <FormBusy.Provider value={busy}>
+      <KeyboardAvoidingView
+        behavior="padding"
+        style={[styles.fill, { backgroundColor: background }]}
+      >
+        <ScrollView
+          style={styles.fill}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[
+            styles.scroll,
+            {
+              paddingTop: insets.top + (showMark ? markTop : size.headerTop),
+              paddingHorizontal: size.margin,
+            },
+          ]}
+        >
+          {header ? (
+            <View style={{ marginBottom: size.afterHeader }}>{header}</View>
+          ) : null}
+          {showMark ? <Mark /> : null}
+          <View style={[styles.titleBlock, { marginBottom: size.afterTitle }]}>
+            <HumText
+              type="large-title"
+              color={colors.textPrimary}
+              accessibilityRole="header"
+              maxScale={largeTextScale}
+              style={{
+                fontSize: size.title * titleScale,
+                lineHeight: size.titleLine * titleScale,
+                fontWeight: size.titleWeight,
+              }}
+            >
+              {title}
+            </HumText>
+            {help ? (
+              <HumText
+                type={platform === "ios" ? "body" : "body-large"}
+                color={colors.textSecondary}
+              >
+                {help}
+              </HumText>
+            ) : null}
+          </View>
+          {children}
+          {large ? footnote : null}
+        </ScrollView>
+        <View
+          style={[
+            styles.bar,
+            {
+              paddingHorizontal: size.margin,
+              paddingBottom: insets.bottom + spacing.sm,
+              backgroundColor: background,
+              borderTopColor: colors.hairline,
+            },
+          ]}
+        >
+          {primary}
+          {below}
+          {large ? null : footnote}
+        </View>
+      </KeyboardAvoidingView>
+    </FormBusy.Provider>
+  );
+}
+
+export function Footnote({ children }: { children: ReactNode }) {
+  const { colors } = useShell();
+  return (
+    <HumText type="body" color={colors.textMuted} style={styles.center}>
+      {children}
+    </HumText>
+  );
+}
+
+export type NoteTone = "neutral" | "redline" | "amber";
+
+/** A note above the fields: neutral for no connection, redline for paused, amber for queued. */
+export function Note({
+  tone,
+  icon,
+  title,
+  chip,
+  body,
+}: {
+  tone: NoteTone;
+  icon?: IconName;
+  title?: string;
+  chip?: string;
+  body: string;
+}) {
+  const { colors, scheme } = useShell();
+  const fill = {
+    neutral: {
+      bg: scheme === "dark" ? colors.surfaceElevated : colors.hairline,
+      title: colors.textPrimary,
+      border: colors.hairline,
+    },
+    redline: {
+      bg: colors.redlineBg,
+      title: colors.redlineText,
+      border: noteBorder(colors.redline),
+    },
+    amber: {
+      bg: colors.amberBg,
+      title: colors.amberText,
+      border: colors.interlockBlockedBorder,
+    },
+  }[tone];
+  return (
+    <View
+      accessible
+      accessibilityLiveRegion="polite"
+      style={[
+        styles.note,
+        { backgroundColor: fill.bg, borderColor: fill.border },
+      ]}
+    >
+      {icon ? <Icon name={icon} size={18} color={fill.title} /> : null}
+      <View style={styles.noteText}>
+        {chip ? (
+          <HumText type="meta" mono color={fill.title} style={styles.strong}>
+            {chip}
+          </HumText>
+        ) : null}
+        {title ? (
+          <HumText type="body" color={fill.title} style={styles.strong}>
+            {title}
+          </HumText>
+        ) : null}
+        <HumText type="body" color={colors.textSecondary}>
+          {body}
+        </HumText>
+      </View>
+    </View>
+  );
+}
+
+export function StepHeader({ step }: { step: number }) {
+  const { colors, platform } = useShell();
+  return (
+    <View style={styles.steps}>
+      <HumText type="meta" color={colors.textMuted}>
+        {firstRun.stepOf(step + 1)}
+      </HumText>
+      <View style={styles.bars}>
+        {[0, 1, 2].map((i) => (
+          <View
+            key={i}
+            style={[
+              styles.bar3,
+              {
+                height: platform === "ios" ? 3 : 4,
+                backgroundColor:
+                  i <= step ? colors.textPrimary : colors.hairlineStrong,
+              },
+            ]}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+interface FieldMessages {
+  /** Shown in redline under the field (Android) or under the group (iOS). */
+  error?: string;
+  /** Marks the field in redline without a message of its own. */
+  invalid?: boolean;
+  help?: string;
+}
+
+type FieldProps = FieldMessages &
+  Omit<TextInputProps, "style" | "ref"> & {
+    ref?: Ref<TextInputInstance>;
+    label: string;
+    /** iOS: a small secondary label above the value, as for `Organisation name`. */
+    stacked?: boolean;
+    /** Android: an icon before the value, as the globe on the server address. */
+    leading?: ReactNode;
+    /** Typed in mono, as every site code. */
+    mono?: boolean;
+    /** Android: long text wraps at every size, as first run's name and email. */
+    wraps?: boolean;
+    trailing?: ReactNode;
+  };
+
+/** A field's error, after the redline `!` icon, or its help. */
+function Message({ error, help }: FieldMessages) {
+  const { colors, platform } = useShell();
+  const type = platform === "ios" ? "body" : "meta";
+  if (!error)
+    return help ? (
+      <HumText type={type} color={colors.textSecondary}>
+        {help}
+      </HumText>
+    ) : null;
+  return (
+    <View style={styles.error} accessible accessibilityLiveRegion="polite">
+      <View style={styles.errorIcon}>
+        <Icon name="alert" size={16} color={colors.redline} />
+      </View>
+      <HumText type={type} color={colors.redlineText} style={styles.fill}>
+        {error}
+      </HumText>
+    </View>
+  );
+}
+
+/**
+ * iOS: one inset group, rows split by hairlines, errors and help under the
+ * group. Android: the fields stacked, each with its own messages.
+ */
+export function FieldGroup({
+  children,
+  aside,
+}: {
+  children: ReactNode;
+  /** iOS: an action at the end of the messages under the group, as `Use Hum Cloud`. */
+  aside?: ReactNode;
+}) {
+  const { colors, platform, scheme } = useShell();
+  const rows = Children.toArray(children).filter(isValidElement);
+  if (platform === "android")
+    return <View style={styles.androidFields}>{rows}</View>;
+  const messages = rows
+    .map((row) => (row as ReactElement<FieldMessages>).props)
+    .filter((m) => m.error || m.help);
+  const invalid = messages.some((m) => m.error);
+  return (
+    <View style={styles.groupWrap}>
+      <View
+        style={[
+          styles.group,
+          {
+            backgroundColor: colors.surface,
+            borderColor: invalid
+              ? colors.redline
+              : scheme === "dark"
+                ? colors.hairline
+                : "transparent",
+            borderWidth: invalid ? 1 : StyleSheet.hairlineWidth,
+          },
+        ]}
+      >
+        {rows.map((row, i) => (
+          <Fragment key={row.key ?? i}>
+            {i > 0 ? (
+              <View
+                style={[styles.divider, { backgroundColor: colors.hairline }]}
+              />
+            ) : null}
+            {row}
+          </Fragment>
+        ))}
+      </View>
+      {messages.length > 0 || aside ? (
+        <View style={styles.groupFoot}>
+          <View style={styles.groupMessages}>
+            {messages.map((m, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: messages follow their fields' order
+              <Message key={i} error={m.error} help={m.help} />
+            ))}
+          </View>
+          {aside ? <View style={styles.aside}>{aside}</View> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const inputText = (
+  platform: "ios" | "android",
+  scale: number,
+  mono: boolean | undefined,
+) => {
+  const base = nativeTextStyle(platform, "body-large");
+  return {
+    fontSize: base.fontSize * scale,
+    fontWeight: base.fontWeight,
+    ...(mono && {
+      fontFamily: nativeMonoFallback[platform],
+      fontVariant: ["tabular-nums" as const],
+    }),
+  };
+};
+
+export function Field({
+  ref,
+  label,
+  error,
+  invalid,
+  help,
+  stacked,
+  leading,
+  mono,
+  wraps,
+  trailing,
+  editable,
+  ...input
+}: FieldProps) {
+  const { colors, platform, fontScale } = useShell();
+  const [focused, setFocused] = useState(false);
+  const red = Boolean(error) || Boolean(invalid);
+  const form = useFormLook();
+  const wrap = fieldWraps({
+    platform,
+    fontScale,
+    secure: Boolean(input.secureTextEntry),
+    wrapsOnAndroid: Boolean(wraps),
+  });
+  const scale = useContext(TextScaleOverride) ?? 1;
+  const common = {
+    ref,
+    editable: form.pressable && editable !== false,
+    multiline: wrap,
+    submitBehavior: wrap
+      ? (input.submitBehavior ?? "blurAndSubmit")
+      : input.submitBehavior,
+    accessibilityLabel: label,
+    placeholderTextColor: colors.textMuted,
+    selectionColor: colors.focus,
+    onFocus: (e: Parameters<NonNullable<TextInputProps["onFocus"]>>[0]) => {
+      setFocused(true);
+      input.onFocus?.(e);
+    },
+    onBlur: (e: Parameters<NonNullable<TextInputProps["onBlur"]>>[0]) => {
+      setFocused(false);
+      input.onBlur?.(e);
+    },
+  };
+
+  if (platform === "ios") {
+    const stack = stacked || fontScale >= largeTextScale;
+    return (
+      <View
+        style={[
+          styles.iosRow,
+          stack && styles.iosRowStacked,
+          { minHeight: look.ios.row, opacity: form.opacity },
+        ]}
+      >
+        <HumText
+          type={stacked ? "meta" : "body-large"}
+          color={stacked ? colors.textSecondary : colors.textPrimary}
+          style={stack ? undefined : { width: look.ios.label }}
+        >
+          {label}
+        </HumText>
+        <View style={styles.iosInputLine}>
+          <TextInput
+            {...input}
+            {...common}
+            style={[
+              styles.iosInput,
+              stack && styles.iosInputStacked,
+              inputText("ios", scale, mono),
+              { color: colors.textPrimary },
+            ]}
+          />
+          {trailing}
+        </View>
+      </View>
+    );
+  }
+
+  const floated = focused || Boolean(input.value);
+  const borderColor = red
+    ? colors.redline
+    : focused
+      ? colors.focus
+      : colors.hairlineStrong;
+  return (
+    <View style={{ opacity: form.opacity }}>
+      <View
+        style={[
+          styles.outlined,
+          {
+            minHeight: look.android.row,
+            borderColor,
+            borderWidth: focused || red ? 2 : 1,
+            backgroundColor: colors.surface,
+            // A trailing button's target reaches the outline; its icon keeps the inset.
+            paddingRight: trailing ? 0 : spacing.unit,
+          },
+        ]}
+      >
+        {leading ? <View style={styles.leading}>{leading}</View> : null}
+        <TextInput
+          {...input}
+          {...common}
+          placeholder={floated ? input.placeholder : undefined}
+          style={[
+            styles.androidInput,
+            inputText("android", scale, mono),
+            { color: colors.textPrimary },
+          ]}
+        />
+        {trailing}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.floatLabel,
+            floated
+              ? styles.floatLabelUp
+              : [styles.floatLabelIn, leading ? styles.afterLeading : null],
+          ]}
+        >
+          {floated ? <Notch /> : null}
+          <HumText
+            type={floated ? "meta" : "body-large"}
+            color={
+              red
+                ? colors.redlineText
+                : focused
+                  ? colors.focus
+                  : colors.textSecondary
+            }
+          >
+            {label}
+          </HumText>
+        </View>
+      </View>
+      {error || help ? (
+        <View style={styles.androidMessage}>
+          <Message error={error} help={help} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Behind a floating label on the outline: the screen above the line, the field below it. */
+function Notch() {
+  const { colors } = useShell();
+  const background = useBackground();
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <View style={[styles.fill, { backgroundColor: background }]} />
+      <View style={[styles.fill, { backgroundColor: colors.surface }]} />
+    </View>
+  );
+}
+
+/** A row that opens a list: iOS chevron row, Android exposed dropdown. */
+export function ChoiceField({
+  label,
+  value,
+  error,
+  help,
+  onPress,
+}: FieldMessages & {
+  label: string;
+  value: string;
+  onPress: () => void;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const form = useFormLook();
+  const press = form.pressable ? onPress : undefined;
+  if (platform === "ios") {
+    const stack = fontScale >= largeTextScale;
+    return (
+      <Press
+        label={`${label}, ${value}`}
+        onPress={press}
+        style={[
+          styles.iosRow,
+          stack && styles.iosRowStacked,
+          { minHeight: look.ios.row, opacity: form.opacity },
+        ]}
+      >
+        <HumText
+          type="body-large"
+          color={error ? colors.redlineText : colors.textPrimary}
+          style={stack ? undefined : styles.fill}
+        >
+          {label}
+        </HumText>
+        <View style={styles.choiceValue}>
+          <HumText
+            type="body-large"
+            color={colors.textSecondary}
+            style={styles.shrink}
+          >
+            {value}
+          </HumText>
+          <Icon name="chevron-right" size={14} color={colors.textMuted} />
+        </View>
+      </Press>
+    );
+  }
+  return (
+    <View style={{ opacity: form.opacity }}>
+      <Press
+        label={`${label}, ${value}`}
+        onPress={press}
+        style={[
+          styles.outlined,
+          styles.dropdown,
+          {
+            minHeight: look.android.row,
+            borderColor: error ? colors.redline : colors.hairlineStrong,
+            borderWidth: error ? 2 : 1,
+            backgroundColor: colors.surface,
+          },
+        ]}
+      >
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          style={styles.fill}
+        >
+          {value}
+        </HumText>
+        <Icon name="chevron-down" size={18} color={colors.textSecondary} />
+        <View
+          pointerEvents="none"
+          style={[styles.floatLabel, styles.floatLabelUp]}
+        >
+          <Notch />
+          <HumText
+            type="meta"
+            color={error ? colors.redlineText : colors.textSecondary}
+          >
+            {label}
+          </HumText>
+        </View>
+      </Press>
+      {error || help ? (
+        <View style={styles.androidMessage}>
+          <Message error={error} help={help} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** A label, then segments such as `US | Metric`, then help. The look is `segmentedLook`'s. */
+export function SegmentedField<T extends string>({
+  label,
+  choices,
+  value,
+  onChange,
+  error,
+  help,
+}: FieldMessages & {
+  label: string;
+  choices: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const { colors, platform, scheme } = useShell();
+  const seg = segmentedLook(colors, scheme, platform);
+  const ios = platform === "ios";
+  const form = useFormLook();
+  return (
+    <View style={[styles.segmentedField, { opacity: form.opacity }]}>
+      <HumText
+        type={ios ? "body" : "meta"}
+        color={colors.textSecondary}
+        style={ios ? styles.segmentedLabelIos : styles.segmentedLabelAndroid}
+      >
+        {label}
+      </HumText>
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={label}
+        style={[
+          styles.track,
+          {
+            minHeight: seg.minHeight,
+            padding: seg.padding,
+            borderRadius: seg.borderRadius,
+            borderWidth: seg.borderWidth,
+            borderColor: seg.borderColor,
+            backgroundColor: seg.trackColor,
+          },
+        ]}
+      >
+        {choices.map((choice, i) => {
+          const chosen = choice.value === value;
+          return (
+            <Press
+              key={choice.value}
+              label={choice.label}
+              role="radio"
+              state={{ checked: chosen }}
+              onPress={
+                form.pressable ? () => onChange(choice.value) : undefined
+              }
+              style={[
+                styles.segment,
+                {
+                  borderRadius: seg.segmentRadius,
+                  backgroundColor: chosen ? seg.chosenColor : undefined,
+                  boxShadow: chosen ? seg.chosenShadow : undefined,
+                },
+                seg.material && i > 0
+                  ? { borderLeftWidth: 1, borderLeftColor: seg.borderColor }
+                  : null,
+              ]}
+            >
+              {seg.material && chosen ? (
+                <Icon name="check" size={18} color={colors.textPrimary} />
+              ) : null}
+              <HumText
+                type="body-large"
+                color={chosen ? colors.textPrimary : colors.textSecondary}
+                style={[
+                  styles.segmentText,
+                  ios && chosen ? styles.strong : styles.medium,
+                ]}
+              >
+                {choice.label}
+              </HumText>
+            </Press>
+          );
+        })}
+      </View>
+      <View style={ios ? styles.groupFoot : styles.androidMessage}>
+        <Message error={error} help={help} />
+      </View>
+    </View>
+  );
+}
+
+/** `Server · Hum Cloud · Change`: iOS a group row, Android a tonal row with a globe. */
+export function ServerRow({
+  name,
+  onChange,
+}: {
+  name: string;
+  onChange: () => void;
+}) {
+  const { colors, platform, scheme } = useShell();
+  const form = useFormLook();
+  const press = form.pressable ? onChange : undefined;
+  const change = (
+    <HumText type="body" color={colors.focus} style={styles.strong}>
+      {serverCopy.change}
+    </HumText>
+  );
+  if (platform === "ios")
+    return (
+      <Press
+        label={serverCopy.spokenRow(name)}
+        onPress={press}
+        style={[
+          styles.iosRow,
+          { minHeight: look.ios.row, opacity: form.opacity },
+        ]}
+      >
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          style={{ width: look.ios.label }}
+        >
+          {serverCopy.label}
+        </HumText>
+        <HumText
+          type="body-large"
+          color={colors.textSecondary}
+          style={styles.fill}
+        >
+          {name}
+        </HumText>
+        {change}
+      </Press>
+    );
+  return (
+    <Press
+      label={serverCopy.spokenRow(name)}
+      onPress={press}
+      style={[
+        styles.tonalRow,
+        {
+          backgroundColor:
+            scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
+          opacity: form.opacity,
+        },
+      ]}
+    >
+      <Icon name="globe" size={20} color={colors.textSecondary} />
+      <HumText type="body" color={colors.textSecondary} style={styles.fill}>
+        {serverCopy.androidRow(name)}
+      </HumText>
+      {change}
+    </Press>
+  );
+}
+
+export function EyeButton({
+  shown,
+  onPress,
+}: {
+  shown: boolean;
+  onPress: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const icon: IconName = shown ? "eye-off" : "eye";
+  const form = useFormLook();
+  return (
+    <Press
+      label={signIn.showPassword}
+      role="switch"
+      state={{ checked: shown }}
+      onPress={form.pressable ? onPress : undefined}
+      style={[styles.eye, { minWidth: touchTarget[platform].size }]}
+    >
+      <Icon
+        name={icon}
+        size={look[platform].eyeIcon}
+        color={colors.textSecondary}
+      />
+    </Press>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  shrink: { flexShrink: 1, textAlign: "right" },
+  center: { textAlign: "center" },
+  /** Laid out as one line of text; the touch target reaches into the gaps around it. */
+  middle: { alignSelf: "center", marginVertical: -spacing.md },
+  start: { alignSelf: "flex-start", marginLeft: -spacing.sm },
+  end: { alignSelf: "flex-end", marginRight: -spacing.sm },
+  strong: { fontWeight: "600" },
+  medium: { fontWeight: "500" },
+  scroll: { paddingBottom: spacing["2xl"], gap: spacing.md },
+  mark: { alignItems: "center", justifyContent: "center" },
+  titleBlock: { gap: spacing.sm },
+  bar: {
+    paddingTop: spacing.md,
+    gap: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  primary: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+  },
+  textButton: {
+    justifyContent: "center",
+    paddingHorizontal: spacing.sm,
+  },
+  note: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  noteText: { flex: 1, gap: spacing.unit },
+  steps: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  bars: { flex: 1, flexDirection: "row", gap: spacing.unit + 2 },
+  bar3: { flex: 1, borderRadius: radius.pill },
+  groupWrap: { gap: spacing.sm },
+  group: { borderRadius: radius.sheet, overflow: "hidden" },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
+  groupFoot: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.md,
+    paddingLeft: spacing.lg,
+  },
+  groupMessages: { flex: 1, gap: spacing.sm },
+  aside: { marginTop: -spacing.md },
+  error: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
+  errorIcon: { paddingTop: 2 },
+  iosRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  iosRowStacked: { flexDirection: "column", alignItems: "stretch", gap: 2 },
+  iosInputLine: { flex: 1, flexDirection: "row", alignItems: "center" },
+  iosInput: { flex: 1, minWidth: 0, paddingVertical: spacing.sm },
+  iosInputStacked: { paddingTop: 0 },
+  choiceValue: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    flexShrink: 1,
+  },
+  androidFields: { gap: spacing.lg },
+  outlined: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: radius.xs,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.unit,
+  },
+  dropdown: { paddingRight: spacing.md, gap: spacing.sm },
+  androidInput: { flex: 1, minWidth: 0, paddingVertical: spacing.md },
+  floatLabel: { position: "absolute", left: spacing.md - 2 },
+  floatLabelUp: { top: -9, paddingHorizontal: spacing.unit },
+  floatLabelIn: { top: 0, bottom: 0, justifyContent: "center", paddingLeft: 2 },
+  leading: { marginRight: spacing.sm },
+  afterLeading: { paddingLeft: spacing["3xl"] + 2 },
+  androidMessage: { paddingHorizontal: spacing.lg, paddingTop: spacing.unit },
+  segmentedField: { gap: spacing.sm, marginTop: spacing.sm },
+  segmentedLabelIos: { paddingLeft: spacing.lg },
+  segmentedLabelAndroid: { paddingLeft: spacing.unit },
+  track: { flexDirection: "row", overflow: "hidden" },
+  segment: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.unit,
+  },
+  segmentText: { flexShrink: 1, textAlign: "center" },
+  tonalRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: 48,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.lg,
+    borderRadius: radius.md,
+  },
+  eye: { alignItems: "center", justifyContent: "center", alignSelf: "stretch" },
+});

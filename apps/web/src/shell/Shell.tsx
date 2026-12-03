@@ -41,10 +41,21 @@ const focusable =
 
 export function Shell({
   session,
+  email,
   sync,
+  toast: announced = null,
+  entering = false,
+  onSignOut,
 }: {
   session: Session;
+  /** The signed-in person's email; the development preview has none. */
+  email?: string;
   sync: SyncState;
+  /** A message from outside the shell, such as first run's set-up toast. */
+  toast?: ToastMessage | null;
+  /** The signed-in moment: dock icons stagger in, the work sheet fades in. */
+  entering?: boolean;
+  onSignOut: () => void;
 }) {
   const layout = useLayout();
   const site = currentSite(session);
@@ -62,10 +73,14 @@ export function Shell({
   const drawerRef = useRef<HTMLElement>(null);
   const drawerId = useId();
 
-  const notify = useCallback((text: string) => {
-    setToast((last) => ({ id: (last?.id ?? 0) + 1, text }));
+  const notify = useCallback((text: string, done = false) => {
+    setToast((last) => ({ id: (last?.id ?? 0) + 1, text, done }));
   }, []);
   const clearToast = useCallback(() => setToast(null), []);
+
+  useEffect(() => {
+    if (announced) notify(announced.text, announced.done);
+  }, [announced, notify]);
 
   const compact = layout === "compact";
   const drawerOpen = compact && trayOpen;
@@ -132,8 +147,15 @@ export function Shell({
   const rail = <Rail activityCount={0} />;
 
   return (
-    <div className={`shell is-${layout}`}>
-      <Dock person={session.person} site={site} role={role} notify={notify} />
+    <div className={`shell is-${layout}${entering ? " is-entering" : ""}`}>
+      <Dock
+        person={session.person}
+        email={email}
+        site={site}
+        role={role}
+        notify={notify}
+        onSignOut={onSignOut}
+      />
       {compact ? (
         <>
           <div

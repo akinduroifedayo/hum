@@ -1,0 +1,354 @@
+/* Sign in & first run (DESIGN.md "Sign in & First Run"). The signed-out frame
+   reuses the shell's dock and status bar, so it never moves when the shell
+   takes over. */
+
+.shell.auth-frame {
+  grid-template-columns: var(--dock-width) minmax(0, 1fr);
+  background: var(--bg-tray);
+}
+.auth-frame.is-leaving {
+  position: fixed;
+  z-index: 15;
+  inset: 0;
+  pointer-events: none;
+  animation: auth-fade-out var(--duration-fade) var(--ease-out) both;
+}
+
+.auth-canvas {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  /* 40px more below than above: the sheet sits 20px above centre, as drawn. */
+  padding: var(--space-3xl) var(--space-2xl)
+    calc(var(--space-3xl) + 2 * var(--space-xl));
+  background: var(--bg-tray);
+}
+.auth-swap {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-lg);
+  width: 100%;
+  animation: auth-fade-in var(--duration-fade) var(--ease-out);
+}
+
+.auth-sheet {
+  display: grid;
+  gap: var(--space-2xl);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 400px;
+  padding: var(--space-3xl);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+  box-shadow: var(--shadow-sheet);
+  overflow-wrap: anywhere;
+}
+.auth-sheet.is-wide {
+  max-width: 480px;
+}
+.auth-sheet :focus-visible {
+  outline: 2px solid var(--signal-focus);
+  outline-offset: 2px;
+}
+.auth-tile {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  box-sizing: border-box;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-primary);
+}
+.auth-head {
+  display: grid;
+  gap: var(--space-sm);
+}
+.auth-help {
+  color: var(--text-secondary);
+}
+
+.auth-form {
+  display: grid;
+  gap: var(--space-2xl);
+}
+.auth-fields {
+  display: grid;
+  gap: var(--space-lg);
+  transition: opacity var(--duration-fade) linear;
+}
+.auth-fields.is-busy {
+  opacity: 0.6;
+}
+.auth-fields.is-busy .hum-input:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+.auth-field-group {
+  display: grid;
+  gap: var(--space-unit);
+}
+.auth-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+.auth-label {
+  font-weight: 500;
+}
+.auth-label,
+.auth-error,
+.auth-foot {
+  font-size: 12px;
+  line-height: 17px;
+}
+.auth-input {
+  width: 100%;
+}
+/* Site codes are mono everywhere (DESIGN.md "Sign in & First Run"). */
+.auth-input.is-code {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.auth-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.auth-input.has-trailing {
+  padding-right: 40px;
+}
+.auth-eye {
+  position: absolute;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.auth-eye[aria-pressed="true"] {
+  color: var(--text-primary);
+}
+.auth-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-lg);
+  align-items: start;
+}
+@media (max-width: 479px) {
+  .auth-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.auth-chevron select {
+  appearance: none;
+}
+.auth-chevron .auth-input.has-trailing {
+  padding-right: calc(var(--space-md) + 20px);
+}
+.auth-chevron input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+.auth-chevron .shell-icon {
+  position: absolute;
+  right: var(--space-md);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.auth-help-text {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+/* Units: two equal segments across the sheet; at 200% a label wraps and the
+   track grows taller. */
+.auth-units {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  justify-self: stretch;
+  box-sizing: border-box;
+  min-height: var(--height-input);
+}
+.auth-units label {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.auth-field.is-beside {
+  grid-template-columns: 120px minmax(0, 1fr);
+  column-gap: var(--space-md);
+  align-items: center;
+}
+.auth-field.is-beside > :not(.hum-input) {
+  grid-column: 1 / -1;
+}
+.auth-field.is-beside > .auth-help-text {
+  grid-column: 2;
+  grid-row: 2;
+}
+/* Narrow: the help moves under the field at full width. */
+@media (max-width: 479px) {
+  .auth-field.is-beside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .auth-field.is-beside > .auth-help-text {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+.auth-error {
+  margin: 0;
+}
+.auth-error:empty {
+  display: none;
+}
+.auth-error > span {
+  display: flex;
+  gap: var(--space-unit);
+  align-items: flex-start;
+  animation: auth-fade-in var(--duration-fade) var(--ease-out);
+}
+.auth-error .shell-icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.auth-note {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px var(--space-sm);
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-md);
+  background: var(--bg-tray);
+  border: 1px solid var(--border-hairline);
+}
+.auth-note:has(> .shell-icon) {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.auth-note > .shell-icon {
+  grid-row: span 2;
+  margin-top: 1px;
+  color: var(--text-muted);
+}
+.auth-note p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.auth-note p.auth-note-title {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.auth-note.tone-redline {
+  background: var(--signal-redline-bg);
+  border-color: color-mix(in srgb, var(--signal-redline) 24%, transparent);
+}
+.auth-note.tone-redline > .shell-icon,
+.auth-note.tone-redline p.auth-note-title {
+  color: var(--signal-redline-text);
+}
+
+.auth-primary {
+  width: 100%;
+}
+.auth-primary .hum-spinner {
+  width: 14px;
+  height: 14px;
+}
+
+.auth-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.auth-label-row .auth-link {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 17px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .auth-link:hover:not(:disabled) {
+    color: var(--text-primary);
+  }
+}
+.auth-link:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+.auth-link:focus-visible {
+  outline: 2px solid var(--signal-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+.auth-back {
+  justify-self: center;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .auth-back:hover:not(:disabled) {
+    text-decoration: underline;
+  }
+}
+.auth-foot {
+  box-sizing: border-box;
+  max-width: 400px;
+  margin: 0;
+  padding: 0 var(--space-3xl);
+  color: var(--text-muted);
+  text-align: center;
+}
+.auth-note-line {
+  text-align: center;
+}
+
+.auth-steps {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.auth-step {
+  white-space: nowrap;
+}
+.auth-bars {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-unit);
+}
+.auth-bars span {
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+}
+.auth-bars .is-done {
+  background: var(--text-primary);
+}
+
+@keyframes auth-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes auth-fade-out {
+  to {
+    opacity: 0;
+  }
+}

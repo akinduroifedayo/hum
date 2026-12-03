@@ -85,6 +85,31 @@ export const sampleStatus: ShellStatus = {
   syncError: null,
 };
 
+/**
+ * The shell's status from the person's sync store: `Queued · N` while
+ * changes wait, else when it last synced, plus `No connection` when the last
+ * call to the server got no answer.
+ */
+export function liveStatus(input: {
+  pending: number;
+  connection: Connection;
+  syncedAt: number | null;
+  now: number;
+}): ShellStatus {
+  const seconds =
+    input.syncedAt === null
+      ? 0
+      : Math.max(0, Math.floor((input.now - input.syncedAt) / 1000));
+  return {
+    sync:
+      input.pending > 0
+        ? { kind: "queued", count: input.pending }
+        : { kind: "synced", ago: seconds < 5 ? "just-now" : { seconds } },
+    connection: input.connection,
+    syncError: null,
+  };
+}
+
 export interface Preview {
   name: string;
   status: ShellStatus;

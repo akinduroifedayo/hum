@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRecord, type Site, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
-import { PLACEHOLDER_HEADERS, type SyncedTable } from "@hum/sync";
+import type { SyncedTable } from "@hum/sync";
 import {
   DeviceStore,
   httpTransport,
@@ -13,12 +14,21 @@ import {
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import type pg from "pg";
 import { createApp } from "../src/app.ts";
-import { placeholderIdentity } from "../src/identity.ts";
+import { createAuthService } from "../src/auth.ts";
+import { hashPassword } from "../src/passwords.ts";
 import { createSyncService } from "../src/sync.ts";
 
-export const ADMIN = "person:ada-admin";
+export const PASSWORD = "sample password for tests";
+
+export interface SignedIn {
+  person_id: string;
+  device_id: string;
+  token: string;
+}
 
 export interface Device {
+  /** The device id its session carries. */
+  id: string;
   store: DeviceStore;
   engine: SyncEngine;
   transport: Transport;
@@ -26,36 +36,87 @@ export interface Device {
   restart(): void;
 }
 
+/**
+ * A migrated database behind the real app, set up through first run. People
+ * sign in through the auth service and sync with their session's token.
+ */
 export async function startSyncHarness(
   options: { registry?: readonly SyncedTable[]; pageSize?: number } = {},
 ) {
   const db = await freshDatabase();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hum-sync-server-"));
+  const auth = createAuthService({ pool: db.appPool });
   const sync = createSyncService({ pool: db.appPool, ...options });
   const app = createApp({
     checkDatabase: async () => ({ version: "test" }),
-    sync,
-    identify: placeholderIdentity,
+    services: { auth, sync },
   });
-  const org = await withActor(db.pool, ADMIN, (tx) =>
-    createRecord(tx, "organisation", { name: "Example Foods Ltd" }),
-  );
+  const first = await auth.setup({
+    organisation: { name: "Example Foods Ltd", units: "metric" },
+    admin: { name: "Ada Admin", email: "ada@example.test", password: PASSWORD },
+    site: {
+      name: "Home Plant",
+      code: "HOME",
+      time_zone: "Europe/Berlin",
+      currency: "EUR",
+    },
+    client: "phone",
+    device_id: randomUUID(),
+  });
+  if (!first.ok) throw new Error(`first run failed: ${first.error}`);
+  const admin = first.view.person.id;
+  const organisationId = first.view.organisation.id;
+  const emails = new Map([[admin, first.view.person.email]]);
   const stores: DeviceStore[] = [];
+  let sites = 0;
 
   const harness = {
     ...db,
     app,
+    auth,
     sync,
-    headers: (person: string, device: string) => ({
-      [PLACEHOLDER_HEADERS.person]: person,
-      [PLACEHOLDER_HEADERS.device]: device,
-    }),
+    /** The organisation's first Admin, who set it up. */
+    admin,
+
+    /** Adds a person with a login; returns their person id. */
+    async person(name: string): Promise<string> {
+      const email = `${name.toLowerCase().replace(/\W+/g, ".")}@example.test`;
+      const passwordHash = await hashPassword(PASSWORD);
+      return withActor(db.pool, admin, async (tx) => {
+        const person = await createRecord(tx, "person", {
+          organisation_id: organisationId,
+          name,
+        });
+        await createRecord(tx, "login", {
+          organisation_id: organisationId,
+          person_id: person.id,
+          email,
+          password_hash: passwordHash,
+        });
+        emails.set(person.id, email);
+        return person.id;
+      });
+    },
+
+    async signIn(person: string, deviceId = randomUUID()): Promise<SignedIn> {
+      const result = await auth.signIn({
+        email: emails.get(person) ?? "",
+        password: PASSWORD,
+        client: "phone",
+        device_id: deviceId,
+      });
+      if (!result.ok) throw new Error(`sign-in failed: ${result.error}`);
+      return { person_id: person, device_id: deviceId, token: result.token };
+    },
+
+    bearer: (token: string) => ({ authorization: `Bearer ${token}` }),
 
     async createSite(name: string, members: string[]): Promise<Site> {
-      return withActor(db.pool, ADMIN, async (tx) => {
+      return withActor(db.pool, admin, async (tx) => {
         const site = await createRecord<Site>(tx, "site", {
-          organisation_id: org.id,
+          organisation_id: organisationId,
           name,
+          code: `S${++sites}`,
           time_zone: "Europe/Berlin",
           currency: "EUR",
         });
@@ -68,27 +129,30 @@ export async function startSyncHarness(
       });
     },
 
-    httpTransport(person: string, device: string): Transport {
+    httpTransport(token: string): Transport {
       return httpTransport({
         baseUrl: "http://hum.test",
-        headers: harness.headers(person, device),
+        token: () => token,
         fetch: async (url, init) => app.request(url, init),
       });
     },
 
-    device(
+    /** Signs `person` in on a new device with its own store. */
+    async device(
       person: string,
-      deviceId: string,
+      name: string,
       wrap: (t: Transport) => Transport = (t) => t,
-    ): Device {
-      const dbPath = path.join(tmp, `${deviceId}.sqlite`);
-      const transport = wrap(harness.httpTransport(person, deviceId));
+    ): Promise<Device> {
+      const session = await harness.signIn(person);
+      const dbPath = path.join(tmp, `${name}.sqlite`);
+      const transport = wrap(harness.httpTransport(session.token));
       const open = () => {
         const store = DeviceStore.open(nodeSqliteDriver(dbPath));
         stores.push(store);
         return { store, engine: new SyncEngine(store, transport) };
       };
       const device: Device = {
+        id: session.device_id,
         ...open(),
         transport,
         dbPath,

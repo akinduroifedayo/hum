@@ -5,7 +5,6 @@ import {
   comingLater,
   emptyAssets,
   emptyInbox,
-  sheetLinks,
   storeLine,
   syncError,
 } from "../src/shell/copy.ts";
@@ -138,9 +137,16 @@ describe("site & account sheet", () => {
         ["People & roles", 12, "People & roles are coming in a later version."],
         ["Audit trail", null, "The audit trail is coming in a later version."],
         ["Settings", null, "Settings are coming in a later version."],
-        ["Sign out", null, "Signing out is coming in a later version."],
       ],
     );
+  });
+
+  it("ends the account group with Sign out, which signs out", () => {
+    const account = sheetGroups(previewAs("Technician")).at(-1);
+    assert.deepEqual(account?.rows.at(-1), {
+      kind: "sign-out",
+      label: "Sign out",
+    });
   });
 
   it("says Locations are coming later on a Supervisor's sheet", () => {
@@ -229,7 +235,6 @@ describe("copy", () => {
       title: "Nothing needs review",
       body: "Changes that need a decision show up here.",
     });
-    assert.equal(sheetLinks["sign-out"].label, "Sign out");
   });
 
   it("says whether the phone store opened and how many changes wait", () => {

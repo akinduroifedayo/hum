@@ -59,6 +59,50 @@ const paths: Record<IconId, ReactNode> = {
   ),
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  eye: (
+    <>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  "chevron-down": <path d="M7 10l5 5 5-5" />,
+  alert: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5v5.5M12 16.5v.01" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="10.5" width="14" height="10" rx="2" />
+      <path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3" />
+    </>
+  ),
+  "wifi-off": (
+    <>
+      <path d="M3 3l18 18" />
+      <path d="M8.5 16.4a5 5 0 0 1 5.8-.9M5 12.9a10 10 0 0 1 4.1-2.6M15.5 10.5a10 10 0 0 1 3.5 2.4M2 9.3a15 15 0 0 1 3.6-2.5M10.6 5.1A15 15 0 0 1 22 9.3" />
+      <path d="M12 20v.01" />
+    </>
+  ),
+  "check-circle": (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12.5l2.8 2.8L16.5 9.5" />
+    </>
+  ),
+  key: (
+    <>
+      <circle cx="8" cy="16" r="4" />
+      <path d="M11 13l9-9M16.5 7.5l2.5 2.5M14.5 9.5l2 2" />
+    </>
+  ),
+  "sign-out": (
+    <>
+      <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />
+      <path d="M14 8l4 4-4 4M18 12H9" />
+    </>
+  ),
 };
 
 export function Icon({ id, size = 18 }: { id: IconId; size?: number }) {

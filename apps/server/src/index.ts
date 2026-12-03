@@ -1,16 +1,8 @@
 import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp, createDatabaseCheck } from "./app.ts";
-import { type Identify, identityFromEnv } from "./identity.ts";
+import { createAuthService } from "./auth.ts";
 import { createSyncService } from "./sync.ts";
-
-let identify: Identify | undefined;
-try {
-  identify = identityFromEnv(process.env);
-} catch (err) {
-  console.error(err instanceof Error ? err.message : err);
-  process.exit(1);
-}
 
 const port = Number(process.env.PORT ?? 4000);
 const hostname = process.env.HOST ?? "127.0.0.1";
@@ -33,10 +25,12 @@ const checkDatabase = databaseUrl
   ? createDatabaseCheck(pool)
   : () => Promise.reject(new Error("DATABASE_URL is not set"));
 
-const sync = databaseUrl ? createSyncService({ pool }) : undefined;
+const services = databaseUrl
+  ? { auth: createAuthService({ pool }), sync: createSyncService({ pool }) }
+  : undefined;
 
 const server = serve(
-  { fetch: createApp({ checkDatabase, sync, identify }).fetch, port, hostname },
+  { fetch: createApp({ checkDatabase, services }).fetch, port, hostname },
   (info) =>
     console.log(`hum-server listening on http://${hostname}:${info.port}`),
 );
