@@ -268,6 +268,23 @@ describe("profile", () => {
     assert.deepEqual(parseProfile(JSON.stringify(saved)), saved);
   });
 
+  it("keeps a profile saved before sites had a currency, with none until the session fills it", () => {
+    const { currency: _, ...site } = view.sites[0] ?? assert.fail();
+    const old = { ...profile, view: { ...view, sites: [site] } };
+    const read = parseProfile(JSON.stringify(old));
+    assert.equal(read?.view.person.id, "p-1");
+    assert.deepEqual(read?.view.sites[0], { ...site, currency: "" });
+    assert.equal(
+      parseProfile(
+        JSON.stringify({
+          ...old,
+          view: { ...view, sites: [{ ...site, currency: 3 }] },
+        }),
+      ),
+      null,
+    );
+  });
+
   it("reads nothing from missing or broken text", () => {
     assert.equal(parseProfile(null), null);
     assert.equal(parseProfile("{"), null);
