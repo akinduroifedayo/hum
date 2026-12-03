@@ -46,11 +46,13 @@ export interface LocationsData {
   edit: ((edit: LocationEdit) => EditResult) | null;
 }
 
-export type Overlay =
-  | { kind: "menu"; id: string; top: number | null }
-  | { kind: "add"; parentId: string | null }
-  | { kind: "rename"; id: string }
-  | { kind: "move"; id: string };
+type MenuOverlay = { kind: "menu"; id: string; top: number | null };
+
+type Overlay =
+  | MenuOverlay
+  | { kind: "add"; parentId: string | null; fromMenu?: MenuOverlay }
+  | { kind: "rename"; id: string; fromMenu: MenuOverlay }
+  | { kind: "move"; id: string; fromMenu: MenuOverlay };
 
 interface Nav {
   site: string;
@@ -122,6 +124,7 @@ export function AssetsTab({
   bottom: number;
   onMessage: (text: string) => void;
 }) {
+  const { platform } = useShell();
   const { tree, site, level: levelId, query, overlay } = assets;
   const level = levelOf(tree, site.name, levelId);
   const searching = query !== null;
@@ -228,12 +231,19 @@ export function AssetsTab({
     );
   }
 
-  const menuNode = overlay?.kind === "menu" ? tree.get(overlay.id) : undefined;
+  const menu = overlay?.kind === "menu" ? overlay : null;
+  const menuNode = menu ? tree.get(menu.id) : undefined;
   const target =
     overlay && overlay.kind !== "add" && overlay.kind !== "menu"
       ? tree.get(overlay.id)
       : undefined;
   const close = () => assets.show(null);
+  const cancel = () =>
+    assets.show(
+      platform === "android" && overlay && overlay.kind !== "menu"
+        ? (overlay.fromMenu ?? null)
+        : null,
+    );
   const edit = data.edit ?? noStore;
 
   return (
@@ -271,7 +281,7 @@ export function AssetsTab({
         ) : null}
         {body}
       </ScrollView>
-      {menuNode ? (
+      {menu && menuNode ? (
         <RowMenu
           row={{
             id: menuNode.id,
@@ -280,13 +290,13 @@ export function AssetsTab({
             inside: tree.countBelow(menuNode.id),
             pill: null,
           }}
-          top={overlay?.kind === "menu" ? overlay.top : null}
+          top={menu.top}
           actions={rowActions(menuNode.name, mayEdit)}
           onPick={(action) =>
             assets.show(
               action === "add"
-                ? { kind: "add", parentId: menuNode.id }
-                : { kind: action, id: menuNode.id },
+                ? { kind: "add", parentId: menuNode.id, fromMenu: menu }
+                : { kind: action, id: menuNode.id, fromMenu: menu },
             )
           }
           onClose={close}
@@ -301,14 +311,16 @@ export function AssetsTab({
           onAdd={(name) =>
             edit({ kind: "add", name, parentId: overlay.parentId })
           }
-          onClose={close}
+          onCancel={cancel}
+          onSaved={close}
         />
       ) : null}
       {overlay?.kind === "rename" && target ? (
         <RenameDialog
           location={target}
           onRename={(name) => edit({ kind: "rename", id: target.id, name })}
-          onClose={close}
+          onCancel={cancel}
+          onSaved={close}
         />
       ) : null}
       {overlay?.kind === "move" && target ? (
@@ -318,7 +330,8 @@ export function AssetsTab({
           moving={target.id}
           onMove={(parentId) => edit({ kind: "move", id: target.id, parentId })}
           onMessage={onMessage}
-          onClose={close}
+          onCancel={cancel}
+          onComplete={close}
         />
       ) : null}
     </>

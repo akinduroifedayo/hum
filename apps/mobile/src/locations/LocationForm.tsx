@@ -34,13 +34,15 @@ export function LocationForm({
   inside,
   offline,
   onAdd,
-  onClose,
+  onCancel,
+  onSaved,
 }: {
   /** The parent's name, or the site's. */
   inside: string;
   offline: boolean;
   onAdd: (name: string) => EditResult;
-  onClose: () => void;
+  onCancel: () => void;
+  onSaved: () => void;
 }) {
   const { platform } = useShell();
   const insets = useSafeAreaInsets();
@@ -50,7 +52,7 @@ export function LocationForm({
   const [result, setResult] = useState<EditResult | null>(null);
   const add = () => {
     const answer = onAdd(name);
-    if (answer.ok) onClose();
+    if (answer.ok) onSaved();
     else setResult(answer);
   };
 
@@ -60,7 +62,7 @@ export function LocationForm({
       animationType="slide"
       presentationStyle={ios ? "pageSheet" : "fullScreen"}
       statusBarTranslucent={!ios}
-      onRequestClose={onClose}
+      onRequestClose={onCancel}
     >
       {/* An iOS sheet starts below the status bar. */}
       <SafeAreaInsetsContext.Provider
@@ -74,12 +76,12 @@ export function LocationForm({
             title={locationForm.title}
             leading={
               ios ? (
-                <BarButton label={locationForm.cancel} onPress={onClose} />
+                <BarButton label={locationForm.cancel} onPress={onCancel} />
               ) : (
                 <BarIcon
                   label={locationForm.close}
                   icon="close"
-                  onPress={onClose}
+                  onPress={onCancel}
                 />
               )
             }
@@ -162,11 +164,13 @@ function Footnote({ children }: { children: string }) {
 export function RenameDialog({
   location,
   onRename,
-  onClose,
+  onCancel,
+  onSaved,
 }: {
   location: { name: string; code: string | null };
   onRename: (name: string) => EditResult;
-  onClose: () => void;
+  onCancel: () => void;
+  onSaved: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
   const background = useBackground();
@@ -175,7 +179,7 @@ export function RenameDialog({
   const [result, setResult] = useState<EditResult | null>(null);
   const rename = () => {
     const answer = onRename(name);
-    if (answer.ok) onClose();
+    if (answer.ok) onSaved();
     else setResult(answer);
   };
   const target = touchTarget[platform].size;
@@ -202,12 +206,12 @@ export function RenameDialog({
       transparent
       animationType="fade"
       statusBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={onCancel}
     >
       <KeyboardAvoidingView behavior="padding" style={styles.centre}>
         <Pressable
           accessible={false}
-          onPress={onClose}
+          onPress={onCancel}
           style={[StyleSheet.absoluteFill, { backgroundColor: shadows.scrim }]}
         />
         <View
@@ -233,7 +237,7 @@ export function RenameDialog({
           <View style={styles.buttons}>
             <Press
               label={renameDialog.cancel}
-              onPress={onClose}
+              onPress={onCancel}
               style={[styles.button, { minHeight: target }]}
             >
               <HumText

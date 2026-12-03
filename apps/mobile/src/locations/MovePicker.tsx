@@ -30,14 +30,16 @@ export function MovePicker({
   moving,
   onMove,
   onMessage,
-  onClose,
+  onCancel,
+  onComplete,
 }: {
   tree: Tree;
   site: string;
   moving: string;
   onMove: (parentId: string | null) => EditResult;
   onMessage: (text: string) => void;
-  onClose: () => void;
+  onCancel: () => void;
+  onComplete: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
   const insets = useSafeAreaInsets();
@@ -54,6 +56,11 @@ export function MovePicker({
   const changes = picked !== null && picked.target !== now;
   const path = picked ? newPath(tree, site, moving, picked.target) : null;
 
+  const back = () => {
+    if (level.up !== undefined) setBrowse(level.up);
+    else onCancel();
+  };
+
   const move = () => {
     if (!picked) return;
     const answer = onMove(picked.target);
@@ -63,7 +70,7 @@ export function MovePicker({
       onMessage(movePicker.moved(name, into));
     } else
       onMessage(refusalText({ reason: "invalid", detail: answer.problem }));
-    onClose();
+    onComplete();
   };
 
   return (
@@ -71,7 +78,7 @@ export function MovePicker({
       visible
       animationType="slide"
       statusBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={ios ? onCancel : back}
     >
       <View
         accessibilityViewIsModal
@@ -81,12 +88,12 @@ export function MovePicker({
           title={movePicker.title(name)}
           leading={
             ios ? (
-              <BarButton label={movePicker.cancel} onPress={onClose} />
+              <BarButton label={movePicker.cancel} onPress={onCancel} />
             ) : (
               <BarIcon
                 label={movePicker.close}
                 icon="close"
-                onPress={onClose}
+                onPress={onCancel}
               />
             )
           }
@@ -112,7 +119,7 @@ export function MovePicker({
           {level.up !== undefined ? (
             <Press
               label={movePicker.up}
-              onPress={() => setBrowse(level.up ?? null)}
+              onPress={back}
               style={[styles.square, { width: 40, height: 40 }]}
             >
               <Icon name="arrow-left" size={22} color={colors.textPrimary} />
@@ -130,21 +137,23 @@ export function MovePicker({
           </HumText>
         </View>
         <ScrollView style={styles.fill}>
-          {level.rows.map((row, i) => (
-            <Fragment key={row.target ?? "top"}>
-              {i > 0 ? (
-                <View
-                  style={[styles.line, { backgroundColor: colors.hairline }]}
+          <View accessibilityRole="radiogroup">
+            {level.rows.map((row, i) => (
+              <Fragment key={row.target ?? "top"}>
+                {i > 0 ? (
+                  <View
+                    style={[styles.line, { backgroundColor: colors.hairline }]}
+                  />
+                ) : null}
+                <Choice
+                  row={row}
+                  selected={picked !== null && picked.target === row.target}
+                  onPick={() => setPicked({ target: row.target })}
+                  onOpen={() => row.target && setBrowse(row.target)}
                 />
-              ) : null}
-              <Choice
-                row={row}
-                selected={picked !== null && picked.target === row.target}
-                onPick={() => setPicked({ target: row.target })}
-                onOpen={() => row.target && setBrowse(row.target)}
-              />
-            </Fragment>
-          ))}
+              </Fragment>
+            ))}
+          </View>
         </ScrollView>
         <View
           style={[
