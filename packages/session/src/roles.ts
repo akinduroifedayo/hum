@@ -29,6 +29,7 @@ interface Row {
   level?: Level;
   /** Spec rule the row's qualifier comes from, as written in the table. */
   specRule?: string;
+  specNote?: string;
 }
 
 const masterData: readonly Role[] = [
@@ -107,6 +108,25 @@ export const permissions = {
   },
   managePeople: { specLabel: "Add people and give roles", allowed: ["Admin"] },
   editSites: { specLabel: "Create and edit sites", allowed: ["Admin"] },
+  planWorkOrders: {
+    specLabel: "Create, assign and schedule work orders",
+    allowed: ["Planner"],
+    specRule: "WO rule 4",
+    specNote: "technicians still create on-the-spot work",
+  },
+  triageRequests: {
+    specLabel: "Triage requests and pick their urgency",
+    allowed: ["Planner"],
+  },
+  buildChecklists: {
+    specLabel: "Build checklists and save checklist templates",
+    allowed: ["Planner"],
+  },
+  confirmCloseOutForTechnician: {
+    specLabel: "Confirm a close-out for a technician who cannot",
+    allowed: ["Planner", "Supervisor", "Manager", "Admin"],
+    specRule: "WO rule 11",
+  },
 } as const satisfies Record<string, Row>;
 
 export type Action = keyof typeof permissions;
