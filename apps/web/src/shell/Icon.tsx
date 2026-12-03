@@ -5,10 +5,8 @@ import type { IconId } from "../shell-model.ts";
 const paths: Record<IconId, ReactNode> = {
   brand: (
     <>
-      <path d="M6 10v4" />
-      <path d="M10 6v12" />
-      <path d="M14 8v8" />
-      <path d="M18 10.5v3" />
+      <path d="M6 10.875v2.25M18 11.25v1.5" opacity="0.6" />
+      <path d="M10 7.125v9.75M14 9.375v5.25" />
     </>
   ),
   doc: (
@@ -25,10 +23,20 @@ const paths: Record<IconId, ReactNode> = {
   ),
   motor: (
     <>
-      <rect x="3" y="7" width="13" height="10" rx="2" />
-      <path d="M7 7v10M10 7v10M13 7v10" />
-      <path d="M16 12h3M19 10v4h1.5v-4z" />
-      <path d="M6 17v2M13 17v2M4.5 19h10" />
+      <rect x="4" y="7.5" width="12" height="9" rx="2.5" />
+      <path d="M8 7.5v9M12 7.5v9" />
+      <path d="M16 9.5h2l2 2.5-2 2.5h-2" />
+    </>
+  ),
+  "cad-motor": (
+    <>
+      <rect x="3" y="6.5" width="13" height="10.5" rx="2.5" />
+      <path
+        d="M6 6.5v10.5M8.5 6.5v10.5M11 6.5v10.5M13.5 6.5v10.5"
+        opacity="0.5"
+      />
+      <path d="M16 9.5h3.5v4.5H16M19.5 11.75h2.5M21.25 10.75v2" />
+      <path d="M6 17v2.5M13.5 17v2.5M4.5 19.5h10.5" />
     </>
   ),
   cube: (

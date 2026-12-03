@@ -36,7 +36,7 @@ export function WorkSheet({
             aria-controls={drawer.controls}
             onClick={drawer.onOpen}
           >
-            <Icon id="menu" size={16} />
+            <Icon id="menu" size={14} />
             {copy.openTray(assetCount)}
           </button>
         ) : null}
@@ -50,7 +50,7 @@ export function WorkSheet({
       <div className="sheet-body">
         <div className="sheet-empty">
           <div className="sheet-cad">
-            <Icon id="motor" size={30} />
+            <Icon id="cad-motor" size={32} />
           </div>
           <h1 className="hum-type-title-page">
             {canAddAssets ? copy.emptyTitle : copy.emptyTitleReadOnly}

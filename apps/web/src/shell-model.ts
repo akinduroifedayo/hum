@@ -9,6 +9,7 @@ export type IconId =
   | "doc"
   | "calendar"
   | "motor"
+  | "cad-motor"
   | "cube"
   | "bars"
   | "gear"
