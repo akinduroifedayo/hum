@@ -106,7 +106,8 @@ function SiteAssetTypes({
   const [browsing, setBrowsing] = useState<"live" | "archived">("live");
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState<string | null>(null);
-  const { connected, notice } = sitesStatus(reach, connection);
+  const { connected: deviceConnected, notice } = sitesStatus(reach, connection);
+  const connected = deviceConnected && reach === "answered";
   const mayEdit = mayEditTypes(view, answered);
   const editable = mayEdit && connected;
 
@@ -140,6 +141,11 @@ function SiteAssetTypes({
       else setReach("failed");
     });
   }, [api, cache]);
+
+  const unreachable = useCallback(() => {
+    latestLoad.current++;
+    setReach("unreachable");
+  }, []);
 
   useEffect(load, [load]);
   useEffect(() => {
@@ -197,7 +203,7 @@ function SiteAssetTypes({
           setOpenId(null);
           load();
         }}
-        onUnreachable={() => setReach("unreachable")}
+        onUnreachable={unreachable}
         onLost={onLost}
         onBack={() => setOpenId(null)}
       />
@@ -231,9 +237,10 @@ function SiteAssetTypes({
             types={types.types}
             organisation={view.organisation.name}
             startName={creating}
+            connected={connected}
             onUnreachable={() => {
               setCreating(null);
-              setReach("unreachable");
+              unreachable();
             }}
             onLost={onLost}
             onDone={(detail) => {

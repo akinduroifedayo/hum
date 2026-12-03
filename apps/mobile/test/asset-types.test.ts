@@ -29,6 +29,7 @@ import {
 } from "../src/asset-types/form.ts";
 import {
   archivedList,
+  copyableTypes,
   editsTypes,
   mayEditTypes,
   typesList,
@@ -164,6 +165,18 @@ describe("asset types list", () => {
     assert.deepEqual(
       withType(view, renamed, true).types.map((t) => t.name),
       ["Agitator", "CIP skid", "Conveyor", "Washdown station"],
+    );
+  });
+
+  it("copies extra fields from live starter types only (54-10)", () => {
+    const hidden = type({
+      id: "t-boiler",
+      name: "Boiler",
+      archivedAt: "2026-12-02T10:00:00.000Z",
+    });
+    assert.deepEqual(
+      copyableTypes([...view.types, hidden]).map((t) => t.name),
+      ["Conveyor", "Motor"],
     );
   });
 });

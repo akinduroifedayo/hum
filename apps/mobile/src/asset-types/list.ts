@@ -100,6 +100,11 @@ export function typesList(
   };
 }
 
+/** What New asset type may copy extra fields from: live starter types A–Z (54-10). */
+export function copyableTypes(types: readonly AssetType[]): AssetType[] {
+  return types.filter((t) => t.starter && t.archivedAt === null).sort(byName);
+}
+
 export function archivedList(view: AssetTypesView): TypeRow[] {
   return view.types
     .filter((t) => t.archivedAt !== null)

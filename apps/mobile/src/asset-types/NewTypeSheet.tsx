@@ -3,7 +3,6 @@ import {
   type AssetTypeCommand,
   type AssetTypeDetail,
   assetTypeDrawings,
-  pickableAssetTypes,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
@@ -16,6 +15,7 @@ import { HumText, Press, useShell } from "../shell/ui";
 import type { AssetTypesApi } from "./api.ts";
 import { newType, saveError } from "./copy.ts";
 import { refusal, typeNameError } from "./form.ts";
+import { copyableTypes } from "./list.ts";
 import type { Outcome } from "./TypeScreen";
 import { FormSheet, OptionSheet, TypeTile } from "./ui";
 
@@ -32,6 +32,7 @@ type Props =
       types: readonly AssetType[];
       organisation: string;
       startName: string;
+      connected: boolean;
       onUnreachable: () => void;
       onLost: (error: "signed_out" | "session_ended") => void;
       onDone: (detail: AssetTypeDetail) => void;
@@ -63,15 +64,14 @@ export function NewTypeSheet(props: Props) {
   const [failed, setFailed] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState<"copy" | "drawing" | null>(null);
-  const copyable = pickableAssetTypes(props.types).sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
+  const copyable = copyableTypes(props.types);
   const copyName = copyable.find((t) => t.id === copyFrom)?.name;
 
   const save = () => {
     const problem = typeNameError(name);
     setNameError(problem);
     if (problem) return;
+    if (!props.editing && !props.connected) return props.onUnreachable();
     setSaving(true);
     setFailed(null);
     if (props.editing) {

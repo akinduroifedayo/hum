@@ -149,14 +149,18 @@ export function TypeScreen({
     [cache],
   );
 
+  const latestFetch = useRef(0);
   const fetchPage = useCallback(() => {
+    const request = ++latestFetch.current;
     api.detail(id).then((answer) => {
-      if (!live.current) return;
+      if (!live.current || request !== latestFetch.current) return;
       if (answer.kind === "ok") {
         apply(answer.value);
         setLoad("answered");
-      } else if (answer.kind === "unreachable") setLoad("unreachable");
-      else if (
+      } else if (answer.kind === "unreachable") {
+        setLoad("unreachable");
+        callbacks.current.onUnreachable();
+      } else if (
         answer.error.error === "signed_out" ||
         answer.error.error === "session_ended"
       )
@@ -167,11 +171,19 @@ export function TypeScreen({
   }, [api, id, apply]);
   useEffect(fetchPage, [fetchPage]);
 
+  const wasConnected = useRef(connected);
+  useEffect(() => {
+    if (connected && !wasConnected.current) fetchPage();
+    wasConnected.current = connected;
+  }, [connected, fetchPage]);
+
   const detail = saved?.value ?? null;
   const type = detail?.type ?? from;
   const mayEdit = load === "answered" && detail ? detail.mayEdit : listMayEdit;
   const archived = type?.archivedAt != null;
   const online = connected && load !== "unreachable";
+  const onlineNow = useRef(online);
+  onlineNow.current = online;
   const [busy, setBusy] = useState(false);
   /** Changes are offered only with a connection, one at a time. */
   const editable = mayEdit && online && !archived && !busy;
@@ -185,7 +197,7 @@ export function TypeScreen({
   /** Sends one change on the version shown. Edits never wait offline. */
   const run = useCallback(
     async (command: AssetTypeCommand): Promise<Outcome> => {
-      if (!type) return { kind: "unreachable" };
+      if (!type || !onlineNow.current) return { kind: "unreachable" };
       const answer = await api.change(type.id, type.version, command);
       if (!live.current) return { kind: "unreachable" };
       if (answer.kind === "ok") {
