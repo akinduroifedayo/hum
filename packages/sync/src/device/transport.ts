@@ -14,28 +14,55 @@ export interface Transport {
 /**
  * A failed call. `status` is the HTTP status, or undefined when no answer
  * arrived; `error` is the server's error code (such as `session_ended`).
+ * `refusedCursors` lists the sites whose pull cursors the server refused
+ * (400 `cursor_refused`).
  */
 export class TransportError extends Error {
   override name = "TransportError";
   readonly status: number | undefined;
   readonly error: string | undefined;
+  readonly refusedCursors: readonly string[] | undefined;
 
-  constructor(message: string, status?: number, error?: string) {
+  constructor(
+    message: string,
+    status?: number,
+    error?: string,
+    refusedCursors?: readonly string[],
+  ) {
     super(message);
     this.status = status;
     this.error = error;
+    this.refusedCursors = refusedCursors;
   }
 }
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
-async function errorCode(res: Response): Promise<string | undefined> {
+function isSiteList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((s) => typeof s === "string")
+  );
+}
+
+async function failureOf(
+  res: Response,
+): Promise<{ error?: string; refusedCursors?: string[] }> {
+  let body: unknown;
   try {
-    const body: unknown = await res.json();
-    if (typeof body === "object" && body !== null && "error" in body)
-      return typeof body.error === "string" ? body.error : undefined;
-  } catch {}
-  return undefined;
+    body = await res.json();
+  } catch {
+    return {};
+  }
+  if (typeof body !== "object" || body === null || !("error" in body))
+    return {};
+  const { error } = body;
+  if (typeof error !== "string") return {};
+  const sites = "sites" in body ? body.sites : undefined;
+  return res.status === 400 && error === "cursor_refused" && isSiteList(sites)
+    ? { error, refusedCursors: sites }
+    : { error };
 }
 
 /** `token` gives the session token sent as a bearer credential on each call. */
@@ -64,11 +91,12 @@ export function httpTransport(options: {
       );
     }
     if (!res.ok) {
-      const error = await errorCode(res);
+      const { error, refusedCursors } = await failureOf(res);
       throw new TransportError(
         `${path} answered ${res.status}${error ? ` ${error}` : ""}`,
         res.status,
         error,
+        refusedCursors,
       );
     }
     return (await res.json()) as T;

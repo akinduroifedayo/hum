@@ -73,4 +73,34 @@ describe("httpTransport", () => {
     assert.equal(busy.status, 503);
     assert.equal(busy.error, undefined);
   });
+
+  it("names the sites whose pull cursors the server refused", async () => {
+    const pull = (status: number, body: unknown) =>
+      failure(
+        transport("t0ken", async () => Response.json(body, { status })).t.pull({
+          cursors: {},
+        }),
+      );
+
+    const refused = await pull(400, {
+      error: "cursor_refused",
+      sites: ["site-a", "site-b"],
+    });
+    assert.equal(refused.error, "cursor_refused");
+    assert.deepEqual(refused.refusedCursors, ["site-a", "site-b"]);
+
+    for (const [status, body] of [
+      [400, { error: "cursors must be an object" }],
+      [400, { error: "cursor_refused" }],
+      [400, { error: "cursor_refused", sites: [] }],
+      [400, { error: "cursor_refused", sites: ["site-a", 7] }],
+      [400, { error: "cursor_refused", sites: "site-a" }],
+      [500, { error: "cursor_refused", sites: ["site-a"] }],
+    ] as const)
+      assert.equal(
+        (await pull(status, body)).refusedCursors,
+        undefined,
+        JSON.stringify([status, body]),
+      );
+  });
 });
