@@ -27,8 +27,9 @@ describe("sites copy", () => {
     assertNoBannedTerms(all);
   });
 
-  it("uses typographic apostrophes in every line", () => {
-    for (const line of all) assert.doesNotMatch(line, /'/, line);
+  it("uses typographic apostrophes and quotes in every line", () => {
+    for (const line of all) assert.doesNotMatch(line, /['"]/, line);
+    assert.equal(sitesCopy.noSiteMatches("Tulsa"), "No results for “Tulsa”");
   });
 
   it("uses DESIGN.md's words for every line it defines", () => {
@@ -59,6 +60,10 @@ describe("sites copy", () => {
     assert.equal(
       sitesCopy.refusedBody("Tulsa Plant 01", sitesCopy.refusedEdit),
       "Your roles at Tulsa Plant 01 no longer let you edit this site. Nothing was changed. This screen now shows what you can do.",
+    );
+    assert.equal(
+      sitesCopy.refusedBody("Dallas Plant 02", sitesCopy.refusedCreate),
+      "Your roles at Dallas Plant 02 no longer let you add sites. Nothing was changed. This screen now shows what you can do.",
     );
   });
 

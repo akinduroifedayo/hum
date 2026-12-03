@@ -9,7 +9,7 @@ export const sitesCopy = {
   organisationSites: (organisation: string, n: number) =>
     `${organisation} · ${sites(n)}`,
   yourSites: (n: number) => `Your sites · ${n}`,
-  noSiteMatches: (query: string) => `No results for "${query}"`,
+  noSiteMatches: (query: string) => `No results for “${query}”`,
   manageSites: "Manage sites",
 
   settings: "Settings",
@@ -85,7 +85,7 @@ export const sitesCopy = {
   refusedTitle: "Your roles changed",
   refusedBody: (site: string, action: string) =>
     `Your roles at ${site} no longer let you ${action}. Nothing was changed. This screen now shows what you can do.`,
-  refusedCreate: "create sites",
+  refusedCreate: "add sites",
   refusedEdit: "edit this site",
   ok: "OK",
 
