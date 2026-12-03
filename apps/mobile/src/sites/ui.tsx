@@ -42,7 +42,7 @@ export function BarButton({
       onPress={disabled ? undefined : onPress}
       style={[
         styles.barButton,
-        align === "end" ? styles.end : styles.start,
+        align === "end" ? styles.toEnd : styles.toStart,
         {
           minHeight: touchTarget[platform].size,
           opacity: disabled ? disabledOpacity : 1,
@@ -53,6 +53,7 @@ export function BarButton({
       <HumText
         type="body-large"
         color={colors.focus}
+        maxScale={platform === "ios" ? 1 : undefined}
         style={strong && styles.strong}
       >
         {label}
@@ -110,6 +111,7 @@ export function ScreenBar({
           color={colors.textPrimary}
           accessibilityRole="header"
           numberOfLines={1}
+          maxScale={ios ? 1 : undefined}
           style={[styles.fill, ios ? styles.centre : styles.androidTitle]}
         >
           {title}
@@ -117,7 +119,9 @@ export function ScreenBar({
       ) : (
         <View style={styles.fill} />
       )}
-      <View style={ios ? [styles.iosSide, styles.end] : null}>{trailing}</View>
+      <View style={ios ? [styles.iosSide, styles.end] : styles.androidEnd}>
+        {trailing}
+      </View>
     </View>
   );
 }
@@ -154,8 +158,10 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   centre: { textAlign: "center" },
   strong: { fontWeight: "600" },
-  start: { alignSelf: "flex-start" },
+  toStart: { alignSelf: "flex-start" },
+  toEnd: { alignSelf: "flex-end" },
   end: { alignItems: "flex-end" },
+  androidEnd: { paddingRight: spacing.md },
   barButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -185,7 +191,8 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
     minHeight: 64,
   },
-  androidTitle: { paddingHorizontal: spacing.sm },
+  /** Material 3 title large: regular weight. */
+  androidTitle: { paddingHorizontal: spacing.sm, fontWeight: "400" },
   banner: {
     flexDirection: "row",
     alignItems: "center",

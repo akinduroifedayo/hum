@@ -664,6 +664,7 @@ describe("first-run steps", () => {
 
   it("names time zones in plain words first", () => {
     assert.equal(timeZoneLabel("America/Chicago"), "Central Time (Chicago)");
+    assert.equal(timeZoneLabel("America/Edmonton"), "Mountain Time (Edmonton)");
     assert.equal(timeZoneLabel("Not/A_Zone"), "Not/A_Zone");
   });
 });

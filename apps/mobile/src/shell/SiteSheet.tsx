@@ -333,6 +333,7 @@ export function SiteSheet({
   const site = currentSite(session);
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
+  const avatar = inverse(colors, scheme);
   const groups = sheetGroups(session);
   const choosing = (groups.find((g) => g.id === "site")?.rows.length ?? 0) > 1;
 
@@ -350,14 +351,8 @@ export function SiteSheet({
           lines={large ? undefined : 2}
           strong
           icon={
-            <View
-              style={[styles.avatar, { backgroundColor: colors.ctaPrimaryBg }]}
-            >
-              <HumText
-                type="title-section"
-                color={colors.ctaPrimaryFg}
-                maxScale={1}
-              >
+            <View style={[styles.avatar, { backgroundColor: avatar.bg }]}>
+              <HumText type="title-section" color={avatar.fg} maxScale={1}>
                 {session.person.initials}
               </HumText>
             </View>
@@ -414,6 +409,7 @@ export function SiteSheet({
               color={colors.textPrimary}
               accessibilityRole="header"
               numberOfLines={1}
+              maxScale={1}
               style={styles.iosTitle}
             >
               {site.name}
@@ -426,6 +422,7 @@ export function SiteSheet({
               <HumText
                 type="body-large"
                 color={colors.focus}
+                maxScale={1}
                 style={styles.doneText}
               >
                 {sheet.done}
