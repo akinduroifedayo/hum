@@ -5,6 +5,7 @@ import {
   type SiteDetails,
 } from "@hum/session";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { peopleCopy } from "../people-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { type SiteChoices, timeZoneLabel } from "../site-fields.ts";
@@ -33,17 +34,21 @@ export interface SitesPageProps {
   layout: Layout;
   notify: (message: string) => void;
   onSitesChanged: () => void;
+  /** Opens Settings › People & roles; absent when the person may not. */
+  onPeople?: () => void;
 }
 
 function SettingsTray({
   organisation,
   count,
   notify,
+  onPeople,
   onClose,
 }: {
   organisation: string;
   count: number | null;
   notify: (message: string) => void;
+  onPeople?: () => void;
   onClose?: () => void;
 }) {
   return (
@@ -70,6 +75,12 @@ function SettingsTray({
             <span className="settings-count">{count}</span>
           )}
         </span>
+        {onPeople ? (
+          <button type="button" className="settings-item" onClick={onPeople}>
+            <Icon id="person" size={16} />
+            {peopleCopy.peopleAndRoles}
+          </button>
+        ) : null}
         <p className="settings-group">{sitesCopy.you}</p>
         <button
           type="button"
@@ -200,6 +211,7 @@ export function SitesPage({
   layout,
   notify,
   onSitesChanged,
+  onPeople,
 }: SitesPageProps) {
   const compact = layout === "compact";
   const [list, setList] = useState<SitesList>({ kind: "loading" });
@@ -284,6 +296,7 @@ export function SitesPage({
       organisation={organisation}
       count={count}
       notify={notify}
+      onPeople={onPeople}
       onClose={
         compact
           ? () => {

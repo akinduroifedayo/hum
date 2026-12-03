@@ -139,6 +139,10 @@ describe("people list", () => {
   it("writes each row's roles, company role and state the way 51-01 shows", () => {
     assert.equal(rowMeta(lena), "Planner · Storekeeper");
     assert.equal(rowMeta(priya), "Admin · Every site");
+    assert.equal(
+      rowMeta({ ...priya, roles: ["Admin", "Planner"] }),
+      "Planner · Admin · Every site",
+    );
     assert.equal(rowMeta(ruth), "Technician · Access ended");
     assert.equal(rowMeta(owen), "Technician · Link expired");
     assert.equal(rowMeta({ ...owen, link: null }), "Technician");

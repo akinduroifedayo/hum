@@ -59,9 +59,9 @@ export function onlyYou(view: PeopleView): boolean {
   return view.people.every((p) => p.you);
 }
 
-/** The row's second line: roles, a company role at every site, then its state. */
+/** The row's second line: site roles, a company role at every site (once), then its state. */
 export function rowMeta(row: PersonRow): string {
-  const parts: string[] = [...row.roles];
+  const parts: string[] = row.roles.filter((r) => r !== row.company_role);
   if (row.company_role) parts.push(row.company_role, peopleCopy.everySite);
   if (row.access === "ended") parts.push(peopleCopy.accessStates.ended);
   else if (row.access === "invited" && row.link?.expired)

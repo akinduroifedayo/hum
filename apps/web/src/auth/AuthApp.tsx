@@ -34,7 +34,9 @@ import {
   saveRemembered,
 } from "../device.ts";
 import { createLinksApi, linkRoute } from "../links.ts";
-import { Shell, type ShellSites } from "../shell/Shell.tsx";
+import { createPeopleApi } from "../people-api.ts";
+import { mayManagePeople } from "../people-model.ts";
+import { Shell, type ShellPeople, type ShellSites } from "../shell/Shell.tsx";
 import { type SiteChoices, siteChoices, usableLocale } from "../site-fields.ts";
 import { createSitesApi } from "../sites-api.ts";
 import { AuthFrame } from "./AuthFrame.tsx";
@@ -116,6 +118,7 @@ export function AuthApp() {
   const api = useMemo(() => createAuthApi(), []);
   const sitesApi = useMemo(() => createSitesApi(), []);
   const linksApi = useMemo(() => createLinksApi(), []);
+  const peopleApi = useMemo(() => createPeopleApi(), []);
   const store = useMemo(browserStore, []);
   const [state, dispatch] = useReducer(authReducer, store, (s) =>
     initialAuthState(
@@ -303,6 +306,18 @@ export function AuthApp() {
     [view, online, sitesApi, choices, locale, defaults, onSitesChanged],
   );
 
+  const people = useMemo<ShellPeople | undefined>(
+    () =>
+      view
+        ? {
+            api: peopleApi,
+            sites: view.sites.filter((s) => mayManagePeople(s.roles)),
+            onPeopleChanged: onSitesChanged,
+          }
+        : undefined,
+    [view, peopleApi, onSitesChanged],
+  );
+
   const chooser = (leaving: boolean) =>
     screen.kind === "signed_in" && anySession ? (
       <div className="auth-swap">
@@ -326,6 +341,7 @@ export function AuthApp() {
         <Shell
           session={session}
           sites={sites}
+          people={people}
           email={screen.view.person.email}
           sync={{ kind: "synced" }}
           toast={screen.toast}
