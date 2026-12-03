@@ -13,7 +13,7 @@ import {
   sheetGroups,
   siteDetail,
 } from "./sheet.ts";
-import { HumText, inverse, Press, useShell } from "./ui";
+import { codeTile, HumText, inverse, Press, useShell } from "./ui";
 
 const linkIcons: Record<LinkId | "sites", IconName> = {
   sites: "building",
@@ -74,7 +74,8 @@ export function SheetSection({
         style={[
           styles.group,
           {
-            backgroundColor: colors.surface,
+            backgroundColor:
+              scheme === "dark" ? colors.surfaceElevated : colors.surface,
             borderColor: scheme === "dark" ? colors.hairline : "transparent",
           },
         ]}
@@ -178,15 +179,7 @@ function IconTile({ name }: { name: IconName }) {
   if (platform === "android")
     return <Icon name={name} size={20} color={colors.textPrimary} />;
   return (
-    <View
-      style={[
-        styles.iconTile,
-        {
-          backgroundColor:
-            scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
-        },
-      ]}
-    >
+    <View style={[styles.iconTile, codeTile(colors, scheme, false).style]}>
       <Icon name={name} size={20} color={colors.textPrimary} />
     </View>
   );
@@ -249,12 +242,7 @@ function Row({
       />
     );
   }
-  const tile = row.current
-    ? inverse(colors, scheme)
-    : {
-        bg: scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
-        fg: colors.textPrimary,
-      };
+  const tile = codeTile(colors, scheme, row.current);
   const android = platform === "android";
   return (
     <SheetButton
@@ -267,7 +255,7 @@ function Row({
       stacked={large}
       tinted={android && choosing && row.current}
       icon={
-        <View style={[styles.codeTile, { backgroundColor: tile.bg }]}>
+        <View style={[styles.codeTile, tile.style]}>
           <HumText type="meta" mono color={tile.fg} style={styles.code}>
             {row.site.code}
           </HumText>
@@ -374,7 +362,13 @@ export function SiteSheet({
       >
         <View
           accessibilityViewIsModal
-          style={[styles.fill, { backgroundColor: colors.canvas }]}
+          style={[
+            styles.fill,
+            {
+              backgroundColor:
+                scheme === "dark" ? colors.surface : colors.canvas,
+            },
+          ]}
         >
           <View
             accessibilityElementsHidden
@@ -436,7 +430,7 @@ export function SiteSheet({
             {
               marginTop: insets.top + spacing["3xl"],
               backgroundColor:
-                scheme === "dark" ? colors.canvas : colors.surfaceElevated,
+                scheme === "dark" ? colors.surface : colors.surfaceElevated,
             },
           ]}
         >

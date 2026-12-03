@@ -14,7 +14,7 @@ import { phoneDefaults, timeZoneLabel } from "../auth/first-run.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import type { Connection } from "../shell/sync.ts";
-import { HumText, inverse, Press, useShell } from "../shell/ui";
+import { codeTile, HumText, inverse, Press, useShell } from "../shell/ui";
 import { sitesApi } from "./api.ts";
 import { sitesScreen } from "./copy.ts";
 import { editSiteForm, newSiteForm, type SiteFormState } from "./form.ts";
@@ -213,15 +213,10 @@ function Row({ row, onPress }: { row: SiteRow; onPress?: () => void }) {
   const { colors, platform, scheme, fontScale } = useShell();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
-  const tile = row.current
-    ? inverse(colors, scheme)
-    : {
-        bg: scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
-        fg: colors.textPrimary,
-      };
+  const tile = codeTile(colors, scheme, row.current);
   const line = sitesScreen.line(timeZoneLabel(row.time_zone), row.currency);
-  const codeTile = (
-    <View style={[styles.codeTile, { backgroundColor: tile.bg }]}>
+  const codeView = (
+    <View style={[styles.codeTile, tile.style]}>
       <HumText type="meta" mono color={tile.fg} style={styles.strong}>
         {row.code}
       </HumText>
@@ -263,12 +258,12 @@ function Row({ row, onPress }: { row: SiteRow; onPress?: () => void }) {
     >
       {large ? (
         <View style={styles.stack}>
-          {codeTile}
+          {codeView}
           {text}
         </View>
       ) : (
         <>
-          {codeTile}
+          {codeView}
           {text}
         </>
       )}

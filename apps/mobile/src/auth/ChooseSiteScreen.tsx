@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { TextScaleOverride } from "../shell/textScale.ts";
-import { HumText, inverse, Press, useShell } from "../shell/ui";
+import { codeTile, HumText, Press, useShell } from "../shell/ui";
 import { type SiteChoice, siteChoices } from "./choose-site.ts";
 import { chooseSite } from "./copy.ts";
 import { look } from "./look.ts";
@@ -108,12 +108,7 @@ function Row({ choice, onPress }: { choice: SiteChoice; onPress: () => void }) {
   const { colors, platform, scheme, fontScale } = useShell();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
-  const tile = choice.lastOpened
-    ? inverse(colors, scheme)
-    : {
-        bg: scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
-        fg: colors.textPrimary,
-      };
+  const tile = codeTile(colors, scheme, choice.lastOpened);
   const meta = choice.lastOpened
     ? `${choice.role} · ${chooseSite.lastOpened}`
     : choice.role;
@@ -131,7 +126,7 @@ function Row({ choice, onPress }: { choice: SiteChoice; onPress: () => void }) {
         },
       ]}
     >
-      <View style={[styles.tile, { backgroundColor: tile.bg }]}>
+      <View style={[styles.tile, tile.style]}>
         <HumText type="body" mono color={tile.fg} style={styles.strong}>
           {choice.code}
         </HumText>
