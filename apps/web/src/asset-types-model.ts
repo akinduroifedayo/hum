@@ -333,8 +333,14 @@ export function starterCount(types: readonly AssetType[]): number {
 }
 
 /** Edit, add, rename, remove, archive and bring back are shown: the server says so and there is a connection. */
-export function mayChange(view: { mayEdit: boolean } | null, online: boolean) {
-  return Boolean(view?.mayEdit) && online;
+export function mayChange(list: ListState, online: boolean): boolean {
+  return (
+    online &&
+    list.kind === "loaded" &&
+    !list.saved &&
+    list.refreshFailed === null &&
+    list.view.mayEdit
+  );
 }
 
 // Criticality

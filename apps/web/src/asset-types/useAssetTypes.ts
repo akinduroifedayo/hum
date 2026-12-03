@@ -168,6 +168,7 @@ export function useAssetTypes({
           return { kind: "refused" };
         case "no_connection":
         case "server_error":
+          reload();
           return { kind: "failed", failure };
         default:
           reload();

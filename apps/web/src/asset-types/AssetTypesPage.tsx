@@ -103,7 +103,12 @@ export function AssetTypesPage({
   const { list } = state;
   const view = list.kind === "loaded" ? list.view : null;
   const all = view?.types ?? [];
-  const editable = mayChange(view, online);
+  const editable = mayChange(list, online);
+  const catalogReachable =
+    online &&
+    list.kind === "loaded" &&
+    !list.saved &&
+    list.refreshFailed === null;
 
   const [filter, setFilter] = useState<TypeFilter>("all");
   const [query, setQuery] = useState("");
@@ -578,7 +583,7 @@ export function AssetTypesPage({
           types={all}
           organisation={organisation}
           siteName={site.name}
-          online={online}
+          online={catalogReachable}
           onChange={async (target, command, what, done) => {
             const outcome = await change(target, command, what, done);
             if (outcome.kind !== "invalid" && outcome.kind !== "in_use")

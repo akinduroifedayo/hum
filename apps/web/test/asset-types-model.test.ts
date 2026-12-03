@@ -295,10 +295,27 @@ describe("the tray", () => {
   });
 
   it("changing types needs the server's yes and a connection", () => {
-    assert.equal(mayChange({ mayEdit: true }, true), true);
-    assert.equal(mayChange({ mayEdit: true }, false), false);
-    assert.equal(mayChange({ mayEdit: false }, true), false);
-    assert.equal(mayChange(null, true), false);
+    const onlineList = {
+      kind: "loaded" as const,
+      view: { types: [], mayEdit: true },
+      saved: false,
+      refreshFailed: null,
+    };
+    assert.equal(mayChange(onlineList, true), true);
+    assert.equal(mayChange(onlineList, false), false);
+    assert.equal(
+      mayChange({ ...onlineList, view: { types: [], mayEdit: false } }, true),
+      false,
+    );
+    assert.equal(mayChange({ kind: "loading" }, true), false);
+    assert.equal(mayChange({ ...onlineList, saved: true }, true), false);
+    assert.equal(
+      mayChange(
+        { ...onlineList, refreshFailed: { error: "no_connection" } },
+        true,
+      ),
+      false,
+    );
   });
 });
 
