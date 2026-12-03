@@ -150,6 +150,13 @@ const paths: Record<IconId, ReactNode> = {
   ),
   "arrow-up": <path d="M12 19V5M6.5 10.5L12 5l5.5 5.5" />,
   "arrow-down": <path d="M12 5v14M6.5 13.5L12 19l5.5-5.5" />,
+  power: <path d="M12 3v8M6.5 6a8 8 0 1 0 11 0" />,
+  pause: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9v6M14.5 9v6" />
+    </>
+  ),
   archive: (
     <>
       <rect x="3.5" y="4.5" width="17" height="4" rx="1" />

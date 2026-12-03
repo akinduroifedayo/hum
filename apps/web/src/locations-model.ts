@@ -98,6 +98,7 @@ export type LocationsEvent =
   | { type: "reload" }
   | { type: "selected"; id: NodeId }
   | { type: "toggled"; id: NodeId }
+  | { type: "revealed"; ids: readonly NodeId[] }
   | { type: "tree_key"; key: TreeKey }
   | { type: "query_changed"; query: string }
   | { type: "add_started"; parent: NodeId; id: string }
@@ -545,6 +546,9 @@ export function locationsReducer(
       };
     case "selected":
       return { ...state, selected: event.id };
+    case "revealed":
+      if (event.ids.every((id) => state.expanded.has(id))) return state;
+      return { ...state, expanded: new Set([...state.expanded, ...event.ids]) };
     case "toggled":
       return toggle(state, event.id);
     case "tree_key":
