@@ -10,7 +10,7 @@ import {
   SafeAreaInsetsContext,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { ShellProvider, useShell } from "../shell/ui";
+import { HumText, ShellProvider, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { RoleList } from "./AddPersonSheet";
 import { addPerson, noConnection, roleSheet } from "./copy.ts";
@@ -143,19 +143,24 @@ export function RolesSheet({
                 })
               }
             />
-            {edit.adding || !site ? null : (
+            {edit.from.length === 0 ? null : (
               <Card>
                 <ActionRow
                   icon="close"
                   danger
                   busy={busy}
-                  label={roleSheet.takeAway(site.name)}
+                  label={roleSheet.removeSiteRoles}
                   onPress={() => {
                     if (live) onSave({ ...edit, roles: [] });
                   }}
                 />
               </Card>
             )}
+            {person.company_role && edit.from.length > 0 ? (
+              <HumText type="meta" color={colors.textMuted}>
+                {roleSheet.companyRoleStillApplies}
+              </HumText>
+            ) : null}
           </View>
         )}
       </ScrollView>

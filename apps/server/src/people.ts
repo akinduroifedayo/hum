@@ -215,10 +215,7 @@ async function readRecord(
   return res.rows[0];
 }
 
-/**
- * The sites where a person holds a role that the actor can see, with their
- * roles there. A membership with no role gives nothing, so it isn't listed.
- */
+/** The visible sites where the person has direct or company-level roles. */
 async function sitesOf(
   db: Db,
   actorId: string,
@@ -231,10 +228,13 @@ async function sitesOf(
     name: string;
     roles: string[];
   }>(
-    `SELECT s.id, s.code, s.name, m.roles FROM site_member m
-     JOIN site s ON s.id = m.site_id
-     WHERE m.person_id = $2 AND m.deleted_at IS NULL
-       AND cardinality(m.roles) > 0 AND ${siteVisibleTo("$1")}
+    `SELECT s.id, s.code, s.name, coalesce(m.roles, '{}') AS roles
+     FROM person p JOIN site s ON s.organisation_id = p.organisation_id
+     LEFT JOIN site_member m
+       ON m.site_id = s.id AND m.person_id = p.id::text
+       AND m.deleted_at IS NULL AND cardinality(m.roles) > 0
+     WHERE p.id = $2::uuid AND (m.id IS NOT NULL OR p.company_role IS NOT NULL)
+       AND ${siteVisibleTo("$1")}
      ORDER BY s.code`,
     [actorId, personId],
   );

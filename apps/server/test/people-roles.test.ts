@@ -223,6 +223,40 @@ describe("changing roles (#67, Roles rules 6 and 9, Sites rule 11, Foundation ru
     assert.equal((await session(eliSession)).company_role, "Manager");
   });
 
+  it("keeps visible company-only sites on the person page after direct roles are removed", async () => {
+    const kim = await h.person("Kim Ryan", "Manager");
+    await member(kim, home, ["Planner"]);
+
+    const cleared = await changed(ada, kim, {
+      scope: "site",
+      site_id: home,
+      from: ["Planner"],
+      roles: [],
+    });
+    assert.ok(cleared);
+    assert.deepEqual(cleared.addable_sites, []);
+    assert.deepEqual(
+      Object.fromEntries(cleared.sites.map((site) => [site.id, site.roles])),
+      { [home]: [], [tulsa]: [] },
+    );
+    assert.equal(cleared.company_role, "Manager");
+
+    const siteAdmin = await h.person("Syd Lane");
+    await member(siteAdmin, tulsa, ["Admin"]);
+    const restored = await changed(await signedIn(siteAdmin), kim, {
+      scope: "site",
+      site_id: tulsa,
+      from: [],
+      roles: ["Viewer"],
+    });
+    assert.ok(restored);
+    assert.deepEqual(
+      restored.sites.map((site) => [site.id, site.roles]),
+      [[tulsa, ["Viewer"]]],
+    );
+    assert.equal(restored.company_role, "Manager");
+  });
+
   it("a site's Admin changes roles only at that site, and is told nothing about sites they can't see", async () => {
     const gus = await h.person("Gus Hale");
     await member(gus, home, ["Technician"]);

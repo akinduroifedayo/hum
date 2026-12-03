@@ -139,7 +139,8 @@ describe("role sheet words (#67)", () => {
     assertNoBannedTerms([
       copy.roleSheet.changeAt("Dallas Plant 02"),
       copy.roleSheet.giveAt("Tulsa Plant 01"),
-      copy.roleSheet.takeAway("Tulsa Plant 01"),
+      copy.roleSheet.removeSiteRoles,
+      copy.roleSheet.companyRoleStillApplies,
       copy.roleSheet.changeCompany,
       copy.roleSheet.lastAdmin,
     ]);

@@ -43,9 +43,9 @@ export const peopleCopy = {
   changeCompanyRole: "Change company-level role",
   companyRoleAside: "One role, at every site",
   noCompanyRole: "No company-level role",
-  addSite: "Add a site",
   saveRoles: "Save roles",
-  takeAway: (site: string) => `Take away ${site}`,
+  removeSiteRoles: "Remove site roles",
+  companyRoleStillApplies: "The company-level role still applies at this site.",
   rolesChanged: (first: string) => `${first}’s roles changed`,
   rolesOffline: "Roles change when this computer reconnects.",
   lastAdmin:

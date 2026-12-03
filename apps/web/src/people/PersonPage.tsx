@@ -121,9 +121,9 @@ function RoleEditor({
   onSave: (edit: RoleEdit) => void;
   onCancel: () => void;
 }) {
-  const actions = (save: boolean, takeAway?: string) => (
+  const actions = (save: boolean, canRemoveSiteRoles = false) => (
     <div className="role-editor-actions">
-      {takeAway ? (
+      {canRemoveSiteRoles ? (
         <button
           type="button"
           className="hum-btn hum-btn--secondary is-destructive-outline"
@@ -132,7 +132,7 @@ function RoleEditor({
             edit.scope === "site" && onSave({ ...edit, roles: [] })
           }
         >
-          {takeAway}
+          {peopleCopy.removeSiteRoles}
         </button>
       ) : null}
       <button
@@ -202,10 +202,10 @@ function RoleEditor({
           })
         }
       />
-      {actions(
-        edit.roles.length > 0,
-        edit.adding ? undefined : peopleCopy.takeAway(site.name),
-      )}
+      {person.company_role && edit.from.length > 0 ? (
+        <p className="person-note">{peopleCopy.companyRoleStillApplies}</p>
+      ) : null}
+      {actions(edit.roles.length > 0, edit.from.length > 0)}
     </div>
   );
 }
@@ -330,7 +330,7 @@ function RolesSection({
             onClick={() => onEdit(addEdit)}
           >
             <Icon id="plus" size={iconSize.compact} />
-            {peopleCopy.addSite}
+            {peopleCopy.giveAnotherSite}
           </button>
         ) : null}
         {ended && person.may_act ? (

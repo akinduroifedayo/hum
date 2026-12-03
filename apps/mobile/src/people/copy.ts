@@ -179,7 +179,8 @@ export const roleSheet = {
   changeCompany: "Change company-level role",
   giveAt: (site: string) => `Give a role at ${site}`,
   save: "Save",
-  takeAway: (site: string) => `Take away ${site}`,
+  removeSiteRoles: "Remove site roles",
+  companyRoleStillApplies: "The company-level role still applies at this site.",
   changed: (first: string) => `${first}’s roles changed`,
   lastAdmin:
     "Hum needs at least one company-level Admin. Give someone else Admin first.",
