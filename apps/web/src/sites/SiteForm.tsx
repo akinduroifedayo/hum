@@ -41,6 +41,7 @@ export function SiteForm({
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const sending = useRef(false);
   const [state, dispatch] = useReducer(siteFormReducer, null, () =>
     openSiteForm(mode, defaults),
   );
@@ -76,7 +77,8 @@ export function SiteForm({
     const event = { type: "submitted", online } as const;
     const next = siteFormReducer(state, event);
     dispatch(event);
-    if (!saveStarted(state, next)) return;
+    if (sending.current || !saveStarted(state, next)) return;
+    sending.current = true;
     const request = siteRequest(next);
     const call =
       mode.kind === "new"
@@ -87,7 +89,10 @@ export function SiteForm({
             currency: request.currency ?? "",
           })
         : api.edit(mode.site.id, request);
-    call.then((result) => dispatch({ type: "answered", result }));
+    call.then((result) => {
+      sending.current = false;
+      dispatch({ type: "answered", result });
+    });
   };
   const errorFor = (field: keyof typeof values) =>
     problem?.field === field ? siteFieldMessage(problem) : null;
