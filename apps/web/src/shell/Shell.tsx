@@ -83,6 +83,7 @@ export function Shell({
     const onKey = (e: globalThis.KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setTrayOpen(false);
         commandRef.current?.focus();
         return;
       }
