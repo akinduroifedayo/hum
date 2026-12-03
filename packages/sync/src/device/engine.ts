@@ -1,5 +1,5 @@
 import type { DeviceStore } from "./store.ts";
-import type { Transport } from "./transport.ts";
+import { type Transport, TransportError } from "./transport.ts";
 
 /**
  * Moves changes between the device store and the server. Every step is safe
@@ -39,14 +39,27 @@ export class SyncEngine {
     }
   }
 
-  /** Pulls every site until no page has more. False when the connection failed. */
+  /**
+   * Pulls every site until no page has more. False when the connection
+   * failed. A site whose cursor the server refuses is downloaded again from
+   * the start; refused again after that, the error is thrown.
+   */
   async pull(): Promise<boolean> {
+    const restarted = new Set<string>();
     for (;;) {
       let response: Awaited<ReturnType<Transport["pull"]>>;
       try {
         response = await this.transport.pull({ cursors: this.store.cursors() });
-      } catch {
-        return false;
+      } catch (err) {
+        const refused =
+          err instanceof TransportError ? err.refusedCursors : undefined;
+        if (!refused) return false;
+        if (refused.some((site) => restarted.has(site))) throw err;
+        for (const site of refused) {
+          this.store.startRedownload(site);
+          restarted.add(site);
+        }
+        continue;
       }
       this.store.applyPull(response);
       if (!response.pages.some((p) => p.more)) return true;

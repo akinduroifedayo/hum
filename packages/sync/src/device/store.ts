@@ -71,6 +71,18 @@ CREATE TABLE IF NOT EXISTS sync_cursor (
   site_id TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sync_redownload (
+  site_id TEXT PRIMARY KEY
+);
+CREATE TABLE IF NOT EXISTS redownload_record (
+  table_name TEXT NOT NULL,
+  id TEXT NOT NULL,
+  site_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  row TEXT NOT NULL,
+  PRIMARY KEY (table_name, id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS redownload_record_site ON redownload_record (site_id);
 `;
 
 const PENDING_STATES_MOST_BEHIND_FIRST: readonly (OutboxState & SyncState)[] = [
@@ -377,26 +389,73 @@ export class DeviceStore {
     );
   }
 
+  /**
+   * Downloads `site` again from the start, after the server refused its
+   * cursor. The old copy stays shown until the whole new copy is in, and then
+   * gives way to it. Accepted changes go back in the queue: the server
+   * applies each change_id once, so the same server answers with its stored
+   * receipt, and a server restored without them applies them now. Refused
+   * and unsent changes stay as they are.
+   */
+  startRedownload(siteId: string): void {
+    this.db.transaction(() => {
+      this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [siteId]);
+      this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [siteId]);
+      this.db.run(
+        "INSERT OR IGNORE INTO sync_redownload (site_id) VALUES (?)",
+        [siteId],
+      );
+      this.db.run(
+        `UPDATE outbox SET state = 'queued', receipt = NULL
+         WHERE state = 'sent' AND json_extract(change, '$.site_id') = ?
+           AND json_extract(receipt, '$.outcome') <> 'refused'`,
+        [siteId],
+      );
+    });
+  }
+
   applyPull(response: PullResponse): void {
     this.db.transaction(() => {
       this.dropSitesNoLongerMember(response.sites);
+      const redownloading = new Set(
+        this.db
+          .all<{ site_id: string }>("SELECT site_id FROM sync_redownload")
+          .map((r) => r.site_id),
+      );
       for (const page of response.pages) {
+        const into = redownloading.has(page.site_id)
+          ? "redownload_record"
+          : "server_record";
         for (const { table, row } of page.rows)
           this.db.run(
-            `INSERT INTO server_record (table_name, id, site_id, version, row)
+            `INSERT INTO ${into} (table_name, id, site_id, version, row)
              VALUES (?, ?, ?, ?, ?)
              ON CONFLICT (table_name, id) DO UPDATE
                SET site_id = excluded.site_id, version = excluded.version, row = excluded.row
-               WHERE excluded.version > server_record.version`,
+               WHERE excluded.version > ${into}.version`,
             [table, row.id, page.site_id, row.version, JSON.stringify(row)],
           );
         this.db.run(
           "INSERT OR REPLACE INTO sync_cursor (site_id, value) VALUES (?, ?)",
           [page.site_id, page.cursor],
         );
+        if (into === "redownload_record" && !page.more)
+          this.finishRedownload(page.site_id);
       }
       this.dropChangesThePulledCopyShows();
     });
+  }
+
+  private finishRedownload(siteId: string): void {
+    this.db.run("DELETE FROM server_record WHERE site_id = ?", [siteId]);
+    this.db.run(
+      `INSERT OR REPLACE INTO server_record (table_name, id, site_id, version, row)
+       SELECT table_name, id, site_id, version, row FROM redownload_record
+       WHERE site_id = ?`,
+      [siteId],
+    );
+    this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [siteId]);
+    this.db.run("DELETE FROM sync_redownload WHERE site_id = ?", [siteId]);
   }
 
   private dropChangesThePulledCopyShows(): void {
@@ -420,6 +479,10 @@ export class DeviceStore {
     );
   }
 
+  /**
+   * Never lowers a base: a change queued again by a re-download is answered
+   * after later edits that may already build on newer versions.
+   */
   private rebaseLaterEdits(entry: OutboxEntry, receipt: Receipt): void {
     if (receipt.outcome !== "applied" && receipt.outcome !== "merged") return;
     const written = Object.keys(writtenFields(entry.change, receipt));
@@ -431,7 +494,10 @@ export class DeviceStore {
       if (next.change.op !== "update") continue;
       for (const f of written)
         if (f in next.change.fields)
-          next.change.base[f] = receipt.field_versions[f] ?? 0;
+          next.change.base[f] = Math.max(
+            next.change.base[f] ?? 0,
+            receipt.field_versions[f] ?? 0,
+          );
       this.db.run("UPDATE outbox SET change = ? WHERE seq = ?", [
         JSON.stringify(next.change),
         next.seq,
@@ -442,12 +508,15 @@ export class DeviceStore {
   private dropSitesNoLongerMember(sites: string[]): void {
     const member = new Set(sites);
     const held = this.db.all<{ site_id: string }>(
-      "SELECT site_id FROM sync_cursor UNION SELECT site_id FROM server_record",
+      `SELECT site_id FROM sync_cursor UNION SELECT site_id FROM server_record
+       UNION SELECT site_id FROM sync_redownload`,
     );
     for (const { site_id } of held) {
       if (member.has(site_id)) continue;
       this.db.run("DELETE FROM server_record WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [site_id]);
+      this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [site_id]);
+      this.db.run("DELETE FROM sync_redownload WHERE site_id = ?", [site_id]);
     }
     // Answered changes are kept on the server; unsent ones stay until answered.
     this.db.run(

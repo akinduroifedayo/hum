@@ -9,6 +9,7 @@ import {
   DeviceStore,
   SyncEngine,
   type Transport,
+  TransportError,
 } from "../src/device/index.ts";
 import { nodeSqliteDriver } from "../src/device/node-sqlite.ts";
 import type {
@@ -727,5 +728,252 @@ describe("device store: dropping changes the server confirmed", () => {
     assert.equal(reopened.record("site", SITE)?.data.name, "Saved");
     assert.equal(reopened.recordSyncState("site", SITE), "queued");
     reopened.close();
+  });
+});
+
+describe("device store: downloading a site again after its cursor is refused", () => {
+  const page = (
+    site: string,
+    rows: SyncedRow[],
+    more: boolean,
+    cursor: string,
+  ): PullResponse => ({
+    sites: [SITE, OTHER_SITE],
+    pages: [{ site_id: site, cursor, rows, more }],
+  });
+  const P1 = "11111111-1111-4111-8111-111111111111";
+  const P2 = "22222222-2222-4222-8222-222222222222";
+
+  function heldStore(dbPath = tempDbPath()): DeviceStore {
+    const store = DeviceStore.open(nodeSqliteDriver(dbPath));
+    store.applyPull(
+      pullOf(
+        [
+          SITE,
+          [
+            siteRow(SITE, 5, { name: "Old server" }, { name: 5 }),
+            probeRow(P1, "Pump 1"),
+            probeRow(P2, "Pump 2"),
+          ],
+        ],
+        [OTHER_SITE, [siteRow(OTHER_SITE, 1, { name: "South Plant" })]],
+      ),
+    );
+    return store;
+  }
+
+  it("keeps showing the old copy until the whole new copy is in, then shows exactly the server's", () => {
+    const store = heldStore();
+    store.startRedownload(SITE);
+    assert.deepEqual(Object.keys(store.cursors()), [OTHER_SITE]);
+
+    store.applyPull(
+      page(
+        SITE,
+        [siteRow(SITE, 3, { name: "Restored" }, { name: 3 })],
+        true,
+        "c1",
+      ),
+    );
+    assert.equal(store.record("site", SITE)?.data.name, "Old server");
+    assert.equal(store.cursors()[SITE], "c1");
+
+    store.applyPull(
+      page(SITE, [probeRow(P1, "Pump 1, restored")], false, "c2"),
+    );
+    assert.equal(store.record("site", SITE)?.data.name, "Restored");
+    assert.equal(store.record("site", SITE)?.version, 3);
+    assert.deepEqual(
+      store.records("sync_probe").map((r) => r.data.label),
+      ["Pump 1, restored"],
+    );
+    assert.equal(store.record("site", OTHER_SITE)?.data.name, "South Plant");
+    assert.equal(store.cursors()[SITE], "c2");
+
+    store.applyPull(
+      page(
+        SITE,
+        [siteRow(SITE, 4, { name: "Next" }, { name: 4 })],
+        false,
+        "c3",
+      ),
+    );
+    assert.equal(store.record("site", SITE)?.data.name, "Next");
+    store.close();
+  });
+
+  it("goes on where it stopped after a restart", () => {
+    const dbPath = tempDbPath();
+    const store = heldStore(dbPath);
+    store.startRedownload(SITE);
+    store.applyPull(
+      page(
+        SITE,
+        [siteRow(SITE, 3, { name: "Restored" }, { name: 3 })],
+        true,
+        "c1",
+      ),
+    );
+    store.close();
+
+    const reopened = DeviceStore.open(nodeSqliteDriver(dbPath));
+    assert.equal(reopened.cursors()[SITE], "c1");
+    assert.equal(reopened.record("site", SITE)?.data.name, "Old server");
+    reopened.applyPull(page(SITE, [], false, "c2"));
+    assert.equal(reopened.record("site", SITE)?.data.name, "Restored");
+    assert.deepEqual(reopened.records("sync_probe"), []);
+    reopened.close();
+  });
+
+  it("keeps refused and unsent changes as they are and queues accepted ones again", async () => {
+    const store = heldStore();
+    const server = new ScriptedServer();
+    server.answer = ({ changes }) =>
+      changes.map((c) =>
+        c.fields.name === ""
+          ? refused(c, "invalid")
+          : applied(c, 6, { currency: 6 }),
+      );
+    const blank = store.update("site", SITE, { name: "" });
+    const currency = store.update("site", SITE, { currency: "USD" });
+    const elsewhere = store.update("site", OTHER_SITE, { currency: "CHF" });
+    await new SyncEngine(store, server).push();
+    const unsent = store.update("site", SITE, { time_zone: "Asia/Tokyo" });
+
+    store.startRedownload(SITE);
+
+    assert.deepEqual(
+      store
+        .outbox()
+        .map((e) => [e.change.change_id, e.state, e.receipt?.outcome]),
+      [
+        [blank, "sent", "refused"],
+        [currency, "queued", undefined],
+        [elsewhere, "sent", "applied"],
+        [unsent, "saved_on_device", undefined],
+      ],
+    );
+    assert.equal(store.recordSyncState("site", SITE), "needs_review");
+    const shown = store.record("site", SITE)?.data;
+    assert.deepEqual(
+      [shown?.name, shown?.currency, shown?.time_zone],
+      ["", "USD", "Asia/Tokyo"],
+    );
+
+    store.applyPull(
+      page(
+        SITE,
+        [siteRow(SITE, 2, { name: "Restored" }, { name: 2 })],
+        false,
+        "c1",
+      ),
+    );
+    await new SyncEngine(store, server).push();
+    assert.deepEqual(
+      server.pushes.slice(-2).flatMap((p) => p.changes.map((c) => c.change_id)),
+      [currency, unsent],
+    );
+    assert.equal(store.refusedChanges("site", SITE).length, 1);
+    assert.equal(store.pendingCount(), 0);
+    store.close();
+  });
+
+  it("a change queued again does not set back the base of a later edit", async () => {
+    const store = heldStore();
+    const server = new ScriptedServer();
+    server.answer = ({ changes }) =>
+      changes.map((c) =>
+        c.fields.currency === ""
+          ? refused(c, "invalid")
+          : applied(c, 6, { currency: 6 }),
+      );
+    store.update("site", SITE, { currency: "" });
+    store.update("site", SITE, { currency: "USD" });
+    await new SyncEngine(store, server).push();
+    store.applyPull(
+      pullOf([
+        SITE,
+        [
+          siteRow(
+            SITE,
+            7,
+            { name: "Old server", currency: "CHF" },
+            { currency: 7 },
+          ),
+        ],
+      ]),
+    );
+    store.update("site", SITE, { currency: "GBP" });
+    assert.deepEqual(store.outbox().at(-1)?.change.base, { currency: 7 });
+
+    store.startRedownload(SITE);
+    await new SyncEngine(store, server).push();
+
+    assert.deepEqual(server.pushes.at(-1)?.changes[0]?.fields, {
+      currency: "GBP",
+    });
+    assert.deepEqual(server.pushes.at(-1)?.changes[0]?.base, { currency: 7 });
+    store.close();
+  });
+
+  it("downloads a refused site again in the same pull", async () => {
+    const store = heldStore();
+    let refusals = 0;
+    const transport: Transport = {
+      push: async () => ({ receipts: [] }),
+      pull: async () => {
+        if (refusals++ === 0)
+          throw new TransportError("refused", 400, "cursor_refused", [SITE]);
+        return page(
+          SITE,
+          [siteRow(SITE, 2, { name: "Restored" })],
+          false,
+          "c1",
+        );
+      },
+    };
+
+    assert.equal(await new SyncEngine(store, transport).pull(), true);
+
+    assert.equal(store.record("site", SITE)?.data.name, "Restored");
+    assert.deepEqual(store.records("sync_probe"), []);
+    assert.equal(store.cursors()[SITE], "c1");
+    store.close();
+  });
+
+  it("gives up with the error when the site is refused again, keeping the copy and every change", async () => {
+    const store = heldStore();
+    const server = new ScriptedServer();
+    server.answer = ({ changes }) => changes.map((c) => refused(c, "invalid"));
+    store.update("site", SITE, { name: "" });
+    await new SyncEngine(store, server).push();
+    store.update("site", SITE, { currency: "USD" });
+    const refusal = new TransportError("refused", 400, "cursor_refused", [
+      SITE,
+    ]);
+    let pulls = 0;
+    const transport: Transport = {
+      push: async () => ({ receipts: [] }),
+      pull: async () => {
+        pulls++;
+        throw refusal;
+      },
+    };
+
+    await assert.rejects(
+      new SyncEngine(store, transport).pull(),
+      (err) => err === refusal,
+    );
+
+    assert.equal(pulls, 2);
+    assert.equal(store.record("site", SITE)?.data.name, "");
+    assert.equal(store.record("site", SITE)?.data.currency, "USD");
+    assert.deepEqual(
+      store.records("sync_probe").map((r) => r.id),
+      [P1, P2],
+    );
+    assert.equal(store.refusedChanges("site", SITE).length, 1);
+    assert.equal(store.pendingCount(), 1);
+    store.close();
   });
 });
