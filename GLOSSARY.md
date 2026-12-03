@@ -69,6 +69,18 @@ What a technician records to mark a work order Complete. For Breakdown and Corre
 The three parts of a failure record: what failed, why, and what was done.
 _Avoid_: Failure code (alone), notes
 
+**Checklist**:
+Steps on a work order (pass or fail, a reading with limits, or a note), grouped in sections. Any step can be required.
+_Avoid_: Procedure (for the checklist itself), form
+
+**Checklist template**:
+A checklist a Planner saved at a site for reuse. Applying it copies it into a work order; later changes to the template do not change that copy.
+_Avoid_: Library item, master checklist
+
+**Sign-off**:
+The confirmation by the person who completed a checklist that these are the results they recorded. Hum records their name and the time.
+_Avoid_: Signature, approval (for a checklist)
+
 ### Priority and planning
 
 **Criticality**:
