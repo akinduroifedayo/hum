@@ -128,7 +128,7 @@ describe("a release build and a plain http server address", () => {
   it("explains it under the server field in the style of the unreachable line", () => {
     assert.equal(
       serverCopy.insecure("http://hum.example.test"),
-      "Hum can’t sign in at http://hum.example.test because the connection isn’t secure. Check the address with your admin.",
+      "Hum can’t connect securely to http://hum.example.test. Check the address with your admin.",
     );
   });
 });

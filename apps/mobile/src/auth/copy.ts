@@ -47,7 +47,7 @@ export const server = {
   unreachable: (address: string) =>
     `Hum can’t find a server at ${address}. Check the address with your admin.`,
   insecure: (address: string) =>
-    `Hum can’t sign in at ${address} because the connection isn’t secure. Check the address with your admin.`,
+    `Hum can’t connect securely to ${address}. Check the address with your admin.`,
   badAddress: "Type the address your admin gave you, like hum.yourcompany.com.",
 };
 
