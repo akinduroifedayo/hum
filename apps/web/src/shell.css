@@ -189,18 +189,18 @@
   top: -8px;
   z-index: 10;
   display: grid;
-  gap: var(--space-sm);
+  gap: var(--space-unit);
   width: max-content;
   max-width: 238px;
   box-sizing: border-box;
-  padding: 14px var(--space-lg);
+  padding: var(--space-md) 14px;
   border-radius: var(--radius-lg);
   background: var(--hum-obsidian-900);
   border: 1px solid var(--chrome-line);
   box-shadow: var(--shadow-float);
   color: var(--chrome-text);
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-line-height);
+  font-size: 12px;
+  line-height: 16px;
   text-align: left;
   pointer-events: none;
   opacity: 0;
@@ -230,17 +230,16 @@
   white-space: nowrap;
 }
 .dock-tip-badge {
-  padding: 2px var(--space-sm);
-  border-radius: var(--radius-sm);
+  padding: 0 6px;
+  border-radius: var(--radius-xs);
   background: var(--chrome-tile);
-  font-size: var(--type-meta-size);
-  font-weight: 500;
+  font-size: 10.5px;
   white-space: nowrap;
 }
 .dock-tip-body {
-  width: 204px;
+  width: 208px;
   color: var(--chrome-muted);
-  font-size: var(--type-meta-size);
+  font-size: 11.5px;
 }
 
 .shell-tray {
