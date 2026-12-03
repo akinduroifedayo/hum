@@ -115,10 +115,10 @@ export interface SegmentedLook {
 }
 
 /**
- * A two-choice segmented control (DESIGN.md first run step 1). iOS: the
- * native control, a filled track with the chosen segment raised. Android: a
- * Material 3 segmented button, an outlined pill with the chosen segment
- * filled and checked.
+ * A segmented control (DESIGN.md first run step 1). iOS: a filled track with
+ * the chosen segment raised, as the native control draws it. Android: a
+ * Material 3 segmented button, an outlined pill with the choice filled and
+ * checked.
  */
 export function segmentedLook(
   colors: HumColors,

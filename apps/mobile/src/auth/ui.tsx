@@ -718,11 +718,7 @@ export function ChoiceField({
   );
 }
 
-/**
- * A label, then segments such as `US | Metric`, then help. iOS: a segmented
- * control on the grouped canvas. Android: a Material 3 segmented button. At
- * large text the labels wrap and the control grows taller.
- */
+/** A label, then segments such as `US | Metric`, then help. The look is `segmentedLook`'s. */
 export function SegmentedField<T extends string>({
   label,
   choices,
