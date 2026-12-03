@@ -391,9 +391,9 @@ export class DeviceStore {
 
   /**
    * Downloads `site` again from the start, after the server refused its
-   * cursor. The old copy stays shown until the whole new copy is in, and then
-   * gives way to it. Accepted changes go back in the queue; refused and
-   * unsent changes stay as they are.
+   * cursor. The old copy stays shown until the whole new copy is in. Then the
+   * new copy replaces it and what accepted changes showed on it (Restore rule
+   * 8). Refused and unsent changes stay as they are.
    */
   startRedownload(siteId: string): void {
     this.db.transaction(() => {
@@ -401,12 +401,6 @@ export class DeviceStore {
       this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [siteId]);
       this.db.run(
         "INSERT OR IGNORE INTO sync_redownload (site_id) VALUES (?)",
-        [siteId],
-      );
-      this.db.run(
-        `UPDATE outbox SET state = 'queued', receipt = NULL
-         WHERE state = 'sent' AND json_extract(change, '$.site_id') = ?
-           AND json_extract(receipt, '$.outcome') <> 'refused'`,
         [siteId],
       );
     });
@@ -454,6 +448,17 @@ export class DeviceStore {
     );
     this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [siteId]);
     this.db.run("DELETE FROM sync_redownload WHERE site_id = ?", [siteId]);
+    this.letTheNewCopyStandForAcceptedChanges(siteId);
+  }
+
+  private letTheNewCopyStandForAcceptedChanges(siteId: string): void {
+    this.db.run(
+      `UPDATE outbox
+       SET receipt = json_set(receipt, '$.record_version', 0, '$.conflicts', json('[]'))
+       WHERE state = 'sent' AND json_extract(change, '$.site_id') = ?
+         AND json_extract(receipt, '$.outcome') <> 'refused'`,
+      [siteId],
+    );
   }
 
   private dropChangesThePulledCopyShows(): void {
@@ -488,10 +493,7 @@ export class DeviceStore {
       if (next.change.op !== "update") continue;
       for (const f of written)
         if (f in next.change.fields)
-          next.change.base[f] = Math.max(
-            next.change.base[f] ?? 0,
-            receipt.field_versions[f] ?? 0,
-          );
+          next.change.base[f] = receipt.field_versions[f] ?? 0;
       this.db.run("UPDATE outbox SET change = ? WHERE seq = ?", [
         JSON.stringify(next.change),
         next.seq,

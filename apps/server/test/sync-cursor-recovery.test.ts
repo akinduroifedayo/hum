@@ -242,7 +242,7 @@ describe("a phone whose pull cursor is refused or foreign (#142)", () => {
     assert.equal(shown?.time_zone, "Mars/Olympus");
     assert.equal(phone.store.recordSyncState("site", site.id), "needs_review");
     assert.equal(phone.store.refusedChanges("site", site.id).length, 1);
-    assert.equal(phone.store.pendingCount(), 1);
+    assert.equal(phone.store.pendingCount(), 0);
 
     refusing = false;
     await phone.engine.syncUntilDrained();
