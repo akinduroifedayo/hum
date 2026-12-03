@@ -230,6 +230,7 @@ describe("device store: the five sync states", () => {
       }));
     await engine.push();
     assert.equal(store.recordSyncState("site", SITE), "needs_review");
+    assert.equal(store.recordsWithSync("site")[0]?.sync, "needs_review");
 
     store.applyPull(
       pullOf([
@@ -241,10 +242,12 @@ describe("device store: the five sync states", () => {
       ]),
     );
     assert.equal(store.recordSyncState("site", SITE), "needs_review");
+    assert.equal(store.recordsWithSync("site")[0]?.sync, "needs_review");
     assert.equal(store.record("site", SITE)?.data.name, "Someone else's name");
 
     store.applyPull(pullOf([SITE, [conflictRow(2, "resolved")]]));
     assert.equal(store.recordSyncState("site", SITE), "synced");
+    assert.equal(store.recordsWithSync("site")[0]?.sync, "synced");
     store.close();
   });
 });
@@ -393,6 +396,23 @@ describe("device store: receipts and pulls", () => {
         .map((r) => [r.change.change_id, r.reason]),
       [[zone, "invalid"]],
     );
+
+    store.update("site", SITE, { name: "Workshop" });
+    const local = store.create("site", SITE, { name: "Storehouse" });
+    const views = new Map(
+      store.recordsWithSync("site").map((v) => [v.record.id, v]),
+    );
+    const existing = views.get(SITE);
+    assert.equal(existing?.record.data.name, "Workshop");
+    assert.equal(existing?.record.data.time_zone, "Mars/Olympus");
+    assert.equal(existing?.record.data.currency, "USD");
+    assert.equal(existing?.sync, "needs_review");
+    assert.equal(existing?.refusal?.change.change_id, zone);
+    assert.equal(existing?.refusal?.reason, "invalid");
+    const added = views.get(local.record_id);
+    assert.equal(added?.record.data.name, "Storehouse");
+    assert.equal(added?.sync, "saved_on_device");
+    assert.equal(added?.refusal, null);
     store.close();
   });
 

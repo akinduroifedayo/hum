@@ -11,7 +11,7 @@ import type { DeviceStore, SyncState } from "@hum/sync/device";
 /** What the locations screens need of the phone's sync store. */
 export type LocationStore = Pick<
   DeviceStore,
-  "records" | "create" | "update" | "recordSyncState" | "refusedChanges"
+  "recordsWithSync" | "create" | "update"
 >;
 
 export interface Refusal {
@@ -34,18 +34,18 @@ export function locationsOf(
   siteId: string,
 ): LocationNode[] {
   return store
-    .records(TABLE)
-    .filter((r) => r.site_id === siteId && r.data.deleted_at == null)
-    .map((r) => {
-      const refused = store.refusedChanges(TABLE, r.id).at(-1);
-      return {
-        ...locationFromRecord(r),
-        sync: store.recordSyncState(TABLE, r.id) ?? "saved_on_device",
-        refusal: refused
-          ? { reason: refused.reason, detail: refused.detail ?? null }
-          : null,
-      };
-    });
+    .recordsWithSync(TABLE)
+    .filter(
+      ({ record }) =>
+        record.site_id === siteId && record.data.deleted_at == null,
+    )
+    .map(({ record, sync, refusal }) => ({
+      ...locationFromRecord(record),
+      sync,
+      refusal: refusal
+        ? { reason: refusal.reason, detail: refusal.detail ?? null }
+        : null,
+    }));
 }
 
 export type LocationEdit =
