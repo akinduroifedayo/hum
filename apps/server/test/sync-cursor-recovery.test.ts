@@ -81,6 +81,13 @@ async function restoreInto(from: pg.Pool, to: pg.Pool): Promise<void> {
   }
 }
 
+/** The phone app's sync (`apps/mobile/src/SignedIn.tsx`): one push, then one pull. */
+async function phoneSync(device: Device): Promise<number> {
+  const pushed = await device.engine.push();
+  assert.equal(pushed && (await device.engine.pull()), true);
+  return device.store.pendingCount();
+}
+
 describe("a phone whose pull cursor is refused or foreign (#142)", () => {
   let h: SyncHarness;
   let ADA: string;
@@ -106,7 +113,7 @@ describe("a phone whose pull cursor is refused or foreign (#142)", () => {
     phone.store.update("site", site.id, { currency: "GBP" });
     setStoredCursor(phone, site.id, "garbage");
 
-    await phone.engine.syncUntilDrained();
+    assert.equal(await phoneSync(phone), 0);
 
     const server = await h.pool.query(
       "SELECT name, currency, time_zone FROM site WHERE id = $1",
@@ -127,7 +134,7 @@ describe("a phone whose pull cursor is refused or foreign (#142)", () => {
     assert.notEqual(phone.store.cursors()[site.id], "garbage");
   });
 
-  it("after a restore onto a new server, a phone with an old cursor re-downloads and resends its work", async () => {
+  it("after a restore onto a new server, a phone with an old cursor re-downloads and sends only what the server never confirmed (Restore rule 8)", async () => {
     const site = await h.createSite("Restored Plant", [ADA]);
     let target: Transport | undefined;
     const phone = await h.device(ADA, "phone-restored", (http) => {
@@ -172,6 +179,7 @@ describe("a phone whose pull cursor is refused or foreign (#142)", () => {
         fetch: async (url, init) => app.request(url, init),
       });
 
+      assert.equal(await phoneSync(phone), 0);
       await phone.engine.syncUntilDrained();
 
       const server = await restored.pool.query(
@@ -181,12 +189,16 @@ describe("a phone whose pull cursor is refused or foreign (#142)", () => {
       assert.deepEqual(server.rows[0], {
         name: "Restored Plant",
         currency: "GBP",
-        time_zone: "Asia/Tokyo",
+        time_zone: "Europe/Berlin",
       });
       const shown = phone.store.record("site", site.id)?.data;
       assert.equal(shown?.name, "Restored Plant");
       assert.equal(shown?.currency, "GBP");
-      assert.equal(shown?.time_zone, "Asia/Tokyo");
+      assert.equal(shown?.time_zone, "Europe/Berlin");
+      assert.equal(
+        phone.store.recordSyncState("site", site.id),
+        "needs_review",
+      );
       assert.equal(phone.store.refusedChanges("site", site.id).length, 1);
       assert.equal(phone.store.pendingCount(), 0);
     } finally {
