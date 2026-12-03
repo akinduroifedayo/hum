@@ -109,15 +109,21 @@ async function lockChange(tx: ActorTx, changeId: string): Promise<void> {
   );
 }
 
-async function storedReceipt(
+async function storedChange(
   tx: ActorTx,
   changeId: string,
-): Promise<Receipt | undefined> {
-  const prior = await tx.client.query<{ response: Receipt }>(
-    "SELECT response FROM sync_change WHERE change_id = $1",
+): Promise<
+  { response: Receipt; person_id: string; device_id: string } | undefined
+> {
+  const prior = await tx.client.query<{
+    response: Receipt;
+    person_id: string;
+    device_id: string;
+  }>(
+    "SELECT response, person_id, device_id FROM sync_change WHERE change_id = $1",
     [changeId],
   );
-  return prior.rows[0]?.response;
+  return prior.rows[0];
 }
 
 export function createSyncService({
@@ -308,8 +314,12 @@ export function createSyncService({
   async function pushOne(who: Identity, change: Change): Promise<Receipt> {
     return withActor(pool, who.person_id, async (tx) => {
       await lockChange(tx, change.change_id);
-      const stored = await storedReceipt(tx, change.change_id);
-      if (stored) return { ...stored, replayed: true };
+      const stored = await storedChange(tx, change.change_id);
+      if (stored)
+        return stored.person_id === who.person_id &&
+          stored.device_id === who.device_id
+          ? { ...stored.response, replayed: true }
+          : refuse(change, "change_id_taken");
 
       const receipt = await decide(tx, who, change);
       await tx.client.query(

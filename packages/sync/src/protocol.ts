@@ -34,7 +34,9 @@ export type RefusalReason =
   | "field_not_writable"
   | "unknown_record"
   | "wrong_site"
-  | "invalid";
+  | "invalid"
+  /** The change_id is already stored for another person or device. */
+  | "change_id_taken";
 
 /**
  * applied: every field written (or already equal). merged: some fields

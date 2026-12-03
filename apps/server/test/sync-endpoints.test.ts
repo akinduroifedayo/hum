@@ -247,6 +247,29 @@ describe("sync endpoints", () => {
       );
     });
 
+    it("a change_id already stored for another person or device is refused, not replayed", async () => {
+      const site = await h.createSite("Taken Plant", [ADA, BEN]);
+      const change = siteChange(site, { name: "Taken Plant A" });
+      const [first] = await push(ADA, [change]);
+      assert.equal(first?.outcome, "applied");
+
+      const otherPerson = await h.signIn(BEN);
+      const otherDevice = await h.signIn(ADA);
+      for (const session of [otherPerson, otherDevice]) {
+        const [receipt] = await pushWith(h.bearer(session.token), [
+          { ...change, fields: { name: "Taken Plant B" } },
+        ]);
+        assert.deepEqual(receipt, {
+          change_id: change.change_id,
+          outcome: "refused",
+          reason: "change_id_taken",
+        });
+      }
+      assert.equal((await siteRow(site.id)).name, "Taken Plant A");
+      const [again] = await push(ADA, [change]);
+      assert.deepEqual(again, { ...first, replayed: true });
+    });
+
     it("two concurrent pushes of the same change apply it once", async () => {
       const site = await h.createSite("Race Plant", [ADA]);
       const change = siteChange(site, { name: "Race Plant A" });
