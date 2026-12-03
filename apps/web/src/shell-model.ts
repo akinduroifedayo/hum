@@ -29,7 +29,18 @@ export type IconId =
   | "pin"
   | "move"
   | "more"
-  | "tree";
+  | "tree"
+  | "plus"
+  | "archive"
+  | "history"
+  | "refresh"
+  | "info"
+  | "kind-text"
+  | "kind-number"
+  | "kind-choice"
+  | "kind-boolean"
+  | "arrow-up"
+  | "arrow-down";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";

@@ -5,6 +5,7 @@ import {
   type SiteDetails,
 } from "@hum/session";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { assetTypesCopy } from "../asset-types-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { type SiteChoices, timeZoneLabel } from "../site-fields.ts";
@@ -33,17 +34,20 @@ export interface SitesPageProps {
   layout: Layout;
   notify: (message: string) => void;
   onSitesChanged: () => void;
+  onAssetTypes: () => void;
 }
 
 function SettingsTray({
   organisation,
   count,
   notify,
+  onAssetTypes,
   onClose,
 }: {
   organisation: string;
   count: number | null;
   notify: (message: string) => void;
+  onAssetTypes: () => void;
   onClose?: () => void;
 }) {
   return (
@@ -70,6 +74,10 @@ function SettingsTray({
             <span className="settings-count">{count}</span>
           )}
         </span>
+        <button type="button" className="settings-item" onClick={onAssetTypes}>
+          <Icon id="cube" size={16} />
+          {assetTypesCopy.assetTypes}
+        </button>
         <p className="settings-group">{sitesCopy.you}</p>
         <button
           type="button"
@@ -200,6 +208,7 @@ export function SitesPage({
   layout,
   notify,
   onSitesChanged,
+  onAssetTypes,
 }: SitesPageProps) {
   const compact = layout === "compact";
   const [list, setList] = useState<SitesList>({ kind: "loading" });
@@ -284,6 +293,7 @@ export function SitesPage({
       organisation={organisation}
       count={count}
       notify={notify}
+      onAssetTypes={onAssetTypes}
       onClose={
         compact
           ? () => {

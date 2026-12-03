@@ -8,6 +8,10 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { AssetTypesPage } from "../asset-types/AssetTypesPage.tsx";
+import type { AssetTypesApi } from "../asset-types-api.ts";
+import { type Identity, scopeKey } from "../asset-types-model.ts";
+import type { KeyValueStore } from "../device.ts";
 import { MoveDialog } from "../locations/MoveDialog.tsx";
 import { RowMenu } from "../locations/RowMenu.tsx";
 import { useLocations } from "../locations/useLocations.ts";
@@ -20,6 +24,7 @@ import {
   type SyncState,
 } from "../shell-model.ts";
 import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
+import { managesSites } from "../sites-model.ts";
 import { Dock, type ShellPage } from "./Dock.tsx";
 import { Rail } from "./Rail.tsx";
 import { StatusBar } from "./StatusBar.tsx";
@@ -46,7 +51,7 @@ const focusable =
 
 export type ShellSites = Omit<
   SitesPageProps,
-  "session" | "layout" | "notify"
+  "session" | "layout" | "notify" | "onAssetTypes"
 > & {
   onSwitchSite: (siteId: string) => void;
 };
@@ -55,6 +60,7 @@ export function Shell({
   session,
   sites,
   locationsApi,
+  assetTypes,
   email,
   sync,
   toast: announced = null,
@@ -64,6 +70,8 @@ export function Shell({
   session: Session;
   sites: ShellSites;
   locationsApi: LocationsApi;
+  /** Who is signed in, the asset types API and where this browser keeps its saved copy. */
+  assetTypes: { api: AssetTypesApi; identity: Identity; store: KeyValueStore };
   /** The signed-in person's email; the development preview has none. */
   email?: string;
   sync: SyncState;
@@ -87,7 +95,11 @@ export function Shell({
   const railless = load.kind === "loaded" && load.rows.length === 0;
 
   const [trayOpen, setTrayOpen] = useState(false);
-  const [page, setPage] = useState<ShellPage>("assets");
+  const [page, setPageState] = useState<ShellPage>("assets");
+  const setPage = useCallback((next: ShellPage) => {
+    setTrayOpen(false);
+    setPageState(next);
+  }, []);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const filterRef = useRef<HTMLInputElement>(null);
@@ -172,7 +184,7 @@ export function Shell({
 
   return (
     <div
-      className={`shell is-${layout}${entering ? " is-entering" : ""}${railless && page !== "sites" ? " is-railless" : ""}`}
+      className={`shell is-${layout}${entering ? " is-entering" : ""}${railless && page === "assets" ? " is-railless" : ""}`}
     >
       <Dock
         session={session}
@@ -190,6 +202,27 @@ export function Shell({
           session={session}
           layout={layout}
           notify={notify}
+          onAssetTypes={() => setPage("asset-types")}
+        />
+      ) : page === "asset-types" ? (
+        <AssetTypesPage
+          key={scopeKey(assetTypes.identity, site.id)}
+          session={session}
+          organisation={sites.organisation}
+          identity={assetTypes.identity}
+          api={assetTypes.api}
+          store={assetTypes.store}
+          online={sites.online}
+          layout={layout}
+          filterRef={filterRef}
+          drawer={{
+            open: drawerOpen,
+            onOpen: () => setTrayOpen(true),
+            onClose: () => setTrayOpen(false),
+          }}
+          notify={notify}
+          onSignedOut={sites.onSitesChanged}
+          onManage={managesSites(session) ? () => setPage("sites") : undefined}
         />
       ) : compact ? (
         <>
@@ -219,7 +252,7 @@ export function Shell({
           {tray}
         </aside>
       )}
-      {page === "sites" ? null : (
+      {page !== "assets" ? null : (
         <WorkSheet
           siteName={site.name}
           siteCode={site.code}
@@ -237,7 +270,7 @@ export function Shell({
           rail={compact ? rail : null}
         />
       )}
-      {page === "sites" || compact ? null : rail}
+      {page !== "assets" || compact ? null : rail}
       <StatusBar
         sync={sync}
         online={sites.online}
@@ -246,7 +279,7 @@ export function Shell({
         commandRef={commandRef}
         notify={notify}
       />
-      {page === "sites" ? null : (
+      {page !== "assets" ? null : (
         <>
           <RowMenu locations={locations} siteName={site.name} />
           <MoveDialog locations={locations} siteName={site.name} />

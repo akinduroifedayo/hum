@@ -7,6 +7,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
+import { createAssetTypesApi } from "../asset-types-api.ts";
 import { createAuthApi } from "../auth-api.ts";
 import {
   type AuthEvent,
@@ -114,6 +115,7 @@ export function AuthApp() {
   const api = useMemo(() => createAuthApi(), []);
   const sitesApi = useMemo(() => createSitesApi(), []);
   const locationsApi = useMemo(() => createLocationsApi(), []);
+  const assetTypesApi = useMemo(() => createAssetTypesApi(), []);
   const store = useMemo(browserStore, []);
   const [state, dispatch] = useReducer(authReducer, store, (s) =>
     initialAuthState(readRemembered(s), readLastSite(s)),
@@ -246,6 +248,20 @@ export function AuthApp() {
     [view, online, sitesApi, choices, locale, defaults, onSitesChanged],
   );
 
+  const personId = view?.person.id;
+  const organisationId = view?.organisation.id;
+  const assetTypes = useMemo(
+    () =>
+      personId && organisationId
+        ? {
+            api: assetTypesApi,
+            identity: { organisationId, personId },
+            store,
+          }
+        : null,
+    [assetTypesApi, personId, organisationId, store],
+  );
+
   const chooser = (leaving: boolean) =>
     screen.kind === "signed_in" && anySession ? (
       <div className="auth-swap">
@@ -263,13 +279,14 @@ export function AuthApp() {
       </div>
     ) : null;
 
-  if (screen.kind === "signed_in" && session && sites) {
+  if (screen.kind === "signed_in" && session && sites && assetTypes) {
     return (
       <>
         <Shell
           session={session}
           sites={sites}
           locationsApi={locationsApi}
+          assetTypes={assetTypes}
           email={screen.view.person.email}
           sync={{ kind: "synced" }}
           toast={screen.toast}
