@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { SessionView } from "@hum/session";
+import { authApi } from "../src/auth/api.ts";
 import { initialState, reduce } from "../src/auth/machine.ts";
 import { newProfile, type Profile } from "../src/auth/profile.ts";
 import { phoneStorage, type SavedToken } from "../src/auth/saved.ts";
@@ -145,5 +146,79 @@ describe("a token and a profile from different people", () => {
     phone.open().saveProfile(dana);
     phone.secure.set("hum.token", "t-dana");
     assert.equal((await phone.boot()).kind, "sign-in");
+  });
+});
+
+describe("signing out with no connection", () => {
+  /** A fake network for `authApi`: offline until `online` is set, then answers `status`. */
+  function network(status = 204) {
+    const net = {
+      online: false,
+      sent: [] as { url: string; authorization: unknown }[],
+      apiFor: (server: string) =>
+        authApi(server, {
+          fetch: async (url, init) => {
+            if (!net.online) throw new TypeError("offline");
+            net.sent.push({
+              url,
+              authorization: (init.headers as Record<string, string>)
+                .authorization,
+            });
+            return status === 204
+              ? new Response(null, { status })
+              : Response.json({ error: "signed_out" }, { status });
+          },
+        }),
+    };
+    return net;
+  }
+
+  async function signedOutOffline(net: ReturnType<typeof network>) {
+    const phone = memoryPhone();
+    const storage = phone.open();
+    await storage.saveSignIn(dana, "t-dana");
+    await storage.holdSignOut(dana, "t-dana");
+    storage.saveProfile({ ...dana, ended: "signed_out" });
+    await storage.sendPendingSignOut(net.apiFor);
+    assert.deepEqual(net.sent, []);
+    return phone;
+  }
+
+  it("sends the sign-out on the next launch, once, and never signs in with it", async () => {
+    const net = network();
+    const phone = await signedOutOffline(net);
+
+    const state = await phone.boot();
+    assert.equal(state.kind, "sign-in");
+    net.online = true;
+    await phone.open().sendPendingSignOut(net.apiFor);
+    assert.deepEqual(net.sent, [
+      {
+        url: `${SERVER}/api/auth/sign-out`,
+        authorization: "Bearer t-dana",
+      },
+    ]);
+
+    await phone.open().sendPendingSignOut(net.apiFor);
+    assert.equal(net.sent.length, 1);
+    assert.equal((await phone.boot()).kind, "sign-in");
+  });
+
+  it("forgets the sign-out once the server answers, even with a 401", async () => {
+    const net = network(401);
+    const phone = await signedOutOffline(net);
+    net.online = true;
+    await phone.open().sendPendingSignOut(net.apiFor);
+    await phone.open().sendPendingSignOut(net.apiFor);
+    assert.equal(net.sent.length, 1);
+  });
+
+  it("keeps the sign-out while the server gives no usable answer", async () => {
+    const net = network(503);
+    const phone = await signedOutOffline(net);
+    net.online = true;
+    await phone.open().sendPendingSignOut(net.apiFor);
+    await phone.open().sendPendingSignOut(net.apiFor);
+    assert.equal(net.sent.length, 2);
   });
 });

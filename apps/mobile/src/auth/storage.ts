@@ -31,6 +31,8 @@ export const {
   saveProfile,
   saveSignIn,
   forgetToken,
+  holdSignOut,
+  sendPendingSignOut,
 } = phoneStorage(secure, {
   get: () => profiles().getItemSync(PROFILE),
   set: (text) => profiles().setItemSync(PROFILE, text),

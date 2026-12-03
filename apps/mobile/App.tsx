@@ -1,6 +1,6 @@
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useReducer, useState } from "react";
-import { Platform, View } from "react-native";
+import { AppState, Platform, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useHumAppearance } from "./src/appearance";
 import { authApi, type PhoneSignIn } from "./src/auth/api.ts";
@@ -12,9 +12,11 @@ import { SignInScreen } from "./src/auth/SignInScreen";
 import {
   deviceId,
   forgetToken,
+  holdSignOut,
   loadSaved,
   saveProfile,
   saveSignIn,
+  sendPendingSignOut,
 } from "./src/auth/storage";
 import { SignedIn } from "./src/SignedIn";
 import { ShellProvider } from "./src/shell/ui";
@@ -44,9 +46,14 @@ export function App() {
   const profile = profileOf(state);
 
   useEffect(() => {
-    loadSaved().then(({ profile, token }) =>
-      dispatch({ type: "booted", profile, token, humCloud: humCloudUrl }),
-    );
+    loadSaved().then(({ profile, token }) => {
+      dispatch({ type: "booted", profile, token, humCloud: humCloudUrl });
+      sendPendingSignOut(authApi);
+    });
+    const foreground = AppState.addEventListener("change", (now) => {
+      if (now === "active") sendPendingSignOut(authApi);
+    });
+    return () => foreground.remove();
   }, []);
 
   useEffect(() => {
@@ -83,6 +90,7 @@ export function App() {
       const profile = { ...newProfile(server, session), siteCode };
       await saveSignIn(profile, token);
       dispatch({ type: "signed-in", profile, token, via });
+      sendPendingSignOut(authApi);
     },
     [],
   );
@@ -145,11 +153,9 @@ export function App() {
               dispatch({ type: "session-lost", error });
             }}
             onSignOut={async () => {
-              const { profile, token } = state;
-              await forgetToken();
+              await holdSignOut(state.profile, state.token);
               dispatch({ type: "signed-out" });
-              // Best effort: with no connection the server ends it by idle expiry.
-              authApi(profile.server).signOut(token);
+              sendPendingSignOut(authApi);
             }}
             onDesignTokens={() => setShowTokens(true)}
           />

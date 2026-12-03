@@ -1,3 +1,4 @@
+import type { AuthApi } from "./api.ts";
 import { type Profile, parseProfile } from "./profile.ts";
 
 /** The phone's secure store (Keychain, Android Keystore), by key. */
@@ -29,6 +30,7 @@ export interface Saved {
 }
 
 const TOKEN = "hum.token";
+const PENDING_SIGN_OUT = "hum.pending-sign-out";
 
 /** Null for anything else, including the bare token an older build saved. */
 function parseSavedToken(text: string | null): SavedToken | null {
@@ -56,6 +58,13 @@ export function phoneStorage(secure: SecureSlots, profiles: ProfileFile) {
   const saveProfile = (profile: Profile): void =>
     profiles.set(JSON.stringify(profile));
 
+  const savedToken = (profile: Profile, token: string): string =>
+    JSON.stringify({
+      token,
+      personId: profile.view.person.id,
+      server: profile.server,
+    } satisfies SavedToken);
+
   /** Signing out, or a session the server ended, forgets the token. Work on the phone stays. */
   const forgetToken = (): Promise<void> => secure.delete(TOKEN);
 
@@ -80,13 +89,32 @@ export function phoneStorage(secure: SecureSlots, profiles: ProfileFile) {
      */
     async saveSignIn(profile: Profile, token: string): Promise<void> {
       saveProfile(profile);
-      const saved: SavedToken = {
-        token,
-        personId: profile.view.person.id,
-        server: profile.server,
-      };
-      await secure.set(TOKEN, JSON.stringify(saved));
+      await secure.set(TOKEN, savedToken(profile, token));
     },
     forgetToken,
+    /**
+     * Signing out: the ended token moves to the pending-sign-out slot, which
+     * only `sendPendingSignOut` reads, so it can end the session on the server
+     * later even with no connection now.
+     */
+    async holdSignOut(profile: Profile, token: string): Promise<void> {
+      await secure.set(PENDING_SIGN_OUT, savedToken(profile, token));
+      await forgetToken();
+    },
+    /**
+     * Sends a held sign-out, at launch, on reconnect or after a sign-in. Any
+     * answer from the server clears it; no answer keeps it for next time.
+     */
+    async sendPendingSignOut(
+      apiFor: (server: string) => Pick<AuthApi, "signOut">,
+    ): Promise<void> {
+      const text = await secure.get(PENDING_SIGN_OUT);
+      const pending = parseSavedToken(text);
+      if (!pending) return;
+      const answer = await apiFor(pending.server).signOut(pending.token);
+      if (answer.kind === "unreachable") return;
+      if ((await secure.get(PENDING_SIGN_OUT)) === text)
+        await secure.delete(PENDING_SIGN_OUT);
+    },
   };
 }

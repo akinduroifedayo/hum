@@ -29,8 +29,8 @@ export interface AuthApi {
   setupState(): Promise<Answer<"new" | "ready">>;
   setup(request: SetupRequest): Promise<Answer<PhoneSignIn>>;
   signIn(request: SignInRequest): Promise<Answer<PhoneSignIn>>;
-  /** Ends the session on the server. Best effort: a failure changes nothing here. */
-  signOut(token: string): Promise<void>;
+  /** Ends the session on the server. The server answers 204 even for a token it no longer knows. */
+  signOut(token: string): Promise<Answer<undefined>>;
   session(token: string): Promise<Answer<SessionView>>;
 }
 
@@ -92,13 +92,12 @@ export function authApi(
         { method: "POST", body: request },
         parsePhoneSignIn,
       ),
-    signOut: async (token) => {
-      await call(
+    signOut: (token) =>
+      call(
         "/api/auth/sign-out",
         { method: "POST", token, body: {} },
         () => undefined,
-      );
-    },
+      ),
     session: (token) =>
       call("/api/session", { method: "GET", token }, parseSessionView),
   };
