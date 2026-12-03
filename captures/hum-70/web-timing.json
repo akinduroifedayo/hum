@@ -2,86 +2,86 @@
   "summary": {
     "tree": {
       "count": 5,
-      "medianMs": 41.900000005960464,
-      "minMs": 35.29999998211861,
-      "maxMs": 48.099999994039536
+      "medianMs": 30.69999998807907,
+      "minMs": 23,
+      "maxMs": 83.2000000178814
     },
     "page": {
       "count": 5,
-      "medianMs": 70.59999999403954,
-      "minMs": 55.20000001788139,
-      "maxMs": 124.09999999403954
+      "medianMs": 80.5,
+      "minMs": 54.30000001192093,
+      "maxMs": 356.19999998807907
     }
   },
   "samples": [
     {
       "trial": 1,
       "kind": "tree",
-      "ms": 35.29999998211861,
-      "indexResponseMs": 504.40000000596046,
+      "ms": 30.69999998807907,
+      "indexResponseMs": 484.90000000596046,
       "indexResponseBytes": 2760029
     },
     {
       "trial": 1,
       "kind": "page",
-      "ms": 124.09999999403954,
-      "indexResponseMs": 504.40000000596046,
+      "ms": 101.40000000596046,
+      "indexResponseMs": 484.90000000596046,
       "indexResponseBytes": 2760029
     },
     {
       "trial": 2,
       "kind": "tree",
-      "ms": 43,
-      "indexResponseMs": 78.30000001192093,
+      "ms": 23,
+      "indexResponseMs": 586.8000000119209,
       "indexResponseBytes": 2760029
     },
     {
       "trial": 2,
       "kind": "page",
-      "ms": 70.59999999403954,
-      "indexResponseMs": 78.30000001192093,
+      "ms": 80.5,
+      "indexResponseMs": 586.8000000119209,
       "indexResponseBytes": 2760029
     },
     {
       "trial": 3,
       "kind": "tree",
-      "ms": 38.70000001788139,
-      "indexResponseMs": 46.29999998211861,
+      "ms": 23,
+      "indexResponseMs": 153,
       "indexResponseBytes": 2760029
     },
     {
       "trial": 3,
       "kind": "page",
-      "ms": 55.20000001788139,
-      "indexResponseMs": 46.29999998211861,
+      "ms": 356.19999998807907,
+      "indexResponseMs": 153,
       "indexResponseBytes": 2760029
     },
     {
       "trial": 4,
       "kind": "tree",
-      "ms": 41.900000005960464,
-      "indexResponseMs": 55.80000001192093,
+      "ms": 83.2000000178814,
+      "indexResponseMs": 504.80000001192093,
       "indexResponseBytes": 2760029
     },
     {
       "trial": 4,
       "kind": "page",
-      "ms": 71.10000002384186,
-      "indexResponseMs": 55.80000001192093,
+      "ms": 67.69999998807907,
+      "indexResponseMs": 504.80000001192093,
       "indexResponseBytes": 2760029
     },
     {
       "trial": 5,
       "kind": "tree",
-      "ms": 48.099999994039536,
-      "indexResponseMs": 72.5,
+      "ms": 46.70000001788139,
+      "indexResponseMs": 54.099999994039536,
       "indexResponseBytes": 2760029
     },
     {
       "trial": 5,
       "kind": "page",
-      "ms": 55.70000001788139,
-      "indexResponseMs": 72.5,
+      "ms": 54.30000001192093,
+      "indexResponseMs": 54.099999994039536,
       "indexResponseBytes": 2760029
     }
   ]

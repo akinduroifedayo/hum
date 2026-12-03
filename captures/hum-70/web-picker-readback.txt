@@ -1,0 +1,190 @@
+- generic [ref=e745] clickable [onclick]
+  - navigation "Modules" [ref=e746]
+    - image "Hum"
+    - button "Site EXP, Example Plant" [expanded=false, ref=e750]
+      - StaticText "EXP"
+    - separator
+    - list
+      - listitem [level=1]
+        - generic
+          - button "Work orders" [ref=e790]
+      - listitem [level=1]
+        - generic
+          - button "PMs" [ref=e791]
+      - listitem [level=1]
+        - button "Assets" [ref=e792]
+      - listitem [level=1]
+        - generic
+          - button "Parts" [ref=e793]
+      - listitem [level=1]
+        - generic
+          - button "Reports" [ref=e794]
+    - button "Settings" [ref=e751]
+    - button "Your account, Avery Sample" [expanded=false, ref=e752]
+  - complementary "Locations and assets at Example Plant"
+    - heading "Assets 28" [level=2, ref=e747]
+      - StaticText "Assets"
+      - StaticText "28"
+    - group "Assets view"
+      - button "Tree" [ref=e753]
+      - button "List" [ref=e754]
+    - searchbox "Find location, asset or code" [ref=e755]
+    - tree "Locations and assets at Example Plant" [ref=e748] focusable [tabindex]
+      - treeitem "Example Plant, 28 assets" [level=1, expanded=true, ref=e756]
+        - button "Close Example Plant" [ref=e775]
+        - StaticText "Example Plant"
+        - button "Actions for Example Plant" [ref=e776]
+      - treeitem "Packaging Hall, LOC-0001, 28 assets" [level=2, expanded=true, ref=e757]
+        - button "Close Packaging Hall" [ref=e777]
+        - StaticText "Packaging Hall"
+        - button "Actions for Packaging Hall" [ref=e778]
+      - treeitem "Line 3, LOC-0002, 28 assets" [level=3, expanded=true, ref=e758]
+        - button "Close Line 3" [ref=e779]
+        - StaticText "Line 3"
+        - button "Actions for Line 3" [ref=e780]
+      - treeitem "Infeed, LOC-0003, 0 assets" [level=4, ref=e759]
+        - StaticText "Infeed"
+        - button "Actions for Infeed" [ref=e781]
+      - treeitem "Filling Cell, LOC-0004, 0 assets" [level=4, ref=e760]
+        - StaticText "Filling Cell"
+        - button "Actions for Filling Cell" [ref=e782]
+      - treeitem "Case Packing Cell, LOC-0005, 0 assets" [level=4, ref=e761]
+        - StaticText "Case Packing Cell"
+        - button "Actions for Case Packing Cell" [ref=e783]
+      - treeitem "Palletiser Cell, LOC-0006, 0 assets" [level=4, ref=e762]
+        - StaticText "Palletiser Cell"
+        - button "Actions for Palletiser Cell" [ref=e784]
+      - treeitem "Main Conveyor C-3, AST-0001" [level=4, expanded=true, ref=e763]
+        - button "Close Main Conveyor C-3" [ref=e785]
+        - StaticText "Main Conveyor C-3"
+      - treeitem "Drive Motor DM-3, AST-0002" [level=5, expanded=false, ref=e893]
+        - button "Open Drive Motor DM-3" [ref=e902]
+        - StaticText "Drive Motor DM-3"
+      - treeitem "Take-up Motor TM-4, AST-0007" [level=5, ref=e894]
+        - StaticText "Take-up Motor TM-4"
+      - treeitem "Tail Gearbox GB-4, AST-0008" [level=5, ref=e895]
+        - StaticText "Tail Gearbox GB-4"
+      - treeitem "Head Pulley HP-3, AST-0009" [level=5, ref=e896]
+        - StaticText "Head Pulley HP-3"
+      - treeitem "Conveyor Belt CB-3, AST-0010" [level=5, ref=e897]
+        - StaticText "Conveyor Belt CB-3"
+      - treeitem "Belt Sensor BS-3, AST-0011" [level=5, ref=e898]
+        - StaticText "Belt Sensor BS-3"
+      - treeitem "Parent Picker Web 70, AST-0028" [level=5, selected, ref=e899]
+        - StaticText "Parent Picker Web 70"
+      - treeitem "Drive Motor M-304, AST-0012" [level=4, ref=e764]
+        - StaticText "Drive Motor M-304"
+      - treeitem "Case Packer CP-04, AST-0013" [level=4, ref=e765]
+        - StaticText "Case Packer CP-04"
+      - treeitem "Rotary Filler RF-3, AST-0014" [level=4, ref=e766]
+        - StaticText "Rotary Filler RF-3"
+      - treeitem "Transfer Pump P-12, AST-0015" [level=4, ref=e767]
+        - StaticText "Transfer Pump P-12"
+      - treeitem "API acceptance d5279156 level 1, AST-0016" [level=4, expanded=false, ref=e768]
+        - button "Open API acceptance d5279156 level 1" [ref=e786]
+        - StaticText "API acceptance d5279156 level 1"
+      - treeitem "Browser Pump 70 L1, AST-0022" [level=4, expanded=false, ref=e769]
+        - button "Open Browser Pump 70 L1" [ref=e787]
+        - StaticText "Browser Pump 70 L1"
+      - treeitem "Utilities, LOC-0007, 0 assets" [level=2, expanded=false, ref=e770]
+        - button "Open Utilities" [ref=e788]
+        - StaticText "Utilities"
+        - button "Actions for Utilities" [ref=e789]
+    - StaticText "Example Plant"
+    - StaticText "8 locations"
+  - main
+    - sectionheader
+      - navigation "Breadcrumb" [ref=e771]
+        - list
+          - listitem [level=1]
+            - button "Example Plant" [ref=e806]
+          - listitem [level=1]
+            - StaticText "›"
+            - generic
+              - StaticText "…"
+              - StaticText "›"
+            - button "Main Conveyor C-3" [ref=e903] hint="in:…"
+          - listitem [level=1]
+            - StaticText "›"
+            - StaticText "Parent Picker Web 70"
+      - button "Edit" [ref=e772]
+      - button "Add child asset" [ref=e773]
+    - heading "Parent Picker Web 70" [level=1, ref=e890]
+    - paragraph
+      - StaticText "AST-0028 · Pump"
+    - StaticText "In service"
+    - generic
+      - heading "Pump fields" [level=2, ref=e900]
+      - paragraph
+        - StaticText "From the Pump asset type"
+      - DescriptionList
+        - term "Make"
+        - definition
+          - StaticText "—"
+        - term "Model"
+        - definition
+          - StaticText "—"
+        - term "Serial number"
+        - definition
+          - StaticText "—"
+        - term "Installed"
+        - definition
+          - StaticText "—"
+        - term "Flow rate"
+        - definition
+          - StaticText "50 L/min"
+        - term "Head"
+        - definition
+          - StaticText "—"
+        - term "Seal type"
+        - definition
+          - StaticText "—"
+        - term "Fluid"
+        - definition
+          - StaticText "—"
+    - generic
+      - heading "Child assets" [level=2, ref=e901]
+      - paragraph
+        - StaticText "0"
+      - paragraph
+        - StaticText "No child assets yet."
+  - complementary "Asset details"
+    - heading "DETAILS" [level=2, ref=e891]
+    - DescriptionList
+      - term "Asset state"
+      - definition
+        - StaticText "In service"
+      - term "Asset type"
+      - definition
+        - StaticText "Pump"
+      - term "Location path"
+      - definition
+        - list
+          - listitem [level=1]
+            - button "Example Plant" [ref=e904]
+          - listitem [level=1]
+            - StaticText "›"
+            - button "Packaging Hall" [ref=e905]
+          - listitem [level=1]
+            - StaticText "›"
+            - button "Line 3" [ref=e906]
+      - term "Asset path"
+      - definition
+        - list
+          - listitem [level=1]
+            - button "Main Conveyor C-3" [ref=e907]
+          - listitem [level=1]
+            - StaticText "›"
+            - StaticText "Parent Picker Web 70"
+      - term "Added"
+      - definition
+        - StaticText "3 Dec 2026 · Avery Sample"
+  - contentinfo
+    - button "Command menu" [ref=e749]
+    - StaticText "Example Plant"
+    - status
+      - StaticText "Sync status:"
+      - StaticText "Synced"
+  - status
+    - StaticText "Parent Picker Web 70 added."
+    - button "Dismiss" [ref=e892]
