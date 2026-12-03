@@ -69,11 +69,14 @@ export function rowMeta(row: PersonRow): string {
   return parts.join(" · ");
 }
 
-/** Documents are milestone 2, so the page leaves their rows out. */
 const LATER: readonly Action[] = [
   "editDocuments",
   "markDocumentNeedsUpdate",
   "approveSafetyProcedure",
+  "planWorkOrders",
+  "triageRequests",
+  "buildChecklists",
+  "confirmCloseOutForTechnician",
 ];
 
 /**
