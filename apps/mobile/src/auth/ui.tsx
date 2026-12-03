@@ -34,7 +34,7 @@ import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { TextScaleOverride } from "../shell/textScale.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { firstRun, server as serverCopy, signIn } from "./copy.ts";
-import { formLook, look, noteBorder } from "./look.ts";
+import { fieldWraps, formLook, look, noteBorder } from "./look.ts";
 
 /** True while the screen's request runs (`AuthFrame` `busy`). */
 const FormBusy = createContext(false);
@@ -374,6 +374,8 @@ type FieldProps = FieldMessages &
     leading?: ReactNode;
     /** Typed in mono, as every site code. */
     mono?: boolean;
+    /** Android: long text wraps at every size, as first run's name and email. */
+    wraps?: boolean;
     trailing?: ReactNode;
   };
 
@@ -486,6 +488,7 @@ export function Field({
   stacked,
   leading,
   mono,
+  wraps,
   trailing,
   editable,
   ...input
@@ -495,7 +498,12 @@ export function Field({
   const red = Boolean(error) || Boolean(invalid);
   const form = useFormLook();
   const dim = form.opacity;
-  const wrap = fontScale >= largeTextScale && !input.secureTextEntry;
+  const wrap = fieldWraps({
+    platform,
+    fontScale,
+    secure: Boolean(input.secureTextEntry),
+    wrapsOnAndroid: Boolean(wraps),
+  });
   const scale = useContext(TextScaleOverride) ?? 1;
   const common = {
     ref,
@@ -567,6 +575,8 @@ export function Field({
             borderColor,
             borderWidth: focused || red ? 2 : 1,
             backgroundColor: colors.surface,
+            // A trailing button's target reaches the outline; its icon keeps the inset.
+            paddingRight: trailing ? 0 : spacing.unit,
           },
         ]}
       >
@@ -892,7 +902,11 @@ export function EyeButton({
       onPress={form.pressable ? onPress : undefined}
       style={[styles.eye, { minWidth: touchTarget[platform].size }]}
     >
-      <Icon name={icon} size={22} color={colors.textSecondary} />
+      <Icon
+        name={icon}
+        size={look[platform].eyeIcon}
+        color={colors.textSecondary}
+      />
     </Press>
   );
 }
@@ -977,7 +991,7 @@ const styles = StyleSheet.create({
     paddingRight: spacing.unit,
   },
   dropdown: { paddingRight: spacing.md, gap: spacing.sm },
-  androidInput: { flex: 1, paddingVertical: spacing.md },
+  androidInput: { flex: 1, minWidth: 0, paddingVertical: spacing.md },
   floatLabel: { position: "absolute", left: spacing.md - 2 },
   floatLabelUp: { top: -9, paddingHorizontal: spacing.unit },
   floatLabelIn: { top: 0, bottom: 0, justifyContent: "center", paddingLeft: 2 },

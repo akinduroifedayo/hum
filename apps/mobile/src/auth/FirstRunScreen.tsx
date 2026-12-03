@@ -193,6 +193,7 @@ export function FirstRunScreen({
         <FieldGroup>
           <Field
             label={firstRun.name}
+            wraps
             value={form.name}
             placeholder={firstRun.namePlaceholder}
             onChangeText={set("name", "admin.name")}
@@ -208,6 +209,7 @@ export function FirstRunScreen({
           <Field
             ref={refs.email}
             label={firstRun.email}
+            wraps
             value={form.email}
             placeholder={signIn.emailPlaceholder}
             onChangeText={set("email", "admin.email")}

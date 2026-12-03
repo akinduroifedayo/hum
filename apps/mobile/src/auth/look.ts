@@ -1,4 +1,5 @@
-import { spacing } from "@hum/tokens";
+import { type NativePlatform, spacing } from "@hum/tokens";
+import { largeTextScale } from "../shell/layout.ts";
 
 /** DESIGN.md "Phone auth screens": sizes that differ by platform. */
 export const look = {
@@ -14,6 +15,7 @@ export const look = {
     label: 84,
     primary: 50,
     margin: spacing.xl,
+    eyeIcon: 22,
   },
   android: {
     mark: 48,
@@ -28,6 +30,8 @@ export const look = {
     label: 0,
     primary: 48,
     margin: spacing["2xl"],
+    /** In a 48dp target flush with the outline: a 12dp end inset. */
+    eyeIcon: 24,
   },
 } as const;
 
@@ -50,4 +54,22 @@ export function noteBorder(signal: string): string {
     Number.parseInt(signal.slice(i, i + 2), 16),
   );
   return `rgba(${r}, ${g}, ${b}, 0.24)`;
+}
+
+/**
+ * Whether a field's text wraps: any field but a password at large text, and
+ * on Android the fields that ask for it (first run's name and email, 49-45)
+ * at every size.
+ */
+export function fieldWraps(field: {
+  platform: NativePlatform;
+  fontScale: number;
+  secure: boolean;
+  wrapsOnAndroid: boolean;
+}): boolean {
+  if (field.secure) return false;
+  return (
+    field.fontScale >= largeTextScale ||
+    (field.platform === "android" && field.wrapsOnAndroid)
+  );
 }

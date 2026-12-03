@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { humTheme } from "@hum/tokens";
-import { formLook, look, noteBorder } from "../src/auth/look.ts";
+import { fieldWraps, formLook, look, noteBorder } from "../src/auth/look.ts";
+import { touchTarget } from "../src/shell/layout.ts";
 
 describe("auth screen look", () => {
   it("dims the form to 60% and takes no press while a request runs", () => {
@@ -20,5 +21,31 @@ describe("auth screen look", () => {
       noteBorder(humTheme.dark.redline),
       "rgba(248, 113, 113, 0.24)",
     );
+  });
+
+  it("wraps Android's first-run name and email at 100%, and any field but a password at 200%", () => {
+    const field = {
+      platform: "android" as const,
+      fontScale: 1,
+      secure: false,
+      wrapsOnAndroid: true,
+    };
+    assert.equal(fieldWraps(field), true);
+    assert.equal(fieldWraps({ ...field, wrapsOnAndroid: false }), false);
+    assert.equal(fieldWraps({ ...field, platform: "ios" }), false);
+    assert.equal(
+      fieldWraps({
+        ...field,
+        platform: "ios",
+        wrapsOnAndroid: false,
+        fontScale: 2,
+      }),
+      true,
+    );
+    assert.equal(fieldWraps({ ...field, secure: true, fontScale: 2 }), false);
+  });
+
+  it("centres Android's eye 12dp in from the outline, in its 48dp target", () => {
+    assert.equal((touchTarget.android.size - look.android.eyeIcon) / 2, 12);
   });
 });
