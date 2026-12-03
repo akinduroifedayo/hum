@@ -38,7 +38,7 @@ import { EmptyState, NoConnection, SyncPill } from "./parts";
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import type { ManageOverlay } from "./sheet.ts";
-import { type ShellStatus, syncPill } from "./sync.ts";
+import { type ShellStatus, shownSyncError, syncPill } from "./sync.ts";
 import {
   defaultTab,
   hasAddButton,
@@ -364,6 +364,7 @@ export interface PhoneShellProps {
   screen?: ManageOverlay | null;
   onOpenScreen: (id: ManageOverlay) => void;
   onSignOut: () => void;
+  onRetrySync: () => void;
   /** The current site's locations, read from and written to the phone's store. */
   locations: LocationsData;
   sheetFooter?: ReactNode;
@@ -385,6 +386,7 @@ function Frame({
   screen,
   onOpenScreen,
   onSignOut,
+  onRetrySync,
   locations,
   sheetFooter,
 }: PhoneShellProps) {
@@ -395,8 +397,7 @@ function Frame({
   const [later, setLater] = useState<{ text: string } | null>(
     openingMessage ? { text: openingMessage } : null,
   );
-  const [dismissedError, setDismissedError] =
-    useState<ShellStatus["syncError"]>(null);
+  const [dismissedError, setDismissedError] = useState<number | null>(null);
   const [barHeight, setBarHeight] = useState(0);
 
   const site = currentSite(session);
@@ -430,10 +431,7 @@ function Frame({
     setLater(null);
   };
 
-  const error =
-    status.syncError && status.syncError !== dismissedError
-      ? status.syncError
-      : null;
+  const error = shownSyncError(status, dismissedError);
 
   const bottomInset = ios
     ? Math.max(insets.bottom - spacing.sm, spacing.lg)
@@ -494,7 +492,10 @@ function Frame({
         {error ? (
           <MessageCard
             message={{ kind: "sync-error", queued: error.queued }}
-            onAction={() => setDismissedError(error)}
+            onAction={() => {
+              setDismissedError(error.failureId);
+              onRetrySync();
+            }}
           />
         ) : null}
         {later ? (

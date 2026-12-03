@@ -7,8 +7,8 @@ import type {
 
 /** How the engine reaches the server. Any failure is thrown; the engine retries later. */
 export interface Transport {
-  push(request: PushRequest): Promise<PushResponse>;
-  pull(request: PullRequest): Promise<PullResponse>;
+  push(request: PushRequest, signal?: AbortSignal): Promise<PushResponse>;
+  pull(request: PullRequest, signal?: AbortSignal): Promise<PullResponse>;
 }
 
 /**
@@ -73,12 +73,17 @@ export function httpTransport(options: {
 }): Transport {
   const baseUrl = options.baseUrl.replace(/\/+$/, "");
   const send = options.fetch ?? ((url, init) => fetch(url, init));
-  const post = async <T>(path: string, body: unknown): Promise<T> => {
+  const post = async <T>(
+    path: string,
+    body: unknown,
+    signal?: AbortSignal,
+  ): Promise<T> => {
     const token = options.token();
     let res: Response;
     try {
       res = await send(`${baseUrl}${path}`, {
         method: "POST",
+        signal,
         headers: {
           "content-type": "application/json",
           ...(token ? { authorization: `Bearer ${token}` } : {}),
@@ -102,7 +107,9 @@ export function httpTransport(options: {
     return (await res.json()) as T;
   };
   return {
-    push: (request) => post<PushResponse>("/api/sync/push", request),
-    pull: (request) => post<PullResponse>("/api/sync/pull", request),
+    push: (request, signal) =>
+      post<PushResponse>("/api/sync/push", request, signal),
+    pull: (request, signal) =>
+      post<PullResponse>("/api/sync/pull", request, signal),
   };
 }

@@ -69,6 +69,7 @@ function hum() {
     hold: false,
     refuseCursors: 0,
     requests,
+    aborted: [] as string[],
     maxInFlight: 0,
     pushes: () => requests.filter((r) => r.path === "/api/sync/push"),
     release() {
@@ -76,6 +77,9 @@ function hum() {
     },
     async fetch(url: string, init: RequestInit): Promise<Response> {
       const route = new URL(url).pathname;
+      init.signal?.addEventListener("abort", () => server.aborted.push(route), {
+        once: true,
+      });
       const body = JSON.parse(String(init.body));
       const auth = new Headers(init.headers).get("authorization");
       requests.push({
@@ -189,7 +193,7 @@ describe("phone sync lane", () => {
       pending: 1,
       uploading: null,
       connection: "offline",
-      failure: null,
+      failureId: null,
     });
 
     server.mode = "up";
@@ -200,7 +204,7 @@ describe("phone sync lane", () => {
       pending: 0,
       uploading: null,
       connection: "online",
-      failure: null,
+      failureId: null,
     });
 
     const settled = server.requests.length;
@@ -235,6 +239,7 @@ describe("phone sync lane", () => {
     await wait(REQUEST_MS - 500);
     assert.deepEqual(last()?.uploading, { done: 0, total: 1 });
     await wait(500);
+    assert.deepEqual(server.aborted, ["/api/sync/push"]);
     assert.equal(last()?.connection, "offline");
     assert.equal(last()?.pending, 1);
     server.mode = "up";
@@ -257,7 +262,7 @@ describe("phone sync lane", () => {
       pending: 1,
       uploading: null,
       connection: "offline",
-      failure: null,
+      failureId: null,
     });
     assert.equal(store.outbox()[0]?.state, "queued");
 
@@ -332,7 +337,7 @@ describe("phone sync lane", () => {
       pending: 2,
       uploading: { done: 0, total: 2 },
       connection: "online",
-      failure: null,
+      failureId: null,
     });
     assert.equal(store.recordSyncState("location", hall), "uploading");
     server.hold = false;
@@ -350,7 +355,7 @@ describe("phone sync lane", () => {
       pending: 0,
       uploading: null,
       connection: "online",
-      failure: null,
+      failureId: null,
     });
     assert.ok(
       seen.every((s) => s.uploading === null || s.pending > 0),
@@ -368,7 +373,7 @@ describe("phone sync lane", () => {
     await settle();
     assert.ok(renameLocation(store, SITE, hall, "Hall A").ok);
     lane.sync();
-    lane.sync("retry");
+    lane.sync("try-again");
     lane.serverAnswered();
     lane.setActive(false);
     lane.setActive(true);
@@ -394,14 +399,14 @@ describe("phone sync lane", () => {
     lane.sync();
     await settle();
     assert.equal(last()?.connection, "online");
-    assert.equal(typeof last()?.failure, "number");
+    assert.equal(typeof last()?.failureId, "number");
     server.mode = "up";
     await wait(RETRY_MS);
     assert.deepEqual(last(), {
       pending: 0,
       uploading: null,
       connection: "online",
-      failure: null,
+      failureId: null,
     });
   });
 
@@ -413,19 +418,19 @@ describe("phone sync lane", () => {
     const { lane, last } = start(store, server);
     lane.sync();
     await settle();
-    assert.equal(typeof last()?.failure, "number");
+    assert.equal(typeof last()?.failureId, "number");
     const calls = server.requests.length;
     await wait(60_000);
     assert.equal(server.requests.length, calls);
 
     server.mode = "up";
-    lane.sync("retry");
+    lane.sync("try-again");
     await settle();
     assert.deepEqual(
       server.requests.slice(calls).map((r) => r.path),
       ["/api/sync/push", "/api/sync/pull"],
     );
-    assert.equal(last()?.failure, null);
+    assert.equal(last()?.failureId, null);
   });
 
   it("keeps a dismissed failure hidden through re-renders and automatic retries, and brings it back after a failed Try again", async () => {
@@ -440,18 +445,18 @@ describe("phone sync lane", () => {
       liveStatus({ ...(last() as LaneStatus), syncedAt: null, now: 0 });
     const first = render().syncError;
     assert.ok(first);
-    const dismissed = first.id;
+    const dismissed = first.failureId;
     assert.equal(shownSyncError(render(), dismissed), null);
 
     await wait(RETRY_MS * 3);
     assert.ok(server.pushes().length >= 3, "retried on its own");
     assert.equal(shownSyncError(render(), dismissed), null);
 
-    lane.sync("retry");
+    lane.sync("try-again");
     await settle();
     const again = shownSyncError(render(), dismissed);
     assert.ok(again, "a failed Try again shows the message again");
-    assert.notEqual(again.id, dismissed);
+    assert.notEqual(again.failureId, dismissed);
     assert.equal(again.queued, 1);
   });
 
@@ -464,11 +469,11 @@ describe("phone sync lane", () => {
     server.refuseCursors = 1;
     lane.sync();
     await settle();
-    assert.equal(last()?.failure, null);
+    assert.equal(last()?.failureId, null);
     server.refuseCursors = 2;
     lane.sync();
     await settle();
-    assert.equal(typeof last()?.failure, "number");
+    assert.equal(typeof last()?.failureId, "number");
   });
 
   it("retires on a refused session: reports it once, shows no error and never calls again", async () => {
@@ -480,11 +485,11 @@ describe("phone sync lane", () => {
     lane.sync();
     await settle();
     assert.deepEqual(events.lost, ["session_ended"]);
-    assert.ok(seen.every((s) => s.failure === null));
+    assert.ok(seen.every((s) => s.failureId === null));
     const calls = server.requests.length;
     server.mode = "up";
     lane.sync();
-    lane.sync("retry");
+    lane.sync("try-again");
     lane.setLink(false);
     lane.setLink(true);
     await wait(60_000);
@@ -502,6 +507,7 @@ describe("phone sync lane", () => {
     await settle();
     const statuses = seen.length;
     lane.retire();
+    assert.deepEqual(server.aborted, ["/api/sync/push"]);
     server.release();
     await wait(60_000);
     lane.sync();

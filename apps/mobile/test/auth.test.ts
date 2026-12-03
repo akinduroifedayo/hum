@@ -816,7 +816,7 @@ describe("live shell status", () => {
         connection: "offline",
         syncedAt: 0,
         uploading: null,
-        failure: null,
+        failureId: null,
         now: 99_000,
       }),
       {
@@ -834,7 +834,7 @@ describe("live shell status", () => {
         connection: "online",
         syncedAt: 0,
         uploading: null,
-        failure: null,
+        failureId: null,
         now: 120_000,
       }).sync,
       { kind: "synced", ago: { seconds: 120 } },
@@ -845,58 +845,62 @@ describe("live shell status", () => {
         connection: "online",
         syncedAt: null,
         uploading: null,
-        failure: null,
+        failureId: null,
         now: 1,
       }).sync,
-      { kind: "synced", ago: "just-now" },
+      { kind: "saved-on-device" },
     );
   });
 
   it("shows the sync error, with what waits, when the last sync failed", () => {
-    const status = (failure: number | null) =>
+    const status = (failureId: number | null) =>
       liveStatus({
         pending: 2,
         uploading: null,
         connection: "online",
         syncedAt: 0,
-        failure,
+        failureId,
         now: 1,
       });
     assert.deepEqual(status(4), {
       sync: { kind: "queued", count: 2 },
       connection: "online",
-      syncError: { id: 4, queued: 2 },
+      syncError: { failureId: 4, queued: 2 },
     });
     assert.equal(status(null).syncError, null);
   });
 
-  it("shows Uploading only while queued work is in flight", () => {
+  it("shows Uploading without the offline note when a reconnect sends queued work", () => {
     assert.deepEqual(
       liveStatus({
         pending: 3,
         uploading: { done: 1, total: 3 },
-        connection: "online",
+        connection: "offline",
         syncedAt: 0,
-        failure: null,
+        failureId: null,
         now: 1,
-      }).sync,
-      { kind: "uploading", done: 1, total: 3 },
+      }),
+      {
+        sync: { kind: "uploading", done: 1, total: 3 },
+        connection: "online",
+        syncError: null,
+      },
     );
   });
 
   it("keeps a dismissed sync error hidden when a re-render builds a fresh status", () => {
-    const render = (failure: number) =>
+    const render = (failureId: number) =>
       liveStatus({
         pending: 1,
         uploading: null,
         connection: "online",
         syncedAt: 0,
-        failure,
+        failureId,
         now: 1,
       });
     const shown = shownSyncError(render(7), null);
-    assert.deepEqual(shown, { id: 7, queued: 1 });
+    assert.deepEqual(shown, { failureId: 7, queued: 1 });
     assert.equal(shownSyncError(render(7), 7), null);
-    assert.deepEqual(shownSyncError(render(8), 7), { id: 8, queued: 1 });
+    assert.deepEqual(shownSyncError(render(8), 7), { failureId: 8, queued: 1 });
   });
 });

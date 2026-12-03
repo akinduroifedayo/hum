@@ -37,7 +37,11 @@ export const header = {
 export const syncError = {
   title: "Couldn’t sync with the Hum server",
   body: (queued: number) =>
-    `${queued === 1 ? "1 change is" : `${queued} changes are`} queued on this phone and will upload on their own.`,
+    queued === 0
+      ? "Nothing on this phone is waiting to upload."
+      : queued === 1
+        ? "1 change is queued on this phone and stays here until Hum syncs."
+        : `${queued} changes are queued on this phone and stay here until Hum syncs.`,
   action: "Try again",
 };
 
