@@ -33,6 +33,38 @@ How it finds a database, in order:
 
 To start everything, check it answers, and stop again: `pnpm dev --check`.
 
+The server runs as a separate login, `hum_app`, that `pnpm dev` creates and grants on each start, because the server refuses to run as a superuser.
+
+## Host Hum yourself
+
+Hum uses two PostgreSQL logins. The owner creates and migrates the tables. The app login is what the server runs as: it is not a superuser and owns nothing, so it cannot switch off the triggers that write the audit trail.
+
+As a superuser, once (in `psql`; pick your own passwords):
+
+```sql
+CREATE ROLE hum_owner LOGIN PASSWORD 'owner-password';
+CREATE ROLE hum_app LOGIN PASSWORD 'app-password';
+CREATE DATABASE hum OWNER hum_owner;
+\c hum
+GRANT USAGE ON SCHEMA public TO hum_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE ON TABLES TO hum_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO hum_app;
+```
+
+The last two lines give the app login the tables and sequences each migration creates, so later migrations need nothing more.
+
+Migrate as the owner, then build and start the server as the app login:
+
+```sh
+DATABASE_URL=postgres://hum_owner:owner-password@db-host/hum pnpm db:migrate
+pnpm build
+DATABASE_URL=postgres://hum_app:app-password@db-host/hum HOST=0.0.0.0 PORT=4000 pnpm --filter @hum/server start
+```
+
+The server checks its login before it starts. If the login is a superuser, owns the schema, a table or a function, can create roles, or may set `session_replication_role`, it prints what to change and exits.
+
 ## Run the phone app
 
 ### On your own phone, with Expo Go

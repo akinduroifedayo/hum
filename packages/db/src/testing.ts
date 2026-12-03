@@ -1,6 +1,9 @@
 import { randomBytes } from "node:crypto";
 import pg from "pg";
-import { startEphemeralPostgres } from "../../../scripts/postgres.mjs";
+import {
+  ensureAppLogin,
+  startEphemeralPostgres,
+} from "../../../scripts/postgres.mjs";
 import { migrate } from "./migrate.ts";
 
 /**
@@ -31,22 +34,13 @@ export async function freshDatabase(): Promise<{
   const admin = new pg.Client({ connectionString: serverUrl });
   await admin.connect();
   await admin.query(`CREATE DATABASE ${name}`);
-  await admin.query(
-    `CREATE ROLE ${appRole} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '${appPassword}'`,
-  );
   await admin.end();
 
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
   const pool = new pg.Pool({ connectionString: url.toString() });
   await migrate(pool);
-  await pool.query(`
-    GRANT USAGE ON SCHEMA public TO ${appRole};
-    GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO ${appRole};
-    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${appRole};
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public
-      GRANT SELECT, INSERT, UPDATE ON TABLES TO ${appRole};
-  `);
+  await ensureAppLogin(url.toString(), appRole, appPassword);
 
   const appUrl = new URL(url);
   appUrl.username = appRole;
