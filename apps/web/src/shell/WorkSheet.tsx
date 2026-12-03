@@ -8,12 +8,11 @@ export function WorkSheet({
   assetCount,
   drawer,
   notify,
-  children,
+  rail,
 }: {
   siteName: string;
   canAddAssets: boolean;
   assetCount: number;
-  /** The compact tray trigger; absent at wide widths. */
   drawer?: {
     open: boolean;
     controls: string;
@@ -21,8 +20,7 @@ export function WorkSheet({
     onOpen: () => void;
   };
   notify: (message: string) => void;
-  /** The rail, stacked under the sheet body in compact layout. */
-  children?: ReactNode;
+  rail?: ReactNode;
 }) {
   return (
     <main className="shell-sheet">
@@ -80,7 +78,7 @@ export function WorkSheet({
           ) : null}
         </div>
       </div>
-      {children}
+      {rail}
     </main>
   );
 }

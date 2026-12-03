@@ -46,7 +46,7 @@ export function StatusBar({
       ) : null}
       <span className="status-sync" role="status">
         <span className="sr-only">{copy.syncLabel}</span>
-        {sync.kind === "needs-review" ? (
+        {sync.kind === "needs_review" ? (
           <button
             type="button"
             className={`sync-pill tone-${pill.tone}`}

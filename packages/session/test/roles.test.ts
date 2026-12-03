@@ -48,7 +48,7 @@ describe("role table", () => {
   it("matches every cell of the spec table", () => {
     const byLabel = new Map<string, Action>(
       (Object.keys(permissions) as Action[]).map((a) => [
-        permissions[a].label,
+        permissions[a].specLabel,
         a,
       ]),
     );

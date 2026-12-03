@@ -1,6 +1,3 @@
-// Invented sample data for the web and phone shells until sign-in lands.
-// No real person or plant. Sign-in replaces this with the signed-in session.
-
 import type { Role } from "./roles.ts";
 
 export interface Person {

@@ -1,7 +1,3 @@
-// DESIGN.md "Role-aware Manage group": what a role may manage at the current
-// site, derived from the role table. test/manage.test.ts checks it against
-// the DESIGN.md table for every role.
-
 import { can, type Role } from "./roles.ts";
 
 export type ManageItem =

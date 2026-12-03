@@ -1,7 +1,7 @@
 /* Bundled faces for the token stacks in tokens.css (`Geist`, `'JetBrains Mono'`).
    The @fontsource-variable packages name their families `Geist Variable` and
    `JetBrains Mono Variable`, so these rules register the same woff2 files
-   under the token names. Latin and latin-ext only; no network font call. */
+   under the token names. */
 
 @font-face {
   font-family: Geist;

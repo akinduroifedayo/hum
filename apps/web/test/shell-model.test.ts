@@ -32,14 +32,13 @@ const laterFeatures: LaterFeature[] = [
 ];
 
 const syncStates: SyncState[] = [
-  { kind: "saved-on-device" },
+  { kind: "saved_on_device" },
   { kind: "queued", count: 3 },
   { kind: "uploading", done: 2, total: 3 },
   { kind: "synced" },
-  { kind: "needs-review", count: 1 },
+  { kind: "needs_review", count: 1 },
 ];
 
-/** Every string the shell can put on screen, with sample values filled in. */
 function onScreenStrings(): string[] {
   const fromCopy = Object.values(copy).flatMap((v) => {
     if (typeof v === "function") {
@@ -57,7 +56,7 @@ function onScreenStrings(): string[] {
     }),
     ...laterFeatures.map(laterVersionMessage),
     ...syncStates.map((s) => syncPill(s).text),
-    syncPill({ kind: "needs-review", count: 2 }).text,
+    syncPill({ kind: "needs_review", count: 2 }).text,
   ];
 }
 
@@ -107,7 +106,7 @@ describe("sync pill", () => {
       { text: "1 needs review", tone: "redline" },
     ]);
     assert.equal(
-      syncPill({ kind: "needs-review", count: 2 }).text,
+      syncPill({ kind: "needs_review", count: 2 }).text,
       "2 need review",
     );
   });

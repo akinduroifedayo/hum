@@ -1,6 +1,3 @@
-// The role table from specs/hum-v1.md "What each role may do". Roles are per
-// site. test/roles.test.ts parses the spec table and checks every cell here.
-
 export const roles = [
   "Requester",
   "Viewer",
@@ -19,8 +16,7 @@ export type Role = (typeof roles)[number];
 export type Grant = boolean | "own";
 
 interface Row {
-  /** The action's wording in the spec table. */
-  label: string;
+  specLabel: string;
   allowed: readonly Role[];
   ownOnly?: readonly Role[];
 }
@@ -35,57 +31,57 @@ const masterData: readonly Role[] = [
 
 export const permissions = {
   readSiteRecords: {
-    label: "Read the site's records",
+    specLabel: "Read the site's records",
     allowed: roles.filter((r) => r !== "Requester"),
     ownOnly: ["Requester"],
   },
   editAssetsAndLocations: {
-    label: "Add and edit assets and locations",
+    specLabel: "Add and edit assets and locations",
     allowed: masterData,
   },
   moveAsset: {
-    label: "Move an asset, change its state",
+    specLabel: "Move an asset, change its state",
     allowed: masterData,
   },
   flagEquipment: {
-    label: "Flag equipment that is not in Hum",
+    specLabel: "Flag equipment that is not in Hum",
     allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),
   },
   handleEquipmentFlag: {
-    label: "Add an asset from a flag, or dismiss a flag",
+    specLabel: "Add an asset from a flag, or dismiss a flag",
     allowed: masterData,
   },
-  retireAsset: { label: "Retire an asset", allowed: ["Manager", "Admin"] },
+  retireAsset: { specLabel: "Retire an asset", allowed: ["Manager", "Admin"] },
   scoreCriticality: {
-    label: "Score criticality",
+    specLabel: "Score criticality",
     allowed: ["Planner", "Supervisor", "Manager", "Admin"],
   },
   editAssetTypes: {
-    label: "Create and change asset types",
+    specLabel: "Create and change asset types",
     allowed: ["Manager", "Admin"],
   },
   printQrLabels: {
-    label: "Print QR labels",
+    specLabel: "Print QR labels",
     allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),
   },
   seeAuditTrail: {
-    label: "See the audit trail on a record",
+    specLabel: "See the audit trail on a record",
     allowed: roles.filter((r) => r !== "Requester"),
   },
   exportAuditTrail: {
-    label: "Export the audit trail",
+    specLabel: "Export the audit trail",
     allowed: ["Manager", "Admin"],
   },
   settleOwnConflict: {
-    label: "Settle a conflict on their own edit",
+    specLabel: "Settle a conflict on their own edit",
     allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),
   },
   settleAnyConflict: {
-    label: "Settle anyone's conflict; work the review queue",
+    specLabel: "Settle anyone's conflict; work the review queue",
     allowed: ["Supervisor", "Manager", "Admin"],
   },
-  managePeople: { label: "Add people and give roles", allowed: ["Admin"] },
-  editSites: { label: "Create and edit sites", allowed: ["Admin"] },
+  managePeople: { specLabel: "Add people and give roles", allowed: ["Admin"] },
+  editSites: { specLabel: "Create and edit sites", allowed: ["Admin"] },
 } as const satisfies Record<string, Row>;
 
 export type Action = keyof typeof permissions;

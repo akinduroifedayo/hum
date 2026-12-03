@@ -1,8 +1,3 @@
-/* Web shell (DESIGN.md Layout, Elevation & Depth, Shapes). Dock and status
-   bar are obsidian in both appearances, so they set their own chrome colours
-   from the dark values in tokens.css: obsidian-800 tiles, 8% white hairlines,
-   and the dark signal inks for the sync pill. */
-
 .sr-only {
   position: absolute;
   width: 1px;
@@ -48,7 +43,6 @@
   outline-offset: 2px;
 }
 
-/* Dock */
 .shell-dock {
   --signal-focus: var(--hum-cobalt-400);
   position: relative;
@@ -133,7 +127,6 @@
   border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
   background: var(--hum-cobalt-600);
 }
-/* The dock is obsidian in both appearances, but 48-02 lightens the bar in dark. */
 [data-theme="dark"] .dock-tile.is-active::before {
   background: var(--hum-cobalt-400);
 }
@@ -142,7 +135,6 @@
     background: var(--hum-cobalt-400);
   }
 }
-/* Modules not built yet sit dimmed until hovered or focused (48-01). */
 .dock-tile.is-unbuilt {
   opacity: 0.4;
 }
@@ -163,9 +155,6 @@
   gap: 10px;
   margin-top: auto;
 }
-/* Short windows (a laptop at 200% zoom is 400px tall): tighten the dock so
-   every control fits above the status bar. Scrolling the dock instead would
-   clip the tooltips. */
 @media (max-height: 520px) {
   .shell-dock {
     gap: 6px;
@@ -194,7 +183,6 @@
   cursor: pointer;
 }
 
-/* Dock name tooltip, right of the icon, on hover and focus. */
 .dock-tip {
   position: absolute;
   left: calc(100% + 18px);
@@ -255,7 +243,6 @@
   font-size: var(--type-meta-size);
 }
 
-/* Tray */
 .shell-tray {
   display: flex;
   flex-direction: column;
@@ -380,7 +367,6 @@
   font-size: var(--type-meta-size);
 }
 
-/* Compact: the tray slides over from the dock's edge. */
 .shell-tray.is-drawer {
   position: fixed;
   z-index: 2;
@@ -429,7 +415,6 @@
   }
 }
 
-/* Work sheet */
 .shell-sheet {
   display: flex;
   flex-direction: column;
@@ -514,7 +499,6 @@
   font-weight: 500;
 }
 
-/* Rail */
 .shell-rail {
   display: flex;
   flex-direction: column;
@@ -585,8 +569,6 @@
   opacity: 0.7;
 }
 
-/* Compact: the sheet scrolls as one column so a short window never squeezes
-   the body under the stacked rail. */
 .is-compact .shell-sheet {
   overflow-y: auto;
 }
@@ -602,7 +584,6 @@
   overflow: visible;
 }
 
-/* Compact: the rail stacks under the sheet body on the tray surface. */
 .is-compact .shell-rail {
   flex-shrink: 0;
   background: var(--bg-tray);
@@ -633,7 +614,6 @@
   gap: 2px;
 }
 
-/* Status bar */
 .shell-status {
   --signal-clear: var(--hum-emerald-400);
   --signal-amber: var(--hum-amber-400);
@@ -725,7 +705,6 @@ button.sync-pill {
   background: var(--tone);
 }
 
-/* Later-version toast, bottom centre above the status bar. */
 .shell-toast-region {
   position: fixed;
   z-index: 20;

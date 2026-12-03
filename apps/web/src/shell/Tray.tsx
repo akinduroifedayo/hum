@@ -15,7 +15,6 @@ export function Tray({
   filterRef: RefObject<HTMLInputElement | null>;
   siteName: string;
   assetCount: number;
-  /** Set when the tray is the compact drawer. */
   onClose?: () => void;
 }) {
   const reset = () => {

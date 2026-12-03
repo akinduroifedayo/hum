@@ -9,7 +9,6 @@ const design = readFileSync(
   "utf8",
 );
 
-/** The DESIGN.md "Role-aware Manage group" table, as role → rows. */
 function designTable(): Map<string, string[]> {
   const start = design.indexOf("**Role-aware `Manage` group");
   assert.ok(start >= 0, "Manage group section missing from DESIGN.md");

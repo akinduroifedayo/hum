@@ -1,7 +1,3 @@
-// What the web shell shows, kept out of React so node:test can check it.
-// Every word the shell puts on screen lives in this file; the glossary test
-// in test/shell-model.test.ts scans it.
-
 import { isRole, type Role } from "@hum/session";
 
 export type IconId =
@@ -24,7 +20,6 @@ export interface ShellModule {
   built: boolean;
 }
 
-/** The dock's primary modules, top to bottom. Manage sits apart at the bottom. */
 export const modules: readonly ShellModule[] = [
   { id: "work-orders", label: "Work orders", icon: "doc", built: false },
   { id: "pms", label: "PMs", icon: "calendar", built: false },
@@ -48,7 +43,6 @@ export function moduleTooltip(module: ShellModule): Tooltip {
   };
 }
 
-/** The toast an unbuilt module shows when pressed; null for a built one. */
 export function moduleMessage(module: ShellModule): string | null {
   return module.built
     ? null
@@ -78,19 +72,18 @@ export function laterVersionMessage(feature: LaterFeature): string {
   return laterMessages[feature];
 }
 
-/** The five sync states in GLOSSARY.md. #63 feeds the real one. */
 export type SyncState =
-  | { kind: "saved-on-device" }
+  | { kind: "saved_on_device" }
   | { kind: "queued"; count: number }
   | { kind: "uploading"; done: number; total: number }
   | { kind: "synced" }
-  | { kind: "needs-review"; count: number };
+  | { kind: "needs_review"; count: number };
 
 export type SyncTone = "amber" | "focus" | "clear" | "redline";
 
 export function syncPill(state: SyncState): { text: string; tone: SyncTone } {
   switch (state.kind) {
-    case "saved-on-device":
+    case "saved_on_device":
       return { text: "Saved on device", tone: "amber" };
     case "queued":
       return { text: `Queued · ${state.count}`, tone: "amber" };
@@ -101,7 +94,7 @@ export function syncPill(state: SyncState): { text: string; tone: SyncTone } {
       };
     case "synced":
       return { text: "Synced", tone: "clear" };
-    case "needs-review":
+    case "needs_review":
       return {
         text: `${state.count} ${state.count === 1 ? "needs" : "need"} review`,
         tone: "redline",
@@ -109,7 +102,6 @@ export function syncPill(state: SyncState): { text: string; tone: SyncTone } {
   }
 }
 
-/** Fixed shell copy. Functions take the values they interpolate. */
 export const copy = {
   modulesNav: "Modules",
   hum: "Hum",
@@ -153,19 +145,16 @@ export const copy = {
 
 export type Layout = "wide" | "compact";
 
-/** DESIGN.md Layout: wide at 1280px and up, compact below. */
 export function layoutFor(width: number): Layout {
   return width >= 1280 ? "wide" : "compact";
 }
 
-/** `?role=Technician` previews another role, in development builds only. */
 export function roleFromSearch(search: string, isDev: boolean): Role | null {
   if (!isDev) return null;
   const value = new URLSearchParams(search).get("role");
   return value !== null && isRole(value) ? value : null;
 }
 
-/** Whether a key press should jump to the filter field. */
 export function isFilterShortcut(
   key: string,
   target: { tagName: string; isContentEditable: boolean } | null,

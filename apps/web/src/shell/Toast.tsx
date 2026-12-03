@@ -7,7 +7,6 @@ export interface ToastMessage {
 
 const visibleMs = 4000;
 
-/** One polite message at a time; a new message replaces the last. */
 export function Toast({
   message,
   onDone,

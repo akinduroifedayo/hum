@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import type { IconId } from "../shell-model.ts";
 
-// 24px line icons drawn for the shell: 1.5px strokes in currentColor.
 const paths: Record<IconId, ReactNode> = {
   brand: (
     <>

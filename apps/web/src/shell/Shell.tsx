@@ -39,7 +39,6 @@ function useLayout(): Layout {
 const focusable =
   'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
-/** The web frame: dock, tray, work sheet, rail and status bar, with no records yet. */
 export function Shell({
   session,
   sync,
@@ -174,9 +173,8 @@ export function Shell({
               }
             : undefined
         }
-      >
-        {compact ? rail : null}
-      </WorkSheet>
+        rail={compact ? rail : null}
+      />
       {compact ? null : rail}
       <StatusBar
         sync={sync}

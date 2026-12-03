@@ -14,7 +14,6 @@ import {
 
 export type Page = "shell" | "tokens" | "health";
 
-/** Which page to show: the shell at `/`, the token sample and the health check beside it. */
 export function pageForPath(pathname: string): Page {
   const path = pathname.replace(/\/+$/, "");
   if (path === "/tokens") return "tokens";
