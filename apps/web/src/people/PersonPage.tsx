@@ -561,10 +561,12 @@ export function PersonPage({
 
   const load = useCallback(() => {
     const request = ++detailRequest.current;
-    api.detail(id).then((result) => {
-      if (request !== detailRequest.current) return;
+    return api.detail(id).then((result) => {
+      if (request !== detailRequest.current) return null;
       dispatch({ type: "loaded", result });
-      if (!result.ok) onFailure(result.error);
+      if (result.ok) return result.value;
+      onFailure(result.error);
+      return null;
     });
   }, [api, id, onFailure]);
 
@@ -589,10 +591,18 @@ export function PersonPage({
         } else
           onChanged("person" in value ? (value.person as PersonDetail) : value);
       } else {
-        onFailure(
-          result.error,
-          action === "roles" ? refusedAction.roles : undefined,
-        );
+        if (result.error.error === "roles_changed") {
+          notify(peopleCopy.staleRoles);
+          void load().then((person) => {
+            if (person) onChanged(person);
+          });
+          return;
+        } else {
+          onFailure(
+            result.error,
+            action === "roles" ? refusedAction.roles : undefined,
+          );
+        }
         if (result.error.error !== "no_connection") load();
       }
     },

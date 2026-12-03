@@ -181,6 +181,8 @@ export const roleSheet = {
   save: "Save",
   removeSiteRoles: "Remove site roles",
   companyRoleStillApplies: "The company-level role still applies at this site.",
+  staleRoles:
+    "Someone changed these roles while the editor was open. Review the current roles before saving again.",
   changed: (first: string) => `${first}’s roles changed`,
   lastAdmin:
     "Hum needs at least one company-level Admin. Give someone else Admin first.",

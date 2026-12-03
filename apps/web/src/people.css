@@ -899,3 +899,83 @@
 .site-role-row :is(.role-chips, .site-role-none) {
   grid-column: var(--people-role-chips-column);
 }
+
+.people-tabs {
+  display: flex;
+  margin: 0 var(--space-sm) var(--space-sm);
+}
+
+.people-tabs button {
+  flex: 1;
+}
+
+.people-role-counts {
+  padding: 0 var(--space-md);
+  list-style: none;
+}
+
+.people-role-count {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.people-role-count > span {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.people-role-matrix {
+  padding: var(--space-xl);
+}
+
+.people-role-matrix h1 {
+  margin: 0;
+}
+
+.people-role-matrix p {
+  margin: var(--space-sm) 0 var(--space-lg);
+  color: var(--text-secondary);
+}
+
+.people-role-matrix-scroll {
+  overflow-x: auto;
+}
+
+.people-role-matrix table {
+  min-width: 920px;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.people-role-matrix th,
+.people-role-matrix td {
+  border-bottom: 1px solid var(--border-hairline);
+  padding: var(--space-sm);
+  text-align: center;
+}
+
+.people-role-matrix th:first-child {
+  width: 26%;
+  text-align: left;
+}
+
+.people-role-matrix th[scope="row"] {
+  font-weight: normal;
+}
+
+.people-role-matrix th[scope="rowgroup"],
+.people-role-matrix small,
+.people-role-matrix td {
+  color: var(--text-muted);
+}
+
+.people-role-matrix small {
+  display: block;
+  margin-top: var(--space-unit);
+}
+
+.people-role-matrix td.is-allowed {
+  color: var(--signal-clear-text);
+}

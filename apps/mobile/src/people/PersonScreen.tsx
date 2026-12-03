@@ -214,7 +214,16 @@ export function PersonScreen({
       const result = outcome(answer);
       // An open role sheet closes on any answer but no connection.
       if (result.kind !== "unreachable") setEditing(null);
-      if (result.kind === "stale") return load();
+      if (result.kind === "stale") {
+        if (
+          answer.kind === "refused" &&
+          answer.error.error === "roles_changed"
+        ) {
+          setNotice(roleSheet.staleRoles);
+          callbacks.current.onChanged();
+        }
+        return load();
+      }
       if (!settle(result, action)) return;
       detailRequest.current++;
       callbacks.current.onChanged();

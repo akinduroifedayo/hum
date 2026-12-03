@@ -46,6 +46,8 @@ export const peopleCopy = {
   saveRoles: "Save roles",
   removeSiteRoles: "Remove site roles",
   companyRoleStillApplies: "The company-level role still applies at this site.",
+  staleRoles:
+    "Someone changed these roles while the editor was open. Review the current roles before saving again.",
   rolesChanged: (first: string) => `${first}’s roles changed`,
   rolesOffline: "Roles change when this computer reconnects.",
   lastAdmin:

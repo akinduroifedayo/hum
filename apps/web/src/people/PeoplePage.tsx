@@ -6,6 +6,8 @@ import {
   type PersonRow,
   type PersonWithLink,
   type Role,
+  roleMatrixCopy,
+  roles,
   type Session,
   type Site,
   signInLockedUntil,
@@ -45,6 +47,7 @@ import {
   PersonSkeleton,
   useLockExpiry,
 } from "./PersonPage.tsx";
+import { RolesMatrix } from "./RolesMatrix.tsx";
 
 export interface PeoplePageProps {
   session: Session;
@@ -65,6 +68,8 @@ type SheetView =
   | { kind: "add" }
   | { kind: "added"; answer: PersonWithLink }
   | null;
+
+type PeopleTab = "people" | "roles";
 
 const accessStates: readonly PersonAccess[] = ["active", "invited", "ended"];
 
@@ -155,6 +160,8 @@ function PeopleTray({
   siteName,
   timeZone,
   selectedId,
+  tab,
+  onTab,
   onFilter,
   onPick,
   onClose,
@@ -164,6 +171,8 @@ function PeopleTray({
   siteName: string;
   timeZone: string;
   selectedId: string | null;
+  tab: PeopleTab;
+  onTab: (tab: PeopleTab) => void;
   onFilter: (filter: PeopleFilter) => void;
   onPick: (id: string) => void;
   onClose?: () => void;
@@ -195,84 +204,133 @@ function PeopleTray({
           </button>
         ) : null}
       </div>
-      {alone || list.kind === "failed" ? null : (
-        <div className="people-filters">
-          <div className="tray-filter">
-            <Icon id="search" size={iconSize.compact} />
-            <input
-              className="hum-input"
-              type="search"
-              placeholder={peopleCopy.filter}
-              aria-label={peopleCopy.filter}
-              value={filter.query}
-              onChange={(e) => onFilter({ ...filter, query: e.target.value })}
-            />
+      <fieldset
+        className="hum-segmented people-tabs"
+        aria-label={peopleCopy.peopleAndRoles}
+      >
+        <button
+          type="button"
+          aria-pressed={tab === "people"}
+          onClick={() => onTab("people")}
+        >
+          {roleMatrixCopy.people}
+          {view ? ` · ${view.people.length}` : ""}
+        </button>
+        <button
+          type="button"
+          aria-pressed={tab === "roles"}
+          onClick={() => onTab("roles")}
+        >
+          {roleMatrixCopy.roles}
+        </button>
+      </fieldset>
+      {tab === "roles" ? (
+        <ul className="people-role-counts" aria-label={roleMatrixCopy.roles}>
+          {roles.map((role) => (
+            <li className="people-role-count" key={role}>
+              {role}
+              {view ? (
+                <span>
+                  {
+                    view.people.filter(
+                      (person) =>
+                        person.access !== "ended" &&
+                        (person.roles.includes(role) ||
+                          person.company_role === role),
+                    ).length
+                  }
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <>
+          {alone || list.kind === "failed" ? null : (
+            <div className="people-filters">
+              <div className="tray-filter">
+                <Icon id="search" size={iconSize.compact} />
+                <input
+                  className="hum-input"
+                  type="search"
+                  placeholder={peopleCopy.filter}
+                  aria-label={peopleCopy.filter}
+                  value={filter.query}
+                  onChange={(e) =>
+                    onFilter({ ...filter, query: e.target.value })
+                  }
+                />
+              </div>
+              {view ? (
+                <div className="people-selects">
+                  <Select<Role>
+                    label={peopleCopy.role}
+                    value={filter.role}
+                    options={ADD_FORM_ROLES.map((r) => ({
+                      value: r,
+                      label: r,
+                    }))}
+                    onChange={(role) => onFilter({ ...filter, role })}
+                  />
+                  <Select<PersonAccess>
+                    label={peopleCopy.access}
+                    value={filter.access}
+                    options={accessStates.map((a) => ({
+                      value: a,
+                      label: peopleCopy.accessStates[a],
+                    }))}
+                    onChange={(access) => onFilter({ ...filter, access })}
+                  />
+                </div>
+              ) : null}
+            </div>
+          )}
+          <div className="people-list">
+            {list.kind === "loading" ? (
+              <ul aria-busy="true" aria-label={peopleCopy.loading}>
+                {peopleStyle.web.skeleton.rowWidths.map((w) => (
+                  <li key={w} className="person-row is-skeleton">
+                    <span className="skeleton is-avatar-row" />
+                    <span className="person-row-text">
+                      <span className="skeleton" style={{ width: `${w}%` }} />
+                      <span
+                        className="skeleton"
+                        style={{
+                          width: `${w - peopleStyle.web.skeleton.rowMetaWidthOffset}%`,
+                        }}
+                      />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : view && rows.length === 0 ? (
+              <p className="people-empty">
+                {filter.query.trim()
+                  ? peopleCopy.noMatches(filter.query.trim())
+                  : peopleCopy.noFilterMatches}
+              </p>
+            ) : (
+              <ul aria-label={peopleCopy.peopleAt(siteName)}>
+                {rows.map((row) => (
+                  <PersonListRow
+                    key={row.id}
+                    row={row}
+                    lockedTime={lockedTime.get(row.id) ?? null}
+                    selected={row.id === selectedId}
+                    onPick={() => onPick(row.id)}
+                  />
+                ))}
+              </ul>
+            )}
           </div>
           {view ? (
-            <div className="people-selects">
-              <Select<Role>
-                label={peopleCopy.role}
-                value={filter.role}
-                options={ADD_FORM_ROLES.map((r) => ({ value: r, label: r }))}
-                onChange={(role) => onFilter({ ...filter, role })}
-              />
-              <Select<PersonAccess>
-                label={peopleCopy.access}
-                value={filter.access}
-                options={accessStates.map((a) => ({
-                  value: a,
-                  label: peopleCopy.accessStates[a],
-                }))}
-                onChange={(access) => onFilter({ ...filter, access })}
-              />
+            <div className="tray-foot">
+              <span>{peopleCopy.peopleAt(siteName)}</span>
+              <span className="tray-foot-count">{view.people.length}</span>
             </div>
           ) : null}
-        </div>
+        </>
       )}
-      <div className="people-list">
-        {list.kind === "loading" ? (
-          <ul aria-busy="true" aria-label={peopleCopy.loading}>
-            {peopleStyle.web.skeleton.rowWidths.map((w) => (
-              <li key={w} className="person-row is-skeleton">
-                <span className="skeleton is-avatar-row" />
-                <span className="person-row-text">
-                  <span className="skeleton" style={{ width: `${w}%` }} />
-                  <span
-                    className="skeleton"
-                    style={{
-                      width: `${w - peopleStyle.web.skeleton.rowMetaWidthOffset}%`,
-                    }}
-                  />
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : view && rows.length === 0 ? (
-          <p className="people-empty">
-            {filter.query.trim()
-              ? peopleCopy.noMatches(filter.query.trim())
-              : peopleCopy.noFilterMatches}
-          </p>
-        ) : (
-          <ul aria-label={peopleCopy.peopleAt(siteName)}>
-            {rows.map((row) => (
-              <PersonListRow
-                key={row.id}
-                row={row}
-                lockedTime={lockedTime.get(row.id) ?? null}
-                selected={row.id === selectedId}
-                onPick={() => onPick(row.id)}
-              />
-            ))}
-          </ul>
-        )}
-      </div>
-      {view ? (
-        <div className="tray-foot">
-          <span>{peopleCopy.peopleAt(siteName)}</span>
-          <span className="tray-foot-count">{view.people.length}</span>
-        </div>
-      ) : null}
     </>
   );
 }
@@ -332,6 +390,7 @@ export function PeoplePage({
   const site = currentSite(session);
   const [list, setList] = useState<PeopleList>({ kind: "loading" });
   const [filter, setFilter] = useState(NO_FILTER);
+  const [tab, setTab] = useState<PeopleTab>("people");
   const [sheet, setSheet] = useState<SheetView>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -445,6 +504,12 @@ export function PeoplePage({
       siteName={site.name}
       timeZone={site.time_zone}
       selectedId={selectedId}
+      tab={tab}
+      onTab={(next) => {
+        setTab(next);
+        setDrawerOpen(false);
+        bodyRef.current?.scrollTo({ top: 0 });
+      }}
       onFilter={setFilter}
       onPick={(id) => {
         show({ kind: "person", id, issued: null });
@@ -462,12 +527,15 @@ export function PeoplePage({
   );
 
   const crumb =
-    shown?.kind === "add"
-      ? peopleCopy.addPerson
-      : shown?.kind === "added"
-        ? shown.answer.person.name
-        : (selectedRow?.name ?? null);
+    tab === "roles"
+      ? roleMatrixCopy.roles
+      : shown?.kind === "add"
+        ? peopleCopy.addPerson
+        : shown?.kind === "added"
+          ? shown.answer.person.name
+          : (selectedRow?.name ?? null);
   const showAdd =
+    tab === "people" &&
     online &&
     !alone &&
     list.kind !== "failed" &&
@@ -477,7 +545,8 @@ export function PeoplePage({
     selectedRow?.access === "invited" && selectedRow.link?.expired === true;
 
   let body: ReactNode;
-  if (list.kind === "failed")
+  if (tab === "roles") body = <RolesMatrix />;
+  else if (list.kind === "failed")
     body = (
       <div className="sites-failed">
         <SheetNote
