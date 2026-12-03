@@ -73,13 +73,13 @@ export function Shell({
   const drawerRef = useRef<HTMLElement>(null);
   const drawerId = useId();
 
-  const notify = useCallback((text: string) => {
-    setToast((last) => ({ id: (last?.id ?? 0) + 1, text }));
+  const notify = useCallback((text: string, done = false) => {
+    setToast((last) => ({ id: (last?.id ?? 0) + 1, text, done }));
   }, []);
   const clearToast = useCallback(() => setToast(null), []);
 
   useEffect(() => {
-    if (announced) notify(announced.text);
+    if (announced) notify(announced.text, announced.done);
   }, [announced, notify]);
 
   const compact = layout === "compact";

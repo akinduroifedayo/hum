@@ -705,20 +705,47 @@ button.sync-pill {
 .shell-toast-region {
   position: fixed;
   z-index: 20;
-  left: 50%;
-  bottom: calc(var(--status-height) + var(--space-lg));
+  left: calc(50% + var(--dock-width) / 2);
+  bottom: calc(var(--status-height) + var(--space-2xl));
   transform: translateX(-50%);
   pointer-events: none;
 }
 .shell-toast {
-  padding: 10px var(--space-lg);
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 10px var(--space-lg) 10px var(--space-md);
   border-radius: var(--radius-md);
   background: var(--hum-obsidian-900);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--shadow-float);
   color: var(--text-primary);
   white-space: nowrap;
+  pointer-events: auto;
   animation: shell-toast-in var(--duration-fade) var(--ease-out);
+}
+.shell-toast > .shell-icon {
+  color: var(--signal-clear);
+}
+.shell-toast-dismiss {
+  margin-left: var(--space-2xl);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .shell-toast-dismiss:hover {
+    color: var(--text-primary);
+  }
+}
+.shell-toast-dismiss:focus-visible {
+  outline: 2px solid var(--signal-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
 }
 @keyframes shell-toast-in {
   from {

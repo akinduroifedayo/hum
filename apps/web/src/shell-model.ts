@@ -115,6 +115,7 @@ export const copy = {
   accountLabel: (name: string) => `Your account, ${name}`,
   roleAtSite: (role: string, site: string) => `${role} · ${site}`,
   signOut: "Sign out",
+  dismiss: "Dismiss",
   commandMenu: "Command menu",
   commandKey: "⌘K",
   assets: "Assets",

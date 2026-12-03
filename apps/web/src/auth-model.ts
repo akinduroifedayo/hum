@@ -69,7 +69,7 @@ export interface FirstRunScreen {
 export interface SignedInScreen {
   kind: "signed_in";
   view: SessionView;
-  toast: { id: number; text: string } | null;
+  toast: { id: number; text: string; done: boolean } | null;
   /** The sheet that is fading out, during the signed-in moment. */
   leaving: SignInScreen | FirstRunScreen | null;
 }
@@ -176,7 +176,7 @@ function signedIn(
     screen: {
       kind: "signed_in",
       view,
-      toast: toast === null ? null : { id: 1, text: toast },
+      toast: toast === null ? null : { id: 1, text: toast, done: true },
       leaving,
     },
   };
@@ -392,7 +392,7 @@ export function authReducer(state: AuthState, event: AuthEvent): AuthState {
             ...state,
             screen: {
               ...screen,
-              toast: { id: (screen.toast?.id ?? 0) + 1, text },
+              toast: { id: (screen.toast?.id ?? 0) + 1, text, done: false },
             },
           };
         }

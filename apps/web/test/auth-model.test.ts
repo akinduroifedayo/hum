@@ -380,10 +380,11 @@ describe("first run", () => {
     const done = run(sending, { type: "setup_answered", result: ok(view) });
     assert.equal(done.screen.kind, "signed_in");
     if (done.screen.kind !== "signed_in") return;
-    assert.equal(
-      done.screen.toast?.text,
-      "Northfield Foods and Dallas Plant 02 are set up.",
-    );
+    assert.deepEqual(done.screen.toast, {
+      id: 1,
+      text: "Northfield Foods and Dallas Plant 02 are set up.",
+      done: true,
+    });
     assert.equal(done.screen.leaving?.kind, "first_run");
     assert.deepEqual(done.remembered, remembered);
   });
@@ -464,10 +465,11 @@ describe("signing out", () => {
       result: noConnection,
     });
     assert.equal(state.screen.kind, "signed_in");
-    assert.equal(
-      state.screen.kind === "signed_in" && state.screen.toast?.text,
-      "Signing out needs a connection. Check Wi-Fi or the network, then try again.",
-    );
+    assert.deepEqual(state.screen.kind === "signed_in" && state.screen.toast, {
+      id: 1,
+      text: "Signing out needs a connection. Check Wi-Fi or the network, then try again.",
+      done: false,
+    });
   });
 });
 
