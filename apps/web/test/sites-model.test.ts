@@ -7,8 +7,10 @@ import {
   openSiteForm,
   type SiteFormEvent,
   type SiteFormState,
+  type SitesList,
   saveStarted,
   shownRole,
+  showsNewSite,
   siteFormReducer,
   siteRequest,
   siteSubtitle,
@@ -130,6 +132,31 @@ describe("the Sites list", () => {
     assert.equal(
       siteSubtitle({ ...tulsa, created_by: null }, "s1", nextMorning),
       "Created 2 Dec 2026",
+    );
+  });
+
+  it("shows New site to a company-level Admin while the list loads, then as the server says", () => {
+    const loading = { kind: "loading" } as const;
+    assert.equal(showsNewSite(session, loading), true);
+    assert.equal(
+      showsNewSite({ ...session, companyRole: null }, loading),
+      false,
+    );
+    const loaded = (may_create: boolean): SitesList => ({
+      kind: "loaded",
+      view: { sites: [tulsa], may_create },
+    });
+    assert.equal(showsNewSite(session, loaded(false)), false);
+    assert.equal(
+      showsNewSite({ ...session, companyRole: null }, loaded(true)),
+      true,
+    );
+    assert.equal(
+      showsNewSite(session, {
+        kind: "failed",
+        failure: { error: "no_connection" },
+      }),
+      false,
     );
   });
 

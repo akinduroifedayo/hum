@@ -6,6 +6,7 @@ import {
   type SiteDetails,
   type SiteField,
   type SiteInput,
+  type SitesView,
   siteDay,
   siteProblem,
 } from "@hum/session";
@@ -68,6 +69,22 @@ export function siteSubtitle(
     day.kind === "today" ? sitesCopy.today : day.text,
     site.created_by,
   );
+}
+
+export type SitesList =
+  | { kind: "loading" }
+  | { kind: "loaded"; view: SitesView }
+  | { kind: "failed"; failure: SitesFailure };
+
+export function showsNewSite(session: Session, list: SitesList): boolean {
+  switch (list.kind) {
+    case "loading":
+      return session.companyRole === "Admin";
+    case "loaded":
+      return list.view.may_create;
+    case "failed":
+      return false;
+  }
 }
 
 export function shownRole(site: SiteDetails, session: Session): Role | null {

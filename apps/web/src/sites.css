@@ -2,15 +2,18 @@
   --sites-row-tint: color-mix(in srgb, var(--text-primary) 5%, transparent);
   --sites-tile-bg: var(--bg-tray);
   --sites-popover-bg: var(--bg-sheet);
+  --sites-skeleton: color-mix(in srgb, var(--text-muted) 17%, var(--bg-sheet));
 }
 [data-theme="dark"] {
   --sites-tile-bg: color-mix(in srgb, var(--text-primary) 6%, transparent);
   --sites-popover-bg: var(--bg-elevated);
+  --sites-skeleton: var(--bg-elevated);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --sites-tile-bg: color-mix(in srgb, var(--text-primary) 6%, transparent);
     --sites-popover-bg: var(--bg-elevated);
+    --sites-skeleton: var(--bg-elevated);
   }
 }
 
@@ -403,7 +406,7 @@
   height: 8px;
   max-width: 100%;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--text-muted) 22%, transparent);
+  background: var(--sites-skeleton);
 }
 .is-number .skeleton {
   margin-left: auto;

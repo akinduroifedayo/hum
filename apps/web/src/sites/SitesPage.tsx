@@ -3,26 +3,22 @@ import {
   currentSite,
   type Session,
   type SiteDetails,
-  type SitesView,
 } from "@hum/session";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Icon } from "../shell/Icon.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { type SiteChoices, timeZoneLabel } from "../site-fields.ts";
-import type { SitesApi, SitesFailure } from "../sites-api.ts";
+import type { SitesApi } from "../sites-api.ts";
 import { sitesCopy } from "../sites-copy.ts";
 import {
   type SiteFormMode,
+  type SitesList,
   shownRole,
+  showsNewSite,
   siteSubtitle,
   siteTag,
 } from "../sites-model.ts";
 import { SiteForm, type SiteFormOutcome } from "./SiteForm.tsx";
-
-type List =
-  | { kind: "loading" }
-  | { kind: "loaded"; view: SitesView }
-  | { kind: "failed"; failure: SitesFailure };
 
 const skeletonRows = [0, 1, 2, 3, 4];
 
@@ -206,7 +202,7 @@ export function SitesPage({
   onSitesChanged,
 }: SitesPageProps) {
   const compact = layout === "compact";
-  const [list, setList] = useState<List>({ kind: "loading" });
+  const [list, setList] = useState<SitesList>({ kind: "loading" });
   const [picked, setPicked] = useState<string | null>(null);
   const [form, setForm] = useState<SiteFormMode | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
@@ -240,7 +236,7 @@ export function SitesPage({
   const sites = view?.sites ?? [];
   const selectedId = picked ?? (compact ? null : site.id);
   const selected = sites.find((s) => s.id === selectedId) ?? null;
-  const mayCreate = view?.may_create ?? false;
+  const mayCreate = showsNewSite(session, list);
 
   const openForm = (mode: SiteFormMode) => {
     formReturnRef.current =
@@ -456,22 +452,24 @@ export function SitesPage({
                   ? skeletonRows.map((i) => (
                       <tr key={i} className="is-skeleton">
                         <td>
-                          <span className="skeleton" style={{ width: 32 }} />
+                          <span className="skeleton" style={{ width: "80%" }} />
                         </td>
                         <td>
                           <span
                             className="skeleton"
-                            style={{ width: [168, 196, 120, 280, 104][i] }}
+                            style={{
+                              width: ["60%", "70%", "45%", "90%", "40%"][i],
+                            }}
                           />
                         </td>
                         <td>
-                          <span className="skeleton" style={{ width: 112 }} />
+                          <span className="skeleton" style={{ width: "75%" }} />
                         </td>
                         <td>
-                          <span className="skeleton" style={{ width: 30 }} />
+                          <span className="skeleton" style={{ width: "50%" }} />
                         </td>
                         <td className="is-number">
-                          <span className="skeleton" style={{ width: 16 }} />
+                          <span className="skeleton" style={{ width: "40%" }} />
                         </td>
                       </tr>
                     ))
