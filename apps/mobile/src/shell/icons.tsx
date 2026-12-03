@@ -99,6 +99,33 @@ const glyphs = {
     ],
   },
   plus: { shapes: [{ d: "M12 5v14M5 12h14" }] },
+  globe: {
+    shapes: [
+      { circle: [12, 12, 9] },
+      {
+        d: "M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z",
+      },
+    ],
+  },
+  eye: {
+    shapes: [
+      {
+        d: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z",
+      },
+      { circle: [12, 12, 3] },
+    ],
+  },
+  "eye-off": {
+    shapes: [
+      {
+        d: "M3 3l18 18M10.6 6.1A9 9 0 0 1 12 6c6 0 9.5 6 9.5 6a16 16 0 0 1-2.6 3.3M6.6 7.6C4 9.3 2.5 12 2.5 12s3.5 6 9.5 6a9 9 0 0 0 4.3-1.1M9.9 10a3 3 0 0 0 4.1 4.1",
+      },
+    ],
+  },
+  waveform: {
+    strokeWidth: 2,
+    shapes: [{ d: "M5 10v4M8.5 7v10M12 4v16M15.5 8v8M19 10.5v3" }],
+  },
 } satisfies Record<string, Glyph>;
 
 export type IconName = keyof typeof glyphs;

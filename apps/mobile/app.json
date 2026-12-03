@@ -11,6 +11,6 @@
     "android": {
       "package": "com.hum.app"
     },
-    "plugins": ["expo-sqlite"]
+    "plugins": ["expo-sqlite", "expo-secure-store"]
   }
 }

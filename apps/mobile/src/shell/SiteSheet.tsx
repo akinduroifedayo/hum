@@ -14,13 +14,12 @@ import {
 } from "./sheet.ts";
 import { HumText, inverse, Press, useShell } from "./ui";
 
-const linkIcons: Record<LinkId, IconName | null> = {
+const linkIcons: Record<LinkId, IconName> = {
   sites: "pin",
   locations: "pin",
   people: "people",
   audit: "clock",
   settings: "sliders",
-  "sign-out": null,
 };
 
 export function SheetSection({
@@ -143,14 +142,25 @@ function Row({
   row,
   onSelectSite,
   onMessage,
+  onSignOut,
 }: {
   row: SheetRow;
   onSelectSite: (siteCode: string) => void;
   onMessage: (message: string) => void;
+  onSignOut: () => void;
 }) {
   const { colors, scheme } = useShell();
+  if (row.kind === "sign-out") {
+    return (
+      <SheetButton
+        label={row.label}
+        danger
+        chevron={false}
+        onPress={onSignOut}
+      />
+    );
+  }
   if (row.kind === "link") {
-    const icon = linkIcons[row.id];
     return (
       <SheetButton
         label={row.label}
@@ -159,9 +169,7 @@ function Row({
             ? row.label
             : `${row.label}, ${sheet.peopleCount(row.count)}`
         }
-        icon={icon ? <IconTile name={icon} /> : undefined}
-        danger={row.id === "sign-out"}
-        chevron={row.id !== "sign-out"}
+        icon={<IconTile name={linkIcons[row.id]} />}
         trailing={
           row.count === null ? null : (
             <HumText type="telemetry" color={colors.textSecondary}>
@@ -209,6 +217,7 @@ export function SiteSheet({
   onClose,
   onSelectSite,
   onMessage,
+  onSignOut,
   footer,
 }: {
   visible: boolean;
@@ -216,6 +225,7 @@ export function SiteSheet({
   onClose: () => void;
   onSelectSite: (siteCode: string) => void;
   onMessage: (message: string) => void;
+  onSignOut: () => void;
   footer?: ReactNode;
 }) {
   const shell = useShell();
@@ -256,10 +266,17 @@ export function SiteSheet({
         <SheetSection key={group.id} title={group.title}>
           {group.rows.map((row) => (
             <Row
-              key={row.kind === "site" ? row.site.code : row.id}
+              key={
+                row.kind === "site"
+                  ? row.site.code
+                  : row.kind === "link"
+                    ? row.id
+                    : row.kind
+              }
               row={row}
               onSelectSite={onSelectSite}
               onMessage={onMessage}
+              onSignOut={onSignOut}
             />
           ))}
         </SheetSection>

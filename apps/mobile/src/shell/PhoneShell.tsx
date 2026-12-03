@@ -527,6 +527,10 @@ export interface PhoneShellProps {
   platform: NativePlatform;
   session: Session;
   status: ShellStatus;
+  /** A message shown once when the shell opens, such as first run's done toast. */
+  openingMessage?: string;
+  onSiteChange: (siteCode: string) => void;
+  onSignOut: () => void;
   sheetFooter?: ReactNode;
 }
 
@@ -538,13 +542,22 @@ export function PhoneShell(props: PhoneShellProps) {
   );
 }
 
-function Frame({ session: initial, status, sheetFooter }: PhoneShellProps) {
+function Frame({
+  session: initial,
+  status,
+  openingMessage,
+  onSiteChange,
+  onSignOut,
+  sheetFooter,
+}: PhoneShellProps) {
   const { colors, scheme, platform } = useShell();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<TabId>(defaultTab);
   const [siteCode, setSiteCode] = useState(initial.currentSiteCode);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [later, setLater] = useState<{ text: string } | null>(null);
+  const [later, setLater] = useState<{ text: string } | null>(
+    openingMessage ? { text: openingMessage } : null,
+  );
   const [dismissedError, setDismissedError] =
     useState<ShellStatus["syncError"]>(null);
   const [barHeight, setBarHeight] = useState(0);
@@ -690,8 +703,10 @@ function Frame({ session: initial, status, sheetFooter }: PhoneShellProps) {
         onSelectSite={(code) => {
           setSiteCode(code);
           setSheetOpen(false);
+          onSiteChange(code);
         }}
         onMessage={showMessage}
+        onSignOut={onSignOut}
         footer={sheetFooter}
       />
     </View>

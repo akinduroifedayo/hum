@@ -28,10 +28,6 @@ export const sheetLinks = {
     label: "Settings",
     message: "Settings are coming in a later version.",
   },
-  "sign-out": {
-    label: "Sign out",
-    message: "Signing out is coming in a later version.",
-  },
 };
 
 export const tabLabels = {
@@ -80,6 +76,7 @@ export const sheet = {
   devRole: (role: string) => `Role: ${role}`,
   devSync: (state: string) => `Sync state: ${state}`,
   designTokens: "Design tokens",
+  signOut: "Sign out",
 };
 
 export type StoreStatus =

@@ -1,0 +1,209 @@
+import {
+  currentRole,
+  currentSite,
+  type Role,
+  roles,
+  sessionFromView,
+} from "@hum/session";
+import { type DeviceStore, httpTransport, SyncEngine } from "@hum/sync/device";
+import type { NativePlatform } from "@hum/tokens";
+import { useEffect, useRef, useState } from "react";
+import { Alert } from "react-native";
+import { authApi } from "./auth/api.ts";
+import { firstRun, noSite, signOut } from "./auth/copy.ts";
+import type { Profile } from "./auth/profile.ts";
+import { AuthFrame, PrimaryButton } from "./auth/ui";
+import type { StoreStatus } from "./shell/copy";
+import { DevGroup } from "./shell/DevGroup";
+import { PhoneShell } from "./shell/PhoneShell";
+import { previewAs } from "./shell/session";
+import {
+  type Connection,
+  liveStatus,
+  type Preview,
+  previewStatuses,
+} from "./shell/sync";
+import { ShellProvider } from "./shell/ui";
+import { openPhoneStore } from "./sync";
+import { watchSession } from "./sync/person-store.ts";
+
+const next = <T,>(items: readonly T[], item: T) =>
+  items[(items.indexOf(item) + 1) % items.length] as T;
+
+/**
+ * The shell for a signed-in person, on their own sync store. When it opens it
+ * pushes then pulls once; opened at launch, it also asks the server whether
+ * the session still stands, staying in the shell when no answer comes.
+ */
+export function SignedIn({
+  platform,
+  profile,
+  token,
+  via,
+  onProfile,
+  onLost,
+  onSignOut,
+  onDesignTokens,
+}: {
+  platform: NativePlatform;
+  profile: Profile;
+  token: string;
+  via: "boot" | "sign-in" | "setup";
+  onProfile: (change: (profile: Profile) => Profile) => void;
+  onLost: (error: "signed_out" | "session_ended") => void;
+  onSignOut: () => void;
+  onDesignTokens: () => void;
+}) {
+  const { server } = profile;
+  const personId = profile.view.person.id;
+  const store = useRef<DeviceStore | null>(null);
+  const [storeStatus, setStoreStatus] = useState<StoreStatus>({
+    status: "opening",
+  });
+  const [connection, setConnection] = useState<Connection>("online");
+  const [role, setRole] = useState<Role | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const callbacks = useRef({ onProfile, onLost });
+  callbacks.current = { onProfile, onLost };
+
+  useEffect(() => {
+    let live = true;
+    let opened: DeviceStore;
+    try {
+      opened = openPhoneStore(server, personId);
+    } catch (err) {
+      console.error("phone store failed to open:", err);
+      setStoreStatus({
+        status: "failed",
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return;
+    }
+    store.current = opened;
+    setStoreStatus({ status: "ready", pending: opened.pendingCount() });
+    const lost = (error: "signed_out" | "session_ended") => {
+      if (live) callbacks.current.onLost(error);
+    };
+    const engine = new SyncEngine(
+      opened,
+      watchSession(
+        httpTransport({ baseUrl: server, token: () => token }),
+        lost,
+      ),
+    );
+
+    (async () => {
+      try {
+        const pushed = await engine.push();
+        const pulled = pushed && (await engine.pull());
+        if (!live) return;
+        setStoreStatus({ status: "ready", pending: opened.pendingCount() });
+        if (pulled) {
+          setConnection("online");
+          callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
+        } else setConnection("offline");
+      } catch (err) {
+        if (live) console.error("sync failed:", err);
+      }
+    })();
+
+    if (via === "boot")
+      authApi(server)
+        .session(token)
+        .then((answer) => {
+          if (!live) return;
+          if (answer.kind === "ok")
+            callbacks.current.onProfile((p) => ({ ...p, view: answer.value }));
+          else if (answer.kind === "unreachable") setConnection("offline");
+          else if (
+            answer.error.error === "session_ended" ||
+            answer.error.error === "signed_out"
+          )
+            lost(answer.error.error);
+        });
+
+    return () => {
+      live = false;
+      store.current = null;
+      opened.close();
+    };
+  }, [server, personId, token, via]);
+
+  const confirmSignOut = () => {
+    const pending = store.current?.pendingCount() ?? 0;
+    if (pending === 0) return onSignOut();
+    Alert.alert(signOut.title(pending), signOut.body, [
+      { text: signOut.cancel, style: "cancel" },
+      { text: signOut.confirm, onPress: onSignOut },
+    ]);
+  };
+
+  if (profile.view.sites.length === 0)
+    return (
+      <ShellProvider platform={platform}>
+        <NoSite onSignOut={confirmSignOut} />
+      </ShellProvider>
+    );
+  const session = sessionFromView(profile.view, profile.siteCode ?? undefined);
+  const shown = __DEV__ && role ? previewAs(role, session) : session;
+  const live = liveStatus({
+    pending: storeStatus.status === "ready" ? storeStatus.pending : 0,
+    connection,
+    syncedAt: profile.syncedAt,
+    now: Date.now(),
+  });
+
+  return (
+    <PhoneShell
+      platform={platform}
+      session={shown}
+      status={preview?.status ?? live}
+      openingMessage={
+        via === "setup"
+          ? firstRun.done(
+              profile.view.organisation.name,
+              currentSite(session).name,
+            )
+          : undefined
+      }
+      onSiteChange={(code) => onProfile((p) => ({ ...p, siteCode: code }))}
+      onSignOut={confirmSignOut}
+      sheetFooter={
+        __DEV__ ? (
+          <DevGroup
+            server={server}
+            role={role ?? currentRole(session)}
+            syncState={preview?.name ?? "Live"}
+            store={storeStatus}
+            onNextRole={() =>
+              setRole(next(roles, role ?? currentRole(session)))
+            }
+            onNextSyncState={() =>
+              setPreview(
+                preview === previewStatuses.at(-1)
+                  ? null
+                  : preview
+                    ? next(previewStatuses, preview)
+                    : previewStatuses[0],
+              )
+            }
+            onDesignTokens={onDesignTokens}
+          />
+        ) : null
+      }
+    />
+  );
+}
+
+/** A person who belongs to no site yet (choosing and joining sites are #65 and #66). */
+function NoSite({ onSignOut }: { onSignOut: () => void }) {
+  return (
+    <AuthFrame
+      title={noSite.title}
+      help={noSite.body}
+      primary={<PrimaryButton label={signOut.confirm} onPress={onSignOut} />}
+    >
+      {null}
+    </AuthFrame>
+  );
+}

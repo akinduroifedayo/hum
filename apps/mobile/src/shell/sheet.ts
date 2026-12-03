@@ -20,7 +20,8 @@ export type SheetRow =
       label: string;
       count: number | null;
       message: string;
-    };
+    }
+  | { kind: "sign-out"; label: string };
 
 export interface SheetGroup {
   id: "site" | "manage" | "account";
@@ -68,7 +69,7 @@ export function sheetGroups(session: Session): SheetGroup[] {
   groups.push({
     id: "account",
     title: null,
-    rows: [link("settings"), link("sign-out")],
+    rows: [link("settings"), { kind: "sign-out", label: sheet.signOut }],
   });
   return groups;
 }
