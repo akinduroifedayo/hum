@@ -53,7 +53,7 @@ export const locationsCopy = {
 
   newLocationName: "New location name",
   addHelp: (name: string) =>
-    `New location inside ${name}. Hum gives it the next code.`,
+    `New location inside ${name}. Hum assigns a code when you add the location.`,
   keysHelpAdd: "Enter to add, Esc to cancel.",
   adding: "Adding…",
   locationName: (code: string) => `Name of ${code}`,

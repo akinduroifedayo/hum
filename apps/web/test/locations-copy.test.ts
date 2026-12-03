@@ -60,7 +60,7 @@ describe("locations copy", () => {
   it("states the product lead’s code rules: Hum gives the code, a rename keeps it", () => {
     assert.equal(
       locationsCopy.addHelp("Line 3"),
-      "New location inside Line 3. Hum gives it the next code.",
+      "New location inside Line 3. Hum assigns a code when you add the location.",
     );
     assert.equal(
       locationsCopy.renameHelp("LOC-0213"),

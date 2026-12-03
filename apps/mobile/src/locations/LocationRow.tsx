@@ -1,11 +1,11 @@
 import { radius, spacing } from "@hum/tokens";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, View, type ViewInstance } from "react-native";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { toneColors } from "../shell/parts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { locations } from "./copy.ts";
+import { locations, rowPill } from "./copy.ts";
 import type { Pill, Row } from "./view.ts";
 
 export function RowPill({
@@ -66,6 +66,8 @@ export function LocationRow({
   const large = fontScale >= largeTextScale;
   const ref = useRef<ViewInstance>(null);
   const previousCode = useRef(row.code);
+  const previousPill = useRef(row.pill);
+  const [outgoing, setOutgoing] = useState<Pill | null>(null);
   const codeOpacity = useRef(new Animated.Value(1)).current;
   const code = row.code;
   const fadeDuration = motion.fadeDuration;
@@ -73,18 +75,26 @@ export function LocationRow({
     const justAssigned = previousCode.current === null && code !== null;
     previousCode.current = code;
     if (!justAssigned || reduceMotion) {
+      setOutgoing(null);
       codeOpacity.setValue(1);
       return;
     }
+    const pill = previousPill.current;
+    setOutgoing(pill?.label === rowPill.queued ? pill : null);
     codeOpacity.setValue(0);
     const fade = Animated.timing(codeOpacity, {
       toValue: 1,
       duration: fadeDuration,
       useNativeDriver: true,
     });
-    fade.start();
+    fade.start(({ finished }) => {
+      if (finished) setOutgoing(null);
+    });
     return () => fade.stop();
   }, [code, codeOpacity, fadeDuration, reduceMotion]);
+  useLayoutEffect(() => {
+    previousPill.current = row.pill;
+  }, [row.pill]);
   const reason = row.pill?.reason;
   const menu = onMenu
     ? () => {
@@ -134,6 +144,13 @@ export function LocationRow({
                   reason && onMessage ? () => onMessage(reason) : undefined
                 }
               />
+            ) : outgoing && !reduceMotion ? (
+              <Animated.View
+                aria-hidden
+                style={{ opacity: Animated.subtract(1, codeOpacity) }}
+              >
+                <RowPill pill={outgoing} />
+              </Animated.View>
             ) : null}
           </View>
           <Animated.View style={{ opacity: codeOpacity }}>
