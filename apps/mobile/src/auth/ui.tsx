@@ -34,7 +34,7 @@ import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { TextScaleOverride } from "../shell/textScale.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { firstRun, server as serverCopy, signIn } from "./copy.ts";
-import { formLook, look } from "./look.ts";
+import { formLook, look, noteBorder } from "./look.ts";
 
 /** True while the screen's request runs (`AuthFrame` `busy`). */
 const FormBusy = createContext(false);
@@ -293,7 +293,7 @@ export function Note({
     redline: {
       bg: colors.redlineBg,
       title: colors.redlineText,
-      border: colors.redline,
+      border: noteBorder(colors.redline),
     },
     amber: {
       bg: colors.amberBg,
