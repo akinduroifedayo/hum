@@ -368,7 +368,7 @@ type FieldProps = FieldMessages &
   Omit<TextInputProps, "style" | "ref"> & {
     ref?: Ref<TextInputInstance>;
     label: string;
-    /** iOS: label above the value, as for `Organisation name`. */
+    /** iOS: a small secondary label above the value, as for `Organisation name`. */
     stacked?: boolean;
     /** Android: an icon before the value, as the globe on the server address. */
     leading?: ReactNode;
@@ -528,8 +528,8 @@ export function Field({
         ]}
       >
         <HumText
-          type="body-large"
-          color={colors.textPrimary}
+          type={stacked ? "meta" : "body-large"}
+          color={stacked ? colors.textSecondary : colors.textPrimary}
           style={stack ? undefined : { width: look.ios.label }}
         >
           {label}
