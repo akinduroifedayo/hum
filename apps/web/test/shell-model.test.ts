@@ -195,6 +195,10 @@ describe("shell copy", () => {
     assert.equal(copy.assetCount(0), "0 assets");
     assert.equal(copy.assetCount(1), "1 asset");
   });
+
+  it("shows an empty rail value as the design's em dash", () => {
+    assert.equal(copy.emptyValue, "\u2014");
+  });
 });
 
 describe("layout", () => {
