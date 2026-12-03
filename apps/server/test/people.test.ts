@@ -907,15 +907,22 @@ describe("people and access (#66, Foundation rules 1, 8 and 10)", () => {
 
     it("an Admin unlocks it from the list or the page, and the person signs in at once", async () => {
       const kim = await join(person("Kim Osei", [[home, ["Technician"]]]));
-      const before = Date.now();
       await lockOut(kim.email);
       const locked = await detail(ada, kim.id);
       assert.ok(locked.locked_until);
-      const left = Date.parse(locked.locked_until) - before;
-      assert.ok(left > 14 * 60_000 && left <= 15 * 60_000 + 5_000, `${left}`);
+      const started = await h.pool.query<{ created_at: Date }>(
+        "SELECT created_at FROM sign_in_failure WHERE email = $1 AND starts_lock",
+        [kim.email],
+      );
+      assert.equal(started.rowCount, 1);
+      const lockStartedAt = started.rows[0]?.created_at;
+      assert.ok(lockStartedAt);
+      assert.equal(
+        Date.parse(locked.locked_until),
+        lockStartedAt.getTime() + 15 * 60_000,
+      );
       const row = (await listAt(ada, home)).people.find((p) => p.id === kim.id);
       assert.equal(row?.locked_until, locked.locked_until);
-      assert.equal(await locks(kim.email), 1);
 
       const res = await act(ada, kim.id, "unlock");
       assert.equal(res.status, 200);
