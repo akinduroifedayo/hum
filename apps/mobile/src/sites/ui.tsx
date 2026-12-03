@@ -1,4 +1,4 @@
-import { disabledOpacity, spacing } from "@hum/tokens";
+import { disabledOpacity, radius, spacing } from "@hum/tokens";
 import { useEffect } from "react";
 import { BackHandler, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -118,30 +118,76 @@ export function ScreenBar({
   );
 }
 
-export function NoConnectionBanner() {
-  const { colors, scheme } = useShell();
-  const lead = `${noConnection.title} `;
+/**
+ * A neutral note: full width under the bar, or `inset` as a rounded card in an
+ * iOS list, under its large title. `action` is a text button at its end.
+ */
+export function Banner({
+  icon,
+  lead,
+  body,
+  inset = false,
+  action,
+}: {
+  icon: IconName;
+  lead: string;
+  body: string;
+  inset?: boolean;
+  action?: { label: string; onPress: () => void };
+}) {
+  const { colors, scheme, platform } = useShell();
+  const leadText = `${lead} `;
   return (
     <View
-      accessible
-      accessibilityLiveRegion="polite"
       style={[
         styles.banner,
+        inset ? styles.insetBanner : styles.fullBanner,
         {
           backgroundColor:
             scheme === "dark" ? colors.surface : colors.surfaceSubtle,
-          borderBottomColor: colors.hairline,
+          borderColor: colors.hairline,
         },
       ]}
     >
-      <Icon name="no-connection" size={18} color={colors.textSecondary} />
-      <HumText type="body" color={colors.textSecondary} style={styles.fill}>
-        <HumText type="body" color={colors.textPrimary} style={styles.strong}>
-          {lead}
+      <View
+        accessible
+        accessibilityLiveRegion="polite"
+        style={[styles.row, styles.fill]}
+      >
+        <Icon name={icon} size={18} color={colors.textSecondary} />
+        <HumText type="body" color={colors.textSecondary} style={styles.fill}>
+          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+            {leadText}
+          </HumText>
+          {body}
         </HumText>
-        {noConnection.body}
-      </HumText>
+      </View>
+      {action ? (
+        <Press
+          label={action.label}
+          onPress={action.onPress}
+          style={[
+            styles.bannerAction,
+            { minHeight: touchTarget[platform].size },
+          ]}
+        >
+          <HumText type="body" color={colors.focus} style={styles.strong}>
+            {action.label}
+          </HumText>
+        </Press>
+      ) : null}
     </View>
+  );
+}
+
+export function NoConnectionBanner({ inset = false }: { inset?: boolean }) {
+  return (
+    <Banner
+      icon="no-connection"
+      lead={noConnection.title}
+      body={noConnection.body}
+      inset={inset}
+    />
   );
 }
 
@@ -183,12 +229,18 @@ const styles = StyleSheet.create({
     minHeight: 64,
   },
   androidTitle: { paddingHorizontal: spacing.sm, fontWeight: "400" },
+  row: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   banner: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  fullBanner: { borderBottomWidth: StyleSheet.hairlineWidth },
+  insetBanner: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.sheet,
+  },
+  bannerAction: { justifyContent: "center", paddingHorizontal: spacing.unit },
 });

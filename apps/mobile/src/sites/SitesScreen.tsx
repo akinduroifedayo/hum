@@ -14,7 +14,7 @@ import { phoneDefaults, timeZoneLabel } from "../auth/first-run.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import type { Connection } from "../shell/sync.ts";
-import { codeTile, HumText, inverse, Press, useShell } from "../shell/ui";
+import { codeTile, HumText, Press, useShell } from "../shell/ui";
 import { sitesApi } from "./api.ts";
 import { sitesScreen } from "./copy.ts";
 import { editSiteForm, newSiteForm, type SiteFormState } from "./form.ts";
@@ -126,7 +126,7 @@ export function SitesScreen({
           ) : null
         }
       />
-      {connected ? null : <NoConnectionBanner />}
+      {!ios && !connected ? <NoConnectionBanner /> : null}
       <ScrollView
         contentContainerStyle={[
           ios ? styles.iosBody : styles.androidBody,
@@ -143,6 +143,7 @@ export function SitesScreen({
             {sitesScreen.title}
           </HumText>
         ) : null}
+        {ios && !connected ? <NoConnectionBanner inset /> : null}
         <View
           style={
             ios
@@ -224,13 +225,34 @@ function Row({ row, onPress }: { row: SiteRow; onPress?: () => void }) {
   );
   const text = (
     <View style={large ? styles.stackText : styles.text}>
-      <HumText
-        type="body-large"
-        color={colors.textPrimary}
-        numberOfLines={large ? undefined : 2}
-      >
-        {row.name}
-      </HumText>
+      <View style={styles.nameLine}>
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          numberOfLines={large ? undefined : 2}
+          style={styles.name}
+        >
+          {row.name}
+        </HumText>
+        {row.current ? (
+          <View
+            style={[
+              styles.tag,
+              {
+                backgroundColor:
+                  scheme === "dark"
+                    ? colors.surfaceElevated
+                    : colors.surfaceSubtle,
+                borderColor: colors.hairline,
+              },
+            ]}
+          >
+            <HumText type="meta" color={colors.textSecondary}>
+              {sitesScreen.current}
+            </HumText>
+          </View>
+        ) : null}
+      </View>
       <HumText
         type="body"
         color={colors.textSecondary}
@@ -267,24 +289,6 @@ function Row({ row, onPress }: { row: SiteRow; onPress?: () => void }) {
           {text}
         </>
       )}
-      {row.current ? (
-        <View
-          style={[
-            styles.tag,
-            {
-              backgroundColor:
-                scheme === "dark"
-                  ? colors.surfaceElevated
-                  : colors.surfaceSubtle,
-              borderColor: colors.hairline,
-            },
-          ]}
-        >
-          <HumText type="meta" color={colors.textSecondary}>
-            {sitesScreen.current}
-          </HumText>
-        </View>
-      ) : null}
       {ios && onPress ? (
         <Icon name="chevron-right" size={14} color={colors.textMuted} />
       ) : null}
@@ -300,7 +304,6 @@ function NewSiteFab({
   onPress: () => void;
 }) {
   const { colors, scheme } = useShell();
-  const fill = inverse(colors, scheme);
   return (
     <Press
       label={sitesScreen.newSite}
@@ -310,14 +313,18 @@ function NewSiteFab({
         styles.fab,
         {
           minHeight: touchTarget.android.size + spacing.sm,
-          backgroundColor: fill.bg,
+          backgroundColor: colors.ctaPrimaryBg,
           opacity: disabled ? disabledOpacity : 1,
           boxShadow: scheme === "dark" ? undefined : shadows.light.float,
         },
       ]}
     >
-      <Icon name="plus" size={24} strokeWidth={2} color={fill.fg} />
-      <HumText type="body-large" color={fill.fg} style={styles.strong}>
+      <Icon name="plus" size={24} strokeWidth={2} color={colors.ctaPrimaryFg} />
+      <HumText
+        type="body-large"
+        color={colors.ctaPrimaryFg}
+        style={styles.strong}
+      >
         {sitesScreen.newSite}
       </HumText>
     </Press>
@@ -343,6 +350,14 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   text: { flex: 1, flexShrink: 1 },
+  nameLine: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: spacing.sm,
+    rowGap: 2,
+  },
+  name: { flexShrink: 1 },
   stack: { flex: 1, gap: spacing.sm, alignItems: "flex-start" },
   stackText: { alignSelf: "stretch" },
   codeTile: {
