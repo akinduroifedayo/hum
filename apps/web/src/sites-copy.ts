@@ -63,7 +63,6 @@ export const sitesCopy = {
   editSiteTitle: "Edit site",
   name: "Name",
   shortCode: authCopy.shortCode,
-  shortCodeExample: authCopy.shortCodeExample,
   shortCodeHelp: authCopy.shortCodeHelp,
   codePreview: (code: string) => `Site badge preview: ${code}`,
   timeZone: authCopy.timeZone,

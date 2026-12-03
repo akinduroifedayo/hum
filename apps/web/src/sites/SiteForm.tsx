@@ -165,7 +165,6 @@ export function SiteForm({
                 <input
                   {...control}
                   className="hum-input auth-input is-code site-code-input"
-                  placeholder={isNew ? sitesCopy.shortCodeExample : undefined}
                   autoComplete="off"
                   autoCapitalize="characters"
                   spellCheck={false}
