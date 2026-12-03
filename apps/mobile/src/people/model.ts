@@ -22,6 +22,8 @@ export type Outcome<T> =
   | { kind: "refused" }
   | { kind: "stale" }
   | { kind: "lost"; error: "signed_out" | "session_ended" }
+  /** The change would leave no company-level Admin. */
+  | { kind: "last_admin" }
   | { kind: "unreachable" }
   | { kind: "failed" };
 
@@ -34,7 +36,10 @@ export function outcome<T>(answer: PeopleAnswer<T>): Outcome<T> {
     case "not_found":
     case "not_ended":
     case "access_ended":
+    case "roles_changed":
       return { kind: "stale" };
+    case "last_admin":
+      return { kind: "last_admin" };
     case "signed_out":
     case "session_ended":
       return { kind: "lost", error: error.error };

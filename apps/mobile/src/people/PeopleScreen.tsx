@@ -3,6 +3,7 @@ import {
   type PersonDetail,
   type PersonRow,
   type PersonWithLink,
+  roleMatrixCopy,
   type SessionView,
   signInLockedUntil,
   siteClock,
@@ -26,6 +27,7 @@ import {
 } from "react";
 import { Alert, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Segments } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
 import { fabSize, largeTextScale } from "../shell/layout.ts";
 import type { Connection, ShellStatus } from "../shell/sync.ts";
@@ -53,6 +55,7 @@ import {
 } from "./model.ts";
 import { PersonAdded } from "./PersonAdded";
 import { PersonScreen, useLockExpiry } from "./PersonScreen";
+import { RolesMatrix } from "./RolesMatrix";
 import { Avatar, Badge, PeopleHeader, PinnedPrimary } from "./ui";
 
 /** What sits over the list, last on top. */
@@ -96,6 +99,7 @@ export function PeopleScreen({
   );
   const [reach, setReach] = useState<Reach>("asking");
   const [query, setQuery] = useState("");
+  const [tab, setTab] = useState<"people" | "roles">("people");
   const [layers, setLayers] = useState<Layer[]>([]);
   const listRequest = useRef(0);
   const { connected, notice } = sitesStatus(reach, connection);
@@ -124,42 +128,46 @@ export function PeopleScreen({
       .sort()[0] ?? null,
   );
 
-  const load = useCallback(() => {
-    const request = ++listRequest.current;
-    api.list(siteId).then((answer) => {
-      if (request !== listRequest.current) return;
-      const result = outcome(answer);
-      switch (result.kind) {
-        case "ok": {
-          const loaded = { view: result.value, at: Date.now() };
-          memory.lists.set(siteId, loaded);
-          setList(loaded);
-          return setReach("answered");
-        }
-        case "unreachable":
-          return setReach("unreachable");
-        case "lost":
-          return callbacks.current.onLost(result.error);
-        case "refused":
-          return Alert.alert(
-            refused.title,
-            refused.body(siteName, refusedAction.open),
-            [
-              {
-                text: refused.ok,
-                onPress: () => {
-                  callbacks.current.onChanged();
-                  callbacks.current.onClose();
+  const load = useCallback(
+    (refusalAlreadyShown = false) => {
+      const request = ++listRequest.current;
+      api.list(siteId).then((answer) => {
+        if (request !== listRequest.current) return;
+        const result = outcome(answer);
+        switch (result.kind) {
+          case "ok": {
+            const loaded = { view: result.value, at: Date.now() };
+            memory.lists.set(siteId, loaded);
+            setList(loaded);
+            return setReach("answered");
+          }
+          case "unreachable":
+            return setReach("unreachable");
+          case "lost":
+            return callbacks.current.onLost(result.error);
+          case "refused":
+            if (refusalAlreadyShown) return callbacks.current.onClose();
+            return Alert.alert(
+              refused.title,
+              refused.body(siteName, refusedAction.open),
+              [
+                {
+                  text: refused.ok,
+                  onPress: () => {
+                    callbacks.current.onChanged();
+                    callbacks.current.onClose();
+                  },
                 },
-              },
-            ],
-            { cancelable: false },
-          );
-        default:
-          return setReach("failed");
-      }
-    });
-  }, [api, memory, siteId, siteName]);
+              ],
+              { cancelable: false },
+            );
+          default:
+            return setReach("failed");
+        }
+      });
+    },
+    [api, memory, siteId, siteName],
+  );
 
   useEffect(load, [load]);
   useEffect(() => {
@@ -190,7 +198,7 @@ export function PeopleScreen({
           text: refused.ok,
           onPress: () => {
             setLayers([]);
-            load();
+            load(true);
             onChanged();
           },
         },
@@ -203,7 +211,7 @@ export function PeopleScreen({
   const background =
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
   const sites = manageableSites(view);
-  const mayAdd = live && sites.length > 0;
+  const mayAdd = tab === "people" && live && sites.length > 0;
   const top = layers.at(-1);
 
   const banner =
@@ -267,71 +275,97 @@ export function PeopleScreen({
         {banner ? (
           <View style={ios ? null : styles.inset}>{banner}</View>
         ) : null}
-        {list || (!notice && reach === "asking") ? (
+        <View style={ios ? null : styles.inset}>
+          <Segments
+            choices={[
+              {
+                value: "people",
+                label: list
+                  ? `${roleMatrixCopy.people} · ${list.view.people.length}`
+                  : roleMatrixCopy.people,
+              },
+              { value: "roles", label: roleMatrixCopy.roles },
+            ]}
+            value={tab}
+            onChange={setTab}
+            label={peopleScreen.title}
+          />
+        </View>
+        {tab === "roles" ? (
           <View style={ios ? null : styles.inset}>
-            <Filter value={query} onChange={setQuery} />
+            <RolesMatrix />
           </View>
-        ) : null}
-        {ios || large ? null : (
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            accessibilityRole="header"
-            style={[styles.inset, styles.medium]}
-          >
-            {site.name}
-          </HumText>
+        ) : (
+          <>
+            {list || (!notice && reach === "asking") ? (
+              <View style={ios ? null : styles.inset}>
+                <Filter value={query} onChange={setQuery} />
+              </View>
+            ) : null}
+            {ios || large ? null : (
+              <HumText
+                type="meta"
+                color={colors.textSecondary}
+                accessibilityRole="header"
+                style={[styles.inset, styles.medium]}
+              >
+                {site.name}
+              </HumText>
+            )}
+            {list ? (
+              rows.length > 0 ? (
+                <View
+                  style={
+                    ios
+                      ? [
+                          styles.group,
+                          {
+                            backgroundColor: colors.surface,
+                            borderColor:
+                              scheme === "dark"
+                                ? colors.hairline
+                                : "transparent",
+                          },
+                        ]
+                      : null
+                  }
+                >
+                  {rows.map((row, i) => (
+                    <Fragment key={row.id}>
+                      {i > 0 && ios ? (
+                        <View
+                          style={[
+                            styles.divider,
+                            { backgroundColor: colors.hairline },
+                          ]}
+                        />
+                      ) : null}
+                      <Row
+                        row={row}
+                        timeZone={site.time_zone}
+                        onPress={
+                          mayOpenPerson(row.id, live, memory)
+                            ? () => push({ kind: "person", id: row.id, row })
+                            : undefined
+                        }
+                      />
+                    </Fragment>
+                  ))}
+                </View>
+              ) : (
+                <HumText
+                  type="body"
+                  color={colors.textSecondary}
+                  style={styles.inset}
+                >
+                  {peopleScreen.noMatch(query.trim())}
+                </HumText>
+              )
+            ) : reach === "asking" ? (
+              <Skeleton />
+            ) : null}
+          </>
         )}
-        {list ? (
-          rows.length > 0 ? (
-            <View
-              style={
-                ios
-                  ? [
-                      styles.group,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor:
-                          scheme === "dark" ? colors.hairline : "transparent",
-                      },
-                    ]
-                  : null
-              }
-            >
-              {rows.map((row, i) => (
-                <Fragment key={row.id}>
-                  {i > 0 && ios ? (
-                    <View
-                      style={[
-                        styles.divider,
-                        { backgroundColor: colors.hairline },
-                      ]}
-                    />
-                  ) : null}
-                  <Row
-                    row={row}
-                    timeZone={site.time_zone}
-                    onPress={
-                      mayOpenPerson(row.id, live, memory)
-                        ? () => push({ kind: "person", id: row.id, row })
-                        : undefined
-                    }
-                  />
-                </Fragment>
-              ))}
-            </View>
-          ) : (
-            <HumText
-              type="body"
-              color={colors.textSecondary}
-              style={styles.inset}
-            >
-              {peopleScreen.noMatch(query.trim())}
-            </HumText>
-          )
-        ) : reach === "asking" ? (
-          <Skeleton />
-        ) : null}
       </ScrollView>
       {mayAdd && ios ? (
         <PinnedPrimary

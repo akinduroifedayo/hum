@@ -1,10 +1,4 @@
-import {
-  can,
-  currentRole,
-  currentSite,
-  type Session,
-  type Site,
-} from "@hum/session";
+import { currentSite, mayHere, type Session, type Site } from "@hum/session";
 import {
   type KeyboardEvent,
   useCallback,
@@ -107,14 +101,13 @@ export function Shell({
 }) {
   const layout = useLayout();
   const site = currentSite(session);
-  const role = currentRole(session);
-  const roleMayEdit = can(role, "editAssetsAndLocations");
+  const roleMayEdit = mayHere(session, "editAssetsAndLocations");
   const locations = useLocations({
     api: locationsApi,
     siteId: site.id,
     roleMayEdit,
     online: sites.online,
-    onSignedOut: sites.onSitesChanged,
+    onSessionChanged: sites.onSitesChanged,
   });
   const { load } = locations.state;
 
@@ -162,7 +155,7 @@ export function Shell({
     siteId: site.id,
     roleMayEdit,
     online: sites.online,
-    onSignedOut: sites.onSitesChanged,
+    onSessionChanged: sites.onSitesChanged,
     active: settings === "assets",
   });
   const railless =
