@@ -7,6 +7,7 @@ import {
   openSiteForm,
   type SiteFormEvent,
   type SiteFormState,
+  saveStarted,
   shownRole,
   siteFormReducer,
   siteRequest,
@@ -228,6 +229,61 @@ describe("the site form", () => {
     const saving = run(filled(), { type: "submitted", online: true });
     assert.equal(run(saving, type("name", "X")), saving);
     assert.equal(run(saving, { type: "submitted", online: true }), saving);
+  });
+
+  it("starts one save, however many times Save is pressed", () => {
+    const form = filled();
+    const saving = run(form, { type: "submitted", online: true });
+    assert.equal(saveStarted(form, saving), true);
+    assert.equal(
+      saveStarted(saving, run(saving, { type: "submitted", online: true })),
+      false,
+    );
+  });
+
+  it("drops the no connection note when the connection returns, keeping the edits", () => {
+    const offline = run(filled(), { type: "submitted", online: false });
+    const back = run(offline, { type: "reconnected" });
+    assert.deepEqual(back.status, {
+      kind: "editing",
+      problem: null,
+      note: null,
+    });
+    assert.deepEqual(back.values, offline.values);
+    assert.equal(
+      run(back, { type: "submitted", online: true }).status.kind,
+      "saving",
+    );
+  });
+
+  it("drops the note from a save that couldn't reach the server once the connection returns", () => {
+    const answered = run(
+      filled(),
+      { type: "submitted", online: true },
+      {
+        type: "answered",
+        result: { ok: false, error: { error: "no_connection" } },
+      },
+    );
+    assert.deepEqual(run(answered, { type: "reconnected" }).status, {
+      kind: "editing",
+      problem: null,
+      note: null,
+    });
+  });
+
+  it("keeps a field problem and a server error note when the connection returns", () => {
+    const problem = run(newForm(), { type: "submitted", online: true });
+    assert.equal(run(problem, { type: "reconnected" }), problem);
+    const serverError = run(
+      filled(),
+      { type: "submitted", online: true },
+      {
+        type: "answered",
+        result: { ok: false, error: { error: "server_error", status: 500 } },
+      },
+    );
+    assert.equal(run(serverError, { type: "reconnected" }), serverError);
   });
 
   it("closes with the saved site", () => {

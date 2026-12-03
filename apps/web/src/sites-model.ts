@@ -100,7 +100,8 @@ export interface SiteFormState {
 export type SiteFormEvent =
   | { type: "edited"; field: SiteField; value: string }
   | { type: "submitted"; online: boolean }
-  | { type: "answered"; result: SitesResult<SiteDetails> };
+  | { type: "answered"; result: SitesResult<SiteDetails> }
+  | { type: "reconnected" };
 
 export function openSiteForm(
   mode: SiteFormMode,
@@ -211,5 +212,16 @@ export function siteFormReducer(
     }
     case "answered":
       return status.kind === "saving" ? answer(state, event.result) : state;
+    case "reconnected":
+      return status.kind === "editing" && status.note === "no_connection"
+        ? { ...state, status: editing(status.problem, null) }
+        : state;
   }
+}
+
+export function saveStarted(
+  before: SiteFormState,
+  after: SiteFormState,
+): boolean {
+  return before.status.kind !== "saving" && after.status.kind === "saving";
 }

@@ -9,6 +9,7 @@ import {
   openSiteForm,
   type SiteFormMode,
   type SiteFormStatus,
+  saveStarted,
   siteFormReducer,
   siteRequest,
 } from "../sites-model.ts";
@@ -58,6 +59,10 @@ export function SiteForm({
   }, []);
 
   useEffect(() => {
+    if (online) dispatch({ type: "reconnected" });
+  }, [online]);
+
+  useEffect(() => {
     if (problem)
       formRef.current
         ?.querySelector<HTMLElement>('[aria-invalid="true"]')
@@ -73,7 +78,7 @@ export function SiteForm({
     const event = { type: "submitted", online } as const;
     const next = siteFormReducer(state, event);
     dispatch(event);
-    if (next.status.kind !== "saving") return;
+    if (!saveStarted(state, next)) return;
     const request = siteRequest(next);
     const call =
       mode.kind === "new"
@@ -247,7 +252,8 @@ export function SiteForm({
             type="submit"
             className="hum-btn hum-btn--primary"
             aria-busy={saving}
-            disabled={offline}
+            aria-disabled={saving}
+            disabled={!online}
           >
             {saving ? (
               <>
