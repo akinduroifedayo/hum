@@ -103,6 +103,7 @@ const problems: Partial<Record<SetupProblem, string>> = {
   bad_code: "Use 2–4 letters, numbers or hyphens.",
   bad_time_zone: "Choose a time zone from the list.",
   bad_currency: "Choose a currency.",
+  bad_units: "Choose US or metric.",
 };
 
 /** The message under a first-run field, or null for a problem no field shows. */

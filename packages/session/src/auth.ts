@@ -8,6 +8,11 @@ import type { Session } from "./sample-session.ts";
 
 export type Client = "web" | "phone";
 
+/** The organisation's units (Foundation rule 12), picked at first run. */
+export type Units = "us" | "metric";
+
+export const DEFAULT_UNITS: Units = "us";
+
 export interface SessionSite {
   id: string;
   code: string;
@@ -20,7 +25,7 @@ export interface SessionSite {
 /** What `GET /api/session` and a successful sign-in answer. */
 export interface SessionView {
   person: { id: string; name: string; email: string };
-  organisation: { id: string; name: string };
+  organisation: { id: string; name: string; units: Units };
   company_role: Role | null;
   sites: SessionSite[];
 }
@@ -33,7 +38,7 @@ export interface SignInRequest {
 }
 
 export interface SetupRequest {
-  organisation: { name: string };
+  organisation: { name: string; units: Units };
   admin: { name: string; email: string; password: string };
   site: { name: string; code: string; time_zone: string; currency: string };
   client: Client;
@@ -42,6 +47,7 @@ export interface SetupRequest {
 
 export type SetupField =
   | "organisation.name"
+  | "organisation.units"
   | "admin.name"
   | "admin.email"
   | "admin.password"
@@ -62,6 +68,7 @@ export type SetupProblem =
   | "bad_code"
   | "bad_time_zone"
   | "bad_currency"
+  | "bad_units"
   | "bad_client"
   | "bad_device_id";
 
@@ -101,6 +108,10 @@ export function isClient(value: unknown): value is Client {
   return value === "web" || value === "phone";
 }
 
+export function isUnits(value: unknown): value is Units {
+  return value === "us" || value === "metric";
+}
+
 /**
  * Passwords are checked and hashed in their NFKC form, so look-alike
  * characters can't slip a short or leaked password past the rules.
@@ -137,7 +148,7 @@ function emailProblem(email: string): SetupProblem | null {
 
 /** Each first-run step's fields, in the order the sheet shows them. */
 export const SETUP_STEPS: readonly (readonly SetupField[])[] = [
-  ["organisation.name"],
+  ["organisation.name", "organisation.units"],
   ["admin.name", "admin.email", "admin.password"],
   ["site.name", "site.code", "site.time_zone", "site.currency"],
 ];
@@ -198,6 +209,12 @@ function role(value: unknown, path: string): Role {
   return value;
 }
 
+function units(value: unknown, path: string): Units {
+  if (!isUnits(value))
+    throw new SessionViewError(`${path} is not US or metric`);
+  return value;
+}
+
 /** Reads a session view from JSON, or throws SessionViewError. */
 export function parseSessionView(body: unknown): SessionView {
   if (!isObject(body)) throw new SessionViewError("session is not an object");
@@ -215,6 +232,7 @@ export function parseSessionView(body: unknown): SessionView {
     organisation: {
       id: str(organisation.id, "organisation.id"),
       name: str(organisation.name, "organisation.name"),
+      units: units(organisation.units, "organisation.units"),
     },
     company_role:
       body.company_role === null

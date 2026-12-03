@@ -52,7 +52,7 @@ export async function startSyncHarness(
     services: { auth, sync },
   });
   const first = await auth.setup({
-    organisation: { name: "Example Foods Ltd" },
+    organisation: { name: "Example Foods Ltd", units: "metric" },
     admin: { name: "Ada Admin", email: "ada@example.test", password: PASSWORD },
     site: {
       name: "Home Plant",

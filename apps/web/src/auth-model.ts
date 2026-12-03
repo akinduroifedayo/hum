@@ -1,4 +1,5 @@
 import {
+  DEFAULT_UNITS,
   normaliseEmail,
   SETUP_STEPS,
   type Session,
@@ -8,6 +9,7 @@ import {
   type SetupRequest,
   sessionFromView,
   setupProblem,
+  type Units,
 } from "@hum/session";
 import type { Failure, Result, SetupState } from "./auth-api.ts";
 import { authCopy } from "./auth-copy.ts";
@@ -22,6 +24,7 @@ export type SetupStep = 1 | 2 | 3;
 
 export interface SetupForm {
   organisation: string;
+  units: Units;
   name: string;
   email: string;
   password: string;
@@ -31,6 +34,9 @@ export interface SetupForm {
   timeZone: string;
   currency: string;
 }
+
+/** The fields a person types into; units are picked. */
+export type SetupTextField = Exclude<keyof SetupForm, "units">;
 
 export type SheetNote = { kind: "no_connection" } | { kind: "server_error" };
 
@@ -102,7 +108,8 @@ export type AuthEvent =
   | { type: "forgot_opened" }
   | { type: "forgot_closed" }
   | { type: "different_email" }
-  | { type: "setup_edited"; field: keyof SetupForm; value: string }
+  | { type: "setup_edited"; field: SetupTextField; value: string }
+  | { type: "units_picked"; units: Units }
   | { type: "setup_next" }
   | { type: "setup_back" }
   | { type: "setup_answered"; result: Result<SessionView> }
@@ -134,7 +141,7 @@ function setupInput(
   form: SetupForm,
 ): Omit<SetupRequest, "client" | "device_id"> {
   return {
-    organisation: { name: form.organisation },
+    organisation: { name: form.organisation, units: form.units },
     admin: { name: form.name, email: form.email, password: form.password },
     site: {
       name: form.siteName,
@@ -202,6 +209,7 @@ function boot(
         step: 1,
         form: {
           organisation: "",
+          units: DEFAULT_UNITS,
           name: "",
           email: "",
           password: "",
@@ -332,13 +340,17 @@ export function authReducer(state: AuthState, event: AuthEvent): AuthState {
   if (screen.kind === "first_run") {
     switch (event.type) {
       case "setup_edited":
+      case "units_picked":
         return screen.busy
           ? state
           : {
               ...state,
               screen: {
                 ...screen,
-                form: { ...screen.form, [event.field]: event.value },
+                form:
+                  event.type === "units_picked"
+                    ? { ...screen.form, units: event.units }
+                    : { ...screen.form, [event.field]: event.value },
                 problem: null,
                 note: null,
               },

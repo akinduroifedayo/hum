@@ -19,6 +19,7 @@ import {
   type SetupRequest,
   type SignInRequest,
   setupProblem,
+  type Units,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -118,9 +119,11 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       company_role: string | null;
       organisation_id: string;
       organisation_name: string;
+      organisation_units: Units;
     }>(
       `SELECT p.id, p.name, l.email, p.company_role,
-              o.id AS organisation_id, o.name AS organisation_name
+              o.id AS organisation_id, o.name AS organisation_name,
+              o.units AS organisation_units
        FROM person p
        JOIN login l ON l.person_id = p.id
        JOIN organisation o ON o.id = p.organisation_id
@@ -152,6 +155,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       organisation: {
         id: person.organisation_id,
         name: person.organisation_name,
+        units: person.organisation_units,
       },
       company_role: companyRole,
       sites: sites.rows.map((s) => ({ ...s, roles })),
@@ -325,7 +329,10 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
         const organisation = await createRecord<RecordFields>(
           tx,
           "organisation",
-          { name: request.organisation.name.trim() },
+          {
+            name: request.organisation.name.trim(),
+            units: request.organisation.units,
+          },
         );
         await createRecord(tx, "person", {
           id: personId,

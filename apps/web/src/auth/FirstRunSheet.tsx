@@ -1,7 +1,11 @@
 import type { SetupField } from "@hum/session";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { authCopy, setupProblemMessage } from "../auth-copy.ts";
-import type { AuthEvent, FirstRunScreen, SetupForm } from "../auth-model.ts";
+import type {
+  AuthEvent,
+  FirstRunScreen,
+  SetupTextField,
+} from "../auth-model.ts";
 import {
   resolveTimeZone,
   type SiteChoices,
@@ -84,7 +88,7 @@ export function FirstRunSheet({
     problem?.field === field
       ? setupProblemMessage(problem.field, problem.problem)
       : null;
-  const edit = (field: keyof SetupForm) => (value: string) =>
+  const edit = (field: SetupTextField) => (value: string) =>
     dispatch({ type: "setup_edited", field, value });
 
   const submit = (e: FormEvent) => {
@@ -94,7 +98,7 @@ export function FirstRunSheet({
 
   const text = (
     field: SetupField,
-    key: keyof SetupForm,
+    key: SetupTextField,
     label: string,
     extra: {
       help?: string;

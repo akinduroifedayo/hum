@@ -42,7 +42,7 @@ describe("this browser's memory", () => {
         name: "Dana Reyes",
         email: "dana@northfieldfoods.example",
       },
-      organisation: { id: "o1", name: "Northfield Foods" },
+      organisation: { id: "o1", name: "Northfield Foods", units: "us" },
       company_role: null,
       sites: [],
     };

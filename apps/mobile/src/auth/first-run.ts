@@ -1,5 +1,6 @@
 import {
   currencyForLocale,
+  DEFAULT_UNITS,
   normaliseEmail,
   normaliseSiteCode,
   SETUP_STEPS,
@@ -7,6 +8,7 @@ import {
   type SetupProblem,
   type SetupRequest,
   setupProblem,
+  type Units,
 } from "@hum/session";
 import { firstRun } from "./copy.ts";
 import type { FirstRunStep } from "./machine.ts";
@@ -14,6 +16,7 @@ import type { FirstRunStep } from "./machine.ts";
 /** The three first-run screens' fields, as typed. */
 export interface FirstRunForm {
   organisation: string;
+  units: Units;
   name: string;
   email: string;
   password: string;
@@ -39,6 +42,7 @@ export function phoneDefaults(
 export function emptyForm(): FirstRunForm {
   return {
     organisation: "",
+    units: DEFAULT_UNITS,
     name: "",
     email: "",
     password: "",
@@ -53,7 +57,7 @@ export function setupRequest(
   deviceId: string,
 ): SetupRequest {
   return {
-    organisation: { name: form.organisation.trim() },
+    organisation: { name: form.organisation.trim(), units: form.units },
     admin: {
       name: form.name.trim(),
       email: normaliseEmail(form.email),
@@ -115,6 +119,8 @@ export function problemText(field: SetupField, problem: SetupProblem): string {
       return p.badTimeZone;
     case "bad_currency":
       return p.badCurrency;
+    case "bad_units":
+      return p.badUnits;
     case "bad_client":
     case "bad_device_id":
       return p.failed;

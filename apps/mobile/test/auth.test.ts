@@ -10,8 +10,10 @@ import { authApi } from "../src/auth/api.ts";
 import { firstRun, sessionEnded, signIn, signOut } from "../src/auth/copy.ts";
 import { newDeviceId } from "../src/auth/device-id.ts";
 import {
+  emptyForm,
   type FirstRunForm,
   phoneDefaults,
+  problemText,
   setupRequest,
   stepOf,
   stepProblem,
@@ -38,7 +40,7 @@ const HUM_CLOUD = "http://127.0.0.1:4000";
 
 const view: SessionView = {
   person: { id: "p-1", name: "Dana Reyes", email: "dana@example.test" },
-  organisation: { id: "o-1", name: "Northfield Foods" },
+  organisation: { id: "o-1", name: "Northfield Foods", units: "us" },
   company_role: "Admin",
   sites: [
     {
@@ -437,6 +439,7 @@ describe("sign-in API client", () => {
 function filledForm(): FirstRunForm {
   return {
     organisation: "Northfield Foods",
+    units: "metric",
     name: "Dana Reyes",
     email: " Dana@Example.test ",
     password: "a long enough passphrase",
@@ -478,9 +481,21 @@ describe("first-run steps", () => {
     );
   });
 
-  it("sends what the person typed, tidied, as a phone", () => {
+  it("starts on US units (Foundation rule 12)", () => {
+    assert.equal(emptyForm().units, "us");
+  });
+
+  it("puts a refused units choice on the first step, with words for it", () => {
+    assert.equal(stepOf("organisation.units"), 0);
+    assert.equal(
+      problemText("organisation.units", "bad_units"),
+      "Choose US or metric.",
+    );
+  });
+
+  it("sends what the person typed and picked, tidied, as a phone", () => {
     assert.deepEqual(setupRequest(filledForm(), "dev-1"), {
-      organisation: { name: "Northfield Foods" },
+      organisation: { name: "Northfield Foods", units: "metric" },
       admin: {
         name: "Dana Reyes",
         email: "dana@example.test",

@@ -9,7 +9,7 @@ const view: SessionView = {
     name: "Dana Reyes",
     email: "dana@northfieldfoods.example",
   },
-  organisation: { id: "o1", name: "Northfield Foods" },
+  organisation: { id: "o1", name: "Northfield Foods", units: "us" },
   company_role: "Admin",
   sites: [
     {
@@ -112,7 +112,7 @@ describe("auth API client", () => {
 
   it("sends first run as JSON and maps a field problem and already set up", async () => {
     const request: SetupRequest = {
-      organisation: { name: "Northfield Foods" },
+      organisation: { name: "Northfield Foods", units: "us" },
       admin: {
         name: "Dana Reyes",
         email: "dana@northfieldfoods.example",

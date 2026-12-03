@@ -10,7 +10,7 @@ const SERVER = "https://hum.example.test";
 
 const viewOf = (id: string, name: string): SessionView => ({
   person: { id, name, email: `${id}@example.test` },
-  organisation: { id: "o-1", name: "Northfield Foods" },
+  organisation: { id: "o-1", name: "Northfield Foods", units: "us" },
   company_role: "Technician",
   sites: [
     {

@@ -20,7 +20,7 @@ const BASE = "http://localhost";
 
 function setupBody(overrides: Partial<SetupRequest> = {}): SetupRequest {
   return {
-    organisation: { name: "Northfield Foods" },
+    organisation: { name: "Northfield Foods", units: "us" },
     admin: {
       name: "Dana Reyes",
       email: " Dana.Reyes@Example.test ",
@@ -86,7 +86,7 @@ describe("first run (Sites rule 10, Foundation rule 7)", () => {
     });
     const cases: Array<[SetupRequest, string, string]> = [
       [
-        setupBody({ organisation: { name: " " } }),
+        setupBody({ organisation: { name: " ", units: "us" } }),
         "organisation.name",
         "blank",
       ],
@@ -131,8 +131,31 @@ describe("first run (Sites rule 10, Foundation rule 7)", () => {
     });
   });
 
+  it("refuses units that are missing or not US or metric (Foundation rule 12)", async () => {
+    for (const units of [undefined, "imperial", "US"]) {
+      const res = await s.post("/api/setup", {
+        ...setupBody(),
+        organisation: { name: "Northfield Foods", units },
+      });
+      assert.equal(res.status, 400);
+      assert.deepEqual(await res.json(), {
+        error: "invalid",
+        field: "organisation.units",
+        problem: "bad_units",
+      });
+    }
+    assert.deepEqual(await (await s.get("/api/setup")).json(), {
+      state: "new",
+    });
+  });
+
   it("creates the organisation, its first Admin, their login and the first site, signed in", async () => {
-    const res = await s.post("/api/setup", setupBody());
+    const res = await s.post(
+      "/api/setup",
+      setupBody({
+        organisation: { name: "Northfield Foods", units: "metric" },
+      }),
+    );
     assert.equal(res.status, 200);
     const view = (await res.json()) as SessionView;
     const person = view.person.id;
@@ -145,7 +168,7 @@ describe("first run (Sites rule 10, Foundation rule 7)", () => {
       },
       {
         person: { id: "-", name: "Dana Reyes", email: EMAIL },
-        organisation: { id: "-", name: "Northfield Foods" },
+        organisation: { id: "-", name: "Northfield Foods", units: "metric" },
         company_role: "Admin",
         sites: [
           {
@@ -185,6 +208,8 @@ describe("first run (Sites rule 10, Foundation rule 7)", () => {
     );
     const [member] = await rows(s.pool, "SELECT person_id FROM site_member");
     assert.deepEqual(member, { person_id: person });
+    const [organisation] = await rows(s.pool, "SELECT units FROM organisation");
+    assert.deepEqual(organisation, { units: "metric" });
   });
 
   it("answers already_set_up once an organisation exists", async () => {
@@ -202,7 +227,9 @@ describe("first runs at the same moment", () => {
         [1, 2, 3].map((n) =>
           s.post(
             "/api/setup",
-            setupBody({ organisation: { name: `Northfield Foods ${n}` } }),
+            setupBody({
+              organisation: { name: `Northfield Foods ${n}`, units: "us" },
+            }),
           ),
         ),
       );
@@ -731,7 +758,7 @@ describe("text the database can't hold (U+0000, over-long fields)", () => {
     const admin = setupBody().admin;
     const cases: Array<[SetupRequest, string, string]> = [
       [
-        setupBody({ organisation: { name: `North${NUL}field` } }),
+        setupBody({ organisation: { name: `North${NUL}field`, units: "us" } }),
         "organisation.name",
         "too_long",
       ],

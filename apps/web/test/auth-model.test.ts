@@ -23,7 +23,7 @@ const view: SessionView = {
     name: "Dana Reyes",
     email: "dana@northfieldfoods.example",
   },
-  organisation: { id: "o1", name: "Northfield Foods" },
+  organisation: { id: "o1", name: "Northfield Foods", units: "us" },
   company_role: "Admin",
   sites: [
     {
@@ -361,7 +361,7 @@ describe("first run", () => {
     const sending = run(onStep3(), { type: "setup_next" });
     assert.equal(firstRun(sending).busy, true);
     assert.deepEqual(setupRequest(firstRun(sending).form, "d1"), {
-      organisation: { name: "Northfield Foods" },
+      organisation: { name: "Northfield Foods", units: "us" },
       admin: {
         name: "Dana Reyes",
         email: "dana@northfieldfoods.example",
@@ -387,6 +387,34 @@ describe("first run", () => {
     });
     assert.equal(done.screen.leaving?.kind, "first_run");
     assert.deepEqual(done.remembered, remembered);
+  });
+
+  it("starts on US units and sends the units picked (Foundation rule 12)", () => {
+    const fresh = booted(ok("new"), null);
+    assert.equal(firstRun(fresh).form.units, "us");
+    const sending = run(
+      fill(fresh, filled),
+      { type: "units_picked", units: "metric" },
+      { type: "setup_next" },
+      { type: "setup_next" },
+      { type: "setup_next" },
+    );
+    assert.deepEqual(setupRequest(firstRun(sending).form, "d1").organisation, {
+      name: "Northfield Foods",
+      units: "metric",
+    });
+    const refused = run(sending, {
+      type: "setup_answered",
+      result: {
+        ok: false,
+        error: {
+          error: "invalid",
+          field: "organisation.units",
+          problem: "bad_units",
+        },
+      },
+    });
+    assert.equal(firstRun(refused).step, 1);
   });
 
   it("takes the person back to the step whose field the server refused", () => {

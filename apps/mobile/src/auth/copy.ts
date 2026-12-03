@@ -160,6 +160,7 @@ export const firstRun = {
     badCode: "Use 2–4 letters, numbers or hyphens.",
     badTimeZone: "Choose a time zone from the list.",
     badCurrency: "Choose a currency.",
+    badUnits: "Choose US or metric.",
     failed: "Hum couldn’t set up this phone. Try again.",
   },
 };

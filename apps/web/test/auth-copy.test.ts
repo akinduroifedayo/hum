@@ -7,6 +7,7 @@ import { assertNoBannedTerms, designMd } from "./glossary.ts";
 const fieldProblems: Array<[SetupField, SetupProblem]> = [
   ["organisation.name", "blank"],
   ["organisation.name", "too_long"],
+  ["organisation.units", "bad_units"],
   ["admin.name", "blank"],
   ["admin.email", "blank"],
   ["admin.email", "bad_email"],

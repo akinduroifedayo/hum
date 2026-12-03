@@ -12,7 +12,7 @@ import {
 const SERVER = "https://hum.example.test";
 const view: SessionView = {
   person: { id: "p-1", name: "Dana Reyes", email: "dana@example.test" },
-  organisation: { id: "o-1", name: "Northfield Foods" },
+  organisation: { id: "o-1", name: "Northfield Foods", units: "us" },
   company_role: "Admin",
   sites: [],
 };

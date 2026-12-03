@@ -14,7 +14,7 @@ import { currentRole, currentSite } from "../src/sample-session.ts";
 
 const view: SessionView = {
   person: { id: "p-1", name: "Dana Reyes", email: "dana@example.test" },
-  organisation: { id: "o-1", name: "Northfield Foods" },
+  organisation: { id: "o-1", name: "Northfield Foods", units: "metric" },
   company_role: null,
   sites: [
     {
@@ -35,7 +35,7 @@ const view: SessionView = {
 };
 
 const form = {
-  organisation: { name: "Northfield Foods" },
+  organisation: { name: "Northfield Foods", units: "us" as const },
   admin: {
     name: "Dana Reyes",
     email: "Dana@Example.test ",
@@ -52,6 +52,18 @@ const form = {
 describe("session view", () => {
   it("round-trips through JSON", () => {
     assert.deepEqual(parseSessionView(JSON.parse(JSON.stringify(view))), view);
+  });
+
+  it("refuses a view with units other than US or metric", () => {
+    for (const units of ["imperial", undefined])
+      assert.throws(
+        () =>
+          parseSessionView({
+            ...view,
+            organisation: { ...view.organisation, units },
+          }),
+        SessionViewError,
+      );
   });
 
   it("refuses a view with an unknown role or a missing person", () => {
@@ -101,7 +113,11 @@ describe("first-run form", () => {
 
   it("names the first problem in step order", () => {
     const cases: Array<[typeof form, string, string]> = [
-      [{ ...form, organisation: { name: "  " } }, "organisation.name", "blank"],
+      [
+        { ...form, organisation: { ...form.organisation, name: "  " } },
+        "organisation.name",
+        "blank",
+      ],
       [
         { ...form, admin: { ...form.admin, email: "dana" } },
         "admin.email",

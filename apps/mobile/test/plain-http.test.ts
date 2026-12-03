@@ -67,7 +67,7 @@ describe("a release build and a plain http server address", () => {
         device_id: "d-1",
       }),
       await api.setup({
-        organisation: { name: "Northfield Foods" },
+        organisation: { name: "Northfield Foods", units: "us" },
         admin: {
           name: "Dana Reyes",
           email: "dana@example.test",

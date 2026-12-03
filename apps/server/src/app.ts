@@ -3,6 +3,7 @@ import {
   type Client,
   isClient,
   isDeviceId,
+  isUnits,
   normalisePassword,
   type SessionView,
   type SetupField,
@@ -33,7 +34,10 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const MAX_EMAIL = 320;
 const MAX_PASSWORD = 1024;
 
-type SetupText = Exclude<SetupField, "client" | "device_id">;
+type SetupText = Exclude<
+  SetupField,
+  "organisation.units" | "client" | "device_id"
+>;
 
 /**
  * Each first-run text field's cap, and the problem it answers when it runs
@@ -91,8 +95,15 @@ function readSetup(
     if (value === null) return { error: "invalid", field: name, problem };
     values[name] = value;
   }
+  const units = field(body, "organisation", "units");
+  if (!isUnits(units))
+    return {
+      error: "invalid",
+      field: "organisation.units",
+      problem: "bad_units",
+    };
   return {
-    organisation: { name: values["organisation.name"] },
+    organisation: { name: values["organisation.name"], units },
     admin: {
       name: values["admin.name"],
       email: values["admin.email"],
