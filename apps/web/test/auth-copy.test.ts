@@ -92,6 +92,13 @@ describe("sign-in copy", () => {
     assert.equal(authCopy.notYou("Dana"), "Not Dana?");
   });
 
+  it("opens step 2 with the phone's intro line, naming the new organisation", () => {
+    assert.equal(
+      authCopy.adminIntro("Northfield Foods"),
+      "You’ll be the first Admin of Northfield Foods. You can invite everyone else later.",
+    );
+  });
+
   it("puts a message under every first-run field problem", () => {
     for (const [field, problem] of fieldProblems) {
       assert.ok(

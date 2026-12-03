@@ -49,7 +49,7 @@ export const authCopy = {
   setupIntro:
     "This server is new. Create your organisation, your admin login and your first site.",
   adminIntro: (organisation: string) =>
-    `You’ll be the first admin of ${organisation}. You can add more admins later.`,
+    `You’ll be the first Admin of ${organisation}. You can invite everyone else later.`,
   siteIntro:
     "A site is one plant or facility, with its own assets, storerooms, crews, time zone and currency. You can add more sites later.",
   organisationName: "Organisation name",
