@@ -67,12 +67,17 @@ export function PersonAdded({
       />
       <ScrollView contentContainerStyle={styles.body}>
         <View style={styles.hero}>
-          <Avatar initials={person.initials} access={person.access} size={64} />
+          <Avatar
+            initials={person.initials}
+            access={person.access}
+            size={64}
+            onCanvas
+          />
           <HumText
             type="title-page"
             color={colors.textPrimary}
             accessibilityRole="header"
-            style={[styles.centre, styles.strong]}
+            style={[styles.centre, ios ? styles.strong : styles.regular]}
           >
             {via === "added"
               ? linkStep.added(person.name)
@@ -147,6 +152,7 @@ export function PersonAdded({
 const styles = StyleSheet.create({
   centre: { textAlign: "center" },
   strong: { fontWeight: "600" },
+  regular: { fontWeight: "400" },
   body: { gap: spacing["2xl"], padding: spacing.lg },
   hero: { alignItems: "center", gap: spacing.sm, paddingTop: spacing.lg },
   card: {

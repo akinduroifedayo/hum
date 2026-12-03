@@ -5,7 +5,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../shell/icons";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
-import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
+import { Banner, ScreenBar } from "../sites/ui";
 import type { PeopleAnswer, PeopleApi } from "./api.ts";
 import {
   endAccess,
@@ -30,6 +30,7 @@ import {
 import {
   ActionRow,
   Avatar,
+  BackButton,
   Badge,
   Card,
   Chips,
@@ -198,21 +199,7 @@ export function PersonScreen({
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <ScreenBar
         title={ios ? null : personScreen.title}
-        leading={
-          ios ? (
-            <BarButton
-              label={personScreen.back}
-              icon="chevron-left"
-              onPress={onBack}
-            />
-          ) : (
-            <BarIcon
-              label={personScreen.back}
-              icon="arrow-left"
-              onPress={onBack}
-            />
-          )
-        }
+        leading={<BackButton label={personScreen.back} onPress={onBack} />}
       />
       <ScrollView
         contentContainerStyle={[
@@ -222,13 +209,18 @@ export function PersonScreen({
       >
         {shown ? (
           <View style={styles.header}>
-            <Avatar initials={shown.initials} access={shown.access} size={64} />
+            <Avatar
+              initials={shown.initials}
+              access={shown.access}
+              size={56}
+              onCanvas
+            />
             <View style={styles.fill}>
               <HumText
                 type="title-page"
                 color={colors.textPrimary}
                 accessibilityRole="header"
-                style={styles.strong}
+                style={ios ? styles.strong : styles.regular}
               >
                 {shown.name}
               </HumText>
@@ -249,6 +241,7 @@ export function PersonScreen({
             lead={noConnection.title}
             body={noConnection.body}
             inset
+            stacked
           />
         )}
         {detail && ended ? (
@@ -324,15 +317,17 @@ function CompanyRow({
   title: string;
   dashed?: boolean;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
   return (
     <View accessible style={styles.siteRow}>
-      <IconTile name="house" dashed={dashed} />
-      <View style={styles.siteText}>
+      {dashed || platform === "ios" ? (
+        <IconTile name="house" dashed={dashed} />
+      ) : null}
+      <View style={styles.fill}>
         <HumText
           type="body-large"
           color={colors.textPrimary}
-          style={!dashed && styles.medium}
+          style={!dashed && platform === "ios" && styles.medium}
         >
           {title}
         </HumText>
@@ -661,6 +656,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   strong: { fontWeight: "600" },
   medium: { fontWeight: "500" },
+  regular: { fontWeight: "400" },
   body: {
     gap: spacing.xl,
     paddingHorizontal: spacing.lg,

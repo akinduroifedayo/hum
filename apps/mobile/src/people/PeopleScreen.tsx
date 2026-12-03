@@ -21,14 +21,7 @@ import type { Connection } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { refused } from "../sites/copy.ts";
 import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
-import {
-  Banner,
-  BarButton,
-  BarIcon,
-  ScreenBar,
-  Snackbar,
-  useBack,
-} from "../sites/ui";
+import { Banner, ScreenBar, Snackbar, useBack } from "../sites/ui";
 import { AddPersonSheet } from "./AddPersonSheet";
 import { peopleApi } from "./api.ts";
 import {
@@ -47,7 +40,10 @@ import {
 } from "./model.ts";
 import { PersonAdded } from "./PersonAdded";
 import { PersonScreen } from "./PersonScreen";
-import { Avatar, Badge, PinnedPrimary } from "./ui";
+import { Avatar, BackButton, Badge, PinnedPrimary } from "./ui";
+
+/** The large title grows less than the rows at the biggest text sizes (51-31). */
+const titleScale = 1.2;
 
 /** What sits over the list, last on top. */
 type Layer =
@@ -187,6 +183,7 @@ export function PeopleScreen({
         lead={noConnection.title}
         body={list ? noConnection.saved(clock(list.at)) : noConnection.body}
         inset
+        stacked
       />
     ) : notice === "load-error" ? (
       <Banner
@@ -194,6 +191,7 @@ export function PeopleScreen({
         lead={list ? loadError.title : loadError.nothingSaved}
         body={list ? loadError.body(clock(list.at)) : ""}
         inset
+        stacked
         action={
           ios || !list ? { label: loadError.action, onPress: load } : undefined
         }
@@ -204,21 +202,7 @@ export function PeopleScreen({
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <ScreenBar
         title={ios ? null : peopleScreen.title}
-        leading={
-          ios ? (
-            <BarButton
-              label={peopleScreen.back}
-              icon="chevron-left"
-              onPress={onClose}
-            />
-          ) : (
-            <BarIcon
-              label={peopleScreen.back}
-              icon="arrow-left"
-              onPress={onClose}
-            />
-          )
-        }
+        leading={<BackButton label={peopleScreen.back} onPress={onClose} />}
       />
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -237,6 +221,7 @@ export function PeopleScreen({
               type="large-title"
               color={colors.textPrimary}
               accessibilityRole="header"
+              maxScale={titleScale}
             >
               {peopleScreen.title}
             </HumText>
@@ -250,7 +235,7 @@ export function PeopleScreen({
         {banner ? (
           <View style={ios ? null : styles.inset}>{banner}</View>
         ) : null}
-        {large || !list ? null : (
+        {large || notice || (!list && reach !== "asking") ? null : (
           <View style={ios ? null : styles.inset}>
             <Filter value={query} onChange={setQuery} />
           </View>
@@ -411,18 +396,24 @@ function Row({ row, onPress }: { row: PersonRow; onPress?: () => void }) {
           type="body-large"
           color={ended ? colors.textSecondary : colors.textPrimary}
           numberOfLines={large ? undefined : ios ? 1 : 2}
-          style={styles.medium}
+          style={ios && styles.strong}
         >
           {name}
         </HumText>
         <HumText type="body" color={colors.textSecondary}>
           {meta}
         </HumText>
-        {invited && large ? <Badge label={peopleScreen.invited} /> : null}
+        {invited && large ? (
+          <View style={styles.start}>
+            <Badge label={peopleScreen.invited} />
+          </View>
+        ) : null}
       </View>
       {invited && !large ? <Badge label={peopleScreen.invited} /> : null}
       {ios && onPress ? (
-        <Icon name="chevron-right" size={14} color={colors.textMuted} />
+        <View style={styles.centred}>
+          <Icon name="chevron-right" size={14} color={colors.textMuted} />
+        </View>
       ) : null}
     </Press>
   );
@@ -435,7 +426,7 @@ function Filter({
   value: string;
   onChange: (v: string) => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform } = useShell();
   const ios = platform === "ios";
   return (
     <View
@@ -444,8 +435,7 @@ function Filter({
         {
           minHeight: ios ? 40 : 56,
           borderRadius: ios ? radius.md : radius.pill,
-          backgroundColor:
-            ios || scheme === "light" ? colors.surface : colors.surfaceSubtle,
+          backgroundColor: colors.surface,
           borderColor: ios ? colors.hairline : "transparent",
         },
       ]}
@@ -532,6 +522,8 @@ function AddFab({ onPress }: { onPress: () => void }) {
 const styles = StyleSheet.create({
   strong: { fontWeight: "600" },
   medium: { fontWeight: "500" },
+  start: { alignItems: "flex-start" },
+  centred: { alignSelf: "center" },
   body: { gap: spacing.lg, paddingTop: spacing.sm },
   iosBody: { paddingHorizontal: spacing.lg },
   inset: { marginHorizontal: spacing.lg },

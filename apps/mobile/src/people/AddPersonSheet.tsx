@@ -11,12 +11,16 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   KeyboardAvoidingView,
+  Modal,
   ScrollView,
   StyleSheet,
   type TextInputInstance,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  SafeAreaInsetsContext,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { Picker } from "../auth/Picker";
 import {
   BusyForm,
@@ -27,7 +31,7 @@ import {
   useBackground,
 } from "../auth/ui";
 import { Icon } from "../shell/icons";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { addRequest, newAddForm, reduceAddForm } from "./add-form.ts";
 import type { PeopleApi } from "./api.ts";
@@ -71,7 +75,7 @@ export function AddPersonSheet({
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
 }) {
-  const { platform } = useShell();
+  const { colors, platform } = useShell();
   const insets = useSafeAreaInsets();
   const background = useBackground();
   const ios = platform === "ios";
@@ -158,8 +162,20 @@ export function AddPersonSheet({
     />
   );
 
-  return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
+  const page = (
+    <View
+      style={[
+        ios ? styles.fill : StyleSheet.absoluteFill,
+        { backgroundColor: background },
+      ]}
+    >
+      {ios ? (
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.grabber, { backgroundColor: colors.hairlineStrong }]}
+        />
+      ) : null}
       <ScreenBar
         title={addPerson.title}
         leading={
@@ -227,6 +243,7 @@ export function AddPersonSheet({
               />
               <ChoiceField
                 label={addPerson.site}
+                stacked
                 value={siteName(grants[0]?.siteId ?? "")}
                 onPress={() => setPicking(0)}
               />
@@ -255,6 +272,7 @@ export function AddPersonSheet({
                       <FieldGroup>
                         <ChoiceField
                           label={addPerson.site}
+                          stacked
                           value={siteName(grant.siteId)}
                           onPress={() => setPicking(index)}
                         />
@@ -340,6 +358,22 @@ export function AddPersonSheet({
         onClose={() => setPicking(null)}
       />
     </View>
+  );
+  if (!ios) return page;
+  // iOS shows it as a page sheet, as the site & account sheet is.
+  return (
+    <Modal
+      visible
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+    >
+      <ShellProvider platform={platform}>
+        <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
+          {page}
+        </SafeAreaInsetsContext.Provider>
+      </ShellProvider>
+    </Modal>
   );
 }
 
@@ -506,6 +540,13 @@ function TakenCard({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  grabber: {
+    alignSelf: "center",
+    width: 36,
+    height: 5,
+    borderRadius: radius.pill,
+    marginTop: spacing.unit,
+  },
   strong: { fontWeight: "600" },
   medium: { fontWeight: "500" },
   body: {

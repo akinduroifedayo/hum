@@ -67,6 +67,10 @@ const glyphs = {
   "chevron-down": { strokeWidth: 2.4, shapes: [{ d: "M6 9l6 6 6-6" }] },
   "chevron-right": { strokeWidth: 2.4, shapes: [{ d: "M9 5l7 7-7 7" }] },
   "chevron-left": { strokeWidth: 2.4, shapes: [{ d: "M15 5l-7 7 7 7" }] },
+  "chevron-up-down": {
+    strokeWidth: 2.4,
+    shapes: [{ d: "M8 9l4-4 4 4M8 15l4 4 4-4" }],
+  },
   "arrow-left": { strokeWidth: 2, shapes: [{ d: "M19 12H5M11 6l-6 6 6 6" }] },
   check: { strokeWidth: 2.4, shapes: [{ d: "M5 12.5l4.5 4.5L19 7.5" }] },
   close: { shapes: [{ d: "M6 6l12 12M18 6L6 18" }] },

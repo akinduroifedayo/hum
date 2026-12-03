@@ -5,6 +5,7 @@ import { ActivityIndicator, Share, StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { codeTile, HumText, Press, useShell } from "../shell/ui";
+import { BarIcon } from "../sites/ui";
 import type { Chip } from "./model.ts";
 
 /**
@@ -23,15 +24,48 @@ export async function shareLink(url: string, title: string): Promise<boolean> {
   }
 }
 
-/** Initials on the elevated fill; a dashed ring while invited, faded once access ended. */
+/** The page's way back: a round button on iOS, the arrow on Android. */
+export function BackButton({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  const { colors, platform, scheme } = useShell();
+  if (platform !== "ios")
+    return <BarIcon label={label} icon="arrow-left" onPress={onPress} />;
+  return (
+    <Press
+      label={label}
+      onPress={onPress}
+      style={[
+        styles.back,
+        {
+          backgroundColor: colors.surface,
+          borderColor: scheme === "dark" ? colors.hairline : "transparent",
+        },
+      ]}
+    >
+      <Icon name="chevron-left" size={20} color={colors.textPrimary} />
+    </Press>
+  );
+}
+
+/**
+ * Initials on the elevated fill; a dashed ring while invited, faded once
+ * access ended. `onCanvas` darkens the fill for a page header, off a card.
+ */
 export function Avatar({
   initials,
   access,
   size = 40,
+  onCanvas = false,
 }: {
   initials: string;
   access: PersonAccess;
   size?: number;
+  onCanvas?: boolean;
 }) {
   const { colors, scheme } = useShell();
   const invited = access === "invited";
@@ -45,9 +79,11 @@ export function Avatar({
           borderRadius: size / 2,
           backgroundColor: invited
             ? "transparent"
-            : scheme === "dark"
-              ? colors.surfaceElevated
-              : colors.surfaceSubtle,
+            : onCanvas
+              ? colors.hairline
+              : scheme === "dark"
+                ? colors.surfaceElevated
+                : colors.surfaceSubtle,
           borderColor: invited ? colors.hairlineStrong : "transparent",
           borderStyle: invited ? "dashed" : "solid",
           opacity: access === "ended" ? 0.6 : 1,
@@ -372,11 +408,19 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 1,
   },
+  back: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   badge: {
     paddingHorizontal: spacing.sm,
     paddingVertical: 2,
     borderRadius: radius.pill,
-    alignSelf: "flex-start",
+    alignSelf: "center",
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   chip: {
