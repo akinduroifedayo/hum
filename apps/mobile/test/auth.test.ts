@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import type { SessionView } from "@hum/session";
-import { DeviceStore, TransportError } from "@hum/sync/device";
+import { DeviceStore, SyncEngine, TransportError } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { authApi } from "../src/auth/api.ts";
 import { siteChoices } from "../src/auth/choose-site.ts";
@@ -741,7 +741,7 @@ describe("one sync store per person and server (Foundation rule 8)", () => {
     );
   });
 
-  it("keeps one person's queued changes away from the next person on the phone", () => {
+  it("preserves a refused change across a lost session and restart, only for its owner", async () => {
     dir = mkdtempSync(join(tmpdir(), "hum-mobile-"));
     const open = (personId: string) =>
       DeviceStore.open(
@@ -749,9 +749,21 @@ describe("one sync store per person and server (Foundation rule 8)", () => {
           join(dir as string, storeFileName(HUM_CLOUD, personId)),
         ),
       );
-    const dana = open("p-dana");
+    const dana = open(profile.view.person.id);
     dana.create("site", "s-1", { name: "Queued while offline" });
-    assert.equal(dana.pendingCount(), 1);
+    const [saved] = dana.outbox();
+    assert.ok(saved);
+    let state: AppState = signedIn;
+    const refused = () =>
+      Promise.reject(new TransportError("Access ended", 401, "session_ended"));
+    const transport = watchSession(
+      { push: refused, pull: refused },
+      (error) => {
+        state = reduce(state, { type: "session-lost", error });
+      },
+    );
+    assert.equal(await new SyncEngine(dana, transport).push(), false);
+    assert.equal(state.kind, "session-ended");
     dana.close();
 
     const marcus = open("p-marcus");
@@ -759,8 +771,8 @@ describe("one sync store per person and server (Foundation rule 8)", () => {
     assert.deepEqual(marcus.outbox(), []);
     marcus.close();
 
-    const danaAgain = open("p-dana");
-    assert.equal(danaAgain.pendingCount(), 1);
+    const danaAgain = open(profile.view.person.id);
+    assert.deepEqual(danaAgain.oldestQueuedPerRecord(10), [saved.change]);
     danaAgain.close();
   });
 });
