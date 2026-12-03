@@ -594,7 +594,7 @@ Assets rules 4 and 5, Sites rule 10, Foundation rules 2, 4, 11 and 12, approved 
 
 ### QR Labels & Scanning (#55)
 
-Every asset and every location gets an assigned, editable short code unique within the site (`AST-0304`, `LOC-0213`) and a pure black-and-white printed QR label carrying a **permanent link** (never the editable code, so renaming a code or name never breaks printed stickers; Foundation rule 3). Paper: `M1 · #55 QR Labels & Scanning` (`p-E-0`), artboards `55-01` to `55-36`.
+Every asset and every location gets an assigned, editable short code unique within the site (`AST-0304`, `LOC-0213`) and a pure black-and-white printed QR label carrying a **permanent link** (never the editable code, so renaming a code or name never breaks printed stickers; Foundation rule 3). Paper: `M1 · #55 QR Labels & Scanning` (`p-E-0`), artboards `55-01` to `55-42`.
 
 - **Printed QR label specimen (pure 1-bit B&W, zero gray halftones; `55-01`):**
   - **Ink & print contrast:** Pure `#000000` on `#FFFFFF` only (203/300 dpi thermal-printer and monochrome office laser safe). QR matrix uses ECC Level M (minimum) with a `≥2 mm` (`≥4`-module) pure white quiet zone; payload is an opaque permanent URL (`https://<host>/q/<permanent_id>`).
@@ -620,7 +620,7 @@ Every asset and every location gets an assigned, editable short code unique with
   - **Batch Print studio (`55-05` to `55-07`, `55-11` dark):** 3-column workbench — left `320px` Alabaster picker (`All | Assets | Locations`, search `Find location, asset or code`, `Include child assets & locations` switch, per-row copies stepper `− 1× +`), center live pure B&W print bed (`#E5E7EB` light / `#0B0D11` dark surround holding true `#FFFFFF`/`#000000` paper preview + page/label pager), right `276px` settings rail (3 size cards, `5163 · Letter | L7173 · A4` + `Print cut guides (plain paper)` for Office sheet, batch total, primary `Print N labels`, secondary `Download PDF`).
   - **Compact (`768–1279px`, `55-15` to `55-17`):** Left picker collapses into a slide-over drawer behind `Choose labels · N` in the sheet header so the live B&W preview and settings rail stay unobstructed.
   - **Phones (`55-25` iOS, `55-31` Android):** Pushed screen with 3-size chip bar (`Small`, `Standard`, `Office sheet`), live B&W mini preview strip, selected assets & locations list with per-row copies pills and `+ Add more`. iOS pins `Share PDF` + `50pt` `Print N labels` primary bar; Android uses `128dp` scroll fade + `88dp` bottom inset clearing the Material 3 Extended FAB `Print N labels`.
-- **Phone QR Scanning (iOS & Android, `55-19` to `55-24`, `55-27` to `55-30`, `55-34`, `55-35`, `55-36`):**
+- **Phone QR Scanning (iOS & Android, `55-19` to `55-24`, `55-27` to `55-30`, `55-34` to `55-42`):**
   - **Live viewfinder (`55-19` iOS, `55-27` Android):** Full-bleed dark camera canvas (`#0B0D11`), top bar (`×` close `40–44px`, `Scan QR label` + current site name, canonical sync pill), `236×236px` corner-bracket reticle (`#FFFFFF` idle, `#34D399` lock, `#FBBF24` other-site/offline, `#F87171` unknown) with single-line caption `Point at a Hum QR label`, and two bottom `56×56` thumb buttons: **`Type code`** (left — damaged/oil-stained sticker fallback, `55-34`, works offline against saved site records) and **`Torch`** (right — inverted `#FFFFFF` fill when active).
   - **Opening an Asset (`55-20`, `55-28`) or Location (`55-21`):** Fast lock haptic (`impactAsync(Light)`) opens the `#53` Asset page or `#52` Location page directly with a dismissible top strip (`Opened from QR scan · AST-0304` + `Scan next`). `Documents & manuals` sits one tap below the state/criticality group (Documents rule 3), alongside `QR label`.
   - **Unknown code (`55-22`):** Non-blocking bottom sheet over paused viewfinder (`192×192` reticle shifted cleanly above sheet): crimson alert icon, `Code not recognised`, truncated mono raw payload (plain text only, never executable/clickable), `Scan again` primary + `Type code instead` secondary.
@@ -630,10 +630,10 @@ Every asset and every location gets an assigned, editable short code unique with
   - **Scanning with no signal (offline, `55-24`, `55-27`, `55-28`):**
     - **Cached record (`55-28`):** Opens immediately with zero delay, showing canonical `Saved on device` sync pill and neutral `No connection · Opened from saved record` banner + offline-saved documents count.
     - **Uncached code (`55-24`):** Amber sheet `Can't look up this code offline` explaining the phone has no connection and no saved record for the scanned permanent link yet, offering `Search saved records` primary and `Scan again` secondary.
-  - **A label whose record hasn't uploaded (Foundation rule 3, `55-35`, `55-36`):** The QR holds only the permanent link, so a phone that doesn't have the record can't know its code, name, or why it's missing. Three cases:
+  - **A label whose record hasn't uploaded (Foundation rule 3, `55-35` to `55-42`; Android Light `55-37`/`55-38`, iOS OLED Dark `55-39`/`55-40`, Android OLED Dark `55-41`/`55-42`):** The QR holds only the permanent link, so a phone that doesn't have the record can't know its code, name, or why it's missing. Three cases:
     1. **On the device that made the record:** scanning opens the record as normal, from the device (`55-28` pattern), with its `Queued` sync pill.
     2. **On any other device (`55-35`):** one neutral sheet, the same for "not uploaded yet" and "refused", with **no code, name or link**. White idle reticle, grey clock tile (`#F3F4F6`, icon `#4B5563`), title `Hum doesn't know this label yet`, body `If it was printed recently on a device with no signal, it opens once that device syncs.`, `Scan again` primary + `Close` secondary. A non-Hum payload still shows `55-22` (`Code not recognised`).
-    3. **Record refused (`55-36`), only on the device that made it:** a `Needs review` item (crimson `Needs review` pill, `1 needs review` in the header). Card: `This asset wasn't added`, the record (name, mono code, location), Hum's reason in one plain sentence (example: `Your roles at Dallas Plant 02 no longer let you add assets.`) + `Nothing was added.`, and an amber note `A QR label may have been printed for it. That label opens nothing. Take it off the machine.` Pinned `OK`. Other devices keep showing `55-35` for that label.
+    3. **Record refused (`55-36`, `55-38`, `55-40`, `55-42`), only on the device that made it:** a `Not applied` item in the Conflict Inbox (#57), the same pattern as `57-17`. Nav `‹ Needs review` (iOS) / top app bar `Not applied` (Android). Card: crimson `Needs review` pill + mono `Synced 10:14`, `This asset wasn't added`, the record tile (name, mono code, location), Hum's reason in one plain sentence (`Your roles at Dallas Plant 02 changed before your phone synced. They no longer let you add assets, so Hum didn't add it.`), and the amber note `A QR label may have been printed for it. That label opens nothing. Take it off the machine.` Pinned: one helper line, primary `Flag it instead`, secondary `Discard` (replaces the old `OK`; WO rule 21 never lets a refused change be waved away without a choice). `Flag it instead` opens `57-18`. Other devices keep showing `55-35` for that label.
   - **Camera permission denied (`55-30`):** Clean system surface with camera-off icon, `Camera access is turned off`, `Open Settings` primary, and `Type code instead` secondary.
   - **Out of scope kept out:** Unauthenticated requester scan flow (built with requests in a later version).
 - **States:**
@@ -729,6 +729,54 @@ Every change to a work order, asset, part, PM, role or setting records who, when
   - Day feed with sentences, beside a facet tray: pleasant, but about 5 entries per screen.
   - Records changed, one history at a time: hides who did what across records.
   - Both rejected for the ledger, which fits about 14 entries at 1440 and matches the CSV columns one to one.
+
+### Conflict Inbox (#57)
+
+Where a person settles what sync could not: two values that clashed on one field (WO rule 19), and changes Hum refused (WO rule 21). Late entries live next door in the Review queue (WO rule 18; an entry that is late and in conflict goes there only). Product rules that are not in `specs/hum-v1.md` yet are in `specs/conflict-inbox.md`, marked **Proposed**. Paper: `M1 · #57 Conflict Inbox` (`p-G-0`), artboards `57-01` to `57-29`.
+
+- **Where it lives:**
+  - Web: a dock destination `Conflict Inbox` (queue tray + work sheet + 260px rail, `57-01`). The status bar's crimson `N need review` pill opens it.
+  - Phones: the `Inbox` tab (`Today`, `Assets`, `Parts`, `Inbox`) with a crimson count badge. Sections `Needs review` and, for roles that have late entries, `Sent for review` (`57-15`, `57-22`).
+  - On a record: a crimson banner `<Field> needs review` + secondary `Settle in Conflict Inbox`, a `● Needs review · 2 values` mark beside the field, and a `Two values clashed` entry in Activity with `Review in Conflict Inbox` (`57-07`). In lists, a crimson `Needs review` chip in the trailing slot; a late entry shows the amber `Late entry` chip instead.
+- **Two kinds of item, one list:**
+  - **Two values clashed:** both values stand side by side. Nothing changes in Hum until someone chooses. Hum keeps showing the server value in the meantime.
+  - **Not applied:** Hum refused a change. The device keeps what the person entered and shows the reason in one plain sentence. Only the person who made it sees it (Proposed).
+- **Queue tray (web, 300px at 1440, 280px at 1024):**
+  - Title `Conflict Inbox` (20/600) + one line `Values that clashed or weren't applied. Nothing changes until someone chooses.`
+  - Supervisor, Manager, Admin: segmented control `Needs review N` | `Review queue N` (count in crimson / muted mono), then chips `Everyone's N` and `Mine N`.
+  - Everyone else: no segmented control and no chips; the list is titled `Needs review · yours` (`57-09`).
+  - Groups: `Two values clashed` and `Not applied · yours`, each with a mono count.
+  - Row: 16px kind icon (cube for an asset, flag for a flag), mono code, name 13/600 (one line, `…`), field + what happened 12/400, `<device or person> vs <person> · time` 11/400, crimson 7px dot. Selected row uses the standard selection ring.
+- **Work sheet, two values clashed (`57-01`):**
+  - Header: breadcrumb, mono `1 of 7`, previous/next buttons. Record tile, mono code, name, site path, `Open asset` link.
+  - Crimson `Needs review` pill, title `<Field> was changed in two places` (20/600), then who, where and when in plain words, ending `Nothing changes until someone chooses.`
+  - Two value cards of **equal weight**, side by side: `On <Name>'s phone` · mono `Device` tag, and `Already in Hum` · mono `Server` tag. Value at 22px (JetBrains Mono for codes, serials and numbers with units; Geist 17/600 for words and paths, which wrap and never truncate). Meta line with time and `no signal` when it applies. `Was <value>` row under a hairline. Secondary button under each value: `Keep device` `1`, `Keep server` `2`.
+  - Third row: `Neither is right?` + one helper line for the field + secondary `Enter corrected value` `3`. It opens inline under the cards with the field's own control (text field, state list, location tree), help `This value replaces both, and both stay in the audit trail.`, `Cancel` and primary `Save corrected value`; `Esc` cancels (`57-04`).
+  - Footer: lock icon + `Your choice, both values and your name go in the audit trail. <Name> and <Name> see what was kept.`
+  - Rail: `<Field> · history` (the #56 Activity entry layout, with mono `old → new`), `Who can settle this` in one sentence, and `Keys` (`1 · 2 · 3` keep device / server / enter, `J · K` next / previous, `⌘Z` undo the last choice).
+  - Before and after are never red and green, and neither card is preferred: no primary button, no "recommended" badge.
+- **Every conflict type (`57-13`):** text, choice/state, location, number with unit, changed then changed back (the server card's `Was` reads `7.5 kW, then 75 kW at 09:40`), one person on two devices (card labels name the device: `On this tablet`, `on a phone`), flag note. Same layout for all; only the value cell changes.
+- **Work sheet, not applied (`57-09`):** crimson `Needs review` pill, title in plain words (`This asset wasn't added`), the reason, then `What you entered` as label/value rows, then the choices as two equal cards, each with a helper line and its button:
+  - Value not valid: `Correct and resend` (primary) or `Discard`.
+  - Field you may not change, record gone: `Discard` only.
+  - **Refused offline create (Foundation rules 3 and 9):** `Flag it instead` (primary) or `Discard`, plus the amber printed-label note. `Flag it instead` opens a sheet filled from what was entered (`What's wrong`, `Where`, the photo), the label note again, `Send flag` and `Cancel` (`57-18`). After sending, the item leaves the list with a Snackbar `Flag sent for <name>. It left Needs review.` + `Undo` (`57-23`).
+  - Flag acted on first: the #97 card (`Attach this flag to <asset>` / `Leave it`).
+  - Footer: `Only you see this item. Your choice and the reason go in the audit trail.`
+- **Review queue (Supervisor, Manager, Admin, `57-05`, `57-06`):** filters `Why late` and `Record`; rows carry the amber `Late entry` chip and `After it was Retired · <Name>`. The sheet shows the Was/Now block, the author's note, a `Why it's late` timeline, and buttons that say their effect: `Accept & reopen`, `Accept & attach (fields unchanged)` for a Retired asset (Foundation rule 5: kept as a note, fields don't change), `Accept`, and `Reject`. Reject opens a 480px dialog with a required reason (`· required, <Name> sees this`, 500 characters) and `Reject entry`.
+- **After a choice (Proposed):** the row collapses to `Settled · kept <value> from <device or Hum>` with `Undo` for a few seconds, then leaves the list; focus moves to the next item. `⌘Z` / `Undo` takes the choice back before it is sent. A choice made offline is saved on the device and sent when it syncs; the card shows `Chosen · sends when this phone syncs` with `Undo`, the header pill reads `Queued · 1`, and if someone else's choice reaches Hum first, theirs stands and the person sees it (`57-21`).
+- **Phones (`57-15` to `57-29`):** list rows are inset groups (iOS) or outlined cards (Android) with a 32px kind tile, mono code above the name, a crimson dot and a chevron. Detail stacks the two value cards with full-width `Keep device` / `Keep server` (50pt iOS, 48dp Android), then `Enter corrected value`. Not applied items pin a helper line + primary + secondary at the bottom.
+- **Roles (`57-14`):** settling your own clash is Technician to Admin; `Everyone's`, `Review queue` and settling anyone's item are Supervisor, Manager and Admin (spec role table). A role that can't act never sees the control. `Flag it instead` only appears for roles that can flag but not add assets (Technician, Team lead).
+- **States:**
+  - **Empty (`57-11` A, `57-28`):** emerald check tile, `Nothing to review`, `When two values clash, or Hum can't apply a change, it shows here. Nothing changes until someone chooses.` The Inbox tab badge disappears.
+  - **Loading (`57-11` B):** skeleton rows and two skeleton value cards after 300ms; no spinner.
+  - **Couldn't load (`57-11` C, `57-29`):** `Couldn't load the Conflict Inbox` / `Your choices so far are saved. Nothing was lost.` + `Try again`. Android: Snackbar `Couldn't refresh the inbox.` + `Try again` over the cached list.
+  - **Offline:** web shows the inbox as of the last sync, banner `No connection. Showing the inbox as of 11:52. Reconnect to choose; phones keep working offline.`, and hides the three choice buttons (`57-11` D). Phones keep working offline (`57-21`).
+  - **Long text & 4-digit counts (`57-12`):** names truncate in the tray, wrap everywhere in the sheet; values and paths wrap in full; counts are tabular mono (`1,248`, `1 of 1,248`) and never wrap.
+  - **200% text (`57-22`):** one value card per screen height, `Was` stacked above its value, 64pt buttons, nothing truncates.
+- **Motion:** the settled row collapses in `200ms` `--ease-out` (height + opacity); the next item's content swaps at `0ms`. Under Reduce Motion the row fades only.
+- **Do:** say who changed what, on which device, and when, in the words the record uses; keep both values visible until someone chooses; show the reason for a refusal in one plain sentence.
+- **Don't:** pick a value for the person, colour either side as right or wrong, hide a refused change, disable a choice for a role (hide it), or send late entries here.
+- **Variants considered (`57-02`, `57-03`):** settle in place on the record page (good context, but 40 items means 40 pages, values sit in a narrow row, and a refused create has no record page); one-at-a-time triage (fast with keys, but hides scope and history and buries the Review queue). Its numbered keys moved into the pick.
 
 ### Complete State Matrix (Mandatory for Every Surface)
 
