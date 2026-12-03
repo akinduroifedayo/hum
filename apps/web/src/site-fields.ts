@@ -96,6 +96,15 @@ export function currencyOptions(
   return codes.map((code) => ({ code, label: currencyLabel(code, locale) }));
 }
 
+/** A currency as the site form and Sites panel show it: `USD — US dollar`. */
+export function currencyText(code: string, locale: string): string {
+  const label = currencyLabel(code, locale);
+  const suffix = ` (${code})`;
+  return label.endsWith(suffix)
+    ? `${code} — ${label.slice(0, -suffix.length)}`
+    : code;
+}
+
 export interface SiteChoices {
   timeZones: readonly TimeZoneOption[];
   currencies: readonly CurrencyOption[];

@@ -15,6 +15,7 @@ export interface Remembered {
 
 const DEVICE_KEY = "hum.device_id";
 const REMEMBERED_KEY = "hum.last_sign_in";
+const LAST_SITE_KEY = "hum.last_site";
 
 export function memoryStore(): KeyValueStore {
   const values = new Map<string, string>();
@@ -76,6 +77,18 @@ export function saveRemembered(
   remembered: Remembered,
 ): void {
   write(store, REMEMBERED_KEY, JSON.stringify(remembered));
+}
+
+/**
+ * The site this browser last opened, by id: a site's code can be edited, its
+ * id never changes.
+ */
+export function readLastSite(store: KeyValueStore): string | null {
+  return read(store, LAST_SITE_KEY);
+}
+
+export function saveLastSite(store: KeyValueStore, siteId: string): void {
+  write(store, LAST_SITE_KEY, siteId);
 }
 
 export function rememberedFrom(view: SessionView): Remembered {
