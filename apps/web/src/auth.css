@@ -20,7 +20,9 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: var(--space-3xl) var(--space-2xl);
+  /* 40px more below than above: the sheet sits 20px above centre, as drawn. */
+  padding: var(--space-3xl) var(--space-2xl)
+    calc(var(--space-3xl) + 2 * var(--space-xl));
   background: var(--bg-tray);
 }
 .auth-swap {
@@ -276,7 +278,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-md);
-  margin-bottom: var(--space-lg);
+  margin-bottom: var(--space-md);
 }
 .auth-step {
   white-space: nowrap;
