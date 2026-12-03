@@ -1,6 +1,6 @@
 # Android sync verification for Hum #204 and #182
 
-Tested a synthetic Clover fixture, Pixel 7 API 35, Expo Go SDK 58, real Hum API, PostgreSQL and the phone's SQLite. Baseline was main at de0ff63. The zero-queue error pair and offline add, rename and move retest used the compiled f1d768b bundle.
+Tested a synthetic Clover fixture, Pixel 7 API 35, Expo Go SDK 58, real Hum API, PostgreSQL and the phone's SQLite. Baseline was main at de0ff63. The runtime matrix below, the error-card captures and the manual retry used the compiled f1d768b bundle.
 
 ## Reconnect
 
@@ -12,13 +12,14 @@ On baseline, the phone kept three changes queued for 62 seconds after the API ca
 
 | Candidate check | First push at the API | Last push confirmed | Server readback |
 | --- | ---: | ---: | --- |
-| Foreground, connection to API restored | 4.1 s | 4.1 s | One row and one receipt |
+| Foreground, connection to API restored | 2.1 s | 2.1 s | One row and one receipt |
+| Foreground, one request deliberately left hanging | 12.7 s | 12.8 s | One row and one receipt |
 | Offline relaunch, add, rename and move | 4.9 s | 9.9 s | One correctly moved row, three distinct change receipts, one create and two update audit entries |
-| 50 distinct queued creates | 1.8 s | 2.5 s | 50 rows, 50 unique codes, 50 receipts and 50 create audit entries |
+| 50 distinct queued creates | 1.0 s | 1.4 s | 50 rows, 50 unique codes, 50 receipts and 50 create audit entries |
 
-The 50-change run seeded the isolated device queue through Hum's own store APIs and measured the time until the last HTTP push response. It had a 2.9 s pull completion. The foreground run delayed forwarding one request to keep Uploading observable. In the offline relaunch case the fixture dropped a committed reply, so the phone retried the same change. Its audit and receipt counts showed one application per change.
+The 50-change run seeded the isolated device queue through Hum's own store APIs and measured the time until the last HTTP push response. The pull completed in 1.6 s. An earlier candidate measured 4.1 s for foreground reconnect with an artificial forwarding delay and 2.5 s for all 50 uploads. In the hung-request run, the app had a queued push waiting for an answer when the API became reachable. The request timeout and retry brought the next push in before the 15-second target. In the offline relaunch case the fixture dropped a committed reply, so the phone retried the same change. Its audit and receipt counts showed one application per change.
 
-[Queued before reconnect](three-queued.png) · [Uploading as the push begins](three-uploading.png) · [Synced after pull](three-synced.png)
+[Queued before reconnect](three-queued.png) · [Uploading as the push begins](three-uploading.png) · [Synced after pull](three-synced.png) · [50 queued](exact-batch-queued.png) · [50 synced](exact-batch-synced.png)
 
 ## Try again
 
