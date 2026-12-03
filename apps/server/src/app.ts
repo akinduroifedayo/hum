@@ -281,15 +281,13 @@ export function createApp({
     async function handle(c: Context) {
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);
-      let request: T;
       try {
-        request = parse(await c.req.json());
+        return c.json(await run(who.identity, parse(await c.req.json())));
       } catch (err) {
         if (err instanceof ProtocolError || err instanceof SyntaxError)
           return c.json({ error: err.message }, 400);
         throw err;
       }
-      return c.json(await run(who.identity, request));
     };
 
   app.post(
