@@ -1,0 +1,23 @@
+import { isRole, type Role } from "./roles.ts";
+
+/** Readers for the API's JSON at the client boundary. */
+
+export class SessionViewError extends Error {
+  override name = "SessionViewError";
+}
+
+export function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function str(value: unknown, path: string): string {
+  if (typeof value !== "string")
+    throw new SessionViewError(`${path} is not text`);
+  return value;
+}
+
+export function role(value: unknown, path: string): Role {
+  if (typeof value !== "string" || !isRole(value))
+    throw new SessionViewError(`${path} is not a role`);
+  return value;
+}

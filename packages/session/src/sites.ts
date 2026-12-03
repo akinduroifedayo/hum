@@ -1,0 +1,254 @@
+import type { SetupProblem } from "./auth.ts";
+import { isObject, role, SessionViewError, str } from "./parse.ts";
+import type { Role } from "./roles.ts";
+
+/**
+ * The sites API's shapes (Sites rule 10, Foundation rule 7), shared by the
+ * server, the web app and the phone. Sites change online only (Foundation
+ * rule 6); devices read them through the session and sync.
+ */
+
+export interface SiteInput {
+  name: string;
+  code: string;
+  time_zone: string;
+  currency: string;
+}
+
+export type SiteField = keyof SiteInput;
+
+/** The site form's fields, in the order it shows them. */
+export const SITE_FIELDS: readonly SiteField[] = [
+  "name",
+  "code",
+  "time_zone",
+  "currency",
+];
+
+/** One site as `GET /api/sites` lists it. */
+export interface SiteDetails {
+  id: string;
+  code: string;
+  name: string;
+  time_zone: string;
+  currency: string;
+  /** People who belong to the site. */
+  people: number;
+  /** ISO 8601. */
+  created_at: string;
+  /** The creator's name; null when a system actor created it. */
+  created_by: string | null;
+  /** Every role the person holds at this site, company-level ones included. */
+  roles: Role[];
+  may_edit: boolean;
+}
+
+/** What `GET /api/sites` answers: only the person's own sites. */
+export interface SitesView {
+  sites: SiteDetails[];
+  may_create: boolean;
+}
+
+/** The `error` of every 4xx answer from the sites API. */
+export type SiteError =
+  | { error: "not_allowed" }
+  | { error: "not_found" }
+  | { error: "invalid"; field: SiteField; problem: SetupProblem }
+  /** A body that is not a JSON object of site fields. */
+  | { error: "bad_request" }
+  /** `taken_by` is the holder's name, null when it is not one of the person's sites. */
+  | { error: "code_taken"; taken_by: string | null }
+  | { error: "signed_out" }
+  | { error: "session_ended" };
+
+const MAX_NAME_LENGTH = 200;
+const SITE_CODE = /^[A-Z0-9-]{2,4}$/;
+const CURRENCY = /^[A-Z]{3}$/;
+
+export function nameProblem(name: string): SetupProblem | null {
+  if (name.trim() === "") return "blank";
+  if (name.trim().length > MAX_NAME_LENGTH) return "too_long";
+  return null;
+}
+
+/** Site codes are stored upper-case (DESIGN.md: 2–4 characters). */
+export function normaliseSiteCode(code: string): string {
+  return code.trim().toUpperCase();
+}
+
+const NORMALISE: Record<SiteField, (value: string) => string> = {
+  name: (name) => name.trim(),
+  code: normaliseSiteCode,
+  time_zone: (zone) => zone.trim(),
+  currency: (currency) => currency.trim().toUpperCase(),
+};
+
+const CHECK: Record<SiteField, (value: string) => SetupProblem | null> = {
+  name: nameProblem,
+  code: (code) =>
+    code.trim() === ""
+      ? "blank"
+      : SITE_CODE.test(NORMALISE.code(code))
+        ? null
+        : "bad_code",
+  time_zone: (zone) => (zone.trim() === "" ? "blank" : null),
+  currency: (currency) =>
+    currency.trim() === ""
+      ? "blank"
+      : CURRENCY.test(NORMALISE.currency(currency))
+        ? null
+        : "bad_currency",
+};
+
+/**
+ * The first problem with the site fields given, in form order; fields left
+ * out are not checked. The server also checks the time zone against its list.
+ */
+export function siteProblem(
+  input: Partial<SiteInput>,
+): { field: SiteField; problem: SetupProblem } | null {
+  for (const field of SITE_FIELDS) {
+    const value = input[field];
+    const problem = value === undefined ? null : CHECK[field](value);
+    if (problem) return { field, problem };
+  }
+  return null;
+}
+
+/** Site fields as stored: trimmed, code and currency upper-case. */
+export function normaliseSite(input: SiteInput): SiteInput;
+export function normaliseSite(input: Partial<SiteInput>): Partial<SiteInput>;
+export function normaliseSite(input: Partial<SiteInput>): Partial<SiteInput> {
+  const normal: Partial<SiteInput> = {};
+  for (const field of SITE_FIELDS) {
+    const value = input[field];
+    if (value !== undefined) normal[field] = NORMALISE[field](value);
+  }
+  return normal;
+}
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+function calendarDay(instant: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  }).formatToParts(instant);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((p) => p.type === type)?.value);
+  return { year: part("year"), month: part("month"), day: part("day") };
+}
+
+/**
+ * The calendar day of `instant` at a site, for lines like "Created today" or
+ * "Created 2 Dec 2026". Days are the site's, never the viewer's.
+ */
+export function siteDay(
+  instant: string | Date,
+  timeZone: string,
+  now: Date,
+): { kind: "today" } | { kind: "date"; text: string } {
+  const day = calendarDay(new Date(instant), timeZone);
+  const today = calendarDay(now, timeZone);
+  if (
+    day.year === today.year &&
+    day.month === today.month &&
+    day.day === today.day
+  )
+    return { kind: "today" };
+  return {
+    kind: "date",
+    text: `${day.day} ${MONTHS[day.month - 1]} ${day.year}`,
+  };
+}
+
+function int(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0)
+    throw new SessionViewError(`${path} is not a count`);
+  return value;
+}
+
+function bool(value: unknown, path: string): boolean {
+  if (typeof value !== "boolean")
+    throw new SessionViewError(`${path} is not true or false`);
+  return value;
+}
+
+/** Reads one site of the sites API from JSON, or throws SessionViewError. */
+export function parseSiteDetails(body: unknown, path = "site"): SiteDetails {
+  if (!isObject(body)) throw new SessionViewError(`${path} is not an object`);
+  if (!Array.isArray(body.roles))
+    throw new SessionViewError(`${path}.roles is not a list`);
+  return {
+    id: str(body.id, `${path}.id`),
+    code: str(body.code, `${path}.code`),
+    name: str(body.name, `${path}.name`),
+    time_zone: str(body.time_zone, `${path}.time_zone`),
+    currency: str(body.currency, `${path}.currency`),
+    people: int(body.people, `${path}.people`),
+    created_at: str(body.created_at, `${path}.created_at`),
+    created_by:
+      body.created_by === null
+        ? null
+        : str(body.created_by, `${path}.created_by`),
+    roles: body.roles.map((r, i) => role(r, `${path}.roles[${i}]`)),
+    may_edit: bool(body.may_edit, `${path}.may_edit`),
+  };
+}
+
+/** Reads `GET /api/sites` from JSON, or throws SessionViewError. */
+export function parseSitesView(body: unknown): SitesView {
+  if (!isObject(body)) throw new SessionViewError("sites is not an object");
+  if (!Array.isArray(body.sites))
+    throw new SessionViewError("sites is not a list");
+  return {
+    sites: body.sites.map((site, i) => parseSiteDetails(site, `sites[${i}]`)),
+    may_create: bool(body.may_create, "may_create"),
+  };
+}
+
+function isSiteField(value: unknown): value is SiteField {
+  return SITE_FIELDS.some((field) => field === value);
+}
+
+/** Reads the `error` of a 4xx answer, or null when it isn't one of ours. */
+export function parseSiteError(body: unknown): SiteError | null {
+  if (!isObject(body) || typeof body.error !== "string") return null;
+  switch (body.error) {
+    case "not_allowed":
+    case "not_found":
+    case "bad_request":
+    case "signed_out":
+    case "session_ended":
+      return { error: body.error };
+    case "invalid":
+      return isSiteField(body.field) && typeof body.problem === "string"
+        ? {
+            error: "invalid",
+            field: body.field,
+            problem: body.problem as SetupProblem,
+          }
+        : null;
+    case "code_taken":
+      return typeof body.taken_by === "string" || body.taken_by === null
+        ? { error: "code_taken", taken_by: body.taken_by }
+        : null;
+    default:
+      return null;
+  }
+}

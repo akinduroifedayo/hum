@@ -11,7 +11,7 @@ import {
   type Client,
   isRole,
   normaliseEmail,
-  normaliseSiteCode,
+  normaliseSite,
   type Role,
   type SessionView,
   type SetupField,
@@ -22,6 +22,7 @@ import {
   type Units,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
+import { siteVisibleTo } from "./access.ts";
 import {
   DUMMY_HASH,
   hashPassword,
@@ -141,13 +142,12 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       code: string;
       name: string;
       time_zone: string;
+      currency: string;
     }>(
-      `SELECT s.id, s.code, s.name, s.time_zone FROM site s
-       WHERE s.organisation_id = $1 AND s.deleted_at IS NULL
-         AND ($3 OR EXISTS (SELECT 1 FROM site_member m WHERE m.site_id = s.id
-                            AND m.person_id = $2::text AND m.deleted_at IS NULL))
+      `SELECT s.id, s.code, s.name, s.time_zone, s.currency FROM site s
+       WHERE ${siteVisibleTo("$1")}
        ORDER BY s.code`,
-      [person.organisation_id, personId, companyRole !== null],
+      [personId],
     );
     const roles: Role[] = companyRole ? [companyRole] : [];
     return {
@@ -348,10 +348,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
         });
         const site = await createRecord<RecordFields>(tx, "site", {
           organisation_id: organisation.id,
-          name: request.site.name.trim(),
-          code: normaliseSiteCode(request.site.code),
-          time_zone: request.site.time_zone.trim(),
-          currency: request.site.currency.trim().toUpperCase(),
+          ...normaliseSite(request.site),
         });
         await createRecord(tx, "site_member", {
           site_id: site.id,

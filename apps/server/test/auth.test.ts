@@ -176,6 +176,7 @@ describe("first run (Sites rule 10, Foundation rule 7)", () => {
             code: "D02",
             name: "Dallas Plant 02",
             time_zone: "America/Chicago",
+            currency: "USD",
             roles: ["Admin"],
           },
         ],
