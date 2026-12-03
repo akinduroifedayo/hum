@@ -1,8 +1,9 @@
 import { normaliseSiteCode, type SetupField } from "@hum/session";
 import { useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, type TextInputInstance } from "react-native";
+import { useShell } from "../shell/ui";
 import { authApi, type PhoneSignIn } from "./api.ts";
-import { firstRun } from "./copy.ts";
+import { firstRun, signIn } from "./copy.ts";
 import {
   choices,
   emptyForm,
@@ -29,8 +30,6 @@ import {
   TextButton,
 } from "./ui";
 
-const sameText = (value: string) => value;
-
 export function FirstRunScreen({
   state,
   deviceId,
@@ -47,6 +46,9 @@ export function FirstRunScreen({
   ) => Promise<void>;
 }) {
   const { step } = state;
+  const { platform } = useShell();
+  const passwordPlaceholder =
+    platform === "ios" ? signIn.passwordPlaceholder : undefined;
   const [form, setForm] = useState<FirstRunForm>(emptyForm);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [offline, setOffline] = useState(false);
@@ -132,6 +134,7 @@ export function FirstRunScreen({
     <AuthFrame
       header={<StepHeader step={step} />}
       title={copy.title}
+      help={copy.intro(organisation)}
       primary={
         <PrimaryButton
           label={step === 2 ? firstRun.create : firstRun.next}
@@ -140,40 +143,40 @@ export function FirstRunScreen({
           onPress={next}
         />
       }
-      below={<TextButton label={firstRun.back} onPress={back} />}
+      below={<TextButton label={firstRun.back} tone="neutral" onPress={back} />}
       footnote={copy.footer ? <Footnote>{copy.footer}</Footnote> : null}
     >
       {offline ? (
         <Note
           tone="neutral"
+          icon="no-connection"
           title={firstRun.noConnection.title}
           body={firstRun.noConnection.body}
         />
       ) : null}
       {step === 0 ? (
-        <>
-          <Note tone="neutral" body={firstRun.serverIsNew} />
-          <FieldGroup>
-            <Field
-              label={firstRun.organisation}
-              stacked
-              value={form.organisation}
-              onChangeText={set("organisation", "organisation.name")}
-              error={errorFor("organisation.name")}
-              help={firstRun.organisationHelp}
-              autoCapitalize="words"
-              autoFocus
-              returnKeyType="next"
-              onSubmitEditing={next}
-            />
-          </FieldGroup>
-        </>
+        <FieldGroup>
+          <Field
+            label={firstRun.organisation}
+            stacked
+            value={form.organisation}
+            placeholder={firstRun.organisationPlaceholder}
+            onChangeText={set("organisation", "organisation.name")}
+            error={errorFor("organisation.name")}
+            help={firstRun.organisationHelp}
+            autoCapitalize="words"
+            autoFocus
+            returnKeyType="next"
+            onSubmitEditing={next}
+          />
+        </FieldGroup>
       ) : null}
       {step === 1 ? (
         <FieldGroup>
           <Field
             label={firstRun.name}
             value={form.name}
+            placeholder={firstRun.namePlaceholder}
             onChangeText={set("name", "admin.name")}
             error={errorFor("admin.name")}
             textContentType="name"
@@ -188,6 +191,7 @@ export function FirstRunScreen({
             ref={refs.email}
             label={firstRun.email}
             value={form.email}
+            placeholder={signIn.emailPlaceholder}
             onChangeText={set("email", "admin.email")}
             error={errorFor("admin.email")}
             keyboardType="email-address"
@@ -206,6 +210,7 @@ export function FirstRunScreen({
             onChangeText={set("password", "admin.password")}
             error={errorFor("admin.password")}
             help={firstRun.passwordHelp}
+            placeholder={passwordPlaceholder}
             secureTextEntry={!showPassword}
             textContentType="newPassword"
             autoComplete="new-password"
@@ -228,6 +233,7 @@ export function FirstRunScreen({
             <Field
               label={firstRun.siteName}
               value={form.siteName}
+              placeholder={firstRun.siteNamePlaceholder}
               onChangeText={set("siteName", "site.name")}
               error={errorFor("site.name")}
               editable={!loading}
@@ -241,6 +247,7 @@ export function FirstRunScreen({
               ref={refs.siteCode}
               label={firstRun.siteCode}
               value={form.siteCode}
+              placeholder={firstRun.siteCodePlaceholder}
               onChangeText={set("siteCode", "site.code")}
               error={errorFor("site.code")}
               help={firstRun.siteCodeHelp}
@@ -262,7 +269,11 @@ export function FirstRunScreen({
             />
             <ChoiceField
               label={firstRun.currency}
-              value={form.currency || firstRun.choose}
+              value={
+                form.currency
+                  ? firstRun.currencyValue(form.currency)
+                  : firstRun.choose
+              }
               error={errorFor("site.currency")}
               help={firstRun.fromPhone}
               onPress={() => setPicking("currency")}
@@ -275,7 +286,9 @@ export function FirstRunScreen({
             }
             options={picking === "currency" ? currencies : timeZones}
             selected={picking === "currency" ? form.currency : form.timeZone}
-            labelOf={picking === "currency" ? sameText : timeZoneLabel}
+            labelOf={
+              picking === "currency" ? firstRun.currencyValue : timeZoneLabel
+            }
             onPick={(value) => {
               if (picking === "currency")
                 set("currency", "site.currency")(value.toUpperCase());

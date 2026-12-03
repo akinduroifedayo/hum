@@ -82,7 +82,6 @@ export const noSite = {
 
 export const firstRun = {
   stepOf: (n: number) => `Step ${n} of 3`,
-  serverIsNew: "This server is new.",
   noConnection: {
     title: "No connection",
     body: "Setting up Hum needs a connection. Check Wi-Fi or the network, then try again.",
@@ -92,25 +91,51 @@ export const firstRun = {
   steps: [
     {
       title: "Set up Hum",
+      intro: (_organisation: string) =>
+        "This server is new. Create your organisation, your admin login and your first site.",
       footer:
         "Joining a company that already uses Hum? Ask your admin for an invite link.",
     },
-    { title: "Create your admin login", footer: null },
-    { title: "Add your first site", footer: null },
+    {
+      title: "Create your admin login",
+      intro: (organisation: string) =>
+        `You’ll be the first Admin of ${organisation}. You can invite everyone else later.`,
+      footer: null,
+    },
+    {
+      title: "Add your first site",
+      intro: (_organisation: string) =>
+        "A site is one plant or facility, with its own assets, storerooms, crews, time zone and currency. You can add more sites later.",
+      footer: null,
+    },
   ] as const,
   organisation: "Organisation name",
+  organisationPlaceholder: "For example, Northfield Foods",
   organisationHelp:
     "The company using Hum. Every site and person sits inside it.",
   name: "Name",
+  namePlaceholder: "Your full name",
   email: "Email",
   password: "Password",
   passwordHelp:
     "At least 12 characters. Hum checks it against lists of leaked passwords.",
   siteName: "Site name",
+  siteNamePlaceholder: "For example, Dallas Plant 02",
   siteCode: "Short code",
-  siteCodeHelp: "Shown on the site chip at the top of the app.",
+  siteCodePlaceholder: "D02",
+  siteCodeHelp:
+    "Shown on the site chip at the top of the app. 2 to 4 characters.",
   timeZone: "Time zone",
   currency: "Currency",
+  /** `US Dollar (USD)`, or the bare code when the phone has no name for it. */
+  currencyValue: (code: string) => {
+    try {
+      const name = new Intl.DisplayNames(["en"], { type: "currency" }).of(code);
+      return name && name !== code ? `${name} (${code})` : code;
+    } catch {
+      return code;
+    }
+  },
   fromPhone:
     "Filled in from this phone. Change them if the site is somewhere else.",
   choose: "Choose",
