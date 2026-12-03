@@ -87,14 +87,31 @@ export function timeZoneLabel(
   return options.find((o) => o.id === id)?.label ?? id;
 }
 
+/** A currency's name in running text, like `US dollar` or `euro`. */
+function currencyName(code: string, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: code,
+    currencyDisplay: "name",
+    maximumFractionDigits: 0,
+  })
+    .formatToParts(1)
+    .filter((part) => part.type === "currency")
+    .map((part) => part.value)
+    .join("")
+    .trim();
+}
+
+/** Each currency in sentence case, then its code, like `US dollar (USD)`. */
 export function currencyOptions(
   codes: readonly string[],
   locale: string,
 ): CurrencyOption[] {
-  const names = new Intl.DisplayNames([locale], { type: "currency" });
   return codes.map((code) => {
-    const name = names.of(code);
-    return { code, label: name && name !== code ? `${name} (${code})` : code };
+    const name = currencyName(code, locale);
+    if (!name || name === code) return { code, label: code };
+    const sentence = name[0]?.toLocaleUpperCase(locale) + name.slice(1);
+    return { code, label: `${sentence} (${code})` };
   });
 }
 

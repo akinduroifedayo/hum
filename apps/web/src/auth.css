@@ -148,6 +148,9 @@
 .auth-chevron select {
   appearance: none;
 }
+.auth-chevron .auth-input.has-trailing {
+  padding-right: calc(var(--space-md) + 20px);
+}
 .auth-chevron input::-webkit-calendar-picker-indicator {
   display: none;
 }
