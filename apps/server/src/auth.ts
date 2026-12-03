@@ -246,13 +246,16 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       person_id: string;
       device_id: string;
       ended_reason: "signed_out" | "idle" | null;
+      removed: boolean;
       idle: boolean;
       stale: boolean;
     }>(
-      `SELECT id, person_id, device_id, ended_reason,
-              last_seen_at < clock_timestamp() - $2::interval AS idle,
-              last_seen_at < clock_timestamp() - $3::interval AS stale
-       FROM auth_session WHERE token_hash = $1`,
+      `SELECT s.id, s.person_id, s.device_id, s.ended_reason,
+              p.deleted_at IS NOT NULL AS removed,
+              s.last_seen_at < clock_timestamp() - $2::interval AS idle,
+              s.last_seen_at < clock_timestamp() - $3::interval AS stale
+       FROM auth_session s JOIN person p ON p.id = s.person_id
+       WHERE s.token_hash = $1`,
       [hashToken(token), IDLE_LIMIT, TOUCH_EVERY],
     );
     return res.rows[0];
@@ -390,6 +393,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
           error:
             session.ended_reason === "idle" ? "session_ended" : "signed_out",
         };
+      if (session.removed) return { ok: false, error: "signed_out" };
       if (session.idle) {
         await endSession(SESSIONS_ACTOR, session.id, "idle");
         return { ok: false, error: "session_ended" };

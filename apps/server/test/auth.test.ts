@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID, scryptSync } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { withActor } from "@hum/db";
+import { removeRecord, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
 import type { SessionView, SetupRequest } from "@hum/session";
 import type pg from "pg";
@@ -510,6 +510,29 @@ describe("signing in and out", () => {
       )[0]?.t ?? "";
     assert.ok(audit.includes("[redacted]"));
     for (const secret of secrets) assert.equal(audit.includes(secret), false);
+  });
+});
+
+describe("a removed person", () => {
+  let s: Server;
+  before(async () => {
+    s = await start();
+  });
+  after(() => s.close());
+
+  it("their open sessions answer signed_out", async () => {
+    const res = await s.post("/api/setup", setupBody({ client: "phone" }));
+    const { token, person } = (await res.json()) as SessionView & {
+      token: string;
+    };
+    const bearer = { authorization: `Bearer ${token}` };
+    assert.equal((await s.get("/api/session", bearer)).status, 200);
+    await withActor(s.pool, "test:admin", (tx) =>
+      removeRecord(tx, "person", person.id),
+    );
+    const after = await s.get("/api/session", bearer);
+    assert.equal(after.status, 401);
+    assert.deepEqual(await after.json(), { error: "signed_out" });
   });
 });
 
