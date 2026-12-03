@@ -1,5 +1,5 @@
 import { manageGroup, type Person, type Role, type Site } from "@hum/session";
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import {
   copy,
   laterVersionMessage,
@@ -15,6 +15,8 @@ function DockButton({
   label,
   className,
   current,
+  tipOpen,
+  onTip,
   onPress,
   children,
 }: {
@@ -22,6 +24,8 @@ function DockButton({
   label: string;
   className: string;
   current?: boolean;
+  tipOpen: boolean;
+  onTip: (show: boolean) => void;
   onPress: () => void;
   children: ReactNode;
 }) {
@@ -35,10 +39,18 @@ function DockButton({
         aria-current={current ? "page" : undefined}
         aria-describedby={tooltip.body ? tipId : undefined}
         onClick={onPress}
+        onPointerEnter={() => onTip(true)}
+        onPointerLeave={() => onTip(false)}
+        onFocus={() => onTip(true)}
+        onBlur={() => onTip(false)}
       >
         {children}
       </button>
-      <span className="dock-tip" role="tooltip" id={tipId}>
+      <span
+        className={`dock-tip${tipOpen ? " is-open" : ""}`}
+        role="tooltip"
+        id={tipId}
+      >
         <span className="dock-tip-head">
           <span className="dock-tip-title">{tooltip.title}</span>
           {tooltip.badge ? (
@@ -64,6 +76,22 @@ export function Dock({
   role: Role;
   notify: (message: string) => void;
 }) {
+  const [tip, setTip] = useState<string | null>(null);
+  const tipFor = (key: string) => ({
+    tipOpen: tip === key,
+    onTip: (show: boolean) =>
+      setTip((open) => (show ? key : open === key ? null : open)),
+  });
+
+  useEffect(() => {
+    if (tip === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setTip(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [tip]);
+
   return (
     <nav className="shell-dock" aria-label={copy.modulesNav}>
       <div className="dock-brand" role="img" aria-label={copy.hum}>
@@ -73,6 +101,7 @@ export function Dock({
         tooltip={{ title: site.name }}
         label={copy.siteBadgeLabel(site.code, site.name)}
         className="dock-badge"
+        {...tipFor("site")}
         onPress={() => notify(laterVersionMessage("siteSwitcher"))}
       >
         {site.code}
@@ -86,6 +115,7 @@ export function Dock({
               label={m.label}
               className={`dock-tile${m.built ? " is-active" : " is-unbuilt"}`}
               current={m.built}
+              {...tipFor(m.id)}
               onPress={() => {
                 const message = moduleMessage(m);
                 if (message) notify(message);
@@ -102,6 +132,7 @@ export function Dock({
             tooltip={{ title: copy.manage }}
             label={copy.manage}
             className="dock-tile"
+            {...tipFor("manage")}
             onPress={() => notify(laterVersionMessage("manage"))}
           >
             <Icon id="gear" size={20} />
@@ -111,6 +142,7 @@ export function Dock({
           tooltip={{ title: person.name }}
           label={copy.accountLabel(person.name)}
           className="dock-avatar"
+          {...tipFor("account")}
           onPress={() => notify(laterVersionMessage("account"))}
         >
           <span aria-hidden="true">{person.initials}</span>

@@ -212,8 +212,7 @@
     transform var(--duration-fade) var(--ease-out),
     visibility 0s linear var(--duration-fade);
 }
-.dock-item:hover .dock-tip,
-.dock-item:focus-within .dock-tip {
+.dock-tip.is-open {
   opacity: 1;
   visibility: visible;
   transform: none;
