@@ -137,7 +137,7 @@ export function LocationTree({
           <div
             key={row.id ?? ""}
             id={rowId(row.id)}
-            role={leaving ? undefined : "treeitem"}
+            role="treeitem"
             aria-hidden={leaving || undefined}
             inert={leaving}
             onAnimationEnd={leaving ? () => setClosing(null) : undefined}
