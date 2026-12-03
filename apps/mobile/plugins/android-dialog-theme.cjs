@@ -13,13 +13,22 @@ const {
 const fs = require("node:fs");
 const path = require("node:path");
 
-/** Token values, light and dark; test/android-dialog-theme.test.ts keeps them equal to @hum/tokens. */
-const dialogColors = {
-  humDialogAccent: { light: "#1D4ED8", dark: "#60A5FA" }, // signal-focus
-  humDialogSurface: { light: "#FFFFFF", dark: "#1C222D" }, // bg-sheet / bg-elevated
-  humDialogText: { light: "#111317", dark: "#F3F4F6" }, // text-primary
-  humDialogTextSecondary: { light: "#4B5563", dark: "#D1D5DB" }, // text-secondary
+const { humTheme } = require("@hum/tokens");
+
+/** Resource colour name → its `humTheme` colour in each scheme. */
+const dialogColorKeys = {
+  humDialogAccent: { light: "focus", dark: "focus" },
+  humDialogSurface: { light: "surface", dark: "surfaceElevated" },
+  humDialogText: { light: "textPrimary", dark: "textPrimary" },
+  humDialogTextSecondary: { light: "textSecondary", dark: "textSecondary" },
 };
+
+const dialogColors = Object.fromEntries(
+  Object.entries(dialogColorKeys).map(([name, keys]) => [
+    name,
+    { light: humTheme.light[keys.light], dark: humTheme.dark[keys.dark] },
+  ]),
+);
 
 const DIALOG_THEME = "Theme.Hum.Dialog.Alert";
 const DIALOG_BUTTON = "Widget.Hum.Dialog.Button";

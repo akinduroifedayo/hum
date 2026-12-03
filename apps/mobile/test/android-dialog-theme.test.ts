@@ -36,7 +36,7 @@ const item = (xml: Xml, style: string, name: string) =>
     ?.item.find((i) => i.$.name === name)?._;
 
 describe("Android dialog theme (49-34, standalone builds)", () => {
-  it("takes its colours from the tokens, light and dark", () => {
+  it("reads its colours from the tokens, light and dark", () => {
     for (const scheme of ["light", "dark"] as const) {
       const theme = humTheme[scheme];
       const { dialogColors: c } = plugin;
