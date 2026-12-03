@@ -1,4 +1,4 @@
-import { buildTree } from "@hum/session";
+import { type AssetType, buildAssetTree } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import {
   Fragment,
@@ -12,19 +12,24 @@ import {
 import {
   Animated,
   BackHandler,
-  ScrollView,
+  FlatList,
   StyleSheet,
   TextInput,
   View,
 } from "react-native";
+import { OptionSheet } from "../asset-types/ui";
+import { AssetDetails, AssetRow, assetPill } from "../assets/AssetDetails";
+import { AssetForm } from "../assets/AssetForm";
+import { assetCopy } from "../assets/copy.ts";
+import type { AssetEdit, AssetEditResult, AssetNode } from "../assets/store.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin, touchTarget } from "../shell/layout.ts";
 import { EmptyState, NoConnection, SyncPill } from "../shell/parts";
 import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { emptySite, locations, search as searchCopy } from "./copy.ts";
+import { emptySite, locations, rowPill, search as searchCopy } from "./copy.ts";
 import { LocationForm, RenameDialog } from "./LocationForm";
-import { LocationRow } from "./LocationRow";
+import { LocationRow, RowPill } from "./LocationRow";
 import { MovePicker } from "./MovePicker";
 import { RowMenu } from "./RowMenu";
 import type { EditResult, LocationEdit, LocationNode } from "./store.ts";
@@ -32,19 +37,26 @@ import {
   addLabel,
   type Hit,
   levelOf,
+  type Pill,
+  pillFor,
   type Row,
   rowActions,
+  SEPARATOR,
   searchLocations,
+  shortPath,
   type Tree,
 } from "./view.ts";
 
-/** What the Assets tab reads and writes; the phone's store sits behind it. */
-export interface LocationsData {
+/** What the Assets tab reads and writes; asset rows come only from the phone store. */
+export interface AssetsData {
   nodes: readonly LocationNode[];
+  assets: readonly AssetNode[];
+  /** Null until a type catalog has been fetched on this phone. */
+  types: readonly AssetType[] | null;
   /** The site's first download is still running. */
   loading: boolean;
-  /** null while the store isn't open: nothing can be changed. */
   edit: ((edit: LocationEdit) => EditResult) | null;
+  editAsset: ((edit: AssetEdit) => AssetEditResult) | null;
 }
 
 type MenuOverlay = { kind: "menu"; id: string; top: number | null };
@@ -53,57 +65,105 @@ type Overlay =
   | MenuOverlay
   | { kind: "add"; parentId: string | null; fromMenu?: MenuOverlay }
   | { kind: "rename"; id: string; fromMenu: MenuOverlay }
-  | { kind: "move"; id: string; fromMenu: MenuOverlay };
+  | { kind: "move"; id: string; fromMenu: MenuOverlay }
+  | { kind: "add-here"; locationId: string }
+  | {
+      kind: "add-asset";
+      locationId: string;
+      parentId: string | null;
+      fromMenu?: MenuOverlay;
+    }
+  | { kind: "asset-actions" }
+  | { kind: "edit-asset" };
 
 interface Nav {
   site: string;
   level: string | null;
+  assetId: string | null;
   /** null: not searching. */
   query: string | null;
   overlay: Overlay | null;
 }
 
-export interface Assets {
-  tree: Tree;
-  site: { id: string; name: string };
-  level: string | null;
-  query: string | null;
-  overlay: Overlay | null;
-  addLabel: string;
-  open: (level: string | null) => void;
-  search: (query: string | null) => void;
-  show: (overlay: Overlay | null) => void;
-}
-
-/** The Assets tab's place in the tree, kept by the shell so its `+` adds to the open level. */
+/** The shell owns the place in the trees so its add button can use it. */
 export function useAssets(
-  data: LocationsData,
+  data: AssetsData,
   site: { id: string; name: string },
-): Assets {
-  const tree = useMemo(() => buildTree(data.nodes), [data.nodes]);
-  const fresh: Nav = { site: site.id, level: null, query: null, overlay: null };
+) {
+  const assetTree = useMemo(
+    () => buildAssetTree(data.nodes, data.assets),
+    [data.nodes, data.assets],
+  );
+  const types = useMemo(
+    () => new Map(data.types?.map((type) => [type.id, type])),
+    [data.types],
+  );
+  const tree = assetTree.locations;
+  const fresh: Nav = {
+    site: site.id,
+    level: null,
+    assetId: null,
+    query: null,
+    overlay: null,
+  };
   const [saved, setNav] = useState<Nav>(fresh);
   const nav = saved.site === site.id ? saved : fresh;
   const set = (change: Partial<Nav>) => setNav({ ...nav, ...change });
   const level = nav.level !== null && tree.get(nav.level) ? nav.level : null;
+  const asset = nav.assetId === null ? undefined : assetTree.get(nav.assetId);
+  const location = level === null ? undefined : tree.get(level);
   return {
     tree,
+    assetTree,
+    types,
     site,
     level,
+    asset,
     query: nav.query,
     overlay: nav.overlay,
-    addLabel: addLabel(tree, site.name, level),
-    open: (to) => set({ level: to, query: null, overlay: null }),
-    search: (query) => set({ query }),
-    show: (overlay) => set({ overlay }),
+    addLabel: asset
+      ? assetCopy.newChild
+      : location
+        ? assetCopy.addIn(location.name)
+        : addLabel(tree, site.name, level),
+    add: () =>
+      set({
+        overlay: asset
+          ? {
+              kind: "add-asset",
+              locationId: asset.location_id,
+              parentId: asset.id,
+            }
+          : level !== null
+            ? { kind: "add-here", locationId: level }
+            : { kind: "add", parentId: null },
+      }),
+    open: (to: string | null) =>
+      set({ level: to, assetId: null, query: null, overlay: null }),
+    openAsset: (id: string) => {
+      const node = assetTree.get(id);
+      set({
+        level: node?.location_id ?? nav.level,
+        assetId: id,
+        query: null,
+        overlay: null,
+      });
+    },
+    search: (query: string | null) => set({ query }),
+    show: (overlay: Overlay | null) => set({ overlay }),
   };
 }
-
-const noStore = (): EditResult => {
-  throw new Error("locations can't change before the phone store opens");
-};
+type Assets = ReturnType<typeof useAssets>;
 
 const parentOf = (tree: Tree, id: string) => tree.path(id).at(-1)?.id ?? null;
+
+type ContentRow =
+  | { kind: "location"; row: Row | Hit }
+  | { kind: "asset"; row: AssetNode; path?: string };
+
+type ListRow =
+  | { kind: "section"; title: string; count: number }
+  | (ContentRow & { first: boolean; last: boolean });
 
 export function AssetsTab({
   assets,
@@ -116,7 +176,7 @@ export function AssetsTab({
   onMessage,
 }: {
   assets: Assets;
-  data: LocationsData;
+  data: AssetsData;
   status: ShellStatus;
   mayEdit: boolean;
   /** The shell's own header, shown at the site level. */
@@ -126,14 +186,40 @@ export function AssetsTab({
   onMessage: (text: string) => void;
 }) {
   const { platform } = useShell();
-  const { tree, site, level: levelId, query, overlay } = assets;
-  const level = levelOf(tree, site.name, levelId);
+  const {
+    tree,
+    assetTree,
+    types,
+    site,
+    level: levelId,
+    asset,
+    query,
+    overlay,
+  } = assets;
   const searching = query !== null;
-  const goUp = () =>
-    assets.open(levelId === null ? null : parentOf(tree, levelId));
+  const level = useMemo(
+    () => levelOf(tree, site.name, levelId),
+    [tree, site.name, levelId],
+  );
+  const parents = asset ? assetTree.parents(asset.id) : [];
+  const locationPath = asset ? assetTree.locationPath(asset.id) : [];
+  const parent = parents.at(-1);
+  const place = locationPath.at(-1);
+  const back = parent?.name ?? place?.name ?? level.back;
+  const canWriteAssets = mayEdit && data.editAsset !== null;
+  const canEditAsset =
+    canWriteAssets && place !== undefined && asset?.state !== "retired";
+  const type = asset?.asset_type_id
+    ? types.get(asset.asset_type_id)
+    : undefined;
+  const goUp = () => {
+    if (parent) assets.openAsset(parent.id);
+    else if (asset) assets.open(place?.id ?? null);
+    else assets.open(levelId === null ? null : parentOf(tree, levelId));
+  };
 
   useEffect(() => {
-    if (!searching && levelId === null) return;
+    if (!searching && levelId === null && !asset) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (searching) assets.search(null);
       else goUp();
@@ -144,54 +230,101 @@ export function AssetsTab({
 
   const openMenu = (id: string, top: number | null) =>
     assets.show({ kind: "menu", id, top });
-  const rows = (items: readonly (Row | Hit)[]) => (
-    <RowGroup>
-      {items.map((row) => (
-        <LocationRow
-          key={row.id}
-          row={row}
-          path={"path" in row ? row.path : null}
-          onOpen={() => assets.open(row.id)}
-          onMenu={
-            rowActions(row.name, mayEdit).length > 0
-              ? (y) => openMenu(row.id, y)
-              : undefined
-          }
-          onMessage={onMessage}
-        />
-      ))}
-    </RowGroup>
-  );
+  const list = useMemo(() => {
+    const rows: ListRow[] = [];
+    const group = <T,>(
+      items: readonly T[],
+      row: (item: T) => ContentRow,
+      title: string,
+    ) => {
+      if (items.length === 0) return;
+      rows.push({ kind: "section", title, count: items.length });
+      items.forEach((item, i) => {
+        rows.push({
+          ...row(item),
+          first: i === 0,
+          last: i === items.length - 1,
+        });
+      });
+    };
+    if (query !== null) {
+      group(
+        searchLocations(tree, site.name, query),
+        (row) => ({ kind: "location", row }),
+        locations.section,
+      );
+      group(
+        assetTree.search(query, 100),
+        (hit) => ({
+          kind: "asset",
+          row: hit.asset,
+          path: shortPath([
+            site.name,
+            ...hit.locations.map((l) => l.name),
+            ...hit.parents.map((p) => p.name),
+          ]),
+        }),
+        assetCopy.section,
+      );
+    } else if (asset) {
+      group(
+        assetTree.children(asset.id),
+        (row) => ({ kind: "asset", row }),
+        assetCopy.children,
+      );
+    } else {
+      group(
+        level.rows,
+        (row) => ({
+          kind: "location",
+          row: { ...row, assetCount: assetTree.countIn(row.id) },
+        }),
+        locations.section,
+      );
+      if (level.location)
+        group(
+          assetTree.roots(level.location.id),
+          (row) => ({ kind: "asset", row }),
+          assetCopy.atLocation(level.location.name),
+        );
+      else
+        group(
+          data.assets.filter(
+            (row) => row.sync === "needs_review" && !tree.get(row.location_id),
+          ),
+          (row) => ({ kind: "asset", row }),
+          rowPill.needs_review,
+        );
+    }
+    return rows;
+  }, [asset, assetTree, data.assets, level, query, site.name, tree]);
 
   const siteEmpty =
-    !searching && !data.loading && levelId === null && level.rows.length === 0;
-  let body: ReactNode;
+    !searching &&
+    !data.loading &&
+    !asset &&
+    levelId === null &&
+    list.length === 0;
+  let empty: ReactNode;
   if (searching) {
-    const hits = searchLocations(tree, site.name, query);
-    body = (
-      <>
-        <Searching site={site.name} />
-        {query.trim() === "" ? null : hits.length > 0 ? (
-          rows(hits)
-        ) : (
-          <View style={styles.inset}>
-            <EmptyState
-              icon="search-x"
-              title={searchCopy.noResults(query.trim())}
-              body={searchCopy.help}
-              action={{
-                label: searchCopy.reset,
-                onPress: () => assets.search(""),
-              }}
-            />
-          </View>
-        )}
-      </>
-    );
-  } else if (data.loading && level.rows.length === 0) {
-    body = <Skeleton />;
+    if (query.trim() !== "")
+      empty = (
+        <View style={styles.inset}>
+          <EmptyState
+            icon="search-x"
+            title={searchCopy.noResults(query.trim())}
+            body={searchCopy.help}
+            action={{
+              label: searchCopy.reset,
+              onPress: () => assets.search(""),
+            }}
+          />
+        </View>
+      );
+  } else if (data.loading) {
+    empty = <Skeleton />;
   } else if (siteEmpty) {
-    body = (
+    empty = (
       <View style={[styles.centred, styles.inset]}>
         <EmptyState
           icon="pin"
@@ -213,39 +346,58 @@ export function AssetsTab({
         />
       </View>
     );
-  } else {
-    body = (
-      <>
-        <SearchBox onPress={() => assets.search("")} />
-        {level.rows.length > 0 ? (
-          <>
-            <SectionHeader
-              title={locations.section}
-              count={level.rows.length}
-            />
-            {rows(level.rows)}
-          </>
-        ) : level.location ? (
-          <EmptyLevel name={level.location.name} />
-        ) : null}
-      </>
+  } else if (asset || level.location) {
+    empty = (
+      <View>
+        {asset ? <SectionHeader title={assetCopy.children} count={0} /> : null}
+        <EmptyLevel
+          text={
+            asset
+              ? assetCopy.noChildren
+              : assetCopy.empty(level.location?.name ?? site.name)
+          }
+        />
+      </View>
     );
   }
 
   const menu = overlay?.kind === "menu" ? overlay : null;
   const menuNode = menu ? tree.get(menu.id) : undefined;
   const target =
-    overlay && overlay.kind !== "add" && overlay.kind !== "menu"
+    overlay?.kind === "rename" || overlay?.kind === "move"
       ? tree.get(overlay.id)
       : undefined;
+  const newParent =
+    overlay?.kind === "add-asset" && overlay.parentId
+      ? assetTree.get(overlay.parentId)
+      : undefined;
+  const formLocationId =
+    overlay?.kind === "add-asset"
+      ? overlay.locationId
+      : overlay?.kind === "edit-asset"
+        ? asset?.location_id
+        : undefined;
+  const formLocation = formLocationId ? tree.get(formLocationId) : undefined;
+  const actionLocation =
+    overlay?.kind === "add-here" ? tree.get(overlay.locationId) : undefined;
   const close = () => assets.show(null);
   const cancel = () =>
     assets.show(
-      platform === "android" && overlay && overlay.kind !== "menu"
+      platform === "android" && overlay && "fromMenu" in overlay
         ? (overlay.fromMenu ?? null)
         : null,
     );
-  const edit = data.edit ?? noStore;
+  const edit = data.edit;
+  const trail = [...locationPath, ...parents].map((node) => node.name);
+  const fullTrail = [site.name, ...trail];
+  const assetPath = trail.length
+    ? { short: shortPath(fullTrail), full: fullTrail.join(SEPARATOR) }
+    : null;
+  const pill = asset
+    ? assetPill(asset)
+    : level.location
+      ? pillFor(level.location)
+      : null;
 
   return (
     <>
@@ -256,54 +408,170 @@ export function AssetsTab({
             onChange={assets.search}
             onClose={() => assets.search(null)}
           />
-        ) : level.location ? (
-          <LevelBar back={level.back} status={status} onBack={goUp} />
+        ) : asset || level.location ? (
+          <LevelBar
+            back={back}
+            status={status}
+            onBack={goUp}
+            onActions={
+              asset && canEditAsset
+                ? () => assets.show({ kind: "asset-actions" })
+                : undefined
+            }
+          />
         ) : (
           rootHeader
         )}
       </View>
-      <ScrollView
+      <FlatList
+        key={searching ? "search" : (asset?.id ?? levelId ?? site.id)}
         style={styles.fill}
         keyboardShouldPersistTaps="handled"
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        data={list}
+        keyExtractor={(item) =>
+          item.kind === "section" ? item.title : `${item.kind}:${item.row.id}`
+        }
         contentContainerStyle={[
           styles.body,
           { paddingBottom: bottom },
           siteEmpty ? styles.grow : null,
         ]}
-      >
-        {level.location && !searching ? (
-          <LevelTitle
-            title={level.location.name}
-            back={level.back}
-            meta={level.meta}
-            path={level.path}
-            status={status}
-          />
-        ) : null}
-        {body}
-      </ScrollView>
-      {menu && menuNode ? (
+        ListHeaderComponent={
+          searching ? (
+            <Searching site={site.name} />
+          ) : siteEmpty ? undefined : (
+            <View style={styles.contentHeader}>
+              {asset ? (
+                <>
+                  <LevelTitle
+                    key={asset.id}
+                    title={asset.name}
+                    back={back}
+                    code={asset.code}
+                    meta={
+                      type?.name ??
+                      (asset.asset_type_id ? assetCopy.unknownType : "")
+                    }
+                    path={assetPath}
+                    status={status}
+                    pill={pill}
+                    onMessage={onMessage}
+                  />
+                  <AssetDetails
+                    asset={asset}
+                    type={type}
+                    location={
+                      place
+                        ? {
+                            path: locationPath
+                              .map((l) => l.name)
+                              .join(SEPARATOR),
+                            onOpen: () => assets.open(place.id),
+                          }
+                        : undefined
+                    }
+                    parent={
+                      parent
+                        ? {
+                            path: parents.map((p) => p.name).join(SEPARATOR),
+                            onOpen: () => assets.openAsset(parent.id),
+                          }
+                        : undefined
+                    }
+                  />
+                </>
+              ) : (
+                <>
+                  {level.location ? (
+                    <LevelTitle
+                      key={level.location.id}
+                      title={level.location.name}
+                      back={level.back}
+                      code={level.location.code}
+                      meta={assetCopy.assetCount(
+                        assetTree.countIn(level.location.id),
+                      )}
+                      path={level.path}
+                      status={status}
+                      pill={pill}
+                      onMessage={onMessage}
+                    />
+                  ) : null}
+                  <SearchBox onPress={() => assets.search("")} />
+                </>
+              )}
+            </View>
+          )
+        }
+        ListEmptyComponent={
+          empty ? (
+            <View style={siteEmpty ? styles.grow : styles.empty}>{empty}</View>
+          ) : undefined
+        }
+        renderItem={({ item }) => {
+          if (item.kind === "section")
+            return <SectionHeader title={item.title} count={item.count} />;
+          const row = item.row;
+          return (
+            <ListCell first={item.first} last={item.last}>
+              {item.kind === "asset" ? (
+                <AssetRow
+                  asset={item.row}
+                  type={
+                    item.row.asset_type_id
+                      ? types.get(item.row.asset_type_id)
+                      : undefined
+                  }
+                  path={item.path}
+                  childCount={assetTree.countBelow(row.id)}
+                  onOpen={() => assets.openAsset(row.id)}
+                />
+              ) : (
+                <LocationRow
+                  row={item.row}
+                  path={"path" in item.row ? item.row.path : null}
+                  onOpen={() => assets.open(row.id)}
+                  onMenu={mayEdit ? (y) => openMenu(row.id, y) : undefined}
+                  onMessage={onMessage}
+                />
+              )}
+            </ListCell>
+          );
+        }}
+      />
+      {menu && menuNode && mayEdit ? (
         <RowMenu
           row={{
             id: menuNode.id,
             name: menuNode.name,
             code: menuNode.code,
             inside: tree.countBelow(menuNode.id),
-            pill: null,
+            assetCount: assetTree.countIn(menuNode.id),
+            pill: pillFor(menuNode),
           }}
           top={menu.top}
-          actions={rowActions(menuNode.name, mayEdit)}
+          actions={rowActions(menuNode.name, mayEdit, canWriteAssets)}
           onPick={(action) =>
             assets.show(
               action === "add"
                 ? { kind: "add", parentId: menuNode.id, fromMenu: menu }
-                : { kind: action, id: menuNode.id, fromMenu: menu },
+                : action === "asset"
+                  ? {
+                      kind: "add-asset",
+                      locationId: menuNode.id,
+                      parentId: null,
+                      fromMenu: menu,
+                    }
+                  : { kind: action, id: menuNode.id, fromMenu: menu },
             )
           }
           onClose={close}
         />
       ) : null}
-      {overlay?.kind === "add" ? (
+      {overlay?.kind === "add" && mayEdit && edit ? (
         <LocationForm
           inside={
             (overlay.parentId && tree.get(overlay.parentId)?.name) || site.name
@@ -316,7 +584,7 @@ export function AssetsTab({
           onSaved={close}
         />
       ) : null}
-      {overlay?.kind === "rename" && target ? (
+      {overlay?.kind === "rename" && target && mayEdit && edit ? (
         <RenameDialog
           location={target}
           onRename={(name) => edit({ kind: "rename", id: target.id, name })}
@@ -324,7 +592,7 @@ export function AssetsTab({
           onSaved={close}
         />
       ) : null}
-      {overlay?.kind === "move" && target ? (
+      {overlay?.kind === "move" && target && mayEdit && edit ? (
         <MovePicker
           tree={tree}
           site={site.name}
@@ -333,6 +601,58 @@ export function AssetsTab({
           onMessage={onMessage}
           onCancel={cancel}
           onComplete={close}
+        />
+      ) : null}
+      {actionLocation && canWriteAssets ? (
+        <OptionSheet
+          title={assetCopy.addIn(actionLocation.name)}
+          options={[
+            { id: "asset", label: assetCopy.newIn(actionLocation.name) },
+            { id: "location", label: locations.addInside(actionLocation.name) },
+          ]}
+          onPick={(id) =>
+            assets.show(
+              id === "asset"
+                ? {
+                    kind: "add-asset",
+                    locationId: actionLocation.id,
+                    parentId: null,
+                  }
+                : { kind: "add", parentId: actionLocation.id },
+            )
+          }
+          onClose={close}
+        />
+      ) : null}
+      {overlay?.kind === "asset-actions" && asset && canEditAsset ? (
+        <OptionSheet
+          title={asset.name}
+          options={[{ id: "edit", label: assetCopy.edit }]}
+          onPick={() => assets.show({ kind: "edit-asset" })}
+          onClose={close}
+        />
+      ) : null}
+      {formLocation &&
+      canWriteAssets &&
+      data.editAsset &&
+      ((overlay?.kind === "edit-asset" && canEditAsset) ||
+        (overlay?.kind === "add-asset" &&
+          (overlay.parentId === null ||
+            (newParent && newParent.state !== "retired")))) ? (
+        <AssetForm
+          asset={overlay.kind === "edit-asset" ? asset : undefined}
+          parent={overlay.kind === "edit-asset" ? parent : newParent}
+          place={{
+            id: formLocation.id,
+            path: [...tree.path(formLocation.id), formLocation]
+              .map((l) => l.name)
+              .join(SEPARATOR),
+          }}
+          types={data.types}
+          offline={status.connection === "offline"}
+          onSave={data.editAsset}
+          onClose={cancel}
+          onSaved={assets.openAsset}
         />
       ) : null}
     </>
@@ -344,10 +664,12 @@ function LevelBar({
   back,
   status,
   onBack,
+  onActions,
 }: {
   back: string;
   status: ShellStatus;
   onBack: () => void;
+  onActions?: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
@@ -383,6 +705,19 @@ function LevelBar({
         <View style={styles.topRowEnd}>
           {fontScale >= largeTextScale ? null : <SyncPill status={status} />}
         </View>
+        {onActions ? (
+          <Press
+            label={assetCopy.actions}
+            onPress={onActions}
+            style={[styles.square, { width: target, height: target }]}
+          >
+            <Icon
+              name={ios ? "more-horizontal" : "more-vertical"}
+              size={22}
+              color={colors.textPrimary}
+            />
+          </Press>
+        ) : null}
       </View>
     </View>
   );
@@ -392,15 +727,21 @@ function LevelBar({
 function LevelTitle({
   title,
   back,
+  code,
   meta,
   path,
   status,
+  pill,
+  onMessage,
 }: {
   title: string;
   back: string;
+  code: string | null;
   meta: string;
   path: { short: string; full: string } | null;
   status: ShellStatus;
+  pill: Pill | null;
+  onMessage: (text: string) => void;
 }) {
   const { colors, platform, fontScale } = useShell();
   const [full, setFull] = useState(false);
@@ -425,9 +766,24 @@ function LevelTitle({
         </View>
       ) : null}
       <View style={styles.metaRow}>
-        <HumText type="meta" mono color={colors.textSecondary}>
-          {meta}
+        <HumText type="meta" color={colors.textSecondary}>
+          <HumText
+            type="meta"
+            mono={code !== null}
+            color={code === null ? colors.textMuted : colors.textSecondary}
+          >
+            {code ?? locations.codeLater}
+          </HumText>
+          {meta ? ` · ${meta}` : ""}
         </HumText>
+        {pill ? (
+          <RowPill
+            pill={pill}
+            onPress={
+              pill.reason ? () => onMessage(pill.reason as string) : undefined
+            }
+          />
+        ) : null}
         {status.connection === "offline" ? <NoConnection /> : null}
       </View>
       {path ? (
@@ -614,6 +970,48 @@ function SectionHeader({ title, count }: { title: string; count: number }) {
   );
 }
 
+function ListCell({
+  first,
+  last,
+  children,
+}: {
+  first: boolean;
+  last: boolean;
+  children: ReactNode;
+}) {
+  const { colors, platform, scheme } = useShell();
+  const ios = platform === "ios";
+  return (
+    <View
+      style={[
+        ios ? styles.cellInset : null,
+        {
+          backgroundColor: colors.surface,
+          borderColor:
+            ios && scheme === "light" ? "transparent" : colors.hairline,
+          borderTopWidth: first ? StyleSheet.hairlineWidth : 0,
+          borderBottomWidth: last ? StyleSheet.hairlineWidth : 0,
+          borderLeftWidth: ios ? StyleSheet.hairlineWidth : 0,
+          borderRightWidth: ios ? StyleSheet.hairlineWidth : 0,
+        },
+        first && ios && styles.cellTop,
+        last && ios && styles.cellBottom,
+      ]}
+    >
+      {first ? null : (
+        <View
+          style={[
+            styles.divider,
+            { backgroundColor: colors.hairline },
+            ios && styles.dividerInset,
+          ]}
+        />
+      )}
+      {children}
+    </View>
+  );
+}
+
 /** iOS: an inset grouped card. Android: full-width rows on the surface. */
 function RowGroup({ children }: { children: ReactElement[] }) {
   const { colors, platform, scheme } = useShell();
@@ -647,11 +1045,11 @@ function RowGroup({ children }: { children: ReactElement[] }) {
   );
 }
 
-function EmptyLevel({ name }: { name: string }) {
+function EmptyLevel({ text }: { text: string }) {
   const { colors } = useShell();
   return (
     <HumText type="body" color={colors.textSecondary} style={styles.note}>
-      {locations.emptyLevel(name)}
+      {text}
     </HumText>
   );
 }
@@ -726,7 +1124,18 @@ const styles = StyleSheet.create({
   centred: { flexGrow: 1, justifyContent: "center" },
   inset: { paddingHorizontal: screenMargin },
   titleBlock: { marginTop: -spacing.lg + spacing.unit },
-  body: { paddingTop: spacing.lg, gap: spacing.md },
+  body: { paddingTop: spacing.lg },
+  contentHeader: { gap: spacing.md, paddingBottom: spacing.md },
+  empty: { paddingTop: spacing.md },
+  cellInset: { marginHorizontal: screenMargin, overflow: "hidden" },
+  cellTop: {
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+  },
+  cellBottom: {
+    borderBottomLeftRadius: radius.sheet,
+    borderBottomRightRadius: radius.sheet,
+  },
   header: { paddingHorizontal: screenMargin, gap: spacing.unit },
   topRow: {
     flexDirection: "row",
@@ -800,6 +1209,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: spacing.md,
     marginTop: spacing.sm,
+    marginBottom: spacing.sm,
   },
   iosSection: { paddingHorizontal: screenMargin + spacing.lg },
   androidSection: { paddingHorizontal: screenMargin },
