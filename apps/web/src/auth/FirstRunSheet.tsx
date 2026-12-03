@@ -1,0 +1,266 @@
+import type { SetupField } from "@hum/session";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { authCopy, setupProblemMessage } from "../auth-copy.ts";
+import type { AuthEvent, FirstRunScreen, SetupForm } from "../auth-model.ts";
+import {
+  resolveTimeZone,
+  type SiteChoices,
+  type TimeZoneOption,
+  timeZoneLabel,
+} from "../site-fields.ts";
+import { Field, PasswordInput, Primary, SheetNote } from "./Field.tsx";
+
+function TimeZoneInput({
+  control,
+  value,
+  options,
+  readOnly,
+  onChange,
+}: {
+  control: object;
+  value: string;
+  options: readonly TimeZoneOption[];
+  readOnly: boolean;
+  onChange: (zone: string) => void;
+}) {
+  const listId = useId();
+  const [text, setText] = useState(() =>
+    value ? timeZoneLabel(value, options) : "",
+  );
+  return (
+    <>
+      <input
+        {...control}
+        className="hum-input auth-input"
+        list={listId}
+        autoComplete="off"
+        spellCheck={false}
+        readOnly={readOnly}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          onChange(resolveTimeZone(e.target.value, options) ?? "");
+        }}
+      />
+      <datalist id={listId}>
+        {options.map((o) => (
+          <option key={o.id} value={o.label}>
+            {o.detail}
+          </option>
+        ))}
+      </datalist>
+    </>
+  );
+}
+
+export function FirstRunSheet({
+  screen,
+  choices,
+  dispatch,
+  onNext,
+}: {
+  screen: FirstRunScreen;
+  choices: SiteChoices;
+  dispatch: (event: AuthEvent) => void;
+  onNext: (screen: FirstRunScreen) => void;
+}) {
+  const titleId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+  const { step, form, busy, problem } = screen;
+
+  // Each step mounts afresh (keyed in AuthApp): focus its first field, then
+  // the field with a problem whenever one is shown.
+  useEffect(() => {
+    formRef.current?.querySelector<HTMLElement>("input, select")?.focus();
+  }, []);
+  useEffect(() => {
+    if (problem)
+      formRef.current
+        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+        ?.focus();
+  }, [problem]);
+
+  const errorFor = (field: SetupField) =>
+    problem?.field === field
+      ? setupProblemMessage(problem.field, problem.problem)
+      : null;
+  const edit = (field: keyof SetupForm) => (value: string) =>
+    dispatch({ type: "setup_edited", field, value });
+  const zone = choices.timeZones.find((o) => o.id === form.timeZone);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    onNext(screen);
+  };
+
+  const text = (
+    field: SetupField,
+    key: keyof SetupForm,
+    label: string,
+    extra: {
+      help?: string;
+      type?: string;
+      autoComplete?: string;
+      maxLength?: number;
+      upper?: boolean;
+    } = {},
+  ) => (
+    <Field label={label} help={extra.help} error={errorFor(field)}>
+      {(control) => (
+        <input
+          {...control}
+          className="hum-input auth-input"
+          type={extra.type ?? "text"}
+          autoComplete={extra.autoComplete ?? "off"}
+          maxLength={extra.maxLength}
+          autoCapitalize={extra.upper ? "characters" : undefined}
+          spellCheck={false}
+          readOnly={busy}
+          value={form[key]}
+          onChange={(e) =>
+            edit(key)(
+              extra.upper ? e.target.value.toUpperCase() : e.target.value,
+            )
+          }
+        />
+      )}
+    </Field>
+  );
+
+  return (
+    <section className="auth-sheet is-wide" aria-labelledby={titleId}>
+      <header className="auth-head">
+        <div className="auth-steps">
+          <p className="hum-type-meta">{authCopy.stepOf(step)}</p>
+          <div className="auth-bars" aria-hidden="true">
+            {[1, 2, 3].map((n) => (
+              <span key={n} className={n <= step ? "is-done" : undefined} />
+            ))}
+          </div>
+        </div>
+        <h1 id={titleId} className="hum-type-title-page">
+          {authCopy.setupTitles[step - 1]}
+        </h1>
+      </header>
+      <form ref={formRef} className="auth-form" onSubmit={submit} noValidate>
+        {screen.note ? (
+          <SheetNote
+            tone="neutral"
+            title={
+              screen.note.kind === "no_connection"
+                ? authCopy.noConnection
+                : authCopy.serverErrorTitle
+            }
+            body={
+              screen.note.kind === "no_connection"
+                ? authCopy.setupNoConnectionBody
+                : authCopy.serverErrorBody
+            }
+          />
+        ) : null}
+        <div className={`auth-fields${busy ? " is-busy" : ""}`}>
+          {step === 1
+            ? text(
+                "organisation.name",
+                "organisation",
+                authCopy.organisationName,
+                {
+                  help: authCopy.organisationHelp,
+                  autoComplete: "organization",
+                },
+              )
+            : null}
+          {step === 2 ? (
+            <>
+              {text("admin.name", "name", authCopy.yourName, {
+                autoComplete: "name",
+              })}
+              {text("admin.email", "email", authCopy.email, {
+                type: "email",
+                autoComplete: "username",
+              })}
+              <Field
+                label={authCopy.password}
+                help={authCopy.newPasswordHelp}
+                error={errorFor("admin.password")}
+              >
+                {(control) => (
+                  <PasswordInput
+                    {...control}
+                    autoComplete="new-password"
+                    readOnly={busy}
+                    value={form.password}
+                    onChange={(e) => edit("password")(e.target.value)}
+                  />
+                )}
+              </Field>
+            </>
+          ) : null}
+          {step === 3 ? (
+            <>
+              {text("site.name", "siteName", authCopy.siteName)}
+              {text("site.code", "siteCode", authCopy.shortCode, {
+                help: authCopy.shortCodeHelp,
+                maxLength: 4,
+                upper: true,
+              })}
+              <Field
+                label={authCopy.timeZone}
+                help={zone?.detail}
+                error={errorFor("site.time_zone")}
+              >
+                {(control) => (
+                  <TimeZoneInput
+                    control={control}
+                    value={form.timeZone}
+                    options={choices.timeZones}
+                    readOnly={busy}
+                    onChange={edit("timeZone")}
+                  />
+                )}
+              </Field>
+              <Field
+                label={authCopy.currency}
+                error={errorFor("site.currency")}
+              >
+                {(control) => (
+                  <select
+                    {...control}
+                    className="hum-input auth-input"
+                    disabled={busy}
+                    value={form.currency}
+                    onChange={(e) => edit("currency")(e.target.value)}
+                  >
+                    {form.currency === "" ? (
+                      <option value="">{authCopy.chooseCurrency}</option>
+                    ) : null}
+                    {choices.currencies.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            </>
+          ) : null}
+        </div>
+        <Primary
+          busy={busy}
+          label={step === 3 ? authCopy.createOrganisation : authCopy.continue}
+          busyLabel={authCopy.creating(form.organisation.trim())}
+        />
+        {step > 1 ? (
+          <button
+            type="button"
+            className="auth-link auth-back"
+            disabled={busy}
+            onClick={() => dispatch({ type: "setup_back" })}
+          >
+            {authCopy.back}
+          </button>
+        ) : null}
+      </form>
+    </section>
+  );
+}

@@ -1,6 +1,8 @@
 import { manageGroup, type Person, type Role, type Site } from "@hum/session";
 import {
+  type CSSProperties,
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -20,11 +22,18 @@ import { Icon } from "./Icon.tsx";
 const tipGap = 18;
 const tipLift = 8;
 
+/** The signed-in moment staggers dock items by this index (shell.css). */
+const staggerAt = (order: number) => ({ "--i": order }) as CSSProperties;
+
 function DockButton({
   tooltip,
   label,
   className,
   current,
+  order,
+  expanded,
+  controls,
+  popover,
   tipOpen,
   onTip,
   onPress,
@@ -34,6 +43,10 @@ function DockButton({
   label: string;
   className: string;
   current?: boolean;
+  order: number;
+  expanded?: boolean;
+  controls?: string;
+  popover?: ReactNode;
   tipOpen: boolean;
   onTip: (show: boolean) => void;
   onPress: () => void;
@@ -66,13 +79,15 @@ function DockButton({
   }, [tipOpen]);
 
   return (
-    <div className="dock-item">
+    <div className="dock-item" style={staggerAt(order)}>
       <button
         ref={buttonRef}
         type="button"
         className={className}
         aria-label={label}
         aria-current={current ? "page" : undefined}
+        aria-expanded={expanded}
+        aria-controls={controls}
         aria-describedby={tooltip.body ? tipId : undefined}
         onClick={onPress}
         onPointerEnter={() => onTip(true)}
@@ -98,22 +113,90 @@ function DockButton({
           <span className="dock-tip-body">{tooltip.body}</span>
         ) : null}
       </span>
+      {popover}
+    </div>
+  );
+}
+
+function AccountMenu({
+  id,
+  name,
+  email,
+  line,
+  onSignOut,
+  onClose,
+}: {
+  id: string;
+  name: string;
+  email?: string;
+  line: string;
+  onSignOut: () => void;
+  onClose: (refocus: boolean) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const menu = ref.current;
+    menu?.querySelector("button")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose(true);
+    };
+    const onPointer = (e: PointerEvent) => {
+      if (!menu?.parentElement?.contains(e.target as Node)) onClose(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      ref={ref}
+      id={id}
+      className="account-menu"
+      role="dialog"
+      aria-label={copy.accountLabel(name)}
+      onBlur={(e) => {
+        if (!e.currentTarget.parentElement?.contains(e.relatedTarget))
+          onClose(false);
+      }}
+    >
+      <p className="account-name">{name}</p>
+      {email ? <p className="account-email">{email}</p> : null}
+      <p className="account-line">{line}</p>
+      <button type="button" className="account-sign-out" onClick={onSignOut}>
+        {copy.signOut}
+      </button>
     </div>
   );
 }
 
 export function Dock({
   person,
+  email,
   site,
   role,
   notify,
+  onSignOut,
 }: {
   person: Person;
+  email?: string;
   site: Site;
   role: Role;
   notify: (message: string) => void;
+  onSignOut: () => void;
 }) {
   const [tip, setTip] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuId = useId();
+  const avatarRef = useRef<HTMLDivElement>(null);
+  const closeMenu = useCallback((refocus: boolean) => {
+    setMenuOpen(false);
+    if (refocus) avatarRef.current?.querySelector("button")?.focus();
+  }, []);
   const tipFor = (key: string) => ({
     tipOpen: tip === key,
     onTip: (show: boolean) =>
@@ -138,20 +221,22 @@ export function Dock({
         tooltip={{ title: site.name }}
         label={copy.siteBadgeLabel(site.code, site.name)}
         className="dock-badge"
+        order={0}
         {...tipFor("site")}
         onPress={() => notify(laterVersionMessage("siteSwitcher"))}
       >
         {site.code}
       </DockButton>
-      <hr className="dock-divider" />
+      <hr className="dock-divider" style={staggerAt(1)} />
       <ul className="dock-modules">
-        {modules.map((m) => (
+        {modules.map((m, i) => (
           <li key={m.id}>
             <DockButton
               tooltip={moduleTooltip(m)}
               label={m.label}
               className={`dock-tile${m.built ? " is-active" : " is-unbuilt"}`}
               current={m.built}
+              order={i + 2}
               {...tipFor(m.id)}
               onPress={() => {
                 const message = moduleMessage(m);
@@ -169,21 +254,43 @@ export function Dock({
             tooltip={{ title: copy.manage }}
             label={copy.manage}
             className="dock-tile"
+            order={modules.length + 2}
             {...tipFor("manage")}
             onPress={() => notify(laterVersionMessage("manage"))}
           >
             <Icon id="gear" size={20} />
           </DockButton>
         ) : null}
-        <DockButton
-          tooltip={{ title: person.name }}
-          label={copy.accountLabel(person.name)}
-          className="dock-avatar"
-          {...tipFor("account")}
-          onPress={() => notify(laterVersionMessage("account"))}
-        >
-          <span aria-hidden="true">{person.initials}</span>
-        </DockButton>
+        <div ref={avatarRef} className="dock-account">
+          <DockButton
+            tooltip={{ title: person.name }}
+            label={copy.accountLabel(person.name)}
+            className="dock-avatar"
+            order={modules.length + 3}
+            expanded={menuOpen}
+            controls={menuOpen ? menuId : undefined}
+            {...tipFor("account")}
+            tipOpen={tip === "account" && !menuOpen}
+            onPress={() => setMenuOpen((open) => !open)}
+            popover={
+              menuOpen ? (
+                <AccountMenu
+                  id={menuId}
+                  name={person.name}
+                  email={email}
+                  line={copy.roleAtSite(role, site.name)}
+                  onSignOut={() => {
+                    setMenuOpen(false);
+                    onSignOut();
+                  }}
+                  onClose={closeMenu}
+                />
+              ) : null
+            }
+          >
+            <span aria-hidden="true">{person.initials}</span>
+          </DockButton>
+        </div>
       </div>
     </nav>
   );

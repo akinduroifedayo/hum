@@ -1,0 +1,471 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { SessionView } from "@hum/session";
+import type { Result, SetupState } from "../src/auth-api.ts";
+import {
+  type AuthEvent,
+  type AuthState,
+  authReducer,
+  canSignIn,
+  type FirstRunScreen,
+  initialAuthState,
+  type SignInScreen,
+  setupRequest,
+  signedOutStatus,
+  signInText,
+} from "../src/auth-model.ts";
+import type { Remembered } from "../src/device.ts";
+
+const view: SessionView = {
+  person: {
+    id: "p1",
+    name: "Dana Reyes",
+    email: "dana@northfieldfoods.example",
+  },
+  organisation: { id: "o1", name: "Northfield Foods" },
+  company_role: "Admin",
+  sites: [
+    {
+      id: "s1",
+      code: "D02",
+      name: "Dallas Plant 02",
+      time_zone: "America/Chicago",
+      roles: ["Admin"],
+    },
+  ],
+};
+
+const remembered: Remembered = {
+  organisation: "Northfield Foods",
+  email: "dana@northfieldfoods.example",
+  name: "Dana Reyes",
+};
+
+const defaults = { timeZone: "America/Chicago", currency: "USD" };
+const ok = <T>(value: T): Result<T> => ({ ok: true, value });
+const noConnection = { ok: false, error: { error: "no_connection" } } as const;
+
+function run(state: AuthState, ...events: AuthEvent[]): AuthState {
+  return events.reduce(authReducer, state);
+}
+
+function booted(
+  setup: Result<SetupState>,
+  session: Result<SessionView> | null,
+  from: Remembered | null = null,
+): AuthState {
+  return run(initialAuthState(from), {
+    type: "booted",
+    setup,
+    session,
+    defaults,
+  });
+}
+
+function signIn(state: AuthState): SignInScreen {
+  assert.equal(state.screen.kind, "sign_in");
+  return state.screen as SignInScreen;
+}
+
+function firstRun(state: AuthState): FirstRunScreen {
+  assert.equal(state.screen.kind, "first_run");
+  return state.screen as FirstRunScreen;
+}
+
+const edit = (field: "email" | "password", value: string): AuthEvent => ({
+  type: "sign_in_edited",
+  field,
+  value,
+});
+
+describe("opening Hum", () => {
+  it("starts on first run when the server is new, with the browser's zone and currency", () => {
+    const screen = firstRun(booted(ok("new"), null));
+    assert.equal(screen.step, 1);
+    assert.equal(screen.form.timeZone, "America/Chicago");
+    assert.equal(screen.form.currency, "USD");
+  });
+
+  it("goes straight to the shell with a live session, without the signed-in moment", () => {
+    const state = booted(ok("ready"), ok(view));
+    assert.equal(state.screen.kind, "signed_in");
+    assert.equal(
+      state.screen.kind === "signed_in" && state.screen.leaving,
+      null,
+    );
+    assert.deepEqual(state.remembered, remembered);
+  });
+
+  it("shows sign in when nobody is signed in, titled for Hum on a new browser", () => {
+    const state = booted(ok("ready"), {
+      ok: false,
+      error: { error: "signed_out" },
+    });
+    const text = signInText(signIn(state), state.remembered);
+    assert.equal(text.title, "Sign in to Hum");
+    assert.equal(text.help, "Use the email your admin added you with.");
+    assert.deepEqual(text.foot, {
+      text: "New to Hum? Ask your admin for an invite link.",
+      action: null,
+    });
+  });
+
+  it("names the organisation only when this browser signed in before", () => {
+    const state = booted(
+      ok("ready"),
+      { ok: false, error: { error: "signed_out" } },
+      remembered,
+    );
+    assert.equal(
+      signInText(signIn(state), state.remembered).title,
+      "Sign in to Northfield Foods",
+    );
+    assert.equal(signIn(state).email, "", "a fresh sign-in is never prefilled");
+  });
+
+  it("an ended session prefills the email and offers a different one", () => {
+    const state = booted(
+      ok("ready"),
+      { ok: false, error: { error: "session_ended" } },
+      remembered,
+    );
+    const screen = signIn(state);
+    assert.equal(screen.arrival, "session_ended");
+    assert.equal(screen.email, "dana@northfieldfoods.example");
+    assert.deepEqual(signInText(screen, state.remembered), {
+      title: "Your session ended",
+      help: "This device hasn't connected to Hum for 30 days. Sign in to Northfield Foods again to carry on.",
+      foot: {
+        text: "Not Dana?",
+        action: "Sign in with a different email.",
+      },
+    });
+
+    const other = signIn(run(state, { type: "different_email" }));
+    assert.equal(other.arrival, "fresh");
+    assert.equal(other.email, "");
+  });
+
+  it("with no connection shows sign in with the note, and tries again later", () => {
+    const state = booted(noConnection, null);
+    assert.equal(state.booted, false);
+    assert.deepEqual(signIn(state).note, { kind: "no_connection" });
+    assert.equal(signedOutStatus(state, true), "No connection");
+
+    const typed = run(state, edit("email", "dana@northfieldfoods.example"));
+    const retried = run(typed, {
+      type: "booted",
+      setup: ok("ready"),
+      session: { ok: false, error: { error: "signed_out" } },
+      defaults,
+    });
+    assert.equal(retried.booted, true);
+    assert.equal(signIn(retried).email, "dana@northfieldfoods.example");
+    assert.equal(signIn(retried).note, null);
+    assert.equal(signedOutStatus(retried, true), "Hum");
+    assert.equal(signedOutStatus(retried, false), "No connection");
+  });
+});
+
+describe("signing in", () => {
+  const start = () =>
+    run(
+      booted(ok("ready"), { ok: false, error: { error: "signed_out" } }),
+      edit("email", "Dana@NorthfieldFoods.example"),
+      edit("password", "wrong password!"),
+    );
+
+  it("is busy while the answer is out, then lands signed in with the sheet leaving", () => {
+    const sent = run(start(), { type: "sign_in_sent" });
+    assert.equal(signIn(sent).busy, true);
+    assert.equal(canSignIn(signIn(sent)), false);
+
+    const done = run(sent, { type: "sign_in_answered", result: ok(view) });
+    assert.equal(done.screen.kind, "signed_in");
+    if (done.screen.kind !== "signed_in") return;
+    assert.equal(done.screen.leaving?.kind, "sign_in");
+    assert.equal(done.screen.toast, null);
+    assert.deepEqual(done.remembered, remembered);
+
+    const after = run(done, { type: "entered" });
+    assert.equal(
+      after.screen.kind === "signed_in" && after.screen.leaving,
+      null,
+    );
+  });
+
+  it("wrong details keep both fields and clear on the next edit", () => {
+    const wrong = run(
+      start(),
+      { type: "sign_in_sent" },
+      {
+        type: "sign_in_answered",
+        result: { ok: false, error: { error: "wrong_details" } },
+      },
+    );
+    assert.deepEqual(signIn(wrong).note, { kind: "wrong_details" });
+    assert.equal(signIn(wrong).password, "wrong password!");
+    assert.equal(canSignIn(signIn(wrong)), true);
+    assert.equal(signIn(run(wrong, edit("password", "x"))).note, null);
+  });
+
+  it("a pause clears the password and holds the primary until the email changes", () => {
+    const paused = run(
+      start(),
+      { type: "sign_in_sent" },
+      {
+        type: "sign_in_answered",
+        result: { ok: false, error: { error: "paused" } },
+      },
+    );
+    const screen = signIn(paused);
+    assert.deepEqual(screen.note, {
+      kind: "paused",
+      email: "dana@northfieldfoods.example",
+    });
+    assert.equal(screen.password, "");
+    assert.equal(canSignIn(screen), false);
+    assert.equal(signIn(run(paused, { type: "sign_in_sent" })).busy, false);
+
+    const typedPassword = run(paused, edit("password", "another try"));
+    assert.equal(canSignIn(signIn(typedPassword)), false);
+    const sameEmail = run(
+      paused,
+      edit("email", " dana@northfieldfoods.example "),
+    );
+    assert.equal(canSignIn(signIn(sameEmail)), false);
+    const otherEmail = run(
+      paused,
+      edit("email", "marcus@northfieldfoods.example"),
+    );
+    assert.equal(canSignIn(signIn(otherEmail)), true);
+  });
+
+  it("a pause lifts after its time", () => {
+    const paused = run(
+      start(),
+      { type: "sign_in_sent" },
+      {
+        type: "sign_in_answered",
+        result: { ok: false, error: { error: "paused" } },
+      },
+    );
+    assert.equal(canSignIn(signIn(run(paused, { type: "pause_over" }))), true);
+  });
+
+  it("no connection shows the neutral note and keeps what was typed", () => {
+    const state = run(
+      start(),
+      { type: "sign_in_sent" },
+      {
+        type: "sign_in_answered",
+        result: noConnection,
+      },
+    );
+    assert.deepEqual(signIn(state).note, { kind: "no_connection" });
+    assert.equal(signIn(state).password, "wrong password!");
+    assert.equal(signedOutStatus(state, true), "No connection");
+  });
+
+  it("forgot password goes there and back with the email kept", () => {
+    const forgot = run(start(), { type: "forgot_opened" });
+    assert.equal(forgot.screen.kind, "forgot");
+    const back = signIn(run(forgot, { type: "forgot_closed" }));
+    assert.equal(back.email, "Dana@NorthfieldFoods.example");
+  });
+});
+
+describe("first run", () => {
+  const filled = {
+    organisation: "Northfield Foods",
+    name: "Dana Reyes",
+    email: "dana@northfieldfoods.example",
+    password: "a long enough passphrase",
+    siteName: "Dallas Plant 02",
+    siteCode: "d02",
+  };
+
+  function fill(state: AuthState, fields: Partial<typeof filled>): AuthState {
+    return run(
+      state,
+      ...Object.entries(fields).map(
+        ([field, value]): AuthEvent => ({
+          type: "setup_edited",
+          field: field as keyof typeof filled,
+          value,
+        }),
+      ),
+    );
+  }
+
+  const onStep3 = () =>
+    run(
+      fill(booted(ok("new"), null), filled),
+      { type: "setup_next" },
+      { type: "setup_next" },
+    );
+
+  it("checks each step before moving on, and an edit clears the problem", () => {
+    const empty = run(booted(ok("new"), null), { type: "setup_next" });
+    assert.equal(firstRun(empty).step, 1);
+    assert.deepEqual(firstRun(empty).problem, {
+      field: "organisation.name",
+      problem: "blank",
+    });
+    const named = fill(empty, { organisation: "Northfield Foods" });
+    assert.equal(firstRun(named).problem, null);
+
+    const step2 = run(named, { type: "setup_next" });
+    assert.equal(firstRun(step2).step, 2);
+    const short = run(fill(step2, { ...filled, password: "short" }), {
+      type: "setup_next",
+    });
+    assert.equal(firstRun(short).step, 2);
+    assert.deepEqual(firstRun(short).problem, {
+      field: "admin.password",
+      problem: "password_too_short",
+    });
+  });
+
+  it("goes back a step without losing what was typed", () => {
+    const back = run(onStep3(), { type: "setup_back" });
+    assert.equal(firstRun(back).step, 2);
+    assert.equal(firstRun(back).form.organisation, "Northfield Foods");
+    const first = run(back, { type: "setup_back" }, { type: "setup_back" });
+    assert.equal(firstRun(first).step, 1);
+  });
+
+  it("refuses a short code outside 2–4 characters and a zone that names nothing", () => {
+    const longCode = run(fill(onStep3(), { siteCode: "DALLAS" }), {
+      type: "setup_next",
+    });
+    assert.deepEqual(firstRun(longCode).problem, {
+      field: "site.code",
+      problem: "bad_code",
+    });
+    assert.equal(firstRun(longCode).busy, false);
+
+    const noZone = run(
+      onStep3(),
+      { type: "setup_edited", field: "timeZone", value: "" },
+      { type: "setup_next" },
+    );
+    assert.deepEqual(firstRun(noZone).problem, {
+      field: "site.time_zone",
+      problem: "blank",
+    });
+  });
+
+  it("sends the whole form as web and lands on the shell with the set-up toast", () => {
+    const sending = run(onStep3(), { type: "setup_next" });
+    assert.equal(firstRun(sending).busy, true);
+    assert.deepEqual(setupRequest(firstRun(sending).form, "d1"), {
+      organisation: { name: "Northfield Foods" },
+      admin: {
+        name: "Dana Reyes",
+        email: "dana@northfieldfoods.example",
+        password: "a long enough passphrase",
+      },
+      site: {
+        name: "Dallas Plant 02",
+        code: "d02",
+        time_zone: "America/Chicago",
+        currency: "USD",
+      },
+      client: "web",
+      device_id: "d1",
+    });
+
+    const done = run(sending, { type: "setup_answered", result: ok(view) });
+    assert.equal(done.screen.kind, "signed_in");
+    if (done.screen.kind !== "signed_in") return;
+    assert.equal(
+      done.screen.toast?.text,
+      "Northfield Foods and Dallas Plant 02 are set up.",
+    );
+    assert.equal(done.screen.leaving?.kind, "first_run");
+    assert.deepEqual(done.remembered, remembered);
+  });
+
+  it("takes the person back to the step whose field the server refused", () => {
+    const refused = run(
+      onStep3(),
+      { type: "setup_next" },
+      {
+        type: "setup_answered",
+        result: {
+          ok: false,
+          error: {
+            error: "invalid",
+            field: "admin.password",
+            problem: "password_leaked",
+          },
+        },
+      },
+    );
+    const screen = firstRun(refused);
+    assert.equal(screen.step, 2);
+    assert.equal(screen.busy, false);
+    assert.deepEqual(screen.problem, {
+      field: "admin.password",
+      problem: "password_leaked",
+    });
+  });
+
+  it("keeps the form on no connection, and goes to sign in when someone else set up first", () => {
+    const offline = run(
+      onStep3(),
+      { type: "setup_next" },
+      {
+        type: "setup_answered",
+        result: noConnection,
+      },
+    );
+    assert.deepEqual(firstRun(offline).note, { kind: "no_connection" });
+    assert.equal(firstRun(offline).step, 3);
+    assert.equal(signedOutStatus(offline, true), "No connection");
+
+    const taken = run(
+      onStep3(),
+      { type: "setup_next" },
+      {
+        type: "setup_answered",
+        result: { ok: false, error: { error: "already_set_up" } },
+      },
+    );
+    assert.equal(signIn(taken).arrival, "fresh");
+  });
+});
+
+describe("signing out", () => {
+  const signedIn = () => booted(ok("ready"), ok(view));
+
+  it("lands on sign in with the signed-out line, still naming the organisation", () => {
+    const out = run(signedIn(), {
+      type: "sign_out_answered",
+      result: ok(null),
+    });
+    const screen = signIn(out);
+    assert.equal(screen.arrival, "signed_out");
+    assert.deepEqual(signInText(screen, out.remembered), {
+      title: "Sign in to Northfield Foods",
+      help: "You signed out. Sign in again when you’re ready.",
+      foot: {
+        text: "New to Hum? Ask your admin for an invite link.",
+        action: null,
+      },
+    });
+  });
+
+  it("stays signed in with a toast when the server can't be reached", () => {
+    const state = run(signedIn(), {
+      type: "sign_out_answered",
+      result: noConnection,
+    });
+    assert.equal(state.screen.kind, "signed_in");
+    assert.equal(
+      state.screen.kind === "signed_in" && state.screen.toast?.text,
+      "Signing out needs a connection. Check Wi-Fi or the network, then try again.",
+    );
+  });
+});

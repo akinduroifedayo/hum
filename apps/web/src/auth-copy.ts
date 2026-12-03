@@ -1,0 +1,100 @@
+import type { SetupField, SetupProblem } from "@hum/session";
+
+/** Every word the signed-out screens show (DESIGN.md "Sign in & First Run"). */
+export const authCopy = {
+  hum: "Hum",
+  noConnection: "No connection",
+
+  signInTo: (organisation: string) => `Sign in to ${organisation}`,
+  signInHelp: "Use the email your admin added you with.",
+  signedOutHelp: "You signed out. Sign in again when you’re ready.",
+  sessionEndedTitle: "Your session ended",
+  sessionEndedHelp: (organisation: string) =>
+    `This device hasn't connected to Hum for 30 days. Sign in to ${organisation} again to carry on.`,
+  notYou: (firstName: string) => `Not ${firstName}?`,
+  differentEmail: "Sign in with a different email.",
+  newToHum: "New to Hum? Ask your admin for an invite link.",
+  email: "Email",
+  password: "Password",
+  forgotLink: "Forgot password?",
+  showPassword: "Show password",
+  signIn: "Sign in",
+  signingIn: "Signing in…",
+  wrongDetails:
+    "That email and password don’t match. Check both and try again.",
+  pausedTitle: "Sign-in is paused",
+  pausedBody:
+    "Too many wrong tries. Try again in 15 minutes, or ask your admin to unlock it.",
+  noConnectionBody:
+    "Signing in needs a connection. Check Wi-Fi or the network, then try again.",
+  setupNoConnectionBody:
+    "Setting up Hum needs a connection. Check Wi-Fi or the network, then try again.",
+  serverErrorTitle: "Hum's server didn't answer",
+  serverErrorBody:
+    "Try again in a moment. If it keeps happening, tell your admin.",
+
+  forgotTitle: "Forgot your password?",
+  forgotBody:
+    "Ask your admin for a reset link. They copy it from People & roles and send it to you. The link works once, for 24 hours.",
+  backToSignIn: "Back to sign in",
+  forgotNote: "When your site has email set up, Hum sends reset links for you.",
+
+  stepOf: (step: number) => `Step ${step} of 3`,
+  setupTitles: [
+    "Set up Hum",
+    "Create your admin login",
+    "Add your first site",
+  ] as const,
+  organisationName: "Organisation name",
+  organisationHelp:
+    "The company using Hum. Every site and person sits inside it.",
+  yourName: "Your name",
+  newPasswordHelp:
+    "At least 12 characters. Hum checks it against lists of leaked passwords.",
+  siteName: "Site name",
+  shortCode: "Short code",
+  shortCodeHelp: "Shown on the site badge in the dock",
+  timeZone: "Time zone",
+  currency: "Currency",
+  chooseCurrency: "Choose a currency",
+  continue: "Continue",
+  back: "Back",
+  createOrganisation: "Create organisation and site",
+  creating: (organisation: string) => `Creating ${organisation}…`,
+  setUp: (organisation: string, site: string) =>
+    `${organisation} and ${site} are set up.`,
+
+  signOutNeedsConnection:
+    "Signing out needs a connection. Check Wi-Fi or the network, then try again.",
+} as const;
+
+const blank: Partial<Record<SetupField, string>> = {
+  "organisation.name": "Enter the organisation name.",
+  "admin.name": "Enter your name.",
+  "admin.email": "Enter your email.",
+  "admin.password": "Enter a password.",
+  "site.name": "Enter the site name.",
+  "site.code": "Enter a short code.",
+  "site.time_zone": "Choose a time zone from the list.",
+  "site.currency": "Choose a currency.",
+};
+
+const problems: Partial<Record<SetupProblem, string>> = {
+  too_long: "Use 200 characters or fewer.",
+  bad_email: "Enter a full email address, with an @.",
+  password_too_short: "Use at least 12 characters.",
+  password_too_long: "Use 1,000 characters or fewer.",
+  password_leaked:
+    "This password is on a list of leaked passwords, so anyone could guess it. Choose a different one.",
+  bad_code: "Use 2–4 letters, numbers or hyphens.",
+  bad_time_zone: "Choose a time zone from the list.",
+  bad_currency: "Choose a currency.",
+};
+
+/** The message under a first-run field, or null for a problem no field shows. */
+export function setupProblemMessage(
+  field: SetupField,
+  problem: SetupProblem,
+): string | null {
+  return (problem === "blank" ? blank[field] : problems[problem]) ?? null;
+}

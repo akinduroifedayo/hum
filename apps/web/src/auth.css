@@ -1,0 +1,228 @@
+/* Sign in & first run (DESIGN.md "Sign in & First Run"). The signed-out frame
+   reuses the shell's dock and status bar, so it never moves when the shell
+   takes over. */
+
+.shell.auth-frame {
+  grid-template-columns: var(--dock-width) minmax(0, 1fr);
+  background: var(--bg-tray);
+}
+.auth-frame.is-leaving {
+  position: fixed;
+  z-index: 15;
+  inset: 0;
+  pointer-events: none;
+  animation: auth-fade-out var(--duration-fade) var(--ease-out) both;
+}
+
+.auth-canvas {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-3xl) var(--space-2xl);
+  background: var(--bg-tray);
+}
+.auth-swap {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-lg);
+  width: 100%;
+  animation: auth-fade-in var(--duration-fade) var(--ease-out);
+}
+
+.auth-sheet {
+  display: grid;
+  gap: var(--space-xl);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 400px;
+  padding: var(--space-3xl);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+  box-shadow: var(--shadow-sheet);
+  overflow-wrap: anywhere;
+}
+.auth-sheet.is-wide {
+  max-width: 480px;
+}
+.auth-sheet :focus-visible {
+  outline: 2px solid var(--signal-focus);
+  outline-offset: 2px;
+}
+.auth-head {
+  display: grid;
+  gap: var(--space-sm);
+}
+.auth-help {
+  color: var(--text-secondary);
+}
+
+.auth-form {
+  display: grid;
+  gap: var(--space-lg);
+}
+.auth-fields {
+  display: grid;
+  gap: var(--space-lg);
+  transition: opacity var(--duration-fade) linear;
+}
+.auth-fields.is-busy {
+  opacity: 0.6;
+}
+.auth-fields.is-busy .hum-input:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+.auth-field-group {
+  display: grid;
+  gap: var(--space-unit);
+}
+.auth-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+.auth-label {
+  font-weight: 500;
+}
+.auth-input {
+  width: 100%;
+}
+.auth-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.auth-input.has-trailing {
+  padding-right: 40px;
+}
+.auth-eye {
+  position: absolute;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.auth-eye[aria-pressed="true"] {
+  color: var(--text-primary);
+}
+.auth-help-text {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+.auth-error {
+  margin: 0;
+}
+.auth-error:empty {
+  display: none;
+}
+.auth-error > span {
+  display: block;
+  animation: auth-fade-in var(--duration-fade) var(--ease-out);
+}
+
+.auth-note {
+  display: grid;
+  gap: 2px;
+  padding: 10px var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--bg-tray);
+  border: 1px solid var(--border-hairline);
+}
+.auth-note p {
+  margin: 0;
+}
+.auth-note-title {
+  font-weight: 600;
+}
+.auth-note.tone-redline {
+  background: var(--signal-redline-bg);
+  border-color: transparent;
+}
+.auth-note.tone-redline .auth-note-title {
+  color: var(--signal-redline-text);
+}
+
+.auth-primary {
+  width: 100%;
+}
+.auth-primary .hum-spinner {
+  width: 14px;
+  height: 14px;
+}
+
+.auth-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--signal-focus);
+  font: inherit;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .auth-link:hover:not(:disabled) {
+    text-decoration: underline;
+  }
+}
+.auth-link:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+.auth-link:focus-visible {
+  outline: 2px solid var(--signal-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+.auth-back {
+  justify-self: center;
+}
+.auth-foot {
+  max-width: 400px;
+  margin: 0;
+  color: var(--text-muted);
+  text-align: center;
+}
+.auth-note-line {
+  text-align: center;
+}
+
+.auth-steps {
+  display: grid;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+}
+.auth-bars {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-unit);
+}
+.auth-bars span {
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+}
+.auth-bars .is-done {
+  background: var(--text-primary);
+}
+
+@keyframes auth-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes auth-fade-out {
+  to {
+    opacity: 0;
+  }
+}
