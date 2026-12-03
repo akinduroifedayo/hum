@@ -1,0 +1,1253 @@
+import { assetTypeDrawingPath, type CriticalityLevel } from "@hum/session";
+import { disabledOpacity, radius, shadows, spacing } from "@hum/tokens";
+import { Children, Fragment, isValidElement, type ReactNode } from "react";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
+import { segmentedLook } from "../primitives.ts";
+import { Icon, type IconName } from "../shell/icons";
+import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { HumText, Press, useShell } from "../shell/ui";
+import { useBack } from "../sites/ui";
+import { fieldForm, typePage, typesScreen } from "./copy.ts";
+
+/**
+ * A SIG-02 line drawing on its tile: hairline edge, or a dashed strong edge
+ * and muted ink for the fallback; muted throughout on an archived type.
+ */
+export function TypeTile({
+  drawing,
+  size,
+  muted = false,
+}: {
+  drawing: string | null;
+  size: number;
+  muted?: boolean;
+}) {
+  const { colors, scheme } = useShell();
+  const fallback = drawing === null;
+  const glyph = size >= 36 ? size * 0.5 : size * 0.72;
+  return (
+    <View
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        styles.tile,
+        {
+          width: size,
+          height: size,
+          borderRadius: size >= 36 ? radius.md : radius.sm,
+          backgroundColor:
+            scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
+          borderColor: fallback ? colors.hairlineStrong : colors.hairline,
+          borderStyle: fallback ? "dashed" : "solid",
+          opacity: muted ? 0.6 : 1,
+        },
+      ]}
+    >
+      <Svg
+        width={glyph}
+        height={glyph}
+        viewBox="0 0 24 24"
+        fill="none"
+        strokeWidth={size >= 36 ? 1.4 : 1.55}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <Path
+          d={assetTypeDrawingPath(drawing)}
+          stroke={fallback || muted ? colors.textMuted : colors.textPrimary}
+        />
+      </Svg>
+    </View>
+  );
+}
+
+/** `Crit B` in mono, or the amber `Not scored`. */
+export function CritChip({ level }: { level: CriticalityLevel | null }) {
+  const { colors, scheme } = useShell();
+  if (!level)
+    return (
+      <View
+        style={[
+          styles.chip,
+          {
+            backgroundColor: colors.amberBg,
+            borderColor: colors.interlockBlockedBorder,
+          },
+        ]}
+      >
+        <HumText type="meta" color={colors.amberText} style={styles.strong}>
+          {typesScreen.notScored}
+        </HumText>
+      </View>
+    );
+  return (
+    <View
+      style={[
+        styles.chip,
+        {
+          backgroundColor:
+            scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
+          borderColor: colors.hairlineStrong,
+        },
+      ]}
+    >
+      <HumText
+        type="meta"
+        mono
+        color={colors.textPrimary}
+        style={styles.strong}
+      >
+        {typesScreen.crit(level)}
+      </HumText>
+    </View>
+  );
+}
+
+export function Tag({ label }: { label: string }) {
+  const { colors, scheme } = useShell();
+  return (
+    <View
+      style={[
+        styles.chip,
+        {
+          backgroundColor:
+            scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
+          borderColor: colors.hairlineStrong,
+        },
+      ]}
+    >
+      <HumText type="meta" color={colors.textSecondary}>
+        {label}
+      </HumText>
+    </View>
+  );
+}
+
+/**
+ * A titled block. iOS: an uppercase header over an inset grouped card, rows
+ * split by inset hairlines, then a footnote. Android: a flat section with a
+ * sentence-case title, an optional text action and full-width hairlines.
+ */
+export function Section({
+  title,
+  count,
+  action,
+  foot,
+  bare = false,
+  children,
+}: {
+  title?: string;
+  count?: number;
+  action?: { label: string; icon?: IconName; onPress: () => void };
+  foot?: string;
+  /** Android: no hairline above (the first section under tabs). */
+  bare?: boolean;
+  children?: ReactNode;
+}) {
+  const { colors, platform, scheme } = useShell();
+  const rows = Children.toArray(children).filter(isValidElement);
+  if (platform === "android")
+    return (
+      <View
+        style={[
+          styles.flatSection,
+          !bare && {
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: colors.hairlineStrong,
+          },
+        ]}
+      >
+        {title || action ? (
+          <View style={styles.flatHead}>
+            {title ? (
+              <HumText
+                type="body-large"
+                color={colors.textPrimary}
+                accessibilityRole="header"
+                style={[styles.fill, styles.strong]}
+              >
+                {count === undefined ? title : `${title} · ${count}`}
+              </HumText>
+            ) : (
+              <View style={styles.fill} />
+            )}
+            {action ? <TextAction {...action} /> : null}
+          </View>
+        ) : null}
+        {foot ? (
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            style={styles.flatFoot}
+          >
+            {foot}
+          </HumText>
+        ) : null}
+        {rows.map((row, i) => (
+          <Fragment key={row.key ?? i}>
+            {i > 0 ? (
+              <View
+                style={[styles.line, { backgroundColor: colors.hairline }]}
+              />
+            ) : null}
+            {row}
+          </Fragment>
+        ))}
+      </View>
+    );
+  return (
+    <View style={styles.section}>
+      {title ? (
+        <View style={styles.iosHead}>
+          <HumText
+            type="meta"
+            color={colors.textMuted}
+            accessibilityRole="header"
+            accessibilityLabel={title}
+            style={styles.fill}
+          >
+            {title.toUpperCase()}
+          </HumText>
+          {count === undefined ? null : (
+            <HumText type="meta" color={colors.textMuted}>
+              {count}
+            </HumText>
+          )}
+        </View>
+      ) : null}
+      {rows.length > 0 ? (
+        <View
+          style={[
+            styles.group,
+            {
+              backgroundColor: colors.surface,
+              borderColor: scheme === "dark" ? colors.hairline : "transparent",
+            },
+          ]}
+        >
+          {rows.map((row, i) => (
+            <Fragment key={row.key ?? i}>
+              {i > 0 ? (
+                <View
+                  style={[
+                    styles.line,
+                    styles.inset,
+                    { backgroundColor: colors.hairline },
+                  ]}
+                />
+              ) : null}
+              {row}
+            </Fragment>
+          ))}
+        </View>
+      ) : null}
+      {foot ? (
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          style={styles.iosFoot}
+        >
+          {foot}
+        </HumText>
+      ) : null}
+    </View>
+  );
+}
+
+export function TextAction({
+  label,
+  icon,
+  onPress,
+}: {
+  label: string;
+  icon?: IconName;
+  onPress: () => void;
+}) {
+  const { colors, platform } = useShell();
+  return (
+    <Press
+      label={label}
+      onPress={onPress}
+      style={[styles.textAction, { minHeight: touchTarget[platform].size }]}
+    >
+      {icon ? <Icon name={icon} size={18} color={colors.focus} /> : null}
+      <HumText type="body" color={colors.focus} style={styles.strong}>
+        {label}
+      </HumText>
+    </Press>
+  );
+}
+
+/** A plain row: label and detail on the left, a value on the right. */
+export function InfoRow({
+  label,
+  detail,
+  value,
+  trailing,
+  menu,
+  spoken,
+  onPress,
+}: {
+  label: string;
+  detail?: string;
+  value?: string;
+  trailing?: ReactNode;
+  /** Android: a ⋮ button at the end opening the row's actions. */
+  menu?: { label: string; onPress: () => void };
+  spoken?: string;
+  onPress?: () => void;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const ios = platform === "ios";
+  const large = fontScale >= largeTextScale;
+  const body = (
+    <>
+      <View style={styles.fill}>
+        <HumText type="body-large" color={colors.textPrimary}>
+          {label}
+        </HumText>
+        {detail ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {detail}
+          </HumText>
+        ) : null}
+        {large && value ? (
+          <HumText type="body" mono color={colors.textSecondary}>
+            {value}
+          </HumText>
+        ) : null}
+      </View>
+      {!large && value ? (
+        <HumText type="body-large" color={colors.textSecondary}>
+          {value}
+        </HumText>
+      ) : null}
+      {trailing}
+      {ios && onPress ? (
+        <Icon name="chevron-right" size={14} color={colors.textMuted} />
+      ) : null}
+    </>
+  );
+  const label_ = spoken ?? [label, detail, value].filter(Boolean).join(", ");
+  return (
+    <View style={styles.rowWrap}>
+      <Press
+        label={label_}
+        onPress={onPress}
+        style={[
+          styles.row,
+          styles.fill,
+          {
+            minHeight: ios ? 56 : 66,
+            paddingRight: menu ? 0 : spacing.lg,
+          },
+        ]}
+      >
+        {body}
+      </Press>
+      {menu ? (
+        <Press
+          label={menu.label}
+          onPress={menu.onPress}
+          style={styles.menuButton}
+        >
+          <Icon name="more-vertical" size={20} color={colors.textSecondary} />
+        </Press>
+      ) : null}
+    </View>
+  );
+}
+
+/** `Details | Activity · 8`: iOS segmented control, Android Material primary tabs. */
+export function Tabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const { colors, platform } = useShell();
+  if (platform === "android")
+    return (
+      <View
+        accessibilityRole="tablist"
+        style={[
+          styles.androidTabs,
+          { borderBottomColor: colors.hairlineStrong },
+        ]}
+      >
+        {tabs.map((tab) => {
+          const chosen = tab.value === value;
+          return (
+            <Press
+              key={tab.value}
+              label={tab.label}
+              role="tab"
+              state={{ selected: chosen }}
+              onPress={() => onChange(tab.value)}
+              style={styles.androidTab}
+            >
+              <HumText
+                type="body"
+                color={chosen ? colors.textPrimary : colors.textSecondary}
+                style={chosen ? styles.strong : styles.medium}
+              >
+                {tab.label}
+              </HumText>
+              <View
+                style={[
+                  styles.androidIndicator,
+                  { backgroundColor: chosen ? colors.textPrimary : undefined },
+                ]}
+              />
+            </Press>
+          );
+        })}
+      </View>
+    );
+  return <Segments choices={tabs} value={value} onChange={onChange} />;
+}
+
+/** Segments in the look of `segmentedLook`: `All · 35 | Starter · 34 | Custom · 1`. */
+export function Segments<T extends string>({
+  choices,
+  value,
+  onChange,
+  label,
+}: {
+  choices: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+  label?: string;
+}) {
+  const { colors, platform, scheme } = useShell();
+  const seg = segmentedLook(colors, scheme, platform);
+  const ios = platform === "ios";
+  return (
+    <View
+      accessibilityRole={ios ? "tablist" : "radiogroup"}
+      accessibilityLabel={label}
+      style={[
+        styles.track,
+        {
+          minHeight: seg.minHeight,
+          padding: seg.padding,
+          borderRadius: seg.borderRadius,
+          borderWidth: seg.borderWidth,
+          borderColor: seg.borderColor,
+          backgroundColor: seg.trackColor,
+        },
+      ]}
+    >
+      {choices.map((choice, i) => {
+        const chosen = choice.value === value;
+        return (
+          <Press
+            key={choice.value}
+            label={choice.label}
+            role={ios ? "tab" : "radio"}
+            state={ios ? { selected: chosen } : { checked: chosen }}
+            onPress={() => onChange(choice.value)}
+            style={[
+              styles.segment,
+              {
+                borderRadius: seg.segmentRadius,
+                backgroundColor: chosen ? seg.chosenColor : undefined,
+                boxShadow: chosen ? seg.chosenShadow : undefined,
+              },
+              seg.material && i > 0
+                ? { borderLeftWidth: 1, borderLeftColor: seg.borderColor }
+                : null,
+            ]}
+          >
+            {seg.material && chosen ? (
+              <Icon name="check" size={16} color={colors.textPrimary} />
+            ) : null}
+            <HumText
+              type="body"
+              color={chosen ? colors.textPrimary : colors.textSecondary}
+              style={[
+                styles.segmentText,
+                chosen ? styles.strong : styles.medium,
+              ]}
+            >
+              {choice.label}
+            </HumText>
+          </Press>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Geometry-matched placeholders while the first answer is on its way. */
+export function SkeletonRows({ rows = 8 }: { rows?: number }) {
+  const { colors, platform, scheme } = useShell();
+  const fill = scheme === "dark" ? colors.surfaceElevated : colors.hairline;
+  const ios = platform === "ios";
+  return (
+    <View
+      accessible
+      accessibilityLabel={typesScreen.loading}
+      accessibilityState={{ busy: true }}
+      style={
+        ios
+          ? [
+              styles.group,
+              {
+                backgroundColor: colors.surface,
+                borderColor:
+                  scheme === "dark" ? colors.hairline : "transparent",
+              },
+            ]
+          : null
+      }
+    >
+      {Array.from({ length: rows }, (_, i) => (
+        <View
+          // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
+          key={i}
+          style={[
+            styles.row,
+            {
+              minHeight: ios ? 60 : 66,
+              borderTopWidth: i > 0 ? StyleSheet.hairlineWidth : 0,
+              borderTopColor: colors.hairline,
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.bone,
+              { width: 36, height: 36, backgroundColor: fill },
+            ]}
+          />
+          <View style={[styles.fill, styles.boneText]}>
+            <View
+              style={[
+                styles.bone,
+                { width: `${45 + ((i * 17) % 35)}%`, backgroundColor: fill },
+              ]}
+            />
+            <View
+              style={[styles.bone, styles.boneShort, { backgroundColor: fill }]}
+            />
+          </View>
+          <View
+            style={[
+              styles.bone,
+              { width: 56, height: 24, backgroundColor: fill },
+            ]}
+          />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export const fabHeight = touchTarget.android.size + spacing.sm;
+
+/** Android Extended FAB. */
+export function Fab({
+  label,
+  icon,
+  onPress,
+}: {
+  label: string;
+  icon: IconName;
+  onPress: () => void;
+}) {
+  const { colors, scheme } = useShell();
+  return (
+    <Press
+      label={label}
+      onPress={onPress}
+      style={[
+        styles.fab,
+        {
+          minHeight: fabHeight,
+          backgroundColor: colors.ctaPrimaryBg,
+          boxShadow: scheme === "dark" ? undefined : shadows.light.float,
+        },
+      ]}
+    >
+      <Icon name={icon} size={24} strokeWidth={2} color={colors.ctaPrimaryFg} />
+      <HumText
+        type="body-large"
+        color={colors.ctaPrimaryFg}
+        style={styles.strong}
+      >
+        {label}
+      </HumText>
+    </Press>
+  );
+}
+
+/** A full-width filled button: iOS `50pt` pinned, obsidian never red. */
+export function WideButton({
+  label,
+  icon,
+  busy = false,
+  disabled = false,
+  tone = "primary",
+  onPress,
+}: {
+  label: string;
+  icon?: IconName;
+  busy?: boolean;
+  disabled?: boolean;
+  tone?: "primary" | "text";
+  onPress: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const ios = platform === "ios";
+  const primary = tone === "primary";
+  const fg = primary ? colors.ctaPrimaryFg : colors.focus;
+  return (
+    <Press
+      label={label}
+      state={{ disabled: disabled || busy, busy }}
+      onPress={disabled || busy ? undefined : onPress}
+      style={[
+        styles.wide,
+        {
+          minHeight: ios ? 50 : touchTarget.android.size,
+          borderRadius: ios ? radius.lg : radius.pill,
+          backgroundColor: primary ? colors.ctaPrimaryBg : undefined,
+          opacity: disabled ? disabledOpacity : 1,
+        },
+      ]}
+    >
+      {busy ? (
+        <ActivityIndicator size="small" color={fg} />
+      ) : icon ? (
+        <Icon name={icon} size={20} strokeWidth={2} color={fg} />
+      ) : null}
+      <HumText type="body-large" color={fg} style={styles.strong}>
+        {label}
+      </HumText>
+    </Press>
+  );
+}
+
+/** A bar of the bottom of a screen holding one wide button over the home indicator. */
+export function PinnedBar({ children }: { children: ReactNode }) {
+  const { colors } = useShell();
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      style={[
+        styles.pinned,
+        {
+          paddingBottom: Math.max(insets.bottom, spacing.lg),
+          backgroundColor: colors.canvas,
+          borderTopColor: colors.hairline,
+        },
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+export interface SheetOption {
+  id: string;
+  label: string;
+  detail?: string;
+  leading?: ReactNode;
+}
+
+/**
+ * A list to pick one option or action from. iOS: a page sheet with a check on
+ * the chosen row. Android: a modal bottom sheet.
+ */
+export function OptionSheet({
+  title,
+  options,
+  selected,
+  onPick,
+  onClose,
+}: {
+  title: string;
+  options: readonly SheetOption[];
+  selected?: string;
+  onPick: (id: string) => void;
+  onClose: () => void;
+}) {
+  const { colors, platform, scheme } = useShell();
+  const insets = useSafeAreaInsets();
+  const ios = platform === "ios";
+  const list = (
+    <ScrollView
+      contentContainerStyle={{ paddingBottom: insets.bottom + spacing.lg }}
+    >
+      {options.map((option, i) => (
+        <Press
+          key={option.id}
+          label={
+            option.detail ? `${option.label}, ${option.detail}` : option.label
+          }
+          role={selected === undefined ? "menuitem" : "radio"}
+          state={
+            selected === undefined
+              ? undefined
+              : { checked: option.id === selected }
+          }
+          onPress={() => onPick(option.id)}
+          style={[
+            styles.row,
+            {
+              minHeight: ios ? 52 : 56,
+              borderTopWidth: i > 0 && ios ? StyleSheet.hairlineWidth : 0,
+              borderTopColor: colors.hairline,
+            },
+          ]}
+        >
+          {option.leading}
+          <View style={styles.fill}>
+            <HumText type="body-large" color={colors.textPrimary}>
+              {option.label}
+            </HumText>
+            {option.detail ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {option.detail}
+              </HumText>
+            ) : null}
+          </View>
+          {option.id === selected ? (
+            <Icon name="check" size={20} color={colors.focus} />
+          ) : null}
+        </Press>
+      ))}
+    </ScrollView>
+  );
+  if (ios)
+    return (
+      <Modal
+        visible
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={onClose}
+      >
+        <View
+          accessibilityViewIsModal
+          style={[
+            styles.fill,
+            {
+              backgroundColor:
+                scheme === "dark" ? colors.surface : colors.canvas,
+            },
+          ]}
+        >
+          <SheetBar title={title} cancel={onClose} />
+          <View
+            style={[
+              styles.sheetList,
+              {
+                backgroundColor: colors.surface,
+                borderColor:
+                  scheme === "dark" ? colors.hairline : "transparent",
+              },
+            ]}
+          >
+            {list}
+          </View>
+        </View>
+      </Modal>
+    );
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
+      <View style={styles.fill}>
+        <Pressable
+          accessible={false}
+          style={[StyleSheet.absoluteFill, { backgroundColor: shadows.scrim }]}
+          onPress={onClose}
+        />
+        <View
+          accessibilityViewIsModal
+          style={[
+            styles.bottomSheet,
+            {
+              maxHeight: "80%",
+              backgroundColor:
+                scheme === "dark" ? colors.surface : colors.surfaceElevated,
+            },
+          ]}
+        >
+          <View
+            style={[styles.handle, { backgroundColor: colors.hairlineStrong }]}
+          />
+          <HumText
+            type="title-section"
+            color={colors.textPrimary}
+            accessibilityRole="header"
+            style={styles.bottomTitle}
+          >
+            {title}
+          </HumText>
+          {list}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function SheetBar({
+  title,
+  cancel,
+  confirm,
+}: {
+  title: string;
+  cancel: () => void;
+  confirm?: {
+    label: string;
+    disabled: boolean;
+    busy: boolean;
+    onPress: () => void;
+  };
+}) {
+  const { colors } = useShell();
+  return (
+    <>
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[styles.grabber, { backgroundColor: colors.hairlineStrong }]}
+      />
+      <View style={[styles.sheetBar, { borderBottomColor: colors.hairline }]}>
+        <Press label={typePage.cancel} onPress={cancel} style={styles.barSide}>
+          <HumText type="body-large" color={colors.focus} maxScale={1}>
+            {typePage.cancel}
+          </HumText>
+        </Press>
+        <HumText
+          type="title-section"
+          color={colors.textPrimary}
+          accessibilityRole="header"
+          numberOfLines={1}
+          maxScale={1}
+          style={[styles.fill, styles.centre]}
+        >
+          {title}
+        </HumText>
+        <View style={[styles.barSide, styles.end]}>
+          {confirm ? (
+            confirm.busy ? (
+              <ActivityIndicator size="small" color={colors.focus} />
+            ) : (
+              <Press
+                label={confirm.label}
+                state={{ disabled: confirm.disabled }}
+                onPress={confirm.disabled ? undefined : confirm.onPress}
+                style={{ opacity: confirm.disabled ? disabledOpacity : 1 }}
+              >
+                <HumText
+                  type="body-large"
+                  color={colors.focus}
+                  maxScale={1}
+                  style={styles.strong}
+                >
+                  {confirm.label}
+                </HumText>
+              </Press>
+            )
+          ) : null}
+        </View>
+      </View>
+    </>
+  );
+}
+
+/**
+ * A form over the type page. iOS: a form sheet with Cancel, title and the
+ * confirm in its bar. Android: a full-screen dialog (close, title, filled
+ * confirm), or with `bottom` a modal bottom sheet whose buttons sit below.
+ */
+export function FormSheet({
+  title,
+  confirm,
+  onClose,
+  bottom = false,
+  footer,
+  children,
+}: {
+  title: string;
+  /** Omit when the buttons are in `footer`. */
+  confirm?: {
+    label: string;
+    disabled: boolean;
+    busy: boolean;
+    onPress: () => void;
+  };
+  onClose: () => void;
+  bottom?: boolean;
+  footer?: ReactNode;
+  children: ReactNode;
+}) {
+  const { colors, platform, scheme } = useShell();
+  const insets = useSafeAreaInsets();
+  const ios = platform === "ios";
+  useBack(onClose);
+  const body = (
+    <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[
+          styles.formBody,
+          {
+            paddingBottom:
+              (footer ? spacing.lg : insets.bottom) + spacing["2xl"],
+          },
+        ]}
+      >
+        {children}
+      </ScrollView>
+      {footer ? (
+        <View
+          style={[
+            styles.formFooter,
+            {
+              paddingBottom: Math.max(insets.bottom, spacing.lg),
+              borderTopColor: colors.hairline,
+            },
+          ]}
+        >
+          {footer}
+        </View>
+      ) : null}
+    </KeyboardAvoidingView>
+  );
+  if (ios)
+    return (
+      <Modal
+        visible
+        animationType="slide"
+        presentationStyle="formSheet"
+        onRequestClose={onClose}
+      >
+        <View
+          accessibilityViewIsModal
+          style={[
+            styles.fill,
+            {
+              backgroundColor:
+                scheme === "dark" ? colors.surface : colors.canvas,
+            },
+          ]}
+        >
+          <SheetBar title={title} cancel={onClose} confirm={confirm} />
+          {body}
+        </View>
+      </Modal>
+    );
+  if (bottom)
+    return (
+      <Modal
+        visible
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={onClose}
+      >
+        <View style={styles.fill}>
+          <Pressable
+            accessible={false}
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: shadows.scrim },
+            ]}
+            onPress={onClose}
+          />
+          <View
+            accessibilityViewIsModal
+            style={[
+              styles.bottomSheet,
+              {
+                maxHeight: "92%",
+                backgroundColor:
+                  scheme === "dark" ? colors.surface : colors.surfaceElevated,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.handle,
+                { backgroundColor: colors.hairlineStrong },
+              ]}
+            />
+            {body}
+          </View>
+        </View>
+      </Modal>
+    );
+  return (
+    <Modal visible animationType="slide" onRequestClose={onClose}>
+      <View
+        accessibilityViewIsModal
+        style={[
+          styles.fill,
+          {
+            paddingTop: insets.top,
+            backgroundColor:
+              scheme === "dark" ? colors.canvas : colors.surfaceElevated,
+          },
+        ]}
+      >
+        <View style={styles.androidBar}>
+          <Press
+            label={fieldForm.close}
+            onPress={onClose}
+            style={styles.iconButton}
+          >
+            <Icon name="close" color={colors.textPrimary} />
+          </Press>
+          <HumText
+            type="title-page"
+            color={colors.textPrimary}
+            accessibilityRole="header"
+            numberOfLines={2}
+            style={[styles.fill, styles.androidTitle]}
+          >
+            {title}
+          </HumText>
+          {confirm ? (
+            <Press
+              label={confirm.label}
+              state={{
+                disabled: confirm.disabled || confirm.busy,
+                busy: confirm.busy,
+              }}
+              onPress={
+                confirm.disabled || confirm.busy ? undefined : confirm.onPress
+              }
+              style={[
+                styles.androidConfirm,
+                {
+                  backgroundColor: colors.ctaPrimaryBg,
+                  opacity: confirm.disabled ? disabledOpacity : 1,
+                },
+              ]}
+            >
+              {confirm.busy ? (
+                <ActivityIndicator size="small" color={colors.ctaPrimaryFg} />
+              ) : (
+                <HumText
+                  type="body"
+                  color={colors.ctaPrimaryFg}
+                  style={styles.strong}
+                >
+                  {confirm.label}
+                </HumText>
+              )}
+            </Press>
+          ) : null}
+        </View>
+        {body}
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  centre: { textAlign: "center" },
+  end: { alignItems: "flex-end" },
+  strong: { fontWeight: "600" },
+  medium: { fontWeight: "500" },
+  tile: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+  },
+  chip: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    alignSelf: "center",
+  },
+  section: { gap: spacing.sm },
+  iosHead: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    paddingHorizontal: spacing.lg,
+    gap: spacing.sm,
+  },
+  iosFoot: { paddingHorizontal: spacing.lg },
+  group: {
+    borderRadius: radius.sheet,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  flatSection: { paddingVertical: spacing.sm },
+  flatHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.sm,
+    gap: spacing.sm,
+  },
+  flatFoot: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
+  line: { height: StyleSheet.hairlineWidth },
+  inset: { marginLeft: spacing.lg },
+  textAction: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+    paddingHorizontal: spacing.sm,
+  },
+  rowWrap: { flexDirection: "row", alignItems: "stretch" },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  menuButton: {
+    width: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  androidTabs: { flexDirection: "row", borderBottomWidth: 1 },
+  androidTab: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "flex-end",
+    minHeight: 48,
+    paddingTop: spacing.md,
+    gap: spacing.md,
+  },
+  androidIndicator: {
+    alignSelf: "stretch",
+    height: 3,
+    borderTopLeftRadius: 3,
+    borderTopRightRadius: 3,
+  },
+  track: { flexDirection: "row", overflow: "hidden" },
+  segment: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.unit,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.unit,
+  },
+  segmentText: { flexShrink: 1, textAlign: "center" },
+  bone: { height: 12, borderRadius: radius.sm },
+  boneShort: { width: "40%", height: 10 },
+  boneText: { gap: spacing.sm },
+  fab: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.xl,
+    borderRadius: 16,
+  },
+  wide: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    alignSelf: "stretch",
+  },
+  pinned: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  grabber: {
+    alignSelf: "center",
+    width: 36,
+    height: 5,
+    borderRadius: radius.pill,
+    marginTop: spacing.unit,
+  },
+  sheetBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+    gap: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  barSide: { minWidth: 64, minHeight: 44, justifyContent: "center" },
+  sheetList: {
+    flex: 1,
+    margin: spacing.lg,
+    borderRadius: radius.sheet,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  bottomSheet: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+  },
+  handle: {
+    alignSelf: "center",
+    width: 32,
+    height: 4,
+    borderRadius: radius.pill,
+    marginTop: spacing.lg,
+    marginBottom: spacing.sm,
+  },
+  bottomTitle: { paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
+  formBody: { gap: spacing.xl, padding: spacing.lg },
+  formFooter: {
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  androidBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+    paddingHorizontal: spacing.unit,
+    paddingRight: spacing.lg,
+    minHeight: 64,
+  },
+  androidTitle: { paddingHorizontal: spacing.sm, fontWeight: "400" },
+  androidConfirm: {
+    minHeight: 40,
+    minWidth: 64,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconButton: {
+    width: 48,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

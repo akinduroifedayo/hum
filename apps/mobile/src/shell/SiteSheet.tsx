@@ -15,9 +15,13 @@ import {
 } from "./sheet.ts";
 import { codeTile, HumText, inverse, Press, useShell } from "./ui";
 
-const linkIcons: Record<LinkId | "sites" | "locations", IconName> = {
+const linkIcons: Record<
+  LinkId | "sites" | "locations" | "asset-types",
+  IconName
+> = {
   sites: "building",
   locations: "pin",
+  "asset-types": "layers",
   people: "people",
   audit: "clock",
   settings: "sliders",
@@ -26,10 +30,12 @@ const linkIcons: Record<LinkId | "sites" | "locations", IconName> = {
 export function SheetSection({
   title,
   first = false,
+  foot,
   children,
 }: {
   title: string | null;
   first?: boolean;
+  foot?: string;
   children: ReactNode;
 }) {
   const { colors, platform, scheme } = useShell();
@@ -55,6 +61,15 @@ export function SheetSection({
           </HumText>
         ) : null}
         {children}
+        {foot ? (
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            style={styles.flatFoot}
+          >
+            {foot}
+          </HumText>
+        ) : null}
       </View>
     );
   return (
@@ -91,6 +106,15 @@ export function SheetSection({
           </Fragment>
         ))}
       </View>
+      {foot ? (
+        <HumText
+          type="body"
+          color={colors.textMuted}
+          style={styles.sectionTitle}
+        >
+          {foot}
+        </HumText>
+      ) : null}
     </View>
   );
 }
@@ -203,6 +227,7 @@ function Row({
   onSelectSite,
   onOpenSites,
   onOpenLocations,
+  onOpenAssetTypes,
   onMessage,
   onSignOut,
 }: {
@@ -211,6 +236,7 @@ function Row({
   onSelectSite: (siteCode: string) => void;
   onOpenSites: () => void;
   onOpenLocations: () => void;
+  onOpenAssetTypes: () => void;
   onMessage: (message: string) => void;
   onSignOut: () => void;
 }) {
@@ -223,6 +249,25 @@ function Row({
         danger
         chevron={false}
         onPress={onSignOut}
+      />
+    );
+  }
+  if (row.kind === "screen" && row.id === "asset-types") {
+    return (
+      <SheetButton
+        label={row.label}
+        spokenLabel={
+          row.count === null ? row.label : `${row.label}, ${row.count}`
+        }
+        icon={<IconTile name={linkIcons[row.id]} />}
+        trailing={
+          row.count === null ? null : (
+            <HumText type="body-large" color={colors.textSecondary}>
+              {String(row.count)}
+            </HumText>
+          )
+        }
+        onPress={onOpenAssetTypes}
       />
     );
   }
@@ -284,6 +329,8 @@ export function SiteSheet({
   onSelectSite,
   onOpenSites,
   onOpenLocations,
+  onOpenAssetTypes,
+  typesCount,
   onMessage,
   onSignOut,
   footer,
@@ -294,6 +341,8 @@ export function SiteSheet({
   onSelectSite: (siteCode: string) => void;
   onOpenSites: () => void;
   onOpenLocations: () => void;
+  onOpenAssetTypes: () => void;
+  typesCount: number | null;
   onMessage: (message: string) => void;
   onSignOut: () => void;
   footer?: ReactNode;
@@ -305,7 +354,7 @@ export function SiteSheet({
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const avatar = inverse(colors, scheme);
-  const groups = sheetGroups(session);
+  const groups = sheetGroups(session, typesCount);
   const choosing = (groups.find((g) => g.id === "site")?.rows.length ?? 0) > 1;
 
   const content = (
@@ -332,7 +381,7 @@ export function SiteSheet({
         />
       </SheetSection>
       {groups.map((group) => (
-        <SheetSection key={group.id} title={group.title}>
+        <SheetSection key={group.id} title={group.title} foot={group.foot}>
           {group.rows.map((row) => (
             <Row
               key={
@@ -347,6 +396,7 @@ export function SiteSheet({
               onSelectSite={onSelectSite}
               onOpenSites={onOpenSites}
               onOpenLocations={onOpenLocations}
+              onOpenAssetTypes={onOpenAssetTypes}
               onMessage={onMessage}
               onSignOut={onSignOut}
             />
@@ -473,6 +523,7 @@ const styles = StyleSheet.create({
   flatContent: {},
   section: { gap: spacing.sm },
   flatSection: { paddingVertical: spacing.sm },
+  flatFoot: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   flatTitle: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,

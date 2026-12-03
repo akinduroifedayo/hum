@@ -359,6 +359,9 @@ export interface PhoneShellProps {
   openingMessage?: string;
   onSiteChange: (siteCode: string) => boolean;
   onOpenSites: () => void;
+  onOpenAssetTypes: () => void;
+  /** Live asset types the phone last saw at this site, for the sheet's row. */
+  typesCount: number | null;
   onSignOut: () => void;
   /** The current site's locations, read from and written to the phone's store. */
   locations: LocationsData;
@@ -379,6 +382,8 @@ function Frame({
   openingMessage,
   onSiteChange,
   onOpenSites,
+  onOpenAssetTypes,
+  typesCount,
   onSignOut,
   locations,
   sheetFooter,
@@ -570,6 +575,11 @@ function Frame({
           assets.open(null);
           selectTab("assets");
         }}
+        onOpenAssetTypes={() => {
+          setSheetOpen(false);
+          onOpenAssetTypes();
+        }}
+        typesCount={typesCount}
         onMessage={showMessage}
         onSignOut={onSignOut}
         footer={sheetFooter}

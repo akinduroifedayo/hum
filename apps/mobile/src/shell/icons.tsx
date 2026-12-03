@@ -140,6 +140,42 @@ const glyphs = {
     ],
   },
   plus: { shapes: [{ d: "M12 5v14M5 12h14" }] },
+  layers: {
+    shapes: [
+      { d: "M12 3.5 3 8l9 4.5L21 8zM3 12l9 4.5 9-4.5M3 16l9 4.5 9-4.5" },
+    ],
+  },
+  history: {
+    strokeWidth: 1.8,
+    shapes: [{ d: "M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4h4M12 8v4.5l3 2" }],
+  },
+  archive: {
+    shapes: [
+      { rect: [3.5, 4.5, 17, 4, 1] },
+      { d: "M5 8.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5M10 12.5h4" },
+    ],
+  },
+  "more-horizontal": {
+    shapes: [
+      { circle: [6, 12, 1.25], fill: true },
+      { circle: [12, 12, 1.25], fill: true },
+      { circle: [18, 12, 1.25], fill: true },
+    ],
+  },
+  "more-vertical": {
+    shapes: [
+      { circle: [12, 6, 1.25], fill: true },
+      { circle: [12, 12, 1.25], fill: true },
+      { circle: [12, 18, 1.25], fill: true },
+    ],
+  },
+  info: {
+    shapes: [
+      { circle: [12, 12, 9] },
+      { d: "M12 11v5.5" },
+      { circle: [12, 7.75, 0.75], fill: true },
+    ],
+  },
   lock: {
     shapes: [{ rect: [5, 11, 14, 10, 2] }, { d: "M8 11V7.5a4 4 0 0 1 8 0V11" }],
   },
