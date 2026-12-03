@@ -7,6 +7,8 @@ export interface LocationRow {
   /** null: directly under the site. */
   parent_id: string | null;
   name: string;
+  /** LOC-0012: unique in the site, assigned by the server only (Foundation rule 3). */
+  code: string;
   version: number;
   /** ISO 8601. */
   updated_at: string;
@@ -34,6 +36,9 @@ export interface LocationChanges {
 
 export type LocationNameProblem = "blank" | "too_long";
 
+/** A create or edit that sent a code: only the server sets one (until #73). */
+export type LocationCodeProblem = "server_assigned";
+
 /** A move the database refused; the API answers 409 with it. */
 export type TreeRefusal =
   | "location_cycle"
@@ -49,6 +54,7 @@ export const TREE_REFUSALS: readonly TreeRefusal[] = [
 /** The `error` of every 4xx answer from the locations API. */
 export type LocationError =
   | { error: "invalid"; field: "name"; problem: LocationNameProblem }
+  | { error: "invalid"; field: "code"; problem: LocationCodeProblem }
   /** A body that is not a JSON object of location fields. */
   | { error: "bad_request" }
   /** The person's roles at the site don't allow it (Foundation rule 10). */
@@ -93,6 +99,7 @@ export function parseLocationRow(
     parent_id:
       body.parent_id === null ? null : str(body.parent_id, `${path}.parent_id`),
     name: str(body.name, `${path}.name`),
+    code: str(body.code, `${path}.code`),
     version: count(body.version, `${path}.version`),
     updated_at: str(body.updated_at, `${path}.updated_at`),
   };
@@ -128,30 +135,59 @@ export function parseLocationError(body: unknown): LocationError | null {
     case "session_ended":
       return { error: body.error };
     case "invalid":
-      return body.field === "name" &&
+      if (
+        body.field === "name" &&
         (body.problem === "blank" || body.problem === "too_long")
-        ? { error: "invalid", field: "name", problem: body.problem }
-        : null;
+      )
+        return { error: "invalid", field: "name", problem: body.problem };
+      if (body.field === "code" && body.problem === "server_assigned")
+        return { error: "invalid", field: "code", problem: body.problem };
+      return null;
     default:
       return null;
   }
 }
 
+/**
+ * What the tree needs of a location. A `LocationRow` is one; so is a phone's
+ * record, whose code is null until it has uploaded and pulled again.
+ */
+export interface TreeLocation {
+  id: string;
+  parent_id: string | null;
+  name: string;
+  code: string | null;
+}
+
+/** A location in a phone's store (a `LocalRecord` of the "location" table). */
+export function locationFromRecord(record: {
+  id: string;
+  data: Record<string, unknown>;
+}): TreeLocation {
+  const { parent_id, name, code } = record.data;
+  return {
+    id: record.id,
+    parent_id: typeof parent_id === "string" ? parent_id : null,
+    name: typeof name === "string" ? name : "",
+    code: typeof code === "string" ? code : null,
+  };
+}
+
 /** A place a location can move to; `parent` null is directly under the site. */
-export interface MoveTarget {
-  parent: LocationRow | null;
+export interface MoveTarget<T extends TreeLocation = TreeLocation> {
+  parent: T | null;
   /** 0 for the site, 1 for a location directly under it, and so on. */
   indent: number;
   /** The location is already here ("Now here"). */
   here: boolean;
 }
 
-export interface LocationTree {
-  get(id: string): LocationRow | undefined;
+export interface LocationTree<T extends TreeLocation = TreeLocation> {
+  get(id: string): T | undefined;
   /** Sorted by name, naturally and ignoring case. null: under the site. */
-  children(parentId: string | null): readonly LocationRow[];
+  children(parentId: string | null): readonly T[];
   /** Ancestors, root first, without the location itself. */
-  path(id: string): LocationRow[];
+  path(id: string): T[];
   /** 0 for a location directly under the site. */
   depth(id: string): number;
   /** Every location below, in tree order. */
@@ -159,7 +195,7 @@ export interface LocationTree {
   /** How many locations are below, at any depth. */
   countBelow(id: string): number;
   /** The site and every location in tree order, minus the location and its descendants. */
-  moveTargets(id: string): MoveTarget[];
+  moveTargets(id: string): MoveTarget<T>[];
   /** False for the location itself, its descendants and unknown ids. */
   canMoveTo(id: string, newParentId: string | null): boolean;
 }
@@ -172,7 +208,9 @@ const byName = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
  * missing): a location whose parent is missing sits under the site, and a
  * loop is cut at its lowest id, so every location shows exactly once.
  */
-export function buildTree(rows: readonly LocationRow[]): LocationTree {
+export function buildTree<T extends TreeLocation>(
+  rows: readonly T[],
+): LocationTree<T> {
   const byId = new Map(rows.map((row) => [row.id, row]));
   const parentOf = new Map<string, string | null>();
   for (const start of byId.keys()) {
@@ -197,7 +235,7 @@ export function buildTree(rows: readonly LocationRow[]): LocationTree {
       }
   }
 
-  const kids = new Map<string | null, LocationRow[]>();
+  const kids = new Map<string | null, T[]>();
   for (const row of byId.values()) {
     const parent = parentOf.get(row.id) ?? null;
     const list = kids.get(parent);
@@ -212,8 +250,8 @@ export function buildTree(rows: readonly LocationRow[]): LocationTree {
     );
   const children = (parentId: string | null) => kids.get(parentId) ?? [];
 
-  const inTreeOrder = (from: string | null): LocationRow[] => {
-    const out: LocationRow[] = [];
+  const inTreeOrder = (from: string | null): T[] => {
+    const out: T[] = [];
     const stack = [...children(from)].reverse();
     for (let row = stack.pop(); row; row = stack.pop()) {
       out.push(row);
@@ -269,14 +307,14 @@ export function buildTree(rows: readonly LocationRow[]): LocationTree {
     path: (id) =>
       ancestors(id)
         .reverse()
-        .map((a) => byId.get(a) as LocationRow),
+        .map((a) => byId.get(a) as T),
     depth: (id) => measure().depth.get(id) ?? 0,
     descendantIds: (id) => inTreeOrder(id).map((row) => row.id),
     countBelow: (id) => measure().below.get(id) ?? 0,
     moveTargets(id) {
       if (!byId.has(id)) return [];
       const current = parentOf.get(id) ?? null;
-      const targets: MoveTarget[] = [
+      const targets: MoveTarget<T>[] = [
         { parent: null, indent: 0, here: current === null },
       ];
       const stack = [...children(null)]

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type { Site } from "@hum/db";
+import { locationFromRecord } from "@hum/session";
+import type { LocalRecord } from "@hum/sync/device";
 import type { Device } from "./sync-harness.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
@@ -102,5 +104,42 @@ describe("locations sync from phones (Assets rule 1, Foundation rule 10)", () =>
       [["invalid", "location_cycle"]],
     );
     assert.equal(sam.store.recordSyncState("location", b), "needs_review");
+  });
+
+  it("gives a location made offline its code once it has uploaded and pulled", async () => {
+    const phone = await h.device(PIA, "pia-codes");
+    await phone.engine.pull();
+    const id = add(phone, "Offline room");
+    const local = () =>
+      locationFromRecord(phone.store.record("location", id) as LocalRecord);
+    assert.equal(local().code, null);
+
+    await phone.engine.syncUntilDrained();
+
+    const server = await h.pool.query<{ code: string }>(
+      "SELECT code FROM location WHERE id = $1",
+      [id],
+    );
+    assert.match(server.rows[0]?.code ?? "", /^LOC-\d{4,}$/);
+    assert.equal(local().code, server.rows[0]?.code);
+  });
+
+  it("refuses a code sent from a phone with field_not_writable", async () => {
+    const phone = await h.device(PIA, "pia-sends-code");
+    await phone.engine.pull();
+    const id = phone.store.create("location", site.id, {
+      name: "Coded room",
+      parent_id: null,
+      code: "LOC-0500",
+    }).record_id;
+    await phone.engine.syncUntilDrained();
+
+    assert.equal(await serverRow(id), undefined);
+    assert.deepEqual(
+      phone.store
+        .refusedChanges("location", id)
+        .map((r) => [r.reason, r.detail]),
+      [["field_not_writable", "code"]],
+    );
   });
 });

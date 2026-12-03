@@ -4,6 +4,7 @@ import { SessionViewError } from "../src/auth.ts";
 import {
   buildTree,
   type LocationRow,
+  locationFromRecord,
   locationNameProblem,
   parseLocationError,
   parseLocationsView,
@@ -21,6 +22,7 @@ function row(
     site_id: SITE,
     parent_id: parent,
     name,
+    code: `LOC-${id}`,
     version: 1,
     updated_at: "2026-12-03T08:00:00.000Z",
   };
@@ -76,6 +78,11 @@ describe("locations API shapes", () => {
         }),
       SessionViewError,
     );
+    const { code: _, ...noCode } = ROWS[0] as LocationRow;
+    assert.throws(
+      () => parseLocationsView({ locations: [noCode], may_edit: true }),
+      SessionViewError,
+    );
     assert.throws(
       () => parseLocationsView({ locations: [] }),
       SessionViewError,
@@ -101,6 +108,14 @@ describe("locations API shapes", () => {
         problem: "too_long",
       }),
       { error: "invalid", field: "name", problem: "too_long" },
+    );
+    assert.deepEqual(
+      parseLocationError({
+        error: "invalid",
+        field: "code",
+        problem: "server_assigned",
+      }),
+      { error: "invalid", field: "code", problem: "server_assigned" },
     );
     assert.equal(parseLocationError({ error: "invalid", field: "code" }), null);
     assert.equal(parseLocationError({ error: "teapot" }), null);
@@ -190,5 +205,21 @@ describe("location tree", () => {
     assert.equal(targets.length, 1 + 10000 - 1000);
     assert.ok(total > 0);
     assert.ok(elapsed < 1000, `took ${elapsed} ms`);
+  });
+
+  it("takes a phone's records, with no code until a location has uploaded", () => {
+    const phone = buildTree(
+      [
+        {
+          id: "p1",
+          data: { name: "Hall 1", parent_id: null, code: "LOC-0001" },
+        },
+        { id: "p2", data: { name: "New room", parent_id: "p1" } },
+      ].map(locationFromRecord),
+    );
+    assert.deepEqual(phone.children("p1"), [
+      { id: "p2", parent_id: "p1", name: "New room", code: null },
+    ]);
+    assert.equal(phone.get("p1")?.code, "LOC-0001");
   });
 });

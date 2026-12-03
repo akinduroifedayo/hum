@@ -175,8 +175,10 @@ function readLocationFields(
   keys: readonly string[],
 ): (LocationChanges & { id?: string }) | LocationError {
   const bad = { error: "bad_request" } as const;
-  if (!isObject(body) || Object.keys(body).some((k) => !keys.includes(k)))
-    return bad;
+  if (!isObject(body)) return bad;
+  if ("code" in body)
+    return { error: "invalid", field: "code", problem: "server_assigned" };
+  if (Object.keys(body).some((k) => !keys.includes(k))) return bad;
   const { id, name, parent_id } = body;
   const isId = (v: unknown): v is string =>
     typeof v === "string" && UUID.test(v);

@@ -127,21 +127,31 @@ describe("locations API (Assets rule 1, Foundation rules 10 and 13)", () => {
     );
     assert.equal(moved.parent_id, area.id);
     assert.equal(moved.name, "Spares store");
+    assert.equal(moved.code, store.code);
 
     const trail = await readAuditTrail(h.pool, "location", store.id);
     assert.deepEqual(
       trail.map((e) => [
         e.action,
         e.created_by,
+        e.after_value.code,
         e.before_value?.name ?? null,
         e.after_value.name,
         e.before_value?.parent_id ?? null,
         e.after_value.parent_id,
       ]),
       [
-        ["create", PIA, null, "Store", null, null],
-        ["update", PIA, "Store", "Spares store", null, null],
-        ["update", PIA, "Spares store", "Spares store", null, area.id],
+        ["create", PIA, store.code, null, "Store", null, null],
+        ["update", PIA, store.code, "Store", "Spares store", null, null],
+        [
+          "update",
+          PIA,
+          store.code,
+          "Spares store",
+          "Spares store",
+          null,
+          area.id,
+        ],
       ],
     );
 
@@ -253,7 +263,6 @@ describe("locations API (Assets rule 1, Foundation rules 10 and 13)", () => {
       [],
       { name: 7, parent_id: null },
       { name: "A", parent_id: "hall" },
-      { name: "A", parent_id: null, code: "LOC-1" },
       { name: "A\u0000" },
       { name: "A", id: "not-a-uuid" },
     ])
@@ -265,6 +274,59 @@ describe("locations API (Assets rule 1, Foundation rules 10 and 13)", () => {
       {
         error: "bad_request",
       },
+    );
+  });
+
+  it("refuses a code in a create or an edit: only the server sets one", async () => {
+    const hall = await add("Coded Hall");
+    const before = await locationCount();
+    for (const res of [
+      await call("POST", `/api/sites/${site.id}/locations`, pia, {
+        name: "Mine",
+        parent_id: null,
+        code: "LOC-0500",
+      }),
+      await patch(hall.id, { code: "LOC-0500" }),
+      await patch(hall.id, { name: "Renamed", code: hall.code }),
+    ])
+      assert.deepEqual(await answer(res, 400), {
+        error: "invalid",
+        field: "code",
+        problem: "server_assigned",
+      });
+    assert.equal(await locationCount(), before);
+    assert.deepEqual(
+      (await list()).locations.find((l) => l.id === hall.id),
+      hall,
+    );
+  });
+
+  it("numbers each site's codes from LOC-0001, one site apart from another", async () => {
+    const east = await h.createSite("East Plant", [PIA]);
+    const west = await h.createSite("West Plant", [PIA]);
+    const codes: string[] = [];
+    for (const on of [east, east, west, east, west])
+      codes.push((await add("Room", null, on)).code);
+    assert.deepEqual(codes, [
+      "LOC-0001",
+      "LOC-0002",
+      "LOC-0001",
+      "LOC-0003",
+      "LOC-0002",
+    ]);
+  });
+
+  it("gives 20 creates at once 20 different codes, one after another", async () => {
+    const busy = await h.createSite("Busy Plant", [PIA]);
+    const made = await Promise.all(
+      Array.from({ length: 20 }, (_, i) => add(`Bay ${i}`, null, busy)),
+    );
+    assert.deepEqual(
+      made.map((l) => l.code).sort(),
+      Array.from(
+        { length: 20 },
+        (_, i) => `LOC-${String(i + 1).padStart(4, "0")}`,
+      ),
     );
   });
 

@@ -39,7 +39,8 @@ export interface LocationsService {
 
 type Db = Pool | PoolClient;
 
-const COLUMNS = "l.id, l.site_id, l.parent_id, l.name, l.version, l.updated_at";
+const COLUMNS =
+  "l.id, l.site_id, l.parent_id, l.name, l.code, l.version, l.updated_at";
 
 type DbRow = Omit<LocationRow, "updated_at"> & { updated_at: Date };
 type Stored = RecordFields & DbRow;
@@ -50,6 +51,7 @@ function toRow(row: DbRow): LocationRow {
     site_id: row.site_id,
     parent_id: row.parent_id,
     name: row.name,
+    code: row.code,
     version: row.version,
     updated_at: row.updated_at.toISOString(),
   };
