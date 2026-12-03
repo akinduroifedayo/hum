@@ -11,11 +11,13 @@ import {
 import type pg from "pg";
 import { createApp } from "../src/app.ts";
 import { createAuthService } from "../src/auth.ts";
+import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
 import {
   type Device,
   type SyncHarness,
   startSyncHarness,
+  WRITABLE_SITES,
 } from "./sync-harness.ts";
 
 function setStoredCursor(device: Device, site: string, value: string): void {
@@ -93,7 +95,7 @@ describe("a phone whose pull cursor is refused or foreign (#142)", () => {
   let ADA: string;
 
   before(async () => {
-    h = await startSyncHarness();
+    h = await startSyncHarness({ registry: WRITABLE_SITES });
     ADA = await h.person("Ada Tech");
   });
   after(() => h.close());
@@ -170,7 +172,11 @@ describe("a phone whose pull cursor is refused or foreign (#142)", () => {
         checkDatabase: async () => ({ version: "test" }),
         services: {
           auth: createAuthService({ pool: restored.appPool }),
-          sync: createSyncService({ pool: restored.appPool }),
+          sync: createSyncService({
+            pool: restored.appPool,
+            registry: WRITABLE_SITES,
+          }),
+          sites: createSitesService({ pool: restored.appPool }),
         },
       });
       target = httpTransport({
