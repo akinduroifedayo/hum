@@ -478,6 +478,8 @@ Email and password only, before SSO (Foundation rule 1): the admin adds a person
 
 ### People & Roles Components (#51)
 
+The person page rail `Activity · N` uses the Audit Trail (#56) entry layout (Foundation rule 13: one Activity layout everywhere).
+
 | Component | Default | Hover / pressed | Focus | Selected / special | Dark |
 |---|---|---|---|---|---|
 | **Role chip** (`28px` mobile / `24px` web, `6–8px` radius, `13px` medium) | `--bg-tray` fill + `1px rgba(17,19,23,0.12)` border, `--text-primary` | Web hover: border to `--border-strong` (only on editable chips) | `2px #1D4ED8` outline, `2px` offset | **Inherited company role:** transparent fill, `1px` **dashed** border, `--text-secondary`, label `<Role> · company`, not interactive | `#1C222D` fill + `rgba(255,255,255,0.12)` border |
@@ -641,6 +643,92 @@ Every asset and every location gets an assigned, editable short code unique with
   - **Offline batch print (`55-16`):** Every selected label prints at once, including records still `Queued` on this device: the phone gives a record its permanent ID when it is created offline (Foundation rule 3), so the label never waits for sync. A queued record gets an amber `Queued` chip and outline in the preview only (never printed); banner `No connection. All 10 labels print now. AST‑0311 is queued: its permanent link was made on this device, so its label works as soon as the record reaches Hum.` Batch total reads `10 · 1 queued · 1 page`; primary stays `Print N labels`. On this device the label opens the record. Elsewhere, a scan shows the neutral `55-35`; if Hum refuses the record, this device gets the `55-36` `Needs review` item.
   - **Long text & `200%` (`55-01`, `55-17`, `55-26`):** `1,248 labels · 125 pages` tabular counts never clip or wrap buttons; long asset/location names wrap at spaces only and clamp to 3 lines with `…` inside 5163 labels while keeping QR size and mono code fixed; iOS `200%` Dynamic Type (`55-26`) stacks title, mono code, full QR, permanent-link note, pause placeholder, and full-width `Print QR label` cleanly without overlap.
 - **Motion:** Size toggles and `Type code` filter update at `0ms`; floating batch bar enters in `150ms` `--ease-out` (`translateY(8px) + opacity: 0`); scanner bottom sheets use native interruptible sheet physics (`duration: 300, dampingRatio: 0.8`); reticle lock flashes opacity/color in `120ms` with `impactAsync(Light)` (no scale bounce under Reduce Motion).
+
+### Audit Trail (#56)
+
+Every change to a work order, asset, part, PM, role or setting records who, when, and the value before and after (Roles rule 9). It is visible on the record, can be exported, and nobody can edit or delete it, Admin included. Product rules: **Foundation rule 13** in `specs/hum-v1.md` (#130). Paper: `M1 · #56 Audit Trail` (`p-F-0`), artboards `56-01` to `56-21`.
+
+- **Two surfaces, one entry anatomy:**
+  - **Record Activity:** the `Activity · N` tab on every record (right rail on web, segmented tab on iOS, tab row on Android). It is a newest-first timeline of that record's entries (`56-04`, `56-10`, `56-18`). It reuses the #53/#54 Activity entry: a 24px tray circle icon (28px on phones), title at 13/600 (15–16/600 on phones), and the meta line `<Name>, <Role> · <time>`. A reason shows in quotes underneath.
+  - **Site audit trail:** `Manage › Audit trail` (`56-01`). It lists every change at the site, can be filtered, and holds `Export CSV`. Manager and Admin only, following the Manage group table.
+  - **One Activity layout everywhere (Foundation rule 13):** every record's `Activity · N` tab uses this entry layout, including the person page rail (#51), the asset page (#53) and the asset type page (#54). Sentence-style Activity rows are replaced; no redraw is needed for those boards.
+- **Marks (new):** two neutral chips, never signal colours. `Made offline` (with a 10px phone glyph) and `Company-wide`. Each is 18px tall with a 4px radius, tray fill, an inset 1px strong border and 11/500 `#4B5563`; dark uses `#1C222D`, `rgba(255,255,255,0.16)` and `#D1D5DB`. They sit after the change name in a row and under the title in the entry detail (`56-01`).
+  - **Made offline:** the entry shows and sorts by the time it was made on the device. The entry detail and the export add `Received by Hum <time>`. If the device time is later than the received time, Hum uses the received time and the detail says `Device clock was ahead; showing when Hum received it.`
+  - **Company-wide:** asset types and organisation settings show in every site's trail with this mark. The person's role reads `Manager (company)` (or `Admin (company)`) when it was a company-level role.
+- **Was/Now block (new component):** two rows, each with a muted label column (`Was` / `Now`, 11/500 `#636A75`, fixed `32px` wide, `36px` at 200%) beside the value.
+  - `Was` uses `#4B5563` regular. `Now` uses `#111317` at weight 600.
+  - Dark mode: `Was` `#9CA3AF`, `Now` `#F3F4F6` at 600.
+  - Codes, serials, units and counts are `JetBrains Mono` tabular (`SG-BX4-1187`, `1,240`).
+  - An empty old value reads `Empty` in italic `#636A75`, never a blank.
+  - An edit to several fields lists each field under an 11/600 `#4B5563` field label (`Serial number`, `Strap width`).
+  - Before and after are **never** red and green. The Functional Signal Rule holds: the colour of a change says nothing about whether it was good.
+  - In a table row the block collapses to one line: `old → new`, with the old value muted and the new value at 600.
+  - At 200% text, `Was` and `Now` stack as a label above each value (`56-14`, `56-20`).
+- **Ledger table (web 1440, `56-01`):**
+  - Columns: `When` 56 (mono `HH:MM`, the time made) | `Who` 176 (name, then role muted, `(company)` for a company-level role) | `Record` 224 (14px kind icon, mono code, name) | `Change` flex (change name + any mark) | `Before → After` 250.
+  - Rows are 34px with hairline `rgba(17,19,23,0.08)` dividers, under day group headers at 11/600 (`Today · Wed 2 Dec`).
+  - The selected row uses the standard selection: tray fill with an inset 1px cobalt ring at 6px radius.
+  - The kind icon starts every Record cell so the lanes line up: cube for an asset, person, pin for a location, table for an asset type, building for a site, flag for a flag.
+  - Header: title `Audit trail` + mono count (`1,284 entries`). Subtitle `Every change at <Site>: who, when, and the value before and after. Entries are kept for good and can't be edited.`
+  - Filter chips: `Date`, `Person`, `Record`, `Change`. The `Change` kinds in the foundation are Assets, Locations, Asset types, Sites, People and roles, Flags, Conflicts and review, Settings (Foundation rule 13); Work orders, PMs, Parts, Documents and Imports join in their milestones. An active chip uses the selection ring plus `×`, with a mono match count on the right (`38 matches`, `56-06`).
+  - Footer: `Showing 14 of 1,284 · newest first` + `Load older entries`. Page by 50; no infinite scroll.
+- **Entry rail (web, 260px, replaces Details while an entry is selected):**
+  - `Entry` header with `×`; 15/600 title (`Conflict settled on Serial number`); record link (mono code + name).
+  - `Who`: name, avatar, and the role held **when the change was made** (`Planner at Dallas Plant 02 when this happened`, or `Manager (company)`). The email shows to an Admin only; a Manager sees names. `When`: date, time made and site time zone; a `Made offline` entry adds `Received by Hum <time>` under it.
+  - Below that, the Was/Now block and the reason.
+  - Conflict entries add `Two values clashed`: one card per side (`From Dana's phone · 11:40`, `Already in Hum · Lena Okafor · 11:31`). The kept side gets an obsidian `Kept` chip; the dropped value is struck through. The outcome sentence follows (`Settled with "Keep device": the value from Dana's phone stands.`).
+  - Footer: secondary `Open <record>` + lock icon + `Entries can't be edited or deleted. Every entry is in the export.` There is no edit, delete or undo control anywhere.
+  - At 1024 the entry opens as a 340px overlay panel from the right, with a shadow and no scrim; the table drops `Before → After` (`56-08`). On phones it is a pushed `Entry` screen (`56-11`, `56-17`).
+- **Export CSV dialog (`56-05`), 480px:**
+  - Title `Export audit trail`. Body `A CSV file with every entry that matches your filters. Entries stay in Hum after you export.`
+  - Tray summary: Site, Filters, Entries (mono).
+  - `Each row has` list: When made (site time and UTC), Received by Hum, Made offline, Company-wide, Who and their role at the time, Email (Admin exports only), Record code and name, Change, Field, Was, Now, Reason. CSV only; PDF comes with reports in milestone 5.
+  - Time zone note. Buttons: `Cancel` and primary `Export 1,284 entries` (the count is always on the button).
+  - iOS/Android: `Export` sits in the top app bar.
+- **Role permissions (`56-21`):**
+  - The Activity tab is shown to every role except Requester: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager and Admin.
+  - `Manage › Audit trail`, `Export CSV` and the record-level `Open in audit trail` link are for Manager and Admin only.
+  - A role that can't use these doesn't see them; they are never shown disabled.
+- **Phones:**
+  - Record Activity lives on asset and location screens, which keep the floating pill tab bar (`Today`, `Assets`, `Parts`, `Inbox`) and the detached `56pt` `+` FAB (`56-10`, `56-13`). The FAB is the screen's one primary, so the `Review in Conflict Inbox` action on a `Needs review` card is a secondary (outlined) button.
+  - `Audit trail` opens from the `Manage` group in the site and account sheet (#48). It is a pushed screen with no tab bar, like `Manage › Asset types` (`56-12`, `56-15`, `56-16`, `56-19`, `56-20`).
+- **States:**
+  - **Empty, filters (`56-07` A, `56-19`):** `No changes match these filters` + a plain sentence built from the filters (`Kofi Asante hasn't raised a flag in the last 7 days.`) + `Clear filters`.
+  - **Empty, new site (`56-07` B):** `No changes yet` + `When someone adds or changes an asset, location, person's roles or a setting at <Site>, it shows here with the value before and after. Company-wide changes show here too.` Record Activity is never empty, because adding the record is its first entry.
+  - **Loading (`56-07` C, `56-15`):** skeleton rows that keep the column lanes (`#E5E7EB` / `#1C222D`), shown after 300ms, with no spinner. Filters stay usable.
+  - **Error (`56-07` D, `56-18`):**
+    - Web: `Couldn't load the audit trail` / `Hum didn't hear back from the server. Nothing was lost; every entry is still kept.` + `Try again`.
+    - Android: Snackbar `Couldn't refresh activity. Showing what was loaded at 10:45.` + `Try again` over the cached list.
+  - **Offline, site trail (`56-09`):** amber banner `No connection` / `Showing entries loaded before 11:52. New entries and Export come back when you're online.` The count reads `1,284 entries · as of 11:52`, `Export CSV` is hidden, and the footer reads `Older entries load when you're back online.`
+  - **Offline, record Activity (`56-13`):** changes made on this device go above the record's entries in a group `On this phone, not sent yet`.
+    - Each is a card with the Was/Now block and an amber `Queued` pill, plus `Goes into the audit trail when Hum receives it.`
+    - A refused change gets the crimson `Needs review` pill + `Review in Conflict Inbox` (#57), on the device that made it only.
+    - The server entries below are labelled `In Hum · as of <time>`.
+  - **Long text & 4–5 digit counts (`56-08`):**
+    - Names and record titles truncate with `…` in table cells and wrap in full in the entry panel.
+    - Long values show 3 lines + `Show full value`.
+    - `12,480 entries` and `Showing 50 of 12,480` are tabular and never wrap.
+    - `+1 more field · Serial number` lists fields that are hidden.
+  - **200% text (`56-14`, `56-20`):** one column. Was/Now stack; filter chips collapse to the active one + `More filters (N)`; nothing truncates; the page scrolls.
+- **Motion:**
+  - The selected row and rail content swap at `0ms`: no slide for a ledger you scan quickly.
+  - The 1024 overlay panel enters in `200ms` `--ease-out` (`translateX(16px)` + opacity).
+  - Under Reduce Motion it fades only.
+- **Do:**
+  - Show the role a person held at the time.
+  - Show site time with its zone name, and the time a change was made, marked `Made offline` when it was.
+  - Keep before and after side by side, in the same words the record uses.
+  - Label every entry with a verb people use (`Restored`, `Moved`, `Roles changed`).
+- **Don't:**
+  - Colour before and after red and green.
+  - Offer edit, delete or undo on an entry.
+  - Show raw field keys or IDs.
+  - Hide a queued change from the person who made it.
+  - Put AI or `Agent` entries here (out of scope for M1).
+- **Variants considered (`56-02`, `56-03`):**
+  - Day feed with sentences, beside a facet tray: pleasant, but about 5 entries per screen.
+  - Records changed, one history at a time: hides who did what across records.
+  - Both rejected for the ledger, which fits about 14 entries at 1440 and matches the CSV columns one to one.
 
 ### Complete State Matrix (Mandatory for Every Surface)
 
