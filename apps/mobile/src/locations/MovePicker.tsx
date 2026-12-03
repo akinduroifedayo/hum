@@ -273,7 +273,11 @@ function Choice({
           ) : null}
         </View>
         {row.inside === null ? null : (
-          <HumText type="meta" mono color={tone}>
+          <HumText
+            type="meta"
+            mono
+            color={row.disabled ? colors.textMuted : colors.textSecondary}
+          >
             {row.inside}
           </HumText>
         )}

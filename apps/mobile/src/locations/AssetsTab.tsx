@@ -170,15 +170,17 @@ export function AssetsTab({
         {query.trim() === "" ? null : hits.length > 0 ? (
           rows(hits)
         ) : (
-          <EmptyState
-            icon="search-x"
-            title={searchCopy.noResults(query.trim())}
-            body={searchCopy.help}
-            action={{
-              label: searchCopy.reset,
-              onPress: () => assets.search(""),
-            }}
-          />
+          <View style={styles.inset}>
+            <EmptyState
+              icon="search-x"
+              title={searchCopy.noResults(query.trim())}
+              body={searchCopy.help}
+              action={{
+                label: searchCopy.reset,
+                onPress: () => assets.search(""),
+              }}
+            />
+          </View>
         )}
       </>
     );
@@ -186,7 +188,7 @@ export function AssetsTab({
     body = <Skeleton />;
   } else if (siteEmpty) {
     body = (
-      <View style={styles.centred}>
+      <View style={[styles.centred, styles.inset]}>
         <EmptyState
           icon="pin"
           title={emptySite.title}
@@ -244,14 +246,7 @@ export function AssetsTab({
             onClose={() => assets.search(null)}
           />
         ) : level.location ? (
-          <LevelHeader
-            title={level.location.name}
-            back={level.back}
-            meta={level.meta}
-            path={level.path}
-            status={status}
-            onBack={goUp}
-          />
+          <LevelBar back={level.back} status={status} onBack={goUp} />
         ) : (
           rootHeader
         )}
@@ -265,6 +260,15 @@ export function AssetsTab({
           siteEmpty ? styles.grow : null,
         ]}
       >
+        {level.location && !searching ? (
+          <LevelTitle
+            title={level.location.name}
+            back={level.back}
+            meta={level.meta}
+            path={level.path}
+            status={status}
+          />
+        ) : null}
         {body}
       </ScrollView>
       {menuNode ? (
@@ -321,25 +325,18 @@ export function AssetsTab({
   );
 }
 
-function LevelHeader({
-  title,
+/** A level's pinned bar: back to the parent, and the sync pill. */
+function LevelBar({
   back,
-  meta,
-  path,
   status,
   onBack,
 }: {
-  title: string;
   back: string;
-  meta: string;
-  path: { short: string; full: string } | null;
   status: ShellStatus;
   onBack: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
-  const [full, setFull] = useState(false);
   const ios = platform === "ios";
-  const pillOwnRow = fontScale >= largeTextScale;
   const target = touchTarget[platform].size;
   return (
     <View style={styles.header}>
@@ -370,10 +367,32 @@ function LevelHeader({
           </Press>
         )}
         <View style={styles.topRowEnd}>
-          {pillOwnRow ? null : <SyncPill status={status} />}
+          {fontScale >= largeTextScale ? null : <SyncPill status={status} />}
         </View>
       </View>
-      {ios ? null : (
+    </View>
+  );
+}
+
+/** A level's large title, meta line and deep path; it scrolls with the rows. */
+function LevelTitle({
+  title,
+  back,
+  meta,
+  path,
+  status,
+}: {
+  title: string;
+  back: string;
+  meta: string;
+  path: { short: string; full: string } | null;
+  status: ShellStatus;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const [full, setFull] = useState(false);
+  return (
+    <View style={[styles.header, styles.titleBlock]}>
+      {platform === "ios" ? null : (
         <HumText type="body" color={colors.textSecondary}>
           {back}
         </HumText>
@@ -382,10 +401,11 @@ function LevelHeader({
         type="large-title"
         color={colors.textPrimary}
         accessibilityRole="header"
+        maxScale={largeTextScale}
       >
         {title}
       </HumText>
-      {pillOwnRow ? (
+      {fontScale >= largeTextScale ? (
         <View style={styles.ownRow}>
           <SyncPill status={status} />
         </View>
@@ -496,6 +516,7 @@ function SearchBar({
             styles.searchBox,
             styles.fill,
             {
+              marginHorizontal: 0,
               minHeight: 40,
               borderRadius: radius.md,
               paddingRight: 0,
@@ -690,6 +711,8 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   strong: { fontWeight: "600" },
   centred: { flexGrow: 1, justifyContent: "center" },
+  inset: { paddingHorizontal: screenMargin },
+  titleBlock: { marginTop: -spacing.lg + spacing.unit },
   body: { paddingTop: spacing.lg, gap: spacing.md },
   header: { paddingHorizontal: screenMargin, gap: spacing.unit },
   topRow: {
