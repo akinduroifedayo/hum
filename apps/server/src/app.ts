@@ -11,6 +11,7 @@ import {
   type SetupRequest,
 } from "@hum/session";
 import {
+  CursorRefused,
   ProtocolError,
   type PullResponse,
   type PushResponse,
@@ -284,6 +285,8 @@ export function createApp({
       try {
         return c.json(await run(who.identity, parse(await c.req.json())));
       } catch (err) {
+        if (err instanceof CursorRefused)
+          return c.json({ error: "cursor_refused", sites: err.sites }, 400);
         if (err instanceof ProtocolError || err instanceof SyntaxError)
           return c.json({ error: err.message }, 400);
         throw err;

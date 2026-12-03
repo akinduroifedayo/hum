@@ -46,6 +46,7 @@ describe("schema contract", () => {
         "site_member",
         "sync_change",
         "sync_conflict",
+        "sync_epoch",
       ],
     );
   });

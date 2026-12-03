@@ -633,11 +633,22 @@ describe("sync endpoints", () => {
       return { status: res.status, body: await res.json() };
     }
 
-    it("answers 400 with a plain reason for a cursor the server never gave out", async () => {
+    async function thisEpoch(): Promise<string> {
+      const res = await h.pool.query<{ id: string }>(
+        "SELECT id::text FROM sync_epoch",
+      );
+      return res.rows[0]?.id ?? "";
+    }
+
+    it("refuses a cursor the server never gave out, naming its site", async () => {
       const site = await h.createSite("Cursor Plant", [ADA]);
       const session = await h.signIn(ADA);
-      const reason = `cursors.${site.id} is not a cursor this server gave out`;
-      for (const cursor of [
+      const epoch = await thisEpoch();
+      const refused = {
+        status: 400,
+        body: { error: "cursor_refused", sites: [site.id] },
+      };
+      for (const form of [
         "garbage",
         "",
         "12.34",
@@ -649,11 +660,53 @@ describe("sync endpoints", () => {
         `0.${2n ** 63n}.1`,
         `0.1.${2n ** 64n}`,
       ])
-        assert.deepEqual(
-          await pullWith(session.token, { [site.id]: cursor }),
-          { status: 400, body: { error: reason } },
-          cursor,
-        );
+        for (const cursor of [form, `${epoch}:${form}`])
+          assert.deepEqual(
+            await pullWith(session.token, { [site.id]: cursor }),
+            refused,
+            cursor,
+          );
+      assert.deepEqual(
+        await pullWith(session.token, {
+          [site.id]: `${epoch.toUpperCase()}:0..`,
+        }),
+        refused,
+      );
+    });
+
+    it("refuses a cursor from another install, and one from before install ids, naming every such site", async () => {
+      const site = await h.createSite("Foreign Plant", [ADA]);
+      const other = await h.createSite("Old Cursor Plant", [ADA]);
+      const session = await h.signIn(ADA);
+      const first = await pullWith(session.token, {});
+      const given = (first.body as PullResponse).pages.find(
+        (p) => p.site_id === site.id,
+      )?.cursor;
+      assert.ok(given);
+      const floor = given.slice(given.indexOf(":") + 1);
+
+      const refused = (...sites: string[]) => ({
+        status: 400,
+        body: { error: "cursor_refused", sites },
+      });
+      assert.deepEqual(
+        await pullWith(session.token, { [other.id]: floor }),
+        refused(other.id),
+      );
+      assert.deepEqual(
+        await pullWith(session.token, {
+          [site.id]: `${randomUUID()}:${floor}`,
+          [other.id]: given,
+        }),
+        refused(site.id),
+      );
+      assert.deepEqual(
+        await pullWith(session.token, {
+          [site.id]: `${randomUUID()}:${floor}`,
+          [other.id]: `${randomUUID()}:${floor}`,
+        }),
+        refused(site.id, other.id),
+      );
     });
 
     it("a cursor the server gave out still pulls from where it left off", async () => {
@@ -678,7 +731,7 @@ describe("sync endpoints", () => {
         ["Resume Plant 2"],
       );
 
-      const highest = `${2n ** 64n - 1n}.${2n ** 63n - 1n}.${2n ** 64n - 1n}`;
+      const highest = `${await thisEpoch()}:${2n ** 64n - 1n}.${2n ** 63n - 1n}.${2n ** 64n - 1n}`;
       assert.equal(
         (await pullWith(session.token, { [site.id]: highest })).status,
         200,
