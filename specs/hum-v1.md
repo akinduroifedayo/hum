@@ -338,6 +338,15 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
    - **US or metric units.** The organisation picks US or metric at first run; starter types are created in that system (`specs/starter-asset-types.md`). Each field's unit can be changed later; Hum does not convert stored values. No starter field is required.
    - **Removing a field** never deletes saved values: assets keep them read-only, in exports and in the audit trail. The field's type (text, number, date, choice, yes or no) cannot change once any asset has a value.
    - **A custom type with no assets** can be archived: it leaves the lists and pickers, stays in the audit trail and can be brought back. A type with assets cannot be archived. Starter types cannot be archived or deleted; their fields and defaults can be changed.
+13. **Audit trail in the foundation.** (Product lead's calls, from the design lead's audit trail screens.)
+   - **Nobody edits or deletes an entry**, Admin included; a correction is a new change with its own entry. Entries are kept for good.
+   - **Who and when:** an entry shows the person and the role they held when they made the change ("company" when it was a company-level role), even after their roles change or their access ends. Times show in the site's time zone; the export adds UTC.
+   - **Offline changes** show and sort by the time they were made on the device, marked "made offline", with the time Hum received them in the entry detail and the export. If a device's time is later than the time Hum received the change, Hum uses the received time and says so. A queued change is shown only on the device that made it until Hum accepts it.
+   - **One trail per site.** Company-wide changes (asset types, organisation settings) appear in every site's trail, marked "Company-wide". A cross-site trail comes with cross-site reports in milestone 5.
+   - **Export:** CSV of the current filters, from the site trail only, by a Manager or Admin. PDF comes with reports in milestone 5.
+   - **Emails** of people show only to an Admin, as on the people screens (rule 10); a Manager sees names.
+   - **Kinds of change** for the filter in the foundation: Assets, Locations, Asset types, Sites, People and roles, Flags, Conflicts and review, Settings. Work orders, PMs, Parts, Documents and Imports are added in their milestones.
+   - **One Activity layout everywhere:** each record's Activity tab uses the same entry layout as the site trail.
 
 ### What each role may do (approved by Ife on 2026-12-02)
 
