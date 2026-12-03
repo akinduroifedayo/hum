@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID, scryptSync } from "node:crypto";
+import { createHash, randomBytes, randomUUID, scryptSync } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
@@ -405,6 +405,31 @@ describe("signing in and out", () => {
     );
     assert.ok(ended.length >= 1);
     assert.ok(ended.every((e) => e.reason === "idle"));
+  });
+
+  it("signing out of a session already past the idle limit ends it as idle, by system:sessions", async () => {
+    const { token } = (await (await signIn()).json()) as { token: string };
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    await withActor(s.pool, "test:clock", (tx) =>
+      tx.client.query(
+        "UPDATE auth_session SET last_seen_at = now() - interval '45 days' WHERE token_hash = $1",
+        [tokenHash],
+      ),
+    );
+    const out = await s.post(
+      "/api/auth/sign-out",
+      {},
+      { authorization: `Bearer ${token}` },
+    );
+    assert.equal(out.status, 204);
+    const ended = await rows<{ created_by: string; reason: string }>(
+      s.pool,
+      `SELECT a.created_by, a.after_value ->> 'ended_reason' AS reason
+       FROM audit_entry a JOIN auth_session s ON s.id = a.record_id
+       WHERE a.table_name = 'auth_session' AND a.action = 'remove' AND s.token_hash = $1`,
+      [tokenHash],
+    );
+    assert.deepEqual(ended, [{ created_by: SESSIONS_ACTOR, reason: "idle" }]);
   });
 
   it("a session in use is touched at most once a minute, without audit noise", async () => {

@@ -412,8 +412,9 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
 
     async signOut(token) {
       const session = await findSession(token);
-      if (session && !session.ended_reason)
-        await endSession(session.person_id, session.id, "signed_out");
+      if (!session || session.ended_reason) return;
+      if (session.idle) await endSession(SESSIONS_ACTOR, session.id, "idle");
+      else await endSession(session.person_id, session.id, "signed_out");
     },
   };
 }
