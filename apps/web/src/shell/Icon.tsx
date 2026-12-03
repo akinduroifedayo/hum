@@ -1,0 +1,82 @@
+import type { ReactNode } from "react";
+import type { IconId } from "../shell-model.ts";
+
+const paths: Record<IconId, ReactNode> = {
+  brand: (
+    <>
+      <path d="M6 10.875v2.25M18 11.25v1.5" opacity="0.6" />
+      <path d="M10 7.125v9.75M14 9.375v5.25" />
+    </>
+  ),
+  doc: (
+    <>
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <path d="M8.5 8h7M8.5 12h7M8.5 16h4" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="4" y="5" width="16" height="15" rx="2" />
+      <path d="M4 10h16M8.5 3v4M15.5 3v4" />
+    </>
+  ),
+  motor: (
+    <>
+      <rect x="4" y="7.5" width="12" height="9" rx="2.5" />
+      <path d="M8 7.5v9M12 7.5v9" />
+      <path d="M16 9.5h2l2 2.5-2 2.5h-2" />
+    </>
+  ),
+  "cad-motor": (
+    <>
+      <rect x="3" y="6.5" width="13" height="10.5" rx="2.5" />
+      <path
+        d="M6 6.5v10.5M8.5 6.5v10.5M11 6.5v10.5M13.5 6.5v10.5"
+        opacity="0.5"
+      />
+      <path d="M16 9.5h3.5v4.5H16M19.5 11.75h2.5M21.25 10.75v2" />
+      <path d="M6 17v2.5M13.5 17v2.5M4.5 19.5h10.5" />
+    </>
+  ),
+  cube: (
+    <>
+      <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" />
+      <path d="M4 7.5l8 4.5 8-4.5M12 12v9" />
+    </>
+  ),
+  bars: <path d="M5 20v-6M9.67 20V9M14.33 20v-5M19 20V7" />,
+  gear: (
+    <>
+      <path d="M10.34 5.20 L10.66 3.10 L13.34 3.10 L13.66 5.20 L15.63 6.02 L17.34 4.76 L19.24 6.66 L17.98 8.37 L18.80 10.34 L20.90 10.66 L20.90 13.34 L18.80 13.66 L17.98 15.63 L19.24 17.34 L17.34 19.24 L15.63 17.98 L13.66 18.80 L13.34 20.90 L10.66 20.90 L10.34 18.80 L8.37 17.98 L6.66 19.24 L4.76 17.34 L6.02 15.63 L5.20 13.66 L3.10 13.34 L3.10 10.66 L5.20 10.34 L6.02 8.37 L4.76 6.66 L6.66 4.76 L8.37 6.02 Z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6" />
+      <path d="M15.5 15.5L20 20" />
+    </>
+  ),
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+};
+
+export function Icon({ id, size = 18 }: { id: IconId; size?: number }) {
+  return (
+    <svg
+      className="shell-icon"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={id === "brand" ? 2.25 : 1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {paths[id]}
+    </svg>
+  );
+}

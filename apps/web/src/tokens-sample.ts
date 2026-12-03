@@ -12,9 +12,13 @@ import {
   webType,
 } from "@hum/tokens";
 
-/** Which page to show. The design token sample lives at `/tokens` until the shells land. */
-export function pageForPath(pathname: string): "tokens" | "health" {
-  return pathname.replace(/\/+$/, "") === "/tokens" ? "tokens" : "health";
+export type Page = "shell" | "tokens" | "health";
+
+export function pageForPath(pathname: string): Page {
+  const path = pathname.replace(/\/+$/, "");
+  if (path === "/tokens") return "tokens";
+  if (path === "/health") return "health";
+  return "shell";
 }
 
 export const sampleText: Readonly<Record<TypeRole, string>> = {

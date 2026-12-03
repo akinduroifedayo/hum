@@ -48,9 +48,11 @@ describe("design token sample page", () => {
     assert.deepEqual(sample.inputs, controlStates.input);
   });
 
-  it("lives at /tokens", () => {
+  it("lives at /tokens, beside the shell at / and the health check", () => {
     assert.equal(pageForPath("/tokens"), "tokens");
     assert.equal(pageForPath("/tokens/"), "tokens");
-    assert.equal(pageForPath("/"), "health");
+    assert.equal(pageForPath("/health"), "health");
+    assert.equal(pageForPath("/"), "shell");
+    assert.equal(pageForPath(""), "shell");
   });
 });
