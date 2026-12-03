@@ -13,14 +13,15 @@ import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { noConnection } from "./copy.ts";
 
-export function useBack(onBack: () => void) {
+export function useBack(onBack: () => void, enabled = true) {
   useEffect(() => {
+    if (!enabled) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack]);
+  }, [enabled, onBack]);
 }
 
 export function BarButton({

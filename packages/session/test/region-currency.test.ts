@@ -37,7 +37,18 @@ describe("currency label", () => {
       ["MXN", "Mexican Peso", "Mexican peso (MXN)"],
       ["HKD", "Hong Kong Dollar", "Hong Kong dollar (HKD)"],
       ["EUR", "Euro", "Euro (EUR)"],
-    ]) {
+      ["AFN", "Afghan Afghani", "Afghan Afghani (AFN)"],
+      ["TRY", "Turkish Lira", "Turkish lira (TRY)"],
+      [
+        "BAM",
+        "Bosnia-Herzegovina Convertible Mark",
+        "Bosnia-Herzegovina convertible mark (BAM)",
+      ],
+      ["ILS", "Israeli New Shekel", "Israeli new shekel (ILS)"],
+      ["PGK", "Papua New Guinean Kina", "Papua New Guinean kina (PGK)"],
+      ["XOF", "West African CFA Franc", "West African CFA franc (XOF)"],
+      ["TTD", "Trinidad & Tobago Dollar", "Trinidad & Tobago dollar (TTD)"],
+    ] as const) {
       const format = t.mock.method(
         Intl.NumberFormat.prototype,
         "formatToParts",
@@ -49,6 +60,31 @@ describe("currency label", () => {
         format.mock.restore();
       }
     }
+  });
+
+  it("keeps the case of names already in CLDR form and of other languages", (t) => {
+    for (const [code, locale, given, expected] of [
+      ["HKD", "en", "Hong Kong dollar", "Hong Kong dollar (HKD)"],
+      ["USD", "de", "US-Dollar", "US-Dollar (USD)"],
+      ["GBP", "de", "Britisches Pfund", "Britisches Pfund (GBP)"],
+    ] as const) {
+      const format = t.mock.method(
+        Intl.NumberFormat.prototype,
+        "formatToParts",
+        () => [{ type: "currency", value: given }],
+      );
+      try {
+        assert.equal(currencyLabel(code, locale), expected);
+      } finally {
+        format.mock.restore();
+      }
+    }
+  });
+
+  it("keeps representative singular names from this engine", () => {
+    assert.equal(currencyLabel("AFN", "en"), "Afghan Afghani (AFN)");
+    assert.equal(currencyLabel("TRY", "en"), "Turkish lira (TRY)");
+    assert.equal(currencyLabel("HKD", "en"), "Hong Kong dollar (HKD)");
   });
 
   it("shows a code it has no name for as the code alone", () => {
