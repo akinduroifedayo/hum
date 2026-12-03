@@ -409,7 +409,11 @@ export class DeviceStore {
   applyPull(response: PullResponse): void {
     this.db.transaction(() => {
       this.dropSitesNoLongerMember(response.sites);
-      const redownloading = this.redownloadingSites();
+      const redownloading = new Set(
+        this.db
+          .all<{ site_id: string }>("SELECT site_id FROM sync_redownload")
+          .map((r) => r.site_id),
+      );
       for (const page of response.pages) {
         const into = redownloading.has(page.site_id)
           ? "redownload_record"
@@ -447,14 +451,6 @@ export class DeviceStore {
     this.letTheNewCopyStandForAcceptedChanges(siteId);
   }
 
-  private redownloadingSites(): Set<string> {
-    return new Set(
-      this.db
-        .all<{ site_id: string }>("SELECT site_id FROM sync_redownload")
-        .map((r) => r.site_id),
-    );
-  }
-
   private letTheNewCopyStandForAcceptedChanges(siteId: string): void {
     this.db.run(
       `UPDATE outbox
@@ -466,10 +462,8 @@ export class DeviceStore {
   }
 
   private dropChangesThePulledCopyShows(): void {
-    const redownloading = this.redownloadingSites();
     const recordsWithAShownChange = new Set<string>();
     for (const entry of this.outbox()) {
-      if (redownloading.has(entry.change.site_id)) continue;
       const key = JSON.stringify([entry.change.table, entry.change.record_id]);
       if (shownAsEntered(entry)) recordsWithAShownChange.add(key);
       else if (!recordsWithAShownChange.has(key) && this.serverCopyHolds(entry))

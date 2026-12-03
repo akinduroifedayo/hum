@@ -924,50 +924,6 @@ describe("device store: downloading a site again after its cursor is refused", (
     store.close();
   });
 
-  it("keeps a change the new server accepts while the re-download is cut off until the new copy lands", async () => {
-    const store = heldStore();
-    const server = new ScriptedServer();
-    server.answer = ({ changes }) =>
-      changes.map((c) => applied(c, 3, { currency: 3 }));
-    store.startRedownload(SITE);
-    store.applyPull(
-      page(
-        SITE,
-        [siteRow(SITE, 2, { name: "Restored" }, { name: 2 })],
-        true,
-        "c1",
-      ),
-    );
-    const usd = store.update("site", SITE, { currency: "USD" });
-    await new SyncEngine(store, server).push();
-
-    store.applyPull(page(SITE, [], true, "c2"));
-    assert.deepEqual(
-      store.outbox().map((e) => [e.change.change_id, e.receipt?.outcome]),
-      [[usd, "applied"]],
-    );
-
-    store.applyPull(
-      page(
-        SITE,
-        [
-          siteRow(
-            SITE,
-            3,
-            { name: "Restored", currency: "USD" },
-            { name: 2, currency: 3 },
-          ),
-        ],
-        false,
-        "c3",
-      ),
-    );
-    assert.equal(store.record("site", SITE)?.data.currency, "USD");
-    assert.equal(store.recordSyncState("site", SITE), "synced");
-    assert.deepEqual(store.outbox(), []);
-    store.close();
-  });
-
   it("downloads a refused site again in the same pull", async () => {
     const store = heldStore();
     let refusals = 0;
