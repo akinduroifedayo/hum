@@ -33,6 +33,7 @@ import {
 import { ShellProvider } from "./shell/ui";
 import { notOnDevice } from "./sites/copy.ts";
 import { mayOpenSite } from "./sites/open.ts";
+import { SitesScreen } from "./sites/SitesScreen";
 import { openPhoneStore } from "./sync";
 import { watchSession } from "./sync/person-store.ts";
 
@@ -75,6 +76,7 @@ export function SignedIn({
   const [syncFailed, setSyncFailed] = useState(false);
   const [role, setRole] = useState<Role | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [showSites, setShowSites] = useState(false);
   /** Pushes, pulls and reads the session again, on the open store. */
   const refresh = useRef(() => {});
   const callbacks = useRef({ onProfile, onLost });
@@ -238,7 +240,7 @@ export function SignedIn({
             : undefined
         }
         onSiteChange={openSite}
-        onOpenSites={() => {}}
+        onOpenSites={() => setShowSites(true)}
         onSignOut={confirmSignOut}
         sheetFooter={
           __DEV__ ? (
@@ -264,6 +266,20 @@ export function SignedIn({
           ) : null
         }
       />
+      {showSites ? (
+        <ShellProvider platform={platform}>
+          <SitesScreen
+            view={profile.view}
+            currentCode={session.currentSiteCode}
+            server={server}
+            token={token}
+            connection={connection}
+            onChanged={() => refresh.current()}
+            onLost={onLost}
+            onClose={() => setShowSites(false)}
+          />
+        </ShellProvider>
+      ) : null}
     </View>
   );
 }
