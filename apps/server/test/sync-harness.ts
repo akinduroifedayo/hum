@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRecord, type Site, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
+import type { Role } from "@hum/session";
 import { SYNC_REGISTRY, type SyncedTable } from "@hum/sync";
 import {
   DeviceStore,
@@ -21,10 +22,16 @@ import { createSyncService } from "../src/sync.ts";
 
 export const PASSWORD = "sample password for tests";
 
-export const WRITABLE_SITES: readonly SyncedTable[] = SYNC_REGISTRY.map((t) =>
-  t.table === "site"
-    ? { ...t, ops: ["update"], writable: ["name", "time_zone", "currency"] }
-    : t,
+export const WRITABLE_SITES: readonly SyncedTable[] = SYNC_REGISTRY.map(
+  (t): SyncedTable =>
+    t.table === "site"
+      ? {
+          ...t,
+          ops: ["update"],
+          writable: ["name", "time_zone", "currency"],
+          needs: "membership",
+        }
+      : t,
 );
 
 export interface SignedIn {
@@ -87,14 +94,15 @@ export async function startSyncHarness(
     /** The organisation's first Admin, who set it up. */
     admin,
 
-    /** Adds a person with a login; returns their person id. */
-    async person(name: string): Promise<string> {
+    /** Adds a person with a login, and a company role when given; returns their person id. */
+    async person(name: string, companyRole?: Role): Promise<string> {
       const email = `${name.toLowerCase().replace(/\W+/g, ".")}@example.test`;
       const passwordHash = await hashPassword(PASSWORD);
       return withActor(db.pool, admin, async (tx) => {
         const person = await createRecord(tx, "person", {
           organisation_id: organisationId,
           name,
+          ...(companyRole ? { company_role: companyRole } : {}),
         });
         await createRecord(tx, "login", {
           organisation_id: organisationId,

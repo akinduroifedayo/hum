@@ -22,6 +22,7 @@ import {
   type SyncedTable,
 } from "@hum/sync";
 import pg, { type Pool, type PoolClient } from "pg";
+import { mayDo, rolesAt } from "./access.ts";
 import type { Identity } from "./auth.ts";
 
 export interface SyncService {
@@ -310,7 +311,16 @@ export function createSyncService({
       return refuse(change, "not_a_member");
     const entry = tables.get(change.table);
     if (!entry) return refuse(change, "unknown_table");
-    if (!entry.ops.includes(change.op)) return refuse(change, "op_not_allowed");
+    if (!("needs" in entry) || !entry.ops.includes(change.op))
+      return refuse(change, "op_not_allowed");
+    if (
+      entry.needs !== "membership" &&
+      !mayDo(
+        await rolesAt(tx.client, who.person_id, change.site_id),
+        entry.needs,
+      )
+    )
+      return refuse(change, "not_allowed");
     const unwritable = Object.keys(change.fields).find(
       (f) => !entry.writable.includes(f),
     );
