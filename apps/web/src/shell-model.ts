@@ -127,7 +127,7 @@ export const copy = {
     `Build your location and asset tree for ${site} to print QR labels and record every change in the audit trail.`,
   emptyTitleReadOnly: "No assets yet",
   emptyBodyReadOnly: (site: string) =>
-    `Assets at ${site} show here once a person who manages assets adds them.`,
+    `No assets have been added to ${site} yet.`,
   newAsset: "+ New asset",
   addLocation: "Add location",
   railLabel: "Asset details",

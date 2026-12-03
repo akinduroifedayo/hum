@@ -191,6 +191,10 @@ describe("shell copy", () => {
       copy.emptyBody("Dallas Plant 02"),
       "Build your location and asset tree for Dallas Plant 02 to print QR labels and record every change in the audit trail.",
     );
+    assert.equal(
+      copy.emptyBodyReadOnly("Dallas Plant 02"),
+      "No assets have been added to Dallas Plant 02 yet.",
+    );
     assert.equal(copy.noResults("pump-99"), 'No results for "pump-99"');
     assert.equal(copy.assetCount(0), "0 assets");
     assert.equal(copy.assetCount(1), "1 asset");
