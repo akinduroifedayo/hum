@@ -82,7 +82,7 @@ export function setupRequest(
   };
 }
 
-/** iOS's inline row takes the bare example; Android's outlined field keeps `For example, …`. */
+/** iOS's inline row takes the bare example, as `For example, …` clips beside its 84pt label. */
 export function siteNamePlaceholder(platform: NativePlatform): string {
   return platform === "ios"
     ? firstRun.siteNameInlinePlaceholder

@@ -36,7 +36,6 @@ import { HumText, Press, useShell } from "../shell/ui";
 import { firstRun, server as serverCopy, signIn } from "./copy.ts";
 import { fieldWraps, formLook, look, noteBorder } from "./look.ts";
 
-/** True while the screen's request runs (`AuthFrame` `busy`). */
 const FormBusy = createContext(false);
 const useFormLook = () => formLook(useContext(FormBusy));
 
@@ -497,7 +496,6 @@ export function Field({
   const [focused, setFocused] = useState(false);
   const red = Boolean(error) || Boolean(invalid);
   const form = useFormLook();
-  const dim = form.opacity;
   const wrap = fieldWraps({
     platform,
     fontScale,
@@ -532,7 +530,7 @@ export function Field({
         style={[
           styles.iosRow,
           stack && styles.iosRowStacked,
-          { minHeight: look.ios.row, opacity: dim },
+          { minHeight: look.ios.row, opacity: form.opacity },
         ]}
       >
         <HumText
@@ -566,7 +564,7 @@ export function Field({
       ? colors.focus
       : colors.hairlineStrong;
   return (
-    <View style={{ opacity: dim }}>
+    <View style={{ opacity: form.opacity }}>
       <View
         style={[
           styles.outlined,
