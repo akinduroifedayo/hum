@@ -565,6 +565,11 @@ function Frame({
           setSheetOpen(false);
           onOpenSites();
         }}
+        onOpenLocations={() => {
+          setSheetOpen(false);
+          assets.open(null);
+          selectTab("assets");
+        }}
         onMessage={showMessage}
         onSignOut={onSignOut}
         footer={sheetFooter}

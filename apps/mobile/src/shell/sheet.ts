@@ -13,7 +13,7 @@ export type LinkId = keyof typeof sheetLinks;
 
 export type SheetRow =
   | { kind: "site"; site: Site; role: Role; current: boolean }
-  | { kind: "screen"; id: "sites"; label: string }
+  | { kind: "screen"; id: "sites" | "locations"; label: string }
   | {
       kind: "link";
       id: LinkId;
@@ -34,7 +34,7 @@ function link(id: LinkId): SheetRow {
 
 const manageRows: Record<ManageItem, SheetRow> = {
   "Sites & locations": { kind: "screen", id: "sites", label: sheet.sites },
-  Locations: link("locations"),
+  Locations: { kind: "screen", id: "locations", label: sheet.locations },
   "People & roles": link("people"),
   "Audit trail": link("audit"),
 };

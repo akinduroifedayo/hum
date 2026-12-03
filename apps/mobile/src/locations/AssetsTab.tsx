@@ -90,7 +90,7 @@ export function useAssets(
     query: nav.query,
     overlay: nav.overlay,
     addLabel: addLabel(tree, site.name, level),
-    open: (to) => set({ level: to, query: null }),
+    open: (to) => set({ level: to, query: null, overlay: null }),
     search: (query) => set({ query }),
     show: (overlay) => set({ overlay }),
   };

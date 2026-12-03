@@ -15,7 +15,7 @@ import {
 } from "./sheet.ts";
 import { codeTile, HumText, inverse, Press, useShell } from "./ui";
 
-const linkIcons: Record<LinkId | "sites", IconName> = {
+const linkIcons: Record<LinkId | "sites" | "locations", IconName> = {
   sites: "building",
   locations: "pin",
   people: "people",
@@ -202,6 +202,7 @@ function Row({
   choosing,
   onSelectSite,
   onOpenSites,
+  onOpenLocations,
   onMessage,
   onSignOut,
 }: {
@@ -209,6 +210,7 @@ function Row({
   choosing: boolean;
   onSelectSite: (siteCode: string) => void;
   onOpenSites: () => void;
+  onOpenLocations: () => void;
   onMessage: (message: string) => void;
   onSignOut: () => void;
 }) {
@@ -229,7 +231,7 @@ function Row({
       <SheetButton
         label={row.label}
         icon={<IconTile name={linkIcons[row.id]} />}
-        onPress={onOpenSites}
+        onPress={row.id === "sites" ? onOpenSites : onOpenLocations}
       />
     );
   }
@@ -281,6 +283,7 @@ export function SiteSheet({
   onClose,
   onSelectSite,
   onOpenSites,
+  onOpenLocations,
   onMessage,
   onSignOut,
   footer,
@@ -290,6 +293,7 @@ export function SiteSheet({
   onClose: () => void;
   onSelectSite: (siteCode: string) => void;
   onOpenSites: () => void;
+  onOpenLocations: () => void;
   onMessage: (message: string) => void;
   onSignOut: () => void;
   footer?: ReactNode;
@@ -342,6 +346,7 @@ export function SiteSheet({
               choosing={choosing}
               onSelectSite={onSelectSite}
               onOpenSites={onOpenSites}
+              onOpenLocations={onOpenLocations}
               onMessage={onMessage}
               onSignOut={onSignOut}
             />

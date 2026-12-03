@@ -9,6 +9,7 @@ export const locations = {
   section: "Locations",
   back: "Back",
   codeLater,
+  noCode: "No code yet",
   /** `LOC-0213 · 4 locations`: the code, then how many locations are inside at any depth. */
   meta: (code: string | null, inside: number) =>
     `${code ?? codeLater} · ${count(inside)}`,

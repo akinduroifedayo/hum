@@ -45,7 +45,7 @@ export function RowPill({
   );
 }
 
-/** One location: pin, name with its sync state, code, and how many locations are inside. */
+/** A browse row shows the code only in search, or a placeholder before upload. */
 export function LocationRow({
   row,
   path,
@@ -66,6 +66,7 @@ export function LocationRow({
   const large = fontScale >= largeTextScale;
   const ref = useRef<ViewInstance>(null);
   const reason = row.pill?.reason;
+  const detail = row.code === null ? locations.noCode : path ? row.code : null;
   const menu = onMenu
     ? () => {
         const node = ref.current;
@@ -91,7 +92,7 @@ export function LocationRow({
         style={[
           styles.row,
           {
-            minHeight: ios ? 60 : 72,
+            minHeight: ios || detail === null ? 56 : 64,
             paddingHorizontal: ios ? spacing.lg : screenMargin,
           },
         ]}
@@ -116,13 +117,17 @@ export function LocationRow({
               />
             ) : null}
           </View>
-          <HumText
-            type="meta"
-            mono={row.code !== null}
-            color={row.code ? colors.textSecondary : colors.textMuted}
-          >
-            {row.code ?? locations.codeLater}
-          </HumText>
+          {detail ? (
+            <HumText
+              type="meta"
+              mono={row.code !== null}
+              color={
+                row.code === null ? colors.textMuted : colors.textSecondary
+              }
+            >
+              {detail}
+            </HumText>
+          ) : null}
           {path ? (
             <HumText
               type="meta"

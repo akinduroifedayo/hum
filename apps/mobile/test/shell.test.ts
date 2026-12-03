@@ -138,11 +138,12 @@ describe("site & account sheet", () => {
     });
   });
 
-  it("says Locations are coming later on a Supervisor's sheet", () => {
-    const [locations] = links("Supervisor");
-    assert.deepEqual(locations && [locations.id, locations.message], [
-      "locations",
-      "Locations are coming in a later version.",
+  it("opens Locations from a Supervisor's Manage group", () => {
+    const manage = sheetGroups(previewAs("Supervisor")).find(
+      (g) => g.id === "manage",
+    );
+    assert.deepEqual(manage?.rows, [
+      { kind: "screen", id: "locations", label: "Locations" },
     ]);
   });
 
@@ -159,7 +160,7 @@ describe("site & account sheet", () => {
     const screens = (role: Role) =>
       sheetGroups(previewAs(role))
         .flatMap((g) => g.rows)
-        .filter((r) => r.kind === "screen");
+        .filter((r) => r.kind === "screen" && r.id === "sites");
     assert.deepEqual(screens("Admin"), [
       { kind: "screen", id: "sites", label: "Sites" },
     ]);
