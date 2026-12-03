@@ -164,7 +164,7 @@ Hum Signature System v2 (`Quiet Flow`) pairs anodized test-instrument precision 
 
 **Key Characteristics:**
 - **Recessed chrome, lifted work:** Obsidian anchors navigation and sync telemetry; alabaster holds queues; crisp white ceramic carries active operational documents.
-- **Zero fake operational photos:** Assets scale to 10,000+ records via 5 orthographic `1.4px` CAD-line SVGs; only real user-captured floor photos appear inside the app.
+- **Zero fake operational photos:** Assets scale to 10,000+ records via 34 orthographic `1.4px` CAD-line SVGs (`SIG-02`, Foundation rule 2) plus 1 fallback datum drawing for custom types without a drawing; only real user-captured floor photos appear inside the app.
 - **Unboxed procedures & inline telemetry:** `1px` hairline dividers replace nested boxes; thermal redline rulers and audio-waveform AI diffs live inline in the flow.
 - **State honesty over cosmetic polish:** Lifecycle Status is strictly decoupled from Readiness (`Ready` / `Not ready` across four readiness checks); offline queues, conflicts (`Needs review`), meter jumps, and zero-stock counts are never hidden.
 - **Human-confirmed inline AI:** Voice/photo proposals and schedule-leveling moves render as inspectable diffs (`Nothing saved until confirmed`), never floating sparkles or silent mutations (outside agents write directly only where an admin explicitly grants it per agent and change type, marked with a distinct `Agent` audit badge).
@@ -300,8 +300,8 @@ export const humTheme = {
 
   | Roles at the current site | `Manage` group shows |
   |---|---|
-  | `Admin` | `Sites & locations`, `People & roles` (with count), `Audit trail` |
-  | `Manager` | `Locations`, `Audit trail` |
+  | `Admin` | `Sites & locations`, `People & roles` (with count), `Asset types` (with count), `Audit trail` |
+  | `Manager` | `Locations`, `Asset types` (with count), `Audit trail` |
   | `Planner`, `Storekeeper`, `Supervisor` | `Locations` |
   | `Technician`, `Team lead`, `Viewer`, `Requester` | No `Manage` group (the sheet goes from `Site` straight to `Settings`) |
 
@@ -396,7 +396,7 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
    - Collapsed default compresses met readiness checks into quiet emerald ticks (`✓ Parts kitted · C-14 · ✓ Machine · 09–11:30 · ✓ Permit or lockout · #14`; emerald dots on narrow mobile) and expands any unmet readiness check into an amber pill with direct resolution (`● Tools or contractor · Bay 2  Laser aligner  Mark met →`). Unrequired checks are omitted.
    - Click/tap expands the 4-check interlock deck (`01 Parts kitted`, `02 Machine available`, `03 Permit or lockout`, `04 Tools or contractor`) showing verifier, timestamp, bin/lock ID, and resolution toggle. Exposes `role="region"`, `aria-expanded`, and explicit text status (`Ready` / `Not ready`; per check: `Met`, `Not met`, `Not required`).
 2. **SIG-02 · Parametric CAD-Line Asset Nameplate & Thermal Redline Ruler:**
-   - `36×36px` (rail/mobile header) or `44×44px` (list) `8px`-radius subtle tile housing a `1.4px` orthographic SVG from 5 asset types (`Motor`, `Pump`, `Conveyor`, `Compressor`, `Valve`), paired with mono asset code (`AST-0304`), criticality chip **`Crit A`** (the one written form everywhere: lists, trees, headers, rails and phones; mono `11px/600`, `6px` radius, `--bg-tray` fill + `1px` hairline, accessible name `Criticality A`; an unscored asset shows an amber **`Not scored`** chip and is treated as C for priority) (criticality level A–D is set by the **highest single answer** of the four 1–5 questions: `5 = A`, `4 = B`, `3 = C`, `1–2 = D` — never display a summed total like `18/20` that implies a sum sets the level), runtime meter (`14,280 hr`), and independent `30d Downtime` (with own stop/restart times).
+   - `36×36px` (rail/mobile header) or `44×44px`–`48×48px` (list/type nameplate) `8px`–`10px`-radius subtle tile housing a `1.4px` orthographic SVG from the **34 starter asset types** (Foundation rule 2) plus **1 fallback datum drawing** for custom types with no drawing (`#54`), paired with mono asset code (`AST-0304`), criticality chip **`Crit A`** (the one written form everywhere: lists, trees, headers, rails and phones; mono `11px/600`, `6px` radius, `--bg-tray` fill + `1px` hairline, accessible name `Criticality A`; an unscored asset shows an amber **`Not scored`** chip and is treated as C for priority) (criticality level A–D is set by the **highest single answer** of the four 1–5 questions: `5 = A`, `4 = B`, `3 = C`, `1–2 = D` — never display a summed total like `18/20` that implies a sum sets the level), runtime meter (`14,280 hr`), and independent `30d Downtime` (with own stop/restart times).
    - **Asset state vs. Condition signal (strictly separate):** Asset lifecycle states are **`In service`**, **`Out of service`** (pauses PMs), **`In storage`**, and **`Retired`** (read-only, never deleted) — never use `On hold` (work order status only) for an asset. The `6px` live telemetry pip signals **Condition signal** (`GLOSSARY.md`, Asset rule 3): `Normal` (`#0F8A5F`), `Warning` (`#C26D00`, reading near or past a limit), or `Stopped` (`#D92D20`, active downtime recorded).
    - Unboxed **Thermal Redline Ruler** inside numeric steps: left mono readout (`68.4 °C`), center `4px` calibrated track with `12px` vertical limit tick (`Limit 65.0 °C`) and crimson overshoot fill, right delta readout (`OVER LIMIT · +3.4 °C`) + timestamp, with `role="meter"`, `aria-valuenow/min/max`, and plain-text status.
 3. **SIG-03 · Audio-Waveform Diff Inline AI:**
@@ -547,6 +547,81 @@ Assets rules 1 to 5, Foundation rules 3 to 6 and 11, approved role table. Paper 
 - **States:** first load = geometry skeletons in sheet and rail (title shows if already on the device on phones); offline change = `Queued` tag beside the state pill, header `Queued · N`, neutral `No connection` note, toast `State saved on this phone`; upload failed (web) = amber inline banner naming the queued change + `Try again`; couldn't refresh (Android) = Snackbar `Couldn't refresh. Showing what this phone saved.` + `Try again`; long names wrap to 2 lines on web titles and phones and ellipsize in breadcrumbs and tables; long field values wrap; `200%` text: phone rows stack label over value, chips scale, the title wraps by word.
 - **Motion:** dialogs and sheets use the shared entrances (`scale(0.95)` + opacity `150ms` web; native sheet on phones); score cells change instantly with `selectionAsync()` on phones; the level tile cross-fades its letter in `120ms`; no motion on the read-only page. Reduced motion: opacity only.
 
+### Asset Types (#54)
+
+Assets rules 4 and 5, Sites rule 10, Foundation rules 2, 4 and 11, approved role table. Paper page `M1 · #54 Asset Types` (`https://app.paper.design/file/01M8VRSAAEZQM9P541T8T9117T/p-D-0`, artboards `54-01` to `54-30`). PNGs at 2x: `OpenBot/Shared/Product Ideas/hum-design/m1-foundation/issue-54-asset-types/` (rendered in headless Chrome from the identical artboard HTML and spot-checked 1:1 against live Paper screenshots). Out of scope in M1: a type's default PMs (milestone 3) and its spare parts list (milestone 4).
+
+- **Who may create and change asset types (approved role table):** `Manager` and `Admin` only. Both see `Asset types` (with count) under `Manage` on web (dock gear) and in the phone Site & Account sheet (`54-19`). Other roles that browse a type (e.g. `Planner` or `Viewer` following a type link from an asset) see the same page read-only with `Edit type`, `+ New asset type`, `+ Add field`, `Edit defaults`, `Change drawing` and row `⋯` menus cleanly omitted—never disabled walls (`54-15`).
+- **Web workbench (`≥1280px`, `54-01`, `54-04`, `54-12`):** `56px` Obsidian Dock (gear active) + `280px` Alabaster Tray (`Asset types N`, `All | Starter | Custom` segmented filter, search `Find an asset type` with `/` shortcut, A–Z rows of `24px` SIG-02 tile + name + optional `Custom` tag + mono asset count at current site) + Ceramic Work Sheet + `260px` Right Rail (`Details | Activity · N`) + `30px` Status Bar.
+  - **Sheet header:** `Manage › Asset types › <Type>`, secondary `Edit type`, single filled primary `+ New asset type`.
+  - **Type page body (divided by `1px` hairlines, no nested cards):**
+    1. **Nameplate:** `48×48px` SIG-02 orthographic tile (dashed hairline when using fallback), type name `20/600`, sub-line `<Starter|Custom> type · Shared across <Org> · <N> assets at <Site>`, chips (`Starter/Custom type`, `<N> extra fields`, `Fallback drawing · No custom drawing` when unassigned, `Crit B` + `<Question> <n> sets the level` or amber `Not scored`).
+    2. **`Extra fields N` (+ secondary `+ Add field`):** sub-line `Shown on every <Type> asset alongside Name, Code, Location, Asset state and Criticality.` Dense table (`30px` rows): `Field name (flex, min-width: 0) | Type (94px) | Unit (62px, mono) | Required (76px) | Used on (86px, mono right) | ⋯ (28px)`. Supported field types: `Text`, `Number` (optional unit), `Date`, `Choice` (comma/line options), `Yes / No`. Row menu (`⋯`) offers `Rename or edit`, `Move up` / `Move down` (single-pointer reorder alternative alongside drag per WCAG 2.2 SC 2.5.7), and `Remove field`.
+    3. **`Default criticality answers` (+ secondary `Edit defaults`):** Foundation rule 4 note (`Used when a new <Type> has no parent asset. Child assets start from their parent's answers instead.`), live level banner (`Default Criticality B · Set by the highest answer: Production 4. 5 is A, 4 is B, 3 is C, 1 or 2 is D.` — never a sum/total), and 4-column hairline readout of `Safety`, `Production`, `Quality`, `Repair cost` with `Sets the level` tag. Unscored types show the amber `No default criticality answers` note (`New <Type> assets with no parent asset start as Not scored and are treated as C for priority.`).
+    4. **`Default PMs and spare parts list` (out-of-scope later-version placeholder):** two quiet hairline rows (`Default PMs · Nothing yet`, `Spare parts list · Nothing yet`) + one note `Default PMs and spare parts lists are added in a later version of Hum. They will apply to new <Type> assets.` Zero fake buttons, zero milestone codes.
+  - **Right rail `Details`:** `Source`, `Line drawing` (`36px` SIG-02 preview + `Change` / `Choose drawing`), `Scope` (`Shared across <Org>` per Sites rule 10), `Assets using this type` (site count + org total + `View assets`), `Extra fields` (count + required count), `Default criticality` (`Crit` chip + `Edit`), `Last updated`. `Activity · N` lists schema and default changes (`who`, `when`, before/after, affected values kept).
+- **Adding, renaming and removing an extra field — explicit impact on existing assets:**
+  - **Add extra field (`54-05`, `54-27`; `520px` web dialog, iOS `formSheet`, Android full-screen dialog):** `Field name` (required, unique on this type), `Field type` (`Text`, `Number`, `Date`, `Choice`, `Yes / No`), conditional `Unit` or `Choices`, `Required on new assets` toggle, and a mandatory **Impact box** before saving: optional fields start blank on existing assets; required fields keep existing assets working with the field blank and prompt only on next edit or new asset creation. Validation errors (`54-11`) show a linked redline summary at top plus field-level messages (duplicate name, fewer than 2 choices).
+  - **Rename or edit field (`54-06`; `520px` web dialog):** `Field name` editable (shows `Was "<old name>"`), `Unit` editable for `Number`, `Field type` **locked** once any asset holds a saved value (`Locked because 138 Conveyor assets already have saved values here`). **Impact box:** `Renaming updates the label on all N <Type> assets right away. All M saved values stay intact — nothing is cleared. The previous name stays in the audit trail.`
+  - **Remove extra field (`54-07`, `54-22`; `540px` web dialog, iOS `formSheet`, Android bottom sheet):** when existing assets have saved values, displays an amber impact card with exact count and sample assets (`118 of 142 Conveyor assets have a saved value for Belt speed`, listing `AST-0300 · 1.8 m/s`, `AST-0114 · 1.4 m/s`, etc.) and explicit non-destructive rules:
+    1. Field stops showing on create/edit forms and on blank assets of that type.
+    2. On assets with a saved value, the value stays **read-only** under a quiet hairline **`Removed fields`** sub-block on the asset page (`54-08`: `Belt speed · 1.8 m/s · Removed from Conveyor on 2 Dec 2026 by Priya Natarajan · Kept in exports and audit trail`)—never deleted.
+    3. `Retired` assets stay untouched; re-adding a field with the same name later starts as a new field.
+    Buttons: `Keep field` + redline `Remove field`.
+- **Edit default criticality (`54-09`, `54-23`; `560px` web dialog, iOS `formSheet`, Android full-screen dialog):** identical 4-question 1–5 instrument from `#53` (signed-off anchor copy, live highest-answer readout, `Sets the level` tag) with info line `Default answers apply only to new <Type> assets that have no parent asset. Child assets start from their parent's answers. Existing N <Type> assets keep the answers they already have.`
+- **New asset type & drawing picker (`54-10`; `580px` web dialog):** `Asset type name` (unique across org), `Extra fields` (`Start blank` or copy from an existing starter type), **SIG-02 Line drawing picker** offering `No drawing (uses fallback)` first alongside all 34 starter drawings, and default criticality note (`Not scored` until configured on the type page).
+- **SIG-02 Orthographic Drawing Library (34 starter types + fallback, `54-02` light, `54-03` dark):**
+  - **Drafting spec:** `24×24` viewBox, `2px` optical safe margin (`x/y ∈ [2, 22]`), `fill="none"`, `stroke-linecap="round"`, `stroke-linejoin="round"`, `stroke-width: 1.4px` at `36–48px` nameplate tiles and `1.55px` at `14–16px` list rows. Monochrome neutral ink (`#111317` light / `#F3F4F6` dark on `--bg-elevated` tile with `1px` `--border-hairline`).
+  - **Fallback drawing (no drawing assigned, `54-04`, `54-28`):** chamfered corner registration brackets framing an orthographic isometric cube datum, rendered in `--text-muted` inside a `1px dashed --border-strong` tile so unassigned custom types read cleanly at `14px`–`48px` without looking broken.
+  - **34 starter types (exact Foundation rule 2 names, default criticality proposals, and starter fields):**
+
+    | # | Asset type | Default crit | Starter extra fields (beyond Name, Code, Location, State, Criticality) |
+    |---|---|---|---|
+    | 01 | `Motor` | `Crit B` | Make, Model, Serial number, Installed, Rated power (`kW`, req), Voltage (`V`), Speed (`RPM`), Frame size |
+    | 02 | `Pump` | `Crit B` | Make, Model, Serial number, Installed, Flow rate (`L/min`, req), Head (`m`), Seal type, Fluid |
+    | 03 | `Gearbox` | `Crit B` | Make, Model, Serial number, Installed, Gear ratio (req), Oil grade, Oil capacity (`L`) |
+    | 04 | `Conveyor` | `Crit B` | Make, Model, Serial number, Installed, Belt width (`mm`, req), Length (`m`), Belt speed (`m/s`), Drive power (`kW`) |
+    | 05 | `Compressor` | `Crit A` | Make, Model, Serial number, Installed, Discharge pressure (`bar`, req), Capacity (`m³/min`), Drive power (`kW`), Oil type |
+    | 06 | `Fan or blower` | `Crit C` | Make, Model, Serial number, Installed, Airflow (`m³/h`), Static pressure (`Pa`), Drive type |
+    | 07 | `Valve` | `Crit C` | Make, Model, Serial number, Installed, Valve type (req), Nominal size (`DN`), Pressure rating (`bar`) |
+    | 08 | `Actuator` | `Crit C` | Make, Model, Serial number, Installed, Actuation (req), Fail position, Supply pressure (`bar`) |
+    | 09 | `Heat exchanger` | `Crit B` | Make, Model, Serial number, Installed, Design (req), Duty (`kW`), Max pressure (`bar`), Max temperature (`°C`) |
+    | 10 | `Boiler` | `Crit A` | Make, Model, Serial number, Installed, Fuel (req), Steam capacity (`kg/h`, req), Working pressure (`bar`, req), Inspection due |
+    | 11 | `Chiller` | `Crit A` | Make, Model, Serial number, Installed, Cooling capacity (`kW`, req), Refrigerant (req), Charge weight (`kg`), Glycol % |
+    | 12 | `Cooling tower` | `Crit B` | Make, Model, Serial number, Installed, Heat rejection (`kW`), Water flow (`L/min`), Cells |
+    | 13 | `Air handling unit` | `Crit B` | Make, Model, Serial number, Installed, Supply airflow (`m³/h`), Filter grade, Zone served (req) |
+    | 14 | `Tank or vessel` | `Crit B` | Make, Model, Serial number, Installed, Capacity (`L`, req), Material, Contents (req), Design pressure (`bar`) |
+    | 15 | `Piping section` | `Crit C` | Material (req), Nominal size (`DN`, req), Service (req), Design pressure (`bar`), Insulated (`Yes / No`), Installed |
+    | 16 | `Filter` | `Crit B` | Make, Model, Serial number, Installed, Micron rating (`µm`, req), Element code, Max differential (`bar`) |
+    | 17 | `Mixer or agitator` | `Crit B` | Make, Model, Serial number, Installed, Power (`kW`), Shaft speed (`RPM`), Impeller type |
+    | 18 | `Electrical panel` | `Crit A` | Make, Model, Serial number, Installed, Voltage (`V`, req), Rated current (`A`, req), Arc flash cal (`cal/cm²`) |
+    | 19 | `Transformer` | `Crit A` | Make, Model, Serial number, Installed, Rating (`kVA`, req), Primary / secondary (req), Cooling type |
+    | 20 | `Variable speed drive` | `Crit B` | Make, Model, Serial number, Installed, Rated power (`kW`, req), Input voltage (`V`), Firmware |
+    | 21 | `Generator` | `Crit A` | Make, Model, Serial number, Installed, Standby rating (`kVA`, req), Fuel type (req), Tank capacity (`L`), Transfer switch |
+    | 22 | `UPS or battery system` | `Crit B` | Make, Model, Serial number, Installed, Rating (`kVA`, req), Runtime at load (`min`), Battery replaced |
+    | 23 | `Sensor or instrument` | `Crit B` | Make, Model, Serial number, Installed, Measured variable (req), Range, Output signal, Calibration due |
+    | 24 | `Control system (PLC)` | `Crit A` | Make, Model, Serial number, Installed, CPU family (req), Firmware, IP address |
+    | 25 | `Robot` | `Crit A` | Make, Model, Serial number, Installed, Payload (`kg`, req), Reach (`mm`), Axes, Controller |
+    | 26 | `Machine tool` | `Crit B` | Make, Model, Serial number, Installed, Spindle speed (`RPM`), Axes, Coolant type |
+    | 27 | `Press` | `Crit A` | Make, Model, Serial number, Installed, Capacity (`t`, req), Stroke (`mm`), Drive type |
+    | 28 | `Packaging machine` | `Crit A` | Make, Model, Serial number, Installed, Line speed (`packs/min`), Format range, Air supply (`bar`), Washdown rated (`Yes / No`) |
+    | 29 | `Crane or hoist` | `Crit A` | Make, Model, Serial number, Installed, Safe working load (`t`, req), Span (`m`), Lift height (`m`), Load test due (req) |
+    | 30 | `Forklift` | `Crit B` | Make, Model, Serial number, Installed, Power source (req), Capacity (`kg`, req), Max lift height (`m`), Tyre type |
+    | 31 | `Vehicle` | `Crit B` | Make, Model, Registration (req), VIN, Fuel type (req), Gross weight (`kg`), Inspection due |
+    | 32 | `Dock door or leveller` | `Crit B` | Make, Model, Serial number, Installed, Bay number (req), Door type, Leveller capacity (`t`) |
+    | 33 | `Fire protection system` | `Crit A` | Make, Model, Serial number, Installed, System type (req), Zone covered (req), Next inspection (req) |
+    | 34 | `Building or roof` | `Crit B` | Structure type (req), Floor area (`m²`), Roof material, Built, Drainage zone, Last survey |
+
+- **Compact (`768–1279px`, `54-15` to `54-18`):** Tray collapses behind a `Types` button before the breadcrumb; right rail stacks below or opens via header menu.
+- **Phones (`54-19` to `54-30`):** Pushed from `Manage › Asset types` (no bottom tab bar). iOS uses Large Title, `All · 35 | Starter · 34 | Custom · 1` segmented switch, inset grouped rows with `36pt` SIG-02 tiles and chevrons, pinned `50pt` `+ New asset type` primary, and `formSheet` for field/criticality edits. Android uses Material 3 top app bar, segmented buttons, `66dp` hairline rows (no chevrons), `128dp` scroll fade + `88dp` bottom inset clearing the Extended FAB `+ New asset type` (`54-25`), Material primary tabs (`Details | Activity`), full-screen dialog for adding fields (`54-27`), and actionable Snackbar for refresh errors (`54-29`).
+- **States:**
+  - **Empty (`54-13`):** `Custom` filter with zero custom types shows dashed fallback tile + `No custom asset types yet` + `+ New asset type` / `Browse 34 starter types`; search with no hits shows `No asset types match "<query>"` + `Reset search` + `+ New type "<query>"`.
+  - **Loading (`54-14`, `54-30`):** Geometry-matched skeletons in tray, nameplate, table, criticality block, and rail (`#E5E7EB` / `#1C222D`), zero blank spinners.
+  - **Offline / No connection (`54-16`):** Asset types need a connection to change (consistent with Foundation rule 6 for setup metadata). Offline shows saved types read-only with a neutral `No connection · Asset types are read-only` banner and omits create/edit/remove actions.
+  - **Error (`54-11`, `54-18`, `54-29`):** Validation errors inline under fields + linked top summary; save failure shows an inline redline banner with `Try again`; Android refresh failure preserves cached list + Snackbar `Couldn't refresh. Showing what this phone saved.` + `Try again` (canonical sync pill `Queued · N` or `Synced`).
+  - **Long text & `200%` (`54-17`, `54-24`):** Long type names and field names wrap cleanly (`min-width: 0`, `overflow-wrap: anywhere`) without squeezing trailing `Type`, `Unit`, `Required`, 4-digit `Used on` counts (`1,248 / 1,248`), or `⋯` menus. At `200%` Dynamic Type, rows stack label over metadata and grow vertically while the nav bar stays native size.
+- **Motion:** Filter segment switches and field type chips update at `0ms`; dialogs/sheets use standard `150ms` `--ease-out` entrances (`scale(0.95) + opacity: 0` web; native sheet phones); press `scale(0.97)` `100ms`; reduced motion drops transforms to opacity only.
+
 ### Complete State Matrix (Mandatory for Every Surface)
 
 | Category | Required States & Exact Behavior |
@@ -582,7 +657,7 @@ Use exact canonical terms in all labels, buttons, empty states, and toasts (`WO-
 - **Proposal** / **Confirm** for AI (not Auto-fill, silent suggestion)
 
 ### Operational Media Policy
-- **Inside core operational screens (Web, iOS, Android):** Zero fake AI-generated equipment or technician photos. Use the 5 orthographic CAD-line SVGs (`SIG-02`) plus real user-captured floor attachments only.
+- **Inside core operational screens (Web, iOS, Android):** Zero fake AI-generated equipment or technician photos. Use the 34 starter orthographic CAD-line SVGs (`SIG-02`) plus 1 fallback datum drawing (`#54`) and real user-captured floor attachments only.
 - **Marketing & landing surfaces (`Persuade` mode):** Generated imagery via `codex-image-generation` is permitted strictly on marketing/landing pages and must remain separate from in-app operational views.
 
 ### Do:
