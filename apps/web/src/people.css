@@ -366,6 +366,30 @@
   background: transparent;
   color: var(--text-secondary);
 }
+/* The company role on a site row: dashed, read-only (DESIGN.md "Role chip"). */
+.role-chip.is-inherited {
+  background: transparent;
+  border-style: dashed;
+  color: var(--text-secondary);
+}
+.site-role-row:has(> .site-role-change) {
+  grid-template-columns: var(--people-role-columns) auto;
+}
+.site-role-change {
+  justify-self: end;
+}
+.role-editor {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-md) 0;
+}
+.role-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+}
 .person-note {
   margin: var(--space-unit) 0 0;
   color: var(--text-muted);
@@ -874,4 +898,84 @@
 }
 .site-role-row :is(.role-chips, .site-role-none) {
   grid-column: var(--people-role-chips-column);
+}
+
+.people-tabs {
+  display: flex;
+  margin: 0 var(--space-sm) var(--space-sm);
+}
+
+.people-tabs button {
+  flex: 1;
+}
+
+.people-role-counts {
+  padding: 0 var(--space-md);
+  list-style: none;
+}
+
+.people-role-count {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.people-role-count > span {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.people-role-matrix {
+  padding: var(--space-xl);
+}
+
+.people-role-matrix h1 {
+  margin: 0;
+}
+
+.people-role-matrix p {
+  margin: var(--space-sm) 0 var(--space-lg);
+  color: var(--text-secondary);
+}
+
+.people-role-matrix-scroll {
+  overflow-x: auto;
+}
+
+.people-role-matrix table {
+  min-width: 920px;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.people-role-matrix th,
+.people-role-matrix td {
+  border-bottom: 1px solid var(--border-hairline);
+  padding: var(--space-sm);
+  text-align: center;
+}
+
+.people-role-matrix th:first-child {
+  width: 26%;
+  text-align: left;
+}
+
+.people-role-matrix th[scope="row"] {
+  font-weight: normal;
+}
+
+.people-role-matrix th[scope="rowgroup"],
+.people-role-matrix small,
+.people-role-matrix td {
+  color: var(--text-muted);
+}
+
+.people-role-matrix small {
+  display: block;
+  margin-top: var(--space-unit);
+}
+
+.people-role-matrix td.is-allowed {
+  color: var(--signal-clear-text);
 }

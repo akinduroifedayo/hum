@@ -1,8 +1,8 @@
 import {
   type AssetTypesView,
-  can,
   currentRole,
   currentSite,
+  mayHere,
   pickableAssetTypes,
   type Role,
   roles,
@@ -37,7 +37,7 @@ import type { StoreStatus } from "./shell/copy";
 import { DevGroup } from "./shell/DevGroup";
 import { PhoneShell } from "./shell/PhoneShell";
 import { previewAs } from "./shell/session";
-import type { ManageOverlay } from "./shell/sheet.ts";
+import { type ManageOverlay, sheetGroups } from "./shell/sheet.ts";
 import { liveStatus, type Preview, previewStatuses } from "./shell/sync";
 import { ShellProvider } from "./shell/ui";
 import { notOnDevice } from "./sites/copy.ts";
@@ -141,8 +141,11 @@ export function SignedIn({
         setSyncStatus(status);
         setRevision((r) => r + 1);
       },
-      onSynced: () =>
-        callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() })),
+      onSynced: () => {
+        callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
+        // Roles changed elsewhere reach this phone with its next sync (#67).
+        ask();
+      },
       onLost: lost,
     });
     lane.current = started;
@@ -150,11 +153,15 @@ export function SignedIn({
 
     let check: SessionCheck = "done";
     let timer: ReturnType<typeof setInterval> | undefined;
-    const ask = () =>
-      authApi(server)
+    let sessionRequest = 0;
+    let latestSessionAnswer = 0;
+    function ask() {
+      const request = ++sessionRequest;
+      return authApi(server)
         .session(token)
         .then((answer) => {
-          if (!live) return;
+          if (!live || request < latestSessionAnswer) return;
+          latestSessionAnswer = request;
           if (answer.kind === "ok") {
             started.serverAnswered();
             callbacks.current.onProfile((p) => ({ ...p, view: answer.value }));
@@ -168,6 +175,7 @@ export function SignedIn({
           }
           move({ type: "answer", answer });
         });
+    }
     const move = (event: CheckEvent) => {
       const was = check;
       check = nextCheck(check, event);
@@ -223,7 +231,32 @@ export function SignedIn({
   const siteId = session ? currentSite(session).id : null;
   const ready = storeStatus.status === "ready";
   const mayReadRecords =
-    session !== null && can(currentRole(session), "readSiteRecords");
+    session !== null && mayHere(session, "readSiteRecords");
+  // A screen the refreshed roles (or the development preview) no longer
+  // offer at this site closes (#67).
+  const offered =
+    session === null
+      ? []
+      : sheetGroups(
+          __DEV__ && role ? previewAs(role, session) : session,
+        ).flatMap((g) =>
+          g.rows.flatMap((r) => (r.kind === "screen" ? [r.id] : [])),
+        );
+  const lostScreen = screen !== null && !offered.some((id) => id === screen);
+  useEffect(() => {
+    if (lostScreen) setScreen(null);
+  }, [lostScreen]);
+  // The open site went away with a role change: keep the site it fell back to,
+  // so getting the old one back later doesn't switch sites under the person.
+  const fellBack =
+    session !== null &&
+    profile.siteCode !== null &&
+    session.currentSiteCode !== profile.siteCode
+      ? session.currentSiteCode
+      : null;
+  useEffect(() => {
+    if (fellBack) onProfile((p) => ({ ...p, siteCode: fellBack }));
+  }, [fellBack, onProfile]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks a write or sync the store ref can't show
   const nodes = useMemo(
     () =>
@@ -341,7 +374,7 @@ export function SignedIn({
       : null,
     editAsset: opened
       ? (edit) => {
-          if (!can(currentRole(session), "editAssetsAndLocations"))
+          if (!mayHere(session, "editAssetsAndLocations"))
             return { ok: false, problem: "not_allowed" };
           const result = editAssets(opened, currentSite(session).id, edit);
           if (result.ok) onLocalWrite();
@@ -403,7 +436,7 @@ export function SignedIn({
           ) : null
         }
       />
-      {screen === "asset-types" ? (
+      {!lostScreen && screen === "asset-types" ? (
         <ShellProvider platform={platform}>
           <AssetTypesScreen
             view={profile.view}
@@ -429,7 +462,7 @@ export function SignedIn({
           />
         </ShellProvider>
       ) : null}
-      {screen === "sites" ? (
+      {!lostScreen && screen === "sites" ? (
         <ShellProvider platform={platform}>
           <SitesScreen
             view={profile.view}
@@ -454,7 +487,7 @@ export function SignedIn({
           />
         </ShellProvider>
       ) : null}
-      {screen === "people" ? (
+      {!lostScreen && screen === "people" ? (
         <ShellProvider platform={platform}>
           <PeopleScreen
             view={profile.view}

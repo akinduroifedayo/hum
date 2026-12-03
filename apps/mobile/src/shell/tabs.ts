@@ -43,10 +43,13 @@ export function tabById(id: TabId): Tab {
   return tab;
 }
 
-export const hasAddButton = (role: Role) =>
-  tabs.some((t) => mayAdd(t.id, role));
+export const hasAddButton = (held: readonly Role[]) =>
+  tabs.some((t) => mayAdd(t.id, held));
 
-export function mayAdd(id: TabId, role: Role): boolean {
+/** Any role held at the site that allows the tab's add combines (Foundation rule 10). */
+export function mayAdd(id: TabId, held: readonly Role[]): boolean {
   const tab = tabById(id);
-  return tab.built && tab.add !== null && can(role, tab.add.needs);
+  if (!tab.built || tab.add === null) return false;
+  const { needs } = tab.add;
+  return held.some((r) => can(r, needs));
 }

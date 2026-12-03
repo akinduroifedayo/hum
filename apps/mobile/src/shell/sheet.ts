@@ -1,10 +1,11 @@
 import {
-  can,
   currentRole,
   currentSite,
   type ManageItem,
   manageGroup,
+  mayHere,
   type Role,
+  roleShownAt,
   type Session,
   type Site,
 } from "@hum/session";
@@ -89,16 +90,16 @@ export function sheetGroups(
       id: "site",
       title: sheet.siteGroup,
       rows: session.sites.flatMap((site) => {
-        const role = session.roleAt[site.code];
+        const role = roleShownAt(session, site.code);
         if (!role) return [];
         const current = site.code === session.currentSiteCode;
         return [{ kind: "site", site, role, current } as const];
       }),
     },
   ];
-  const manage = manageGroup(currentRole(session)).map(
-    (item) => manageRows[item],
-  );
+  const manage = manageGroup(
+    session.rolesAt[session.currentSiteCode] ?? [],
+  ).map((item) => manageRows[item]);
   if (editor) {
     // After Sites or Locations, before People & roles and Audit trail (54-19).
     const at = manage.findIndex(
@@ -114,7 +115,7 @@ export function sheetGroups(
       ...(editor ? { foot: sheet.assetTypesNote } : {}),
     });
   }
-  const reads = can(currentRole(session), "readSiteRecords");
+  const reads = mayHere(session, "readSiteRecords");
   groups.push({
     id: "account",
     title: null,

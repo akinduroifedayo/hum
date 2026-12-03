@@ -1,4 +1,4 @@
-import type { Role } from "./roles.ts";
+import { type Action, can, level, type Role, roles } from "./roles.ts";
 
 export interface Person {
   name: string;
@@ -16,8 +16,11 @@ export interface Site {
 export interface Session {
   person: Person;
   sites: readonly Site[];
-  /** The person's role at each site, by site code. */
-  roleAt: Readonly<Record<string, Role>>;
+  /**
+   * Every role the person holds at each site, by site code: their roles
+   * there plus their company-level role. Roles combine (Foundation rule 10).
+   */
+  rolesAt: Readonly<Record<string, readonly Role[]>>;
   currentSiteCode: string;
   companyRole: Role | null;
 }
@@ -40,7 +43,7 @@ export const sampleSession: Session = {
       currency: "USD",
     },
   ],
-  roleAt: { D02: "Supervisor", T01: "Supervisor" },
+  rolesAt: { D02: ["Supervisor"], T01: ["Supervisor"] },
   currentSiteCode: "D02",
   companyRole: null,
 };
@@ -51,16 +54,35 @@ export function currentSite(session: Session): Site {
   return site;
 }
 
+/** The one role shown for a site: the last role held there in the spec's order. */
+export function roleShownAt(session: Session, code: string): Role | null {
+  const held = session.rolesAt[code] ?? [];
+  return [...roles].reverse().find((r) => held.includes(r)) ?? null;
+}
+
+/** The role shown for the current site. Never decides what the person may do. */
 export function currentRole(session: Session): Role {
-  const role = session.roleAt[session.currentSiteCode];
+  const role = roleShownAt(session, session.currentSiteCode);
   if (!role) throw new Error(`No role at ${session.currentSiteCode}`);
   return role;
 }
 
-/** A copy of the session with a different role at the current site. */
+/**
+ * Whether any role the person holds at the current site allows `action`. A
+ * company-level-only row counts the company role alone (Foundation rule 12).
+ */
+export function mayHere(session: Session, action: Action): boolean {
+  if (level(action) === "company")
+    return session.companyRole !== null && can(session.companyRole, action);
+  return (session.rolesAt[session.currentSiteCode] ?? []).some((r) =>
+    can(r, action),
+  );
+}
+
+/** A copy of the session holding only `role` at the current site. */
 export function withRole(session: Session, role: Role): Session {
   return {
     ...session,
-    roleAt: { ...session.roleAt, [session.currentSiteCode]: role },
+    rolesAt: { ...session.rolesAt, [session.currentSiteCode]: [role] },
   };
 }

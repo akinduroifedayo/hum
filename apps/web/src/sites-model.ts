@@ -1,6 +1,7 @@
 import {
   normaliseSite,
   type Role,
+  roleShownAt,
   type Session,
   type Site,
   type SiteDetails,
@@ -16,7 +17,7 @@ import { type SiteFieldProblem, sitesCopy } from "./sites-copy.ts";
 export function managesSites(session: Session): boolean {
   return (
     session.companyRole === "Admin" ||
-    Object.values(session.roleAt).includes("Admin")
+    Object.values(session.rolesAt).some((held) => held.includes("Admin"))
   );
 }
 
@@ -88,7 +89,7 @@ export function showsNewSite(session: Session, list: SitesList): boolean {
 }
 
 export function shownRole(site: SiteDetails, session: Session): Role | null {
-  return session.roleAt[site.code] ?? site.roles.at(-1) ?? null;
+  return roleShownAt(session, site.code) ?? site.roles.at(-1) ?? null;
 }
 
 export type SiteFormMode =

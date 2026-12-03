@@ -29,7 +29,11 @@ import {
   parseLinkToken,
   personAccess,
   type Role,
+  type RoleChange,
+  type RoleChangeAnswer,
   type SessionView,
+  type SiteRef,
+  sameRoles,
   type TakenPerson,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -40,6 +44,7 @@ import {
   mayGiveCompanyRole,
   mayManagePeople,
   mayViewPerson,
+  type PersonRoles,
   personRoles,
   rolesOf,
   siteVisibleTo,
@@ -88,6 +93,15 @@ export interface PeopleService {
     actorId: string,
     personId: string,
   ): Promise<PersonWithLink | PeopleError>;
+  /**
+   * Gives, changes or takes away one role assignment (#67). Sending the roles
+   * they already hold changes nothing, so a retried request is safe.
+   */
+  changeRoles(
+    actorId: string,
+    personId: string,
+    change: RoleChange,
+  ): Promise<RoleChangeAnswer | PeopleError>;
   linkInfo(token: string): Promise<LinkInfo>;
   /**
    * Sets the password from a link and opens a session, like sign-in. A
@@ -201,10 +215,11 @@ async function readRecord(
   return res.rows[0];
 }
 
-/** The sites a person belongs to that the actor can see, with their roles there. */
+/** The visible sites where the person has direct or company-level roles. */
 async function sitesOf(
   db: Db,
   actorId: string,
+  actor: PersonRoles,
   personId: string,
 ): Promise<PersonSite[]> {
   const res = await db.query<{
@@ -213,13 +228,39 @@ async function sitesOf(
     name: string;
     roles: string[];
   }>(
-    `SELECT s.id, s.code, s.name, m.roles FROM site_member m
-     JOIN site s ON s.id = m.site_id
-     WHERE m.person_id = $2 AND m.deleted_at IS NULL AND ${siteVisibleTo("$1")}
+    `SELECT s.id, s.code, s.name, coalesce(m.roles, '{}') AS roles
+     FROM person p JOIN site s ON s.organisation_id = p.organisation_id
+     LEFT JOIN site_member m
+       ON m.site_id = s.id AND m.person_id = p.id::text
+       AND m.deleted_at IS NULL AND cardinality(m.roles) > 0
+     WHERE p.id = $2::uuid AND (m.id IS NOT NULL OR p.company_role IS NOT NULL)
+       AND ${siteVisibleTo("$1")}
      ORDER BY s.code`,
     [actorId, personId],
   );
-  return res.rows.map((s) => ({ ...s, roles: s.roles.filter(isRole) }));
+  return res.rows.map((s) => ({
+    ...s,
+    roles: s.roles.filter(isRole),
+    may_edit: mayManagePeople(heldAt(actor, s.id)),
+  }));
+}
+
+/** Sites the actor gives roles at where the person holds none, by code. */
+async function addableSites(
+  db: Db,
+  actorId: string,
+  actor: PersonRoles,
+  held: readonly PersonSite[],
+): Promise<SiteRef[]> {
+  const res = await db.query<SiteRef>(
+    `SELECT s.id, s.code, s.name FROM site s WHERE ${siteVisibleTo("$1")}
+     ORDER BY s.code`,
+    [actorId],
+  );
+  return res.rows.filter(
+    (s) =>
+      mayManagePeople(heldAt(actor, s.id)) && !held.some((h) => h.id === s.id),
+  );
 }
 
 async function readPersonAccess(db: Db, actorId: string, personId: string) {
@@ -250,11 +291,13 @@ async function readDetail(
   const access = await readPersonAccess(db, actorId, personId);
   if ("error" in access) return access;
   const { actor, record, mayAct } = access;
-  const sites = await sitesOf(db, actorId, personId);
+  const sites = await sitesOf(db, actorId, actor, personId);
   if (!mayViewPerson(actor, companyRole(record), sites)) return NOT_ALLOWED;
+  const editable = record.access_ended_at === null;
   return {
     ...rowFields(record, actorId, mayAct),
-    sites,
+    // Roles change after a restore (Foundation rule 10).
+    sites: editable ? sites : sites.map((s) => ({ ...s, may_edit: false })),
     ended: record.access_ended_at
       ? {
           at: record.access_ended_at.toISOString(),
@@ -262,6 +305,10 @@ async function readDetail(
         }
       : null,
     may_end: mayAct && personId !== actorId,
+    may_edit_company_role: editable && mayGiveCompanyRole(heldAt(actor, null)),
+    addable_sites: editable
+      ? await addableSites(db, actorId, actor, sites)
+      : [],
   };
 }
 
@@ -275,6 +322,89 @@ async function lockPerson(tx: ActorTx, personId: string) {
     "SELECT 1 FROM person WHERE id = $1 FOR NO KEY UPDATE",
     [personId],
   );
+}
+
+/**
+ * Locks the organisation (never its key, so adding records under it goes on),
+ * so whether another company-level Admin remains is decided one change at a
+ * time. Taken after the person's lock.
+ */
+async function lockOrganisation(tx: ActorTx, personId: string) {
+  await tx.client.query(
+    `SELECT 1 FROM organisation
+     WHERE id = (SELECT organisation_id FROM person WHERE id = $1)
+     FOR NO KEY UPDATE`,
+    [personId],
+  );
+}
+
+/** Another company-level Admin whose access hasn't ended. */
+async function anotherCompanyAdmin(
+  tx: ActorTx,
+  personId: string,
+): Promise<boolean> {
+  const res = await tx.client.query(
+    `SELECT 1 FROM person p JOIN login l ON l.person_id = p.id
+     WHERE p.organisation_id = (SELECT organisation_id FROM person WHERE id = $1)
+       AND p.id <> $1 AND p.company_role = 'Admin'
+       AND p.access_ended_at IS NULL AND p.deleted_at IS NULL
+       AND l.deleted_at IS NULL AND l.password_hash IS NOT NULL
+     LIMIT 1`,
+    [personId],
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
+async function changeCompanyRole(
+  tx: ActorTx,
+  actor: PersonRoles,
+  record: PersonRecord,
+  change: Extract<RoleChange, { scope: "company" }>,
+): Promise<PeopleError | null> {
+  if (!mayGiveCompanyRole(heldAt(actor, null))) return NOT_ALLOWED;
+  if (record.access_ended_at) return { error: "access_ended" };
+  const current = companyRole(record);
+  if (current === change.role) return null;
+  if (current !== change.from) return { error: "roles_changed" };
+  if (current === "Admin" && !(await anotherCompanyAdmin(tx, record.id)))
+    return { error: "last_admin" };
+  await updateRecord(tx, "person", record.id, { company_role: change.role });
+  return null;
+}
+
+async function changeSiteRoles(
+  tx: ActorTx,
+  actorId: string,
+  actor: PersonRoles,
+  record: PersonRecord,
+  change: Extract<RoleChange, { scope: "site" }>,
+): Promise<PeopleError | null> {
+  const site = await tx.client.query(
+    `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+    [actorId, change.site_id],
+  );
+  if (!site.rowCount) return NOT_FOUND;
+  if (!mayManagePeople(heldAt(actor, change.site_id))) return NOT_ALLOWED;
+  if (record.access_ended_at) return { error: "access_ended" };
+  const member = await tx.client.query<{ id: string; roles: string[] }>(
+    `SELECT id, roles FROM site_member
+     WHERE site_id = $1 AND person_id = $2 AND deleted_at IS NULL`,
+    [change.site_id, record.id],
+  );
+  const row = member.rows[0];
+  const current = (row?.roles ?? []).filter(isRole);
+  if (sameRoles(current, change.roles)) return null;
+  if (!sameRoles(current, change.from)) return { error: "roles_changed" };
+  if (!row)
+    await createRecord(tx, "site_member", {
+      site_id: change.site_id,
+      person_id: record.id,
+      roles: change.roles,
+    });
+  else if (change.roles.length === 0)
+    await removeRecord(tx, "site_member", row.id, { roles: [] });
+  else await updateRecord(tx, "site_member", row.id, { roles: change.roles });
+  return null;
 }
 
 /** A new link's login fields, and the link to show once. */
@@ -372,7 +502,7 @@ export function createPeopleService({
       access: accessOf(record),
       ended_at: record.access_ended_at?.toISOString() ?? null,
       company_role: companyRole(record),
-      sites: await sitesOf(pool, actorId, holderId),
+      sites: await sitesOf(pool, actorId, actor, holderId),
     };
     return { error: "email_taken", person };
   }
@@ -395,7 +525,7 @@ export function createPeopleService({
            SELECT m.roles AS site_roles FROM site_member m
            WHERE m.site_id = $2::uuid AND m.person_id = people.id::text
              AND m.deleted_at IS NULL) member ON true
-         WHERE member.site_roles IS NOT NULL OR people.company_role IS NOT NULL`,
+         WHERE cardinality(member.site_roles) > 0 OR people.company_role IS NOT NULL`,
         [actorId, siteId],
       );
       const targets = await rolesOf(
@@ -515,6 +645,9 @@ export function createPeopleService({
         actorId,
         async (tx): Promise<PeopleError | null> => {
           await lockPerson(tx, personId);
+          // Ending a company-level Admin and a role change both decide
+          // whether another one remains.
+          await lockOrganisation(tx, personId);
           const record = await guard(tx.client, actorId, personId);
           if ("error" in record) return record;
           if (personId === actorId) return NOT_ALLOWED;
@@ -575,6 +708,31 @@ export function createPeopleService({
         },
       );
       return withLink(actorId, personId, link);
+    },
+
+    async changeRoles(actorId, personId, change) {
+      const done = await withActor(
+        pool,
+        actorId,
+        async (tx): Promise<PeopleError | null> => {
+          await lockPerson(tx, personId);
+          if (change.scope === "company") await lockOrganisation(tx, personId);
+          const access = await readPersonAccess(tx.client, actorId, personId);
+          if ("error" in access) return access;
+          const { actor, record } = access;
+          const sites = await sitesOf(tx.client, actorId, actor, personId);
+          if (!mayViewPerson(actor, companyRole(record), sites))
+            return NOT_ALLOWED;
+          return change.scope === "company"
+            ? changeCompanyRole(tx, actor, record, change)
+            : changeSiteRoles(tx, actorId, actor, record, change);
+        },
+      );
+      if (done) return done;
+      // The change stands even when it took the person out of the Admin's sight.
+      const person = await readDetail(pool, actorId, personId);
+      if (!("error" in person)) return { person };
+      return person.error === "not_allowed" ? { person: null } : person;
     },
 
     async linkInfo(token) {
