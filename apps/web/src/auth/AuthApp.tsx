@@ -8,7 +8,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createAuthApi } from "../auth-api.ts";
-import { authCopy } from "../auth-copy.ts";
 import {
   type AuthEvent,
   authReducer,
@@ -218,7 +217,7 @@ export function AuthApp() {
           onSignOut={onSignOut}
         />
         {screen.leaving ? (
-          <AuthFrame status={authCopy.hum} leaving>
+          <AuthFrame leaving>
             <Sheet
               screen={screen.leaving}
               remembered={state.remembered}
@@ -235,7 +234,7 @@ export function AuthApp() {
 
   if (screen.kind === "signed_in") {
     return (
-      <AuthFrame status={authCopy.hum}>
+      <AuthFrame>
         <div className="auth-swap">
           <NoSiteSheet
             message={screen.toast?.text ?? null}

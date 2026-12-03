@@ -163,7 +163,7 @@ describe("opening Hum", () => {
     assert.equal(retried.booted, true);
     assert.equal(signIn(retried).email, "dana@northfieldfoods.example");
     assert.equal(signIn(retried).note, null);
-    assert.equal(signedOutStatus(retried, true), "Hum");
+    assert.equal(signedOutStatus(retried, true), null);
     assert.equal(signedOutStatus(retried, false), "No connection");
   });
 });

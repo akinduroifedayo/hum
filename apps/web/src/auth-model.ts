@@ -452,8 +452,11 @@ export function signInText(
   };
 }
 
-/** The signed-out status bar: `No connection` when offline, else `Hum`. */
-export function signedOutStatus(state: AuthState, online: boolean): string {
+/** The signed-out status bar's state, beside `Hum`: `No connection` when offline. */
+export function signedOutStatus(
+  state: AuthState,
+  online: boolean,
+): string | null {
   const { screen } = state;
   const note =
     screen.kind === "sign_in" || screen.kind === "first_run"
@@ -463,7 +466,7 @@ export function signedOutStatus(state: AuthState, online: boolean): string {
         : null;
   return !online || note?.kind === "no_connection"
     ? authCopy.noConnection
-    : authCopy.hum;
+    : null;
 }
 
 /**
