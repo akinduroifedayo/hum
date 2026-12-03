@@ -11,6 +11,7 @@ import {
   type Change,
   type ConflictRef,
   type Json,
+  ProtocolError,
   type PullPage,
   type PullRequest,
   type PullResponse,
@@ -80,15 +81,26 @@ function encodeCursor(c: Cursor): string {
   return `${c.txidFloor}.${c.after ?? ""}.${c.nextTxidFloor ?? ""}`;
 }
 
-function decodeCursor(text: string | undefined): Cursor {
-  const match = /^(\d+)\.(\d*)\.(\d*)$/.exec(text ?? "");
-  if (!match) return START;
-  const [, txidFloor = "0", after, nextTxidFloor] = match;
-  return {
-    txidFloor: BigInt(txidFloor),
-    after: after || null,
-    nextTxidFloor: nextTxidFloor ? BigInt(nextTxidFloor) : null,
-  };
+const XID8_MAX = 2n ** 64n - 1n;
+const INT8_MAX = 2n ** 63n - 1n;
+const ENCODED_CURSOR = /^(0|[1-9]\d*)\.(?:\.|(0|[1-9]\d*)\.(0|[1-9]\d*))$/;
+
+function decodeCursor(site: string, text: string): Cursor {
+  const [, floor, after, next] = ENCODED_CURSOR.exec(text) ?? [];
+  if (
+    floor !== undefined &&
+    BigInt(floor) <= XID8_MAX &&
+    BigInt(after ?? 0) <= INT8_MAX &&
+    BigInt(next ?? 0) <= XID8_MAX
+  )
+    return {
+      txidFloor: BigInt(floor),
+      after: after ?? null,
+      nextTxidFloor: next === undefined ? null : BigInt(next),
+    };
+  throw new ProtocolError(
+    `cursors.${site} is not a cursor this server gave out`,
+  );
 }
 
 function changedSinceSeenAndDiffers(
@@ -391,6 +403,12 @@ export function createSyncService({
     },
 
     async pull(who, request) {
+      const cursors = new Map(
+        Object.entries(request.cursors).map(([site, text]) => [
+          site,
+          decodeCursor(site, text),
+        ]),
+      );
       const client = await pool.connect();
       try {
         await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -407,12 +425,7 @@ export function createSyncService({
         const pages: PullPage[] = [];
         for (const site of sites)
           pages.push(
-            await readPage(
-              client,
-              site,
-              decodeCursor(request.cursors[site]),
-              xmin,
-            ),
+            await readPage(client, site, cursors.get(site) ?? START, xmin),
           );
         await client.query("COMMIT");
         return { sites, pages };

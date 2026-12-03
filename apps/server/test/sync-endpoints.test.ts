@@ -5,6 +5,7 @@ import { removeRecord, type Site, updateRecord, withActor } from "@hum/db";
 import {
   type Change,
   type Json,
+  type PullResponse,
   type PushResponse,
   type Receipt,
   SYNC_REGISTRY,
@@ -114,6 +115,14 @@ describe("sync endpoints", () => {
       [recordId],
     );
     return res.rows;
+  }
+
+  async function outcomesFrom(deviceId: string) {
+    const res = await h.pool.query<{ outcome: string }>(
+      "SELECT outcome FROM sync_change WHERE device_id = $1 ORDER BY created_at",
+      [deviceId],
+    );
+    return res.rows.map((r) => r.outcome);
   }
 
   describe("every sync request carries a session", () => {
@@ -455,10 +464,12 @@ describe("sync endpoints", () => {
       assert.equal(row.currency, "CHF");
       assert.equal(row.version, 4);
       assert.deepEqual(await conflictsOn(site.id), []);
-      assert.deepEqual(
-        phone.store.outbox().map((e) => e.receipt?.outcome),
-        ["applied", "applied", "applied"],
-      );
+      assert.deepEqual(await outcomesFrom(phone.id), [
+        "applied",
+        "applied",
+        "applied",
+      ]);
+      assert.deepEqual(phone.store.outbox(), []);
       assert.equal(phone.store.recordSyncState("site", site.id), "synced");
     });
 
@@ -479,7 +490,7 @@ describe("sync endpoints", () => {
       const row = await siteRow(site.id);
       assert.equal(row.name, "Half Plant (Ada)");
       assert.equal(row.currency, "SEK");
-      assert.equal(ben.store.outbox()[0]?.receipt?.outcome, "merged");
+      assert.deepEqual(await outcomesFrom(ben.id), ["merged"]);
       assert.deepEqual(
         (await conflictsOn(site.id)).map((c) => c.field),
         ["name"],
@@ -613,6 +624,67 @@ describe("sync endpoints", () => {
   });
 
   describe("pull", () => {
+    async function pullWith(token: string, cursors: Record<string, string>) {
+      const res = await h.app.request("/api/sync/pull", {
+        method: "POST",
+        headers: { ...h.bearer(token), "content-type": "application/json" },
+        body: JSON.stringify({ cursors }),
+      });
+      return { status: res.status, body: await res.json() };
+    }
+
+    it("answers 400 with a plain reason for a cursor the server never gave out", async () => {
+      const site = await h.createSite("Cursor Plant", [ADA]);
+      const session = await h.signIn(ADA);
+      const reason = `cursors.${site.id} is not a cursor this server gave out`;
+      for (const cursor of [
+        "garbage",
+        "",
+        "12.34",
+        "12.34.",
+        "12..56",
+        "-1..",
+        "007..",
+        `${2n ** 64n}..`,
+        `0.${2n ** 63n}.1`,
+        `0.1.${2n ** 64n}`,
+      ])
+        assert.deepEqual(
+          await pullWith(session.token, { [site.id]: cursor }),
+          { status: 400, body: { error: reason } },
+          cursor,
+        );
+    });
+
+    it("a cursor the server gave out still pulls from where it left off", async () => {
+      const site = await h.createSite("Resume Plant", [ADA]);
+      const session = await h.signIn(ADA);
+      const first = await pullWith(session.token, {});
+      assert.equal(first.status, 200);
+      const cursor = (first.body as PullResponse).pages.find(
+        (p) => p.site_id === site.id,
+      )?.cursor;
+      assert.ok(cursor);
+
+      await withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site", site.id, { name: "Resume Plant 2" }),
+      );
+      const next = await pullWith(session.token, { [site.id]: cursor });
+      assert.equal(next.status, 200);
+      assert.deepEqual(
+        (next.body as PullResponse).pages
+          .find((p) => p.site_id === site.id)
+          ?.rows.map((r) => r.row.name),
+        ["Resume Plant 2"],
+      );
+
+      const highest = `${2n ** 64n - 1n}.${2n ** 63n - 1n}.${2n ** 64n - 1n}`;
+      assert.equal(
+        (await pullWith(session.token, { [site.id]: highest })).status,
+        200,
+      );
+    });
+
     it("pulls page by page until every row is on the device", async () => {
       const site = await h.createSite("Paged Plant", [ADA]);
       const phone = await h.device(ADA, "phone-paged");

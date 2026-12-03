@@ -395,7 +395,29 @@ export class DeviceStore {
           [page.site_id, page.cursor],
         );
       }
+      this.dropChangesThePulledCopyShows();
     });
+  }
+
+  private dropChangesThePulledCopyShows(): void {
+    const recordsWithAShownChange = new Set<string>();
+    for (const entry of this.outbox()) {
+      const key = JSON.stringify([entry.change.table, entry.change.record_id]);
+      if (shownAsEntered(entry)) recordsWithAShownChange.add(key);
+      else if (!recordsWithAShownChange.has(key) && this.serverCopyHolds(entry))
+        this.db.run("DELETE FROM outbox WHERE seq = ?", [entry.seq]);
+    }
+  }
+
+  private serverCopyHolds(entry: OutboxEntry): boolean {
+    const { change, receipt } = entry;
+    return (
+      receipt !== null &&
+      receipt.outcome !== "refused" &&
+      receipt.record_version <=
+        (this.serverRecord(change.table, change.record_id)?.version ?? 0) &&
+      !this.hasConflictNotYetPulled([entry])
+    );
   }
 
   private rebaseLaterEdits(entry: OutboxEntry, receipt: Receipt): void {

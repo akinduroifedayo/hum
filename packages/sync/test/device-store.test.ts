@@ -528,3 +528,204 @@ describe("device store: receipts and pulls", () => {
     store.close();
   });
 });
+
+describe("device store: dropping changes the server confirmed", () => {
+  const changeIds = (store: DeviceStore) =>
+    store.outbox().map((e) => e.change.change_id);
+
+  it("drops a sent change once a pull brings back the version it wrote", async () => {
+    const store = seededStore();
+    const server = new ScriptedServer();
+    server.answer = ({ changes }) =>
+      changes.map((c) => applied(c, 2, { name: 2 }));
+    store.update("site", SITE, { name: "Mine" });
+    await new SyncEngine(store, server).push();
+
+    store.applyPull(
+      pullOf([SITE, [siteRow(SITE, 2, { name: "Mine" }, { name: 2 })]]),
+    );
+
+    assert.deepEqual(store.outbox(), []);
+    assert.equal(store.record("site", SITE)?.data.name, "Mine");
+    assert.equal(store.recordSyncState("site", SITE), "synced");
+    store.update("site", SITE, { name: "Mine again" });
+    assert.deepEqual(store.outbox()[0]?.change.base, { name: 2 });
+    store.close();
+  });
+
+  it("drops a created and then removed record's changes once the removal is pulled", async () => {
+    const store = seededStore();
+    const server = new ScriptedServer();
+    const engine = new SyncEngine(store, server);
+    server.answer = ({ changes }) => changes.map((c) => applied(c, 1, {}));
+    const { record_id } = store.create("sync_probe", SITE, { label: "Bin" });
+    await engine.push();
+    store.remove("sync_probe", record_id);
+    server.answer = ({ changes }) =>
+      changes.map((c) => applied(c, 2, { deleted_at: 2 }));
+    await engine.push();
+
+    const removedAt = "2026-12-01T10:00:00.000Z";
+    store.applyPull(
+      pullOf([
+        SITE,
+        [
+          {
+            table: "sync_probe",
+            row: {
+              ...probeRow(record_id, "Bin").row,
+              deleted_at: removedAt,
+              version: 2,
+              field_versions: { deleted_at: 2 },
+            },
+          },
+        ],
+      ]),
+    );
+
+    assert.deepEqual(store.outbox(), []);
+    assert.equal(
+      store.record("sync_probe", record_id)?.data.deleted_at,
+      removedAt,
+    );
+    assert.equal(store.recordSyncState("sync_probe", record_id), "synced");
+    store.close();
+  });
+
+  it("keeps a sent change until a pull brings back the version it wrote", async () => {
+    const store = seededStore();
+    const server = new ScriptedServer();
+    server.answer = ({ changes }) =>
+      changes.map((c) => applied(c, 3, { name: 3 }));
+    const sent = store.update("site", SITE, { name: "Mine" });
+    await new SyncEngine(store, server).push();
+
+    store.applyPull(
+      pullOf([SITE, [siteRow(SITE, 2, { name: "Older" }, { name: 2 })]]),
+    );
+
+    assert.deepEqual(changeIds(store), [sent]);
+    assert.equal(store.record("site", SITE)?.data.name, "Mine");
+    store.update("site", SITE, { name: "Mine again" });
+    assert.deepEqual(store.outbox()[1]?.change.base, { name: 3 });
+    store.close();
+  });
+
+  it("keeps a refused change and the accepted one that replaced it", async () => {
+    const store = seededStore();
+    const server = new ScriptedServer();
+    server.answer = ({ changes }) =>
+      changes.map((c) =>
+        c.fields.name === ""
+          ? refused(c, "invalid")
+          : applied(c, 2, { name: 2 }),
+      );
+    const bad = store.update("site", SITE, { name: "" });
+    const fixed = store.update("site", SITE, { name: "Fixed" });
+    await new SyncEngine(store, server).push();
+
+    store.applyPull(
+      pullOf([SITE, [siteRow(SITE, 2, { name: "Fixed" }, { name: 2 })]]),
+    );
+
+    assert.deepEqual(changeIds(store), [bad, fixed]);
+    assert.equal(store.record("site", SITE)?.data.name, "Fixed");
+    assert.equal(store.recordSyncState("site", SITE), "needs_review");
+    assert.deepEqual(
+      store.refusedChanges("site", SITE).map((r) => r.change.change_id),
+      [bad],
+    );
+    store.close();
+  });
+
+  it("drops an accepted change made before a refused one", async () => {
+    const store = seededStore();
+    const server = new ScriptedServer();
+    server.answer = ({ changes }) =>
+      changes.map((c) =>
+        c.fields.name === ""
+          ? refused(c, "invalid")
+          : applied(c, 2, { name: 2 }),
+      );
+    store.update("site", SITE, { name: "First" });
+    const bad = store.update("site", SITE, { name: "" });
+    await new SyncEngine(store, server).push();
+
+    store.applyPull(
+      pullOf([SITE, [siteRow(SITE, 2, { name: "First" }, { name: 2 })]]),
+    );
+
+    assert.deepEqual(changeIds(store), [bad]);
+    assert.equal(store.record("site", SITE)?.data.name, "");
+    assert.equal(store.recordSyncState("site", SITE), "needs_review");
+    store.close();
+  });
+
+  it("keeps a conflicting change until its conflict is pulled", async () => {
+    const store = seededStore();
+    const server = new ScriptedServer();
+    server.answer = ({ changes }) =>
+      changes.map((c) => ({
+        change_id: c.change_id,
+        outcome: "conflict",
+        record_version: 3,
+        field_versions: { name: 3 },
+        conflicts: [{ id: CONFLICT, field: "name" }],
+      }));
+    const clash = store.update("site", SITE, { name: "Mine" });
+    await new SyncEngine(store, server).push();
+    const theirs = siteRow(SITE, 3, { name: "Theirs" }, { name: 3 });
+
+    store.applyPull(pullOf([SITE, [theirs]]));
+    assert.deepEqual(changeIds(store), [clash]);
+    assert.equal(store.recordSyncState("site", SITE), "needs_review");
+
+    store.applyPull(pullOf([SITE, [theirs, conflictRow(1, "open")]]));
+    assert.deepEqual(store.outbox(), []);
+    assert.equal(store.recordSyncState("site", SITE), "needs_review");
+    assert.equal(store.record("site", SITE)?.data.name, "Theirs");
+
+    store.applyPull(pullOf([SITE, [conflictRow(2, "resolved")]]));
+    assert.equal(store.recordSyncState("site", SITE), "synced");
+    store.close();
+  });
+
+  it("never drops a change the server has not answered, also after a restart", async () => {
+    const dbPath = tempDbPath();
+    const store = seededStore(dbPath);
+    const newer = siteRow(SITE, 5, { name: "Theirs" }, { name: 5 });
+    const saved = store.update("site", SITE, { name: "Saved" });
+    store.applyPull(pullOf([SITE, [newer]]));
+    assert.deepEqual(changeIds(store), [saved]);
+
+    store.queueSaved();
+    store.applyPull(pullOf([SITE, [newer]]));
+    assert.deepEqual(changeIds(store), [saved]);
+
+    const server = new ScriptedServer();
+    let release: () => void = () => {};
+    server.answer = async () => {
+      store.applyPull(pullOf([SITE, [newer]]));
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return [];
+    };
+    const sending = new SyncEngine(store, server).push();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(
+      store.outbox().map((e) => [e.change.change_id, e.state]),
+      [[saved, "uploading"]],
+    );
+    release();
+    await sending;
+    store.close();
+
+    const reopened = DeviceStore.open(nodeSqliteDriver(dbPath));
+    reopened.applyPull(pullOf([SITE, [newer]]));
+    assert.deepEqual(changeIds(reopened), [saved]);
+    assert.equal(reopened.record("site", SITE)?.data.name, "Saved");
+    assert.equal(reopened.recordSyncState("site", SITE), "queued");
+    reopened.close();
+  });
+});
