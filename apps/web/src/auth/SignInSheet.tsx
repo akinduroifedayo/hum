@@ -192,23 +192,25 @@ export function ForgotSheet({
   const backRef = useRef<HTMLButtonElement>(null);
   useEffect(() => backRef.current?.focus(), []);
   return (
-    <section className="auth-sheet" aria-labelledby={titleId}>
-      <header className="auth-head">
-        <h1 id={titleId} className="hum-type-title-page">
-          {authCopy.forgotTitle}
-        </h1>
-        <p className="hum-type-body auth-help">{authCopy.forgotBody}</p>
-      </header>
-      <button
-        ref={backRef}
-        type="button"
-        className="hum-btn hum-btn--primary auth-primary"
-        onClick={() => dispatch({ type: "forgot_closed" })}
-      >
-        {authCopy.backToSignIn}
-      </button>
-      <p className="hum-type-meta auth-note-line">{authCopy.forgotNote}</p>
-    </section>
+    <>
+      <section className="auth-sheet" aria-labelledby={titleId}>
+        <header className="auth-head">
+          <h1 id={titleId} className="hum-type-title-page">
+            {authCopy.forgotTitle}
+          </h1>
+          <p className="hum-type-body auth-help">{authCopy.forgotBody}</p>
+        </header>
+        <button
+          ref={backRef}
+          type="button"
+          className="hum-btn hum-btn--primary auth-primary"
+          onClick={() => dispatch({ type: "forgot_closed" })}
+        >
+          {authCopy.backToSignIn}
+        </button>
+      </section>
+      <p className="auth-foot">{authCopy.forgotNote}</p>
+    </>
   );
 }
 
