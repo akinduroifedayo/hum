@@ -32,6 +32,7 @@ import {
   saveLastSite,
   saveRemembered,
 } from "../device.ts";
+import { createLocationsApi } from "../locations-api.ts";
 import { Shell, type ShellSites } from "../shell/Shell.tsx";
 import { type SiteChoices, siteChoices, usableLocale } from "../site-fields.ts";
 import { createSitesApi } from "../sites-api.ts";
@@ -112,6 +113,7 @@ function Sheet({
 export function AuthApp() {
   const api = useMemo(() => createAuthApi(), []);
   const sitesApi = useMemo(() => createSitesApi(), []);
+  const locationsApi = useMemo(() => createLocationsApi(), []);
   const store = useMemo(browserStore, []);
   const [state, dispatch] = useReducer(authReducer, store, (s) =>
     initialAuthState(readRemembered(s), readLastSite(s)),
@@ -267,6 +269,7 @@ export function AuthApp() {
         <Shell
           session={session}
           sites={sites}
+          locationsApi={locationsApi}
           email={screen.view.person.email}
           sync={{ kind: "synced" }}
           toast={screen.toast}

@@ -1,40 +1,41 @@
 import type { RefObject } from "react";
+import { LocationTree } from "../locations/LocationTree.tsx";
+import type { Locations } from "../locations/useLocations.ts";
+import { locationsCopy as words } from "../locations-copy.ts";
 import { copy } from "../shell-model.ts";
 import { Icon } from "./Icon.tsx";
 
 export function Tray({
-  query,
-  onQuery,
+  locations,
   filterRef,
   siteName,
-  assetCount,
   onClose,
+  onOpened,
 }: {
-  query: string;
-  onQuery: (query: string) => void;
+  locations: Locations;
   filterRef: RefObject<HTMLInputElement | null>;
   siteName: string;
-  assetCount: number;
   onClose?: () => void;
+  /** A row was chosen with a click or Enter (the drawer closes on it). */
+  onOpened?: () => void;
 }) {
+  const { state, dispatch } = locations;
+  const { query, search, load } = state;
   const reset = () => {
-    onQuery("");
+    dispatch({ type: "query_changed", query: "" });
     filterRef.current?.focus();
   };
-  const searching = query.trim() !== "";
 
   return (
     <>
       <div className="tray-head">
         <div className="tray-title">
-          <h2 className="hum-type-title-section">
-            {copy.assets} <span className="tray-count">{assetCount}</span>
-          </h2>
+          <h2 className="hum-type-title-section">{copy.assets}</h2>
           {onClose ? (
             <button
               type="button"
               className="hum-btn hum-btn--secondary tray-close"
-              aria-label={copy.closeTray}
+              aria-label={words.closeTree}
               onClick={onClose}
             >
               <Icon id="close" size={16} />
@@ -47,11 +48,20 @@ export function Tray({
             ref={filterRef}
             type="search"
             className="hum-input"
-            aria-label={copy.filterLabel}
+            aria-label={words.findLabel}
             aria-keyshortcuts="/"
-            placeholder={copy.filterPlaceholder}
+            placeholder={words.findPlaceholder}
             value={query}
-            onChange={(e) => onQuery(e.target.value)}
+            onChange={(e) =>
+              dispatch({ type: "query_changed", query: e.target.value })
+            }
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && query !== "") {
+                e.preventDefault();
+                e.stopPropagation();
+                reset();
+              }
+            }}
           />
           {query === "" ? (
             <span className="tray-key" aria-hidden="true">
@@ -68,29 +78,45 @@ export function Tray({
             </button>
           )}
         </div>
+        {search ? (
+          <p className="tray-scope">{words.searching(siteName)}</p>
+        ) : null}
       </div>
-      <div className="tray-body">
-        {searching ? (
-          <div className="tray-empty">
-            <p className="tray-empty-title">{copy.noResults(query.trim())}</p>
+      <div className="tray-body loc-tray-body">
+        {search && search.total === 0 ? (
+          <div className="tray-empty" role="status">
+            <p className="tray-empty-title">{words.noResults(search.query)}</p>
             <p className="hum-type-body tray-empty-hint">
-              {copy.noResultsHint}
+              {words.noResultsHint}
             </p>
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
               onClick={reset}
             >
-              {copy.resetSearch}
+              {words.resetSearch}
             </button>
           </div>
         ) : (
-          <p className="tray-empty-title">{copy.noAssets}</p>
+          <LocationTree
+            locations={locations}
+            siteName={siteName}
+            onOpened={onOpened}
+          />
         )}
+        {search && search.total > search.matched.size ? (
+          <p className="tray-more" role="status">
+            {words.moreMatches(search.matched.size, search.total)}
+          </p>
+        ) : null}
       </div>
       <div className="tray-foot">
         <span>{siteName}</span>
-        <span className="tray-foot-count">{copy.assetCount(assetCount)}</span>
+        {load.kind === "loaded" ? (
+          <span className="tray-foot-count">
+            {words.locationCount(load.rows.length)}
+          </span>
+        ) : null}
       </div>
     </>
   );

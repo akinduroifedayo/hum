@@ -4,11 +4,13 @@ import "./primitives.css";
 import "./shell.css";
 import "./auth.css";
 import "./sites.css";
+import "./locations.css";
 import { type Role, sampleSession, withRole } from "@hum/session";
 import { StrictMode, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { AuthApp } from "./auth/AuthApp.tsx";
+import { createPreviewLocationsApi } from "./locations/preview-api.ts";
 import { Shell } from "./shell/Shell.tsx";
 import { roleFromSearch } from "./shell-model.ts";
 import { siteChoices } from "./site-fields.ts";
@@ -28,6 +30,7 @@ function Preview({ role }: { role: Role }) {
   const [code, setCode] = useState(sampleSession.currentSiteCode);
   const session = { ...withRole(sampleSession, role), currentSiteCode: code };
   const api = useMemo(() => createSitesApi(), []);
+  const locationsApi = useMemo(() => createPreviewLocationsApi(), []);
   const choices = useMemo(() => {
     let made: ReturnType<typeof siteChoices> | null = null;
     return () => {
@@ -49,6 +52,7 @@ function Preview({ role }: { role: Role }) {
         onSwitchSite: (id) =>
           setCode(session.sites.find((s) => s.id === id)?.code ?? code),
       }}
+      locationsApi={locationsApi}
       sync={{ kind: "synced" }}
       onSignOut={() => window.location.assign("/")}
     />
