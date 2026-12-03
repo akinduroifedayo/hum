@@ -22,7 +22,7 @@ import {
   type SyncedTable,
 } from "@hum/sync";
 import pg, { type Pool, type PoolClient } from "pg";
-import { mayDo, rolesAt } from "./access.ts";
+import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import type { Identity } from "./auth.ts";
 
 export interface SyncService {
@@ -154,18 +154,6 @@ export function createSyncService({
   pageSize?: number;
 }): SyncService {
   const tables = new Map(registry.map((t) => [t.table, t]));
-
-  async function isMember(
-    db: PoolClient,
-    siteId: string,
-    personId: string,
-  ): Promise<boolean> {
-    const res = await db.query(
-      "SELECT 1 FROM site_member WHERE site_id = $1 AND person_id = $2 AND deleted_at IS NULL",
-      [siteId, personId],
-    );
-    return (res.rowCount ?? 0) > 0;
-  }
 
   async function history(
     tx: ActorTx,
@@ -307,8 +295,11 @@ export function createSyncService({
     who: Identity,
     change: Change,
   ): Promise<Receipt> {
-    if (!(await isMember(tx.client, change.site_id, who.person_id)))
-      return refuse(change, "not_a_member");
+    const visible = await tx.client.query(
+      `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+      [who.person_id, change.site_id],
+    );
+    if (visible.rows.length === 0) return refuse(change, "not_a_member");
     const entry = tables.get(change.table);
     if (!entry) return refuse(change, "unknown_table");
     if (!("needs" in entry) || !entry.ops.includes(change.op))
@@ -444,12 +435,12 @@ export function createSyncService({
           "SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS xmin",
         );
         const xmin = BigInt(snapshot.rows[0]?.xmin ?? "0");
-        const member = await client.query<{ site_id: string }>(
-          `SELECT site_id::text FROM site_member
-           WHERE person_id = $1 AND deleted_at IS NULL ORDER BY site_id`,
+        const visible = await client.query<{ site_id: string }>(
+          `SELECT s.id::text AS site_id FROM site s
+           WHERE ${siteVisibleTo("$1")} ORDER BY s.id`,
           [who.person_id],
         );
-        const sites = member.rows.map((r) => r.site_id);
+        const sites = visible.rows.map((r) => r.site_id);
         const pages: PullPage[] = [];
         for (const site of sites)
           pages.push(

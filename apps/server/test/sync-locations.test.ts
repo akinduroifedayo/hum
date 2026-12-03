@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
-import type { Site } from "@hum/db";
+import { createRecord, type Site, withActor } from "@hum/db";
 import { locationFromRecord } from "@hum/session";
+import type { Change } from "@hum/sync";
 import type { LocalRecord } from "@hum/sync/device";
 import type { Device } from "./sync-harness.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
@@ -10,6 +12,19 @@ interface Row {
   id: string;
   parent_id: string | null;
   name: string;
+}
+
+function locationChange(siteId: string, name: string): Change {
+  return {
+    change_id: randomUUID(),
+    record_id: randomUUID(),
+    site_id: siteId,
+    table: "location",
+    op: "create",
+    fields: { name, parent_id: null },
+    base: {},
+    made_at: new Date().toISOString(),
+  };
 }
 
 describe("locations sync from phones (Assets rule 1, Foundation rule 10)", () => {
@@ -39,6 +54,80 @@ describe("locations sync from phones (Assets rule 1, Foundation rule 10)", () =>
   const add = (phone: Device, name: string, parent: string | null = null) =>
     phone.store.create("location", site.id, { name, parent_id: parent })
       .record_id;
+
+  it("pulls the company's sites and lets a company Planner create a location without site membership", async () => {
+    const unassigned = await h.createSite("Unassigned Plant", []);
+    const { token } = await h.signIn(PIA);
+    const transport = h.httpTransport(token);
+    const change = locationChange(unassigned.id, "Pump Room");
+    const { receipts } = await transport.push({ changes: [change] });
+    assert.equal(receipts[0]?.outcome, "applied");
+
+    const { sites, pages } = await transport.pull({ cursors: {} });
+    assert.ok(sites.includes(unassigned.id));
+    assert.ok(
+      pages
+        .find((page) => page.site_id === unassigned.id)
+        ?.rows.some(
+          ({ table, row }) =>
+            table === "location" &&
+            row.id === change.record_id &&
+            row.name === "Pump Room",
+        ),
+    );
+  });
+
+  it("excludes a site from another company from a company Planner's pull and refuses its push", async () => {
+    const foreignSite = await withActor(h.pool, h.admin, async (tx) => {
+      const organisation = await createRecord(tx, "organisation", {
+        name: "Example Materials",
+      });
+      return createRecord<Site>(tx, "site", {
+        organisation_id: organisation.id,
+        name: "Other Company Plant",
+        code: "OTHER",
+        time_zone: "Europe/Berlin",
+        currency: "EUR",
+      });
+    });
+    const { token } = await h.signIn(PIA);
+    const transport = h.httpTransport(token);
+    const { sites, pages } = await transport.pull({ cursors: {} });
+    assert.ok(!sites.includes(foreignSite.id));
+    assert.ok(!pages.some((page) => page.site_id === foreignSite.id));
+
+    const change = locationChange(foreignSite.id, "Foreign Room");
+    const { receipts } = await transport.push({ changes: [change] });
+    assert.deepEqual(receipts, [
+      {
+        change_id: change.change_id,
+        outcome: "refused",
+        reason: "not_a_member",
+      },
+    ]);
+    assert.equal(await serverRow(change.record_id), undefined);
+  });
+
+  it("limits a person without a company role to member sites and still requires a location edit role", async () => {
+    const member = await h.person("Mel Member");
+    const memberSite = await h.createSite("Member Plant", [member]);
+    const { token } = await h.signIn(member);
+    const transport = h.httpTransport(token);
+    const { sites } = await transport.pull({ cursors: {} });
+    assert.deepEqual(sites, [memberSite.id]);
+
+    const own = locationChange(memberSite.id, "Member Room");
+    const other = locationChange(site.id, "Nonmember Room");
+    const { receipts } = await transport.push({ changes: [own, other] });
+    assert.deepEqual(receipts, [
+      { change_id: own.change_id, outcome: "refused", reason: "not_allowed" },
+      {
+        change_id: other.change_id,
+        outcome: "refused",
+        reason: "not_a_member",
+      },
+    ]);
+  });
 
   it("creates, renames and moves offline, children under parents made offline, and they reach the server", async () => {
     const phone = await h.device(PIA, "pia-phone");
