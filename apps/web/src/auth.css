@@ -198,6 +198,16 @@
   grid-column: 2;
   grid-row: 2;
 }
+/* Narrow: the help moves under the field at full width. */
+@media (max-width: 479px) {
+  .auth-field.is-beside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .auth-field.is-beside > .auth-help-text {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
 .auth-error {
   margin: 0;
 }
