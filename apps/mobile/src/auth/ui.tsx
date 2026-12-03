@@ -768,7 +768,7 @@ export function ServerRow({
       ]}
     >
       <Icon name="globe" size={20} color={colors.textSecondary} />
-      <HumText type="body-large" color={colors.textPrimary} style={styles.fill}>
+      <HumText type="body" color={colors.textSecondary} style={styles.fill}>
         {serverCopy.androidRow(name)}
       </HumText>
       {change}
@@ -860,7 +860,7 @@ const styles = StyleSheet.create({
   },
   iosRowStacked: { flexDirection: "column", alignItems: "stretch", gap: 2 },
   iosInputLine: { flex: 1, flexDirection: "row", alignItems: "center" },
-  iosInput: { flex: 1, paddingVertical: spacing.sm },
+  iosInput: { flex: 1, minWidth: 0, paddingVertical: spacing.sm },
   iosInputStacked: { paddingTop: 0 },
   choiceValue: {
     flexDirection: "row",
@@ -891,7 +891,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingLeft: spacing.md,
     paddingRight: spacing.lg,
-    borderRadius: radius.pill,
+    borderRadius: radius.md,
   },
   eye: { alignItems: "center", justifyContent: "center", alignSelf: "stretch" },
 });
