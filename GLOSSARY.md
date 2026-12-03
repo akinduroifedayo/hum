@@ -13,6 +13,10 @@ _Avoid_: Ticket, work request, call
 **Triage**:
 A planner's decision on a request: approve it into a new work order, merge it into an existing one, or reject it with a reason the requester sees.
 
+**Request state**:
+What the requester sees on their request: Sent (waiting for triage), Approved (a work order was made from it), Merged (added to an existing work order or request), or Rejected (with the reason). Separate from a work order's status.
+_Avoid_: Open, pending, closed (for requests)
+
 **Work order**:
 One job of maintenance work on one asset or location, with its own history, people, time and parts.
 _Avoid_: Job (in the product), task, WO in user-facing text
