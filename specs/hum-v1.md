@@ -328,6 +328,12 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
    - **Restoring a Retired asset:** a Manager or Admin can restore it to In storage with a required reason. Its PMs that ended stay ended and must be set up again. Restoring a parent brings back only that asset; children retired with it stay Retired and are restored one by one. Restoring is in the audit trail; the late entries that arrived while it was Retired stay in the review queue as they were.
    - **"Moved out" at the old place:** the move shows in the old place's list for 7 days and in its activity for good. The new place shows the arrival in its activity for good.
    - **Criticality answers (1 and 5):** Safety: no risk / serious injury possible. Production: none / the line or plant stops. Quality: no effect / product scrapped or recalled. Repair cost: minor / major expense. A site can reword them later.
+12. **Asset types in the foundation.** (Ife's pick on who changes them, 2026-12-02: "Company-level only". The rest are the product lead's calls, from the design lead's questions on the asset types screens.)
+   - **Shared across the organisation.** Every asset type, starter or custom, is shared by all sites (sites rule 10). Only a company-level Manager or Admin creates or changes asset types; everyone else reads them. Types kept local to one site come in a later milestone.
+   - **Fields every asset has:** name, code, location, parent asset, asset state, criticality, make, model, serial number and installed date. These are not type fields and cannot be removed. A type adds its own extra fields on top.
+   - **Changing a type needs a connection**, like sites, people and roles (rule 6). Offline, types are read-only.
+   - **Removing a field** never deletes saved values: assets keep them read-only, in exports and in the audit trail. The field's type (text, number, date, choice, yes or no) cannot change once any asset has a value.
+   - **A custom type with no assets** can be archived: it leaves the lists and pickers, stays in the audit trail and can be brought back. A type with assets cannot be archived. Starter types cannot be archived or deleted; their fields and defaults can be changed.
 
 ### What each role may do (approved by Ife on 2026-12-02)
 
@@ -342,7 +348,7 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Move an asset, change its state | no | no | no | no | yes | yes | yes | yes | yes |
 | Retire an asset | no | no | no | no | no | no | no | yes | yes |
 | Score criticality | no | no | no | no | yes | no | yes | yes | yes |
-| Create and change asset types | no | no | no | no | no | no | no | yes | yes |
+| Create and change asset types (company level only; Foundation rule 12) | no | no | no | no | no | no | no | yes | yes |
 | Print QR labels | no | no | yes | yes | yes | yes | yes | yes | yes |
 | See the audit trail on a record | no | yes | yes | yes | yes | yes | yes | yes | yes |
 | Export the audit trail | no | no | no | no | no | no | no | yes | yes |
