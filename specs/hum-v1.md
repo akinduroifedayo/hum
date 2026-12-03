@@ -350,6 +350,15 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
    - **Built for volume.** (Product lead's calls at Ife's go, 2026-12-02: the trail will grow from setup changes to every work order, reading and part movement.) The trail loads in pages from the server, never all at once, and can be searched by record code or name. An export of more than a few thousand entries is prepared in the background, and the person gets a download link when it is ready; they can keep working meanwhile.
    - **Source filter.** Every entry records its source: a person, an import, a sensor feed or an agent. The trail can be filtered by source. Entries from an automatic source made in one run are grouped into one line (for example "42 readings from the sensor feed") that opens to show each one.
    - **Busy records.** A record's Activity tab can be filtered by kind of change, so field edits can be seen apart from work on the record.
+14. **Conflict Inbox.** (Product lead's calls, from the design lead's Conflict Inbox screens, #57.) Work order rules 18, 19 and 21 still govern; this rule says who sees and does what.
+   - **"Their own edit"** is the change waiting on the person's device. Who made the other value does not matter (work order rule 19): when the person's own web edit clashes with their phone, they settle it from the phone's item.
+   - **Who sees items.** Technician, Team lead, Planner and Storekeeper see only their own items. Supervisor, Manager and Admin also see everyone's clashes and the review queue for their site. Requesters and Viewers have no Conflict Inbox.
+   - **Not applied items belong to their author.** Only the author corrects and resends or discards a refused change (work order rule 21); nobody else sees it in the inbox or acts on it for them, Admin included. Supervisors see refused changes in the audit trail.
+   - **Choices made offline** are saved on the device and sent when it syncs. The first choice to reach Hum stands. A later choice is not applied; its maker sees who settled it, what was kept and when, and can edit the field as normal. Both are in the audit trail.
+   - **Undo** a choice for 10 seconds, the product lead's proposal. A choice made offline can be undone until it reaches Hum.
+   - **Requester clashes.** When a signed-in Requester's edit to their own request clashes, a Supervisor, Manager or Admin settles it. The Requester sees the kept value on the request. A refused change from a Requester shows on the request with the reason, where they can correct and resend it or discard it.
+   - **Accept labels** say what accepting does: on a Retired asset, "Keep as note (fields unchanged)" (Foundation rule 5, Ife's pick in work order rule 18); on a Closed work order, "Accept & reopen"; on a Cancelled work order, "Accept & attach (status unchanged)".
+   - **Hide, never grey out.** A role that cannot do something does not see the control.
 
 ### What each role may do (approved by Ife on 2026-12-02)
 
