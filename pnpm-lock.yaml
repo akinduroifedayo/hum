@@ -69,6 +69,9 @@ importers:
       '@hum/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@hum/session':
+        specifier: workspace:*
+        version: link:../../packages/session
       '@hum/sync':
         specifier: workspace:*
         version: link:../../packages/sync
