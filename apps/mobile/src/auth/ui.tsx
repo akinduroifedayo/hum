@@ -151,8 +151,8 @@ export function TextButton({
     >
       <HumText
         type="body"
-        color={tone === "neutral" ? colors.textSecondary : colors.focus}
-        style={styles.strong}
+        color={tone === "neutral" ? colors.textMuted : colors.focus}
+        style={tone === "neutral" ? undefined : styles.strong}
       >
         {label}
       </HumText>
@@ -261,7 +261,7 @@ export function AuthFrame({
 export function Footnote({ children }: { children: ReactNode }) {
   const { colors } = useShell();
   return (
-    <HumText type="body" color={colors.textSecondary} style={styles.center}>
+    <HumText type="body" color={colors.textMuted} style={styles.center}>
       {children}
     </HumText>
   );

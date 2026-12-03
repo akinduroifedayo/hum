@@ -337,11 +337,7 @@ export function SignInScreen({
             onPress={() => dispatch({ type: "different-email" })}
             style={styles.notYou}
           >
-            <HumText
-              type="body"
-              color={colors.textSecondary}
-              style={styles.center}
-            >
+            <HumText type="body" color={colors.textMuted} style={styles.center}>
               {notYouLead}
               <HumText type="body" color={colors.focus} style={styles.strong}>
                 {sessionEnded.differentEmail}
