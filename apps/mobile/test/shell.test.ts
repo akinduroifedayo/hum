@@ -241,6 +241,27 @@ describe("copy", () => {
     });
   });
 
+  it("says the sync error plainly, with what stays queued on the phone", () => {
+    assert.equal(syncError.title, "Couldn’t sync with the Hum server");
+    assert.equal(
+      syncError.body(0),
+      "Nothing on this phone is waiting to upload.",
+    );
+    assert.equal(
+      syncError.body(1),
+      "1 change is queued on this phone and stays here until Hum syncs.",
+    );
+    assert.equal(
+      syncError.body(2),
+      "2 changes are queued on this phone and stay here until Hum syncs.",
+    );
+    assert.equal(
+      syncError.body(17),
+      "17 changes are queued on this phone and stay here until Hum syncs.",
+    );
+    assert.equal(syncError.action, "Try again");
+  });
+
   it("says whether the phone store opened and how many changes wait", () => {
     assert.equal(storeLine({ status: "opening" }), "Phone store: Opening...");
     assert.equal(
