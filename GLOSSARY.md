@@ -190,6 +190,17 @@ Where clashing edits wait for a person to keep one, the other, or enter a correc
 **Late entry**:
 An offline entry that arrived after its work order was Closed, Cancelled or marked Complete by someone else, after its asset was Retired, or after the author's guest access ended. It is kept and waits in the review queue; stock and meter readings are updated at once.
 
+**Technical document**:
+A file that describes equipment: an assembly drawing, manual, wiring diagram, parts list or data sheet. Attached to an asset, an asset type, a location or a part.
+_Avoid_: Attachment (too vague), drawing (only one kind)
+
+**Work instruction**:
+Step-by-step directions for doing a job, attached to a PM or a work order. A work order keeps the version it was issued with.
+_Avoid_: SOP, procedure document
+
+**Safety procedure**:
+A work instruction marked as safety, such as lockout. It needs a supervisor's approval before it shows on work, and AI never changes it.
+
 **Review queue**:
 Where late entries wait for a supervisor to accept them or reject them with a reason. Accepting one on a Closed work order is recorded as a reopen.
 
