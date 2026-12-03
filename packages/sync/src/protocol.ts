@@ -103,6 +103,23 @@ export class ProtocolError extends Error {
   override name = "ProtocolError";
 }
 
+/**
+ * Pull cursors this server did not give out: malformed, or from another
+ * server or install. The answer is 400
+ * `{ "error": "cursor_refused", "sites": [...] }`.
+ */
+export class CursorRefused extends Error {
+  override name = "CursorRefused";
+  readonly sites: readonly string[];
+
+  constructor(sites: readonly string[]) {
+    super(
+      `cursors for ${sites.join(", ")} are not cursors this server gave out`,
+    );
+    this.sites = sites;
+  }
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
 const OPS: ReadonlySet<string> = new Set<Op>(["create", "update", "remove"]);

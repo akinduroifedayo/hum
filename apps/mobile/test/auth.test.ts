@@ -671,6 +671,7 @@ describe("live shell status", () => {
         pending: 3,
         connection: "offline",
         syncedAt: 0,
+        failed: false,
         now: 99_000,
       }),
       {
@@ -687,14 +688,37 @@ describe("live shell status", () => {
         pending: 0,
         connection: "online",
         syncedAt: 0,
+        failed: false,
         now: 120_000,
       }).sync,
       { kind: "synced", ago: { seconds: 120 } },
     );
     assert.deepEqual(
-      liveStatus({ pending: 0, connection: "online", syncedAt: null, now: 1 })
-        .sync,
+      liveStatus({
+        pending: 0,
+        connection: "online",
+        syncedAt: null,
+        failed: false,
+        now: 1,
+      }).sync,
       { kind: "synced", ago: "just-now" },
     );
+  });
+
+  it("shows the sync error, with what waits, when the last sync failed", () => {
+    const status = (failed: boolean) =>
+      liveStatus({
+        pending: 2,
+        connection: "online",
+        syncedAt: 0,
+        failed,
+        now: 1,
+      });
+    assert.deepEqual(status(true), {
+      sync: { kind: "queued", count: 2 },
+      connection: "online",
+      syncError: { queued: 2 },
+    });
+    assert.equal(status(false).syncError, null);
   });
 });

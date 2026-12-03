@@ -10,8 +10,8 @@ import {
 import {
   type Change,
   type ConflictRef,
+  CursorRefused,
   type Json,
-  ProtocolError,
   type PullPage,
   type PullRequest,
   type PullResponse,
@@ -77,30 +77,35 @@ interface Cursor {
 
 const START: Cursor = { txidFloor: 0n, after: null, nextTxidFloor: null };
 
-function encodeCursor(c: Cursor): string {
-  return `${c.txidFloor}.${c.after ?? ""}.${c.nextTxidFloor ?? ""}`;
+function encodeCursor(epoch: string, c: Cursor): string {
+  return `${epoch}:${c.txidFloor}.${c.after ?? ""}.${c.nextTxidFloor ?? ""}`;
 }
 
 const XID8_MAX = 2n ** 64n - 1n;
 const INT8_MAX = 2n ** 63n - 1n;
-const ENCODED_CURSOR = /^(0|[1-9]\d*)\.(?:\.|(0|[1-9]\d*)\.(0|[1-9]\d*))$/;
+const ENCODED_CURSOR =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(0|[1-9]\d*)\.(?:\.|(0|[1-9]\d*)\.(0|[1-9]\d*))$/;
 
-function decodeCursor(site: string, text: string): Cursor {
-  const [, floor, after, next] = ENCODED_CURSOR.exec(text) ?? [];
+function decodeCursor(
+  text: string,
+): { epoch: string; cursor: Cursor } | undefined {
+  const [, epoch, floor, after, next] = ENCODED_CURSOR.exec(text) ?? [];
   if (
-    floor !== undefined &&
-    BigInt(floor) <= XID8_MAX &&
-    BigInt(after ?? 0) <= INT8_MAX &&
-    BigInt(next ?? 0) <= XID8_MAX
+    epoch === undefined ||
+    floor === undefined ||
+    BigInt(floor) > XID8_MAX ||
+    BigInt(after ?? 0) > INT8_MAX ||
+    BigInt(next ?? 0) > XID8_MAX
   )
-    return {
+    return undefined;
+  return {
+    epoch,
+    cursor: {
       txidFloor: BigInt(floor),
       after: after ?? null,
       nextTxidFloor: next === undefined ? null : BigInt(next),
-    };
-  throw new ProtocolError(
-    `cursors.${site} is not a cursor this server gave out`,
-  );
+    },
+  };
 }
 
 function changedSinceSeenAndDiffers(
@@ -367,6 +372,7 @@ export function createSyncService({
 
   async function readPage(
     db: PoolClient,
+    epoch: string,
     siteId: string,
     cursor: Cursor,
     xmin: bigint,
@@ -386,6 +392,7 @@ export function createSyncService({
     return {
       site_id: siteId,
       cursor: encodeCursor(
+        epoch,
         more
           ? { txidFloor: cursor.txidFloor, after: last, nextTxidFloor }
           : { txidFloor: nextTxidFloor, after: null, nextTxidFloor: null },
@@ -403,15 +410,26 @@ export function createSyncService({
     },
 
     async pull(who, request) {
-      const cursors = new Map(
-        Object.entries(request.cursors).map(([site, text]) => [
-          site,
-          decodeCursor(site, text),
-        ]),
-      );
+      const cursors = new Map<string, { epoch: string; cursor: Cursor }>();
+      const malformed: string[] = [];
+      for (const [site, text] of Object.entries(request.cursors)) {
+        const decoded = decodeCursor(text);
+        if (decoded) cursors.set(site, decoded);
+        else malformed.push(site);
+      }
+      if (malformed.length > 0) throw new CursorRefused(malformed);
       const client = await pool.connect();
       try {
         await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+        const install = await client.query<{ id: string }>(
+          "SELECT id::text FROM sync_epoch",
+        );
+        const epoch = install.rows[0]?.id;
+        if (!epoch) throw new Error("sync_epoch is empty; run the migrations");
+        const foreign = [...cursors]
+          .filter(([, c]) => c.epoch !== epoch)
+          .map(([site]) => site);
+        if (foreign.length > 0) throw new CursorRefused(foreign);
         const snapshot = await client.query<{ xmin: string }>(
           "SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS xmin",
         );
@@ -425,7 +443,13 @@ export function createSyncService({
         const pages: PullPage[] = [];
         for (const site of sites)
           pages.push(
-            await readPage(client, site, cursors.get(site) ?? START, xmin),
+            await readPage(
+              client,
+              epoch,
+              site,
+              cursors.get(site)?.cursor ?? START,
+              xmin,
+            ),
           );
         await client.query("COMMIT");
         return { sites, pages };

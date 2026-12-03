@@ -69,6 +69,7 @@ export function SignedIn({
     status: "opening",
   });
   const [connection, setConnection] = useState<Connection>("online");
+  const [syncFailed, setSyncFailed] = useState(false);
   const [role, setRole] = useState<Role | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const callbacks = useRef({ onProfile, onLost });
@@ -112,10 +113,14 @@ export function SignedIn({
         setStoreStatus({ status: "ready", pending: opened.pendingCount() });
         if (pulled) {
           setConnection("online");
+          setSyncFailed(false);
           callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
         } else setConnection("offline");
       } catch (err) {
-        if (live) console.error("sync failed:", err);
+        if (!live) return;
+        console.error("sync failed:", err);
+        setStoreStatus({ status: "ready", pending: opened.pendingCount() });
+        setSyncFailed(true);
       }
     })();
 
@@ -185,6 +190,7 @@ export function SignedIn({
     pending: storeStatus.status === "ready" ? storeStatus.pending : 0,
     connection,
     syncedAt: profile.syncedAt,
+    failed: syncFailed,
     now: Date.now(),
   });
 
