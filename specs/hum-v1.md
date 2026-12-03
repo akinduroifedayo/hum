@@ -347,6 +347,9 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
    - **Emails** of people show only to an Admin, as on the people screens (rule 10); a Manager sees names.
    - **Kinds of change** for the filter in the foundation: Assets, Locations, Asset types, Sites, People and roles, Flags, Conflicts and review, Settings. Work orders, PMs, Parts, Documents and Imports are added in their milestones.
    - **One Activity layout everywhere:** each record's Activity tab uses the same entry layout as the site trail.
+   - **Built for volume.** (Product lead's calls at Ife's go, 2026-12-02: the trail will grow from setup changes to every work order, reading and part movement.) The trail loads in pages from the server, never all at once, and can be searched by record code or name. An export of more than a few thousand entries is prepared in the background, and the person gets a download link when it is ready; they can keep working meanwhile.
+   - **Source filter.** Every entry records its source: a person, an import, a sensor feed or an agent. The trail can be filtered by source. Entries from an automatic source made in one run are grouped into one line (for example "42 readings from the sensor feed") that opens to show each one.
+   - **Busy records.** A record's Activity tab can be filtered by kind of change, so field edits can be seen apart from work on the record.
 
 ### What each role may do (approved by Ife on 2026-12-02)
 
@@ -504,6 +507,7 @@ Nothing below blocks private development. Each must be cleared before anything g
 1. **Trademark attorney's clearance and coexistence review of the name Hum.** The name screen of 2026-12-02 rated it high risk. Main conflicts: Hum Industrial (predictive-maintenance software for rail) and the live HUM trademark, registration 5147228 (vehicle diagnostics and maintenance records). Set by Ife on 2026-12-02.
 2. **Licence review** of the AGPL licence and the contributor agreement.
 3. **The owner's own pre-public checks**, tracked outside this repo.
+4. **Privacy review** of keeping people's names and actions in the audit trail for good (Foundation rule 13) against deletion and access requests under data laws in the markets Hum is sold in, before the first customer outside private testing.
 
 ## Open Questions
 
