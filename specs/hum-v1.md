@@ -323,6 +323,11 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
    - **Requester as a role** is only for sites where an admin requires sign-in to make a request (roles rule 7). Everywhere else a requester has no account and does not appear in the people list.
    - **No seat counts on these screens.** Which roles count toward the cloud price is in the pricing rules; the foundation shows no counts.
    - **A refused action online:** when a role changed while a screen was open and the server refuses the action, the person sees a plain message saying their role no longer allows it, and the screen reloads to what they may now do. Offline, work order rule 21 applies.
+11. **Retiring, restoring and moves.** (Product lead's calls, from the design lead's questions on the asset page.)
+   - **Retiring a parent with child assets:** the confirm lists the children that are not already Retired. By default they move up to the parent's place and keep their state, history and links; both places show the move. The person can tick "Retire these too" to retire them with the parent, with the same reason. A Retired parent never has a child that is still in use.
+   - **Restoring a Retired asset:** a Manager or Admin can restore it to In storage with a required reason. Its PMs that ended stay ended and must be set up again. Restoring is in the audit trail; the late entries that arrived while it was Retired stay in the review queue as they were.
+   - **"Moved out" at the old place:** the move shows in the old place's list for 7 days and in its activity for good. The new place shows the arrival in its activity for good.
+   - **Criticality answers (1 and 5):** Safety: no risk / serious injury possible. Production: none / the line or plant stops. Quality: no effect / product scrapped or recalled. Repair cost: minor / major expense. A site can reword them later.
 
 ### What each role may do (approved by Ife on 2026-12-02)
 
