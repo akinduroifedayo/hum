@@ -11,6 +11,10 @@
     "android": {
       "package": "com.hum.app"
     },
-    "plugins": ["expo-sqlite", "expo-secure-store"]
+    "plugins": [
+      "expo-sqlite",
+      "expo-secure-store",
+      "./plugins/android-dialog-theme.cjs"
+    ]
   }
 }
