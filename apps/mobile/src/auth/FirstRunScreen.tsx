@@ -14,6 +14,7 @@ import {
   stepOf,
   stepProblem,
   timeZoneLabel,
+  unitChoices,
 } from "./first-run.ts";
 import type { AppEvent, AppState, FirstRunStep } from "./machine.ts";
 import { Picker } from "./Picker";
@@ -26,6 +27,7 @@ import {
   Footnote,
   Note,
   PrimaryButton,
+  SegmentedField,
   StepHeader,
   TextButton,
 } from "./ui";
@@ -77,7 +79,8 @@ export function FirstRunScreen({
   };
 
   const set =
-    (key: keyof FirstRunForm, field: SetupField) => (value: string) => {
+    (key: Exclude<keyof FirstRunForm, "units">, field: SetupField) =>
+    (value: string) => {
       setForm((f) => ({ ...f, [key]: value }));
       if (problem?.field === field) setProblem(null);
     };
@@ -170,6 +173,19 @@ export function FirstRunScreen({
             onSubmitEditing={next}
           />
         </FieldGroup>
+      ) : null}
+      {step === 0 ? (
+        <SegmentedField
+          label={firstRun.units}
+          choices={unitChoices}
+          value={form.units}
+          onChange={(units) => {
+            setForm((f) => ({ ...f, units }));
+            if (problem?.field === "organisation.units") setProblem(null);
+          }}
+          error={errorFor("organisation.units")}
+          help={firstRun.unitsHelp}
+        />
       ) : null}
       {step === 1 ? (
         <FieldGroup>

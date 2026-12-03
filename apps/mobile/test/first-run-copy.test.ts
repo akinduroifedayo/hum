@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { describe, it } from "node:test";
 import { firstRun } from "../src/auth/copy.ts";
+import { unitChoices } from "../src/auth/first-run.ts";
+
+const designMd = fs.readFileSync(
+  new URL("../../../DESIGN.md", import.meta.url),
+  "utf8",
+);
 
 describe("first-run copy", () => {
   it("names a currency in words, then its code", () => {
@@ -11,6 +18,17 @@ describe("first-run copy", () => {
   it("shows a code it has no name for as the code alone", () => {
     assert.equal(firstRun.currencyValue("ZZZ"), "ZZZ");
     assert.equal(firstRun.currencyValue("not a code"), "not a code");
+  });
+
+  it("offers `US | Metric` with DESIGN.md's help line (Foundation rule 12)", () => {
+    const segments = unitChoices.map((c) => c.label).join(" | ");
+    assert.equal(segments, "US | Metric");
+    assert.deepEqual(
+      unitChoices.map((c) => c.value),
+      ["us", "metric"],
+    );
+    for (const text of [firstRun.units, segments, firstRun.unitsHelp])
+      assert.ok(designMd.includes(text), `"${text}" is not in DESIGN.md`);
   });
 
   it("opens each step with its intro line, naming the new organisation on step 2", () => {

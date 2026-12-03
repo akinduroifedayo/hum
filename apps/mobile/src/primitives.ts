@@ -5,10 +5,13 @@ import {
   disabledOpacity,
   type HumColors,
   type MotionSettings,
+  type NativePlatform,
   radius,
   type Scheme,
+  shadows,
   spacing,
 } from "@hum/tokens";
+import { touchTarget } from "./shell/layout.ts";
 
 /** Button states shown on the phone. Hover is fine-pointer only, so phones skip it. */
 export const phoneButtonStates = controlStates.button.filter(
@@ -92,5 +95,60 @@ export function inputLook(
     opacity: state === "disabled" ? disabledOpacity : 1,
     focusRing: state === "focus-visible" ? colors.focus : null,
     errorColor: state === "error" ? colors.redline : null,
+  };
+}
+
+export interface SegmentedLook {
+  /** Grows past this when large text wraps a label. */
+  minHeight: number;
+  padding: number;
+  borderRadius: number;
+  segmentRadius: number;
+  borderWidth: number;
+  borderColor: string;
+  trackColor: string;
+  chosenColor: string;
+  /** The chosen segment's lift (iOS light). */
+  chosenShadow: string | undefined;
+  /** Material: a check before the chosen label and a line between segments. */
+  material: boolean;
+}
+
+/**
+ * A two-choice segmented control (DESIGN.md first run step 1). iOS: the
+ * native control, a filled track with the chosen segment raised. Android: a
+ * Material 3 segmented button, an outlined pill with the chosen segment
+ * filled and checked.
+ */
+export function segmentedLook(
+  colors: HumColors,
+  scheme: Scheme,
+  platform: NativePlatform,
+): SegmentedLook {
+  const dark = scheme === "dark";
+  if (platform === "ios")
+    return {
+      minHeight: touchTarget.ios.size,
+      padding: 2,
+      borderRadius: radius.md + 1,
+      segmentRadius: radius.sm + 1,
+      borderWidth: 0,
+      borderColor: colors.hairline,
+      trackColor: dark ? colors.surface : colors.hairline,
+      chosenColor: dark ? colors.hairlineStrong : colors.surface,
+      chosenShadow: dark ? undefined : shadows.light.sheet,
+      material: false,
+    };
+  return {
+    minHeight: touchTarget.android.size,
+    padding: 0,
+    borderRadius: radius.pill,
+    segmentRadius: 0,
+    borderWidth: 1,
+    borderColor: colors.hairlineStrong,
+    trackColor: colors.surface,
+    chosenColor: dark ? colors.hairlineStrong : colors.hairline,
+    chosenShadow: undefined,
+    material: true,
   };
 }

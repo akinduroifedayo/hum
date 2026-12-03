@@ -1,6 +1,6 @@
 /** Every word the phone's sign-in and first-run screens show (DESIGN.md "Sign in & First Run"). */
 
-import { currencyLabel } from "@hum/session";
+import { currencyLabel, type Units } from "@hum/session";
 
 const changes = (n: number) => (n === 1 ? "1 change" : `${n} changes`);
 
@@ -115,6 +115,10 @@ export const firstRun = {
   organisationPlaceholder: "For example, Northfield Foods",
   organisationHelp:
     "The company using Hum. Every site and person sits inside it.",
+  units: "Units",
+  unitNames: { us: "US", metric: "Metric" } satisfies Record<Units, string>,
+  unitsHelp:
+    "Sets starter asset type units (in, psi, °F or mm, bar, °C). You can change any field’s unit later.",
   name: "Name",
   namePlaceholder: "Your full name",
   email: "Email",

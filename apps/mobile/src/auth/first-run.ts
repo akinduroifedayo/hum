@@ -8,6 +8,7 @@ import {
   type SetupProblem,
   type SetupRequest,
   setupProblem,
+  UNITS,
   type Units,
 } from "@hum/session";
 import { firstRun } from "./copy.ts";
@@ -38,6 +39,12 @@ export function phoneDefaults(
     currency: currencyForLocale(resolved.locale ?? "") ?? "",
   };
 }
+
+/** Step 1's `US | Metric` segments, in order. */
+export const unitChoices = UNITS.map((value) => ({
+  value,
+  label: firstRun.unitNames[value],
+}));
 
 export function emptyForm(): FirstRunForm {
   return {

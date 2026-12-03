@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { controlStates, humTheme, motionFor } from "@hum/tokens";
-import { buttonLook, inputLook, phoneButtonStates } from "../src/primitives.ts";
+import {
+  buttonLook,
+  inputLook,
+  phoneButtonStates,
+  segmentedLook,
+} from "../src/primitives.ts";
 
 const normal = motionFor(false);
 
@@ -87,5 +92,30 @@ describe("phone inputs", () => {
     assert.equal(inputLook(humTheme.light, "error").errorColor, "#D92D20");
     assert.equal(inputLook(humTheme.dark, "error").borderColor, "#F87171");
     assert.equal(inputLook(humTheme.light, "default").minHeight, 44);
+  });
+});
+
+describe("phone segmented control (first run Units)", () => {
+  it("is a 44pt iOS control with the chosen segment raised, light and dark", () => {
+    const light = segmentedLook(humTheme.light, "light", "ios");
+    assert.equal(light.minHeight, 44);
+    assert.equal(light.material, false);
+    assert.equal(light.chosenColor, humTheme.light.surface);
+    assert.notEqual(light.chosenColor, light.trackColor);
+    assert.ok(light.chosenShadow);
+    const dark = segmentedLook(humTheme.dark, "dark", "ios");
+    assert.equal(dark.chosenShadow, undefined);
+    assert.notEqual(dark.chosenColor, dark.trackColor);
+  });
+
+  it("is a 48dp Material pill on Android: outlined, the choice filled and checked", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const look = segmentedLook(humTheme[scheme], scheme, "android");
+      assert.equal(look.minHeight, 48);
+      assert.equal(look.borderRadius, 9999);
+      assert.equal(look.borderWidth, 1);
+      assert.equal(look.material, true);
+      assert.notEqual(look.chosenColor, look.trackColor);
+    }
   });
 });

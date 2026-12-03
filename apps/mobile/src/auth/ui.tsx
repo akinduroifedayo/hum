@@ -26,6 +26,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { segmentedLook } from "../primitives.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { TextScaleOverride } from "../shell/textScale.ts";
@@ -717,6 +718,96 @@ export function ChoiceField({
   );
 }
 
+/**
+ * A label, then segments such as `US | Metric`, then help. iOS: a segmented
+ * control on the grouped canvas. Android: a Material 3 segmented button. At
+ * large text the labels wrap and the control grows taller.
+ */
+export function SegmentedField<T extends string>({
+  label,
+  choices,
+  value,
+  onChange,
+  error,
+  help,
+}: FieldMessages & {
+  label: string;
+  choices: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const { colors, platform, scheme } = useShell();
+  const seg = segmentedLook(colors, scheme, platform);
+  const ios = platform === "ios";
+  return (
+    <View style={styles.segmentedField}>
+      <HumText
+        type={ios ? "body" : "meta"}
+        color={colors.textSecondary}
+        style={ios ? styles.segmentedLabelIos : styles.segmentedLabelAndroid}
+      >
+        {label}
+      </HumText>
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={label}
+        style={[
+          styles.track,
+          {
+            minHeight: seg.minHeight,
+            padding: seg.padding,
+            borderRadius: seg.borderRadius,
+            borderWidth: seg.borderWidth,
+            borderColor: seg.borderColor,
+            backgroundColor: seg.trackColor,
+          },
+        ]}
+      >
+        {choices.map((choice, i) => {
+          const chosen = choice.value === value;
+          return (
+            <Press
+              key={choice.value}
+              label={choice.label}
+              role="radio"
+              state={{ checked: chosen }}
+              onPress={() => onChange(choice.value)}
+              style={[
+                styles.segment,
+                {
+                  borderRadius: seg.segmentRadius,
+                  backgroundColor: chosen ? seg.chosenColor : undefined,
+                  boxShadow: chosen ? seg.chosenShadow : undefined,
+                },
+                seg.material && i > 0
+                  ? { borderLeftWidth: 1, borderLeftColor: seg.borderColor }
+                  : null,
+              ]}
+            >
+              {seg.material && chosen ? (
+                <Icon name="check" size={18} color={colors.textPrimary} />
+              ) : null}
+              <HumText
+                type="body-large"
+                color={chosen ? colors.textPrimary : colors.textSecondary}
+                style={[
+                  styles.segmentText,
+                  ios && chosen ? styles.strong : styles.medium,
+                ]}
+              >
+                {choice.label}
+              </HumText>
+            </Press>
+          );
+        })}
+      </View>
+      <View style={ios ? styles.groupFoot : styles.androidMessage}>
+        <Message error={error} help={help} />
+      </View>
+    </View>
+  );
+}
+
 /** `Server · Hum Cloud · Change`: iOS a group row, Android a tonal row with a globe. */
 export function ServerRow({
   name,
@@ -807,6 +898,7 @@ const styles = StyleSheet.create({
   start: { alignSelf: "flex-start", marginLeft: -spacing.sm },
   end: { alignSelf: "flex-end", marginRight: -spacing.sm },
   strong: { fontWeight: "600" },
+  medium: { fontWeight: "500" },
   scroll: { paddingBottom: spacing["2xl"], gap: spacing.md },
   mark: { alignItems: "center", justifyContent: "center" },
   titleBlock: { gap: spacing.sm },
@@ -884,6 +976,20 @@ const styles = StyleSheet.create({
   leading: { marginRight: spacing.sm },
   afterLeading: { paddingLeft: spacing["3xl"] + 2 },
   androidMessage: { paddingHorizontal: spacing.lg, paddingTop: spacing.unit },
+  segmentedField: { gap: spacing.sm, marginTop: spacing.sm },
+  segmentedLabelIos: { paddingLeft: spacing.lg },
+  segmentedLabelAndroid: { paddingLeft: spacing.unit },
+  track: { flexDirection: "row", overflow: "hidden" },
+  segment: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.unit,
+  },
+  segmentText: { flexShrink: 1, textAlign: "center" },
   tonalRow: {
     flexDirection: "row",
     alignItems: "center",
