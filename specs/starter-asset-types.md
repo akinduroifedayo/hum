@@ -10,7 +10,8 @@ This document specifies the starter data for the 34 built-in asset types listed 
 - **Extra fields below** are added on top of those standard fields per starter type. A company-level `Manager` or `Admin` can add, rename, reorder or remove extra fields on any starter type, and can edit its default criticality answers. Starter types can never be archived or deleted.
 - **Default criticality answers** are scored `1` to `5` for `Safety`, `Production`, `Quality`, and `Repair cost` (`S / P / Q / R`). The highest single answer sets the level (`5 = A`, `4 = B`, `3 = C`, `1–2 = D`) — never a sum. Per Foundation rule 4, default answers apply only to a new asset that has no parent asset; child assets start from their parent's answers.
 - **No starter field is required.** A company-level Manager or Admin can make any field required later. This keeps imports and adding an asset from a flag from failing on missing values.
-- **Units: US or metric.** The organisation picks US or metric units at first run (Foundation rule 12). Starter types are created in that system using the pairs below; each field's unit can be changed later. Hum does not convert stored values.
+- **Choice options:** Every starter `Choice` field ships with the short, plant-plain options listed under [Choice field options](#choice-field-options-21-fields) below. A company-level `Manager` or `Admin` can add, rename, reorder or remove options later.
+- **Units: US or metric.** The organisation picks US or metric units at first run (default `US`; Foundation rule 12). Starter types are created in that system using the pairs below; each field's unit can be changed later. Hum does not convert stored values.
 
 | Metric | US |
 |---|---|
@@ -35,7 +36,7 @@ Units with no pair stay as they are (V, A, kVA, RPM, %, µm, min, cal/cm², pack
 
 ## Starter library (34 types)
 
-| # | Asset type | Group | Default criticality (`S / P / Q / R` → Level) | Extra fields (`Field` · `Type` · `Unit` · `Required`) |
+| # | Asset type | Group | Default criticality (`S / P / Q / R` → Level) | Extra fields (`Field` · `Type` · `Unit`) |
 |---|---|---|---|---|
 | 01 | `Motor` | Rotating & drive | `3 / 4 / 2 / 3` → `Crit B` | Rated power (`Number`, `kW`); Voltage (`Number`, `V`); Speed (`Number`, `RPM`); Frame size (`Text`) |
 | 02 | `Pump` | Rotating & drive | `3 / 4 / 3 / 3` → `Crit B` | Flow rate (`Number`, `L/min`); Head (`Number`, `m`); Seal type (`Choice`); Fluid (`Text`) |
@@ -71,3 +72,29 @@ Units with no pair stay as they are (V, A, kVA, RPM, %, µm, min, cal/cm², pack
 | 32 | `Dock door or leveller` | Material handling & mobile | `4 / 3 / 2 / 3` → `Crit B` | Bay number (`Text`); Door type (`Choice`); Leveller capacity (`Number`, `t`) |
 | 33 | `Fire protection system` | Safety & building | `5 / 3 / 2 / 4` → `Crit A` | System type (`Choice`); Zone covered (`Text`); Next inspection (`Date`) |
 | 34 | `Building or roof` | Safety & building | `3 / 3 / 3 / 4` → `Crit B` | Structure type (`Choice`); Floor area (`Number`, `m²`); Roof material (`Text`); Drainage zone (`Text`); Last survey (`Date`) |
+
+## Choice field options (21 fields)
+
+| # | Asset type | Field | Starter options |
+|---|---|---|---|
+| 02 | `Pump` | `Seal type` | `Mechanical`, `Packing`, `Magnetic drive`, `Diaphragm` |
+| 06 | `Fan or blower` | `Drive type` | `Direct drive`, `Belt drive`, `Gear drive` |
+| 07 | `Valve` | `Valve type` | `Ball`, `Butterfly`, `Gate`, `Globe`, `Check`, `Diaphragm`, `Relief`, `Control` |
+| 08 | `Actuator` | `Actuation` | `Pneumatic`, `Electric`, `Hydraulic`, `Manual` |
+| 08 | `Actuator` | `Fail position` | `Fail closed`, `Fail open`, `Fail in place` |
+| 09 | `Heat exchanger` | `Design` | `Plate`, `Shell and tube`, `Air cooled`, `Spiral`, `Coil` |
+| 10 | `Boiler` | `Fuel` | `Natural gas`, `Fuel oil`, `Dual fuel`, `Electric`, `Propane`, `Biomass` |
+| 14 | `Tank or vessel` | `Material` | `Stainless steel`, `Carbon steel`, `Plastic`, `Fibreglass`, `Lined steel` |
+| 15 | `Piping section` | `Material` | `Stainless steel`, `Carbon steel`, `Galvanised steel`, `Copper`, `PVC`, `HDPE` |
+| 17 | `Mixer or agitator` | `Impeller type` | `Propeller`, `Turbine`, `Paddle`, `Anchor`, `Ribbon`, `High-shear` |
+| 19 | `Transformer` | `Cooling type` | `Dry type`, `Oil-filled`, `Cast resin`, `Water-cooled` |
+| 21 | `Generator` | `Fuel type` | `Diesel`, `Natural gas`, `Propane`, `Dual fuel` |
+| 23 | `Sensor or instrument` | `Measured variable` | `Temperature`, `Pressure`, `Flow`, `Level`, `Vibration`, `Speed`, `pH`, `Weight` |
+| 23 | `Sensor or instrument` | `Output signal` | `4–20 mA`, `0–10 V`, `Digital on/off`, `RTD / thermocouple`, `HART`, `Fieldbus` |
+| 27 | `Press` | `Drive type` | `Hydraulic`, `Mechanical`, `Pneumatic`, `Servo` |
+| 30 | `Forklift` | `Power source` | `Electric`, `Propane (LPG)`, `Diesel`, `Natural gas` |
+| 30 | `Forklift` | `Tyre type` | `Cushion`, `Solid pneumatic`, `Air pneumatic`, `Non-marking` |
+| 31 | `Vehicle` | `Fuel type` | `Diesel`, `Petrol`, `Electric`, `Hybrid`, `Propane (LPG)` |
+| 32 | `Dock door or leveller` | `Door type` | `Sectional overhead`, `Roll-up`, `High-speed`, `Sliding`, `Pit leveller`, `Edge-of-dock leveller` |
+| 33 | `Fire protection system` | `System type` | `Wet sprinkler`, `Dry sprinkler`, `Pre-action`, `Deluge`, `Foam`, `Clean agent`, `Fire alarm` |
+| 34 | `Building or roof` | `Structure type` | `Steel frame`, `Pre-engineered metal`, `Concrete`, `Masonry`, `Wood frame` |
