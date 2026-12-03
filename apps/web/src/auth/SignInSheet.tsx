@@ -8,6 +8,7 @@ import {
   signInText,
 } from "../auth-model.ts";
 import type { Remembered } from "../device.ts";
+import { Icon } from "../shell/Icon.tsx";
 import {
   Field,
   FieldError,
@@ -194,6 +195,9 @@ export function ForgotSheet({
   return (
     <>
       <section className="auth-sheet" aria-labelledby={titleId}>
+        <div className="auth-tile" aria-hidden="true">
+          <Icon id="key" size={20} />
+        </div>
         <header className="auth-head">
           <h1 id={titleId} className="hum-type-title-page">
             {authCopy.forgotTitle}

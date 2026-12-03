@@ -91,6 +91,12 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M8 12.5l2.8 2.8L16.5 9.5" />
     </>
   ),
+  key: (
+    <>
+      <circle cx="8" cy="16" r="4" />
+      <path d="M11 13l9-9M16.5 7.5l2.5 2.5M14.5 9.5l2 2" />
+    </>
+  ),
   "sign-out": (
     <>
       <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />

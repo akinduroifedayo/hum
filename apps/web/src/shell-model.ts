@@ -18,7 +18,8 @@ export type IconId =
   | "lock"
   | "wifi-off"
   | "check-circle"
-  | "sign-out";
+  | "sign-out"
+  | "key";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";
