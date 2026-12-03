@@ -1,5 +1,7 @@
 /** Every word the phone's sign-in and first-run screens show (DESIGN.md "Sign in & First Run"). */
 
+import { currencyLabel } from "@hum/session";
+
 const changes = (n: number) => (n === 1 ? "1 change" : `${n} changes`);
 
 export const signIn = {
@@ -127,15 +129,8 @@ export const firstRun = {
     "Shown on the site chip at the top of the app. 2 to 4 characters.",
   timeZone: "Time zone",
   currency: "Currency",
-  /** `US Dollar (USD)`, or the bare code when the phone has no name for it. */
-  currencyValue: (code: string) => {
-    try {
-      const name = new Intl.DisplayNames(["en"], { type: "currency" }).of(code);
-      return name && name !== code ? `${name} (${code})` : code;
-    } catch {
-      return code;
-    }
-  },
+  /** `US dollar (USD)`, or the bare code when the phone has no name for it. */
+  currencyValue: (code: string) => currencyLabel(code, "en"),
   fromPhone:
     "Filled in from this phone. Change them if the site is somewhere else.",
   choose: "Choose",

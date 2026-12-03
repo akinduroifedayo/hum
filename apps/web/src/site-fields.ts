@@ -1,5 +1,7 @@
 /** Choices for the site form's time zone and currency fields. */
 
+import { currencyLabel } from "@hum/session";
+
 export interface TimeZoneOption {
   id: string;
   /** Plain words first, like `Central Time (Chicago)`. */
@@ -87,32 +89,11 @@ export function timeZoneLabel(
   return options.find((o) => o.id === id)?.label ?? id;
 }
 
-/** A currency's name in running text, like `US dollar` or `euro`. */
-function currencyName(code: string, locale: string): string {
-  return new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: code,
-    currencyDisplay: "name",
-    maximumFractionDigits: 0,
-  })
-    .formatToParts(1)
-    .filter((part) => part.type === "currency")
-    .map((part) => part.value)
-    .join("")
-    .trim();
-}
-
-/** Each currency in sentence case, then its code, like `US dollar (USD)`. */
 export function currencyOptions(
   codes: readonly string[],
   locale: string,
 ): CurrencyOption[] {
-  return codes.map((code) => {
-    const name = currencyName(code, locale);
-    if (!name || name === code) return { code, label: code };
-    const sentence = name[0]?.toLocaleUpperCase(locale) + name.slice(1);
-    return { code, label: `${sentence} (${code})` };
-  });
+  return codes.map((code) => ({ code, label: currencyLabel(code, locale) }));
 }
 
 export interface SiteChoices {

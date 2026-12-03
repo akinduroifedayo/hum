@@ -4,7 +4,7 @@ import { firstRun } from "../src/auth/copy.ts";
 
 describe("first-run copy", () => {
   it("names a currency in words, then its code", () => {
-    assert.equal(firstRun.currencyValue("USD"), "US Dollar (USD)");
+    assert.equal(firstRun.currencyValue("USD"), "US dollar (USD)");
     assert.equal(firstRun.currencyValue("EUR"), "Euro (EUR)");
   });
 

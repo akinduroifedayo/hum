@@ -38,3 +38,28 @@ export function currencyForLocale(locale: string): string | undefined {
   const region = /[-_]([A-Z]{2})(?=[-_]|$)/.exec(locale)?.[1];
   return region ? BY_REGION.get(region) : undefined;
 }
+
+/**
+ * A currency in sentence case, then its code: `US dollar (USD)`. The bare
+ * code when this JavaScript engine has no name for it.
+ */
+export function currencyLabel(code: string, locale: string): string {
+  let name = "";
+  try {
+    name = new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: code,
+      currencyDisplay: "name",
+      maximumFractionDigits: 0,
+    })
+      .formatToParts(1)
+      .filter((part) => part.type === "currency")
+      .map((part) => part.value)
+      .join("")
+      .trim();
+  } catch {
+    return code;
+  }
+  if (!name || name === code) return code;
+  return `${name[0]?.toLocaleUpperCase(locale)}${name.slice(1)} (${code})`;
+}
