@@ -11,7 +11,12 @@ import { Icon } from "../shell/Icon.tsx";
 export function FieldError({ id, text }: { id: string; text: string | null }) {
   return (
     <p id={id} className="hum-field-error auth-error" aria-live="polite">
-      {text ? <span key={text}>{text}</span> : null}
+      {text ? (
+        <span key={text}>
+          <Icon id="alert" size={14} />
+          {text}
+        </span>
+      ) : null}
     </p>
   );
 }

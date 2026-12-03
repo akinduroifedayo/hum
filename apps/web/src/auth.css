@@ -33,7 +33,7 @@
 
 .auth-sheet {
   display: grid;
-  gap: var(--space-xl);
+  gap: var(--space-2xl);
   box-sizing: border-box;
   width: 100%;
   max-width: 400px;
@@ -60,7 +60,7 @@
 
 .auth-form {
   display: grid;
-  gap: var(--space-lg);
+  gap: var(--space-2xl);
 }
 .auth-fields {
   display: grid;
@@ -86,6 +86,12 @@
 }
 .auth-label {
   font-weight: 500;
+}
+.auth-label,
+.auth-error,
+.auth-foot {
+  font-size: 12px;
+  line-height: 17px;
 }
 .auth-input {
   width: 100%;
@@ -163,8 +169,14 @@
   display: none;
 }
 .auth-error > span {
-  display: block;
+  display: flex;
+  gap: var(--space-unit);
+  align-items: flex-start;
   animation: auth-fade-in var(--duration-fade) var(--ease-out);
+}
+.auth-error .shell-icon {
+  flex: none;
+  margin-top: 2px;
 }
 
 .auth-note {
@@ -201,13 +213,20 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--signal-focus);
+  color: inherit;
   font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
   cursor: pointer;
+}
+.auth-label-row .auth-link {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 17px;
 }
 @media (hover: hover) and (pointer: fine) {
   .auth-link:hover:not(:disabled) {
-    text-decoration: underline;
+    color: var(--text-primary);
   }
 }
 .auth-link:disabled {
@@ -221,10 +240,19 @@
 }
 .auth-back {
   justify-self: center;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .auth-back:hover:not(:disabled) {
+    text-decoration: underline;
+  }
 }
 .auth-foot {
+  box-sizing: border-box;
   max-width: 400px;
   margin: 0;
+  padding: 0 var(--space-3xl);
   color: var(--text-muted);
   text-align: center;
 }
