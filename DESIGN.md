@@ -646,7 +646,7 @@ Every asset and every location gets an assigned, editable short code unique with
 
 ### Audit Trail (#56)
 
-Every change to a work order, asset, part, PM, role or setting records who, when, and the value before and after (Roles rule 9). It is visible on the record, can be exported, and nobody can edit or delete it, Admin included. Product rules: **Foundation rule 13** in `specs/hum-v1.md` (#130). Paper: `M1 · #56 Audit Trail` (`p-F-0`), artboards `56-01` to `56-21`.
+Every change to a work order, asset, part, PM, role or setting records who, when, and the value before and after (Roles rule 9). It is visible on the record, can be exported, and nobody can edit or delete it, Admin included. Product rules: **Foundation rule 13** in `specs/hum-v1.md` (#130), including **Built for volume**, **Source filter** and **Busy records** (#132). Paper: `M1 · #56 Audit Trail` (`p-F-0`), artboards `56-01` to `56-21`, plus reference boards `56-22` (web light: search, Source filter, grouped runs, Agent entry, Run panel), `56-23` (web OLED dark: background export states) and `56-24` (phones: iOS light Activity kind chips + empty kind; Android OLED dark trail with search, Source chip, runs, loading more).
 
 - **Two surfaces, one entry anatomy:**
   - **Record Activity:** the `Activity · N` tab on every record (right rail on web, segmented tab on iOS, tab row on Android). It is a newest-first timeline of that record's entries (`56-04`, `56-10`, `56-18`). It reuses the #53/#54 Activity entry: a 24px tray circle icon (28px on phones), title at 13/600 (15–16/600 on phones), and the meta line `<Name>, <Role> · <time>`. A reason shows in quotes underneath.
@@ -665,16 +665,17 @@ Every change to a work order, asset, part, PM, role or setting records who, when
   - In a table row the block collapses to one line: `old → new`, with the old value muted and the new value at 600.
   - At 200% text, `Was` and `Now` stack as a label above each value (`56-14`, `56-20`).
 - **Ledger table (web 1440, `56-01`):**
-  - Columns: `When` 56 (mono `HH:MM`, the time made) | `Who` 176 (name, then role muted, `(company)` for a company-level role) | `Record` 224 (14px kind icon, mono code, name) | `Change` flex (change name + any mark) | `Before → After` 250.
+  - Columns: `When` 56 (mono `HH:MM`, the time made) | `Who` 176 (name, then role muted, `(company)` for a company-level role; an automatic source shows its source label instead, see **Sources**) | `Record` 224 (14px kind icon, mono code, name) | `Change` flex (change name + any mark) | `Before → After` 250.
   - Rows are 34px with hairline `rgba(17,19,23,0.08)` dividers, under day group headers at 11/600 (`Today · Wed 2 Dec`).
   - The selected row uses the standard selection: tray fill with an inset 1px cobalt ring at 6px radius.
   - The kind icon starts every Record cell so the lanes line up: cube for an asset, person, pin for a location, table for an asset type, building for a site, flag for a flag.
   - Header: title `Audit trail` + mono count (`1,284 entries`). Subtitle `Every change at <Site>: who, when, and the value before and after. Entries are kept for good and can't be edited.`
-  - Filter chips: `Date`, `Person`, `Record`, `Change`. The `Change` kinds in the foundation are Assets, Locations, Asset types, Sites, People and roles, Flags, Conflicts and review, Settings (Foundation rule 13); Work orders, PMs, Parts, Documents and Imports join in their milestones. An active chip uses the selection ring plus `×`, with a mono match count on the right (`38 matches`, `56-06`).
-  - Footer: `Showing 14 of 1,284 · newest first` + `Load older entries`. Page by 50; no infinite scroll.
+  - Filter row, left to right: the search field (see **Search by code or name**), then the chips `Date`, `Person`, `Record`, `Change`, `Source`. The `Change` kinds in the foundation are Assets, Locations, Asset types, Sites, People and roles, Flags, Conflicts and review, Settings (Foundation rule 13); Work orders, PMs, Parts, Documents and Imports join in their milestones. An active chip uses the selection ring plus `×`, with a mono match count on the right (`38 matches`, `56-06`).
+  - Footer: `Showing 50 of 12,480 · newest first` + `Load older entries`. Pages come from the server, 50 at a time; see **Paged loading**. No infinite scroll on web.
 - **Entry rail (web, 260px, replaces Details while an entry is selected):**
   - `Entry` header with `×`; 15/600 title (`Conflict settled on Serial number`); record link (mono code + name).
   - `Who`: name, avatar, and the role held **when the change was made** (`Planner at Dallas Plant 02 when this happened`, or `Manager (company)`). The email shows to an Admin only; a Manager sees names. `When`: date, time made and site time zone; a `Made offline` entry adds `Received by Hum <time>` under it.
+  - An entry from an automatic source shows `Source` in place of `Who`: the source tile, the source label and its name (`Sensor feed` / `Line 3 PLC`), then `Part of a run: 42 readings · 08:00–08:05`, which opens the run (see **Run groups**).
   - Below that, the Was/Now block and the reason.
   - Conflict entries add `Two values clashed`: one card per side (`From Dana's phone · 11:40`, `Already in Hum · Lena Okafor · 11:31`). The kept side gets an obsidian `Kept` chip; the dropped value is struck through. The outcome sentence follows (`Settled with "Keep device": the value from Dana's phone stands.`).
   - Footer: secondary `Open <record>` + lock icon + `Entries can't be edited or deleted. Every entry is in the export.` There is no edit, delete or undo control anywhere.
@@ -682,9 +683,86 @@ Every change to a work order, asset, part, PM, role or setting records who, when
 - **Export CSV dialog (`56-05`), 480px:**
   - Title `Export audit trail`. Body `A CSV file with every entry that matches your filters. Entries stay in Hum after you export.`
   - Tray summary: Site, Filters, Entries (mono).
-  - `Each row has` list: When made (site time and UTC), Received by Hum, Made offline, Company-wide, Who and their role at the time, Email (Admin exports only), Record code and name, Change, Field, Was, Now, Reason. CSV only; PDF comes with reports in milestone 5.
+  - `Each row has` list: When made (site time and UTC), Received by Hum, Made offline, Company-wide, Source, Run (file or feed name and start time; empty for a person), Who and their role at the time, Email (Admin exports only), Record code and name, Change, Field, Was, Now, Reason. CSV only; PDF comes with reports in milestone 5. The CSV is never grouped: a run of 1,248 changes is 1,248 rows.
   - Time zone note. Buttons: `Cancel` and primary `Export 1,284 entries` (the count is always on the button).
   - iOS/Android: `Export` sits in the top app bar.
+  - At or under the background-export threshold this dialog is unchanged and the file downloads at once. Over it, see **Background export**.
+- **Sources (Foundation rule 13, `56-22`, `56-24`):** every entry records one source: `Person`, `Import`, `Sensor feed` or `Agent`. In the foundation only people make changes, so every entry is `Person`; the field, the filter and the labels below are built now so later sources land without a redraw.
+  - **Person:** unchanged. `<Name> · <Role>` in the `Who` cell, avatar and role in the entry panel.
+  - **Automatic sources are never shown as people.** No avatar circle, no initials, no person silhouette, no made-up name. They use a line glyph drawn to the SIG-02 drafting spec (`24×24` viewBox, `2px` safe margin, round caps and joins, `1.55px` stroke at `14–16px`, `1.4px` at `20px` and up, monochrome ink):
+    - `Import`: a tray with a down arrow.
+    - `Sensor feed`: a dot with two pairs of arcs.
+    - `Agent`: a chamfered square with two linked nodes. Never sparkles.
+  - **Table `Who` cell (web):** 14px glyph in `#4B5563` (`#D1D5DB` dark) + label at 13/400 `#111317` + ` · <name>` muted `#636A75` (`Import · assets-dallas-02.csv`, `Sensor feed · Line 3 PLC`). With no name, the label stands alone. An agent uses the existing `Agent` audit badge (AI rule 7) + the agent's name, with no glyph: the badge is its mark.
+  - **Source tile (entry panel, Run panel, phone rows):** a square, never a circle. `28px`, `6px` radius on web; `36px`, `8px` radius on phones. Tray fill `#F2F3F6` with an inset 1px hairline `rgba(17,19,23,0.08)` and the glyph in `#111317`; dark `#1C222D`, `rgba(255,255,255,0.08)`, `#F3F4F6`.
+  - **Record Activity meta line:** `Sensor feed · Line 3 PLC · 08:05` in place of `<Name>, <Role> · <time>`, with the 12px glyph before it.
+  - **`Started by`:** an import's panel adds `Started by <Name>, <Role>` under the source when the run recorded who started it (open question for the product lead). The entry stays an `Import` entry; the person is not its author.
+- **Source filter (`56-22`, `56-24`):**
+  - A `Source: All` chip right after `Change`, same chip as the others.
+  - Web menu: 248px popover, 6px padding, 8px radius, inset 1px strong border + `--shadow-float` (popovers). Rows are 32px: checkbox, 14px glyph, label, and a mono count on the right that respects the other filters. `All sources` sits on top, then a hairline, then `Person`, `Import`, `Sensor feed`, `Agent`.
+  - Several sources can be picked. The chip reads `Source: Import`, `Source: Import, Sensor feed`, or `Source: 3 sources`. An active chip uses the selection ring + `×`, like the others.
+  - All four options are always listed, including those with a `0` count. Picking an empty one shows the filtered empty state with a source sentence, for example `No sensor feed has sent readings to Dallas Plant 02 in the last 30 days.`
+  - Phones: the `Source` chip opens the platform bottom sheet with the same rows (44pt/48dp tall). An active Source chip moves to the front of the chip row and shows its glyph, label and `×` (`56-24`).
+- **Run groups (Foundation rule 13, `56-22`, `56-24`):** entries that one automatic source made in one run are grouped into one line. A run of one entry is shown as a normal entry. Runs never mix sources. People's entries are never grouped.
+  - **Collapsed row (web):**
+    - `When`: the run's start time.
+    - `Who`: the source label and name.
+    - `Record`: the record when the run touched only one; otherwise counts by kind (`1,240 assets · 8 locations`; after two kinds, `+N kinds`).
+    - `Change`: a 14px chevron + `<N> <things> from <the source>` at 13/500, with the count in mono 600: `1,248 changes from an import`, `42 readings from the sensor feed`, `12 changes from Parts helper`.
+    - `Before → After`: the run's span in mono (`09:14–09:16`).
+  - **Expand and collapse (web):**
+    - The chevron, `→` and `←` expand and collapse the run in place. Clicking elsewhere on the row selects it and opens the Run panel.
+    - Expanded, the run shows its 3 newest entries, then `Show <N> more from this run` (13/500 cobalt link), which adds 50 at a time. Once all are shown, the link reads `Collapse run`.
+    - Child rows are 30px and keep every column lane. `When` is indented 14px, `Who` is blank (the run says it), the record code is muted, and there is no row hairline. A 2px `rgba(17,19,23,0.16)` rule (`rgba(255,255,255,0.16)` dark) runs down the left of the children.
+  - **Run panel (web rail / 1024 overlay; pushed `Run` screen on phones):** header `Run` + `×`, then:
+    - the source tile, the title (`1,248 changes from an import`, 15/600) and the name in mono;
+    - `Source` (label, `Started by` when known);
+    - `When`: date, span and site time zone;
+    - `In this run`: counts by change (`Added 1,180`, `Edited 68`), a hairline, then counts by record kind;
+    - the footer: secondary `Show each change` (expands the run in the table and scrolls to it; on phones it lists the entries, paged like the trail) and the lock note `Entries can't be edited or deleted. Every entry in this run is in the export.`
+  - **Phones (`56-24`):** a run is a 72dp/pt row: source tile, the title line at 16/500 with a mono count, the second line `<name> · <span>` at 14/400 (truncates with `…`), and a chevron. Tapping it pushes the `Run` screen. Runs do not expand inline on phones.
+  - **With filters or search:** a run counts only its matching entries (`38 of 1,248 changes from an import`) and expands to show just those. `Source: Person` hides every run.
+  - A run that spans midnight sits under the day it started.
+- **Search by code or name (Foundation rule 13, `56-22`, `56-24`):**
+  - Web: a 248×30px field first in the filter row, 8px radius, 14px search icon, placeholder `Find by code or name`, and a `/` key hint. `/` focuses it unless the person is typing in a field.
+  - It matches a record's code or name, without caring about case (`AST-03`, `motor`). It searches the server, 250ms after typing stops, from 2 characters.
+  - While it is in use, the count on the right reads `38 matches`. The match in the `Record` cell is set at 600 weight, with no colour highlight. `Esc` or `×` clears it.
+  - No hits: `No entries for "<query>"` + `Search looks at record codes and names. To find a person, use the Person filter.` + `Clear search`.
+  - iOS: the native search field under the large title. Android: the M3 search bar under the top app bar (48dp, 24dp radius). Same placeholder on both.
+  - Record Activity has no search; it has the kind filter.
+- **Paged loading (Foundation rule 13):** the trail never loads all at once. Every page is 50 entries from the server, newest first; a run counts as one row.
+  - **Web:** the footer has `Load older entries`. While it loads, the button reads `Loading…` and 3 skeleton rows sit below the last row, keeping the column lanes. The new rows come in under the old ones, and the scroll position does not move. Keyboard focus goes to the first new row.
+  - **Web, loading older failed:** the footer says `Couldn't load older entries.` + `Try again`. Loaded rows stay.
+  - **Phones (`56-24`):** the next page loads by itself when the person is 5 rows from the end. 3 skeleton rows (`72dp/pt`, tile + two bars) show meanwhile. If it fails, a row says `Couldn't load older entries.` + `Try again`.
+  - **End of list:** the footer reads `That's all 12,480 entries for these filters.` When the `Date` filter is not `Any time`, it adds a `Look further back` link that sets `Date` to `Any time`. Phones show the same sentence centred under the last row.
+  - The first load keeps the existing skeleton (`56-07` C, `56-15`).
+- **Background export (Foundation rule 13, `56-23`):** an export of more than a few thousand entries is prepared in the background. The exact threshold is an engineering setting (open question; the design assumes 5,000). The number never appears in the copy.
+  - **Dialog over the threshold (A):** the same 480px dialog. The body reads `This is a large export, so Hum prepares it in the background. You can keep working or leave this page; you'll get a download link here when the file is ready. Entries stay in Hum after you export.` The primary reads `Prepare 12,480 entries`.
+  - **Preparing (B):**
+    - The dialog closes. On the trail, `Export CSV` is replaced by a status chip, not a button: `Preparing export…`, with a 12px ring (a cobalt arc on a hairline track). Under the title, a tray strip reads `Preparing your export of 12,480 entries` / `Started 09:40. You can keep working or leave this page; we'll tell you when it's ready.`
+    - One export per person at a time, so there is no button to start a second.
+  - **Ready (C):**
+    - The strip reads `Your export is ready` / `12,480 entries · CSV · 09:46` + primary `Download CSV`.
+    - Wherever the person is in Hum, a toast (web) or snackbar (Android) / banner (iOS) says `Audit trail export is ready` + `Download`.
+    - If they were away, the strip is waiting on their next visit to the trail. After a download, the button reads `Download again`.
+  - **Couldn't prepare (D):** the strip reads `Couldn't prepare the export` / `Nothing was lost; every entry is still kept.` + `Try again` (same filters), with the crimson alert icon. A toast says the same if they are elsewhere.
+  - **Link expired (E):** only if download links expire, which rule 13 doesn't say (open question). The strip reads `This download has expired` / `Prepare it again with the same filters.` + secondary `Prepare again`.
+  - **Who sees it:** only the person who started the export sees the strip, toast and link.
+  - **Offline:** the strip keeps its last state. `Download CSV` is replaced by `Download when you're back online`, following the offline rule that hides Export.
+  - **Strip style:** tray fill (`#F2F3F6` / `#1C222D`), an inset hairline, 8px radius, `12px 14px` padding, a 16px icon, a 13/600 title, a 12/400 second line and the button on the right. At 200% text, the button drops below the text at full width.
+- **Kind filter on record Activity (Foundation rule 13, `56-24`):** a record's `Activity · N` tab can be filtered by kind of change, single-select.
+  - **Kinds for each record type (a design proposal for the product lead to confirm):**
+    - Asset and location: `Field edits`, `State and moves`, `Flags`, `Conflicts`.
+    - Asset type: `Fields`, `Defaults and drawing`, `Archive`.
+    - Person: `Roles and access`, `Details`.
+    - Later milestones add `Work` (work orders and PMs), `Readings`, `Parts` and `Documents`.
+    - Every kind for the record type is always shown, with a mono count, including `0`.
+  - **Phones:** a chip row under the segmented tab (iOS) or tab row (Android). It scrolls sideways and keeps the selected chip in view. Chips are 32pt/dp with an 8px radius, `All 86` first; the selected chip uses the selection ring.
+  - **Web, asset page tab (wide):** the same chip row above the timeline.
+  - **Web, 260px right rail:** a `Kind: All` menu chip with the same options and counts.
+  - **200% text:** the chip row becomes the `Kind: All` menu.
+  - **Empty kind:** a 40px tray circle with a filter glyph, `No changes of this kind`, a sentence for that kind (`No conflicts have been settled on Drive Motor M-304. They show here when they are.`), and secondary `Show all activity`.
+  - Run groups appear here too. A sensor feed sending 42 readings to one asset is one line.
 - **Role permissions (`56-21`):**
   - The Activity tab is shown to every role except Requester: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager and Admin.
   - `Manage › Audit trail`, `Export CSV` and the record-level `Open in audit trail` link are for Manager and Admin only.
@@ -709,22 +787,36 @@ Every change to a work order, asset, part, PM, role or setting records who, when
     - Long values show 3 lines + `Show full value`.
     - `12,480 entries` and `Showing 50 of 12,480` are tabular and never wrap.
     - `+1 more field · Serial number` lists fields that are hidden.
-  - **200% text (`56-14`, `56-20`):** one column. Was/Now stack; filter chips collapse to the active one + `More filters (N)`; nothing truncates; the page scrolls.
+    - Run and source names (`Packaging Hall compressor gateway`) truncate with `…` in the `Who` cell and the phone row's second line, and wrap in full in the Run panel.
+    - Counts of 4–6 digits (`1,248 changes`, `12,480 entries`, `120,416 readings`) are mono tabular, never wrap and never shorten to `12k`.
+  - **200% text (`56-14`, `56-20`):**
+    - One column. Was/Now stack, nothing truncates, and the page scrolls.
+    - Filter chips, including `Source`, collapse to the active one + `More filters (N)`. The search field goes full width above them.
+    - A run row stacks: the source line, then the title with its count, then the span.
+    - The record kind chips become the `Kind: All` menu.
+    - The export strip's button drops below its text.
 - **Motion:**
   - The selected row and rail content swap at `0ms`: no slide for a ledger you scan quickly.
   - The 1024 overlay panel enters in `200ms` `--ease-out` (`translateX(16px)` + opacity).
   - Under Reduce Motion it fades only.
+  - A run's chevron turns 90° in `120ms` `--ease-out`. Its entries come in over `150ms` (`translateY(-4px)` + opacity) and collapse at `0ms`.
+  - A new page of rows, and the export strip, fade in over `120ms`.
+  - The export ring spins at 1 turn per second; under Reduce Motion it is a still arc. Under Reduce Motion everything else is instant.
 - **Do:**
   - Show the role a person held at the time.
   - Show site time with its zone name, and the time a change was made, marked `Made offline` when it was.
   - Keep before and after side by side, in the same words the record uses.
   - Label every entry with a verb people use (`Restored`, `Moved`, `Roles changed`).
+  - Name an automatic source by what it is (`Import`, `Sensor feed`, `Agent`) and by its own name, with its line glyph.
+  - Put the count in a run's title, in mono.
 - **Don't:**
   - Colour before and after red and green.
   - Offer edit, delete or undo on an entry.
   - Show raw field keys or IDs.
   - Hide a queued change from the person who made it.
-  - Put AI or `Agent` entries here (out of scope for M1).
+  - Give an import, a sensor feed or an agent an avatar, initials or a person's name.
+  - Load the whole trail at once, or group people's entries.
+  - Show the background-export threshold as a number in the copy.
 - **Variants considered (`56-02`, `56-03`):**
   - Day feed with sentences, beside a facet tray: pleasant, but about 5 entries per screen.
   - Records changed, one history at a time: hides who did what across records.
