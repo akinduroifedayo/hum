@@ -4,7 +4,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import { removeRecord, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
 import type { SessionView, SetupRequest } from "@hum/session";
-import type pg from "pg";
+import pg from "pg";
 import { createApp } from "../src/app.ts";
 import {
   createAuthService,
@@ -640,6 +640,47 @@ describe("repeated wrong tries pause sign-in (Foundation rule 8)", () => {
       ...Array(10).fill(401),
       ...Array(15).fill(429),
     ]);
+  });
+
+  it("a burst spread over four server processes on one database gets ten checked", async () => {
+    const { connectionString } = s.appPool.options as {
+      connectionString: string;
+    };
+    const pools = Array.from(
+      { length: 4 },
+      () => new pg.Pool({ connectionString }),
+    );
+    try {
+      const servers = pools.map((pool) =>
+        createApp({
+          checkDatabase: async () => ({ version: "test" }),
+          services: {
+            auth: createAuthService({ pool }),
+            sync: createSyncService({ pool }),
+          },
+        }),
+      );
+      const answers = await Promise.all(
+        Array.from({ length: 24 }, (_, i) =>
+          servers[i % servers.length]?.request(`${BASE}/api/auth/sign-in`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              email,
+              password: `wrong password ${i}`,
+              client: "phone",
+              device_id: randomUUID(),
+            }),
+          }),
+        ),
+      );
+      assert.deepEqual(answers.map((r) => r?.status).sort(), [
+        ...Array(10).fill(401),
+        ...Array(14).fill(429),
+      ]);
+    } finally {
+      await Promise.all(pools.map((pool) => pool.end()));
+    }
   });
 
   it("an email with no login pauses the same way, so the answer never tells", async () => {

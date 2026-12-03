@@ -73,25 +73,6 @@ const TOUCH_EVERY = "1 minute";
 const SETUP_LOCK = 6_400_064;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
-/**
- * Runs fn after every earlier call with the same key has finished, so one
- * email's tries are checked and recorded one at a time and a burst of guesses
- * can't all slip past the pause.
- */
-function oneAtATime() {
-  const tails = new Map<string, Promise<unknown>>();
-  return async <T>(key: string, fn: () => Promise<T>): Promise<T> => {
-    const run = (tails.get(key) ?? Promise.resolve()).then(fn, fn);
-    const tail = run.catch(() => {});
-    tails.set(key, tail);
-    try {
-      return await run;
-    } finally {
-      if (tails.get(key) === tail) tails.delete(key);
-    }
-  };
-}
-
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
@@ -129,8 +110,6 @@ async function openSession(
 }
 
 export function createAuthService({ pool }: { pool: Pool }): AuthService {
-  const perEmail = oneAtATime();
-
   async function view(personId: string): Promise<SessionView> {
     const res = await pool.query<{
       id: string;
@@ -195,8 +174,12 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
     return null;
   }
 
-  async function lockedOut(organisationId: string, email: string) {
-    const res = await pool.query<{ locked: boolean }>(
+  async function lockedOut(
+    db: PoolClient,
+    organisationId: string,
+    email: string,
+  ) {
+    const res = await db.query<{ locked: boolean }>(
       `SELECT count(*) = $3 AND max(created_at) - min(created_at) <= $4::interval
               AND max(created_at) > clock_timestamp() - $4::interval AS locked
        FROM (SELECT created_at FROM sign_in_failure
@@ -205,22 +188,6 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       [organisationId, email, LOCKOUT_TRIES, LOCKOUT_WINDOW],
     );
     return res.rows[0]?.locked === true;
-  }
-
-  async function recordFailure(
-    organisationId: string,
-    email: string,
-    personId: string | null,
-    deviceId: string,
-    reason: "wrong_details" | "paused",
-  ) {
-    await withActor(pool, SIGN_IN_ACTOR, (tx) =>
-      tx.client.query(
-        `INSERT INTO sign_in_failure (organisation_id, email, person_id, device_id, reason)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [organisationId, email, personId, deviceId, reason],
-      ),
-    );
   }
 
   async function endSession(
@@ -262,6 +229,56 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
     return res.rows[0];
   }
 
+  /**
+   * Checks the pause, verifies the password and records a failed try under
+   * one advisory lock on the organisation and email, so one email's tries
+   * are judged one at a time across every server process.
+   */
+  function judge(
+    organisationId: string,
+    email: string,
+    password: string,
+    deviceId: string,
+  ): Promise<
+    | { ok: true; login: { id: string; person_id: string }; rehash: boolean }
+    | { ok: false; error: "wrong_details" | "paused" }
+  > {
+    return withActor(pool, SIGN_IN_ACTOR, async ({ client }) => {
+      await client.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2, 0))",
+        [organisationId, email],
+      );
+      const found = await client.query<{
+        id: string;
+        person_id: string;
+        password_hash: string;
+      }>(
+        `SELECT l.id, l.person_id, l.password_hash FROM login l
+         JOIN person p ON p.id = l.person_id
+         WHERE l.organisation_id = $1 AND l.email = $2
+           AND l.deleted_at IS NULL AND p.deleted_at IS NULL`,
+        [organisationId, email],
+      );
+      const login = found.rows[0];
+      const fail = async (reason: "wrong_details" | "paused") => {
+        await client.query(
+          `INSERT INTO sign_in_failure (organisation_id, email, person_id, device_id, reason)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [organisationId, email, login?.person_id ?? null, deviceId, reason],
+        );
+        return { ok: false, error: reason } as const;
+      };
+
+      if (await lockedOut(client, organisationId, email)) return fail("paused");
+      const { ok, rehash } = await verifyPassword(
+        password,
+        login?.password_hash ?? DUMMY_HASH,
+      );
+      if (!login || !ok) return fail("wrong_details");
+      return { ok: true, login, rehash };
+    });
+  }
+
   async function tryPassword(
     organisationId: string,
     email: string,
@@ -269,39 +286,9 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
     client: Client,
     device_id: string,
   ): Promise<SignInResult> {
-    const found = await pool.query<{
-      id: string;
-      person_id: string;
-      password_hash: string;
-    }>(
-      `SELECT l.id, l.person_id, l.password_hash FROM login l
-       JOIN person p ON p.id = l.person_id
-       WHERE l.organisation_id = $1 AND l.email = $2
-         AND l.deleted_at IS NULL AND p.deleted_at IS NULL`,
-      [organisationId, email],
-    );
-    const login = found.rows[0];
-    const personId = login?.person_id ?? null;
-
-    if (await lockedOut(organisationId, email)) {
-      await recordFailure(organisationId, email, personId, device_id, "paused");
-      return { ok: false, error: "paused" };
-    }
-    const { ok, rehash } = await verifyPassword(
-      password,
-      login?.password_hash ?? DUMMY_HASH,
-    );
-    if (!login || !ok) {
-      await recordFailure(
-        organisationId,
-        email,
-        personId,
-        device_id,
-        "wrong_details",
-      );
-      return { ok: false, error: "wrong_details" };
-    }
-
+    const judged = await judge(organisationId, email, password, device_id);
+    if (!judged.ok) return judged;
+    const { login, rehash } = judged;
     const newHash = rehash ? await hashPassword(password) : null;
     const token = await withActor(pool, login.person_id, async (tx) => {
       if (newHash)
@@ -380,9 +367,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       const organisation = await theOrganisation(pool);
       if (!organisation || email === "")
         return { ok: false, error: "wrong_details" };
-      return perEmail(email, () =>
-        tryPassword(organisation.id, email, password, client, device_id),
-      );
+      return tryPassword(organisation.id, email, password, client, device_id);
     },
 
     async authenticate(token) {
