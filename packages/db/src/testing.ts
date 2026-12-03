@@ -51,8 +51,8 @@ export async function freshDatabase(): Promise<{
     pool,
     appPool,
     close: async () => {
-      await appPool.end();
-      await pool.end();
+      await endPool(appPool);
+      await endPool(pool);
       const dropper = new pg.Client({ connectionString: serverUrl });
       await dropper.connect();
       // Pool.end() resolves before its backends exit; FORCE would kill one
@@ -71,4 +71,22 @@ export async function freshDatabase(): Promise<{
       stopPostgres();
     },
   };
+}
+
+/**
+ * pool.end() resolves once it has asked its idle clients to end, before
+ * their connections close. Waits for each client's "remove" (its connection
+ * closed), so the forced drop can't terminate one still open: that client
+ * would emit 57P01 on a pool with no error listener and crash the test file.
+ */
+async function endPool(pool: pg.Pool): Promise<void> {
+  let open = pool.totalCount;
+  const closed = new Promise<void>((resolve) => {
+    if (open === 0) resolve();
+    pool.on("remove", () => {
+      if (--open === 0) resolve();
+    });
+  });
+  await pool.end();
+  await closed;
 }
