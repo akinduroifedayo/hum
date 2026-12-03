@@ -220,31 +220,38 @@ export function ForgotSheet({
 
 /** A signed-in person with no site to open yet (#65 and #66 add sites). */
 export function NoSiteSheet({
+  email,
   message,
   onSignOut,
 }: {
+  email: string;
   message: string | null;
   onSignOut: () => void;
 }) {
   const titleId = useId();
   return (
-    <section className="auth-sheet" aria-labelledby={titleId}>
-      <header className="auth-head">
-        <h1 id={titleId} className="hum-type-title-page">
-          {authCopy.noSiteTitle}
-        </h1>
-        <p className="hum-type-body auth-help">{authCopy.noSiteBody}</p>
-      </header>
-      <button
-        type="button"
-        className="hum-btn hum-btn--primary auth-primary"
-        onClick={onSignOut}
-      >
-        {authCopy.signOut}
-      </button>
-      <p className="hum-type-meta auth-note-line" role="status">
-        {message}
-      </p>
-    </section>
+    <>
+      <section className="auth-sheet" aria-labelledby={titleId}>
+        <header className="auth-head">
+          <h1 id={titleId} className="hum-type-title-page">
+            {authCopy.noSiteTitle}
+          </h1>
+          <p className="hum-type-body auth-help">{authCopy.noSiteBody}</p>
+        </header>
+        <button
+          type="button"
+          className="hum-btn hum-btn--primary auth-primary"
+          onClick={onSignOut}
+        >
+          {authCopy.signOut}
+        </button>
+        {message ? (
+          <p className="hum-type-meta auth-note-line" role="alert">
+            {message}
+          </p>
+        ) : null}
+      </section>
+      <p className="auth-foot">{authCopy.signedInAs(email)}</p>
+    </>
   );
 }

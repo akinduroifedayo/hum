@@ -236,6 +236,7 @@ export function AuthApp() {
       <AuthFrame>
         <div className="auth-swap">
           <NoSiteSheet
+            email={screen.view.person.email}
             message={screen.toast?.text ?? null}
             onSignOut={onSignOut}
           />
