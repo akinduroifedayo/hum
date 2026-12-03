@@ -741,8 +741,6 @@ describe("repeated wrong tries pause sign-in (Foundation rule 8)", () => {
     await backdatedTries(email, [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
     assert.equal((await signIn(`other.${email}`)).status, 401);
   });
-
-  it.todo("an Admin can unlock sign-in sooner (#66)");
 });
 
 describe("text the database can't hold (U+0000, over-long fields)", () => {
