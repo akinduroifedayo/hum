@@ -126,7 +126,7 @@ describe("locations API shapes", () => {
 describe("location tree", () => {
   const tree = buildTree(ROWS);
 
-  it("lists children by name, naturally and ignoring case", () => {
+  it("lists children by natural code order", () => {
     assert.deepEqual(names(tree.children(null)), [
       "Hall 1",
       "Hall 2",
@@ -134,6 +134,20 @@ describe("location tree", () => {
     ]);
     assert.deepEqual(names(tree.children("h1")), ["Line 1", "Line 2"]);
     assert.deepEqual(names(tree.children("ca")), []);
+  });
+
+  it("puts uncoded siblings last by name and sorts past four code digits", () => {
+    const mixed = buildTree([
+      { ...row("a", "Alley"), code: "LOC-10000" },
+      { ...row("b", "Zebra"), code: "LOC-0007" },
+      { ...row("c", "Cell"), code: "LOC-0015" },
+      { ...row("d", "Bench 10"), code: null },
+      { ...row("e", "Bench 2"), code: null },
+    ]);
+    assert.deepEqual(
+      mixed.children(null).map((r) => r.name),
+      ["Zebra", "Cell", "Alley", "Bench 2", "Bench 10"],
+    );
   });
 
   it("gives each location its path, depth and what is below it", () => {

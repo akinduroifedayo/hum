@@ -111,6 +111,20 @@ describe("loading the tree", () => {
 });
 
 describe("browsing the tree", () => {
+  it("uses numeric location code order in the tray and the contents", () => {
+    const s = loaded(true, [
+      { ...loc("Alley", null), code: "LOC-10000" },
+      { ...loc("Cell", null), code: "LOC-0015" },
+      { ...loc("Zebra", null), code: "LOC-0007" },
+    ]);
+    assert.deepEqual(names(s), [SITE_NAME, "  Zebra", "  Cell", "  Alley"]);
+    assert.ok(s.load.kind === "loaded");
+    assert.deepEqual(
+      s.load.tree.children(null).map((r) => r.code),
+      ["LOC-0007", "LOC-0015", "LOC-10000"],
+    );
+  });
+
   it("draws only open branches and opens or closes one on toggle", () => {
     const s = run(loaded(), { type: "toggled", id: "hall" });
     assert.deepEqual(names(s), [

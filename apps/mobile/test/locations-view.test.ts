@@ -52,7 +52,7 @@ const tree = buildTree([
 ]);
 
 describe("a level of the location tree", () => {
-  it("lists the site's top locations by name, at the site", () => {
+  it("lists the site's top locations by code, at the site", () => {
     const level = levelOf(tree, SITE, null);
     assert.equal(level.location, null);
     assert.deepEqual(
@@ -72,11 +72,11 @@ describe("a level of the location tree", () => {
     assert.equal(level.path, null);
     assert.deepEqual(
       level.rows.map((r) => r.name),
-      ["Filling Cell", "Infeed", "Line 3 Spares Cage"],
+      ["Infeed", "Filling Cell", "Line 3 Spares Cage"],
     );
   });
 
-  it("sorts names the way people count: Line 2, Line 3, Line 10", () => {
+  it("sorts siblings by code regardless of the input order", () => {
     assert.deepEqual(
       levelOf(tree, SITE, "hall").rows.map((r) => r.name),
       ["Line 2", "Line 3", "Line 10"],

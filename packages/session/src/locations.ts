@@ -200,7 +200,10 @@ export interface LocationTree<T extends TreeLocation = TreeLocation> {
   canMoveTo(id: string, newParentId: string | null): boolean;
 }
 
-const byName = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+const naturalOrder = new Intl.Collator("en", {
+  numeric: true,
+  sensitivity: "base",
+});
 
 /**
  * Indexes a site's locations once. Rows from a phone's store can be broken
@@ -245,7 +248,13 @@ export function buildTree<T extends TreeLocation>(
   for (const list of kids.values())
     list.sort(
       (a, b) =>
-        byName.compare(a.name, b.name) ||
+        (a.code === null
+          ? b.code === null
+            ? naturalOrder.compare(a.name, b.name)
+            : 1
+          : b.code === null
+            ? -1
+            : naturalOrder.compare(a.code, b.code)) ||
         (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     );
   const children = (parentId: string | null) => kids.get(parentId) ?? [];
