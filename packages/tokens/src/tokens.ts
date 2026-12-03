@@ -292,6 +292,96 @@ export const controlHeight = {
   native: { button: 44, buttonFloor: 50, input: 44 },
 } as const;
 
+/** Shared icon sizes in px or dp. */
+export const iconSize = {
+  compact: 14,
+  small: 16,
+  standard: 18,
+  prominent: 20,
+  large: 24,
+} as const;
+
+/** Web component dimensions in px. See DESIGN.md, Layout and People & Roles. */
+export const webDimensions = {
+  "work-sheet-min": 540,
+  "people-detail-max": 792,
+  "people-form-max": 656,
+  "people-empty-max": 480,
+  "confirm-width": 440,
+  "auth-link-max": 420,
+  "select-chip-height": 30,
+  "person-row-height": 52,
+  "person-avatar-row": 32,
+  "person-avatar-detail": 52,
+  "site-code-tile": 40,
+  "site-role-name-max": 200,
+  "action-tile": 44,
+  "role-choice-height": 50,
+  "checkbox-size": 18,
+  "select-inset": 28,
+  "select-leading-tile-inset": 56,
+  "section-line-height": 20,
+  "body-line-height": 18,
+  "helper-size": 12,
+  "helper-line-height": 16,
+  "badge-line-height": 15,
+  "avatar-detail-type-size": 17,
+  "dialog-title-size": 18,
+  "matrix-dash-thickness": 1.8,
+  "hairline-width": 1,
+  "focus-width": 2,
+  "dense-space": 3,
+  "compact-space": 6,
+  "filter-gutter": 14,
+  "compact-gutter": 10,
+} as const;
+
+export const peopleStyle = {
+  endedOpacity: 0.6,
+  submittingOpacity: 0.6,
+  emptyTop: "20vh",
+  web: {
+    narrowMax: 599,
+    stackedMax: 899,
+    skeleton: {
+      rowWidths: [72, 56, 64, 52, 68, 58, 62],
+      rowMetaWidthOffset: 24,
+      title: { width: 180, height: 14 },
+      subtitle: { width: 240 },
+      section: { width: 110, height: 10 },
+      roles: [120, 104, 140],
+      actions: [200, 300, 260, 280],
+    },
+  },
+  native: {
+    avatar: { row: 40, detail: 56, added: 64 },
+    rowHeight: { ios: 60, android: 72 },
+    filterHeight: { ios: 40, android: 56 },
+    actionHeight: { ios: 52, android: 56 },
+    mark: {
+      size: 22,
+      roundRadius: 12,
+      squareRadius: 3,
+      stroke: 2,
+      checkStroke: 2.4,
+    },
+    tileSize: 28,
+    fabRadius: 16,
+    fabIconStroke: 2,
+    largeTitleMaxScale: 1.2,
+    outlineWidth: 1,
+    skeleton: { widths: [150, 110, 170, 130, 150, 110, 160], lineHeight: 12 },
+  },
+} as const;
+
+/** Native sheet dimensions in dp. See DESIGN.md, Layout. */
+export const nativeSheet = {
+  androidRadius: 28,
+  handleWidth: 36,
+  handleHeight: 4,
+  grabberHeight: 5,
+} as const;
+
 /** Disabled controls render at 45% opacity. */
 export const disabledOpacity = 0.45;
 

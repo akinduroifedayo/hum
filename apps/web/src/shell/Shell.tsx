@@ -1,4 +1,10 @@
-import { can, currentRole, currentSite, type Session } from "@hum/session";
+import {
+  can,
+  currentRole,
+  currentSite,
+  type Session,
+  type Site,
+} from "@hum/session";
 import {
   type KeyboardEvent,
   useCallback,
@@ -13,6 +19,9 @@ import { RowMenu } from "../locations/RowMenu.tsx";
 import { useLocations } from "../locations/useLocations.ts";
 import type { LocationsApi } from "../locations-api.ts";
 import { locationsCopy } from "../locations-copy.ts";
+import { PeoplePage } from "../people/PeoplePage.tsx";
+import type { PeopleApi } from "../people-api.ts";
+import { peopleCopy } from "../people-copy.ts";
 import {
   isFilterShortcut,
   type Layout,
@@ -20,6 +29,7 @@ import {
   type SyncState,
 } from "../shell-model.ts";
 import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
+import { managesSites } from "../sites-model.ts";
 import { Dock, type ShellPage } from "./Dock.tsx";
 import { Rail } from "./Rail.tsx";
 import { StatusBar } from "./StatusBar.tsx";
@@ -51,9 +61,17 @@ export type ShellSites = Omit<
   onSwitchSite: (siteId: string) => void;
 };
 
+export interface ShellPeople {
+  api: PeopleApi;
+  /** Sites where the signed-in person may add people and give roles. */
+  sites: readonly Site[];
+  onPeopleChanged: () => void;
+}
+
 export function Shell({
   session,
   sites,
+  people,
   locationsApi,
   email,
   sync,
@@ -63,6 +81,8 @@ export function Shell({
 }: {
   session: Session;
   sites: ShellSites;
+  /** People & roles shows at the open site only when it is in `people.sites`. */
+  people?: ShellPeople;
   locationsApi: LocationsApi;
   /** The signed-in person's email; the development preview has none. */
   email?: string;
@@ -89,6 +109,7 @@ export function Shell({
   const [trayOpen, setTrayOpen] = useState(false);
   const [page, setPage] = useState<ShellPage>("assets");
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const mayPeople = people?.sites.some((s) => s.id === site.id) ?? false;
 
   const filterRef = useRef<HTMLInputElement>(null);
   const commandRef = useRef<HTMLButtonElement>(null);
@@ -104,6 +125,19 @@ export function Shell({
   useEffect(() => {
     if (announced) notify(announced.text, announced.done);
   }, [announced, notify]);
+
+  // Losing People & roles at the same site means their roles changed (rule 10).
+  const lostPeople = page === "people" && !mayPeople;
+  const siteWas = useRef(site.id);
+  useEffect(() => {
+    if (lostPeople) {
+      if (siteWas.current === site.id)
+        notify(peopleCopy.refusedBody(site.name));
+      setPage(managesSites(session) ? "sites" : "assets");
+    }
+    siteWas.current = site.id;
+  }, [lostPeople, notify, session, site.id, site.name]);
+  const settings = page === "people" && !mayPeople ? "sites" : page;
 
   const compact = layout === "compact";
   const drawerOpen = compact && trayOpen;
@@ -172,7 +206,7 @@ export function Shell({
 
   return (
     <div
-      className={`shell is-${layout}${entering ? " is-entering" : ""}${railless && page !== "sites" ? " is-railless" : ""}`}
+      className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
     >
       <Dock
         session={session}
@@ -184,12 +218,25 @@ export function Shell({
         onSwitchSite={sites.onSwitchSite}
         onSignOut={onSignOut}
       />
-      {page === "sites" ? (
+      {settings === "people" && people ? (
+        <PeoplePage
+          key={site.id}
+          session={session}
+          organisation={sites.organisation}
+          online={sites.online}
+          api={people.api}
+          sites={people.sites}
+          layout={layout}
+          notify={notify}
+          onPeopleChanged={people.onPeopleChanged}
+        />
+      ) : settings === "sites" ? (
         <SitesPage
           {...sites}
           session={session}
           layout={layout}
           notify={notify}
+          onPeople={mayPeople ? () => setPage("people") : undefined}
         />
       ) : compact ? (
         <>
@@ -219,7 +266,7 @@ export function Shell({
           {tray}
         </aside>
       )}
-      {page === "sites" ? null : (
+      {settings !== "assets" ? null : (
         <WorkSheet
           siteName={site.name}
           siteCode={site.code}
@@ -237,7 +284,7 @@ export function Shell({
           rail={compact ? rail : null}
         />
       )}
-      {page === "sites" || compact ? null : rail}
+      {settings !== "assets" || compact ? null : rail}
       <StatusBar
         sync={sync}
         online={sites.online}
@@ -246,7 +293,7 @@ export function Shell({
         commandRef={commandRef}
         notify={notify}
       />
-      {page === "sites" ? null : (
+      {settings !== "assets" ? null : (
         <>
           <RowMenu locations={locations} siteName={site.name} />
           <MoveDialog locations={locations} siteName={site.name} />

@@ -163,7 +163,8 @@ export function reduce(state: AppState, event: AppEvent): AppState {
           }
         : state;
     case "session-lost":
-      if (state.kind !== "signed-in") return state;
+      if (state.kind !== "signed-in" && state.kind !== "choose-site")
+        return state;
       return event.error === "session_ended"
         ? {
             kind: "session-ended",

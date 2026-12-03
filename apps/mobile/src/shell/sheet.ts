@@ -11,9 +11,12 @@ import { sheet, sheetLinks } from "./copy.ts";
 
 export type LinkId = keyof typeof sheetLinks;
 
+export type ManageOverlay = "sites" | "people";
+export type ScreenId = ManageOverlay | "locations";
+
 export type SheetRow =
   | { kind: "site"; site: Site; role: Role; current: boolean }
-  | { kind: "screen"; id: "sites" | "locations"; label: string }
+  | { kind: "screen"; id: ScreenId; label: string }
   | {
       kind: "link";
       id: LinkId;
@@ -35,7 +38,7 @@ function link(id: LinkId): SheetRow {
 const manageRows: Record<ManageItem, SheetRow> = {
   "Sites & locations": { kind: "screen", id: "sites", label: sheet.sites },
   Locations: { kind: "screen", id: "locations", label: sheet.locations },
-  "People & roles": link("people"),
+  "People & roles": { kind: "screen", id: "people", label: sheet.people },
   "Audit trail": link("audit"),
 };
 

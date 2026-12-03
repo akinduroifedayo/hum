@@ -37,6 +37,7 @@ import {
 import { EmptyState, NoConnection, SyncPill } from "./parts";
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
+import type { ManageOverlay } from "./sheet.ts";
 import { type ShellStatus, syncPill } from "./sync.ts";
 import {
   defaultTab,
@@ -47,6 +48,8 @@ import {
   tabs,
 } from "./tabs.ts";
 import { HumText, inverse, Press, ShellProvider, useShell } from "./ui";
+
+export { SyncPill } from "./parts";
 
 const tabIcons: Record<TabId, IconName> = {
   today: "today",
@@ -358,7 +361,8 @@ export interface PhoneShellProps {
   /** A message shown once when the shell opens, such as first run's done toast. */
   openingMessage?: string;
   onSiteChange: (siteCode: string) => boolean;
-  onOpenSites: () => void;
+  screen?: ManageOverlay | null;
+  onOpenScreen: (id: ManageOverlay) => void;
   onSignOut: () => void;
   /** The current site's locations, read from and written to the phone's store. */
   locations: LocationsData;
@@ -378,7 +382,8 @@ function Frame({
   status,
   openingMessage,
   onSiteChange,
-  onOpenSites,
+  screen,
+  onOpenScreen,
   onSignOut,
   locations,
   sheetFooter,
@@ -555,20 +560,20 @@ function Frame({
       )}
 
       <SiteSheet
-        visible={sheetOpen}
+        visible={sheetOpen && !screen}
         session={session}
         onClose={() => setSheetOpen(false)}
         onSelectSite={(code) => {
           if (onSiteChange(code)) setSheetOpen(false);
         }}
-        onOpenSites={() => {
-          setSheetOpen(false);
-          onOpenSites();
-        }}
-        onOpenLocations={() => {
-          setSheetOpen(false);
-          assets.open(null);
-          selectTab("assets");
+        onOpenScreen={(id) => {
+          if (id === "locations") {
+            setSheetOpen(false);
+            assets.open(null);
+            selectTab("assets");
+          } else {
+            onOpenScreen(id);
+          }
         }}
         onMessage={showMessage}
         onSignOut={onSignOut}

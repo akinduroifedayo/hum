@@ -127,22 +127,44 @@ export function ScreenBar({
 /**
  * A neutral note: full width under the bar, or `inset` as a rounded card in an
  * iOS list, under its large title. `action` is a text button at its end.
+ * `stacked` puts the lead on its own line above the body.
  */
 export function Banner({
   icon,
   lead,
   body,
   inset = false,
+  stacked = false,
   action,
 }: {
   icon: IconName;
   lead: string;
   body: string;
   inset?: boolean;
+  stacked?: boolean;
   action?: { label: string; onPress: () => void };
 }) {
   const { colors, scheme, platform } = useShell();
   const leadText = `${lead} `;
+  const text = stacked ? (
+    <View style={styles.fill}>
+      <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+        {lead}
+      </HumText>
+      {body ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {body}
+        </HumText>
+      ) : null}
+    </View>
+  ) : (
+    <HumText type="body" color={colors.textSecondary} style={styles.fill}>
+      <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+        {leadText}
+      </HumText>
+      {body}
+    </HumText>
+  );
   return (
     <View
       style={[
@@ -158,15 +180,10 @@ export function Banner({
       <View
         accessible
         accessibilityLiveRegion="polite"
-        style={[styles.row, styles.fill]}
+        style={[styles.row, styles.fill, stacked && styles.top]}
       >
         <Icon name={icon} size={18} color={colors.textSecondary} />
-        <HumText type="body" color={colors.textSecondary} style={styles.fill}>
-          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
-            {leadText}
-          </HumText>
-          {body}
-        </HumText>
+        {text}
       </View>
       {action ? (
         <Press
@@ -277,6 +294,7 @@ const styles = StyleSheet.create({
   },
   androidTitle: { paddingHorizontal: spacing.sm, fontWeight: "400" },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  top: { alignItems: "flex-start" },
   banner: {
     flexDirection: "row",
     alignItems: "center",

@@ -205,7 +205,7 @@ function AccountMenu({
   );
 }
 
-export type ShellPage = "assets" | "sites";
+export type ShellPage = "assets" | "sites" | "people";
 
 export function Dock({
   session,
@@ -311,8 +311,8 @@ export function Dock({
             <DockButton
               tooltip={{ title: copy.settings }}
               label={copy.settings}
-              className={`dock-tile${page === "sites" ? " is-active" : ""}`}
-              current={page === "sites"}
+              className={`dock-tile${page !== "assets" ? " is-active" : ""}`}
+              current={page !== "assets"}
               order={modules.length + 2}
               {...tipFor("manage")}
               onPress={() => onPage("sites")}

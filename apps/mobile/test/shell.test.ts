@@ -119,11 +119,6 @@ describe("site & account sheet", () => {
     assert.deepEqual(
       links("Admin").map((r) => [r.label, "count" in r, r.message]),
       [
-        [
-          "People & roles",
-          false,
-          "People & roles are coming in a later version.",
-        ],
         ["Audit trail", false, "The audit trail is coming in a later version."],
         ["Settings", false, "Settings are coming in a later version."],
       ],
@@ -156,13 +151,16 @@ describe("site & account sheet", () => {
     assert.equal(accountLine(admin), "Admin · all sites");
   });
 
-  it("opens the Sites screen from Manage, for an Admin only", () => {
+  it("opens Sites and People & roles from Manage, for an Admin only (51-11, 51-12)", () => {
     const screens = (role: Role) =>
       sheetGroups(previewAs(role))
         .flatMap((g) => g.rows)
-        .filter((r) => r.kind === "screen" && r.id === "sites");
+        .filter(
+          (r) => r.kind === "screen" && (r.id === "sites" || r.id === "people"),
+        );
     assert.deepEqual(screens("Admin"), [
       { kind: "screen", id: "sites", label: "Sites" },
+      { kind: "screen", id: "people", label: "People & roles" },
     ]);
     assert.deepEqual(
       roles.filter((r) => screens(r).length > 0),
