@@ -191,7 +191,9 @@ body {
   background: var(--bg-tray);
   border: 1px solid var(--border-hairline);
 }
-.hum-segmented button {
+.hum-segmented button,
+.hum-segmented label {
+  position: relative;
   padding: var(--space-unit) var(--space-md);
   border: 0;
   border-radius: var(--radius-sm);
@@ -201,12 +203,23 @@ body {
   cursor: pointer;
   transition: background-color var(--duration-segment) var(--ease-in-out);
 }
-.hum-segmented button[aria-pressed="true"] {
+.hum-segmented button[aria-pressed="true"],
+.hum-segmented label:has(:checked) {
   background: var(--bg-sheet);
   color: var(--text-primary);
   box-shadow: var(--shadow-sheet);
 }
-.hum-segmented button:focus-visible {
+.hum-segmented button:focus-visible,
+.hum-segmented label:has(:focus-visible) {
   outline: 2px solid var(--signal-focus);
   outline-offset: 2px;
+}
+/* A radio segment: a native radio, unseen, covers its label, so arrow keys
+   move the choice as in any radio group. */
+.hum-segmented label input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
 }

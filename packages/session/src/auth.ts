@@ -8,8 +8,9 @@ import type { Session } from "./sample-session.ts";
 
 export type Client = "web" | "phone";
 
-/** The organisation's units (Foundation rule 12), picked at first run. */
-export type Units = "us" | "metric";
+/** The organisation's units (Foundation rule 12), in the order first run shows them. */
+export const UNITS = ["us", "metric"] as const;
+export type Units = (typeof UNITS)[number];
 
 export const DEFAULT_UNITS: Units = "us";
 
@@ -109,7 +110,7 @@ export function isClient(value: unknown): value is Client {
 }
 
 export function isUnits(value: unknown): value is Units {
-  return value === "us" || value === "metric";
+  return UNITS.some((units) => units === value);
 }
 
 /**

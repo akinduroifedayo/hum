@@ -166,6 +166,21 @@
   font-size: 12px;
   line-height: 17px;
 }
+/* Units: two equal segments across the sheet; at 200% a label wraps and the
+   track grows taller. */
+.auth-units {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  justify-self: stretch;
+  box-sizing: border-box;
+  min-height: var(--height-input);
+}
+.auth-units label {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 .auth-field.is-beside {
   grid-template-columns: 120px minmax(0, 1fr);
   column-gap: var(--space-md);

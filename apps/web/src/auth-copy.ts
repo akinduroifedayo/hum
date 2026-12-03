@@ -56,6 +56,11 @@ export const authCopy = {
   organisationExample: "For example, Northfield Foods",
   organisationHelp:
     "The company using Hum. Every site and person sits inside it.",
+  units: "Units",
+  us: "US",
+  metric: "Metric",
+  unitsHelp:
+    "Sets starter asset type units (in, psi, °F or mm, bar, °C). You can change any field’s unit later.",
   yourName: "Your name",
   workEmail: "Work email",
   newPasswordHelp:

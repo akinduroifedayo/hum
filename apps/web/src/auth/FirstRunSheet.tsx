@@ -1,4 +1,4 @@
-import type { SetupField } from "@hum/session";
+import { type SetupField, UNITS, type Units } from "@hum/session";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { authCopy, setupProblemMessage } from "../auth-copy.ts";
 import type {
@@ -12,7 +12,14 @@ import {
   type TimeZoneOption,
   timeZoneLabel,
 } from "../site-fields.ts";
-import { Chevron, Field, PasswordInput, Primary, SheetNote } from "./Field.tsx";
+import {
+  Chevron,
+  Field,
+  FieldError,
+  PasswordInput,
+  Primary,
+  SheetNote,
+} from "./Field.tsx";
 
 function TimeZoneInput({
   control,
@@ -54,6 +61,54 @@ function TimeZoneInput({
         ))}
       </datalist>
     </>
+  );
+}
+
+/** `US | Metric` as native radios, so arrow keys move the choice. */
+function UnitsField({
+  value,
+  error,
+  onPick,
+}: {
+  value: Units;
+  error: string | null;
+  onPick: (units: Units) => void;
+}) {
+  const id = useId();
+  const describedBy = [error ? `${id}-error` : null, `${id}-help`]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <div className="hum-field auth-field">
+      <div className="auth-label-row">
+        <span id={`${id}-label`} className="auth-label">
+          {authCopy.units}
+        </span>
+      </div>
+      <fieldset
+        className="hum-segmented auth-units"
+        aria-labelledby={`${id}-label`}
+      >
+        {UNITS.map((units) => (
+          <label key={units}>
+            <input
+              type="radio"
+              name={id}
+              value={units}
+              checked={value === units}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={describedBy}
+              onChange={() => onPick(units)}
+            />
+            {authCopy[units]}
+          </label>
+        ))}
+      </fieldset>
+      <p id={`${id}-help`} className="auth-help-text">
+        {authCopy.unitsHelp}
+      </p>
+      <FieldError id={`${id}-error`} text={error} />
+    </div>
   );
 }
 
@@ -178,8 +233,9 @@ export function FirstRunSheet({
           />
         ) : null}
         <div className={`auth-fields${busy ? " is-busy" : ""}`}>
-          {step === 1
-            ? text(
+          {step === 1 ? (
+            <>
+              {text(
                 "organisation.name",
                 "organisation",
                 authCopy.organisationName,
@@ -188,8 +244,14 @@ export function FirstRunSheet({
                   placeholder: authCopy.organisationExample,
                   autoComplete: "organization",
                 },
-              )
-            : null}
+              )}
+              <UnitsField
+                value={form.units}
+                error={errorFor("organisation.units")}
+                onPick={(units) => dispatch({ type: "units_picked", units })}
+              />
+            </>
+          ) : null}
           {step === 2 ? (
             <>
               {text("admin.name", "name", authCopy.yourName, {

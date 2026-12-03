@@ -65,6 +65,8 @@ describe("sign-in copy", () => {
       ...authCopy.setupTitles,
       authCopy.organisationName,
       authCopy.organisationHelp,
+      `${authCopy.us} | ${authCopy.metric}`,
+      authCopy.unitsHelp,
       authCopy.newPasswordHelp,
       authCopy.createOrganisation,
       authCopy.creating("Northfield Foods"),
