@@ -1,4 +1,4 @@
-import { currencyForLocale, sessionFromView } from "@hum/session";
+import { currencyForLocale } from "@hum/session";
 import {
   useCallback,
   useEffect,
@@ -21,6 +21,7 @@ import {
   type SignInScreen,
   setupProblemForStep,
   setupRequest,
+  shellSession,
   signedOutStatus,
 } from "../auth-model.ts";
 import {
@@ -35,7 +36,7 @@ import { Shell } from "../shell/Shell.tsx";
 import { type SiteChoices, siteChoices, usableLocale } from "../site-fields.ts";
 import { AuthFrame } from "./AuthFrame.tsx";
 import { FirstRunSheet } from "./FirstRunSheet.tsx";
-import { ForgotSheet, SignInSheet } from "./SignInSheet.tsx";
+import { ForgotSheet, NoSiteSheet, SignInSheet } from "./SignInSheet.tsx";
 
 function browserStore(): KeyValueStore {
   try {
@@ -203,7 +204,7 @@ export function AuthApp() {
   }, [api]);
 
   const view = screen.kind === "signed_in" ? screen.view : null;
-  const session = useMemo(() => (view ? sessionFromView(view) : null), [view]);
+  const session = useMemo(() => (view ? shellSession(view) : null), [view]);
 
   if (screen.kind === "signed_in" && session) {
     return (
@@ -232,18 +233,29 @@ export function AuthApp() {
     );
   }
 
+  if (screen.kind === "signed_in") {
+    return (
+      <AuthFrame status={authCopy.hum}>
+        <div className="auth-swap">
+          <NoSiteSheet
+            message={screen.toast?.text ?? null}
+            onSignOut={onSignOut}
+          />
+        </div>
+      </AuthFrame>
+    );
+  }
+
   return (
     <AuthFrame status={signedOutStatus(state, online)}>
-      {screen.kind === "signed_in" ? null : (
-        <Sheet
-          screen={screen}
-          remembered={state.remembered}
-          choices={choices}
-          dispatch={dispatch}
-          onSignIn={onSignIn}
-          onNext={onNext}
-        />
-      )}
+      <Sheet
+        screen={screen}
+        remembered={state.remembered}
+        choices={choices}
+        dispatch={dispatch}
+        onSignIn={onSignIn}
+        onNext={onNext}
+      />
     </AuthFrame>
   );
 }

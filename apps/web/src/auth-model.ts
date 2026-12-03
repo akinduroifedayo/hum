@@ -1,10 +1,12 @@
 import {
   normaliseEmail,
   SETUP_STEPS,
+  type Session,
   type SessionView,
   type SetupField,
   type SetupProblem,
   type SetupRequest,
+  sessionFromView,
   setupProblem,
 } from "@hum/session";
 import type { Failure, Result, SetupState } from "./auth-api.ts";
@@ -462,4 +464,13 @@ export function signedOutStatus(state: AuthState, online: boolean): string {
   return !online || note?.kind === "no_connection"
     ? authCopy.noConnection
     : authCopy.hum;
+}
+
+/**
+ * The shell's session, leaving out sites where the person holds no role, or
+ * null when no site is left to open (choosing and joining sites are #65, #66).
+ */
+export function shellSession(view: SessionView): Session | null {
+  const sites = view.sites.filter((site) => site.roles.length > 0);
+  return sites.length > 0 ? sessionFromView({ ...view, sites }) : null;
 }

@@ -64,6 +64,9 @@ export const authCopy = {
   setUp: (organisation: string, site: string) =>
     `${organisation} and ${site} are set up.`,
 
+  noSiteTitle: "You don’t belong to a site yet",
+  noSiteBody: "Ask your admin to add you to a site, then sign in again.",
+  signOut: "Sign out",
   signOutNeedsConnection:
     "Signing out needs a connection. Check Wi-Fi or the network, then try again.",
 } as const;
