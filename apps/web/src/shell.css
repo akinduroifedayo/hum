@@ -742,13 +742,12 @@ button.sync-pill {
   position: relative;
 }
 .account-menu {
-  position: absolute;
-  z-index: 10;
-  left: calc(100% + 18px);
-  bottom: 0;
+  position: fixed;
+  z-index: 20;
+  left: calc(var(--dock-width) + var(--space-sm));
   display: grid;
   gap: 2px;
-  width: 260px;
+  width: 272px;
   box-sizing: border-box;
   padding: var(--space-md) var(--space-unit) var(--space-unit);
   border-radius: var(--radius-lg);
@@ -762,7 +761,7 @@ button.sync-pill {
 }
 .account-menu p {
   margin: 0;
-  padding: 0 10px;
+  padding: 0 var(--space-md);
 }
 .account-name {
   font-weight: 600;
@@ -774,9 +773,12 @@ button.sync-pill {
   line-height: 17px;
 }
 .account-sign-out {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
   height: 32px;
   margin-top: var(--space-sm);
-  padding: 0 10px;
+  padding: 0 var(--space-md);
   border: 0;
   border-top: 1px solid var(--border-hairline);
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
@@ -787,8 +789,11 @@ button.sync-pill {
 }
 @media (hover: hover) and (pointer: fine) {
   .account-sign-out:hover {
-    background: var(--bg-elevated);
+    background: var(--bg-tray);
   }
+}
+.account-sign-out .shell-icon {
+  color: var(--text-muted);
 }
 @keyframes account-menu-in {
   from {

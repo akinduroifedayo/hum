@@ -2,6 +2,7 @@ import { manageGroup, type Person, type Role, type Site } from "@hum/session";
 import {
   type CSSProperties,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useId,
@@ -33,7 +34,6 @@ function DockButton({
   order,
   expanded,
   controls,
-  popover,
   tipOpen,
   onTip,
   onPress,
@@ -46,7 +46,6 @@ function DockButton({
   order: number;
   expanded?: boolean;
   controls?: string;
-  popover?: ReactNode;
   tipOpen: boolean;
   onTip: (show: boolean) => void;
   onPress: () => void;
@@ -113,13 +112,22 @@ function DockButton({
           <span className="dock-tip-body">{tooltip.body}</span>
         ) : null}
       </span>
-      {popover}
     </div>
   );
 }
 
+const within = (
+  node: EventTarget | null,
+  ...boxes: Array<HTMLElement | null>
+) => node instanceof Node && boxes.some((box) => box?.contains(node));
+
+/**
+ * Outside the dark dock, so it takes the page's own light or dark tokens:
+ * fixed beside the dock, its bottom level with the avatar's.
+ */
 function AccountMenu({
   id,
+  anchor,
   name,
   email,
   line,
@@ -127,6 +135,7 @@ function AccountMenu({
   onClose,
 }: {
   id: string;
+  anchor: RefObject<HTMLElement | null>;
   name: string;
   email?: string;
   line: string;
@@ -135,14 +144,25 @@ function AccountMenu({
 }) {
   const ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const menu = ref.current;
-    menu?.querySelector("button")?.focus();
+    const at = anchor.current;
+    if (!menu || !at) return;
+    const place = () => {
+      menu.style.bottom = `${window.innerHeight - at.getBoundingClientRect().bottom}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [anchor]);
+
+  useEffect(() => {
+    ref.current?.querySelector("button")?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose(true);
     };
     const onPointer = (e: PointerEvent) => {
-      if (!menu?.parentElement?.contains(e.target as Node)) onClose(false);
+      if (!within(e.target, ref.current, anchor.current)) onClose(false);
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onPointer);
@@ -150,7 +170,7 @@ function AccountMenu({
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerdown", onPointer);
     };
-  }, [onClose]);
+  }, [anchor, onClose]);
 
   return (
     <div
@@ -160,7 +180,7 @@ function AccountMenu({
       role="dialog"
       aria-label={copy.accountLabel(name)}
       onBlur={(e) => {
-        if (!e.currentTarget.parentElement?.contains(e.relatedTarget))
+        if (!within(e.relatedTarget, ref.current, anchor.current))
           onClose(false);
       }}
     >
@@ -168,6 +188,7 @@ function AccountMenu({
       {email ? <p className="account-email">{email}</p> : null}
       <p className="account-line">{line}</p>
       <button type="button" className="account-sign-out" onClick={onSignOut}>
+        <Icon id="sign-out" size={16} />
         {copy.signOut}
       </button>
     </div>
@@ -213,85 +234,90 @@ export function Dock({
   }, [tip]);
 
   return (
-    <nav className="shell-dock" data-theme="dark" aria-label={copy.modulesNav}>
-      <div className="dock-brand" role="img" aria-label={copy.hum}>
-        <Icon id="brand" size={20} />
-      </div>
-      <DockButton
-        tooltip={{ title: site.name }}
-        label={copy.siteBadgeLabel(site.code, site.name)}
-        className="dock-badge"
-        order={0}
-        {...tipFor("site")}
-        onPress={() => notify(laterVersionMessage("siteSwitcher"))}
+    <>
+      <nav
+        className="shell-dock"
+        data-theme="dark"
+        aria-label={copy.modulesNav}
       >
-        {site.code}
-      </DockButton>
-      <hr className="dock-divider" style={staggerAt(1)} />
-      <ul className="dock-modules">
-        {modules.map((m, i) => (
-          <li key={m.id}>
-            <DockButton
-              tooltip={moduleTooltip(m)}
-              label={m.label}
-              className={`dock-tile${m.built ? " is-active" : " is-unbuilt"}`}
-              current={m.built}
-              order={i + 2}
-              {...tipFor(m.id)}
-              onPress={() => {
-                const message = moduleMessage(m);
-                if (message) notify(message);
-              }}
-            >
-              <Icon id={m.icon} size={20} />
-            </DockButton>
-          </li>
-        ))}
-      </ul>
-      <div className="dock-bottom">
-        {manageGroup(role).length > 0 ? (
-          <DockButton
-            tooltip={{ title: copy.manage }}
-            label={copy.manage}
-            className="dock-tile"
-            order={modules.length + 2}
-            {...tipFor("manage")}
-            onPress={() => notify(laterVersionMessage("manage"))}
-          >
-            <Icon id="gear" size={20} />
-          </DockButton>
-        ) : null}
-        <div ref={avatarRef} className="dock-account">
-          <DockButton
-            tooltip={{ title: person.name }}
-            label={copy.accountLabel(person.name)}
-            className="dock-avatar"
-            order={modules.length + 3}
-            expanded={menuOpen}
-            controls={menuOpen ? menuId : undefined}
-            {...tipFor("account")}
-            tipOpen={tip === "account" && !menuOpen}
-            onPress={() => setMenuOpen((open) => !open)}
-            popover={
-              menuOpen ? (
-                <AccountMenu
-                  id={menuId}
-                  name={person.name}
-                  email={email}
-                  line={copy.roleAtSite(role, site.name)}
-                  onSignOut={() => {
-                    setMenuOpen(false);
-                    onSignOut();
-                  }}
-                  onClose={closeMenu}
-                />
-              ) : null
-            }
-          >
-            <span aria-hidden="true">{person.initials}</span>
-          </DockButton>
+        <div className="dock-brand" role="img" aria-label={copy.hum}>
+          <Icon id="brand" size={20} />
         </div>
-      </div>
-    </nav>
+        <DockButton
+          tooltip={{ title: site.name }}
+          label={copy.siteBadgeLabel(site.code, site.name)}
+          className="dock-badge"
+          order={0}
+          {...tipFor("site")}
+          onPress={() => notify(laterVersionMessage("siteSwitcher"))}
+        >
+          {site.code}
+        </DockButton>
+        <hr className="dock-divider" style={staggerAt(1)} />
+        <ul className="dock-modules">
+          {modules.map((m, i) => (
+            <li key={m.id}>
+              <DockButton
+                tooltip={moduleTooltip(m)}
+                label={m.label}
+                className={`dock-tile${m.built ? " is-active" : " is-unbuilt"}`}
+                current={m.built}
+                order={i + 2}
+                {...tipFor(m.id)}
+                onPress={() => {
+                  const message = moduleMessage(m);
+                  if (message) notify(message);
+                }}
+              >
+                <Icon id={m.icon} size={20} />
+              </DockButton>
+            </li>
+          ))}
+        </ul>
+        <div className="dock-bottom">
+          {manageGroup(role).length > 0 ? (
+            <DockButton
+              tooltip={{ title: copy.manage }}
+              label={copy.manage}
+              className="dock-tile"
+              order={modules.length + 2}
+              {...tipFor("manage")}
+              onPress={() => notify(laterVersionMessage("manage"))}
+            >
+              <Icon id="gear" size={20} />
+            </DockButton>
+          ) : null}
+          <div ref={avatarRef} className="dock-account">
+            <DockButton
+              tooltip={{ title: person.name }}
+              label={copy.accountLabel(person.name)}
+              className="dock-avatar"
+              order={modules.length + 3}
+              expanded={menuOpen}
+              controls={menuOpen ? menuId : undefined}
+              {...tipFor("account")}
+              tipOpen={tip === "account" && !menuOpen}
+              onPress={() => setMenuOpen((open) => !open)}
+            >
+              <span aria-hidden="true">{person.initials}</span>
+            </DockButton>
+          </div>
+        </div>
+      </nav>
+      {menuOpen ? (
+        <AccountMenu
+          id={menuId}
+          anchor={avatarRef}
+          name={person.name}
+          email={email}
+          line={copy.roleAtSite(role, site.name)}
+          onSignOut={() => {
+            setMenuOpen(false);
+            onSignOut();
+          }}
+          onClose={closeMenu}
+        />
+      ) : null}
+    </>
   );
 }
