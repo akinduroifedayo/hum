@@ -63,7 +63,7 @@ export const peopleCopy = {
 
   endTitle: (name: string) => `End ${name}’s access?`,
   endBody: (first: string) =>
-    `${first} is signed out everywhere: at once on devices that are online, the next time the others connect. Work saved before now still uploads. ${first}’s work and history stay.`,
+    `${first} is signed out everywhere: at once on devices that are online, the next time the others connect. Unsynced work stays on the phone. ${first}’s work and history stay.`,
   rolesThatEnd: "Roles that end",
   keepAccess: "Keep access",
 

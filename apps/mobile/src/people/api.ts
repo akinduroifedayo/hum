@@ -31,8 +31,11 @@ export function peopleApi(
   const call = apiCaller(baseUrl, parsePeopleError, options);
   const person = (id: string, action = "") =>
     `/api/people/${encodeURIComponent(id)}${action}`;
-  const post = <T>(path: string, parse: (body: unknown) => T, body?: unknown) =>
-    call(path, { method: "POST", secret: true, token, body }, parse);
+  const post = <T>(
+    path: string,
+    parse: (body: unknown) => T,
+    body: unknown = {},
+  ) => call(path, { method: "POST", secret: true, token, body }, parse);
   return {
     list: (siteId) =>
       call(

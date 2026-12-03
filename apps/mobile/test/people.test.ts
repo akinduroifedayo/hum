@@ -142,10 +142,24 @@ describe("people API client", () => {
       kind: "ok",
       value: grace,
     });
-    await api(200, grace).issueLink("p-3");
-    await api(200, sam).endAccess("p-2");
-    await api(200, grace).restore("p-4");
+    assert.deepEqual(await api(200, grace).issueLink("p-3"), {
+      kind: "ok",
+      value: grace,
+    });
+    assert.deepEqual(await api(200, sam).endAccess("p-2"), {
+      kind: "ok",
+      value: sam,
+    });
+    assert.deepEqual(await api(200, grace).restore("p-4"), {
+      kind: "ok",
+      value: grace,
+    });
     await api(200, sam).detail("p-2");
+    for (const { init } of calls.filter(({ init }) => init.method === "POST"))
+      assert.equal(
+        new Headers(init.headers).get("content-type"),
+        "application/json",
+      );
     assert.deepEqual(
       calls.map((c) => [
         c.init.method,
@@ -154,9 +168,9 @@ describe("people API client", () => {
       ]),
       [
         ["POST", "/api/people", JSON.stringify(request)],
-        ["POST", "/api/people/p-3/link", undefined],
-        ["POST", "/api/people/p-2/end-access", undefined],
-        ["POST", "/api/people/p-4/restore", undefined],
+        ["POST", "/api/people/p-3/link", "{}"],
+        ["POST", "/api/people/p-2/end-access", "{}"],
+        ["POST", "/api/people/p-4/restore", "{}"],
         ["GET", "/api/people/p-2", undefined],
       ],
     );
@@ -687,7 +701,7 @@ describe("people copy", () => {
       assert.ok(design.includes(plain(text)), `"${text}" is not in DESIGN.md`);
     assert.equal(
       copy.endAccess.body("Sam"),
-      "Sam is signed out everywhere: at once on devices that are online, the next time the others connect. Work saved before now still uploads. Sam’s work and history stay.",
+      "Sam is signed out everywhere: at once on devices that are online, the next time the others connect. Unsynced work stays on the phone. Sam’s work and history stay.",
     );
   });
 

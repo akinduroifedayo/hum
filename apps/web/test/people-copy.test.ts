@@ -85,7 +85,7 @@ describe("people copy", () => {
   it("reads the artboards' sentences with real names", () => {
     assert.equal(
       peopleCopy.endBody("Lena"),
-      "Lena is signed out everywhere: at once on devices that are online, the next time the others connect. Work saved before now still uploads. Lena’s work and history stay.",
+      "Lena is signed out everywhere: at once on devices that are online, the next time the others connect. Unsynced work stays on the phone. Lena’s work and history stay.",
     );
     assert.equal(
       peopleCopy.inviteExpiredBody("Owen"),

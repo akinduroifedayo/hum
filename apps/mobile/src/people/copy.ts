@@ -74,7 +74,7 @@ export const personScreen = {
 export const endAccess = {
   title: (name: string) => `End ${name}’s access?`,
   body: (first: string) =>
-    `${first} is signed out everywhere: at once on devices that are online, the next time the others connect. Work saved before now still uploads. ${first}’s work and history stay.`,
+    `${first} is signed out everywhere: at once on devices that are online, the next time the others connect. Unsynced work stays on the phone. ${first}’s work and history stay.`,
   rolesThatEnd: "Roles that end",
   confirm: "End access",
   keep: "Keep access",
