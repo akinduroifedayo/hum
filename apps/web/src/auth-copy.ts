@@ -61,8 +61,7 @@ export const authCopy = {
   metric: "Metric",
   unitsHelp:
     "Sets starter asset type units (in, psi, °F or mm, bar, °C). You can change any field’s unit later.",
-  yourName: "Your name",
-  workEmail: "Work email",
+  name: "Name",
   newPasswordHelp:
     "At least 12 characters. Hum checks it against lists of leaked passwords.",
   siteName: "Site name",

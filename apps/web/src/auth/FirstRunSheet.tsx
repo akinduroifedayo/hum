@@ -254,10 +254,10 @@ export function FirstRunSheet({
           ) : null}
           {step === 2 ? (
             <>
-              {text("admin.name", "name", authCopy.yourName, {
+              {text("admin.name", "name", authCopy.name, {
                 autoComplete: "name",
               })}
-              {text("admin.email", "email", authCopy.workEmail, {
+              {text("admin.email", "email", authCopy.email, {
                 type: "email",
                 placeholder: authCopy.emailExample,
                 autoComplete: "username",

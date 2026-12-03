@@ -99,6 +99,13 @@ describe("sign-in copy", () => {
     );
   });
 
+  it("labels the admin login with the phones' terms", () => {
+    assert.deepEqual(
+      [authCopy.name, authCopy.email, authCopy.password],
+      ["Name", "Email", "Password"],
+    );
+  });
+
   it("puts a message under every first-run field problem", () => {
     for (const [field, problem] of fieldProblems) {
       assert.ok(
