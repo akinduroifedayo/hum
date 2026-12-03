@@ -380,8 +380,16 @@ function withTree(
     selected,
     expanded,
     search: searchTree(tree, state.query),
-    edit: editGone ? none : state.edit,
+    edit: editGone ? none : stillPossible(state.edit, tree),
   };
+}
+
+/** A move whose picked place is now inside the location drops the pick. */
+function stillPossible(edit: Edit, tree: Tree): Edit {
+  if (edit.kind !== "moving" || !edit.choice) return edit;
+  return tree.canMoveTo(edit.id, edit.choice.parent)
+    ? edit
+    : { ...edit, choice: null };
 }
 
 function setProblem(

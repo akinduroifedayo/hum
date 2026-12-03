@@ -414,6 +414,25 @@ describe("moving", () => {
     });
     assert.equal(refused.loadCount, sending.loadCount + 1);
     assert.deepEqual(refused.load, sending.load);
+    const reread = run(refused, {
+      type: "list_answered",
+      siteId: SITE,
+      result: {
+        ok: true,
+        value: {
+          locations: rows.map((r) =>
+            r.id === "util" ? { ...r, parent_id: "infeed" } : r,
+          ),
+          may_edit: true,
+        },
+      },
+      roleMayEdit: true,
+    });
+    assert.equal(
+      reread.edit.kind === "moving" && reread.edit.choice,
+      null,
+      "the picked place is inside the location now, so it is no longer picked",
+    );
   });
 });
 
