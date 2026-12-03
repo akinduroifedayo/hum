@@ -41,7 +41,7 @@ import {
 } from "../src/auth/profile.ts";
 import type { Saved } from "../src/auth/saved.ts";
 import { displayServer, normaliseServer } from "../src/auth/server.ts";
-import { liveStatus } from "../src/shell/sync.ts";
+import { liveStatus, shownSyncError } from "../src/shell/sync.ts";
 import { storeFileName, watchSession } from "../src/sync/person-store.ts";
 
 const HUM_CLOUD = "http://127.0.0.1:4000";
@@ -815,7 +815,8 @@ describe("live shell status", () => {
         pending: 3,
         connection: "offline",
         syncedAt: 0,
-        failed: false,
+        uploading: null,
+        failure: null,
         now: 99_000,
       }),
       {
@@ -832,7 +833,8 @@ describe("live shell status", () => {
         pending: 0,
         connection: "online",
         syncedAt: 0,
-        failed: false,
+        uploading: null,
+        failure: null,
         now: 120_000,
       }).sync,
       { kind: "synced", ago: { seconds: 120 } },
@@ -842,7 +844,8 @@ describe("live shell status", () => {
         pending: 0,
         connection: "online",
         syncedAt: null,
-        failed: false,
+        uploading: null,
+        failure: null,
         now: 1,
       }).sync,
       { kind: "synced", ago: "just-now" },
@@ -850,19 +853,50 @@ describe("live shell status", () => {
   });
 
   it("shows the sync error, with what waits, when the last sync failed", () => {
-    const status = (failed: boolean) =>
+    const status = (failure: number | null) =>
       liveStatus({
         pending: 2,
+        uploading: null,
         connection: "online",
         syncedAt: 0,
-        failed,
+        failure,
         now: 1,
       });
-    assert.deepEqual(status(true), {
+    assert.deepEqual(status(4), {
       sync: { kind: "queued", count: 2 },
       connection: "online",
-      syncError: { queued: 2 },
+      syncError: { id: 4, queued: 2 },
     });
-    assert.equal(status(false).syncError, null);
+    assert.equal(status(null).syncError, null);
+  });
+
+  it("shows Uploading only while queued work is in flight", () => {
+    assert.deepEqual(
+      liveStatus({
+        pending: 3,
+        uploading: { done: 1, total: 3 },
+        connection: "online",
+        syncedAt: 0,
+        failure: null,
+        now: 1,
+      }).sync,
+      { kind: "uploading", done: 1, total: 3 },
+    );
+  });
+
+  it("keeps a dismissed sync error hidden when a re-render builds a fresh status", () => {
+    const render = (failure: number) =>
+      liveStatus({
+        pending: 1,
+        uploading: null,
+        connection: "online",
+        syncedAt: 0,
+        failure,
+        now: 1,
+      });
+    const shown = shownSyncError(render(7), null);
+    assert.deepEqual(shown, { id: 7, queued: 1 });
+    assert.equal(shownSyncError(render(7), 7), null);
+    assert.deepEqual(shownSyncError(render(8), 7), { id: 8, queued: 1 });
   });
 });
