@@ -27,7 +27,10 @@ if (!fs.existsSync(path.join(repoRoot, "node_modules"))) {
 }
 
 // postgres.mjs imports pg, which only exists after install.
-const { ensureDevPostgres } = await import("./postgres.mjs");
+const { ensureAppLogin, ensureDevPostgres } = await import("./postgres.mjs");
+
+const appLogin = "hum_app";
+const devAppPassword = "hum_app_dev_only";
 
 /** @type {{ name: string, child: import("node:child_process").ChildProcess }[]} */
 const children = [];
@@ -61,8 +64,19 @@ try {
   });
   if (migrate.status !== 0) throw new Error("database migration failed");
 
+  await ensureAppLogin(postgres.databaseUrl, appLogin, devAppPassword).catch(
+    (err) => {
+      throw new Error(
+        `could not set up the ${appLogin} login the server runs as (${err.message}). DATABASE_URL must be a login that can create roles and grant on the tables.`,
+      );
+    },
+  );
+  const appUrl = new URL(postgres.databaseUrl);
+  appUrl.username = appLogin;
+  appUrl.password = devAppPassword;
+
   start("server", ["--filter", "@hum/server", "dev"], {
-    DATABASE_URL: postgres.databaseUrl,
+    DATABASE_URL: appUrl.toString(),
     PORT: serverPort,
   });
   start("web", ["--filter", "@hum/web", "dev"], {

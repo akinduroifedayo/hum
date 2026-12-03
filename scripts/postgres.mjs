@@ -305,6 +305,41 @@ async function ensureDatabase(adminUrl, name) {
   }
 }
 
+/**
+ * Creates or updates `role` as the login the server runs as: no superuser,
+ * owns nothing, SELECT, INSERT and UPDATE on every table and USAGE on every
+ * sequence in the migrated database at `adminUrl`. Safe to run again after
+ * each migration, so new tables get their grants.
+ * @param {string} adminUrl
+ * @param {string} role
+ * @param {string} password
+ */
+export async function ensureAppLogin(adminUrl, role, password) {
+  const client = new pg.Client({ connectionString: adminUrl });
+  await client.connect();
+  try {
+    const name = client.escapeIdentifier(role);
+    const existing = await client.query(
+      "SELECT 1 FROM pg_roles WHERE rolname = $1",
+      [role],
+    );
+    await client.query(
+      `${existing.rowCount === 0 ? "CREATE" : "ALTER"} ROLE ${name}
+         LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+         PASSWORD ${client.escapeLiteral(password)}`,
+    );
+    await client.query(`
+      GRANT USAGE ON SCHEMA public TO ${name};
+      GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO ${name};
+      GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${name};
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public
+        GRANT SELECT, INSERT, UPDATE ON TABLES TO ${name};
+    `);
+  } finally {
+    await client.end();
+  }
+}
+
 /** @returns {Promise<number>} */
 function getFreePort() {
   return new Promise((resolve, reject) => {

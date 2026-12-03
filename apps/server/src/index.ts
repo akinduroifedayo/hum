@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp, createDatabaseCheck } from "./app.ts";
 import { createAuthService } from "./auth.ts";
+import { databaseLoginProblem } from "./database-login.ts";
 import { createSyncService } from "./sync.ts";
 
 const port = Number(process.env.PORT ?? 4000);
@@ -20,6 +21,18 @@ const pool = new pg.Pool({
 });
 // An idle client losing its connection must not crash the server.
 pool.on("error", (err) => console.error("postgres pool error:", err.message));
+
+if (databaseUrl) {
+  const problem = await databaseLoginProblem(pool).catch(
+    (err: Error) =>
+      `Hum won't start: it could not check its database login (${err.message}).`,
+  );
+  if (problem) {
+    console.error(problem);
+    await pool.end();
+    process.exit(1);
+  }
+}
 
 const checkDatabase = databaseUrl
   ? createDatabaseCheck(pool)

@@ -15,7 +15,7 @@ Each was run and confirmed on macOS with Node 22.22 and pnpm 10.33.
 | Task | Command |
 | --- | --- |
 | Install | `pnpm install` |
-| Run locally (Postgres, migrations, server, web; a fresh database opens on first run) | `pnpm dev` |
+| Run locally (Postgres, migrations as the admin login, server as the `hum_app` login, web; a fresh database opens on first run) | `pnpm dev` |
 | Start, verify, stop (no leftovers) | `pnpm dev --check` or `HUM_DEV_EXIT_AFTER_READY=1 pnpm dev` |
 | Phone app | `pnpm dev:mobile`, `pnpm dev:mobile:ios`, `pnpm dev:mobile:android` |
 | Test one app or package | `pnpm --filter @hum/server test` (also `@hum/web`, `@hum/mobile`, `@hum/db`, `@hum/tokens`, `@hum/sync`, `@hum/session`) |
@@ -39,7 +39,7 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 
 ## Map
 
-- `apps/server` (`@hum/server`): Hono HTTP server. `src/app.ts` builds routes from injected dependencies, `src/index.ts` wires env, Postgres and signals. `src/health.ts` is the `HealthResponse` contract that web and mobile import as a type. `src/sync.ts` is the sync service behind `POST /api/sync/push` and `POST /api/sync/pull`. `src/auth.ts` is first run, sign-in, sign-out and sessions (`GET`/`POST /api/setup`, `POST /api/auth/sign-in`, `POST /api/auth/sign-out`, `GET /api/session`); `src/passwords.ts` hashes passwords (scrypt) and holds the new-password rule, checked against `data/leaked-passwords.txt`.
+- `apps/server` (`@hum/server`): Hono HTTP server. `src/app.ts` builds routes from injected dependencies, `src/index.ts` wires env, Postgres and signals, and with `DATABASE_URL` set exits before serving when `src/database-login.ts` `databaseLoginProblem()` finds the login unsafe. `src/health.ts` is the `HealthResponse` contract that web and mobile import as a type. `src/sync.ts` is the sync service behind `POST /api/sync/push` and `POST /api/sync/pull`. `src/auth.ts` is first run, sign-in, sign-out and sessions (`GET`/`POST /api/setup`, `POST /api/auth/sign-in`, `POST /api/auth/sign-out`, `GET /api/session`); `src/passwords.ts` hashes passwords (scrypt) and holds the new-password rule, checked against `data/leaked-passwords.txt`.
 - `apps/web` (`@hum/web`): React and Vite. Pure logic sits in `src/*.ts` with `node --test` tests, and components in `.tsx`. Vite proxies `/api` to the server. Routes: `/` sign-in, first run and then the shell, `/tokens` the token sample, `/health` the health check (`src/tokens-sample.ts` `pageForPath`).
 - Web shell: `apps/web/src/shell/` (`Shell.tsx` and its parts), `src/shell.css`, and `src/shell-model.ts`, which holds the modules, sync pill and every on-screen word (its test checks the glossary). In development builds `/?role=Technician` previews any built-in role with the sample session, no sign-in needed.
 - Web sign-in: `apps/web/src/auth/` (`AuthApp.tsx` and the sheets), `src/auth.css`, `src/auth-model.ts` (one reducer for every auth screen), `src/auth-api.ts` (typed answers, including no connection), `src/auth-copy.ts` (every word, checked against the glossary), `src/device.ts` (device id and the last organisation, email and name in localStorage) and `src/site-fields.ts` (time zone and currency choices).
@@ -53,7 +53,7 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 - `packages/session` (`@hum/session`): the role table from `specs/hum-v1.md` (`can(role, action)`; `level(action)` marks company-level-only rows; tested cell by cell against the spec table), the sign-in API's shapes and parsers (`src/auth.ts`: `SessionView`, `setupProblem()`, `sessionFromView()`, which builds the shells' `Session`), and the invented sample session the development previews use.
 - `packages/`: other shared packages land here.
 - Design token sample: web at `/tokens` (`apps/web/src/TokensSample.tsx`), phone from `Design tokens` in the sheet's `Development` group (`apps/mobile/src/TokensSample.tsx`).
-- `scripts/`: `dev.mjs` (local runner), `postgres.mjs` (dev and throwaway test clusters), `dev-mobile.mjs`, `run-proofs.mjs`.
+- `scripts/`: `dev.mjs` (local runner), `postgres.mjs` (dev and throwaway test clusters, and `ensureAppLogin()`, the one place that creates the app login and its grants for dev and tests), `dev-mobile.mjs`, `run-proofs.mjs`.
 - `proofs/`: spec proofs. `offline-sync` and `pm-scheduling` are workspace packages; `import` and `parts-cost-ledger` have no dependencies.
 - `.hum/`: local Postgres data and logs, gitignored. Delete it to reset the dev database.
 
@@ -77,7 +77,7 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 - `person`, `login` (email trimmed and lower-cased, unique in the organisation) and `auth_session` (only the SHA-256 of the token; ending one is `removeRecord` with `ended_reason`) are organisation-scoped record tables, never in `SYNC_REGISTRY`. `sign_in_failure` is add-only, and its insert trigger also writes an audit entry. Sign-in checks the pause, verifies the password and records a failed try in one transaction holding `pg_advisory_xact_lock` on the organisation and email, so one email's tries are judged one at a time across server processes.
 - `organisation.units` is `us` or `metric` (default `us`, `0005_organisation_units.sql`), picked at first run (Foundation rule 12). The session view's `organisation.units` carries it, so starter asset types and label paper read it from there.
 - Never edit an applied migration; add a new numbered file.
-- The server must connect as a role that is not a superuser (a superuser can bypass the triggers). It needs `SELECT, INSERT, UPDATE` on the tables and `USAGE` on the sequences, nothing more.
+- The server must connect as a role that is not a superuser (a superuser can bypass the triggers). It needs `SELECT, INSERT, UPDATE` on the tables and `USAGE` on the sequences, nothing more. It refuses to start as a login that is a superuser, owns (or belongs to a role that owns) the `public` schema or anything in it, can create roles, or may set `session_replication_role`. Migrations run as the owner; `README.md` "Host Hum yourself" has the setup. `packages/db/test/app-login.test.ts` checks the app login can't switch the triggers off.
 
 ## Sync
 
@@ -92,7 +92,7 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 ## Testing
 
 - Prefer `node:test` with behavior assertions. Tests live in each app's `test/` folder.
-- Server and `@hum/db` tests use `DATABASE_URL` when set (CI does this) and otherwise start a throwaway cluster through `scripts/postgres.mjs`. This needs `initdb` and `pg_ctl` installed locally. `freshDatabase()` from `@hum/db/testing` creates and drops a database per test file, with `pool` (setup) and `appPool` (a throwaway non-superuser role, the way the app runs), so the test role needs `CREATEDB` and `CREATEROLE`.
+- Server and `@hum/db` tests use `DATABASE_URL` when set (CI does this) and otherwise start a throwaway cluster through `scripts/postgres.mjs`. This needs `initdb` and `pg_ctl` installed locally. `freshDatabase()` from `@hum/db/testing` creates and drops a database per test file, with `pool` (setup) and `appPool` (a throwaway non-superuser role from `ensureAppLogin()`, the way the app runs), so the test role needs `CREATEDB` and `CREATEROLE`.
 - Server sync tests go through `apps/server/test/sync-harness.ts`: it sets up the organisation through first run, adds people with logins, and each device signs in and syncs with its own token.
 - Before a PR: `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` all pass. CI (`.github/workflows/ci.yml`) runs exactly these on Ubuntu with a Postgres 16 service.
 
