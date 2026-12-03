@@ -181,23 +181,35 @@
 
 .auth-note {
   display: grid;
-  gap: 2px;
-  padding: 10px var(--space-md);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px var(--space-sm);
+  padding: var(--space-md) var(--space-lg);
   border-radius: var(--radius-md);
   background: var(--bg-tray);
   border: 1px solid var(--border-hairline);
 }
+.auth-note:has(> .shell-icon) {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.auth-note > .shell-icon {
+  grid-row: span 2;
+  margin-top: 1px;
+  color: var(--text-muted);
+}
 .auth-note p {
   margin: 0;
+  color: var(--text-secondary);
 }
-.auth-note-title {
+.auth-note p.auth-note-title {
   font-weight: 600;
+  color: var(--text-primary);
 }
 .auth-note.tone-redline {
   background: var(--signal-redline-bg);
-  border-color: transparent;
+  border-color: color-mix(in srgb, var(--signal-redline) 24%, transparent);
 }
-.auth-note.tone-redline .auth-note-title {
+.auth-note.tone-redline > .shell-icon,
+.auth-note.tone-redline p.auth-note-title {
   color: var(--signal-redline-text);
 }
 

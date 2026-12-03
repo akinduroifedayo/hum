@@ -160,6 +160,7 @@ export function FirstRunSheet({
         {screen.note ? (
           <SheetNote
             tone="neutral"
+            icon={screen.note.kind === "no_connection" ? "wifi-off" : undefined}
             title={
               screen.note.kind === "no_connection"
                 ? authCopy.noConnection

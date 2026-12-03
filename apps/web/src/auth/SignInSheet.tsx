@@ -22,6 +22,7 @@ function Note({ note }: { note: SignInNote | null }) {
       return (
         <SheetNote
           tone="redline"
+          icon="lock"
           title={authCopy.pausedTitle}
           body={authCopy.pausedBody}
         />
@@ -30,6 +31,7 @@ function Note({ note }: { note: SignInNote | null }) {
       return (
         <SheetNote
           tone="neutral"
+          icon="wifi-off"
           title={authCopy.noConnection}
           body={authCopy.noConnectionBody}
         />

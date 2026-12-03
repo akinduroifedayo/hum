@@ -120,15 +120,18 @@ export function PasswordInput({
 
 export function SheetNote({
   tone,
+  icon,
   title,
   body,
 }: {
   tone: "neutral" | "redline";
+  icon?: "lock" | "wifi-off";
   title: string;
   body: string;
 }) {
   return (
     <div className={`auth-note tone-${tone}`} role="status">
+      {icon ? <Icon id={icon} size={16} /> : null}
       <p className="auth-note-title">{title}</p>
       <p>{body}</p>
     </div>
