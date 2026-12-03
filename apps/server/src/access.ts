@@ -118,12 +118,21 @@ export function managesAnyone(actor: PersonRoles): boolean {
   );
 }
 
+/** Company roles apply at every site, including any site the actor administers. */
+export function mayViewPerson(
+  actor: PersonRoles,
+  companyRole: Role | null,
+  visibleSites: readonly { id: string }[],
+): boolean {
+  if (mayGiveCompanyRole(heldAt(actor, null))) return true;
+  if (companyRole !== null) return managesAnyone(actor);
+  return visibleSites.some(({ id }) => mayManagePeople(heldAt(actor, id)));
+}
+
 /**
- * See a person's page, copy their link, end and restore their access: the
- * actor manages people at every site where the target has a role, and a
- * target with a company role, or with no role anywhere, needs a company-level
- * Admin. A reset link takes over an account, so a site Admin never resets a
- * company Admin. Ending your own access is refused separately.
+ * Issuing links, ending access and restoring access require Admin at every
+ * site where the target has a role. Targets with company roles or no roles
+ * require a company-level Admin. Ending your own access is refused separately.
  */
 export function mayActOn(actor: PersonRoles, target: PersonRoles): boolean {
   if (target.company !== null || target.sites.size === 0)

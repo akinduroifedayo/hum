@@ -246,7 +246,10 @@ export function personPageReducer(
       return {
         kind: "ready",
         person: event.result.value,
-        link: page.kind === "ready" ? page.link : null,
+        link:
+          page.kind === "ready" && event.result.value.may_act
+            ? page.link
+            : null,
         busy: null,
         confirming: false,
       };

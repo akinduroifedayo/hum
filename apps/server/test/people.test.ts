@@ -580,19 +580,58 @@ describe("people and access (#66, Foundation rules 1, 8 and 10)", () => {
       assert.equal(await people(), before);
     });
 
-    it("can't act on a company Admin, nor on someone with a role at another site", async () => {
+    it("opens people at the administered site with read-only account access", async () => {
       const cara = (await listAt(ada, tulsa)).people.find(
         (p) => p.name === "Cara Lindqvist",
       );
       assert.ok(cara);
-      for (const id of [h.admin, cara.id]) {
-        assert.equal(
-          (await call("GET", `/api/people/${id}`, sam.me)).status,
-          403,
-        );
-        for (const action of ["link", "end-access", "restore"] as const)
-          assert.equal((await act(sam.me, id, action)).status, 403, action);
+      const webSignIn = await signIn(sam.email, PASSWORD, "web");
+      assert.equal(webSignIn.status, 200);
+      const cookie = webSignIn.headers.get("set-cookie")?.split(";")[0];
+      assert.ok(cookie);
+      for (const credentials of [sam.me, { cookie }]) {
+        const view = await listAt(credentials, home);
+        for (const id of [h.admin, cara.id]) {
+          assert.equal(view.people.find((p) => p.id === id)?.may_act, false);
+          const shown = await detail(credentials, id);
+          assert.deepEqual(
+            shown.sites.map((site) => site.id),
+            [home],
+          );
+          assert.equal(shown.may_act, false);
+          assert.equal(shown.may_end, false);
+          for (const action of ["link", "end-access", "restore"] as const)
+            assert.equal(
+              (await act(credentials, id, action)).status,
+              403,
+              action,
+            );
+        }
       }
+      assert.equal((await act(ada, cara.id, "end-access")).status, 200);
+      const ended = await detail(sam.me, cara.id);
+      assert.equal(ended.access, "ended");
+      assert.equal(ended.may_act, false);
+      assert.deepEqual(
+        ended.sites.map((site) => site.id),
+        [home],
+      );
+      assert.equal((await act(sam.me, cara.id, "restore")).status, 403);
+    });
+
+    it("limits read-only details to people at a site they administer", async () => {
+      const { person: other } = await add(
+        ada,
+        person("Tali Brooks", [[tulsa, ["Viewer"]]]),
+      );
+      assert.equal(
+        (await listAt(sam.me, home)).people.some((p) => p.id === other.id),
+        false,
+      );
+      assert.equal(
+        (await call("GET", `/api/people/${other.id}`, sam.me)).status,
+        403,
+      );
     });
 
     it("is told an email is taken, without who holds it, when they can't act on its holder", async () => {

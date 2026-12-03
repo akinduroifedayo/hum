@@ -25,6 +25,8 @@ import {
   firstName,
   linkUrl,
   manageableSites,
+  mayOpenPerson,
+  newPeopleMemory,
   outcome,
   placeLine,
   rowMeta,
@@ -206,6 +208,16 @@ describe("what a people answer means", () => {
 });
 
 describe("people list (51-15, 51-25)", () => {
+  it("opens a read-only person online and keeps the saved detail available offline", () => {
+    const person = { ...sam, may_act: false, may_end: false };
+    const memory = newPeopleMemory();
+    assert.equal(mayOpenPerson(person.id, true, memory), true);
+    assert.equal(mayOpenPerson(person.id, false, memory), false);
+    memory.people.set(person.id, person);
+    assert.equal(mayOpenPerson(person.id, false, memory), true);
+    assert.equal(shareableLink(person), null);
+  });
+
   it("shows site roles, a company role as every site, and access in the meta line", () => {
     assert.equal(rowMeta(row({})), "Planner · Storekeeper");
     assert.equal(

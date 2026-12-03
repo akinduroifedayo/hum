@@ -39,6 +39,7 @@ import {
   mayActOn,
   mayGiveCompanyRole,
   mayManagePeople,
+  mayViewPerson,
   personRoles,
   rolesOf,
   siteVisibleTo,
@@ -204,22 +205,24 @@ async function sitesOf(
   return res.rows.map((s) => ({ ...s, roles: s.roles.filter(isRole) }));
 }
 
-/**
- * The person's record when the actor may act on them (Foundation rule 10).
- * Someone who manages nobody gets not_allowed for any id.
- */
+async function readPersonAccess(db: Db, actorId: string, personId: string) {
+  const actor = await personRoles(db, actorId);
+  if (!managesAnyone(actor)) return NOT_ALLOWED;
+  const record = await readRecord(db, actorId, personId);
+  if (!record) return NOT_FOUND;
+  const mayAct = mayActOn(actor, await personRoles(db, personId));
+  return { actor, record, mayAct };
+}
+
+/** Issuing a link, ending access and restoring access act on the whole account. */
 async function guard(
   db: Db,
   actorId: string,
   personId: string,
 ): Promise<PersonRecord | PeopleError> {
-  const actor = await personRoles(db, actorId);
-  if (!managesAnyone(actor)) return NOT_ALLOWED;
-  const record = await readRecord(db, actorId, personId);
-  if (!record) return NOT_FOUND;
-  return mayActOn(actor, await personRoles(db, personId))
-    ? record
-    : NOT_ALLOWED;
+  const access = await readPersonAccess(db, actorId, personId);
+  if ("error" in access) return access;
+  return access.mayAct ? access.record : NOT_ALLOWED;
 }
 
 async function readDetail(
@@ -227,18 +230,21 @@ async function readDetail(
   actorId: string,
   personId: string,
 ): Promise<PersonDetail | PeopleError> {
-  const record = await guard(db, actorId, personId);
-  if ("error" in record) return record;
+  const access = await readPersonAccess(db, actorId, personId);
+  if ("error" in access) return access;
+  const { actor, record, mayAct } = access;
+  const sites = await sitesOf(db, actorId, personId);
+  if (!mayViewPerson(actor, companyRole(record), sites)) return NOT_ALLOWED;
   return {
-    ...rowFields(record, actorId, true),
-    sites: await sitesOf(db, actorId, personId),
+    ...rowFields(record, actorId, mayAct),
+    sites,
     ended: record.access_ended_at
       ? {
           at: record.access_ended_at.toISOString(),
           by_name: record.ended_by_name,
         }
       : null,
-    may_end: personId !== actorId,
+    may_end: mayAct && personId !== actorId,
   };
 }
 

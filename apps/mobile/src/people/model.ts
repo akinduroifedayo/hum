@@ -56,6 +56,15 @@ export const newPeopleMemory = (): PeopleMemory => ({
   people: new Map(),
 });
 
+/** All listed people open online; offline the phone needs a saved detail. */
+export function mayOpenPerson(
+  personId: string,
+  live: boolean,
+  memory: PeopleMemory,
+): boolean {
+  return live || memory.people.has(personId);
+}
+
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? "";
 
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");

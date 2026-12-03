@@ -116,7 +116,7 @@ function RolesSection({
           )}
         </li>
       </ul>
-      {ended ? (
+      {ended && person.may_act ? (
         <p className="person-note">{peopleCopy.changeAfterRestoring(first)}</p>
       ) : null}
     </section>

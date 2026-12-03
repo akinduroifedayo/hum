@@ -16,6 +16,7 @@ import {
   failureEffect,
   filterPeople,
   mayManagePeople,
+  mayStart,
   NO_FILTER,
   onlyYou,
   openAddForm,
@@ -265,6 +266,25 @@ describe("person page", () => {
     const page = openPersonPage("lena", issued);
     assert.equal(page.kind === "ready" && page.link, link);
     assert.equal(openPersonPage("owen", issued).kind, "loading");
+  });
+
+  it("keeps a read-only person open without actions or a previously issued link", () => {
+    const issued = openPersonPage("lena", { person: lenaPage, link });
+    const person = { ...lenaPage, may_act: false, may_end: false };
+    const page = personPageReducer(issued, {
+      type: "loaded",
+      result: { ok: true, value: person },
+    });
+    assert.deepEqual(page, {
+      kind: "ready",
+      person,
+      link: null,
+      busy: null,
+      confirming: false,
+    });
+    assert.equal(mayStart(person, "link"), false);
+    assert.equal(mayStart(person, "end"), false);
+    assert.equal(mayStart({ ...person, access: "ended" }, "restore"), false);
   });
 
   it("copies a link: one call at a time, then shows the new link", () => {

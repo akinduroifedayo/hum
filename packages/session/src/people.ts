@@ -66,7 +66,7 @@ export interface PersonRow {
   link: LinkState | null;
   /** The row is the signed-in person. */
   you: boolean;
-  /** The signed-in person may open, copy a link for, end and restore them. */
+  /** The signed-in person may issue links and change access for this account. */
   may_act: boolean;
 }
 
@@ -90,7 +90,7 @@ export interface PersonDetail extends Omit<PersonRow, "roles"> {
   sites: PersonSite[];
   /** `by_name` is null when no person ended it. */
   ended: { at: string; by_name: string | null } | null;
-  /** False for yourself: nobody ends their own access. */
+  /** The signed-in person may end access for this account and it is not their own. */
   may_end: boolean;
 }
 

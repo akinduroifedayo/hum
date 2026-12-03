@@ -34,6 +34,7 @@ import {
   clock,
   filterPeople,
   manageableSites,
+  mayOpenPerson,
   outcome,
   type PeopleMemory,
   rowMeta,
@@ -168,8 +169,6 @@ export function PeopleScreen({
   const unreachable = () => setReach("unreachable");
 
   const rows = list ? filterPeople(list.view.people, query) : [];
-  const opens = (row: PersonRow) =>
-    row.may_act && (live || memory.people.has(row.id));
   const background =
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
   const sites = manageableSites(view);
@@ -279,7 +278,7 @@ export function PeopleScreen({
                   <Row
                     row={row}
                     onPress={
-                      opens(row)
+                      mayOpenPerson(row.id, live, memory)
                         ? () => push({ kind: "person", id: row.id, row })
                         : undefined
                     }
