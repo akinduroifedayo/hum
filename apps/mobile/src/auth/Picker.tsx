@@ -11,6 +11,7 @@ import { firstRun } from "./copy.ts";
 export interface PickerProps {
   visible: boolean;
   title: string;
+  searchLabel?: string;
   options: readonly string[];
   selected: string;
   /** The words shown for an option, such as `Central Time (Chicago)`. */
@@ -41,6 +42,7 @@ export function Picker(props: PickerProps) {
 
 function Body({
   title,
+  searchLabel = firstRun.find(title),
   options,
   selected,
   labelOf,
@@ -115,9 +117,9 @@ function Body({
       <TextInput
         value={query}
         onChangeText={setQuery}
-        placeholder={firstRun.find(title)}
+        placeholder={searchLabel}
         placeholderTextColor={colors.textMuted}
-        accessibilityLabel={firstRun.find(title)}
+        accessibilityLabel={searchLabel}
         autoCorrect={false}
         autoCapitalize="none"
         selectionColor={colors.focus}

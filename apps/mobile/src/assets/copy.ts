@@ -17,6 +17,8 @@ export const assetCopy = {
   optionalParent: "Parent asset (optional)",
   pickLocation: "Choose location",
   pickParent: "Choose parent asset",
+  findLocation: "Find a location",
+  findParent: "Find a parent asset",
   noMatchingPlaces: "No matches.",
   placeUnavailable: "Location unavailable",
   place: "Place in the trees",

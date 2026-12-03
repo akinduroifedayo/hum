@@ -453,6 +453,9 @@ export function AssetForm({
           title={
             placePicker === "location" ? copy.pickLocation : copy.pickParent
           }
+          searchLabel={
+            placePicker === "location" ? copy.findLocation : copy.findParent
+          }
           options={placeOptions.ids}
           selected={
             placePicker === "location"
