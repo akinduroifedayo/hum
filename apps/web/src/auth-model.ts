@@ -70,12 +70,22 @@ export interface FirstRunScreen {
   busy: boolean;
 }
 
+/** The sheet that fades out over the shell in the signed-in moment. */
+export type LeavingSheet =
+  | SignInScreen
+  | FirstRunScreen
+  | { kind: "choose_site" };
+
 export interface SignedInScreen {
   kind: "signed_in";
   view: SessionView;
+  /**
+   * The open site's id, or null while the person chooses one (after a
+   * sign-in with more than one site, DESIGN.md "Choose a site").
+   */
+  site: string | null;
   toast: { id: number; text: string; done: boolean } | null;
-  /** The sheet that is fading out, during the signed-in moment. */
-  leaving: SignInScreen | FirstRunScreen | null;
+  leaving: LeavingSheet | null;
 }
 
 export type Screen =
@@ -89,6 +99,8 @@ export interface AuthState {
   /** False until the server has said whether it is new and who is signed in. */
   booted: boolean;
   remembered: Remembered | null;
+  /** The site this browser last opened, by id. */
+  lastSite: string | null;
   screen: Screen;
 }
 
@@ -112,10 +124,27 @@ export type AuthEvent =
   | { type: "setup_back" }
   | { type: "setup_answered"; result: Result<SessionView> }
   | { type: "entered" }
+  | { type: "site_opened"; site: string }
+  /** `GET /api/session` read again, after the sites changed. */
+  | { type: "session_reread"; result: Result<SessionView> }
   | { type: "sign_out_answered"; result: Result<null> };
 
-export function initialAuthState(remembered: Remembered | null): AuthState {
-  return { booted: false, remembered, screen: { kind: "loading" } };
+export function initialAuthState(
+  remembered: Remembered | null,
+  lastSite: string | null = null,
+): AuthState {
+  return { booted: false, remembered, lastSite, screen: { kind: "loading" } };
+}
+
+/** The sites a person can open: those where they hold a role (as `sessionFromView`). */
+export function openableSites(view: SessionView): SessionView["sites"] {
+  return view.sites.filter((s) => s.roles.length > 0);
+}
+
+/** `wanted` when the person can still open it, else their first site. */
+function siteToOpen(view: SessionView, wanted: string | null): string | null {
+  const sites = openableSites(view);
+  return (sites.find((s) => s.id === wanted) ?? sites[0])?.id ?? null;
 }
 
 function signInScreen(arrival: Arrival, email = ""): SignInScreen {
@@ -170,19 +199,31 @@ function stepOf(field: SetupField): SetupStep | null {
   return index === 0 ? 1 : index === 1 ? 2 : index === 2 ? 3 : null;
 }
 
+/**
+ * Signed in, on the last-opened site. `choose` asks which site first when
+ * there is more than one; a reload with a session never asks.
+ */
 function signedIn(
+  state: AuthState,
   view: SessionView,
-  leaving: SignedInScreen["leaving"],
+  leaving: SignInScreen | FirstRunScreen | null,
   toast: string | null,
+  choose: boolean,
 ): AuthState {
+  const site =
+    choose && openableSites(view).length > 1
+      ? null
+      : siteToOpen(view, state.lastSite);
   return {
     booted: true,
     remembered: rememberedFrom(view),
+    lastSite: site ?? state.lastSite,
     screen: {
       kind: "signed_in",
       view,
+      site,
       toast: toast === null ? null : { id: 1, text: toast, done: true },
-      leaving,
+      leaving: site === null ? null : leaving,
     },
   };
 }
@@ -221,7 +262,7 @@ function boot(
       },
     };
   }
-  if (session?.ok) return signedIn(session.value, null, null);
+  if (session?.ok) return signedIn(state, session.value, null, null, false);
   const failure = session?.error;
   if (failure?.error === "no_connection" || failure?.error === "server_error")
     return { ...state, screen: signIn(sheetNote(failure)) };
@@ -239,7 +280,7 @@ function answerSignIn(
   screen: SignInScreen,
   result: Result<SessionView>,
 ): AuthState {
-  if (result.ok) return signedIn(result.value, screen, null);
+  if (result.ok) return signedIn(state, result.value, screen, null, true);
   const done = { ...screen, busy: false };
   switch (result.error.error) {
     case "wrong_details":
@@ -266,7 +307,13 @@ function answerSetup(
   if (result.ok) {
     const view = result.value;
     const site = view.sites[0]?.name ?? screen.form.siteName.trim();
-    return signedIn(view, screen, authCopy.setUp(view.organisation.name, site));
+    return signedIn(
+      state,
+      view,
+      screen,
+      authCopy.setUp(view.organisation.name, site),
+      false,
+    );
   }
   const done = { ...screen, busy: false };
   const failure = result.error;
@@ -388,6 +435,46 @@ export function authReducer(state: AuthState, event: AuthEvent): AuthState {
     switch (event.type) {
       case "entered":
         return { ...state, screen: { ...screen, leaving: null } };
+      case "site_opened": {
+        if (!openableSites(screen.view).some((s) => s.id === event.site))
+          return state;
+        return {
+          ...state,
+          lastSite: event.site,
+          screen: {
+            ...screen,
+            site: event.site,
+            leaving:
+              screen.site === null ? { kind: "choose_site" } : screen.leaving,
+          },
+        };
+      }
+      case "session_reread": {
+        const { result } = event;
+        if (!result.ok) {
+          const failure = result.error.error;
+          if (failure === "session_ended")
+            return {
+              ...state,
+              screen: signInScreen(
+                "session_ended",
+                state.remembered?.email ?? "",
+              ),
+            };
+          return failure === "signed_out"
+            ? { ...state, screen: signInScreen("fresh") }
+            : state;
+        }
+        const view = result.value;
+        const site =
+          screen.site === null ? null : siteToOpen(view, screen.site);
+        return {
+          ...state,
+          remembered: rememberedFrom(view),
+          lastSite: site ?? state.lastSite,
+          screen: { ...screen, view, site },
+        };
+      }
       case "sign_out_answered": {
         const failure = event.result.ok ? null : event.result.error;
         if (

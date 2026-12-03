@@ -1,0 +1,582 @@
+import {
+  currentSite,
+  type Session,
+  type SiteDetails,
+  type SitesView,
+} from "@hum/session";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Icon } from "../shell/Icon.tsx";
+import { copy, type Layout } from "../shell-model.ts";
+import {
+  currencyText,
+  type SiteChoices,
+  timeZoneLabel,
+} from "../site-fields.ts";
+import type { SitesApi, SitesFailure } from "../sites-api.ts";
+import { sitesCopy } from "../sites-copy.ts";
+import {
+  type SiteFormMode,
+  shownRole,
+  siteSubtitle,
+  siteTag,
+} from "../sites-model.ts";
+import { SiteForm, type SiteFormOutcome } from "./SiteForm.tsx";
+
+type List =
+  | { kind: "loading" }
+  | { kind: "loaded"; view: SitesView }
+  | { kind: "failed"; failure: SitesFailure };
+
+const skeletonRows = [0, 1, 2, 3, 4];
+
+export interface SitesPageProps {
+  session: Session;
+  organisation: string;
+  online: boolean;
+  api: SitesApi;
+  choices: () => SiteChoices;
+  locale: string;
+  defaults: { timeZone: string; currency: string };
+  layout: Layout;
+  notify: (message: string) => void;
+  /** Re-read `GET /api/session` so the switcher and the shell follow. */
+  onSitesChanged: () => void;
+}
+
+function SettingsTray({
+  organisation,
+  count,
+  notify,
+  onClose,
+}: {
+  organisation: string;
+  count: number | null;
+  notify: (message: string) => void;
+  onClose?: () => void;
+}) {
+  return (
+    <>
+      <div className="settings-head">
+        <h2 className="hum-type-title-section">{sitesCopy.settings}</h2>
+        {onClose ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary tray-close"
+            aria-label={sitesCopy.closeSettingsTray}
+            onClick={onClose}
+          >
+            <Icon id="close" size={16} />
+          </button>
+        ) : null}
+      </div>
+      <nav className="settings-nav" aria-label={sitesCopy.settingsNav}>
+        <p className="settings-group">{organisation}</p>
+        <span className="settings-item is-current" aria-current="page">
+          <Icon id="building" size={16} />
+          {sitesCopy.sites}
+          {count === null ? null : (
+            <span className="settings-count">{count}</span>
+          )}
+        </span>
+        <p className="settings-group">{sitesCopy.you}</p>
+        <button
+          type="button"
+          className="settings-item"
+          onClick={() => notify(sitesCopy.profileLater)}
+        >
+          <Icon id="person" size={16} />
+          {sitesCopy.yourProfile}
+        </button>
+      </nav>
+      <div className="tray-foot">
+        <span>{organisation}</span>
+        {count === null ? null : (
+          <span className="tray-foot-count">{sitesCopy.siteCount(count)}</span>
+        )}
+      </div>
+    </>
+  );
+}
+
+function SitePanel({
+  site,
+  session,
+  choices,
+  locale,
+  now,
+  onEdit,
+  onClose,
+}: {
+  site: SiteDetails;
+  session: Session;
+  choices: () => SiteChoices;
+  locale: string;
+  now: Date;
+  onEdit: () => void;
+  onClose?: () => void;
+}) {
+  const currentId = currentSite(session).id;
+  return (
+    <>
+      <div className="panel-head">
+        <div className="panel-title-row">
+          <span className="site-tile is-strong" aria-hidden="true">
+            {site.code}
+          </span>
+          {onClose ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary tray-close"
+              aria-label={sitesCopy.closeDetails}
+              onClick={onClose}
+            >
+              <Icon id="close" size={16} />
+            </button>
+          ) : null}
+        </div>
+        <h2 className="panel-name site-name">{site.name}</h2>
+        <p className="panel-subtitle">{siteSubtitle(site, currentId, now)}</p>
+        {site.may_edit ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary panel-edit"
+            onClick={onEdit}
+          >
+            <Icon id="pencil" size={14} />
+            {sitesCopy.editSite}
+          </button>
+        ) : null}
+      </div>
+      <dl className="panel-rows">
+        <div>
+          <dt>{sitesCopy.rows.shortCode}</dt>
+          <dd className="is-mono">{site.code}</dd>
+        </div>
+        <div>
+          <dt>{sitesCopy.rows.timeZone}</dt>
+          <dd>{timeZoneLabel(site.time_zone, choices().timeZones)}</dd>
+        </div>
+        <div>
+          <dt>{sitesCopy.rows.currency}</dt>
+          <dd>{currencyText(site.currency, locale)}</dd>
+        </div>
+        <div>
+          <dt>{sitesCopy.rows.people}</dt>
+          <dd className="is-mono">{site.people}</dd>
+        </div>
+        <div>
+          <dt>{sitesCopy.rows.yourRole}</dt>
+          <dd>{shownRole(site, session) ?? copy.emptyValue}</dd>
+        </div>
+      </dl>
+      {site.id === currentId ? null : (
+        <p className="panel-note">{sitesCopy.emptySite(site.name)}</p>
+      )}
+    </>
+  );
+}
+
+function PanelSkeleton() {
+  return (
+    <div className="panel-skeleton" aria-hidden="true">
+      <div className="panel-head">
+        <span className="skeleton is-tile" />
+        <span className="skeleton" style={{ width: 150 }} />
+        <span className="skeleton" style={{ width: 110 }} />
+        <span className="skeleton is-button" />
+      </div>
+      <div className="panel-rows">
+        {[60, 100, 84, 40, 30].map((w) => (
+          <div key={w}>
+            <span className="skeleton" style={{ width: 64 }} />
+            <span className="skeleton" style={{ width: w }} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Settings › Sites (DESIGN.md "Sites list"): only the person's own sites. */
+export function SitesPage({
+  session,
+  organisation,
+  online,
+  api,
+  choices,
+  locale,
+  defaults,
+  layout,
+  notify,
+  onSitesChanged,
+}: SitesPageProps) {
+  const compact = layout === "compact";
+  const [list, setList] = useState<List>({ kind: "loading" });
+  const [picked, setPicked] = useState<string | null>(null);
+  const [form, setForm] = useState<SiteFormMode | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const formReturnRef = useRef<HTMLElement | null>(null);
+  const site = currentSite(session);
+  const now = new Date();
+
+  const load = useCallback(() => {
+    api.list().then((result) => {
+      if (result.ok) setList({ kind: "loaded", view: result.value });
+      else if (
+        result.error.error === "signed_out" ||
+        result.error.error === "session_ended"
+      )
+        onSitesChanged();
+      else
+        setList((was) =>
+          was.kind === "loaded"
+            ? was
+            : { kind: "failed", failure: result.error },
+        );
+    });
+  }, [api, onSitesChanged]);
+
+  useEffect(load, [load]);
+
+  const view = list.kind === "loaded" ? list.view : null;
+  const sites = view?.sites ?? [];
+  const selectedId = picked ?? (compact ? null : site.id);
+  const selected = sites.find((s) => s.id === selectedId) ?? null;
+  const mayCreate = view?.may_create ?? false;
+
+  const openForm = (mode: SiteFormMode) => {
+    formReturnRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setForm(mode);
+  };
+  const closeForm = useCallback(() => {
+    setForm(null);
+    formReturnRef.current?.focus();
+  }, []);
+
+  const onFormDone = useCallback(
+    (outcome: SiteFormOutcome) => {
+      const mode = form;
+      closeForm();
+      if (outcome.kind === "saved") {
+        if (outcome.site) setPicked(outcome.site.id);
+        if (outcome.site || mode?.kind === "new") {
+          load();
+          onSitesChanged();
+        }
+      } else if (outcome.kind === "refused") {
+        setRefused(
+          sitesCopy.refusedBody(
+            mode?.kind === "edit" ? mode.site.name : site.name,
+            mode?.kind === "edit"
+              ? sitesCopy.refusedEdit
+              : sitesCopy.refusedCreate,
+          ),
+        );
+        load();
+        onSitesChanged();
+      } else {
+        onSitesChanged();
+      }
+    },
+    [form, closeForm, load, onSitesChanged, site.name],
+  );
+
+  const count = view ? sites.length : null;
+  const tray = (
+    <SettingsTray
+      organisation={organisation}
+      count={count}
+      notify={notify}
+      onClose={
+        compact
+          ? () => {
+              setDrawerOpen(false);
+              triggerRef.current?.focus();
+            }
+          : undefined
+      }
+    />
+  );
+
+  const panel = selected ? (
+    <SitePanel
+      site={selected}
+      session={session}
+      choices={choices}
+      locale={locale}
+      now={now}
+      onEdit={() => openForm({ kind: "edit", site: selected })}
+      onClose={compact ? () => setPicked(null) : undefined}
+    />
+  ) : list.kind === "loading" && !compact ? (
+    <PanelSkeleton />
+  ) : null;
+
+  return (
+    <>
+      {compact ? (
+        <>
+          <div
+            className={`tray-scrim${drawerOpen ? " is-open" : ""}`}
+            aria-hidden="true"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <aside
+            id={drawerId}
+            className={`shell-tray settings-tray is-drawer${drawerOpen ? " is-open" : ""}`}
+            aria-label={sitesCopy.settings}
+            inert={!drawerOpen}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setDrawerOpen(false);
+                triggerRef.current?.focus();
+              }
+            }}
+          >
+            {tray}
+          </aside>
+        </>
+      ) : (
+        <aside
+          className="shell-tray settings-tray"
+          aria-label={sitesCopy.settings}
+        >
+          {tray}
+        </aside>
+      )}
+      <main className="shell-sheet sites-sheet">
+        <header className="sheet-head">
+          {compact ? (
+            <button
+              ref={triggerRef}
+              type="button"
+              className="hum-btn hum-btn--secondary sites-tray-button"
+              aria-label={sitesCopy.openSettingsTray}
+              aria-expanded={drawerOpen}
+              aria-controls={drawerId}
+              onClick={() => setDrawerOpen(true)}
+            >
+              <Icon id="sidebar" size={16} />
+            </button>
+          ) : null}
+          <nav aria-label={copy.breadcrumb}>
+            <ol className="sheet-crumbs is-chevron">
+              <li>{sitesCopy.settings}</li>
+              <li aria-current="page">{sitesCopy.sites}</li>
+            </ol>
+          </nav>
+          {mayCreate ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--primary sites-new"
+              disabled={!online}
+              onClick={() => openForm({ kind: "new" })}
+            >
+              {sitesCopy.newSite}
+            </button>
+          ) : null}
+        </header>
+        <div className="sites-body">
+          {refused ? (
+            <div className="sites-banner" role="alert">
+              <div>
+                <p className="sites-banner-title">{sitesCopy.refusedTitle}</p>
+                <p>{refused}</p>
+              </div>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => setRefused(null)}
+              >
+                {sitesCopy.ok}
+              </button>
+            </div>
+          ) : null}
+          <div className="sites-title">
+            <h1 className="hum-type-title-page">
+              {sitesCopy.sites}
+              {count === null ? null : (
+                <span className="sites-count">{count}</span>
+              )}
+            </h1>
+            {compact ? null : (
+              <p className="hum-type-body sites-intro">
+                {sitesCopy.sitesIntro}
+              </p>
+            )}
+          </div>
+          {list.kind === "failed" ? (
+            <div className="sites-failed">
+              <div className="auth-note" role="status">
+                <Icon id="wifi-off" size={16} />
+                <p className="auth-note-title">
+                  {list.failure.error === "no_connection"
+                    ? sitesCopy.offlineTitle
+                    : sitesCopy.serverErrorTitle}
+                </p>
+                <p>
+                  {list.failure.error === "no_connection"
+                    ? sitesCopy.loadNoConnection
+                    : sitesCopy.serverErrorBody}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => {
+                  setList({ kind: "loading" });
+                  load();
+                }}
+              >
+                {sitesCopy.tryAgain}
+              </button>
+            </div>
+          ) : (
+            <table
+              className="sites-table"
+              aria-busy={list.kind === "loading"}
+              aria-label={
+                list.kind === "loading" ? sitesCopy.loading : undefined
+              }
+            >
+              <thead>
+                <tr>
+                  <th scope="col">{sitesCopy.columns.code}</th>
+                  <th scope="col">{sitesCopy.columns.name}</th>
+                  <th scope="col">{sitesCopy.columns.timeZone}</th>
+                  <th scope="col">{sitesCopy.columns.currency}</th>
+                  <th scope="col" className="is-number">
+                    {sitesCopy.columns.people}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.kind === "loading"
+                  ? skeletonRows.map((i) => (
+                      <tr key={i} className="is-skeleton">
+                        <td>
+                          <span className="skeleton" style={{ width: 32 }} />
+                        </td>
+                        <td>
+                          <span
+                            className="skeleton"
+                            style={{ width: [168, 196, 120, 280, 104][i] }}
+                          />
+                        </td>
+                        <td>
+                          <span className="skeleton" style={{ width: 112 }} />
+                        </td>
+                        <td>
+                          <span className="skeleton" style={{ width: 30 }} />
+                        </td>
+                        <td className="is-number">
+                          <span className="skeleton" style={{ width: 16 }} />
+                        </td>
+                      </tr>
+                    ))
+                  : sites.map((s) => {
+                      const tag = siteTag(s, site.id, now);
+                      const isSelected = s.id === selected?.id;
+                      return (
+                        <tr
+                          key={s.id}
+                          className={isSelected ? "is-selected" : undefined}
+                          onClick={() => setPicked(s.id)}
+                        >
+                          <td className="is-mono">
+                            <button
+                              type="button"
+                              className="sites-row-button"
+                              aria-pressed={isSelected}
+                              aria-label={sitesCopy.siteDetails(s.name)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPicked(s.id);
+                              }}
+                            >
+                              {s.code}
+                            </button>
+                          </td>
+                          <td>
+                            <span className="sites-name">
+                              <span className="site-name">{s.name}</span>
+                              {tag === "current" ? (
+                                <span className="sites-tag is-current">
+                                  {sitesCopy.current}
+                                </span>
+                              ) : tag === "created_today" ? (
+                                <span className="sites-tag">
+                                  {sitesCopy.createdToday}
+                                </span>
+                              ) : null}
+                            </span>
+                          </td>
+                          <td>
+                            {timeZoneLabel(s.time_zone, choices().timeZones)}
+                          </td>
+                          <td className="is-mono">{s.currency}</td>
+                          <td className="is-mono is-number">{s.people}</td>
+                        </tr>
+                      );
+                    })}
+              </tbody>
+            </table>
+          )}
+          {view && sites.length === 1 && view.may_create && sites[0] ? (
+            <div className="sites-only">
+              <span className="sites-only-tile" aria-hidden="true">
+                <Icon id="building" size={20} />
+              </span>
+              <div>
+                <p className="sites-only-title">
+                  {sitesCopy.onlySiteTitle(sites[0].name)}
+                </p>
+                <p className="hum-type-body sites-only-body">
+                  {sitesCopy.onlySiteBody}
+                </p>
+              </div>
+            </div>
+          ) : null}
+          {compact && selected ? (
+            <section
+              className="site-panel is-inline"
+              aria-label={sitesCopy.siteDetails(selected.name)}
+            >
+              {panel}
+            </section>
+          ) : null}
+        </div>
+      </main>
+      {compact ? null : (
+        <aside
+          className="shell-rail site-panel"
+          aria-label={
+            selected ? sitesCopy.siteDetails(selected.name) : sitesCopy.loading
+          }
+        >
+          {panel}
+        </aside>
+      )}
+      {form ? (
+        <SiteForm
+          key={form.kind === "edit" ? form.site.id : "new"}
+          mode={form}
+          organisation={organisation}
+          online={online}
+          api={api}
+          choices={choices()}
+          locale={locale}
+          defaults={defaults}
+          onDone={onFormDone}
+          onCancel={closeForm}
+        />
+      ) : null}
+    </>
+  );
+}

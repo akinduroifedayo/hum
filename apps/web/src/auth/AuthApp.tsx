@@ -27,12 +27,16 @@ import {
   type KeyValueStore,
   memoryStore,
   type Remembered,
+  readLastSite,
   readRemembered,
+  saveLastSite,
   saveRemembered,
 } from "../device.ts";
-import { Shell } from "../shell/Shell.tsx";
+import { Shell, type ShellSites } from "../shell/Shell.tsx";
 import { type SiteChoices, siteChoices, usableLocale } from "../site-fields.ts";
+import { createSitesApi } from "../sites-api.ts";
 import { AuthFrame } from "./AuthFrame.tsx";
+import { ChooseSiteSheet } from "./ChooseSiteSheet.tsx";
 import { FirstRunSheet } from "./FirstRunSheet.tsx";
 import { ForgotSheet, NoSiteSheet, SignInSheet } from "./SignInSheet.tsx";
 
@@ -107,9 +111,10 @@ function Sheet({
 /** Signed out, first run and signed in, on the server's word. */
 export function AuthApp() {
   const api = useMemo(() => createAuthApi(), []);
+  const sitesApi = useMemo(() => createSitesApi(), []);
   const store = useMemo(browserStore, []);
   const [state, dispatch] = useReducer(authReducer, store, (s) =>
-    initialAuthState(readRemembered(s)),
+    initialAuthState(readRemembered(s), readLastSite(s)),
   );
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
   const { screen } = state;
@@ -149,6 +154,10 @@ export function AuthApp() {
   useEffect(() => {
     if (state.remembered) saveRemembered(store, state.remembered);
   }, [store, state.remembered]);
+
+  useEffect(() => {
+    if (state.lastSite) saveLastSite(store, state.lastSite);
+  }, [store, state.lastSite]);
 
   const pausedFor =
     screen.kind === "sign_in" && screen.note?.kind === "paused"
@@ -201,14 +210,64 @@ export function AuthApp() {
       .then((result) => dispatch({ type: "sign_out_answered", result }));
   }, [api]);
 
-  const view = screen.kind === "signed_in" ? screen.view : null;
-  const session = useMemo(() => (view ? sessionFromView(view) : null), [view]);
+  const onSitesChanged = useCallback(() => {
+    api
+      .session()
+      .then((result) => dispatch({ type: "session_reread", result }));
+  }, [api]);
 
-  if (screen.kind === "signed_in" && session) {
+  const view = screen.kind === "signed_in" ? screen.view : null;
+  const openSite = screen.kind === "signed_in" ? screen.site : null;
+  // Any session for the person (the chooser reads its sites and roles), and the open one.
+  const anySession = useMemo(
+    () => (view ? sessionFromView(view) : null),
+    [view],
+  );
+  const session = useMemo(() => {
+    const code = view?.sites.find((s) => s.id === openSite)?.code;
+    return view && code ? sessionFromView(view, code) : null;
+  }, [view, openSite]);
+
+  const sites = useMemo<ShellSites | null>(
+    () =>
+      view
+        ? {
+            organisation: view.organisation.name,
+            online,
+            api: sitesApi,
+            choices,
+            locale,
+            defaults,
+            onSitesChanged,
+            onSwitchSite: (site) => dispatch({ type: "site_opened", site }),
+          }
+        : null,
+    [view, online, sitesApi, choices, locale, defaults, onSitesChanged],
+  );
+
+  const chooser = (leaving: boolean) =>
+    screen.kind === "signed_in" && anySession ? (
+      <div className="auth-swap">
+        <ChooseSiteSheet
+          session={anySession}
+          organisation={screen.view.organisation.name}
+          email={screen.view.person.email}
+          lastSite={state.lastSite}
+          message={leaving ? null : (screen.toast?.text ?? null)}
+          onOpen={
+            leaving ? noop : (site) => dispatch({ type: "site_opened", site })
+          }
+          onSignOut={leaving ? noop : onSignOut}
+        />
+      </div>
+    ) : null;
+
+  if (screen.kind === "signed_in" && session && sites) {
     return (
       <>
         <Shell
           session={session}
+          sites={sites}
           email={screen.view.person.email}
           sync={{ kind: "synced" }}
           toast={screen.toast}
@@ -217,17 +276,29 @@ export function AuthApp() {
         />
         {screen.leaving ? (
           <AuthFrame leaving>
-            <Sheet
-              screen={screen.leaving}
-              remembered={state.remembered}
-              choices={choices}
-              dispatch={noop}
-              onSignIn={noop}
-              onNext={noop}
-            />
+            {screen.leaving.kind === "choose_site" ? (
+              chooser(true)
+            ) : (
+              <Sheet
+                screen={screen.leaving}
+                remembered={state.remembered}
+                choices={choices}
+                dispatch={noop}
+                onSignIn={noop}
+                onNext={noop}
+              />
+            )}
           </AuthFrame>
         ) : null}
       </>
+    );
+  }
+
+  if (screen.kind === "signed_in" && screen.site === null && anySession) {
+    return (
+      <AuthFrame status={signedOutStatus(state, online)}>
+        {chooser(false)}
+      </AuthFrame>
     );
   }
 

@@ -701,6 +701,9 @@ button.sync-pill {
   border-radius: var(--radius-pill);
   background: var(--tone);
 }
+.sync-pill.is-offline .sync-dot {
+  background: var(--text-muted);
+}
 
 .shell-toast-region {
   position: fixed;

@@ -156,8 +156,10 @@
 .auth-chevron .auth-input.has-trailing {
   padding-right: calc(var(--space-md) + 20px);
 }
-.auth-chevron input::-webkit-calendar-picker-indicator {
-  display: none;
+.auth-chevron input::-webkit-calendar-picker-indicator,
+.auth-chevron input::-webkit-list-button {
+  display: none !important;
+  opacity: 0;
 }
 .auth-chevron .shell-icon {
   position: absolute;

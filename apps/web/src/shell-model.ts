@@ -19,7 +19,13 @@ export type IconId =
   | "wifi-off"
   | "check-circle"
   | "sign-out"
-  | "key";
+  | "key"
+  | "chevron-right"
+  | "check"
+  | "building"
+  | "pencil"
+  | "person"
+  | "sidebar";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";
@@ -61,7 +67,6 @@ export type LaterFeature =
   | "newAsset"
   | "addLocation"
   | "commandMenu"
-  | "siteSwitcher"
   | "manage"
   | "conflictInbox";
 
@@ -69,7 +74,6 @@ const laterMessages: Record<LaterFeature, string> = {
   newAsset: "Adding assets is coming in a later version.",
   addLocation: "Adding locations is coming in a later version.",
   commandMenu: "The command menu is coming in a later version.",
-  siteSwitcher: "Switching sites is coming in a later version.",
   manage: "The Manage menu is coming in a later version.",
   conflictInbox: "The Conflict Inbox is coming in a later version.",
 };
@@ -113,6 +117,7 @@ export const copy = {
   hum: "Hum",
   siteBadgeLabel: (code: string, name: string) => `Site ${code}, ${name}`,
   manage: "Manage",
+  settings: "Settings",
   accountLabel: (name: string) => `Your account, ${name}`,
   roleAtSite: (role: string, site: string) => `${role} · ${site}`,
   signOut: "Sign out",
@@ -150,6 +155,7 @@ export const copy = {
   railRows: ["Asset state", "Condition signal", "Criticality", "QR label"],
   emptyValue: "—",
   syncLabel: "Sync status: ",
+  noConnection: "No connection",
 } as const;
 
 export type Layout = "wide" | "compact";

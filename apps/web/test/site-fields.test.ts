@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   currencyOptions,
   currencyText,
+  plainZoneLabel,
   resolveTimeZone,
   siteChoices,
   timeZoneLabel,
@@ -90,5 +91,22 @@ describe("currency text", () => {
 
   it("is the bare code when there is no name for it", () => {
     assert.equal(currencyText("XQQ", "en-US"), "XQQ");
+  });
+});
+
+describe("plain time zone words", () => {
+  it("puts the city after the generic name, dropping a region the engine adds", () => {
+    assert.equal(
+      plainZoneLabel("Mountain Time (Canada)", "America/Edmonton"),
+      "Mountain Time (Edmonton)",
+    );
+    assert.equal(
+      plainZoneLabel("Central Time", "America/Chicago"),
+      "Central Time (Chicago)",
+    );
+    assert.equal(
+      plainZoneLabel("Coordinated Universal Time", "UTC"),
+      "Coordinated Universal Time",
+    );
   });
 });
