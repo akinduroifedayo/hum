@@ -1,0 +1,16 @@
+path,run,previous_frame,first_header_frame,first_content_frame,lower_bound_ms,upper_bound_ms,previous_frame_capture_end_from_click_call_ms
+root,1,31,32,32,0,795,551
+root,2,59,60,60,0,593,310
+root,3,87,88,88,0,568,401
+root,4,115,116,116,0,524,299
+root,5,144,145,145,0,606,449
+location,1,36,37,37,0,499,334
+location,2,64,65,65,0,423,160
+location,3,93,94,94,0,510,343
+location,4,121,122,122,0,455,269
+location,5,149,150,150,0,355,116
+detail,1,41,42,42,0,345,160
+detail,2,70,71,71,0,492,325
+detail,3,98,99,99,0,464,256
+detail,4,126,127,127,0,354,138
+detail,5,155,156,156,0,433,262

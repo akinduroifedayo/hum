@@ -1,0 +1,9 @@
+   code   |         name          |               site_id                | live_assets | roots | children | typed | locations | distinct_asset_codes |   site_admins
+----------+-----------------------+--------------------------------------+-------------+-------+----------+-------+-----------+----------------------+------------------
+ Q70-LOAD | Q70 Android Load Yard | 20098edd-c5cd-49f6-a454-62cb178ea529 |       10000 |  1000 |     9000 |  1000 |         1 |                10000 | {"Quinn Sample"}
+(1 row)
+
+   location    |      name      |   code   | asset_type |   state    |      make       | model | serial_number | installed_on | live_children
+---------------+----------------+----------+------------+------------+-----------------+-------+---------------+--------------+---------------
+ Load Test Bay | Load Pump 0001 | AST-0001 | Pump       | in_service | Example Foundry | QA-P1 | Q70-P-0001    | 2026-01-15   |             9
+(1 row)

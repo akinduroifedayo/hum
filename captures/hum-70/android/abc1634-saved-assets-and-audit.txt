@@ -1,0 +1,11 @@
+AST-0001|Atlas|North Receiving|none|Nova|Zed|in_service
+AST-0002|Bex|North Receiving|Atlas|||in_service
+AST-0003|Coda|North Receiving|Bex|||in_service
+AST-0004|Delta|North Receiving|Coda|||in_service
+AST-0005|Echo|North Receiving|Delta|||in_service
+AST-0006|Rlux|North Receiving|Echo|||in_service
+AST-0007|Koss|South Storage|none|||in_service
+AST-0008|Ivy|North Receiving|Atlas|||in_service
+AST-0009|Oak|North Receiving|Atlas|Ash||in_service
+Oak|create|||1
+Oak|update||Ash|1
