@@ -93,9 +93,7 @@ export function SitesScreen({
     const timer = setInterval(load, RETRY_MS);
     return () => clearInterval(timer);
   }, [load, reach]);
-  useBack(
-    useCallback(() => (form ? setForm(null) : onClose()), [form, onClose]),
-  );
+  useBack(onClose, form === null);
 
   const changed = (saved: SiteDetails | null) => {
     setForm(null);
@@ -110,124 +108,133 @@ export function SitesScreen({
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
-      <ScreenBar
-        title={ios ? null : sitesScreen.title}
-        leading={
-          ios ? (
-            <BarButton
-              label={sitesScreen.back}
-              icon="chevron-left"
-              onPress={onClose}
-            />
-          ) : (
-            <BarIcon
-              label={sitesScreen.back}
-              icon="arrow-left"
-              onPress={onClose}
-            />
-          )
-        }
-        trailing={
-          ios && list.mayCreate ? (
-            <BarButton
-              label={sitesScreen.newSite}
-              align="end"
-              disabled={!list.createEnabled}
-              onPress={openNew}
-            />
-          ) : null
-        }
-      />
-      {!ios && notice === "no-connection" ? <NoConnectionBanner /> : null}
-      <ScrollView
-        contentContainerStyle={[
-          ios ? styles.iosBody : styles.androidBody,
-          { paddingBottom: insets.bottom + spacing["3xl"] * 2 },
-        ]}
+      <View
+        style={StyleSheet.absoluteFill}
+        pointerEvents={form ? "none" : "auto"}
+        accessibilityElementsHidden={form !== null}
+        importantForAccessibility={form ? "no-hide-descendants" : "auto"}
       >
-        {ios ? (
-          <HumText
-            type="large-title"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-            style={styles.largeTitle}
-          >
-            {sitesScreen.title}
-          </HumText>
-        ) : null}
-        {ios && notice === "no-connection" ? (
-          <NoConnectionBanner inset />
-        ) : null}
-        {ios && notice === "load-error" ? (
-          <Banner
-            icon="alert"
-            lead={loadError.title}
-            body={loadError.body}
-            inset
-            action={{ label: loadError.action, onPress: load }}
-          />
-        ) : null}
-        <View
-          style={
-            ios
-              ? [
-                  styles.group,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor:
-                      scheme === "dark" ? colors.hairline : "transparent",
-                  },
-                ]
-              : null
-          }
-        >
-          {list.rows.map((row, i) => (
-            <Fragment key={row.id}>
-              {i > 0 ? (
-                <View
-                  style={[
-                    styles.divider,
-                    { backgroundColor: colors.hairline },
-                    ios ? styles.dividerInset : null,
-                  ]}
-                />
-              ) : null}
-              <Row
-                row={row}
-                onPress={
-                  row.mayEdit ? () => setForm(editSiteForm(row)) : undefined
-                }
+        <ScreenBar
+          title={ios ? null : sitesScreen.title}
+          leading={
+            ios ? (
+              <BarButton
+                label={sitesScreen.back}
+                icon="chevron-left"
+                onPress={onClose}
               />
-            </Fragment>
-          ))}
-        </View>
-        {onlySite ? (
-          <View style={styles.note}>
-            <HumText type="body" color={colors.textSecondary}>
-              {sitesScreen.onlySite.title(onlySite.name)}
-            </HumText>
-            <HumText type="body" color={colors.textMuted}>
-              {sitesScreen.onlySite.body}
-            </HumText>
-          </View>
-        ) : null}
-      </ScrollView>
-      {!ios && list.mayCreate ? (
-        <View style={[styles.fabSlot, { bottom: insets.bottom + spacing.lg }]}>
-          <NewSiteFab disabled={!list.createEnabled} onPress={openNew} />
-        </View>
-      ) : null}
-      {!ios && notice === "load-error" ? (
-        <Snackbar
-          text={`${loadError.title} ${loadError.body}`}
-          action={{ label: loadError.action, onPress: load }}
-          bottom={
-            insets.bottom +
-            spacing.lg +
-            (list.mayCreate ? fabHeight + spacing.lg : 0)
+            ) : (
+              <BarIcon
+                label={sitesScreen.back}
+                icon="arrow-left"
+                onPress={onClose}
+              />
+            )
+          }
+          trailing={
+            ios && list.mayCreate ? (
+              <BarButton
+                label={sitesScreen.newSite}
+                align="end"
+                disabled={!list.createEnabled}
+                onPress={openNew}
+              />
+            ) : null
           }
         />
-      ) : null}
+        {!ios && notice === "no-connection" ? <NoConnectionBanner /> : null}
+        <ScrollView
+          contentContainerStyle={[
+            ios ? styles.iosBody : styles.androidBody,
+            { paddingBottom: insets.bottom + spacing["3xl"] * 2 },
+          ]}
+        >
+          {ios ? (
+            <HumText
+              type="large-title"
+              color={colors.textPrimary}
+              accessibilityRole="header"
+              style={styles.largeTitle}
+            >
+              {sitesScreen.title}
+            </HumText>
+          ) : null}
+          {ios && notice === "no-connection" ? (
+            <NoConnectionBanner inset />
+          ) : null}
+          {ios && notice === "load-error" ? (
+            <Banner
+              icon="alert"
+              lead={loadError.title}
+              body={loadError.body}
+              inset
+              action={{ label: loadError.action, onPress: load }}
+            />
+          ) : null}
+          <View
+            style={
+              ios
+                ? [
+                    styles.group,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor:
+                        scheme === "dark" ? colors.hairline : "transparent",
+                    },
+                  ]
+                : null
+            }
+          >
+            {list.rows.map((row, i) => (
+              <Fragment key={row.id}>
+                {i > 0 ? (
+                  <View
+                    style={[
+                      styles.divider,
+                      { backgroundColor: colors.hairline },
+                      ios ? styles.dividerInset : null,
+                    ]}
+                  />
+                ) : null}
+                <Row
+                  row={row}
+                  onPress={
+                    row.mayEdit ? () => setForm(editSiteForm(row)) : undefined
+                  }
+                />
+              </Fragment>
+            ))}
+          </View>
+          {onlySite ? (
+            <View style={styles.note}>
+              <HumText type="body" color={colors.textSecondary}>
+                {sitesScreen.onlySite.title(onlySite.name)}
+              </HumText>
+              <HumText type="body" color={colors.textMuted}>
+                {sitesScreen.onlySite.body}
+              </HumText>
+            </View>
+          ) : null}
+        </ScrollView>
+        {!ios && list.mayCreate ? (
+          <View
+            style={[styles.fabSlot, { bottom: insets.bottom + spacing.lg }]}
+          >
+            <NewSiteFab disabled={!list.createEnabled} onPress={openNew} />
+          </View>
+        ) : null}
+        {!ios && notice === "load-error" ? (
+          <Snackbar
+            text={`${loadError.title} ${loadError.body}`}
+            action={{ label: loadError.action, onPress: load }}
+            bottom={
+              insets.bottom +
+              spacing.lg +
+              (list.mayCreate ? fabHeight + spacing.lg : 0)
+            }
+          />
+        ) : null}
+      </View>
       {form ? (
         <SiteForm
           start={form}

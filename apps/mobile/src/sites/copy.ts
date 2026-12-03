@@ -50,6 +50,17 @@ export const siteForm = {
   failed: "Hum couldn’t save this site. Try again.",
 };
 
+export const discard = {
+  title: "Discard your changes?",
+  /** The site's name before this edit, or null for a new site. */
+  body: (site: string | null) =>
+    site === null
+      ? "This site isn’t saved yet."
+      : `Your edits to ${site} aren’t saved.`,
+  keep: "Keep editing",
+  discard: "Discard",
+};
+
 export const refused = {
   title: "Your roles changed",
   body: (site: string, action: string) =>
