@@ -392,10 +392,8 @@ export class DeviceStore {
   /**
    * Downloads `site` again from the start, after the server refused its
    * cursor. The old copy stays shown until the whole new copy is in, and then
-   * gives way to it. Accepted changes go back in the queue: the server
-   * applies each change_id once, so the same server answers with its stored
-   * receipt, and a server restored without them applies them now. Refused
-   * and unsent changes stay as they are.
+   * gives way to it. Accepted changes go back in the queue; refused and
+   * unsent changes stay as they are.
    */
   startRedownload(siteId: string): void {
     this.db.transaction(() => {
@@ -479,10 +477,6 @@ export class DeviceStore {
     );
   }
 
-  /**
-   * Never lowers a base: a change queued again by a re-download is answered
-   * after later edits that may already build on newer versions.
-   */
   private rebaseLaterEdits(entry: OutboxEntry, receipt: Receipt): void {
     if (receipt.outcome !== "applied" && receipt.outcome !== "merged") return;
     const written = Object.keys(writtenFields(entry.change, receipt));

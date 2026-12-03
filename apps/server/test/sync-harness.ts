@@ -29,7 +29,6 @@ export interface SignedIn {
 export interface Device {
   /** The device id its session carries. */
   id: string;
-  /** Its session token. */
   token: string;
   store: DeviceStore;
   engine: SyncEngine;

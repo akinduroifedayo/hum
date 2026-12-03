@@ -18,7 +18,6 @@ import {
   startSyncHarness,
 } from "./sync-harness.ts";
 
-/** Writes `value` as the device's stored pull cursor for `site`. */
 function setStoredCursor(device: Device, site: string, value: string): void {
   device.store.close();
   const db = new DatabaseSync(device.dbPath);
@@ -29,12 +28,6 @@ function setStoredCursor(device: Device, site: string, value: string): void {
   device.restart();
 }
 
-/**
- * Loads every row of `from` into the clean install `to`, as a restore from a
- * full export would (Restore rule 8): same ids, versions and sessions, but
- * stamped by the new install, whose transaction ids can sit below any cursor
- * the old server gave out. The new install keeps its own migrations.
- */
 async function restoreInto(from: pg.Pool, to: pg.Pool): Promise<void> {
   const tables = await from.query<{ table_name: string }>(
     `SELECT table_name FROM information_schema.tables

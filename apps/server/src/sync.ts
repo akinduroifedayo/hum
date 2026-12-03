@@ -77,7 +77,6 @@ interface Cursor {
 
 const START: Cursor = { txidFloor: 0n, after: null, nextTxidFloor: null };
 
-/** `epoch` is this install's `sync_epoch`; a cursor from any other is refused. */
 function encodeCursor(epoch: string, c: Cursor): string {
   return `${epoch}:${c.txidFloor}.${c.after ?? ""}.${c.nextTxidFloor ?? ""}`;
 }
@@ -87,7 +86,6 @@ const INT8_MAX = 2n ** 63n - 1n;
 const ENCODED_CURSOR =
   /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(0|[1-9]\d*)\.(?:\.|(0|[1-9]\d*)\.(0|[1-9]\d*))$/;
 
-/** Undefined for text this server never writes. Checks syntax only. */
 function decodeCursor(
   text: string,
 ): { epoch: string; cursor: Cursor } | undefined {

@@ -104,10 +104,9 @@ export class ProtocolError extends Error {
 }
 
 /**
- * Pull cursors this server did not give out: malformed, from before #142, or
- * from another server or install. The answer is 400
- * `{ "error": "cursor_refused", "sites": [...] }`; the device drops those
- * sites' cursors and downloads them again.
+ * Pull cursors this server did not give out: malformed, or from another
+ * server or install. The answer is 400
+ * `{ "error": "cursor_refused", "sites": [...] }`.
  */
 export class CursorRefused extends Error {
   override name = "CursorRefused";

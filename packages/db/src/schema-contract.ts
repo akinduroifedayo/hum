@@ -7,8 +7,6 @@ import { MIGRATIONS_TABLE } from "./migrate.ts";
  * - an add-only table (like audit_entry): scope, sync_seq, sync_txid, created_at and
  *   created_by, with triggers that stamp created_by from the actor and refuse
  *   every update and delete.
- * Only migration bookkeeping and the install's identity (`sync_epoch`) are
- * exempt.
  */
 export const EXEMPT_TABLES: ReadonlyArray<string> = [
   MIGRATIONS_TABLE,
