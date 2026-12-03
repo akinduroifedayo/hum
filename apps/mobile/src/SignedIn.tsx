@@ -32,7 +32,7 @@ import {
 } from "./shell/sync";
 import { ShellProvider } from "./shell/ui";
 import { notOnDevice } from "./sites/copy.ts";
-import { mayOpenSite } from "./sites/open.ts";
+import { mayOpenSite, withSavedSite } from "./sites/open.ts";
 import { SitesScreen } from "./sites/SitesScreen";
 import { openPhoneStore } from "./sync";
 import { watchSession } from "./sync/person-store.ts";
@@ -271,7 +271,18 @@ export function SignedIn({
             server={server}
             token={token}
             connection={connection}
-            onChanged={() => refresh.current()}
+            onChanged={(saved) => {
+              if (saved)
+                onProfile((p) => {
+                  const next = withSavedSite(
+                    p.view,
+                    session.currentSiteCode,
+                    saved,
+                  );
+                  return { ...p, view: next.view, siteCode: next.openCode };
+                });
+              refresh.current();
+            }}
             onLost={onLost}
             onClose={() => setShowSites(false)}
           />

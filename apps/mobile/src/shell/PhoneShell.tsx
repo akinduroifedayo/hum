@@ -544,7 +544,7 @@ export function PhoneShell(props: PhoneShellProps) {
 }
 
 function Frame({
-  session: initial,
+  session,
   status,
   openingMessage,
   onSiteChange,
@@ -555,7 +555,6 @@ function Frame({
   const { colors, scheme, platform } = useShell();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<TabId>(defaultTab);
-  const [siteCode, setSiteCode] = useState(initial.currentSiteCode);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [later, setLater] = useState<{ text: string } | null>(
     openingMessage ? { text: openingMessage } : null,
@@ -564,7 +563,6 @@ function Frame({
     useState<ShellStatus["syncError"]>(null);
   const [barHeight, setBarHeight] = useState(0);
 
-  const session = { ...initial, currentSiteCode: siteCode };
   const add = addButton(tab, currentRole(session));
   const centreBar = !hasAddButton(currentRole(session));
   const ios = platform === "ios";
@@ -703,9 +701,7 @@ function Frame({
         session={session}
         onClose={() => setSheetOpen(false)}
         onSelectSite={(code) => {
-          if (!onSiteChange(code)) return;
-          setSiteCode(code);
-          setSheetOpen(false);
+          if (onSiteChange(code)) setSheetOpen(false);
         }}
         onOpenSites={() => {
           setSheetOpen(false);

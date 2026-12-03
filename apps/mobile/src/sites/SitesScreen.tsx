@@ -45,7 +45,7 @@ export function SitesScreen({
   server: string;
   token: string;
   connection: Connection;
-  onChanged: () => void;
+  onChanged: (saved: SiteDetails | null) => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
 }) {
@@ -85,10 +85,10 @@ export function SitesScreen({
     useCallback(() => (form ? setForm(null) : onClose()), [form, onClose]),
   );
 
-  const changed = (_site: SiteDetails | null) => {
+  const changed = (saved: SiteDetails | null) => {
     setForm(null);
     load();
-    onChanged();
+    onChanged(saved);
   };
   const openNew = () => setForm(newSiteForm(phoneDefaults()));
   const background =

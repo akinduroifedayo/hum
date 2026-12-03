@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, it } from "node:test";
-import type { SessionView, SiteDetails, SitesView } from "@hum/session";
+import {
+  currentSite,
+  type SessionView,
+  type SiteDetails,
+  type SitesView,
+  sessionFromView,
+} from "@hum/session";
 import { sitesApi } from "../src/sites/api.ts";
 import {
   noConnection,
@@ -19,7 +25,7 @@ import {
   saveRequest,
 } from "../src/sites/form.ts";
 import { sitesList } from "../src/sites/list.ts";
-import { mayOpenSite } from "../src/sites/open.ts";
+import { mayOpenSite, withSavedSite } from "../src/sites/open.ts";
 
 const SERVER = "http://127.0.0.1:4000";
 const designMd = fs.readFileSync(
@@ -85,6 +91,47 @@ describe("opening a site (50-12)", () => {
       "Connect to the internet once to open it. You can keep working at Dallas Plant 02.",
     );
     assert.equal(notOnDevice.ok, "OK");
+  });
+});
+
+describe("saving a site keeps the open one", () => {
+  const openAfter = (openCode: string, saved: SiteDetails) => {
+    const next = withSavedSite(view, openCode, saved);
+    const session = sessionFromView(next.view, next.openCode);
+    assert.ok(session);
+    return currentSite(session);
+  };
+
+  it("keeps the open site open when its code changes", () => {
+    const site = openAfter("T01", { ...tulsa, code: "T09" });
+    assert.deepEqual([site.id, site.code], ["s-2", "T09"]);
+  });
+
+  it("keeps another open site when a different site's code changes", () => {
+    const site = openAfter("D02", { ...tulsa, code: "T09" });
+    assert.deepEqual([site.id, site.code], ["s-1", "D02"]);
+  });
+
+  it("shows the saved name, time zone and currency before the session answers", () => {
+    const saved = {
+      ...tulsa,
+      name: "Tulsa Plant 1",
+      time_zone: "America/Denver",
+      currency: "CAD",
+    };
+    const site = openAfter("T01", saved);
+    assert.deepEqual(
+      [site.name, site.time_zone, site.currency],
+      ["Tulsa Plant 1", "America/Denver", "CAD"],
+    );
+  });
+
+  it("leaves the session alone for a new site it doesn't hold yet", () => {
+    const created = { ...tulsa, id: "s-9", code: "N01" };
+    assert.deepEqual(withSavedSite(view, "D02", created), {
+      view,
+      openCode: "D02",
+    });
   });
 });
 
