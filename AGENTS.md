@@ -85,7 +85,7 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 
 ## Sync
 
-- `site_member` (site, `person_id`) says who belongs to a site. Pull returns only member sites, and push checks membership when a change arrives, not when it was made.
+- `site_member` (site, `person_id`) says who belongs to a site. Pull returns the live sites visible through membership or a company role in the same organisation. Push checks that visibility and the table’s required permission when the change arrives.
 - `sync_change` keeps every change a device sent, keyed by the device's `change_id`, with its receipt. A change sent again gets the stored receipt, so it applies once. Refused changes are kept too.
 - `sync_conflict` is one open row per clashing field edit (WO rule 19: the field changed since the device's base version, to a different value), keeping base, server and client values. `route` is `conflict_inbox`; resolving is #76.
 - Location writes through the API and sync require `editAssetsAndLocations` via `apps/server/src/access.ts`. The sync registry declares this with `needs`. The database assigns the code and checks parentage while holding a site lock. Phones display an uncoded queued location until upload.
