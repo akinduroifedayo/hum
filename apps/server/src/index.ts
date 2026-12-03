@@ -2,7 +2,11 @@ import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp, createDatabaseCheck } from "./app.ts";
 import { createAuthService } from "./auth.ts";
-import { databaseLoginProblem } from "./database-login.ts";
+import {
+  databaseLocation,
+  databaseLoginProblem,
+  databaseUnreachableMessage,
+} from "./database-login.ts";
 import { createSitesService } from "./sites.ts";
 import { createSyncService } from "./sync.ts";
 
@@ -24,9 +28,8 @@ const pool = new pg.Pool({
 pool.on("error", (err) => console.error("postgres pool error:", err.message));
 
 if (databaseUrl) {
-  const problem = await databaseLoginProblem(pool).catch(
-    (err: Error) =>
-      `Hum won't start: it could not check its database login (${err.message}).`,
+  const problem = await databaseLoginProblem(pool).catch((err) =>
+    databaseUnreachableMessage(err, databaseLocation(databaseUrl)),
   );
   if (problem) {
     console.error(problem);

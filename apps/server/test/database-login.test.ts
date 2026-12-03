@@ -1,47 +1,14 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { once } from "node:events";
-import path from "node:path";
 import { after, before, describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { freshDatabase } from "@hum/db/testing";
 import pg from "pg";
 import { databaseLoginProblem } from "../src/database-login.ts";
 import type { HealthResponse } from "../src/health.ts";
-
-const serverDir = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "..",
-);
+import { startServer } from "./server-process.ts";
 
 function urlOf(pool: pg.Pool): string {
   return pool.options.connectionString ?? "";
-}
-
-function startServer(databaseUrl: string) {
-  const child = spawn(process.execPath, ["src/index.ts"], {
-    cwd: serverDir,
-    env: { ...process.env, DATABASE_URL: databaseUrl, PORT: "0" },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let stdout = "";
-  let stderr = "";
-  child.stdout.on("data", (chunk) => {
-    stdout += chunk;
-  });
-  child.stderr.on("data", (chunk) => {
-    stderr += chunk;
-  });
-  const exited = once(child, "exit").then(([code]) => code as number | null);
-  const listening = new Promise<string>((resolve, reject) => {
-    child.stdout.on("data", () => {
-      const match = stdout.match(/listening on (http:\S+)/);
-      if (match?.[1]) resolve(match[1]);
-    });
-    exited.then(() => reject(new Error(`server exited: ${stderr}`)));
-  });
-  return { child, exited, listening, output: () => ({ stdout, stderr }) };
 }
 
 describe("the server's database login", () => {
