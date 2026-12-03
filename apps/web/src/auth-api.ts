@@ -5,14 +5,12 @@ import {
   type SessionView,
   type SetupRequest,
 } from "@hum/session";
+import * as api from "./api-call.ts";
 
 /** Why a call to the sign-in API didn't give its value. */
-export type Failure =
-  | AuthError
-  | { error: "no_connection" }
-  | { error: "server_error"; status: number };
+export type Failure = api.Failure<AuthError>;
 
-export type Result<T> = { ok: true; value: T } | { ok: false; error: Failure };
+export type Result<T> = api.Result<T, AuthError>;
 
 export type SetupState = "new" | "ready";
 
@@ -38,48 +36,7 @@ function parseSetupState(body: unknown): SetupState {
 export function createAuthApi(
   fetchImpl: typeof fetch = (input, init) => fetch(input, init),
 ): AuthApi {
-  async function call<T>(
-    path: string,
-    init: { method: "GET" } | { method: "POST"; body?: unknown },
-    parse: (body: unknown) => T,
-  ): Promise<Result<T>> {
-    let res: Response;
-    try {
-      res = await fetchImpl(path, {
-        method: init.method,
-        credentials: "same-origin",
-        cache: "no-store",
-        ...(init.method === "POST"
-          ? {
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify("body" in init ? init.body : {}),
-            }
-          : {}),
-      });
-    } catch {
-      return { ok: false, error: { error: "no_connection" } };
-    }
-    const body: unknown =
-      res.status === 204 ? null : await res.json().catch(() => undefined);
-    if (res.ok) {
-      try {
-        return { ok: true, value: parse(body) };
-      } catch {
-        return {
-          ok: false,
-          error: { error: "server_error", status: res.status },
-        };
-      }
-    }
-    return {
-      ok: false,
-      error: parseAuthError(body) ?? {
-        error: "server_error",
-        status: res.status,
-      },
-    };
-  }
-
+  const call = api.createCaller(fetchImpl, parseAuthError);
   return {
     setupState: () => call("/api/setup", { method: "GET" }, parseSetupState),
     session: () => call("/api/session", { method: "GET" }, parseSessionView),

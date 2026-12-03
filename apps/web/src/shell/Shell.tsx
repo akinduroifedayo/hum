@@ -15,7 +15,8 @@ import {
   layoutFor,
   type SyncState,
 } from "../shell-model.ts";
-import { Dock } from "./Dock.tsx";
+import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
+import { Dock, type ShellPage } from "./Dock.tsx";
 import { Rail } from "./Rail.tsx";
 import { StatusBar } from "./StatusBar.tsx";
 import { Toast, type ToastMessage } from "./Toast.tsx";
@@ -39,8 +40,16 @@ function useLayout(): Layout {
 const focusable =
   'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
+export type ShellSites = Omit<
+  SitesPageProps,
+  "session" | "layout" | "notify"
+> & {
+  onSwitchSite: (siteId: string) => void;
+};
+
 export function Shell({
   session,
+  sites,
   email,
   sync,
   toast: announced = null,
@@ -48,6 +57,7 @@ export function Shell({
   onSignOut,
 }: {
   session: Session;
+  sites: ShellSites;
   /** The signed-in person's email; the development preview has none. */
   email?: string;
   sync: SyncState;
@@ -65,6 +75,7 @@ export function Shell({
 
   const [query, setQuery] = useState("");
   const [trayOpen, setTrayOpen] = useState(false);
+  const [page, setPage] = useState<ShellPage>("assets");
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const filterRef = useRef<HTMLInputElement>(null);
@@ -149,14 +160,23 @@ export function Shell({
   return (
     <div className={`shell is-${layout}${entering ? " is-entering" : ""}`}>
       <Dock
-        person={session.person}
+        session={session}
+        organisation={sites.organisation}
         email={email}
-        site={site}
-        role={role}
+        page={page}
         notify={notify}
+        onPage={setPage}
+        onSwitchSite={sites.onSwitchSite}
         onSignOut={onSignOut}
       />
-      {compact ? (
+      {page === "sites" ? (
+        <SitesPage
+          {...sites}
+          session={session}
+          layout={layout}
+          notify={notify}
+        />
+      ) : compact ? (
         <>
           <div
             className={`tray-scrim${drawerOpen ? " is-open" : ""}`}
@@ -181,26 +201,29 @@ export function Shell({
           {tray}
         </aside>
       )}
-      <WorkSheet
-        siteName={site.name}
-        canAddAssets={canAddAssets}
-        assetCount={assetCount}
-        notify={notify}
-        drawer={
-          compact
-            ? {
-                open: drawerOpen,
-                controls: drawerId,
-                triggerRef,
-                onOpen: () => setTrayOpen(true),
-              }
-            : undefined
-        }
-        rail={compact ? rail : null}
-      />
-      {compact ? null : rail}
+      {page === "sites" ? null : (
+        <WorkSheet
+          siteName={site.name}
+          canAddAssets={canAddAssets}
+          assetCount={assetCount}
+          notify={notify}
+          drawer={
+            compact
+              ? {
+                  open: drawerOpen,
+                  controls: drawerId,
+                  triggerRef,
+                  onOpen: () => setTrayOpen(true),
+                }
+              : undefined
+          }
+          rail={compact ? rail : null}
+        />
+      )}
+      {page === "sites" || compact ? null : rail}
       <StatusBar
         sync={sync}
+        online={sites.online}
         siteName={site.name}
         layout={layout}
         commandRef={commandRef}

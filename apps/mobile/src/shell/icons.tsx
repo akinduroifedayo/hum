@@ -66,12 +66,20 @@ const glyphs = {
   },
   "chevron-down": { strokeWidth: 2.4, shapes: [{ d: "M6 9l6 6 6-6" }] },
   "chevron-right": { strokeWidth: 2.4, shapes: [{ d: "M9 5l7 7-7 7" }] },
+  "chevron-left": { strokeWidth: 2.4, shapes: [{ d: "M15 5l-7 7 7 7" }] },
+  "arrow-left": { strokeWidth: 2, shapes: [{ d: "M19 12H5M11 6l-6 6 6 6" }] },
   check: { strokeWidth: 2.4, shapes: [{ d: "M5 12.5l4.5 4.5L19 7.5" }] },
   close: { shapes: [{ d: "M6 6l12 12M18 6L6 18" }] },
   pin: {
     shapes: [
       { d: "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" },
       { circle: [12, 10, 2.5] },
+    ],
+  },
+  building: {
+    strokeWidth: 1.8,
+    shapes: [
+      { d: "M4 20h16M5 20V9.5L12 5l7 4.5V20M9 20v-6.5M12 20v-6.5M15 20v-6.5" },
     ],
   },
   people: {

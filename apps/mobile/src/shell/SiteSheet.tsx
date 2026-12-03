@@ -5,17 +5,18 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { comingLater, sheet } from "./copy.ts";
 import { Icon, type IconName } from "./icons";
-import { touchTarget } from "./layout.ts";
+import { largeTextScale, touchTarget } from "./layout.ts";
 import {
   accountLine,
   type LinkId,
   type SheetRow,
   sheetGroups,
+  siteDetail,
 } from "./sheet.ts";
-import { HumText, inverse, Press, useShell } from "./ui";
+import { codeTile, HumText, inverse, Press, useShell } from "./ui";
 
-const linkIcons: Record<LinkId, IconName> = {
-  sites: "pin",
+const linkIcons: Record<LinkId | "sites", IconName> = {
+  sites: "building",
   locations: "pin",
   people: "people",
   audit: "clock",
@@ -24,30 +25,57 @@ const linkIcons: Record<LinkId, IconName> = {
 
 export function SheetSection({
   title,
+  first = false,
   children,
 }: {
   title: string | null;
+  first?: boolean;
   children: ReactNode;
 }) {
   const { colors, platform, scheme } = useShell();
+  if (platform === "android")
+    return (
+      <View
+        style={[
+          styles.flatSection,
+          !first && {
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: colors.hairlineStrong,
+          },
+        ]}
+      >
+        {title ? (
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            accessibilityRole="header"
+            style={styles.flatTitle}
+          >
+            {title}
+          </HumText>
+        ) : null}
+        {children}
+      </View>
+    );
   return (
     <View style={styles.section}>
       {title ? (
         <HumText
           type="meta"
-          color={platform === "ios" ? colors.textMuted : colors.textSecondary}
+          color={colors.textMuted}
           accessibilityRole="header"
           accessibilityLabel={title}
           style={styles.sectionTitle}
         >
-          {platform === "ios" ? title.toUpperCase() : title}
+          {title.toUpperCase()}
         </HumText>
       ) : null}
       <View
         style={[
           styles.group,
           {
-            backgroundColor: colors.surface,
+            backgroundColor:
+              scheme === "dark" ? colors.surfaceElevated : colors.surface,
             borderColor: scheme === "dark" ? colors.hairline : "transparent",
           },
         ]}
@@ -77,6 +105,9 @@ export function SheetButton({
   strong = false,
   chevron = true,
   selected,
+  lines,
+  stacked = false,
+  tinted = false,
   onPress,
 }: {
   label: string;
@@ -88,31 +119,53 @@ export function SheetButton({
   strong?: boolean;
   chevron?: boolean;
   selected?: boolean;
+  lines?: number;
+  stacked?: boolean;
+  tinted?: boolean;
   onPress?: () => void;
 }) {
   const { colors, platform } = useShell();
+  const text = (
+    <View style={stacked ? styles.stackText : styles.rowText}>
+      <HumText
+        type="body-large"
+        color={danger ? colors.redlineText : colors.textPrimary}
+        style={strong && styles.strong}
+        numberOfLines={lines}
+      >
+        {label}
+      </HumText>
+      {detail ? (
+        <HumText type="body" color={colors.textSecondary} numberOfLines={lines}>
+          {detail}
+        </HumText>
+      ) : null}
+    </View>
+  );
   return (
     <Press
       label={spokenLabel ?? (detail ? `${label}, ${detail}` : label)}
       state={selected === undefined ? undefined : { selected }}
       onPress={onPress}
-      style={[styles.row, { minHeight: touchTarget[platform].size + 8 }]}
+      style={[
+        styles.row,
+        {
+          minHeight: touchTarget[platform].size + 8,
+          backgroundColor: tinted ? colors.focusBg : undefined,
+        },
+      ]}
     >
-      {icon}
-      <View style={styles.rowText}>
-        <HumText
-          type="body-large"
-          color={danger ? colors.redlineText : colors.textPrimary}
-          style={strong && styles.strong}
-        >
-          {label}
-        </HumText>
-        {detail ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {detail}
-          </HumText>
-        ) : null}
-      </View>
+      {stacked ? (
+        <View style={styles.stack}>
+          {icon}
+          {text}
+        </View>
+      ) : (
+        <>
+          {icon}
+          {text}
+        </>
+      )}
       {trailing}
       {chevron && platform === "ios" ? (
         <Icon name="chevron-right" size={14} color={colors.textMuted} />
@@ -122,34 +175,45 @@ export function SheetButton({
 }
 
 function IconTile({ name }: { name: IconName }) {
-  const { colors, scheme } = useShell();
+  const { colors, platform, scheme } = useShell();
+  if (platform === "android")
+    return <Icon name={name} size={20} color={colors.textPrimary} />;
   return (
-    <View
-      style={[
-        styles.iconTile,
-        {
-          backgroundColor:
-            scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
-        },
-      ]}
-    >
+    <View style={[styles.iconTile, codeTile(colors, scheme, false).style]}>
       <Icon name={name} size={20} color={colors.textPrimary} />
+    </View>
+  );
+}
+
+function Radio({ chosen }: { chosen: boolean }) {
+  const { colors } = useShell();
+  const color = chosen ? colors.focus : colors.textSecondary;
+  return (
+    <View style={[styles.radio, { borderColor: color }]}>
+      {chosen ? (
+        <View style={[styles.radioDot, { backgroundColor: color }]} />
+      ) : null}
     </View>
   );
 }
 
 function Row({
   row,
+  choosing,
   onSelectSite,
+  onOpenSites,
   onMessage,
   onSignOut,
 }: {
   row: SheetRow;
+  choosing: boolean;
   onSelectSite: (siteCode: string) => void;
+  onOpenSites: () => void;
   onMessage: (message: string) => void;
   onSignOut: () => void;
 }) {
-  const { colors, scheme } = useShell();
+  const { colors, platform, scheme, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
   if (row.kind === "sign-out") {
     return (
       <SheetButton
@@ -160,49 +224,49 @@ function Row({
       />
     );
   }
+  if (row.kind === "screen") {
+    return (
+      <SheetButton
+        label={row.label}
+        icon={<IconTile name={linkIcons[row.id]} />}
+        onPress={onOpenSites}
+      />
+    );
+  }
   if (row.kind === "link") {
     return (
       <SheetButton
         label={row.label}
-        spokenLabel={
-          row.count === null
-            ? row.label
-            : `${row.label}, ${sheet.peopleCount(row.count)}`
-        }
         icon={<IconTile name={linkIcons[row.id]} />}
-        trailing={
-          row.count === null ? null : (
-            <HumText type="telemetry" color={colors.textSecondary}>
-              {row.count}
-            </HumText>
-          )
-        }
         onPress={() => onMessage(row.message)}
       />
     );
   }
-  const tile = row.current
-    ? inverse(colors, scheme)
-    : {
-        bg: scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
-        fg: colors.textPrimary,
-      };
+  const tile = codeTile(colors, scheme, row.current);
+  const android = platform === "android";
   return (
     <SheetButton
       label={row.site.name}
       spokenLabel={`${row.site.name}, ${row.site.code}, ${row.role}`}
-      detail={row.role}
+      detail={siteDetail(row, large)}
       selected={row.current}
       chevron={false}
+      lines={large ? undefined : 2}
+      stacked={large}
+      tinted={android && choosing && row.current}
       icon={
-        <View style={[styles.codeTile, { backgroundColor: tile.bg }]}>
+        <View style={[styles.codeTile, tile.style]}>
           <HumText type="meta" mono color={tile.fg} style={styles.code}>
             {row.site.code}
           </HumText>
         </View>
       }
       trailing={
-        row.current ? (
+        android ? (
+          choosing ? (
+            <Radio chosen={row.current} />
+          ) : null
+        ) : row.current ? (
           <Icon name="check" size={22} color={colors.focus} />
         ) : null
       }
@@ -216,6 +280,7 @@ export function SiteSheet({
   session,
   onClose,
   onSelectSite,
+  onOpenSites,
   onMessage,
   onSignOut,
   footer,
@@ -224,37 +289,37 @@ export function SiteSheet({
   session: Session;
   onClose: () => void;
   onSelectSite: (siteCode: string) => void;
+  onOpenSites: () => void;
   onMessage: (message: string) => void;
   onSignOut: () => void;
   footer?: ReactNode;
 }) {
   const shell = useShell();
-  const { colors, platform, scheme } = shell;
+  const { colors, platform, scheme, fontScale } = shell;
   const insets = useSafeAreaInsets();
   const site = currentSite(session);
   const ios = platform === "ios";
+  const large = fontScale >= largeTextScale;
+  const avatar = inverse(colors, scheme);
+  const groups = sheetGroups(session);
+  const choosing = (groups.find((g) => g.id === "site")?.rows.length ?? 0) > 1;
 
   const content = (
     <ScrollView
       contentContainerStyle={[
-        styles.content,
+        ios ? styles.content : styles.flatContent,
         { paddingBottom: insets.bottom + spacing["2xl"] },
       ]}
     >
-      <SheetSection title={null}>
+      <SheetSection title={null} first>
         <SheetButton
           label={session.person.name}
           detail={accountLine(session)}
+          lines={large ? undefined : 2}
           strong
           icon={
-            <View
-              style={[styles.avatar, { backgroundColor: colors.ctaPrimaryBg }]}
-            >
-              <HumText
-                type="title-section"
-                color={colors.ctaPrimaryFg}
-                maxScale={1}
-              >
+            <View style={[styles.avatar, { backgroundColor: avatar.bg }]}>
+              <HumText type="title-section" color={avatar.fg} maxScale={1}>
                 {session.person.initials}
               </HumText>
             </View>
@@ -262,19 +327,21 @@ export function SiteSheet({
           onPress={() => onMessage(comingLater.account)}
         />
       </SheetSection>
-      {sheetGroups(session).map((group) => (
+      {groups.map((group) => (
         <SheetSection key={group.id} title={group.title}>
           {group.rows.map((row) => (
             <Row
               key={
                 row.kind === "site"
                   ? row.site.code
-                  : row.kind === "link"
+                  : row.kind === "link" || row.kind === "screen"
                     ? row.id
                     : row.kind
               }
               row={row}
+              choosing={choosing}
               onSelectSite={onSelectSite}
+              onOpenSites={onOpenSites}
               onMessage={onMessage}
               onSignOut={onSignOut}
             />
@@ -295,7 +362,13 @@ export function SiteSheet({
       >
         <View
           accessibilityViewIsModal
-          style={[styles.fill, { backgroundColor: colors.canvas }]}
+          style={[
+            styles.fill,
+            {
+              backgroundColor:
+                scheme === "dark" ? colors.surface : colors.canvas,
+            },
+          ]}
         >
           <View
             accessibilityElementsHidden
@@ -308,6 +381,8 @@ export function SiteSheet({
               type="title-section"
               color={colors.textPrimary}
               accessibilityRole="header"
+              numberOfLines={1}
+              maxScale={1}
               style={styles.iosTitle}
             >
               {site.name}
@@ -320,6 +395,7 @@ export function SiteSheet({
               <HumText
                 type="body-large"
                 color={colors.focus}
+                maxScale={1}
                 style={styles.doneText}
               >
                 {sheet.done}
@@ -354,7 +430,7 @@ export function SiteSheet({
             {
               marginTop: insets.top + spacing["3xl"],
               backgroundColor:
-                scheme === "dark" ? colors.canvas : colors.surfaceElevated,
+                scheme === "dark" ? colors.surface : colors.surfaceElevated,
             },
           ]}
         >
@@ -366,6 +442,7 @@ export function SiteSheet({
               type="title-page"
               color={colors.textPrimary}
               accessibilityRole="header"
+              numberOfLines={large ? undefined : 2}
               style={styles.rowText}
             >
               {site.name}
@@ -388,7 +465,14 @@ export function SiteSheet({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { paddingHorizontal: spacing.lg, gap: spacing["2xl"] },
+  flatContent: {},
   section: { gap: spacing.sm },
+  flatSection: { paddingVertical: spacing.sm },
+  flatTitle: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
+  },
   sectionTitle: { paddingHorizontal: spacing.lg },
   group: {
     borderRadius: radius.sheet,
@@ -404,6 +488,17 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   rowText: { flex: 1, flexShrink: 1 },
+  stack: { flex: 1, gap: spacing.sm, alignItems: "flex-start" },
+  stackText: { alignSelf: "stretch" },
+  radio: {
+    width: 20,
+    height: 20,
+    borderRadius: radius.pill,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  radioDot: { width: 10, height: 10, borderRadius: radius.pill },
   iconTile: {
     width: 32,
     height: 32,

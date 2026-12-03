@@ -7,8 +7,15 @@ import type { SessionView } from "@hum/session";
 import { DeviceStore, TransportError } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { authApi } from "../src/auth/api.ts";
+import { siteChoices } from "../src/auth/choose-site.ts";
 import * as copy from "../src/auth/copy.ts";
-import { firstRun, sessionEnded, signIn, signOut } from "../src/auth/copy.ts";
+import {
+  chooseSite,
+  firstRun,
+  sessionEnded,
+  signIn,
+  signOut,
+} from "../src/auth/copy.ts";
 import { newDeviceId } from "../src/auth/device-id.ts";
 import {
   emptyForm,
@@ -49,6 +56,7 @@ const view: SessionView = {
       code: "D02",
       name: "Dallas Plant 02",
       time_zone: "America/Chicago",
+      currency: "USD",
       roles: ["Admin"],
     },
   ],
@@ -185,6 +193,100 @@ describe("first run", () => {
   });
 });
 
+describe("choose a site", () => {
+  const twoSites: Profile = {
+    ...profile,
+    siteCode: "T01",
+    view: {
+      ...view,
+      sites: [
+        ...view.sites,
+        {
+          id: "s-2",
+          code: "T01",
+          name: "Tulsa Plant 01",
+          time_zone: "America/Chicago",
+          currency: "USD",
+          roles: ["Planner"],
+        },
+        {
+          id: "s-3",
+          code: "X01",
+          name: "Not a member",
+          time_zone: "UTC",
+          currency: "USD",
+          roles: [],
+        },
+      ],
+    },
+  };
+  const afterSignIn = (p: Profile, via: "sign-in" | "setup" = "sign-in") =>
+    run([{ type: "signed-in", profile: p, token: "t-2", via }], {
+      kind: "session-ended",
+      profile: p,
+    });
+
+  it("asks which site after signing in to more than one", () => {
+    assert.deepEqual(afterSignIn(twoSites), {
+      kind: "choose-site",
+      profile: twoSites,
+      token: "t-2",
+    });
+  });
+
+  it("goes straight in with one site, after first run, and on boot", () => {
+    assert.equal(afterSignIn(profile).kind, "signed-in");
+    assert.equal(afterSignIn(twoSites, "setup").kind, "signed-in");
+    const booted = boot({
+      profile: twoSites,
+      token: { token: "t-1", personId: "p-1", server: HUM_CLOUD },
+    });
+    assert.equal(booted.kind, "signed-in");
+  });
+
+  it("opens the site tapped", () => {
+    assert.deepEqual(
+      run([{ type: "site-chosen", siteCode: "D02" }], afterSignIn(twoSites)),
+      {
+        kind: "signed-in",
+        profile: { ...twoSites, siteCode: "D02" },
+        token: "t-2",
+        via: "sign-in",
+      },
+    );
+  });
+
+  it("signs out from the list", () => {
+    const state = run([{ type: "signed-out" }], afterSignIn(twoSites));
+    assert.equal(state.kind === "sign-in" && state.notice, "signed-out");
+  });
+
+  it("lists only the person's own sites, with their role, the last opened marked", () => {
+    assert.deepEqual(siteChoices(twoSites), [
+      {
+        code: "D02",
+        name: "Dallas Plant 02",
+        role: "Admin",
+        lastOpened: false,
+      },
+      {
+        code: "T01",
+        name: "Tulsa Plant 01",
+        role: "Planner",
+        lastOpened: true,
+      },
+    ]);
+    assert.equal(
+      chooseSite.help(5, "Northfield Foods"),
+      "You belong to 5 sites at Northfield Foods. You can switch later by tapping the site code at the top.",
+    );
+    assert.equal(
+      chooseSite.signedInAs("dana@example.test"),
+      "Signed in as dana@example.test",
+    );
+  });
+});
+
 describe("leaving a session", () => {
   it("shows the session-ended screen when the server says session_ended", () => {
     assert.deepEqual(
@@ -265,6 +367,23 @@ describe("profile", () => {
   it("round-trips through its saved text", () => {
     const saved = { ...profile, siteCode: "D02", syncedAt: 1000 };
     assert.deepEqual(parseProfile(JSON.stringify(saved)), saved);
+  });
+
+  it("keeps a profile saved before sites had a currency, with none until the session fills it", () => {
+    const { currency: _, ...site } = view.sites[0] ?? assert.fail();
+    const old = { ...profile, view: { ...view, sites: [site] } };
+    const read = parseProfile(JSON.stringify(old));
+    assert.equal(read?.view.person.id, "p-1");
+    assert.deepEqual(read?.view.sites[0], { ...site, currency: "" });
+    assert.equal(
+      parseProfile(
+        JSON.stringify({
+          ...old,
+          view: { ...view, sites: [{ ...site, currency: 3 }] },
+        }),
+      ),
+      null,
+    );
   });
 
   it("reads nothing from missing or broken text", () => {
@@ -545,6 +664,7 @@ describe("first-run steps", () => {
 
   it("names time zones in plain words first", () => {
     assert.equal(timeZoneLabel("America/Chicago"), "Central Time (Chicago)");
+    assert.equal(timeZoneLabel("America/Edmonton"), "Mountain Time (Edmonton)");
     assert.equal(timeZoneLabel("Not/A_Zone"), "Not/A_Zone");
   });
 });

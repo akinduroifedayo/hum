@@ -9,6 +9,10 @@ import {
   type SetupField,
   type SetupProblem,
   type SetupRequest,
+  SITE_FIELDS,
+  type SiteDetails,
+  type SiteError,
+  type SiteInput,
 } from "@hum/session";
 import {
   CursorRefused,
@@ -21,10 +25,12 @@ import {
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Pool } from "pg";
 import type { AuthService, Identity } from "./auth.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
+import type { SitesService } from "./sites.ts";
 import type { SyncService } from "./sync.ts";
 
 export const SESSION_COOKIE = "hum_session";
@@ -34,6 +40,7 @@ const COOKIE_MAX_AGE = 400 * 24 * 60 * 60;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const MAX_EMAIL = 320;
 const MAX_PASSWORD = 1024;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type SetupText = Exclude<
   SetupField,
@@ -54,6 +61,16 @@ const SETUP_TEXT: Record<SetupText, { cap: number; problem: SetupProblem }> = {
   "site.time_zone": { cap: 64, problem: "bad_time_zone" },
   "site.currency": { cap: 16, problem: "bad_currency" },
 };
+
+const SITE_STATUS = {
+  invalid: 400,
+  bad_request: 400,
+  signed_out: 401,
+  session_ended: 401,
+  not_allowed: 403,
+  not_found: 404,
+  code_taken: 409,
+} as const satisfies Record<SiteError["error"], ContentfulStatusCode>;
 
 export function createDatabaseCheck(pool: Pool): DatabaseCheck {
   return async () => {
@@ -119,6 +136,23 @@ function readSetup(
   };
 }
 
+function readSiteFields(body: unknown): Partial<SiteInput> | SiteError {
+  if (!isObject(body)) return { error: "bad_request" };
+  const fields: readonly string[] = SITE_FIELDS;
+  if (Object.keys(body).some((key) => !fields.includes(key)))
+    return { error: "bad_request" };
+  const input: Partial<SiteInput> = {};
+  for (const name of SITE_FIELDS) {
+    const value = body[name];
+    if (value === undefined) continue;
+    const { cap, problem } = SETUP_TEXT[`site.${name}`];
+    if (typeof value !== "string" || value.length > cap || value.includes("\0"))
+      return { error: "invalid", field: name, problem };
+    input[name] = value;
+  }
+  return input;
+}
+
 async function readBody(c: Context): Promise<unknown> {
   return c.req.json().catch(() => undefined);
 }
@@ -178,7 +212,7 @@ export function createApp({
 }: {
   checkDatabase: DatabaseCheck;
   /** Without them, only the health routes exist. */
-  services?: { auth: AuthService; sync: SyncService };
+  services?: { auth: AuthService; sync: SyncService; sites: SitesService };
 }) {
   const app = new Hono();
 
@@ -190,7 +224,7 @@ export function createApp({
   }
 
   if (!services) return app;
-  const { auth, sync } = services;
+  const { auth, sync, sites } = services;
 
   app.use("/api/*", csrf());
   app.use("/api/*", async (c, next) => {
@@ -273,6 +307,49 @@ export function createApp({
     const who = await identify(c);
     if (!who.ok) return deny(c, who.error, 401);
     return c.json(await auth.view(who.identity.person_id));
+  });
+
+  const siteAnswer = (
+    c: Context,
+    result: SiteDetails | SiteError,
+    status: 200 | 201 = 200,
+  ) =>
+    "error" in result
+      ? c.json(result, SITE_STATUS[result.error])
+      : c.json(result, status);
+
+  app.get("/api/sites", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    return c.json(await sites.list(who.identity.person_id));
+  });
+
+  app.post("/api/sites", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    const fields = readSiteFields(await readBody(c));
+    if ("error" in fields) return siteAnswer(c, fields);
+    const result = await sites.create(who.identity.person_id, {
+      name: "",
+      code: "",
+      time_zone: "",
+      currency: "",
+      ...fields,
+    });
+    return siteAnswer(c, result, 201);
+  });
+
+  app.patch("/api/sites/:id", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return siteAnswer(c, { error: "not_found" });
+    const fields = readSiteFields(await readBody(c));
+    if ("error" in fields) return siteAnswer(c, fields);
+    return siteAnswer(
+      c,
+      await sites.update(who.identity.person_id, id, fields),
+    );
   });
 
   const syncRoute = <T>(

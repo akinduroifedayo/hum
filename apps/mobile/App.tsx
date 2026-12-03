@@ -1,9 +1,11 @@
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useReducer, useState } from "react";
-import { AppState, Platform, View } from "react-native";
+import { Alert, AppState, Platform, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useHumAppearance } from "./src/appearance";
 import { authApi, type PhoneSignIn } from "./src/auth/api.ts";
+import { ChooseSiteScreen } from "./src/auth/ChooseSiteScreen";
+import { signOut } from "./src/auth/copy.ts";
 import { FirstRunScreen } from "./src/auth/FirstRunScreen";
 import { humCloudUrl } from "./src/auth/hum-cloud";
 import { initialState, profileOf, reduce } from "./src/auth/machine.ts";
@@ -134,6 +136,26 @@ export function App() {
                 lastSiteFor(server, answer.session.person.id),
               )
             }
+          />
+        );
+      case "choose-site":
+        return (
+          <ChooseSiteScreen
+            profile={state.profile}
+            onChoose={(siteCode) => dispatch({ type: "site-chosen", siteCode })}
+            onSignOut={() => {
+              const leave = async () => {
+                await holdSignOut(state.profile, state.token);
+                dispatch({ type: "signed-out" });
+                sendPendingSignOut(authApi);
+              };
+              const pending = queuedFor(state.profile);
+              if (pending === 0) return leave();
+              Alert.alert(signOut.title(pending), signOut.body, [
+                { text: signOut.cancel, style: "cancel" },
+                { text: signOut.confirm, onPress: leave },
+              ]);
+            }}
           />
         );
       case "signed-in":

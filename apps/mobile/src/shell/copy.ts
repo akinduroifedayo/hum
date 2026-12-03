@@ -8,10 +8,6 @@ export const comingLater = {
 };
 
 export const sheetLinks = {
-  sites: {
-    label: "Sites & locations",
-    message: "Sites & locations are coming in a later version.",
-  },
   locations: {
     label: "Locations",
     message: "Locations are coming in a later version.",
@@ -70,8 +66,10 @@ export const sheet = {
   done: "Done",
   close: "Close",
   siteGroup: "Site",
+  sites: "Sites",
+  allSites: "all sites",
+  currentSite: "Current site",
   manageGroup: "Manage",
-  peopleCount: (n: number) => `${n} people`,
   devGroup: "Development",
   devRole: (role: string) => `Role: ${role}`,
   devSync: (state: string) => `Sync state: ${state}`,

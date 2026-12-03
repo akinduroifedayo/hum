@@ -7,6 +7,11 @@ import {
 } from "react";
 import { authCopy } from "../auth-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
+import {
+  resolveTimeZone,
+  type TimeZoneOption,
+  timeZoneLabel,
+} from "../site-fields.ts";
 
 export function FieldError({ id, text }: { id: string; text: string | null }) {
   return (
@@ -165,5 +170,48 @@ export function Primary({
         label
       )}
     </button>
+  );
+}
+
+export function TimeZoneInput({
+  control,
+  value,
+  options,
+  readOnly,
+  onChange,
+}: {
+  control: object;
+  value: string;
+  options: readonly TimeZoneOption[];
+  readOnly: boolean;
+  onChange: (zone: string) => void;
+}) {
+  const listId = useId();
+  const [text, setText] = useState(() =>
+    value ? timeZoneLabel(value, options) : "",
+  );
+  return (
+    <>
+      <input
+        {...control}
+        className="hum-input auth-input has-trailing"
+        list={listId}
+        autoComplete="off"
+        spellCheck={false}
+        readOnly={readOnly}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          onChange(resolveTimeZone(e.target.value, options) ?? "");
+        }}
+      />
+      <datalist id={listId}>
+        {options.map((o) => (
+          <option key={o.id} value={o.label}>
+            {o.detail}
+          </option>
+        ))}
+      </datalist>
+    </>
   );
 }

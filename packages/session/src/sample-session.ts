@@ -6,8 +6,11 @@ export interface Person {
 }
 
 export interface Site {
+  id: string;
   code: string;
   name: string;
+  time_zone: string;
+  currency: string;
 }
 
 export interface Session {
@@ -16,16 +19,30 @@ export interface Session {
   /** The person's role at each site, by site code. */
   roleAt: Readonly<Record<string, Role>>;
   currentSiteCode: string;
+  companyRole: Role | null;
 }
 
 export const sampleSession: Session = {
   person: { name: "Dana Reyes", initials: "DR" },
   sites: [
-    { code: "D02", name: "Dallas Plant 02" },
-    { code: "T01", name: "Tulsa Plant 01" },
+    {
+      id: "00000000-0000-4000-8000-000000000d02",
+      code: "D02",
+      name: "Dallas Plant 02",
+      time_zone: "America/Chicago",
+      currency: "USD",
+    },
+    {
+      id: "00000000-0000-4000-8000-000000000701",
+      code: "T01",
+      name: "Tulsa Plant 01",
+      time_zone: "America/Chicago",
+      currency: "USD",
+    },
   ],
   roleAt: { D02: "Supervisor", T01: "Supervisor" },
   currentSiteCode: "D02",
+  companyRole: null,
 };
 
 export function currentSite(session: Session): Site {

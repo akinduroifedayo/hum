@@ -30,6 +30,7 @@ const view: SessionView = {
       code: "D02",
       name: "Dallas Plant 02",
       time_zone: "America/Chicago",
+      currency: "USD",
       roles: ["Admin"],
     },
   ],
@@ -497,5 +498,148 @@ describe("signing out", () => {
       text: "Signing out needs a connection. Check Wi-Fi or the network, then try again.",
       done: false,
     });
+  });
+});
+
+describe("the open site", () => {
+  const site = (id: string, code: string, name: string) => ({
+    id,
+    code,
+    name,
+    time_zone: "America/Chicago",
+    currency: "USD",
+    roles: ["Admin" as const],
+  });
+  const dallas = site("s1", "D02", "Dallas Plant 02");
+  const tulsa = site("s2", "T01", "Tulsa Plant 01");
+  const twoSites: SessionView = { ...view, sites: [dallas, tulsa] };
+
+  const signInWith = (session: SessionView, lastSite: string | null) =>
+    run(
+      initialAuthState(remembered, lastSite),
+      {
+        type: "booted",
+        setup: ok("ready"),
+        session: { ok: false, error: { error: "signed_out" } },
+        defaults,
+      },
+      edit("email", "dana@northfieldfoods.example"),
+      edit("password", "a long enough password"),
+      { type: "sign_in_sent" },
+      { type: "sign_in_answered", result: ok(session) },
+    );
+  const screenOf = (state: AuthState) => {
+    assert.equal(state.screen.kind, "signed_in");
+    return state.screen as Extract<AuthState["screen"], { kind: "signed_in" }>;
+  };
+
+  it("asks which site after a sign-in with more than one, the sheet not leaving yet", () => {
+    const state = signInWith(twoSites, "s2");
+    assert.equal(screenOf(state).site, null);
+    assert.equal(screenOf(state).leaving, null);
+    assert.equal(state.lastSite, "s2");
+  });
+
+  it("goes straight in after a sign-in with one site", () => {
+    const state = signInWith(view, "gone");
+    assert.equal(screenOf(state).site, "s1");
+    assert.equal(screenOf(state).leaving?.kind, "sign_in");
+    assert.equal(state.lastSite, "s1");
+  });
+
+  it("opens the chosen site and plays the signed-in moment from the chooser", () => {
+    const state = run(signInWith(twoSites, null), {
+      type: "site_opened",
+      site: "s2",
+    });
+    assert.equal(screenOf(state).site, "s2");
+    assert.deepEqual(screenOf(state).leaving, { kind: "choose_site" });
+    assert.equal(state.lastSite, "s2");
+  });
+
+  it("ignores a site the person can't open", () => {
+    const state = signInWith(twoSites, null);
+    assert.equal(run(state, { type: "site_opened", site: "nope" }), state);
+  });
+
+  it("reopens the last site on a reload with a session, with no chooser", () => {
+    const state = run(initialAuthState(remembered, "s2"), {
+      type: "booted",
+      setup: ok("ready"),
+      session: ok(twoSites),
+      defaults,
+    });
+    assert.equal(screenOf(state).site, "s2");
+    assert.equal(screenOf(state).leaving, null);
+  });
+
+  it("falls back to the first site when the last one is no longer the person's", () => {
+    const state = run(initialAuthState(remembered, "s9"), {
+      type: "booted",
+      setup: ok("ready"),
+      session: ok(twoSites),
+      defaults,
+    });
+    assert.equal(screenOf(state).site, "s1");
+    assert.equal(state.lastSite, "s1");
+  });
+
+  it("switches between sites and remembers the switch", () => {
+    const open = run(initialAuthState(remembered, "s1"), {
+      type: "booted",
+      setup: ok("ready"),
+      session: ok(twoSites),
+      defaults,
+    });
+    const switched = run(open, { type: "site_opened", site: "s2" });
+    assert.equal(screenOf(switched).site, "s2");
+    assert.equal(screenOf(switched).leaving, null);
+    assert.equal(switched.lastSite, "s2");
+  });
+
+  it("keeps the open site through a reread that edits its code", () => {
+    const open = run(initialAuthState(remembered, "s2"), {
+      type: "booted",
+      setup: ok("ready"),
+      session: ok(twoSites),
+      defaults,
+    });
+    const renamed: SessionView = {
+      ...twoSites,
+      sites: [dallas, { ...tulsa, code: "T1" }],
+    };
+    const state = run(open, { type: "session_reread", result: ok(renamed) });
+    assert.equal(screenOf(state).site, "s2");
+    assert.equal(screenOf(state).view, renamed);
+  });
+
+  it("adds a new site from a reread and stays on the open one", () => {
+    const open = run(initialAuthState(remembered, "s1"), {
+      type: "booted",
+      setup: ok("ready"),
+      session: ok(view),
+      defaults,
+    });
+    const state = run(open, { type: "session_reread", result: ok(twoSites) });
+    assert.equal(screenOf(state).site, "s1");
+    assert.equal(screenOf(state).view.sites.length, 2);
+  });
+
+  it("signs out on a reread the server refuses, and keeps going without a connection", () => {
+    const open = run(initialAuthState(remembered, "s1"), {
+      type: "booted",
+      setup: ok("ready"),
+      session: ok(twoSites),
+      defaults,
+    });
+    assert.equal(
+      run(open, { type: "session_reread", result: noConnection }),
+      open,
+    );
+    const ended = run(open, {
+      type: "session_reread",
+      result: { ok: false, error: { error: "session_ended" } },
+    });
+    assert.equal(signIn(ended).arrival, "session_ended");
   });
 });

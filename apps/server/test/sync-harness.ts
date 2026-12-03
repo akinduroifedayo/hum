@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRecord, type Site, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
-import type { SyncedTable } from "@hum/sync";
+import { SYNC_REGISTRY, type SyncedTable } from "@hum/sync";
 import {
   DeviceStore,
   httpTransport,
@@ -16,9 +16,16 @@ import type pg from "pg";
 import { createApp } from "../src/app.ts";
 import { createAuthService } from "../src/auth.ts";
 import { hashPassword } from "../src/passwords.ts";
+import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
 
 export const PASSWORD = "sample password for tests";
+
+export const WRITABLE_SITES: readonly SyncedTable[] = SYNC_REGISTRY.map((t) =>
+  t.table === "site"
+    ? { ...t, ops: ["update"], writable: ["name", "time_zone", "currency"] }
+    : t,
+);
 
 export interface SignedIn {
   person_id: string;
@@ -48,9 +55,10 @@ export async function startSyncHarness(
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hum-sync-server-"));
   const auth = createAuthService({ pool: db.appPool });
   const sync = createSyncService({ pool: db.appPool, ...options });
+  const sites = createSitesService({ pool: db.appPool });
   const app = createApp({
     checkDatabase: async () => ({ version: "test" }),
-    services: { auth, sync },
+    services: { auth, sync, sites },
   });
   const first = await auth.setup({
     organisation: { name: "Example Foods Ltd", units: "metric" },
@@ -69,7 +77,7 @@ export async function startSyncHarness(
   const organisationId = first.view.organisation.id;
   const emails = new Map([[admin, first.view.person.email]]);
   const stores: DeviceStore[] = [];
-  let sites = 0;
+  let siteCodes = 0;
 
   const harness = {
     ...db,
@@ -117,7 +125,7 @@ export async function startSyncHarness(
         const site = await createRecord<Site>(tx, "site", {
           organisation_id: organisationId,
           name,
-          code: `S${++sites}`,
+          code: `S${++siteCodes}`,
           time_zone: "Europe/Berlin",
           currency: "EUR",
         });

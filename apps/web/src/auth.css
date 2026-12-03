@@ -157,7 +157,8 @@
   padding-right: calc(var(--space-md) + 20px);
 }
 .auth-chevron input::-webkit-calendar-picker-indicator {
-  display: none;
+  /* biome-ignore lint/complexity/noImportantStyles: Chrome's own datalist arrow wins otherwise. */
+  display: none !important;
 }
 .auth-chevron .shell-icon {
   position: absolute;

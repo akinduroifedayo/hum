@@ -11,6 +11,7 @@ import {
   SESSIONS_ACTOR,
   SIGN_IN_ACTOR,
 } from "../src/auth.ts";
+import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
 
 // Invented sample data only.
@@ -43,7 +44,11 @@ async function start() {
   const auth = createAuthService({ pool: db.appPool });
   const app = createApp({
     checkDatabase: async () => ({ version: "test" }),
-    services: { auth, sync: createSyncService({ pool: db.appPool }) },
+    services: {
+      auth,
+      sync: createSyncService({ pool: db.appPool }),
+      sites: createSitesService({ pool: db.appPool }),
+    },
   });
   const post = (path: string, body: unknown, headers = {}, base = BASE) =>
     app.request(`${base}${path}`, {
@@ -176,6 +181,7 @@ describe("first run (Sites rule 10, Foundation rule 7)", () => {
             code: "D02",
             name: "Dallas Plant 02",
             time_zone: "America/Chicago",
+            currency: "USD",
             roles: ["Admin"],
           },
         ],
@@ -684,6 +690,7 @@ describe("repeated wrong tries pause sign-in (Foundation rule 8)", () => {
           services: {
             auth: createAuthService({ pool }),
             sync: createSyncService({ pool }),
+            sites: createSitesService({ pool }),
           },
         }),
       );

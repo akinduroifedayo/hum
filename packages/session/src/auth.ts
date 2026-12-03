@@ -1,5 +1,9 @@
-import { isRole, type Role, roles } from "./roles.ts";
+import { isObject, role, SessionViewError, str } from "./parse.ts";
+import { type Role, roles } from "./roles.ts";
 import type { Session } from "./sample-session.ts";
+import { nameProblem, siteProblem } from "./sites.ts";
+
+export { SessionViewError };
 
 /**
  * The sign-in API's shapes, shared by the server, the web app and the phone.
@@ -19,6 +23,7 @@ export interface SessionSite {
   code: string;
   name: string;
   time_zone: string;
+  currency: string;
   /** Every role the person holds at this site, company-level ones included. */
   roles: Role[];
 }
@@ -84,21 +89,13 @@ export type AuthError =
 
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 1000;
-const MAX_NAME_LENGTH = 200;
 const MAX_EMAIL_LENGTH = 254;
 const EMAIL = /^[^@\s]+@[^@\s]+$/;
-const SITE_CODE = /^[A-Z0-9-]{2,4}$/;
-const CURRENCY = /^[A-Z]{3}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Emails are compared and stored trimmed and lower-cased. */
 export function normaliseEmail(email: string): string {
   return email.trim().toLowerCase();
-}
-
-/** Site codes are stored upper-case (DESIGN.md: 2–4 characters). */
-export function normaliseSiteCode(code: string): string {
-  return code.trim().toUpperCase();
 }
 
 export function isDeviceId(value: unknown): value is string {
@@ -133,12 +130,6 @@ export function passwordProblem(password: string): SetupProblem | null {
   return null;
 }
 
-function nameProblem(name: string): SetupProblem | null {
-  if (name.trim() === "") return "blank";
-  if (name.trim().length > MAX_NAME_LENGTH) return "too_long";
-  return null;
-}
-
 function emailProblem(email: string): SetupProblem | null {
   const normal = normaliseEmail(email);
   if (normal === "") return "blank";
@@ -167,47 +158,12 @@ export function setupProblem(
     ["admin.name", nameProblem(input.admin.name)],
     ["admin.email", emailProblem(input.admin.email)],
     ["admin.password", passwordProblem(input.admin.password)],
-    ["site.name", nameProblem(input.site.name)],
-    [
-      "site.code",
-      input.site.code.trim() === ""
-        ? "blank"
-        : SITE_CODE.test(normaliseSiteCode(input.site.code))
-          ? null
-          : "bad_code",
-    ],
-    ["site.time_zone", input.site.time_zone.trim() === "" ? "blank" : null],
-    [
-      "site.currency",
-      input.site.currency.trim() === ""
-        ? "blank"
-        : CURRENCY.test(input.site.currency.trim().toUpperCase())
-          ? null
-          : "bad_currency",
-    ],
   ];
   for (const [field, problem] of checks) if (problem) return { field, problem };
-  return null;
-}
-
-export class SessionViewError extends Error {
-  override name = "SessionViewError";
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function str(value: unknown, path: string): string {
-  if (typeof value !== "string")
-    throw new SessionViewError(`${path} is not text`);
-  return value;
-}
-
-function role(value: unknown, path: string): Role {
-  if (typeof value !== "string" || !isRole(value))
-    throw new SessionViewError(`${path} is not a role`);
-  return value;
+  const site = siteProblem(input.site);
+  return (
+    site && { field: `site.${site.field}` as const, problem: site.problem }
+  );
 }
 
 function units(value: unknown, path: string): Units {
@@ -249,6 +205,7 @@ export function parseSessionView(body: unknown): SessionView {
         code: str(site.code, `sites[${i}].code`),
         name: str(site.name, `sites[${i}].name`),
         time_zone: str(site.time_zone, `sites[${i}].time_zone`),
+        currency: str(site.currency, `sites[${i}].currency`),
         roles: site.roles.map((r, j) => role(r, `sites[${i}].roles[${j}]`)),
       };
     }),
@@ -317,8 +274,15 @@ export function sessionFromView(
   if (!current) return null;
   return {
     person: { name: view.person.name, initials: initials(view.person.name) },
-    sites: sites.map((s) => ({ code: s.code, name: s.name })),
+    sites: sites.map(({ id, code, name, time_zone, currency }) => ({
+      id,
+      code,
+      name,
+      time_zone,
+      currency,
+    })),
     roleAt: Object.fromEntries(sites.map((s) => [s.code, shownRole(s.roles)])),
     currentSiteCode: current.code,
+    companyRole: view.company_role,
   };
 }

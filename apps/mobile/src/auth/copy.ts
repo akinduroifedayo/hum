@@ -169,3 +169,12 @@ export const firstRun = {
     failed: "Hum couldn’t set up this phone. Try again.",
   },
 };
+
+export const chooseSite = {
+  title: "Choose a site",
+  help: (sites: number, organisation: string) =>
+    `You belong to ${sites} sites at ${organisation}. You can switch later by tapping the site code at the top.`,
+  lastOpened: "Last opened",
+  signedInAs: (email: string) => `Signed in as ${email}`,
+  signOut: "Sign out",
+};

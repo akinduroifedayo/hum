@@ -529,7 +529,8 @@ export interface PhoneShellProps {
   status: ShellStatus;
   /** A message shown once when the shell opens, such as first run's done toast. */
   openingMessage?: string;
-  onSiteChange: (siteCode: string) => void;
+  onSiteChange: (siteCode: string) => boolean;
+  onOpenSites: () => void;
   onSignOut: () => void;
   sheetFooter?: ReactNode;
 }
@@ -543,17 +544,17 @@ export function PhoneShell(props: PhoneShellProps) {
 }
 
 function Frame({
-  session: initial,
+  session,
   status,
   openingMessage,
   onSiteChange,
+  onOpenSites,
   onSignOut,
   sheetFooter,
 }: PhoneShellProps) {
   const { colors, scheme, platform } = useShell();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<TabId>(defaultTab);
-  const [siteCode, setSiteCode] = useState(initial.currentSiteCode);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [later, setLater] = useState<{ text: string } | null>(
     openingMessage ? { text: openingMessage } : null,
@@ -562,7 +563,6 @@ function Frame({
     useState<ShellStatus["syncError"]>(null);
   const [barHeight, setBarHeight] = useState(0);
 
-  const session = { ...initial, currentSiteCode: siteCode };
   const add = addButton(tab, currentRole(session));
   const centreBar = !hasAddButton(currentRole(session));
   const ios = platform === "ios";
@@ -701,9 +701,11 @@ function Frame({
         session={session}
         onClose={() => setSheetOpen(false)}
         onSelectSite={(code) => {
-          setSiteCode(code);
+          if (onSiteChange(code)) setSheetOpen(false);
+        }}
+        onOpenSites={() => {
           setSheetOpen(false);
-          onSiteChange(code);
+          onOpenSites();
         }}
         onMessage={showMessage}
         onSignOut={onSignOut}

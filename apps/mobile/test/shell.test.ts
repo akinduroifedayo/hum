@@ -15,7 +15,7 @@ import {
   touchTarget,
 } from "../src/shell/layout.ts";
 import { previewAs, shortName } from "../src/shell/session.ts";
-import { accountLine, sheetGroups } from "../src/shell/sheet.ts";
+import { accountLine, sheetGroups, siteDetail } from "../src/shell/sheet.ts";
 import { syncPill } from "../src/shell/sync.ts";
 import {
   addButton,
@@ -75,7 +75,7 @@ describe("site & account sheet", () => {
     const manage = (role: Role) =>
       sheetGroups(previewAs(role))
         .find((g) => g.id === "manage")
-        ?.rows.flatMap((r) => (r.kind === "link" ? [r.label] : [])) ?? [];
+        ?.rows.flatMap((r) => (r.kind === "site" ? [] : [r.label])) ?? [];
     assert.deepEqual(
       roles.map((role) => [role, manage(role)]),
       [
@@ -87,7 +87,7 @@ describe("site & account sheet", () => {
         ["Storekeeper", ["Locations"]],
         ["Supervisor", ["Locations"]],
         ["Manager", ["Locations", "Audit trail"]],
-        ["Admin", ["Sites & locations", "People & roles", "Audit trail"]],
+        ["Admin", ["Sites", "People & roles", "Audit trail"]],
       ],
     );
     assert.deepEqual(
@@ -125,18 +125,17 @@ describe("site & account sheet", () => {
     assert.equal(sheetGroups(one)[0]?.rows.length, 1);
   });
 
-  it("shows the people count and later-version messages on Admin rows", () => {
+  it("shows later-version messages and no counts on Admin rows", () => {
     assert.deepEqual(
-      links("Admin").map((r) => [r.label, r.count, r.message]),
+      links("Admin").map((r) => [r.label, "count" in r, r.message]),
       [
         [
-          "Sites & locations",
-          null,
-          "Sites & locations are coming in a later version.",
+          "People & roles",
+          false,
+          "People & roles are coming in a later version.",
         ],
-        ["People & roles", 12, "People & roles are coming in a later version."],
-        ["Audit trail", null, "The audit trail is coming in a later version."],
-        ["Settings", null, "Settings are coming in a later version."],
+        ["Audit trail", false, "The audit trail is coming in a later version."],
+        ["Settings", false, "Settings are coming in a later version."],
       ],
     );
   });
@@ -159,6 +158,34 @@ describe("site & account sheet", () => {
 
   it("puts role and site under the person's name", () => {
     assert.equal(accountLine(sampleSession), "Supervisor · Dallas Plant 02");
+  });
+
+  it("says `all sites` for a company-level role (50-10)", () => {
+    const admin = { ...previewAs("Admin"), companyRole: "Admin" as const };
+    assert.equal(accountLine(admin), "Admin · all sites");
+  });
+
+  it("opens the Sites screen from Manage, for an Admin only", () => {
+    const screens = (role: Role) =>
+      sheetGroups(previewAs(role))
+        .flatMap((g) => g.rows)
+        .filter((r) => r.kind === "screen");
+    assert.deepEqual(screens("Admin"), [
+      { kind: "screen", id: "sites", label: "Sites" },
+    ]);
+    assert.deepEqual(
+      roles.filter((r) => screens(r).length > 0),
+      ["Admin"],
+    );
+  });
+
+  it("names the current site in words at large text, where the check sits far off (50-11)", () => {
+    assert.equal(
+      siteDetail({ role: "Admin", current: true }, true),
+      "Admin · Current site",
+    );
+    assert.equal(siteDetail({ role: "Admin", current: true }, false), "Admin");
+    assert.equal(siteDetail({ role: "Admin", current: false }, true), "Admin");
   });
 
   it("shortens the name in the header to the first initial and surname", () => {

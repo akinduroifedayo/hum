@@ -97,6 +97,32 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M11 13l9-9M16.5 7.5l2.5 2.5M14.5 9.5l2 2" />
     </>
   ),
+  "chevron-right": <path d="M10 7l5 5-5 5" />,
+  check: <path d="M5.5 12.5l4 4 9-9" />,
+  building: (
+    <>
+      <path d="M4 20V8.5L10 5v15M10 9l7 2.5V20M3 20h18" />
+      <path d="M13 13.5h1.5M13 16.5h1.5M6.5 11h1M6.5 14h1" />
+    </>
+  ),
+  pencil: (
+    <>
+      <path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5z" />
+      <path d="M13.5 7l3 3" />
+    </>
+  ),
+  person: (
+    <>
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />
+    </>
+  ),
+  sidebar: (
+    <>
+      <rect x="4" y="5" width="16" height="14" rx="2" />
+      <path d="M9.5 5v14" />
+    </>
+  ),
   "sign-out": (
     <>
       <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />

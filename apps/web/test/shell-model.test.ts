@@ -20,7 +20,6 @@ const laterFeatures: LaterFeature[] = [
   "newAsset",
   "addLocation",
   "commandMenu",
-  "siteSwitcher",
   "manage",
   "conflictInbox",
 ];
