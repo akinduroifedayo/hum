@@ -215,6 +215,39 @@ describe("first runs at the same moment", () => {
   });
 });
 
+describe("passwords are judged in their NFKC form (Foundation rule 1)", () => {
+  let s: Server;
+  before(async () => {
+    s = await start();
+  });
+  after(() => s.close());
+
+  it("first run refuses a password that NFKC makes short or leaked", async () => {
+    const cases: Array<[string, string]> = [
+      ["e\u{301}".repeat(6), "password_too_short"],
+      ["a\u{302}\u{323}".repeat(4), "password_too_short"],
+      [
+        "\u{1f332}\u{1f343}\u{1f6b2}\u{1f327}\u{1f526}\u{1f319}",
+        "password_too_short",
+      ],
+      ["\u{ff51}wertyuiop123", "password_leaked"],
+      ["\u{ff29}\u{ff2c}\u{ff2f}\u{ff36}\u{ff25}YOU1234", "password_leaked"],
+    ];
+    for (const [password, problem] of cases) {
+      const res = await s.post(
+        "/api/setup",
+        setupBody({ admin: { name: "Dana", email: EMAIL, password } }),
+      );
+      assert.equal(res.status, 400, JSON.stringify(password));
+      assert.deepEqual(await res.json(), {
+        error: "invalid",
+        field: "admin.password",
+        problem,
+      });
+    }
+  });
+});
+
 describe("signing in and out", () => {
   let s: Server;
   let personId: string;
@@ -260,6 +293,11 @@ describe("signing in and out", () => {
     });
     assert.equal(session.status, 200);
     assert.equal(((await session.json()) as SessionView).person.id, personId);
+  });
+
+  it("a password signs in by its NFKC form, look-alike characters included", async () => {
+    const res = await signIn({ password: "\u{ff50}ump room seven key" });
+    assert.equal(res.status, 200);
   });
 
   it("web gets an HttpOnly, SameSite=Lax cookie; Secure except on plain-http localhost", async () => {
@@ -409,13 +447,15 @@ describe("signing in and out", () => {
     await withActor(s.pool, "test:setup", (tx) =>
       tx.client.query("UPDATE login SET password_hash = $1", [weak]),
     );
-    assert.equal((await signIn()).status, 200);
+    const lookAlike = "\u{ff50}ump room seven key";
+    assert.equal((await signIn({ password: lookAlike })).status, 200);
     const [login] = await rows<{ password_hash: string; updated_by: string }>(
       s.pool,
       "SELECT password_hash, updated_by FROM login",
     );
     assert.match(login?.password_hash ?? "", /^scrypt\$32768\$8\$3\$/);
     assert.equal(login?.updated_by, personId);
+    assert.equal((await signIn()).status, 200);
   });
 
   it("the audit trail holds no password hash, token or token hash", async () => {

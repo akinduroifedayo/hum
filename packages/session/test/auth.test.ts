@@ -4,6 +4,7 @@ import {
   parseAuthError,
   parsePhoneSignIn,
   parseSessionView,
+  passwordProblem,
   type SessionView,
   SessionViewError,
   sessionFromView,
@@ -139,6 +140,19 @@ describe("first-run form", () => {
       }),
       null,
     );
+  });
+
+  it("counts a password's characters after NFKC, not its UTF-16 units", () => {
+    const sixEmoji = "\u{1f332}\u{1f343}\u{1f6b2}\u{1f327}\u{1f526}\u{1f319}";
+    const tooShort = [
+      sixEmoji,
+      "e\u{301}a\u{301}i\u{301}o\u{301}u\u{301}y\u{301}",
+      "a\u{302}\u{323}".repeat(4),
+    ];
+    for (const password of tooShort)
+      assert.equal(passwordProblem(password), "password_too_short", password);
+    assert.equal(passwordProblem(sixEmoji.repeat(2)), null);
+    assert.equal(passwordProblem("\u{fb03}".repeat(4)), null);
   });
 });
 

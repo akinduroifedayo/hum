@@ -6,6 +6,10 @@ import { passwordProblem, type SetupProblem } from "@hum/session";
  * Password hashing with node:crypto scrypt. A hash names its own parameters
  * (`scrypt$N$r$p$<salt>$<key>`, base64), so they can be raised later: a
  * sign-in with an older hash rehashes it.
+ *
+ * Every function here takes the password in its NFKC form
+ * (`normalisePassword`, applied once where a request is parsed), so the rules
+ * and the hash see the same string.
  */
 
 interface Params {
@@ -53,7 +57,7 @@ function derive(
     () =>
       new Promise((resolve, reject) =>
         scrypt(
-          password.normalize("NFKC"),
+          password,
           salt,
           length,
           { N, r, p, maxmem: MAX_MEMORY },
@@ -111,7 +115,7 @@ function leakedPasswords(): Set<string> {
   return leaked;
 }
 
-/** True when the password is on the bundled leaked-password list, ignoring case. */
+/** True when the password is on the bundled leaked-password list (NFKC, lower-cased). */
 export function isLeakedPassword(password: string): boolean {
   return leakedPasswords().has(password.toLowerCase());
 }

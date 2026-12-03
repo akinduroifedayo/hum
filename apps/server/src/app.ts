@@ -3,6 +3,7 @@ import {
   type Client,
   isClient,
   isDeviceId,
+  normalisePassword,
   type SessionView,
   type SetupRequest,
 } from "@hum/session";
@@ -152,7 +153,7 @@ export function createApp({
       admin: {
         name: field(body, "admin", "name"),
         email: field(body, "admin", "email"),
-        password: field(body, "admin", "password"),
+        password: normalisePassword(field(body, "admin", "password")),
       },
       site: {
         name: field(body, "site", "name"),
@@ -181,7 +182,7 @@ export function createApp({
     const { client, device_id } = device;
     const result = await auth.signIn({
       email: field(body, "email"),
-      password: field(body, "password"),
+      password: normalisePassword(field(body, "password")),
       client,
       device_id,
     });

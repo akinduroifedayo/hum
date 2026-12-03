@@ -102,12 +102,22 @@ export function isClient(value: unknown): value is Client {
 }
 
 /**
+ * Passwords are checked and hashed in their NFKC form, so look-alike
+ * characters can't slip a short or leaked password past the rules.
+ */
+export function normalisePassword(password: string): string {
+  return password.normalize("NFKC");
+}
+
+/**
  * The first problem with a password by Foundation rule 1, apart from the
- * leaked-password list, which only the server holds.
+ * leaked-password list, which only the server holds. Counts characters
+ * (code points) of the NFKC form.
  */
 export function passwordProblem(password: string): SetupProblem | null {
-  if (password.length < MIN_PASSWORD_LENGTH) return "password_too_short";
-  if (password.length > MAX_PASSWORD_LENGTH) return "password_too_long";
+  const length = [...normalisePassword(password)].length;
+  if (length < MIN_PASSWORD_LENGTH) return "password_too_short";
+  if (length > MAX_PASSWORD_LENGTH) return "password_too_long";
   return null;
 }
 
