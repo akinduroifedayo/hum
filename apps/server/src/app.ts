@@ -8,6 +8,7 @@ import {
   normalisePassword,
   type PeopleError,
   parseAddPersonRequest,
+  SESSION_STATUS_PATH,
   type SessionView,
   type SetupField,
   type SetupProblem,
@@ -266,15 +267,16 @@ export function createApp({
 
   async function identify(
     c: Context,
+    activity: "active" | "passive" = "active",
   ): Promise<
     { ok: true; identity: Identity } | { ok: false; error: AuthError }
   > {
     const fromHeader = bearer(c);
     const token = fromHeader ?? getCookie(c, SESSION_COOKIE);
     if (!token) return { ok: false, error: { error: "signed_out" } };
-    const found = await auth.authenticate(token);
+    const found = await auth.authenticate(token, activity);
     if (!found.ok) return { ok: false, error: { error: found.error } };
-    if (!fromHeader) setSessionCookie(c, token);
+    if (!fromHeader && activity === "active") setSessionCookie(c, token);
     return found;
   }
 
@@ -334,6 +336,12 @@ export function createApp({
     const who = await identify(c);
     if (!who.ok) return deny(c, who.error, 401);
     return c.json(await auth.view(who.identity.person_id));
+  });
+
+  app.get(SESSION_STATUS_PATH, async (c) => {
+    c.header("Cache-Control", "no-store");
+    const who = await identify(c, "passive");
+    return who.ok ? c.body(null, 204) : deny(c, who.error, 401);
   });
 
   const siteAnswer = (

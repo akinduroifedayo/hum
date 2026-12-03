@@ -449,7 +449,7 @@ describe("people and access (#66, Foundation rules 1, 8 and 10)", () => {
       first_site: { name: "Home Plant", roles: ["Supervisor"] },
     });
     assert.equal((await useLink(copied.link.token, NEW_PASSWORD)).status, 200);
-    const old = await call("GET", "/api/session", gia.me);
+    const old = await call("GET", "/api/session/status", gia.me);
     assert.deepEqual(await old.json(), { error: "signed_out" });
     assert.equal((await signIn(gia.email, PASSWORD)).status, 401);
     await phoneSignIn(gia.email, NEW_PASSWORD);
@@ -713,9 +713,11 @@ describe("people and access (#66, Foundation rules 1, 8 and 10)", () => {
       );
 
       for (const credentials of [web, nia.me]) {
-        const answer = await call("GET", "/api/session", credentials);
-        assert.equal(answer.status, 401);
-        assert.deepEqual(await answer.json(), { error: "signed_out" });
+        for (const path of ["/api/session", "/api/session/status"]) {
+          const answer = await call("GET", path, credentials);
+          assert.equal(answer.status, 401);
+          assert.deepEqual(await answer.json(), { error: "signed_out" });
+        }
       }
       const refused = await signIn(nia.email);
       assert.equal(refused.status, 401);

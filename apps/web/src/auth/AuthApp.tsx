@@ -1,4 +1,10 @@
-import { currencyForLocale, sessionFromView } from "@hum/session";
+import {
+  checkSessionStatus,
+  currencyForLocale,
+  observeSession,
+  SESSION_STATUS_PATH,
+  sessionFromView,
+} from "@hum/session";
 import {
   useCallback,
   useEffect,
@@ -280,6 +286,29 @@ export function AuthApp() {
   }, [api]);
 
   const view = screen.kind === "signed_in" ? screen.view : null;
+  const personId = view?.person.id;
+  useEffect(() => {
+    if (!personId) return;
+    const observer = observeSession({
+      check: (signal) =>
+        checkSessionStatus(() =>
+          fetch(SESSION_STATUS_PATH, { credentials: "same-origin", signal }),
+        ),
+      canCheck: () => navigator.onLine && !document.hidden,
+      onLost: (error) =>
+        dispatch({
+          type: "session_reread",
+          result: { ok: false, error: { error } },
+        }),
+    });
+    window.addEventListener("online", observer.wake);
+    document.addEventListener("visibilitychange", observer.wake);
+    return () => {
+      observer.stop();
+      window.removeEventListener("online", observer.wake);
+      document.removeEventListener("visibilitychange", observer.wake);
+    };
+  }, [personId]);
   const openSite = screen.kind === "signed_in" ? screen.site : null;
   const anySession = useMemo(
     () => (view ? sessionFromView(view) : null),

@@ -526,6 +526,13 @@ describe("signing in and out", () => {
       ),
     );
     const old = await seen();
+    const status = await s.get("/api/session/status", {
+      cookie: `hum_session=${token}`,
+    });
+    assert.equal(status.status, 204);
+    assert.equal(status.headers.get("cache-control"), "no-store");
+    assert.equal(status.headers.get("set-cookie"), null);
+    assert.equal(await seen(), old);
     await s.get("/api/session", bearer);
     assert.ok(((await seen()) ?? 0) > (old ?? 0));
     assert.equal((await audits()).length, before);

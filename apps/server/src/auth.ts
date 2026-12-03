@@ -53,8 +53,11 @@ export interface AuthService {
   /** First run: the organisation, its first Admin and site, and a session. */
   setup(request: SetupRequest): Promise<SetupResult>;
   signIn(request: SignInRequest): Promise<SignInResult>;
-  /** Finds the token's session, ending it when idle and touching it otherwise. */
-  authenticate(token: string): Promise<Authenticated>;
+  /** Finds the token's session, ending it when idle, and records active use. */
+  authenticate(
+    token: string,
+    activity?: "active" | "passive",
+  ): Promise<Authenticated>;
   view(personId: string): Promise<SessionView>;
   /** Ends the token's session, if it is still open. */
   signOut(token: string): Promise<void>;
@@ -372,7 +375,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       return tryPassword(organisation.id, email, password, client, device_id);
     },
 
-    async authenticate(token) {
+    async authenticate(token, activity = "active") {
       const session = await findSession(token);
       if (!session) return { ok: false, error: "signed_out" };
       if (session.ended_reason)
@@ -386,7 +389,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
         await endSession(SESSIONS_ACTOR, session.id, "idle");
         return { ok: false, error: "session_ended" };
       }
-      if (session.stale)
+      if (activity === "active" && session.stale)
         await withActor(pool, session.person_id, (tx) =>
           tx.client.query(
             "UPDATE auth_session SET last_seen_at = clock_timestamp() WHERE id = $1",

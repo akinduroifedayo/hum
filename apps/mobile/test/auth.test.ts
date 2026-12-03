@@ -256,6 +256,18 @@ describe("choose a site", () => {
     );
   });
 
+  it("leaves the site list when the session is revoked", () => {
+    const state = run(
+      [{ type: "session-lost", error: "signed_out" }],
+      afterSignIn(twoSites),
+    );
+    assert.equal(state.kind, "sign-in");
+    assert.deepEqual(
+      state.kind === "sign-in" && state.profile?.view,
+      twoSites.view,
+    );
+  });
+
   it("signs out from the list", () => {
     const state = run([{ type: "signed-out" }], afterSignIn(twoSites));
     assert.equal(state.kind === "sign-in" && state.notice, "signed-out");
