@@ -147,7 +147,7 @@ export const copy = {
     "Select an asset to view its state, condition signal, criticality, and audit trail.",
   noActivity: "No activity yet",
   railRows: ["Asset state", "Condition signal", "Criticality", "QR label"],
-  emptyValue: "—",
+  emptyValue: "–",
   syncLabel: "Sync status: ",
 } as const;
 
