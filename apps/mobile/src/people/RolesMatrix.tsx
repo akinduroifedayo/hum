@@ -1,20 +1,22 @@
 import {
   grant,
   permissions,
+  type Role,
   roleMatrixGroups,
   roleMatrixQualifier,
   roles,
   roleMatrixCopy as words,
 } from "@hum/session";
-import { spacing } from "@hum/tokens";
+import { radius, spacing } from "@hum/tokens";
+import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { HumText, useShell } from "../shell/ui";
+import { segmentedLook } from "../primitives.ts";
+import { HumText, Press, useShell } from "../shell/ui";
 
 export function RolesMatrix() {
-  const { colors, fontScale } = useShell();
-  const label = { width: 216 * Math.max(1, fontScale) };
-  const cell = { width: 92 * Math.max(1, fontScale) };
-  const line = { borderBottomColor: colors.hairline };
+  const { colors, platform, scheme } = useShell();
+  const { minHeight } = segmentedLook(colors, scheme, platform);
+  const [role, setRole] = useState<Role>(roles[0]);
 
   return (
     <View style={styles.section}>
@@ -28,91 +30,108 @@ export function RolesMatrix() {
       <HumText type="body" color={colors.textSecondary}>
         {words.description}
       </HumText>
-      <ScrollView horizontal accessibilityLabel={words.roles}>
-        <View>
-          <View style={[styles.row, line]}>
-            <HumText type="meta" color={colors.textMuted} style={label}>
-              {words.action}
-            </HumText>
-            {roles.map((role) => (
-              <HumText
-                type="meta"
-                color={colors.textPrimary}
-                style={[cell, styles.cell]}
-                key={role}
-              >
-                {role}
+      <ScrollView
+        horizontal
+        accessibilityRole="radiogroup"
+        accessibilityLabel={words.roles}
+        contentContainerStyle={styles.choices}
+      >
+        {roles.map((choice) => {
+          const selected = role === choice;
+          return (
+            <Press
+              key={choice}
+              label={choice}
+              role="radio"
+              state={{ checked: selected }}
+              onPress={() => setRole(choice)}
+              style={[
+                styles.choice,
+                {
+                  minHeight,
+                  borderColor: selected ? colors.focus : colors.hairlineStrong,
+                  backgroundColor: selected ? colors.focusBg : colors.surface,
+                },
+              ]}
+            >
+              <HumText type="body" color={colors.textPrimary}>
+                {choice}
               </HumText>
-            ))}
-          </View>
-          {roleMatrixGroups.map(({ name, actions }) => (
-            <View key={name}>
-              <HumText
-                type="meta"
-                color={colors.textMuted}
-                accessibilityRole="header"
-                style={styles.group}
-              >
-                {name}
-              </HumText>
-              {actions.map((action) => {
-                const text = permissions[action].specLabel;
-                const qualifier = roleMatrixQualifier(action);
-                return (
-                  <View key={action} style={[styles.row, line]}>
-                    <View style={label}>
-                      <HumText type="body" color={colors.textPrimary}>
-                        {text}
-                      </HumText>
-                      {qualifier ? (
-                        <HumText type="meta" color={colors.textMuted}>
-                          {qualifier}
-                        </HumText>
-                      ) : null}
-                    </View>
-                    {roles.map((role) => {
-                      const value = grant(role, action);
-                      const answer =
-                        value === "own"
-                          ? words.own
-                          : value
-                            ? words.allowed
-                            : words.denied;
-                      return (
-                        <HumText
-                          key={role}
-                          type="meta"
-                          color={
-                            value === true
-                              ? colors.textPrimary
-                              : colors.textMuted
-                          }
-                          style={[cell, styles.cell]}
-                          accessibilityLabel={`${role}, ${text}. ${answer}`}
-                        >
-                          {value === "own" ? words.own : value ? "✓" : "—"}
-                        </HumText>
-                      );
-                    })}
-                  </View>
-                );
-              })}
-            </View>
-          ))}
-        </View>
+            </Press>
+          );
+        })}
       </ScrollView>
+      {roleMatrixGroups.map(({ name, actions }) => (
+        <View key={name} style={styles.group}>
+          <HumText
+            type="meta"
+            color={colors.textMuted}
+            accessibilityRole="header"
+          >
+            {name}
+          </HumText>
+          {actions.map((action) => {
+            const text = permissions[action].specLabel;
+            const qualifier = roleMatrixQualifier(action);
+            const value = grant(role, action);
+            const answer =
+              value === "own"
+                ? words.own
+                : value
+                  ? words.allowed
+                  : words.denied;
+            return (
+              <View
+                key={action}
+                accessible
+                accessibilityLabel={`${role}. ${[text, qualifier, answer].filter(Boolean).join(". ")}`}
+                style={[styles.row, { borderBottomColor: colors.hairline }]}
+              >
+                <View style={styles.action}>
+                  <HumText type="body" color={colors.textPrimary}>
+                    {text}
+                  </HumText>
+                  {qualifier ? (
+                    <HumText type="meta" color={colors.textMuted}>
+                      {qualifier}
+                    </HumText>
+                  ) : null}
+                </View>
+                <HumText
+                  type="meta"
+                  color={value === true ? colors.clearText : colors.textMuted}
+                  style={styles.value}
+                >
+                  {value === "own" ? words.own : value ? "✓" : "—"}
+                </HumText>
+              </View>
+            );
+          })}
+        </View>
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   section: { gap: spacing.sm },
+  choices: { gap: spacing.sm, paddingVertical: spacing.unit },
+  choice: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  group: { paddingTop: spacing.md },
   row: {
     flexDirection: "row",
     alignItems: "center",
+    gap: spacing.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,
     paddingVertical: spacing.sm,
   },
-  cell: { textAlign: "center", paddingHorizontal: spacing.unit },
-  group: { paddingTop: spacing.md },
+  action: { flex: 1 },
+  value: { maxWidth: "32%", textAlign: "right" },
 });
