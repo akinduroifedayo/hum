@@ -445,6 +445,7 @@ export function SitesPage({
                   <th scope="col" className="is-number">
                     {sitesCopy.columns.people}
                   </th>
+                  {compact ? <td className="sites-chevron" /> : null}
                 </tr>
               </thead>
               <tbody>
@@ -471,6 +472,7 @@ export function SitesPage({
                         <td className="is-number">
                           <span className="skeleton" style={{ width: "40%" }} />
                         </td>
+                        {compact ? <td className="sites-chevron" /> : null}
                       </tr>
                     ))
                   : sites.map((s) => {
@@ -515,6 +517,11 @@ export function SitesPage({
                           </td>
                           <td className="is-mono">{s.currency}</td>
                           <td className="is-mono is-number">{s.people}</td>
+                          {compact ? (
+                            <td className="sites-chevron" aria-hidden="true">
+                              <Icon id="chevron-right" size={16} />
+                            </td>
+                          ) : null}
                         </tr>
                       );
                     })}

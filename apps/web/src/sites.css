@@ -319,7 +319,7 @@
   border-spacing: 0;
   font-size: 13px;
 }
-.sites-table th {
+.sites-table :is(th, thead td) {
   height: 30px;
   padding: 0 var(--space-lg);
   background: var(--bg-elevated);
@@ -345,6 +345,12 @@
 }
 .sites-table .is-number {
   text-align: right;
+}
+.sites-table .sites-chevron {
+  width: 16px;
+  padding-left: 0;
+  color: var(--text-muted);
+  line-height: 0;
 }
 .sites-table .is-mono {
   font-family: var(--font-mono);
