@@ -396,7 +396,8 @@ function ListFrame({
           {
             paddingBottom:
               insets.bottom +
-              (showNew ? fabHeight + spacing["3xl"] * 2 : spacing["3xl"]),
+              spacing["3xl"] +
+              (showNew ? fabHeight + (ios ? spacing["3xl"] : 0) : 0),
           },
         ]}
       >
