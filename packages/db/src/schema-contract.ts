@@ -5,7 +5,8 @@ import { MIGRATIONS_TABLE } from "./migrate.ts";
  * The fields every record table must carry (#59). A table is either:
  * - a record table: scope + sync + audit fields and the record triggers, or
  * - an add-only table (like audit_entry): scope, sync_seq, sync_txid, created_at and
- *   created_by, with triggers that refuse every update and delete.
+ *   created_by, with triggers that stamp created_by from the actor and refuse
+ *   every update and delete.
  * Only migration bookkeeping is exempt.
  */
 export const EXEMPT_TABLES: ReadonlyArray<string> = [MIGRATIONS_TABLE];
@@ -43,6 +44,7 @@ const RECORD_TRIGGERS: Record<string, string> = {
 const ADD_ONLY_TRIGGERS: Record<string, string> = {
   hum_add_only_no_change: "hum_add_only_no_change",
   hum_add_only_no_truncate: "hum_add_only_no_change",
+  hum_add_only_stamp: "hum_add_only_stamp",
 };
 
 export interface Violation {

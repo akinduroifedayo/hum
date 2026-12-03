@@ -115,6 +115,20 @@ describe("schema contract", () => {
       );
     });
 
+    it("fails when it is add-only but takes created_by from the insert", async () => {
+      await fails(
+        `CREATE TABLE contract_probe (
+           id uuid PRIMARY KEY, site_id uuid NOT NULL REFERENCES site (id),
+           sync_seq bigint NOT NULL, sync_txid xid8 NOT NULL,
+           created_at timestamptz NOT NULL, created_by text NOT NULL);
+         CREATE TRIGGER hum_add_only_no_change BEFORE UPDATE OR DELETE ON contract_probe
+           FOR EACH ROW EXECUTE FUNCTION hum_add_only_no_change();
+         CREATE TRIGGER hum_add_only_no_truncate BEFORE TRUNCATE ON contract_probe
+           FOR EACH STATEMENT EXECUTE FUNCTION hum_add_only_no_change();`,
+        [/missing trigger hum_add_only_stamp/],
+      );
+    });
+
     it("passes when it carries a site, the fields and the triggers", async () => {
       const client = await pool.connect();
       try {

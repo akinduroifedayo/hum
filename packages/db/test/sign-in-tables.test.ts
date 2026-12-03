@@ -106,7 +106,10 @@ describe("sign-in tables (#64)", () => {
             });
           return [await make("First"), await make("Second")];
         });
-        assert.deepEqual(await migrate(old), ["0003_sign_in.sql"]);
+        assert.deepEqual(await migrate(old), [
+          "0003_sign_in.sql",
+          "0004_add_only_actor.sql",
+        ]);
         const codes = await old.query<{ id: string; code: string }>(
           "SELECT id, code FROM site ORDER BY created_at",
         );

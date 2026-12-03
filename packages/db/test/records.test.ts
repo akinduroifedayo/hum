@@ -19,11 +19,12 @@ const PLANNER = "person:pat-planner";
 
 describe("records: one write path with an audit entry", () => {
   let pool: pg.Pool;
+  let appPool: pg.Pool;
   let close = async () => {};
   let org: Organisation;
 
   before(async () => {
-    ({ pool, close } = await freshDatabase());
+    ({ pool, appPool, close } = await freshDatabase());
     org = await withActor(pool, ADMIN, (tx) =>
       createRecord<Organisation>(tx, "organisation", {
         name: "Example Foods Ltd",
@@ -231,6 +232,53 @@ describe("records: one write path with an audit entry", () => {
       /add-only/,
     );
     await assert.rejects(pool.query("DELETE FROM audit_entry"), /add-only/);
+  });
+
+  describe("add-only tables take created_by from the actor", () => {
+    const inserts: Record<string, () => [string, unknown[]]> = {
+      audit_entry: () => [
+        `INSERT INTO audit_entry (organisation_id, table_name, record_id, action,
+                                  after_value, sync_seq, created_at, created_by)
+         VALUES ($1, 'organisation', $1, 'update', '{}', 0, now(), 'forged:actor')`,
+        [org.id],
+      ],
+      sync_change: () => [
+        `INSERT INTO sync_change (change_id, site_id, device_id, person_id, table_name,
+                                  record_id, outcome, response, payload, created_by)
+         VALUES (gen_random_uuid()::text, $1, 'device-1', 'person-1', 'site', $1,
+                 'refused', '{}', '{}', 'forged:actor')`,
+        [org.id],
+      ],
+      sign_in_failure: () => [
+        `INSERT INTO sign_in_failure (organisation_id, email, reason, created_by)
+         VALUES ($1, 'nobody@example.test', 'wrong_details', 'forged:actor')`,
+        [org.id],
+      ],
+    };
+
+    for (const [table, insert] of Object.entries(inserts)) {
+      it(`${table}: an insert with no actor is refused`, async () => {
+        await assert.rejects(
+          appPool.query(...insert()),
+          /hum\.actor is not set/,
+        );
+      });
+
+      it(`${table}: a supplied created_by is replaced by the actor`, async () => {
+        const [sql, params] = insert();
+        const res = await withActor(appPool, ADMIN, (tx) =>
+          tx.client.query<{ created_by: string }>(
+            `${sql} RETURNING created_by`,
+            params,
+          ),
+        );
+        assert.deepEqual(res.rows, [{ created_by: ADMIN }]);
+        const forged = await pool.query(
+          "SELECT 1 FROM audit_entry WHERE created_by = 'forged:actor'",
+        );
+        assert.equal(forged.rowCount, 0);
+      });
+    }
   });
 
   it("callers cannot set the system fields", async () => {
