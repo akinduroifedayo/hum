@@ -9,7 +9,8 @@ Right now the repo is a skeleton: a server, a web page and a phone app that only
 - Node.js 22.18 or newer
 - pnpm 10 (`corepack enable` picks up the pinned version)
 - PostgreSQL 16, from Homebrew (`brew install postgresql@16`) or Docker
-- For the phone app: Xcode for the iOS Simulator, Android Studio for the Android Emulator
+- For the phone app on a real phone: the free Expo Go app from the App Store or Google Play (it runs Expo SDK 58). Nothing else to install on the computer.
+- Only for a simulator: Xcode for the iOS Simulator, Android Studio for the Android Emulator
 
 ## Run Hum locally
 
@@ -34,6 +35,44 @@ To start everything, check it answers, and stop again: `pnpm dev --check`.
 
 ## Run the phone app
 
+### On your own phone, with Expo Go
+
+The free Expo Go app runs the app on an iPhone or an Android phone, with no paid account, no store listing and no Xcode or Android Studio.
+
+1. Install Expo Go from the App Store (iPhone) or Google Play (Android).
+2. Put the phone on the same Wi-Fi as the computer.
+3. Start the server so the phone can reach it. It listens on 127.0.0.1 by default, so open it to the network:
+
+   ```sh
+   HOST=0.0.0.0 pnpm dev
+   ```
+
+   Until sign-in exists the sync routes trust placeholder headers, so do this only on a network you trust.
+
+4. In another terminal, start the phone app with your computer's LAN address (`ipconfig getifaddr en0` prints it on a Mac):
+
+   ```sh
+   EXPO_PUBLIC_API_URL=http://192.168.1.20:4000 pnpm dev:mobile
+   ```
+
+   It may warn that the iOS Simulator or Android tools are missing. A real phone doesn't need them.
+
+5. Scan the QR code it prints. On an iPhone use the Camera app. On Android use the scanner in Expo Go.
+
+The site & account sheet's `Development` group shows whether the phone reaches the server and whether its local store opened.
+
+Expo Go from the stores runs only the newest Expo SDK, and Hum is on SDK 58. When Expo Go moves to a newer SDK, the app stops opening in it until the repo moves too. Make that one deliberate SDK upgrade of every Expo dependency together, from `apps/mobile`:
+
+```sh
+pnpm exec expo install expo@^<new SDK>.0.0 --fix
+pnpm exec expo install --fix
+pnpm dlx expo-doctor@latest
+```
+
+Then fix what breaks, and update the SDK number here and in `AGENTS.md`.
+
+### In a simulator
+
 With `pnpm dev` running in another terminal:
 
 ```sh
@@ -42,12 +81,7 @@ pnpm dev:mobile:ios      # opens the iOS Simulator
 pnpm dev:mobile:android  # opens the Android Emulator
 ```
 
-The app calls `http://127.0.0.1:4000` on iOS and `http://10.0.2.2:4000` on Android. To use a physical phone, set `EXPO_PUBLIC_API_URL` to your computer's LAN address, for example `EXPO_PUBLIC_API_URL=http://192.168.1.20:4000 pnpm dev:mobile`. The server only listens on 127.0.0.1 by default, so start it with `HOST=0.0.0.0 pnpm dev`.
-
-To open it on your own phone, with no paid account and no store listing, use the free Expo Go app. Expo Go must match the app's Expo SDK (53):
-
-- **Android:** install the SDK 53 build from [expo.dev/go](https://expo.dev/go), run `pnpm dev:mobile`, and scan the QR code. The phone and computer must be on the same network.
-- **iPhone:** not yet. The App Store only has the newest Expo Go, and an iPhone can't install an older one. This works after the SDK upgrade (#106).
+In a simulator the app calls `http://127.0.0.1:4000` on iOS and `http://10.0.2.2:4000` on Android, so no extra setup is needed.
 
 ## Checks
 
