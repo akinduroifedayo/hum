@@ -143,6 +143,29 @@ describe("search", () => {
     assert.deepEqual(searchLocations(tree, SITE, "  "), []);
     assert.deepEqual(searchLocations(tree, SITE, "PMP-9921"), []);
   });
+
+  it("finds a single match 5,000 locations deep", () => {
+    const deepTree = buildTree(
+      Array.from({ length: 5_000 }, (_, i) =>
+        node(
+          String(i),
+          i === 4_999 ? "Deep match" : `Level ${i}`,
+          i === 0 ? null : String(i - 1),
+          null,
+        ),
+      ),
+    );
+    assert.deepEqual(searchLocations(deepTree, SITE, "deep match"), [
+      {
+        id: "4999",
+        name: "Deep match",
+        code: null,
+        inside: 0,
+        pill: null,
+        path: `${SITE} › … › Level 4997 › Level 4998`,
+      },
+    ]);
+  });
 });
 
 describe("row actions", () => {

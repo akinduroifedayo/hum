@@ -114,20 +114,19 @@ export function searchLocations(
   const needle = query.trim().toLocaleLowerCase();
   if (!needle) return [];
   const hits: Hit[] = [];
-  const visit = (parent: string | null) => {
-    for (const node of tree.children(parent)) {
-      if (
-        node.name.toLocaleLowerCase().includes(needle) ||
-        node.code?.toLocaleLowerCase().includes(needle)
-      )
-        hits.push({
-          ...rowOf(tree, node),
-          path: shortPath([site, ...tree.path(node.id).map((p) => p.name)]),
-        });
-      visit(node.id);
-    }
-  };
-  visit(null);
+  const stack = [...tree.children(null)].reverse();
+  for (let node = stack.pop(); node; node = stack.pop()) {
+    if (
+      node.name.toLocaleLowerCase().includes(needle) ||
+      node.code?.toLocaleLowerCase().includes(needle)
+    )
+      hits.push({
+        ...rowOf(tree, node),
+        path: shortPath([site, ...tree.path(node.id).map((p) => p.name)]),
+      });
+    for (const child of [...tree.children(node.id)].reverse())
+      stack.push(child);
+  }
   return hits.sort(
     (a, b) =>
       a.name.localeCompare(b.name, "en", {

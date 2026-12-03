@@ -83,16 +83,39 @@
     background: var(--tree-hover);
   }
 }
-.loc-guide {
+.loc-row[role="treeitem"]::before,
+.loc-row.has-hot-guide::after {
+  content: "";
   position: absolute;
   top: 0;
   bottom: 0;
-  left: calc(11px + 14px * var(--k));
-  width: 1px;
-  background: var(--border-hairline);
   pointer-events: none;
 }
-.loc-guide.is-hot {
+.loc-row[role="treeitem"]::before {
+  left: 11px;
+  width: max(0px, calc(14px * var(--depth) - 13px));
+  background: repeating-linear-gradient(
+    to right,
+    var(--border-hairline) 0 1px,
+    transparent 1px 14px
+  );
+}
+.loc-row.has-hot-guide {
+  --hot-guide-offset: calc(14px * var(--hot-guide));
+  --hot-guide-end: calc(var(--hot-guide-offset) + 1px);
+}
+/* Replace the normal guide at this position so the two colors don't blend. */
+.loc-row.has-hot-guide::before {
+  mask-image: linear-gradient(
+    to right,
+    black 0 var(--hot-guide-offset),
+    transparent var(--hot-guide-offset) var(--hot-guide-end),
+    black var(--hot-guide-end)
+  );
+}
+.loc-row.has-hot-guide::after {
+  left: calc(11px + var(--hot-guide-offset));
+  width: 1px;
   background: var(--tree-guide-hot);
 }
 .loc-chevron {

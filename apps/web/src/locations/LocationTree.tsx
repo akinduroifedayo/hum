@@ -146,8 +146,10 @@ export function LocationTree({
             aria-level={row.depth + 1}
             aria-selected={isSelected}
             aria-expanded={row.hasChildren ? row.open : undefined}
-            className={`loc-row${isSelected ? " is-selected" : ""}${row.id === null ? " is-site" : ""}${row.match ? " is-match" : ""}${leaving ? " is-closing" : ""}`}
-            style={{ "--depth": row.depth } as CSSProperties}
+            className={`loc-row${isSelected ? " is-selected" : ""}${row.id === null ? " is-site" : ""}${row.match ? " is-match" : ""}${leaving ? " is-closing" : ""}${hotGuide >= 0 ? " has-hot-guide" : ""}`}
+            style={
+              { "--depth": row.depth, "--hot-guide": hotGuide } as CSSProperties
+            }
             title={row.code ? `${row.code} · ${row.name}` : row.name}
             onClick={() => {
               select();
@@ -155,15 +157,6 @@ export function LocationTree({
             }}
             onContextMenu={onContext}
           >
-            {Array.from({ length: row.depth }, (_, k) => (
-              <span
-                // biome-ignore lint/suspicious/noArrayIndexKey: guides are positional
-                key={k}
-                className={`loc-guide${k === hotGuide ? " is-hot" : ""}`}
-                style={{ "--k": k } as CSSProperties}
-                aria-hidden="true"
-              />
-            ))}
             {row.hasChildren ? (
               <button
                 type="button"
