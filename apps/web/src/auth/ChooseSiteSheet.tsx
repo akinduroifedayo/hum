@@ -1,4 +1,4 @@
-import type { Session } from "@hum/session";
+import { roleShownAt, type Session } from "@hum/session";
 import { useEffect, useId, useRef } from "react";
 import { Icon } from "../shell/Icon.tsx";
 import { sitesCopy } from "../sites-copy.ts";
@@ -57,7 +57,7 @@ export function ChooseSiteSheet({
                 <span className="choose-text">
                   <span className="site-name">{site.name}</span>
                   <span className="choose-role">
-                    {session.roleAt[site.code]}
+                    {roleShownAt(session, site.code)}
                   </span>
                 </span>
                 {site.id === last ? (

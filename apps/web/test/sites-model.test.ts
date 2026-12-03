@@ -34,7 +34,7 @@ const session: Session = {
     site("s2", "M04", "Monterrey Assembly Plant 4 — North Extension"),
     site("s3", "T01", "Tulsa Plant 01"),
   ],
-  roleAt: { D02: "Admin", M04: "Technician", T01: "Admin" },
+  rolesAt: { D02: ["Admin"], M04: ["Technician", "Admin"], T01: ["Admin"] },
   currentSiteCode: "D02",
   companyRole: "Admin",
 };
@@ -55,7 +55,7 @@ describe("who manages sites", () => {
       managesSites({
         ...session,
         companyRole: null,
-        roleAt: { D02: "Technician", T01: "Admin" },
+        rolesAt: { D02: ["Technician"], T01: ["Viewer", "Admin"] },
       }),
       true,
     );
@@ -63,7 +63,7 @@ describe("who manages sites", () => {
       managesSites({
         ...session,
         companyRole: null,
-        roleAt: { D02: "Technician", M04: "Planner" },
+        rolesAt: { D02: ["Technician"], M04: ["Planner", "Viewer"] },
       }),
       false,
     );

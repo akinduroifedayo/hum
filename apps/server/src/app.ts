@@ -15,6 +15,7 @@ import {
   normalisePassword,
   type PeopleError,
   parseAddPersonRequest,
+  parseRoleChange,
   SESSION_STATUS_PATH,
   type SessionView,
   type SetupField,
@@ -105,6 +106,8 @@ const PEOPLE_STATUS = {
   email_taken: 409,
   not_ended: 409,
   access_ended: 409,
+  roles_changed: 409,
+  last_admin: 409,
 } as const satisfies Record<PeopleError["error"], ContentfulStatusCode>;
 
 const LINK_STATUS = {
@@ -529,6 +532,22 @@ export function createApp({
   app.post("/api/people/:id/end-access", personRoute(people.endAccess));
   app.post("/api/people/:id/unlock", personRoute(people.unlock));
   app.post("/api/people/:id/restore", personRoute(people.restore));
+  app.patch("/api/people/:id/roles", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return peopleAnswer(c, { error: "not_found" });
+    const change = parseRoleChange(await readBody(c));
+    if ("error" in change) return peopleAnswer(c, change);
+    return peopleAnswer(
+      c,
+      await people.changeRoles(
+        who.identity.person_id,
+        id.toLowerCase(),
+        change,
+      ),
+    );
+  });
 
   // Invite and reset links: no session, since the person has no password yet.
   app.get("/api/links/:token", async (c) =>

@@ -1,6 +1,12 @@
 import type { PersonField, PersonProblem } from "@hum/session";
 import { setupProblemMessage } from "./auth-copy.ts";
 
+/** The actions in `Your roles at <Site> no longer let you <action>.` */
+export const refusedAction = {
+  open: "add people and give roles",
+  roles: "change this person’s roles",
+};
+
 /** Every word Settings › People & roles shows (DESIGN.md "People & roles", #51). */
 export const peopleCopy = {
   peopleAndRoles: "People & roles",
@@ -31,6 +37,19 @@ export const peopleCopy = {
   companyRole: "Company-level role",
   appliesEverywhere: "Applies at every site",
   none: "None",
+  inherited: (role: string) => `${role} · company`,
+  changeRoles: "Change",
+  changeRolesAt: (site: string) => `Change roles at ${site}`,
+  changeCompanyRole: "Change company-level role",
+  companyRoleAside: "One role, at every site",
+  noCompanyRole: "No company-level role",
+  addSite: "Add a site",
+  saveRoles: "Save roles",
+  takeAway: (site: string) => `Take away ${site}`,
+  rolesChanged: (first: string) => `${first}’s roles changed`,
+  rolesOffline: "Roles change when this computer reconnects.",
+  lastAdmin:
+    "Hum needs at least one company-level Admin. Give someone else Admin first.",
   canDoAt: (first: string, site: string) => `What ${first} can do at ${site}`,
   may: "May",
   mayNot: "May not",
@@ -151,8 +170,8 @@ export const peopleCopy = {
     "People need a connection to load. Check Wi-Fi or the network, then try again.",
   tryAgain: "Try again",
   refusedTitle: "Your roles changed",
-  refusedBody: (site: string) =>
-    `Your roles at ${site} no longer let you add people and give roles. Nothing was changed. This screen now shows what you can do.`,
+  refusedBody: (site: string, action: string = refusedAction.open) =>
+    `Your roles at ${site} no longer let you ${action}. Nothing was changed. This screen now shows what you can do.`,
   ok: "OK",
 } as const;
 

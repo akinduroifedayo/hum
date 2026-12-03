@@ -1,0 +1,435 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, describe, it } from "node:test";
+import { createRecord, readAuditTrail, withActor } from "@hum/db";
+import {
+  parsePeopleView,
+  parseRoleChangeAnswer,
+  parseSessionView,
+  type Role,
+  type RoleChange,
+} from "@hum/session";
+import { count, type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+
+type Credentials = Record<string, string>;
+
+describe("changing roles (#67, Roles rules 6 and 9, Sites rule 11, Foundation rule 10)", () => {
+  let h: SyncHarness;
+  let ada: Credentials;
+  let home: string;
+  let tulsa: string;
+
+  function call(
+    method: string,
+    path: string,
+    credentials: Credentials,
+    body?: unknown,
+  ) {
+    return h.app.request(`http://hum.test${path}`, {
+      method,
+      headers: { "content-type": "application/json", ...credentials },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  }
+
+  const change = (who: Credentials, id: string, body: RoleChange) =>
+    call("PATCH", `/api/people/${id}/roles`, who, body);
+
+  async function changed(who: Credentials, id: string, body: RoleChange) {
+    const res = await change(who, id, body);
+    assert.equal(res.status, 200, await res.clone().text());
+    return parseRoleChangeAnswer(await res.json()).person;
+  }
+
+  async function member(personId: string, siteId: string, roles: Role[]) {
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: siteId,
+        person_id: personId,
+        roles,
+      }),
+    );
+  }
+
+  async function signedIn(personId: string) {
+    return h.bearer((await h.signIn(personId)).token);
+  }
+
+  async function session(who: Credentials) {
+    const res = await call("GET", "/api/session", who);
+    assert.equal(res.status, 200);
+    return parseSessionView(await res.json());
+  }
+
+  const rolesBySite = async (who: Credentials) =>
+    Object.fromEntries(
+      (await session(who)).sites.map((s) => [s.id, s.roles]),
+    ) as Record<string, Role[]>;
+
+  const memberTrail = async (personId: string) => {
+    const rows = await h.pool.query<{ id: string }>(
+      "SELECT id FROM site_member WHERE person_id = $1 ORDER BY created_at",
+      [personId],
+    );
+    const trails = await Promise.all(
+      rows.rows.map((r) => readAuditTrail(h.pool, "site_member", r.id)),
+    );
+    return trails.flat();
+  };
+
+  before(async () => {
+    h = await startSyncHarness();
+    ada = await signedIn(h.admin);
+    home = (await session(ada)).sites[0]?.id ?? "";
+    const created = await call("POST", "/api/sites", ada, {
+      name: "Tulsa Plant 01",
+      code: "T01",
+      time_zone: "America/Chicago",
+      currency: "USD",
+    });
+    assert.equal(created.status, 201);
+    tulsa = ((await created.json()) as { id: string }).id;
+  });
+  after(() => h.close());
+
+  it("an Admin adds a role at a site; roles combine and the change is audited before and after", async () => {
+    const ben = await h.person("Ben Okafor");
+    await member(ben, home, ["Technician"]);
+    const person = await changed(ada, ben, {
+      scope: "site",
+      site_id: home,
+      roles: ["Technician", "Planner"],
+      from: ["Technician"],
+    });
+    assert.deepEqual(
+      person?.sites.map((s) => [s.id, s.roles, s.may_edit]),
+      [[home, ["Technician", "Planner"], true]],
+    );
+    assert.deepEqual((await rolesBySite(await signedIn(ben)))[home], [
+      "Technician",
+      "Planner",
+    ]);
+    const trail = await memberTrail(ben);
+    assert.deepEqual(
+      trail.map((e) => [
+        e.action,
+        e.created_by,
+        e.before_value?.roles ?? null,
+        e.after_value.roles,
+      ]),
+      [
+        ["create", h.admin, null, ["Technician"]],
+        ["update", h.admin, ["Technician"], ["Technician", "Planner"]],
+      ],
+    );
+  });
+
+  it("a replay changes nothing, and a change made meanwhile is never overwritten", async () => {
+    const cy = await h.person("Cy Marsh");
+    await member(cy, home, ["Viewer"]);
+    const body: RoleChange = {
+      scope: "site",
+      site_id: home,
+      roles: ["Storekeeper"],
+      from: ["Viewer"],
+    };
+    await changed(ada, cy, body);
+    await changed(ada, cy, body);
+    assert.equal((await memberTrail(cy)).length, 2, "the replay wrote nothing");
+
+    const stale = await change(ada, cy, {
+      scope: "site",
+      site_id: home,
+      roles: ["Viewer", "Technician"],
+      from: ["Viewer"],
+    });
+    assert.equal(stale.status, 409);
+    assert.deepEqual(await stale.json(), { error: "roles_changed" });
+    assert.deepEqual((await rolesBySite(await signedIn(cy)))[home], [
+      "Storekeeper",
+    ]);
+  });
+
+  it("gives a new site and takes it away, leaving other sites untouched; the phone follows on its next sync", async () => {
+    const dia = await h.person("Dia Park");
+    await member(dia, home, ["Technician"]);
+    const phone = await h.device(dia, "dia-phone");
+    await phone.engine.pull();
+    assert.equal(phone.store.record("site", tulsa), undefined);
+
+    await changed(ada, dia, {
+      scope: "site",
+      site_id: tulsa,
+      roles: ["Viewer"],
+      from: [],
+    });
+    await phone.engine.pull();
+    assert.ok(phone.store.record("site", tulsa), "the phone now has Tulsa");
+
+    const person = await changed(ada, dia, {
+      scope: "site",
+      site_id: tulsa,
+      roles: [],
+      from: ["Viewer"],
+    });
+    assert.deepEqual(
+      person?.sites.map((s) => s.id),
+      [home],
+    );
+    assert.ok(person?.addable_sites.some((s) => s.id === tulsa));
+    await phone.engine.pull();
+    assert.equal(phone.store.record("site", tulsa), undefined);
+    assert.deepEqual(await rolesBySite(await signedIn(dia)), {
+      [home]: ["Technician"],
+    });
+    const removal = (await memberTrail(dia)).at(-1);
+    assert.equal(removal?.action, "remove");
+    assert.deepEqual(removal?.before_value?.roles, ["Viewer"]);
+    assert.deepEqual(removal?.after_value.roles, []);
+  });
+
+  it("a company role spans every site, and needs a company-level Admin", async () => {
+    const eli = await h.person("Eli Novak");
+    await member(eli, home, ["Viewer"]);
+    const person = await changed(ada, eli, {
+      scope: "company",
+      role: "Manager",
+      from: null,
+    });
+    assert.equal(person?.company_role, "Manager");
+    const eliSession = await signedIn(eli);
+    assert.deepEqual(await rolesBySite(eliSession), {
+      [home]: ["Viewer", "Manager"],
+      [tulsa]: ["Manager"],
+    });
+    const trail = await readAuditTrail(h.pool, "person", eli);
+    assert.deepEqual(
+      trail
+        .filter((e) => e.action === "update")
+        .map((e) => [e.before_value?.company_role, e.after_value.company_role]),
+      [[null, "Manager"]],
+    );
+
+    const siteAdmin = await h.person("Fay Ortiz");
+    await member(siteAdmin, tulsa, ["Admin"]);
+    const fay = await signedIn(siteAdmin);
+    const refused = await change(fay, eli, {
+      scope: "company",
+      role: null,
+      from: "Manager",
+    });
+    assert.equal(refused.status, 403);
+    assert.deepEqual(await refused.json(), { error: "not_allowed" });
+    assert.equal((await session(eliSession)).company_role, "Manager");
+  });
+
+  it("a site's Admin changes roles only at that site, and is told nothing about sites they can't see", async () => {
+    const gus = await h.person("Gus Hale");
+    await member(gus, home, ["Technician"]);
+    await member(gus, tulsa, ["Technician"]);
+    const siteAdmin = await h.person("Hana Ito");
+    await member(siteAdmin, tulsa, ["Admin"]);
+    const hana = await signedIn(siteAdmin);
+
+    const atHome = await change(hana, gus, {
+      scope: "site",
+      site_id: home,
+      roles: [],
+      from: ["Technician"],
+    });
+    assert.equal(atHome.status, 404, "Hana can't see Home Plant");
+    const nowhere = await change(hana, gus, {
+      scope: "site",
+      site_id: randomUUID(),
+      roles: ["Viewer"],
+      from: [],
+    });
+    assert.equal(nowhere.status, 404);
+
+    const person = await changed(hana, gus, {
+      scope: "site",
+      site_id: tulsa,
+      roles: ["Team lead"],
+      from: ["Technician"],
+    });
+    assert.deepEqual(
+      person?.sites.map((s) => [s.id, s.roles, s.may_edit]),
+      [[tulsa, ["Team lead"], true]],
+    );
+    assert.equal(person?.may_edit_company_role, false);
+    assert.deepEqual(await rolesBySite(await signedIn(gus)), {
+      [home]: ["Technician"],
+      [tulsa]: ["Team lead"],
+    });
+  });
+
+  it("a Viewer reads the site's records and the server refuses every write, sync included", async () => {
+    const viewer = await h.person("Ivy Shaw");
+    await member(viewer, home, ["Viewer"]);
+    const ivy = await signedIn(viewer);
+    const other = await h.person("Jon Reed");
+    await member(other, home, ["Technician"]);
+
+    const read = await call("GET", `/api/sites/${home}/locations`, ivy);
+    assert.equal(read.status, 200);
+    const write = await call("POST", `/api/sites/${home}/locations`, ivy, {
+      name: "Viewer's corner",
+      parent_id: null,
+    });
+    assert.equal(write.status, 403);
+    const site = await call("PATCH", `/api/sites/${home}`, ivy, {
+      name: "Ivy's Plant",
+    });
+    assert.equal(site.status, 403);
+    const roles = await change(ivy, other, {
+      scope: "site",
+      site_id: home,
+      roles: ["Admin"],
+      from: ["Technician"],
+    });
+    assert.equal(roles.status, 403);
+    const list = await call("GET", `/api/people?site=${home}`, ivy);
+    assert.equal(list.status, 403);
+
+    const phone = await h.device(viewer, "ivy-phone");
+    await phone.engine.pull();
+    const id = phone.store.create("location", home, {
+      name: "Offline corner",
+      parent_id: null,
+    }).record_id;
+    await phone.engine.syncUntilDrained();
+    assert.deepEqual(
+      phone.store.refusedChanges("location", id).map((r) => r.reason),
+      ["not_allowed"],
+    );
+    assert.equal(
+      await count(
+        h.pool,
+        "SELECT count(*) AS n FROM location WHERE name = 'Offline corner'",
+      ),
+      0,
+    );
+  });
+
+  it("losing a role takes effect at once: the next write is refused", async () => {
+    const kim = await h.person("Kim Lowe");
+    await member(kim, home, ["Planner"]);
+    const kimWeb = await signedIn(kim);
+    const first = await call("POST", `/api/sites/${home}/locations`, kimWeb, {
+      name: "Kim's bay",
+      parent_id: null,
+    });
+    assert.equal(first.status, 201);
+    await changed(ada, kim, {
+      scope: "site",
+      site_id: home,
+      roles: ["Viewer"],
+      from: ["Planner"],
+    });
+    const second = await call("POST", `/api/sites/${home}/locations`, kimWeb, {
+      name: "Kim's second bay",
+      parent_id: null,
+    });
+    assert.equal(second.status, 403);
+  });
+
+  it("never leaves the organisation without a company-level Admin", async () => {
+    const own = await change(ada, h.admin, {
+      scope: "company",
+      role: "Manager",
+      from: "Admin",
+    });
+    assert.equal(own.status, 409);
+    assert.deepEqual(await own.json(), { error: "last_admin" });
+    assert.equal((await session(ada)).company_role, "Admin");
+
+    const invited = await call("POST", "/api/people", ada, {
+      name: "Iris Lane",
+      email: "iris.lane@example.test",
+      company_role: "Admin",
+      sites: [],
+    });
+    assert.equal(invited.status, 201);
+    const stillLast = await change(ada, h.admin, {
+      scope: "company",
+      role: null,
+      from: "Admin",
+    });
+    assert.equal(stillLast.status, 409);
+    assert.deepEqual(await stillLast.json(), { error: "last_admin" });
+
+    const lia = await h.person("Lia Brandt");
+    await member(lia, home, ["Viewer"]);
+    await changed(ada, lia, { scope: "company", role: "Admin", from: null });
+    const stepped = await changed(ada, h.admin, {
+      scope: "company",
+      role: "Manager",
+      from: "Admin",
+    });
+    assert.equal(stepped?.company_role, "Manager");
+    const liaWeb = await signedIn(lia);
+    const back = await changed(liaWeb, h.admin, {
+      scope: "company",
+      role: "Admin",
+      from: "Manager",
+    });
+    assert.equal(back?.company_role, "Admin");
+  });
+
+  it("an ended person's roles change only after a restore", async () => {
+    const max = await h.person("Max Ueda");
+    await member(max, home, ["Technician"]);
+    assert.equal(
+      (await call("POST", `/api/people/${max}/end-access`, ada, {})).status,
+      200,
+    );
+    const res = await change(ada, max, {
+      scope: "site",
+      site_id: home,
+      roles: ["Planner"],
+      from: ["Technician"],
+    });
+    assert.equal(res.status, 409);
+    assert.deepEqual(await res.json(), { error: "access_ended" });
+  });
+
+  it("refuses off-shape changes and Requester before any work", async () => {
+    const ned = await h.person("Ned Fox");
+    for (const body of [
+      { scope: "site", site_id: home, roles: ["Planner"] },
+      { scope: "company", role: "Owner", from: null },
+      { scope: "site", site_id: home, roles: ["Requester"], from: [] },
+    ]) {
+      const res = await call("PATCH", `/api/people/${ned}/roles`, ada, body);
+      assert.equal(res.status, 400);
+    }
+  });
+
+  it("a membership with no role opens no records and lists no one", async () => {
+    const oz = await h.person("Oz Grant");
+    await member(oz, tulsa, []);
+    const ozWeb = await signedIn(oz);
+    const locations = await call("GET", `/api/sites/${tulsa}/locations`, ozWeb);
+    assert.equal(locations.status, 404);
+    const list = await call("GET", `/api/people?site=${tulsa}`, ada);
+    const view = parsePeopleView(await list.json());
+    assert.equal(
+      view.people.some((p) => p.id === oz),
+      false,
+    );
+    const person = await changed(ada, oz, {
+      scope: "site",
+      site_id: tulsa,
+      roles: ["Viewer"],
+      from: [],
+    });
+    assert.deepEqual(
+      person?.sites.map((s) => [s.id, s.roles]),
+      [[tulsa, ["Viewer"]]],
+    );
+    assert.equal(
+      (await call("GET", `/api/sites/${tulsa}/locations`, ozWeb)).status,
+      200,
+    );
+  });
+});

@@ -5,6 +5,8 @@ import {
   can,
   type IssuedLink,
   level,
+  mayEditRoles,
+  mayMakeRoleEdit,
   type PeopleView,
   type PersonAccess,
   type PersonDetail,
@@ -15,6 +17,8 @@ import {
   type PersonWithLink,
   permissions,
   type Role,
+  type RoleChangeAnswer,
+  type RoleEdit,
   type TakenPerson,
 } from "@hum/session";
 import type { PeopleFailure, PeopleResult } from "./people-api.ts";
@@ -160,6 +164,7 @@ export type FailureEffect =
   | "refused"
   | "signed_out"
   | "stale"
+  | "last_admin"
   | "no_connection"
   | "server_error";
 
@@ -173,7 +178,10 @@ export function failureEffect(failure: PeopleFailure): FailureEffect {
     case "not_found":
     case "not_ended":
     case "access_ended":
+    case "roles_changed":
       return "stale";
+    case "last_admin":
+      return "last_admin";
     case "no_connection":
       return "no_connection";
     default:
@@ -183,7 +191,7 @@ export function failureEffect(failure: PeopleFailure): FailureEffect {
 
 /* The person page. */
 
-export type PersonAction = "link" | "end" | "restore" | "unlock";
+export type PersonAction = "link" | "end" | "restore" | "unlock" | "roles";
 
 export type PersonPage =
   | { kind: "loading"; id: string }
@@ -195,16 +203,20 @@ export type PersonPage =
       link: IssuedLink | null;
       busy: PersonAction | null;
       confirming: boolean;
+      editing: RoleEdit | null;
     };
 
 export type PersonPageEvent =
   | { type: "loaded"; result: PeopleResult<PersonDetail> }
   | { type: "confirm_opened" }
   | { type: "confirm_closed" }
+  | { type: "edit_opened"; edit: RoleEdit }
+  | { type: "edit_changed"; edit: RoleEdit }
+  | { type: "edit_closed" }
   | { type: "started"; action: PersonAction }
   | {
       type: "answered";
-      result: PeopleResult<PersonDetail | PersonWithLink>;
+      result: PeopleResult<PersonDetail | PersonWithLink | RoleChangeAnswer>;
     };
 
 export function openPersonPage(
@@ -218,11 +230,13 @@ export function openPersonPage(
         link: issued.link,
         busy: null,
         confirming: false,
+        editing: null,
       }
     : { kind: "loading", id };
 }
 
 export function mayStart(person: PersonDetail, action: PersonAction): boolean {
+  if (action === "roles") return mayEditRoles(person);
   if (!person.may_act) return false;
   switch (action) {
     case "link":
@@ -248,17 +262,29 @@ export function personPageReducer(
         return page.kind === "ready"
           ? page
           : { kind: "failed", id, failure: event.result.error };
+      const person = event.result.value;
+      const editing = page.kind === "ready" ? page.editing : null;
       return {
         kind: "ready",
-        person: event.result.value,
-        link:
-          page.kind === "ready" && event.result.value.may_act
-            ? page.link
-            : null,
+        person,
+        link: page.kind === "ready" && person.may_act ? page.link : null,
         busy: null,
         confirming: false,
+        editing: editing && mayMakeRoleEdit(person, editing) ? editing : null,
       };
     }
+    case "edit_opened":
+    case "edit_changed":
+      return page.kind === "ready" &&
+        !page.busy &&
+        (event.type === "edit_opened" || page.editing !== null) &&
+        mayMakeRoleEdit(page.person, event.edit)
+        ? { ...page, editing: event.edit }
+        : page;
+    case "edit_closed":
+      return page.kind === "ready" && page.busy !== "roles"
+        ? { ...page, editing: null }
+        : page;
     case "confirm_opened":
       return page.kind === "ready" && !page.busy && mayStart(page.person, "end")
         ? { ...page, confirming: true }
@@ -276,10 +302,21 @@ export function personPageReducer(
     case "answered": {
       if (page.kind !== "ready" || !page.busy) return page;
       const done = { ...page, busy: null, confirming: false };
-      if (!event.result.ok) return done;
+      if (!event.result.ok)
+        return event.result.error.error === "no_connection"
+          ? done
+          : { ...done, editing: null };
       const value = event.result.value;
       if ("link" in value && "person" in value)
         return { ...done, person: value.person, link: value.link };
+      // A role change; with no person they left the Admin's sight, and the
+      // page closes.
+      if ("person" in value)
+        return {
+          ...done,
+          person: value.person ?? page.person,
+          editing: null,
+        };
       return {
         ...done,
         person: value,

@@ -180,6 +180,7 @@ describe("people and access (#66, Foundation rules 1, 8 and 10)", () => {
         code: "HOME",
         name: "Home Plant",
         roles: ["Technician", "Team lead"],
+        may_edit: true,
       },
     ]);
     assert.equal(link.kind, "invite");

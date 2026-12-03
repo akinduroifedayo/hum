@@ -396,7 +396,7 @@ function FieldError({ text }: { text: string }) {
 }
 
 /** The roles to pick from, each with its job in one line: checkboxes on Android, checks on iOS. */
-function RoleList({
+export function RoleList({
   chosen,
   single = false,
   onToggle,

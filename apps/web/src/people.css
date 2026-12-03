@@ -366,6 +366,30 @@
   background: transparent;
   color: var(--text-secondary);
 }
+/* The company role on a site row: dashed, read-only (DESIGN.md "Role chip"). */
+.role-chip.is-inherited {
+  background: transparent;
+  border-style: dashed;
+  color: var(--text-secondary);
+}
+.site-role-row:has(> .site-role-change) {
+  grid-template-columns: var(--people-role-columns) auto;
+}
+.site-role-change {
+  justify-self: end;
+}
+.role-editor {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-md) 0;
+}
+.role-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+}
 .person-note {
   margin: var(--space-unit) 0 0;
   color: var(--text-muted);

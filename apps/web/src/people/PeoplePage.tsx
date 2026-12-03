@@ -341,11 +341,14 @@ export function PeoplePage({
   const listRequest = useRef(0);
 
   const react = useCallback(
-    (effect: FailureEffect) => {
+    (effect: FailureEffect, action?: string) => {
       switch (effect) {
         case "refused":
-          setRefused(peopleCopy.refusedBody(site.name));
+          setRefused(peopleCopy.refusedBody(site.name, action));
           onPeopleChanged();
+          break;
+        case "last_admin":
+          notify(peopleCopy.lastAdmin);
           break;
         case "signed_out":
           onPeopleChanged();
@@ -363,7 +366,8 @@ export function PeoplePage({
     [notify, onPeopleChanged, site.name],
   );
   const onFailure = useCallback(
-    (failure: PeopleFailure) => react(failureEffect(failure)),
+    (failure: PeopleFailure, action?: string) =>
+      react(failureEffect(failure), action),
     [react],
   );
 
@@ -545,6 +549,13 @@ export function PeoplePage({
               ? { ...was, view: withPerson(was.view, person) }
               : was,
           );
+          load();
+        }}
+        onRolesChanged={(person) => {
+          // Their own roles, or a person now out of sight: what the
+          // signed-in person may do can have changed too.
+          if (!person || person.you) onPeopleChanged();
+          if (!person) setSheet(null);
           load();
         }}
       />

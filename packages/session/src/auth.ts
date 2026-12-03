@@ -1,5 +1,5 @@
 import { isObject, role, SessionViewError, str } from "./parse.ts";
-import { type Role, roles } from "./roles.ts";
+import type { Role } from "./roles.ts";
 import type { Session } from "./sample-session.ts";
 import { nameProblem, siteProblem } from "./sites.ts";
 
@@ -252,13 +252,6 @@ export function initials(name: string): string {
   return (first + last).toUpperCase();
 }
 
-/** The shell shows one role per site: the person's last role there in the spec's order. */
-function shownRole(held: readonly Role[]): Role {
-  const role = [...roles].reverse().find((r) => held.includes(r));
-  if (!role) throw new Error("a site in the session has no role");
-  return role;
-}
-
 /**
  * The shells' `Session` for a signed-in person, opened on `siteCode` when the
  * person still holds a role there, else on their first such site. Sites where
@@ -281,7 +274,7 @@ export function sessionFromView(
       time_zone,
       currency,
     })),
-    roleAt: Object.fromEntries(sites.map((s) => [s.code, shownRole(s.roles)])),
+    rolesAt: Object.fromEntries(sites.map((s) => [s.code, s.roles])),
     currentSiteCode: current.code,
     companyRole: view.company_role,
   };
