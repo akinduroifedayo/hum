@@ -6,6 +6,7 @@ import {
   emptyAssets,
   emptyInbox,
   sheetLinks,
+  storeLine,
   syncError,
 } from "../src/shell/copy.ts";
 import {
@@ -229,6 +230,26 @@ describe("copy", () => {
       body: "Changes that need a decision show up here.",
     });
     assert.equal(sheetLinks["sign-out"].label, "Sign out");
+  });
+
+  it("says whether the phone store opened and how many changes wait", () => {
+    assert.equal(storeLine({ status: "opening" }), "Phone store: Opening...");
+    assert.equal(
+      storeLine({ status: "ready", pending: 0 }),
+      "Phone store: Ready · 0 changes waiting",
+    );
+    assert.equal(
+      storeLine({ status: "ready", pending: 1 }),
+      "Phone store: Ready · 1 change waiting",
+    );
+    assert.equal(
+      storeLine({ status: "ready", pending: 3 }),
+      "Phone store: Ready · 3 changes waiting",
+    );
+    assert.equal(
+      storeLine({ status: "failed", error: "disk full" }),
+      "Phone store: Failed (disk full)",
+    );
   });
 });
 
