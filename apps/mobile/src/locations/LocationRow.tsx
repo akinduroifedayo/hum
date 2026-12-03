@@ -1,6 +1,6 @@
 import { radius, spacing } from "@hum/tokens";
-import { useRef } from "react";
-import { StyleSheet, View, type ViewInstance } from "react-native";
+import { useLayoutEffect, useRef } from "react";
+import { Animated, StyleSheet, View, type ViewInstance } from "react-native";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { toneColors } from "../shell/parts";
@@ -45,7 +45,7 @@ export function RowPill({
   );
 }
 
-/** A browse row shows the code only in search, or a placeholder before upload. */
+/** Shows the location's code in the same slot as its pre-upload placeholder. */
 export function LocationRow({
   row,
   path,
@@ -61,12 +61,31 @@ export function LocationRow({
   onMenu?: (top: number | null) => void;
   onMessage?: (text: string) => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, fontScale, motion, reduceMotion } = useShell();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const ref = useRef<ViewInstance>(null);
+  const previousCode = useRef(row.code);
+  const codeOpacity = useRef(new Animated.Value(1)).current;
+  const code = row.code;
+  const fadeDuration = motion.fadeDuration;
+  useLayoutEffect(() => {
+    const justAssigned = previousCode.current === null && code !== null;
+    previousCode.current = code;
+    if (!justAssigned || reduceMotion) {
+      codeOpacity.setValue(1);
+      return;
+    }
+    codeOpacity.setValue(0);
+    const fade = Animated.timing(codeOpacity, {
+      toValue: 1,
+      duration: fadeDuration,
+      useNativeDriver: true,
+    });
+    fade.start();
+    return () => fade.stop();
+  }, [code, codeOpacity, fadeDuration, reduceMotion]);
   const reason = row.pill?.reason;
-  const detail = row.code === null ? locations.noCode : path ? row.code : null;
   const menu = onMenu
     ? () => {
         const node = ref.current;
@@ -92,7 +111,7 @@ export function LocationRow({
         style={[
           styles.row,
           {
-            minHeight: ios || detail === null ? 56 : 64,
+            minHeight: ios ? 56 : 64,
             paddingHorizontal: ios ? spacing.lg : screenMargin,
           },
         ]}
@@ -117,17 +136,15 @@ export function LocationRow({
               />
             ) : null}
           </View>
-          {detail ? (
+          <Animated.View style={{ opacity: codeOpacity }}>
             <HumText
               type="meta"
-              mono={row.code !== null}
-              color={
-                row.code === null ? colors.textMuted : colors.textSecondary
-              }
+              mono={code !== null}
+              color={code === null ? colors.textMuted : colors.textSecondary}
             >
-              {detail}
+              {code ?? locations.noCode}
             </HumText>
-          ) : null}
+          </Animated.View>
           {path ? (
             <HumText
               type="meta"

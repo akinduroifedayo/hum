@@ -2,6 +2,7 @@ import { buildTree } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import {
   Fragment,
+  type ReactElement,
   type ReactNode,
   useEffect,
   useMemo,
@@ -614,7 +615,7 @@ function SectionHeader({ title, count }: { title: string; count: number }) {
 }
 
 /** iOS: an inset grouped card. Android: full-width rows on the surface. */
-function RowGroup({ children }: { children: ReactNode[] }) {
+function RowGroup({ children }: { children: ReactElement[] }) {
   const { colors, platform, scheme } = useShell();
   const ios = platform === "ios";
   return (
@@ -629,8 +630,7 @@ function RowGroup({ children }: { children: ReactNode[] }) {
       ]}
     >
       {children.map((child, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: dividers follow their rows
-        <Fragment key={i}>
+        <Fragment key={child.key}>
           {i > 0 ? (
             <View
               style={[
