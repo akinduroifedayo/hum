@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   currencyOptions,
-  currencyText,
   plainZoneLabel,
   resolveTimeZone,
   siteChoices,
@@ -80,17 +79,6 @@ describe("site form choices", () => {
     assert.ok(choices.timeZones.some((o) => o.id === "America/Chicago"));
     assert.equal(choices.currencies[0]?.code, "XTS");
     assert.ok(choices.currencies.some((c) => c.code === "USD"));
-  });
-});
-
-describe("currency text", () => {
-  it("leads with the code, then the name in sentence case", () => {
-    assert.equal(currencyText("USD", "en-US"), "USD — US dollar");
-    assert.equal(currencyText("CAD", "en-US"), "CAD — Canadian dollar");
-  });
-
-  it("is the bare code when there is no name for it", () => {
-    assert.equal(currencyText("XQQ", "en-US"), "XQQ");
   });
 });
 

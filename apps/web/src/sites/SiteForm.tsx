@@ -2,7 +2,7 @@ import { normaliseSiteCode } from "@hum/session";
 import { type FormEvent, useEffect, useId, useReducer, useRef } from "react";
 import { Field, SheetNote, TimeZoneInput } from "../auth/Field.tsx";
 import { Icon } from "../shell/Icon.tsx";
-import { currencyText, type SiteChoices } from "../site-fields.ts";
+import type { SiteChoices } from "../site-fields.ts";
 import type { SitesApi } from "../sites-api.ts";
 import { siteFieldMessage, sitesCopy } from "../sites-copy.ts";
 import {
@@ -25,7 +25,6 @@ export function SiteForm({
   online,
   api,
   choices,
-  locale,
   defaults,
   onDone,
   onCancel,
@@ -35,7 +34,6 @@ export function SiteForm({
   online: boolean;
   api: SitesApi;
   choices: SiteChoices;
-  locale: string;
   defaults: { timeZone: string; currency: string };
   onDone: (outcome: SiteFormOutcome) => void;
   onCancel: () => void;
@@ -227,7 +225,7 @@ export function SiteForm({
                   ) : null}
                   {choices.currencies.map((c) => (
                     <option key={c.code} value={c.code}>
-                      {currencyText(c.code, locale)}
+                      {c.label}
                     </option>
                   ))}
                 </select>

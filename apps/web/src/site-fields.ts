@@ -107,14 +107,6 @@ export function currencyOptions(
   return codes.map((code) => ({ code, label: currencyLabel(code, locale) }));
 }
 
-export function currencyText(code: string, locale: string): string {
-  const label = currencyLabel(code, locale);
-  const suffix = ` (${code})`;
-  return label.endsWith(suffix)
-    ? `${code} — ${label.slice(0, -suffix.length)}`
-    : code;
-}
-
 export interface SiteChoices {
   timeZones: readonly TimeZoneOption[];
   currencies: readonly CurrencyOption[];

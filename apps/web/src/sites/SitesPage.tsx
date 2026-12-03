@@ -1,4 +1,5 @@
 import {
+  currencyLabel,
   currentSite,
   type Session,
   type SiteDetails,
@@ -7,11 +8,7 @@ import {
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Icon } from "../shell/Icon.tsx";
 import { copy, type Layout } from "../shell-model.ts";
-import {
-  currencyText,
-  type SiteChoices,
-  timeZoneLabel,
-} from "../site-fields.ts";
+import { type SiteChoices, timeZoneLabel } from "../site-fields.ts";
 import type { SitesApi, SitesFailure } from "../sites-api.ts";
 import { sitesCopy } from "../sites-copy.ts";
 import {
@@ -157,7 +154,7 @@ function SitePanel({
         </div>
         <div>
           <dt>{sitesCopy.rows.currency}</dt>
-          <dd>{currencyText(site.currency, locale)}</dd>
+          <dd>{currencyLabel(site.currency, locale)}</dd>
         </div>
         <div>
           <dt>{sitesCopy.rows.people}</dt>
@@ -569,7 +566,6 @@ export function SitesPage({
           online={online}
           api={api}
           choices={choices()}
-          locale={locale}
           defaults={defaults}
           onDone={onFormDone}
           onCancel={closeForm}
