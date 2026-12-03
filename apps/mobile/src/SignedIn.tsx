@@ -8,7 +8,7 @@ import {
 import { type DeviceStore, httpTransport, SyncEngine } from "@hum/sync/device";
 import type { NativePlatform } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
-import { Alert, AppState } from "react-native";
+import { Alert, AppState, StyleSheet, View } from "react-native";
 import { authApi } from "./auth/api.ts";
 import { firstRun, noSite, signOut } from "./auth/copy.ts";
 import type { Profile } from "./auth/profile.ts";
@@ -31,6 +31,8 @@ import {
   previewStatuses,
 } from "./shell/sync";
 import { ShellProvider } from "./shell/ui";
+import { notOnDevice } from "./sites/copy.ts";
+import { mayOpenSite } from "./sites/open.ts";
 import { openPhoneStore } from "./sync";
 import { watchSession } from "./sync/person-store.ts";
 
@@ -41,7 +43,8 @@ const next = <T,>(items: readonly T[], item: T) =>
  * The shell for a signed-in person, on their own sync store. When it opens it
  * pushes then pulls once; opened at launch, it also asks the server whether
  * the session still stands, staying in the shell when no answer comes and
- * asking again on foreground and every minute until one does.
+ * asking again on foreground and every minute until one does. After a site
+ * changes it syncs and reads the session again.
  */
 export function SignedIn({
   platform,
@@ -72,6 +75,8 @@ export function SignedIn({
   const [syncFailed, setSyncFailed] = useState(false);
   const [role, setRole] = useState<Role | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
+  /** Pushes, pulls and reads the session again, on the open store. */
+  const refresh = useRef(() => {});
   const callbacks = useRef({ onProfile, onLost });
   callbacks.current = { onProfile, onLost };
 
@@ -105,7 +110,7 @@ export function SignedIn({
       ),
     );
 
-    (async () => {
+    const sync = async () => {
       try {
         const pushed = await engine.push();
         const pulled = pushed && (await engine.pull());
@@ -122,7 +127,8 @@ export function SignedIn({
         setStoreStatus({ status: "ready", pending: opened.pendingCount() });
         setSyncFailed(true);
       }
-    })();
+    };
+    sync();
 
     let check: SessionCheck = "done";
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -159,11 +165,16 @@ export function SignedIn({
       check = "due";
       ask();
     }
+    refresh.current = () => {
+      sync();
+      ask();
+    };
 
     return () => {
       live = false;
       foreground.remove();
       clearInterval(timer);
+      refresh.current = () => {};
       store.current = null;
       opened.close();
     };
@@ -186,6 +197,24 @@ export function SignedIn({
       </ShellProvider>
     );
   const shown = __DEV__ && role ? previewAs(role, session) : session;
+
+  /** Opens a site, or says why not and stays put (50-12). */
+  const openSite = (code: string): boolean => {
+    const site = session.sites.find((s) => s.code === code);
+    if (!site) return false;
+    const onDevice = store.current?.record("site", site.id) !== undefined;
+    if (!mayOpenSite({ onDevice }, connection)) {
+      Alert.alert(
+        notOnDevice.title(site.name),
+        notOnDevice.body(currentSite(session).name),
+        [{ text: notOnDevice.ok }],
+      );
+      return false;
+    }
+    onProfile((p) => ({ ...p, siteCode: code }));
+    if (!onDevice) refresh.current();
+    return true;
+  };
   const live = liveStatus({
     pending: storeStatus.status === "ready" ? storeStatus.pending : 0,
     connection,
@@ -195,44 +224,47 @@ export function SignedIn({
   });
 
   return (
-    <PhoneShell
-      platform={platform}
-      session={shown}
-      status={preview?.status ?? live}
-      openingMessage={
-        via === "setup"
-          ? firstRun.done(
-              profile.view.organisation.name,
-              currentSite(session).name,
-            )
-          : undefined
-      }
-      onSiteChange={(code) => onProfile((p) => ({ ...p, siteCode: code }))}
-      onSignOut={confirmSignOut}
-      sheetFooter={
-        __DEV__ ? (
-          <DevGroup
-            server={server}
-            role={role ?? currentRole(session)}
-            syncState={preview?.name ?? "Live"}
-            store={storeStatus}
-            onNextRole={() =>
-              setRole(next(roles, role ?? currentRole(session)))
-            }
-            onNextSyncState={() =>
-              setPreview(
-                preview === previewStatuses.at(-1)
-                  ? null
-                  : preview
-                    ? next(previewStatuses, preview)
-                    : previewStatuses[0],
+    <View style={styles.fill}>
+      <PhoneShell
+        platform={platform}
+        session={shown}
+        status={preview?.status ?? live}
+        openingMessage={
+          via === "setup"
+            ? firstRun.done(
+                profile.view.organisation.name,
+                currentSite(session).name,
               )
-            }
-            onDesignTokens={onDesignTokens}
-          />
-        ) : null
-      }
-    />
+            : undefined
+        }
+        onSiteChange={openSite}
+        onOpenSites={() => {}}
+        onSignOut={confirmSignOut}
+        sheetFooter={
+          __DEV__ ? (
+            <DevGroup
+              server={server}
+              role={role ?? currentRole(session)}
+              syncState={preview?.name ?? "Live"}
+              store={storeStatus}
+              onNextRole={() =>
+                setRole(next(roles, role ?? currentRole(session)))
+              }
+              onNextSyncState={() =>
+                setPreview(
+                  preview === previewStatuses.at(-1)
+                    ? null
+                    : preview
+                      ? next(previewStatuses, preview)
+                      : previewStatuses[0],
+                )
+              }
+              onDesignTokens={onDesignTokens}
+            />
+          ) : null
+        }
+      />
+    </View>
   );
 }
 
@@ -248,3 +280,5 @@ function NoSite({ onSignOut }: { onSignOut: () => void }) {
     </AuthFrame>
   );
 }
+
+const styles = StyleSheet.create({ fill: { flex: 1 } });

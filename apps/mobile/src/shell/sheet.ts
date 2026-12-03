@@ -14,6 +14,8 @@ export type LinkId = keyof typeof sheetLinks;
 
 export type SheetRow =
   | { kind: "site"; site: Site; role: Role; current: boolean }
+  /** Opens a screen of its own rather than saying it is coming later. */
+  | { kind: "screen"; id: "sites"; label: string }
   | {
       kind: "link";
       id: LinkId;
@@ -29,20 +31,36 @@ export interface SheetGroup {
   rows: SheetRow[];
 }
 
-const manageLinks: Record<ManageItem, LinkId> = {
-  "Sites & locations": "sites",
-  Locations: "locations",
-  "People & roles": "people",
-  "Audit trail": "audit",
-};
-
-function link(id: LinkId) {
+function link(id: LinkId): SheetRow {
   const count = id === "people" ? samplePeopleCount : null;
-  return { kind: "link", id, count, ...sheetLinks[id] } as const;
+  return { kind: "link", id, count, ...sheetLinks[id] };
 }
 
+const manageRows: Record<ManageItem, SheetRow> = {
+  "Sites & locations": { kind: "screen", id: "sites", label: sheet.sites },
+  Locations: link("locations"),
+  "People & roles": link("people"),
+  "Audit trail": link("audit"),
+};
+
+/** `Technician · Dallas Plant 02`, or `Admin · all sites` for a company-level role. */
 export function accountLine(session: Session): string {
-  return `${currentRole(session)} · ${currentSite(session).name}`;
+  return session.companyRole
+    ? `${session.companyRole} · ${sheet.allSites}`
+    : `${currentRole(session)} · ${currentSite(session).name}`;
+}
+
+/**
+ * A site row's second line. At large text the check mark sits far from the
+ * name, so the current site also says so in words (50-11).
+ */
+export function siteDetail(
+  row: { role: Role; current: boolean },
+  largeText: boolean,
+): string {
+  return row.current && largeText
+    ? `${row.role} · ${sheet.currentSite}`
+    : row.role;
 }
 
 export function sheetGroups(session: Session): SheetGroup[] {
@@ -63,7 +81,7 @@ export function sheetGroups(session: Session): SheetGroup[] {
     groups.push({
       id: "manage",
       title: sheet.manageGroup,
-      rows: manage.map((item) => link(manageLinks[item])),
+      rows: manage.map((item) => manageRows[item]),
     });
   }
   groups.push({

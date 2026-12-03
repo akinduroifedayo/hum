@@ -8,10 +8,6 @@ export const comingLater = {
 };
 
 export const sheetLinks = {
-  sites: {
-    label: "Sites & locations",
-    message: "Sites & locations are coming in a later version.",
-  },
   locations: {
     label: "Locations",
     message: "Locations are coming in a later version.",
@@ -70,6 +66,11 @@ export const sheet = {
   done: "Done",
   close: "Close",
   siteGroup: "Site",
+  /** The Manage row that opens the Sites screen (50-10). */
+  sites: "Sites",
+  /** The account line of a company-level role (50-10): `Admin · all sites`. */
+  allSites: "all sites",
+  currentSite: "Current site",
   manageGroup: "Manage",
   peopleCount: (n: number) => `${n} people`,
   devGroup: "Development",

@@ -45,11 +45,14 @@ import {
 const FormBusy = createContext(false);
 const useFormLook = () => formLook(useContext(FormBusy));
 
+/** A form outside `AuthFrame` whose request is running: its fields dim and take no press. */
+export const BusyForm = FormBusy.Provider;
+
 /** Below the status bar: room for a native navigation bar above the mark tile. */
 const markTop = spacing["3xl"] + spacing.xl;
 
 /** The auth screens' background: iOS grouped canvas, Android elevated surface (dark: canvas). */
-function useBackground(): string {
+export function useBackground(): string {
   const { colors, platform, scheme } = useShell();
   if (scheme === "dark" || platform === "ios") return colors.canvas;
   return colors.surfaceElevated;

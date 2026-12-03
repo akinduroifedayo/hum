@@ -529,7 +529,10 @@ export interface PhoneShellProps {
   status: ShellStatus;
   /** A message shown once when the shell opens, such as first run's done toast. */
   openingMessage?: string;
-  onSiteChange: (siteCode: string) => void;
+  /** Opens a site; false keeps the current one and the sheet open (the caller says why). */
+  onSiteChange: (siteCode: string) => boolean;
+  /** Manage › Sites. */
+  onOpenSites: () => void;
   onSignOut: () => void;
   sheetFooter?: ReactNode;
 }
@@ -547,6 +550,7 @@ function Frame({
   status,
   openingMessage,
   onSiteChange,
+  onOpenSites,
   onSignOut,
   sheetFooter,
 }: PhoneShellProps) {
@@ -701,9 +705,13 @@ function Frame({
         session={session}
         onClose={() => setSheetOpen(false)}
         onSelectSite={(code) => {
+          if (!onSiteChange(code)) return;
           setSiteCode(code);
           setSheetOpen(false);
-          onSiteChange(code);
+        }}
+        onOpenSites={() => {
+          setSheetOpen(false);
+          onOpenSites();
         }}
         onMessage={showMessage}
         onSignOut={onSignOut}
