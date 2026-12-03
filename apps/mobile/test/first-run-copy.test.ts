@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, it } from "node:test";
 import { firstRun } from "../src/auth/copy.ts";
-import { unitChoices } from "../src/auth/first-run.ts";
+import { siteNamePlaceholder, unitChoices } from "../src/auth/first-run.ts";
 
 const designMd = fs.readFileSync(
   new URL("../../../DESIGN.md", import.meta.url),
@@ -42,5 +42,17 @@ describe("first-run copy", () => {
       "You’ll be the first Admin of Northfield Foods. You can invite everyone else later.",
     );
     assert.match(intros[2] ?? "", /^A site is one plant or facility/);
+  });
+
+  it("drops `For example,` from the site name only in iOS's inline row", () => {
+    assert.equal(siteNamePlaceholder("ios"), "Dallas Plant 02");
+    assert.equal(
+      siteNamePlaceholder("android"),
+      "For example, Dallas Plant 02",
+    );
+    assert.equal(
+      firstRun.organisationPlaceholder,
+      "For example, Northfield Foods",
+    );
   });
 });

@@ -11,6 +11,7 @@ import {
   UNITS,
   type Units,
 } from "@hum/session";
+import type { NativePlatform } from "@hum/tokens";
 import { firstRun } from "./copy.ts";
 import type { FirstRunStep } from "./machine.ts";
 
@@ -79,6 +80,13 @@ export function setupRequest(
     client: "phone",
     device_id: deviceId,
   };
+}
+
+/** iOS's inline row takes the bare example; Android's outlined field keeps `For example, …`. */
+export function siteNamePlaceholder(platform: NativePlatform): string {
+  return platform === "ios"
+    ? firstRun.siteNameInlinePlaceholder
+    : firstRun.siteNamePlaceholder;
 }
 
 /** The step a field is on. Fields no step shows (client, device id) belong to the last. */

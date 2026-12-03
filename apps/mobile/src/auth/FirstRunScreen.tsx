@@ -11,6 +11,7 @@ import {
   type FirstRunForm,
   problemText,
   setupRequest,
+  siteNamePlaceholder,
   stepOf,
   stepProblem,
   timeZoneLabel,
@@ -250,7 +251,7 @@ export function FirstRunScreen({
             <Field
               label={firstRun.siteName}
               value={form.siteName}
-              placeholder={firstRun.siteNamePlaceholder}
+              placeholder={siteNamePlaceholder(platform)}
               onChangeText={set("siteName", "site.name")}
               error={errorFor("site.name")}
               autoCapitalize="words"

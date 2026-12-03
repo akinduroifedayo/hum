@@ -127,6 +127,8 @@ export const firstRun = {
     "At least 12 characters. Hum checks it against lists of leaked passwords.",
   siteName: "Site name",
   siteNamePlaceholder: "For example, Dallas Plant 02",
+  /** iOS inline rows: `For example, …` clips beside the 84pt label. */
+  siteNameInlinePlaceholder: "Dallas Plant 02",
   siteCode: "Short code",
   siteCodePlaceholder: "D02",
   siteCodeHelp:
