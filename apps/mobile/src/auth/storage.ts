@@ -1,20 +1,23 @@
 import * as SecureStore from "expo-secure-store";
 import { SQLiteStorage } from "expo-sqlite/kv-store";
 import { newDeviceId } from "./device-id.ts";
-import { type Profile, parseProfile } from "./profile.ts";
+import { phoneStorage, type SecureSlots } from "./saved.ts";
 
 /**
- * What the phone keeps between launches. The token is the one secret, so it
- * and the device id live in the secure store (Keychain, Android Keystore),
- * readable only on this phone. The profile is not secret and sits in a small
- * SQLite key-value file.
+ * `phoneStorage` on the secure store (Keychain, Android Keystore) and the
+ * profile's SQLite key-value file. The device id lives in the secure store too.
  */
-const TOKEN = "hum.token";
 const DEVICE_ID = "hum.device-id";
 const PROFILE = "profile";
 
-const secure: SecureStore.SecureStoreOptions = {
+const options: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+};
+
+const secure: SecureSlots = {
+  get: (key) => SecureStore.getItemAsync(key, options),
+  set: (key, value) => SecureStore.setItemAsync(key, value, options),
+  delete: (key) => SecureStore.deleteItemAsync(key, options),
 };
 
 let kv: SQLiteStorage | null = null;
@@ -23,44 +26,21 @@ const profiles = () => {
   return kv;
 };
 
-export interface Saved {
-  profile: Profile | null;
-  token: string | null;
-}
-
-/**
- * Reads what the phone holds. A token with no profile (an iOS Keychain entry
- * left by an earlier install) is forgotten, so the phone starts fresh.
- */
-export async function loadSaved(): Promise<Saved> {
-  const profile = parseProfile(profiles().getItemSync(PROFILE));
-  const token = await SecureStore.getItemAsync(TOKEN, secure);
-  if (token && !profile) {
-    await SecureStore.deleteItemAsync(TOKEN, secure);
-    return { profile, token: null };
-  }
-  return { profile, token };
-}
-
-export function saveProfile(profile: Profile): void {
-  profiles().setItemSync(PROFILE, JSON.stringify(profile));
-}
-
-/** Signing in saves the token before the profile that says who it is. */
-export async function saveToken(token: string): Promise<void> {
-  await SecureStore.setItemAsync(TOKEN, token, secure);
-}
-
-/** Signing out, or a session the server ended, forgets the token. Work on the phone stays. */
-export async function forgetToken(): Promise<void> {
-  await SecureStore.deleteItemAsync(TOKEN, secure);
-}
+export const {
+  load: loadSaved,
+  saveProfile,
+  saveSignIn,
+  forgetToken,
+} = phoneStorage(secure, {
+  get: () => profiles().getItemSync(PROFILE),
+  set: (text) => profiles().setItemSync(PROFILE, text),
+});
 
 /** This phone's id, made once and kept. */
 export async function deviceId(): Promise<string> {
-  const saved = await SecureStore.getItemAsync(DEVICE_ID, secure);
+  const saved = await secure.get(DEVICE_ID);
   if (saved) return saved;
   const id = newDeviceId();
-  await SecureStore.setItemAsync(DEVICE_ID, id, secure);
+  await secure.set(DEVICE_ID, id);
   return id;
 }

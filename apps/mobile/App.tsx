@@ -14,7 +14,7 @@ import {
   forgetToken,
   loadSaved,
   saveProfile,
-  saveToken,
+  saveSignIn,
 } from "./src/auth/storage";
 import { SignedIn } from "./src/SignedIn";
 import { ShellProvider } from "./src/shell/ui";
@@ -80,13 +80,9 @@ export function App() {
       via: "sign-in" | "setup",
       siteCode: string | null,
     ) => {
-      await saveToken(token);
-      dispatch({
-        type: "signed-in",
-        profile: { ...newProfile(server, session), siteCode },
-        token,
-        via,
-      });
+      const profile = { ...newProfile(server, session), siteCode };
+      await saveSignIn(profile, token);
+      dispatch({ type: "signed-in", profile, token, via });
     },
     [],
   );
