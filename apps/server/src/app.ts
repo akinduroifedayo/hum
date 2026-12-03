@@ -1,10 +1,22 @@
 import {
+  ASSET_REFUSALS,
+  type AssetError,
+  type AssetRefusal,
+  type AssetTypeDetail,
+  type AssetTypeError,
   type AuthError,
   type Client,
   isClient,
   isDeviceId,
   isUnits,
+  type LinkError,
+  type LocationChanges,
+  type LocationError,
   normalisePassword,
+  type PeopleError,
+  parseAddPersonRequest,
+  parseRoleChange,
+  SESSION_STATUS_PATH,
   type SessionView,
   type SetupField,
   type SetupProblem,
@@ -27,9 +39,21 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Pool } from "pg";
+import {
+  type AssetTypesService,
+  readAssetTypePatch,
+  readCreateAssetType,
+} from "./asset-types.ts";
+import {
+  type AssetsService,
+  readAssetChanges,
+  readNewAsset,
+} from "./assets.ts";
 import type { AuthService, Identity } from "./auth.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
+import type { LocationsService } from "./locations.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
+import type { PeopleService } from "./people.ts";
 import type { SitesService } from "./sites.ts";
 import type { SyncService } from "./sync.ts";
 
@@ -71,6 +95,67 @@ const SITE_STATUS = {
   not_found: 404,
   code_taken: 409,
 } as const satisfies Record<SiteError["error"], ContentfulStatusCode>;
+
+const PEOPLE_STATUS = {
+  bad_request: 400,
+  invalid: 400,
+  signed_out: 401,
+  session_ended: 401,
+  not_allowed: 403,
+  not_found: 404,
+  email_taken: 409,
+  not_ended: 409,
+  access_ended: 409,
+  roles_changed: 409,
+  last_admin: 409,
+} as const satisfies Record<PeopleError["error"], ContentfulStatusCode>;
+
+const LINK_STATUS = {
+  invalid: 400,
+  link_unusable: 404,
+  expired: 410,
+} as const satisfies Record<LinkError["error"], ContentfulStatusCode>;
+
+const LOCATION_STATUS = {
+  invalid: 400,
+  bad_request: 400,
+  signed_out: 401,
+  session_ended: 401,
+  role_refused: 403,
+  not_found: 404,
+  id_taken: 409,
+  location_cycle: 409,
+  location_parent_missing: 409,
+  location_parent_other_site: 409,
+} as const satisfies Record<LocationError["error"], ContentfulStatusCode>;
+
+const ASSET_TYPE_STATUS = {
+  invalid: 400,
+  bad_request: 400,
+  signed_out: 401,
+  session_ended: 401,
+  role_refused: 403,
+  not_found: 404,
+  field_not_found: 409,
+  version_conflict: 409,
+  starter_locked: 409,
+  type_in_use: 409,
+  archived: 409,
+} as const satisfies Record<AssetTypeError["error"], ContentfulStatusCode>;
+
+const ASSET_STATUS = {
+  ...(Object.fromEntries(ASSET_REFUSALS.map((r) => [r, 409])) as Record<
+    AssetRefusal,
+    409
+  >),
+  invalid: 400,
+  bad_request: 400,
+  signed_out: 401,
+  session_ended: 401,
+  role_refused: 403,
+  not_found: 404,
+  id_taken: 409,
+} as const satisfies Record<AssetError["error"], ContentfulStatusCode>;
 
 export function createDatabaseCheck(pool: Pool): DatabaseCheck {
   return async () => {
@@ -153,6 +238,33 @@ function readSiteFields(body: unknown): Partial<SiteInput> | SiteError {
   return input;
 }
 
+/** A location body: `id` (create only), `name` and `parent_id`, each optional here. */
+function readLocationFields(
+  body: unknown,
+  keys: readonly string[],
+): (LocationChanges & { id?: string }) | LocationError {
+  const bad = { error: "bad_request" } as const;
+  if (!isObject(body)) return bad;
+  if ("code" in body)
+    return { error: "invalid", field: "code", problem: "server_assigned" };
+  if (Object.keys(body).some((k) => !keys.includes(k))) return bad;
+  const { id, name, parent_id } = body;
+  const isId = (v: unknown): v is string =>
+    typeof v === "string" && UUID.test(v);
+  if (id !== undefined && !isId(id)) return bad;
+  if (name !== undefined && (typeof name !== "string" || name.includes("\0")))
+    return bad;
+  if (parent_id !== undefined && parent_id !== null && !isId(parent_id))
+    return bad;
+  return {
+    ...(id === undefined ? {} : { id: id.toLowerCase() }),
+    ...(name === undefined ? {} : { name }),
+    ...(parent_id === undefined
+      ? {}
+      : { parent_id: parent_id === null ? null : parent_id.toLowerCase() }),
+  };
+}
+
 async function readBody(c: Context): Promise<unknown> {
   return c.req.json().catch(() => undefined);
 }
@@ -212,7 +324,17 @@ export function createApp({
 }: {
   checkDatabase: DatabaseCheck;
   /** Without them, only the health routes exist. */
-  services?: { auth: AuthService; sync: SyncService; sites: SitesService };
+  services?: {
+    auth: AuthService;
+    sync: SyncService;
+    sites: SitesService;
+    locations: LocationsService;
+    people: PeopleService;
+    /** Without it, the asset types routes don't exist. */
+    assetTypes?: AssetTypesService;
+    /** Without it, the assets routes don't exist. */
+    assets?: AssetsService;
+  };
 }) {
   const app = new Hono();
 
@@ -224,7 +346,7 @@ export function createApp({
   }
 
   if (!services) return app;
-  const { auth, sync, sites } = services;
+  const { auth, sync, sites, locations, people, assetTypes, assets } = services;
 
   app.use("/api/*", csrf());
   app.use("/api/*", async (c, next) => {
@@ -239,15 +361,16 @@ export function createApp({
 
   async function identify(
     c: Context,
+    activity: "active" | "passive" = "active",
   ): Promise<
     { ok: true; identity: Identity } | { ok: false; error: AuthError }
   > {
     const fromHeader = bearer(c);
     const token = fromHeader ?? getCookie(c, SESSION_COOKIE);
     if (!token) return { ok: false, error: { error: "signed_out" } };
-    const found = await auth.authenticate(token);
+    const found = await auth.authenticate(token, activity);
     if (!found.ok) return { ok: false, error: { error: found.error } };
-    if (!fromHeader) setSessionCookie(c, token);
+    if (!fromHeader && activity === "active") setSessionCookie(c, token);
     return found;
   }
 
@@ -309,6 +432,12 @@ export function createApp({
     return c.json(await auth.view(who.identity.person_id));
   });
 
+  app.get(SESSION_STATUS_PATH, async (c) => {
+    c.header("Cache-Control", "no-store");
+    const who = await identify(c, "passive");
+    return who.ok ? c.body(null, 204) : deny(c, who.error, 401);
+  });
+
   const siteAnswer = (
     c: Context,
     result: SiteDetails | SiteError,
@@ -351,6 +480,277 @@ export function createApp({
       await sites.update(who.identity.person_id, id, fields),
     );
   });
+
+  const peopleAnswer = <T extends object>(
+    c: Context,
+    result: T | PeopleError,
+    status: 200 | 201 = 200,
+  ) =>
+    "error" in result
+      ? c.json(result, PEOPLE_STATUS[result.error])
+      : c.json(result, status);
+
+  app.get("/api/people", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    const site = c.req.query("site") ?? "";
+    if (!UUID.test(site)) return peopleAnswer(c, { error: "bad_request" });
+    return peopleAnswer(
+      c,
+      await people.list(who.identity.person_id, site.toLowerCase()),
+    );
+  });
+
+  app.post("/api/people", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    const request = parseAddPersonRequest(await readBody(c));
+    if ("error" in request) return peopleAnswer(c, request);
+    return peopleAnswer(
+      c,
+      await people.add(who.identity.person_id, request),
+      201,
+    );
+  });
+
+  const personRoute = (
+    act: (actorId: string, personId: string) => Promise<object | PeopleError>,
+  ) =>
+    async function handle(c: Context) {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const id = c.req.param("id") ?? "";
+      if (!UUID.test(id)) return peopleAnswer(c, { error: "not_found" });
+      return peopleAnswer(
+        c,
+        await act(who.identity.person_id, id.toLowerCase()),
+      );
+    };
+
+  app.get("/api/people/:id", personRoute(people.detail));
+  app.post("/api/people/:id/link", personRoute(people.issueLink));
+  app.post("/api/people/:id/end-access", personRoute(people.endAccess));
+  app.post("/api/people/:id/unlock", personRoute(people.unlock));
+  app.post("/api/people/:id/restore", personRoute(people.restore));
+  app.patch("/api/people/:id/roles", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return peopleAnswer(c, { error: "not_found" });
+    const change = parseRoleChange(await readBody(c));
+    if ("error" in change) return peopleAnswer(c, change);
+    return peopleAnswer(
+      c,
+      await people.changeRoles(
+        who.identity.person_id,
+        id.toLowerCase(),
+        change,
+      ),
+    );
+  });
+
+  // Invite and reset links: no session, since the person has no password yet.
+  app.get("/api/links/:token", async (c) =>
+    c.json(await people.linkInfo(c.req.param("token"))),
+  );
+
+  app.post("/api/links/:token", async (c) => {
+    const body = await readBody(c);
+    const device = readDevice(body);
+    if ("error" in device) return c.json(device, 400);
+    const password = text(body, MAX_PASSWORD, "password");
+    if (password === null)
+      return c.json(
+        {
+          error: "invalid",
+          field: "password",
+          problem: "password_too_long",
+        } satisfies LinkError,
+        400,
+      );
+    const name =
+      isObject(body) && "name" in body
+        ? text(body, SETUP_TEXT["admin.name"].cap, "name")
+        : undefined;
+    if (name === null)
+      return c.json(
+        {
+          error: "invalid",
+          field: "name",
+          problem: "too_long",
+        } satisfies LinkError,
+        400,
+      );
+    const { client, device_id } = device;
+    const result = await people.useLink(
+      c.req.param("token"),
+      normalisePassword(password),
+      client,
+      device_id,
+      name,
+    );
+    if (result.ok) return signedIn(c, client, result.token, result.view);
+    return c.json(result.error, LINK_STATUS[result.error.error]);
+  });
+
+  const locationError = (c: Context, error: LocationError) =>
+    c.json(error, LOCATION_STATUS[error.error]);
+
+  app.get("/api/sites/:siteId/locations", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    const siteId = c.req.param("siteId");
+    if (!UUID.test(siteId)) return locationError(c, { error: "not_found" });
+    const result = await locations.list(who.identity.person_id, siteId);
+    return "error" in result ? locationError(c, result) : c.json(result);
+  });
+
+  app.post("/api/sites/:siteId/locations", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    const siteId = c.req.param("siteId");
+    if (!UUID.test(siteId)) return locationError(c, { error: "not_found" });
+    const fields = readLocationFields(await readBody(c), [
+      "id",
+      "name",
+      "parent_id",
+    ]);
+    if ("error" in fields) return locationError(c, fields);
+    const result = await locations.create(who.identity.person_id, siteId, {
+      ...fields,
+      name: fields.name ?? "",
+      parent_id: fields.parent_id ?? null,
+    });
+    if ("error" in result) return locationError(c, result);
+    return c.json({ location: result.location }, result.created ? 201 : 200);
+  });
+
+  app.patch("/api/locations/:id", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return locationError(c, { error: "not_found" });
+    const fields = readLocationFields(await readBody(c), ["name", "parent_id"]);
+    if ("error" in fields) return locationError(c, fields);
+    const result = await locations.update(who.identity.person_id, id, fields);
+    return "error" in result ? locationError(c, result) : c.json(result);
+  });
+
+  if (assetTypes) {
+    const assetTypeAnswer = (
+      c: Context,
+      result: AssetTypeDetail | AssetTypeError,
+      status: 200 | 201 = 200,
+    ) =>
+      "error" in result
+        ? c.json(result, ASSET_TYPE_STATUS[result.error])
+        : c.json(result, status);
+
+    /** The signed-in person and a well-formed site id, or the answer to send. */
+    const assetTypeRequest = async (c: Context) => {
+      const who = await identify(c);
+      if (!who.ok) return { answer: deny(c, who.error, 401) };
+      const siteId = c.req.param("siteId") ?? "";
+      const id = c.req.param("id");
+      if (!UUID.test(siteId) || (id !== undefined && !UUID.test(id)))
+        return { answer: assetTypeAnswer(c, { error: "not_found" }) };
+      return {
+        personId: who.identity.person_id,
+        siteId: siteId.toLowerCase(),
+        id: id?.toLowerCase() ?? "",
+      };
+    };
+
+    app.get("/api/sites/:siteId/asset-types", async (c) => {
+      const req = await assetTypeRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await assetTypes.list(req.personId, req.siteId, {
+        archived: c.req.query("archived") === "include",
+      });
+      return "error" in result
+        ? c.json(result, ASSET_TYPE_STATUS[result.error])
+        : c.json(result);
+    });
+
+    app.post("/api/sites/:siteId/asset-types", async (c) => {
+      const req = await assetTypeRequest(c);
+      if ("answer" in req) return req.answer;
+      const input = readCreateAssetType(await readBody(c));
+      if ("error" in input) return assetTypeAnswer(c, input);
+      return assetTypeAnswer(
+        c,
+        await assetTypes.create(req.personId, req.siteId, input),
+        201,
+      );
+    });
+
+    app.get("/api/sites/:siteId/asset-types/:id", async (c) => {
+      const req = await assetTypeRequest(c);
+      if ("answer" in req) return req.answer;
+      return assetTypeAnswer(
+        c,
+        await assetTypes.detail(req.personId, req.siteId, req.id),
+      );
+    });
+
+    app.patch("/api/sites/:siteId/asset-types/:id", async (c) => {
+      const req = await assetTypeRequest(c);
+      if ("answer" in req) return req.answer;
+      const patch = readAssetTypePatch(await readBody(c));
+      if ("error" in patch) return assetTypeAnswer(c, patch);
+      return assetTypeAnswer(
+        c,
+        await assetTypes.change(req.personId, req.siteId, req.id, patch),
+      );
+    });
+  }
+
+  if (assets) {
+    const assetError = (c: Context, error: AssetError) =>
+      c.json(error, ASSET_STATUS[error.error]);
+
+    const assetRequest = async (c: Context, param: "siteId" | "id") => {
+      const who = await identify(c);
+      if (!who.ok) return { answer: deny(c, who.error, 401) };
+      const id = c.req.param(param) ?? "";
+      if (!UUID.test(id))
+        return { answer: assetError(c, { error: "not_found" }) };
+      return { personId: who.identity.person_id, id: id.toLowerCase() };
+    };
+
+    app.get("/api/sites/:siteId/assets", async (c) => {
+      const req = await assetRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const result = await assets.list(req.personId, req.id);
+      return "error" in result ? assetError(c, result) : c.json(result);
+    });
+
+    app.post("/api/sites/:siteId/assets", async (c) => {
+      const req = await assetRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const input = readNewAsset(await readBody(c));
+      if ("error" in input) return assetError(c, input);
+      const result = await assets.create(req.personId, req.id, input);
+      if ("error" in result) return assetError(c, result);
+      return c.json({ asset: result.asset }, result.created ? 201 : 200);
+    });
+
+    app.get("/api/assets/:id", async (c) => {
+      const req = await assetRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await assets.detail(req.personId, req.id);
+      return "error" in result ? assetError(c, result) : c.json(result);
+    });
+
+    app.patch("/api/assets/:id", async (c) => {
+      const req = await assetRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const changes = readAssetChanges(await readBody(c));
+      if ("error" in changes) return assetError(c, changes);
+      const result = await assets.update(req.personId, req.id, changes);
+      return "error" in result ? assetError(c, result) : c.json(result);
+    });
+  }
 
   const syncRoute = <T>(
     parse: (body: unknown) => T,

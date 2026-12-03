@@ -95,6 +95,48 @@
   --space-xl: 20px;
   --space-2xl: 24px;
   --space-3xl: 32px;
+  --work-sheet-min: 540px;
+  --people-detail-max: 792px;
+  --people-form-max: 656px;
+  --people-empty-max: 480px;
+  --confirm-width: 440px;
+  --auth-link-max: 420px;
+  --select-chip-height: 30px;
+  --person-row-height: 52px;
+  --person-avatar-row: 32px;
+  --person-avatar-detail: 52px;
+  --site-code-tile: 40px;
+  --site-role-name-max: 200px;
+  --action-tile: 44px;
+  --role-choice-height: 50px;
+  --checkbox-size: 18px;
+  --select-inset: 28px;
+  --select-leading-tile-inset: 56px;
+  --section-line-height: 20px;
+  --body-line-height: 18px;
+  --helper-size: 12px;
+  --helper-line-height: 16px;
+  --badge-line-height: 15px;
+  --avatar-detail-type-size: 17px;
+  --dialog-title-size: 18px;
+  --matrix-dash-thickness: 1.8px;
+  --hairline-width: 1px;
+  --focus-width: 2px;
+  --dense-space: 3px;
+  --compact-space: 6px;
+  --filter-gutter: 14px;
+  --compact-gutter: 10px;
+  --opacity-access-ended: 0.6;
+  --opacity-people-submitting: 0.6;
+  --people-empty-top: 20vh;
+  --icon-compact-size: 14px;
+  --people-gutter: var(--space-3xl);
+  --people-pair-columns: repeat(2, minmax(0, 1fr));
+  --people-site-picker-max: calc(50% - var(--space-sm));
+  --people-role-columns: var(--site-code-tile) minmax(0, var(--site-role-name-max)) minmax(0, 1fr);
+  --people-role-chips-column: auto;
+  --people-empty-padding-start: calc(var(--space-3xl) * 3);
+  --people-empty-padding-end: var(--space-3xl);
   --height-btn-primary: 34px;
   --height-btn-ai: 32px;
   --height-btn-secondary: 32px;
@@ -177,6 +219,23 @@
   --interlock-blocked-border: rgba(251, 191, 36, 0.42);
   --shadow-sheet: 0 0 0 1px rgba(255, 255, 255, 0.08);
   color-scheme: dark;
+}
+
+@media (max-width: 599px) {
+  :root {
+    --people-gutter: var(--space-lg);
+  }
+}
+
+@media (max-width: 899px) {
+  :root {
+    --people-pair-columns: minmax(0, 1fr);
+    --people-site-picker-max: none;
+    --people-role-columns: var(--site-code-tile) minmax(0, 1fr);
+    --people-role-chips-column: 2;
+    --people-empty-padding-start: var(--space-lg);
+    --people-empty-padding-end: var(--space-lg);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -128,17 +128,22 @@ export function SheetNote({
   icon,
   title,
   body,
+  action,
 }: {
   tone: "neutral" | "redline";
   icon?: "lock" | "wifi-off";
   title: string;
   body: string;
+  action?: ReactNode;
 }) {
   return (
-    <div className={`auth-note tone-${tone}`} role="status">
+    <div className={`auth-note tone-${tone}`}>
       {icon ? <Icon id={icon} size={16} /> : null}
-      <p className="auth-note-title">{title}</p>
-      <p>{body}</p>
+      <div role="status">
+        <p className="auth-note-title">{title}</p>
+        <p>{body}</p>
+      </div>
+      {action ? <div className="auth-note-action">{action}</div> : null}
     </div>
   );
 }

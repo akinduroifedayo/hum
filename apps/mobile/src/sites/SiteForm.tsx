@@ -11,6 +11,7 @@ import {
 import {
   AccessibilityInfo,
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   ScrollView,
   StyleSheet,
@@ -32,8 +33,15 @@ import {
 } from "../auth/ui";
 import { useShell } from "../shell/ui";
 import type { SitesApi } from "./api.ts";
-import { refused, siteForm } from "./copy.ts";
-import { reduceSiteForm, type SiteFormState, saveRequest } from "./form.ts";
+import { showDiscardSheet } from "./ask-discard";
+import { discard, refused, siteForm } from "./copy.ts";
+import { DiscardDialog } from "./DiscardDialog";
+import {
+  closeAction,
+  reduceSiteForm,
+  type SiteFormState,
+  saveRequest,
+} from "./form.ts";
 import {
   BarButton,
   BarIcon,
@@ -70,6 +78,7 @@ export function SiteForm({
   const ios = platform === "ios";
   const [state, dispatch] = useReducer(reduceSiteForm, start);
   const [picking, setPicking] = useState<"time_zone" | "currency" | null>(null);
+  const [asking, setAsking] = useState(false);
   const codeRef = useRef<TextInputInstance>(null);
   const isNew = state.id === null;
   const { values, status, problem } = state;
@@ -119,7 +128,16 @@ export function SiteForm({
     if (problem) AccessibilityInfo.announceForAccessibility(problem.text);
   }, [problem]);
 
-  useBack(onClose);
+  const action = closeAction(state);
+  const discardMessage = discard.body(isNew ? null : state.initial.name);
+  const close = useCallback(() => {
+    if (action === "close") return onClose();
+    if (action !== "ask") return;
+    Keyboard.dismiss();
+    if (showDiscardSheet) return showDiscardSheet(discardMessage, onClose);
+    setAsking(true);
+  }, [action, discardMessage, onClose]);
+  useBack(close);
   const save = useCallback(() => dispatch({ type: "save" }), []);
   const set = (field: SiteField) => (value: string) =>
     dispatch({ type: "typed", field, value });
@@ -170,14 +188,18 @@ export function SiteForm({
   );
 
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
+    <View
+      accessibilityViewIsModal
+      onAccessibilityEscape={close}
+      style={[StyleSheet.absoluteFill, { backgroundColor: background }]}
+    >
       <ScreenBar
         title={title}
         leading={
           ios ? (
-            <BarButton label={siteForm.cancel} onPress={onClose} />
+            <BarButton label={siteForm.cancel} onPress={close} />
           ) : (
-            <BarIcon label={siteForm.close} icon="close" onPress={onClose} />
+            <BarIcon label={siteForm.close} icon="close" onPress={close} />
           )
         }
         trailing={saveButton}
@@ -250,6 +272,13 @@ export function SiteForm({
         }}
         onClose={() => setPicking(null)}
       />
+      {asking ? (
+        <DiscardDialog
+          message={discardMessage}
+          onKeep={() => setAsking(false)}
+          onDiscard={onClose}
+        />
+      ) : null}
     </View>
   );
 }

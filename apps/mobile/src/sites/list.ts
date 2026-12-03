@@ -70,15 +70,8 @@ export interface SitesStatus {
   notice: "no-connection" | "load-error" | null;
 }
 
-/**
- * Before its first answer the screen trusts the shell's connection; after
- * that, its own last answer.
- */
 export function sitesStatus(reach: Reach, connection: Connection): SitesStatus {
-  const connected =
-    reach === "answered" ||
-    reach === "failed" ||
-    (reach === "asking" && connection === "online");
+  const connected = connection === "online" && reach !== "unreachable";
   return {
     connected,
     notice: !connected

@@ -1,0 +1,819 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import {
+  type ActorTx,
+  createRecord,
+  removeRecord,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import {
+  type AddPersonRequest,
+  addPersonProblem,
+  type Client,
+  type IssuedLink,
+  initials,
+  isRole,
+  LINK_TOKEN_BYTES,
+  type LinkError,
+  type LinkInfo,
+  type LinkKind,
+  linkTokenFromBytes,
+  nameProblem,
+  normaliseEmail,
+  type PeopleError,
+  type PeopleView,
+  type PersonDetail,
+  type PersonRow,
+  type PersonSite,
+  type PersonWithLink,
+  parseLinkToken,
+  personAccess,
+  type Role,
+  type RoleChange,
+  type RoleChangeAnswer,
+  type SessionView,
+  type SiteRef,
+  sameRoles,
+  type TakenPerson,
+} from "@hum/session";
+import type { Pool, PoolClient } from "pg";
+import {
+  heldAt,
+  managesAnyone,
+  mayActOn,
+  mayGiveCompanyRole,
+  mayManagePeople,
+  mayViewPerson,
+  type PersonRoles,
+  personRoles,
+  rolesOf,
+  siteVisibleTo,
+} from "./access.ts";
+import {
+  type AuthService,
+  hashToken,
+  lockEmail,
+  lockEmailAndGetClearFields,
+  lockedUntil,
+  openSession,
+} from "./auth.ts";
+import { hashPassword, newPasswordProblem } from "./passwords.ts";
+
+export type UseLinkResult =
+  | { ok: true; token: string; view: SessionView }
+  | { ok: false; error: LinkError };
+
+export interface PeopleService {
+  list(actorId: string, siteId: string): Promise<PeopleView | PeopleError>;
+  detail(
+    actorId: string,
+    personId: string,
+  ): Promise<PersonDetail | PeopleError>;
+  add(
+    actorId: string,
+    request: AddPersonRequest,
+  ): Promise<PersonWithLink | PeopleError>;
+  /** A new link for the person, cancelling their old one. */
+  issueLink(
+    actorId: string,
+    personId: string,
+  ): Promise<PersonWithLink | PeopleError>;
+  /** Signs them out everywhere and blocks sign-in; running it again changes nothing. */
+  endAccess(
+    actorId: string,
+    personId: string,
+  ): Promise<PersonDetail | PeopleError>;
+  /** Ends a sign-in lock now; a person who isn't locked is left as they are. */
+  unlock(
+    actorId: string,
+    personId: string,
+  ): Promise<PersonDetail | PeopleError>;
+  /** Gives access back with their roles, and a reset link to set a password. */
+  restore(
+    actorId: string,
+    personId: string,
+  ): Promise<PersonWithLink | PeopleError>;
+  /**
+   * Gives, changes or takes away one role assignment (#67). Sending the roles
+   * they already hold changes nothing, so a retried request is safe.
+   */
+  changeRoles(
+    actorId: string,
+    personId: string,
+    change: RoleChange,
+  ): Promise<RoleChangeAnswer | PeopleError>;
+  linkInfo(token: string): Promise<LinkInfo>;
+  /**
+   * Sets the password from a link and opens a session, like sign-in. A
+   * `name` that differs from theirs renames them in the same step.
+   */
+  useLink(
+    token: string,
+    password: string,
+    client: Client,
+    deviceId: string,
+    name?: string,
+  ): Promise<UseLinkResult>;
+}
+
+type Db = Pool | PoolClient;
+
+const HOUR = 3600_000;
+/** Invite links last 7 days, reset links 24 hours (Foundation rule 8). */
+const LINK_LIFETIME: Record<LinkKind, number> = {
+  invite: 7 * 24 * HOUR,
+  reset: 24 * HOUR,
+};
+
+const NOT_ALLOWED = { error: "not_allowed" } as const;
+const NOT_FOUND = { error: "not_found" } as const;
+const NO_LINK = { link_hash: null, link_kind: null, link_expires_at: null };
+
+interface PersonRecord {
+  id: string;
+  name: string;
+  email: string;
+  company_role: string | null;
+  login_id: string;
+  has_password: boolean;
+  access_ended_at: Date | null;
+  ended_by_name: string | null;
+  link_kind: LinkKind | null;
+  link_expires_at: Date | null;
+  link_expired: boolean;
+  locked_until: Date | null;
+}
+
+/** People in the actor's organisation; `$1` is the actor. */
+const PEOPLE = `
+  SELECT p.id, p.name, l.email, p.company_role, l.id AS login_id,
+         l.password_hash IS NOT NULL AS has_password,
+         p.access_ended_at, ender.name AS ended_by_name,
+         l.link_kind, l.link_expires_at,
+         coalesce(l.link_expires_at <= clock_timestamp(), false) AS link_expired,
+         CASE WHEN p.access_ended_at IS NULL
+           THEN ${lockedUntil("l.organisation_id", "l.email", "l.failures_cleared_at")}
+         END AS locked_until
+  FROM person p
+  JOIN login l ON l.person_id = p.id AND l.deleted_at IS NULL
+  LEFT JOIN person ender ON ender.id::text = p.access_ended_by
+  WHERE p.deleted_at IS NULL
+    AND p.organisation_id = (SELECT organisation_id FROM person WHERE id = $1::uuid)`;
+
+function companyRole(record: PersonRecord): Role | null {
+  return record.company_role && isRole(record.company_role)
+    ? record.company_role
+    : null;
+}
+
+function accessOf(record: PersonRecord) {
+  return personAccess({
+    access_ended: record.access_ended_at !== null,
+    has_password: record.has_password,
+  });
+}
+
+function rowFields(
+  record: PersonRecord,
+  actorId: string,
+  mayAct: boolean,
+): Omit<PersonRow, "roles"> {
+  return {
+    id: record.id,
+    name: record.name,
+    email: record.email,
+    initials: initials(record.name),
+    company_role: companyRole(record),
+    access: accessOf(record),
+    link:
+      record.link_kind && record.link_expires_at
+        ? {
+            kind: record.link_kind,
+            expires_at: record.link_expires_at.toISOString(),
+            expired: record.link_expired,
+          }
+        : null,
+    locked_until: record.locked_until?.toISOString() ?? null,
+    you: record.id === actorId,
+    may_act: mayAct,
+  };
+}
+
+function byName(a: { name: string }, b: { name: string }): number {
+  return a.name.localeCompare(b.name, "en", { sensitivity: "base" });
+}
+
+async function readRecord(
+  db: Db,
+  actorId: string,
+  personId: string,
+): Promise<PersonRecord | undefined> {
+  const res = await db.query<PersonRecord>(`${PEOPLE} AND p.id = $2::uuid`, [
+    actorId,
+    personId,
+  ]);
+  return res.rows[0];
+}
+
+/** The visible sites where the person has direct or company-level roles. */
+async function sitesOf(
+  db: Db,
+  actorId: string,
+  actor: PersonRoles,
+  personId: string,
+): Promise<PersonSite[]> {
+  const res = await db.query<{
+    id: string;
+    code: string;
+    name: string;
+    roles: string[];
+  }>(
+    `SELECT s.id, s.code, s.name, coalesce(m.roles, '{}') AS roles
+     FROM person p JOIN site s ON s.organisation_id = p.organisation_id
+     LEFT JOIN site_member m
+       ON m.site_id = s.id AND m.person_id = p.id::text
+       AND m.deleted_at IS NULL AND cardinality(m.roles) > 0
+     WHERE p.id = $2::uuid AND (m.id IS NOT NULL OR p.company_role IS NOT NULL)
+       AND ${siteVisibleTo("$1")}
+     ORDER BY s.code`,
+    [actorId, personId],
+  );
+  return res.rows.map((s) => ({
+    ...s,
+    roles: s.roles.filter(isRole),
+    may_edit: mayManagePeople(heldAt(actor, s.id)),
+  }));
+}
+
+/** Sites the actor gives roles at where the person holds none, by code. */
+async function addableSites(
+  db: Db,
+  actorId: string,
+  actor: PersonRoles,
+  held: readonly PersonSite[],
+): Promise<SiteRef[]> {
+  const res = await db.query<SiteRef>(
+    `SELECT s.id, s.code, s.name FROM site s WHERE ${siteVisibleTo("$1")}
+     ORDER BY s.code`,
+    [actorId],
+  );
+  return res.rows.filter(
+    (s) =>
+      mayManagePeople(heldAt(actor, s.id)) && !held.some((h) => h.id === s.id),
+  );
+}
+
+async function readPersonAccess(db: Db, actorId: string, personId: string) {
+  const actor = await personRoles(db, actorId);
+  if (!managesAnyone(actor)) return NOT_ALLOWED;
+  const record = await readRecord(db, actorId, personId);
+  if (!record) return NOT_FOUND;
+  const mayAct = mayActOn(actor, await personRoles(db, personId));
+  return { actor, record, mayAct };
+}
+
+/** Issuing a link, ending access and restoring access act on the whole account. */
+async function guard(
+  db: Db,
+  actorId: string,
+  personId: string,
+): Promise<PersonRecord | PeopleError> {
+  const access = await readPersonAccess(db, actorId, personId);
+  if ("error" in access) return access;
+  return access.mayAct ? access.record : NOT_ALLOWED;
+}
+
+async function readDetail(
+  db: Db,
+  actorId: string,
+  personId: string,
+): Promise<PersonDetail | PeopleError> {
+  const access = await readPersonAccess(db, actorId, personId);
+  if ("error" in access) return access;
+  const { actor, record, mayAct } = access;
+  const sites = await sitesOf(db, actorId, actor, personId);
+  if (!mayViewPerson(actor, companyRole(record), sites)) return NOT_ALLOWED;
+  const editable = record.access_ended_at === null;
+  return {
+    ...rowFields(record, actorId, mayAct),
+    // Roles change after a restore (Foundation rule 10).
+    sites: editable ? sites : sites.map((s) => ({ ...s, may_edit: false })),
+    ended: record.access_ended_at
+      ? {
+          at: record.access_ended_at.toISOString(),
+          by_name: record.ended_by_name,
+        }
+      : null,
+    may_end: mayAct && personId !== actorId,
+    may_edit_company_role: editable && mayGiveCompanyRole(heldAt(actor, null)),
+    addable_sites: editable
+      ? await addableSites(db, actorId, actor, sites)
+      : [],
+  };
+}
+
+/**
+ * Locks the person, so every change to one person runs one at a time. Not
+ * FOR UPDATE: a failed sign-in holding the email's lock references the
+ * person, and must not wait on a change that waits on that lock.
+ */
+async function lockPerson(tx: ActorTx, personId: string) {
+  await tx.client.query(
+    "SELECT 1 FROM person WHERE id = $1 FOR NO KEY UPDATE",
+    [personId],
+  );
+}
+
+/**
+ * Locks the organisation (never its key, so adding records under it goes on),
+ * so whether another company-level Admin remains is decided one change at a
+ * time. Taken after the person's lock.
+ */
+async function lockOrganisation(tx: ActorTx, personId: string) {
+  await tx.client.query(
+    `SELECT 1 FROM organisation
+     WHERE id = (SELECT organisation_id FROM person WHERE id = $1)
+     FOR NO KEY UPDATE`,
+    [personId],
+  );
+}
+
+/** Another company-level Admin whose access hasn't ended. */
+async function anotherCompanyAdmin(
+  tx: ActorTx,
+  personId: string,
+): Promise<boolean> {
+  const res = await tx.client.query(
+    `SELECT 1 FROM person p JOIN login l ON l.person_id = p.id
+     WHERE p.organisation_id = (SELECT organisation_id FROM person WHERE id = $1)
+       AND p.id <> $1 AND p.company_role = 'Admin'
+       AND p.access_ended_at IS NULL AND p.deleted_at IS NULL
+       AND l.deleted_at IS NULL AND l.password_hash IS NOT NULL
+     LIMIT 1`,
+    [personId],
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
+async function changeCompanyRole(
+  tx: ActorTx,
+  actor: PersonRoles,
+  record: PersonRecord,
+  change: Extract<RoleChange, { scope: "company" }>,
+): Promise<PeopleError | null> {
+  if (!mayGiveCompanyRole(heldAt(actor, null))) return NOT_ALLOWED;
+  if (record.access_ended_at) return { error: "access_ended" };
+  const current = companyRole(record);
+  if (current === change.role) return null;
+  if (current !== change.from) return { error: "roles_changed" };
+  if (current === "Admin" && !(await anotherCompanyAdmin(tx, record.id)))
+    return { error: "last_admin" };
+  await updateRecord(tx, "person", record.id, { company_role: change.role });
+  return null;
+}
+
+async function changeSiteRoles(
+  tx: ActorTx,
+  actorId: string,
+  actor: PersonRoles,
+  record: PersonRecord,
+  change: Extract<RoleChange, { scope: "site" }>,
+): Promise<PeopleError | null> {
+  const site = await tx.client.query(
+    `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+    [actorId, change.site_id],
+  );
+  if (!site.rowCount) return NOT_FOUND;
+  if (!mayManagePeople(heldAt(actor, change.site_id))) return NOT_ALLOWED;
+  if (record.access_ended_at) return { error: "access_ended" };
+  const member = await tx.client.query<{ id: string; roles: string[] }>(
+    `SELECT id, roles FROM site_member
+     WHERE site_id = $1 AND person_id = $2 AND deleted_at IS NULL`,
+    [change.site_id, record.id],
+  );
+  const row = member.rows[0];
+  const current = (row?.roles ?? []).filter(isRole);
+  if (sameRoles(current, change.roles)) return null;
+  if (!sameRoles(current, change.from)) return { error: "roles_changed" };
+  if (!row)
+    await createRecord(tx, "site_member", {
+      site_id: change.site_id,
+      person_id: record.id,
+      roles: change.roles,
+    });
+  else if (change.roles.length === 0)
+    await removeRecord(tx, "site_member", row.id, { roles: [] });
+  else await updateRecord(tx, "site_member", row.id, { roles: change.roles });
+  return null;
+}
+
+/** A new link's login fields, and the link to show once. */
+function newLink(kind: LinkKind): {
+  fields: Record<string, unknown>;
+  link: IssuedLink;
+} {
+  const token = linkTokenFromBytes(randomBytes(LINK_TOKEN_BYTES));
+  const expires = new Date(Date.now() + LINK_LIFETIME[kind]);
+  return {
+    fields: {
+      link_hash: hashToken(token),
+      link_kind: kind,
+      link_expires_at: expires,
+    },
+    link: { kind, token, expires_at: expires.toISOString() },
+  };
+}
+
+async function endOpenSessions(
+  tx: ActorTx,
+  personId: string,
+  reason: "signed_out" | "access_ended",
+) {
+  const open = await tx.client.query<{ id: string }>(
+    "SELECT id FROM auth_session WHERE person_id = $1 AND deleted_at IS NULL FOR UPDATE",
+    [personId],
+  );
+  for (const { id } of open.rows)
+    await removeRecord(tx, "auth_session", id, { ended_reason: reason });
+}
+
+interface LinkHolder {
+  login_id: string;
+  person_id: string;
+  organisation_id: string;
+  kind: LinkKind;
+  expired: boolean;
+  name: string;
+  email: string;
+  organisation: string;
+  added_by: string | null;
+}
+
+/** The person holding a live link, unless their access ended. */
+async function linkHolder(
+  db: Db,
+  token: string,
+): Promise<LinkHolder | undefined> {
+  const canonical = parseLinkToken(token);
+  if (!canonical) return undefined;
+  const res = await db.query<LinkHolder>(
+    `SELECT l.id AS login_id, l.person_id, l.organisation_id, l.link_kind AS kind,
+            l.link_expires_at <= clock_timestamp() AS expired,
+            p.name, l.email, o.name AS organisation, adder.name AS added_by
+     FROM login l
+     JOIN person p ON p.id = l.person_id
+     JOIN organisation o ON o.id = l.organisation_id
+     LEFT JOIN person adder ON adder.id::text = p.created_by
+     WHERE l.link_hash = $1 AND l.deleted_at IS NULL
+       AND p.deleted_at IS NULL AND p.access_ended_at IS NULL`,
+    [hashToken(canonical)],
+  );
+  return res.rows[0];
+}
+
+export function createPeopleService({
+  pool,
+  auth,
+}: {
+  pool: Pool;
+  auth: Pick<AuthService, "view">;
+}): PeopleService {
+  async function withLink(
+    actorId: string,
+    personId: string,
+    link: IssuedLink | PeopleError,
+  ): Promise<PersonWithLink | PeopleError> {
+    if ("error" in link) return link;
+    const person = await readDetail(pool, actorId, personId);
+    return "error" in person ? person : { person, link };
+  }
+
+  async function taken(
+    actorId: string,
+    holderId: string,
+  ): Promise<PeopleError> {
+    const actor = await personRoles(pool, actorId);
+    const holder = await personRoles(pool, holderId);
+    const record = await readRecord(pool, actorId, holderId);
+    if (!record || !mayActOn(actor, holder)) return { error: "email_taken" };
+    const person: TakenPerson = {
+      id: record.id,
+      name: record.name,
+      access: accessOf(record),
+      ended_at: record.access_ended_at?.toISOString() ?? null,
+      company_role: companyRole(record),
+      sites: await sitesOf(pool, actorId, actor, holderId),
+    };
+    return { error: "email_taken", person };
+  }
+
+  return {
+    async list(actorId, siteId) {
+      const actor = await personRoles(pool, actorId);
+      if (!managesAnyone(actor)) return NOT_ALLOWED;
+      const site = await pool.query(
+        `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+        [actorId, siteId],
+      );
+      if (!site.rowCount) return NOT_FOUND;
+      if (!mayManagePeople(heldAt(actor, siteId))) return NOT_ALLOWED;
+      const res = await pool.query<
+        PersonRecord & { site_roles: string[] | null }
+      >(
+        `SELECT * FROM (${PEOPLE}) people
+         LEFT JOIN LATERAL (
+           SELECT m.roles AS site_roles FROM site_member m
+           WHERE m.site_id = $2::uuid AND m.person_id = people.id::text
+             AND m.deleted_at IS NULL) member ON true
+         WHERE cardinality(member.site_roles) > 0 OR people.company_role IS NOT NULL`,
+        [actorId, siteId],
+      );
+      const targets = await rolesOf(
+        pool,
+        res.rows.map((r) => r.id),
+      );
+      const people = res.rows.map((record) => {
+        const target = targets.get(record.id);
+        return {
+          ...rowFields(
+            record,
+            actorId,
+            target !== undefined && mayActOn(actor, target),
+          ),
+          roles: (record.site_roles ?? []).filter(isRole),
+        };
+      });
+      return {
+        people: people.sort(byName),
+        may_give_company_role: mayGiveCompanyRole(heldAt(actor, null)),
+      };
+    },
+
+    detail(actorId, personId) {
+      return readDetail(pool, actorId, personId);
+    },
+
+    async add(actorId, request) {
+      const actor = await personRoles(pool, actorId);
+      if (!managesAnyone(actor)) return NOT_ALLOWED;
+      const problem = addPersonProblem(request);
+      if (problem) return { error: "invalid", ...problem };
+      if (request.company_role && !mayGiveCompanyRole(heldAt(actor, null)))
+        return NOT_ALLOWED;
+      const siteIds = request.sites.map((s) => s.site_id);
+      const visible = await pool.query<{ id: string }>(
+        `SELECT s.id FROM site s WHERE s.id = ANY($2::uuid[]) AND ${siteVisibleTo("$1")}`,
+        [actorId, siteIds],
+      );
+      if (
+        visible.rowCount !== siteIds.length ||
+        !siteIds.every((site) => mayManagePeople(heldAt(actor, site)))
+      )
+        return NOT_ALLOWED;
+
+      const email = normaliseEmail(request.email);
+      const personId = randomUUID();
+      const added = await withActor(
+        pool,
+        actorId,
+        async (tx): Promise<{ holderId: string } | { link: IssuedLink }> => {
+          const org = await tx.client.query<{ organisation_id: string }>(
+            "SELECT organisation_id FROM person WHERE id = $1",
+            [actorId],
+          );
+          const organisationId = org.rows[0]?.organisation_id;
+          if (!organisationId)
+            throw new Error(`person ${actorId} has no organisation`);
+          await lockEmail(tx.client, organisationId, email);
+          const holder = await tx.client.query<{ person_id: string }>(
+            "SELECT person_id FROM login WHERE organisation_id = $1 AND email = $2",
+            [organisationId, email],
+          );
+          const holderId = holder.rows[0]?.person_id;
+          if (holderId) return { holderId };
+          await createRecord(tx, "person", {
+            id: personId,
+            organisation_id: organisationId,
+            name: request.name.trim(),
+            company_role: request.company_role,
+          });
+          const { fields, link } = newLink("invite");
+          await createRecord(tx, "login", {
+            organisation_id: organisationId,
+            person_id: personId,
+            email,
+            ...fields,
+          });
+          for (const site of request.sites)
+            await createRecord(tx, "site_member", {
+              site_id: site.site_id,
+              person_id: personId,
+              roles: site.roles,
+            });
+          return { link };
+        },
+      );
+      if ("holderId" in added) return taken(actorId, added.holderId);
+      return withLink(actorId, personId, added.link);
+    },
+
+    async issueLink(actorId, personId) {
+      const link = await withActor(
+        pool,
+        actorId,
+        async (tx): Promise<IssuedLink | PeopleError> => {
+          await lockPerson(tx, personId);
+          const record = await guard(tx.client, actorId, personId);
+          if ("error" in record) return record;
+          if (record.access_ended_at) return { error: "access_ended" };
+          // A person with a password gets a reset link; one without keeps
+          // their current link's kind (invite from adding, reset from a restore).
+          const kind = record.has_password
+            ? "reset"
+            : (record.link_kind ?? "reset");
+          const { fields, link } = newLink(kind);
+          await updateRecord(tx, "login", record.login_id, fields);
+          return link;
+        },
+      );
+      return withLink(actorId, personId, link);
+    },
+
+    async endAccess(actorId, personId) {
+      const done = await withActor(
+        pool,
+        actorId,
+        async (tx): Promise<PeopleError | null> => {
+          await lockPerson(tx, personId);
+          // Ending a company-level Admin and a role change both decide
+          // whether another one remains.
+          await lockOrganisation(tx, personId);
+          const record = await guard(tx.client, actorId, personId);
+          if ("error" in record) return record;
+          if (personId === actorId) return NOT_ALLOWED;
+          if (record.access_ended_at) return null;
+          await updateRecord(tx, "person", personId, {
+            access_ended_at: new Date(),
+            access_ended_by: actorId,
+          });
+          await endOpenSessions(tx, personId, "access_ended");
+          if (record.link_kind)
+            await updateRecord(tx, "login", record.login_id, NO_LINK);
+          return null;
+        },
+      );
+      return done ?? readDetail(pool, actorId, personId);
+    },
+
+    async unlock(actorId, personId) {
+      const done = await withActor(
+        pool,
+        actorId,
+        async (tx): Promise<PeopleError | null> => {
+          await lockPerson(tx, personId);
+          const record = await guard(tx.client, actorId, personId);
+          if ("error" in record) return record;
+          const cleared = await lockEmailAndGetClearFields(
+            tx.client,
+            record.login_id,
+            "unlock",
+          );
+          if (cleared)
+            await updateRecord(tx, "login", record.login_id, cleared);
+          return null;
+        },
+      );
+      return done ?? readDetail(pool, actorId, personId);
+    },
+
+    async restore(actorId, personId) {
+      const link = await withActor(
+        pool,
+        actorId,
+        async (tx): Promise<IssuedLink | PeopleError> => {
+          await lockPerson(tx, personId);
+          const record = await guard(tx.client, actorId, personId);
+          if ("error" in record) return record;
+          if (!record.access_ended_at) return { error: "not_ended" };
+          await updateRecord(tx, "person", personId, {
+            access_ended_at: null,
+            access_ended_by: null,
+          });
+          const { fields, link } = newLink("reset");
+          await updateRecord(tx, "login", record.login_id, {
+            password_hash: null,
+            ...fields,
+          });
+          return link;
+        },
+      );
+      return withLink(actorId, personId, link);
+    },
+
+    async changeRoles(actorId, personId, change) {
+      const done = await withActor(
+        pool,
+        actorId,
+        async (tx): Promise<PeopleError | null> => {
+          await lockPerson(tx, personId);
+          if (change.scope === "company") await lockOrganisation(tx, personId);
+          const access = await readPersonAccess(tx.client, actorId, personId);
+          if ("error" in access) return access;
+          const { actor, record } = access;
+          const sites = await sitesOf(tx.client, actorId, actor, personId);
+          if (!mayViewPerson(actor, companyRole(record), sites))
+            return NOT_ALLOWED;
+          return change.scope === "company"
+            ? changeCompanyRole(tx, actor, record, change)
+            : changeSiteRoles(tx, actorId, actor, record, change);
+        },
+      );
+      if (done) return done;
+      // The change stands even when it took the person out of the Admin's sight.
+      const person = await readDetail(pool, actorId, personId);
+      if (!("error" in person)) return { person };
+      return person.error === "not_allowed" ? { person: null } : person;
+    },
+
+    async linkInfo(token) {
+      const holder = await linkHolder(pool, token);
+      if (!holder) return { state: "used_or_unknown" };
+      const organisation = { name: holder.organisation };
+      if (holder.expired)
+        return { state: "expired", kind: holder.kind, organisation };
+      const site = await pool.query<{ name: string; roles: string[] }>(
+        `SELECT s.name, m.roles FROM site_member m
+         JOIN site s ON s.id = m.site_id
+         WHERE m.person_id = $1 AND m.deleted_at IS NULL
+           AND s.deleted_at IS NULL AND cardinality(m.roles) > 0
+         ORDER BY s.code LIMIT 1`,
+        [holder.person_id],
+      );
+      const first = site.rows[0];
+      return {
+        state: "ok",
+        kind: holder.kind,
+        organisation,
+        person: { name: holder.name, email: holder.email },
+        added_by: holder.added_by,
+        first_site: first
+          ? { name: first.name, roles: first.roles.filter(isRole) }
+          : null,
+      };
+    },
+
+    async useLink(token, password, client, deviceId, name) {
+      const badName = name === undefined ? null : nameProblem(name);
+      if (badName)
+        return {
+          ok: false,
+          error: { error: "invalid", field: "name", problem: badName },
+        };
+      const problem = newPasswordProblem(password);
+      if (problem)
+        return {
+          ok: false,
+          error: { error: "invalid", field: "password", problem },
+        };
+      const found = await linkHolder(pool, token);
+      if (!found) return { ok: false, error: { error: "link_unusable" } };
+      if (found.expired) return { ok: false, error: { error: "expired" } };
+      const passwordHash = await hashPassword(password);
+      const used = await withActor(
+        pool,
+        found.person_id,
+        async (tx): Promise<string | LinkError> => {
+          await lockPerson(tx, found.person_id);
+          const holder = await linkHolder(tx.client, token);
+          if (holder?.person_id !== found.person_id)
+            return { error: "link_unusable" };
+          if (holder.expired) return { error: "expired" };
+          await updateRecord(tx, "login", holder.login_id, {
+            password_hash: passwordHash,
+            ...NO_LINK,
+            ...(await lockEmailAndGetClearFields(
+              tx.client,
+              holder.login_id,
+              "new_password",
+            )),
+          });
+          const newName = name?.trim();
+          if (newName && newName !== holder.name)
+            await updateRecord(tx, "person", found.person_id, {
+              name: newName,
+            });
+          await endOpenSessions(tx, found.person_id, "signed_out");
+          return openSession(
+            tx,
+            found.organisation_id,
+            found.person_id,
+            client,
+            deviceId,
+          );
+        },
+      );
+      if (typeof used !== "string") return { ok: false, error: used };
+      return { ok: true, token: used, view: await auth.view(found.person_id) };
+    },
+  };
+}

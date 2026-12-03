@@ -3,7 +3,6 @@ import { describe, it } from "node:test";
 import { type Role, roles, sampleSession } from "@hum/session";
 import {
   comingLater,
-  emptyAssets,
   emptyInbox,
   storeLine,
   syncError,
@@ -17,12 +16,7 @@ import {
 import { previewAs, shortName } from "../src/shell/session.ts";
 import { accountLine, sheetGroups, siteDetail } from "../src/shell/sheet.ts";
 import { syncPill } from "../src/shell/sync.ts";
-import {
-  addButton,
-  defaultTab,
-  hasAddButton,
-  tabs,
-} from "../src/shell/tabs.ts";
+import { defaultTab, hasAddButton, mayAdd, tabs } from "../src/shell/tabs.ts";
 
 describe("tabs", () => {
   it("keeps Today, Assets, Parts and Inbox in place and opens on Assets", () => {
@@ -47,7 +41,7 @@ describe("tabs", () => {
   });
 
   it("shows + on Assets only to roles that may add assets and locations", () => {
-    const withAdd = roles.filter((r) => addButton("assets", r) !== null);
+    const withAdd = roles.filter((r) => mayAdd("assets", [r]));
     assert.deepEqual(withAdd, [
       "Planner",
       "Storekeeper",
@@ -55,13 +49,10 @@ describe("tabs", () => {
       "Manager",
       "Admin",
     ]);
-    assert.equal(
-      addButton("assets", "Planner")?.message,
-      "Adding assets and locations is coming in a later version.",
-    );
-    assert.equal(addButton("inbox", "Admin"), null);
-    assert.equal(hasAddButton("Admin"), true);
-    assert.equal(hasAddButton("Technician"), false);
+    assert.equal(mayAdd("inbox", ["Admin"]), false);
+    assert.equal(hasAddButton(["Admin"]), true);
+    assert.equal(hasAddButton(["Technician"]), false);
+    assert.equal(hasAddButton(["Viewer", "Planner"]), true, "roles combine");
   });
 });
 
@@ -120,7 +111,7 @@ describe("site & account sheet", () => {
   it("leaves out sites the person does not belong to", () => {
     const one = {
       ...sampleSession,
-      roleAt: { D02: "Supervisor" } as const,
+      rolesAt: { D02: ["Supervisor"] } as const,
     };
     assert.equal(sheetGroups(one)[0]?.rows.length, 1);
   });
@@ -129,11 +120,6 @@ describe("site & account sheet", () => {
     assert.deepEqual(
       links("Admin").map((r) => [r.label, "count" in r, r.message]),
       [
-        [
-          "People & roles",
-          false,
-          "People & roles are coming in a later version.",
-        ],
         ["Audit trail", false, "The audit trail is coming in a later version."],
         ["Settings", false, "Settings are coming in a later version."],
       ],
@@ -148,12 +134,30 @@ describe("site & account sheet", () => {
     });
   });
 
-  it("says Locations are coming later on a Supervisor's sheet", () => {
-    const [locations] = links("Supervisor");
-    assert.deepEqual(locations && [locations.id, locations.message], [
-      "locations",
-      "Locations are coming in a later version.",
+  it("opens Locations from a Supervisor's Manage group", () => {
+    const manage = sheetGroups(previewAs("Supervisor")).find(
+      (g) => g.id === "manage",
+    );
+    assert.deepEqual(manage?.rows, [
+      { kind: "screen", id: "locations", label: "Locations" },
     ]);
+  });
+
+  it("combines every role held at the open site (Foundation rule 10, #67)", () => {
+    const viewerPlanner = {
+      ...sampleSession,
+      rolesAt: { D02: ["Viewer", "Planner"], T01: ["Viewer"] },
+    } as const;
+    const manage = sheetGroups(viewerPlanner).find((g) => g.id === "manage");
+    assert.deepEqual(manage?.rows, [
+      { kind: "screen", id: "locations", label: "Locations" },
+    ]);
+    const atTulsa = { ...viewerPlanner, currentSiteCode: "T01" };
+    assert.equal(
+      sheetGroups(atTulsa).some((g) => g.id === "manage"),
+      false,
+    );
+    assert.equal(accountLine(viewerPlanner), "Planner · Dallas Plant 02");
   });
 
   it("puts role and site under the person's name", () => {
@@ -165,13 +169,16 @@ describe("site & account sheet", () => {
     assert.equal(accountLine(admin), "Admin · all sites");
   });
 
-  it("opens the Sites screen from Manage, for an Admin only", () => {
+  it("opens Sites and People & roles from Manage, for an Admin only (51-11, 51-12)", () => {
     const screens = (role: Role) =>
       sheetGroups(previewAs(role))
         .flatMap((g) => g.rows)
-        .filter((r) => r.kind === "screen");
+        .filter(
+          (r) => r.kind === "screen" && (r.id === "sites" || r.id === "people"),
+        );
     assert.deepEqual(screens("Admin"), [
       { kind: "screen", id: "sites", label: "Sites" },
+      { kind: "screen", id: "people", label: "People & roles" },
     ]);
     assert.deepEqual(
       roles.filter((r) => screens(r).length > 0),
@@ -246,22 +253,31 @@ describe("copy", () => {
       comingLater.scan,
       "Scanning QR labels is coming in a later version.",
     );
-    assert.equal(
-      comingLater.addLocation,
-      "Adding locations is coming in a later version.",
-    );
-    assert.equal(
-      emptyAssets.canAdd("Dallas Plant 02"),
-      "Tap + to add the first asset for Dallas Plant 02. It works without signal.",
-    );
-    assert.equal(
-      emptyAssets.readOnly("Dallas Plant 02"),
-      "No assets have been added to Dallas Plant 02 yet.",
-    );
     assert.deepEqual(emptyInbox, {
       title: "Nothing needs review",
       body: "Changes that need a decision show up here.",
     });
+  });
+
+  it("says the sync error plainly, with what stays queued on the phone", () => {
+    assert.equal(syncError.title, "Couldn’t sync with the Hum server");
+    assert.equal(
+      syncError.body(0),
+      "Nothing on this phone is waiting to upload.",
+    );
+    assert.equal(
+      syncError.body(1),
+      "1 change is queued on this phone and stays here until Hum syncs.",
+    );
+    assert.equal(
+      syncError.body(2),
+      "2 changes are queued on this phone and stay here until Hum syncs.",
+    );
+    assert.equal(
+      syncError.body(17),
+      "17 changes are queued on this phone and stay here until Hum syncs.",
+    );
+    assert.equal(syncError.action, "Try again");
   });
 
   it("says whether the phone store opened and how many changes wait", () => {

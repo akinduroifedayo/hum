@@ -61,5 +61,28 @@ export function currencyLabel(code: string, locale: string): string {
     return code;
   }
   if (!name || name === code) return code;
+  if (/^en\b/i.test(locale)) name = englishUnitCase(name, code);
   return `${name[0]?.toLocaleUpperCase(locale)}${name.slice(1)} (${code})`;
+}
+
+/** Words CLDR English writes in lower case just before the unit. */
+const LOWER_WORDS = new Set(["convertible", "new", "drawing"]);
+/**
+ * Hermes names currencies in title case (`US Dollar`); CLDR, which Node and
+ * browsers use, keeps only the proper adjective capitalised (`US dollar`).
+ * A name already in CLDR's case is left alone.
+ */
+function englishUnitCase(name: string, code: string): string {
+  const words = name.split(" ");
+  const titled = words.every((word) => !/^\p{Ll}/u.test(word));
+  if (words.length < 2 || !titled) return name;
+  const last = words.length - 1;
+  return words
+    .map((word, i) => {
+      if (i === 0 || word === word.toUpperCase()) return word;
+      const lower = word.toLowerCase();
+      if (i === last) return code === "AFN" ? word : lower;
+      return i === last - 1 && LOWER_WORDS.has(lower) ? lower : word;
+    })
+    .join(" ");
 }
