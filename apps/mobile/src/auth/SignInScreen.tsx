@@ -17,7 +17,12 @@ import {
 } from "./copy.ts";
 import type { AppEvent, AppState, ServerChoice } from "./machine.ts";
 import { firstName } from "./profile.ts";
-import { displayServer, normaliseServer } from "./server.ts";
+import {
+  devBuild,
+  displayServer,
+  mayCarryCredentials,
+  normaliseServer,
+} from "./server.ts";
 import {
   AuthFrame,
   EyeButton,
@@ -38,6 +43,7 @@ type Failure =
   | { kind: "paused" }
   | { kind: "no-connection" }
   | { kind: "unreachable"; address: string }
+  | { kind: "insecure"; address: string }
   | { kind: "bad-address" };
 
 export type SignInState = Extract<
@@ -102,7 +108,9 @@ export function SignInScreen({
             ? signIn.noConnection.title
             : next.kind === "unreachable"
               ? serverCopy.unreachable(next.address)
-              : serverCopy.badAddress;
+              : next.kind === "insecure"
+                ? serverCopy.insecure(next.address)
+                : serverCopy.badAddress;
     AccessibilityInfo.announceForAccessibility(said);
   };
 
@@ -115,6 +123,8 @@ export function SignInScreen({
       : (profile?.server ?? humCloud);
     if (address === null) return fail({ kind: "bad-address" });
     const custom = address !== humCloud;
+    if (fresh && custom && !mayCarryCredentials(address, devBuild))
+      return fail({ kind: "insecure", address: displayServer(address) });
     const offline = (): Failure =>
       fresh && custom
         ? { kind: "unreachable", address: displayServer(address) }
@@ -274,6 +284,7 @@ export function SignInScreen({
             setServerText(text);
             if (
               failure?.kind === "unreachable" ||
+              failure?.kind === "insecure" ||
               failure?.kind === "bad-address"
             )
               setFailure(null);
@@ -292,9 +303,11 @@ export function SignInScreen({
           error={
             failure?.kind === "unreachable"
               ? serverCopy.unreachable(failure.address)
-              : failure?.kind === "bad-address"
-                ? serverCopy.badAddress
-                : undefined
+              : failure?.kind === "insecure"
+                ? serverCopy.insecure(failure.address)
+                : failure?.kind === "bad-address"
+                  ? serverCopy.badAddress
+                  : undefined
           }
         />
       </FieldGroup>

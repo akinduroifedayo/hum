@@ -7,11 +7,13 @@ import {
   type SetupRequest,
   type SignInRequest,
 } from "@hum/session";
+import { credentialFetch, devBuild } from "./server.ts";
 
 /**
  * A call to the sign-in API: the parsed answer, the server's refusal, or
  * `unreachable` when no usable answer came back (no connection, a timeout,
- * or something at that address that isn't a Hum server).
+ * something at that address that isn't a Hum server, or a password or token
+ * this build won't send over plain http, see `mayCarryCredentials`).
  */
 export type Answer<T> =
   | { kind: "ok"; value: T }
@@ -50,17 +52,23 @@ export function authApi(
   options: { fetch?: Fetch; timeoutMs?: number } = {},
 ): AuthApi {
   const send = options.fetch ?? ((url, init) => fetch(url, init));
+  const sendSecret = credentialFetch(baseUrl, devBuild, send);
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
 
   async function call<T>(
     path: string,
-    init: { method: "GET" | "POST"; token?: string; body?: unknown },
+    init: {
+      method: "GET" | "POST";
+      secret: boolean;
+      token?: string;
+      body?: unknown;
+    },
     parse: (body: unknown) => T,
   ): Promise<Answer<T>> {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), timeoutMs);
     try {
-      const res = await send(`${baseUrl}${path}`, {
+      const res = await (init.secret ? sendSecret : send)(`${baseUrl}${path}`, {
         method: init.method,
         signal: abort.signal,
         headers: {
@@ -83,22 +91,31 @@ export function authApi(
   }
 
   return {
-    setupState: () => call("/api/setup", { method: "GET" }, parseSetupState),
+    setupState: () =>
+      call("/api/setup", { method: "GET", secret: false }, parseSetupState),
     setup: (request) =>
-      call("/api/setup", { method: "POST", body: request }, parsePhoneSignIn),
+      call(
+        "/api/setup",
+        { method: "POST", secret: true, body: request },
+        parsePhoneSignIn,
+      ),
     signIn: (request) =>
       call(
         "/api/auth/sign-in",
-        { method: "POST", body: request },
+        { method: "POST", secret: true, body: request },
         parsePhoneSignIn,
       ),
     signOut: (token) =>
       call(
         "/api/auth/sign-out",
-        { method: "POST", token, body: {} },
+        { method: "POST", secret: true, token, body: {} },
         () => undefined,
       ),
     session: (token) =>
-      call("/api/session", { method: "GET", token }, parseSessionView),
+      call(
+        "/api/session",
+        { method: "GET", secret: true, token },
+        parseSessionView,
+      ),
   };
 }

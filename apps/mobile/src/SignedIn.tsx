@@ -12,6 +12,7 @@ import { Alert, AppState } from "react-native";
 import { authApi } from "./auth/api.ts";
 import { firstRun, noSite, signOut } from "./auth/copy.ts";
 import type { Profile } from "./auth/profile.ts";
+import { credentialFetch } from "./auth/server.ts";
 import {
   type CheckEvent,
   nextCheck,
@@ -94,7 +95,11 @@ export function SignedIn({
     const engine = new SyncEngine(
       opened,
       watchSession(
-        httpTransport({ baseUrl: server, token: () => token }),
+        httpTransport({
+          baseUrl: server,
+          token: () => token,
+          fetch: credentialFetch(server, __DEV__),
+        }),
         lost,
       ),
     );
