@@ -83,7 +83,7 @@ describe("sign-in tables (#64)", () => {
       await assert.rejects(site(""), /site_code_format/);
     });
 
-    it("existing sites get a code when the migration runs", async () => {
+    it("existing sites get a code, and organisations US units, when the migrations run", async () => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-pre-sign-in-"));
       for (const file of ["0001_data_model_base.sql", "0002_sync.sql"])
         fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
@@ -109,7 +109,15 @@ describe("sign-in tables (#64)", () => {
         assert.deepEqual(await migrate(old), [
           "0003_sign_in.sql",
           "0004_add_only_actor.sql",
+          "0005_organisation_units.sql",
         ]);
+        const units = await old.query<{ units: string }>(
+          "SELECT units FROM organisation",
+        );
+        assert.deepEqual(
+          units.rows.map((r) => r.units),
+          ["us"],
+        );
         const codes = await old.query<{ id: string; code: string }>(
           "SELECT id, code FROM site ORDER BY created_at",
         );
@@ -126,6 +134,37 @@ describe("sign-in tables (#64)", () => {
         await old.end();
         fs.rmSync(dir, { recursive: true, force: true });
       }
+    });
+  });
+
+  describe("organisation units", () => {
+    it("default to US, take only US or metric, and a change is audited", async () => {
+      const made = await withActor(pool, ADMIN, (tx) =>
+        createRecord<Organisation>(tx, "organisation", { name: "Units Co" }),
+      );
+      assert.equal(made.units, "us");
+      await assert.rejects(
+        withActor(pool, ADMIN, (tx) =>
+          updateRecord(tx, "organisation", made.id, { units: "imperial" }),
+        ),
+        /organisation_units/,
+      );
+      await withActor(pool, ADMIN, (tx) =>
+        updateRecord(tx, "organisation", made.id, { units: "metric" }),
+      );
+      const trail = await readAuditTrail(pool, "organisation", made.id);
+      assert.deepEqual(
+        trail.map((e) => [
+          e.action,
+          e.created_by,
+          e.before_value?.units,
+          e.after_value.units,
+        ]),
+        [
+          ["create", ADMIN, undefined, "us"],
+          ["update", ADMIN, "us", "metric"],
+        ],
+      );
     });
   });
 

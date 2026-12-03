@@ -36,6 +36,7 @@ export interface RecordFields {
 export interface Organisation extends RecordFields {
   organisation_id: string;
   name: string;
+  units: "us" | "metric";
 }
 
 export interface Site extends RecordFields {
