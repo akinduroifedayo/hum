@@ -1,6 +1,7 @@
 import {
   DEFAULT_UNITS,
   type LinkInfo,
+  nameProblem,
   normaliseEmail,
   passwordProblem,
   SETUP_STEPS,
@@ -73,13 +74,17 @@ export interface FirstRunScreen {
   busy: boolean;
 }
 
+/** Your name shows only on an invite; a reset sets just the password. */
+export type LinkField = "name" | "password";
+
 export type LinkStep =
   | { kind: "reading"; note: SheetNote | null }
   | {
       kind: "form";
       info: Extract<LinkInfo, { state: "ok" }>;
+      name: string;
       password: string;
-      problem: SetupProblem | null;
+      problem: { field: LinkField; problem: SetupProblem } | null;
       note: SheetNote | null;
       busy: boolean;
     }
@@ -146,7 +151,7 @@ export type AuthEvent =
   | { type: "session_reread"; result: Result<SessionView> }
   | { type: "sign_out_answered"; result: Result<null> }
   | { type: "link_read"; result: LinkResult<LinkInfo> }
-  | { type: "link_edited"; value: string }
+  | { type: "link_edited"; field: LinkField; value: string }
   | { type: "link_sent" }
   | { type: "link_answered"; result: LinkResult<SessionView> }
   | { type: "link_left" };
@@ -550,6 +555,7 @@ function linkReducer(
         ? at({
             kind: "form",
             info,
+            name: info.person.name,
             password: "",
             problem: null,
             note: null,
@@ -559,12 +565,11 @@ function linkReducer(
     }
     case "link_edited":
       return step.kind === "form" && !step.busy
-        ? at({ ...step, password: event.value, problem: null, note: null })
+        ? at({ ...step, [event.field]: event.value, problem: null, note: null })
         : state;
     case "link_sent": {
       if (step.kind !== "form" || step.busy) return state;
-      const problem =
-        step.password === "" ? "blank" : passwordProblem(step.password);
+      const problem = linkProblem(step);
       return problem
         ? at({ ...step, problem })
         : at({ ...step, problem: null, note: null, busy: true });
@@ -580,8 +585,11 @@ function linkReducer(
         case "link_unusable":
           return at({ kind: "broken" });
         case "invalid":
-          return failure.field === "password"
-            ? at({ ...done, problem: failure.problem })
+          return failure.field === "name" || failure.field === "password"
+            ? at({
+                ...done,
+                problem: { field: failure.field, problem: failure.problem },
+              })
             : at({ ...done, note: { kind: "server_error" } });
         default:
           return at({ ...done, note: sheetNote(failure) });
@@ -592,6 +600,26 @@ function linkReducer(
     default:
       return state;
   }
+}
+
+function linkProblem(
+  step: Extract<LinkStep, { kind: "form" }>,
+): { field: LinkField; problem: SetupProblem } | null {
+  const name = step.info.kind === "invite" ? nameProblem(step.name) : null;
+  if (name) return { field: "name", problem: name };
+  const password =
+    step.password === "" ? "blank" : passwordProblem(step.password);
+  return password && { field: "password", problem: password };
+}
+
+/** What setting the password sends: the name only from an invite. */
+export function linkRequest(step: Extract<LinkStep, { kind: "form" }>): {
+  password: string;
+  name?: string;
+} {
+  return step.info.kind === "invite"
+    ? { password: step.password, name: step.name }
+    : { password: step.password };
 }
 
 /** The link screen's words: invite or reset, from the server's word once read. */

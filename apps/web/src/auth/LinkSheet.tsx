@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useId, useRef } from "react";
-import { authCopy, setupProblemMessage } from "../auth-copy.ts";
+import { authCopy, joinHelp, setupProblemMessage } from "../auth-copy.ts";
 import {
   type AuthEvent,
   type LinkScreen,
@@ -97,6 +97,7 @@ export function LinkSheet({
   onRetry: () => void;
 }) {
   const titleId = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const { step } = screen;
   const invite = linkKind(screen) === "invite";
@@ -108,7 +109,8 @@ export function LinkSheet({
   }, [formShown]);
 
   useEffect(() => {
-    if (problem) passwordRef.current?.focus();
+    if (problem)
+      (problem.field === "name" ? nameRef : passwordRef).current?.focus();
   }, [problem]);
 
   if (step.kind === "broken")
@@ -133,7 +135,7 @@ export function LinkSheet({
       </section>
     ) : null;
 
-  const { info, password, busy } = step;
+  const { info, name, password, busy } = step;
   const first = firstName(info.person.name);
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -153,7 +155,7 @@ export function LinkSheet({
               : authCopy.resetTitle}
           </h1>
           <p className="hum-type-body auth-help">
-            {invite ? authCopy.joinHelp : authCopy.resetHelp}
+            {invite ? joinHelp(info) : authCopy.resetHelp}
           </p>
         </header>
         <form className="auth-form" onSubmit={submit} noValidate>
@@ -165,17 +167,46 @@ export function LinkSheet({
               )}
             </Field>
             {invite ? (
-              <Field label={authCopy.yourName}>
+              <Field
+                label={authCopy.yourName}
+                error={
+                  problem?.field === "name"
+                    ? setupProblemMessage("admin.name", problem.problem)
+                    : null
+                }
+              >
                 {(control) => (
-                  <LockedInput control={control} value={info.person.name} />
+                  <input
+                    {...control}
+                    ref={nameRef}
+                    className="hum-input auth-input"
+                    name="name"
+                    autoComplete="name"
+                    spellCheck={false}
+                    readOnly={busy}
+                    value={name}
+                    onChange={(e) =>
+                      dispatch({
+                        type: "link_edited",
+                        field: "name",
+                        value: e.target.value,
+                      })
+                    }
+                  />
                 )}
               </Field>
             ) : null}
             <Field
               label={invite ? authCopy.password : authCopy.newPassword}
-              help={problem ? undefined : authCopy.newPasswordHelp}
+              help={
+                problem?.field === "password"
+                  ? undefined
+                  : authCopy.newPasswordHelp
+              }
               error={
-                problem ? setupProblemMessage("admin.password", problem) : null
+                problem?.field === "password"
+                  ? setupProblemMessage("admin.password", problem.problem)
+                  : null
               }
             >
               {(control) => (
@@ -187,7 +218,11 @@ export function LinkSheet({
                   readOnly={busy}
                   value={password}
                   onChange={(e) =>
-                    dispatch({ type: "link_edited", value: e.target.value })
+                    dispatch({
+                      type: "link_edited",
+                      field: "password",
+                      value: e.target.value,
+                    })
                   }
                 />
               )}

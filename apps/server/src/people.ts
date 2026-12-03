@@ -18,6 +18,7 @@ import {
   type LinkInfo,
   type LinkKind,
   linkTokenFromBytes,
+  nameProblem,
   normaliseEmail,
   type PeopleError,
   type PeopleView,
@@ -75,12 +76,16 @@ export interface PeopleService {
     personId: string,
   ): Promise<PersonWithLink | PeopleError>;
   linkInfo(token: string): Promise<LinkInfo>;
-  /** Sets the password from a link and opens a session, like sign-in. */
+  /**
+   * Sets the password from a link and opens a session, like sign-in. A
+   * `name` that differs from theirs renames them in the same step.
+   */
   useLink(
     token: string,
     password: string,
     client: Client,
     deviceId: string,
+    name?: string,
   ): Promise<UseLinkResult>;
 }
 
@@ -283,6 +288,7 @@ interface LinkHolder {
   name: string;
   email: string;
   organisation: string;
+  added_by: string | null;
 }
 
 /** The person holding a live link, unless their access ended. */
@@ -295,10 +301,11 @@ async function linkHolder(
   const res = await db.query<LinkHolder>(
     `SELECT l.id AS login_id, l.person_id, l.organisation_id, l.link_kind AS kind,
             l.link_expires_at <= clock_timestamp() AS expired,
-            p.name, l.email, o.name AS organisation
+            p.name, l.email, o.name AS organisation, adder.name AS added_by
      FROM login l
      JOIN person p ON p.id = l.person_id
      JOIN organisation o ON o.id = l.organisation_id
+     LEFT JOIN person adder ON adder.id::text = p.created_by
      WHERE l.link_hash = $1 AND l.deleted_at IS NULL
        AND p.deleted_at IS NULL AND p.access_ended_at IS NULL`,
     [hashToken(canonical)],
@@ -530,15 +537,34 @@ export function createPeopleService({
       const organisation = { name: holder.organisation };
       if (holder.expired)
         return { state: "expired", kind: holder.kind, organisation };
+      const site = await pool.query<{ name: string; roles: string[] }>(
+        `SELECT s.name, m.roles FROM site_member m
+         JOIN site s ON s.id = m.site_id
+         WHERE m.person_id = $1 AND m.deleted_at IS NULL
+           AND s.deleted_at IS NULL AND cardinality(m.roles) > 0
+         ORDER BY s.code LIMIT 1`,
+        [holder.person_id],
+      );
+      const first = site.rows[0];
       return {
         state: "ok",
         kind: holder.kind,
         organisation,
         person: { name: holder.name, email: holder.email },
+        added_by: holder.added_by,
+        first_site: first
+          ? { name: first.name, roles: first.roles.filter(isRole) }
+          : null,
       };
     },
 
-    async useLink(token, password, client, deviceId) {
+    async useLink(token, password, client, deviceId, name) {
+      const badName = name === undefined ? null : nameProblem(name);
+      if (badName)
+        return {
+          ok: false,
+          error: { error: "invalid", field: "name", problem: badName },
+        };
       const problem = newPasswordProblem(password);
       if (problem)
         return {
@@ -562,6 +588,11 @@ export function createPeopleService({
             password_hash: passwordHash,
             ...NO_LINK,
           });
+          const newName = name?.trim();
+          if (newName && newName !== holder.name)
+            await updateRecord(tx, "person", found.person_id, {
+              name: newName,
+            });
           await endOpenSessions(tx, found.person_id, "signed_out");
           return openSession(
             tx,

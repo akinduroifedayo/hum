@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { SetupField, SetupProblem } from "@hum/session";
-import { authCopy, setupProblemMessage } from "../src/auth-copy.ts";
+import type { Role, SetupField, SetupProblem } from "@hum/session";
+import { authCopy, joinHelp, setupProblemMessage } from "../src/auth-copy.ts";
 import { assertNoBannedTerms, designMd } from "./glossary.ts";
 
 const fieldProblems: Array<[SetupField, SetupProblem]> = [
@@ -136,5 +136,33 @@ describe("sign-in copy", () => {
       );
     }
     assert.equal(setupProblemMessage("device_id", "bad_device_id"), null);
+  });
+
+  it("says who added an invitee, as what and where, or just what to do", () => {
+    const site = (roles: Role[]) => ({ name: "Dallas Plant 02", roles });
+    assert.equal(
+      joinHelp({ added_by: "Dana Reyes", first_site: site(["Technician"]) }),
+      "Dana Reyes added you as a Technician at Dallas Plant 02. Set a password to finish.",
+    );
+    assert.equal(
+      joinHelp({
+        added_by: "Dana Reyes",
+        first_site: site(["Admin", "Planner", "Viewer"]),
+      }),
+      "Dana Reyes added you as an Admin, Planner and Viewer at Dallas Plant 02. Set a password to finish.",
+    );
+    assert.equal(
+      joinHelp({
+        added_by: "Dana Reyes",
+        first_site: site(["Team lead", "Technician"]),
+      }),
+      "Dana Reyes added you as a Team lead and Technician at Dallas Plant 02. Set a password to finish.",
+    );
+    for (const missing of [
+      { added_by: null, first_site: site(["Technician"]) },
+      { added_by: "Dana Reyes", first_site: null },
+      { added_by: "Dana Reyes", first_site: site([]) },
+    ])
+      assert.equal(joinHelp(missing), "Set a password to finish.");
   });
 });

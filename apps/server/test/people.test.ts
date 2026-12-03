@@ -200,6 +200,8 @@ describe("people and access (#66, Foundation rules 1, 8 and 10)", () => {
       kind: "invite",
       organisation: { name: "Example Foods Ltd" },
       person: { name: "Ben Okafor", email: "ben.okafor@example.test" },
+      added_by: "Ada Admin",
+      first_site: { name: "Home Plant", roles: ["Technician", "Team lead"] },
     });
     assert.equal(
       (await signIn("ben.okafor@example.test", "")).status,
@@ -289,6 +291,116 @@ describe("people and access (#66, Foundation rules 1, 8 and 10)", () => {
     assert.equal((await useLink(fresh.link.token)).status, 200);
   });
 
+  it("an invite names who added them and their first site by code", async () => {
+    const both = await add(
+      ada,
+      person("Hal Sato", [
+        [tulsa, ["Viewer"]],
+        [home, ["Planner", "Storekeeper"]],
+      ]),
+    );
+    const hal = await linkState(both.link.token);
+    assert.equal(hal.state, "ok");
+    assert.equal(hal.state === "ok" && hal.added_by, "Ada Admin");
+    assert.deepEqual(hal.state === "ok" && hal.first_site, {
+      name: "Home Plant",
+      roles: ["Planner", "Storekeeper"],
+    });
+
+    const company = await add(ada, person("Ivy Chen", [], "Manager"));
+    const ivy = await linkState(company.link.token);
+    assert.equal(ivy.state === "ok" && ivy.first_site, null);
+
+    const token = "4F7K-2M9Q-8RXT-3HJW";
+    await withActor(h.pool, "system:test", async (tx) => {
+      const organisation = (
+        await tx.client.query<{ organisation_id: string }>(
+          "SELECT organisation_id FROM person WHERE id = $1",
+          [h.admin],
+        )
+      ).rows[0]?.organisation_id;
+      const jo = await createRecord(tx, "person", {
+        organisation_id: organisation,
+        name: "Jo Brandt",
+      });
+      await createRecord(tx, "login", {
+        organisation_id: organisation,
+        person_id: jo.id,
+        email: "jo.brandt@example.test",
+        link_hash: createHash("sha256").update(token).digest("hex"),
+        link_kind: "invite",
+        link_expires_at: new Date(Date.now() + 3600_000),
+      });
+    });
+    const jo = await linkState(token);
+    assert.equal(jo.state === "ok" && jo.added_by, null, "no person added Jo");
+  });
+
+  it("a name sent with the password renames them, by them, in the same step", async () => {
+    const { person: kai, link } = await add(
+      ada,
+      person("Kai Lund", [[home, ["Viewer"]]]),
+    );
+    const send = (name: unknown) =>
+      call(
+        "POST",
+        `/api/links/${link.token}`,
+        {},
+        { name, password: PASSWORD, client: "phone", device_id: randomUUID() },
+      );
+    for (const [name, problem] of [
+      ["   ", "blank"],
+      [42, "blank"],
+      ["K".repeat(201), "too_long"],
+    ] as const) {
+      const res = await send(name);
+      assert.equal(res.status, 400, String(name));
+      assert.deepEqual(await res.json(), {
+        error: "invalid",
+        field: "name",
+        problem,
+      });
+    }
+    assert.equal((await linkState(link.token)).state, "ok", "still unused");
+
+    const used = await send("  Kai Lundqvist ");
+    assert.equal(used.status, 200, await used.clone().text());
+    assert.equal(
+      parsePhoneSignIn(await used.json()).session.person.name,
+      "Kai Lundqvist",
+    );
+    const trail = await readAuditTrail(h.pool, "person", kai.id);
+    assert.deepEqual(
+      trail.map((e) => [e.action, e.created_by, e.after_value.name]),
+      [
+        ["create", h.admin, "Kai Lund"],
+        ["update", kai.id, "Kai Lundqvist"],
+      ],
+    );
+
+    const { person: lea, link: same } = await add(
+      ada,
+      person("Lea Haas", [[home, ["Viewer"]]]),
+    );
+    const kept = await call(
+      "POST",
+      `/api/links/${same.token}`,
+      {},
+      {
+        name: "Lea Haas",
+        password: PASSWORD,
+        client: "phone",
+        device_id: randomUUID(),
+      },
+    );
+    assert.equal(kept.status, 200);
+    assert.equal(
+      (await readAuditTrail(h.pool, "person", lea.id)).length,
+      1,
+      "the same name writes no change",
+    );
+  });
+
   it("a used link looks exactly like an unknown one", async () => {
     const { link } = await add(ada, person("Eve Moreau", [[home, ["Viewer"]]]));
     assert.equal((await useLink(link.token)).status, 200);
@@ -333,6 +445,8 @@ describe("people and access (#66, Foundation rules 1, 8 and 10)", () => {
       kind: "reset",
       organisation: { name: "Example Foods Ltd" },
       person: { name: "Gia Romano", email: gia.email },
+      added_by: "Ada Admin",
+      first_site: { name: "Home Plant", roles: ["Supervisor"] },
     });
     assert.equal((await useLink(copied.link.token, NEW_PASSWORD)).status, 200);
     const old = await call("GET", "/api/session", gia.me);

@@ -16,6 +16,7 @@ import {
   type FirstRunScreen,
   initialAuthState,
   type LinkScreen,
+  linkRequest,
   PAUSE_MS,
   type Screen,
   type SignInScreen,
@@ -258,7 +259,7 @@ export function AuthApp() {
         return;
       linksApi
         .use(current.route.token, {
-          password: current.step.password,
+          ...linkRequest(current.step),
           device_id: deviceId(store),
         })
         .then((result) => dispatch({ type: "link_answered", result }));

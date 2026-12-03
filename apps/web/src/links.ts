@@ -49,7 +49,7 @@ export interface LinksApi {
   /** Sets the password and signs in, answering like sign-in. */
   use(
     token: string,
-    request: { password: string; device_id: string },
+    request: { password: string; name?: string; device_id: string },
   ): Promise<LinkResult<SessionView>>;
 }
 

@@ -165,6 +165,10 @@ export type LinkInfo =
       kind: LinkKind;
       organisation: { name: string };
       person: { name: string; email: string };
+      /** Who added the person; null when no person did. */
+      added_by: string | null;
+      /** Their roles at their first site by code; null with no site role. */
+      first_site: { name: string; roles: Role[] } | null;
     }
   | { state: "expired"; kind: LinkKind; organisation: { name: string } }
   | { state: "used_or_unknown" };
@@ -172,6 +176,8 @@ export type LinkInfo =
 /** The body of `POST /api/links/:token`; it answers like sign-in. */
 export interface UseLinkRequest {
   password: string;
+  /** Their name as they want it; changes `person.name` when it differs. */
+  name?: string;
   client: "web" | "phone";
   device_id: string;
 }
@@ -180,7 +186,7 @@ export interface UseLinkRequest {
 export type LinkError =
   | {
       error: "invalid";
-      field: "password" | "client" | "device_id";
+      field: "name" | "password" | "client" | "device_id";
       problem: SetupProblem;
     }
   /** 410. */
@@ -452,6 +458,14 @@ export function parseLinkInfo(value: unknown): LinkInfo {
       name: str(person.name, "person.name"),
       email: str(person.email, "person.email"),
     },
+    added_by: nullable(body.added_by, (v) => str(v, "added_by")),
+    first_site: nullable(body.first_site, (value) => {
+      const site = object(value, "first_site");
+      return {
+        name: str(site.name, "first_site.name"),
+        roles: roleList(site.roles, "first_site.roles"),
+      };
+    }),
   };
 }
 
@@ -522,7 +536,8 @@ export function parseLinkError(body: unknown): LinkError | null {
     case "link_unusable":
       return { error: body.error };
     case "invalid":
-      return (body.field === "password" ||
+      return (body.field === "name" ||
+        body.field === "password" ||
         body.field === "client" ||
         body.field === "device_id") &&
         typeof body.problem === "string"

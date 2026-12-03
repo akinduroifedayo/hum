@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { SessionView } from "@hum/session";
+import type { LinkInfo, SessionView } from "@hum/session";
 import type { Result, SetupState } from "../src/auth-api.ts";
 import {
   type AuthEvent,
@@ -11,6 +11,7 @@ import {
   initialAuthState,
   type LinkScreen,
   linkKind,
+  linkRequest,
   type SignInScreen,
   setupRequest,
   signedOutStatus,
@@ -649,7 +650,7 @@ describe("the open site", () => {
 describe("invite and reset links", () => {
   const linkOk = <T>(value: T) => ({ ok: true, value }) as const;
   const route = { kind: "invite", token: "7Q4M-XK2P-91RD-3FZA" } as const;
-  const info = {
+  const info: Extract<LinkInfo, { state: "ok" }> = {
     state: "ok",
     kind: "invite",
     organisation: { name: "Northfield Foods" },
@@ -657,7 +658,9 @@ describe("invite and reset links", () => {
       name: "Marcus Bell",
       email: "marcus.bell@northfieldfoods.example",
     },
-  } as const;
+    added_by: "Dana Reyes",
+    first_site: { name: "Dallas Plant 02", roles: ["Technician"] },
+  };
   const opened = () => initialAuthState(null, null, route);
   const linkOf = (state: AuthState): LinkScreen => {
     assert.equal(state.screen.kind, "link");
@@ -666,6 +669,7 @@ describe("invite and reset links", () => {
   const form = run(opened(), { type: "link_read", result: linkOk(info) });
   const typed = run(form, {
     type: "link_edited",
+    field: "password",
     value: "a long new password",
   });
 
@@ -717,19 +721,22 @@ describe("invite and reset links", () => {
   it("checks the new-password rule before sending", () => {
     const blank = run(form, { type: "link_sent" });
     const step = linkOf(blank).step;
-    assert.equal(step.kind === "form" && step.problem, "blank");
+    assert.deepEqual(step.kind === "form" && step.problem, {
+      field: "password",
+      problem: "blank",
+    });
     const short = run(
       form,
-      { type: "link_edited", value: "short" },
+      { type: "link_edited", field: "password", value: "short" },
       {
         type: "link_sent",
       },
     );
     const shortStep = linkOf(short).step;
-    assert.equal(
-      shortStep.kind === "form" && shortStep.problem,
-      "password_too_short",
-    );
+    assert.deepEqual(shortStep.kind === "form" && shortStep.problem, {
+      field: "password",
+      problem: "password_too_short",
+    });
     const sent = linkOf(run(typed, { type: "link_sent" })).step;
     assert.equal(sent.kind === "form" && sent.busy, true);
   });
@@ -751,10 +758,74 @@ describe("invite and reset links", () => {
       },
     );
     const step = linkOf(state).step;
-    assert.equal(step.kind === "form" && step.problem, "password_leaked");
+    assert.deepEqual(step.kind === "form" && step.problem, {
+      field: "password",
+      problem: "password_leaked",
+    });
     assert.equal(step.kind === "form" && step.busy, false);
-    const edited = linkOf(run(state, { type: "link_edited", value: "x" })).step;
+    const edited = linkOf(
+      run(state, { type: "link_edited", field: "password", value: "x" }),
+    ).step;
     assert.equal(edited.kind === "form" && edited.problem, null);
+  });
+
+  it("starts the invitee's name from the link and sends it as edited", () => {
+    const step = linkOf(typed).step;
+    assert.equal(step.kind === "form" && step.name, "Marcus Bell");
+    const renamed = run(typed, {
+      type: "link_edited",
+      field: "name",
+      value: "Marcus Bell-Okafor",
+    });
+    const renamedStep = linkOf(renamed).step;
+    assert.ok(renamedStep.kind === "form");
+    assert.deepEqual(linkRequest(renamedStep), {
+      password: "a long new password",
+      name: "Marcus Bell-Okafor",
+    });
+  });
+
+  it("asks for a name before the password, and shows the server's name problem", () => {
+    const blank = run(
+      typed,
+      { type: "link_edited", field: "name", value: "  " },
+      { type: "link_sent" },
+    );
+    const step = linkOf(blank).step;
+    assert.deepEqual(step.kind === "form" && step.problem, {
+      field: "name",
+      problem: "blank",
+    });
+    assert.equal(step.kind === "form" && step.busy, false);
+    const refused = run(
+      typed,
+      { type: "link_sent" },
+      {
+        type: "link_answered",
+        result: {
+          ok: false,
+          error: { error: "invalid", field: "name", problem: "too_long" },
+        },
+      },
+    );
+    const refusedStep = linkOf(refused).step;
+    assert.deepEqual(refusedStep.kind === "form" && refusedStep.problem, {
+      field: "name",
+      problem: "too_long",
+    });
+  });
+
+  it("sends no name from a reset link", () => {
+    const reset = run(
+      initialAuthState(null, null, { ...route, kind: "reset" }),
+      { type: "link_read", result: linkOk({ ...info, kind: "reset" }) },
+      { type: "link_edited", field: "name", value: "" },
+      { type: "link_edited", field: "password", value: "a long new password" },
+      { type: "link_sent" },
+    );
+    const step = linkOf(reset).step;
+    assert.ok(step.kind === "form" && step.busy, "a blank name is no problem");
+    assert.deepEqual(linkRequest(step), { password: "a long new password" });
   });
 
   it("turns a link that stopped working while open into the broken screen", () => {

@@ -197,7 +197,7 @@ describe("links", () => {
   });
 
   it("reads a link's state and sets the password as the web client", async () => {
-    const info = server(200, {
+    const ok = {
       state: "ok",
       kind: "invite",
       organisation: { name: "Northfield Foods" },
@@ -205,18 +205,13 @@ describe("links", () => {
         name: "Owen Clarke",
         email: "owen.clarke@northfieldfoods.example",
       },
-    });
+      added_by: "Dana Reyes",
+      first_site: { name: "Dallas Plant 02", roles: ["Technician"] },
+    };
+    const info = server(200, ok);
     assert.deepEqual(await createLinksApi(info.fetchImpl).info(link.token), {
       ok: true,
-      value: {
-        state: "ok",
-        kind: "invite",
-        organisation: { name: "Northfield Foods" },
-        person: {
-          name: "Owen Clarke",
-          email: "owen.clarke@northfieldfoods.example",
-        },
-      },
+      value: ok,
     });
     assert.equal(info.sent[0]?.url, `/api/links/${link.token}`);
 
@@ -227,6 +222,7 @@ describe("links", () => {
     });
     const answer = await createLinksApi(leaked.fetchImpl).use(link.token, {
       password: "correct horse battery",
+      name: "Owen Clarke",
       device_id: "00000000-0000-4000-8000-00000000d001",
     });
     assert.deepEqual(answer, {
@@ -239,6 +235,7 @@ describe("links", () => {
     });
     assert.deepEqual(leaked.sent[0]?.body, {
       password: "correct horse battery",
+      name: "Owen Clarke",
       device_id: "00000000-0000-4000-8000-00000000d001",
       client: "web",
     });

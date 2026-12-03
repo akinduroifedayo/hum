@@ -449,12 +449,26 @@ export function createApp({
         } satisfies LinkError,
         400,
       );
+    const name =
+      isObject(body) && "name" in body
+        ? text(body, SETUP_TEXT["admin.name"].cap, "name")
+        : undefined;
+    if (name === null)
+      return c.json(
+        {
+          error: "invalid",
+          field: "name",
+          problem: "too_long",
+        } satisfies LinkError,
+        400,
+      );
     const { client, device_id } = device;
     const result = await people.useLink(
       c.req.param("token"),
       normalisePassword(password),
       client,
       device_id,
+      name,
     );
     if (result.ok) return signedIn(c, client, result.token, result.view);
     return c.json(result.error, LINK_STATUS[result.error.error]);

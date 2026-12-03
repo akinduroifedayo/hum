@@ -288,8 +288,17 @@ describe("people answers", () => {
       kind: "invite",
       organisation: { name: "Northfield Foods" },
       person: { name: "Ben Okafor", email: "ben.okafor@example.test" },
+      added_by: "Ada Admin",
+      first_site: { name: "Dallas Plant 02", roles: ["Technician"] },
     };
     assert.deepEqual(parseLinkInfo(ok), ok);
+    const bare = { ...ok, added_by: null, first_site: null };
+    assert.deepEqual(parseLinkInfo(bare), bare);
+    assert.throws(
+      () =>
+        parseLinkInfo({ ...ok, first_site: { name: "D02", roles: ["Chief"] } }),
+      SessionViewError,
+    );
     const expired = {
       state: "expired",
       kind: "reset",
@@ -351,6 +360,10 @@ describe("people answers", () => {
         problem: "password_leaked",
       }),
       { error: "invalid", field: "password", problem: "password_leaked" },
+    );
+    assert.deepEqual(
+      parseLinkError({ error: "invalid", field: "name", problem: "blank" }),
+      { error: "invalid", field: "name", problem: "blank" },
     );
     assert.equal(parseLinkError({ error: "not_allowed" }), null);
   });

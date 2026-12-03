@@ -1,4 +1,4 @@
-import type { SetupField, SetupProblem } from "@hum/session";
+import type { LinkInfo, SetupField, SetupProblem } from "@hum/session";
 
 /** Every word the signed-out screens show (DESIGN.md "Sign in & First Run"). */
 export const authCopy = {
@@ -80,7 +80,6 @@ export const authCopy = {
     `${organisation} and ${site} are set up.`,
 
   joinTitle: (organisation: string) => `Join ${organisation} on Hum`,
-  joinHelp: "Set a password to finish.",
   yourName: "Your name",
   setPasswordAndJoin: "Set password and join",
   notInvitee: (firstName: string) =>
@@ -142,4 +141,19 @@ export function setupProblemMessage(
   problem: SetupProblem,
 ): string | null {
   return (problem === "blank" ? blank[field] : problems[problem]) ?? null;
+}
+
+/** 49-08's line under the title: who added them, as what and where, when the link says. */
+export function joinHelp({
+  added_by,
+  first_site,
+}: Pick<Extract<LinkInfo, { state: "ok" }>, "added_by" | "first_site">) {
+  const finish = "Set a password to finish.";
+  const [first, ...rest] = first_site?.roles ?? [];
+  if (!added_by || !first_site || !first) return finish;
+  const roles = rest.length
+    ? `${[first, ...rest.slice(0, -1)].join(", ")} and ${rest.at(-1)}`
+    : first;
+  const article = /^[AEIOU]/.test(roles) ? "an" : "a";
+  return `${added_by} added you as ${article} ${roles} at ${first_site.name}. ${finish}`;
 }
