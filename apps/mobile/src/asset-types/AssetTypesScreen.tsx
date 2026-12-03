@@ -7,6 +7,7 @@ import { nativeTextStyle, radius, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { SyncPill } from "../shell/parts";
@@ -500,13 +501,44 @@ function ListFrame({
         </PinnedBar>
       ) : null}
       {showNew && !ios ? (
-        <View style={[styles.fabSlot, { bottom: insets.bottom + spacing.lg }]}>
-          <Fab
-            label={typesScreen.newType}
-            icon="plus"
-            onPress={() => onNew("")}
-          />
-        </View>
+        <>
+          <View
+            style={styles.fabFade}
+            pointerEvents="none"
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+          >
+            <Svg width="100%" height="100%">
+              <Defs>
+                <LinearGradient
+                  id="asset-types-fade"
+                  x1="0%"
+                  y1="0%"
+                  x2="0%"
+                  y2="100%"
+                >
+                  <Stop offset="0%" stopColor={background} stopOpacity="0" />
+                  <Stop
+                    offset="40%"
+                    stopColor={background}
+                    stopOpacity="0.92"
+                  />
+                  <Stop offset="75%" stopColor={background} stopOpacity="1" />
+                </LinearGradient>
+              </Defs>
+              <Rect width="100%" height="100%" fill="url(#asset-types-fade)" />
+            </Svg>
+          </View>
+          <View
+            style={[styles.fabSlot, { bottom: insets.bottom + spacing.lg }]}
+          >
+            <Fab
+              label={typesScreen.newType}
+              icon="plus"
+              onPress={() => onNew("")}
+            />
+          </View>
+        </>
       ) : null}
       {!ios && notice === "load-error" && types ? (
         <Snackbar
@@ -761,6 +793,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
     paddingVertical: spacing["2xl"],
+  },
+  fabFade: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+    left: 0,
+    height: spacing["3xl"] * 4,
   },
   fabSlot: { position: "absolute", right: spacing.lg },
 });

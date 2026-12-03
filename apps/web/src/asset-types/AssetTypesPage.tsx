@@ -224,10 +224,15 @@ export function AssetTypesPage({
     [types, settle, notify, organisation],
   );
 
+  const closeTypes = () => {
+    drawer.onClose();
+    triggerRef.current?.focus();
+  };
+
   const choose = (id: string) => {
     setChosen(id);
     setBanner(null);
-    if (compact) drawer.onClose();
+    if (compact) closeTypes();
   };
 
   const resetSearch = () => {
@@ -238,8 +243,7 @@ export function AssetTypesPage({
   const onDrawerKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === "Escape") {
       e.preventDefault();
-      drawer.onClose();
-      triggerRef.current?.focus();
+      closeTypes();
       return;
     }
     if (e.key !== "Tab" || !drawerRef.current) return;
@@ -279,14 +283,7 @@ export function AssetTypesPage({
       onChoose={choose}
       onReset={resetSearch}
       onNewNamed={(name) => openDialog({ kind: "new", name })}
-      onClose={
-        compact
-          ? () => {
-              drawer.onClose();
-              triggerRef.current?.focus();
-            }
-          : undefined
-      }
+      onClose={compact ? closeTypes : undefined}
     />
   );
 
@@ -323,7 +320,7 @@ export function AssetTypesPage({
           <div
             className={`tray-scrim${drawer.open ? " is-open" : ""}`}
             aria-hidden="true"
-            onClick={drawer.onClose}
+            onClick={closeTypes}
           />
           <aside
             ref={drawerRef}
