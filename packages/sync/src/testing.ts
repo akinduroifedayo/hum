@@ -65,7 +65,7 @@ export class FaultInjectingTransport implements Transport {
     if (this.profile.offline) throw new TransportError("offline");
     if (this.random() < (this.profile.serverErrorRate ?? 0)) {
       this.stats.injected503s += 1;
-      throw new TransportError("injected 503");
+      throw new TransportError("injected 503", 503);
     }
   }
 }

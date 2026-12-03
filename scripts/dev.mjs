@@ -53,11 +53,17 @@ try {
   stopPostgres = postgres.stop;
   console.log(`[dev] postgres (${postgres.source}) at ${postgres.databaseUrl}`);
 
+  // A fresh database lands on first run in the web app.
+  const migrate = spawnSync("pnpm", ["db:migrate"], {
+    cwd: repoRoot,
+    env: { ...process.env, DATABASE_URL: postgres.databaseUrl },
+    stdio: "inherit",
+  });
+  if (migrate.status !== 0) throw new Error("database migration failed");
+
   start("server", ["--filter", "@hum/server", "dev"], {
     DATABASE_URL: postgres.databaseUrl,
     PORT: serverPort,
-    // PLACEHOLDER (#64 removes): lets a phone sync locally before sign-in exists.
-    HUM_PLACEHOLDER_IDENTITY: "1",
   });
   start("web", ["--filter", "@hum/web", "dev"], {
     HUM_SERVER_PORT: serverPort,

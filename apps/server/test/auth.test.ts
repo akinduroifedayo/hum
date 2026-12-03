@@ -1,0 +1,600 @@
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID, scryptSync } from "node:crypto";
+import { after, before, beforeEach, describe, it } from "node:test";
+import { withActor } from "@hum/db";
+import { freshDatabase } from "@hum/db/testing";
+import type { SessionView, SetupRequest } from "@hum/session";
+import type pg from "pg";
+import { createApp } from "../src/app.ts";
+import {
+  createAuthService,
+  SESSIONS_ACTOR,
+  SIGN_IN_ACTOR,
+} from "../src/auth.ts";
+import { createSyncService } from "../src/sync.ts";
+
+// Invented sample data only.
+const PASSWORD = "pump room seven key";
+const EMAIL = "dana.reyes@example.test";
+const BASE = "http://localhost";
+
+function setupBody(overrides: Partial<SetupRequest> = {}): SetupRequest {
+  return {
+    organisation: { name: "Northfield Foods" },
+    admin: {
+      name: "Dana Reyes",
+      email: " Dana.Reyes@Example.test ",
+      password: PASSWORD,
+    },
+    site: {
+      name: "Dallas Plant 02",
+      code: "d02",
+      time_zone: "America/Chicago",
+      currency: "usd",
+    },
+    client: "web",
+    device_id: randomUUID(),
+    ...overrides,
+  };
+}
+
+async function start() {
+  const db = await freshDatabase();
+  const auth = createAuthService({ pool: db.appPool });
+  const app = createApp({
+    checkDatabase: async () => ({ version: "test" }),
+    services: { auth, sync: createSyncService({ pool: db.appPool }) },
+  });
+  const post = (path: string, body: unknown, headers = {}, base = BASE) =>
+    app.request(`${base}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+  const get = (path: string, headers = {}) =>
+    app.request(`${BASE}${path}`, { headers });
+  return { ...db, auth, app, post, get };
+}
+
+type Server = Awaited<ReturnType<typeof start>>;
+
+function cookieOf(res: Response): string {
+  const header = res.headers.get("set-cookie") ?? "";
+  const match = /hum_session=([^;]*)/.exec(header);
+  assert.ok(match, `no hum_session cookie in "${header}"`);
+  return match[1] ?? "";
+}
+
+async function rows<T extends pg.QueryResultRow>(
+  pool: pg.Pool,
+  sql: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  return (await pool.query<T>(sql, params)).rows;
+}
+
+describe("first run (Sites rule 10, Foundation rule 7)", () => {
+  let s: Server;
+  before(async () => {
+    s = await start();
+  });
+  after(() => s.close());
+
+  it("a new server says so, then refuses a form with problems, field by field", async () => {
+    assert.deepEqual(await (await s.get("/api/setup")).json(), {
+      state: "new",
+    });
+    const cases: Array<[SetupRequest, string, string]> = [
+      [
+        setupBody({ organisation: { name: " " } }),
+        "organisation.name",
+        "blank",
+      ],
+      [
+        setupBody({
+          admin: { name: "Dana", email: EMAIL, password: "too short" },
+        }),
+        "admin.password",
+        "password_too_short",
+      ],
+      [
+        setupBody({
+          admin: { name: "Dana", email: EMAIL, password: "QwertyUIOP123" },
+        }),
+        "admin.password",
+        "password_leaked",
+      ],
+      [
+        setupBody({ site: { ...setupBody().site, code: "D 02" } }),
+        "site.code",
+        "bad_code",
+      ],
+      [
+        setupBody({ site: { ...setupBody().site, time_zone: "Mars/Olympus" } }),
+        "site.time_zone",
+        "bad_time_zone",
+      ],
+      [
+        setupBody({ site: { ...setupBody().site, currency: "dollars" } }),
+        "site.currency",
+        "bad_currency",
+      ],
+      [setupBody({ device_id: "phone-1" }), "device_id", "bad_device_id"],
+    ];
+    for (const [body, field, problem] of cases) {
+      const res = await s.post("/api/setup", body);
+      assert.equal(res.status, 400);
+      assert.deepEqual(await res.json(), { error: "invalid", field, problem });
+    }
+    assert.deepEqual(await (await s.get("/api/setup")).json(), {
+      state: "new",
+    });
+  });
+
+  it("creates the organisation, its first Admin, their login and the first site, signed in", async () => {
+    const res = await s.post("/api/setup", setupBody());
+    assert.equal(res.status, 200);
+    const view = (await res.json()) as SessionView;
+    const person = view.person.id;
+    assert.deepEqual(
+      {
+        ...view,
+        person: { ...view.person, id: "-" },
+        organisation: { ...view.organisation, id: "-" },
+        sites: view.sites.map((x) => ({ ...x, id: "-" })),
+      },
+      {
+        person: { id: "-", name: "Dana Reyes", email: EMAIL },
+        organisation: { id: "-", name: "Northfield Foods" },
+        company_role: "Admin",
+        sites: [
+          {
+            id: "-",
+            code: "D02",
+            name: "Dallas Plant 02",
+            time_zone: "America/Chicago",
+            roles: ["Admin"],
+          },
+        ],
+      },
+    );
+    assert.equal("token" in view, false, "web gets a cookie, not a token");
+
+    const session = await s.get("/api/session", {
+      cookie: `hum_session=${cookieOf(res)}`,
+    });
+    assert.deepEqual(await session.json(), view);
+    assert.deepEqual(await (await s.get("/api/setup")).json(), {
+      state: "ready",
+    });
+
+    const written = await rows<{ table_name: string; created_by: string }>(
+      s.pool,
+      "SELECT DISTINCT table_name, created_by FROM audit_entry ORDER BY table_name",
+    );
+    assert.deepEqual(
+      written.map((r) => [r.table_name, r.created_by]),
+      [
+        "auth_session",
+        "login",
+        "organisation",
+        "person",
+        "site",
+        "site_member",
+      ].map((t) => [t, person]),
+    );
+    const [member] = await rows(s.pool, "SELECT person_id FROM site_member");
+    assert.deepEqual(member, { person_id: person });
+  });
+
+  it("answers already_set_up once an organisation exists", async () => {
+    const res = await s.post("/api/setup", setupBody());
+    assert.equal(res.status, 409);
+    assert.deepEqual(await res.json(), { error: "already_set_up" });
+  });
+});
+
+describe("first runs at the same moment", () => {
+  it("only one wins", async () => {
+    const s = await start();
+    try {
+      const answers = await Promise.all(
+        [1, 2, 3].map((n) =>
+          s.post(
+            "/api/setup",
+            setupBody({ organisation: { name: `Northfield Foods ${n}` } }),
+          ),
+        ),
+      );
+      assert.deepEqual(answers.map((r) => r.status).sort(), [200, 409, 409]);
+      const orgs = await rows(s.pool, "SELECT id FROM organisation");
+      assert.equal(orgs.length, 1);
+    } finally {
+      await s.close();
+    }
+  });
+});
+
+describe("signing in and out", () => {
+  let s: Server;
+  let personId: string;
+  const device = randomUUID();
+
+  before(async () => {
+    s = await start();
+    const res = await s.post("/api/setup", setupBody());
+    personId = ((await res.json()) as SessionView).person.id;
+  });
+  after(() => s.close());
+
+  const signIn = (
+    body: Partial<{
+      email: string;
+      password: string;
+      client: string;
+      device_id: string;
+    }> = {},
+    base = BASE,
+  ) =>
+    s.post(
+      "/api/auth/sign-in",
+      {
+        email: EMAIL,
+        password: PASSWORD,
+        client: "phone",
+        device_id: device,
+        ...body,
+      },
+      {},
+      base,
+    );
+
+  it("the phone gets its token once, in the body, and sends it as a bearer", async () => {
+    const res = await signIn({ email: "  DANA.REYES@example.test" });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("set-cookie"), null);
+    const body = (await res.json()) as SessionView & { token: string };
+    assert.match(body.token, /^[A-Za-z0-9_-]{43}$/);
+    const session = await s.get("/api/session", {
+      authorization: `Bearer ${body.token}`,
+    });
+    assert.equal(session.status, 200);
+    assert.equal(((await session.json()) as SessionView).person.id, personId);
+  });
+
+  it("web gets an HttpOnly, SameSite=Lax cookie; Secure except on plain-http localhost", async () => {
+    const local = await signIn({ client: "web" });
+    const localCookie = local.headers.get("set-cookie") ?? "";
+    assert.match(localCookie, /HttpOnly/);
+    assert.match(localCookie, /SameSite=Lax/);
+    assert.match(localCookie, /Path=\//);
+    assert.doesNotMatch(localCookie, /Secure/);
+    assert.equal("token" in ((await local.json()) as object), false);
+
+    const hosted = await signIn({ client: "web" }, "https://hum.example.test");
+    assert.match(hosted.headers.get("set-cookie") ?? "", /Secure/);
+    const proxied = await signIn({ client: "web" }, "http://hum.internal");
+    assert.match(proxied.headers.get("set-cookie") ?? "", /Secure/);
+  });
+
+  it("wrong details get one message, whether or not the email exists, and both are audited", async () => {
+    const wrong = await signIn({ password: "pump room seven kez" });
+    const unknown = await signIn({ email: "nobody@example.test" });
+    for (const res of [wrong, unknown]) {
+      assert.equal(res.status, 401);
+      assert.deepEqual(await res.json(), { error: "wrong_details" });
+    }
+    const tries = await rows<{
+      email: string;
+      person_id: string | null;
+      created_by: string;
+    }>(
+      s.pool,
+      `SELECT f.email, f.person_id, a.created_by FROM sign_in_failure f
+       JOIN audit_entry a ON a.table_name = 'sign_in_failure' AND a.record_id = f.id
+       ORDER BY f.created_at`,
+    );
+    assert.deepEqual(tries, [
+      { email: EMAIL, person_id: personId, created_by: SIGN_IN_ACTOR },
+      {
+        email: "nobody@example.test",
+        person_id: null,
+        created_by: SIGN_IN_ACTOR,
+      },
+    ]);
+  });
+
+  it("signing out ends the session at once and is audited", async () => {
+    const res = await signIn({ client: "web" });
+    const cookie = `hum_session=${cookieOf(res)}`;
+    const out = await s.post("/api/auth/sign-out", {}, { cookie });
+    assert.equal(out.status, 204);
+    assert.match(
+      out.headers.get("set-cookie") ?? "",
+      /hum_session=;.*Max-Age=0/,
+    );
+    const after = await s.get("/api/session", { cookie });
+    assert.equal(after.status, 401);
+    assert.deepEqual(await after.json(), { error: "signed_out" });
+    const [ended] = await rows<{
+      action: string;
+      created_by: string;
+      reason: string;
+    }>(
+      s.pool,
+      `SELECT action, created_by, after_value ->> 'ended_reason' AS reason
+       FROM audit_entry WHERE table_name = 'auth_session' AND action = 'remove'`,
+    );
+    assert.deepEqual(ended, {
+      action: "remove",
+      created_by: personId,
+      reason: "signed_out",
+    });
+  });
+
+  it("signing out with no session or a stale one still answers 204", async () => {
+    assert.equal((await s.post("/api/auth/sign-out", {})).status, 204);
+    assert.equal(
+      (
+        await s.post(
+          "/api/auth/sign-out",
+          {},
+          { authorization: `Bearer ${"x".repeat(43)}` },
+        )
+      ).status,
+      204,
+    );
+  });
+
+  it("a session not seen by the server for 30 days ends, as system:sessions", async () => {
+    const { token } = (await (await signIn()).json()) as { token: string };
+    const bearer = { authorization: `Bearer ${token}` };
+    await withActor(s.pool, "test:clock", (tx) =>
+      tx.client.query(
+        "UPDATE auth_session SET last_seen_at = now() - interval '30 days 1 minute' WHERE deleted_at IS NULL",
+      ),
+    );
+    for (let i = 0; i < 2; i++) {
+      const res = await s.get("/api/session", bearer);
+      assert.equal(res.status, 401);
+      assert.deepEqual(await res.json(), { error: "session_ended" });
+    }
+    const ended = await rows<{ created_by: string; reason: string }>(
+      s.pool,
+      `SELECT created_by, after_value ->> 'ended_reason' AS reason FROM audit_entry
+       WHERE table_name = 'auth_session' AND action = 'remove' AND created_by = $1`,
+      [SESSIONS_ACTOR],
+    );
+    assert.ok(ended.length >= 1);
+    assert.ok(ended.every((e) => e.reason === "idle"));
+  });
+
+  it("a session in use is touched at most once a minute, without audit noise", async () => {
+    const { token } = (await (await signIn()).json()) as { token: string };
+    const bearer = { authorization: `Bearer ${token}` };
+    const seen = async () =>
+      (
+        await rows<{ last_seen_at: Date }>(
+          s.pool,
+          `SELECT last_seen_at FROM auth_session s
+           WHERE deleted_at IS NULL AND created_at = (SELECT max(created_at) FROM auth_session)`,
+        )
+      )[0]?.last_seen_at.getTime();
+    const audits = () =>
+      rows(
+        s.pool,
+        "SELECT 1 FROM audit_entry WHERE table_name = 'auth_session'",
+      );
+
+    const fresh = await seen();
+    const before = (await audits()).length;
+    await s.get("/api/session", bearer);
+    assert.equal(await seen(), fresh);
+
+    await withActor(s.pool, "test:clock", (tx) =>
+      tx.client.query(
+        "UPDATE auth_session SET last_seen_at = now() - interval '2 minutes' WHERE created_at = (SELECT max(created_at) FROM auth_session)",
+      ),
+    );
+    const old = await seen();
+    await s.get("/api/session", bearer);
+    assert.ok(((await seen()) ?? 0) > (old ?? 0));
+    assert.equal((await audits()).length, before);
+  });
+
+  it("a hash with weaker parameters is replaced on the next sign-in", async () => {
+    const salt = randomBytes(16);
+    const key = scryptSync(PASSWORD, salt, 32, { N: 2 ** 14, r: 8, p: 1 });
+    const weak = `scrypt$16384$8$1$${salt.toString("base64")}$${key.toString("base64")}`;
+    await withActor(s.pool, "test:setup", (tx) =>
+      tx.client.query("UPDATE login SET password_hash = $1", [weak]),
+    );
+    assert.equal((await signIn()).status, 200);
+    const [login] = await rows<{ password_hash: string; updated_by: string }>(
+      s.pool,
+      "SELECT password_hash, updated_by FROM login",
+    );
+    assert.match(login?.password_hash ?? "", /^scrypt\$32768\$8\$3\$/);
+    assert.equal(login?.updated_by, personId);
+  });
+
+  it("the audit trail holds no password hash, token or token hash", async () => {
+    const { token } = (await (await signIn()).json()) as { token: string };
+    const secrets = [
+      token,
+      PASSWORD,
+      ...(
+        await rows<{ v: string }>(
+          s.pool,
+          "SELECT password_hash AS v FROM login",
+        )
+      ).map((r) => r.v),
+      ...(
+        await rows<{ v: string }>(
+          s.pool,
+          "SELECT token_hash AS v FROM auth_session",
+        )
+      ).map((r) => r.v),
+    ];
+    const audit =
+      (
+        await rows<{ t: string }>(
+          s.pool,
+          "SELECT string_agg(to_jsonb(a)::text, '') AS t FROM audit_entry a",
+        )
+      )[0]?.t ?? "";
+    assert.ok(audit.includes("[redacted]"));
+    for (const secret of secrets) assert.equal(audit.includes(secret), false);
+  });
+});
+
+describe("repeated wrong tries pause sign-in (Foundation rule 8)", () => {
+  let s: Server;
+  before(async () => {
+    s = await start();
+    await s.post("/api/setup", setupBody());
+  });
+  after(() => s.close());
+
+  let n = 0;
+  let email = "";
+  beforeEach(() => {
+    email = `person${++n}@example.test`;
+  });
+
+  const signIn = (address: string, password = "wrong password!!") =>
+    s.post("/api/auth/sign-in", {
+      email: address,
+      password,
+      client: "web",
+      device_id: randomUUID(),
+    });
+
+  async function backdatedTries(
+    address: string,
+    minutesAgo: number[],
+    reason: "wrong_details" | "paused" = "wrong_details",
+  ) {
+    const [org] = await rows<{ id: string }>(
+      s.pool,
+      "SELECT id FROM organisation",
+    );
+    await withActor(s.pool, SIGN_IN_ACTOR, async (tx) => {
+      for (const m of minutesAgo)
+        await tx.client.query(
+          `INSERT INTO sign_in_failure (organisation_id, email, reason, created_at)
+           VALUES ($1, $2, $3, now() - make_interval(mins => $4))`,
+          [org?.id, address, reason, m],
+        );
+    });
+  }
+
+  it("ten wrong tries in 15 minutes pause even the right password, without checking it", async () => {
+    for (let i = 0; i < 10; i++)
+      assert.equal((await signIn(EMAIL)).status, 401);
+    const paused = await signIn(EMAIL, PASSWORD);
+    assert.equal(paused.status, 429);
+    assert.deepEqual(await paused.json(), { error: "paused" });
+    const reasons = await rows<{ reason: string; n: string }>(
+      s.pool,
+      "SELECT reason, count(*) AS n FROM sign_in_failure WHERE email = $1 GROUP BY reason ORDER BY reason",
+      [EMAIL],
+    );
+    assert.deepEqual(reasons, [
+      { reason: "paused", n: "1" },
+      { reason: "wrong_details", n: "10" },
+    ]);
+  });
+
+  it("a burst of guesses sent at once gets ten checked, then pauses", async () => {
+    const answers = await Promise.all(
+      Array.from({ length: 25 }, () => signIn(email)),
+    );
+    assert.deepEqual(answers.map((r) => r.status).sort(), [
+      ...Array(10).fill(401),
+      ...Array(15).fill(429),
+    ]);
+  });
+
+  it("an email with no login pauses the same way, so the answer never tells", async () => {
+    await backdatedTries(email, [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+    const res = await signIn(email);
+    assert.equal(res.status, 429);
+    assert.deepEqual(await res.json(), { error: "paused" });
+  });
+
+  it("the pause lifts 15 minutes after the last wrong try", async () => {
+    await backdatedTries(email, [25, 24, 23, 22, 21, 20, 19, 18, 17, 16]);
+    assert.equal((await signIn(email)).status, 401);
+  });
+
+  it("ten wrong tries spread over more than 15 minutes don't pause", async () => {
+    await backdatedTries(email, [16, 8, 7, 6, 5, 4, 3, 2, 1]);
+    assert.equal((await signIn(email)).status, 401);
+    assert.equal((await signIn(email)).status, 401);
+    assert.equal((await signIn(email)).status, 429);
+  });
+
+  it("paused tries don't count toward the ten", async () => {
+    await backdatedTries(email, [9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    await backdatedTries(email, [1, 1, 1, 0, 0], "paused");
+    assert.equal((await signIn(email)).status, 401);
+    assert.equal((await signIn(email)).status, 429);
+  });
+
+  it("one email's pause doesn't touch another's", async () => {
+    await backdatedTries(email, [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+    assert.equal((await signIn(`other.${email}`)).status, 401);
+  });
+
+  it.todo("an Admin can unlock sign-in sooner (#66)");
+});
+
+describe("requests a browser could forge", () => {
+  let s: Server;
+  before(async () => {
+    s = await start();
+  });
+  after(() => s.close());
+
+  it("a form-encoded cross-site POST is refused and creates nothing", async () => {
+    const res = await s.app.request(`${BASE}/api/setup`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "https://attacker.example",
+      },
+      body: "organisation[name]=Evil",
+    });
+    assert.equal(res.status, 403);
+    assert.deepEqual(await rows(s.pool, "SELECT 1 FROM organisation"), []);
+  });
+
+  it("every state-changing route accepts only JSON", async () => {
+    for (const path of [
+      "/api/setup",
+      "/api/auth/sign-in",
+      "/api/auth/sign-out",
+      "/api/sync/push",
+      "/api/sync/pull",
+    ]) {
+      const res = await s.app.request(`${BASE}${path}`, {
+        method: "POST",
+        headers: { "content-type": "text/plain", origin: BASE },
+        body: "{}",
+      });
+      assert.equal(res.status, 415, path);
+    }
+  });
+
+  it("sends no CORS headers", async () => {
+    const res = await s.app.request(`${BASE}/api/auth/sign-in`, {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://attacker.example",
+        "access-control-request-method": "POST",
+      },
+    });
+    assert.equal(res.headers.get("access-control-allow-origin"), null);
+  });
+});

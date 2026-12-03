@@ -95,12 +95,6 @@ export interface PullResponse {
   pages: PullPage[];
 }
 
-/** PLACEHOLDER (#64 removes): who is calling, until sign-in exists. */
-export const PLACEHOLDER_HEADERS = {
-  person: "x-hum-placeholder-person",
-  device: "x-hum-placeholder-device",
-} as const;
-
 export const MAX_CHANGES_PER_PUSH = 500;
 
 export class ProtocolError extends Error {

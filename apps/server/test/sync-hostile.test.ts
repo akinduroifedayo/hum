@@ -6,14 +6,11 @@ import type { Json, Receipt } from "@hum/sync";
 import type { Transport } from "@hum/sync/device";
 import { FaultInjectingTransport } from "@hum/sync/testing";
 import {
-  ADMIN,
   type Device,
   type SyncHarness,
   startSyncHarness,
 } from "./sync-harness.ts";
 
-const ADA = "person:ada-tech";
-const BEN = "person:ben-tech";
 const ZONES = [
   "Asia/Tokyo",
   "America/Chicago",
@@ -39,10 +36,14 @@ interface HostileDevice {
 
 describe("hostile offline sync on the site table", () => {
   let h: SyncHarness;
+  let ADA: string;
+  let BEN: string;
   const sites: Site[] = [];
 
   before(async () => {
     h = await startSyncHarness();
+    ADA = await h.person("Ada Tech");
+    BEN = await h.person("Ben Tech");
     for (let i = 1; i <= SITE_COUNT; i++)
       sites.push(
         await h.createSite(`Plant ${String(i).padStart(2, "0")}`, [ADA, BEN]),
@@ -50,11 +51,11 @@ describe("hostile offline sync on the site table", () => {
   });
   after(() => h.close());
 
-  function hostileDevice(person: string, name: string, seed: number) {
+  async function hostileDevice(person: string, name: string, seed: number) {
     let killsDue = 0;
     let faults: FaultInjectingTransport | undefined;
     const hd = { name, kills: 0 } as HostileDevice;
-    hd.device = h.device(person, name, (http) => {
+    hd.device = await h.device(person, name, (http) => {
       faults = new FaultInjectingTransport(http, {}, seed);
       const inner = faults;
       const killAfterCommitBeforeReceipt: Transport = {
@@ -92,9 +93,9 @@ describe("hostile offline sync on the site table", () => {
     );
 
     const phones = [
-      hostileDevice(ADA, "phone-a", 101),
-      hostileDevice(ADA, "phone-b", 202),
-      hostileDevice(BEN, "phone-c", 303),
+      await hostileDevice(ADA, "phone-a", 101),
+      await hostileDevice(ADA, "phone-b", 202),
+      await hostileDevice(BEN, "phone-c", 303),
     ];
     const [a, b, c] = phones as [HostileDevice, HostileDevice, HostileDevice];
     for (const p of phones) assert.equal(await p.device.engine.pull(), true);
@@ -106,7 +107,7 @@ describe("hostile offline sync on the site table", () => {
 
     let serverEdits = 0;
     const serverEdit = (n: number, fields: Record<string, string>) =>
-      withActor(h.pool, ADMIN, async (tx) => {
+      withActor(h.pool, h.admin, async (tx) => {
         await updateRecord(tx, "site", site(n).id, fields);
         serverEdits += 1;
       });
@@ -302,7 +303,8 @@ describe("hostile offline sync on the site table", () => {
     assert.equal(Number(versions.rows[0]?.updates), serverEdits + written);
 
     const serverSites = await h.pool.query<{ row: Record<string, Json> }>(
-      "SELECT to_jsonb(s) - 'sync_txid' AS row FROM site s ORDER BY id",
+      "SELECT to_jsonb(s) - 'sync_txid' AS row FROM site s WHERE id = ANY ($1) ORDER BY id",
+      [sites.map((x) => x.id)],
     );
     const snapshot = (p: HostileDevice) =>
       JSON.stringify({

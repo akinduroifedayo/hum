@@ -21,7 +21,7 @@ import {
   type SyncedTable,
 } from "@hum/sync";
 import pg, { type Pool, type PoolClient } from "pg";
-import type { Identity } from "./identity.ts";
+import type { Identity } from "./auth.ts";
 
 export interface SyncService {
   /** Applies each change once, in order, each in its own transaction. */

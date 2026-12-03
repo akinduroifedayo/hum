@@ -15,7 +15,7 @@ Each was run and confirmed on macOS with Node 22.22 and pnpm 10.33.
 | Task | Command |
 | --- | --- |
 | Install | `pnpm install` |
-| Run locally (Postgres, server, web) | `pnpm dev` |
+| Run locally (Postgres, migrations, server, web; a fresh database opens on first run) | `pnpm dev` |
 | Start, verify, stop (no leftovers) | `pnpm dev --check` or `HUM_DEV_EXIT_AFTER_READY=1 pnpm dev` |
 | Phone app | `pnpm dev:mobile`, `pnpm dev:mobile:ios`, `pnpm dev:mobile:android` |
 | Test one app or package | `pnpm --filter @hum/server test` (also `@hum/web`, `@hum/mobile`, `@hum/db`, `@hum/tokens`, `@hum/sync`, `@hum/session`) |
@@ -24,6 +24,7 @@ Each was run and confirmed on macOS with Node 22.22 and pnpm 10.33.
 | App and package tests | `pnpm test:apps` (runs `apps/*` and `packages/*`) |
 | Apply database migrations | `DATABASE_URL=... pnpm db:migrate` (also runs the schema check) |
 | Check every table has site, sync and audit fields | `DATABASE_URL=... pnpm db:check` |
+| Rebuild the leaked-password list from SecLists (pinned commit) | `pnpm passwords:update` |
 | Proofs | `pnpm test:proofs` |
 | Test everything | `pnpm test` |
 | Lint and format check | `pnpm lint` |
@@ -38,7 +39,7 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 
 ## Map
 
-- `apps/server` (`@hum/server`): Hono HTTP server. `src/app.ts` builds routes from injected dependencies, `src/index.ts` wires env, Postgres and signals. `src/health.ts` is the `HealthResponse` contract that web and mobile import as a type. `src/sync.ts` is the sync service behind `POST /api/sync/push` and `POST /api/sync/pull`; `src/identity.ts` holds the placeholder identity (see Sync).
+- `apps/server` (`@hum/server`): Hono HTTP server. `src/app.ts` builds routes from injected dependencies, `src/index.ts` wires env, Postgres and signals. `src/health.ts` is the `HealthResponse` contract that web and mobile import as a type. `src/sync.ts` is the sync service behind `POST /api/sync/push` and `POST /api/sync/pull`. `src/auth.ts` is first run, sign-in, sign-out and sessions (`GET`/`POST /api/setup`, `POST /api/auth/sign-in`, `POST /api/auth/sign-out`, `GET /api/session`); `src/passwords.ts` hashes passwords (scrypt) and holds the new-password rule, checked against `data/leaked-passwords.txt`.
 - `apps/web` (`@hum/web`): React and Vite. Pure logic sits in `src/*.ts` with `node --test` tests, and components in `.tsx`. Vite proxies `/api` to the server. Routes: `/` the shell, `/tokens` the token sample, `/health` the health check (`src/tokens-sample.ts` `pageForPath`).
 - Web shell: `apps/web/src/shell/` (`Shell.tsx` and its parts), `src/shell.css`, and `src/shell-model.ts`, which holds the modules, sync pill and every on-screen word (its test checks the glossary). In development builds `/?role=Technician` previews any built-in role.
 - `apps/mobile` (`@hum/mobile`): Expo SDK 58, the SDK store Expo Go runs. Entry is `index.ts`. Pure logic in `src/`, tested with `node --test`. `src/sync/` is the phone's sync store: the expo-sqlite driver and `openPhoneStore()`.
@@ -46,7 +47,7 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 - `packages/db` (`@hum/db`): the data model. SQL migrations in `migrations/`, applied in name order by `src/migrate.ts`. `src/records.ts` is the one write path (`withActor`, `createRecord`, `updateRecord`, `removeRecord`, `restoreRecord`, `readAuditTrail`). `src/schema-contract.ts` is the check that every table carries its site, sync and audit fields.
 - `packages/tokens` (`@hum/tokens`): the one design token source (`src/tokens.ts`, values from `DESIGN.md`). It generates the web `tokens.css` (committed, checked for drift by a test) and the Expo `humTheme`. Tests compare it to `DESIGN.md`'s CSS, `theme.ts` and front matter, and check every contrast ratio in its matrix.
 - `packages/sync` (`@hum/sync`): the sync layer. `src/protocol.ts` is the wire protocol both sides share (parsed at the server boundary), `src/registry.ts` lists the synced tables. `@hum/sync/device` is the phone side: `DeviceStore` (SQLite, through a `SqlDriver`), `SyncEngine` and `httpTransport`. `@hum/sync/node-sqlite` is the Node driver for tests; `@hum/sync/testing` has `FaultInjectingTransport`.
-- `packages/session` (`@hum/session`): the role table from `specs/hum-v1.md` (`can(role, action)`; `level(action)` marks company-level-only rows; tested cell by cell against the spec table) and the invented sample session the web and phone shells use until sign-in.
+- `packages/session` (`@hum/session`): the role table from `specs/hum-v1.md` (`can(role, action)`; `level(action)` marks company-level-only rows; tested cell by cell against the spec table), the sign-in API's shapes and parsers (`src/auth.ts`: `SessionView`, `setupProblem()`, `sessionFromView()`, which builds the shells' `Session`), and the invented sample session the development previews use.
 - `packages/`: other shared packages land here.
 - Design token sample: web at `/tokens` (`apps/web/src/TokensSample.tsx`), phone from `Design tokens` in the sheet's `Development` group (`apps/mobile/src/TokensSample.tsx`).
 - `scripts/`: `dev.mjs` (local runner), `postgres.mjs` (dev and throwaway test clusters), `dev-mobile.mjs`, `run-proofs.mjs`.
@@ -67,7 +68,10 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 - Add-only tables (readings, movements, the audit trail) carry a scope, `sync_seq`, `sync_txid`, `created_at` and `created_by`, and the `hum_add_only_no_change` triggers. Copy `sync_change` in `0002_sync.sql`, whose defaults stamp `sync_seq`, `sync_txid` and `created_by`.
 - `sync_txid` (`xid8`) is the transaction that last wrote the row; the triggers stamp it. A pull resumes from the oldest transaction still running when it last read, because `sync_seq` is taken at write time and can commit out of order.
 - `packages/db/test/schema-contract.test.ts` fails CI when a table breaks these rules. Only `schema_migration` is exempt.
-- Change records only inside `withActor()`. Database triggers stamp the sync and audit fields and write the audit entry; a write with no actor, a `DELETE` and a `TRUNCATE` are refused. Remove a record with `removeRecord()`, which sets `deleted_at`.
+- Change records only inside `withActor()`. Database triggers stamp the sync and audit fields and write the audit entry; a write with no actor, a `DELETE` and a `TRUNCATE` are refused. Remove a record with `removeRecord()`, which sets `deleted_at` (and any fields you pass, in the same audit entry).
+- The actor is a person's id for their own writes. Server events with no person use a named system actor: `system:sign-in` (failed tries), `system:sessions` (idle expiry), `system:migration` (backfills in a migration).
+- Secret columns never reach the audit trail: list them in `hum_redacted_columns()` (now `login.password_hash`, `auth_session.token_hash`) and their before and after values show `[redacted]`. Columns in `hum_quiet_columns()` (now `auth_session.last_seen_at`) write no audit entry when they are the only change.
+- `person`, `login` (email trimmed and lower-cased, unique in the organisation) and `auth_session` (only the SHA-256 of the token; ending one is `removeRecord` with `ended_reason`) are organisation-scoped record tables, never in `SYNC_REGISTRY`. `sign_in_failure` is add-only, and its insert trigger also writes an audit entry.
 - Never edit an applied migration; add a new numbered file.
 - The server must connect as a role that is not a superuser (a superuser can bypass the triggers). It needs `SELECT, INSERT, UPDATE` on the tables and `USAGE` on the sequences, nothing more.
 
@@ -78,7 +82,7 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 - `sync_conflict` is one open row per clashing field edit (WO rule 19: the field changed since the device's base version, to a different value), keeping base, server and client values. `route` is `conflict_inbox`; resolving is #76.
 - To sync a record table: create it as a normal record table, then add an entry to `SYNC_REGISTRY` in `packages/sync/src/registry.ts` (its scope, the ops and fields a device may send). A site-scoped synced table also wants an index on `(site_id, sync_seq)`. Nothing else changes.
 - On the device, a record's view is the server's copy plus its unsent and refused changes, and `recordSyncState()` gives one of the five glossary states. A refused change stays on the record as `needs_review` (WO rule 21), with its reason from `refusedChanges()`, until #76 resends or discards it. It never holds back later changes. A new edit's base is the field version under what the person sees. When a pull no longer lists a site, the device drops that site's records and its answered changes. Unsent ones stay until the server answers them.
-- **PLACEHOLDER identity (#64 removes):** until sign-in exists, the sync routes trust `x-hum-placeholder-person` and `x-hum-placeholder-device` headers, only when `HUM_PLACEHOLDER_IDENTITY=1` (`pnpm dev` sets it). The server refuses to start with it under `NODE_ENV=production`. Without it the sync routes answer 401. Tests and local development only.
+- Sync identity comes from the session only: the web's `hum_session` cookie or the phone's `Authorization: Bearer <token>`. The server acts as the session's person and device; no other header counts. No session answers 401 `{ "error": "signed_out" }`, and a session the server hasn't seen for 30 days answers 401 `{ "error": "session_ended" }` once it is presented (Foundation rule 8). `httpTransport` takes a `token()` function, and its `TransportError` carries the status and error code.
 
 ## Testing
 
