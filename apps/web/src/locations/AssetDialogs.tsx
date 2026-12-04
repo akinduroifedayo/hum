@@ -22,7 +22,7 @@ import {
 } from "../asset-types/TypeDialogs.tsx";
 import { completeAnswers, type DraftAnswers } from "../asset-types-model.ts";
 import { criticalityCopy, lifecycleCopy as words } from "../assets-copy.ts";
-import { draftOrigin, startLine } from "../criticality-model.ts";
+import { draftOrigin, scoreInfo } from "../criticality-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 import type { Assets } from "./useAssets.ts";
@@ -584,7 +584,7 @@ function ScoreDialog(props: DialogProps) {
       criticalityCopy.saved(asset.name, criticalityLevel(complete) ?? ""),
     );
   };
-  const info = startLine(asset.name, original.criticality_source);
+  const info = scoreInfo(asset.name, original, assets.timeZone);
   return (
     <Modal
       width={560}
@@ -594,15 +594,24 @@ function ScoreDialog(props: DialogProps) {
       onClose={assets.closeDialog}
       onSubmit={onSubmit}
       body={
-        <CriticalityInstrument
-          answers={answers}
-          onAnswer={(q, n) => setAnswers((a) => ({ ...a, [q]: n }))}
-          busy={busy}
-          tried={tried}
-          levelTitle={criticalityCopy.levelTitle}
-          info={info ? <p>{info}</p> : null}
-          origin={(q) => draftOrigin(original, answers, q, assets.personName)}
-        />
+        <div className="asset-score-questions">
+          <CriticalityInstrument
+            answers={answers}
+            onAnswer={(q, n) => setAnswers((a) => ({ ...a, [q]: n }))}
+            busy={busy}
+            tried={tried}
+            levelTitle={criticalityCopy.levelTitle}
+            info={
+              info ? (
+                <p className="asset-score-info">
+                  <Icon id="info" size={14} />
+                  {info}
+                </p>
+              ) : null
+            }
+            origin={(q) => draftOrigin(original, answers, q, assets.personName)}
+          />
+        </div>
       }
       note={
         stale ? criticalityCopy.scoredFirst : (problem ?? criticalityCopy.foot)

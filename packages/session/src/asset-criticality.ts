@@ -19,6 +19,7 @@ export type CriticalitySource = {
 export interface CriticalityChanger {
   person_id: string;
   name: string;
+  changed_at?: string;
 }
 
 /** The answers a person changed, by question; the rest are the source's. */
@@ -143,7 +144,14 @@ export function criticalityByOf(value: unknown): CriticalityBy {
       typeof entry.person_id === "string" &&
       typeof entry.name === "string"
     )
-      by[q] = { person_id: entry.person_id, name: entry.name };
+      by[q] = {
+        person_id: entry.person_id,
+        name: entry.name,
+        ...(typeof entry.changed_at === "string" &&
+        Number.isFinite(Date.parse(entry.changed_at))
+          ? { changed_at: entry.changed_at }
+          : {}),
+      };
   }
   return by;
 }

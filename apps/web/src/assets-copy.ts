@@ -241,6 +241,11 @@ export const criticalityCopy = {
   tagType: (type: string) => `${type} default`,
   tagParent: (parent: string) => `From ${parent}`,
   tagChanged: (name: string) => `Changed by ${name}`,
+  fromTypeDefaults: (type: string) => `${type} type defaults`,
+  changedCount: (count: number, name: string, day?: string) =>
+    `${count} ${count === 1 ? "answer" : "answers"} changed by ${name}${day ? `, ${day}` : ""}`,
+  changedQuestions: (name: string, questions: string, day?: string) =>
+    `${name} changed ${questions}${day ? ` on ${day}` : ""}.`,
   foot: "Changes go in the audit trail.",
   save: "Save criticality",
   saved: (name: string, level: string) => `${name} is now Crit ${level}.`,

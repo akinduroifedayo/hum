@@ -884,10 +884,16 @@ export async function applyAssetCommand(
       if (sameAnswers(current.criticality, command.to)) break;
       if (!sameAnswers(current.criticality, command.from))
         return { error: "asset_criticality_changed" };
+      const received = new Date();
+      const changedAt = madeAt && madeAt < received ? madeAt : received;
       await updateRecord(tx, "asset", id, {
         criticality: JSON.stringify(command.to),
         criticality_by: JSON.stringify(
-          scoredBy(current, command.to, { person_id: personId, name: actor }),
+          scoredBy(current, command.to, {
+            person_id: personId,
+            name: actor,
+            changed_at: changedAt.toISOString(),
+          }),
         ),
       });
       break;

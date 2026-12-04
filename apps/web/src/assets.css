@@ -281,9 +281,38 @@
   display: none;
 }
 @media (max-width: 480px) {
-  .asset-table .asset-col-crit {
+  .asset-table:not(.asset-children-table) .asset-col-crit,
+  .asset-children-table .asset-col-state {
     display: none;
   }
+}
+.asset-rail-criticality {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.asset-score-info {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: flex-start;
+  margin: 0;
+  color: var(--text-secondary);
+}
+.asset-score-info > svg {
+  flex-shrink: 0;
+}
+.asset-score-questions .at-question-legend {
+  inline-size: 100%;
+  flex-wrap: wrap;
+}
+.asset-score-questions .at-chip-note {
+  margin-inline-start: auto;
+  overflow-wrap: anywhere;
+}
+.asset-score-questions .at-question:not(:last-child) {
+  border-block-end: 1px solid var(--border-hairline);
+  padding-block-end: var(--space-sm);
 }
 .is-compact .asset-values {
   grid-template-columns: repeat(3, minmax(0, 1fr));

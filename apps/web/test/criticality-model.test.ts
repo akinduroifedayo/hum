@@ -6,6 +6,7 @@ import {
   critChip,
   draftOrigin,
   previewLine,
+  scoreInfo,
   setsLevelText,
   sourcesText,
   startLine,
@@ -49,15 +50,25 @@ describe("criticality on the web asset page", () => {
         id: "a",
         name: "Main Conveyor C-3",
       },
-      criticality_by: { quality: { person_id: "p", name: "Dana Reyes" } },
+      criticality_by: {
+        quality: {
+          person_id: "p",
+          name: "Dana Reyes",
+          changed_at: "2026-12-04T00:30:00Z",
+        },
+      },
     };
     assert.equal(
-      sourcesText(child),
-      "From Main Conveyor C-3 · Changed by Dana Reyes",
+      sourcesText(child, "America/Chicago"),
+      "From Main Conveyor C-3 · 1 answer changed by Dana Reyes, 3 Dec",
     );
     assert.equal(
       startLine("Drive Motor M-304", child.criticality_source),
       "Drive Motor M-304 is a child asset of Main Conveyor C-3, so its answers start from Main Conveyor C-3’s answers. Change any that differ.",
+    );
+    assert.match(
+      scoreInfo("Drive Motor M-304", child, "America/Chicago") ?? "",
+      /Dana Reyes changed Quality on 3 Dec\.$/,
     );
     assert.equal(startLine("Air Dryer AD-2", null), null);
     assert.equal(

@@ -1129,7 +1129,7 @@ export function CriticalityInstrument({
           </>
         )}
       </div>
-      {info ? <Impact>{info}</Impact> : null}
+      {info}
       {criticalityQuestions.map(question)}
     </div>
   );
@@ -1179,7 +1179,11 @@ function DefaultsDialog({
           busy={busy}
           tried={tried}
           levelTitle={words.levelTitle}
-          info={<p>{words.defaultsInfo(type.name, type.totalCount)}</p>}
+          info={
+            <Impact>
+              <p>{words.defaultsInfo(type.name, type.totalCount)}</p>
+            </Impact>
+          }
         />
       }
       note={footNote(online, false, words.changesAuditFoot)}

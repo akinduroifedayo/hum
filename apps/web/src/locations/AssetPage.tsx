@@ -364,7 +364,7 @@ export function AssetPage({
         </div>
         {children.length > 0 ? (
           <>
-            <table className="loc-table asset-table">
+            <table className="loc-table asset-table asset-children-table">
               <thead>
                 <AssetColumns />
               </thead>
@@ -444,6 +444,8 @@ export function AssetRail({
   const parents = assets.tree.parents(asset.id);
   const path = assets.tree.locationPath(asset.id);
   const type = assets.assetTypes.get(asset.asset_type_id ?? "");
+  const answers = detail?.criticality ?? asset.criticality;
+  const setBy = setsLevelText(answers);
   const now = new Date();
   const moved = recentArrival(assets.recentMoves, asset.id, now);
   const arrival = moved
@@ -510,9 +512,16 @@ export function AssetRail({
                     }
                   : undefined
               }
-              sub={detail ? (sourcesText(detail) ?? undefined) : undefined}
+              sub={
+                detail
+                  ? (sourcesText(detail, assets.timeZone) ?? undefined)
+                  : undefined
+              }
             >
-              <CritChip answers={detail?.criticality ?? asset.criticality} />
+              <span className="asset-rail-criticality">
+                <CritChip answers={answers} />
+                {setBy ? <span>{setBy}</span> : null}
+              </span>
             </Value>
             <Value label={words.type}>
               {type?.name ?? (asset.asset_type_id ? "—" : words.noType)}

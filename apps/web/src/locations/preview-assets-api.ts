@@ -244,6 +244,7 @@ export function createPreviewAssetsApi(
           criticality_by: scoredBy(current, command.to, {
             person_id: "preview",
             name: "Dana Reyes",
+            changed_at: new Date().toISOString(),
           }),
           version: current.version + 1,
           updated_at: new Date().toISOString(),

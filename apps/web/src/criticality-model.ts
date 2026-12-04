@@ -45,13 +45,69 @@ export function originText(origin: AnswerOrigin | null): string | null {
   }
 }
 
-export function sourcesText(asset: AssetCriticality): string | null {
-  const seen: string[] = [];
+function answerChanges(asset: AssetCriticality, timeZone: string) {
+  const date = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone,
+  });
+  const byScore = new Map<
+    string,
+    { name: string; day?: string; questions: string[] }
+  >();
   for (const q of criticalityQuestions) {
-    const text = originText(answerOrigin(q, asset));
-    if (text && !seen.includes(text)) seen.push(text);
+    const change = asset.criticality_by[q];
+    if (!change) continue;
+    const key = JSON.stringify([change.person_id, change.changed_at]);
+    const existing = byScore.get(key);
+    if (existing) {
+      existing.questions.push(criticalityLabels[q]);
+    } else {
+      byScore.set(key, {
+        name: change.name,
+        day: change.changed_at
+          ? date.format(new Date(change.changed_at))
+          : undefined,
+        questions: [criticalityLabels[q]],
+      });
+    }
   }
-  return seen.length > 0 ? seen.join(" · ") : null;
+  return [...byScore.values()];
+}
+
+export function sourcesText(
+  asset: AssetCriticality,
+  timeZone: string,
+): string | null {
+  const source = asset.criticality_source;
+  const parts = answerChanges(asset, timeZone).map(({ name, day, questions }) =>
+    words.changedCount(questions.length, name, day),
+  );
+  if (source) {
+    parts.unshift(
+      source.kind === "type"
+        ? words.fromTypeDefaults(source.name)
+        : words.tagParent(source.name),
+    );
+  }
+  return parts.length ? parts.join(" · ") : null;
+}
+
+export function scoreInfo(
+  name: string,
+  asset: AssetCriticality,
+  timeZone: string,
+): string | null {
+  const origin = startLine(name, asset.criticality_source);
+  const list = new Intl.ListFormat("en", {
+    style: "long",
+    type: "conjunction",
+  });
+  const edited = answerChanges(asset, timeZone).map(
+    ({ name, day, questions }) =>
+      words.changedQuestions(name, list.format(questions), day),
+  );
+  return [origin, ...edited].filter(Boolean).join(" ") || null;
 }
 
 export function startLine(

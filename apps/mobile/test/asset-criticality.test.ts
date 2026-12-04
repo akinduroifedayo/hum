@@ -153,6 +153,45 @@ describe("criticality on the phone", () => {
       assert.ok(!fields.some((f) => f.startsWith("criticality")));
   });
 
+  it("uses the parent's queued score only for children created after that score", () => {
+    const store = openStore();
+    const first = add(store, "Drive Motor M-304", CONVEYOR, pump.id);
+    const original = answers(2, 5, 2, 3);
+    const next = answers(4, 4, 3, 2);
+    assert.deepEqual(
+      commandAsset(store, SITE, CONVEYOR, {
+        kind: "score",
+        from: original,
+        to: next,
+      }),
+      { ok: true },
+    );
+    const second = add(store, "Drive Motor M-305", CONVEYOR, pump.id);
+    assert.deepEqual(
+      assetsOf(store, SITE, { types: [pump], me }).find(
+        (asset) => asset.id === first.id,
+      )?.criticality,
+      original,
+    );
+    assert.deepEqual(second.criticality, next);
+    const chosen = answers(2, 2, 2, 2);
+    assert.deepEqual(
+      commandAsset(store, SITE, second.id, {
+        kind: "score",
+        from: next,
+        to: chosen,
+      }),
+      { ok: true },
+    );
+    assert.deepEqual(
+      assetsOf(store, SITE, { types: [pump], me }).find(
+        (asset) => asset.id === second.id,
+      )?.criticality,
+      chosen,
+    );
+    store.close();
+  });
+
   it("a child of an unscored typed parent starts unscored from the parent", () => {
     const store = openStore({ criticality: null, criticality_source: null });
     const child = add(store, "Drive Motor M-304", CONVEYOR, pump.id);

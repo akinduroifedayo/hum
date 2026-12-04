@@ -218,11 +218,12 @@ test("criticality starts from the parent or the type, is scored whole by the rol
     (q) => retyped.criticality?.[q] !== to[q],
   );
   assert.deepEqual(Object.keys(scored.criticality_by).sort(), changed.sort());
-  for (const q of changed)
-    assert.deepEqual(scored.criticality_by[q], {
-      person_id: people.Planner,
-      name: "Pat Planner",
-    });
+  for (const q of changed) {
+    const by = scored.criticality_by[q];
+    assert.equal(by?.person_id, people.Planner);
+    assert.equal(by?.name, "Pat Planner");
+    assert.ok(Number.isFinite(Date.parse(by?.changed_at ?? "")));
+  }
   const again = detail(
     await pat(
       `/api/assets/${conveyor.id}/score`,

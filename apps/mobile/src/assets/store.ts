@@ -22,7 +22,7 @@ import {
   type TreeAsset,
 } from "@hum/session";
 import type { Json } from "@hum/sync";
-import type { DeviceStore, SyncState } from "@hum/sync/device";
+import type { DeviceStore, OutboxEntry, SyncState } from "@hum/sync/device";
 import type { Refusal } from "../locations/store.ts";
 
 export interface AssetNode
@@ -77,9 +77,20 @@ export function assetsOf(
   const commands = store.commandsShown(TABLE).flatMap((change) => {
     const command =
       change.site_id === siteId ? parseAssetCommand(change.fields) : null;
-    return command ? [{ asset_id: change.record_id, command }] : [];
+    return command
+      ? [{ asset_id: change.record_id, command, change_id: change.change_id }]
+      : [];
   });
-  const started = previewStartingCriticality(nodes, unpulled, types ?? []);
+  const started =
+    unpulled.size > 0
+      ? previewStartingCriticality(
+          nodes,
+          unpulled,
+          types ?? [],
+          store.outbox(),
+          commands,
+        )
+      : nodes;
   const shown = applyAssetCommands(started, commands);
   if (!me) return shown;
   return shown.map((node, i) => {
@@ -94,8 +105,33 @@ function previewStartingCriticality(
   nodes: AssetNode[],
   unpulled: ReadonlySet<string>,
   types: readonly AssetType[],
+  outbox: readonly OutboxEntry[],
+  commands: ReadonlyArray<{
+    asset_id: string;
+    command: AssetCommand;
+    change_id: string;
+  }>,
 ): AssetNode[] {
-  if (unpulled.size === 0) return nodes;
+  const creates = new Map<string, OutboxEntry>();
+  const order = new Map<string, number>();
+  for (const entry of outbox) {
+    if (entry.change.table !== TABLE) continue;
+    order.set(entry.change.change_id, entry.seq);
+    if (entry.change.op === "create")
+      creates.set(entry.change.record_id, entry);
+  }
+  const scores = new Map<
+    string,
+    Array<{ at: number; score: Extract<AssetCommand, { kind: "score" }> }>
+  >();
+  for (const { asset_id, command, change_id } of commands) {
+    if (command.kind !== "score") continue;
+    const at = order.get(change_id);
+    if (at === undefined) continue;
+    const list = scores.get(asset_id) ?? [];
+    list.push({ at, score: command });
+    scores.set(asset_id, list);
+  }
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const done = new Map<string, AssetNode>();
   const start = (node: AssetNode, seen: Set<string>): AssetNode => {
@@ -103,11 +139,26 @@ function previewStartingCriticality(
     if (ready) return ready;
     if (!unpulled.has(node.id) || seen.has(node.id)) return node;
     seen.add(node.id);
+    const create = creates.get(node.id);
     const parent = node.parent_id ? byId.get(node.parent_id) : undefined;
-    const type = types.find((t) => t.id === node.asset_type_id) ?? null;
+    const typeId = create
+      ? create.change.fields.asset_type_id
+      : node.asset_type_id;
+    const type = types.find((t) => t.id === typeId) ?? null;
+    const parentStart = parent ? start(parent, seen) : null;
+    let inherited = parentStart?.criticality ?? null;
+    if (parentStart && create) {
+      for (const { at, score } of scores.get(parentStart.id) ?? []) {
+        if (at >= create.seq) break;
+        if (sameAnswers(inherited, score.from)) inherited = score.to;
+      }
+    }
     const shown = {
       ...node,
-      ...startingCriticality(parent ? start(parent, seen) : null, type),
+      ...startingCriticality(
+        parentStart ? { ...parentStart, criticality: inherited } : null,
+        type,
+      ),
       criticality_by: {},
     };
     done.set(node.id, shown);
