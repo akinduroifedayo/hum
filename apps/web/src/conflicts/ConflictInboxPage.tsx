@@ -50,11 +50,13 @@ import {
   reviewQueueOf,
   type WhyLateFilter,
 } from "../review-model.ts";
+import { decidedText, startDecided } from "../review-undo.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { Layout } from "../shell-model.ts";
 import { RefusalSheet } from "./RefusalSheet.tsx";
-import { ReviewRows, ReviewSheet } from "./ReviewQueue.tsx";
+import { ReviewRows, ReviewSheet, ReviewTimeline } from "./ReviewQueue.tsx";
 import type { Conflicts } from "./useConflicts.ts";
+import { useDecisionUndo } from "./useDecisionUndo.ts";
 
 type Clash = Extract<InboxItem, { kind: "clash" }>;
 type Late = Extract<InboxItem, { kind: "settled_first" }>;
@@ -249,6 +251,8 @@ export function ConflictInboxPage({
   );
   const undoable =
     online && settled && settledLeft(settled, now) > 0 ? settled : null;
+  const decisionUndo = useDecisionUndo({ holdUndo, send, online });
+  const decided = undoable ? null : decisionUndo.decided;
 
   const move = (step: number) => {
     if (reviewing) {
@@ -336,14 +340,18 @@ export function ConflictInboxPage({
       return receipt.reason === "settled_first";
     }
     const author = late.entry.client_name ?? copy.someone;
-    notify(
-      copy.decided(
-        decision.kind === "reject"
-          ? copy.rejected
-          : acceptsAsNote(late)
-            ? copy.keptAsNote
-            : copy.accepted,
-        author,
+    setSettled(null);
+    decisionUndo.start(
+      startDecided(
+        late.entry,
+        receipt.change_id,
+        decidedText(
+          decision.kind === "reject"
+            ? decision
+            : { kind: "accept", asNote: acceptsAsNote(late) },
+          author,
+        ),
+        Date.now(),
       ),
     );
     const list = review.items;
@@ -352,6 +360,21 @@ export function ConflictInboxPage({
       next && next.entry.id !== late.entry.id ? next.entry.id : null,
     );
     return true;
+  };
+
+  /** Takes back the decision whose Undo shows; its entry opens again, unchanged. */
+  const undoDecision = async () => {
+    const d = decisionUndo.decided;
+    if (!d || busy) return;
+    setBusy(true);
+    const receipt = await decisionUndo.undo();
+    setBusy(false);
+    if (receipt?.outcome === "refused")
+      return notify(refusalText(receipt.reason, receipt.detail));
+    if (receipt) {
+      setMode("review_queue");
+      setReviewSelected(d.entryId);
+    }
   };
 
   const actOnRefusal = async (change: InboxChange) => {
@@ -374,9 +397,9 @@ export function ConflictInboxPage({
     });
     if (!key) return;
     if (key === "undo") {
-      if (!undoable) return;
+      if (!undoable && !decided) return;
       e.preventDefault();
-      void undo();
+      void (undoable ? undo() : undoDecision());
       return;
     }
     e.preventDefault();
@@ -397,7 +420,9 @@ export function ConflictInboxPage({
     <div className="inbox-tray">
       <div className="tray-head inbox-tray-head">
         <h1 className="inbox-title">{copy.title}</h1>
-        <p className="inbox-intro">{copy.intro}</p>
+        <p className="inbox-intro">
+          {reviewing ? copy.reviewIntro : copy.intro}
+        </p>
         {view?.sees_all ? (
           <fieldset className="inbox-segments">
             <legend className="sr-only">{copy.title}</legend>
@@ -457,21 +482,35 @@ export function ConflictInboxPage({
           ))}
         </ul>
       ) : reviewing ? (
-        <ReviewRows
-          items={review.items}
-          selected={reviewItem?.entry.id ?? null}
-          why={why}
-          record={recordFilter}
-          onWhy={(w) => {
-            setWhy(w);
-            setReviewSelected(null);
-          }}
-          onRecord={(r) => {
-            setRecordFilter(r);
-            setReviewSelected(null);
-          }}
-          onSelect={setReviewSelected}
-        />
+        <>
+          {decided ? (
+            <div className="inbox-settled" {...holdHandlers(decisionUndo.hold)}>
+              <span>{decided.text}</span>
+              <button
+                type="button"
+                className="inbox-link"
+                onClick={() => void undoDecision()}
+              >
+                {copy.undo}
+              </button>
+            </div>
+          ) : null}
+          <ReviewRows
+            items={review.items}
+            selected={reviewItem?.entry.id ?? null}
+            why={why}
+            record={recordFilter}
+            onWhy={(w) => {
+              setWhy(w);
+              setReviewSelected(null);
+            }}
+            onRecord={(r) => {
+              setRecordFilter(r);
+              setReviewSelected(null);
+            }}
+            onSelect={setReviewSelected}
+          />
+        </>
       ) : (
         <InboxRows
           items={items}
@@ -488,6 +527,19 @@ export function ConflictInboxPage({
       )}
     </div>
   );
+
+  const reviewLocation =
+    reviewItem?.record?.location_id ??
+    (reviewItem?.entry.table_name === "location"
+      ? locationTree.get(reviewItem.entry.record_id)?.parent_id
+      : null);
+  const place = reviewLocation ? locationTree.get(reviewLocation) : undefined;
+  const reviewPath = [
+    siteName,
+    ...(place
+      ? [...locationTree.path(place.id), place].map((item) => item.name)
+      : []),
+  ].join(" › ");
 
   const sheet =
     load.kind === "failed" ? (
@@ -512,6 +564,7 @@ export function ConflictInboxPage({
             total: review.items.length,
           }}
           timeZone={timeZone}
+          path={reviewPath}
           online={online && !busy}
           show={show}
           onMove={move}
@@ -576,7 +629,15 @@ export function ConflictInboxPage({
     ) : null;
 
   const rail =
-    !reviewing && item && item.kind === "clash" ? (
+    reviewing && reviewItem ? (
+      <aside className="shell-rail inbox-rail" aria-label={copy.whyItsLate}>
+        <ReviewTimeline
+          item={reviewItem}
+          timeZone={timeZone}
+          path={reviewPath}
+        />
+      </aside>
+    ) : !reviewing && item && item.kind === "clash" ? (
       <aside
         className="shell-rail inbox-rail"
         aria-label={copy.history(
@@ -624,6 +685,28 @@ export function ConflictInboxPage({
               type="button"
               className="shell-toast-action"
               onClick={() => void undo()}
+            >
+              {copy.undo}
+            </button>
+          </div>
+        </div>
+      ) : decided ? (
+        <div
+          className="shell-toast-region inbox-toast-region"
+          role="status"
+          aria-live="polite"
+        >
+          <div
+            className="shell-toast"
+            data-theme="dark"
+            {...holdHandlers(decisionUndo.hold)}
+          >
+            <Icon id="check-circle" size={16} />
+            <span>{decided.text}</span>
+            <button
+              type="button"
+              className="shell-toast-action"
+              onClick={() => void undoDecision()}
             >
               {copy.undo}
             </button>

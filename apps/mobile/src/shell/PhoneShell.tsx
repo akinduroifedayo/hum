@@ -10,6 +10,7 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import {
   AccessibilityInfo,
+  BackHandler,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -18,9 +19,11 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { RecordPick } from "../audit/model.ts";
+import { inboxCopy } from "../inbox/copy.ts";
 import { type InboxActions, InboxTab } from "../inbox/InboxTab";
 import type { Inbox } from "../inbox/model.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
+import { BackButton } from "../people/ui";
 import { header, syncError, toast } from "./copy.ts";
 import { Icon, type IconName } from "./icons";
 import {
@@ -429,7 +432,7 @@ function Frame({
   );
   const [dismissedError, setDismissedError] = useState<number | null>(null);
   const [barHeight, setBarHeight] = useState(0);
-  const [inboxOpening, setInboxOpening] = useState<string | null>(null);
+  const [inboxId, setInboxId] = useState<string | null>(null);
 
   const site = currentSite(session);
   const assets = useAssets(locations, site);
@@ -472,9 +475,28 @@ function Frame({
   };
   useEffect(() => onAssetsVisible(tab === "assets"), [onAssetsVisible, tab]);
   const selectTab = (id: TabId) => {
+    if (id !== "inbox") setInboxId(null);
     setTab(id);
     setLater(null);
   };
+
+  const inboxDetail =
+    tab === "inbox" &&
+    inboxId !== null &&
+    [...inbox.data.items, ...inbox.data.review, ...inbox.data.sent].some(
+      (item) => item.id === inboxId,
+    );
+  const inboxBack = inbox.data.review.some((item) => item.id === inboxId)
+    ? inboxCopy.reviewQueue
+    : tabById("inbox").label;
+  useEffect(() => {
+    if (!inboxDetail || sheetOpen || screen) return;
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      setInboxId(null);
+      return true;
+    });
+    return () => back.remove();
+  }, [inboxDetail, screen, sheetOpen]);
 
   const error = shownSyncError(status, dismissedError);
 
@@ -525,16 +547,37 @@ function Frame({
           bottom={assetsBottom}
           onMessage={showMessage}
           onSettle={(itemId) => {
-            setInboxOpening(itemId);
+            setInboxId(itemId);
             selectTab("inbox");
           }}
         />
       ) : (
         <>
           <View style={{ paddingTop: insets.top + spacing.sm }}>
-            {rootHeader}
+            {inboxDetail ? (
+              <View
+                style={[styles.inboxNavigation, { backgroundColor: pageColor }]}
+              >
+                <BackButton
+                  label={inboxCopy.backTo(inboxBack)}
+                  onPress={() => setInboxId(null)}
+                />
+                <HumText
+                  type="body-large"
+                  color={colors.textPrimary}
+                  style={styles.fill}
+                  accessibilityRole="header"
+                >
+                  {inboxBack}
+                </HumText>
+                <SyncPill status={status} />
+              </View>
+            ) : (
+              rootHeader
+            )}
           </View>
           <ScrollView
+            key={inboxDetail ? inboxId : site.id}
             style={styles.fill}
             contentContainerStyle={[
               styles.body,
@@ -543,8 +586,8 @@ function Frame({
           >
             <InboxTab
               inbox={inbox.data}
-              opening={inboxOpening}
-              onOpened={() => setInboxOpening(null)}
+              openId={inboxDetail ? inboxId : null}
+              onOpen={setInboxId}
               deviceId={inbox.deviceId}
               timeZone={site.time_zone}
               locationTree={assets.tree}
@@ -749,9 +792,15 @@ const styles = StyleSheet.create({
     columnGap: spacing.md,
     rowGap: spacing.unit,
   },
+  inboxNavigation: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    paddingHorizontal: screenMargin,
+    gap: spacing.sm,
+  },
   body: {
     flexGrow: 1,
-    justifyContent: "center",
     paddingHorizontal: screenMargin,
     paddingTop: spacing.lg,
   },

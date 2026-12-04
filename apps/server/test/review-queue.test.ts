@@ -16,7 +16,11 @@ import {
   type Role,
 } from "@hum/session";
 import type { Change, Receipt } from "@hum/sync";
-import { AccessEnded } from "../src/sync.ts";
+import {
+  AccessEnded,
+  createSyncService,
+  REVIEW_UNDO_GRACE_MS,
+} from "../src/sync.ts";
 import { count, type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 /**
@@ -36,6 +40,9 @@ describe("review queue on the server (#77)", () => {
   let TOM: string;
   const tokens = new Map<string, string>();
   const NEW_PASSWORD = "brass flange washer six";
+  // Hum's clock, moved past an Undo time by `pastUndo`.
+  let skew = 0;
+  const humNow = () => Date.now() + skew;
 
   async function member(person: string, roles: Role[]) {
     await withActor(h.pool, h.admin, (tx) =>
@@ -48,7 +55,7 @@ describe("review queue on the server (#77)", () => {
   }
 
   before(async () => {
-    h = await startSyncHarness();
+    h = await startSyncHarness({ now: humNow });
     ADA = h.admin;
     PIA = await h.person("Pia Planner");
     SAM = await h.person("Sam Supervisor");
@@ -175,6 +182,12 @@ describe("review queue on the server (#77)", () => {
       [reason, detail],
       message,
     );
+  }
+
+  /** Moves Hum's clock past every Undo time so far and makes the decisions final. */
+  async function pastUndo(): Promise<number> {
+    skew += REVIEW_UNDO_GRACE_MS + 1;
+    return h.sync.finalizeDue();
   }
 
   const lateId = (receipt: Receipt): string => {
@@ -622,6 +635,12 @@ describe("review queue on the server (#77)", () => {
         .outcome,
       "applied",
     );
+    assert.equal(
+      (await asset(id)).version,
+      before.version,
+      "nothing is written while the decision can be undone",
+    );
+    await pastUndo();
     const accepted = await asset(id);
     assert.equal(accepted.model, "Queued model");
     assert.equal(accepted.make, "Fresh make");
@@ -672,5 +691,261 @@ describe("review queue on the server (#77)", () => {
         .outcome,
       "applied",
     );
+  });
+
+  it("holds each decision for its Undo time: undoing a note, a reject, an accepted edit or an accepted create changes no record and opens the entry again", async () => {
+    const reopened = async (entry: string) =>
+      assert.equal(parseReviewRow(await pulledRow(SAM, entry))?.status, "open");
+    const retiredId = await newAsset("Undo chiller");
+    await retire(retiredId);
+    const noteEntry = lateId(
+      await push(PIA, {
+        table: "asset",
+        record_id: retiredId,
+        op: "update",
+        fields: { model: "N-1" },
+        base: {},
+      }),
+    );
+    const retired = await asset(retiredId);
+    const noted = await decide(SAM, noteEntry, {
+      kind: "accept",
+      seen: retired.version,
+    });
+    assert.equal(noted.outcome, "applied");
+    const pending = await pulledRow(SAM, noteEntry);
+    assert.equal(pending?.status, "resolved");
+    assert.equal(typeof pending?.undo_until, "string", "pending until final");
+    const undoNote = await decide(SAM, noteEntry, {
+      kind: "undo",
+      change_id: noted.change_id,
+    });
+    assert.equal(undoNote.outcome, "applied", JSON.stringify(undoNote));
+    await reopened(noteEntry);
+    const rejected = await decide(SAM, noteEntry, {
+      kind: "reject",
+      reason: "Scrapped",
+    });
+    assert.equal(rejected.outcome, "applied");
+    assert.equal(
+      (
+        await decide(SAM, noteEntry, {
+          kind: "undo",
+          change_id: rejected.change_id,
+        })
+      ).outcome,
+      "applied",
+    );
+    await reopened(noteEntry);
+    assert.deepEqual(
+      await asset(retiredId),
+      retired,
+      "the note changed nothing",
+    );
+
+    const id = await newAsset("Undo conveyor");
+    const before = await asset(id);
+    const editEntry = lateId(
+      await push(PIA, {
+        table: "asset",
+        record_id: id,
+        op: "update",
+        fields: { model: "Late model" },
+        base: {},
+        access: 7,
+      }),
+    );
+    const accepted = await decide(SAM, editEntry, {
+      kind: "accept",
+      seen: before.version,
+    });
+    assert.equal(accepted.outcome, "applied", JSON.stringify(accepted));
+    assert.deepEqual(await asset(id), before, "nothing written before final");
+    assert.equal(
+      (
+        await decide(SAM, editEntry, {
+          kind: "undo",
+          change_id: accepted.change_id,
+        })
+      ).outcome,
+      "applied",
+    );
+    await reopened(editEntry);
+
+    const newId = randomUUID();
+    const createEntry = lateId(
+      await push(PIA, {
+        table: "asset",
+        record_id: newId,
+        op: "create",
+        fields: { name: "Late pump", location_id: yard },
+        base: {},
+        access: 7,
+      }),
+    );
+    const assets = () =>
+      count(h.pool, "SELECT count(*) AS n FROM asset WHERE id = $1", [newId]);
+    const create = await decide(SAM, createEntry, { kind: "accept", seen: 0 });
+    assert.equal(create.outcome, "applied", JSON.stringify(create));
+    assert.equal(await assets(), 0, "no asset before final");
+    assert.equal(
+      (
+        await decide(SAM, createEntry, {
+          kind: "undo",
+          change_id: create.change_id,
+        })
+      ).outcome,
+      "applied",
+    );
+    await pastUndo();
+    assert.equal(await assets(), 0, "an undone create never lands");
+    assert.deepEqual(await asset(id), before, "an undone edit never lands");
+    await reopened(createEntry);
+    await reopened(editEntry);
+    const actions = (await trail(SAM, id)).map((e) => e.action);
+    assert.ok(actions.includes("Late entry accepted"), actions.join());
+    assert.ok(actions.includes("Decision undone"), actions.join());
+
+    const again = await decide(SAM, createEntry, { kind: "accept", seen: 0 });
+    assert.equal(again.outcome, "applied");
+    assert.equal(await pastUndo(), 1);
+    assert.equal(await assets(), 1, "accepted again, it lands once final");
+    const made = await h.pool.query<{ created_by: string }>(
+      "SELECT created_by FROM asset WHERE id = $1",
+      [newId],
+    );
+    assert.equal(made.rows[0]?.created_by, PIA, "as its author's change");
+  });
+
+  it("lets only its maker undo, only within its Undo time; the first decision stands meanwhile, and it becomes final once, even after a restart", async () => {
+    const id = await newAsset("Final valve");
+    const before = await asset(id);
+    const entry = lateId(
+      await push(PIA, {
+        table: "asset",
+        record_id: id,
+        op: "update",
+        fields: { make: "Final make" },
+        base: {},
+        access: 7,
+      }),
+    );
+    const decision = {
+      change_id: randomUUID(),
+      table: "sync_conflict",
+      record_id: entry,
+      op: "command" as const,
+      fields: { kind: "accept", seen: before.version },
+      base: {},
+    };
+    const first = await push(SAM, decision);
+    assert.equal(first.outcome, "applied", JSON.stringify(first));
+    refused(
+      await decide(ADA, entry, { kind: "reject", reason: "Mine" }),
+      "settled_first",
+      undefined,
+      "the first decision stands while it can be undone",
+    );
+    refused(
+      await decide(ADA, entry, { kind: "undo", change_id: first.change_id }),
+      "invalid",
+      "undo_unavailable",
+      "only its maker undoes it",
+    );
+    refused(
+      await decide(PIA, entry, { kind: "undo", change_id: first.change_id }),
+      "not_allowed",
+    );
+    const hold = (on: boolean) =>
+      call("POST", `/api/conflicts/${entry}/undo-hold`, SAM, {
+        change_id: first.change_id,
+        hold: on,
+      });
+    const held = await hold(true);
+    assert.equal(held.status, 200, await held.clone().text());
+    assert.deepEqual(
+      Object.keys((await held.json()) as object).sort(),
+      ["held", "left_ms"],
+      "its maker's device pauses the Undo time like a clash choice",
+    );
+    assert.equal((await hold(false)).status, 200);
+    assert.equal(
+      (
+        await call("POST", `/api/conflicts/${entry}/undo-hold`, ADA, {
+          change_id: first.change_id,
+          hold: true,
+        })
+      ).status,
+      409,
+    );
+
+    skew += REVIEW_UNDO_GRACE_MS + 1;
+    const restarted = createSyncService({ pool: h.appPool, now: humNow });
+    assert.equal(
+      await restarted.finalizeDue(),
+      1,
+      "a restarted server makes it final",
+    );
+    assert.equal(await h.sync.finalizeDue(), 0, "final once");
+    refused(
+      await decide(SAM, entry, { kind: "undo", change_id: first.change_id }),
+      "invalid",
+      "undo_unavailable",
+      "too late on Hum's clock",
+    );
+    const final = await asset(id);
+    assert.equal(final.make, "Final make");
+    assert.equal(final.version, before.version + 1);
+    assert.equal(
+      parseReviewRow(await pulledRow(SAM, entry))?.status,
+      "resolved",
+    );
+    assert.equal((await pulledRow(SAM, entry))?.undo_until, null);
+    assert.deepEqual(
+      await push(SAM, decision),
+      { ...first, replayed: true },
+      "a resent decision gets its stored receipt",
+    );
+    assert.equal((await asset(id)).version, final.version);
+    const written = await h.pool.query<{ created_by: string }>(
+      `SELECT created_by FROM audit_entry
+       WHERE table_name = 'asset' AND record_id = $1 AND action = 'update'`,
+      [id],
+    );
+    assert.deepEqual(
+      written.rows.map((r) => r.created_by),
+      [PIA],
+    );
+  });
+
+  it("opens an accepted entry again, as Hum, when its record changed before the decision was final", async () => {
+    const id = await newAsset("Moving target");
+    const before = await asset(id);
+    const entry = lateId(
+      await push(PIA, {
+        table: "asset",
+        record_id: id,
+        op: "update",
+        fields: { model: "Too late" },
+        base: {},
+        access: 7,
+      }),
+    );
+    const accepted = await decide(SAM, entry, {
+      kind: "accept",
+      seen: before.version,
+    });
+    assert.equal(accepted.outcome, "applied");
+    await withActor(h.pool, ADA, (tx) =>
+      updateRecord(tx, "asset", id, { name: "Renamed meanwhile" }),
+    );
+    assert.equal(await pastUndo(), 1);
+    const row = parseReviewRow(await pulledRow(SAM, entry));
+    assert.equal(row?.status, "open", "nothing is overwritten unseen");
+    assert.equal((await asset(id)).model, null);
+    const again = (await trail(SAM, id)).find(
+      (e) => e.action === "Late entry opened again",
+    );
+    assert.equal(again?.actorName, "Hum");
   });
 });

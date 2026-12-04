@@ -16,9 +16,11 @@ import {
 import {
   acceptsAsNote,
   clashesOf,
+  decisionEffect,
   decisionFields,
   inboxOf,
   lateOf,
+  lateShownAt,
   madeAt,
   mayUndo,
   notAppliedChoices,
@@ -505,5 +507,119 @@ describe("late entries on the phone (#77)", () => {
     const other = inboxOf(marker, SITE, ["Technician"], new Map(), "someone");
     assert.deepEqual([other.review, other.sent, other.items], [[], [], []]);
     assert.equal(lateOf(marker, other, "asset", PUMP)?.open, 1);
+  });
+
+  it("collapses a decision with its Undo: withdrawn while it waits to send, then 10 seconds once sent, and opens the entry again on undo (#77)", () => {
+    const store = storeWith([
+      ["asset", asset],
+      ["sync_conflict", entry(true)],
+    ]);
+    const [open] = inboxOf(store, SITE, ["Supervisor"]).review;
+    assert.ok(open);
+    const changeId = store.command(
+      "sync_conflict",
+      LATE,
+      decisionFields(open, { kind: "reject", reason: "Scrapped" }),
+    );
+    const queued = inboxOf(store, SITE, ["Supervisor"]);
+    const decided = queued.review[0];
+    assert.ok(decided?.decision);
+    assert.equal(decided.decision.state, "saved_on_device");
+    assert.deepEqual(decisionEffect(decided, decided.decision), {
+      kind: "reject",
+      reason: "Scrapped",
+    });
+    assert.equal(
+      mayUndo(decided.decision, Date.now() + 60_000),
+      true,
+      "a decision waiting to send can be undone until it does",
+    );
+    assert.equal(queued.needsReview, 0);
+    assert.equal(store.withdraw(changeId), true);
+    const withdrawn = inboxOf(store, SITE, ["Supervisor"]);
+    assert.equal(withdrawn.review[0]?.decision, null);
+    assert.equal(withdrawn.needsReview, 1);
+
+    const sentAt = Date.parse("2026-12-04T12:00:00.000Z");
+    const recent: RecentChoices = new Map();
+    rememberChoice(recent, "decision-1", sentAt);
+    const pending = storeWith([
+      ["asset", { ...asset, state: "in_storage" }],
+      [
+        "sync_conflict",
+        entry(true, {
+          status: "resolved",
+          resolution: "accepted",
+          resolved_by: "sam",
+          resolved_change_id: "decision-1",
+          undo_until: "2026-12-04T12:00:30.000Z",
+        }),
+      ],
+    ]);
+    const held = inboxOf(pending, SITE, ["Supervisor"], recent, "sam", sentAt);
+    const shown = held.review[0];
+    assert.ok(shown?.decision, "Hum's pending decision keeps its Undo here");
+    assert.equal(shown.decision.state, "sent");
+    assert.deepEqual(decisionEffect(shown, shown.decision), { kind: "accept" });
+    assert.equal(lateShownAt(shown, sentAt + UNDO_MS - 1), true);
+    assert.equal(
+      lateShownAt(shown, sentAt + UNDO_MS),
+      false,
+      "it leaves once the Undo time is over",
+    );
+    assert.equal(
+      inboxOf(pending, SITE, ["Supervisor"], new Map(), "sam", sentAt).review
+        .length,
+      0,
+      "someone else's pending decision isn't in this phone's queue",
+    );
+    pending.command("sync_conflict", LATE, {
+      kind: "undo",
+      change_id: "decision-1",
+    });
+    const undone = inboxOf(
+      pending,
+      SITE,
+      ["Supervisor"],
+      recent,
+      "sam",
+      sentAt,
+    );
+    assert.equal(undone.review[0]?.decision, null, "the undo opens it again");
+    assert.equal(undone.needsReview, 1);
+  });
+
+  it("doesn't tell the author a decision Hum may still undo", () => {
+    const decided = (undo_until: string | null) =>
+      storeWith([
+        ["asset", asset],
+        [
+          "sync_conflict",
+          entry(true, {
+            status: "resolved",
+            resolution: "rejected",
+            reject_reason: "Scrapped",
+            resolved_name: "Sam Supervisor",
+            resolved_at: "2026-12-04T11:00:00.000Z",
+            resolved_change_id: "decision-2",
+            undo_until,
+          }),
+        ],
+      ]);
+    const now = Date.parse("2026-12-04T11:00:05.000Z");
+    const pending = decided("2026-12-04T11:00:30.000Z");
+    const own = inboxOf(pending, SITE, ["Planner"], new Map(), ME, now);
+    assert.equal(own.sent[0]?.entry.pending, true);
+    assert.equal(lateOf(pending, own, "asset", PUMP), null);
+    const final = decided(null);
+    assert.equal(
+      lateOf(
+        final,
+        inboxOf(final, SITE, ["Planner"], new Map(), ME, now),
+        "asset",
+        PUMP,
+      )?.rejected,
+      "Scrapped",
+    );
   });
 });

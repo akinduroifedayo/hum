@@ -9,6 +9,7 @@ import { conflictsCopy as copy } from "./conflicts-copy.ts";
 export interface ReviewItem {
   entry: ReviewDetail;
   record: ReviewEntry["record"];
+  retirement?: ReviewEntry["retirement"];
 }
 
 export type WhyLateFilter = "any" | LateReason;
@@ -25,8 +26,10 @@ export function reviewQueueOf(
   record: RecordFilter = "any",
 ): ReviewQueue {
   if (!view?.sees_all) return { items: [], total: 0 };
-  const open = (view.review ?? []).flatMap(({ entry, record }) =>
-    entry.detail && entry.status === "open" ? [{ entry, record }] : [],
+  const open = (view.review ?? []).flatMap(({ entry, record, retirement }) =>
+    entry.detail && entry.status === "open"
+      ? [{ entry, record, retirement }]
+      : [],
   );
   return {
     items: open.filter(
@@ -95,12 +98,15 @@ export function lateOf(
   const entries = (view?.review ?? []).filter(
     ({ entry }) => entry.table_name === table && entry.record_id === id,
   );
-  const open = entries.filter(({ entry }) => entry.status === "open");
+  const open = entries.filter(
+    ({ entry }) => entry.status === "open" || (entry.detail && entry.pending),
+  );
   const rejected = entries
     .flatMap(({ entry }) =>
       entry.detail &&
       entry.client_person_id === personId &&
       entry.resolution === "rejected" &&
+      !entry.pending &&
       entry.reject_reason
         ? [entry]
         : [],
@@ -109,7 +115,7 @@ export function lateOf(
     .at(0);
   if (open.length === 0 && !rejected) return null;
   const decidable = view?.sees_all
-    ? open.find(({ entry }) => entry.detail)
+    ? open.find(({ entry }) => entry.detail && entry.status === "open")
     : undefined;
   return {
     open: open.length,

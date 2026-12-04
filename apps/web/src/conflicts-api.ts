@@ -51,10 +51,13 @@ export interface SettledFirst {
 
 export interface ReviewEntry {
   entry: ReviewRow;
+  retirement?: { actor: string; reason: string | null } | null;
   record: {
     code: string | null;
     name: string | null;
     state: string | null;
+    location_id?: string | null;
+    current_fields?: Record<string, unknown>;
     /** What an accept sends as `seen`. */
     version: number;
   } | null;
@@ -155,12 +158,26 @@ function parseReview(value: unknown): ReviewEntry | null {
   const entry = parseReviewRow(value.row);
   if (!entry) return null;
   const record = isObject(value.record) ? value.record : null;
+  const retirement = isObject(value.retirement) ? value.retirement : null;
   return {
     entry,
+    retirement:
+      retirement && typeof retirement.actor === "string"
+        ? {
+            actor: retirement.actor,
+            reason:
+              typeof retirement.reason === "string" ? retirement.reason : null,
+          }
+        : null,
     record: record && {
       code: typeof record.code === "string" ? record.code : null,
       name: typeof record.name === "string" ? record.name : null,
       state: typeof record.state === "string" ? record.state : null,
+      location_id:
+        typeof record.location_id === "string" ? record.location_id : null,
+      current_fields: isObject(record.current_fields)
+        ? record.current_fields
+        : {},
       version: Number(record.version ?? 0),
     },
   };

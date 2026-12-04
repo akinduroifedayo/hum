@@ -104,6 +104,7 @@ export function ReviewRows({
                       <span className="inbox-code">{item.record.code}</span>
                     ) : null}
                     <span className="inbox-name">{recordName(item)}</span>
+                    <span className="inbox-meta">{edited(item)}</span>
                     <span className="late-chip">{copy.lateEntry}</span>
                     <span className="inbox-who">
                       {copy.rowWhy(
@@ -122,10 +123,86 @@ export function ReviewRows({
   );
 }
 
+function edited(item: ReviewItem): string {
+  const rows = wasNowOf(item.entry);
+  if (item.entry.op === "create") return copy.newRecord;
+  const first = rows[0];
+  return rows.length === 1 && first
+    ? copy.fieldEdited(first.field)
+    : copy.fieldsEdited(rows.length);
+}
+
+export function ReviewTimeline({
+  item,
+  timeZone,
+  path,
+}: {
+  item: ReviewItem;
+  timeZone: string;
+  path: string;
+}) {
+  const { entry, retirement } = item;
+  const name = entry.client_name ?? copy.someone;
+  const made = entry.client_made_at ?? entry.client_received_at;
+  const recorded =
+    Date.parse(made) > Date.parse(entry.client_received_at)
+      ? entry.client_received_at
+      : made;
+  const timeline = [
+    {
+      at: recorded,
+      title: (entry.client_device === "phone"
+        ? copy.editedOnPhone
+        : entry.client_device === "web"
+          ? copy.editedOnWeb
+          : copy.editedOnDevice)(name),
+      detail: [entry.client_made_offline ? copy.lateNoSignal : null, path]
+        .filter(Boolean)
+        .join(" · "),
+    },
+    {
+      at: entry.late_at,
+      title:
+        entry.late_reason === "retired"
+          ? retirement
+            ? copy.byRetirer(retirement.actor, recordName(item))
+            : copy.assetWasRetired(recordName(item))
+          : copy.authorAccessEnded(name),
+      detail: retirement?.reason ? `“${retirement.reason}”` : null,
+    },
+    {
+      at: entry.client_received_at,
+      title: copy.editReceived(name),
+      detail: copy.editHeld,
+    },
+  ];
+  return (
+    <div className="inbox-rail-body review-rail-body">
+      <h3 className="inbox-rail-title">{copy.whyItsLate}</h3>
+      <ol className="review-timeline">
+        {timeline.map(({ at, title, detail }) => (
+          <li key={title}>
+            <time dateTime={at} className="inbox-code">
+              {clock(at, timeZone)}
+            </time>
+            <strong>{title}</strong>
+            {detail ? <span className="inbox-meta">{detail}</span> : null}
+          </li>
+        ))}
+      </ol>
+      <section className="review-timeline-help">
+        <h3 className="inbox-rail-title">{copy.lateEntries}</h3>
+        <p>{copy.lateEntriesExplained}</p>
+      </section>
+    </div>
+  );
+}
+
 export function ReviewSheet({
   item,
   position,
   timeZone,
+  path,
   online,
   show,
   onMove,
@@ -136,6 +213,7 @@ export function ReviewSheet({
   item: ReviewItem;
   position: { at: number; total: number };
   timeZone: string;
+  path?: string;
   online: boolean;
   show: (value: unknown) => string;
   onMove: (step: number) => void;
@@ -154,9 +232,30 @@ export function ReviewSheet({
   const at = (iso: string | null) => clock(iso, timeZone);
   const rows = wasNowOf(entry);
   const note = acceptsAsNote(item);
+  const record = recordName(item);
+  const noun = copy.noun(entry.table_name);
+  const field = Object.keys(entry.fields)[0];
+  const current = item.record?.current_fields;
+  const unchanged =
+    rows.length === 1 &&
+    rows[0] &&
+    field &&
+    current &&
+    Object.hasOwn(current, field)
+      ? copy.fieldRemains(rows[0].field, show(current[field]))
+      : "";
+  const stays =
+    item.record?.state === "retired" ? copy.stateRemains(record) : "";
+  const rejectHelp = copy.rejectHelp(name, noun);
+  const authorNote =
+    typeof entry.fields.reason === "string" ? entry.fields.reason : null;
   return (
     <article className="inbox-sheet-body" aria-labelledby={`late-${entry.id}`}>
       <header className="inbox-sheet-head">
+        <div className="review-breadcrumb">
+          {copy.reviewQueue} <span aria-hidden="true">›</span>{" "}
+          <strong>{record}</strong>
+        </div>
         <span className="inbox-position">
           {copy.of(position.at, position.total)}
         </span>
@@ -181,7 +280,13 @@ export function ReviewSheet({
           {item.record?.code ? (
             <span className="inbox-code">{item.record.code}</span>
           ) : null}
-          <span className="inbox-name">{recordName(item)}</span>
+          <span className="review-record-name">
+            <span className="inbox-name">{record}</span>
+            {item.record?.state === "retired" ? (
+              <span className="review-retired">{copy.retired}</span>
+            ) : null}
+          </span>
+          {path ? <span className="inbox-meta">{path}</span> : null}
         </span>
         {item.record ? (
           <button
@@ -203,63 +308,63 @@ export function ReviewSheet({
         {copy.lateBody(name, at(madeLater), at(entry.client_received_at))}
       </p>
       <section className="review-wasnow" aria-label={copy.sent}>
-        <div className="review-wasnow-head">
-          <span />
-          <span>{copy.wasLabel}</span>
-          <span>{copy.nowLabel}</span>
-        </div>
-        {rows.map((row) => (
-          <div key={row.field} className="review-wasnow-row">
-            <span className="inbox-meta">{row.field}</span>
-            <span className="inbox-value">
-              {row.was === undefined ? copy.newRecord : show(row.was)}
-            </span>
-            <span className="inbox-value">{show(row.now)}</span>
-          </div>
-        ))}
-      </section>
-      <section className="review-why">
-        <h3 className="inbox-rail-title">{copy.whyItsLate}</h3>
-        <ol className="inbox-history">
-          <li>
-            <span className="inbox-meta">
-              {entry.client_made_offline
-                ? copy.recordedOffline(at(madeLater))
-                : copy.recordedOnDevice(at(madeLater))}
-            </span>
-          </li>
-          <li>
-            <span className="inbox-meta">
-              {entry.late_reason === "retired"
-                ? copy.retiredAt(at(entry.late_at))
-                : copy.accessEndedAt(at(entry.late_at))}
-            </span>
-          </li>
-          <li>
-            <span className="inbox-meta">
-              {copy.receivedByHum(at(entry.client_received_at))}
-            </span>
-          </li>
-        </ol>
+        {rows.map((row) => {
+          const mono =
+            /serial|code/i.test(row.field) ||
+            typeof row.was === "number" ||
+            typeof row.now === "number";
+          return (
+            <div key={row.field} className="review-wasnow-field">
+              <strong>{row.field}</strong>
+              <div className="review-wasnow-row">
+                <span>{copy.wasLabel}</span>
+                <span className={mono ? "review-value-mono" : undefined}>
+                  {row.was === undefined ? copy.newRecord : show(row.was)}
+                </span>
+              </div>
+              <div className="review-wasnow-row">
+                <span>{copy.nowLabel}</span>
+                <strong className={mono ? "review-value-mono" : undefined}>
+                  {show(row.now)}
+                </strong>
+              </div>
+            </div>
+          );
+        })}
+        {authorNote ? (
+          <p className="inbox-meta">
+            {copy.authorNote(name)} · “{authorNote}”
+          </p>
+        ) : null}
       </section>
       {online ? (
-        <div className="inbox-cards">
-          <section className="inbox-card">
-            <p className="inbox-meta">
-              {note ? copy.noteHelp : copy.acceptHelp(name)}
-            </p>
+        <div className="review-decisions">
+          <section className="inbox-card review-decision review-decision-primary">
+            <div>
+              <h3>{note ? copy.keepNoteTitle : copy.accept}</h3>
+              <p>
+                {note
+                  ? [stays, unchanged, copy.noteHelp(name)]
+                      .filter(Boolean)
+                      .join(" ")
+                  : copy.acceptHelp(name)}
+              </p>
+            </div>
             <button type="button" className="hum-btn" onClick={onAccept}>
               {acceptLabel(item)}
             </button>
           </section>
-          <section className="inbox-card">
-            <p className="inbox-meta">{copy.rejectHelp(name)}</p>
+          <section className="inbox-card review-decision">
+            <div>
+              <h3>{copy.reject}</h3>
+              <p>{rejectHelp}</p>
+            </div>
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
               onClick={() => setRejecting(true)}
             >
-              {copy.reject}
+              {copy.rejectWithReason}
             </button>
           </section>
         </div>
@@ -271,6 +376,8 @@ export function ReviewSheet({
       {rejecting ? (
         <RejectDialog
           name={name}
+          record={record}
+          intro={[unchanged, rejectHelp].filter(Boolean).join(" ")}
           onClose={() => setRejecting(false)}
           onReject={onReject}
         />
@@ -281,10 +388,14 @@ export function ReviewSheet({
 
 function RejectDialog({
   name,
+  record,
+  intro,
   onClose,
   onReject,
 }: {
   name: string;
+  record: string;
+  intro: string;
   onClose: () => void;
   onReject: (reason: string) => Promise<boolean>;
 }) {
@@ -311,8 +422,8 @@ function RejectDialog({
   return (
     <Modal
       width={480}
-      title={copy.rejectTitle}
-      intro={copy.rejectHelp(name)}
+      title={copy.rejectTitle(name, record)}
+      intro={intro}
       busy={busy}
       onClose={onClose}
       onSubmit={(e) => void onSubmit(e)}
@@ -322,16 +433,24 @@ function RejectDialog({
           error={error}
         >
           {(control) => (
-            <textarea
-              {...control}
-              className="hum-input at-input asset-reason"
-              // biome-ignore lint/a11y/noAutofocus: Reject opens a native modal for this required field.
-              autoFocus
-              maxLength={MAX_REJECT_REASON_LENGTH * 2}
-              value={reason}
-              disabled={busy}
-              onChange={(e) => setReason(e.target.value)}
-            />
+            <>
+              <textarea
+                {...control}
+                className="hum-input at-input asset-reason"
+                // biome-ignore lint/a11y/noAutofocus: Reject opens a native modal for this required field.
+                autoFocus
+                maxLength={MAX_REJECT_REASON_LENGTH * 2}
+                value={reason}
+                disabled={busy}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <p className="review-reason-count">
+                {copy.reasonCount(
+                  [...reason.trim()].length,
+                  MAX_REJECT_REASON_LENGTH,
+                )}
+              </p>
+            </>
           )}
         </Row>
       }

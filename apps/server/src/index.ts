@@ -94,6 +94,16 @@ const auditCleanup = services
   : undefined;
 void expireAuditFiles();
 
+// Late entry decisions become final when their Undo time is over (#77),
+// even while nobody syncs or opens the inbox.
+const finalizeDecisions = () =>
+  services?.sync
+    .finalizeDue()
+    .catch((err) => console.error("could not finalize review decisions:", err));
+const reviewFinalizer = services
+  ? setInterval(finalizeDecisions, 1000).unref()
+  : undefined;
+
 const server = serve(
   {
     fetch: createApp({ checkDatabase, services, publicUrl }).fetch,
@@ -109,6 +119,7 @@ function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
   clearInterval(auditCleanup);
+  clearInterval(reviewFinalizer);
   server.close(() => {
     pool.end().finally(() => process.exit(0));
   });

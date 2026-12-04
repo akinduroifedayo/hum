@@ -46,6 +46,13 @@ export interface ReviewDetail extends ReviewMarker {
   resolved_name: string | null;
   resolved_at: string | null;
   reject_reason: string | null;
+  /** The change that carried the decision: what its Undo names. */
+  resolved_change_id?: string | null;
+  /**
+   * Decided, and Hum still takes its maker's Undo: nothing is written to
+   * the record until the Undo time is over (Foundation rule 14).
+   */
+  pending?: boolean;
 }
 
 export type ReviewRow =
@@ -114,13 +121,15 @@ export function parseReviewRow(row: unknown): ReviewRow | null {
     resolved_name: text(row.resolved_name),
     resolved_at: text(row.resolved_at),
     reject_reason: text(row.reject_reason),
+    resolved_change_id: text(row.resolved_change_id),
+    pending: status === "resolved" && text(row.undo_until) !== null,
   };
 }
 
 /**
  * What accepting does (Foundation rules 5 and 14): an entry that arrived on
  * a Retired asset stays a note even if the asset was restored since, and
- * nothing but a restore changes a Retired asset; anything else is applied.
+ * a review decision never changes a Retired asset; anything else is applied.
  */
 export function acceptEffect(
   entry: Pick<ReviewDetail, "late_reason" | "table_name">,

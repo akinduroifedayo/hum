@@ -893,6 +893,10 @@ function actionOf(row: Row, viewer: Viewer): string {
             : after.resolution === "noted"
               ? "Late entry kept as note"
               : "Late entry accepted";
+        if (after.status === "open" && before.status === "resolved")
+          return row.created_by.startsWith("system:")
+            ? "Late entry opened again"
+            : "Decision undone";
         break;
       }
       if (row.action === "create") return "Conflict opened";

@@ -28,6 +28,7 @@ import {
   renameLocation,
 } from "../../mobile/src/locations/store.ts";
 import { liveStatus } from "../../mobile/src/shell/sync.ts";
+import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import {
   conflictsHeld,
   count,
@@ -101,8 +102,11 @@ describe("phones work with no signal on locations and assets (#75)", () => {
     });
   }
 
+  // Hum's clock, moved past the late entry decisions' Undo time.
+  let skew = 0;
+
   before(async () => {
-    h = await startSyncHarness();
+    h = await startSyncHarness({ now: () => Date.now() + skew });
     PIA = await h.person("Pia Planner", "Planner");
     SAM = await h.person("Sam Supervisor", "Supervisor");
     TOM = await h.person("Tom Technician", "Technician");
@@ -1020,6 +1024,8 @@ describe("phones work with no signal on locations and assets (#75)", () => {
     });
     await sup.engine.syncUntilDrained();
     assert.deepEqual(sup.store.notApplied(), []);
+    skew += REVIEW_UNDO_GRACE_MS + 1;
+    assert.equal(await sup.engine.pull(), true, "a pull makes them final");
 
     const model = await h.pool.query<{ model: string; make: string }>(
       "SELECT model, make FROM asset WHERE id = $1",

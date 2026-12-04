@@ -1005,6 +1005,7 @@ export function createApp({
       const siteId = c.req.param("siteId");
       if (!UUID.test(siteId)) return c.json({ error: "not_found" }, 404);
       c.header("Cache-Control", "no-store");
+      await sync.finalizeDue();
       const result = await conflicts.list(who.identity, siteId.toLowerCase());
       return "error" in result ? c.json(result, 404) : c.json(result);
     });
@@ -1021,12 +1022,11 @@ export function createApp({
       if (changeId === "" || typeof hold !== "boolean")
         return c.json({ error: "bad_request" }, 400);
       c.header("Cache-Control", "no-store");
-      const result = await conflicts.holdUndo(
-        who.identity,
-        id.toLowerCase(),
-        changeId,
-        hold,
-      );
+      const args = [who.identity, id.toLowerCase(), changeId, hold] as const;
+      let result = await conflicts.holdUndo(...args);
+      // A late entry's decision holds its Undo time the same way (#77).
+      if ("error" in result && result.error === "not_found")
+        result = await sync.holdReviewUndo(...args);
       if (!("error" in result)) return c.json(result);
       return c.json(result, result.error === "not_found" ? 404 : 409);
     });

@@ -196,6 +196,25 @@ describe("the web review queue (#77)", () => {
       itemId: null,
       rejected: { by: "Sam Supervisor", reason: "Scrapped" },
     });
+    const pending = view(
+      [
+        {
+          entry: detail("r5", {
+            status: "resolved",
+            resolution: "rejected",
+            reject_reason: "Scrapped",
+            pending: true,
+          }),
+          record: retiredPump,
+        },
+      ],
+      false,
+    );
+    assert.deepEqual(lateOf(pending, PIA, "asset", PUMP), {
+      open: 1,
+      itemId: null,
+      rejected: null,
+    });
     assert.equal(lateOf(rejected, "someone-else", "asset", PUMP), null);
   });
 });

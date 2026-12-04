@@ -903,11 +903,24 @@ export function SignedIn({
             },
             decide: (item, decision) => {
               if (!opened) return;
-              opened.command(
-                "sync_conflict",
-                item.id,
-                decisionFields(item, decision),
+              rememberChoice(
+                recentChoices.current,
+                opened.command(
+                  "sync_conflict",
+                  item.id,
+                  decisionFields(item, decision),
+                ),
+                Date.now(),
               );
+              onLocalWrite();
+            },
+            undoDecision: (decision) => {
+              if (!opened) return;
+              if (!opened.withdraw(decision.change_id))
+                opened.command("sync_conflict", decision.review_id, {
+                  kind: "undo",
+                  change_id: decision.change_id,
+                });
               onLocalWrite();
             },
           },
