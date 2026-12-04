@@ -569,6 +569,40 @@ describe("sign-in API client", () => {
     assert.equal(stepOf("admin.password"), 1);
   });
 
+  it("tells setup a missed connection from a server that answered with an error", async () => {
+    const request = setupRequest(
+      filledForm(),
+      "8f14e45f-ceea-467a-9575-6a8a7c5e5b3e",
+    );
+    const dropped = fakeFetch(() => new TypeError("Network request failed"));
+    assert.deepEqual(await authApi(HUM_CLOUD, dropped).setup(request), {
+      kind: "unreachable",
+    });
+    for (const answer of [
+      new Response("Service Unavailable", { status: 503 }),
+      json({ error: "boom" }, 500),
+      new Response("<html>Forbidden</html>", { status: 403 }),
+    ]) {
+      const { fetch } = fakeFetch(() => answer);
+      assert.deepEqual(await authApi(HUM_CLOUD, { fetch }).setup(request), {
+        kind: "refused",
+        error: { error: "setup_failed" },
+      });
+    }
+    const signInDown = fakeFetch(
+      () => new Response("Service Unavailable", { status: 503 }),
+    );
+    assert.deepEqual(
+      await authApi(HUM_CLOUD, signInDown).signIn({
+        email: "a@b.c",
+        password: "x",
+        client: "phone",
+        device_id: "x",
+      }),
+      { kind: "unreachable" },
+    );
+  });
+
   it("signs out with the bearer token and ignores a dropped connection", async () => {
     const { calls, fetch } = fakeFetch(() => new TypeError("offline"));
     await authApi(HUM_CLOUD, { fetch }).signOut("t-1");
@@ -886,6 +920,42 @@ describe("live shell status", () => {
         syncError: null,
       },
     );
+  });
+
+  it("shows work still on the phone first, then Needs review, and never Synced over a refused change", () => {
+    const sync = (input: {
+      pending: number;
+      saved?: number;
+      uploading?: { done: number; total: number };
+      needsReview?: number;
+    }) =>
+      liveStatus({
+        uploading: null,
+        connection: "offline",
+        syncedAt: 0,
+        failureId: null,
+        now: 1,
+        ...input,
+      }).sync;
+    assert.deepEqual(sync({ pending: 3, saved: 1, needsReview: 2 }), {
+      kind: "saved-on-device",
+    });
+    assert.deepEqual(sync({ pending: 3, saved: 0, needsReview: 2 }), {
+      kind: "queued",
+      count: 3,
+    });
+    assert.deepEqual(
+      sync({ pending: 3, saved: 1, uploading: { done: 0, total: 3 } }),
+      { kind: "uploading", done: 0, total: 3 },
+    );
+    assert.deepEqual(sync({ pending: 0, needsReview: 2 }), {
+      kind: "needs-review",
+      count: 2,
+    });
+    assert.deepEqual(sync({ pending: 0, needsReview: 0 }), {
+      kind: "synced",
+      ago: "just-now",
+    });
   });
 
   it("keeps a dismissed sync error hidden when a re-render builds a fresh status", () => {

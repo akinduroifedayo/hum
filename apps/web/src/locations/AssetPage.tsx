@@ -21,6 +21,7 @@ import {
 } from "../assets-copy.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { critChip, setsLevelText, sourcesText } from "../criticality-model.ts";
+import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { locationsCopy } from "../locations-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
@@ -150,7 +151,10 @@ export function AssetRowView({
       <td className="asset-col-type">
         {type?.name ?? (row.asset_type_id ? "—" : words.noType)}
       </td>
-      <td className="asset-col-state">{assetStateLabels[row.state]}</td>
+      <td className="asset-col-state">
+        {assetStateLabels[row.state]}
+        <ReviewBadge table="asset" id={row.id} />
+      </td>
       <td className="asset-col-crit">
         <CritChip answers={row.criticality} />
       </td>
@@ -238,6 +242,7 @@ export function AssetPage({
           {setsLevel ? <li className="at-chip-note">{setsLevel}</li> : null}
         </ul>
       </div>
+      <ReviewBanner table="asset" id={row.id} />
       {row.state !== "retired" ? (
         <ArrivalNote asset={row} assets={assets} />
       ) : null}

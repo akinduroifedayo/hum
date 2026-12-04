@@ -30,6 +30,7 @@ export interface AssetNode
     Nameplate,
     AssetCriticality {
   field_values: AssetValues;
+  version: number;
   sync: SyncState;
   refusal: Refusal | null;
 }
@@ -67,6 +68,7 @@ export function assetsOf(
       return [
         {
           ...assetFromRecord(record),
+          version: record.version,
           sync,
           refusal: refusal
             ? { reason: refusal.reason, detail: refusal.detail ?? null }

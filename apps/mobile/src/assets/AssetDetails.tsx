@@ -178,7 +178,7 @@ export function AssetDetails({
           trailing={
             <View style={styles.tags}>
               {asset.sync === "saved_on_device" || asset.sync === "queued" ? (
-                <Tag label={lifecycleCopy.queued} />
+                <Tag label={rowPill[asset.sync]} />
               ) : null}
               <Tag label={assetStateLabels[asset.state]} />
             </View>

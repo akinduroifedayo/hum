@@ -1,0 +1,255 @@
+import { isObject } from "./parse.ts";
+import type { Action } from "./roles.ts";
+
+/**
+ * The Conflict Inbox (#76, DESIGN.md "Conflict Inbox (#57)", Foundation rule
+ * 14). A conflict is one `sync_conflict` row; a choice on it is a command
+ * sent through sync from the phone and the web alike.
+ */
+
+/** Which value a choice keeps: the device's, Hum's, or a corrected one. */
+export type Keep = "device" | "server" | "corrected";
+
+export type ConflictCommand =
+  | {
+      kind: "settle";
+      keep: Keep;
+      /** With `corrected`: the value that replaces both. */
+      value?: unknown;
+      /** The field version of the value in Hum the person saw. */
+      seen: number;
+    }
+  /** Takes back the person's own choice (`change_id` carried it) within the undo time. */
+  | { kind: "undo"; change_id: string };
+
+export type ConflictCommandKind = ConflictCommand["kind"];
+
+/** Each command's role table row; settling anyone's conflict is checked on top. */
+export const conflictCommandAction = {
+  settle: "settleOwnConflict",
+  undo: "settleOwnConflict",
+} as const satisfies Record<ConflictCommandKind, Action>;
+
+/** Undo shows for 10 seconds (Foundation rule 14). */
+export const UNDO_MS = 10_000;
+
+/** The server takes an undo a little longer, for the trip there. */
+export const UNDO_GRACE_MS = 30_000;
+
+/**
+ * A browser's hold on its Undo time (`POST /api/conflicts/:id/undo-hold`)
+ * lapses this long after it was last renewed; the browser renews it every
+ * third of that while hover or focus stays.
+ */
+export const UNDO_HOLD_MS = 15_000;
+
+const KEEPS: readonly Keep[] = ["device", "server", "corrected"];
+
+export function parseConflictCommand(value: unknown): ConflictCommand | null {
+  if (!isObject(value)) return null;
+  if (value.kind === "undo") {
+    const keys = Object.keys(value);
+    if (keys.some((k) => k !== "kind" && k !== "change_id")) return null;
+    return typeof value.change_id === "string" && value.change_id.length > 0
+      ? { kind: "undo", change_id: value.change_id }
+      : null;
+  }
+  if (value.kind !== "settle") return null;
+  const { keep, seen } = value;
+  if (
+    Object.keys(value).some(
+      (k) => !["kind", "keep", "value", "seen"].includes(k),
+    )
+  )
+    return null;
+  if (!KEEPS.includes(keep as Keep)) return null;
+  if (!Number.isSafeInteger(seen) || (seen as number) < 0) return null;
+  if ((keep === "corrected") !== "value" in value) return null;
+  return keep === "corrected"
+    ? { kind: "settle", keep, value: value.value, seen: seen as number }
+    : { kind: "settle", keep: keep as Keep, seen: seen as number };
+}
+
+/** A step of the field in Hum between the device's base and the clash. */
+export interface ServerStep {
+  value: unknown;
+  /** When Hum recorded it. */
+  at: string;
+  /** When its device says it was made, if it came from a device. */
+  made_at: string | null;
+  name: string | null;
+  device: "web" | "phone" | null;
+}
+
+/** Only that the field needs review: what someone without the details sees. */
+export interface ConflictMarker {
+  id: string;
+  site_id: string;
+  table_name: string;
+  record_id: string;
+  field: string;
+  status: "open" | "resolved";
+  version: number;
+}
+
+export interface ConflictDetail extends ConflictMarker {
+  base_value: unknown;
+  server_value: unknown;
+  client_value: unknown;
+  base_field_version: number;
+  server_field_version: number;
+  server_updated_by: string;
+  client_person_id: string;
+  client_device_id: string;
+  client_name: string | null;
+  client_device: "web" | "phone" | null;
+  /** The device's clock when the change was made: shown as device time. */
+  client_made_at: string | null;
+  client_made_offline: boolean;
+  /** When Hum received the device's change. */
+  client_received_at: string;
+  /** When Hum opened the conflict. */
+  created_at: string;
+  server_steps: ServerStep[];
+  resolution: Keep | null;
+  resolved_value: unknown;
+  resolved_by: string | null;
+  resolved_name: string | null;
+  resolved_device: "web" | "phone" | null;
+  resolved_at: string | null;
+  resolved_change_id: string | null;
+}
+
+export type ConflictRow =
+  | ({ detail: false } & ConflictMarker)
+  | ({ detail: true } & ConflictDetail);
+
+const text = (v: unknown): string | null => (typeof v === "string" ? v : null);
+const device = (v: unknown): "web" | "phone" | null =>
+  v === "web" || v === "phone" ? v : null;
+
+function step(value: unknown): ServerStep | null {
+  if (!isObject(value) || typeof value.at !== "string") return null;
+  return {
+    value: value.value ?? null,
+    at: value.at,
+    made_at: text(value.made_at),
+    name: text(value.name),
+    device: device(value.device),
+  };
+}
+
+/** A `sync_conflict` row from a pull or `GET /api/sites/:id/conflicts`. */
+export function parseConflictRow(row: unknown): ConflictRow | null {
+  if (!isObject(row)) return null;
+  const { id, site_id, table_name, record_id, field, status, version } = row;
+  if (
+    typeof id !== "string" ||
+    typeof site_id !== "string" ||
+    typeof table_name !== "string" ||
+    typeof record_id !== "string" ||
+    typeof field !== "string" ||
+    (status !== "open" && status !== "resolved") ||
+    typeof version !== "number"
+  )
+    return null;
+  const marker: ConflictMarker = {
+    id,
+    site_id,
+    table_name,
+    record_id,
+    field,
+    status,
+    version,
+  };
+  if (row.detail !== true) return { detail: false, ...marker };
+  const steps = Array.isArray(row.server_steps)
+    ? row.server_steps.map(step).filter((s): s is ServerStep => s !== null)
+    : [];
+  return {
+    detail: true,
+    ...marker,
+    base_value: row.base_value ?? null,
+    server_value: row.server_value ?? null,
+    client_value: row.client_value ?? null,
+    base_field_version: Number(row.base_field_version ?? 0),
+    server_field_version: Number(row.server_field_version ?? 0),
+    server_updated_by: text(row.server_updated_by) ?? "",
+    client_person_id: text(row.client_person_id) ?? "",
+    client_device_id: text(row.client_device_id) ?? "",
+    client_name: text(row.client_name),
+    client_device: device(row.client_device),
+    client_made_at: text(row.client_made_at),
+    client_made_offline: row.client_made_offline === true,
+    client_received_at:
+      text(row.client_received_at) ?? text(row.created_at) ?? "",
+    created_at: text(row.created_at) ?? "",
+    server_steps: steps,
+    resolution: KEEPS.includes(row.resolution as Keep)
+      ? (row.resolution as Keep)
+      : null,
+    resolved_value: row.resolved_value ?? null,
+    resolved_by: text(row.resolved_by),
+    resolved_name: text(row.resolved_name),
+    resolved_device: device(row.resolved_device),
+    resolved_at: text(row.resolved_at),
+    resolved_change_id: text(row.resolved_change_id),
+  };
+}
+
+/** How a field's corrected value is entered; null: keep one of the two, or edit the field as normal. */
+export type Correction = "text" | "date" | "location";
+
+const CORRECTIONS: Record<string, Record<string, Correction>> = {
+  location: { name: "text", parent_id: "location" },
+  asset: {
+    name: "text",
+    make: "text",
+    model: "text",
+    serial_number: "text",
+    installed_on: "date",
+  },
+};
+
+export function correctionFor(table: string, field: string): Correction | null {
+  return CORRECTIONS[table]?.[field] ?? null;
+}
+
+/** Field names in the words the record uses (GLOSSARY.md). */
+const FIELD_LABELS: Record<string, Record<string, string>> = {
+  location: { name: "Name", parent_id: "Inside" },
+  asset: {
+    name: "Name",
+    make: "Make",
+    model: "Model",
+    serial_number: "Serial number",
+    installed_on: "Installed",
+    asset_type_id: "Asset type",
+    field_values: "Type fields",
+  },
+};
+
+export function conflictFieldLabel(table: string, field: string): string {
+  return FIELD_LABELS[table]?.[field] ?? field;
+}
+
+/**
+ * A corrected value as the server writes it: text trimmed, blank text as
+ * none where the field allows it. Null when it can't be one.
+ */
+export function correctedValue(
+  table: string,
+  field: string,
+  input: string | null,
+): { value: string | null } | null {
+  const kind = correctionFor(table, field);
+  if (kind === "location") return { value: input };
+  const trimmed = (input ?? "").trim();
+  if (kind === "date")
+    return trimmed === "" || /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+      ? { value: trimmed === "" ? null : trimmed }
+      : null;
+  if (kind !== "text") return null;
+  if (field === "name") return trimmed === "" ? null : { value: trimmed };
+  return { value: trimmed === "" ? null : trimmed };
+}

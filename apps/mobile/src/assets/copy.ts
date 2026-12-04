@@ -194,7 +194,6 @@ export const lifecycleCopy = {
   details: "Details",
   activity: "Activity",
   today: "Today",
-  queued: "Queued",
 } as const;
 
 export const criticalityCopy = {

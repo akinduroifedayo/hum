@@ -10,6 +10,7 @@ import {
   moveStart,
   newPath,
   pillFor,
+  recordPill,
   rowActions,
   searchLocations,
   shortPath,
@@ -118,6 +119,24 @@ describe("a level of the location tree", () => {
       reason: "Your role doesn’t allow changing locations.",
     });
     assert.equal(pillFor(tree.get("l3") as LocationNode), null);
+  });
+
+  it("shows Synced on a record's own page, where rows show nothing, and keeps every other state", () => {
+    assert.deepEqual(recordPill(pillFor(tree.get("l3") as LocationNode)), {
+      label: "Synced",
+      tone: "clear",
+      reason: null,
+    });
+    for (const sync of ["saved_on_device", "queued", "uploading"] as const)
+      assert.equal(
+        recordPill(pillFor({ ...(tree.get("l3") as LocationNode), sync }))
+          .label,
+        copy.rowPill[sync],
+      );
+    assert.equal(
+      recordPill(pillFor(tree.get("du") as LocationNode)).label,
+      "Needs review",
+    );
   });
 });
 

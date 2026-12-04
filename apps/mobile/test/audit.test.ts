@@ -29,6 +29,7 @@ import {
   kindChips,
   nearEnd,
   noFilters,
+  recordActivityTotal,
   roleText,
   shouldLoadOlder,
   shownAt,
@@ -309,6 +310,24 @@ describe("audit entries", () => {
       entryCopy.moreFields(1, "Serial number"),
       "+1 more field · Serial number",
     );
+  });
+
+  it("keeps the latest record total while a kind is selected", () => {
+    const oldAll = trailFrom("all", page(), 1);
+    const state = trailFrom(
+      "state-and-moves",
+      page({
+        total: 4,
+        activityCounts: { "Field edits": 1, "State and moves": 4 },
+      }),
+      2,
+    );
+    const newAll = trailFrom("all", page({ total: 6 }), 3);
+    assert.equal(recordActivityTotal(state, true, oldAll), 5);
+    assert.equal(recordActivityTotal(state, true, newAll), 6);
+    assert.equal(recordActivityTotal(newAll, false, oldAll), 6);
+    const withoutCounts = { ...state, activityCounts: {} };
+    assert.equal(recordActivityTotal(withoutCounts, true, oldAll), 1);
   });
 
   it("offers every kind for the record type, 0 included, All first", () => {

@@ -6,6 +6,7 @@ import type { Json, Receipt } from "@hum/sync";
 import type { Transport } from "@hum/sync/device";
 import { FaultInjectingTransport } from "@hum/sync/testing";
 import {
+  conflictsHeld,
   type Device,
   type SyncHarness,
   startSyncHarness,
@@ -314,10 +315,16 @@ describe("hostile offline sync on the site table", () => {
     const snapshot = (p: HostileDevice) =>
       JSON.stringify({
         sites: p.device.store.records("site").map((r) => r.data),
-        conflicts: p.device.store.records("sync_conflict").map((r) => r.data),
+        conflicts: conflictsHeld(p.device.store).markers,
       });
     assert.equal(snapshot(a), snapshot(b));
     assert.equal(snapshot(b), snapshot(c));
+    for (const p of phones)
+      assert.deepEqual(
+        conflictsHeld(p.device.store).detailed,
+        [],
+        `${p.name} has Viewer access and holds only review markers`,
+      );
     assert.deepEqual(
       a.device.store.records("site").map((r) => r.data),
       serverSites.rows.map((r) => r.row),

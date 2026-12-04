@@ -8,10 +8,13 @@ export type Json =
 
 /**
  * command: one whole intent on a record, judged by the server at once (an
- * asset's state, move, retire or restore, #71). Its fields are the command;
- * they never become the record's fields.
+ * asset's state, move, retire or restore, #71; settling a conflict, #76). Its
+ * fields are the command; they never become the record's fields.
+ * discard: the person drops one of their changes Hum did not apply (WO rule
+ * 21). Its fields are `{ change_id }`; table, record and site are that
+ * change's.
  */
-export type Op = "create" | "update" | "remove" | "command";
+export type Op = "create" | "update" | "remove" | "command" | "discard";
 
 export interface Change {
   /** Made on the device; the server applies a change_id once. */
@@ -26,6 +29,8 @@ export interface Change {
   base: Record<string, number>;
   made_at: string;
   made_offline?: boolean;
+  /** The refused change this one corrects and sends again (WO rule 21). */
+  resends?: string;
 }
 
 export interface ConflictRef {
@@ -44,7 +49,9 @@ export type RefusalReason =
   | "wrong_site"
   | "invalid"
   /** The change_id is already stored for another person or device. */
-  | "change_id_taken";
+  | "change_id_taken"
+  /** A choice on a conflict someone settled first (Foundation rule 14). */
+  | "settled_first";
 
 /**
  * applied: every field written (or already equal). merged: some fields
@@ -135,6 +142,7 @@ const OPS: ReadonlySet<string> = new Set<Op>([
   "update",
   "remove",
   "command",
+  "discard",
 ]);
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -161,7 +169,7 @@ function parseChange(value: unknown, path: string): Change {
   if (!isObject(value)) fail(path, "must be an object");
   const op = value.op;
   if (typeof op !== "string" || !OPS.has(op))
-    fail(`${path}.op`, "must be create, update, remove or command");
+    fail(`${path}.op`, "must be create, update, remove, command or discard");
   const table = text(value.table, `${path}.table`, 63);
   if (!IDENTIFIER.test(table)) fail(`${path}.table`, "is not a table name");
   const fields = value.fields;
@@ -181,6 +189,10 @@ function parseChange(value: unknown, path: string): Change {
     typeof value.made_offline !== "boolean"
   )
     fail(`${path}.made_offline`, "must be a boolean");
+  const resends =
+    value.resends === undefined
+      ? undefined
+      : text(value.resends, `${path}.resends`);
   return {
     change_id: text(value.change_id, `${path}.change_id`),
     table,
@@ -193,6 +205,7 @@ function parseChange(value: unknown, path: string): Change {
     ...(typeof value.made_offline === "boolean"
       ? { made_offline: value.made_offline }
       : {}),
+    ...(resends === undefined ? {} : { resends }),
   };
 }
 

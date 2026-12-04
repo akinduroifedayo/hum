@@ -19,11 +19,6 @@ export const tabLabels = {
   inbox: "Inbox",
 };
 
-export const emptyInbox = {
-  title: "Nothing needs review",
-  body: "Changes that need a decision show up here.",
-};
-
 export const header = {
   noConnection: "No connection",
   siteChip: (site: string) => `${site}, site and account`,

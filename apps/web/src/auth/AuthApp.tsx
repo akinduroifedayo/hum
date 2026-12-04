@@ -14,6 +14,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { createAiApi } from "../ai-api.ts";
 import { createAssetTypesApi } from "../asset-types-api.ts";
 import { createAssetsApi } from "../assets-api.ts";
 import { createAuditApi } from "../audit-api.ts";
@@ -32,8 +33,10 @@ import {
   type SignInScreen,
   setupProblemForStep,
   setupRequest,
+  setupWaitsForConnection,
   signedOutStatus,
 } from "../auth-model.ts";
+import { createConflictsApi } from "../conflicts-api.ts";
 import {
   deviceId,
   type KeyValueStore,
@@ -80,6 +83,7 @@ function Sheet({
   screen,
   remembered,
   choices,
+  online,
   dispatch,
   onSignIn,
   onNext,
@@ -87,6 +91,7 @@ function Sheet({
   screen: Exclude<Screen, { kind: "signed_in" } | { kind: "link" }>;
   remembered: Remembered | null;
   choices: () => SiteChoices;
+  online: boolean;
   dispatch: (event: AuthEvent) => void;
   onSignIn: (screen: SignInScreen) => void;
   onNext: (screen: FirstRunScreen) => void;
@@ -117,6 +122,7 @@ function Sheet({
           <FirstRunSheet
             screen={screen}
             choices={choices()}
+            online={online}
             dispatch={dispatch}
             onNext={onNext}
           />
@@ -135,6 +141,8 @@ export function AuthApp() {
   const assetsApi = useMemo(() => createAssetsApi(), []);
   const assetTypesApi = useMemo(() => createAssetTypesApi(), []);
   const audit = useMemo(() => ({ api: createAuditApi() }), []);
+  const conflicts = useMemo(() => ({ api: createConflictsApi() }), []);
+  const ai = useMemo(() => ({ api: createAiApi() }), []);
   const store = useMemo(browserStore, []);
   const [state, dispatch] = useReducer(authReducer, store, (s) =>
     initialAuthState(
@@ -251,9 +259,13 @@ export function AuthApp() {
     [api, store],
   );
 
+  useEffect(() => {
+    if (online) dispatch({ type: "reconnected" });
+  }, [online]);
+
   const onNext = useCallback(
     (current: FirstRunScreen) => {
-      if (current.busy) return;
+      if (current.busy || setupWaitsForConnection(current, online)) return;
       const problem = setupProblemForStep(current.form, current.step);
       dispatch({ type: "setup_next" });
       if (problem || current.step !== 3) return;
@@ -261,7 +273,7 @@ export function AuthApp() {
         .setup(setupRequest(current.form, deviceId(store)))
         .then((result) => dispatch({ type: "setup_answered", result }));
     },
-    [api, store],
+    [api, store, online],
   );
 
   const onLinkSubmit = useCallback(
@@ -408,6 +420,8 @@ export function AuthApp() {
           assetsApi={assetsApi}
           assetTypes={assetTypes}
           audit={audit}
+          conflicts={conflicts}
+          ai={ai}
           email={screen.view.person.email}
           sync={{ kind: "synced" }}
           toast={screen.toast}
@@ -423,6 +437,7 @@ export function AuthApp() {
                 screen={screen.leaving}
                 remembered={state.remembered}
                 choices={choices}
+                online={online}
                 dispatch={noop}
                 onSignIn={noop}
                 onNext={noop}
@@ -477,6 +492,7 @@ export function AuthApp() {
         screen={screen}
         remembered={state.remembered}
         choices={choices}
+        online={online}
         dispatch={dispatch}
         onSignIn={onSignIn}
         onNext={onNext}

@@ -106,6 +106,32 @@ services:
         condition: service_healthy
 ```
 
+### Connect AI (optional)
+
+AI is off by default on self-host and on by default on Hum Cloud. Every feature works by hand. To offer AI, list the destinations sites may use in a JSON file and start the server with `HUM_AI_CONFIG=/etc/hum/ai.json`. A site Admin picks one in Settings › AI settings.
+
+```json
+{
+  "install": "self_host",
+  "providers": [
+    { "id": "sample-ai", "label": "Sample AI", "base_url": "https://api.provider.example/v1",
+      "check_path": "/models", "request_path": "/hum", "no_training": true }
+  ],
+  "agents": [],
+  "local_servers": [
+    { "id": "plant-model", "label": "Plant model server", "base_url": "http://10.0.0.20:8080",
+      "check_path": "/health", "request_path": "/hum", "no_training": true }
+  ]
+}
+```
+
+- List only destinations that never use customer data for training, and mark each `"no_training": true`. Hum refuses to start on a profile without it, on a remote address that isn't https, or on an unknown key.
+- On Hum Cloud, set `"install": "cloud"`. Add a `managed` profile and set `HUM_AI_MANAGED_KEY` when Hum has a managed provider. The cloud default shows unavailable and sends no feature data until then.
+- `local_servers` are for self-host only. Point them to a loopback or private network address. Use HTTPS for a model server on your local network when it supports TLS.
+- Set `HUM_AI_SECRET_KEY` to 32 random bytes in base64 (`openssl rand -base64 32`). Hum encrypts each site's key or token with it. Keep it with `DATABASE_URL`; losing it means each site enters its key again.
+- `check_path` gets a GET with no body when an Admin opens AI settings or saves a provider. Hum sends the credential as `Authorization: Bearer` when configured. Answer 2xx when the connection works. Hum never follows a redirect.
+- Each feature POSTs `{ "feature": "...", "data": { ... } }` to `request_path`, with only the fields Settings › AI lists for that feature.
+
 ## Run the phone app
 
 ### On your own phone, with Expo Go

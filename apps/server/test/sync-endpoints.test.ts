@@ -732,7 +732,9 @@ describe("sync endpoints", () => {
         ["Resume Plant 2"],
       );
 
-      const highest = `${await thisEpoch()}:${2n ** 64n - 1n}.${2n ** 63n - 1n}.${2n ** 64n - 1n}`;
+      // A Viewer's cursors carry the epoch of the conflict rows they see.
+      const epoch = cursor.split(":")[0];
+      const highest = `${epoch}:${2n ** 64n - 1n}.${2n ** 63n - 1n}.${2n ** 64n - 1n}`;
       assert.equal(
         (await pullWith(session.token, { [site.id]: highest })).status,
         200,

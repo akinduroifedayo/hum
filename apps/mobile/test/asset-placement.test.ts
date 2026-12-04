@@ -49,6 +49,7 @@ const asset = (
   criticality: null,
   criticality_source: null,
   criticality_by: {},
+  version: 0,
   sync: "queued",
   refusal: null,
   ...rest,

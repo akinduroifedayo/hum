@@ -4,6 +4,7 @@ import {
   assetsCopy as assetWords,
   lifecycleCopy as lifecycleWords,
 } from "../assets-copy.ts";
+import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { MovedOut } from "../locations/AssetActivity.tsx";
 import { AssetActions, AssetDialogs } from "../locations/AssetDialogs.tsx";
 import { AssetForm, formId } from "../locations/AssetForm.tsx";
@@ -169,7 +170,10 @@ export function WorkSheet({
           </ol>
         </nav>
         {form ? (
-          <div className="loc-actions asset-header-actions">
+          <div
+            key="asset-form-actions"
+            className="loc-actions asset-header-actions"
+          >
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
@@ -501,6 +505,7 @@ function Contents({
           </p>
         ) : null}
       </div>
+      {self ? <ReviewBanner table="location" id={self.id} /> : null}
       <table className="loc-table asset-table">
         <thead>
           <AssetColumns menu />
@@ -630,7 +635,10 @@ function ContentRow({
         </button>
       </td>
       <td className="asset-col-type">{words.location}</td>
-      <td className="asset-col-state loc-count">{assetWords.count(inside)}</td>
+      <td className="asset-col-state loc-count">
+        {assetWords.count(inside)}
+        <ReviewBadge table="location" id={row.id} />
+      </td>
       <td className="asset-col-crit" />
       <td className="loc-col-menu">
         {editable ? (

@@ -6,6 +6,8 @@ import type { Json, Receipt } from "@hum/sync";
 import type { Transport } from "@hum/sync/device";
 import { FaultInjectingTransport } from "@hum/sync/testing";
 import {
+  conflictsBy,
+  conflictsHeld,
   type Device,
   type SyncHarness,
   startSyncHarness,
@@ -448,9 +450,7 @@ describe("hostile offline sync on the location tree", () => {
       return sorted([...expected.values()]);
     };
     const conflictsOn = (p: HostileDevice) =>
-      JSON.stringify(
-        p.device.store.records("sync_conflict").map((r) => r.data),
-      );
+      conflictsHeld(p.device.store).markers;
     let converged = true;
     for (const p of phones) {
       assert.deepEqual(viewOf(p), expectedOn(p), p.name);
@@ -466,6 +466,13 @@ describe("hostile offline sync on the location tree", () => {
       );
     }
     assert.ok(converged, "every phone holds the same conflicts");
+    const everyConflict = conflicts.rows.length;
+    assert.equal(conflictsHeld(c.device.store).detailed.length, everyConflict);
+    assert.deepEqual(
+      conflictsHeld(a.device.store).detailed,
+      await conflictsBy(h.pool, PIA),
+    );
+    assert.deepEqual(conflictsHeld(tech.device.store).detailed, []);
     assert.equal(tech.device.store.outbox().length, techActions);
     for (const e of tech.device.store.outbox())
       assert.equal(
