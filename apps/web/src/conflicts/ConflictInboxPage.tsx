@@ -5,27 +5,40 @@ import {
   correctionFor,
   type Keep,
   type LocationTree,
+  UNDO_HOLD_MS,
 } from "@hum/session";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type FocusEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { InboxChange } from "../conflicts-api.ts";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import {
+  answerSettled,
   deviceLabel,
+  type Hold,
+  holdSettled,
   type InboxItem,
   inboxKey,
   madeAt,
   okChange,
-  pauseSettled,
+  parentChoices,
+  parentOf,
   queueOf,
   refusalName,
   refusalReason,
   refusalText,
-  resumeSettled,
   type Scope,
   type Settled,
   settleChange,
+  settledHeld,
   settledLeft,
   startSettled,
+  TOP_LEVEL,
   undoChange,
 } from "../conflicts-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -93,10 +106,10 @@ export function ConflictInboxPage({
   notify: (message: string) => void;
   onOpenRecord: (table: string, id: string) => void;
 }) {
-  const { load, view, send } = conflicts;
+  const { load, view, send, holdUndo } = conflicts;
   const [scope, setScope] = useState<Scope>("everyone");
   const [selected, setSelected] = useState<string | null>(null);
-  const [settled, setSettled] = useState<Settled | null>(null);
+  const [settled, setSettledState] = useState<Settled | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [correcting, setCorrecting] = useState(false);
@@ -120,7 +133,51 @@ export function ConflictInboxPage({
     onOpened();
   }, [opening, onOpened, view]);
 
-  // The settled row's Undo runs 10 seconds, paused on hover or focus.
+  // The settled row's Undo runs 10 seconds, paused while hover or focus
+  // holds it. Hum keeps the same time on its clock: every hold and release
+  // goes to Hum in order, and its answer replaces what this page counted.
+  const settledRef = useRef<Settled | null>(null);
+  const toHum = useRef(Promise.resolve());
+  const tellHum = useCallback(
+    (s: Settled, hold: boolean) => {
+      toHum.current = toHum.current.then(async () => {
+        const answer = await holdUndo(s.conflict.id, s.changeId, hold);
+        const current = settledRef.current;
+        if (current?.changeId !== s.changeId) return;
+        const next = answerSettled(current, answer, Date.now());
+        settledRef.current = next;
+        setSettledState(next);
+      });
+    },
+    [holdUndo],
+  );
+  const setSettled = useCallback(
+    (next: Settled | null) => {
+      const was = settledRef.current;
+      settledRef.current = next;
+      setSettledState(next);
+      if (was && was.changeId !== next?.changeId && settledHeld(was))
+        tellHum(was, false);
+    },
+    [tellHum],
+  );
+  const holdUndoTime = (hold: Hold, on: boolean) => {
+    const was = settledRef.current;
+    if (!was) return;
+    const next = holdSettled(was, hold, on, Date.now());
+    setSettled(next);
+    if (settledHeld(next) !== settledHeld(was))
+      tellHum(next, settledHeld(next));
+  };
+  const held = settled !== null && settledHeld(settled);
+  useEffect(() => {
+    if (!held) return;
+    const timer = setInterval(() => {
+      const s = settledRef.current;
+      if (s && settledHeld(s)) tellHum(s, true);
+    }, UNDO_HOLD_MS / 3);
+    return () => clearInterval(timer);
+  }, [held, tellHum]);
   useEffect(() => {
     if (!settled || settled.startedAt === null) return;
     const timer = setInterval(() => setNow(Date.now()), 250);
@@ -128,7 +185,36 @@ export function ConflictInboxPage({
   }, [settled]);
   useEffect(() => {
     if (settled && settledLeft(settled, now) === 0) setSettled(null);
-  }, [settled, now]);
+  }, [settled, now, setSettled]);
+  // A hidden page can't keep renewing its hold, so it lets go.
+  useEffect(() => {
+    const onVisibility = () => {
+      setNow(Date.now());
+      const s = settledRef.current;
+      if (document.visibilityState !== "hidden" || !s || !settledHeld(s))
+        return;
+      const at = Date.now();
+      const next = holdSettled(
+        holdSettled(s, "hover", false, at),
+        "focus",
+        false,
+        at,
+      );
+      setSettled(next);
+      tellHum(next, false);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [setSettled, tellHum]);
+  useEffect(
+    () => () => {
+      const s = settledRef.current;
+      if (s && settledHeld(s)) void holdUndo(s.conflict.id, s.changeId, false);
+    },
+    [holdUndo],
+  );
+  const undoable =
+    online && settled && settledLeft(settled, now) > 0 ? settled : null;
 
   const move = (step: number) => {
     if (items.length === 0) return;
@@ -157,22 +243,24 @@ export function ConflictInboxPage({
         : keep === "server"
           ? show(clash.record.value)
           : show(value);
-    setSettled(
-      startSettled(
-        clash.id,
-        receipt.change_id,
-        clash.conflict,
-        copy.settled(kept, keep === "device" ? copy.fromDevice : copy.fromHum),
-        Date.now(),
-      ),
+    const started = startSettled(
+      clash.id,
+      receipt.change_id,
+      clash.conflict,
+      copy.settled(kept, keep === "device" ? copy.fromDevice : copy.fromHum),
+      Date.now(),
     );
+    setSettled(started);
+    tellHum(started, false);
     const next = items[index + 1] ?? items[index - 1];
     setSelected(next && next.id !== clash.id ? next.id : null);
   };
 
   const undo = async () => {
-    if (!settled || busy) return;
-    const { conflict, changeId, itemId } = settled;
+    const s = settledRef.current;
+    if (!s || busy) return;
+    if (settledLeft(s, Date.now()) === 0) return setSettled(null);
+    const { conflict, changeId, itemId } = s;
     setSettled(null);
     setBusy(true);
     const receipt = await send(undoChange(conflict, changeId));
@@ -208,7 +296,7 @@ export function ConflictInboxPage({
     });
     if (!key) return;
     if (key === "undo") {
-      if (!settled) return;
+      if (!undoable) return;
       e.preventDefault();
       void undo();
       return;
@@ -270,13 +358,14 @@ export function ConflictInboxPage({
         <InboxRows
           items={items}
           selected={item?.id ?? null}
-          settled={settled}
+          settled={undoable}
           timeZone={timeZone}
           onSelect={(id) => {
             setSelected(id);
             setCorrecting(false);
           }}
           onUndo={undo}
+          onHold={holdUndoTime}
         />
       )}
     </div>
@@ -324,6 +413,8 @@ export function ConflictInboxPage({
       <RefusalSheet
         key={item.id}
         refusal={item.refusal}
+        locationTree={locationTree}
+        siteName={siteName}
         online={online && !busy}
         show={show}
         onAction={(change) => void actOnRefusal(change)}
@@ -372,27 +463,19 @@ export function ConflictInboxPage({
       {layout === "wide"
         ? (rail ?? <aside className="shell-rail inbox-rail" />)
         : null}
-      {settled ? (
+      {undoable ? (
         <div
           className="shell-toast-region inbox-toast-region"
           role="status"
           aria-live="polite"
         >
-          {/* biome-ignore lint/a11y/noStaticElementInteractions: pausing the countdown, not an action */}
           <div
             className="shell-toast"
             data-theme="dark"
-            onMouseEnter={() =>
-              setSettled((s) => s && pauseSettled(s, Date.now()))
-            }
-            onMouseLeave={() =>
-              setSettled((s) => s && resumeSettled(s, Date.now()))
-            }
-            onFocus={() => setSettled((s) => s && pauseSettled(s, Date.now()))}
-            onBlur={() => setSettled((s) => s && resumeSettled(s, Date.now()))}
+            {...holdHandlers(holdUndoTime)}
           >
             <Icon id="check-circle" size={16} />
-            <span>{settled.text}</span>
+            <span>{undoable.text}</span>
             <button
               type="button"
               className="shell-toast-action"
@@ -405,6 +488,23 @@ export function ConflictInboxPage({
       ) : null}
     </>
   );
+}
+
+/** Hover and keyboard focus inside a settled row each hold its Undo time. */
+function holdHandlers(onHold: (hold: Hold, on: boolean) => void) {
+  const leaving = (e: FocusEvent<HTMLElement>) =>
+    !(
+      e.relatedTarget instanceof Node &&
+      e.currentTarget.contains(e.relatedTarget)
+    );
+  return {
+    onMouseEnter: () => onHold("hover", true),
+    onMouseLeave: () => onHold("hover", false),
+    onFocus: () => onHold("focus", true),
+    onBlur: (e: FocusEvent<HTMLElement>) => {
+      if (leaving(e)) onHold("focus", false);
+    },
+  };
 }
 
 /** `On Pia’s phone` inside a sentence: only its first word drops the capital. */
@@ -423,6 +523,7 @@ function InboxRows({
   timeZone,
   onSelect,
   onUndo,
+  onHold,
 }: {
   items: InboxItem[];
   selected: string | null;
@@ -430,6 +531,7 @@ function InboxRows({
   timeZone: string;
   onSelect: (id: string) => void;
   onUndo: () => void;
+  onHold: (hold: Hold, on: boolean) => void;
 }) {
   const clashes = items.filter((i) => i.kind === "clash");
   const late = items.filter((i) => i.kind === "settled_first");
@@ -483,7 +585,7 @@ function InboxRows({
   return (
     <div className="inbox-rows-wrap">
       {settled ? (
-        <div className="inbox-settled">
+        <div className="inbox-settled" {...holdHandlers(onHold)}>
           <span>{settled.text}</span>
           <button type="button" className="inbox-link" onClick={onUndo}>
             {copy.undo}
@@ -559,14 +661,18 @@ function ClashSheet({
   const at = (iso: string) => clock(iso, timeZone);
   const kind = correctionFor(c.table_name, c.field);
   const [text, setText] = useState(
-    typeof item.record.value === "string" ? item.record.value : "",
+    typeof item.record.value === "string"
+      ? item.record.value
+      : kind === "location"
+        ? TOP_LEVEL
+        : "",
   );
   const [problem, setProblem] = useState(false);
   const save = () => {
     const value = correctedValue(
       c.table_name,
       c.field,
-      kind === "location" ? text || null : text,
+      kind === "location" ? parentOf(text) : text,
     );
     if (!value) return setProblem(true);
     onChoose("corrected", value.value);
@@ -694,15 +800,13 @@ function ClashSheet({
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                 >
-                  {locationTree.moveTargets(c.record_id).map(({ parent }) => (
-                    <option key={parent?.id ?? ""} value={parent?.id ?? ""}>
-                      {parent
-                        ? [...locationTree.path(parent.id), parent]
-                            .map((row) => row.name)
-                            .join(" › ")
-                        : siteName}
-                    </option>
-                  ))}
+                  {parentChoices(locationTree, c.record_id, siteName).map(
+                    ({ value, label }) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ),
+                  )}
                 </select>
               ) : (
                 <input

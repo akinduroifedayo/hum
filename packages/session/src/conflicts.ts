@@ -36,6 +36,13 @@ export const UNDO_MS = 10_000;
 /** The server takes an undo a little longer, for the trip there. */
 export const UNDO_GRACE_MS = 30_000;
 
+/**
+ * A browser's hold on its Undo time (`POST /api/conflicts/:id/undo-hold`)
+ * lapses this long after it was last renewed; the browser renews it every
+ * third of that while hover or focus stays.
+ */
+export const UNDO_HOLD_MS = 15_000;
+
 const KEEPS: readonly Keep[] = ["device", "server", "corrected"];
 
 export function parseConflictCommand(value: unknown): ConflictCommand | null {

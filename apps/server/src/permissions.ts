@@ -102,6 +102,11 @@ export const ROUTE_RULES = {
   // Every reader gets the Needs review markers; the details follow
   // Foundation rule 14 inside, and choices go through sync push.
   "GET /api/sites/:siteId/conflicts": read,
+  // Pauses or resumes the Undo time of the person's own current choice.
+  "POST /api/conflicts/:id/undo-hold": {
+    kind: "action",
+    action: "settleOwnConflict",
+  },
   "POST /api/sync/pull": read,
   "POST /api/sync/push": { kind: "sync" },
 } as const satisfies Record<string, RouteRule>;

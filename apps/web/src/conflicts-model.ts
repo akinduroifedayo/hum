@@ -2,6 +2,7 @@ import {
   type ConflictDetail,
   conflictFieldLabel,
   type Keep,
+  type LocationTree,
   parseConflictCommand,
   UNDO_MS,
 } from "@hum/session";
@@ -226,16 +227,32 @@ export function okChange(
   };
 }
 
-/** A settled row's countdown: Undo for 10 seconds, paused while the toast has hover or focus. */
+/** What holds a settled row's Undo time: the pointer over it, or keyboard focus in it. */
+export type Hold = "hover" | "focus";
+
+/**
+ * A settled row's countdown: Undo for 10 seconds, paused while the toast
+ * has hover or focus. Hum keeps the time too (`POST
+ * /api/conflicts/:id/undo-hold`); its answers replace what this browser
+ * counted.
+ */
 export interface Settled {
   itemId: string;
   changeId: string;
   conflict: ConflictDetail;
   text: string;
-  /** Milliseconds of Undo left when last paused or started. */
+  /** Milliseconds of Undo left when last paused, started or answered. */
   left: number;
+  /** Null while held. */
   startedAt: number | null;
+  holds: Readonly<Record<Hold, boolean>>;
 }
+
+/** Hum's answer to a hold or release: the time it shows, gone, or no answer. */
+export type UndoAnswer =
+  | { left_ms: number; held: boolean }
+  | "unavailable"
+  | "no_answer";
 
 export function startSettled(
   itemId: string,
@@ -244,27 +261,59 @@ export function startSettled(
   text: string,
   now: number,
 ): Settled {
-  return { itemId, changeId, conflict, text, left: UNDO_MS, startedAt: now };
+  return {
+    itemId,
+    changeId,
+    conflict,
+    text,
+    left: UNDO_MS,
+    startedAt: now,
+    holds: { hover: false, focus: false },
+  };
 }
 
-export function pauseSettled(s: Settled, now: number): Settled {
-  return s.startedAt === null
-    ? s
-    : {
-        ...s,
-        left: Math.max(0, s.left - (now - s.startedAt)),
-        startedAt: null,
-      };
-}
-
-export function resumeSettled(s: Settled, now: number): Settled {
-  return s.startedAt === null ? { ...s, startedAt: now } : s;
+export function settledHeld(s: Settled): boolean {
+  return s.holds.hover || s.holds.focus;
 }
 
 export function settledLeft(s: Settled, now: number): number {
   return s.startedAt === null
     ? s.left
     : Math.max(0, s.left - (now - s.startedAt));
+}
+
+/** Hover or focus starts or ends; the time runs only while neither holds it. */
+export function holdSettled(
+  s: Settled,
+  hold: Hold,
+  on: boolean,
+  now: number,
+): Settled {
+  if (s.holds[hold] === on) return s;
+  const holds = { ...s.holds, [hold]: on };
+  const held = holds.hover || holds.focus;
+  if (held === settledHeld(s)) return { ...s, holds };
+  return {
+    ...s,
+    holds,
+    left: settledLeft(s, now),
+    startedAt: held ? null : now,
+  };
+}
+
+/** Takes Hum's time; null once Hum no longer takes the undo. */
+export function answerSettled(
+  s: Settled,
+  answer: UndoAnswer,
+  now: number,
+): Settled | null {
+  if (answer === "no_answer") return settledHeld(s) ? null : s;
+  if (answer === "unavailable" || answer.left_ms <= 0) return null;
+  return {
+    ...s,
+    left: answer.left_ms,
+    startedAt: settledHeld(s) ? null : now,
+  };
 }
 
 /** The keys of the work sheet (DESIGN.md, Rail › Keys). */
@@ -308,4 +357,43 @@ export function refusalText(reason: string, detail?: string): string {
   if (detail === "conflict_changed") return copy.changed;
   if (detail === "undo_unavailable") return copy.tooLateToUndo;
   return reason === "settled_first" ? copy.settledFirstPill : copy.failed;
+}
+
+/** The select value for directly under the site; location ids are UUIDs. */
+export const TOP_LEVEL = "site";
+
+/**
+ * Where a corrected location may go (`moveTargets`): directly under the
+ * site, then every location in tree order but itself and those inside it,
+ * each by its path.
+ */
+export function parentChoices(
+  tree: LocationTree,
+  id: string | null,
+  siteName: string,
+): Array<{ value: string; label: string }> {
+  const parents =
+    id === null
+      ? [
+          null,
+          ...tree.children(null).flatMap((root) => [
+            root,
+            ...tree.descendantIds(root.id).flatMap((childId) => {
+              const child = tree.get(childId);
+              return child ? [child] : [];
+            }),
+          ]),
+        ]
+      : tree.moveTargets(id).map(({ parent }) => parent);
+  return parents.map((parent) => ({
+    value: parent?.id ?? TOP_LEVEL,
+    label: parent
+      ? [...tree.path(parent.id), parent].map((row) => row.name).join(" › ")
+      : siteName,
+  }));
+}
+
+/** A parent choice's value as `parent_id`. */
+export function parentOf(value: string): string | null {
+  return value === TOP_LEVEL ? null : value;
 }

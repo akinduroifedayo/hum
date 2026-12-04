@@ -893,6 +893,28 @@ export function createApp({
       return "error" in result ? c.json(result, 404) : c.json(result);
     });
 
+  if (conflicts)
+    app.post("/api/conflicts/:id/undo-hold", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const id = c.req.param("id");
+      if (!UUID.test(id)) return c.json({ error: "not_found" }, 404);
+      const body = await readBody(c);
+      const changeId = field(body, "change_id");
+      const hold = isObject(body) ? body.hold : undefined;
+      if (changeId === "" || typeof hold !== "boolean")
+        return c.json({ error: "bad_request" }, 400);
+      c.header("Cache-Control", "no-store");
+      const result = await conflicts.holdUndo(
+        who.identity,
+        id.toLowerCase(),
+        changeId,
+        hold,
+      );
+      if (!("error" in result)) return c.json(result);
+      return c.json(result, result.error === "not_found" ? 404 : 409);
+    });
+
   const syncRoute = <T>(
     parse: (body: unknown) => T,
     run: (who: Identity, request: T) => Promise<unknown>,

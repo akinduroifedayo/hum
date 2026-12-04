@@ -67,6 +67,7 @@ export const conflictsCopy = {
   refusedMissing: "This record is no longer available at this site.",
   correctAndResend: "Correct and resend",
   resend: "Send again",
+  choosePlace: "Choose where it goes",
   discard: "Discard",
   correctionHelp: "Fix what you entered and send it again.",
   discardHelp: "Drop your change. Hum keeps what it has.",

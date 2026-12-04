@@ -2,20 +2,31 @@ import {
   conflictFieldLabel,
   correctedValue,
   correctionFor,
+  type LocationTree,
 } from "@hum/session";
 import { useState } from "react";
 import type { InboxChange, InboxRefusal } from "../conflicts-api.ts";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
-import { refusalName, refusalReason } from "../conflicts-model.ts";
+import {
+  parentChoices,
+  parentOf,
+  refusalName,
+  refusalReason,
+  TOP_LEVEL,
+} from "../conflicts-model.ts";
 
 export function RefusalSheet({
   refusal,
+  locationTree,
+  siteName,
   online,
   show,
   onAction,
   onOpenRecord,
 }: {
   refusal: InboxRefusal;
+  locationTree: LocationTree;
+  siteName: string;
   online: boolean;
   show: (value: unknown) => string;
   onAction: (change: InboxChange) => void;
@@ -25,10 +36,34 @@ export function RefusalSheet({
     refusal;
   const [edit, setEdit] = useState<Record<string, string> | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // A location goes only where its tree allows: never itself or inside it.
+  const places =
+    table_name === "location" && op !== "command"
+      ? parentChoices(
+          locationTree,
+          op === "create" ? null : record_id,
+          siteName,
+        )
+      : [];
   const editable = Object.keys(fields).filter((field) => {
     const kind = correctionFor(table_name, field);
-    return kind === "text" || kind === "date";
+    return (
+      kind === "text" ||
+      kind === "date" ||
+      (kind === "location" && places.length > 0)
+    );
   });
+  // What the person entered, when it is still a place it may go; else
+  // nothing is chosen until they choose.
+  const startValue = (field: string): string => {
+    const value = fields[field];
+    if (correctionFor(table_name, field) !== "location")
+      return typeof value === "string" ? value : "";
+    const entered = value === null ? TOP_LEVEL : value;
+    return places.some((place) => place.value === entered)
+      ? String(entered)
+      : "";
+  };
   const mayCorrect =
     refusal.reason === "invalid" &&
     (op === "create" || op === "update") &&
@@ -38,7 +73,14 @@ export function RefusalSheet({
     if (!edit || (op !== "create" && op !== "update")) return;
     const corrected = { ...fields };
     for (const [field, text] of Object.entries(edit)) {
-      const answer = correctedValue(table_name, field, text);
+      const place = correctionFor(table_name, field) === "location";
+      if (place && !places.some((p) => p.value === text))
+        return setProblem(field);
+      const answer = correctedValue(
+        table_name,
+        field,
+        place ? parentOf(text) : text,
+      );
       if (!answer) return setProblem(field);
       corrected[field] = answer.value;
     }
@@ -102,26 +144,57 @@ export function RefusalSheet({
           }}
         >
           {editable.map((field) => (
-            <label key={field} className="hum-field">
+            <label
+              key={field}
+              className="hum-field"
+              htmlFor={`refusal-${change_id}-${field}`}
+            >
               <span>{conflictFieldLabel(table_name, field)}</span>
-              <input
-                className="hum-input"
-                value={edit[field] ?? ""}
-                aria-invalid={problem === field}
-                placeholder={
-                  correctionFor(table_name, field) === "date"
-                    ? "YYYY-MM-DD"
-                    : undefined
-                }
-                onChange={(event) => {
-                  setEdit({ ...edit, [field]: event.target.value });
-                  setProblem(null);
-                }}
-              />
+              {correctionFor(table_name, field) === "location" ? (
+                <select
+                  id={`refusal-${change_id}-${field}`}
+                  className="hum-input"
+                  value={edit[field] ?? ""}
+                  aria-invalid={problem === field}
+                  onChange={(event) => {
+                    setEdit({ ...edit, [field]: event.target.value });
+                    setProblem(null);
+                  }}
+                >
+                  <option value="" disabled>
+                    {copy.choosePlace}
+                  </option>
+                  {places.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id={`refusal-${change_id}-${field}`}
+                  className="hum-input"
+                  value={edit[field] ?? ""}
+                  aria-invalid={problem === field}
+                  placeholder={
+                    correctionFor(table_name, field) === "date"
+                      ? "YYYY-MM-DD"
+                      : undefined
+                  }
+                  onChange={(event) => {
+                    setEdit({ ...edit, [field]: event.target.value });
+                    setProblem(null);
+                  }}
+                />
+              )}
             </label>
           ))}
           {problem ? (
-            <p className="inbox-problem">{copy.correctedProblem}</p>
+            <p className="inbox-problem">
+              {correctionFor(table_name, problem) === "location"
+                ? copy.choosePlace
+                : copy.correctedProblem}
+            </p>
           ) : null}
           <div className="inbox-actions">
             <button
@@ -148,10 +221,7 @@ export function RefusalSheet({
                 onClick={() =>
                   setEdit(
                     Object.fromEntries(
-                      editable.map((field) => [
-                        field,
-                        typeof fields[field] === "string" ? fields[field] : "",
-                      ]),
+                      editable.map((field) => [field, startValue(field)]),
                     ),
                   )
                 }

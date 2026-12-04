@@ -3,6 +3,7 @@ import {
   type ConflictMarker,
   parseConflictRow,
   SessionViewError,
+  UNDO_HOLD_MS,
 } from "@hum/session";
 import * as api from "./api-call.ts";
 
@@ -70,7 +71,9 @@ export interface InboxRefusal {
   } | null;
 }
 
-type ConflictsError = { error: "not_found" | "signed_out" | "session_ended" };
+type ConflictsError = {
+  error: "not_found" | "signed_out" | "session_ended" | "undo_unavailable";
+};
 
 export type ConflictsResult<T> = api.Result<T, ConflictsError>;
 
@@ -81,6 +84,12 @@ export interface ConflictsApi {
    * path, so Hum applies it the same way (#76).
    */
   send(change: InboxChange): Promise<ConflictsResult<InboxReceipt>>;
+  /** Pauses (`hold`) or resumes the Undo time of this browser's choice; Hum answers the time left. */
+  holdUndo(
+    conflictId: string,
+    changeId: string,
+    hold: boolean,
+  ): Promise<ConflictsResult<{ left_ms: number; held: boolean }>>;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -225,7 +234,8 @@ function parseError(body: unknown): ConflictsError | null {
   if (!isObject(body)) return null;
   return body.error === "not_found" ||
     body.error === "signed_out" ||
-    body.error === "session_ended"
+    body.error === "session_ended" ||
+    body.error === "undo_unavailable"
     ? { error: body.error }
     : null;
 }
@@ -258,6 +268,24 @@ export function createConflictsApi(
           },
         },
         parseReceipt,
+      ),
+    holdUndo: (conflictId, changeId, hold) =>
+      call(
+        `/api/conflicts/${encodeURIComponent(conflictId)}/undo-hold`,
+        {
+          method: "POST",
+          body: { change_id: changeId, hold },
+          signal: AbortSignal.timeout(UNDO_HOLD_MS / 3),
+        },
+        (body) => {
+          if (
+            !isObject(body) ||
+            typeof body.left_ms !== "number" ||
+            typeof body.held !== "boolean"
+          )
+            throw new SessionViewError("undo hold answer is malformed");
+          return { left_ms: body.left_ms, held: body.held };
+        },
       ),
   };
 }

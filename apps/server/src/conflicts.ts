@@ -1,6 +1,57 @@
+import { updateRecord, withActor } from "@hum/db";
+import { UNDO_GRACE_MS, UNDO_HOLD_MS, UNDO_MS } from "@hum/session";
 import type { Pool } from "pg";
 import { type HeldRoles, mayDo, rolesAt } from "./access.ts";
 import type { Identity } from "./auth.ts";
+
+/**
+ * Hum's Undo time for one choice, in milliseconds since the epoch on the
+ * server's clock. Hum takes the undo before `until`; a browser shows Undo
+ * while `undoLeft` is above 0, the trip grace short of it. A hold has
+ * already added its time to `until`, so a lapsed hold needs no clean-up.
+ */
+export interface UndoWindow {
+  until: number;
+  heldUntil: number | null;
+}
+
+const TRIP_MS = UNDO_GRACE_MS - UNDO_MS;
+
+export function undoWindow(c: {
+  resolved_at: Date | null;
+  undo_until: Date | null;
+  undo_held_until: Date | null;
+}): UndoWindow {
+  return {
+    until:
+      c.undo_until?.getTime() ??
+      (c.resolved_at?.getTime() ?? 0) + UNDO_GRACE_MS,
+    heldUntil: c.undo_held_until?.getTime() ?? null,
+  };
+}
+
+/** The Undo time the browser shows, paused or counting down from `now`. */
+export function undoLeft(w: UndoWindow, now: number): number {
+  return Math.max(0, w.until - TRIP_MS - Math.max(now, w.heldUntil ?? now));
+}
+
+/** Holds or renews: the next `UNDO_HOLD_MS` don't count. Null once the time shown is up. */
+export function holdUndo(w: UndoWindow, now: number): UndoWindow | null {
+  if (undoLeft(w, now) === 0) return null;
+  const from = Math.max(now, w.heldUntil ?? now);
+  const end = now + UNDO_HOLD_MS;
+  return end > from ? { until: w.until + end - from, heldUntil: end } : w;
+}
+
+/** Releases: the unused rest of the hold counts again. */
+export function releaseUndo(w: UndoWindow, now: number): UndoWindow {
+  return {
+    until: w.until - Math.max(0, (w.heldUntil ?? now) - now),
+    heldUntil: null,
+  };
+}
+
+type UndoHoldError = { error: "not_found" | "undo_unavailable" };
 
 export function conflictVisibility(
   held: HeldRoles,
@@ -62,6 +113,16 @@ export interface ConflictsService {
     who: Identity,
     siteId: string,
   ): Promise<ConflictsView | { error: "not_found" }>;
+  /**
+   * Pauses (`hold`) or resumes the Undo time of the person's current choice
+   * from the browser that made it, and answers the time it shows now.
+   */
+  holdUndo(
+    who: Identity,
+    conflictId: string,
+    changeId: string,
+    hold: boolean,
+  ): Promise<{ left_ms: number; held: boolean } | UndoHoldError>;
 }
 
 const RECORD_SQL = `CASE c.table_name
@@ -84,10 +145,58 @@ END`;
  */
 export function createConflictsService({
   pool,
+  now = Date.now,
 }: {
   pool: Pool;
+  now?: () => number;
 }): ConflictsService {
   return {
+    holdUndo: (who, conflictId, changeId, hold) =>
+      withActor(pool, who.person_id, async (tx) => {
+        // The conflict row lock settle and undo take, so they see each other.
+        const found = await tx.client.query<{
+          site_id: string;
+          status: string;
+          resolved_by: string | null;
+          resolved_change_id: string | null;
+          resolved_at: Date | null;
+          undo_until: Date | null;
+          undo_held_until: Date | null;
+          device_id: string | null;
+        }>(
+          `SELECT c.site_id, c.status, c.resolved_by, c.resolved_change_id, c.resolved_at,
+                  c.undo_until, c.undo_held_until, ch.device_id
+           FROM sync_conflict c
+           LEFT JOIN sync_change ch ON ch.change_id = c.resolved_change_id
+           WHERE c.id = $1 FOR UPDATE OF c`,
+          [conflictId],
+        );
+        const c = found.rows[0];
+        if (!c) return { error: "not_found" };
+        const held = await rolesAt(tx.client, who.person_id, c.site_id);
+        if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+        const t = now();
+        const was = undoWindow(c);
+        if (
+          !mayDo(held, "settleOwnConflict") ||
+          c.status !== "resolved" ||
+          c.resolved_change_id !== changeId ||
+          c.resolved_by !== who.person_id ||
+          c.device_id !== who.device_id ||
+          t >= was.until
+        )
+          return { error: "undo_unavailable" };
+        const next = hold ? holdUndo(was, t) : releaseUndo(was, t);
+        if (!next) return { error: "undo_unavailable" };
+        if (next.until !== was.until || next.heldUntil !== was.heldUntil)
+          await updateRecord(tx, "sync_conflict", conflictId, {
+            undo_until: new Date(next.until),
+            undo_held_until:
+              next.heldUntil === null ? null : new Date(next.heldUntil),
+          });
+        return { left_ms: undoLeft(next, t), held: next.heldUntil !== null };
+      }),
+
     async list(who, siteId) {
       const held = await rolesAt(pool, who.person_id, siteId);
       if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };

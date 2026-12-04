@@ -660,6 +660,8 @@ function fieldsOf(
       "record_id",
       "change_id",
       "resolved_change_id",
+      "undo_until",
+      "undo_held_until",
     ])
       hidden.add(key);
   if (row.table_name === "sync_change")

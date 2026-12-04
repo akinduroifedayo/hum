@@ -61,15 +61,16 @@ export function services(
   pool: pg.Pool,
   registry?: readonly SyncedTable[],
   pageSize?: number,
+  now?: () => number,
 ) {
   const auth = createAuthService({ pool });
   return {
     auth,
-    sync: createSyncService({ pool, registry, pageSize }),
+    sync: createSyncService({ pool, registry, pageSize, now }),
     sites: createSitesService({ pool }),
     locations: createLocationsService({ pool }),
     assets: createAssetsService({ pool }),
-    conflicts: createConflictsService({ pool }),
+    conflicts: createConflictsService({ pool, now }),
     audit: createAuditService({ pool }),
     people: createPeopleService({ pool, auth }),
   };
@@ -80,7 +81,12 @@ export function services(
  * sign in through the auth service and sync with their session's token.
  */
 export async function startSyncHarness(
-  options: { registry?: readonly SyncedTable[]; pageSize?: number } = {},
+  options: {
+    registry?: readonly SyncedTable[];
+    pageSize?: number;
+    /** The server's clock, for the Undo time. */
+    now?: () => number;
+  } = {},
 ) {
   const db = await freshDatabase();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hum-sync-server-"));
@@ -88,6 +94,7 @@ export async function startSyncHarness(
     db.appPool,
     options.registry,
     options.pageSize,
+    options.now,
   );
   const app = createApp({
     checkDatabase: async () => ({ version: "test" }),

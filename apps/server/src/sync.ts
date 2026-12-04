@@ -13,7 +13,6 @@ import {
   correctionFor,
   parseAssetCommand,
   parseConflictCommand,
-  UNDO_GRACE_MS,
 } from "@hum/session";
 import {
   type Change,
@@ -41,7 +40,7 @@ import {
 } from "./access.ts";
 import { type AssetCommandError, applyAssetCommand } from "./assets.ts";
 import type { Identity } from "./auth.ts";
-import { conflictVisibility } from "./conflicts.ts";
+import { conflictVisibility, undoWindow } from "./conflicts.ts";
 
 export interface SyncService {
   /** Applies each change once, in order, each in its own transaction. */
@@ -196,6 +195,8 @@ type ConflictRecord = {
   resolved_by: string | null;
   resolved_at: Date | null;
   resolved_change_id: string | null;
+  undo_until: Date | null;
+  undo_held_until: Date | null;
 };
 
 async function lockChange(tx: ActorTx, changeId: string): Promise<void> {
@@ -226,10 +227,13 @@ export function createSyncService({
   pool,
   registry = SYNC_REGISTRY,
   pageSize = 500,
+  now = Date.now,
 }: {
   pool: Pool;
   registry?: readonly SyncedTable[];
   pageSize?: number;
+  /** The server's clock, for the Undo time. */
+  now?: () => number;
 }): SyncService {
   const tables = new Map(registry.map((t) => [t.table, t]));
 
@@ -598,7 +602,7 @@ export function createSyncService({
       resolution: command.keep,
       resolved_value: JSON.stringify(kept),
       resolved_by: who.person_id,
-      resolved_at: new Date(),
+      resolved_at: new Date(now()),
       resolved_change_id: change.change_id,
     });
     return null;
@@ -622,8 +626,7 @@ export function createSyncService({
       conflict.status !== "resolved" ||
       conflict.resolved_change_id !== settledBy ||
       conflict.resolved_by !== who.person_id ||
-      !conflict.resolved_at ||
-      Date.now() - conflict.resolved_at.getTime() > UNDO_GRACE_MS
+      now() >= undoWindow(conflict).until
     )
       return refuse(change, "invalid", "undo_unavailable");
     const locked = await tx.client.query(
@@ -663,6 +666,8 @@ export function createSyncService({
       resolved_by: null,
       resolved_at: null,
       resolved_change_id: null,
+      undo_until: null,
+      undo_held_until: null,
     });
     return null;
   }

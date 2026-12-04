@@ -5,6 +5,7 @@ import type {
   InboxChange,
   InboxReceipt,
 } from "../conflicts-api.ts";
+import type { UndoAnswer } from "../conflicts-model.ts";
 
 export type ConflictsLoad =
   | { kind: "loading" }
@@ -17,6 +18,11 @@ export interface Conflicts {
   reload: () => void;
   /** Hum's answer, or null with no connection. */
   send: (change: InboxChange) => Promise<InboxReceipt | null>;
+  holdUndo: (
+    conflictId: string,
+    changeId: string,
+    hold: boolean,
+  ) => Promise<UndoAnswer>;
 }
 
 const POLL_MS = 15_000;
@@ -83,10 +89,29 @@ export function useConflicts({
     [api, reload, onSignedOut],
   );
 
+  const holdUndo = useCallback(
+    async (
+      conflictId: string,
+      changeId: string,
+      hold: boolean,
+    ): Promise<UndoAnswer> => {
+      if (!api) return "no_answer";
+      const result = await api.holdUndo(conflictId, changeId, hold);
+      if (result.ok) return result.value;
+      const { error } = result.error;
+      if (error === "signed_out" || error === "session_ended") onSignedOut();
+      return error === "undo_unavailable" || error === "not_found"
+        ? "unavailable"
+        : "no_answer";
+    },
+    [api, onSignedOut],
+  );
+
   return {
     load,
     view: load.kind === "loaded" ? load.view : null,
     reload,
     send,
+    holdUndo,
   };
 }
