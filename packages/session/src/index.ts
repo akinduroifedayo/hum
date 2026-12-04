@@ -1,3 +1,4 @@
+export * from "./asset-lifecycle.ts";
 export * from "./asset-type-drawings.ts";
 export * from "./asset-type-error.ts";
 export * from "./asset-types.ts";

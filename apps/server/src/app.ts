@@ -5,6 +5,7 @@ import {
   type AssetTypeDetail,
   type AssetTypeError,
   type AuthError,
+  assetCommandKinds,
   type Client,
   isClient,
   isDeviceId,
@@ -15,6 +16,7 @@ import {
   normalisePassword,
   type PeopleError,
   parseAddPersonRequest,
+  parseAssetCommand,
   parseRoleChange,
   SESSION_STATUS_PATH,
   type SessionView,
@@ -748,6 +750,42 @@ export function createApp({
       const changes = readAssetChanges(await readBody(c));
       if ("error" in changes) return assetError(c, changes);
       const result = await assets.update(req.personId, req.id, changes);
+      return "error" in result ? assetError(c, result) : c.json(result);
+    });
+
+    // One route per command, so each has its role table row (#71).
+    for (const kind of assetCommandKinds)
+      app.post(`/api/assets/:id/${kind}`, async (c) => {
+        const req = await assetRequest(c, "id");
+        if ("answer" in req) return req.answer;
+        const body = await readBody(c);
+        const command = parseAssetCommand(
+          body !== null && typeof body === "object" && !Array.isArray(body)
+            ? { ...body, kind }
+            : null,
+        );
+        if (!command) return assetError(c, { error: "bad_request" });
+        const result = await assets.command(req.personId, req.id, command);
+        return "error" in result ? assetError(c, result) : c.json(result);
+      });
+
+    app.get("/api/assets/:id/activity", async (c) => {
+      const req = await assetRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await assets.activity(req.personId, {
+        kind: "asset",
+        id: req.id,
+      });
+      return "error" in result ? assetError(c, result) : c.json(result);
+    });
+
+    app.get("/api/locations/:id/activity", async (c) => {
+      const req = await assetRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await assets.activity(req.personId, {
+        kind: "location",
+        id: req.id,
+      });
       return "error" in result ? assetError(c, result) : c.json(result);
     });
   }

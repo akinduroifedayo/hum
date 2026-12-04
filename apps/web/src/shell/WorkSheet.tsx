@@ -1,6 +1,11 @@
 import type { AssetRow, LocationRow } from "@hum/session";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
-import { assetsCopy as assetWords } from "../assets-copy.ts";
+import {
+  assetsCopy as assetWords,
+  lifecycleCopy as lifecycleWords,
+} from "../assets-copy.ts";
+import { MovedOut } from "../locations/AssetActivity.tsx";
+import { AssetActions, AssetDialogs } from "../locations/AssetDialogs.tsx";
 import { AssetForm, formId } from "../locations/AssetForm.tsx";
 import {
   AssetColumns,
@@ -30,19 +35,21 @@ function crumbsFor(
   assets: Assets,
 ) {
   const all: Crumb[] = [{ id: null, name: siteName }];
-  if (tree && selected !== null) {
-    for (const a of tree.path(selected)) all.push({ id: a.id, name: a.name });
-    const self = tree.get(selected);
+  const asset = assets.activeDetail?.ok
+    ? assets.activeDetail.value
+    : assets.activeAsset;
+  const locationId = asset?.location_id ?? selected;
+  if (tree && locationId !== null) {
+    for (const a of tree.path(locationId)) all.push({ id: a.id, name: a.name });
+    const self = tree.get(locationId);
     if (self) all.push({ id: self.id, name: self.name });
   }
-  if (assets.activeAsset) {
-    for (const parent of assets.tree.parents(assets.activeAsset.id))
-      all.push({ id: parent.id, name: parent.name, asset: parent });
-    all.push({
-      id: assets.activeAsset.id,
-      name: assets.activeAsset.name,
-      asset: assets.activeAsset,
-    });
+  if (asset) {
+    const parent = asset.parent_id ? assets.tree.get(asset.parent_id) : null;
+    if (parent)
+      for (const ancestor of [...assets.tree.parents(parent.id), parent])
+        all.push({ id: ancestor.id, name: ancestor.name, asset: ancestor });
+    all.push({ id: asset.id, name: asset.name, asset });
   }
   if (assets.form)
     all.push({
@@ -188,6 +195,16 @@ export function WorkSheet({
           </div>
         ) : asset ? (
           <div className="loc-actions asset-header-actions">
+            {asset.state === "retired" && assets.mayRetire ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => assets.openDialog("restore")}
+              >
+                <Icon id="history" size={14} />
+                {lifecycleWords.restore}
+              </button>
+            ) : null}
             {mayEditAsset ? (
               <button
                 type="button"
@@ -198,6 +215,7 @@ export function WorkSheet({
                 {assetWords.edit}
               </button>
             ) : null}
+            <AssetActions asset={asset} assets={assets} />
             {assets.editable &&
             asset.state !== "retired" &&
             (!assets.activeDetail || mayEditAsset) ? (
@@ -398,6 +416,7 @@ export function WorkSheet({
         ) : null}
       </div>
       {rail}
+      <AssetDialogs assets={assets} notify={notify} />
     </main>
   );
 }
@@ -555,6 +574,9 @@ function Contents({
         </tbody>
       </table>
       <TablePager page={currentPage} count={count} onPage={setPage} />
+      {selected !== null ? (
+        <MovedOut place={{ kind: "location", id: selected }} assets={assets} />
+      ) : null}
     </>
   );
 }

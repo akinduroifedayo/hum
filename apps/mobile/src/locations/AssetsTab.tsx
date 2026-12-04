@@ -1,4 +1,12 @@
-import { type AssetType, buildAssetTree } from "@hum/session";
+import {
+  type AssetCommand,
+  type AssetEvent,
+  type AssetType,
+  buildAssetTree,
+  enteredPlace,
+  leftPlace,
+  type PlaceRef,
+} from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import {
   Fragment,
@@ -17,11 +25,26 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { OptionSheet } from "../asset-types/ui";
+import { OptionSheet, Tabs } from "../asset-types/ui";
 import { AssetDetails, AssetRow, assetPill } from "../assets/AssetDetails";
 import { AssetForm } from "../assets/AssetForm";
-import { assetCopy } from "../assets/copy.ts";
-import type { AssetEdit, AssetEditResult, AssetNode } from "../assets/store.ts";
+import { assetCopy, lifecycleCopy } from "../assets/copy.ts";
+import {
+  ActivityList,
+  ArrivalNote,
+  MovedOutSection,
+  MoveSheet,
+  RestoreSheet,
+  RetiredBanner,
+  RetireSheet,
+  StateSheet,
+} from "../assets/Lifecycle";
+import type {
+  AssetCommandResult,
+  AssetEdit,
+  AssetEditResult,
+  AssetNode,
+} from "../assets/store.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin, touchTarget } from "../shell/layout.ts";
 import { EmptyState, NoConnection, SyncPill } from "../shell/parts";
@@ -57,6 +80,20 @@ export interface AssetsData {
   loading: boolean;
   edit: ((edit: LocationEdit) => EditResult) | null;
   editAsset: ((edit: AssetEdit) => AssetEditResult) | null;
+  /** Queues a state change, move, retire or restore (#71). */
+  commandAsset:
+    | ((id: string, command: AssetCommand) => AssetCommandResult)
+    | null;
+  /** What each command did, newest first, as last pulled. */
+  events: readonly AssetEvent[];
+  /** An asset's or location's name on this phone, removed and Retired ones too. */
+  nameOf: (id: string) => string;
+  /** The person's roles here allow moving and changing state. */
+  mayMove: boolean;
+  /** Retire and restore: Manager or Admin. */
+  mayRetire: boolean;
+  /** The site's: Activity and Moved out times show in it. */
+  timeZone: string;
 }
 
 type MenuOverlay = { kind: "menu"; id: string; top: number | null };
@@ -74,7 +111,11 @@ type Overlay =
       fromMenu?: MenuOverlay;
     }
   | { kind: "asset-actions" }
-  | { kind: "edit-asset" };
+  | { kind: "edit-asset" }
+  | { kind: "asset-state" }
+  | { kind: "asset-move" }
+  | { kind: "asset-retire" }
+  | { kind: "asset-restore" };
 
 interface Nav {
   site: string;
@@ -209,6 +250,39 @@ export function AssetsTab({
   const canWriteAssets = mayEdit && data.editAsset !== null;
   const canEditAsset =
     canWriteAssets && place !== undefined && asset?.state !== "retired";
+  const commands = data.commandAsset;
+  const canMove =
+    data.mayMove &&
+    commands !== null &&
+    place !== undefined &&
+    asset !== undefined &&
+    asset.state !== "retired";
+  const canRetire =
+    data.mayRetire &&
+    commands !== null &&
+    asset !== undefined &&
+    asset.state !== "retired";
+  const canRestore =
+    data.mayRetire && commands !== null && asset?.state === "retired";
+  const [tab, setTab] = useState<{ id: string; tab: "details" | "activity" }>({
+    id: "",
+    tab: "details",
+  });
+  const showActivity =
+    asset !== undefined && tab.id === asset.id && tab.tab === "activity";
+  const placeRef: PlaceRef | null = asset
+    ? { kind: "asset", id: asset.id }
+    : level.location
+      ? { kind: "location", id: level.location.id }
+      : null;
+  const placeEvents = placeRef
+    ? data.events.filter(
+        (e) =>
+          (placeRef.kind === "asset" && e.asset_id === placeRef.id) ||
+          leftPlace(e, placeRef) ||
+          enteredPlace(e, placeRef),
+      )
+    : [];
   const type = asset?.asset_type_id
     ? types.get(asset.asset_type_id)
     : undefined;
@@ -266,6 +340,8 @@ export function AssetsTab({
         }),
         assetCopy.section,
       );
+    } else if (asset && showActivity) {
+      // Activity replaces the child assets under the tabs.
     } else if (asset) {
       group(
         assetTree.children(asset.id),
@@ -297,7 +373,16 @@ export function AssetsTab({
         );
     }
     return rows;
-  }, [asset, assetTree, data.assets, level, query, site.name, tree]);
+  }, [
+    asset,
+    assetTree,
+    data.assets,
+    level,
+    query,
+    site.name,
+    tree,
+    showActivity,
+  ]);
 
   const siteEmpty =
     !searching &&
@@ -346,6 +431,8 @@ export function AssetsTab({
         />
       </View>
     );
+  } else if (showActivity) {
+    empty = null;
   } else if (asset || level.location) {
     empty = (
       <View>
@@ -414,7 +501,7 @@ export function AssetsTab({
             status={status}
             onBack={goUp}
             onActions={
-              asset && canEditAsset
+              asset && (canEditAsset || canMove || canRetire)
                 ? () => assets.show({ kind: "asset-actions" })
                 : undefined
             }
@@ -460,28 +547,73 @@ export function AssetsTab({
                     pill={pill}
                     onMessage={onMessage}
                   />
-                  <AssetDetails
-                    asset={asset}
-                    type={type}
-                    location={
-                      place
-                        ? {
-                            path: locationPath
-                              .map((l) => l.name)
-                              .join(SEPARATOR),
-                            onOpen: () => assets.open(place.id),
-                          }
-                        : undefined
-                    }
-                    parent={
-                      parent
-                        ? {
-                            path: parents.map((p) => p.name).join(SEPARATOR),
-                            onOpen: () => assets.openAsset(parent.id),
-                          }
-                        : undefined
-                    }
+                  {asset.state === "retired" ? (
+                    <RetiredBanner
+                      asset={asset}
+                      events={data.events}
+                      nameOf={data.nameOf}
+                      timeZone={data.timeZone}
+                      onRestore={
+                        canRestore
+                          ? () => assets.show({ kind: "asset-restore" })
+                          : undefined
+                      }
+                    />
+                  ) : (
+                    <ArrivalNote
+                      asset={asset}
+                      events={data.events}
+                      tree={assetTree}
+                      timeZone={data.timeZone}
+                    />
+                  )}
+                  <Tabs
+                    tabs={[
+                      { value: "details", label: lifecycleCopy.details },
+                      {
+                        value: "activity",
+                        label: lifecycleCopy.activityCount(placeEvents.length),
+                      },
+                    ]}
+                    value={showActivity ? "activity" : "details"}
+                    onChange={(value) => setTab({ id: asset.id, tab: value })}
                   />
+                  {showActivity ? (
+                    <ActivityList
+                      events={placeEvents}
+                      place={{ kind: "asset", id: asset.id }}
+                      nameOf={data.nameOf}
+                      timeZone={data.timeZone}
+                    />
+                  ) : (
+                    <AssetDetails
+                      asset={asset}
+                      type={type}
+                      onState={
+                        canMove
+                          ? () => assets.show({ kind: "asset-state" })
+                          : undefined
+                      }
+                      location={
+                        place
+                          ? {
+                              path: locationPath
+                                .map((l) => l.name)
+                                .join(SEPARATOR),
+                              onOpen: () => assets.open(place.id),
+                            }
+                          : undefined
+                      }
+                      parent={
+                        parent
+                          ? {
+                              path: parents.map((p) => p.name).join(SEPARATOR),
+                              onOpen: () => assets.openAsset(parent.id),
+                            }
+                          : undefined
+                      }
+                    />
+                  )}
                 </>
               ) : (
                 <>
@@ -505,6 +637,33 @@ export function AssetsTab({
               )}
             </View>
           )
+        }
+        ListFooterComponent={
+          !searching && placeRef && !showActivity ? (
+            <View style={styles.footer}>
+              <MovedOutSection
+                place={placeRef}
+                events={data.events}
+                tree={assetTree}
+                timeZone={data.timeZone}
+                onOpen={assets.openAsset}
+              />
+              {placeRef.kind === "location" && placeEvents.length > 0 ? (
+                <>
+                  <SectionHeader
+                    title={lifecycleCopy.activity}
+                    count={placeEvents.length}
+                  />
+                  <ActivityList
+                    events={placeEvents}
+                    place={placeRef}
+                    nameOf={data.nameOf}
+                    timeZone={data.timeZone}
+                  />
+                </>
+              ) : null}
+            </View>
+          ) : undefined
         }
         ListEmptyComponent={
           empty ? (
@@ -624,13 +783,91 @@ export function AssetsTab({
           onClose={close}
         />
       ) : null}
-      {overlay?.kind === "asset-actions" && asset && canEditAsset ? (
+      {overlay?.kind === "asset-actions" &&
+      asset &&
+      (canEditAsset || canMove || canRetire) ? (
         <OptionSheet
           title={asset.name}
-          options={[{ id: "edit", label: assetCopy.edit }]}
-          onPick={() => assets.show({ kind: "edit-asset" })}
+          options={[
+            ...(canEditAsset
+              ? [{ id: "edit-asset", label: lifecycleCopy.edit }]
+              : []),
+            ...(canMove
+              ? [
+                  { id: "asset-state", label: lifecycleCopy.changeState },
+                  { id: "asset-move", label: lifecycleCopy.move },
+                ]
+              : []),
+            ...(canRetire
+              ? [{ id: "asset-retire", label: lifecycleCopy.retire }]
+              : []),
+          ]}
+          onPick={(id) =>
+            assets.show({
+              kind: id as
+                | "edit-asset"
+                | "asset-state"
+                | "asset-move"
+                | "asset-retire",
+            })
+          }
           onClose={close}
         />
+      ) : null}
+      {asset && commands ? (
+        <>
+          {overlay?.kind === "asset-state" && canMove ? (
+            <StateSheet
+              asset={asset}
+              mayRetire={canRetire}
+              send={(command) => commands(asset.id, command)}
+              onRetire={() => assets.show({ kind: "asset-retire" })}
+              onClose={close}
+              onSaved={() => {
+                close();
+                onMessage(lifecycleCopy.stateSaved);
+              }}
+            />
+          ) : null}
+          {overlay?.kind === "asset-move" && canMove ? (
+            <MoveSheet
+              asset={asset}
+              tree={assetTree}
+              site={site.name}
+              send={(command) => commands(asset.id, command)}
+              onClose={close}
+              onSaved={(to) => {
+                close();
+                onMessage(lifecycleCopy.moved(asset.name, to));
+              }}
+            />
+          ) : null}
+          {overlay?.kind === "asset-retire" && canRetire ? (
+            <RetireSheet
+              asset={asset}
+              tree={assetTree}
+              send={(command) => commands(asset.id, command)}
+              onClose={close}
+              onSaved={() => {
+                close();
+                onMessage(lifecycleCopy.retired(asset.name));
+              }}
+            />
+          ) : null}
+          {overlay?.kind === "asset-restore" && canRestore ? (
+            <RestoreSheet
+              asset={asset}
+              tree={assetTree}
+              send={(command) => commands(asset.id, command)}
+              onOpenParent={assets.openAsset}
+              onClose={close}
+              onSaved={() => {
+                close();
+                onMessage(lifecycleCopy.restored(asset.name));
+              }}
+            />
+          ) : null}
+        </>
       ) : null}
       {formLocation &&
       canWriteAssets &&
@@ -1123,6 +1360,7 @@ const styles = StyleSheet.create({
   body: { paddingTop: spacing.lg },
   contentHeader: { gap: spacing.md, paddingBottom: spacing.md },
   empty: { paddingTop: spacing.md },
+  footer: { gap: spacing.md, paddingTop: spacing.lg },
   cellInset: { marginHorizontal: screenMargin, overflow: "hidden" },
   cellTop: {
     borderTopLeftRadius: radius.sheet,

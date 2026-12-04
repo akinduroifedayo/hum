@@ -1,5 +1,6 @@
 import {
   type AssetTypesView,
+  assetCommandAction,
   currentRole,
   currentSite,
   mayHere,
@@ -17,7 +18,13 @@ import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
 import type { Saved } from "./asset-types/cache.ts";
 import { phoneTypesCache } from "./asset-types/storage.ts";
-import { assetsOf, editAssets } from "./assets/store.ts";
+import {
+  assetEventsOf,
+  assetsOf,
+  commandAsset,
+  editAssets,
+  placeNamesOf,
+} from "./assets/store.ts";
 import { authApi } from "./auth/api.ts";
 import { firstRun, noSite, signOut } from "./auth/copy.ts";
 import type { Profile } from "./auth/profile.ts";
@@ -273,6 +280,22 @@ export function SignedIn({
         : [],
     [ready, mayReadRecords, siteId, revision],
   );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
+  const assetEvents = useMemo(
+    () =>
+      ready && mayReadRecords && siteId && store.current
+        ? assetEventsOf(store.current, siteId)
+        : [],
+    [ready, mayReadRecords, siteId, revision],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
+  const placeNames = useMemo(
+    () =>
+      ready && mayReadRecords && siteId && store.current
+        ? placeNamesOf(store.current, siteId)
+        : new Map<string, string>(),
+    [ready, mayReadRecords, siteId, revision],
+  );
   const typesScope = `${server}|${personId}|${siteId}`;
   const typeCache = useMemo(
     () => (siteId ? phoneTypesCache({ server, personId, siteId }) : null),
@@ -381,6 +404,25 @@ export function SignedIn({
           return result;
         }
       : null,
+    commandAsset: opened
+      ? (id, command) => {
+          if (!mayHere(session, assetCommandAction[command.kind]))
+            return { ok: false, problem: "not_allowed" };
+          const result = commandAsset(
+            opened,
+            currentSite(session).id,
+            id,
+            command,
+          );
+          if (result.ok) onLocalWrite();
+          return result;
+        }
+      : null,
+    events: assetEvents,
+    nameOf: (id) => placeNames.get(id) ?? "—",
+    mayMove: mayHere(session, "moveAsset"),
+    mayRetire: mayHere(session, "retireAsset"),
+    timeZone: currentSite(session).time_zone,
   };
   const live = liveStatus({
     ...syncStatus,

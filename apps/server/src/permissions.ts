@@ -84,6 +84,13 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/assets": masterData,
   "GET /api/assets/:id": read,
   "PATCH /api/assets/:id": masterData,
+  "POST /api/assets/:id/state": { kind: "action", action: "moveAsset" },
+  "POST /api/assets/:id/move": { kind: "action", action: "moveAsset" },
+  "POST /api/assets/:id/retire": { kind: "action", action: "retireAsset" },
+  // Restoring is the Retire row's too: a Manager or Admin (Foundation rule 11).
+  "POST /api/assets/:id/restore": { kind: "action", action: "retireAsset" },
+  "GET /api/assets/:id/activity": read,
+  "GET /api/locations/:id/activity": read,
   "POST /api/sync/pull": read,
   "POST /api/sync/push": { kind: "sync" },
 } as const satisfies Record<string, RouteRule>;

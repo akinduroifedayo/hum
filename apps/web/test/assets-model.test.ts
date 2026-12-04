@@ -268,6 +268,8 @@ describe("asset form writes", () => {
     updated_at: now,
     created_by: "Test person",
     may_edit: true,
+    may_move: true,
+    may_retire: false,
     make: null,
     model: null,
     serial_number: null,

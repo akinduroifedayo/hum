@@ -36,6 +36,7 @@ describe("schema contract", () => {
       res.rows.map((r) => r.table_name),
       [
         "asset",
+        "asset_event",
         "asset_type",
         "audit_entry",
         "auth_session",
