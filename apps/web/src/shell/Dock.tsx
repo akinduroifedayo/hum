@@ -206,6 +206,7 @@ export type ShellPage =
   | "people"
   | "asset-types"
   | "audit"
+  | "ai"
   | "conflicts";
 
 export function Dock({

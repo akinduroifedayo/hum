@@ -107,6 +107,15 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "settleOwnConflict",
   },
+  "GET /api/sites/:siteId/ai": { kind: "action", action: "editSites" },
+  "PATCH /api/sites/:siteId/ai/features": {
+    kind: "action",
+    action: "editSites",
+  },
+  "POST /api/sites/:siteId/ai/provider": {
+    kind: "action",
+    action: "editSites",
+  },
   "POST /api/sync/pull": read,
   "POST /api/sync/push": { kind: "sync" },
 } as const satisfies Record<string, RouteRule>;

@@ -6,6 +6,8 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  AI_FEATURES,
+  AI_MODE_LABELS,
   type AuditEntryView,
   type AuditError,
   type AuditExport,
@@ -86,11 +88,18 @@ const STALE_EXPORT_MS = 15 * 60 * 1000;
 export const OFFLINE_AFTER_MS = 60 * 1000;
 
 const SUBJECT_IS_PERSON = ["site_member", "login", "sign_in_failure"];
+const SUBJECT_IS_ANOTHER_RECORD = [
+  ...SUBJECT_IS_PERSON,
+  "sync_conflict",
+  "site_ai_setting",
+];
 const SECRET_KEYS: ReadonlySet<string> = new Set([
   "password_hash",
   "link_hash",
   "token_hash",
   "content",
+  "secret",
+  "secret_last4",
 ]);
 /** Columns that are bookkeeping, never a field of the change. */
 const INTERNAL = [
@@ -110,6 +119,10 @@ const INTERNAL = [
   "link_hash",
   "token_hash",
   "last_seen_at",
+  "slot_mode",
+  "profile_id",
+  "secret",
+  "secret_last4",
 ];
 const UUID_RE =
   "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
@@ -122,6 +135,7 @@ const SOURCE_SQL = `CASE WHEN e.source = 'hum' OR e.table_name = 'sign_in_failur
 const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets'
   WHEN 'location' THEN 'Locations' WHEN 'asset_type' THEN 'Asset types'
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
+  WHEN 'site_ai_setting' THEN 'Settings'
   WHEN 'sync_conflict' THEN 'Conflicts and review'
   WHEN 'sync_change' THEN 'Conflicts and review' ELSE 'People and roles' END`;
 
@@ -234,6 +248,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            THEN e.made_at ELSE e.created_at END AS sort_at,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN 'person'
+           WHEN e.table_name = 'site_ai_setting' THEN 'site'
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'table_name'
            WHEN e.table_name = 'sync_change' THEN coalesce(
              (SELECT x.table_name FROM sync_conflict x
@@ -242,6 +257,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            ELSE e.table_name END AS subject_table,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN e.after_value ->> 'person_id'
+           WHEN e.table_name = 'site_ai_setting' THEN e.after_value ->> 'site_id'
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'record_id'
            WHEN e.table_name = 'sync_change' THEN coalesce(
              (SELECT x.record_id::text FROM sync_conflict x
@@ -256,7 +272,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     FROM audit_entry e
     WHERE e.organisation_id = ${org}::uuid
       AND ((e.site_id = ${site}::uuid
-            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change'))
+            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting'))
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person'))
         OR (${people}::boolean AND e.site_id IS NULL
@@ -630,6 +646,7 @@ function fieldsOf(
       },
     ];
   }
+  if (row.table_name === "site_ai_setting") return aiFields(row);
   if (row.table_name === "site_member") {
     const value = (record: Record<string, unknown> | null) =>
       Array.isArray(record?.roles) && record.roles.length > 0
@@ -693,6 +710,50 @@ function fieldsOf(
   return fields;
 }
 
+const onOff = (value: unknown) => (value === false ? "Off" : "On");
+
+function aiFields(row: Row): AuditField[] {
+  const before = row.before_value ?? {};
+  const after = row.after_value;
+  const text = (v: unknown) => (typeof v === "string" ? v : null);
+  const mode = (v: unknown) =>
+    typeof v === "string" && v in AI_MODE_LABELS
+      ? AI_MODE_LABELS[v as keyof typeof AI_MODE_LABELS]
+      : null;
+  const changed = new Set(row.changed);
+  const fields: AuditField[] = [];
+  if (changed.has("mode"))
+    fields.push({
+      name: "AI mode",
+      before: mode(before.mode),
+      after: mode(after.mode),
+    });
+  if (changed.has("profile_label"))
+    fields.push({
+      name: "AI provider",
+      before: text(before.profile_label),
+      after: text(after.profile_label),
+    });
+  if (changed.has("secret_replaced_at") && after.secret_replaced_at)
+    fields.push({
+      name: after.slot_mode === "own_key" ? "API key" : "Access token",
+      before: null,
+      after: "Replaced",
+    });
+  if (changed.has("features")) {
+    const was = (before.features ?? {}) as Record<string, unknown>;
+    const now = (after.features ?? {}) as Record<string, unknown>;
+    for (const [feature, { label }] of Object.entries(AI_FEATURES))
+      if (onOff(now[feature]) !== onOff(was[feature]))
+        fields.push({
+          name: label,
+          before: onOff(was[feature]),
+          after: onOff(now[feature]),
+        });
+  }
+  return fields;
+}
+
 const EVENT_ACTIONS: Record<string, string> = {
   state: "State changed",
   move: "Moved",
@@ -746,6 +807,8 @@ function actionOf(row: Row, viewer: Viewer): string {
       break;
     case "sign_in_failure":
       return "Sign-in locked after 10 wrong tries";
+    case "site_ai_setting":
+      return "AI settings changed";
     case "sync_conflict":
       if (row.action === "create") return "Conflict opened";
       if (after.status === "resolved" && before.status !== "resolved")
@@ -816,11 +879,9 @@ function toView(
     : row.event_role
       ? row.event_company_role
       : !selfSiteRole && row.self_company_role !== null;
-  const subjectTable =
-    row.table_name === "sync_conflict" ||
-    SUBJECT_IS_PERSON.includes(row.table_name)
-      ? row.subject_table
-      : row.table_name;
+  const subjectTable = SUBJECT_IS_ANOTHER_RECORD.includes(row.table_name)
+    ? row.subject_table
+    : row.table_name;
   const created = row.action === "create" && row.table_name === subjectTable;
   const place = row.after_value.location_id;
   const location = typeof place === "string" ? names.get(place)?.name : null;

@@ -46,6 +46,7 @@ const asset = (
   serial_number: null,
   installed_on: null,
   field_values: {},
+  version: 0,
   sync: "queued",
   refusal: null,
   ...rest,

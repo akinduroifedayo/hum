@@ -20,6 +20,7 @@ function servedRoutes(): string[] {
       assets: unused,
       audit: unused,
       conflicts: unused,
+      ai: unused,
     },
   });
   return [
