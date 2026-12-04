@@ -277,27 +277,26 @@ describe("locations API (Assets rule 1, Foundation rules 10 and 13)", () => {
     );
   });
 
-  it("refuses a code in a create or an edit: only the server sets one", async () => {
+  it("refuses a code in a create: only the server gives one; an edit may change it (#73)", async () => {
     const hall = await add("Coded Hall");
     const before = await locationCount();
-    for (const res of [
-      await call("POST", `/api/sites/${site.id}/locations`, pia, {
-        name: "Mine",
-        parent_id: null,
-        code: "LOC-0500",
-      }),
-      await patch(hall.id, { code: "LOC-0500" }),
-      await patch(hall.id, { name: "Renamed", code: hall.code }),
-    ])
-      assert.deepEqual(await answer(res, 400), {
-        error: "invalid",
-        field: "code",
-        problem: "server_assigned",
-      });
+    const res = await call("POST", `/api/sites/${site.id}/locations`, pia, {
+      name: "Mine",
+      parent_id: null,
+      code: "LOC-0500",
+    });
+    assert.deepEqual(await answer(res, 400), {
+      error: "invalid",
+      field: "code",
+      problem: "server_assigned",
+    });
     assert.equal(await locationCount(), before);
-    assert.deepEqual(
-      (await list()).locations.find((l) => l.id === hall.id),
-      hall,
+    await patch(hall.id, { name: "Renamed", code: hall.code });
+    const recoded = await patch(hall.id, { code: "hall-1" });
+    assert.equal(recoded.status, 200);
+    assert.equal(
+      (await list()).locations.find((l) => l.id === hall.id)?.code,
+      "HALL-1",
     );
   });
 

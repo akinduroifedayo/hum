@@ -3,6 +3,7 @@ import {
   type AssetEvent,
   type AssetType,
   buildAssetTree,
+  labelRecordsUnder,
   type PlaceRef,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
@@ -50,6 +51,11 @@ import {
   useRecordActivity,
 } from "../audit/ui";
 import { ReviewBanner } from "../inbox/ReviewBanner";
+import {
+  LabelActions,
+  OpenedLabel,
+  type PhoneLabels,
+} from "../labels/LabelActions";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin, touchTarget } from "../shell/layout.ts";
 import { EmptyState, NoConnection, SyncPill } from "../shell/parts";
@@ -106,6 +112,8 @@ export interface AssetsData {
   audit: AuditAccess | null;
   /** Bumped by every local write and sync. */
   revision: number;
+  /** Scan and print QR labels (#73). */
+  labels?: PhoneLabels;
   /** What waits for review on a record (#76); null when nothing does. */
   review: (
     table: "asset" | "location",
@@ -583,6 +591,11 @@ export function AssetsTab({
                     pill={pill}
                     onMessage={onMessage}
                   />
+                  <OpenedLabel
+                    labels={data.labels}
+                    kind="asset"
+                    id={asset.id}
+                  />
                   <ReviewBanner
                     table="asset"
                     review={data.review("asset", asset.id)}
@@ -662,6 +675,21 @@ export function AssetsTab({
                       }
                     />
                   )}
+                  {showActivity ? null : (
+                    <LabelActions
+                      labels={data.labels}
+                      mayEditCode={canEditAsset}
+                      scan={false}
+                      records={[
+                        {
+                          kind: "asset",
+                          id: asset.id,
+                          name: asset.name,
+                          code: asset.code,
+                        },
+                      ]}
+                    />
+                  )}
                 </>
               ) : (
                 <>
@@ -687,6 +715,21 @@ export function AssetsTab({
                       onSettle={onSettle}
                     />
                   ) : null}
+                  {level.location ? (
+                    <OpenedLabel
+                      labels={data.labels}
+                      kind="location"
+                      id={level.location.id}
+                    />
+                  ) : null}
+                  <LabelActions
+                    labels={data.labels}
+                    records={
+                      level.location
+                        ? labelRecordsUnder(assetTree, level.location.id)
+                        : null
+                    }
+                  />
                   <SearchBox onPress={() => assets.search("")} />
                 </>
               )}

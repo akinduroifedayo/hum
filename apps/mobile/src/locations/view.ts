@@ -1,6 +1,7 @@
 import type { LocationTree } from "@hum/session";
 import type { SyncState } from "@hum/sync/device";
 import { assetCopy } from "../assets/copy.ts";
+import { withLabelNote } from "../labels/refused.ts";
 import { locations, recordSynced, refusalText, rowPill } from "./copy.ts";
 import type { LocationNode } from "./store.ts";
 
@@ -28,7 +29,10 @@ export function pillFor(node: LocationNode): Pill | null {
   return {
     label: rowPill[node.sync],
     tone: pillTone[node.sync],
-    reason: node.sync === "needs_review" ? refusalText(node.refusal) : null,
+    reason:
+      node.sync === "needs_review"
+        ? withLabelNote(refusalText(node.refusal), node.refusal)
+        : null,
   };
 }
 

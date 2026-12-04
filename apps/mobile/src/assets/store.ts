@@ -71,7 +71,11 @@ export function assetsOf(
           version: record.version,
           sync,
           refusal: refusal
-            ? { reason: refusal.reason, detail: refusal.detail ?? null }
+            ? {
+                reason: refusal.reason,
+                detail: refusal.detail ?? null,
+                ...(record.version === 0 ? { neverAdded: true } : {}),
+              }
             : null,
         },
       ];

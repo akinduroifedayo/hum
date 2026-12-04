@@ -1,4 +1,5 @@
 import { serve } from "@hono/node-server";
+import { nodeLabelFonts } from "@hum/labels/node-fonts";
 import pg from "pg";
 import { AiConfigError, createAiService, loadAiConfig } from "./ai.ts";
 import { createApp, createDatabaseCheck } from "./app.ts";
@@ -12,6 +13,7 @@ import {
   databaseLoginProblem,
   databaseUnreachableMessage,
 } from "./database-login.ts";
+import { createLabelsService } from "./labels.ts";
 import { createLocationsService } from "./locations.ts";
 import { createPeopleService } from "./people.ts";
 import { createSitesService } from "./sites.ts";
@@ -60,6 +62,12 @@ const checkDatabase = databaseUrl
   : () => Promise.reject(new Error("DATABASE_URL is not set"));
 
 const auth = createAuthService({ pool });
+let fontsRead: ReturnType<typeof nodeLabelFonts> | undefined;
+const labelFonts = () => {
+  fontsRead ??= nodeLabelFonts();
+  return fontsRead;
+};
+const publicUrl = process.env.HUM_PUBLIC_URL?.replace(/\/+$/, "") || undefined;
 const services = databaseUrl
   ? {
       auth,
@@ -72,6 +80,7 @@ const services = databaseUrl
       conflicts: createConflictsService({ pool }),
       ai: createAiService({ pool, config: aiConfig }),
       people: createPeopleService({ pool, auth }),
+      labels: createLabelsService({ pool, fonts: labelFonts }),
     }
   : undefined;
 
@@ -86,7 +95,11 @@ const auditCleanup = services
 void expireAuditFiles();
 
 const server = serve(
-  { fetch: createApp({ checkDatabase, services }).fetch, port, hostname },
+  {
+    fetch: createApp({ checkDatabase, services, publicUrl }).fetch,
+    port,
+    hostname,
+  },
   (info) =>
     console.log(`hum-server listening on http://${hostname}:${info.port}`),
 );

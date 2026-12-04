@@ -7,12 +7,14 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  codeProblem,
   type LocationChanges,
   type LocationError,
   type LocationRow,
   type LocationsView,
   locationNameProblem,
   type NewLocation,
+  normaliseCode,
   TREE_REFUSALS,
   type TreeRefusal,
 } from "@hum/session";
@@ -216,6 +218,12 @@ export function createLocationsService({
           if (problem) return { error: "invalid", field: "name", problem };
           if (changes.name.trim() !== current.name)
             next.name = changes.name.trim();
+        }
+        if (changes.code !== undefined) {
+          const code = normaliseCode(changes.code);
+          const problem = codeProblem("location", code);
+          if (problem) return { error: "invalid", field: "code", problem };
+          if (code !== current.code) next.code = code;
         }
         if (
           changes.parent_id !== undefined &&

@@ -439,8 +439,8 @@ describe("asset types: the starter library and the database's rules", () => {
     });
     assert.match(asset.code, /^AST-\d{4}$/);
     await refused(
-      write((tx) => updateRecord(tx, "asset", asset.id, { code: "AST-9999" })),
-      "asset_code_fixed",
+      write((tx) => updateRecord(tx, "asset", asset.id, { code: "LOC-9999" })),
+      "code_invalid",
     );
   });
 

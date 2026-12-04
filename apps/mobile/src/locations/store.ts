@@ -17,6 +17,8 @@ export type LocationStore = Pick<
 export interface Refusal {
   reason: RefusalReason;
   detail: string | null;
+  /** The record never reached Hum (its create was refused): a label printed for it opens nothing. */
+  neverAdded?: boolean;
 }
 
 /** A location as this phone shows it: the server's copy plus its own changes. */
@@ -43,7 +45,11 @@ export function locationsOf(
       ...locationFromRecord(record),
       sync,
       refusal: refusal
-        ? { reason: refusal.reason, detail: refusal.detail ?? null }
+        ? {
+            reason: refusal.reason,
+            detail: refusal.detail ?? null,
+            ...(record.version === 0 ? { neverAdded: true } : {}),
+          }
         : null,
     }));
 }

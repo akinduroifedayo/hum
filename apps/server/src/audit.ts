@@ -136,7 +136,7 @@ const SOURCE_SQL = `CASE WHEN e.source = 'hum' OR e.table_name = 'sign_in_failur
   WHEN e.source = 'import' THEN 'Import' WHEN e.source = 'sensor_feed' THEN 'Sensor feed'
   WHEN e.source = 'agent' THEN 'Agent' ELSE 'Person' END`;
 
-const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets'
+const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print' THEN 'Assets'
   WHEN 'location' THEN 'Locations' WHEN 'asset_type' THEN 'Asset types'
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
   WHEN 'site_ai_setting' THEN 'Settings'
@@ -276,7 +276,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     FROM audit_entry e
     WHERE e.organisation_id = ${org}::uuid
       AND ((e.site_id = ${site}::uuid
-            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting'))
+            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'label_print'))
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person'))
         OR (${people}::boolean AND e.site_id IS NULL
@@ -318,7 +318,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     SELECT e.*, ${KIND_SQL} AS kind, ${ACTIVITY_SQL} AS activity, ${SOURCE_SQL} AS source_label,
       e.table_name IN ('asset_type', 'organisation') AS company_wide,
       coalesce(a.code, l.code, s.code) AS code,
-      coalesce(a.name, l.name, s.name, t.name, o.name, p.name) AS label
+      CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
+        ELSE coalesce(a.name, l.name, s.name, t.name, o.name, p.name) END AS label
     FROM visible e
     LEFT JOIN asset a ON e.subject_table = 'asset' AND a.id = e.subject_uuid AND a.site_id = ${site}::uuid
     LEFT JOIN location l ON e.subject_table = 'location' AND l.id = e.subject_uuid AND l.site_id = ${site}::uuid
@@ -643,6 +644,29 @@ function fieldsOf(
   emails: boolean,
 ) {
   if (row.table_name === "sign_in_failure") return [];
+  if (row.table_name === "label_print") {
+    const values = row.after_value;
+    const size =
+      values.size === "small"
+        ? "Small sticker"
+        : values.size === "standard"
+          ? "Standard label"
+          : "Office printer sheet";
+    const fields: AuditField[] = [
+      { name: "Labels", before: null, after: String(values.label_count) },
+      { name: "Size", before: null, after: size },
+    ];
+    if (values.size === "sheet")
+      fields.push({
+        name: "Paper stock",
+        before: null,
+        after:
+          values.stock === "avery_l7173"
+            ? "Avery L7173 · A4"
+            : "Avery 5163 · Letter",
+      });
+    return fields;
+  }
   if (row.table_name === "login" && action !== "Email changed") return [];
   if (action === "Access ended" || action === "Access restored") {
     const ended = action === "Access ended";
@@ -778,6 +802,10 @@ function actionOf(row: Row, viewer: Viewer): string {
   const changed = new Set(row.changed);
   if (row.event_kind) return EVENT_ACTIONS[row.event_kind] ?? "Edited";
   switch (row.table_name) {
+    case "label_print":
+      if (after.handoff === "download") return "Downloaded QR label PDF";
+      if (after.handoff === "share") return "Opened QR labels to share";
+      return "Opened QR labels for print";
     case "asset_type":
       if (row.action === "remove") return "Archived";
       if (row.action === "restore") return "Brought back";

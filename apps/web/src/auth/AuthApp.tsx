@@ -47,6 +47,7 @@ import {
   saveLastSite,
   saveRemembered,
 } from "../device.ts";
+import { createLabelsApi } from "../labels-api.ts";
 import { createLinksApi, linkRoute } from "../links.ts";
 import { createLocationsApi } from "../locations-api.ts";
 import { createPeopleApi } from "../people-api.ts";
@@ -141,6 +142,7 @@ export function AuthApp() {
   const assetsApi = useMemo(() => createAssetsApi(), []);
   const assetTypesApi = useMemo(() => createAssetTypesApi(), []);
   const audit = useMemo(() => ({ api: createAuditApi() }), []);
+  const labelsApi = useMemo(() => createLabelsApi(), []);
   const conflicts = useMemo(() => ({ api: createConflictsApi() }), []);
   const ai = useMemo(() => ({ api: createAiApi() }), []);
   const store = useMemo(browserStore, []);
@@ -420,6 +422,7 @@ export function AuthApp() {
           assetsApi={assetsApi}
           assetTypes={assetTypes}
           audit={audit}
+          labels={{ api: labelsApi, units: screen.view.organisation.units }}
           conflicts={conflicts}
           ai={ai}
           email={screen.view.person.email}

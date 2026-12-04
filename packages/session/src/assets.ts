@@ -19,6 +19,7 @@ import {
   type CriticalityAnswers,
   isAssetDate,
 } from "./asset-types.ts";
+import { type CodeProblem, isCodeProblem } from "./labels.ts";
 import {
   buildTree,
   type LocationTree,
@@ -73,7 +74,7 @@ export interface TreeAsset {
 /** One live asset of a site, as `GET /api/sites/:siteId/assets` lists it. */
 export interface AssetRow extends TreeAsset {
   site_id: string;
-  /** AST-0300: unique in the site, assigned by the server only (Foundation rule 3). */
+  /** AST-0300: unique in the site; the server gives it, a person may edit it (Foundation rule 3). */
   code: string;
   version: number;
   criticality: CriticalityAnswers | null;
@@ -153,6 +154,8 @@ export interface NewAsset extends Nameplate {
  */
 export interface AssetChanges extends Partial<Nameplate> {
   name?: string;
+  /** Normalised by the server (`normaliseCode`). */
+  code?: string;
   asset_type_id?: string | null;
   field_values?: AssetValues;
 }
@@ -188,6 +191,8 @@ export const ASSET_REFUSALS = [
   "asset_value_unknown_field",
   "asset_value_field_removed",
   "asset_value_invalid",
+  /** Another asset or location at the site has the code. */
+  "code_taken",
 ] as const;
 
 export type AssetRefusal = (typeof ASSET_REFUSALS)[number];
@@ -210,8 +215,12 @@ export type AssetError =
   | { error: "invalid"; field: "state"; problem: "not_allowed" }
   /** A Retire or Restore with no reason, or any reason over 500 characters. */
   | { error: "invalid"; field: "reason"; problem: AssetReasonProblem }
-  /** A create or edit that sent a code: only the server sets one (until #73). */
-  | { error: "invalid"; field: "code"; problem: "server_assigned" }
+  /** A create that sent a code (only the server gives one), or an edited code that breaks the rule. */
+  | {
+      error: "invalid";
+      field: "code";
+      problem: "server_assigned" | CodeProblem;
+    }
   /** A body that is not a JSON object of asset fields. */
   | { error: "bad_request" }
   /** The person's roles at the site don't allow it (Foundation rule 10). */
@@ -450,7 +459,10 @@ export function parseAssetError(body: unknown): AssetError | null {
         return { error, field: field as NameplateField, problem };
       if (field === "state" && problem === "not_allowed")
         return { error, field, problem };
-      if (field === "code" && problem === "server_assigned")
+      if (
+        field === "code" &&
+        (problem === "server_assigned" || isCodeProblem(problem))
+      )
         return { error, field, problem };
       if (field === "reason" && (problem === "blank" || problem === "too_long"))
         return { error, field, problem };

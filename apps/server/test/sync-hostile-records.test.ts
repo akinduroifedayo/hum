@@ -645,8 +645,13 @@ describe("phones work with no signal on locations and assets (#75)", () => {
       ...assetsOf(tech.device.store, site.id),
     ].filter((r) => r.sync === "needs_review");
     assert.equal(techReview.length, TECH_ROUNDS * 2 + SHARED * 2);
+    const shared = new Set([...sharedLocations, ...sharedAssets]);
     for (const r of techReview)
-      assert.deepEqual(r.refusal, { reason: "not_allowed", detail: null });
+      assert.deepEqual(r.refusal, {
+        reason: "not_allowed",
+        detail: null,
+        ...(!shared.has(r.id) ? { neverAdded: true } : {}),
+      });
 
     const rowsOf = async (table: "location" | "asset") =>
       (

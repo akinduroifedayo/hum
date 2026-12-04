@@ -1,4 +1,10 @@
-import { currentSite, mayHere, type Session, type Site } from "@hum/session";
+import {
+  currentSite,
+  type LabelRecord,
+  mayHere,
+  type Session,
+  type Site,
+} from "@hum/session";
 import {
   type KeyboardEvent,
   useCallback,
@@ -35,6 +41,8 @@ import { useConflicts } from "../conflicts/useConflicts.ts";
 import type { ConflictsApi } from "../conflicts-api.ts";
 import { queueOf, reviewOf } from "../conflicts-model.ts";
 import { deviceId, type KeyValueStore } from "../device.ts";
+import { QrCard } from "../labels/QrCard.tsx";
+import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
 import { AssetRail } from "../locations/AssetPage.tsx";
 import { MoveDialog } from "../locations/MoveDialog.tsx";
 import { RowMenu } from "../locations/RowMenu.tsx";
@@ -98,6 +106,7 @@ export function Shell({
   assetsApi,
   assetTypes,
   audit,
+  labels,
   conflicts: conflictsProp,
   ai,
   email,
@@ -116,6 +125,7 @@ export function Shell({
   assetTypes: { api: AssetTypesApi; identity: Identity; store: KeyValueStore };
   /** The audit trail (#74): `Manage › Audit trail` and every record's Activity. */
   audit?: { api: AuditApi };
+  labels?: ShellLabels;
   /** The Conflict Inbox (#76): the dock destination, the status bar's count and records' Needs review. */
   conflicts?: { api: ConflictsApi };
   /** Settings › AI (#164) for an Admin at the open site. */
@@ -284,6 +294,38 @@ export function Shell({
   });
   const railless =
     Boolean(assets.form) || (load.kind === "loaded" && load.rows.length === 0);
+  const labelActions = useLabels({
+    labels,
+    session,
+    siteId: site.id,
+    online: sites.online,
+    locations,
+    assets,
+    locationsApi,
+    assetsApi,
+    notify,
+    onSignedOut: sites.onSitesChanged,
+    onSwitchSite: sites.onSwitchSite,
+  });
+  const admin = (session.rolesAt[session.currentSiteCode] ?? []).includes(
+    "Admin",
+  );
+  const qrCard = (record: LabelRecord | null) =>
+    labels && record ? (
+      <QrCard
+        record={record}
+        admin={admin}
+        onPrint={
+          labelActions.print
+            ? () => labelActions.print?.([record], "single")
+            : undefined
+        }
+      />
+    ) : null;
+  const selectedLocation =
+    load.kind === "loaded" && locations.state.selected !== null
+      ? load.tree.get(locations.state.selected)
+      : undefined;
 
   const auditApi = audit?.api;
   const auditScope = trailScope(assetTypes.identity, site.id, mayPeople);
@@ -425,6 +467,7 @@ export function Shell({
       siteName={site.name}
       onClose={compact ? closeTray : undefined}
       onOpened={compact ? closeTray : undefined}
+      labelSelection={labelActions.selection}
     />
   );
   const rail = railless ? null : assets.activeAsset ? (
@@ -432,6 +475,12 @@ export function Shell({
       asset={assets.activeAsset}
       assets={assets}
       siteName={site.name}
+      qrCard={qrCard({
+        kind: "asset",
+        id: assets.activeAsset.id,
+        name: assets.activeAsset.name,
+        code: assets.activeAsset.code,
+      })}
     />
   ) : (
     <Rail
@@ -444,6 +493,16 @@ export function Shell({
           ? assets.rows.length
           : assets.tree.countIn(locations.state.selected)
       }
+      qrCard={qrCard(
+        selectedLocation
+          ? {
+              kind: "location",
+              id: selectedLocation.id,
+              name: selectedLocation.name,
+              code: selectedLocation.code,
+            }
+          : null,
+      )}
     />
   );
 
@@ -636,6 +695,11 @@ export function Shell({
                   : undefined
               }
               rail={compact ? rail : null}
+              labels={{
+                print: labelActions.print,
+                editCode: labelActions.editCode,
+                selection: labelActions.selection,
+              }}
             />
           )}
           {settings !== "assets" || compact ? null : rail}
@@ -659,10 +723,17 @@ export function Shell({
                 assets={assets}
                 siteName={site.name}
                 onAssetForm={compact ? closeTray : undefined}
+                onEditCode={labelActions.editCode}
+                onPrint={
+                  labelActions.print
+                    ? (record) => labelActions.print?.([record], "batch")
+                    : undefined
+                }
               />
               <MoveDialog locations={locations} siteName={site.name} />
             </>
           )}
+          {settings === "assets" ? labelActions.layer : null}
           <Toast message={toast} onDone={clearToast} />
         </div>
       </ReviewContext.Provider>

@@ -16,6 +16,7 @@ import {
   isClient,
   isDeviceId,
   isUnits,
+  type LabelError,
   type LinkError,
   type LocationChanges,
   type LocationError,
@@ -24,6 +25,8 @@ import {
   parseAddPersonRequest,
   parseAssetCommand,
   parseAuditFilter,
+  parseLabelPrintRequest,
+  parseLabelToken,
   parseRoleChange,
   SESSION_STATUS_PATH,
   type SessionView,
@@ -63,6 +66,7 @@ import type { AuditService } from "./audit.ts";
 import type { AuthService, Identity } from "./auth.ts";
 import type { ConflictsService } from "./conflicts.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
+import type { LabelsService } from "./labels.ts";
 import type { LocationsService } from "./locations.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
 import type { PeopleService } from "./people.ts";
@@ -139,6 +143,7 @@ const LOCATION_STATUS = {
   location_cycle: 409,
   location_parent_missing: 409,
   location_parent_other_site: 409,
+  code_taken: 409,
 } as const satisfies Record<LocationError["error"], ContentfulStatusCode>;
 
 const ASSET_TYPE_STATUS = {
@@ -168,6 +173,17 @@ const ASSET_STATUS = {
   not_found: 404,
   id_taken: 409,
 } as const satisfies Record<AssetError["error"], ContentfulStatusCode>;
+
+const LABEL_STATUS = {
+  bad_request: 400,
+  signed_out: 401,
+  session_ended: 401,
+  role_refused: 403,
+  not_found: 404,
+  labels_missing: 409,
+} as const satisfies Record<LabelError["error"], ContentfulStatusCode>;
+
+const ORIGIN = /^https?:\/\/[^/?#\\@\s]+$/i;
 
 const AUDIT_STATUS = {
   bad_request: 400,
@@ -294,27 +310,30 @@ function readSiteFields(body: unknown): Partial<SiteInput> | SiteError {
   return input;
 }
 
-/** A location body: `id` (create only), `name` and `parent_id`, each optional here. */
+/** A location body: `id` (create only), `name`, `code` (edit only) and `parent_id`, each optional here. */
 function readLocationFields(
   body: unknown,
   keys: readonly string[],
 ): (LocationChanges & { id?: string }) | LocationError {
   const bad = { error: "bad_request" } as const;
   if (!isObject(body)) return bad;
-  if ("code" in body)
+  if ("code" in body && !keys.includes("code"))
     return { error: "invalid", field: "code", problem: "server_assigned" };
   if (Object.keys(body).some((k) => !keys.includes(k))) return bad;
-  const { id, name, parent_id } = body;
+  const { id, name, code, parent_id } = body;
   const isId = (v: unknown): v is string =>
     typeof v === "string" && UUID.test(v);
   if (id !== undefined && !isId(id)) return bad;
   if (name !== undefined && (typeof name !== "string" || name.includes("\0")))
+    return bad;
+  if (code !== undefined && (typeof code !== "string" || code.includes("\0")))
     return bad;
   if (parent_id !== undefined && parent_id !== null && !isId(parent_id))
     return bad;
   return {
     ...(id === undefined ? {} : { id: id.toLowerCase() }),
     ...(name === undefined ? {} : { name }),
+    ...(code === undefined ? {} : { code }),
     ...(parent_id === undefined
       ? {}
       : { parent_id: parent_id === null ? null : parent_id.toLowerCase() }),
@@ -377,8 +396,14 @@ function signedIn(
 export function createApp({
   checkDatabase,
   services,
+  publicUrl,
 }: {
   checkDatabase: DatabaseCheck;
+  /**
+   * The address people open Hum at (`HUM_PUBLIC_URL`), which label links
+   * point at. Unset: the address the print request came from.
+   */
+  publicUrl?: string;
   /** Without them, only the health routes exist. */
   services?: {
     auth: AuthService;
@@ -392,6 +417,8 @@ export function createApp({
     assets?: AssetsService;
     /** Without it, the audit trail routes don't exist. */
     audit?: AuditService;
+    /** Without it, the QR label routes don't exist. */
+    labels?: LabelsService;
     /** Without it, the Conflict Inbox route doesn't exist. */
     conflicts?: ConflictsService;
     /** Without it, the AI settings routes don't exist. */
@@ -417,6 +444,7 @@ export function createApp({
     assetTypes,
     assets,
     audit,
+    labels,
     conflicts,
     ai,
   } = services;
@@ -703,7 +731,11 @@ export function createApp({
     if (!who.ok) return deny(c, who.error, 401);
     const id = c.req.param("id");
     if (!UUID.test(id)) return locationError(c, { error: "not_found" });
-    const fields = readLocationFields(await readBody(c), ["name", "parent_id"]);
+    const fields = readLocationFields(await readBody(c), [
+      "name",
+      "code",
+      "parent_id",
+    ]);
     if ("error" in fields) return locationError(c, fields);
     const result = await locations.update(who.identity.person_id, id, fields);
     return "error" in result ? locationError(c, result) : c.json(result);
@@ -922,6 +954,47 @@ export function createApp({
         id.toLowerCase(),
       );
       return "error" in result ? auditError(c, result) : csv(c, result.csv);
+    });
+  }
+
+  if (labels) {
+    const labelError = (c: Context, error: LabelError) =>
+      c.json(error, LABEL_STATUS[error.error]);
+
+    app.get("/api/labels/:token", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const ref = parseLabelToken(c.req.param("token"));
+      if (!ref) return c.json({ outcome: "unknown" });
+      return c.json(await labels.lookup(who.identity.person_id, ref));
+    });
+
+    app.post("/api/sites/:siteId/labels", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return labelError(c, { error: "not_found" });
+      const request = parseLabelPrintRequest(await readBody(c));
+      if (!request) return labelError(c, { error: "bad_request" });
+      const origin = c.req.header("origin") ?? "";
+      const server =
+        publicUrl ?? (ORIGIN.test(origin) ? origin : new URL(c.req.url).origin);
+      const result = await labels.print(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        request,
+        server.replace(/\/+$/, ""),
+      );
+      if ("error" in result) return labelError(c, result);
+      c.header("Content-Type", "application/pdf");
+      c.header(
+        "Content-Disposition",
+        `${request.handoff === "download" ? "attachment" : "inline"}; filename="hum-labels.pdf"`,
+      );
+      c.header("Cache-Control", "no-store");
+      c.header("X-Hum-Labels", String(result.labels));
+      c.header("X-Hum-Pages", String(result.pages));
+      return c.body(result.pdf as Uint8Array<ArrayBuffer>, 200);
     });
   }
 

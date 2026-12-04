@@ -167,6 +167,16 @@ function commandRefusal(change: Change, result: AssetCommandError): Receipt {
   }
 }
 
+/** A device's fields as pg sends them: a list as JSON (jsonb), never a Postgres array. */
+function forDb(fields: Record<string, Json>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(fields).map(([k, v]) => [
+      k,
+      Array.isArray(v) ? JSON.stringify(v) : v,
+    ]),
+  );
+}
+
 /**
  * The time a device says it made a change, or null when it isn't a time
  * Hum can keep. A time later than when Hum received it is kept as sent;
@@ -281,7 +291,12 @@ export function createSyncService({
 
     let current: Pick<RecordFields, "version" | "field_versions"> = row;
     if (Object.keys(write).length > 0)
-      current = await updateRecord(tx, entry.table, change.record_id, write);
+      current = await updateRecord(
+        tx,
+        entry.table,
+        change.record_id,
+        forDb(write),
+      );
 
     const conflicts: ConflictRef[] = [];
     for (const clash of clashes) {
@@ -334,7 +349,7 @@ export function createSyncService({
   ): Promise<Receipt> {
     if (change.op === "create") {
       const created = await createRecord(tx, entry.table, {
-        ...change.fields,
+        ...forDb(change.fields),
         id: change.record_id,
         ...(entry.scope === "site_id" ? { site_id: change.site_id } : {}),
       });
@@ -708,7 +723,8 @@ export function createSyncService({
     const unwritable = Object.keys(change.fields).find(
       (f) =>
         !entry.writable.includes(f) &&
-        !(change.op === "create" && entry.createOnly?.includes(f)),
+        !(change.op === "create" && entry.createOnly?.includes(f)) &&
+        !(change.op === "update" && entry.updateOnly?.includes(f)),
     );
     if (unwritable) return refuse(change, "field_not_writable", unwritable);
 

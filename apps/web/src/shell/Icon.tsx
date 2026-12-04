@@ -243,6 +243,17 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M11 17.5h2" />
     </>
   ),
+  printer: (
+    <>
+      <path d="M7 8V4h10v4M7 17H5a2 2 0 0 1-2-2v-4a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v4a2 2 0 0 1-2 2h-2" />
+      <path d="M7 14h10v6H7zM17.5 11h.1" />
+    </>
+  ),
+  link: (
+    <>
+      <path d="M10 13.9l4-4M6.2 12.3l-2.3 2.3a3.9 3.9 0 0 0 5.5 5.5l4-4M17.8 11.7l2.3-2.3a3.9 3.9 0 0 0-5.5-5.5l-4 4" />
+    </>
+  ),
   download: <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" />,
   "source-import": (
     <>

@@ -6,6 +6,7 @@ import {
   assetStateLabels,
   type CriticalityAnswers,
   formatAssetValue,
+  type LabelRef,
   nameplateFields,
   placeName,
   recentArrival,
@@ -22,6 +23,11 @@ import {
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { critChip, setsLevelText, sourcesText } from "../criticality-model.ts";
+import {
+  LabelChoice,
+  type LabelSelection,
+  SelectAllLabels,
+} from "../labels/LabelChoice.tsx";
 import { locationsCopy } from "../locations-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
@@ -112,18 +118,28 @@ export function AssetRowView({
   childrenBelow,
   onOpen,
   menuCell = false,
+  labelSelection,
 }: {
   row: AssetRow;
   type?: AssetType;
   childrenBelow: number;
   onOpen: () => void;
   menuCell?: boolean;
+  labelSelection?: LabelSelection;
 }) {
   return (
     <tr
       className={`loc-content-row${row.state !== "in_service" ? " asset-row-muted" : ""}`}
       onClick={onOpen}
     >
+      {labelSelection ? (
+        <td className="lbl-choice-cell">
+          <LabelChoice
+            record={{ ...row, kind: "asset" }}
+            selection={labelSelection}
+          />
+        </td>
+      ) : null}
       <td className="loc-col-code loc-code">{row.code}</td>
       <td className="loc-col-name">
         <button
@@ -163,9 +179,22 @@ export function AssetRowView({
   );
 }
 
-export function AssetColumns({ menu = false }: { menu?: boolean }) {
+export function AssetColumns({
+  menu = false,
+  labelSelection,
+  labelRecords = [],
+}: {
+  menu?: boolean;
+  labelSelection?: LabelSelection;
+  labelRecords?: readonly LabelRef[];
+}) {
   return (
     <tr>
+      {labelSelection ? (
+        <th scope="col" className="lbl-choice-cell">
+          <SelectAllLabels records={labelRecords} selection={labelSelection} />
+        </th>
+      ) : null}
       <th scope="col" className="loc-col-code">
         {words.code}
       </th>
@@ -191,9 +220,11 @@ export function AssetColumns({ menu = false }: { menu?: boolean }) {
 export function AssetPage({
   asset,
   assets,
+  labelSelection,
 }: {
   asset: AssetRow;
   assets: Assets;
+  labelSelection?: LabelSelection;
 }) {
   const [page, setPage] = useState(0);
   const detail = assets.activeDetail;
@@ -371,13 +402,20 @@ export function AssetPage({
           <>
             <table className="loc-table asset-table asset-children-table">
               <thead>
-                <AssetColumns />
+                <AssetColumns
+                  labelSelection={labelSelection}
+                  labelRecords={children.map((child) => ({
+                    kind: "asset",
+                    id: child.id,
+                  }))}
+                />
               </thead>
               <tbody>
                 {children.slice(start, start + tablePageSize).map((child) => (
                   <AssetRowView
                     key={child.id}
                     row={child}
+                    labelSelection={labelSelection}
                     type={assets.assetTypes.get(child.asset_type_id ?? "")}
                     childrenBelow={assets.tree.children(child.id).length}
                     onOpen={() => assets.openAsset(child)}
@@ -440,10 +478,12 @@ export function AssetRail({
   siteName,
   asset,
   assets,
+  qrCard,
 }: {
   siteName: string;
   asset: AssetRow;
   assets: Assets;
+  qrCard?: ReactNode;
 }) {
   const detail = assets.activeDetail?.ok ? assets.activeDetail.value : null;
   const parents = assets.tree.parents(asset.id);
@@ -592,6 +632,7 @@ export function AssetRail({
             ) : null}
           </dl>
         )}
+        {assets.railTab === "activity" ? null : qrCard}
       </div>
     </aside>
   );

@@ -25,6 +25,7 @@ interface WritableTable extends TableBase {
   writable: readonly string[];
   /** Fields a device may set on create only; an update sending one is refused. */
   createOnly?: readonly string[];
+  updateOnly?: readonly string[];
   /**
    * What one of the person's roles at the site must allow, checked when the
    * change arrives. "membership": any member may write (test registries).
@@ -59,6 +60,7 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     scope: "site_id",
     ops: ["create", "update"],
     writable: ["name", "parent_id"],
+    updateOnly: ["code"],
     needs: "editAssetsAndLocations",
   },
   {
@@ -75,9 +77,26 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
       "field_values",
     ],
     createOnly: ["location_id", "parent_id", "state"],
+    updateOnly: ["code"],
     needs: "editAssetsAndLocations",
     // State, move, retire and restore come only as whole commands (#71).
     commands: assetCommandAction,
+  },
+  // Each label PDF a phone handed off, recorded once it uploads (#73). Add
+  // only: printing is its own role table row and writes no record.
+  {
+    table: "label_print",
+    scope: "site_id",
+    ops: ["create"],
+    writable: [
+      "handoff",
+      "size",
+      "stock",
+      "cut_guides",
+      "label_count",
+      "entries",
+    ],
+    needs: "printQrLabels",
   },
   // What each command did to each asset, for Activity and Moved out (#71).
   {

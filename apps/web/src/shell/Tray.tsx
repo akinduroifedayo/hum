@@ -1,6 +1,7 @@
 import { type RefObject, useMemo, useRef, useState } from "react";
 import { assetsCopy as assetWords } from "../assets-copy.ts";
 import { assetNavigation, searchAssets } from "../assets-model.ts";
+import type { LabelSelection } from "../labels/LabelChoice.tsx";
 import { LocationTree } from "../locations/LocationTree.tsx";
 import type { Assets } from "../locations/useAssets.ts";
 import type { Locations } from "../locations/useLocations.ts";
@@ -16,6 +17,7 @@ export function Tray({
   siteName,
   onClose,
   onOpened,
+  labelSelection,
 }: {
   locations: Locations;
   assets: Assets;
@@ -24,6 +26,7 @@ export function Tray({
   onClose?: () => void;
   /** A row was chosen with a click or Enter (the drawer closes on it). */
   onOpened?: () => void;
+  labelSelection?: LabelSelection;
 }) {
   const { state, dispatch } = locations;
   const { query, search, load, expanded } = state;
@@ -192,6 +195,7 @@ export function Tray({
             list={list}
             siteName={siteName}
             onOpened={onOpened}
+            labelSelection={labelSelection}
           />
         )}
       </div>

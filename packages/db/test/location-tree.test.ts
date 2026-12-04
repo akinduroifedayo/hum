@@ -216,7 +216,7 @@ describe("location tree rules hold for every writer", () => {
     assert.equal(made.code, "LOC-0001");
   });
 
-  it("keeps the code through renames and moves, and refuses changing it", async () => {
+  it("keeps the code through renames and moves; an edited one stays unique in the site", async () => {
     const plant = await site("Keep Plant");
     const hall = await add(plant, "Hall");
     const room = await add(plant, "Room");
@@ -226,17 +226,32 @@ describe("location tree rules hold for every writer", () => {
         parent_id: hall.id,
       }),
     );
-    await assert.rejects(
-      write((tx) =>
-        updateRecord(tx, "location", room.id, { code: "LOC-0009" }),
-      ),
-      { code: "P0001", message: "location_code_fixed" },
-    );
-    const row = await appPool.query<{ code: string }>(
+    let row = await appPool.query<{ code: string }>(
       "SELECT code FROM location WHERE id = $1",
       [room.id],
     );
     assert.equal(row.rows[0]?.code, "LOC-0002");
+    await write((tx) =>
+      updateRecord(tx, "location", room.id, { code: "LOC-0009" }),
+    );
+    await assert.rejects(
+      write((tx) =>
+        updateRecord(tx, "location", hall.id, { code: "LOC-0009" }),
+      ),
+      { code: "P0001", message: "code_taken" },
+    );
+    await assert.rejects(
+      write((tx) =>
+        updateRecord(tx, "location", hall.id, { code: "AST-0001" }),
+      ),
+      { code: "P0001", message: "code_invalid" },
+    );
+    assert.equal((await add(plant, "Yard")).code, "LOC-0010");
+    row = await appPool.query<{ code: string }>(
+      "SELECT code FROM location WHERE id = $1",
+      [room.id],
+    );
+    assert.equal(row.rows[0]?.code, "LOC-0009");
   });
 
   it("counts past 9999 and skips codes that aren't LOC-<number>", async () => {

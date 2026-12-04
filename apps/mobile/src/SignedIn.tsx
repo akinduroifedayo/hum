@@ -1,8 +1,13 @@
+import { labelsPdf } from "@hum/labels/pdf";
 import {
   type AssetTypesView,
   assetCommandAction,
+  buildAssetTree,
+  CODE_MESSAGES,
   currentRole,
   currentSite,
+  type LabelRecord,
+  labelRecordsUnder,
   mayHere,
   pickableAssetTypes,
   type Role,
@@ -60,6 +65,22 @@ import {
   reviewOf,
   settleFields,
 } from "./inbox/model.ts";
+import { lookUpLabel } from "./labels/api.ts";
+import { labelCopy as labelWords } from "./labels/copy.ts";
+import { EditCode } from "./labels/EditCode";
+import { phoneLabelFonts, preparePdf } from "./labels/handoff.ts";
+import {
+  type LabelVia,
+  matchOutcome,
+  type OpenedLabel,
+  type PhoneLabelOutcome,
+  savedMatches,
+  scanOnPhone,
+  serverScan,
+} from "./labels/lookup.ts";
+import { PrintScreen } from "./labels/PrintScreen";
+import { type PhonePrint, printRecord } from "./labels/print.ts";
+import { ScanScreen } from "./labels/ScanScreen";
 import type { AssetsData } from "./locations/AssetsTab";
 import { refusalText } from "./locations/copy.ts";
 import { editLocations, locationsOf } from "./locations/store.ts";
@@ -120,6 +141,20 @@ export function SignedIn({
   const [preview, setPreview] = useState<Preview | null>(null);
   const [screen, setScreen] = useState<ManageOverlay | null>(null);
   const [auditRecord, setAuditRecord] = useState<RecordPick | null>(null);
+  const [labelScreen, setLabelScreen] = useState<
+    | {
+        kind: "print";
+        records: readonly LabelRecord[];
+        initial: readonly LabelRecord[];
+      }
+    | { kind: "scan" }
+    | { kind: "code"; record: LabelRecord }
+    | null
+  >(null);
+  const [pendingScan, setPendingScan] = useState<
+    (OpenedLabel & { siteId: string }) | null
+  >(null);
+  const [shownScan, setShownScan] = useState<OpenedLabel | null>(null);
   /** Opened from a record's `Open in audit trail`: that record, and where to go back to. */
   const [auditFrom, setAuditFrom] = useState<{
     record: RecordPick;
@@ -362,6 +397,29 @@ export function SignedIn({
         })
       : [];
   }, [ready, mayReadRecords, siteId, revision, types, me.id, me.name]);
+  const scannedRecord =
+    pendingScan?.siteId === siteId && mayReadRecords
+      ? pendingScan.record.kind === "asset"
+        ? assetNodes.find((row) => row.id === pendingScan.record.id)
+        : nodes.find((row) => row.id === pendingScan.record.id)
+      : undefined;
+  useEffect(() => {
+    if (!pendingScan || !scannedRecord) return;
+    const record = {
+      ...pendingScan.record,
+      name: scannedRecord.name,
+      code: scannedRecord.code,
+    };
+    setShownScan({
+      record,
+      offline: pendingScan.offline,
+      via: pendingScan.via,
+    });
+    setLabelScreen(null);
+    setScreen(null);
+    setAuditRecord({ table: record.kind, id: record.id, label: record.name });
+    setPendingScan(null);
+  }, [pendingScan, scannedRecord]);
   useEffect(() => {
     if (
       !siteId ||
@@ -610,6 +668,87 @@ export function SignedIn({
     setRevision((r) => r + 1);
     lane.current?.sync();
   };
+  const openRecord = (
+    record: LabelRecord,
+    via: LabelVia,
+    targetSite = currentSite(session).id,
+  ) => {
+    const cached = opened?.record(record.kind, record.id);
+    setPendingScan({
+      record,
+      siteId: targetSite,
+      offline: connection !== "online",
+      via,
+    });
+    if (!cached || cached.site_id !== targetSite) lane.current?.sync();
+  };
+  const saveLabelCode = (record: LabelRecord, code: string): string | null => {
+    const siteId = currentSite(session).id;
+    const saved = opened?.record(record.kind, record.id);
+    if (
+      !opened ||
+      !mayHere(session, "editAssetsAndLocations") ||
+      !saved ||
+      saved.site_id !== siteId ||
+      saved.data.deleted_at != null ||
+      saved.data.state === "retired" ||
+      typeof saved.data.code !== "string"
+    )
+      return labelWords.codeUnavailable;
+    if (saved.data.code !== code) {
+      if ([...nodes, ...assetNodes].some((row) => row.code === code))
+        return CODE_MESSAGES.code_taken;
+      opened.update(record.kind, record.id, { code });
+      onLocalWrite();
+    }
+    setLabelScreen(null);
+    return null;
+  };
+  const closeScan = () => {
+    setPendingScan(null);
+    setLabelScreen(null);
+  };
+  /** A scanned QR code: saved records first, then Hum when there's a connection. */
+  const resolveScan = async (text: string): Promise<PhoneLabelOutcome> => {
+    if (!opened) return { outcome: "offline_miss" };
+    const local = scanOnPhone({
+      text,
+      server,
+      session,
+      store: opened,
+      openSiteId: currentSite(session).id,
+      online: connection === "online",
+    });
+    if (local.outcome !== "ask_server") return local;
+    const answer = await lookUpLabel(server, token, local.ref);
+    if (answer.kind === "ok")
+      return serverScan(answer.value, session, currentSite(session).id);
+    if (
+      answer.kind === "refused" &&
+      (answer.error.error === "signed_out" ||
+        answer.error.error === "session_ended")
+    )
+      onLost(answer.error.error);
+    return { outcome: "offline_miss" };
+  };
+  /**
+   * Makes the PDF on the phone, queues the print's record in the outbox (it
+   * uploads when the phone syncs) and hands the PDF off. Never writes a record.
+   */
+  const printLabels = async (print: PhonePrint) => {
+    if (!opened || !mayHere(session, "printQrLabels"))
+      throw new Error("not allowed");
+    const pdf = await labelsPdf({
+      records: print.records,
+      options: print.options,
+      server,
+      fonts: await phoneLabelFonts(),
+    });
+    const handOff = await preparePdf(pdf, print.handoff);
+    opened.create("label_print", currentSite(session).id, printRecord(print));
+    onLocalWrite();
+    await handOff();
+  };
   const locations: AssetsData = {
     nodes,
     assets: assetNodes,
@@ -658,6 +797,25 @@ export function SignedIn({
     timeZone: currentSite(session).time_zone,
     audit: recordAudit,
     revision,
+    labels: {
+      scan: () => setLabelScreen({ kind: "scan" }),
+      editCode: mayHere(session, "editAssetsAndLocations")
+        ? (record) => setLabelScreen({ kind: "code", record })
+        : undefined,
+      opened: shownScan,
+      dismissOpened: () => setShownScan(null),
+      print: mayHere(session, "printQrLabels")
+        ? (initial) =>
+            setLabelScreen({
+              kind: "print",
+              records: labelRecordsUnder(
+                buildAssetTree(nodes, assetNodes),
+                null,
+              ),
+              initial,
+            })
+        : undefined,
+    },
     review: (table, id) => (opened ? reviewOf(opened, inbox, table, id) : null),
   };
   const live = liveStatus({
@@ -856,6 +1014,66 @@ export function SignedIn({
               setScreen(auditFrom?.back ?? null);
               setAuditFrom(null);
             }}
+          />
+        </ShellProvider>
+      ) : null}
+      {labelScreen?.kind === "code" ? (
+        <ShellProvider platform={platform}>
+          <EditCode
+            record={labelScreen.record}
+            onSave={(code) => saveLabelCode(labelScreen.record, code)}
+            onClose={() => setLabelScreen(null)}
+          />
+        </ShellProvider>
+      ) : null}
+      {labelScreen?.kind === "print" ? (
+        <ShellProvider platform={platform}>
+          <PrintScreen
+            records={labelScreen.records}
+            initial={labelScreen.initial}
+            units={profile.view.organisation.units}
+            server={server}
+            onPrint={printLabels}
+            onClose={() => setLabelScreen(null)}
+          />
+        </ShellProvider>
+      ) : null}
+      {labelScreen?.kind === "scan" ? (
+        <ShellProvider platform={platform}>
+          <ScanScreen
+            siteName={currentSite(session).name}
+            status={shellStatus}
+            resolve={resolveScan}
+            matches={(query) =>
+              opened
+                ? savedMatches({
+                    query,
+                    session,
+                    store: opened,
+                    openSiteId: currentSite(session).id,
+                  })
+                : []
+            }
+            decide={(found) =>
+              matchOutcome(found, session, currentSite(session).id)
+            }
+            nameOfSite={(id) =>
+              session.sites.find((s) => s.id === id)?.name ?? ""
+            }
+            opening={
+              pendingScan
+                ? connection !== "online"
+                  ? "offline"
+                  : "loading"
+                : null
+            }
+            onClearOpening={() => setPendingScan(null)}
+            onOpen={openRecord}
+            onSwitch={(siteId, record, via) => {
+              const site = session.sites.find((s) => s.id === siteId);
+              if (site && openSite(site.code)) openRecord(record, via, siteId);
+            }}
+            onClose={closeScan}
           />
         </ShellProvider>
       ) : null}

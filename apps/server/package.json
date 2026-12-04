@@ -16,6 +16,7 @@
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@hum/db": "workspace:*",
+    "@hum/labels": "workspace:*",
     "@hum/session": "workspace:*",
     "@hum/sync": "workspace:*",
     "hono": "^4.13.23",
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",
+    "pdf-lib": "1.17.1",
     "typescript": "^5.9.3"
   }
 }

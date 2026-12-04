@@ -166,7 +166,7 @@ export function useLocations({
     dispatch,
     editable,
     online,
-    menu: editable ? menu : null,
+    menu,
     openMenu,
     closeMenu,
     startAdd,

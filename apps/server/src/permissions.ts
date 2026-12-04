@@ -100,6 +100,9 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/audit/exports": exportAudit,
   "GET /api/sites/:siteId/audit/exports": exportAudit,
   "GET /api/sites/:siteId/audit/exports/:id": exportAudit,
+  // Lookup answers only what the person may read at the label's site.
+  "GET /api/labels/:token": read,
+  "POST /api/sites/:siteId/labels": { kind: "action", action: "printQrLabels" },
   // Every reader gets the Needs review markers; the details follow
   // Foundation rule 14 inside, and choices go through sync push.
   "GET /api/sites/:siteId/conflicts": read,

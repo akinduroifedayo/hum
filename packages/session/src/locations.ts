@@ -1,3 +1,4 @@
+import { type CodeProblem, isCodeProblem } from "./labels.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
 
 /** One live location of a site, as the locations API answers it. */
@@ -7,7 +8,7 @@ export interface LocationRow {
   /** null: directly under the site. */
   parent_id: string | null;
   name: string;
-  /** LOC-0012: unique in the site, assigned by the server only (Foundation rule 3). */
+  /** LOC-0012: unique in the site; the server gives it, a person may edit it (Foundation rule 3). */
   code: string;
   version: number;
   /** ISO 8601. */
@@ -28,27 +29,32 @@ export interface NewLocation {
   parent_id: string | null;
 }
 
-/** `PATCH /api/locations/:id`: rename, move, or both. */
+/** `PATCH /api/locations/:id`: rename, recode, move, or any of them. */
 export interface LocationChanges {
   name?: string;
+  /** Normalised by the server (`normaliseCode`); never on a create. */
+  code?: string;
   parent_id?: string | null;
 }
 
 export type LocationNameProblem = "blank" | "too_long";
 
-/** A create or edit that sent a code: only the server sets one (until #73). */
-export type LocationCodeProblem = "server_assigned";
+/** A create that sent a code (only the server gives one), or an edited code that breaks the rule. */
+export type LocationCodeProblem = "server_assigned" | CodeProblem;
 
-/** A move the database refused; the API answers 409 with it. */
+/** A move or code edit the database refused; the API answers 409 with it. */
 export type TreeRefusal =
   | "location_cycle"
   | "location_parent_missing"
-  | "location_parent_other_site";
+  | "location_parent_other_site"
+  /** Another asset or location at the site has the code. */
+  | "code_taken";
 
 export const TREE_REFUSALS: readonly TreeRefusal[] = [
   "location_cycle",
   "location_parent_missing",
   "location_parent_other_site",
+  "code_taken",
 ];
 
 /** The `error` of every 4xx answer from the locations API. */
@@ -131,6 +137,7 @@ export function parseLocationError(body: unknown): LocationError | null {
     case "location_cycle":
     case "location_parent_missing":
     case "location_parent_other_site":
+    case "code_taken":
     case "signed_out":
     case "session_ended":
       return { error: body.error };
@@ -140,7 +147,10 @@ export function parseLocationError(body: unknown): LocationError | null {
         (body.problem === "blank" || body.problem === "too_long")
       )
         return { error: "invalid", field: "name", problem: body.problem };
-      if (body.field === "code" && body.problem === "server_assigned")
+      if (
+        body.field === "code" &&
+        (body.problem === "server_assigned" || isCodeProblem(body.problem))
+      )
         return { error: "invalid", field: "code", problem: body.problem };
       return null;
     default:
