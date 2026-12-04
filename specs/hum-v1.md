@@ -402,13 +402,14 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Approve a safety procedure | no | no | no | no | no | no | yes | yes | yes |
 | Settle anyone's conflict; work the review queue | no | no | no | no | no | no | yes | yes | yes |
 | Add people and give roles | no | no | no | no | no | no | no | no | yes |
+| Invite a contractor guest (assets rule 8) | no | no | no | no | yes | no | yes | yes | yes |
 | Create and edit sites | no | no | no | no | no | no | no | no | yes |
 | Create, assign and schedule work orders (technicians still create on-the-spot work, WO rule 4) | no | no | no | no | yes | no | no | no | no |
 | Triage requests and pick their urgency | no | no | no | no | yes | no | no | no | no |
 | Build checklists and save checklist templates | no | no | no | no | yes | no | no | no | no |
 | Confirm a close-out for a technician who cannot (WO rule 11) | no | no | no | no | yes | no | yes | yes | yes |
 
-The four work order rows are Ife's picks of 2026-12-03 (Q8: "Planner owns it"; close-out: "Also Planner"). Other work order rows (readiness checks, downtime, locking the week, inviting a contractor guest) and the PM, parts and purchasing rows come with their tickets.
+The four work order rows are Ife's picks of 2026-12-03 (Q8: "Planner owns it"; close-out: "Also Planner"). Inviting a contractor guest is Ife's pick of 2026-12-03 ("Also Planner", beside Supervisor, Manager and Admin). Other work order rows (readiness checks, downtime, locking the week) and the PM, parts and purchasing rows come with their tickets.
 
 ## Documents and work instructions rules
 
