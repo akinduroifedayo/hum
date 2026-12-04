@@ -203,7 +203,10 @@ export function AuthFrame({
     <FormBusy.Provider value={busy}>
       <KeyboardAvoidingView
         behavior="padding"
-        style={[styles.fill, { backgroundColor: background }]}
+        style={[
+          styles.fill,
+          { backgroundColor: background, paddingTop: insets.top },
+        ]}
       >
         <ScrollView
           style={styles.fill}
@@ -211,7 +214,7 @@ export function AuthFrame({
           contentContainerStyle={[
             styles.scroll,
             {
-              paddingTop: insets.top + (showMark ? markTop : size.headerTop),
+              paddingTop: showMark ? markTop : size.headerTop,
               paddingHorizontal: size.margin,
             },
           ]}
