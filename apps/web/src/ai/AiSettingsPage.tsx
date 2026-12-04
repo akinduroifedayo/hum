@@ -864,10 +864,7 @@ function ProviderSetup({
             type="button"
             className="hum-btn hum-btn--secondary"
             disabled={checking}
-            onClick={() => {
-              cancel();
-              onBack();
-            }}
+            onClick={state.open ? cancel : onBack}
           >
             {aiCopy.cancel}
           </button>
