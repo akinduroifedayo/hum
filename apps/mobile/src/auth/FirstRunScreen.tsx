@@ -155,13 +155,18 @@ export function FirstRunScreen({
       help={copy.intro(organisation)}
       busy={loading}
       primary={
-        <PrimaryButton
-          label={step === 2 ? firstRun.create : firstRun.next}
-          loadingLabel={firstRun.creating(organisation)}
-          loading={loading}
-          disabled={waiting}
-          onPress={next}
-        />
+        <>
+          {note === "failed" ? (
+            <Note tone="redline" body={firstRun.problems.failed} />
+          ) : null}
+          <PrimaryButton
+            label={step === 2 ? firstRun.create : firstRun.next}
+            loadingLabel={firstRun.creating(organisation)}
+            loading={loading}
+            disabled={waiting}
+            onPress={next}
+          />
+        </>
       }
       below={<TextButton label={firstRun.back} tone="neutral" onPress={back} />}
       footnote={copy.footer ? <Footnote>{copy.footer}</Footnote> : null}
@@ -173,9 +178,6 @@ export function FirstRunScreen({
           title={firstRun.noConnection.title}
           body={firstRun.noConnection.body}
         />
-      ) : null}
-      {note === "failed" ? (
-        <Note tone="neutral" body={firstRun.problems.failed} />
       ) : null}
       {step === 0 ? (
         <FieldGroup>
