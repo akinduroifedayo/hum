@@ -721,4 +721,17 @@ describe("audit words", () => {
     assert.ok(texts.length > 60);
     assertNoBannedTerms(texts);
   });
+
+  it("summarizes the site, active filters and entry count before export", () => {
+    assert.equal(
+      exporting.summary(
+        "Cedar Park Plant",
+        ["AST-0001 Drive Motor M-304"],
+        5002,
+      ),
+      "Site: Cedar Park Plant\nFilters: AST-0001 Drive Motor M-304\nEntries: 5,002",
+    );
+    assert.match(exporting.rowFields(true), /\bEmail\b/);
+    assert.doesNotMatch(exporting.rowFields(false), /\bEmail\b/);
+  });
 });

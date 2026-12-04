@@ -198,6 +198,10 @@ export const exporting = {
   body: "A CSV file with every entry that matches your filters. Entries stay in Hum after you export.",
   largeBody:
     "This is a large export, so Hum prepares it in the background. You can keep working or leave this page; you’ll get a download link here when the file is ready. Entries stay in Hum after you export.",
+  summary: (site: string, filters: readonly string[], count: number) =>
+    `Site: ${site}\nFilters: ${filters.join(" · ") || "None"}\nEntries: ${grouped(count)}`,
+  rowFields: (admin: boolean) =>
+    `Each row has: When made (site time and UTC), Received by Hum, Made offline, Company-wide, Source, Run, Who and their role at the time${admin ? ", Email" : ""}, Record code and name, Change, Field, Was, Now, AI decision, Reason.`,
   timeZone: (zone: string) =>
     `Times are in ${zone}, with UTC alongside in each row.`,
   cancel: "Cancel",

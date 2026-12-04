@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { OptionSheet } from "../asset-types/ui";
+import { timeZoneLabel } from "../auth/first-run.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { SyncPill } from "../shell/parts";
@@ -69,6 +70,7 @@ type Picking = "date" | "person" | "record" | "change" | "source" | null;
 export function AuditTrailScreen({
   access,
   mayExport,
+  maySeeEmails,
   status,
   record,
   onAway,
@@ -76,6 +78,7 @@ export function AuditTrailScreen({
 }: {
   access: AuditAccess;
   mayExport: boolean;
+  maySeeEmails: boolean;
   status: ShellStatus;
   /** Opened from a record's `Open in audit trail`: the Record filter is on. */
   record: RecordPick | null;
@@ -147,6 +150,14 @@ export function AuditTrailScreen({
     picked.actor === null
       ? null
       : (t?.people.find((p) => p.id === picked.actor)?.name ?? null);
+  const exportFilters = [
+    searching ? `${words.search}: ${picked.q.trim()}` : null,
+    picked.range === "any" ? null : filterCopy.ranges[picked.range],
+    picked.actor === null ? null : (personName ?? filterCopy.person),
+    picked.record?.label,
+    picked.kind,
+    ...picked.sources,
+  ].filter((name): name is string => Boolean(name));
 
   const background =
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
@@ -363,7 +374,9 @@ export function AuditTrailScreen({
               label={exporting.action}
               strong
               align="end"
-              onPress={() => t && exports.start(t.total)}
+              onPress={() =>
+                t && exports.start(t.total, exportFilters, maySeeEmails)
+              }
             />
           ) : (
             <SyncPill status={status} />
@@ -779,11 +792,16 @@ function useExport(
     job,
     downloaded,
     /** The platform dialog with the count on its button. */
-    start: (count: number) => {
+    start: (count: number, filters: readonly string[], admin: boolean) => {
       const big = count > BACKGROUND_EXPORT;
       Alert.alert(
         exporting.title,
-        `${big ? exporting.largeBody : exporting.body}\n\n${exporting.timeZone(access.timeZone)}`,
+        [
+          big ? exporting.largeBody : exporting.body,
+          exporting.summary(access.siteName, filters, count),
+          exporting.rowFields(admin),
+          exporting.timeZone(timeZoneLabel(access.timeZone)),
+        ].join("\n\n"),
         [
           { text: exporting.cancel, style: "cancel" },
           {

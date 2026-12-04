@@ -779,6 +779,7 @@ export function SignedIn({
             key={`${recordAudit.scope.siteId}|${auditFrom?.record.id ?? ""}`}
             access={recordAudit}
             mayExport={mayOpenTrail}
+            maySeeEmails={mayHere(session, "managePeople")}
             status={shellStatus}
             record={auditFrom?.record ?? null}
             onAway={setAwayExport}
