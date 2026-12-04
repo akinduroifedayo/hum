@@ -4,6 +4,7 @@ import {
   assetsCopy as assetWords,
   lifecycleCopy as lifecycleWords,
 } from "../assets-copy.ts";
+import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { LabelChoice, type LabelSelection } from "../labels/LabelChoice.tsx";
 import { labelsCopy as labelWords } from "../labels-copy.ts";
 import { MovedOut } from "../locations/AssetActivity.tsx";
@@ -592,6 +593,7 @@ function Contents({
           </p>
         ) : null}
       </div>
+      {self ? <ReviewBanner table="location" id={self.id} /> : null}
       <table className="loc-table asset-table">
         <thead>
           <AssetColumns
@@ -608,7 +610,7 @@ function Contents({
             <tr className="loc-draft-row">
               {labelSelection ? <td /> : null}
               <td className="loc-col-code" />
-              <td colSpan={4}>
+              <td colSpan={5}>
                 <DraftForm
                   {...draft}
                   label={words.newLocationName}
@@ -628,7 +630,7 @@ function Contents({
               <tr key={row.id} className="loc-draft-row">
                 {labelSelection ? <td /> : null}
                 <td className="loc-col-code loc-code">{row.code}</td>
-                <td colSpan={4}>
+                <td colSpan={5}>
                   <DraftForm
                     {...draft}
                     label={words.locationName(row.code)}
@@ -668,7 +670,7 @@ function Contents({
             ))}
           {count === 0 && edit.kind !== "adding" ? (
             <tr>
-              <td colSpan={labelSelection ? 6 : 5} className="loc-nothing">
+              <td colSpan={labelSelection ? 7 : 6} className="loc-nothing">
                 {assetWords.noneInside(name)}
               </td>
             </tr>
@@ -743,7 +745,11 @@ function ContentRow({
         </button>
       </td>
       <td className="asset-col-type">{words.location}</td>
-      <td className="asset-col-state loc-count">{assetWords.count(inside)}</td>
+      <td className="asset-col-state loc-count">
+        {assetWords.count(inside)}
+        <ReviewBadge table="location" id={row.id} />
+      </td>
+      <td className="asset-col-crit" />
       <td className="loc-col-menu">
         {mayOpenMenu ? (
           <button

@@ -1,0 +1,756 @@
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import fs from "node:fs";
+import { isIP } from "node:net";
+import {
+  createRecord,
+  type RecordFields,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import {
+  AI_FEATURES,
+  type AiFeature,
+  type AiInstall,
+  type AiMode,
+  type AiProfileView,
+  type AiProviderRequest,
+  type AiSettingsError,
+  type AiSettingsView,
+  type AiSetupMode,
+  type AiStatus,
+  aiFeatures,
+  isAiSetupMode,
+} from "@hum/session";
+import type { Pool, PoolClient } from "pg";
+import {
+  actAs,
+  type HeldRoles,
+  mayEditSite,
+  rolesAt,
+  siteVisibleTo,
+} from "./access.ts";
+
+export interface AiProfile {
+  id: string;
+  label: string;
+  /** No trailing slash. */
+  base_url: string;
+  /** A body-free GET that proves the destination and credential answer. */
+  check_path: string;
+  /** Where a feature's request is posted. */
+  request_path: string;
+}
+
+export interface AiConfig {
+  install: AiInstall;
+  /** Hum Cloud's provider, with its key; null until the operator sets both. */
+  managed: { profile: AiProfile; secret: string } | null;
+  providers: readonly AiProfile[];
+  agents: readonly AiProfile[];
+  localServers: readonly AiProfile[];
+  /** Seals site keys and tokens; required once any site may store one. */
+  secretKey: Buffer | null;
+}
+
+export class AiConfigError extends Error {
+  override name = "AiConfigError";
+}
+
+const PROFILE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const PROFILE_KEYS = [
+  "id",
+  "label",
+  "base_url",
+  "check_path",
+  "request_path",
+  "no_training",
+];
+const CONFIG_KEYS = [
+  "install",
+  "managed",
+  "providers",
+  "agents",
+  "local_servers",
+];
+const CHECK_TIMEOUT_MS = 8000;
+const SEND_TIMEOUT_MS = 60_000;
+const MAX_TEXT = 20_000;
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function apiPath(value: unknown, where: string): string {
+  if (
+    typeof value !== "string" ||
+    !value.startsWith("/") ||
+    value.includes("//") ||
+    value.includes("..") ||
+    /[?#\s]/.test(value)
+  )
+    throw new AiConfigError(`${where} must be a path starting with /`);
+  return value;
+}
+
+function isOnSite(host: string): boolean {
+  if (host === "localhost" || host === "[::1]") return true;
+  if (isIP(host) === 4) {
+    const [first, second = 0] = host.split(".").map(Number);
+    return (
+      first === 127 ||
+      first === 10 ||
+      (first === 172 && second >= 16 && second <= 31) ||
+      (first === 192 && second === 168)
+    );
+  }
+  const literal = host.slice(1, -1);
+  return isIP(literal) === 6 && /^f[cd][0-9a-f]{2}:/i.test(literal);
+}
+
+function parseProfile(raw: unknown, where: string, local: boolean): AiProfile {
+  if (!isObject(raw)) throw new AiConfigError(`${where} is not an object`);
+  const unknown = Object.keys(raw).filter((k) => !PROFILE_KEYS.includes(k));
+  if (unknown.length > 0) throw new AiConfigError(`${where} has unknown keys`);
+  if (raw.no_training !== true)
+    throw new AiConfigError(`${where} must say "no_training": true`);
+  const { id, label, base_url } = raw;
+  if (typeof id !== "string" || !PROFILE_ID.test(id))
+    throw new AiConfigError(`${where}.id must match ${PROFILE_ID}`);
+  if (typeof label !== "string" || label.trim() === "" || label.length > 200)
+    throw new AiConfigError(`${where}.label must be 1 to 200 characters`);
+  let url: URL;
+  try {
+    url = new URL(String(base_url));
+  } catch {
+    throw new AiConfigError(`${where}.base_url is not a URL`);
+  }
+  const allowed = local ? ["https:", "http:"] : ["https:"];
+  if (!allowed.includes(url.protocol))
+    throw new AiConfigError(
+      `${where}.base_url must use ${local ? "http or https" : "https"}`,
+    );
+  if (local && !isOnSite(url.hostname))
+    throw new AiConfigError(`${where}.base_url must name a local address`);
+  if (url.username || url.password || url.search || url.hash)
+    throw new AiConfigError(
+      `${where}.base_url can't carry credentials, a query or a fragment`,
+    );
+  return {
+    id,
+    label: label.trim(),
+    base_url: url.href.replace(/\/+$/, ""),
+    check_path: apiPath(raw.check_path, `${where}.check_path`),
+    request_path: apiPath(raw.request_path, `${where}.request_path`),
+  };
+}
+
+function parseList(raw: unknown, where: string, local: boolean): AiProfile[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new AiConfigError(`${where} is not a list`);
+  const list = raw.map((p, i) => parseProfile(p, `${where}[${i}]`, local));
+  const ids = new Set(list.map((p) => p.id));
+  if (ids.size !== list.length)
+    throw new AiConfigError(`${where} repeats a profile id`);
+  return list;
+}
+
+/** The operator's catalog, checked once at start; any mistake stops the server. */
+export function parseAiConfig(
+  raw: unknown,
+  env: { HUM_AI_MANAGED_KEY?: string; HUM_AI_SECRET_KEY?: string },
+): AiConfig {
+  if (!isObject(raw)) throw new AiConfigError("AI config is not an object");
+  const unknown = Object.keys(raw).filter((k) => !CONFIG_KEYS.includes(k));
+  if (unknown.length > 0) throw new AiConfigError("AI config has unknown keys");
+  const install = raw.install ?? "self_host";
+  if (install !== "cloud" && install !== "self_host")
+    throw new AiConfigError('install must be "cloud" or "self_host"');
+  let managed: AiConfig["managed"] = null;
+  if (raw.managed !== undefined && raw.managed !== null) {
+    if (install !== "cloud")
+      throw new AiConfigError("managed is for Hum Cloud only");
+    const secret = env.HUM_AI_MANAGED_KEY?.trim();
+    if (!secret)
+      throw new AiConfigError("managed needs HUM_AI_MANAGED_KEY to be set");
+    managed = { profile: parseProfile(raw.managed, "managed", false), secret };
+  }
+  const providers = parseList(raw.providers, "providers", false);
+  const agents = parseList(raw.agents, "agents", false);
+  const localServers = parseList(raw.local_servers, "local_servers", true);
+  if (localServers.length > 0 && install !== "self_host")
+    throw new AiConfigError("local_servers are for self-host only");
+  let secretKey: Buffer | null = null;
+  if (env.HUM_AI_SECRET_KEY) {
+    secretKey = Buffer.from(env.HUM_AI_SECRET_KEY, "base64");
+    if (secretKey.length !== 32)
+      throw new AiConfigError("HUM_AI_SECRET_KEY must be 32 bytes in base64");
+  } else if (providers.length + agents.length + localServers.length > 0)
+    throw new AiConfigError(
+      "HUM_AI_SECRET_KEY must be set to store site keys and tokens",
+    );
+  return { install, managed, providers, agents, localServers, secretKey };
+}
+
+export const NO_AI: AiConfig = {
+  install: "self_host",
+  managed: null,
+  providers: [],
+  agents: [],
+  localServers: [],
+  secretKey: null,
+};
+
+/** Reads `HUM_AI_CONFIG`; with none set, a self-host install with AI off. */
+export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
+  const file = env.HUM_AI_CONFIG;
+  if (!file) return NO_AI;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    throw new AiConfigError("HUM_AI_CONFIG must name a readable JSON file");
+  }
+  return parseAiConfig(raw, env);
+}
+
+function sealAad(siteId: string, mode: AiSetupMode, profileId: string) {
+  return Buffer.from(`hum-ai:${siteId}:${mode}:${profileId}`);
+}
+
+export function sealSecret(
+  key: Buffer,
+  where: { siteId: string; mode: AiSetupMode; profileId: string },
+  secret: string,
+): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  cipher.setAAD(sealAad(where.siteId, where.mode, where.profileId));
+  const body = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]);
+  return ["v1", iv, cipher.getAuthTag(), body]
+    .map((part) => (typeof part === "string" ? part : part.toString("base64")))
+    .join(":");
+}
+
+/** Throws when the sealed value was moved to another site, mode or profile. */
+export function openSecret(
+  key: Buffer,
+  where: { siteId: string; mode: AiSetupMode; profileId: string },
+  sealed: string,
+): string {
+  const [version, iv, tag, body] = sealed.split(":");
+  if (version !== "v1" || !iv || !tag || body === undefined)
+    throw new Error("unknown sealed secret");
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    key,
+    Buffer.from(iv, "base64"),
+  );
+  decipher.setAAD(sealAad(where.siteId, where.mode, where.profileId));
+  decipher.setAuthTag(Buffer.from(tag, "base64"));
+  return Buffer.concat([
+    decipher.update(Buffer.from(body, "base64")),
+    decipher.final(),
+  ]).toString("utf8");
+}
+
+interface AiRow extends RecordFields {
+  site_id: string;
+  mode: AiMode;
+  resume_mode: Exclude<AiMode, "off"> | null;
+  slot_mode: AiSetupMode | null;
+  profile_id: string | null;
+  profile_label: string | null;
+  secret: string | null;
+  secret_last4: string | null;
+  secret_replaced_at: Date | null;
+  features: Record<string, unknown>;
+}
+
+type Db = Pool | PoolClient;
+
+async function readRow(db: Db, siteId: string): Promise<AiRow | null> {
+  const res = await db.query<AiRow>(
+    "SELECT * FROM site_ai_setting WHERE site_id = $1 AND deleted_at IS NULL",
+    [siteId],
+  );
+  return res.rows[0] ?? null;
+}
+
+function catalogFor(config: AiConfig, mode: AiSetupMode) {
+  return mode === "own_key"
+    ? config.providers
+    : mode === "own_agent"
+      ? config.agents
+      : config.localServers;
+}
+
+const view = (p: { id: string; label: string }): AiProfileView => ({
+  id: p.id,
+  label: p.label,
+});
+
+type Policy =
+  | { kind: "off" }
+  | {
+      kind: "unavailable";
+      reason: "not_configured" | "profile_removed";
+      provider: AiProfileView | null;
+    }
+  | {
+      kind: "ready";
+      profile: AiProfile;
+      /** The credential to present, opened only when used. */
+      secret: () => string | null;
+    };
+
+function modeOf(config: AiConfig, row: AiRow | null): AiMode {
+  return row?.mode ?? (config.install === "cloud" ? "on" : "off");
+}
+
+function policyFor(
+  config: AiConfig,
+  siteId: string,
+  row: AiRow | null,
+): Policy {
+  const mode = modeOf(config, row);
+  if (mode === "off") return { kind: "off" };
+  if (mode === "on") {
+    const managed = config.install === "cloud" ? config.managed : null;
+    return managed
+      ? {
+          kind: "ready",
+          profile: managed.profile,
+          secret: () => managed.secret,
+        }
+      : { kind: "unavailable", reason: "not_configured", provider: null };
+  }
+  const profile =
+    row?.slot_mode === mode
+      ? catalogFor(config, mode).find((p) => p.id === row.profile_id)
+      : undefined;
+  if (
+    !row?.profile_id ||
+    !profile ||
+    !(mode !== "local" || config.install === "self_host")
+  )
+    return {
+      kind: "unavailable",
+      reason: "profile_removed",
+      provider:
+        row?.profile_id && row.profile_label
+          ? { id: row.profile_id, label: row.profile_label }
+          : null,
+    };
+  const { secret } = row;
+  const key = config.secretKey;
+  return {
+    kind: "ready",
+    profile,
+    secret: () =>
+      secret && key
+        ? openSecret(key, { siteId, mode, profileId: profile.id }, secret)
+        : null,
+  };
+}
+
+function statusOf(policy: Policy): AiStatus {
+  return policy.kind === "ready"
+    ? { kind: "ready", provider: view(policy.profile) }
+    : policy;
+}
+
+function featuresOf(row: AiRow | null): Record<AiFeature, boolean> {
+  return Object.fromEntries(
+    aiFeatures.map((f) => [f, row?.features[f] !== false]),
+  ) as Record<AiFeature, boolean>;
+}
+
+function settingsView(
+  config: AiConfig,
+  siteId: string,
+  row: AiRow | null,
+): AiSettingsView {
+  const saved =
+    row?.slot_mode && row.profile_id && row.profile_label
+      ? {
+          mode: row.slot_mode,
+          profile: view(
+            catalogFor(config, row.slot_mode).find(
+              (p) => p.id === row.profile_id,
+            ) ?? { id: row.profile_id, label: row.profile_label },
+          ),
+          secret: row.secret ? { last4: row.secret_last4 } : null,
+        }
+      : null;
+  return {
+    site_id: siteId,
+    install: config.install,
+    version: row?.version ?? 0,
+    mode: modeOf(config, row),
+    resume_mode: row?.resume_mode ?? (config.install === "cloud" ? "on" : null),
+    status: statusOf(policyFor(config, siteId, row)),
+    features: featuresOf(row),
+    saved,
+    catalog: {
+      managed: config.managed ? view(config.managed.profile) : null,
+      providers: config.providers.map(view),
+      agents: config.agents.map(view),
+      local_servers: config.localServers.map(view),
+    },
+  };
+}
+
+function endpoint(profile: AiProfile, path: string): string {
+  return `${profile.base_url}${path}`;
+}
+
+function authorization(secret: string | null): Record<string, string> {
+  return secret ? { authorization: `Bearer ${secret}` } : {};
+}
+
+async function reachable(
+  fetchImpl: typeof fetch,
+  profile: AiProfile,
+  secret: () => string | null,
+): Promise<boolean> {
+  try {
+    const res = await fetchImpl(endpoint(profile, profile.check_path), {
+      method: "GET",
+      headers: authorization(secret()),
+      redirect: "error",
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+    });
+    await res.body?.cancel();
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export type AiPayload = Record<string, string | number | boolean | string[]>;
+
+/**
+ * Only the fields `AI_FEATURES` lists for `feature`, each flat: text, a
+ * number, a yes or no, or a list of text. Anything else refuses the whole
+ * request, so a caller can't pass a record, a secret or an unlisted field.
+ */
+export function projectPayload(
+  feature: AiFeature,
+  input: Record<string, unknown>,
+): { ok: true; data: AiPayload } | { ok: false; field: string } {
+  const allowed = new Set(AI_FEATURES[feature].sends.map((s) => s.field));
+  const data: AiPayload = {};
+  for (const [field, value] of Object.entries(input)) {
+    if (!allowed.has(field)) return { ok: false, field };
+    const text = (v: unknown): v is string =>
+      typeof v === "string" && v.length <= MAX_TEXT;
+    if (
+      text(value) ||
+      typeof value === "boolean" ||
+      (typeof value === "number" && Number.isFinite(value))
+    )
+      data[field] = value;
+    else if (Array.isArray(value) && value.every(text)) data[field] = value;
+    else return { ok: false, field };
+  }
+  return { ok: true, data };
+}
+
+export type AiSendResult =
+  | { sent: true; status: number; body: unknown }
+  | {
+      sent: false;
+      reason:
+        | "site_off"
+        | "site_missing"
+        | "feature_off"
+        | "unavailable"
+        | "refused_field";
+      field?: string;
+    }
+  | { sent: false; reason: "unreachable" };
+
+/** The only way AI feature code reaches a provider. Nothing in the browser calls it. */
+export interface AiGateway {
+  send(
+    siteId: string,
+    feature: AiFeature,
+    input: Record<string, unknown>,
+  ): Promise<AiSendResult>;
+}
+
+export function createAiGateway({
+  pool,
+  config,
+  fetch: fetchImpl = fetch,
+}: {
+  pool: Pool;
+  config: AiConfig;
+  fetch?: typeof fetch;
+}): AiGateway {
+  return {
+    async send(siteId, feature, input) {
+      const response = await withActor<Response | AiSendResult>(
+        pool,
+        "system:ai",
+        async ({ client }) => {
+          await lockSite(client, siteId, "shared");
+          const site = await client.query(
+            "SELECT id FROM site WHERE id = $1 AND deleted_at IS NULL",
+            [siteId],
+          );
+          if (site.rowCount === 0)
+            return { sent: false, reason: "site_missing" };
+          const row = await readRow(client, siteId);
+          const policy = policyFor(config, siteId, row);
+          if (policy.kind === "off") return { sent: false, reason: "site_off" };
+          if (!featuresOf(row)[feature])
+            return { sent: false, reason: "feature_off" };
+          if (policy.kind === "unavailable")
+            return { sent: false, reason: "unavailable" };
+          const payload = projectPayload(feature, input);
+          if (!payload.ok)
+            return {
+              sent: false,
+              reason: "refused_field",
+              field: payload.field,
+            };
+          try {
+            return await fetchImpl(
+              endpoint(policy.profile, policy.profile.request_path),
+              {
+                method: "POST",
+                headers: {
+                  "content-type": "application/json",
+                  ...authorization(policy.secret()),
+                },
+                body: JSON.stringify({ feature, data: payload.data }),
+                redirect: "error",
+                signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+              },
+            );
+          } catch {
+            return { sent: false, reason: "unreachable" };
+          }
+        },
+      );
+      if (!(response instanceof Response)) return response;
+      return {
+        sent: true,
+        status: response.status,
+        body: await response.json().catch(() => null),
+      };
+    },
+  };
+}
+
+export interface AiService {
+  view(
+    personId: string,
+    siteId: string,
+  ): Promise<AiSettingsView | AiSettingsError>;
+  setFeature(
+    personId: string,
+    siteId: string,
+    feature: AiFeature,
+    on: boolean,
+  ): Promise<AiSettingsView | AiSettingsError>;
+  /** `web`: the request carries a browser session, not a phone's token. */
+  setProvider(
+    personId: string,
+    siteId: string,
+    web: boolean,
+    request: AiProviderRequest,
+  ): Promise<AiSettingsView | AiSettingsError>;
+}
+
+const NOT_FOUND = { error: "not_found" } as const;
+const NOT_ALLOWED = { error: "not_allowed" } as const;
+
+async function access(
+  db: Db,
+  personId: string,
+  siteId: string,
+): Promise<{ held: HeldRoles } | { error: AiSettingsError }> {
+  const site = await db.query(
+    `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+    [personId, siteId],
+  );
+  if (site.rowCount === 0) return { error: NOT_FOUND };
+  const held = await rolesAt(db, personId, siteId);
+  return mayEditSite(held) ? { held } : { error: NOT_ALLOWED };
+}
+
+async function lockSite(
+  client: PoolClient,
+  siteId: string,
+  mode: "shared" | "exclusive",
+) {
+  const lock =
+    mode === "shared"
+      ? "pg_advisory_xact_lock_shared"
+      : "pg_advisory_xact_lock";
+  await client.query(
+    `SELECT ${lock}(hashtextextended('ai_setting:' || $1, 0))`,
+    [siteId],
+  );
+}
+
+export function createAiService({
+  pool,
+  config,
+  fetch: fetchImpl = fetch,
+}: {
+  pool: Pool;
+  config: AiConfig;
+  fetch?: typeof fetch;
+}): AiService {
+  async function save(
+    personId: string,
+    siteId: string,
+    change: (
+      row: AiRow | null,
+    ) => Record<string, unknown> | AiSettingsError | null,
+  ): Promise<AiSettingsView | AiSettingsError> {
+    return withActor(pool, personId, async (tx) => {
+      await lockSite(tx.client, siteId, "exclusive");
+      const allowed = await access(tx.client, personId, siteId);
+      if ("error" in allowed) return allowed.error;
+      const row = await readRow(tx.client, siteId);
+      const asked = change(row);
+      if (asked && "error" in asked) return asked as AiSettingsError;
+      const changes = Object.fromEntries(
+        Object.entries(asked ?? {}).filter(
+          ([k, v]) =>
+            JSON.stringify(row?.[k as keyof AiRow] ?? null) !==
+            JSON.stringify(v),
+        ),
+      );
+      let saved = row;
+      if (Object.keys(changes).length > 0) {
+        await actAs(tx, allowed.held, "editSites");
+        saved = row
+          ? await updateRecord<AiRow>(tx, "site_ai_setting", row.id, changes)
+          : await createRecord<AiRow>(tx, "site_ai_setting", {
+              site_id: siteId,
+              mode: modeOf(config, null),
+              ...changes,
+            });
+      }
+      return settingsView(config, siteId, saved);
+    });
+  }
+
+  return {
+    async view(personId, siteId) {
+      const allowed = await access(pool, personId, siteId);
+      if ("error" in allowed) return allowed.error;
+      const row = await readRow(pool, siteId);
+      const settings = settingsView(config, siteId, row);
+      const policy = policyFor(config, siteId, row);
+      if (policy.kind !== "ready") return settings;
+      if (await reachable(fetchImpl, policy.profile, policy.secret))
+        return settings;
+      return {
+        ...settings,
+        status: {
+          kind: "unavailable",
+          reason: "unreachable",
+          provider: view(policy.profile),
+        },
+      };
+    },
+
+    setFeature(personId, siteId, feature, on) {
+      return save(personId, siteId, (row) =>
+        featuresOf(row)[feature] === on
+          ? null
+          : { features: { ...(row?.features ?? {}), [feature]: on } },
+      );
+    },
+
+    async setProvider(personId, siteId, web, request) {
+      const allowed = await access(pool, personId, siteId);
+      if ("error" in allowed) return allowed.error;
+      const before = await readRow(pool, siteId);
+      if ((before?.version ?? 0) !== request.version)
+        return { error: "settings_changed" };
+      const { mode } = request;
+      if (!isAiSetupMode(mode)) {
+        if (mode === "on" && config.install !== "cloud")
+          return { error: "invalid", field: "mode", problem: "not_available" };
+        return save(personId, siteId, (row) => {
+          if ((row?.version ?? 0) !== request.version)
+            return { error: "settings_changed" };
+          const current = modeOf(config, row);
+          if (current === mode) return null;
+          return mode === "off" ? { mode, resume_mode: current } : { mode };
+        });
+      }
+
+      if (!web) return { error: "web_only" };
+      if (mode === "local" && config.install !== "self_host")
+        return { error: "invalid", field: "mode", problem: "not_available" };
+      if (!request.profile_id)
+        return { error: "invalid", field: "profile_id", problem: "required" };
+      const profile = catalogFor(config, mode).find(
+        (p) => p.id === request.profile_id,
+      );
+      if (!profile)
+        return {
+          error: "invalid",
+          field: "profile_id",
+          problem: "not_available",
+        };
+      const key = config.secretKey;
+      if (!key) throw new Error("AI catalog loaded without HUM_AI_SECRET_KEY");
+      const where = { siteId, mode, profileId: profile.id };
+      const typed = request.secret?.trim() || null;
+      let kept: string | null = null;
+      if (
+        !typed &&
+        before?.slot_mode === mode &&
+        before.profile_id === profile.id &&
+        before.secret
+      ) {
+        try {
+          kept = openSecret(key, where, before.secret);
+        } catch {
+          return { error: "invalid", field: "secret", problem: "required" };
+        }
+      }
+      const secret = typed ?? kept;
+      if (!secret && mode !== "local")
+        return { error: "invalid", field: "secret", problem: "required" };
+      if (!(await reachable(fetchImpl, profile, () => secret)))
+        return { error: "check_failed", provider: profile.label };
+
+      return save(personId, siteId, (row) => {
+        if ((row?.version ?? 0) !== request.version)
+          return { error: "settings_changed" };
+        const slot = {
+          mode,
+          slot_mode: mode,
+          profile_id: profile.id,
+          profile_label: profile.label,
+        };
+        const keepsSavedSecret =
+          row?.slot_mode === mode && row.profile_id === profile.id;
+        if (!typed && keepsSavedSecret) return slot;
+        if (!typed)
+          return {
+            ...slot,
+            secret: null,
+            secret_last4: null,
+            secret_replaced_at: null,
+          };
+        return {
+          ...slot,
+          secret: sealSecret(key, where, typed),
+          secret_last4: typed.length >= 12 ? typed.slice(-4) : null,
+          secret_replaced_at: new Date(),
+        };
+      });
+    },
+  };
+}

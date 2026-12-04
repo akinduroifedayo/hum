@@ -96,12 +96,11 @@ export function moduleMessage(module: ShellModule): string | null {
     : `${module.label} will be added in a later version.`;
 }
 
-export type LaterFeature = "commandMenu" | "manage" | "conflictInbox";
+export type LaterFeature = "commandMenu" | "manage";
 
 const laterMessages: Record<LaterFeature, string> = {
   commandMenu: "The command menu is coming in a later version.",
   manage: "The Manage menu is coming in a later version.",
-  conflictInbox: "The Conflict Inbox is coming in a later version.",
 };
 
 export function laterVersionMessage(feature: LaterFeature): string {
@@ -156,6 +155,7 @@ export const copy = {
   emptyValue: "—",
   syncLabel: "Sync status: ",
   noConnection: "No connection",
+  conflictInbox: "Conflict Inbox",
 } as const;
 
 export type Layout = "wide" | "compact";

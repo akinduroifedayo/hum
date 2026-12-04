@@ -14,6 +14,7 @@ export function StatusBar({
   layout,
   commandRef,
   notify,
+  onReview,
 }: {
   sync: SyncState;
   online: boolean;
@@ -21,6 +22,8 @@ export function StatusBar({
   layout: Layout;
   commandRef: RefObject<HTMLButtonElement | null>;
   notify: (message: string) => void;
+  /** Opens the Conflict Inbox; without it the count is not a control. */
+  onReview?: () => void;
 }) {
   const pill = syncPill(sync);
   const text = (
@@ -53,11 +56,11 @@ export function StatusBar({
             <span className="sync-dot" aria-hidden="true" />
             {copy.noConnection}
           </span>
-        ) : sync.kind === "needs_review" ? (
+        ) : sync.kind === "needs_review" && onReview ? (
           <button
             type="button"
             className={`sync-pill tone-${pill.tone}`}
-            onClick={() => notify(laterVersionMessage("conflictInbox"))}
+            onClick={onReview}
           >
             {text}
           </button>

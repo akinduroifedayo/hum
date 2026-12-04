@@ -37,6 +37,7 @@ const asset = (
   state,
   asset_type_id: null,
   version: 1,
+  criticality: null,
 });
 
 const tree = buildAssetTree(

@@ -187,6 +187,7 @@ export const local = {
     parent_id: "Parent",
     location_id: "Location",
     state: "Asset state",
+    criticality: "Criticality",
     reason: "Reason",
   } as Record<string, string>,
   changedValues: "Changed",

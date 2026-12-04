@@ -91,6 +91,7 @@ export const ROUTE_RULES = {
   "POST /api/assets/:id/retire": { kind: "action", action: "retireAsset" },
   // Restoring is the Retire row's too: a Manager or Admin (Foundation rule 11).
   "POST /api/assets/:id/restore": { kind: "action", action: "retireAsset" },
+  "POST /api/assets/:id/score": { kind: "action", action: "scoreCriticality" },
   "GET /api/assets/:id/activity": read,
   "GET /api/locations/:id/activity": read,
   // A record's Activity needs this row and access to the record; the whole
@@ -102,6 +103,23 @@ export const ROUTE_RULES = {
   // Lookup answers only what the person may read at the label's site.
   "GET /api/labels/:token": read,
   "POST /api/sites/:siteId/labels": { kind: "action", action: "printQrLabels" },
+  // Every reader gets the Needs review markers; the details follow
+  // Foundation rule 14 inside, and choices go through sync push.
+  "GET /api/sites/:siteId/conflicts": read,
+  // Pauses or resumes the Undo time of the person's own current choice.
+  "POST /api/conflicts/:id/undo-hold": {
+    kind: "action",
+    action: "settleOwnConflict",
+  },
+  "GET /api/sites/:siteId/ai": { kind: "action", action: "editSites" },
+  "PATCH /api/sites/:siteId/ai/features": {
+    kind: "action",
+    action: "editSites",
+  },
+  "POST /api/sites/:siteId/ai/provider": {
+    kind: "action",
+    action: "editSites",
+  },
   "POST /api/sync/pull": read,
   "POST /api/sync/push": { kind: "sync" },
 } as const satisfies Record<string, RouteRule>;

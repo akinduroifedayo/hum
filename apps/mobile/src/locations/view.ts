@@ -2,7 +2,7 @@ import type { LocationTree } from "@hum/session";
 import type { SyncState } from "@hum/sync/device";
 import { assetCopy } from "../assets/copy.ts";
 import { withLabelNote } from "../labels/refused.ts";
-import { locations, refusalText, rowPill } from "./copy.ts";
+import { locations, recordSynced, refusalText, rowPill } from "./copy.ts";
 import type { LocationNode } from "./store.ts";
 
 export type Tree = LocationTree<LocationNode>;
@@ -12,7 +12,7 @@ const ELLIPSIS = "…";
 
 export interface Pill {
   label: string;
-  tone: "amber" | "focus" | "redline";
+  tone: "amber" | "focus" | "redline" | "clear";
   /** Needs review only: why, shown when the pill is tapped. */
   reason: string | null;
 }
@@ -34,6 +34,10 @@ export function pillFor(node: LocationNode): Pill | null {
         ? withLabelNote(refusalText(node.refusal), node.refusal)
         : null,
   };
+}
+
+export function recordPill(pill: Pill | null): Pill {
+  return pill ?? { label: recordSynced, tone: "clear", reason: null };
 }
 
 export interface Row {

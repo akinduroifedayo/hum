@@ -1,0 +1,257 @@
+import {
+  conflictFieldLabel,
+  correctedValue,
+  correctionFor,
+  type LocationTree,
+} from "@hum/session";
+import { useState } from "react";
+import type { InboxChange, InboxRefusal } from "../conflicts-api.ts";
+import { conflictsCopy as copy } from "../conflicts-copy.ts";
+import {
+  parentChoices,
+  parentOf,
+  refusalName,
+  refusalReason,
+  TOP_LEVEL,
+} from "../conflicts-model.ts";
+
+export function RefusalSheet({
+  refusal,
+  locationTree,
+  siteName,
+  online,
+  show,
+  onAction,
+  onOpenRecord,
+}: {
+  refusal: InboxRefusal;
+  locationTree: LocationTree;
+  siteName: string;
+  online: boolean;
+  show: (value: unknown) => string;
+  onAction: (change: InboxChange) => void;
+  onOpenRecord: (table: string, id: string) => void;
+}) {
+  const { table_name, record_id, site_id, change_id, op, fields, record } =
+    refusal;
+  const [edit, setEdit] = useState<Record<string, string> | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  // A location goes only where its tree allows: never itself or inside it.
+  const places =
+    table_name === "location" && op !== "command"
+      ? parentChoices(
+          locationTree,
+          op === "create" ? null : record_id,
+          siteName,
+        )
+      : [];
+  const editable = Object.keys(fields).filter((field) => {
+    const kind = correctionFor(table_name, field);
+    return (
+      kind === "text" ||
+      kind === "date" ||
+      (kind === "location" && places.length > 0)
+    );
+  });
+  // What the person entered, when it is still a place it may go; else
+  // nothing is chosen until they choose.
+  const startValue = (field: string): string => {
+    const value = fields[field];
+    if (correctionFor(table_name, field) !== "location")
+      return typeof value === "string" ? value : "";
+    const entered = value === null ? TOP_LEVEL : value;
+    return places.some((place) => place.value === entered)
+      ? String(entered)
+      : "";
+  };
+  const mayCorrect =
+    refusal.reason === "invalid" &&
+    (op === "create" || op === "update") &&
+    editable.length > 0;
+  const change = { table: table_name, record_id, site_id };
+  const resend = () => {
+    if (!edit || (op !== "create" && op !== "update")) return;
+    const corrected = { ...fields };
+    for (const [field, text] of Object.entries(edit)) {
+      const place = correctionFor(table_name, field) === "location";
+      if (place && !places.some((p) => p.value === text))
+        return setProblem(field);
+      const answer = correctedValue(
+        table_name,
+        field,
+        place ? parentOf(text) : text,
+      );
+      if (!answer) return setProblem(field);
+      corrected[field] = answer.value;
+    }
+    const base =
+      op === "create"
+        ? {}
+        : Object.fromEntries(
+            Object.entries(corrected).map(([field, value]) => [
+              field,
+              (Object.is(value, fields[field])
+                ? refusal.base[field]
+                : record?.field_versions[field]) ?? 0,
+            ]),
+          );
+    onAction({ ...change, op, fields: corrected, base, resends: change_id });
+  };
+  return (
+    <article className="inbox-sheet-body">
+      <div className="inbox-record">
+        <span className="inbox-record-text">
+          {record?.code ? (
+            <span className="inbox-code">{record.code}</span>
+          ) : null}
+          <span className="inbox-name">{refusalName(refusal)}</span>
+        </span>
+        {record ? (
+          <button
+            type="button"
+            className="inbox-link"
+            onClick={() => onOpenRecord(table_name, record_id)}
+          >
+            {copy.openRecord(copy.noun(table_name))}
+          </button>
+        ) : null}
+      </div>
+      <span className="inbox-pill">{copy.needsReview}</span>
+      <h2 className="inbox-sheet-title">
+        {op === "create"
+          ? copy.wasntAdded(copy.noun(table_name))
+          : copy.wasntChanged}
+      </h2>
+      <p className="inbox-who-line">{refusalReason(refusal)}</p>
+      {table_name === "asset" && op === "create" ? (
+        <p className="inbox-offline">{copy.printedLabel}</p>
+      ) : null}
+      <section className="inbox-card">
+        <h3 className="inbox-card-head">{copy.whatYouEntered}</h3>
+        <dl>
+          {Object.entries(fields).map(([field, value]) => (
+            <div key={field} className="inbox-was">
+              <dt>{conflictFieldLabel(table_name, field)}</dt>
+              <dd>{show(value)}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      {online && edit ? (
+        <form
+          className="inbox-correct"
+          onSubmit={(event) => {
+            event.preventDefault();
+            resend();
+          }}
+        >
+          {editable.map((field) => (
+            <label
+              key={field}
+              className="hum-field"
+              htmlFor={`refusal-${change_id}-${field}`}
+            >
+              <span>{conflictFieldLabel(table_name, field)}</span>
+              {correctionFor(table_name, field) === "location" ? (
+                <select
+                  id={`refusal-${change_id}-${field}`}
+                  className="hum-input"
+                  value={edit[field] ?? ""}
+                  aria-invalid={problem === field}
+                  onChange={(event) => {
+                    setEdit({ ...edit, [field]: event.target.value });
+                    setProblem(null);
+                  }}
+                >
+                  <option value="" disabled>
+                    {copy.choosePlace}
+                  </option>
+                  {places.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id={`refusal-${change_id}-${field}`}
+                  className="hum-input"
+                  value={edit[field] ?? ""}
+                  aria-invalid={problem === field}
+                  placeholder={
+                    correctionFor(table_name, field) === "date"
+                      ? "YYYY-MM-DD"
+                      : undefined
+                  }
+                  onChange={(event) => {
+                    setEdit({ ...edit, [field]: event.target.value });
+                    setProblem(null);
+                  }}
+                />
+              )}
+            </label>
+          ))}
+          {problem ? (
+            <p className="inbox-problem">
+              {correctionFor(table_name, problem) === "location"
+                ? copy.choosePlace
+                : copy.correctedProblem}
+            </p>
+          ) : null}
+          <div className="inbox-actions">
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={() => setEdit(null)}
+            >
+              {copy.cancel}
+            </button>
+            <button type="submit" className="hum-btn">
+              {copy.resend}
+            </button>
+          </div>
+        </form>
+      ) : null}
+      {online && !edit ? (
+        <div className="inbox-cards">
+          {mayCorrect ? (
+            <section className="inbox-card">
+              <p>{copy.correctionHelp}</p>
+              <button
+                type="button"
+                className="hum-btn"
+                onClick={() =>
+                  setEdit(
+                    Object.fromEntries(
+                      editable.map((field) => [field, startValue(field)]),
+                    ),
+                  )
+                }
+              >
+                {copy.correctAndResend}
+              </button>
+            </section>
+          ) : null}
+          <section className="inbox-card">
+            <p>{copy.discardHelp}</p>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={() =>
+                onAction({
+                  ...change,
+                  op: "discard",
+                  fields: { change_id },
+                  base: {},
+                })
+              }
+            >
+              {copy.discard}
+            </button>
+          </section>
+        </div>
+      ) : null}
+      <p className="inbox-footer">{copy.refusalFooter}</p>
+    </article>
+  );
+}

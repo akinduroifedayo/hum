@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
   type ActorTx,
@@ -8,7 +9,11 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
-import { parseAssetCommand } from "@hum/session";
+import {
+  correctionFor,
+  parseAssetCommand,
+  parseConflictCommand,
+} from "@hum/session";
 import {
   type Change,
   type ConflictRef,
@@ -26,6 +31,7 @@ import {
 import pg, { type Pool, type PoolClient } from "pg";
 import {
   actAs,
+  type HeldRoles,
   heldAt,
   mayDo,
   personRoles,
@@ -34,6 +40,7 @@ import {
 } from "./access.ts";
 import { type AssetCommandError, applyAssetCommand } from "./assets.ts";
 import type { Identity } from "./auth.ts";
+import { conflictVisibility, undoWindow } from "./conflicts.ts";
 
 export interface SyncService {
   /** Applies each change once, in order, each in its own transaction. */
@@ -119,6 +126,17 @@ function decodeCursor(
   };
 }
 
+// Refresh every cached conflict when its payload shape or access changes.
+function viewEpoch(
+  epoch: string,
+  visibility: ReturnType<typeof conflictVisibility>,
+): string {
+  const hex = createHash("sha256")
+    .update(`${epoch}:conflicts-v1:${visibility}`)
+    .digest("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
 function changedSinceSeenAndDiffers(
   seenVersion: number,
   serverVersion: number,
@@ -149,11 +167,6 @@ function commandRefusal(change: Change, result: AssetCommandError): Receipt {
   }
 }
 
-/**
- * The time a device says it made a change, or null when it isn't a time
- * Hum can keep. A time later than when Hum received it is kept as sent;
- * the trail shows the received time and says the clock was ahead.
- */
 /** A device's fields as pg sends them: a list as JSON (jsonb), never a Postgres array. */
 function forDb(fields: Record<string, Json>): Record<string, unknown> {
   return Object.fromEntries(
@@ -164,6 +177,11 @@ function forDb(fields: Record<string, Json>): Record<string, unknown> {
   );
 }
 
+/**
+ * The time a device says it made a change, or null when it isn't a time
+ * Hum can keep. A time later than when Hum received it is kept as sent;
+ * the trail shows the received time and says the clock was ahead.
+ */
 export function deviceTime(madeAt: string): Date | null {
   const time = new Date(madeAt);
   const year = time.getUTCFullYear();
@@ -171,6 +189,25 @@ export function deviceTime(madeAt: string): Date | null {
     ? null
     : time;
 }
+
+type WritableTable = Extract<SyncedTable, { needs: unknown }>;
+
+type ConflictRecord = {
+  id: string;
+  site_id: string;
+  table_name: string;
+  record_id: string;
+  field: string;
+  client_value: Json;
+  client_person_id: string;
+  status: "open" | "resolved";
+  resolution: string | null;
+  resolved_by: string | null;
+  resolved_at: Date | null;
+  resolved_change_id: string | null;
+  undo_until: Date | null;
+  undo_held_until: Date | null;
+};
 
 async function lockChange(tx: ActorTx, changeId: string): Promise<void> {
   await tx.client.query(
@@ -200,10 +237,13 @@ export function createSyncService({
   pool,
   registry = SYNC_REGISTRY,
   pageSize = 500,
+  now = Date.now,
 }: {
   pool: Pool;
   registry?: readonly SyncedTable[];
   pageSize?: number;
+  /** The server's clock, for the Undo time. */
+  now?: () => number;
 }): SyncService {
   const tables = new Map(registry.map((t) => [t.table, t]));
 
@@ -394,6 +434,259 @@ export function createSyncService({
     }
   }
 
+  /** A record's version now, or 0 when it isn't on the server. */
+  async function versionOf(
+    tx: ActorTx,
+    table: string,
+    id: string,
+  ): Promise<Pick<RecordFields, "version" | "field_versions">> {
+    if (!tables.has(table)) return { version: 0, field_versions: {} };
+    const found = await tx.client.query<
+      Pick<RecordFields, "version" | "field_versions">
+    >(`SELECT version, field_versions FROM ${ident(table)} WHERE id = $1`, [
+      id,
+    ]);
+    return found.rows[0] ?? { version: 0, field_versions: {} };
+  }
+
+  /**
+   * The author drops a change Hum did not apply (WO rule 21). Only its
+   * author may, Admin included (Foundation rule 14); the trigger on
+   * sync_change puts the discard in the audit trail.
+   */
+  async function discard(
+    tx: ActorTx,
+    who: Identity,
+    change: Change,
+  ): Promise<Receipt> {
+    const target = change.fields.change_id;
+    if (typeof target !== "string")
+      return refuse(change, "invalid", "bad_request");
+    if (!(await waitingRefusal(tx, who, change, target)))
+      return refuse(change, "invalid", "not_discardable");
+    const now = await versionOf(tx, change.table, change.record_id);
+    return {
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: now.version,
+      field_versions: now.field_versions,
+      conflicts: [],
+    };
+  }
+
+  // The original receipt is unchanged. Its lock serializes decisions by the
+  // same person from different devices.
+  async function waitingRefusal(
+    tx: ActorTx,
+    who: Identity,
+    change: Change,
+    target: string,
+  ): Promise<boolean> {
+    const original = await tx.client.query<{ op: string }>(
+      `SELECT payload ->> 'op' AS op FROM sync_change
+       WHERE change_id = $1 AND person_id = $2 AND site_id = $3
+         AND table_name = $4 AND record_id = $5 AND outcome = 'refused'
+       FOR UPDATE`,
+      [target, who.person_id, change.site_id, change.table, change.record_id],
+    );
+    const refusedOp = original.rows[0]?.op;
+    if (!refusedOp || (change.op !== "discard" && change.op !== refusedOp))
+      return false;
+    const completed = await tx.client.query(
+      `SELECT 1 FROM sync_change ch
+       WHERE person_id = $2 AND site_id = $3 AND table_name = $4 AND record_id = $5
+         AND hum_refusal_target(ch) = $1
+       LIMIT 1`,
+      [target, who.person_id, change.site_id, change.table, change.record_id],
+    );
+    return completed.rowCount === 0;
+  }
+
+  /**
+   * A choice on a conflict, or undoing one (#76). The conflict row is locked
+   * first, so the first choice to reach Hum stands and a later one is
+   * refused `settled_first` (Foundation rule 14).
+   */
+  async function conflictCommand(
+    tx: ActorTx,
+    who: Identity,
+    change: Change,
+  ): Promise<Receipt> {
+    const parsed = parseConflictCommand(change.fields);
+    if (!parsed) return refuse(change, "invalid", "bad_request");
+    const held = await rolesAt(tx.client, who.person_id, change.site_id);
+    if (!mayDo(held, "settleOwnConflict")) return refuse(change, "not_allowed");
+    const found = await tx.client.query<ConflictRecord>(
+      "SELECT * FROM sync_conflict WHERE id = $1 FOR UPDATE",
+      [change.record_id],
+    );
+    const conflict = found.rows[0];
+    if (!conflict) return refuse(change, "unknown_record");
+    if (conflict.site_id !== change.site_id)
+      return refuse(change, "wrong_site");
+    const anyone = mayDo(held, "settleAnyConflict");
+    if (!anyone && conflict.client_person_id !== who.person_id)
+      return refuse(change, "not_allowed");
+    const entry = tables.get(conflict.table_name);
+    if (!entry || !("needs" in entry)) return refuse(change, "unknown_table");
+    await actAs(tx, held, anyone ? "settleAnyConflict" : "settleOwnConflict", {
+      siteId: change.site_id,
+      madeAt: deviceTime(change.made_at),
+    });
+
+    await tx.client.query("SAVEPOINT apply_change");
+    try {
+      const refusal =
+        parsed.kind === "settle"
+          ? await settle(tx, who, held, entry, conflict, change, parsed)
+          : await undo(
+              tx,
+              who,
+              held,
+              entry,
+              conflict,
+              change,
+              parsed.change_id,
+            );
+      if (refusal) {
+        await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
+        return refusal;
+      }
+      await tx.client.query("RELEASE SAVEPOINT apply_change");
+    } catch (err) {
+      if (!isDataError(err)) throw err;
+      await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
+      return refuse(change, "invalid", err.message);
+    }
+    const now = await versionOf(tx, "sync_conflict", conflict.id);
+    return {
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: now.version,
+      field_versions: now.field_versions,
+      conflicts: [],
+    };
+  }
+
+  /** Writes the kept value (unless it is already Hum's) and settles. A refusal, or null. */
+  async function settle(
+    tx: ActorTx,
+    who: Identity,
+    held: HeldRoles,
+    entry: WritableTable,
+    conflict: ConflictRecord,
+    change: Change,
+    command: {
+      keep: "device" | "server" | "corrected";
+      value?: unknown;
+      seen: number;
+    },
+  ): Promise<Receipt | null> {
+    if (conflict.status === "resolved") return refuse(change, "settled_first");
+    const found = await tx.client.query<{ row: JsonRow }>(
+      `SELECT to_jsonb(t) AS row FROM ${ident(conflict.table_name)} t
+       WHERE t.id = $1 FOR NO KEY UPDATE`,
+      [conflict.record_id],
+    );
+    const record = found.rows[0]?.row;
+    if (!record) return refuse(change, "unknown_record");
+    // Nothing is overwritten unseen: the value in Hum must be the one the
+    // person chose against.
+    if ((record.field_versions[conflict.field] ?? 0) !== command.seen)
+      return refuse(change, "invalid", "conflict_changed");
+    if (
+      command.keep === "corrected" &&
+      correctionFor(conflict.table_name, conflict.field) === null
+    )
+      return refuse(change, "invalid", "not_correctable");
+    const kept: Json =
+      command.keep === "device"
+        ? conflict.client_value
+        : command.keep === "server"
+          ? (record[conflict.field] ?? null)
+          : ((command.value ?? null) as Json);
+    if (!isDeepStrictEqual(kept, record[conflict.field] ?? null)) {
+      if (entry.needs !== "membership" && !mayDo(held, entry.needs))
+        return refuse(change, "not_allowed");
+      await updateRecord(tx, conflict.table_name, conflict.record_id, {
+        [conflict.field]: kept,
+      });
+    }
+    await updateRecord(tx, "sync_conflict", conflict.id, {
+      status: "resolved",
+      resolution: command.keep,
+      resolved_value: JSON.stringify(kept),
+      resolved_by: who.person_id,
+      resolved_at: new Date(now()),
+      resolved_change_id: change.change_id,
+    });
+    return null;
+  }
+
+  /**
+   * Takes back the person's own choice within the undo time, while the
+   * field still holds what it wrote; the conflict opens again. A refusal,
+   * or null.
+   */
+  async function undo(
+    tx: ActorTx,
+    who: Identity,
+    held: HeldRoles,
+    entry: WritableTable,
+    conflict: ConflictRecord,
+    change: Change,
+    settledBy: string,
+  ): Promise<Receipt | null> {
+    if (
+      conflict.status !== "resolved" ||
+      conflict.resolved_change_id !== settledBy ||
+      conflict.resolved_by !== who.person_id ||
+      now() >= undoWindow(conflict).until
+    )
+      return refuse(change, "invalid", "undo_unavailable");
+    const locked = await tx.client.query(
+      `SELECT 1 FROM ${ident(conflict.table_name)} WHERE id = $1 FOR NO KEY UPDATE`,
+      [conflict.record_id],
+    );
+    if (locked.rowCount === 0) return refuse(change, "unknown_record");
+    const writes = await tx.client.query<{
+      change_id: string | null;
+      before: Json;
+    }>(
+      `SELECT change_id, before_value -> $3 AS before FROM audit_entry
+       WHERE table_name = $1 AND record_id = $2
+         AND (after_value -> 'field_versions' ->> $3)::int = (after_value ->> 'version')::int
+       ORDER BY id DESC LIMIT 1`,
+      [conflict.table_name, conflict.record_id, conflict.field],
+    );
+    const wrote = await tx.client.query(
+      `SELECT 1 FROM audit_entry
+       WHERE table_name = $1 AND record_id = $2 AND change_id = $3 LIMIT 1`,
+      [conflict.table_name, conflict.record_id, settledBy],
+    );
+    if (wrote.rows.length > 0) {
+      const latest = writes.rows[0];
+      if (latest?.change_id !== settledBy)
+        return refuse(change, "invalid", "undo_unavailable");
+      if (entry.needs !== "membership" && !mayDo(held, entry.needs))
+        return refuse(change, "not_allowed");
+      await updateRecord(tx, conflict.table_name, conflict.record_id, {
+        [conflict.field]: latest.before ?? null,
+      });
+    }
+    await updateRecord(tx, "sync_conflict", conflict.id, {
+      status: "open",
+      resolution: null,
+      resolved_value: null,
+      resolved_by: null,
+      resolved_at: null,
+      resolved_change_id: null,
+      undo_until: null,
+      undo_held_until: null,
+    });
+    return null;
+  }
+
   async function decide(
     tx: ActorTx,
     who: Identity,
@@ -404,11 +697,21 @@ export function createSyncService({
       [who.person_id, change.site_id],
     );
     if (visible.rows.length === 0) return refuse(change, "not_a_member");
+    if (
+      change.resends !== undefined &&
+      ((change.op !== "create" && change.op !== "update") ||
+        !(await waitingRefusal(tx, who, change, change.resends)))
+    )
+      return refuse(change, "invalid", "not_resendable");
+    if (change.op === "discard") return discard(tx, who, change);
     const entry = tables.get(change.table);
     if (!entry) return refuse(change, "unknown_table");
     if (!("needs" in entry) || !entry.ops.includes(change.op))
       return refuse(change, "op_not_allowed");
-    if (change.op === "command") return command(tx, who, entry, change);
+    if (change.op === "command")
+      return entry.table === "sync_conflict"
+        ? conflictCommand(tx, who, change)
+        : command(tx, who, entry, change);
     if (entry.needs !== "membership") {
       const held = await rolesAt(tx.client, who.person_id, change.site_id);
       if (!mayDo(held, entry.needs)) return refuse(change, "not_allowed");
@@ -478,15 +781,27 @@ export function createSyncService({
     });
   }
 
+  const projectsConflicts = tables.has("sync_conflict");
   const pageSql = (() => {
     const parts = registry.map(
       (t) =>
         `SELECT '${t.table}' AS table_name, x.sync_seq,
-                ${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}(to_jsonb(x) - 'sync_txid') AS row
+                ${
+                  t.table === "sync_conflict"
+                    ? "hum_conflict_view(x, CASE WHEN $7 THEN $5 ELSE '' END, $6)"
+                    : `${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}(to_jsonb(x) - 'sync_txid')`
+                } AS row
          FROM ${ident(t.table)} x
          WHERE x.${scopeColumn(t)} = $1 AND x.sync_txid >= $2::xid8
            AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)`,
     );
+    if (projectsConflicts)
+      parts.push(`SELECT 'sync_refusal_ack' AS table_name, ch.sync_seq,
+        jsonb_build_object('id', hum_refusal_target(ch), 'version', 1, 'field_versions', '{}'::jsonb) AS row
+        FROM sync_change ch
+        WHERE ch.site_id = $1 AND ch.person_id = $5 AND ch.sync_txid >= $2::xid8
+          AND ($3::bigint IS NULL OR ch.sync_seq > $3::bigint)
+          AND hum_refusal_target(ch) IS NOT NULL`);
     return `${parts.join("\nUNION ALL\n")}\nORDER BY sync_seq LIMIT $4`;
   })();
 
@@ -496,12 +811,28 @@ export function createSyncService({
     siteId: string,
     cursor: Cursor,
     xmin: bigint,
+    viewer: {
+      personId: string;
+      visibility: ReturnType<typeof conflictVisibility>;
+    },
   ): Promise<PullPage> {
     const res = await db.query<{
       table_name: string;
       sync_seq: string;
       row: ServerRow;
-    }>(pageSql, [siteId, String(cursor.txidFloor), cursor.after, pageSize + 1]);
+    }>(pageSql, [
+      siteId,
+      String(cursor.txidFloor),
+      cursor.after,
+      pageSize + 1,
+      ...(projectsConflicts
+        ? [
+            viewer.personId,
+            viewer.visibility === "everyone",
+            viewer.visibility !== "marker",
+          ]
+        : []),
+    ]);
     const more = res.rows.length > pageSize;
     const rows = res.rows.slice(0, pageSize);
     const nextTxidFloor =
@@ -546,8 +877,11 @@ export function createSyncService({
         );
         const epoch = install.rows[0]?.id;
         if (!epoch) throw new Error("sync_epoch is empty; run the migrations");
+        const roles = await personRoles(client, who.person_id);
+        const visibility = (site: string) =>
+          conflictVisibility(heldAt(roles, site));
         const foreign = [...cursors]
-          .filter(([, c]) => c.epoch !== epoch)
+          .filter(([site, c]) => c.epoch !== viewEpoch(epoch, visibility(site)))
           .map(([site]) => site);
         if (foreign.length > 0) throw new CursorRefused(foreign);
         const snapshot = await client.query<{ xmin: string }>(
@@ -559,7 +893,6 @@ export function createSyncService({
            WHERE ${siteVisibleTo("$1")} ORDER BY s.id`,
           [who.person_id],
         );
-        const roles = await personRoles(client, who.person_id);
         const sites = visible.rows
           .map(({ site_id }) => site_id)
           .filter((site) => mayDo(heldAt(roles, site), "readSiteRecords"));
@@ -568,10 +901,11 @@ export function createSyncService({
           pages.push(
             await readPage(
               client,
-              epoch,
+              viewEpoch(epoch, visibility(site)),
               site,
               cursors.get(site)?.cursor ?? START,
               xmin,
+              { personId: who.person_id, visibility: visibility(site) },
             ),
           );
         await client.query("COMMIT");

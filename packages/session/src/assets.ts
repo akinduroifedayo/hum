@@ -1,4 +1,10 @@
 import {
+  type AssetCriticality,
+  criticalityByOf,
+  criticalityOf,
+  criticalitySourceOf,
+} from "./asset-criticality.ts";
+import {
   type AssetEvent,
   type AssetReasonProblem,
   parseAssetEvent,
@@ -10,6 +16,7 @@ import {
   type AssetValueProblem,
   type AssetValues,
   assetValueProblem,
+  type CriticalityAnswers,
   isAssetDate,
 } from "./asset-types.ts";
 import { type CodeProblem, isCodeProblem } from "./labels.ts";
@@ -60,6 +67,8 @@ export interface TreeAsset {
   code: string | null;
   state: AssetState;
   asset_type_id: string | null;
+  /** The asset's own answers; null is Not scored. Left out where a tree doesn't need it. */
+  criticality?: CriticalityAnswers | null;
 }
 
 /** One live asset of a site, as `GET /api/sites/:siteId/assets` lists it. */
@@ -68,6 +77,7 @@ export interface AssetRow extends TreeAsset {
   /** AST-0300: unique in the site; the server gives it, a person may edit it (Foundation rule 3). */
   code: string;
   version: number;
+  criticality: CriticalityAnswers | null;
 }
 
 /** What `GET /api/sites/:siteId/assets` answers: every live asset, flat and slim. */
@@ -79,6 +89,8 @@ export interface AssetsView {
   may_move: boolean;
   /** Retire and restore assets: Manager or Admin. */
   may_retire: boolean;
+  /** Score criticality (the role table's row). */
+  may_score: boolean;
   /** Moves of the last 7 days, newest first: the `Moved out` groups and arrival notes. */
   recent_moves: AssetEvent[];
 }
@@ -102,7 +114,7 @@ export const nameplateFields = [
 export type NameplateField = (typeof nameplateFields)[number];
 
 /** `GET /api/assets/:id` and the answer to every write: the asset page. */
-export interface AssetDetail extends AssetRow, Nameplate {
+export interface AssetDetail extends AssetRow, Nameplate, AssetCriticality {
   /** Extra-field values by field id (Choice: the option id). */
   field_values: AssetValues;
   /** ISO 8601. */
@@ -117,6 +129,8 @@ export interface AssetDetail extends AssetRow, Nameplate {
   may_move: boolean;
   /** Retire it (when in use) or restore it (when Retired): their roles. */
   may_retire: boolean;
+  /** Score its criticality now (their roles, and not Retired). */
+  may_score: boolean;
 }
 
 /**
@@ -170,6 +184,8 @@ export const ASSET_REFUSALS = [
   "asset_children_changed",
   /** Restore of an asset that isn't Retired. */
   "asset_not_retired",
+  /** A score's `from` no longer matches the asset's answers: someone scored it first. */
+  "asset_criticality_changed",
   "asset_type_archived",
   "asset_type_other_organisation",
   "asset_value_unknown_field",
@@ -336,6 +352,11 @@ function state(value: unknown, path: string): AssetState {
 /** Reads one asset of the assets list from JSON, or throws SessionViewError. */
 export function parseAssetRow(body: unknown, path = "asset"): AssetRow {
   if (!isObject(body)) throw new SessionViewError(`${path} is not an object`);
+  const criticality = criticalityOf(body.criticality);
+  if (body.criticality !== null && !criticality)
+    throw new SessionViewError(
+      `${path}.criticality is not criticality answers`,
+    );
   return {
     id: str(body.id, `${path}.id`),
     site_id: str(body.site_id, `${path}.site_id`),
@@ -346,6 +367,7 @@ export function parseAssetRow(body: unknown, path = "asset"): AssetRow {
     state: state(body.state, `${path}.state`),
     asset_type_id: nullableStr(body.asset_type_id, `${path}.asset_type_id`),
     version: count(body.version, `${path}.version`),
+    criticality,
   };
 }
 
@@ -361,6 +383,7 @@ export function parseAssetsView(body: unknown): AssetsView {
     may_edit: bool(body.may_edit, "may_edit"),
     may_move: bool(body.may_move, "may_move"),
     may_retire: bool(body.may_retire, "may_retire"),
+    may_score: bool(body.may_score, "may_score"),
     recent_moves: body.recent_moves.map((e, i) =>
       parseAssetEvent(e, `recent_moves[${i}]`),
     ),
@@ -393,12 +416,15 @@ export function parseAssetDetail(body: unknown, path = "asset"): AssetDetail {
     serial_number: nullableStr(body.serial_number, `${path}.serial_number`),
     installed_on: nullableStr(body.installed_on, `${path}.installed_on`),
     field_values: assetValuesOf(body.field_values),
+    criticality_source: criticalitySourceOf(body.criticality_source),
+    criticality_by: criticalityByOf(body.criticality_by),
     created_at: str(body.created_at, `${path}.created_at`),
     created_by: str(body.created_by, `${path}.created_by`),
     updated_at: str(body.updated_at, `${path}.updated_at`),
     may_edit: bool(body.may_edit, `${path}.may_edit`),
     may_move: bool(body.may_move, `${path}.may_move`),
     may_retire: bool(body.may_retire, `${path}.may_retire`),
+    may_score: bool(body.may_score, `${path}.may_score`),
   };
 }
 
@@ -460,7 +486,7 @@ export function parseAssetError(body: unknown): AssetError | null {
 export function assetFromRecord(record: {
   id: string;
   data: Record<string, unknown>;
-}): TreeAsset & Nameplate & { field_values: AssetValues } {
+}): TreeAsset & Nameplate & AssetCriticality & { field_values: AssetValues } {
   const d = record.data;
   const text = (v: unknown) => (typeof v === "string" ? v : null);
   return {
@@ -476,6 +502,9 @@ export function assetFromRecord(record: {
     serial_number: text(d.serial_number),
     installed_on: text(d.installed_on),
     field_values: assetValuesOf(d.field_values),
+    criticality: criticalityOf(d.criticality),
+    criticality_source: criticalitySourceOf(d.criticality_source),
+    criticality_by: criticalityByOf(d.criticality_by),
   };
 }
 

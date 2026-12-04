@@ -12,6 +12,7 @@ import {
   type LaneStatus,
   REQUEST_MS,
   RETRY_MS,
+  SAVED_MS,
   type SyncLane,
   syncLane,
 } from "../src/sync/lane.ts";
@@ -191,6 +192,7 @@ describe("phone sync lane", () => {
     await settle();
     assert.deepEqual(last(), {
       pending: 1,
+      saved: 0,
       uploading: null,
       connection: "offline",
       failureId: null,
@@ -202,6 +204,7 @@ describe("phone sync lane", () => {
     assert.equal(server.pushes().length, before + 1);
     assert.deepEqual(last(), {
       pending: 0,
+      saved: 0,
       uploading: null,
       connection: "online",
       failureId: null,
@@ -260,6 +263,7 @@ describe("phone sync lane", () => {
     assert.equal(server.requests.length, 0);
     assert.deepEqual(last(), {
       pending: 1,
+      saved: 0,
       uploading: null,
       connection: "offline",
       failureId: null,
@@ -271,6 +275,49 @@ describe("phone sync lane", () => {
     assert.equal(server.pushes().length, 1);
     assert.equal(last()?.pending, 0);
     assert.equal(last()?.connection, "online");
+  });
+
+  it("a change made with no signal shows Saved on device, then Queued, then Uploading, then Synced, in the header and on the record", async () => {
+    const store = openStore();
+    const server = hum();
+    server.hold = true;
+    const { lane, last } = start(store, server, { linkUp: false });
+    const header = () =>
+      liveStatus({ ...(last() as LaneStatus), syncedAt: 0, now: 1 }).sync;
+    const hall = add(store, "Packaging Hall");
+    lane.sync();
+    await settle();
+    assert.deepEqual(header(), { kind: "saved-on-device" });
+    assert.equal(store.recordSyncState("location", hall), "saved_on_device");
+
+    await wait(SAVED_MS - 500);
+    assert.equal(store.recordSyncState("location", hall), "saved_on_device");
+    await wait(500);
+    assert.deepEqual(header(), { kind: "queued", count: 1 });
+    assert.equal(store.recordSyncState("location", hall), "queued");
+    assert.equal(server.requests.length, 0, "nothing is sent with no signal");
+
+    lane.setLink(true);
+    await settle();
+    assert.deepEqual(header(), { kind: "uploading", done: 0, total: 1 });
+    assert.equal(store.recordSyncState("location", hall), "uploading");
+
+    server.hold = false;
+    server.release();
+    await settle();
+    assert.deepEqual(header(), { kind: "synced", ago: "just-now" });
+    assert.equal(store.recordSyncState("location", hall), "synced");
+  });
+
+  it("with a connection, uploads a new change at once instead of holding it", async () => {
+    const store = openStore();
+    const server = hum();
+    const { lane } = start(store, server);
+    add(store, "Line 3");
+    lane.sync();
+    await settle();
+    assert.equal(server.pushes().length, 1);
+    assert.equal(store.pendingCount(), 0);
   });
 
   it("syncs at once when another call reaches the server after no answer, and not while healthy", async () => {
@@ -335,6 +382,7 @@ describe("phone sync lane", () => {
     await settle();
     assert.deepEqual(last(), {
       pending: 2,
+      saved: 0,
       uploading: { done: 0, total: 2 },
       connection: "online",
       failureId: null,
@@ -353,6 +401,7 @@ describe("phone sync lane", () => {
     await settle();
     assert.deepEqual(last(), {
       pending: 0,
+      saved: 0,
       uploading: null,
       connection: "online",
       failureId: null,
@@ -404,6 +453,7 @@ describe("phone sync lane", () => {
     await wait(RETRY_MS);
     assert.deepEqual(last(), {
       pending: 0,
+      saved: 0,
       uploading: null,
       connection: "online",
       failureId: null,

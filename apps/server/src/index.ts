@@ -1,11 +1,13 @@
 import { serve } from "@hono/node-server";
 import { nodeLabelFonts } from "@hum/labels/node-fonts";
 import pg from "pg";
+import { AiConfigError, createAiService, loadAiConfig } from "./ai.ts";
 import { createApp, createDatabaseCheck } from "./app.ts";
 import { createAssetTypesService } from "./asset-types.ts";
 import { createAssetsService } from "./assets.ts";
 import { createAuditService } from "./audit.ts";
 import { createAuthService } from "./auth.ts";
+import { createConflictsService } from "./conflicts.ts";
 import {
   databaseLocation,
   databaseLoginProblem,
@@ -45,6 +47,16 @@ if (databaseUrl) {
   }
 }
 
+let aiConfig: ReturnType<typeof loadAiConfig>;
+try {
+  aiConfig = loadAiConfig();
+} catch (err) {
+  if (!(err instanceof AiConfigError)) throw err;
+  console.error(`AI settings: ${err.message}`);
+  await pool.end();
+  process.exit(1);
+}
+
 const checkDatabase = databaseUrl
   ? createDatabaseCheck(pool)
   : () => Promise.reject(new Error("DATABASE_URL is not set"));
@@ -65,6 +77,8 @@ const services = databaseUrl
       assetTypes: createAssetTypesService({ pool }),
       assets: createAssetsService({ pool }),
       audit: createAuditService({ pool }),
+      conflicts: createConflictsService({ pool }),
+      ai: createAiService({ pool, config: aiConfig }),
       people: createPeopleService({ pool, auth }),
       labels: createLabelsService({ pool, fonts: labelFonts }),
     }

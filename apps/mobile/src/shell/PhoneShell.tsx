@@ -18,8 +18,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { RecordPick } from "../audit/model.ts";
+import { type InboxActions, InboxTab } from "../inbox/InboxTab";
+import type { Inbox } from "../inbox/model.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
-import { comingLater, emptyInbox, header, syncError, toast } from "./copy.ts";
+import { comingLater, header, syncError, toast } from "./copy.ts";
 import { Icon, type IconName } from "./icons";
 import {
   chip,
@@ -32,7 +34,7 @@ import {
   tabLabelMaxScale,
   touchTarget,
 } from "./layout.ts";
-import { EmptyState, NoConnection, SyncPill } from "./parts";
+import { NoConnection, SyncPill } from "./parts";
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import type { ManageOverlay } from "./sheet.ts";
@@ -161,23 +163,15 @@ function Header({
   );
 }
 
-function InboxBody() {
-  return (
-    <EmptyState
-      icon="inbox"
-      title={emptyInbox.title}
-      body={emptyInbox.body}
-      action={null}
-    />
-  );
-}
-
 function TabItems({
   active,
+  badges,
   onSelect,
   onMessage,
 }: {
   active: TabId;
+  /** A crimson count on a tab, such as the Inbox's items to review. */
+  badges: Partial<Record<TabId, number>>;
   onSelect: (tab: TabId) => void;
   onMessage: (message: string) => void;
 }) {
@@ -224,6 +218,20 @@ function TabItems({
               ]}
             >
               <Icon name={tabIcons[tab.id]} color={color} />
+              {badges[tab.id] ? (
+                <View
+                  style={[styles.badge, { backgroundColor: colors.redline }]}
+                >
+                  <HumText
+                    type="meta"
+                    mono
+                    maxScale={tabLabelMaxScale[platform]}
+                    color={colors.ctaPrimaryFg}
+                  >
+                    {badges[tab.id]}
+                  </HumText>
+                </View>
+              ) : null}
             </View>
             <HumText
               type="meta"
@@ -374,6 +382,13 @@ export interface PhoneShellProps {
   /** The current site's locations, read from and written to the phone's store. */
   locations: AssetsData;
   onAssetsVisible: (visible: boolean) => void;
+  /** The Conflict Inbox on this phone (#76). */
+  inbox: {
+    data: Inbox;
+    deviceId: string;
+    nameOf: (id: string) => string | undefined;
+    actions: Omit<InboxActions, "openRecord">;
+  };
   sheetFooter?: ReactNode;
 }
 
@@ -400,6 +415,7 @@ function Frame({
   onRetrySync,
   locations,
   onAssetsVisible,
+  inbox,
   sheetFooter,
 }: PhoneShellProps) {
   const { colors, scheme, platform } = useShell();
@@ -411,6 +427,7 @@ function Frame({
   );
   const [dismissedError, setDismissedError] = useState<number | null>(null);
   const [barHeight, setBarHeight] = useState(0);
+  const [inboxOpening, setInboxOpening] = useState<string | null>(null);
 
   const site = currentSite(session);
   const assets = useAssets(locations, site);
@@ -505,6 +522,10 @@ function Frame({
           top={insets.top + spacing.sm}
           bottom={assetsBottom}
           onMessage={showMessage}
+          onSettle={(itemId) => {
+            setInboxOpening(itemId);
+            selectTab("inbox");
+          }}
         />
       ) : (
         <>
@@ -518,7 +539,24 @@ function Frame({
               { paddingBottom: messagesBottom + spacing["3xl"] },
             ]}
           >
-            <InboxBody />
+            <InboxTab
+              inbox={inbox.data}
+              opening={inboxOpening}
+              onOpened={() => setInboxOpening(null)}
+              deviceId={inbox.deviceId}
+              timeZone={site.time_zone}
+              locationTree={assets.tree}
+              siteName={site.name}
+              nameOf={inbox.nameOf}
+              actions={{
+                ...inbox.actions,
+                openRecord: (record) => {
+                  if (record.table === "asset") assets.openAsset(record.id);
+                  else assets.open(record.id);
+                  selectTab("assets");
+                },
+              }}
+            />
           </ScrollView>
         </>
       )}
@@ -595,6 +633,7 @@ function Frame({
           >
             <TabItems
               active={tab}
+              badges={{ inbox: inbox.data.needsReview }}
               onSelect={selectTab}
               onMessage={showMessage}
             />
@@ -624,6 +663,7 @@ function Frame({
           >
             <TabItems
               active={tab}
+              badges={{ inbox: inbox.data.needsReview }}
               onSelect={selectTab}
               onMessage={showMessage}
             />
@@ -734,6 +774,15 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
+  },
+  badge: {
+    position: "absolute",
+    top: -spacing.unit,
+    right: -spacing.sm,
+    minWidth: 18,
+    paddingHorizontal: spacing.unit,
+    borderRadius: radius.pill,
+    alignItems: "center",
   },
   selectedLabel: { fontWeight: "600" },
   regular: { fontWeight: "400" },

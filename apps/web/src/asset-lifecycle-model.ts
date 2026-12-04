@@ -1,10 +1,14 @@
-import { type AssetError, whenParts } from "@hum/session";
-import { lifecycleCopy as words } from "./assets-copy.ts";
+import {
+  type AssetCommandKind,
+  type AssetError,
+  whenParts,
+} from "@hum/session";
+import { criticalityCopy, lifecycleCopy as words } from "./assets-copy.ts";
 
 /** What the person is told when a command didn't go through. */
 export function commandProblem(
   failure: AssetError | { error: "no_connection" | "server_error" },
-  kind: "state" | "move" | "retire" | "restore",
+  kind: AssetCommandKind,
 ): string {
   switch (failure.error) {
     case "no_connection":
@@ -15,6 +19,8 @@ export function commandProblem(
       return words.stateChanged;
     case "asset_moved":
       return words.movedFirst;
+    case "asset_criticality_changed":
+      return criticalityCopy.scoredFirst;
     case "asset_children_changed":
       return words.childrenChanged;
     case "asset_retired":

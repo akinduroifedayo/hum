@@ -1,0 +1,938 @@
+import {
+  conflictFieldLabel,
+  correctedValue,
+  correctionFor,
+  type Keep,
+  parseConflictCommand,
+} from "@hum/session";
+import type { Json } from "@hum/sync";
+import { radius, spacing } from "@hum/tokens";
+import { useEffect, useState } from "react";
+import { StyleSheet, TextInput, View } from "react-native";
+import { InfoRow, Section, WideButton } from "../asset-types/ui";
+import { timeText } from "../audit/model.ts";
+import { RowPill } from "../locations/LocationRow";
+import { MovePicker } from "../locations/MovePicker";
+import type { Tree } from "../locations/view.ts";
+import { BackButton } from "../people/ui";
+import { buttonLook } from "../primitives.ts";
+import { Icon } from "../shell/icons";
+import { screenMargin, touchTarget } from "../shell/layout.ts";
+import { EmptyState } from "../shell/parts";
+import { HumText, Press, useShell } from "../shell/ui";
+import {
+  clashTitle,
+  inboxCopy as copy,
+  deviceLabel,
+  notAppliedReason,
+  notAppliedTitle,
+  noun,
+  settledFirstBody,
+  settledFirstTitle,
+} from "./copy.ts";
+import {
+  type Choice,
+  type Inbox,
+  type InboxItem,
+  madeAt,
+  mayUndo,
+  notAppliedChoices,
+  type RecordRef,
+  shownAt,
+} from "./model.ts";
+
+type Clash = Extract<InboxItem, { kind: "clash" }>;
+
+export interface InboxActions {
+  settle: (item: Clash, keep: Keep, value?: Json) => void;
+  undo: (choice: Choice) => void;
+  discard: (changeId: string) => void;
+  resend: (changeId: string, fields: Record<string, Json>) => void;
+  openRecord: (record: RecordRef) => void;
+}
+
+interface Props {
+  inbox: Inbox;
+  /** The item a record's `Settle in Conflict Inbox` asked for. */
+  opening: string | null;
+  onOpened: () => void;
+  deviceId: string;
+  timeZone: string;
+  locationTree: Tree;
+  siteName: string;
+  nameOf: (id: string) => string | undefined;
+  actions: InboxActions;
+}
+
+function useTicking(on: boolean): number {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const timer = setInterval(() => setTick((tick) => tick + 1), 1000);
+    return () => clearInterval(timer);
+  }, [on]);
+  return Date.now();
+}
+
+export function InboxTab({
+  inbox,
+  opening,
+  onOpened,
+  deviceId,
+  timeZone,
+  locationTree,
+  siteName,
+  nameOf,
+  actions,
+}: Props) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  useEffect(() => {
+    if (opening === null) return;
+    setOpenId(opening);
+    onOpened();
+  }, [opening, onOpened]);
+  const now = useTicking(
+    inbox.items.some(
+      (i) => i.kind === "clash" && i.choice && mayUndo(i.choice, Date.now()),
+    ),
+  );
+  const items = inbox.items.filter((i) => shownAt(i, now));
+  const show = (value: unknown) => shownValue(value, nameOf);
+  const item = items.find((i) => i.id === openId);
+
+  if (item)
+    return (
+      <View style={styles.page}>
+        <BackButton label={copy.back} onPress={() => setOpenId(null)} />
+        {item.kind === "clash" ? (
+          <ClashSheet
+            item={item}
+            now={now}
+            deviceId={deviceId}
+            timeZone={timeZone}
+            locationTree={locationTree}
+            siteName={siteName}
+            show={show}
+            actions={actions}
+          />
+        ) : item.kind === "not_applied" ? (
+          <NotAppliedSheet
+            item={item}
+            show={show}
+            actions={actions}
+            onDone={() => setOpenId(null)}
+          />
+        ) : (
+          <SettledFirstSheet
+            item={item}
+            timeZone={timeZone}
+            show={show}
+            actions={actions}
+            onDone={() => setOpenId(null)}
+          />
+        )}
+      </View>
+    );
+
+  if (items.length === 0)
+    return (
+      <EmptyState
+        icon="check"
+        title={copy.emptyTitle}
+        body={copy.emptyBody}
+        action={null}
+      />
+    );
+
+  return (
+    <Section title={copy.section} count={inbox.needsReview}>
+      {items.map((i) => (
+        <InboxRow
+          key={i.id}
+          item={i}
+          now={now}
+          timeZone={timeZone}
+          onOpen={() => setOpenId(i.id)}
+        />
+      ))}
+    </Section>
+  );
+}
+
+/** `On Pia’s phone` inside a sentence: only its first word drops the capital. */
+function inSentence(label: string): string {
+  return label.charAt(0).toLowerCase() + label.slice(1);
+}
+
+function shownValue(
+  value: unknown,
+  nameOf: (id: string) => string | undefined,
+): string {
+  if (value === null || value === undefined || value === "") return copy.none;
+  if (typeof value === "string") return nameOf(value) ?? value;
+  if (typeof value === "object")
+    return Object.entries(value)
+      .map(([k, v]) => `${nameOf(k) ?? k}: ${shownValue(v, nameOf)}`)
+      .join("\n");
+  return String(value);
+}
+
+function rowLine(item: InboxItem, timeZone: string, now: number): string {
+  const at = (iso: string) => timeText(iso, new Date(now), timeZone);
+  switch (item.kind) {
+    case "clash": {
+      const c = item.conflict;
+      const field = conflictFieldLabel(c.table_name, c.field);
+      return `${field} · ${c.client_name ?? ""} vs ${c.server_steps.at(-1)?.name ?? copy.alreadyInHum} · ${at(c.created_at)}`;
+    }
+    case "not_applied":
+      return notAppliedReason(item.refusal);
+    case "settled_first":
+      return settledFirstTitle(item.conflict);
+  }
+}
+
+function InboxRow({
+  item,
+  now,
+  timeZone,
+  onOpen,
+}: {
+  item: InboxItem;
+  now: number;
+  timeZone: string;
+  onOpen: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const record = item.record;
+  const pill =
+    item.kind === "settled_first"
+      ? null
+      : item.kind === "clash" && item.choice
+        ? {
+            label: copy.chosenWaiting.split(" · ")[0] ?? "",
+            tone: "amber" as const,
+            reason: null,
+          }
+        : { label: copy.needsReview, tone: "redline" as const, reason: null };
+  const title =
+    record?.name ||
+    (item.kind === "not_applied" ? notAppliedTitle(item.refusal) : "");
+  return (
+    <Press
+      label={[record?.code, title, rowLine(item, timeZone, now), pill?.label]
+        .filter(Boolean)
+        .join(", ")}
+      onPress={onOpen}
+      style={[
+        styles.row,
+        { paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin },
+      ]}
+    >
+      <View
+        style={[
+          styles.tile,
+          {
+            backgroundColor: colors.surfaceSubtle,
+            borderColor: colors.hairline,
+          },
+        ]}
+      >
+        <Icon
+          name={record?.table === "location" ? "pin" : "assets-tile"}
+          size={18}
+          color={colors.textPrimary}
+        />
+      </View>
+      <View style={styles.rowText}>
+        {record?.code ? (
+          <HumText type="meta" mono color={colors.textMuted}>
+            {record.code}
+          </HumText>
+        ) : null}
+        <HumText type="body-large" color={colors.textPrimary} numberOfLines={2}>
+          {title}
+        </HumText>
+        <HumText type="meta" color={colors.textSecondary} numberOfLines={3}>
+          {rowLine(item, timeZone, now)}
+        </HumText>
+      </View>
+      {pill ? (
+        <RowPill pill={pill} />
+      ) : (
+        <View style={[styles.dot, { backgroundColor: colors.textMuted }]} />
+      )}
+      {platform === "ios" ? (
+        <Icon name="chevron-right" size={14} color={colors.textMuted} />
+      ) : null}
+    </Press>
+  );
+}
+
+function Heading({
+  pill,
+  title,
+  body,
+  neutral = false,
+}: {
+  pill: string;
+  title: string;
+  body?: string;
+  neutral?: boolean;
+}) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.heading}>
+      {neutral ? (
+        <View
+          style={[
+            styles.neutralPill,
+            { backgroundColor: colors.surfaceSubtle },
+          ]}
+        >
+          <HumText type="meta" color={colors.textSecondary}>
+            {pill}
+          </HumText>
+        </View>
+      ) : (
+        <RowPill pill={{ label: pill, tone: "redline", reason: null }} />
+      )}
+      <HumText
+        type="title-section"
+        color={colors.textPrimary}
+        accessibilityRole="header"
+      >
+        {title}
+      </HumText>
+      {body ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {body}
+        </HumText>
+      ) : null}
+    </View>
+  );
+}
+
+function SecondaryButton({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  const { colors, scheme, platform, motion } = useShell();
+  const look = buttonLook(colors, scheme, "secondary", "default", motion);
+  return (
+    <Press
+      label={label}
+      onPress={onPress}
+      style={[
+        styles.secondary,
+        {
+          backgroundColor: look.backgroundColor,
+          borderColor: look.borderColor,
+          borderWidth: look.borderWidth,
+          borderRadius: platform === "ios" ? radius.lg : radius.pill,
+          minHeight: platform === "ios" ? 50 : touchTarget.android.size,
+        },
+      ]}
+    >
+      <HumText type="body-large" color={look.color} style={styles.strong}>
+        {label}
+      </HumText>
+    </Press>
+  );
+}
+
+function ValueCard({
+  label,
+  tag,
+  value,
+  meta,
+  was,
+  children,
+}: {
+  label: string;
+  tag: string;
+  value: string;
+  meta: string[];
+  was?: string;
+  children?: React.ReactNode;
+}) {
+  const { colors } = useShell();
+  return (
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
+      ]}
+    >
+      <View style={styles.cardHead}>
+        <HumText type="meta" color={colors.textSecondary} style={styles.fill}>
+          {label}
+        </HumText>
+        <HumText type="meta" mono color={colors.textMuted}>
+          {tag}
+        </HumText>
+      </View>
+      <HumText type="title-section" color={colors.textPrimary}>
+        {value}
+      </HumText>
+      {meta.map((line) => (
+        <HumText key={line} type="meta" color={colors.textMuted}>
+          {line}
+        </HumText>
+      ))}
+      {was ? (
+        <View style={[styles.was, { borderTopColor: colors.hairline }]}>
+          <HumText type="meta" color={colors.textSecondary}>
+            {was}
+          </HumText>
+        </View>
+      ) : null}
+      {children}
+    </View>
+  );
+}
+
+function CorrectedField({
+  value,
+  onChange,
+  problem,
+  date,
+}: {
+  value: string;
+  onChange: (text: string) => void;
+  problem: string | null;
+  date: boolean;
+}) {
+  const { colors, platform } = useShell();
+  return (
+    <View style={styles.field}>
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        placeholder={date ? "YYYY-MM-DD" : undefined}
+        placeholderTextColor={colors.textMuted}
+        autoCorrect={false}
+        style={[
+          styles.input,
+          {
+            borderColor: problem ? colors.redline : colors.hairlineStrong,
+            backgroundColor: colors.surface,
+            color: colors.textPrimary,
+            minHeight: touchTarget[platform].size,
+          },
+        ]}
+      />
+      {problem ? (
+        <HumText type="meta" color={colors.redlineText}>
+          {problem}
+        </HumText>
+      ) : null}
+    </View>
+  );
+}
+
+function ClashSheet({
+  item,
+  now,
+  deviceId,
+  timeZone,
+  locationTree,
+  siteName,
+  show,
+  actions,
+}: {
+  item: Clash;
+  now: number;
+  deviceId: string;
+  timeZone: string;
+  locationTree: Tree;
+  siteName: string;
+  show: (value: unknown) => string;
+  actions: InboxActions;
+}) {
+  const { colors } = useShell();
+  const c = item.conflict;
+  const at = (iso: string) => timeText(iso, new Date(now), timeZone);
+  const made = madeAt(c.client_made_at, c.client_received_at);
+  const kind = correctionFor(c.table_name, c.field);
+  const [correcting, setCorrecting] = useState(false);
+  const [text, setText] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const steps = c.server_steps;
+  const last = steps.at(-1);
+  const serverWas =
+    steps.length > 1
+      ? `Was ${show(c.base_value)}, then ${steps
+          .slice(0, -1)
+          .map((s) => `${show(s.value)} at ${at(s.at)}`)
+          .join(", then ")}`
+      : `Was ${show(c.base_value)}`;
+  const who = `${c.client_name ?? "Someone"} changed it ${inSentence(deviceLabel(c, deviceId))} at ${at(made.at)}${c.client_made_offline ? ` with ${copy.noSignal}` : ""}. ${last?.name ?? "Someone"} changed it in Hum at ${at(last?.at ?? c.created_at)}. Nothing changes until someone chooses.`;
+
+  const save = () => {
+    const value = correctedValue(c.table_name, c.field, text);
+    if (!value) return setProblem(copy.correctedProblem);
+    actions.settle(item, "corrected", value.value);
+    setCorrecting(false);
+  };
+
+  return (
+    <View style={styles.sheet}>
+      <RecordLine record={item.record} actions={actions} />
+      <Heading pill={copy.needsReview} title={clashTitle(c)} body={who} />
+      <ValueCard
+        label={deviceLabel(c, deviceId)}
+        tag={copy.device}
+        value={show(c.client_value)}
+        meta={[
+          `Made ${at(made.at)} on the device${c.client_made_offline ? ` · ${copy.noSignal}` : ""}${made.clockAhead ? ` · ${copy.clockAhead}` : ""}`,
+          `Reached Hum ${at(c.client_received_at)}`,
+        ]}
+        was={`Was ${show(c.base_value)}`}
+      />
+      <ValueCard
+        label={copy.alreadyInHum}
+        tag={copy.server}
+        value={show(item.now.value)}
+        meta={last ? [`${last.name ?? ""} · ${at(last.at)}`] : []}
+        was={serverWas}
+      />
+      {item.choice ? (
+        <ChosenBar
+          choice={item.choice}
+          now={now}
+          show={show}
+          item={item}
+          actions={actions}
+        />
+      ) : (
+        <>
+          <SecondaryButton
+            label={copy.keepDevice}
+            onPress={() => actions.settle(item, "device")}
+          />
+          <SecondaryButton
+            label={copy.keepServer}
+            onPress={() => actions.settle(item, "server")}
+          />
+          {kind === "location" ? (
+            correcting ? (
+              <MovePicker
+                tree={locationTree}
+                site={siteName}
+                moving={c.record_id}
+                onMove={(parent) => {
+                  actions.settle(item, "corrected", parent);
+                  return { ok: true, id: c.record_id };
+                }}
+                onMessage={() => {}}
+                onCancel={() => setCorrecting(false)}
+                onComplete={() => setCorrecting(false)}
+              />
+            ) : (
+              <SecondaryButton
+                label={copy.enterCorrected}
+                onPress={() => setCorrecting(true)}
+              />
+            )
+          ) : null}
+          {kind === "text" || kind === "date" ? (
+            correcting ? (
+              <View style={styles.correct}>
+                <CorrectedField
+                  value={text}
+                  onChange={(t) => {
+                    setText(t);
+                    setProblem(null);
+                  }}
+                  problem={problem}
+                  date={kind === "date"}
+                />
+                <HumText type="meta" color={colors.textSecondary}>
+                  {copy.correctedHelp}
+                </HumText>
+                <WideButton label={copy.saveCorrected} onPress={save} />
+                <WideButton
+                  tone="text"
+                  label={copy.cancel}
+                  onPress={() => setCorrecting(false)}
+                />
+              </View>
+            ) : (
+              <View style={styles.correct}>
+                <HumText type="body" color={colors.textSecondary}>
+                  {copy.neither}
+                </HumText>
+                <SecondaryButton
+                  label={copy.enterCorrected}
+                  onPress={() => {
+                    setText(
+                      typeof item.now.value === "string" ? item.now.value : "",
+                    );
+                    setCorrecting(true);
+                  }}
+                />
+              </View>
+            )
+          ) : null}
+        </>
+      )}
+      <Footer text={copy.clashFooter} />
+    </View>
+  );
+}
+
+function ChosenBar({
+  choice,
+  now,
+  show,
+  item,
+  actions,
+}: {
+  choice: Choice;
+  now: number;
+  show: (value: unknown) => string;
+  item: Clash;
+  actions: InboxActions;
+}) {
+  const { colors } = useShell();
+  const waiting =
+    choice.state === "saved_on_device" || choice.state === "queued";
+  const kept =
+    choice.keep === "device"
+      ? show(item.conflict.client_value)
+      : choice.keep === "server"
+        ? show(item.now.value)
+        : show(choice.value);
+  const line = waiting
+    ? copy.chosenWaiting
+    : choice.state === "uploading"
+      ? copy.chosenSending
+      : copy.chosen(
+          kept,
+          choice.keep === "device" ? copy.fromDevice : copy.fromHum,
+        );
+  return (
+    <View style={[styles.chosen, { backgroundColor: colors.surfaceSubtle }]}>
+      <HumText type="body" color={colors.textPrimary} style={styles.fill}>
+        {line}
+      </HumText>
+      {mayUndo(choice, now) && choice.state !== "uploading" ? (
+        <WideButton
+          tone="text"
+          label={copy.undo}
+          onPress={() => actions.undo(choice)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function RecordLine({
+  record,
+  actions,
+}: {
+  record: RecordRef | null;
+  actions: InboxActions;
+}) {
+  const { colors } = useShell();
+  if (!record) return null;
+  return (
+    <View style={styles.recordLine}>
+      <View style={styles.fill}>
+        {record.code ? (
+          <HumText type="meta" mono color={colors.textMuted}>
+            {record.code}
+          </HumText>
+        ) : null}
+        <HumText type="body-large" color={colors.textPrimary}>
+          {record.name}
+        </HumText>
+      </View>
+      <WideButton
+        tone="text"
+        label={copy.openRecord(noun(record.table))}
+        onPress={() => actions.openRecord(record)}
+      />
+    </View>
+  );
+}
+
+function Footer({ text }: { text: string }) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.footer}>
+      <Icon name="lock" size={14} color={colors.textMuted} />
+      <HumText type="meta" color={colors.textMuted} style={styles.fill}>
+        {text}
+      </HumText>
+    </View>
+  );
+}
+
+function NotAppliedSheet({
+  item,
+  show,
+  actions,
+  onDone,
+}: {
+  item: Extract<InboxItem, { kind: "not_applied" }>;
+  show: (value: unknown) => string;
+  actions: InboxActions;
+  onDone: () => void;
+}) {
+  const { colors } = useShell();
+  const { refusal } = item;
+  const { change } = refusal;
+  const choices = notAppliedChoices(refusal);
+  const [correcting, setCorrecting] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      Object.entries(change.fields).map(([k, v]) => [
+        k,
+        typeof v === "string" ? v : "",
+      ]),
+    ),
+  );
+  const [problem, setProblem] = useState<string | null>(null);
+  const entered =
+    change.table === "sync_conflict" ? [] : Object.entries(change.fields);
+
+  const send = () => {
+    if (!choices.correct) return;
+    const fields: Record<string, Json> = {};
+    for (const f of choices.fields) {
+      const value = correctedValue(change.table, f, drafts[f] ?? "");
+      if (!value) return setProblem(copy.correctedProblem);
+      fields[f] = value.value;
+    }
+    actions.resend(change.change_id, fields);
+    onDone();
+  };
+
+  return (
+    <View style={styles.sheet}>
+      <RecordLine record={item.record} actions={actions} />
+      <Heading
+        pill={copy.needsReview}
+        title={notAppliedTitle(refusal)}
+        body={notAppliedReason(refusal)}
+      />
+      {entered.length > 0 ? (
+        <Section title={copy.whatYouEntered}>
+          {entered.map(([field, value]) => (
+            <InfoRow
+              key={field}
+              label={conflictFieldLabel(change.table, field)}
+              value={show(value)}
+            />
+          ))}
+        </Section>
+      ) : null}
+      {correcting && choices.correct ? (
+        <View style={styles.correct}>
+          {choices.fields.map((f) => (
+            <View key={f} style={styles.field}>
+              <HumText type="meta" color={colors.textSecondary}>
+                {conflictFieldLabel(change.table, f)}
+              </HumText>
+              <CorrectedField
+                value={drafts[f] ?? ""}
+                onChange={(t) => {
+                  setDrafts((d) => ({ ...d, [f]: t }));
+                  setProblem(null);
+                }}
+                problem={null}
+                date={correctionFor(change.table, f) === "date"}
+              />
+            </View>
+          ))}
+          {problem ? (
+            <HumText type="meta" color={colors.redlineText}>
+              {problem}
+            </HumText>
+          ) : null}
+          <WideButton label={copy.resend} onPress={send} />
+          <WideButton
+            tone="text"
+            label={copy.cancel}
+            onPress={() => setCorrecting(false)}
+          />
+        </View>
+      ) : (
+        <>
+          {choices.correct ? (
+            <View style={styles.choiceCard}>
+              <HumText type="meta" color={colors.textSecondary}>
+                {copy.correctHelp}
+              </HumText>
+              <WideButton
+                label={copy.correctAndResend}
+                onPress={() => setCorrecting(true)}
+              />
+            </View>
+          ) : null}
+          <View style={styles.choiceCard}>
+            <HumText type="meta" color={colors.textSecondary}>
+              {copy.discardHelp}
+            </HumText>
+            <SecondaryButton
+              label={copy.discard}
+              onPress={() => {
+                actions.discard(change.change_id);
+                onDone();
+              }}
+            />
+          </View>
+        </>
+      )}
+      <Footer text={copy.notAppliedFooter} />
+    </View>
+  );
+}
+
+function SettledFirstSheet({
+  item,
+  timeZone,
+  show,
+  actions,
+  onDone,
+}: {
+  item: Extract<InboxItem, { kind: "settled_first" }>;
+  timeZone: string;
+  show: (value: unknown) => string;
+  actions: InboxActions;
+  onDone: () => void;
+}) {
+  const c = item.conflict;
+  const at = (iso: string) => timeText(iso, new Date(), timeZone);
+  const attempt = parseConflictCommand(item.attempt.change.fields);
+  const keep = attempt?.kind === "settle" ? attempt.keep : "device";
+  const choiceLabel =
+    keep === "device"
+      ? copy.keepDevice
+      : keep === "server"
+        ? copy.keepServer
+        : copy.enterCorrected;
+  const attemptValue =
+    keep === "device"
+      ? show(c?.client_value)
+      : keep === "corrected" && attempt?.kind === "settle"
+        ? show(attempt.value)
+        : show(c?.server_value);
+  const field = c ? conflictFieldLabel(c.table_name, c.field) : "";
+  return (
+    <View style={styles.sheet}>
+      <RecordLine record={item.record} actions={actions} />
+      <Heading
+        neutral
+        pill={copy.settledFirstPill}
+        title={settledFirstTitle(c)}
+        body={settledFirstBody(c, choiceLabel, attemptValue)}
+      />
+      <ValueCard
+        label={copy.kept}
+        tag={c?.resolution === "device" ? copy.device : copy.server}
+        value={show(c?.resolved_value)}
+        meta={[
+          [
+            c?.resolved_name,
+            c?.resolved_device === "web" ? "web" : "phone",
+            c?.resolved_at ? at(c.resolved_at) : null,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        ]}
+      />
+      <ValueCard
+        label={copy.notApplied}
+        tag={choiceLabel}
+        value={attemptValue}
+        meta={[
+          `Made ${at(item.attempt.change.made_at)}${item.attempt.change.made_offline ? ` · ${copy.noSignal}` : ""}`,
+        ]}
+      />
+      {item.record ? (
+        <SecondaryButton
+          label={copy.editField(field)}
+          onPress={() => item.record && actions.openRecord(item.record)}
+        />
+      ) : null}
+      <WideButton
+        label={copy.ok}
+        onPress={() => {
+          actions.discard(item.attempt.change.change_id);
+          onDone();
+        }}
+      />
+      <Footer text={copy.settledFirstFooter} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { gap: spacing.md, paddingHorizontal: screenMargin },
+  sheet: { gap: spacing.md },
+  row: {
+    minHeight: 64,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  rowText: { flex: 1, gap: spacing.unit / 2 },
+  tile: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  heading: { gap: spacing.sm, alignItems: "flex-start" },
+  neutralPill: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.unit / 2,
+    borderRadius: radius.sm,
+  },
+  card: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.unit,
+  },
+  cardHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  was: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: spacing.sm,
+    marginTop: spacing.unit,
+  },
+  secondary: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing.lg,
+  },
+  strong: { fontWeight: "600" },
+  correct: { gap: spacing.sm },
+  field: { gap: spacing.unit },
+  input: {
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+  },
+  chosen: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+  },
+  recordLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  footer: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
+  choiceCard: { gap: spacing.sm },
+  fill: { flex: 1 },
+});

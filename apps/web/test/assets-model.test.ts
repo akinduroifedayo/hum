@@ -42,6 +42,7 @@ const asset = (
   name: `Motor ${n}`,
   code: `AST-${String(n).padStart(4, "0")}`,
   state: "in_service",
+  criticality: null,
   asset_type_id: null,
   version: 1,
 });
@@ -270,6 +271,9 @@ describe("asset form writes", () => {
     may_edit: true,
     may_move: true,
     may_retire: false,
+    may_score: false,
+    criticality_source: null,
+    criticality_by: {},
     make: null,
     model: null,
     serial_number: null,

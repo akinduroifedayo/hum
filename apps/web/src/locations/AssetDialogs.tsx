@@ -5,16 +5,24 @@ import {
   type AssetState,
   assetReasonProblem,
   assetStateLabels,
+  criticalityLevel,
   type LiveAssetState,
   liveAssetStates,
   moveTargets,
   placeName,
   retirePlan,
+  sameAnswers,
 } from "@hum/session";
 import { type FormEvent, useMemo, useRef, useState } from "react";
 import { commandProblem } from "../asset-lifecycle-model.ts";
-import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
-import { lifecycleCopy as words } from "../assets-copy.ts";
+import {
+  CriticalityInstrument,
+  Modal,
+  Row,
+} from "../asset-types/TypeDialogs.tsx";
+import { completeAnswers, type DraftAnswers } from "../asset-types-model.ts";
+import { criticalityCopy, lifecycleCopy as words } from "../assets-copy.ts";
+import { draftOrigin, scoreInfo } from "../criticality-model.ts";
 import { labelsCopy as labelWords } from "../labels-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
@@ -27,7 +35,6 @@ export const stateIcon: Record<AssetState, IconId> = {
   retired: "archive",
 };
 
-/** The open command dialog over the asset page: Change state, Move, Retire or Restore (#53). */
 export function AssetDialogs({
   assets,
   notify,
@@ -49,6 +56,8 @@ export function AssetDialogs({
       return <RetireDialog key={key} {...shared} />;
     case "restore":
       return <RestoreDialog key={key} {...shared} />;
+    case "score":
+      return <ScoreDialog key={key} {...shared} />;
   }
 }
 
@@ -554,7 +563,83 @@ function RestoreDialog(props: DialogProps) {
   );
 }
 
-/** The asset header's `⋯`: Move, Change state, then Retire for a Manager or Admin. */
+function ScoreDialog(props: DialogProps) {
+  const { asset, assets } = props;
+  const shown = assets.activeDetail;
+  const detail = shown?.ok && shown.value.id === asset.id ? shown.value : null;
+  const { busy, problem, send } = useSend(props);
+  const [original] = useState(() => detail);
+  const [answers, setAnswers] = useState<DraftAnswers>(() => ({
+    ...(original?.criticality ?? {}),
+  }));
+  const [tried, setTried] = useState(false);
+  if (!detail || !original) return null;
+  const stale = !sameAnswers(detail.criticality, original.criticality);
+  const complete = completeAnswers(answers);
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    if (!complete || stale) return;
+    void send(
+      { kind: "score", from: original.criticality, to: complete },
+      criticalityCopy.saved(asset.name, criticalityLevel(complete) ?? ""),
+    );
+  };
+  const info = scoreInfo(asset.name, original, assets.timeZone);
+  return (
+    <Modal
+      width={560}
+      title={criticalityCopy.scoreTitle(asset.name)}
+      intro={criticalityCopy.intro}
+      busy={busy}
+      onClose={assets.closeDialog}
+      onSubmit={onSubmit}
+      body={
+        <div className="asset-score-questions">
+          <CriticalityInstrument
+            answers={answers}
+            onAnswer={(q, n) => setAnswers((a) => ({ ...a, [q]: n }))}
+            busy={busy}
+            tried={tried}
+            levelTitle={criticalityCopy.levelTitle}
+            info={
+              info ? (
+                <p className="asset-score-info">
+                  <Icon id="info" size={14} />
+                  {info}
+                </p>
+              ) : null
+            }
+            origin={(q) => draftOrigin(original, answers, q, assets.personName)}
+          />
+        </div>
+      }
+      note={
+        stale ? criticalityCopy.scoredFirst : (problem ?? criticalityCopy.foot)
+      }
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            onClick={assets.closeDialog}
+          >
+            {words.cancel}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            disabled={busy || stale}
+          >
+            {busy ? words.saving : criticalityCopy.save}
+          </button>
+        </>
+      }
+    />
+  );
+}
+
 export function AssetActions({
   asset,
   assets,
@@ -573,6 +658,12 @@ export function AssetActions({
       { label: words.move, icon: "move", kind: "move" },
       { label: words.changeState, icon: "power", kind: "state" },
     );
+  if (assets.mayScore)
+    items.push({
+      label: criticalityCopy.scoreCriticality,
+      icon: "bars",
+      kind: "score",
+    });
   if (assets.mayRetire && asset.state !== "retired")
     items.push({ label: words.retire, icon: "archive", kind: "retire" });
   if (items.length === 0 && !onEditCode) return null;

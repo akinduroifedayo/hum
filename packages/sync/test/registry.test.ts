@@ -8,6 +8,7 @@ describe("sync registry", () => {
       "needs" in t ? [[t.table, t.needs]] : [],
     );
     assert.deepEqual(writable, [
+      ["sync_conflict", "settleOwnConflict"],
       ["location", "editAssetsAndLocations"],
       ["asset", "editAssetsAndLocations"],
       ["label_print", "printQrLabels"],
@@ -21,6 +22,17 @@ describe("sync registry", () => {
     assert.ok(!print.writable.includes("site_id"));
   });
 
+  it("a choice on a conflict comes only as a whole command (#76)", () => {
+    const conflict = SYNC_REGISTRY.find((t) => t.table === "sync_conflict");
+    assert.ok(conflict && "needs" in conflict);
+    assert.deepEqual(conflict.ops, ["command"]);
+    assert.deepEqual(conflict.writable, []);
+    assert.deepEqual(conflict.commands, {
+      settle: "settleOwnConflict",
+      undo: "settleOwnConflict",
+    });
+  });
+
   it("a device sets an asset's place and first state only when it makes the asset", () => {
     const asset = SYNC_REGISTRY.find((t) => t.table === "asset");
     assert.ok(asset && "needs" in asset);
@@ -30,7 +42,7 @@ describe("sync registry", () => {
     assert.ok(!asset.writable.includes("code"));
   });
 
-  it("state, moves, retiring and restoring come only as whole commands, each with its role row", () => {
+  it("state, moves, retiring, restoring and scoring come only as whole commands, each with its role row", () => {
     const asset = SYNC_REGISTRY.find((t) => t.table === "asset");
     assert.ok(asset && "needs" in asset);
     assert.ok(asset.ops.includes("command"));
@@ -39,7 +51,13 @@ describe("sync registry", () => {
       move: "moveAsset",
       retire: "retireAsset",
       restore: "retireAsset",
+      score: "scoreCriticality",
     });
+    assert.ok(
+      ![...asset.writable, ...(asset.createOnly ?? [])].some((f) =>
+        f.startsWith("criticality"),
+      ),
+    );
     const events = SYNC_REGISTRY.find((t) => t.table === "asset_event");
     assert.deepEqual(events?.ops, []);
   });

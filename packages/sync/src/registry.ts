@@ -1,4 +1,8 @@
-import { type Action, assetCommandAction } from "@hum/session";
+import {
+  type Action,
+  assetCommandAction,
+  conflictCommandAction,
+} from "@hum/session";
 import type { Op } from "./protocol.ts";
 
 interface TableBase {
@@ -39,7 +43,16 @@ export type SyncedTable = ReadOnlyTable | WritableTable;
 export const SYNC_REGISTRY: readonly SyncedTable[] = [
   // Sites change online only, through the sites API (Foundation rule 6).
   { table: "site", scope: "self", ops: [], writable: [] },
-  { table: "sync_conflict", scope: "site_id", ops: [], writable: [] },
+  // A choice on a conflict comes only as a whole command (#76). Pull shows
+  // each person the rows Foundation rule 14 lets them see.
+  {
+    table: "sync_conflict",
+    scope: "site_id",
+    ops: ["command"],
+    writable: [],
+    needs: "settleOwnConflict",
+    commands: conflictCommandAction,
+  },
   // No remove: nothing deletes a location yet, so none is deleted with
   // locations inside.
   {

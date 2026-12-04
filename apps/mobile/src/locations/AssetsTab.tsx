@@ -27,7 +27,7 @@ import {
 import { OptionSheet, Tabs } from "../asset-types/ui";
 import { AssetDetails, AssetRow, assetPill } from "../assets/AssetDetails";
 import { AssetForm } from "../assets/AssetForm";
-import { assetCopy, lifecycleCopy } from "../assets/copy.ts";
+import { assetCopy, criticalityCopy, lifecycleCopy } from "../assets/copy.ts";
 import {
   ArrivalNote,
   MovedOutSection,
@@ -37,6 +37,7 @@ import {
   RetireSheet,
   StateSheet,
 } from "../assets/Lifecycle";
+import { ScoreSheet } from "../assets/ScoreSheet";
 import type {
   AssetCommandResult,
   AssetEdit,
@@ -49,6 +50,7 @@ import {
   activityTabLabel,
   useRecordActivity,
 } from "../audit/ui";
+import { ReviewBanner } from "../inbox/ReviewBanner";
 import {
   LabelActions,
   OpenedLabel,
@@ -72,6 +74,7 @@ import {
   type Pill,
   pillFor,
   type Row,
+  recordPill,
   rowActions,
   SEPARATOR,
   searchLocations,
@@ -101,6 +104,8 @@ export interface AssetsData {
   mayMove: boolean;
   /** Retire and restore: Manager or Admin. */
   mayRetire: boolean;
+  mayScore: boolean;
+  personName: string;
   /** The site's: Activity and Moved out times show in it. */
   timeZone: string;
   /** Hum's audit trail at this site, for Activity; null shows none. */
@@ -109,6 +114,11 @@ export interface AssetsData {
   revision: number;
   /** Scan and print QR labels (#73). */
   labels?: PhoneLabels;
+  /** What waits for review on a record (#76); null when nothing does. */
+  review: (
+    table: "asset" | "location",
+    id: string,
+  ) => { fields: string[]; itemId: string | null } | null;
 }
 
 type MenuOverlay = { kind: "menu"; id: string; top: number | null };
@@ -130,7 +140,8 @@ type Overlay =
   | { kind: "asset-state" }
   | { kind: "asset-move" }
   | { kind: "asset-retire" }
-  | { kind: "asset-restore" };
+  | { kind: "asset-restore" }
+  | { kind: "asset-score" };
 
 interface Nav {
   site: string;
@@ -230,11 +241,14 @@ export function AssetsTab({
   top,
   bottom,
   onMessage,
+  onSettle,
 }: {
   assets: Assets;
   data: AssetsData;
   status: ShellStatus;
   mayEdit: boolean;
+  /** Opens a record's item in the Conflict Inbox. */
+  onSettle?: (itemId: string) => void;
   /** The shell's own header, shown at the site level. */
   rootHeader: ReactNode;
   top: number;
@@ -279,6 +293,11 @@ export function AssetsTab({
     asset.state !== "retired";
   const canRestore =
     data.mayRetire && commands !== null && asset?.state === "retired";
+  const canScore =
+    data.mayScore &&
+    commands !== null &&
+    asset !== undefined &&
+    asset.state !== "retired";
   const [tab, setTab] = useState<{ id: string; tab: "details" | "activity" }>({
     id: "",
     tab: "details",
@@ -293,6 +312,7 @@ export function AssetsTab({
     placeRef?.kind ?? "asset",
     placeRef?.id ?? "",
     data.revision,
+    asset?.version,
   );
   // Every role but Requester (DESIGN.md #56 role permissions).
   const maySeeActivity = data.audit?.maySee === true && placeRef !== null;
@@ -499,9 +519,9 @@ export function AssetsTab({
     ? { short: shortPath(fullTrail), full: fullTrail.join(SEPARATOR) }
     : null;
   const pill = asset
-    ? assetPill(asset)
+    ? recordPill(assetPill(asset))
     : level.location
-      ? pillFor(level.location)
+      ? recordPill(pillFor(level.location))
       : null;
 
   return (
@@ -576,6 +596,11 @@ export function AssetsTab({
                     kind="asset"
                     id={asset.id}
                   />
+                  <ReviewBanner
+                    table="asset"
+                    review={data.review("asset", asset.id)}
+                    onSettle={onSettle}
+                  />
                   {asset.state === "retired" ? (
                     <RetiredBanner
                       asset={asset}
@@ -623,6 +648,11 @@ export function AssetsTab({
                       onState={
                         canMove
                           ? () => assets.show({ kind: "asset-state" })
+                          : undefined
+                      }
+                      onScore={
+                        canScore
+                          ? () => assets.show({ kind: "asset-score" })
                           : undefined
                       }
                       location={
@@ -676,6 +706,13 @@ export function AssetsTab({
                       status={status}
                       pill={pill}
                       onMessage={onMessage}
+                    />
+                  ) : null}
+                  {level.location ? (
+                    <ReviewBanner
+                      table="location"
+                      review={data.review("location", level.location.id)}
+                      onSettle={onSettle}
                     />
                   ) : null}
                   {level.location ? (
@@ -849,7 +886,7 @@ export function AssetsTab({
       ) : null}
       {overlay?.kind === "asset-actions" &&
       asset &&
-      (canEditAsset || canMove || canRetire) ? (
+      (canEditAsset || canMove || canScore || canRetire) ? (
         <OptionSheet
           title={asset.name}
           options={[
@@ -862,6 +899,14 @@ export function AssetsTab({
                   { id: "asset-move", label: lifecycleCopy.move },
                 ]
               : []),
+            ...(canScore
+              ? [
+                  {
+                    id: "asset-score",
+                    label: criticalityCopy.scoreCriticality,
+                  },
+                ]
+              : []),
             ...(canRetire
               ? [{ id: "asset-retire", label: lifecycleCopy.retire }]
               : []),
@@ -872,6 +917,7 @@ export function AssetsTab({
                 | "edit-asset"
                 | "asset-state"
                 | "asset-move"
+                | "asset-score"
                 | "asset-retire",
             })
           }
@@ -915,6 +961,18 @@ export function AssetsTab({
               onSaved={() => {
                 close();
                 onMessage(lifecycleCopy.retired(asset.name));
+              }}
+            />
+          ) : null}
+          {overlay?.kind === "asset-score" && canScore ? (
+            <ScoreSheet
+              asset={asset}
+              personName={data.personName}
+              send={(command) => commands(asset.id, command)}
+              onClose={close}
+              onSaved={() => {
+                close();
+                onMessage(criticalityCopy.saved);
               }}
             />
           ) : null}

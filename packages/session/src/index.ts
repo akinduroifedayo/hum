@@ -1,3 +1,5 @@
+export * from "./ai.ts";
+export * from "./asset-criticality.ts";
 export * from "./asset-lifecycle.ts";
 export * from "./asset-type-drawings.ts";
 export * from "./asset-type-error.ts";
@@ -5,6 +7,7 @@ export * from "./asset-types.ts";
 export * from "./assets.ts";
 export * from "./audit.ts";
 export * from "./auth.ts";
+export * from "./conflicts.ts";
 export * from "./labels.ts";
 export * from "./locations.ts";
 export * from "./manage.ts";

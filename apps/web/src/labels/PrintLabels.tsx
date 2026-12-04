@@ -154,12 +154,7 @@ export function PrintLabels({
 
   useEffect(() => {
     const dialog = ref.current;
-    const returnTo =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
     if (dialog && !dialog.open) dialog.showModal();
-    return () => returnTo?.focus();
   }, []);
 
   const chosen = useMemo(
@@ -230,12 +225,17 @@ export function PrintLabels({
       ? words.problems[state.run.problem](summary.labels)
       : null;
 
+  const closePrint = () => {
+    ref.current?.close();
+    onClose();
+  };
+
   const close = (
     <button
       type="button"
       className="lst-icon-btn"
       aria-label={words.close}
-      onClick={onClose}
+      onClick={closePrint}
       disabled={preparing}
     >
       <Icon id="close" size={18} />
@@ -307,7 +307,7 @@ export function PrintLabels({
         aria-labelledby={titleId}
         onCancel={(e) => {
           e.preventDefault();
-          if (!preparing) onClose();
+          if (!preparing) closePrint();
         }}
       >
         <header className="lst-modal-head">
@@ -391,7 +391,7 @@ export function PrintLabels({
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
-        if (!preparing) onClose();
+        if (!preparing) closePrint();
       }}
     >
       <header className="lst-head">

@@ -62,12 +62,14 @@ export interface RecordActivityState {
 /**
  * One record's Activity from the audit trail, newest first, 50 at a time.
  * Null when the shell gives no audit trail or the role may not see it.
+ * A new `version` (the record's server-confirmed one) loads it again.
  */
 export function useRecordActivity(
   table: AuditTable,
   recordId: string,
   label: string,
   enabled = true,
+  version?: number,
 ): RecordActivityState | null {
   const context = useContext(AuditContext);
   const allowed =
@@ -86,8 +88,12 @@ export function useRecordActivity(
   const online = context?.online ?? false;
   const onSignedOut = context?.onSignedOut;
   const filter = activityFilter(table, recordId, kind);
-  const key = requestKey(scope, filter);
+  const versionSuffix = version === undefined ? "" : `@${version}`;
+  const key = requestKey(scope, filter) + versionSuffix;
   const recordKey = requestKey(scope, activityFilter(table, recordId, null));
+  const recordVersionKey = recordKey + versionSuffix;
+  const currentRecordVersionKey = useRef(recordVersionKey);
+  currentRecordVersionKey.current = recordVersionKey;
   const cursor = useRef<string | null>(null);
   cursor.current = state.key === key ? state.nextCursor : null;
 
@@ -99,7 +105,11 @@ export function useRecordActivity(
       api.page(siteId, wanted).then((result) => {
         if (result.ok) {
           dispatch({ type: "loaded", key, page: result.value, append });
-          if (kind === null && !append)
+          if (
+            kind === null &&
+            !append &&
+            currentRecordVersionKey.current === recordVersionKey
+          )
             setAllCount({ key: recordKey, total: result.value.total });
           return;
         }
@@ -107,7 +117,18 @@ export function useRecordActivity(
         dispatch({ type: "failed", key, append });
       });
     },
-    [api, allowed, siteId, table, recordId, kind, key, recordKey, onSignedOut],
+    [
+      api,
+      allowed,
+      siteId,
+      table,
+      recordId,
+      kind,
+      key,
+      recordKey,
+      recordVersionKey,
+      onSignedOut,
+    ],
   );
 
   useEffect(() => {

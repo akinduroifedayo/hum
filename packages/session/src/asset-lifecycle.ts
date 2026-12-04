@@ -1,3 +1,5 @@
+import { criticalityOf, sameAnswers } from "./asset-criticality.ts";
+import type { CriticalityAnswers } from "./asset-types.ts";
 import {
   type AssetState,
   type AssetTree,
@@ -51,7 +53,17 @@ export type AssetCommand =
       /** The child assets in use the confirm listed. */
       child_ids: string[];
     }
-  | { kind: "restore"; reason: string };
+  | { kind: "restore"; reason: string }
+  /**
+   * Score criticality (#72): all four answers at once. `from` is the answers
+   * the person saw (null: Not scored), so a score made on old answers is
+   * refused unless the stored answers already match `to`.
+   */
+  | {
+      kind: "score";
+      from: CriticalityAnswers | null;
+      to: CriticalityAnswers;
+    };
 
 export type AssetCommandKind = AssetCommand["kind"];
 
@@ -61,6 +73,7 @@ export const assetCommandAction = {
   move: "moveAsset",
   retire: "retireAsset",
   restore: "retireAsset",
+  score: "scoreCriticality",
 } as const satisfies Record<AssetCommandKind, Action>;
 
 export const assetCommandKinds = Object.keys(
@@ -70,6 +83,21 @@ export const assetCommandKinds = Object.keys(
 export const MAX_ASSET_REASON_LENGTH = 500;
 
 export type AssetReasonProblem = "blank" | "too_long";
+
+/** The reason a command carries, if its kind has one (Score and Move don't). */
+export function commandReason(
+  command: AssetCommand,
+): { text: string | null; required: boolean } | null {
+  switch (command.kind) {
+    case "state":
+      return { text: command.reason, required: false };
+    case "retire":
+    case "restore":
+      return { text: command.reason, required: true };
+    default:
+      return null;
+  }
+}
 
 /** Retire and Restore need a reason; a state change may have one. */
 export function assetReasonProblem(
@@ -101,6 +129,7 @@ const COMMAND_KEYS: Record<AssetCommandKind, readonly string[]> = {
   move: ["kind", "from", "to"],
   retire: ["kind", "reason", "children", "child_ids"],
   restore: ["kind", "reason"],
+  score: ["kind", "from", "to"],
 };
 
 function readPlace(value: unknown): AssetPlace | null {
@@ -153,6 +182,13 @@ export function parseAssetCommand(value: unknown): AssetCommand | null {
     case "restore": {
       if (!isText(value.reason)) return null;
       return { kind: "restore", reason: value.reason };
+    }
+    case "score": {
+      if (!("from" in value)) return null;
+      const from = criticalityOf(value.from);
+      const to = criticalityOf(value.to);
+      if (!to || (value.from !== null && !from)) return null;
+      return { kind: "score", from, to };
     }
   }
 }
@@ -495,6 +531,12 @@ export function applyAssetCommands<A extends TreeAsset>(
         const parent = asset.parent_id ? byId.get(asset.parent_id) : undefined;
         if (asset.state !== "retired" || parent?.state === "retired") break;
         asset.state = "in_storage";
+        break;
+      }
+      case "score": {
+        const now = asset.criticality ?? null;
+        if (asset.state === "retired" || !sameAnswers(now, command.from)) break;
+        asset.criticality = { ...command.to };
         break;
       }
     }

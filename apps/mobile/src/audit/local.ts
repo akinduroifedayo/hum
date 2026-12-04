@@ -1,5 +1,6 @@
 import {
   assetStateLabels,
+  criticalityText,
   isAssetState,
   parseAssetCommand,
 } from "@hum/session";
@@ -94,6 +95,16 @@ function describe(
       return { title: local.retired, fields: reason };
     case "restore":
       return { title: local.restored, fields: reason };
+    case "score":
+      return {
+        title: local.edited,
+        fields: [
+          {
+            label: local.fields.criticality ?? "",
+            now: criticalityText(command.to),
+          },
+        ],
+      };
   }
 }
 

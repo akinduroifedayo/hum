@@ -1049,6 +1049,92 @@ function RemoveFieldDialog({
   );
 }
 
+export function CriticalityInstrument({
+  answers,
+  onAnswer,
+  busy,
+  tried,
+  levelTitle,
+  info,
+  origin,
+}: {
+  answers: DraftAnswers;
+  onAnswer: (question: CriticalityQuestion, answer: number) => void;
+  busy: boolean;
+  tried: boolean;
+  levelTitle: (level: string) => string;
+  info: ReactNode;
+  origin?: (question: CriticalityQuestion) => string | null;
+}) {
+  const base = useId();
+  const summary = levelSummary(completeAnswers(answers));
+  const question = (q: CriticalityQuestion) => {
+    const from = origin?.(q) ?? null;
+    return (
+      <fieldset key={q} className="at-question" disabled={busy}>
+        <legend className="at-question-legend">
+          <span className="at-label">{criticalityLabels[q]}</span>
+          {summary?.setBy === q ? (
+            <span className="at-tag">{words.levelSetsTag}</span>
+          ) : null}
+          {from ? <span className="at-chip-note">{from}</span> : null}
+        </legend>
+        <p className="at-help">{words.questions[q]}</p>
+        <div className="at-scale">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <label
+              key={n}
+              className={answers[q] === n ? "is-chosen" : undefined}
+            >
+              <input
+                type="radio"
+                name={`${base}-${q}`}
+                checked={answers[q] === n}
+                aria-label={words.answer(criticalityLabels[q], n)}
+                onChange={() => onAnswer(q, n)}
+              />
+              {n}
+            </label>
+          ))}
+        </div>
+        <p className="at-anchors">
+          <span>1 · {criticalityAnchors[q][1]}</span>
+          <span>5 · {criticalityAnchors[q][5]}</span>
+        </p>
+      </fieldset>
+    );
+  };
+  return (
+    <div className="at-dialog-stack">
+      <div className="at-level" aria-live="polite">
+        {summary ? (
+          <>
+            <span key={summary.level} className="at-level-tile">
+              {summary.level}
+            </span>
+            <div>
+              <p className="at-level-title">{levelTitle(summary.level)}</p>
+              <p>{words.levelBody(summary.question, summary.answer)}</p>
+            </div>
+          </>
+        ) : (
+          <>
+            <span className="at-level-tile is-empty">–</span>
+            <div>
+              <p className="at-level-title">{words.notScored}</p>
+              <p className={tried ? "hum-field-error" : undefined}>
+                {words.answerAll}
+              </p>
+            </div>
+          </>
+        )}
+      </div>
+      {info}
+      {criticalityQuestions.map(question)}
+    </div>
+  );
+}
+
 // Default criticality (54-09): the #53 four-question instrument.
 
 function DefaultsDialog({
@@ -1062,9 +1148,7 @@ function DefaultsDialog({
   }));
   const [tried, setTried] = useState(false);
   const { busy, run } = useBusy();
-  const base = useId();
   const complete = completeAnswers(answers);
-  const summary = levelSummary(complete);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -1080,36 +1164,6 @@ function DefaultsDialog({
     );
   };
 
-  const question = (q: CriticalityQuestion) => (
-    <fieldset key={q} className="at-question" disabled={busy}>
-      <legend className="at-question-legend">
-        <span className="at-label">{criticalityLabels[q]}</span>
-        {summary?.setBy === q ? (
-          <span className="at-tag">{words.levelSetsTag}</span>
-        ) : null}
-      </legend>
-      <p className="at-help">{words.questions[q]}</p>
-      <div className="at-scale">
-        {[1, 2, 3, 4, 5].map((n) => (
-          <label key={n} className={answers[q] === n ? "is-chosen" : undefined}>
-            <input
-              type="radio"
-              name={`${base}-${q}`}
-              checked={answers[q] === n}
-              aria-label={words.answer(criticalityLabels[q], n)}
-              onChange={() => setAnswers((a) => ({ ...a, [q]: n }))}
-            />
-            {n}
-          </label>
-        ))}
-      </div>
-      <p className="at-anchors">
-        <span>1 · {criticalityAnchors[q][1]}</span>
-        <span>5 · {criticalityAnchors[q][5]}</span>
-      </p>
-    </fieldset>
-  );
-
   return (
     <Modal
       width={560}
@@ -1119,35 +1173,18 @@ function DefaultsDialog({
       onClose={onClose}
       onSubmit={submit}
       body={
-        <div className="at-dialog-stack">
-          <div className="at-level" aria-live="polite">
-            {summary ? (
-              <>
-                <span className="at-level-tile">{summary.level}</span>
-                <div>
-                  <p className="at-level-title">
-                    {words.levelTitle(summary.level)}
-                  </p>
-                  <p>{words.levelBody(summary.question, summary.answer)}</p>
-                </div>
-              </>
-            ) : (
-              <>
-                <span className="at-level-tile is-empty">–</span>
-                <div>
-                  <p className="at-level-title">{words.notScored}</p>
-                  <p className={tried ? "hum-field-error" : undefined}>
-                    {words.answerAll}
-                  </p>
-                </div>
-              </>
-            )}
-          </div>
-          <Impact>
-            <p>{words.defaultsInfo(type.name, type.totalCount)}</p>
-          </Impact>
-          {criticalityQuestions.map(question)}
-        </div>
+        <CriticalityInstrument
+          answers={answers}
+          onAnswer={(q, n) => setAnswers((a) => ({ ...a, [q]: n }))}
+          busy={busy}
+          tried={tried}
+          levelTitle={words.levelTitle}
+          info={
+            <Impact>
+              <p>{words.defaultsInfo(type.name, type.totalCount)}</p>
+            </Impact>
+          }
+        />
       }
       note={footNote(online, false, words.changesAuditFoot)}
       actions={

@@ -1,4 +1,7 @@
 import {
+  AI_SECRET_CAP,
+  type AiProviderRequest,
+  type AiSettingsError,
   ASSET_REFUSALS,
   type AssetError,
   type AssetRefusal,
@@ -8,6 +11,8 @@ import {
   type AuthError,
   assetCommandKinds,
   type Client,
+  isAiFeature,
+  isAiMode,
   isClient,
   isDeviceId,
   isUnits,
@@ -46,6 +51,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Pool } from "pg";
+import type { AiService } from "./ai.ts";
 import {
   type AssetTypesService,
   readAssetTypePatch,
@@ -58,6 +64,7 @@ import {
 } from "./assets.ts";
 import type { AuditService } from "./audit.ts";
 import type { AuthService, Identity } from "./auth.ts";
+import type { ConflictsService } from "./conflicts.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import type { LabelsService } from "./labels.ts";
 import type { LocationsService } from "./locations.ts";
@@ -187,6 +194,40 @@ const AUDIT_STATUS = {
   export_running: 409,
   expired: 410,
 } as const satisfies Record<AuditError["error"], ContentfulStatusCode>;
+
+const AI_STATUS = {
+  bad_request: 400,
+  invalid: 400,
+  signed_out: 401,
+  session_ended: 401,
+  not_allowed: 403,
+  web_only: 403,
+  not_found: 404,
+  settings_changed: 409,
+  check_failed: 422,
+} as const satisfies Record<AiSettingsError["error"], ContentfulStatusCode>;
+
+function readAiProvider(body: unknown): AiProviderRequest | AiSettingsError {
+  const bad = { error: "bad_request" } as const;
+  if (!isObject(body)) return bad;
+  const keys = ["version", "mode", "profile_id", "secret"];
+  if (Object.keys(body).some((k) => !keys.includes(k))) return bad;
+  const { version, mode, profile_id, secret } = body;
+  if (typeof version !== "number" || !Number.isInteger(version) || version < 0)
+    return bad;
+  if (!isAiMode(mode)) return bad;
+  if (profile_id !== undefined && typeof profile_id !== "string") return bad;
+  if (secret !== undefined && typeof secret !== "string") return bad;
+  if (secret?.includes("\0") || profile_id?.includes("\0")) return bad;
+  if (secret !== undefined && secret.length > AI_SECRET_CAP)
+    return { error: "invalid", field: "secret", problem: "too_long" };
+  return {
+    version,
+    mode,
+    ...(profile_id === undefined ? {} : { profile_id }),
+    ...(secret === undefined ? {} : { secret }),
+  };
+}
 
 export function createDatabaseCheck(pool: Pool): DatabaseCheck {
   return async () => {
@@ -378,6 +419,10 @@ export function createApp({
     audit?: AuditService;
     /** Without it, the QR label routes don't exist. */
     labels?: LabelsService;
+    /** Without it, the Conflict Inbox route doesn't exist. */
+    conflicts?: ConflictsService;
+    /** Without it, the AI settings routes don't exist. */
+    ai?: AiService;
   };
 }) {
   const app = new Hono();
@@ -400,6 +445,8 @@ export function createApp({
     assets,
     audit,
     labels,
+    conflicts,
+    ai,
   } = services;
 
   app.use("/api/*", csrf());
@@ -948,6 +995,97 @@ export function createApp({
       c.header("X-Hum-Labels", String(result.labels));
       c.header("X-Hum-Pages", String(result.pages));
       return c.body(result.pdf as Uint8Array<ArrayBuffer>, 200);
+    });
+  }
+
+  if (conflicts)
+    app.get("/api/sites/:siteId/conflicts", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return c.json({ error: "not_found" }, 404);
+      c.header("Cache-Control", "no-store");
+      const result = await conflicts.list(who.identity, siteId.toLowerCase());
+      return "error" in result ? c.json(result, 404) : c.json(result);
+    });
+
+  if (conflicts)
+    app.post("/api/conflicts/:id/undo-hold", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const id = c.req.param("id");
+      if (!UUID.test(id)) return c.json({ error: "not_found" }, 404);
+      const body = await readBody(c);
+      const changeId = field(body, "change_id");
+      const hold = isObject(body) ? body.hold : undefined;
+      if (changeId === "" || typeof hold !== "boolean")
+        return c.json({ error: "bad_request" }, 400);
+      c.header("Cache-Control", "no-store");
+      const result = await conflicts.holdUndo(
+        who.identity,
+        id.toLowerCase(),
+        changeId,
+        hold,
+      );
+      if (!("error" in result)) return c.json(result);
+      return c.json(result, result.error === "not_found" ? 404 : 409);
+    });
+
+  if (ai) {
+    const aiAnswer = (c: Context, result: object | AiSettingsError) => {
+      c.header("Cache-Control", "no-store");
+      return "error" in result
+        ? c.json(result, AI_STATUS[(result as AiSettingsError).error])
+        : c.json(result);
+    };
+
+    const aiRequest = async (c: Context) => {
+      const who = await identify(c);
+      if (!who.ok) return { answer: deny(c, who.error, 401) };
+      const siteId = c.req.param("siteId") ?? "";
+      if (!UUID.test(siteId))
+        return { answer: aiAnswer(c, { error: "not_found" }) };
+      return { who: who.identity, siteId: siteId.toLowerCase() };
+    };
+
+    app.get("/api/sites/:siteId/ai", async (c) => {
+      const req = await aiRequest(c);
+      if ("answer" in req) return req.answer;
+      return aiAnswer(c, await ai.view(req.who.person_id, req.siteId));
+    });
+
+    app.patch("/api/sites/:siteId/ai/features", async (c) => {
+      const req = await aiRequest(c);
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      if (
+        !isObject(body) ||
+        Object.keys(body).length !== 2 ||
+        !isAiFeature(body.feature) ||
+        typeof body.on !== "boolean"
+      )
+        return aiAnswer(c, { error: "bad_request" });
+      return aiAnswer(
+        c,
+        await ai.setFeature(
+          req.who.person_id,
+          req.siteId,
+          body.feature,
+          body.on,
+        ),
+      );
+    });
+
+    app.post("/api/sites/:siteId/ai/provider", async (c) => {
+      const req = await aiRequest(c);
+      if ("answer" in req) return req.answer;
+      const request = readAiProvider(await readBody(c));
+      if ("error" in request) return aiAnswer(c, request);
+      const web = req.who.client === "web" && bearer(c) === undefined;
+      return aiAnswer(
+        c,
+        await ai.setProvider(req.who.person_id, req.siteId, web, request),
+      );
     });
   }
 

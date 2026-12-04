@@ -247,7 +247,7 @@ export function useLabels({
 
   const layer = (
     <>
-      {selected.length > 0 && !printing ? (
+      {selected.length > 0 ? (
         <div className="lbl-selection-bar">
           <span className="lbl-selection-count" aria-hidden="true">
             {selected.length}

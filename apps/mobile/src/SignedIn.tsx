@@ -56,7 +56,15 @@ import {
   RECHECK_MS,
   type SessionCheck,
 } from "./auth/session-check.ts";
+import { deviceId as loadDeviceId } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
+import {
+  inboxOf,
+  type RecentChoices,
+  rememberChoice,
+  reviewOf,
+  settleFields,
+} from "./inbox/model.ts";
 import { lookUpLabel } from "./labels/api.ts";
 import { labelCopy as labelWords } from "./labels/copy.ts";
 import { EditCode } from "./labels/EditCode";
@@ -121,6 +129,7 @@ export function SignedIn({
   const networkDown = network.isConnected === false;
   const [syncStatus, setSyncStatus] = useState<LaneStatus>({
     pending: 0,
+    saved: 0,
     uploading: null,
     connection: networkDown ? "offline" : "online",
     failureId: null,
@@ -168,6 +177,7 @@ export function SignedIn({
   const [revision, setRevision] = useState(0);
   const refresh = useRef(() => {});
   const askAgain = useRef(() => {});
+  const recentChoices = useRef<RecentChoices>(new Map());
   const lane = useRef<SyncLane | null>(null);
   const linkUp = useRef(!networkDown);
   linkUp.current = !networkDown;
@@ -279,6 +289,7 @@ export function SignedIn({
       live = false;
       // Audit answers live only as long as this person's session here (#74).
       auditMemory.clear();
+      recentChoices.current.clear();
       started.retire();
       foreground.remove();
       clearInterval(timer);
@@ -342,13 +353,53 @@ export function SignedIn({
     [ready, mayReadRecords, siteId, revision],
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
-  const assetNodes = useMemo(
+  const assetEvents = useMemo(
     () =>
       ready && mayReadRecords && siteId && store.current
-        ? assetsOf(store.current, siteId)
+        ? assetEventsOf(store.current, siteId)
         : [],
     [ready, mayReadRecords, siteId, revision],
   );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
+  const placeNames = useMemo(
+    () =>
+      ready && mayReadRecords && siteId && store.current
+        ? placeNamesOf(store.current, siteId)
+        : new Map<string, string>(),
+    [ready, mayReadRecords, siteId, revision],
+  );
+  const held = session?.rolesAt[session.currentSiteCode] ?? [];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
+  const inbox = useMemo(
+    () =>
+      ready && mayReadRecords && siteId && store.current
+        ? inboxOf(store.current, siteId, held, recentChoices.current)
+        : { items: [], needsReview: 0 },
+    [ready, mayReadRecords, siteId, revision, held.join()],
+  );
+  const [thisDevice, setThisDevice] = useState("");
+  useEffect(() => {
+    loadDeviceId().then(setThisDevice, () => {});
+  }, []);
+  const typesScope = `${server}|${personId}|${siteId}`;
+  const typeCache = useMemo(
+    () => (siteId ? phoneTypesCache({ server, personId, siteId }) : null),
+    [server, personId, siteId],
+  );
+  const diskCatalog = useMemo(() => typeCache?.list() ?? null, [typeCache]);
+  const cached = catalog?.scope === typesScope ? catalog.saved : diskCatalog;
+  const types = mayReadRecords ? (cached?.value.types ?? null) : null;
+  const typesCount = types ? pickableAssetTypes(types).length : null;
+  const me = profile.view.person;
+  const assetNodes = useMemo(() => {
+    void revision;
+    return ready && mayReadRecords && siteId && store.current
+      ? assetsOf(store.current, siteId, {
+          types,
+          me: { person_id: me.id, name: me.name },
+        })
+      : [];
+  }, [ready, mayReadRecords, siteId, revision, types, me.id, me.name]);
   const scannedRecord =
     pendingScan?.siteId === siteId && mayReadRecords
       ? pendingScan.record.kind === "asset"
@@ -368,31 +419,6 @@ export function SignedIn({
     setAuditRecord({ table: record.kind, id: record.id, label: record.name });
     setPendingScan(null);
   }, [pendingScan, scannedRecord]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
-  const assetEvents = useMemo(
-    () =>
-      ready && mayReadRecords && siteId && store.current
-        ? assetEventsOf(store.current, siteId)
-        : [],
-    [ready, mayReadRecords, siteId, revision],
-  );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
-  const placeNames = useMemo(
-    () =>
-      ready && mayReadRecords && siteId && store.current
-        ? placeNamesOf(store.current, siteId)
-        : new Map<string, string>(),
-    [ready, mayReadRecords, siteId, revision],
-  );
-  const typesScope = `${server}|${personId}|${siteId}`;
-  const typeCache = useMemo(
-    () => (siteId ? phoneTypesCache({ server, personId, siteId }) : null),
-    [server, personId, siteId],
-  );
-  const diskCatalog = useMemo(() => typeCache?.list() ?? null, [typeCache]);
-  const cached = catalog?.scope === typesScope ? catalog.saved : diskCatalog;
-  const types = mayReadRecords ? (cached?.value.types ?? null) : null;
-  const typesCount = types ? pickableAssetTypes(types).length : null;
   useEffect(() => {
     if (
       !siteId ||
@@ -763,6 +789,8 @@ export function SignedIn({
     nameOf: (id) => placeNames.get(id) ?? "—",
     mayMove: mayHere(session, "moveAsset"),
     mayRetire: mayHere(session, "retireAsset"),
+    mayScore: mayHere(session, "scoreCriticality"),
+    personName: me.name,
     timeZone: currentSite(session).time_zone,
     audit: recordAudit,
     revision,
@@ -785,10 +813,14 @@ export function SignedIn({
             })
         : undefined,
     },
+    review: (table, id) => (opened ? reviewOf(opened, inbox, table, id) : null),
   };
   const live = liveStatus({
     ...syncStatus,
     pending: storeStatus.status === "ready" ? storeStatus.pending : 0,
+    needsReview:
+      nodes.filter((n) => n.sync === "needs_review").length +
+      assetNodes.filter((a) => a.sync === "needs_review").length,
     syncedAt: profile.syncedAt,
     now: Date.now(),
   });
@@ -826,6 +858,43 @@ export function SignedIn({
         onRetrySync={() => lane.current?.sync("try-again")}
         locations={locations}
         onAssetsVisible={setAssetsVisible}
+        inbox={{
+          data: inbox,
+          deviceId: thisDevice,
+          nameOf: (id) => placeNames.get(id),
+          actions: {
+            settle: (item, keep, value) => {
+              if (!opened) return;
+              rememberChoice(
+                recentChoices.current,
+                opened.command(
+                  "sync_conflict",
+                  item.id,
+                  settleFields(item, keep, value),
+                ),
+                Date.now(),
+              );
+              onLocalWrite();
+            },
+            undo: (choice) => {
+              if (!opened) return;
+              if (!opened.withdraw(choice.change_id))
+                opened.command("sync_conflict", choice.conflict_id, {
+                  kind: "undo",
+                  change_id: choice.change_id,
+                });
+              onLocalWrite();
+            },
+            discard: (changeId) => {
+              opened?.discard(changeId);
+              onLocalWrite();
+            },
+            resend: (changeId, fields) => {
+              opened?.resend(changeId, fields);
+              onLocalWrite();
+            },
+          },
+        }}
         sheetFooter={
           __DEV__ ? (
             <DevGroup

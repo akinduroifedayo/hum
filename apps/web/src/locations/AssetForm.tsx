@@ -9,6 +9,7 @@ import {
   isAssetState,
   nameplateFields,
   pickableAssetTypes,
+  startingCriticality,
 } from "@hum/session";
 import {
   type FormEvent,
@@ -20,7 +21,11 @@ import {
   useState,
 } from "react";
 import type { AssetsFailure } from "../assets-api.ts";
-import { nameplateLabels, assetsCopy as words } from "../assets-copy.ts";
+import {
+  criticalityCopy,
+  nameplateLabels,
+  assetsCopy as words,
+} from "../assets-copy.ts";
 import {
   type AssetFormTarget,
   type AssetProblems,
@@ -30,9 +35,11 @@ import {
   changeAssetDraftLocation,
   openAssetDraft,
 } from "../assets-model.ts";
+import { previewLine } from "../criticality-model.ts";
 import { locationsCopy } from "../locations-copy.ts";
 import { matches } from "../locations-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { CritChip } from "./AssetPage.tsx";
 import type { Assets } from "./useAssets.ts";
 
 export const formId = "asset-edit-form";
@@ -129,6 +136,9 @@ export function AssetForm({
   const savedValues =
     original?.asset_type_id === draft.typeId ? original.field_values : {};
   const typeFields = type ? assetFieldsOf(type, savedValues) : null;
+  const start = creating
+    ? startingCriticality(parent ?? selectedParent ?? null, type ?? null)
+    : null;
   const heading = original
     ? words.editName(original.name)
     : parent
@@ -598,6 +608,23 @@ export function AssetForm({
             {typeFields?.live.map(({ field }) => extraControl(field))}
           </div>
         </section>
+        {start ? (
+          <section className="asset-form-section">
+            <div className="asset-section-title">
+              <h2 className="hum-type-title-section">
+                {criticalityCopy.criticality}
+              </h2>
+            </div>
+            <ul className="at-chips asset-chips">
+              <li>
+                <CritChip answers={start.criticality} />
+              </li>
+              <li className="at-chip-note">
+                {previewLine(start.criticality_source)}
+              </li>
+            </ul>
+          </section>
+        ) : null}
       </fieldset>
     </form>
   );
