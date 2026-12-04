@@ -34,7 +34,7 @@ export function useAssets({
   siteId,
   roleMayEdit,
   online,
-  onSignedOut,
+  onSessionChanged,
   active,
 }: {
   api: AssetsApi;
@@ -43,7 +43,7 @@ export function useAssets({
   siteId: string;
   roleMayEdit: boolean;
   online: boolean;
-  onSignedOut: () => void;
+  onSessionChanged: () => void;
   active: boolean;
 }) {
   const [view, setView] = useState<AssetsResult<AssetsView> | null>(null);
@@ -91,7 +91,7 @@ export function useAssets({
     void online;
     api.list(siteId).then((result) => {
       if (!live || seq !== listSequence.current) return;
-      if (!result.ok && signedOut(result.error)) onSignedOut();
+      if (!result.ok && signedOut(result.error)) onSessionChanged();
       setView((previous) =>
         previous?.ok &&
         !result.ok &&
@@ -107,14 +107,14 @@ export function useAssets({
         setCatalog(result.value.types);
         setCatalogFailed(false);
       } else {
-        if (signedOut(result.error)) onSignedOut();
+        if (signedOut(result.error)) onSessionChanged();
         setCatalogFailed(true);
       }
     });
     return () => {
       live = false;
     };
-  }, [active, api, typesApi, siteId, online, reloadCount, onSignedOut]);
+  }, [active, api, typesApi, siteId, online, reloadCount, onSessionChanged]);
 
   useEffect(() => {
     if (!active || selected === null) return;
@@ -123,7 +123,7 @@ export function useAssets({
     void online;
     api.detail(selected).then((result) => {
       if (!live) return;
-      if (!result.ok && signedOut(result.error)) onSignedOut();
+      if (!result.ok && signedOut(result.error)) onSessionChanged();
       setDetail((previous) => {
         if (previous?.id === selected && previous.result.ok) {
           if (!result.ok && result.error.error === "no_connection")
@@ -137,7 +137,7 @@ export function useAssets({
     return () => {
       live = false;
     };
-  }, [active, api, selected, online, detailReloadCount, onSignedOut]);
+  }, [active, api, selected, online, detailReloadCount, onSessionChanged]);
 
   const rows = view?.ok ? view.value.assets : noRows;
   const locationRows =
@@ -238,7 +238,8 @@ export function useAssets({
           : null;
     if (visit.current !== visitAt || !result) return null;
     if (!result.ok) {
-      if (signedOut(result.error)) onSignedOut();
+      if (signedOut(result.error) || result.error.error === "role_refused")
+        onSessionChanged();
       if (result.error.error !== "no_connection") {
         reload();
         reloadDetail();

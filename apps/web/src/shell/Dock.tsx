@@ -1,4 +1,4 @@
-import { can, currentRole, currentSite, type Session } from "@hum/session";
+import { currentRole, currentSite, mayHere, type Session } from "@hum/session";
 import {
   type CSSProperties,
   type ReactNode,
@@ -314,7 +314,7 @@ export function Dock({
             >
               <Icon id="gear" size={20} />
             </DockButton>
-          ) : can(role, "readSiteRecords") ? (
+          ) : mayHere(session, "readSiteRecords") ? (
             <DockButton
               tooltip={{ title: copy.manage }}
               label={copy.manage}

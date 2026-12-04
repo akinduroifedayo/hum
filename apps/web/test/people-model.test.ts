@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type {
-  PersonDetail,
-  PersonRow,
-  PersonWithLink,
-  TakenPerson,
+import {
+  mayMakeRoleEdit as mayEdit,
+  openRoleEdit as openEdit,
+  type PersonDetail,
+  type PersonRow,
+  type PersonWithLink,
+  roleEditChange,
+  type TakenPerson,
 } from "@hum/session";
 import {
   type AddEvent,
@@ -84,11 +87,20 @@ const lenaPage: PersonDetail = {
       code: "D02",
       name: "Dallas Plant 02",
       roles: ["Planner", "Storekeeper"],
+      may_edit: true,
     },
-    { id: T01, code: "T01", name: "Tulsa Plant 01", roles: ["Viewer"] },
+    {
+      id: T01,
+      code: "T01",
+      name: "Tulsa Plant 01",
+      roles: ["Viewer"],
+      may_edit: true,
+    },
   ],
   ended: null,
   may_end: true,
+  may_edit_company_role: true,
+  addable_sites: [],
 };
 
 const link = {
@@ -282,6 +294,7 @@ describe("person page", () => {
       link: null,
       busy: null,
       confirming: false,
+      editing: null,
     });
     assert.equal(mayStart(person, "link"), false);
     assert.equal(mayStart(person, "end"), false);
@@ -305,6 +318,7 @@ describe("person page", () => {
       link,
       busy: null,
       confirming: false,
+      editing: null,
     });
   });
 
@@ -400,6 +414,7 @@ describe("person page", () => {
       link,
       busy: null,
       confirming: false,
+      editing: null,
     });
   });
 });
@@ -511,7 +526,13 @@ describe("add person form", () => {
     ended_at: "2026-11-14T10:00:00Z",
     company_role: null,
     sites: [
-      { id: D02, code: "D02", name: "Dallas Plant 02", roles: ["Technician"] },
+      {
+        id: D02,
+        code: "D02",
+        name: "Dallas Plant 02",
+        roles: ["Technician"],
+        may_edit: true,
+      },
     ],
   };
 
@@ -594,5 +615,151 @@ describe("add person form", () => {
       }).status,
       { kind: "failed", effect: "signed_out" },
     );
+  });
+});
+
+describe("changing roles on the person page (#67)", () => {
+  const page = (person: PersonDetail): PersonPage =>
+    personPageReducer(openPersonPage(person.id), {
+      type: "loaded",
+      result: { ok: true, value: person },
+    });
+  const editable: PersonDetail = {
+    ...lenaPage,
+    sites: lenaPage.sites.map((s) => ({ ...s, may_edit: s.id === D02 })),
+    addable_sites: [{ id: "m04", code: "M04", name: "Monterrey Plant 04" }],
+    may_edit_company_role: false,
+  };
+
+  it("offers only the rows the Admin may change, and nothing once access ended", () => {
+    assert.equal(
+      mayEdit(editable, openEdit(editable, { scope: "site", site_id: D02 })),
+      true,
+    );
+    assert.equal(
+      mayEdit(editable, openEdit(editable, { scope: "site", site_id: T01 })),
+      false,
+    );
+    assert.equal(
+      mayEdit(editable, openEdit(editable, { scope: "company" })),
+      false,
+    );
+    assert.deepEqual(openEdit(editable, { scope: "site", site_id: "m04" }), {
+      scope: "site",
+      site_id: "m04",
+      roles: [],
+      from: [],
+      adding: true,
+    });
+    const ended = { ...editable, access: "ended" } as const;
+    assert.equal(mayStart(ended, "roles"), false);
+    assert.equal(
+      mayEdit(ended, openEdit(ended, { scope: "site", site_id: D02 })),
+      false,
+    );
+  });
+
+  it("picks, saves and closes the editor with the answered person", () => {
+    const edit = openEdit(editable, { scope: "site", site_id: D02 });
+    assert.equal(edit.scope, "site");
+    if (edit.scope !== "site") return;
+    const open = personPageReducer(page(editable), {
+      type: "edit_opened",
+      edit,
+    });
+    assert.deepEqual(open.kind === "ready" && open.editing, edit);
+    const picked = personPageReducer(open, {
+      type: "edit_changed",
+      edit: { ...edit, roles: ["Planner"] },
+    });
+    const busy = personPageReducer(picked, {
+      type: "started",
+      action: "roles",
+    });
+    assert.equal(busy.kind === "ready" && busy.busy, "roles");
+    assert.equal(personPageReducer(busy, { type: "edit_closed" }), busy);
+    const saved = {
+      ...editable,
+      sites: editable.sites.map((s) =>
+        s.id === D02 ? { ...s, roles: ["Planner" as const] } : s,
+      ),
+    };
+    const done = personPageReducer(busy, {
+      type: "answered",
+      result: { ok: true, value: { person: saved } },
+    });
+    assert.equal(done.kind === "ready" && done.editing, null);
+    assert.deepEqual(done.kind === "ready" && done.person, saved);
+  });
+
+  it("saves against the assignment that was open before a detail refresh", () => {
+    const edit = openEdit(editable, { scope: "site", site_id: D02 });
+    if (edit.scope !== "site") throw new Error("Expected a site role edit");
+    const open = personPageReducer(page(editable), {
+      type: "edit_opened",
+      edit: { ...edit, roles: ["Planner"] },
+    });
+    const reloaded = personPageReducer(open, {
+      type: "loaded",
+      result: {
+        ok: true,
+        value: {
+          ...editable,
+          sites: editable.sites.map((site) =>
+            site.id === D02 ? { ...site, roles: ["Supervisor"] } : site,
+          ),
+        },
+      },
+    });
+    assert.equal(reloaded.kind, "ready");
+    assert.ok(reloaded.editing);
+    assert.deepEqual(roleEditChange(reloaded.editing), {
+      scope: "site",
+      site_id: D02,
+      roles: ["Planner"],
+      from: edit.from,
+    });
+  });
+
+  it("closes the editor on a refusal but keeps the pick with no connection", () => {
+    const edit = openEdit(editable, { scope: "site", site_id: D02 });
+    const busy = personPageReducer(
+      personPageReducer(page(editable), { type: "edit_opened", edit }),
+      { type: "started", action: "roles" },
+    );
+    const offline = personPageReducer(busy, {
+      type: "answered",
+      result: { ok: false, error: { error: "no_connection" } },
+    });
+    assert.deepEqual(offline.kind === "ready" && offline.editing, edit);
+    const refused = personPageReducer(busy, {
+      type: "answered",
+      result: { ok: false, error: { error: "not_allowed" } },
+    });
+    assert.equal(refused.kind === "ready" && refused.editing, null);
+  });
+
+  it("drops an open edit the reloaded person no longer allows", () => {
+    const edit = openEdit(editable, { scope: "site", site_id: D02 });
+    const open = personPageReducer(page(editable), {
+      type: "edit_opened",
+      edit,
+    });
+    const reloaded = personPageReducer(open, {
+      type: "loaded",
+      result: {
+        ok: true,
+        value: {
+          ...editable,
+          sites: editable.sites.map((s) => ({ ...s, may_edit: false })),
+        },
+      },
+    });
+    assert.equal(reloaded.kind === "ready" && reloaded.editing, null);
+  });
+
+  it("reloads on a change made meanwhile and explains the last company Admin", () => {
+    assert.equal(failureEffect({ error: "roles_changed" }), "stale");
+    assert.equal(failureEffect({ error: "last_admin" }), "last_admin");
   });
 });

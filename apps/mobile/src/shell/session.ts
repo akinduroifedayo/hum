@@ -13,6 +13,6 @@ export function previewAs(
 ): Session {
   return {
     ...session,
-    roleAt: Object.fromEntries(session.sites.map((s) => [s.code, role])),
+    rolesAt: Object.fromEntries(session.sites.map((s) => [s.code, [role]])),
   };
 }

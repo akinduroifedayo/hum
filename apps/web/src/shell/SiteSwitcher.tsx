@@ -1,4 +1,4 @@
-import type { Session } from "@hum/session";
+import { roleShownAt, type Session } from "@hum/session";
 import {
   type KeyboardEvent,
   type RefObject,
@@ -190,7 +190,7 @@ export function SiteSwitcher({
               <span className="switcher-text">
                 <span className="site-name">{site.name}</span>
                 <span className="switcher-role">
-                  {session.roleAt[site.code]}
+                  {roleShownAt(session, site.code)}
                 </span>
               </span>
               {isCurrent ? <Icon id="check" size={16} /> : null}

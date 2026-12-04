@@ -41,7 +41,7 @@ describe("tabs", () => {
   });
 
   it("shows + on Assets only to roles that may add assets and locations", () => {
-    const withAdd = roles.filter((r) => mayAdd("assets", r));
+    const withAdd = roles.filter((r) => mayAdd("assets", [r]));
     assert.deepEqual(withAdd, [
       "Planner",
       "Storekeeper",
@@ -49,9 +49,10 @@ describe("tabs", () => {
       "Manager",
       "Admin",
     ]);
-    assert.equal(mayAdd("inbox", "Admin"), false);
-    assert.equal(hasAddButton("Admin"), true);
-    assert.equal(hasAddButton("Technician"), false);
+    assert.equal(mayAdd("inbox", ["Admin"]), false);
+    assert.equal(hasAddButton(["Admin"]), true);
+    assert.equal(hasAddButton(["Technician"]), false);
+    assert.equal(hasAddButton(["Viewer", "Planner"]), true, "roles combine");
   });
 });
 
@@ -110,7 +111,7 @@ describe("site & account sheet", () => {
   it("leaves out sites the person does not belong to", () => {
     const one = {
       ...sampleSession,
-      roleAt: { D02: "Supervisor" } as const,
+      rolesAt: { D02: ["Supervisor"] } as const,
     };
     assert.equal(sheetGroups(one)[0]?.rows.length, 1);
   });
@@ -140,6 +141,23 @@ describe("site & account sheet", () => {
     assert.deepEqual(manage?.rows, [
       { kind: "screen", id: "locations", label: "Locations" },
     ]);
+  });
+
+  it("combines every role held at the open site (Foundation rule 10, #67)", () => {
+    const viewerPlanner = {
+      ...sampleSession,
+      rolesAt: { D02: ["Viewer", "Planner"], T01: ["Viewer"] },
+    } as const;
+    const manage = sheetGroups(viewerPlanner).find((g) => g.id === "manage");
+    assert.deepEqual(manage?.rows, [
+      { kind: "screen", id: "locations", label: "Locations" },
+    ]);
+    const atTulsa = { ...viewerPlanner, currentSiteCode: "T01" };
+    assert.equal(
+      sheetGroups(atTulsa).some((g) => g.id === "manage"),
+      false,
+    );
+    assert.equal(accountLine(viewerPlanner), "Planner · Dallas Plant 02");
   });
 
   it("puts role and site under the person's name", () => {

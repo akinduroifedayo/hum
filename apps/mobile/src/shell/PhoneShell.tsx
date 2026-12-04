@@ -1,4 +1,4 @@
-import { currentRole, currentSite, type Session } from "@hum/session";
+import { currentSite, type Session } from "@hum/session";
 import {
   disabledOpacity,
   humTheme,
@@ -404,8 +404,8 @@ function Frame({
 
   const site = currentSite(session);
   const assets = useAssets(locations, site);
-  const mayEdit =
-    mayAdd("assets", currentRole(session)) && locations.edit !== null;
+  const held = session.rolesAt[session.currentSiteCode] ?? [];
+  const mayEdit = mayAdd("assets", held) && locations.edit !== null;
   const add =
     tab === "assets" &&
     mayEdit &&
@@ -417,7 +417,7 @@ function Frame({
           onPress: assets.add,
         }
       : null;
-  const centreBar = !hasAddButton(currentRole(session));
+  const centreBar = !hasAddButton(held);
   const ios = platform === "ios";
   const dark = scheme === "dark";
   const pageColor = ios || dark ? colors.canvas : colors.surfaceElevated;

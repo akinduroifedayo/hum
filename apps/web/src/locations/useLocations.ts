@@ -49,13 +49,13 @@ export function useLocations({
   siteId,
   roleMayEdit,
   online,
-  onSignedOut,
+  onSessionChanged,
 }: {
   api: LocationsApi;
   siteId: string;
   roleMayEdit: boolean;
   online: boolean;
-  onSignedOut: () => void;
+  onSessionChanged: () => void;
 }): Locations {
   const [state, dispatch] = useReducer(locationsReducer, siteId, openLocations);
   const [menu, setMenu] = useState<RowMenu | null>(null);
@@ -78,7 +78,7 @@ export function useLocations({
     void loadCount;
     api.list(openSite).then((result) => {
       if (!current) return;
-      if (!result.ok && signedOut(result.error)) onSignedOut();
+      if (!result.ok && signedOut(result.error)) onSessionChanged();
       else
         dispatch({
           type: "list_answered",
@@ -90,7 +90,7 @@ export function useLocations({
     return () => {
       current = false;
     };
-  }, [api, openSite, loadCount, roleMayEdit, onSignedOut]);
+  }, [api, openSite, loadCount, roleMayEdit, onSessionChanged]);
 
   useEffect(() => {
     if (online) dispatch({ type: "reconnected" });
@@ -113,10 +113,14 @@ export function useLocations({
     call.then((result) => {
       if (sending.current !== visit) return;
       sending.current = null;
-      if (!result.ok && signedOut(result.error)) onSignedOut();
+      if (
+        !result.ok &&
+        (signedOut(result.error) || result.error.error === "role_refused")
+      )
+        onSessionChanged();
       dispatch({ type: "write_answered", siteVisit: visit, result });
     });
-  }, [api, online, onSignedOut]);
+  }, [api, online, onSessionChanged]);
 
   const load = state.load;
   const editable = load.kind === "loaded" && load.mayEdit && online;

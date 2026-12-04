@@ -8,6 +8,9 @@ import {
   parsePeopleView,
   parsePersonDetail,
   parsePersonWithLink,
+  parseRoleChangeAnswer,
+  type RoleChange,
+  type RoleChangeAnswer,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 
@@ -22,6 +25,11 @@ export interface PeopleApi {
   endAccess(id: string): Promise<PeopleAnswer<PersonDetail>>;
   unlock(id: string): Promise<PeopleAnswer<PersonDetail>>;
   restore(id: string): Promise<PeopleAnswer<PersonWithLink>>;
+  /** One role assignment: the company role, or every role at one site. */
+  changeRoles(
+    id: string,
+    change: RoleChange,
+  ): Promise<PeopleAnswer<RoleChangeAnswer>>;
 }
 
 export function peopleApi(
@@ -55,5 +63,11 @@ export function peopleApi(
     unlock: (id) =>
       post(person(id, "/unlock"), (body) => parsePersonDetail(body)),
     restore: (id) => post(person(id, "/restore"), parsePersonWithLink),
+    changeRoles: (id, change) =>
+      call(
+        person(id, "/roles"),
+        { method: "PATCH", secret: true, token, body: change },
+        parseRoleChangeAnswer,
+      ),
   };
 }
