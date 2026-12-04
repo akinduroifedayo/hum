@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
+import { UNDO_MS } from "@hum/session";
 import type { Receipt, ServerRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
@@ -17,8 +18,11 @@ import {
   madeAt,
   mayUndo,
   notAppliedChoices,
+  type RecentChoices,
+  rememberChoice,
   reviewOf,
   settleFields,
+  shownAt,
 } from "../src/inbox/model.ts";
 
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
@@ -163,6 +167,87 @@ describe("the phone's Conflict Inbox (#76)", () => {
     assert.equal(store.withdraw(id), true);
     assert.equal(inboxOf(store, SITE, ["Planner"]).needsReview, 1);
     assert.equal(store.recordSyncState("location", PUMP), "needs_review");
+  });
+
+  it("keeps Undo on this phone's choice after Hum settles it, for the Undo time only", () => {
+    const store = storeWith([
+      ["location", location],
+      ["sync_conflict", conflict(true)],
+    ]);
+    const id = store.command("sync_conflict", CONFLICT, {
+      kind: "settle",
+      keep: "device",
+      seen: 3,
+    });
+    const madeAt = Date.now();
+    const recent: RecentChoices = new Map();
+    rememberChoice(recent, id, madeAt);
+    store.queueSaved();
+    store.markUploading([id]);
+    store.applyReceipts([
+      {
+        change_id: id,
+        outcome: "applied",
+        record_version: 2,
+        field_versions: {},
+        conflicts: [],
+      },
+    ]);
+    const settledBy = (changeId: string): ServerRow => ({
+      ...conflict(true, "resolved"),
+      version: 2,
+      resolution: "device",
+      resolved_value: "Pump Room West",
+      resolved_at: new Date(madeAt).toISOString(),
+      resolved_change_id: changeId,
+    });
+    store.applyPull({
+      sites: [SITE],
+      pages: [
+        {
+          site_id: SITE,
+          cursor: "c2",
+          rows: [{ table: "sync_conflict", row: settledBy(id) }],
+          more: false,
+        },
+      ],
+    });
+    assert.deepEqual(store.outbox(), [], "the pull drops the accepted choice");
+
+    const inbox = inboxOf(store, SITE, ["Planner"], recent);
+    const [item] = inbox.items;
+    assert.ok(item?.kind === "clash" && item.choice);
+    assert.equal(item.choice.change_id, id);
+    assert.equal(item.choice.keep, "device");
+    assert.equal(inbox.needsReview, 0);
+    assert.equal(mayUndo(item.choice, madeAt + UNDO_MS - 1), true);
+    assert.equal(shownAt(item, madeAt + UNDO_MS - 1), true);
+    assert.equal(shownAt(item, madeAt + UNDO_MS), false, "gone when Undo ends");
+
+    assert.deepEqual(
+      inboxOf(store, SITE, ["Planner"]).items,
+      [],
+      "another phone, or one that never made the choice, shows nothing",
+    );
+    assert.deepEqual(inboxOf(store, SITE, ["Viewer"], recent).items, []);
+    const elsewhere = storeWith([
+      ["location", location],
+      ["sync_conflict", settledBy("a-choice-made-elsewhere")],
+    ]);
+    assert.deepEqual(
+      inboxOf(elsewhere, SITE, ["Planner"], recent).items,
+      [],
+      "someone else's choice has no Undo here",
+    );
+
+    store.command("sync_conflict", CONFLICT, { kind: "undo", change_id: id });
+    const reopened = inboxOf(store, SITE, ["Planner"], recent);
+    assert.equal(reopened.needsReview, 1, "Undo opens it again at once");
+    assert.ok(reopened.items[0]?.kind === "clash");
+    assert.equal(reopened.items[0].choice, null);
+
+    rememberChoice(recent, "a-later-choice", madeAt + UNDO_MS);
+    assert.deepEqual([...recent.keys()], ["a-later-choice"]);
   });
 
   it("keeps a choice someone settled first as a neutral item until OK", () => {

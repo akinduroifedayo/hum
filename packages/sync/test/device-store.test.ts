@@ -453,6 +453,28 @@ describe("device store: receipts and pulls", () => {
     store.close();
   });
 
+  it("a corrected resend of a refused update sends every field entered, each on the server's copy shown now", async () => {
+    const store = seededStore();
+    const server = new ScriptedServer();
+    server.answer = ({ changes }) => changes.map((c) => refused(c, "invalid"));
+    const first = store.update("site", SITE, { name: "", currency: "USD" });
+    await new SyncEngine(store, server).push();
+    store.applyPull(
+      pullOf([
+        SITE,
+        [siteRow(SITE, 3, { name: "Theirs" }, { name: 2, currency: 3 })],
+      ]),
+    );
+    const resent = store.resend(first, { name: "Workshop" });
+    const change = store
+      .outbox()
+      .find((e) => e.change.change_id === resent)?.change;
+    assert.deepEqual(change?.fields, { name: "Workshop", currency: "USD" });
+    assert.deepEqual(change?.base, { name: 2, currency: 3 });
+    assert.equal(store.record("site", SITE)?.data.currency, "USD");
+    store.close();
+  });
+
   it("a change refused because the person left the site leaves with the site's records", async () => {
     const store = seededStore();
     const server = new ScriptedServer();

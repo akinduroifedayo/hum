@@ -6,6 +6,7 @@ import type { Role } from "@hum/session";
 import type { Json, Receipt } from "@hum/sync";
 import type { DeviceStore } from "@hum/sync/device";
 import { FaultInjectingTransport } from "@hum/sync/testing";
+import { inboxOf, mayUndo } from "../../mobile/src/inbox/model.ts";
 import {
   type Device,
   type SyncHarness,
@@ -183,6 +184,132 @@ describe("Conflict Inbox choices from phones and the web (#76)", () => {
       [id],
     );
     assert.equal(server.rows[0]?.name, "Pump Room West");
+  });
+
+  it("keeps Undo on the chooser's phone after its choice syncs, only there, and undoes it on Hum", async () => {
+    const created = await api(`/api/sites/${site.id}/locations`, "POST", {
+      name: "Boiler House",
+    });
+    const id = (created.body.location as { id: string }).id;
+    const pia = await offlinePhone(PIA, "pia-phone-6");
+    const piaTablet = await offlinePhone(PIA, "pia-tablet-6");
+    const sam = await offlinePhone(SAM, "sam-phone-6");
+    pia.faults.setProfile({ offline: true });
+    await api(`/api/locations/${id}`, "PATCH", { name: "Boiler House East" });
+    pia.device.store.update("location", id, { name: "Boiler House West" });
+    pia.faults.setProfile({ offline: false });
+    await pia.device.engine.syncUntilDrained();
+    const [conflict] = conflictsOn(pia.device.store, id);
+    assert.ok(conflict);
+
+    const choice = pia.device.store.command("sync_conflict", conflict.id, {
+      kind: "settle",
+      keep: "device",
+      seen: fieldVersion(pia.device.store, "location", id, "name"),
+    });
+    const recent = new Map([[choice, new Date().toISOString()]]);
+    for (const device of [pia, piaTablet, sam])
+      await device.device.engine.syncUntilDrained();
+    assert.deepEqual(
+      pia.device.store.outbox(),
+      [],
+      "the sync drops the choice",
+    );
+
+    const [item] = inboxOf(
+      pia.device.store,
+      site.id,
+      ["Planner"],
+      recent,
+    ).items;
+    assert.ok(item?.kind === "clash" && item.choice, "still shown as chosen");
+    assert.equal(item.choice.change_id, choice);
+    assert.equal(mayUndo(item.choice, Date.now()), true);
+    assert.deepEqual(
+      inboxOf(piaTablet.device.store, site.id, ["Planner"], new Map()).items,
+      [],
+    );
+    assert.deepEqual(
+      inboxOf(sam.device.store, site.id, ["Supervisor"], new Map()).items,
+      [],
+    );
+
+    assert.equal(pia.device.store.withdraw(choice), false);
+    pia.device.store.command("sync_conflict", conflict.id, {
+      kind: "undo",
+      change_id: choice,
+    });
+    await pia.device.engine.syncUntilDrained();
+    assert.equal(
+      pia.device.store.record("location", id)?.data.name,
+      "Boiler House East",
+    );
+    const [reopened] = inboxOf(
+      pia.device.store,
+      site.id,
+      ["Planner"],
+      recent,
+    ).items;
+    assert.ok(reopened?.kind === "clash");
+    assert.equal(reopened.conflict.status, "open");
+    assert.equal(reopened.choice, null);
+  });
+
+  it("keeps a refused change's other fields in a corrected resend, and keeps the correction when it is refused again", async () => {
+    const make = async (name: string, parent_id: string | null) =>
+      (
+        (
+          await api(`/api/sites/${site.id}/locations`, "POST", {
+            name,
+            parent_id,
+          })
+        ).body.location as { id: string }
+      ).id;
+    const id = await make("Press Line", null);
+    const hall = await make("Press Hall", null);
+    const bay = await make("Press Bay", id);
+    const pia = await offlinePhone(PIA, "pia-phone-7");
+    const refusal = async (fields: Record<string, Json>) => {
+      pia.device.store.update("location", id, fields);
+      await pia.device.engine.syncUntilDrained().catch(() => {});
+      const [refused] = pia.device.store.notApplied();
+      assert.equal(refused?.reason, "invalid");
+      return refused?.change.change_id ?? "";
+    };
+    const onHum = async () =>
+      (
+        await h.pool.query<{ name: string; parent_id: string | null }>(
+          "SELECT name, parent_id FROM location WHERE id = $1",
+          [id],
+        )
+      ).rows[0];
+
+    const moved = await refusal({ name: "x".repeat(201), parent_id: hall });
+    pia.device.store.resend(moved, { name: "Press Line North" });
+    await pia.device.engine.syncUntilDrained();
+    assert.deepEqual(await onHum(), {
+      name: "Press Line North",
+      parent_id: hall,
+    });
+    assert.deepEqual(pia.device.store.notApplied(), []);
+
+    const intoBay = await refusal({ name: "y".repeat(201), parent_id: bay });
+    pia.device.store.resend(intoBay, { name: "Press Line South" });
+    await pia.device.engine.syncUntilDrained().catch(() => {});
+    const [again] = pia.device.store.notApplied();
+    assert.equal(again?.reason, "invalid");
+    assert.deepEqual(again?.change.fields, {
+      name: "Press Line South",
+      parent_id: bay,
+    });
+    assert.equal(
+      pia.device.store.record("location", id)?.data.name,
+      "Press Line South",
+    );
+    assert.deepEqual(await onHum(), {
+      name: "Press Line North",
+      parent_id: hall,
+    });
   });
 
   it("keeps a later phone choice as not applied when the web settled first, until the person says OK", async () => {
