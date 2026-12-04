@@ -1,8 +1,13 @@
-import type {
-  PeopleView,
-  PersonRow,
-  PersonWithLink,
-  SessionView,
+import {
+  type PeopleView,
+  type PersonDetail,
+  type PersonRow,
+  type PersonWithLink,
+  roleMatrixCopy,
+  type SessionView,
+  signInLockedUntil,
+  siteClock,
+  withPerson,
 } from "@hum/session";
 import {
   iconSize,
@@ -22,6 +27,7 @@ import {
 } from "react";
 import { Alert, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Segments } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
 import { fabSize, largeTextScale } from "../shell/layout.ts";
 import type { Connection, ShellStatus } from "../shell/sync.ts";
@@ -35,6 +41,7 @@ import {
   loadError,
   noConnection,
   peopleScreen,
+  personScreen,
   refusedAction,
 } from "./copy.ts";
 import {
@@ -47,7 +54,8 @@ import {
   rowMeta,
 } from "./model.ts";
 import { PersonAdded } from "./PersonAdded";
-import { PersonScreen } from "./PersonScreen";
+import { PersonScreen, useLockExpiry } from "./PersonScreen";
+import { RolesMatrix } from "./RolesMatrix";
 import { Avatar, Badge, PeopleHeader, PinnedPrimary } from "./ui";
 
 /** What sits over the list, last on top. */
@@ -70,7 +78,7 @@ export function PeopleScreen({
 }: {
   view: SessionView;
   /** The open site, whose people the list shows. */
-  site: { id: string; name: string };
+  site: { id: string; name: string; time_zone: string };
   server: string;
   token: string;
   connection: Connection;
@@ -91,7 +99,9 @@ export function PeopleScreen({
   );
   const [reach, setReach] = useState<Reach>("asking");
   const [query, setQuery] = useState("");
+  const [tab, setTab] = useState<"people" | "roles">("people");
   const [layers, setLayers] = useState<Layer[]>([]);
+  const listRequest = useRef(0);
   const { connected, notice } = sitesStatus(reach, connection);
   // People change only once this screen's own request has the latest list.
   const live = connected && reach === "answered";
@@ -101,40 +111,63 @@ export function PeopleScreen({
   const callbacks = useRef({ onChanged, onClose, onLost });
   callbacks.current = { onChanged, onClose, onLost };
 
-  const load = useCallback(() => {
-    api.list(siteId).then((answer) => {
-      const result = outcome(answer);
-      switch (result.kind) {
-        case "ok": {
-          const loaded = { view: result.value, at: Date.now() };
-          memory.lists.set(siteId, loaded);
-          setList(loaded);
-          return setReach("answered");
-        }
-        case "unreachable":
-          return setReach("unreachable");
-        case "lost":
-          return callbacks.current.onLost(result.error);
-        case "refused":
-          return Alert.alert(
-            refused.title,
-            refused.body(siteName, refusedAction.open),
-            [
-              {
-                text: refused.ok,
-                onPress: () => {
-                  callbacks.current.onChanged();
-                  callbacks.current.onClose();
+  const showPerson = useCallback(
+    (person: PersonDetail) => {
+      const saved = memory.lists.get(siteId);
+      if (!saved) return;
+      const next = { ...saved, view: withPerson(saved.view, person) };
+      memory.lists.set(siteId, next);
+      setList(next);
+    },
+    [memory, siteId],
+  );
+  const now = new Date();
+  useLockExpiry(
+    (list?.view.people ?? [])
+      .flatMap((p) => signInLockedUntil(p, now) ?? [])
+      .sort()[0] ?? null,
+  );
+
+  const load = useCallback(
+    (refusalAlreadyShown = false) => {
+      const request = ++listRequest.current;
+      api.list(siteId).then((answer) => {
+        if (request !== listRequest.current) return;
+        const result = outcome(answer);
+        switch (result.kind) {
+          case "ok": {
+            const loaded = { view: result.value, at: Date.now() };
+            memory.lists.set(siteId, loaded);
+            setList(loaded);
+            return setReach("answered");
+          }
+          case "unreachable":
+            return setReach("unreachable");
+          case "lost":
+            return callbacks.current.onLost(result.error);
+          case "refused":
+            if (refusalAlreadyShown) return callbacks.current.onClose();
+            return Alert.alert(
+              refused.title,
+              refused.body(siteName, refusedAction.open),
+              [
+                {
+                  text: refused.ok,
+                  onPress: () => {
+                    callbacks.current.onChanged();
+                    callbacks.current.onClose();
+                  },
                 },
-              },
-            ],
-            { cancelable: false },
-          );
-        default:
-          return setReach("failed");
-      }
-    });
-  }, [api, memory, siteId, siteName]);
+              ],
+              { cancelable: false },
+            );
+          default:
+            return setReach("failed");
+        }
+      });
+    },
+    [api, memory, siteId, siteName],
+  );
 
   useEffect(load, [load]);
   useEffect(() => {
@@ -165,7 +198,7 @@ export function PeopleScreen({
           text: refused.ok,
           onPress: () => {
             setLayers([]);
-            load();
+            load(true);
             onChanged();
           },
         },
@@ -178,7 +211,7 @@ export function PeopleScreen({
   const background =
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
   const sites = manageableSites(view);
-  const mayAdd = live && sites.length > 0;
+  const mayAdd = tab === "people" && live && sites.length > 0;
   const top = layers.at(-1);
 
   const banner =
@@ -242,70 +275,97 @@ export function PeopleScreen({
         {banner ? (
           <View style={ios ? null : styles.inset}>{banner}</View>
         ) : null}
-        {list || (!notice && reach === "asking") ? (
+        <View style={ios ? null : styles.inset}>
+          <Segments
+            choices={[
+              {
+                value: "people",
+                label: list
+                  ? `${roleMatrixCopy.people} · ${list.view.people.length}`
+                  : roleMatrixCopy.people,
+              },
+              { value: "roles", label: roleMatrixCopy.roles },
+            ]}
+            value={tab}
+            onChange={setTab}
+            label={peopleScreen.title}
+          />
+        </View>
+        {tab === "roles" ? (
           <View style={ios ? null : styles.inset}>
-            <Filter value={query} onChange={setQuery} />
+            <RolesMatrix />
           </View>
-        ) : null}
-        {ios || large ? null : (
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            accessibilityRole="header"
-            style={[styles.inset, styles.medium]}
-          >
-            {site.name}
-          </HumText>
+        ) : (
+          <>
+            {list || (!notice && reach === "asking") ? (
+              <View style={ios ? null : styles.inset}>
+                <Filter value={query} onChange={setQuery} />
+              </View>
+            ) : null}
+            {ios || large ? null : (
+              <HumText
+                type="meta"
+                color={colors.textSecondary}
+                accessibilityRole="header"
+                style={[styles.inset, styles.medium]}
+              >
+                {site.name}
+              </HumText>
+            )}
+            {list ? (
+              rows.length > 0 ? (
+                <View
+                  style={
+                    ios
+                      ? [
+                          styles.group,
+                          {
+                            backgroundColor: colors.surface,
+                            borderColor:
+                              scheme === "dark"
+                                ? colors.hairline
+                                : "transparent",
+                          },
+                        ]
+                      : null
+                  }
+                >
+                  {rows.map((row, i) => (
+                    <Fragment key={row.id}>
+                      {i > 0 && ios ? (
+                        <View
+                          style={[
+                            styles.divider,
+                            { backgroundColor: colors.hairline },
+                          ]}
+                        />
+                      ) : null}
+                      <Row
+                        row={row}
+                        timeZone={site.time_zone}
+                        onPress={
+                          mayOpenPerson(row.id, live, memory)
+                            ? () => push({ kind: "person", id: row.id, row })
+                            : undefined
+                        }
+                      />
+                    </Fragment>
+                  ))}
+                </View>
+              ) : (
+                <HumText
+                  type="body"
+                  color={colors.textSecondary}
+                  style={styles.inset}
+                >
+                  {peopleScreen.noMatch(query.trim())}
+                </HumText>
+              )
+            ) : reach === "asking" ? (
+              <Skeleton />
+            ) : null}
+          </>
         )}
-        {list ? (
-          rows.length > 0 ? (
-            <View
-              style={
-                ios
-                  ? [
-                      styles.group,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor:
-                          scheme === "dark" ? colors.hairline : "transparent",
-                      },
-                    ]
-                  : null
-              }
-            >
-              {rows.map((row, i) => (
-                <Fragment key={row.id}>
-                  {i > 0 && ios ? (
-                    <View
-                      style={[
-                        styles.divider,
-                        { backgroundColor: colors.hairline },
-                      ]}
-                    />
-                  ) : null}
-                  <Row
-                    row={row}
-                    onPress={
-                      mayOpenPerson(row.id, live, memory)
-                        ? () => push({ kind: "person", id: row.id, row })
-                        : undefined
-                    }
-                  />
-                </Fragment>
-              ))}
-            </View>
-          ) : (
-            <HumText
-              type="body"
-              color={colors.textSecondary}
-              style={styles.inset}
-            >
-              {peopleScreen.noMatch(query.trim())}
-            </HumText>
-          )
-        ) : reach === "asking" ? (
-          <Skeleton />
-        ) : null}
       </ScrollView>
       {mayAdd && ios ? (
         <PinnedPrimary
@@ -342,6 +402,7 @@ export function PeopleScreen({
           onRefused={refuse}
           onUnreachable={unreachable}
           onChanged={load}
+          onPerson={showPerson}
           onRestored={(result) =>
             push({ kind: "link", result, via: "restored" })
           }
@@ -382,17 +443,33 @@ export function PeopleScreen({
   );
 }
 
-function Row({ row, onPress }: { row: PersonRow; onPress?: () => void }) {
+function Row({
+  row,
+  timeZone,
+  onPress,
+}: {
+  row: PersonRow;
+  timeZone: string;
+  onPress?: () => void;
+}) {
   const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const meta = rowMeta(row);
   const ended = row.access === "ended";
   const invited = row.access === "invited";
+  const lockedUntil = signInLockedUntil(row, new Date());
   const name = row.you ? `${row.name} ${peopleScreen.you}` : row.name;
   return (
     <Press
-      label={[name, meta, invited ? peopleScreen.invited : null]
+      label={[
+        name,
+        meta,
+        invited ? peopleScreen.invited : null,
+        lockedUntil
+          ? personScreen.locked.title(siteClock(lockedUntil, timeZone))
+          : null,
+      ]
         .filter(Boolean)
         .join(", ")}
       onPress={onPress}
@@ -415,13 +492,19 @@ function Row({ row, onPress }: { row: PersonRow; onPress?: () => void }) {
         <HumText type="body" color={colors.textSecondary}>
           {meta}
         </HumText>
-        {invited && large ? (
-          <View style={styles.start}>
-            <Badge label={peopleScreen.invited} />
+        {(invited || lockedUntil) && large ? (
+          <View style={[styles.start, styles.badges]}>
+            {invited ? <Badge label={peopleScreen.invited} /> : null}
+            {lockedUntil ? (
+              <Badge icon="lock" label={personScreen.locked.badge} />
+            ) : null}
           </View>
         ) : null}
       </View>
       {invited && !large ? <Badge label={peopleScreen.invited} /> : null}
+      {lockedUntil && !large ? (
+        <Badge icon="lock" label={personScreen.locked.badge} />
+      ) : null}
       {ios && onPress ? (
         <View style={styles.centred}>
           <Icon
@@ -562,6 +645,7 @@ const styles = StyleSheet.create({
   strong: { fontWeight: "600" },
   medium: { fontWeight: "500" },
   start: { alignItems: "flex-start" },
+  badges: { flexDirection: "row", gap: spacing.sm },
   centred: { alignSelf: "center" },
   body: { gap: spacing.lg, paddingTop: spacing.sm },
   iosBody: { paddingHorizontal: spacing.lg },

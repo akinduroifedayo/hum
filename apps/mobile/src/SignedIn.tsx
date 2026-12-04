@@ -1,6 +1,8 @@
 import {
+  type AssetTypesView,
   currentRole,
   currentSite,
+  mayHere,
   pickableAssetTypes,
   type Role,
   roles,
@@ -13,7 +15,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState, StyleSheet, View } from "react-native";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
+import type { Saved } from "./asset-types/cache.ts";
 import { phoneTypesCache } from "./asset-types/storage.ts";
+import { assetsOf, editAssets } from "./assets/store.ts";
 import { authApi } from "./auth/api.ts";
 import { firstRun, noSite, signOut } from "./auth/copy.ts";
 import type { Profile } from "./auth/profile.ts";
@@ -25,7 +29,7 @@ import {
   type SessionCheck,
 } from "./auth/session-check.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
-import type { LocationsData } from "./locations/AssetsTab";
+import type { AssetsData } from "./locations/AssetsTab";
 import { editLocations, locationsOf } from "./locations/store.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
@@ -33,7 +37,7 @@ import type { StoreStatus } from "./shell/copy";
 import { DevGroup } from "./shell/DevGroup";
 import { PhoneShell } from "./shell/PhoneShell";
 import { previewAs } from "./shell/session";
-import type { ManageOverlay } from "./shell/sheet.ts";
+import { type ManageOverlay, sheetGroups } from "./shell/sheet.ts";
 import { liveStatus, type Preview, previewStatuses } from "./shell/sync";
 import { ShellProvider } from "./shell/ui";
 import { notOnDevice } from "./sites/copy.ts";
@@ -83,8 +87,11 @@ export function SignedIn({
   const [preview, setPreview] = useState<Preview | null>(null);
   const [screen, setScreen] = useState<ManageOverlay | null>(null);
   const people = useRef(newPeopleMemory());
-  /** Live asset types at the open site, by site id, as the phone last saw them. */
-  const [typesCounts, setTypesCounts] = useState<Record<string, number>>({});
+  const [assetsVisible, setAssetsVisible] = useState(false);
+  const [catalog, setCatalog] = useState<{
+    scope: string;
+    saved: Saved<AssetTypesView> | null;
+  } | null>(null);
   /** Bumped after every local write and sync, so screens read the store again. */
   const [revision, setRevision] = useState(0);
   const refresh = useRef(() => {});
@@ -134,8 +141,11 @@ export function SignedIn({
         setSyncStatus(status);
         setRevision((r) => r + 1);
       },
-      onSynced: () =>
-        callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() })),
+      onSynced: () => {
+        callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
+        // Roles changed elsewhere reach this phone with its next sync (#67).
+        ask();
+      },
       onLost: lost,
     });
     lane.current = started;
@@ -143,11 +153,15 @@ export function SignedIn({
 
     let check: SessionCheck = "done";
     let timer: ReturnType<typeof setInterval> | undefined;
-    const ask = () =>
-      authApi(server)
+    let sessionRequest = 0;
+    let latestSessionAnswer = 0;
+    function ask() {
+      const request = ++sessionRequest;
+      return authApi(server)
         .session(token)
         .then((answer) => {
-          if (!live) return;
+          if (!live || request < latestSessionAnswer) return;
+          latestSessionAnswer = request;
           if (answer.kind === "ok") {
             started.serverAnswered();
             callbacks.current.onProfile((p) => ({ ...p, view: answer.value }));
@@ -161,6 +175,7 @@ export function SignedIn({
           }
           move({ type: "answer", answer });
         });
+    }
     const move = (event: CheckEvent) => {
       const was = check;
       check = nextCheck(check, event);
@@ -215,46 +230,100 @@ export function SignedIn({
   const session = sessionFromView(profile.view, profile.siteCode ?? undefined);
   const siteId = session ? currentSite(session).id : null;
   const ready = storeStatus.status === "ready";
+  const mayReadRecords =
+    session !== null && mayHere(session, "readSiteRecords");
+  // A screen the refreshed roles (or the development preview) no longer
+  // offer at this site closes (#67).
+  const offered =
+    session === null
+      ? []
+      : sheetGroups(
+          __DEV__ && role ? previewAs(role, session) : session,
+        ).flatMap((g) =>
+          g.rows.flatMap((r) => (r.kind === "screen" ? [r.id] : [])),
+        );
+  const lostScreen = screen !== null && !offered.some((id) => id === screen);
+  useEffect(() => {
+    if (lostScreen) setScreen(null);
+  }, [lostScreen]);
+  // The open site went away with a role change: keep the site it fell back to,
+  // so getting the old one back later doesn't switch sites under the person.
+  const fellBack =
+    session !== null &&
+    profile.siteCode !== null &&
+    session.currentSiteCode !== profile.siteCode
+      ? session.currentSiteCode
+      : null;
+  useEffect(() => {
+    if (fellBack) onProfile((p) => ({ ...p, siteCode: fellBack }));
+  }, [fellBack, onProfile]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks a write or sync the store ref can't show
   const nodes = useMemo(
     () =>
-      ready && siteId && store.current
+      ready && mayReadRecords && siteId && store.current
         ? locationsOf(store.current, siteId)
         : [],
-    [ready, siteId, revision],
+    [ready, mayReadRecords, siteId, revision],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
+  const assetNodes = useMemo(
+    () =>
+      ready && mayReadRecords && siteId && store.current
+        ? assetsOf(store.current, siteId)
+        : [],
+    [ready, mayReadRecords, siteId, revision],
   );
   const typesScope = `${server}|${personId}|${siteId}`;
   const typeCache = useMemo(
     () => (siteId ? phoneTypesCache({ server, personId, siteId }) : null),
     [server, personId, siteId],
   );
-  const savedTypesCount = useMemo(() => {
-    const saved = typeCache?.list();
-    return saved ? pickableAssetTypes(saved.value.types).length : null;
-  }, [typeCache]);
-  const mayReadTypes = session !== null && currentRole(session) !== "Requester";
+  const diskCatalog = useMemo(() => typeCache?.list() ?? null, [typeCache]);
+  const cached = catalog?.scope === typesScope ? catalog.saved : diskCatalog;
+  const types = mayReadRecords ? (cached?.value.types ?? null) : null;
+  const typesCount = types ? pickableAssetTypes(types).length : null;
   useEffect(() => {
     if (
       !siteId ||
       !typeCache ||
-      !mayReadTypes ||
+      !mayReadRecords ||
       connection !== "online" ||
-      typeCache.list()
+      screen === "asset-types"
     )
       return;
+    if (!assetsVisible && typeCache.list()) return;
     let current = true;
-    void assetTypesApi(server, token, siteId)
-      .list(true)
-      .then((answer) => {
-        if (!current || answer.kind !== "ok" || typeCache.list()) return;
-        typeCache.saveList(answer.value, Date.now());
-        const count = pickableAssetTypes(answer.value.types).length;
-        setTypesCounts((counts) => ({ ...counts, [typesScope]: count }));
-      });
+    let latest = 0;
+    const load = () => {
+      const attempt = ++latest;
+      void assetTypesApi(server, token, siteId)
+        .list(true)
+        .then((answer) => {
+          if (!current || attempt !== latest || answer.kind !== "ok") return;
+          const saved = { value: answer.value, savedAt: Date.now() };
+          typeCache.saveList(saved.value, saved.savedAt);
+          setCatalog({ scope: typesScope, saved });
+        });
+    };
+    load();
+    const foreground = AppState.addEventListener("change", (now) => {
+      if (now === "active") load();
+    });
     return () => {
       current = false;
+      foreground.remove();
     };
-  }, [connection, mayReadTypes, server, siteId, token, typeCache, typesScope]);
+  }, [
+    assetsVisible,
+    connection,
+    mayReadRecords,
+    screen,
+    server,
+    siteId,
+    token,
+    typeCache,
+    typesScope,
+  ]);
   if (!session)
     return (
       <ShellProvider platform={platform}>
@@ -263,7 +332,6 @@ export function SignedIn({
     );
   const shown = __DEV__ && role ? previewAs(role, session) : session;
   const typesSite = currentSite(session);
-  const typesCount = typesCounts[typesScope] ?? savedTypesCount;
 
   const openSite = (code: string): boolean => {
     const site = session.sites.find((s) => s.code === code);
@@ -282,8 +350,16 @@ export function SignedIn({
     return true;
   };
   const opened = store.current;
-  const locations: LocationsData = {
+  const onLocalWrite = () => {
+    if (!opened) return;
+    setStoreStatus({ status: "ready", pending: opened.pendingCount() });
+    setRevision((r) => r + 1);
+    lane.current?.sync();
+  };
+  const locations: AssetsData = {
     nodes,
+    assets: assetNodes,
+    types,
     loading:
       storeStatus.status === "opening" ||
       (opened?.record("site", currentSite(session).id) === undefined &&
@@ -292,11 +368,16 @@ export function SignedIn({
     edit: opened
       ? (edit) => {
           const result = editLocations(opened, currentSite(session).id, edit);
-          if (result.ok) {
-            setStoreStatus({ status: "ready", pending: opened.pendingCount() });
-            setRevision((r) => r + 1);
-            lane.current?.sync();
-          }
+          if (result.ok) onLocalWrite();
+          return result;
+        }
+      : null,
+    editAsset: opened
+      ? (edit) => {
+          if (!mayHere(session, "editAssetsAndLocations"))
+            return { ok: false, problem: "not_allowed" };
+          const result = editAssets(opened, currentSite(session).id, edit);
+          if (result.ok) onLocalWrite();
           return result;
         }
       : null,
@@ -330,6 +411,7 @@ export function SignedIn({
         onSignOut={confirmSignOut}
         onRetrySync={() => lane.current?.sync("try-again")}
         locations={locations}
+        onAssetsVisible={setAssetsVisible}
         sheetFooter={
           __DEV__ ? (
             <DevGroup
@@ -354,7 +436,7 @@ export function SignedIn({
           ) : null
         }
       />
-      {screen === "asset-types" ? (
+      {!lostScreen && screen === "asset-types" ? (
         <ShellProvider platform={platform}>
           <AssetTypesScreen
             view={profile.view}
@@ -363,17 +445,24 @@ export function SignedIn({
             token={token}
             connection={connection}
             status={shellStatus}
-            onCount={(n) =>
-              setTypesCounts((was) =>
-                was[typesScope] === n ? was : { ...was, [typesScope]: n },
-              )
+            onCount={() =>
+              setCatalog({
+                scope: typesScope,
+                saved: typeCache?.list() ?? null,
+              })
             }
             onLost={onLost}
-            onClose={() => setScreen(null)}
+            onClose={() => {
+              setCatalog({
+                scope: typesScope,
+                saved: typeCache?.list() ?? null,
+              });
+              setScreen(null);
+            }}
           />
         </ShellProvider>
       ) : null}
-      {screen === "sites" ? (
+      {!lostScreen && screen === "sites" ? (
         <ShellProvider platform={platform}>
           <SitesScreen
             view={profile.view}
@@ -398,7 +487,7 @@ export function SignedIn({
           />
         </ShellProvider>
       ) : null}
-      {screen === "people" ? (
+      {!lostScreen && screen === "people" ? (
         <ShellProvider platform={platform}>
           <PeopleScreen
             view={profile.view}

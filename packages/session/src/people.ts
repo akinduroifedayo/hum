@@ -64,10 +64,47 @@ export interface PersonRow {
   company_role: Role | null;
   access: PersonAccess;
   link: LinkState | null;
+  /**
+   * ISO 8601: when sign-in, locked after too many wrong passwords, unlocks by
+   * itself (Foundation rule 8). Null when it isn't locked.
+   */
+  locked_until: string | null;
   /** The row is the signed-in person. */
   you: boolean;
   /** The signed-in person may issue links and change access for this account. */
   may_act: boolean;
+}
+
+/** When a still-locked sign-in unlocks by itself, or null once it has. */
+export function signInLockedUntil(
+  person: Pick<PersonRow, "locked_until">,
+  now: Date,
+): string | null {
+  return person.locked_until !== null &&
+    Date.parse(person.locked_until) > now.getTime()
+    ? person.locked_until
+    : null;
+}
+
+/** The list with a changed person's row brought up to date at once. */
+export function withPerson(view: PeopleView, person: PersonDetail): PeopleView {
+  return {
+    ...view,
+    people: view.people.map((row) =>
+      row.id === person.id
+        ? {
+            ...row,
+            name: person.name,
+            initials: person.initials,
+            company_role: person.company_role,
+            access: person.access,
+            link: person.link,
+            locked_until: person.locked_until,
+            may_act: person.may_act,
+          }
+        : row,
+    ),
+  };
 }
 
 /** What `GET /api/people?site=` answers. */
@@ -77,11 +114,16 @@ export interface PeopleView {
   may_give_company_role: boolean;
 }
 
-export interface PersonSite {
+export interface SiteRef {
   id: string;
   code: string;
   name: string;
+}
+
+export interface PersonSite extends SiteRef {
   roles: Role[];
+  /** The signed-in person may change their roles here: Admin at this site. */
+  may_edit: boolean;
 }
 
 /** What `GET /api/people/:id` answers, and the person in every change's answer. */
@@ -92,6 +134,92 @@ export interface PersonDetail extends Omit<PersonRow, "roles"> {
   ended: { at: string; by_name: string | null } | null;
   /** The signed-in person may end access for this account and it is not their own. */
   may_end: boolean;
+  /** The signed-in person may give or change their company-level role. */
+  may_edit_company_role: boolean;
+  /** Sites where the signed-in person may give them roles and they hold none, by code. */
+  addable_sites: SiteRef[];
+}
+
+/**
+ * One role change (#67): the company-level role, or every role at one site
+ * (`roles: []` takes the site away). `from` is what the Admin saw, so a
+ * change someone made meanwhile is never overwritten.
+ */
+export type RoleChange =
+  | { scope: "company"; role: Role | null; from: Role | null }
+  | { scope: "site"; site_id: string; roles: Role[]; from: Role[] };
+
+/** What a role change answers: the person, or null once they are out of the Admin's sight. */
+export interface RoleChangeAnswer {
+  person: PersonDetail | null;
+}
+
+/** Roles once each, in the spec's order, so two lists compare as sets. */
+export function inRoleOrder(held: readonly Role[]): Role[] {
+  return roles.filter((r) => held.includes(r));
+}
+
+export function sameRoles(a: readonly Role[], b: readonly Role[]): boolean {
+  return inRoleOrder(a).join() === inRoleOrder(b).join();
+}
+
+export type RoleEdit =
+  | Extract<RoleChange, { scope: "company" }>
+  | (Extract<RoleChange, { scope: "site" }> & { adding: boolean });
+
+/** An edit starting from what they hold there now. */
+export function openRoleEdit(
+  person: Pick<PersonDetail, "company_role" | "sites">,
+  target: { scope: "company" } | { scope: "site"; site_id: string },
+): RoleEdit {
+  if (target.scope === "company")
+    return {
+      scope: "company",
+      from: person.company_role,
+      role: person.company_role,
+    };
+  const site = person.sites.find((s) => s.id === target.site_id);
+  return {
+    scope: "site",
+    site_id: target.site_id,
+    roles: site?.roles ?? [],
+    from: site?.roles ?? [],
+    adding: !site,
+  };
+}
+
+/** Whether the person page offers this edit to the signed-in person. */
+export function mayMakeRoleEdit(person: PersonDetail, edit: RoleEdit): boolean {
+  if (!mayEditRoles(person)) return false;
+  if (edit.scope === "company") return person.may_edit_company_role;
+  return edit.adding
+    ? person.addable_sites.some((s) => s.id === edit.site_id)
+    : person.sites.some((s) => s.id === edit.site_id && s.may_edit);
+}
+
+export function roleEditChange(edit: RoleEdit): RoleChange {
+  if (edit.scope === "company") return edit;
+  return {
+    scope: "site",
+    site_id: edit.site_id,
+    from: edit.from,
+    roles: inRoleOrder(edit.roles),
+  };
+}
+
+/** Whether the signed-in person may change any of this person's roles. */
+export function mayEditRoles(
+  person: Pick<
+    PersonDetail,
+    "access" | "may_edit_company_role" | "sites" | "addable_sites"
+  >,
+): boolean {
+  return (
+    person.access !== "ended" &&
+    (person.may_edit_company_role ||
+      person.sites.some((s) => s.may_edit) ||
+      person.addable_sites.length > 0)
+  );
 }
 
 /**
@@ -153,8 +281,12 @@ export type PeopleError =
   | { error: "email_taken"; person?: TakenPerson }
   /** Restoring a person whose access has not ended. */
   | { error: "not_ended" }
-  /** Copying a link for a person whose access ended; restore them instead. */
+  /** Copying a link for, or changing the roles of, a person whose access ended. */
   | { error: "access_ended" }
+  /** 409: their roles changed since the Admin loaded them; nothing was changed. */
+  | { error: "roles_changed" }
+  /** 409: the change would leave the organisation with no company-level Admin. */
+  | { error: "last_admin" }
   | { error: "signed_out" }
   | { error: "session_ended" };
 
@@ -286,6 +418,47 @@ export function parseAddPersonRequest(
   return { name, email, sites, company_role: companyRole };
 }
 
+/** Reads the body of `PATCH /api/people/:id/roles` at the server boundary. */
+export function parseRoleChange(body: unknown): RoleChange | PeopleError {
+  const bad = { error: "bad_request" } as const;
+  const badRole = {
+    error: "invalid",
+    field: "roles",
+    problem: "bad_role",
+  } as const;
+  if (!isObject(body)) return bad;
+  if (body.scope === "company") {
+    if (Object.keys(body).some((k) => !["scope", "role", "from"].includes(k)))
+      return bad;
+    const role = body.role === null ? [] : readRoles([body.role]);
+    const from = body.from === null ? [] : readRoles([body.from]);
+    if (role === "bad_request" || from === "bad_request") return bad;
+    if (role === "bad_role" || from === "bad_role") return badRole;
+    if (role.some((r) => !ADD_FORM_ROLES.includes(r))) return badRole;
+    return { scope: "company", role: role[0] ?? null, from: from[0] ?? null };
+  }
+  if (body.scope !== "site") return bad;
+  if (
+    Object.keys(body).some(
+      (k) => !["scope", "site_id", "roles", "from"].includes(k),
+    )
+  )
+    return bad;
+  const { site_id } = body;
+  if (typeof site_id !== "string" || !UUID.test(site_id)) return bad;
+  const held = readRoles(body.roles);
+  const from = readRoles(body.from);
+  if (held === "bad_request" || from === "bad_request") return bad;
+  if (held === "bad_role" || from === "bad_role") return badRole;
+  if (held.some((r) => !ADD_FORM_ROLES.includes(r))) return badRole;
+  return {
+    scope: "site",
+    site_id: site_id.toLowerCase(),
+    roles: inRoleOrder(held),
+    from: inRoleOrder(from),
+  };
+}
+
 /** The first problem with an add-person form, in form order. */
 export function addPersonProblem(
   request: AddPersonRequest,
@@ -336,7 +509,7 @@ function object(value: unknown, path: string): Record<string, unknown> {
   return value;
 }
 
-function personSites(value: unknown, path: string): PersonSite[] {
+function siteRefs(value: unknown, path: string): SiteRef[] {
   if (!Array.isArray(value))
     throw new SessionViewError(`${path} is not a list`);
   return value.map((s, i) => {
@@ -345,7 +518,19 @@ function personSites(value: unknown, path: string): PersonSite[] {
       id: str(site.id, `${path}[${i}].id`),
       code: str(site.code, `${path}[${i}].code`),
       name: str(site.name, `${path}[${i}].name`),
+    };
+  });
+}
+
+function personSites(value: unknown, path: string): PersonSite[] {
+  const refs = siteRefs(value, path);
+  return (value as unknown[]).map((s, i) => {
+    const site = object(s, `${path}[${i}]`);
+    return {
+      ...(refs[i] as SiteRef),
       roles: roleList(site.roles, `${path}[${i}].roles`),
+      // A server from before #67 doesn't send it: nothing is editable.
+      may_edit: bool(site.may_edit ?? false, `${path}[${i}].may_edit`),
     };
   });
 }
@@ -368,6 +553,10 @@ function personFields(body: Record<string, unknown>, path: string) {
         expired: bool(link.expired, `${path}.link.expired`),
       };
     }),
+    // A server from before #191 doesn't send it: nobody shows as locked.
+    locked_until: nullable(body.locked_until ?? null, (at) =>
+      str(at, `${path}.locked_until`),
+    ),
     you: bool(body.you, `${path}.you`),
     may_act: bool(body.may_act, `${path}.may_act`),
   };
@@ -415,6 +604,19 @@ export function parsePersonDetail(
       };
     }),
     may_end: bool(body.may_end, `${path}.may_end`),
+    may_edit_company_role: bool(
+      body.may_edit_company_role ?? false,
+      `${path}.may_edit_company_role`,
+    ),
+    addable_sites: siteRefs(body.addable_sites ?? [], `${path}.addable_sites`),
+  };
+}
+
+/** Reads the answer to a role change. */
+export function parseRoleChangeAnswer(value: unknown): RoleChangeAnswer {
+  const body = object(value, "answer");
+  return {
+    person: nullable(body.person, (p) => parsePersonDetail(p)),
   };
 }
 
@@ -502,6 +704,8 @@ export function parsePeopleError(body: unknown): PeopleError | null {
     case "bad_request":
     case "not_ended":
     case "access_ended":
+    case "roles_changed":
+    case "last_admin":
     case "signed_out":
     case "session_ended":
       return { error: body.error };

@@ -8,6 +8,9 @@ import {
   parsePeopleView,
   parsePersonDetail,
   parsePersonWithLink,
+  parseRoleChangeAnswer,
+  type RoleChange,
+  type RoleChangeAnswer,
 } from "@hum/session";
 import * as api from "./api-call.ts";
 
@@ -22,7 +25,13 @@ export interface PeopleApi {
   /** A new invite or reset link; the old one stops working. */
   issueLink(id: string): Promise<PeopleResult<PersonWithLink>>;
   endAccess(id: string): Promise<PeopleResult<PersonDetail>>;
+  unlock(id: string): Promise<PeopleResult<PersonDetail>>;
   restore(id: string): Promise<PeopleResult<PersonWithLink>>;
+  /** One role assignment: the company role, or every role at one site. */
+  changeRoles(
+    id: string,
+    change: RoleChange,
+  ): Promise<PeopleResult<RoleChangeAnswer>>;
 }
 
 export function createPeopleApi(
@@ -52,7 +61,17 @@ export function createPeopleApi(
       call(person(id, "/end-access"), { method: "POST" }, (body) =>
         parsePersonDetail(body),
       ),
+    unlock: (id) =>
+      call(person(id, "/unlock"), { method: "POST" }, (body) =>
+        parsePersonDetail(body),
+      ),
     restore: (id) =>
       call(person(id, "/restore"), { method: "POST" }, parsePersonWithLink),
+    changeRoles: (id, change) =>
+      call(
+        person(id, "/roles"),
+        { method: "PATCH", body: change },
+        parseRoleChangeAnswer,
+      ),
   };
 }

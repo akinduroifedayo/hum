@@ -17,6 +17,7 @@ import type { ActionId, Row, RowAction } from "./view.ts";
 
 const icons: Record<ActionId, IconName> = {
   add: "pin-plus",
+  asset: "assets",
   rename: "pencil",
   move: "folder-move",
 };

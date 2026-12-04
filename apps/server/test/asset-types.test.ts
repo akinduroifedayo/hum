@@ -145,20 +145,35 @@ describe("asset types API (Foundation rules 2, 4 and 12)", () => {
     );
   }
 
+  const places = new Map<string, Promise<string>>();
+  const placeOn = (site: Site) => {
+    let place = places.get(site.id);
+    if (!place) {
+      place = withActor(h.appPool, ADA, (tx) =>
+        createRecord(tx, "location", { site_id: site.id, name: "Sample area" }),
+      ).then((l) => l.id);
+      places.set(site.id, place);
+    }
+    return place;
+  };
+
   /** An asset written through the record helpers, as #70's API will. */
-  const addAsset = (
+  const addAsset = async (
     site: Site,
     type: AssetType,
     values: Record<string, unknown>,
-  ) =>
-    withActor(h.appPool, ADA, (tx) =>
+  ) => {
+    const location_id = await placeOn(site);
+    return withActor(h.appPool, ADA, (tx) =>
       createRecord<RecordFields & { code: string }>(tx, "asset", {
         site_id: site.id,
+        location_id,
         asset_type_id: type.id,
         name: `${type.name} asset`,
         field_values: JSON.stringify(values),
       }),
     );
+  };
 
   const field = (type: AssetType, name: string) => {
     const found = type.fields.find((f) => f.name === name);

@@ -1,4 +1,16 @@
-import type { PersonDetail, PersonWithLink, Role, Site } from "@hum/session";
+import {
+  mayMakeRoleEdit,
+  openRoleEdit,
+  type PersonDetail,
+  type PersonWithLink,
+  type Role,
+  type RoleChangeAnswer,
+  type RoleEdit,
+  roleEditChange,
+  type Site,
+  signInLockedUntil,
+  siteClock,
+} from "@hum/session";
 import { iconSize, peopleStyle } from "@hum/tokens";
 import {
   type ReactNode,
@@ -12,7 +24,7 @@ import {
 import { firstName } from "../device.ts";
 import { linkUrl } from "../links.ts";
 import type { PeopleApi, PeopleFailure, PeopleResult } from "../people-api.ts";
-import { peopleCopy } from "../people-copy.ts";
+import { peopleCopy, refusedAction } from "../people-copy.ts";
 import {
   abilities,
   openPersonPage,
@@ -23,6 +35,7 @@ import {
 } from "../people-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { CopyButton, copyText, LinkField } from "./CopyLink.tsx";
+import { RolePicker, SitePicker } from "./RolePicker.tsx";
 
 export function Avatar({
   initials,
@@ -50,9 +63,12 @@ export function AccessPill({ access }: { access: PersonDetail["access"] }) {
 function RoleChips({
   roles,
   muted,
+  inherited = null,
 }: {
   roles: readonly Role[];
   muted: boolean;
+  /** Their company role: shown dashed on every site row, never edited there. */
+  inherited?: Role | null;
 }) {
   return (
     <span className="role-chips">
@@ -61,16 +77,157 @@ function RoleChips({
           {r}
         </span>
       ))}
+      {inherited ? (
+        <span className="role-chip is-inherited">
+          {peopleCopy.inherited(inherited)}
+        </span>
+      ) : null}
     </span>
+  );
+}
+
+function ChangeButton({
+  label,
+  onClick,
+}: {
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="hum-btn hum-btn--secondary site-role-change"
+      aria-label={label}
+      onClick={onClick}
+    >
+      {peopleCopy.changeRoles}
+    </button>
+  );
+}
+
+/** The #51 role picker, inline under the row it changes (51-02). */
+function RoleEditor({
+  person,
+  edit,
+  busy,
+  onEdit,
+  onSave,
+  onCancel,
+}: {
+  person: PersonDetail;
+  edit: RoleEdit;
+  busy: boolean;
+  onEdit: (edit: RoleEdit) => void;
+  onSave: (edit: RoleEdit) => void;
+  onCancel: () => void;
+}) {
+  const actions = (save: boolean, canRemoveSiteRoles = false) => (
+    <div className="role-editor-actions">
+      {canRemoveSiteRoles ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary is-destructive-outline"
+          disabled={busy}
+          onClick={() =>
+            edit.scope === "site" && onSave({ ...edit, roles: [] })
+          }
+        >
+          {peopleCopy.removeSiteRoles}
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        disabled={busy}
+        onClick={onCancel}
+      >
+        {peopleCopy.cancel}
+      </button>
+      <button
+        type="button"
+        className="hum-btn hum-btn--primary"
+        disabled={!save}
+        aria-busy={busy}
+        onClick={() => {
+          if (!busy) onSave(edit);
+        }}
+      >
+        {busy ? <span className="hum-spinner" aria-hidden="true" /> : null}
+        {peopleCopy.saveRoles}
+      </button>
+    </div>
+  );
+  if (edit.scope === "company")
+    return (
+      <div className="role-editor">
+        <RolePicker
+          title={peopleCopy.companyRole}
+          aside={peopleCopy.companyRoleAside}
+          type="radio"
+          name={`company-role-${person.id}`}
+          picked={edit.role ? [edit.role] : []}
+          onPick={(role) => onEdit({ ...edit, role })}
+          onRemove={
+            edit.role ? () => onEdit({ ...edit, role: null }) : undefined
+          }
+        />
+        {actions(edit.role !== edit.from)}
+      </div>
+    );
+  const site =
+    person.sites.find((s) => s.id === edit.site_id) ??
+    person.addable_sites.find((s) => s.id === edit.site_id);
+  if (!site) return null;
+  return (
+    <div className="role-editor">
+      {edit.adding ? (
+        <SitePicker
+          value={edit.site_id}
+          sites={person.addable_sites}
+          onPick={(site_id) => onEdit({ ...edit, site_id })}
+        />
+      ) : null}
+      <RolePicker
+        title={peopleCopy.rolesAt(site.name)}
+        aside={peopleCopy.pickOneOrMore}
+        type="checkbox"
+        name={`roles-${person.id}-${site.id}`}
+        picked={edit.roles}
+        onPick={(role) =>
+          onEdit({
+            ...edit,
+            roles: edit.roles.includes(role)
+              ? edit.roles.filter((r) => r !== role)
+              : [...edit.roles, role],
+          })
+        }
+      />
+      {person.company_role && edit.from.length > 0 ? (
+        <p className="person-note">{peopleCopy.companyRoleStillApplies}</p>
+      ) : null}
+      {actions(edit.roles.length > 0, edit.from.length > 0)}
+    </div>
   );
 }
 
 function RolesSection({
   person,
   openSiteId,
+  online,
+  editing,
+  busy,
+  onEdit,
+  onSave,
+  onCancel,
 }: {
   person: PersonDetail;
   openSiteId: string;
+  online: boolean;
+  editing: RoleEdit | null;
+  busy: boolean;
+  onEdit: (edit: RoleEdit) => void;
+  onSave: (edit: RoleEdit) => void;
+  onCancel: () => void;
 }) {
   const first = firstName(person.name);
   const ended = person.access === "ended";
@@ -79,48 +236,113 @@ function RolesSection({
     : person.access === "invited"
       ? peopleCopy.getsAfterPassword(first)
       : peopleCopy.moreThanOne;
+  const editor = editing ? (
+    <RoleEditor
+      person={person}
+      edit={editing}
+      busy={busy}
+      onEdit={onEdit}
+      onSave={onSave}
+      onCancel={onCancel}
+    />
+  ) : null;
+  const open = (edit: RoleEdit) => (online && !editing ? edit : null);
+  const companyEdit = open(openRoleEdit(person, { scope: "company" }));
+  const addEdit = person.addable_sites[0]
+    ? open(
+        openRoleEdit(person, {
+          scope: "site",
+          site_id: person.addable_sites[0].id,
+        }),
+      )
+    : null;
   return (
-    <section className="person-section">
-      <div className="person-section-head">
-        <h2 className="person-section-title">
-          {ended ? peopleCopy.rolesHad(first) : peopleCopy.rolesBySite}
-        </h2>
-        <p className="person-section-aside">{aside}</p>
-      </div>
-      <ul className="person-rows">
-        {person.sites.map((s) => (
-          <li key={s.id} className="site-role-row">
-            <span
-              className={`site-tile${s.id === openSiteId ? " is-strong" : ""}`}
-              aria-hidden="true"
-            >
-              {s.code}
+    <>
+      <section className="person-section">
+        <div className="person-section-head">
+          <h2 className="person-section-title">{peopleCopy.companyRole}</h2>
+          <p className="person-section-aside">{peopleCopy.appliesEverywhere}</p>
+        </div>
+        <ul className="person-rows">
+          <li className="site-role-row">
+            <span className="site-tile is-company" aria-hidden="true">
+              <Icon id="building" size={iconSize.compact} />
             </span>
-            <span className="site-role-name">{s.name}</span>
-            <RoleChips roles={s.roles} muted={ended} />
+            <span className="site-role-name">
+              {person.company_role ?? peopleCopy.noCompanyRole}
+            </span>
+            {companyEdit && mayMakeRoleEdit(person, companyEdit) ? (
+              <ChangeButton
+                label={peopleCopy.changeCompanyRole}
+                onClick={() => onEdit(companyEdit)}
+              />
+            ) : null}
           </li>
-        ))}
-        <li className="site-role-row">
-          <span className="site-tile is-company" aria-hidden="true">
-            <Icon id="building" size={iconSize.compact} />
-          </span>
-          <span className="site-role-name">
-            {peopleCopy.companyRole}
-            <span className="site-role-help">
-              {peopleCopy.appliesEverywhere}
-            </span>
-          </span>
-          {person.company_role ? (
-            <RoleChips roles={[person.company_role]} muted={ended} />
-          ) : (
-            <span className="site-role-none">{peopleCopy.none}</span>
-          )}
-        </li>
-      </ul>
-      {ended && person.may_act ? (
-        <p className="person-note">{peopleCopy.changeAfterRestoring(first)}</p>
-      ) : null}
-    </section>
+        </ul>
+        {editing?.scope === "company" ? editor : null}
+      </section>
+      <section className="person-section">
+        <div className="person-section-head">
+          <h2 className="person-section-title">
+            {ended ? peopleCopy.rolesHad(first) : peopleCopy.rolesBySite}
+          </h2>
+          <p className="person-section-aside">{aside}</p>
+        </div>
+        <ul className="person-rows">
+          {person.sites.map((s) => {
+            const change = open(
+              openRoleEdit(person, { scope: "site", site_id: s.id }),
+            );
+            return (
+              <li key={s.id} className="site-role-row">
+                <span
+                  className={`site-tile${s.id === openSiteId ? " is-strong" : ""}`}
+                  aria-hidden="true"
+                >
+                  {s.code}
+                </span>
+                <span className="site-role-name">{s.name}</span>
+                <RoleChips
+                  roles={s.roles}
+                  muted={ended}
+                  inherited={person.company_role}
+                />
+                {change && mayMakeRoleEdit(person, change) ? (
+                  <ChangeButton
+                    label={peopleCopy.changeRolesAt(s.name)}
+                    onClick={() => onEdit(change)}
+                  />
+                ) : null}
+                {editing?.scope === "site" &&
+                !editing.adding &&
+                editing.site_id === s.id
+                  ? editor
+                  : null}
+              </li>
+            );
+          })}
+        </ul>
+        {editing?.scope === "site" && editing.adding ? editor : null}
+        {addEdit && mayMakeRoleEdit(person, addEdit) ? (
+          <button
+            type="button"
+            className="add-more-button"
+            onClick={() => onEdit(addEdit)}
+          >
+            <Icon id="plus" size={iconSize.compact} />
+            {peopleCopy.giveAnotherSite}
+          </button>
+        ) : null}
+        {ended && person.may_act ? (
+          <p className="person-note">
+            {peopleCopy.changeAfterRestoring(first)}
+          </p>
+        ) : null}
+        {!online && !ended && person.sites.some((s) => s.may_edit) ? (
+          <p className="person-note">{peopleCopy.rolesOffline}</p>
+        ) : null}
+      </section>
+    </>
   );
 }
 
@@ -227,6 +449,59 @@ function EndConfirm({
   );
 }
 
+function LockCard({
+  person,
+  until,
+  timeZone,
+  mayUnlock,
+  busy,
+  onUnlock,
+}: {
+  person: PersonDetail;
+  until: string;
+  timeZone: string;
+  mayUnlock: boolean;
+  busy: boolean;
+  onUnlock: () => void;
+}) {
+  const time = siteClock(until, timeZone);
+  return (
+    <section className="lock-card">
+      <Icon id="lock" />
+      <div>
+        <h2 className="lock-card-title">{peopleCopy.lockedUntil(time)}</h2>
+        <p className="lock-card-body">{peopleCopy.lockedBody(time)}</p>
+        {person.may_act ? null : (
+          <p className="lock-card-body">
+            {peopleCopy.unlockSooner(firstName(person.name))}
+          </p>
+        )}
+      </div>
+      {mayUnlock ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary lock-card-action"
+          aria-busy={busy}
+          disabled={busy}
+          onClick={onUnlock}
+        >
+          {busy ? <span className="hum-spinner" aria-hidden="true" /> : null}
+          {peopleCopy.unlockNow}
+        </button>
+      ) : null}
+    </section>
+  );
+}
+
+export function useLockExpiry(until: string | null) {
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!until) return;
+    const timer = setTimeout(rerender, Date.parse(until) - Date.now() + 1);
+    return () => clearTimeout(timer);
+  }, [until]);
+}
+
 function AccessRow({
   title,
   help,
@@ -259,8 +534,10 @@ export function PersonPage({
   site,
   online,
   compact,
+  notify,
   onFailure,
   onChanged,
+  onRolesChanged,
 }: {
   id: string;
   /** A link just issued for this person by the add form, shown once. */
@@ -269,20 +546,27 @@ export function PersonPage({
   site: Site;
   online: boolean;
   compact: boolean;
-  onFailure: (failure: PeopleFailure) => void;
-  /** The person changed: the list reloads. */
-  onChanged: () => void;
+  notify: (message: string) => void;
+  onFailure: (failure: PeopleFailure, action?: string) => void;
+  onChanged: (person: PersonDetail) => void;
+  /** A role change stood; null when the person is now out of sight. */
+  onRolesChanged: (person: PersonDetail | null) => void;
 }) {
   const [page, dispatch] = useReducer(personPageReducer, null, () =>
     openPersonPage(id, issued),
   );
   const [linkShown, setLinkShown] = useState(issued !== null);
   const sending = useRef(false);
+  const detailRequest = useRef(0);
 
   const load = useCallback(() => {
-    api.detail(id).then((result) => {
+    const request = ++detailRequest.current;
+    return api.detail(id).then((result) => {
+      if (request !== detailRequest.current) return null;
       dispatch({ type: "loaded", result });
-      if (!result.ok) onFailure(result.error);
+      if (result.ok) return result.value;
+      onFailure(result.error);
+      return null;
     });
   }, [api, id, onFailure]);
 
@@ -291,33 +575,72 @@ export function PersonPage({
   }, [issued, load]);
 
   const answered = useCallback(
-    (result: PeopleResult<PersonDetail | PersonWithLink>) => {
+    (
+      result: PeopleResult<PersonDetail | PersonWithLink | RoleChangeAnswer>,
+      action: PersonAction,
+    ) => {
       sending.current = false;
       dispatch({ type: "answered", result });
-      if (result.ok) onChanged();
-      else {
-        onFailure(result.error);
+      if (result.ok) {
+        detailRequest.current++;
+        const value = result.value;
+        if (action === "roles" && "person" in value && !("link" in value)) {
+          if (value.person)
+            notify(peopleCopy.rolesChanged(firstName(value.person.name)));
+          onRolesChanged(value.person);
+        } else
+          onChanged("person" in value ? (value.person as PersonDetail) : value);
+      } else {
+        if (result.error.error === "roles_changed") {
+          notify(peopleCopy.staleRoles);
+          void load().then((person) => {
+            if (person) onChanged(person);
+          });
+          return;
+        } else {
+          onFailure(
+            result.error,
+            action === "roles" ? refusedAction.roles : undefined,
+          );
+        }
         if (result.error.error !== "no_connection") load();
       }
-      return result;
     },
-    [load, onChanged, onFailure],
+    [load, notify, onChanged, onFailure, onRolesChanged],
   );
 
-  const run = (action: PersonAction) => {
+  const run = (action: Exclude<PersonAction, "roles">) => {
     if (page.kind !== "ready" || sending.current) return null;
     const next = personPageReducer(page, { type: "started", action });
     if (next === page) return null;
     sending.current = true;
     dispatch({ type: "started", action });
-    const call =
+    const call: Promise<PeopleResult<PersonDetail | PersonWithLink>> =
       action === "link"
         ? api.issueLink(id)
         : action === "end"
           ? api.endAccess(id)
-          : api.restore(id);
-    return call.then(answered);
+          : action === "unlock"
+            ? api.unlock(id)
+            : api.restore(id);
+    return call.then((result) => {
+      answered(result, action);
+      return result;
+    });
   };
+
+  const saveRoles = (edit: RoleEdit) => {
+    if (page.kind !== "ready" || sending.current) return;
+    const next = personPageReducer(page, { type: "started", action: "roles" });
+    if (next === page) return;
+    const change = roleEditChange(edit);
+    sending.current = true;
+    dispatch({ type: "started", action: "roles" });
+    api.changeRoles(id, change).then((result) => answered(result, "roles"));
+  };
+
+  const shownLock = page.kind === "ready" ? page.person.locked_until : null;
+  useLockExpiry(shownLock);
 
   if (page.kind === "loading") return <PersonSkeleton />;
   if (page.kind === "failed") return null;
@@ -326,6 +649,7 @@ export function PersonPage({
   const first = firstName(person.name);
   const now = new Date();
   const mayAct = online && person.may_act;
+  const locked = signInLockedUntil(person, now);
   const url = link ? linkUrl(window.location.origin, link) : null;
 
   const copyNewLink = async () => {
@@ -353,6 +677,24 @@ export function PersonPage({
         </div>
         <AccessPill access={person.access} />
       </header>
+
+      {locked ? (
+        <LockCard
+          person={person}
+          until={locked}
+          timeZone={site.time_zone}
+          mayUnlock={mayAct}
+          busy={busy === "unlock"}
+          onUnlock={() => {
+            run("unlock")?.then((result) => {
+              if (result.ok) notify(peopleCopy.canSignInAgain(first));
+            });
+          }}
+        />
+      ) : null}
+      {locked && !person.may_act ? (
+        <p className="person-note">{peopleCopy.onlyAdminForAll(first)}</p>
+      ) : null}
 
       {url && linkShown && link && mayAct ? (
         <section className="link-card">
@@ -437,7 +779,21 @@ export function PersonPage({
         </section>
       ) : null}
 
-      <RolesSection person={person} openSiteId={site.id} />
+      <RolesSection
+        person={person}
+        openSiteId={site.id}
+        online={online}
+        editing={page.editing}
+        busy={busy === "roles"}
+        onEdit={(edit) =>
+          dispatch({
+            type: page.editing ? "edit_changed" : "edit_opened",
+            edit,
+          })
+        }
+        onSave={saveRoles}
+        onCancel={() => dispatch({ type: "edit_closed" })}
+      />
 
       {person.access === "active" && !compact ? (
         <CanDo person={person} site={site} />
@@ -451,7 +807,9 @@ export function PersonPage({
             </h2>
           </div>
           {!online ? (
-            <p className="person-note">{peopleCopy.accessOffline}</p>
+            <p className="person-note">
+              {locked ? peopleCopy.lockedOffline : peopleCopy.accessOffline}
+            </p>
           ) : (
             <ul className="person-rows">
               {person.access === "active" ? (

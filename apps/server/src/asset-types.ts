@@ -35,7 +35,7 @@ import {
   type RemovedAssetTypeField,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
-import { mayEditAssetTypes, rolesAt, siteVisibleTo } from "./access.ts";
+import { mayDo, mayEditAssetTypes, rolesAt, siteVisibleTo } from "./access.ts";
 
 /**
  * Asset types (#69): organisation-wide, read at any site the person can see,
@@ -100,7 +100,7 @@ interface StoredType extends RecordFields {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SAMPLES = 3;
 
-/** The organisation of a site the person can see, or null. */
+/** The organisation of a site whose records the person may read, or null. */
 async function visibleSiteOrganisation(
   db: Db,
   personId: string,
@@ -110,7 +110,11 @@ async function visibleSiteOrganisation(
     `SELECT s.organisation_id FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
     [personId, siteId],
   );
-  return res.rows[0]?.organisation_id ?? null;
+  const organisationId = res.rows[0]?.organisation_id;
+  if (!organisationId) return null;
+  return mayDo(await rolesAt(db, personId, siteId), "readSiteRecords")
+    ? organisationId
+    : null;
 }
 
 /** Names for actors: a person's name, or the system actor as written. */

@@ -1,6 +1,16 @@
-import type { LocationRow } from "@hum/session";
-import type { ReactNode, RefObject } from "react";
+import type { AssetRow, LocationRow } from "@hum/session";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { assetsCopy as assetWords } from "../assets-copy.ts";
+import { AssetForm, formId } from "../locations/AssetForm.tsx";
+import {
+  AssetColumns,
+  AssetPage,
+  AssetRowView,
+  TablePager,
+  tablePageSize,
+} from "../locations/AssetPage.tsx";
 import { DraftForm } from "../locations/DraftForm.tsx";
+import type { Assets } from "../locations/useAssets.ts";
 import type { Locations } from "../locations/useLocations.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
 import type { NodeId, Tree } from "../locations-model.ts";
@@ -9,16 +19,36 @@ import { Icon } from "./Icon.tsx";
 interface Crumb {
   id: NodeId;
   name: string;
+  asset?: AssetRow;
 }
 
 /** Site › … › parent › location once a path is longer than four places. */
-function crumbsFor(tree: Tree | null, siteName: string, selected: NodeId) {
+function crumbsFor(
+  tree: Tree | null,
+  siteName: string,
+  selected: NodeId,
+  assets: Assets,
+) {
   const all: Crumb[] = [{ id: null, name: siteName }];
   if (tree && selected !== null) {
     for (const a of tree.path(selected)) all.push({ id: a.id, name: a.name });
     const self = tree.get(selected);
     if (self) all.push({ id: self.id, name: self.name });
   }
+  if (assets.activeAsset) {
+    for (const parent of assets.tree.parents(assets.activeAsset.id))
+      all.push({ id: parent.id, name: parent.name, asset: parent });
+    all.push({
+      id: assets.activeAsset.id,
+      name: assets.activeAsset.name,
+      asset: assets.activeAsset,
+    });
+  }
+  if (assets.form)
+    all.push({
+      id: "asset-form",
+      name: assets.form.kind === "edit" ? assetWords.edit : assetWords.newAsset,
+    });
   const full = words.fullPath(all.map((c) => c.name));
   if (all.length <= 4) return { shown: all, hidden: false, full };
   return {
@@ -32,12 +62,16 @@ export function WorkSheet({
   siteName,
   siteCode,
   locations,
+  assets,
+  notify,
   drawer,
   rail,
 }: {
   siteName: string;
   siteCode: string;
   locations: Locations;
+  assets: Assets;
+  notify: (text: string, done?: boolean) => void;
   drawer?: {
     open: boolean;
     controls: string;
@@ -49,7 +83,28 @@ export function WorkSheet({
   const { state, dispatch, editable, startAdd } = locations;
   const { load, selected, edit, notice } = state;
   const tree = load.kind === "loaded" ? load.tree : null;
-  const crumbs = crumbsFor(tree, siteName, selected);
+  const asset = assets.activeAsset;
+  const form = assets.form;
+  const crumbs = crumbsFor(tree, siteName, selected, assets);
+  const [savingTarget, setSavingTarget] = useState(form);
+  const saving = form !== null && savingTarget === form;
+  const body = useRef<HTMLDivElement>(null);
+  const mayEditAsset =
+    assets.editable &&
+    assets.activeDetail?.ok &&
+    assets.activeDetail.value.may_edit;
+  const openLocation = (id: NodeId) => {
+    assets.openLocation(id);
+    body.current?.scrollTo(0, 0);
+  };
+  const openAsset = (row: AssetRow) => {
+    assets.openAsset(row);
+    body.current?.scrollTo(0, 0);
+  };
+  const addLocation = () => {
+    assets.openLocation(selected);
+    startAdd(selected);
+  };
   const emptySite =
     load.kind === "loaded" && load.rows.length === 0 && edit.kind !== "adding";
 
@@ -94,7 +149,9 @@ export function WorkSheet({
                       type="button"
                       className="loc-crumb"
                       title={c.name}
-                      onClick={() => dispatch({ type: "selected", id: c.id })}
+                      onClick={() =>
+                        c.asset ? openAsset(c.asset) : openLocation(c.id)
+                      }
                     >
                       {c.name}
                     </button>
@@ -104,21 +161,87 @@ export function WorkSheet({
             })}
           </ol>
         </nav>
-        {editable && !emptySite ? (
-          <div
-            className={`loc-actions${edit.kind === "adding" ? " is-quiet" : ""}`}
-          >
+        {form ? (
+          <div className="loc-actions asset-header-actions">
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
-              onClick={() => startAdd(selected)}
+              onClick={assets.closeForm}
+              disabled={saving}
             >
-              {words.addLocation}
+              {assetWords.cancel}
             </button>
+            <button
+              type="submit"
+              form={formId}
+              className="hum-btn hum-btn--primary"
+              disabled={saving || !assets.mayEdit || !assets.online}
+            >
+              {form.kind === "create"
+                ? saving
+                  ? assetWords.adding
+                  : assetWords.addAsset
+                : saving
+                  ? assetWords.saving
+                  : assetWords.save}
+            </button>
+          </div>
+        ) : asset ? (
+          <div className="loc-actions asset-header-actions">
+            {mayEditAsset ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={assets.startEdit}
+              >
+                <Icon id="pencil" size={14} />
+                {assetWords.edit}
+              </button>
+            ) : null}
+            {assets.editable &&
+            asset.state !== "retired" &&
+            (!assets.activeDetail || mayEditAsset) ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--primary"
+                onClick={() => assets.startCreate(asset.location_id, asset)}
+              >
+                <Icon id="plus" size={14} />
+                {assetWords.addChild}
+              </button>
+            ) : null}
+          </div>
+        ) : !emptySite && (editable || assets.editable) ? (
+          <div
+            className={`loc-actions asset-header-actions${edit.kind === "adding" ? " is-quiet" : ""}`}
+          >
+            {editable ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={addLocation}
+              >
+                {words.addLocation}
+              </button>
+            ) : null}
+            {assets.editable ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--primary"
+                onClick={() => assets.startCreate(selected)}
+              >
+                <Icon id="plus" size={14} />
+                {assetWords.newAsset}
+              </button>
+            ) : null}
           </div>
         ) : null}
       </header>
-      <div className="loc-body">
+      <div
+        className="loc-body"
+        ref={body}
+        key={asset?.id ?? selected ?? "site"}
+      >
         {notice ? (
           <div className="sites-banner loc-banner" role="alert">
             <div>
@@ -144,26 +267,63 @@ export function WorkSheet({
             </button>
           </div>
         ) : null}
-        {load.kind === "loaded" &&
-        load.mayEdit &&
+        {!form &&
+        load.kind === "loaded" &&
+        (load.mayEdit || assets.mayEdit) &&
         !locations.online &&
         edit.kind === "none" ? (
           <div className="loc-offline" role="status">
             <Icon id="wifi-off" size={16} />
             <div>
               <p className="loc-offline-title">{words.offlineTitle}</p>
-              <p>{words.offlineBody}</p>
+              <p>{asset ? assetWords.offlineBody : words.offlineBody}</p>
             </div>
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
-              onClick={() => dispatch({ type: "reload" })}
+              onClick={() => {
+                dispatch({ type: "reload" });
+                assets.reload();
+                assets.reloadDetail();
+              }}
             >
               {words.tryAgain}
             </button>
           </div>
         ) : null}
-        {load.kind === "loading" ? (
+        {!form &&
+        !asset &&
+        assets.view &&
+        !assets.view.ok &&
+        load.kind === "loaded" ? (
+          <div className="loc-failed" role="alert">
+            <p>{assetWords.listFailed}</p>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={assets.reload}
+            >
+              {assetWords.retry}
+            </button>
+          </div>
+        ) : null}
+        {form ? (
+          <AssetForm
+            key={form.kind === "create" ? form.id : form.detail.id}
+            target={form}
+            assets={assets}
+            siteName={siteName}
+            onSaved={(text) => notify(text, true)}
+            onSaving={(busy) =>
+              setSavingTarget((was) =>
+                busy ? form : was === form ? null : was,
+              )
+            }
+            onAddLocation={editable ? addLocation : undefined}
+          />
+        ) : asset ? (
+          <AssetPage key={asset.id} asset={asset} assets={assets} />
+        ) : load.kind === "loading" ? (
           <SheetSkeleton />
         ) : load.kind === "failed" ? (
           <div className="loc-failed" role="alert">
@@ -193,25 +353,43 @@ export function WorkSheet({
             <div className="sheet-cad">
               <Icon id="building" size={32} />
             </div>
-            <h1 className="hum-type-title-page">{words.emptyTitle}</h1>
+            <h1 className="hum-type-title-page">{assetWords.emptyTitle}</h1>
             <p className="hum-type-body sheet-empty-body">
-              {editable ? words.emptyBody : words.emptyBodyReadOnly(siteName)}
+              {editable
+                ? assetWords.emptyBody
+                : words.emptyBodyReadOnly(siteName)}
             </p>
-            {editable ? (
+            {editable || assets.editable ? (
               <div className="sheet-actions">
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--primary"
-                  onClick={() => startAdd(null)}
-                >
-                  {words.addLocation}
-                </button>
+                {editable ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={addLocation}
+                  >
+                    {words.addLocation}
+                  </button>
+                ) : null}
+                {assets.editable ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--primary"
+                    onClick={() => assets.startCreate(null)}
+                  >
+                    <Icon id="plus" size={14} />
+                    {assetWords.newAsset}
+                  </button>
+                ) : null}
               </div>
             ) : null}
           </div>
         ) : tree ? (
           <Contents
+            key={selected ?? "site"}
             locations={locations}
+            assets={assets}
+            onOpenLocation={openLocation}
+            onOpenAsset={openAsset}
             tree={tree}
             total={load.kind === "loaded" ? load.rows.length : 0}
             siteName={siteName}
@@ -226,12 +404,18 @@ export function WorkSheet({
 
 function Contents({
   locations,
+  assets,
+  onOpenLocation,
+  onOpenAsset,
   tree,
   total,
   siteName,
   siteCode,
 }: {
   locations: Locations;
+  assets: Assets;
+  onOpenLocation: (id: NodeId) => void;
+  onOpenAsset: (asset: AssetRow) => void;
   tree: Tree;
   total: number;
   siteName: string;
@@ -243,6 +427,17 @@ function Contents({
   const name = self?.name ?? siteName;
   const kids = tree.children(selected);
   const direct = kids.length;
+  const roots = selected === null ? [] : assets.tree.roots(selected);
+  const count = direct + roots.length;
+  const [page, setPage] = useState(0);
+  const currentPage = Math.min(
+    page,
+    Math.max(0, Math.ceil(count / tablePageSize) - 1),
+  );
+  const start = currentPage * tablePageSize;
+  const end = start + tablePageSize;
+  const countIn =
+    selected === null ? assets.rows.length : assets.tree.countIn(selected);
   const all = selected === null ? total : tree.countBelow(selected);
   const saving = edit.kind !== "none" && edit.phase === "saving";
   const problem = edit.kind !== "none" ? edit.problem : null;
@@ -280,30 +475,22 @@ function Contents({
         ) : (
           <h1 className="hum-type-title-page loc-name">{name}</h1>
         )}
-        {direct > 0 ? (
-          <p className="loc-subtitle">{words.inside(direct, all)}</p>
+        {count > 0 ? (
+          <p className="loc-subtitle">
+            {words.inside(direct, all)} ·{" "}
+            {assetWords.inside(roots.length, countIn)}
+          </p>
         ) : null}
       </div>
-      <table className="loc-table">
+      <table className="loc-table asset-table">
         <thead>
-          <tr>
-            <th scope="col" className="loc-col-code">
-              {words.columns.code}
-            </th>
-            <th scope="col">{words.columns.name}</th>
-            <th scope="col" className="loc-col-inside">
-              {words.columns.inside}
-            </th>
-            <th scope="col" className="loc-col-menu">
-              <span className="sr-only">{words.rowActions(name)}</span>
-            </th>
-          </tr>
+          <AssetColumns menu />
         </thead>
         <tbody>
           {edit.kind === "adding" ? (
             <tr className="loc-draft-row">
               <td className="loc-col-code" />
-              <td colSpan={3}>
+              <td colSpan={4}>
                 <DraftForm
                   {...draft}
                   label={words.newLocationName}
@@ -317,12 +504,12 @@ function Contents({
               </td>
             </tr>
           ) : null}
-          {kids.map((row) => {
+          {kids.slice(start, end).map((row) => {
             const draftRename = renaming(row.id);
             return draftRename ? (
               <tr key={row.id} className="loc-draft-row">
                 <td className="loc-col-code loc-code">{row.code}</td>
-                <td colSpan={3}>
+                <td colSpan={4}>
                   <DraftForm
                     {...draft}
                     label={words.locationName(row.code)}
@@ -339,22 +526,35 @@ function Contents({
               <ContentRow
                 key={row.id}
                 row={row}
-                inside={tree.countBelow(row.id)}
+                inside={assets.tree.countIn(row.id)}
                 editable={editable}
-                onOpen={() => dispatch({ type: "selected", id: row.id })}
+                onOpen={() => onOpenLocation(row.id)}
                 onMenu={(at) => openMenu(row.id, at)}
               />
             );
           })}
-          {direct === 0 && edit.kind !== "adding" ? (
+          {roots
+            .slice(Math.max(0, start - direct), Math.max(0, end - direct))
+            .map((asset) => (
+              <AssetRowView
+                key={asset.id}
+                row={asset}
+                type={assets.assetTypes.get(asset.asset_type_id ?? "")}
+                childrenBelow={assets.tree.children(asset.id).length}
+                onOpen={() => onOpenAsset(asset)}
+                menuCell
+              />
+            ))}
+          {count === 0 && edit.kind !== "adding" ? (
             <tr>
-              <td colSpan={4} className="loc-nothing">
-                {words.nothingInside(name)}
+              <td colSpan={5} className="loc-nothing">
+                {assetWords.noneInside(name)}
               </td>
             </tr>
           ) : null}
         </tbody>
       </table>
+      <TablePager page={currentPage} count={count} onPage={setPage} />
     </>
   );
 }
@@ -407,9 +607,8 @@ function ContentRow({
           <span>{row.name}</span>
         </button>
       </td>
-      <td className="loc-col-inside loc-count">
-        {inside > 0 ? words.locationCount(inside) : ""}
-      </td>
+      <td className="asset-col-type">{words.location}</td>
+      <td className="asset-col-state loc-count">{assetWords.count(inside)}</td>
       <td className="loc-col-menu">
         {editable ? (
           <button

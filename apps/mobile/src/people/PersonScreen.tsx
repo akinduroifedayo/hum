@@ -1,4 +1,13 @@
-import type { PersonDetail, PersonRow, PersonWithLink } from "@hum/session";
+import {
+  mayMakeRoleEdit,
+  openRoleEdit,
+  type PersonDetail,
+  type PersonRow,
+  type PersonWithLink,
+  type RoleEdit,
+  roleEditChange,
+  siteClock,
+} from "@hum/session";
 import {
   controlHeight,
   iconSize,
@@ -7,8 +16,9 @@ import {
   shadows,
   spacing,
 } from "@hum/tokens";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -18,10 +28,10 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../shell/icons";
-import { touchTarget } from "../shell/layout.ts";
+import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
-import { Banner } from "../sites/ui";
+import { Banner, Snackbar } from "../sites/ui";
 import type { PeopleAnswer, PeopleApi } from "./api.ts";
 import {
   endAccess,
@@ -30,6 +40,7 @@ import {
   peopleScreen,
   personScreen,
   refusedAction,
+  roleSheet,
 } from "./copy.ts";
 import {
   endingRoles,
@@ -42,8 +53,10 @@ import {
   type PeopleMemory,
   shareableLink,
   shortDate,
+  signInLock,
   siteChips,
 } from "./model.ts";
+import { RolesSheet } from "./RolesSheet";
 import {
   ActionRow,
   Avatar,
@@ -58,7 +71,9 @@ import {
   shareLink,
 } from "./ui";
 
-type Working = "link" | "end" | "restore" | null;
+type Working = "link" | "end" | "restore" | "unlock" | "roles" | null;
+
+const NOTICE_MS = 4000;
 
 export function PersonScreen({
   id,
@@ -73,6 +88,7 @@ export function PersonScreen({
   onRefused,
   onUnreachable,
   onChanged,
+  onPerson,
   onRestored,
   onLost,
   onBack,
@@ -80,7 +96,7 @@ export function PersonScreen({
   id: string;
   /** The list row it opened from, shown until the page loads. */
   row: PersonRow | null;
-  site: { id: string };
+  site: { id: string; time_zone: string };
   server: string;
   organisation: string;
   api: PeopleApi;
@@ -92,6 +108,7 @@ export function PersonScreen({
   onUnreachable: () => void;
   /** The person changed: the list loads again. */
   onChanged: () => void;
+  onPerson: (person: PersonDetail) => void;
   onRestored: (result: PersonWithLink) => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onBack: () => void;
@@ -103,23 +120,41 @@ export function PersonScreen({
     () => memory.people.get(id) ?? null,
   );
   const [working, setWorking] = useState<Working>(null);
+  const [editing, setEditing] = useState<RoleEdit | null>(null);
   const [shared, setShared] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const detailRequest = useRef(0);
   const callbacks = useRef({
     onRefused,
     onUnreachable,
     onChanged,
+    onPerson,
     onLost,
     onBack,
   });
-  callbacks.current = { onRefused, onUnreachable, onChanged, onLost, onBack };
+  callbacks.current = {
+    onRefused,
+    onUnreachable,
+    onChanged,
+    onPerson,
+    onLost,
+    onBack,
+  };
 
   const keep = useCallback(
     (person: PersonDetail) => {
       memory.people.set(person.id, person);
       setDetail(person);
+      callbacks.current.onPerson(person);
     },
     [memory],
   );
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   /** Handles a refusal, a lost session or no connection; true on success. */
   const settle = useCallback(
@@ -140,6 +175,9 @@ export function PersonScreen({
         case "unreachable":
           on.onUnreachable();
           break;
+        case "last_admin":
+          setNotice(roleSheet.lastAdmin);
+          break;
       }
       return false;
     },
@@ -147,7 +185,9 @@ export function PersonScreen({
   );
 
   const load = useCallback(() => {
+    const request = ++detailRequest.current;
     api.detail(id).then((answer) => {
+      if (request !== detailRequest.current) return;
       const result = outcome(answer);
       if (result.kind === "stale") {
         callbacks.current.onChanged();
@@ -172,8 +212,20 @@ export function PersonScreen({
     send().then((answer) => {
       setWorking(null);
       const result = outcome(answer);
-      if (result.kind === "stale") return load();
+      // An open role sheet closes on any answer but no connection.
+      if (result.kind !== "unreachable") setEditing(null);
+      if (result.kind === "stale") {
+        if (
+          answer.kind === "refused" &&
+          answer.error.error === "roles_changed"
+        ) {
+          setNotice(roleSheet.staleRoles);
+          callbacks.current.onChanged();
+        }
+        return load();
+      }
       if (!settle(result, action)) return;
+      detailRequest.current++;
       callbacks.current.onChanged();
       done(result.value);
     });
@@ -195,6 +247,16 @@ export function PersonScreen({
   const end = () => {
     act("end", refusedAction.end, () => api.endAccess(id), keep);
   };
+  const unlock = () =>
+    act(
+      "unlock",
+      refusedAction.unlock,
+      () => api.unlock(id),
+      (person) => {
+        keep(person);
+        setNotice(personScreen.locked.unlocked(firstName(person.name)));
+      },
+    );
   const restore = () =>
     act(
       "restore",
@@ -206,12 +268,35 @@ export function PersonScreen({
       },
     );
 
+  const saveRoles = (edit: RoleEdit) => {
+    if (!detail) return;
+    act(
+      "roles",
+      refusedAction.roles,
+      () => api.changeRoles(id, roleEditChange(edit)),
+      ({ person }) => {
+        if (!person) return callbacks.current.onBack();
+        keep(person);
+        setNotice(roleSheet.changed(firstName(person.name)));
+      },
+    );
+  };
+  const openEdit = (target: Parameters<typeof openRoleEdit>[1]) => {
+    if (detail && live && !working) setEditing(openRoleEdit(detail, target));
+  };
+  const shownEdit =
+    editing && detail && live && mayMakeRoleEdit(detail, editing)
+      ? editing
+      : null;
+
   const shown = detail ?? row;
   const first = shown ? firstName(shown.name) : "";
   const background =
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
   const ended = detail?.access === "ended";
   const mayRestore = live && ended && detail.may_act;
+  const lock = shown ? signInLock(shown, live, new Date()) : null;
+  useLockExpiry(lock?.until ?? null);
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
@@ -255,11 +340,21 @@ export function PersonScreen({
             ) : null}
           </View>
         ) : null}
+        {lock ? (
+          <LockCard
+            first={first}
+            lockedTime={siteClock(lock.until, site.time_zone)}
+            mayAct={shown?.may_act ?? false}
+            mayUnlock={lock.mayUnlock}
+            busy={working === "unlock"}
+            onUnlock={unlock}
+          />
+        ) : null}
         {live ? null : (
           <Banner
             icon="no-connection"
             lead={noConnection.title}
-            body={noConnection.body}
+            body={lock ? personScreen.locked.offline : noConnection.body}
             inset
             stacked
           />
@@ -275,6 +370,7 @@ export function PersonScreen({
             shared={shared}
             onShare={share}
             onEnd={end}
+            onEdit={openEdit}
           />
         ) : null}
       </ScrollView>
@@ -287,6 +383,119 @@ export function PersonScreen({
           onPress={restore}
         />
       ) : null}
+      {notice ? (
+        <Snackbar text={notice} bottom={insets.bottom + spacing.lg} />
+      ) : null}
+      {shownEdit && detail ? (
+        <RolesSheet
+          person={detail}
+          edit={shownEdit}
+          live={live}
+          busy={working === "roles"}
+          onEdit={setEditing}
+          onSave={saveRoles}
+          onClose={() => {
+            if (working !== "roles") setEditing(null);
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+export function useLockExpiry(until: string | null) {
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!until) return;
+    const timer = setTimeout(rerender, Date.parse(until) - Date.now() + 1);
+    return () => clearTimeout(timer);
+  }, [until]);
+}
+
+function LockCard({
+  first,
+  lockedTime,
+  mayAct,
+  mayUnlock,
+  busy,
+  onUnlock,
+}: {
+  first: string;
+  lockedTime: string;
+  mayAct: boolean;
+  mayUnlock: boolean;
+  busy: boolean;
+  onUnlock: () => void;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
+  const ios = platform === "ios";
+  return (
+    <View style={styles.section}>
+      <View
+        style={[
+          styles.lockCard,
+          {
+            backgroundColor: colors.surfaceSubtle,
+            borderColor: colors.hairline,
+          },
+        ]}
+      >
+        <View accessible style={[styles.lockStatus, large && styles.stacked]}>
+          <Icon
+            name="lock"
+            size={iconSize.standard}
+            color={colors.textSecondary}
+          />
+          <View style={[styles.lockCopy, !large && styles.fill]}>
+            <HumText
+              type="body-large"
+              color={colors.textPrimary}
+              style={styles.strong}
+            >
+              {personScreen.locked.title(lockedTime)}
+            </HumText>
+            <HumText type="body" color={colors.textSecondary}>
+              {personScreen.locked.body(lockedTime)}
+            </HumText>
+            {mayAct ? null : (
+              <HumText type="body" color={colors.textSecondary}>
+                {personScreen.locked.sooner(first)}
+              </HumText>
+            )}
+          </View>
+        </View>
+        {mayUnlock ? (
+          <Press
+            label={personScreen.locked.unlock}
+            state={{ busy }}
+            onPress={busy ? undefined : onUnlock}
+            style={[
+              styles.unlock,
+              !ios && !large && styles.unlockAndroid,
+              ios && [styles.unlockIos, { borderTopColor: colors.hairline }],
+              { minHeight: touchTarget[platform].size },
+            ]}
+          >
+            {busy ? (
+              <ActivityIndicator size="small" color={colors.focus} />
+            ) : (
+              <HumText
+                type="body-large"
+                color={colors.focus}
+                style={styles.strong}
+              >
+                {personScreen.locked.unlock}
+              </HumText>
+            )}
+          </Press>
+        ) : null}
+      </View>
+      {mayAct ? null : (
+        <HumText type="meta" color={colors.textMuted}>
+          {personScreen.locked.onlyAdmin(first)}
+        </HumText>
+      )}
     </View>
   );
 }
@@ -296,19 +505,19 @@ function SiteRow({
   current,
   chips,
   muted,
+  onChange,
 }: {
   site: { code: string; name: string };
   current: boolean;
   chips: ReturnType<typeof siteChips>;
   muted?: boolean;
+  /** Opens the role sheet; only for an Admin at this site, online. */
+  onChange?: () => void;
 }) {
   const { colors } = useShell();
-  return (
-    <View
-      accessible
-      accessibilityLabel={[site.name, ...chips.map((c) => c.label)].join(", ")}
-      style={styles.siteRow}
-    >
+  const label = [site.name, ...chips.map((c) => c.label)].join(", ");
+  const body = (
+    <>
       <CodeTile code={site.code} current={current} />
       <View style={styles.siteText}>
         <HumText type="body-large" color={colors.textPrimary}>
@@ -316,7 +525,28 @@ function SiteRow({
         </HumText>
         {chips.length > 0 ? <Chips chips={chips} muted={muted} /> : null}
       </View>
-    </View>
+    </>
+  );
+  if (!onChange)
+    return (
+      <View accessible accessibilityLabel={label} style={styles.siteRow}>
+        {body}
+      </View>
+    );
+  return (
+    <Press
+      label={label}
+      hint={roleSheet.changeAt(site.name)}
+      onPress={onChange}
+      style={styles.siteRow}
+    >
+      {body}
+      <Icon
+        name="chevron-right"
+        size={iconSize.standard}
+        color={colors.textMuted}
+      />
+    </Press>
   );
 }
 
@@ -324,14 +554,17 @@ function CompanyRow({
   role,
   title,
   dashed,
+  onChange,
 }: {
   role: string | null;
   title: string;
   dashed?: boolean;
+  /** Opens the role sheet; only for a company-level Admin, online. */
+  onChange?: () => void;
 }) {
   const { colors, platform } = useShell();
-  return (
-    <View accessible style={styles.siteRow}>
+  const body = (
+    <>
       {dashed || platform === "ios" ? (
         <IconTile name="house" dashed={dashed} />
       ) : null}
@@ -347,7 +580,28 @@ function CompanyRow({
           {role}
         </HumText>
       </View>
-    </View>
+    </>
+  );
+  if (!onChange)
+    return (
+      <View accessible style={styles.siteRow}>
+        {body}
+      </View>
+    );
+  return (
+    <Press
+      label={[title, role].join(", ")}
+      hint={roleSheet.changeCompany}
+      onPress={onChange}
+      style={styles.siteRow}
+    >
+      {body}
+      <Icon
+        name="chevron-right"
+        size={iconSize.standard}
+        color={colors.textMuted}
+      />
+    </Press>
   );
 }
 
@@ -359,6 +613,7 @@ function Current({
   shared,
   onShare,
   onEnd,
+  onEdit,
 }: {
   detail: PersonDetail;
   siteId: string;
@@ -367,6 +622,9 @@ function Current({
   shared: boolean;
   onShare: () => void;
   onEnd: () => void;
+  onEdit: (
+    target: { scope: "company" } | { scope: "site"; site_id: string },
+  ) => void;
 }) {
   const { colors } = useShell();
   const first = firstName(detail.name);
@@ -433,10 +691,15 @@ function Current({
                 ? personScreen.companyApplies
                 : personScreen.noCompanyRole
             }
+            onChange={
+              live && detail.may_edit_company_role
+                ? () => onEdit({ scope: "company" })
+                : undefined
+            }
           />
         </Card>
       </View>
-      {detail.sites.length > 0 ? (
+      {detail.sites.length > 0 || (live && detail.addable_sites.length > 0) ? (
         <View style={styles.section}>
           <SectionTitle
             title={personScreen.rolesBySite}
@@ -449,8 +712,23 @@ function Current({
                 site={site}
                 current={site.id === siteId}
                 chips={siteChips(detail, site.roles)}
+                onChange={
+                  live && site.may_edit
+                    ? () => onEdit({ scope: "site", site_id: site.id })
+                    : undefined
+                }
               />
             ))}
+            {live
+              ? detail.addable_sites.map((site) => (
+                  <ActionRow
+                    key={site.id}
+                    icon="plus"
+                    label={roleSheet.giveAt(site.name)}
+                    onPress={() => onEdit({ scope: "site", site_id: site.id })}
+                  />
+                ))
+              : null}
           </Card>
         </View>
       ) : null}
@@ -734,6 +1012,24 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   trayHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  lockCard: {
+    borderRadius: radius.sheet,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  lockStatus: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.md,
+    padding: spacing.lg,
+  },
+  lockCopy: { gap: spacing.unit },
+  stacked: { flexDirection: "column", alignItems: "stretch" },
+  unlock: {
+    justifyContent: "center",
+    paddingHorizontal: spacing.lg,
+  },
+  unlockAndroid: { alignSelf: "flex-end", marginBottom: spacing.sm },
+  unlockIos: { borderTopWidth: StyleSheet.hairlineWidth },
   note: {
     flexDirection: "row",
     gap: spacing.md,

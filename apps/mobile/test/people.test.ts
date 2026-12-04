@@ -33,6 +33,7 @@ import {
   rowMeta,
   shareableLink,
   shortDate,
+  signInLock,
   siteChips,
 } from "../src/people/model.ts";
 
@@ -50,6 +51,7 @@ const row = (over: Partial<PersonRow>): PersonRow => ({
   company_role: null,
   access: "active",
   link: null,
+  locked_until: null,
   you: false,
   may_act: true,
   ...over,
@@ -63,14 +65,23 @@ const sam: PersonDetail = {
   company_role: "Manager",
   access: "active",
   link: null,
+  locked_until: null,
   you: false,
   may_act: true,
   sites: [
-    { id: D02, code: "D02", name: "Dallas Plant 02", roles: ["Planner"] },
-    { id: T01, code: "T01", name: "Tulsa Plant 01", roles: [] },
+    {
+      id: D02,
+      code: "D02",
+      name: "Dallas Plant 02",
+      roles: ["Planner"],
+      may_edit: true,
+    },
+    { id: T01, code: "T01", name: "Tulsa Plant 01", roles: [], may_edit: true },
   ],
   ended: null,
   may_end: true,
+  may_edit_company_role: true,
+  addable_sites: [],
 };
 
 const grace: PersonWithLink = {
@@ -81,7 +92,13 @@ const grace: PersonWithLink = {
     company_role: null,
     access: "invited",
     sites: [
-      { id: D02, code: "D02", name: "Dallas Plant 02", roles: ["Technician"] },
+      {
+        id: D02,
+        code: "D02",
+        name: "Dallas Plant 02",
+        roles: ["Technician"],
+        may_edit: true,
+      },
     ],
   },
   link: {
@@ -98,7 +115,13 @@ const ruth: TakenPerson = {
   ended_at: "2026-11-14T15:00:00.000Z",
   company_role: null,
   sites: [
-    { id: D02, code: "D02", name: "Dallas Plant 02", roles: ["Technician"] },
+    {
+      id: D02,
+      code: "D02",
+      name: "Dallas Plant 02",
+      roles: ["Technician"],
+      may_edit: true,
+    },
   ],
 };
 
@@ -108,6 +131,20 @@ it("withdraws End access, including its confirmation, when offline or permission
   assert.equal(mayEndAccess(active, false), false);
   assert.equal(mayEndAccess({ ...active, may_end: false }, true), false);
   assert.equal(mayEndAccess({ ...active, access: "ended" }, true), false);
+});
+
+describe("role sheet words (#67)", () => {
+  it("names the action a refusal stops, and keeps glossary words", () => {
+    assert.equal(copy.refusedAction.roles, "change this person’s roles");
+    assertNoBannedTerms([
+      copy.roleSheet.changeAt("Dallas Plant 02"),
+      copy.roleSheet.giveAt("Tulsa Plant 01"),
+      copy.roleSheet.removeSiteRoles,
+      copy.roleSheet.companyRoleStillApplies,
+      copy.roleSheet.changeCompany,
+      copy.roleSheet.lastAdmin,
+    ]);
+  });
 });
 
 describe("people API client", () => {
@@ -212,8 +249,17 @@ describe("what a people answer means", () => {
 
   it("reads not_allowed as a role change, and a changed person as stale", () => {
     assert.deepEqual(refused("not_allowed"), { kind: "refused" });
-    for (const error of ["not_found", "not_ended", "access_ended"])
+    for (const error of [
+      "not_found",
+      "not_ended",
+      "access_ended",
+      "roles_changed",
+    ])
       assert.deepEqual(refused(error), { kind: "stale" });
+  });
+
+  it("explains a change that would leave no company-level Admin (#67)", () => {
+    assert.deepEqual(refused("last_admin"), { kind: "last_admin" });
   });
 
   it("signs out on an ended session, and passes the rest through", () => {
@@ -722,5 +768,43 @@ describe("people copy", () => {
       copy.addPerson.helper("Grace"),
       "You share an invite link with Grace next",
     );
+  });
+});
+
+describe("a locked sign-in (#191)", () => {
+  const until = "2026-12-03T15:42:00.000Z";
+  const before = new Date("2026-12-03T15:30:00Z");
+
+  it("offers Unlock now only online, to an Admin who may act on the account", () => {
+    const locked = { ...sam, locked_until: until };
+    assert.deepEqual(signInLock(locked, true, before), {
+      until,
+      mayUnlock: true,
+    });
+    assert.deepEqual(signInLock(locked, false, before), {
+      until,
+      mayUnlock: false,
+    });
+    assert.deepEqual(signInLock({ ...locked, may_act: false }, true, before), {
+      until,
+      mayUnlock: false,
+    });
+  });
+
+  it("goes by itself once its time passes", () => {
+    const locked = { ...sam, locked_until: until };
+    assert.equal(signInLock(locked, true, new Date(until)), null);
+    assert.equal(signInLock(sam, true, before), null);
+  });
+
+  it("unlocks through its own path", async () => {
+    const calls: string[] = [];
+    const fetch = async (url: string, init: RequestInit) => {
+      calls.push(`${init.method} ${url}`);
+      return Response.json(sam);
+    };
+    const answer = await peopleApi(SERVER, "token", { fetch }).unlock(sam.id);
+    assert.equal(answer.kind, "ok");
+    assert.deepEqual(calls, [`POST ${SERVER}/api/people/${sam.id}/unlock`]);
   });
 });

@@ -7,6 +7,7 @@ import {
   type PersonDetail,
   type PersonRow,
   type SessionView,
+  signInLockedUntil,
 } from "@hum/session";
 import type { PeopleAnswer } from "./api.ts";
 import { linkStep, peopleScreen, personScreen } from "./copy.ts";
@@ -21,6 +22,8 @@ export type Outcome<T> =
   | { kind: "refused" }
   | { kind: "stale" }
   | { kind: "lost"; error: "signed_out" | "session_ended" }
+  /** The change would leave no company-level Admin. */
+  | { kind: "last_admin" }
   | { kind: "unreachable" }
   | { kind: "failed" };
 
@@ -33,7 +36,10 @@ export function outcome<T>(answer: PeopleAnswer<T>): Outcome<T> {
     case "not_found":
     case "not_ended":
     case "access_ended":
+    case "roles_changed":
       return { kind: "stale" };
+    case "last_admin":
+      return { kind: "last_admin" };
     case "signed_out":
     case "session_ended":
       return { kind: "lost", error: error.error };
@@ -163,6 +169,19 @@ export function shareableLink(detail: PersonDetail): LinkKind | null {
   if (!detail.may_act || detail.access === "ended") return null;
   if (detail.access === "active") return "reset";
   return detail.link?.kind ?? "reset";
+}
+
+/**
+ * A locked sign-in's card: when it unlocks by itself, and whether this Admin
+ * may unlock it now (online, and may act on the whole account).
+ */
+export function signInLock(
+  person: Pick<PersonRow, "locked_until" | "may_act">,
+  live: boolean,
+  now: Date,
+): { until: string; mayUnlock: boolean } | null {
+  const until = signInLockedUntil(person, now);
+  return until ? { until, mayUnlock: live && person.may_act } : null;
 }
 
 export function mayEndAccess(detail: PersonDetail, live: boolean): boolean {

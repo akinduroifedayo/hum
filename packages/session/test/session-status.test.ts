@@ -46,6 +46,67 @@ it("rechecks on reconnect and discards a late reply after the screen closes", as
   assert.deepEqual(losses, []);
 });
 
+it("reports the server unreachable through an outage and reachable once a check answers", async (t) => {
+  const replies: Array<(answer: SessionStatus) => void> = [];
+  const reach: boolean[] = [];
+  const losses: string[] = [];
+  const observer = observeSession({
+    canCheck: () => true,
+    check: () => new Promise((resolve) => replies.push(resolve)),
+    onLost: (reason) => losses.push(reason),
+    onReachability: (reachable) => reach.push(reachable),
+  });
+  t.after(observer.stop);
+  replies[0]?.("unreachable");
+  await Promise.resolve();
+  observer.wake();
+  replies[1]?.("unreachable");
+  await Promise.resolve();
+  assert.deepEqual(reach, [false, false]);
+  observer.wake();
+  replies[2]?.("active");
+  await Promise.resolve();
+  assert.deepEqual(reach, [false, false, true]);
+  observer.wake();
+  replies[3]?.("session_ended");
+  await Promise.resolve();
+  assert.deepEqual(reach, [false, false, true]);
+  assert.deepEqual(losses, ["session_ended"]);
+});
+
+it("counts a check that runs out of time as unreachable", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  const reach: boolean[] = [];
+  const observer = observeSession({
+    canCheck: () => true,
+    check: (signal) =>
+      new Promise((resolve) =>
+        signal.addEventListener("abort", () => resolve("active")),
+      ),
+    onLost: () => {},
+    onReachability: (reachable) => reach.push(reachable),
+  });
+  t.mock.timers.tick(SESSION_CHECK_MS);
+  await Promise.resolve();
+  assert.deepEqual(reach, [false]);
+  observer.stop();
+});
+
+it("reports nothing from a check that answers after the screen closes", async () => {
+  const replies: Array<(answer: SessionStatus) => void> = [];
+  const reach: boolean[] = [];
+  const observer = observeSession({
+    canCheck: () => true,
+    check: () => new Promise((resolve) => replies.push(resolve)),
+    onLost: () => {},
+    onReachability: (reachable) => reach.push(reachable),
+  });
+  observer.stop();
+  replies[0]?.("unreachable");
+  await Promise.resolve();
+  assert.deepEqual(reach, []);
+});
+
 it("requires an explicit session rejection to leave the shell", async () => {
   for (const error of ["signed_out", "session_ended"] as const) {
     assert.equal(
@@ -62,6 +123,12 @@ it("requires an explicit session rejection to leave the shell", async () => {
   assert.equal(
     await checkSessionStatus(
       async () => new Response("gateway", { status: 401 }),
+    ),
+    "unreachable",
+  );
+  assert.equal(
+    await checkSessionStatus(
+      async () => new Response("bad gateway", { status: 502 }),
     ),
     "unreachable",
   );

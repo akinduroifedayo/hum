@@ -1,7 +1,9 @@
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef } from "react";
+import { assetsCopy } from "../assets-copy.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
+import type { Assets } from "./useAssets.ts";
 import type { Locations } from "./useLocations.ts";
 
 interface Item {
@@ -14,10 +16,14 @@ interface Item {
 /** The row menu: right-click, `⋯` or Shift+F10 on a tree or table row. */
 export function RowMenu({
   locations,
+  assets,
   siteName,
+  onAssetForm,
 }: {
   locations: Locations;
+  assets: Assets;
   siteName: string;
+  onAssetForm?: () => void;
 }) {
   const { menu, state, closeMenu, startAdd, startRename, startMove } =
     locations;
@@ -63,6 +69,15 @@ export function RowMenu({
       run: () => startAdd(target),
     },
   ];
+  if (assets.editable)
+    items.push({
+      label: assetsCopy.newAssetIn(name),
+      icon: "plus",
+      run: () => {
+        onAssetForm?.();
+        assets.startCreate(target);
+      },
+    });
   if (row)
     items.push(
       {

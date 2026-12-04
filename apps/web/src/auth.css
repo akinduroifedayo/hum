@@ -239,13 +239,21 @@
   grid-template-columns: auto minmax(0, 1fr);
 }
 .auth-note > .shell-icon {
-  grid-row: span 2;
+  grid-row: 1 / span 2;
   margin-top: 1px;
   color: var(--text-muted);
+}
+.auth-note > [role="status"] {
+  display: grid;
+  gap: inherit;
 }
 .auth-note p {
   margin: 0;
   color: var(--text-secondary);
+}
+.auth-note-action {
+  color: var(--text-secondary);
+  justify-self: start;
 }
 .auth-note p.auth-note-title {
   font-weight: 600;

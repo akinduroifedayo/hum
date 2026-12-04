@@ -1,4 +1,7 @@
 import {
+  ASSET_REFUSALS,
+  type AssetError,
+  type AssetRefusal,
   type AssetTypeDetail,
   type AssetTypeError,
   type AuthError,
@@ -12,6 +15,7 @@ import {
   normalisePassword,
   type PeopleError,
   parseAddPersonRequest,
+  parseRoleChange,
   SESSION_STATUS_PATH,
   type SessionView,
   type SetupField,
@@ -40,6 +44,11 @@ import {
   readAssetTypePatch,
   readCreateAssetType,
 } from "./asset-types.ts";
+import {
+  type AssetsService,
+  readAssetChanges,
+  readNewAsset,
+} from "./assets.ts";
 import type { AuthService, Identity } from "./auth.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import type { LocationsService } from "./locations.ts";
@@ -97,6 +106,8 @@ const PEOPLE_STATUS = {
   email_taken: 409,
   not_ended: 409,
   access_ended: 409,
+  roles_changed: 409,
+  last_admin: 409,
 } as const satisfies Record<PeopleError["error"], ContentfulStatusCode>;
 
 const LINK_STATUS = {
@@ -131,6 +142,20 @@ const ASSET_TYPE_STATUS = {
   type_in_use: 409,
   archived: 409,
 } as const satisfies Record<AssetTypeError["error"], ContentfulStatusCode>;
+
+const ASSET_STATUS = {
+  ...(Object.fromEntries(ASSET_REFUSALS.map((r) => [r, 409])) as Record<
+    AssetRefusal,
+    409
+  >),
+  invalid: 400,
+  bad_request: 400,
+  signed_out: 401,
+  session_ended: 401,
+  role_refused: 403,
+  not_found: 404,
+  id_taken: 409,
+} as const satisfies Record<AssetError["error"], ContentfulStatusCode>;
 
 export function createDatabaseCheck(pool: Pool): DatabaseCheck {
   return async () => {
@@ -307,6 +332,8 @@ export function createApp({
     people: PeopleService;
     /** Without it, the asset types routes don't exist. */
     assetTypes?: AssetTypesService;
+    /** Without it, the assets routes don't exist. */
+    assets?: AssetsService;
   };
 }) {
   const app = new Hono();
@@ -319,7 +346,7 @@ export function createApp({
   }
 
   if (!services) return app;
-  const { auth, sync, sites, locations, people, assetTypes } = services;
+  const { auth, sync, sites, locations, people, assetTypes, assets } = services;
 
   app.use("/api/*", csrf());
   app.use("/api/*", async (c, next) => {
@@ -503,7 +530,24 @@ export function createApp({
   app.get("/api/people/:id", personRoute(people.detail));
   app.post("/api/people/:id/link", personRoute(people.issueLink));
   app.post("/api/people/:id/end-access", personRoute(people.endAccess));
+  app.post("/api/people/:id/unlock", personRoute(people.unlock));
   app.post("/api/people/:id/restore", personRoute(people.restore));
+  app.patch("/api/people/:id/roles", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return peopleAnswer(c, { error: "not_found" });
+    const change = parseRoleChange(await readBody(c));
+    if ("error" in change) return peopleAnswer(c, change);
+    return peopleAnswer(
+      c,
+      await people.changeRoles(
+        who.identity.person_id,
+        id.toLowerCase(),
+        change,
+      ),
+    );
+  });
 
   // Invite and reset links: no session, since the person has no password yet.
   app.get("/api/links/:token", async (c) =>
@@ -658,6 +702,53 @@ export function createApp({
         c,
         await assetTypes.change(req.personId, req.siteId, req.id, patch),
       );
+    });
+  }
+
+  if (assets) {
+    const assetError = (c: Context, error: AssetError) =>
+      c.json(error, ASSET_STATUS[error.error]);
+
+    const assetRequest = async (c: Context, param: "siteId" | "id") => {
+      const who = await identify(c);
+      if (!who.ok) return { answer: deny(c, who.error, 401) };
+      const id = c.req.param(param) ?? "";
+      if (!UUID.test(id))
+        return { answer: assetError(c, { error: "not_found" }) };
+      return { personId: who.identity.person_id, id: id.toLowerCase() };
+    };
+
+    app.get("/api/sites/:siteId/assets", async (c) => {
+      const req = await assetRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const result = await assets.list(req.personId, req.id);
+      return "error" in result ? assetError(c, result) : c.json(result);
+    });
+
+    app.post("/api/sites/:siteId/assets", async (c) => {
+      const req = await assetRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const input = readNewAsset(await readBody(c));
+      if ("error" in input) return assetError(c, input);
+      const result = await assets.create(req.personId, req.id, input);
+      if ("error" in result) return assetError(c, result);
+      return c.json({ asset: result.asset }, result.created ? 201 : 200);
+    });
+
+    app.get("/api/assets/:id", async (c) => {
+      const req = await assetRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await assets.detail(req.personId, req.id);
+      return "error" in result ? assetError(c, result) : c.json(result);
+    });
+
+    app.patch("/api/assets/:id", async (c) => {
+      const req = await assetRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const changes = readAssetChanges(await readBody(c));
+      if ("error" in changes) return assetError(c, changes);
+      const result = await assets.update(req.personId, req.id, changes);
+      return "error" in result ? assetError(c, result) : c.json(result);
     });
   }
 

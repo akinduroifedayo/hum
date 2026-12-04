@@ -137,7 +137,8 @@ export type AuthEvent =
   | { type: "sign_in_edited"; field: "email" | "password"; value: string }
   | { type: "sign_in_sent" }
   | { type: "sign_in_answered"; result: Result<SessionView> }
-  | { type: "pause_over" }
+  | { type: "pause_notice_dismissed" }
+  | { type: "paused_sign_in_retried" }
   | { type: "forgot_opened" }
   | { type: "forgot_closed" }
   | { type: "different_email" }
@@ -391,9 +392,20 @@ export function authReducer(state: AuthState, event: AuthEvent): AuthState {
           : state;
       case "sign_in_answered":
         return screen.busy ? answerSignIn(state, screen, event.result) : state;
-      case "pause_over":
+      case "pause_notice_dismissed":
+      case "paused_sign_in_retried":
         return screen.note?.kind === "paused"
-          ? { ...state, screen: { ...screen, note: null } }
+          ? {
+              ...state,
+              screen: {
+                ...screen,
+                password:
+                  event.type === "paused_sign_in_retried"
+                    ? ""
+                    : screen.password,
+                note: null,
+              },
+            }
           : state;
       case "forgot_opened":
         return screen.busy

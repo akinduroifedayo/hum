@@ -5,6 +5,7 @@ import {
   ADD_FORM_ROLES,
   type AddPersonRequest,
   addPersonProblem,
+  inRoleOrder,
   LINK_TOKEN_BYTES,
   linkTokenFromBytes,
   type PersonDetail,
@@ -16,9 +17,15 @@ import {
   parsePeopleError,
   parsePeopleView,
   parsePersonDetail,
+  parsePersonRow,
   parsePersonWithLink,
+  parseRoleChange,
+  parseRoleChangeAnswer,
   personAccess,
   ROLE_SUMMARIES,
+  sameRoles,
+  signInLockedUntil,
+  withPerson,
 } from "../src/people.ts";
 import { roles } from "../src/roles.ts";
 
@@ -39,6 +46,7 @@ const row: PersonRow = {
     expires_at: "2026-12-10T09:00:00.000Z",
     expired: false,
   },
+  locked_until: null,
   you: false,
   may_act: true,
 };
@@ -51,11 +59,22 @@ const detail: PersonDetail = {
   company_role: "Viewer",
   access: "ended",
   link: null,
+  locked_until: null,
   you: false,
   may_act: true,
-  sites: [{ id: SITE, code: "D02", name: "Dallas Plant 02", roles: [] }],
+  sites: [
+    {
+      id: SITE,
+      code: "D02",
+      name: "Dallas Plant 02",
+      roles: [],
+      may_edit: true,
+    },
+  ],
   ended: { at: "2026-12-03T10:00:00.000Z", by_name: "Dana Reyes" },
   may_end: true,
+  may_edit_company_role: true,
+  addable_sites: [],
 };
 
 const request: AddPersonRequest = {
@@ -341,6 +360,7 @@ describe("people answers", () => {
           code: "D02",
           name: "Dallas Plant 02",
           roles: ["Technician"],
+          may_edit: true,
         },
       ],
     };
@@ -366,5 +386,150 @@ describe("people answers", () => {
       { error: "invalid", field: "name", problem: "blank" },
     );
     assert.equal(parseLinkError({ error: "not_allowed" }), null);
+  });
+});
+
+describe("a locked sign-in (#191)", () => {
+  const until = "2026-12-03T15:42:00.000Z";
+
+  it("reads locked_until, and an answer from before #191 as not locked", () => {
+    assert.equal(
+      parsePersonRow({ ...row, locked_until: until }).locked_until,
+      until,
+    );
+    const { locked_until: _, ...old } = detail;
+    assert.equal(parsePersonDetail(old).locked_until, null);
+    assert.throws(
+      () => parsePersonRow({ ...row, locked_until: 42 }),
+      SessionViewError,
+    );
+  });
+
+  it("counts as locked only until its time", () => {
+    const locked = { locked_until: until };
+    assert.equal(
+      signInLockedUntil(locked, new Date("2026-12-03T15:41:59Z")),
+      until,
+    );
+    assert.equal(signInLockedUntil(locked, new Date(until)), null);
+    assert.equal(signInLockedUntil(row, new Date(0)), null);
+  });
+
+  it("brings the changed person's row up to date and leaves the rest", () => {
+    const other = { ...row, id: "p-2", locked_until: until };
+    const view = {
+      people: [{ ...row, locked_until: until }, other],
+      may_give_company_role: false,
+    };
+    const next = withPerson(view, { ...detail, id: row.id, access: "active" });
+    assert.deepEqual(next.people[0], {
+      ...row,
+      company_role: "Viewer",
+      access: "active",
+      link: null,
+      locked_until: null,
+    });
+    assert.equal(next.people[1], other);
+  });
+});
+
+describe("a role change (#67)", () => {
+  it("reads a company role, and none to take it away", () => {
+    assert.deepEqual(
+      parseRoleChange({ scope: "company", role: "Manager", from: null }),
+      { scope: "company", role: "Manager", from: null },
+    );
+    assert.deepEqual(
+      parseRoleChange({ scope: "company", role: null, from: "Admin" }),
+      { scope: "company", role: null, from: "Admin" },
+    );
+  });
+
+  it("reads a site's roles once each in the spec's order, and [] takes the site away", () => {
+    assert.deepEqual(
+      parseRoleChange({
+        scope: "site",
+        site_id: SITE.toUpperCase(),
+        roles: ["Storekeeper", "Planner", "Planner"],
+        from: [],
+      }),
+      {
+        scope: "site",
+        site_id: SITE,
+        roles: ["Planner", "Storekeeper"],
+        from: [],
+      },
+    );
+    assert.deepEqual(
+      parseRoleChange({
+        scope: "site",
+        site_id: SITE,
+        roles: [],
+        from: ["Viewer"],
+      }),
+      { scope: "site", site_id: SITE, roles: [], from: ["Viewer"] },
+    );
+  });
+
+  it("refuses Requester and unknown roles as invalid, and off-shape bodies", () => {
+    const badRole = { error: "invalid", field: "roles", problem: "bad_role" };
+    assert.deepEqual(
+      parseRoleChange({ scope: "company", role: "Requester", from: null }),
+      badRole,
+    );
+    assert.deepEqual(
+      parseRoleChange({
+        scope: "site",
+        site_id: SITE,
+        roles: ["Owner"],
+        from: [],
+      }),
+      badRole,
+    );
+    for (const body of [
+      null,
+      { scope: "company", role: "Admin" },
+      { scope: "site", site_id: "D02", roles: [], from: [] },
+      { scope: "site", site_id: SITE, roles: "Admin", from: [] },
+      { scope: "site", site_id: SITE, roles: [], from: [], person_id: SITE },
+      { scope: "everywhere", role: "Admin", from: null },
+    ])
+      assert.deepEqual(parseRoleChange(body), { error: "bad_request" });
+  });
+
+  it("compares role lists as sets", () => {
+    assert.equal(sameRoles(["Planner", "Viewer"], ["Viewer", "Planner"]), true);
+    assert.equal(sameRoles(["Planner"], ["Planner", "Viewer"]), false);
+    assert.deepEqual(inRoleOrder(["Admin", "Viewer", "Admin"]), [
+      "Viewer",
+      "Admin",
+    ]);
+  });
+
+  it("reads the answer, and a person now out of sight as null", () => {
+    assert.deepEqual(
+      parseRoleChangeAnswer(JSON.parse(JSON.stringify({ person: detail }))),
+      { person: detail },
+    );
+    assert.deepEqual(parseRoleChangeAnswer({ person: null }), {
+      person: null,
+    });
+    assert.deepEqual(parsePeopleError({ error: "roles_changed" }), {
+      error: "roles_changed",
+    });
+    assert.deepEqual(parsePeopleError({ error: "last_admin" }), {
+      error: "last_admin",
+    });
+  });
+
+  it("reads a person page from before #67 as not editable", () => {
+    const old = JSON.parse(JSON.stringify(detail));
+    delete old.may_edit_company_role;
+    delete old.addable_sites;
+    delete old.sites[0].may_edit;
+    const read = parsePersonDetail(old);
+    assert.equal(read.may_edit_company_role, false);
+    assert.deepEqual(read.addable_sites, []);
+    assert.equal(read.sites[0]?.may_edit, false);
   });
 });

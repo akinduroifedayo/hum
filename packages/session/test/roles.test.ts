@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { roleMatrixGroups, roleMatrixQualifier } from "../src/role-matrix.ts";
 import {
   type Action,
   can,
@@ -138,5 +139,18 @@ describe("role table", () => {
     assert.equal(grant("Requester", "readSiteRecords"), "own");
     assert.equal(can("Requester", "readSiteRecords"), false);
     assert.equal(can("Viewer", "readSiteRecords"), true);
+  });
+});
+
+describe("read-only Roles matrix (#51)", () => {
+  it("shows every permission row once and explains company-level grants", () => {
+    const displayed = roleMatrixGroups.flatMap(({ actions }) => [...actions]);
+    assert.deepEqual(displayed.sort(), Object.keys(permissions).sort());
+    assert.equal(roleMatrixQualifier("editAssetTypes"), "Company level only");
+    assert.equal(
+      roleMatrixQualifier("editSites"),
+      "Creating a site requires company-level Admin",
+    );
+    assert.equal(roleMatrixQualifier("readSiteRecords"), null);
   });
 });

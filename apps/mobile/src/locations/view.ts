@@ -1,5 +1,6 @@
 import type { LocationTree } from "@hum/session";
 import type { SyncState } from "@hum/sync/device";
+import { assetCopy } from "../assets/copy.ts";
 import { locations, refusalText, rowPill } from "./copy.ts";
 import type { LocationNode } from "./store.ts";
 
@@ -38,6 +39,8 @@ export interface Row {
   code: string | null;
   /** Locations inside, at any depth. */
   inside: number;
+  /** Assets inside this location and its sublocations. */
+  assetCount?: number;
   pill: Pill | null;
 }
 
@@ -136,7 +139,7 @@ export function searchLocations(
   );
 }
 
-export type ActionId = "add" | "rename" | "move";
+export type ActionId = "add" | "asset" | "rename" | "move";
 
 export interface RowAction {
   id: ActionId;
@@ -144,10 +147,17 @@ export interface RowAction {
 }
 
 /** A row's menu. Empty for a role that can't edit locations: then there is no menu at all. */
-export function rowActions(name: string, mayEdit: boolean): RowAction[] {
+export function rowActions(
+  name: string,
+  mayEdit: boolean,
+  mayAddAsset = false,
+): RowAction[] {
   if (!mayEdit) return [];
   return [
     { id: "add", label: locations.addInside(name) },
+    ...(mayAddAsset
+      ? [{ id: "asset" as const, label: assetCopy.newIn(name) }]
+      : []),
     { id: "rename", label: locations.rename },
     { id: "move", label: locations.move },
   ];

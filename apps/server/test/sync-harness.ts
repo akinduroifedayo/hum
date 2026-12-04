@@ -15,6 +15,7 @@ import {
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import type pg from "pg";
 import { createApp } from "../src/app.ts";
+import { createAssetsService } from "../src/assets.ts";
 import { createAuthService } from "../src/auth.ts";
 import { createLocationsService } from "../src/locations.ts";
 import { hashPassword } from "../src/passwords.ts";
@@ -65,6 +66,7 @@ export function services(
     sync: createSyncService({ pool, registry, pageSize }),
     sites: createSitesService({ pool }),
     locations: createLocationsService({ pool }),
+    assets: createAssetsService({ pool }),
     people: createPeopleService({ pool, auth }),
   };
 }
@@ -148,7 +150,11 @@ export async function startSyncHarness(
 
     bearer: (token: string) => ({ authorization: `Bearer ${token}` }),
 
-    async createSite(name: string, members: string[]): Promise<Site> {
+    async createSite(
+      name: string,
+      members: string[],
+      memberRoles: readonly Role[] = ["Viewer"],
+    ): Promise<Site> {
       return withActor(db.pool, admin, async (tx) => {
         const site = await createRecord<Site>(tx, "site", {
           organisation_id: organisationId,
@@ -161,6 +167,7 @@ export async function startSyncHarness(
           await createRecord(tx, "site_member", {
             site_id: site.id,
             person_id: person,
+            roles: memberRoles,
           });
         return site;
       });

@@ -1,6 +1,12 @@
 import type { PersonField, PersonProblem } from "@hum/session";
 import { setupProblemMessage } from "./auth-copy.ts";
 
+/** The actions in `Your roles at <Site> no longer let you <action>.` */
+export const refusedAction = {
+  open: "add people and give roles",
+  roles: "change this person’s roles",
+};
+
 /** Every word Settings › People & roles shows (DESIGN.md "People & roles", #51). */
 export const peopleCopy = {
   peopleAndRoles: "People & roles",
@@ -31,6 +37,21 @@ export const peopleCopy = {
   companyRole: "Company-level role",
   appliesEverywhere: "Applies at every site",
   none: "None",
+  inherited: (role: string) => `${role} · company`,
+  changeRoles: "Change",
+  changeRolesAt: (site: string) => `Change roles at ${site}`,
+  changeCompanyRole: "Change company-level role",
+  companyRoleAside: "One role, at every site",
+  noCompanyRole: "No company-level role",
+  saveRoles: "Save roles",
+  removeSiteRoles: "Remove site roles",
+  companyRoleStillApplies: "The company-level role still applies at this site.",
+  staleRoles:
+    "Someone changed these roles while the editor was open. Review the current roles before saving again.",
+  rolesChanged: (first: string) => `${first}’s roles changed`,
+  rolesOffline: "Roles change when this computer reconnects.",
+  lastAdmin:
+    "Hum needs at least one company-level Admin. Give someone else Admin first.",
   canDoAt: (first: string, site: string) => `What ${first} can do at ${site}`,
   may: "May",
   mayNot: "May not",
@@ -47,6 +68,18 @@ export const peopleCopy = {
     `${first} can’t join with any link. The record and history stay.`,
   accessOffline:
     "Reset links and ending access come back when this computer reconnects.",
+  lockedOffline:
+    "Unlocking, reset links and ending access come back when this computer reconnects.",
+  lockedUntil: (time: string) => `Sign-in locked until ${time}`,
+  lockedBody: (time: string) =>
+    `Too many wrong passwords. It unlocks by itself at ${time}.`,
+  lockedBadge: "Locked",
+  unlockNow: "Unlock now",
+  unlockSooner: (first: string) =>
+    `An Admin for all of ${first}’s sites can unlock it sooner.`,
+  onlyAdminForAll: (first: string) =>
+    `Only an Admin for all of ${first}’s sites can copy ${first} a reset link, unlock sign-in or end access.`,
+  canSignInAgain: (first: string) => `${first} can sign in again.`,
   copied: "Copied",
   copyFailed: "Copy the link below and send it yourself.",
 
@@ -139,8 +172,8 @@ export const peopleCopy = {
     "People need a connection to load. Check Wi-Fi or the network, then try again.",
   tryAgain: "Try again",
   refusedTitle: "Your roles changed",
-  refusedBody: (site: string) =>
-    `Your roles at ${site} no longer let you add people and give roles. Nothing was changed. This screen now shows what you can do.`,
+  refusedBody: (site: string, action: string = refusedAction.open) =>
+    `Your roles at ${site} no longer let you ${action}. Nothing was changed. This screen now shows what you can do.`,
   ok: "OK",
 } as const;
 

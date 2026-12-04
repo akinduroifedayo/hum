@@ -132,7 +132,7 @@ describe("people and access (#66, Foundation rules 1, 8 and 10)", () => {
   async function act(
     credentials: Credentials,
     id: string,
-    action: "link" | "end-access" | "restore",
+    action: "link" | "end-access" | "restore" | "unlock",
   ) {
     return call("POST", `/api/people/${id}/${action}`, credentials);
   }
@@ -180,6 +180,7 @@ describe("people and access (#66, Foundation rules 1, 8 and 10)", () => {
         code: "HOME",
         name: "Home Plant",
         roles: ["Technician", "Team lead"],
+        may_edit: true,
       },
     ]);
     assert.equal(link.kind, "invite");
@@ -857,6 +858,287 @@ describe("people and access (#66, Foundation rules 1, 8 and 10)", () => {
     assert.equal((await restored.pull({ cursors: {} })).pages.length, 1);
     assert.deepEqual(await restored.push({ changes: [] }), { receipts: [] });
     await assert.rejects(phone.pull({ cursors: {} }), TransportError);
+  });
+
+  describe("unlocking a locked sign-in (#191, Foundation rules 8 and 10)", () => {
+    const WRONG = "not the right password";
+
+    async function lockOut(email: string) {
+      for (let i = 0; i < 10; i++)
+        assert.equal((await signIn(email, WRONG)).status, 401);
+      assert.equal((await signIn(email)).status, 429);
+    }
+
+    async function backdatedTries(email: string, minutesAgo: number[]) {
+      await withActor(h.pool, "system:sign-in", async (tx) => {
+        for (const m of minutesAgo)
+          await tx.client.query(
+            `INSERT INTO sign_in_failure (organisation_id, email, reason, created_at)
+             SELECT organisation_id, $1, 'wrong_details', now() - make_interval(mins => $2)
+             FROM person WHERE id = $3`,
+            [email, m, h.admin],
+          );
+      });
+    }
+
+    function lockClearAuditEntries(personId: string) {
+      return h.pool
+        .query<{ created_by: string; reason: string }>(
+          `SELECT a.created_by, a.after_value ->> 'failures_cleared_reason' AS reason
+           FROM audit_entry a JOIN login l ON l.id = a.record_id
+           WHERE a.table_name = 'login' AND a.action = 'update' AND l.person_id = $1
+             AND a.after_value -> 'failures_cleared_at'
+                 IS DISTINCT FROM a.before_value -> 'failures_cleared_at'
+           ORDER BY a.id`,
+          [personId],
+        )
+        .then((r) => r.rows);
+    }
+
+    function locks(email: string) {
+      return count(
+        h.pool,
+        `SELECT count(*) AS n FROM audit_entry a
+         JOIN sign_in_failure f ON a.table_name = 'sign_in_failure' AND a.record_id = f.id
+         WHERE f.email = $1 AND (a.after_value ->> 'starts_lock')::boolean
+           AND a.created_by = 'system:sign-in'`,
+        [email],
+      );
+    }
+
+    it("an Admin unlocks it from the list or the page, and the person signs in at once", async () => {
+      const kim = await join(person("Kim Osei", [[home, ["Technician"]]]));
+      await lockOut(kim.email);
+      const locked = await detail(ada, kim.id);
+      assert.ok(locked.locked_until);
+      const started = await h.pool.query<{ created_at: Date }>(
+        "SELECT created_at FROM sign_in_failure WHERE email = $1 AND starts_lock",
+        [kim.email],
+      );
+      assert.equal(started.rowCount, 1);
+      const lockStartedAt = started.rows[0]?.created_at;
+      assert.ok(lockStartedAt);
+      assert.equal(
+        Date.parse(locked.locked_until),
+        lockStartedAt.getTime() + 15 * 60_000,
+      );
+      const row = (await listAt(ada, home)).people.find((p) => p.id === kim.id);
+      assert.equal(row?.locked_until, locked.locked_until);
+
+      const res = await act(ada, kim.id, "unlock");
+      assert.equal(res.status, 200);
+      const unlocked = parsePersonDetail(await res.json());
+      assert.equal(unlocked.locked_until, null);
+      assert.equal(unlocked.access, "active");
+      assert.equal(
+        (await listAt(ada, home)).people.find((p) => p.id === kim.id)
+          ?.locked_until,
+        null,
+      );
+      assert.equal((await signIn(kim.email)).status, 200);
+      assert.deepEqual(await lockClearAuditEntries(kim.id), [
+        { created_by: h.admin, reason: "unlock" },
+      ]);
+    });
+
+    it("unlocking again, or many at once, changes nothing more", async () => {
+      const lu = await join(person("Lu Mbeki", [[home, ["Planner"]]]));
+      await lockOut(lu.email);
+      const answers = await Promise.all(
+        Array.from({ length: 6 }, () => act(ada, lu.id, "unlock")),
+      );
+      assert.deepEqual(
+        answers.map((r) => r.status),
+        Array(6).fill(200),
+      );
+      assert.equal((await act(ada, lu.id, "unlock")).status, 200);
+      assert.equal((await lockClearAuditEntries(lu.id)).length, 1);
+      assert.equal((await signIn(lu.email)).status, 200);
+    });
+
+    it("tries before the unlock stop counting: it takes ten new ones to lock again", async () => {
+      const ola = await join(person("Ola Berg", [[home, ["Viewer"]]]));
+      await lockOut(ola.email);
+      assert.equal((await act(ada, ola.id, "unlock")).status, 200);
+      for (let i = 0; i < 9; i++)
+        assert.equal((await signIn(ola.email, WRONG)).status, 401);
+      assert.equal((await detail(ada, ola.id)).locked_until, null);
+      assert.equal((await signIn(ola.email)).status, 200);
+      assert.equal((await signIn(ola.email, WRONG)).status, 401);
+      assert.ok((await detail(ada, ola.id)).locked_until);
+      assert.equal((await signIn(ola.email)).status, 429);
+      assert.equal(await locks(ola.email), 2);
+      const history = await count(
+        h.pool,
+        "SELECT count(*) AS n FROM sign_in_failure WHERE email = $1",
+        [ola.email],
+      );
+      assert.equal(history, 22, "every try stays in the history");
+    });
+
+    it("a pause from before the unlock existed still shows, and runs out by itself", async () => {
+      const pat = await join(person("Pat Quinn", [[home, ["Viewer"]]]));
+      await backdatedTries(pat.email, [30, 29, 28, 27, 26, 25, 24, 23, 22, 21]);
+      assert.equal((await detail(ada, pat.id)).locked_until, null);
+      await backdatedTries(pat.email, [9, 8, 7, 6, 5, 4, 3, 2, 1, 1]);
+      const { locked_until } = await detail(ada, pat.id);
+      assert.ok(locked_until);
+      const left = Date.parse(locked_until) - Date.now();
+      assert.ok(left > 13 * 60_000 && left < 14 * 60_000 + 5_000, `${left}`);
+      assert.equal((await signIn(pat.email)).status, 429);
+      assert.equal((await act(ada, pat.id, "unlock")).status, 200);
+      assert.equal((await signIn(pat.email)).status, 200);
+    });
+
+    it("needs Admin at every site the person has roles, like a reset link, and never says more", async () => {
+      const sid = await join(person("Sid Varga", [[home, ["Admin"]]]));
+      const both = await join(
+        person("Ama Duah", [
+          [home, ["Technician"]],
+          [tulsa, ["Technician"]],
+        ]),
+      );
+      const company = await join(
+        person("Ivo Petrov", [[home, ["Viewer"]]], "Viewer"),
+      );
+      const here = await join(person("Rae Lim", [[home, ["Storekeeper"]]]));
+      const manager = await join(person("Gus Ward", [[home, ["Manager"]]]));
+      for (const target of [both, company, here]) await lockOut(target.email);
+
+      for (const target of [both, company]) {
+        const shown = await detail(sid.me, target.id);
+        assert.equal(shown.may_act, false);
+        assert.ok(shown.locked_until, "the lock shows to every Admin");
+        const res = await act(sid.me, target.id, "unlock");
+        assert.equal(res.status, 403);
+        assert.deepEqual(await res.json(), { error: "not_allowed" });
+        assert.equal((await act(manager.me, target.id, "unlock")).status, 403);
+        assert.equal((await signIn(target.email)).status, 429);
+      }
+      assert.equal((await act(manager.me, here.id, "unlock")).status, 403);
+      assert.equal(
+        (await call("POST", `/api/people/${here.id}/unlock`)).status,
+        401,
+      );
+      assert.equal((await act(sid.me, here.id, "unlock")).status, 200);
+      assert.equal((await signIn(here.email)).status, 200);
+      assert.deepEqual(await lockClearAuditEntries(here.id), [
+        { created_by: sid.id, reason: "unlock" },
+      ]);
+
+      for (const target of [both, company])
+        assert.equal((await act(ada, target.id, "unlock")).status, 200);
+      assert.equal((await signIn(both.email)).status, 200);
+      assert.equal((await signIn(company.email)).status, 200);
+      assert.equal(
+        (await act(ada, randomUUID(), "unlock")).status,
+        404,
+        "nobody by that id",
+      );
+    });
+
+    it("can't reach a person in another organisation", async () => {
+      const outsider = await withActor(h.pool, "system:test", async (tx) => {
+        const org = await createRecord(tx, "organisation", {
+          name: "Harbour Mills",
+        });
+        const them = await createRecord(tx, "person", {
+          organisation_id: org.id,
+          name: "Noor Haddad",
+        });
+        await createRecord(tx, "login", {
+          organisation_id: org.id,
+          person_id: them.id,
+          email: "noor@harbour.example",
+        });
+        return them.id;
+      });
+      const res = await act(ada, outsider, "unlock");
+      assert.equal(res.status, 404);
+      assert.deepEqual(await res.json(), { error: "not_found" });
+      assert.equal(
+        await count(
+          h.pool,
+          `SELECT count(*) AS n FROM login
+           WHERE person_id = $1 AND failures_cleared_at IS NOT NULL`,
+          [outsider],
+        ),
+        0,
+      );
+    });
+
+    it("a new password from a reset link ends the lock; copying the link alone doesn't", async () => {
+      const mia = await join(person("Mia Santos", [[home, ["Technician"]]]));
+      await lockOut(mia.email);
+      const copied = parsePersonWithLink(
+        await (await act(ada, mia.id, "link")).json(),
+      );
+      assert.ok(copied.person.locked_until, "still locked after copying");
+      assert.equal((await signIn(mia.email)).status, 429);
+      assert.deepEqual(await lockClearAuditEntries(mia.id), []);
+
+      const used = await useLink(copied.link.token, NEW_PASSWORD);
+      assert.equal(used.status, 200);
+      assert.equal((await call("GET", "/api/session", mia.me)).status, 401);
+      assert.equal(
+        (await useLink(copied.link.token, NEW_PASSWORD)).status,
+        404,
+      );
+      assert.equal((await detail(ada, mia.id)).locked_until, null);
+      assert.equal((await signIn(mia.email)).status, 401, "old password");
+      assert.equal((await signIn(mia.email, NEW_PASSWORD)).status, 200);
+      assert.deepEqual(await lockClearAuditEntries(mia.id), [
+        { created_by: mia.id, reason: "new_password" },
+      ]);
+    });
+
+    it("a reset when sign-in isn't locked writes no unlock", async () => {
+      const noa = await join(person("Noa Fischer", [[home, ["Viewer"]]]));
+      const { link } = parsePersonWithLink(
+        await (await act(ada, noa.id, "link")).json(),
+      );
+      assert.equal((await useLink(link.token, NEW_PASSWORD)).status, 200);
+      assert.deepEqual(await lockClearAuditEntries(noa.id), []);
+    });
+
+    it("an email with no login answers exactly like a locked one", async () => {
+      const zed = await join(person("Zed Okoro", [[home, ["Viewer"]]]));
+      const nobody = "nobody.here@example.test";
+      const answers = async (email: string) => {
+        const out: Array<[number, unknown]> = [];
+        for (let i = 0; i < 11; i++) {
+          const res = await signIn(email, WRONG);
+          out.push([res.status, await res.json()]);
+        }
+        return out;
+      };
+      assert.deepEqual(await answers(nobody), await answers(zed.email));
+    });
+
+    it("wrong tries, unlocks and a reset can race without dropping any request", async () => {
+      const una = await join(person("Una Reyes", [[home, ["Technician"]]]));
+      await lockOut(una.email);
+      const { link } = parsePersonWithLink(
+        await (await act(ada, una.id, "link")).json(),
+      );
+      const answers = await Promise.all([
+        ...Array.from({ length: 12 }, () => signIn(una.email, WRONG)),
+        ...Array.from({ length: 4 }, () => act(ada, una.id, "unlock")),
+        useLink(link.token, NEW_PASSWORD),
+      ]);
+      for (const res of answers.slice(0, 12))
+        assert.ok(res.status === 401 || res.status === 429);
+      for (const res of answers.slice(12))
+        assert.equal(res.status, 200, await res.clone().text());
+      assert.ok((await lockClearAuditEntries(una.id)).length >= 1);
+    });
+
+    it("an ended person shows no sign-in lock", async () => {
+      const vera = await join(person("Vera Ramos", [[home, ["Technician"]]]));
+      await lockOut(vera.email);
+      assert.equal((await act(ada, vera.id, "end-access")).status, 200);
+      assert.equal((await detail(ada, vera.id)).locked_until, null);
+    });
   });
 
   it("adding, copying links, ending and restoring are in the audit trail, with no secret in it", async () => {
