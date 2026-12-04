@@ -66,7 +66,7 @@ export interface AuditEntry {
   actor_role: string | null;
   actor_company_role: boolean | null;
   /** null is a person (the only source in the foundation). */
-  source: "person" | "import" | "sensor_feed" | "agent" | null;
+  source: "person" | "hum" | "import" | "sensor_feed" | "agent" | null;
   /** A change a device queued: its device and change id, and when it was made there. */
   device_id: string | null;
   change_id: string | null;

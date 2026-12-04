@@ -87,6 +87,7 @@ const recordIcons: Record<string, IconName> = {
 };
 
 const sourceIcons: Record<Exclude<AuditSource, "Person">, IconName> = {
+  Hum: "lock",
   Import: "upload",
   "Sensor feed": "waveform",
   Agent: "layers",
@@ -125,7 +126,7 @@ export function Marks({ entry }: { entry: AuditEntryView }) {
   return (
     <View style={styles.marks}>
       {entry.offline ? (
-        <Mark label={entryCopy.madeOffline} icon="no-connection" />
+        <Mark label={entryCopy.madeOffline} icon="phone" />
       ) : null}
       {entry.companyWide ? <Mark label={entryCopy.companyWide} /> : null}
     </View>
@@ -143,7 +144,7 @@ function Value({
   strong: boolean;
   full: boolean;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
   const [open, setOpen] = useState(false);
   if (value === null)
     return (
@@ -156,14 +157,21 @@ function Value({
       </HumText>
     );
   const long = value.length > LONG_VALUE;
+  const mono = monoValue(name, value);
   return (
     <View style={styles.fill}>
       <HumText
         type="body"
-        mono={monoValue(name, value)}
+        mono={mono}
         color={strong ? colors.textPrimary : colors.textSecondary}
         numberOfLines={open ? undefined : 3}
-        style={strong ? styles.strong : null}
+        style={
+          strong
+            ? mono && platform === "android"
+              ? styles.bold
+              : styles.strong
+            : null
+        }
       >
         {value}
       </HumText>
@@ -1111,7 +1119,9 @@ export function EntryScreen({
           ) : (
             <DetailBlock title={entryCopy.source}>
               <HumText type="body-large" color={colors.textPrimary}>
-                {[entry.source, entry.actorName].filter(Boolean).join(" · ")}
+                {entry.source === "Hum"
+                  ? entry.source
+                  : [entry.source, entry.actorName].filter(Boolean).join(" · ")}
               </HumText>
             </DetailBlock>
           )}
@@ -1182,6 +1192,7 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   centre: { textAlign: "center" },
   strong: { fontWeight: "600" },
+  bold: { fontWeight: "bold" },
   medium: { fontWeight: "500" },
   italic: { fontStyle: "italic" },
   panel: { paddingBottom: spacing.lg },

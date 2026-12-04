@@ -233,7 +233,9 @@ function WhoCell({ entry }: { entry: AuditEntryView }) {
       <span className="audit-who">
         <SourceGlyph source={entry.source} />
         <span>{entry.source}</span>
-        <span className="audit-muted"> · {entry.actorName}</span>
+        {entry.source === "Hum" ? null : (
+          <span className="audit-muted"> · {entry.actorName}</span>
+        )}
       </span>
     );
   const role = roleText(entry);

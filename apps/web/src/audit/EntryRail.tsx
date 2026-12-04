@@ -104,7 +104,9 @@ export function EntryRail({
               <SourceTile source={entry.source} />
               <div>
                 <p className="audit-rail-strong">{entry.source}</p>
-                <p className="audit-rail-sub">{entry.actorName}</p>
+                {entry.source === "Hum" ? null : (
+                  <p className="audit-rail-sub">{entry.actorName}</p>
+                )}
               </div>
             </div>
           </section>

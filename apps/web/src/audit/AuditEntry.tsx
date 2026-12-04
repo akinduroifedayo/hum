@@ -22,6 +22,7 @@ import type { IconId } from "../shell-model.ts";
 // (Foundation rule 13, DESIGN.md "Two surfaces, one entry anatomy").
 
 const sourceIcon: Record<Exclude<AuditSource, "Person">, IconId> = {
+  Hum: "lock",
   Import: "source-import",
   "Sensor feed": "source-sensor",
   Agent: "source-agent",
@@ -190,7 +191,9 @@ export function metaLine(
   const when = shortWhen(shownTime(entry), timeZone, now);
   return isPerson(entry)
     ? `${whoLine(entry)} · ${when}`
-    : `${entry.source} · ${entry.actorName} · ${when}`;
+    : entry.source === "Hum"
+      ? `Hum · ${when}`
+      : `${entry.source} · ${entry.actorName} · ${when}`;
 }
 
 /** The record Activity entry: tray circle, title, marks, meta line, reason, Was/Now. */

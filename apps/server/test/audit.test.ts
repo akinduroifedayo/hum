@@ -229,23 +229,57 @@ describe("audit trail (#74, Foundation rule 13)", () => {
     assert.ok(!elsewhere.body.entries.some((e) => e.id === legacy.id));
   });
 
-  it("shows emails and sign-in entries only to an Admin; a Manager sees names", async () => {
+  it("shows one sign-in lock to Admins without the raw sign-in, client, device or secret fields", async () => {
+    await withActor(h.pool, "system:sign-in", async ({ client }) => {
+      await client.query(
+        `INSERT INTO sign_in_failure (organisation_id, email, person_id, device_id, reason, starts_lock)
+         VALUES ($1, $2, $3, 'sample-device-171', 'wrong_details', false),
+                ($1, $2, $3, 'sample-device-171', 'wrong_details', true)`,
+        [home.organisation_id, "lock.fixture@example.test", managerId],
+      );
+    });
     const asAdmin = await trail(admin, { kind: "People and roles" });
     const asManager = await trail(manager, { kind: "People and roles" });
-    assert.ok(asAdmin.body.entries.some((e) => e.table === "person"));
-    assert.ok(asAdmin.body.entries.some((e) => e.action === "Signed in"));
-    assert.ok(
-      asAdmin.body.entries.some((e) => e.actorEmail?.endsWith("@example.test")),
+    const action = "Sign-in locked after 10 wrong tries";
+    const locks = asAdmin.body.entries.filter(
+      (entry) => entry.action === action,
     );
+    assert.equal(locks.length, 1);
+    assert.equal(locks[0]?.source, "Hum");
+    assert.equal(locks[0]?.actorId, "system:sign-in");
+    assert.deepEqual(locks[0]?.fields, []);
+    assert.equal((await trail(admin, { source: "Hum" })).body.total, 1);
+    assert.equal((await trail(manager, { source: "Hum" })).body.total, 0);
     assert.ok(
-      asManager.body.entries.some((e) => e.action === "Added to the site"),
+      asAdmin.body.entries.some((entry) =>
+        entry.actorEmail?.endsWith("@example.test"),
+      ),
     );
-    assert.ok(!asManager.body.entries.some((e) => e.action === "Signed in"));
-    const all = JSON.stringify((await trail(manager, {})).body);
-    assert.doesNotMatch(all, /@example\.test/);
+    const membership = asManager.body.entries.find(
+      (entry) => entry.action === "Added to the site",
+    );
+    assert.ok(membership);
+    assert.deepEqual(
+      membership.fields.map((field) => field.name),
+      ["Roles"],
+    );
+    const asAdminWire = JSON.stringify(asAdmin.body);
     assert.doesNotMatch(
-      JSON.stringify(asAdmin.body),
-      /scrypt\$|"[0-9a-f]{64}"/,
+      asAdminWire,
+      /Signed in|Signed out|Session ended|Sign-in failed|sample-device-171|"Device"|"Client"|"Link"|scrypt\$|"[0-9a-f]{64}"/,
+    );
+    assert.doesNotMatch(JSON.stringify(asManager.body), /@example\.test/);
+
+    const exported = await call(admin, `/api/sites/${home.id}/audit/exports`, {
+      method: "POST",
+      body: JSON.stringify({ source: "Hum" }),
+    });
+    assert.equal(exported.status, 200);
+    const csv = await exported.text();
+    assert.match(csv, /Sign-in locked after 10 wrong tries/);
+    assert.doesNotMatch(
+      csv,
+      /sample-device-171|Signed in|link_hash|token_hash/i,
     );
   });
 

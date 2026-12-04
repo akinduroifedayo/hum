@@ -6,7 +6,7 @@ ALTER TABLE audit_entry
     'Technician', 'Team lead', 'Planner', 'Storekeeper', 'Supervisor',
     'Manager', 'Admin')),
   ADD COLUMN actor_company_role boolean,
-  ADD COLUMN source text CHECK (source IN ('person', 'import', 'sensor_feed', 'agent')),
+  ADD COLUMN source text CHECK (source IN ('person', 'hum', 'import', 'sensor_feed', 'agent')),
   ADD COLUMN device_id text CHECK (length(device_id) BETWEEN 1 AND 200),
   ADD COLUMN change_id text CHECK (length(change_id) BETWEEN 1 AND 200),
   ADD COLUMN made_at timestamptz,
@@ -39,7 +39,8 @@ BEGIN
   NEW.actor_role := role;
   NEW.actor_company_role := CASE WHEN role IS NULL THEN NULL
     ELSE current_setting('hum.actor_company_role', true) = 'true' END;
-  NEW.source := coalesce(nullif(current_setting('hum.source', true), ''), 'person');
+  NEW.source := CASE WHEN NEW.table_name = 'sign_in_failure' THEN 'hum'
+    ELSE coalesce(nullif(current_setting('hum.source', true), ''), 'person') END;
   NEW.device_id := nullif(current_setting('hum.device_id', true), '');
   NEW.change_id := nullif(current_setting('hum.change_id', true), '');
   NEW.made_at := made::timestamptz;

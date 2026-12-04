@@ -40,9 +40,8 @@ import {
  *   and conflicts), including site entries written before #74 with no site;
  * - company-wide records (asset types, organisation settings), marked so;
  * - people who belong to the site, or hold a company role: their person
- *   entries for everyone who may see the trail, and their sign-in, session
- *   and failed-try entries only for someone who manages people there (an
- *   Admin). A failed try with no matching person shows in no site's trail.
+ *   entries for everyone who may see the trail, and account access changes
+ *   and sign-in locks for site Admins.
  *
  * Emails show only to someone who manages people at the site, at any depth
  * of a value, and secrets never show. Entries are never changed.
@@ -85,12 +84,7 @@ const STALE_EXPORT_MS = 15 * 60 * 1000;
 /** A queued change that waited longer than this on its device was made offline. */
 export const OFFLINE_AFTER_MS = 60 * 1000;
 
-const SUBJECT_IS_PERSON = [
-  "site_member",
-  "login",
-  "auth_session",
-  "sign_in_failure",
-];
+const SUBJECT_IS_PERSON = ["site_member", "login", "sign_in_failure"];
 const SECRET_KEYS: ReadonlySet<string> = new Set([
   "password_hash",
   "link_hash",
@@ -120,8 +114,9 @@ const UUID_RE =
   "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
 const CURSOR = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)\|(\d{1,19})$/;
 
-const SOURCE_SQL = `CASE e.source WHEN 'import' THEN 'Import'
-  WHEN 'sensor_feed' THEN 'Sensor feed' WHEN 'agent' THEN 'Agent' ELSE 'Person' END`;
+const SOURCE_SQL = `CASE WHEN e.source = 'hum' OR e.table_name = 'sign_in_failure' THEN 'Hum'
+  WHEN e.source = 'import' THEN 'Import' WHEN e.source = 'sensor_feed' THEN 'Sensor feed'
+  WHEN e.source = 'agent' THEN 'Agent' ELSE 'Person' END`;
 
 const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets'
   WHEN 'location' THEN 'Locations' WHEN 'asset_type' THEN 'Asset types'
@@ -228,11 +223,11 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     SELECT e.*,
       CASE WHEN e.made_at IS NOT NULL AND e.made_at < e.created_at
            THEN e.made_at ELSE e.created_at END AS sort_at,
-      CASE WHEN e.table_name IN ('site_member', 'login', 'auth_session', 'sign_in_failure')
+      CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN 'person'
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'table_name'
            ELSE e.table_name END AS subject_table,
-      CASE WHEN e.table_name IN ('site_member', 'login', 'auth_session', 'sign_in_failure')
+      CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN e.after_value ->> 'person_id'
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'record_id'
            ELSE e.record_id::text END AS subject_id,
@@ -248,7 +243,19 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person'))
         OR (${people}::boolean AND e.site_id IS NULL
-            AND e.table_name IN ('login', 'auth_session', 'sign_in_failure')))
+            AND (
+              (e.table_name = 'sign_in_failure' AND e.after_value ->> 'starts_lock' = 'true')
+              OR (e.table_name = 'login' AND (
+                (e.after_value ->> 'link_kind' IS NOT NULL
+                 AND e.before_value ->> 'link_expires_at' IS DISTINCT FROM e.after_value ->> 'link_expires_at')
+                OR (e.before_value ->> 'link_kind' = 'reset'
+                    AND e.after_value ->> 'link_kind' IS NULL
+                    AND e.created_by = e.after_value ->> 'person_id')
+                OR (e.after_value ->> 'failures_cleared_at' IS NOT NULL
+                    AND e.before_value ->> 'failures_cleared_at' IS DISTINCT FROM e.after_value ->> 'failures_cleared_at')
+                OR (e.action = 'update' AND e.before_value ->> 'email' IS DISTINCT FROM e.after_value ->> 'email')
+              ))
+            )))
   ),
   subjects AS (
     SELECT e.*, CASE WHEN e.subject_id ~ ${uuid} THEN e.subject_id::uuid END AS subject_uuid
@@ -256,7 +263,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   ),
   visible AS (
     SELECT e.* FROM subjects e
-    WHERE e.table_name NOT IN ('person', 'login', 'auth_session', 'sign_in_failure')
+    WHERE e.table_name NOT IN ('person', 'login', 'sign_in_failure')
        OR EXISTS (SELECT 1 FROM site_member m
                   WHERE m.site_id = ${site}::uuid AND m.person_id = e.subject_uuid::text)
        OR EXISTS (SELECT 1 FROM person p
@@ -561,6 +568,21 @@ function fieldsOf(
   names: Map<string, { name: string; code: string | null }>,
   emails: boolean,
 ) {
+  if (row.table_name === "sign_in_failure") return [];
+  if (row.table_name === "site_member") {
+    const value = (record: Record<string, unknown> | null) =>
+      Array.isArray(record?.roles) && record.roles.length > 0
+        ? record.roles.filter(isRole).join(", ")
+        : null;
+    return [
+      {
+        name: "Roles",
+        before: value(row.before_value),
+        after: value(row.after_value),
+      },
+    ];
+  }
+
   const fields: AuditField[] = [];
   if (row.action === "remove" || row.action === "restore") {
     const removed = row.action === "remove";
@@ -574,6 +596,12 @@ function fieldsOf(
   if (row.table_name === "sync_conflict")
     for (const key of ["table_name", "record_id", "change_id"]) hidden.add(key);
   for (const key of row.changed) {
+    if (row.table_name === "login" && key !== "email") continue;
+    if (
+      row.table_name === "person" &&
+      (key === "access_ended_at" || key === "access_ended_by")
+    )
+      continue;
     if (hidden.has(key) || SECRET_KEYS.has(key)) continue;
     if (!emails && /email/i.test(key)) continue;
     const before = display(key, row.before_value?.[key], names, emails);
@@ -618,20 +646,19 @@ function actionOf(row: Row): string {
         return after.failures_cleared_reason === "new_password"
           ? "Password set"
           : "Sign-in unlocked";
-      if (changed.has("link_kind") && after.link_kind)
+      if (after.link_kind && changed.has("link_expires_at"))
         return after.link_kind === "invite"
           ? "Invite link copied"
           : "Reset link copied";
-      break;
-    case "auth_session":
-      if (row.action === "create") return "Signed in";
-      if (row.action === "remove")
-        return after.ended_reason === "signed_out"
-          ? "Signed out"
-          : "Session ended";
+      if (
+        before.link_kind === "reset" &&
+        !after.link_kind &&
+        row.created_by === after.person_id
+      )
+        return "Password set";
       break;
     case "sign_in_failure":
-      return "Sign-in failed";
+      return "Sign-in locked after 10 wrong tries";
     case "sync_conflict":
       if (row.action === "create") return "Conflict opened";
       if (after.status === "resolved" && before.status !== "resolved")

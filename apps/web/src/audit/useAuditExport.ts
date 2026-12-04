@@ -111,25 +111,39 @@ export function useAuditExport({
   );
 
   const download = useCallback(
-    async (key: string) => {
+    async (
+      key: string,
+      target?: { api: AuditApi; siteId: string; jobId: string },
+    ) => {
       const watch = watchesRef.current[key];
-      if (!watch?.job) return;
-      const { job } = watch;
-      const result = await watch.api.download(watch.siteId, job.id);
-      if (!live.current || watchesRef.current[key]?.job?.id !== job.id) return;
+      const request =
+        target ??
+        (watch?.job
+          ? { api: watch.api, siteId: watch.siteId, jobId: watch.job.id }
+          : null);
+      if (!request) return;
+      const result = await request.api.download(request.siteId, request.jobId);
+      if (!live.current) return;
       if (result.ok) {
         saveFile(result.value);
-        put(key, (was) => (was ? { ...was, downloaded: true } : null));
+        put(key, (was) =>
+          was?.job?.id === request.jobId
+            ? { ...was, downloaded: true }
+            : (was ?? null),
+        );
         return;
       }
-      if (result.error.error === "expired")
+      if (result.error.error === "expired") {
         put(key, (was) =>
-          was ? { ...was, job: { ...job, state: "expired" } } : null,
+          was?.job?.id === request.jobId
+            ? { ...was, job: { ...was.job, state: "expired" } }
+            : (was ?? null),
         );
-      else if (failureEffect(result.error) === "offline")
+        latest.current.notify(words.expiredTitle);
+      } else if (failureEffect(result.error) === "offline") {
         latest.current.notify(words.downloadOffline);
-      else {
-        fail(result.error, key);
+      } else {
+        if (result.error.error !== "not_found") fail(result.error, key);
         latest.current.notify(words.exportFailed);
       }
     },
@@ -155,7 +169,7 @@ export function useAuditExport({
           if (next.state === "ready")
             latest.current.notify(words.readyToast, true, {
               label: words.readyToastAction,
-              run: () => void download(key),
+              run: () => void download(key, { ...from, jobId: next.id }),
             });
           else latest.current.notify(words.failedTitle);
         }

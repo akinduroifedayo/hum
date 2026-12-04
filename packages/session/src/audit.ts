@@ -22,6 +22,7 @@ export type AuditKind = (typeof auditKinds)[number];
 /** Every entry's source. In the foundation only people make changes. */
 export const auditSources = [
   "Person",
+  "Hum",
   "Import",
   "Sensor feed",
   "Agent",

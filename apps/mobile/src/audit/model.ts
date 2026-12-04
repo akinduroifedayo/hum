@@ -248,6 +248,7 @@ export function entryMeta(
   timeZone: string,
 ): string {
   const time = timeText(shownAt(e), now, timeZone);
+  if (e.source === "Hum") return `Hum · ${time}`;
   if (e.source !== "Person")
     return [e.source, e.actorName, time].filter(Boolean).join(" · ");
   const role = roleText(e);
