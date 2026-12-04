@@ -66,6 +66,7 @@ import {
   type Pill,
   pillFor,
   type Row,
+  recordPill,
   rowActions,
   SEPARATOR,
   searchLocations,
@@ -491,9 +492,9 @@ export function AssetsTab({
     ? { short: shortPath(fullTrail), full: fullTrail.join(SEPARATOR) }
     : null;
   const pill = asset
-    ? assetPill(asset)
+    ? recordPill(assetPill(asset))
     : level.location
-      ? pillFor(level.location)
+      ? recordPill(pillFor(level.location))
       : null;
 
   return (

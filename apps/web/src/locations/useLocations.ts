@@ -50,12 +50,14 @@ export function useLocations({
   roleMayEdit,
   online,
   onSessionChanged,
+  active = true,
 }: {
   api: LocationsApi;
   siteId: string;
   roleMayEdit: boolean;
   online: boolean;
   onSessionChanged: () => void;
+  active?: boolean;
 }): Locations {
   const [state, dispatch] = useReducer(locationsReducer, siteId, openLocations);
   const [menu, setMenu] = useState<RowMenu | null>(null);
@@ -95,6 +97,14 @@ export function useLocations({
   useEffect(() => {
     if (online) dispatch({ type: "reconnected" });
   }, [online]);
+
+  const shown = useRef({ active, online });
+  useEffect(() => {
+    const was = shown.current;
+    shown.current = { active, online };
+    if (active && online && (!was.active || !was.online))
+      dispatch({ type: "reload" });
+  }, [active, online]);
 
   const submit = useCallback(() => {
     const before = stateRef.current;

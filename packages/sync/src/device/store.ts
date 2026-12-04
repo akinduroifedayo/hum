@@ -453,10 +453,13 @@ export class DeviceStore {
       .map(toEntry);
   }
 
-  pendingCount(): number {
+  pendingCount(state?: Exclude<OutboxState, "sent">): number {
     return (
       this.db.get<{ n: number }>(
-        "SELECT count(*) AS n FROM outbox WHERE state <> 'sent'",
+        state
+          ? "SELECT count(*) AS n FROM outbox WHERE state = ?"
+          : "SELECT count(*) AS n FROM outbox WHERE state <> 'sent'",
+        state ? [state] : [],
       )?.n ?? 0
     );
   }

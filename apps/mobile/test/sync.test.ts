@@ -27,7 +27,7 @@ describe("sync pill", () => {
     assert.deepEqual(syncPill({ kind: "needs-review", count: 1 }), {
       label: "1 needs review",
       tone: "redline",
-      spokenLabel: "Sync state: 1 change needs review",
+      spokenLabel: "Sync state: 1 record needs review",
     });
   });
 
@@ -61,7 +61,7 @@ describe("sync pill", () => {
     );
     assert.equal(
       syncPill({ kind: "needs-review", count: 4 }).spokenLabel,
-      "Sync state: 4 changes need review",
+      "Sync state: 4 records need review",
     );
   });
 });

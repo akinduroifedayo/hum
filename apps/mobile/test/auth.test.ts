@@ -888,6 +888,42 @@ describe("live shell status", () => {
     );
   });
 
+  it("shows work still on the phone first, then Needs review, and never Synced over a refused change", () => {
+    const sync = (input: {
+      pending: number;
+      saved?: number;
+      uploading?: { done: number; total: number };
+      needsReview?: number;
+    }) =>
+      liveStatus({
+        uploading: null,
+        connection: "offline",
+        syncedAt: 0,
+        failureId: null,
+        now: 1,
+        ...input,
+      }).sync;
+    assert.deepEqual(sync({ pending: 3, saved: 1, needsReview: 2 }), {
+      kind: "saved-on-device",
+    });
+    assert.deepEqual(sync({ pending: 3, saved: 0, needsReview: 2 }), {
+      kind: "queued",
+      count: 3,
+    });
+    assert.deepEqual(
+      sync({ pending: 3, saved: 1, uploading: { done: 0, total: 3 } }),
+      { kind: "uploading", done: 0, total: 3 },
+    );
+    assert.deepEqual(sync({ pending: 0, needsReview: 2 }), {
+      kind: "needs-review",
+      count: 2,
+    });
+    assert.deepEqual(sync({ pending: 0, needsReview: 0 }), {
+      kind: "synced",
+      ago: "just-now",
+    });
+  });
+
   it("keeps a dismissed sync error hidden when a re-render builds a fresh status", () => {
     const render = (failureId: number) =>
       liveStatus({

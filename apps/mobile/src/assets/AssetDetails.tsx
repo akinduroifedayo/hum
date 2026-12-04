@@ -14,12 +14,7 @@ import type { Pill } from "../locations/view.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import {
-  assetRefusal,
-  assetCopy as copy,
-  lifecycleCopy,
-  nameplateLabels,
-} from "./copy.ts";
+import { assetRefusal, assetCopy as copy, nameplateLabels } from "./copy.ts";
 import type { AssetNode } from "./store.ts";
 
 export function assetPill(asset: AssetNode): Pill | null {
@@ -141,7 +136,7 @@ export function AssetDetails({
           trailing={
             <View style={styles.tags}>
               {asset.sync === "saved_on_device" || asset.sync === "queued" ? (
-                <Tag label={lifecycleCopy.queued} />
+                <Tag label={rowPill[asset.sync]} />
               ) : null}
               <Tag label={assetStateLabels[asset.state]} />
             </View>

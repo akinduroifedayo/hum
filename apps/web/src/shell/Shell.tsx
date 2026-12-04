@@ -115,17 +115,18 @@ export function Shell({
   const layout = useLayout();
   const site = currentSite(session);
   const roleMayEdit = mayHere(session, "editAssetsAndLocations");
+  const [page, setPageState] = useState<ShellPage>("assets");
   const locations = useLocations({
     api: locationsApi,
     siteId: site.id,
     roleMayEdit,
     online: sites.online,
     onSessionChanged: sites.onSitesChanged,
+    active: page === "assets",
   });
   const { load } = locations.state;
 
   const [trayOpen, setTrayOpen] = useState(false);
-  const [page, setPageState] = useState<ShellPage>("assets");
   // A record opened from the audit trail is asked for once, on that visit only.
   const [openType, setOpenType] = useState<string | null>(null);
   const [openPerson, setOpenPerson] = useState<string | null>(null);

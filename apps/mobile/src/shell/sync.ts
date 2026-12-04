@@ -65,7 +65,7 @@ export function syncPill(state: SyncState): SyncPill {
       return pill(
         `${state.count} ${verb} review`,
         "redline",
-        `${changes(state.count)} ${verb} review`,
+        `${state.count} record${state.count === 1 ? "" : "s"} ${verb} review`,
       );
     }
   }
@@ -88,24 +88,31 @@ export const sampleStatus: ShellStatus = {
 
 export function liveStatus(input: {
   pending: number;
+  saved?: number;
   uploading: { done: number; total: number } | null;
   connection: Connection;
   syncedAt: number | null;
   failureId: number | null;
+  needsReview?: number;
   now: number;
 }): ShellStatus {
   const seconds =
     input.syncedAt === null
       ? 0
       : Math.max(0, Math.floor((input.now - input.syncedAt) / 1000));
+  const needsReview = input.needsReview ?? 0;
   return {
     sync: input.uploading
       ? { kind: "uploading", ...input.uploading }
-      : input.pending > 0
-        ? { kind: "queued", count: input.pending }
-        : input.syncedAt === null
-          ? { kind: "saved-on-device" }
-          : { kind: "synced", ago: seconds < 5 ? "just-now" : { seconds } },
+      : (input.saved ?? 0) > 0
+        ? { kind: "saved-on-device" }
+        : input.pending > 0
+          ? { kind: "queued", count: input.pending }
+          : needsReview > 0
+            ? { kind: "needs-review", count: needsReview }
+            : input.syncedAt === null
+              ? { kind: "saved-on-device" }
+              : { kind: "synced", ago: seconds < 5 ? "just-now" : { seconds } },
     connection: input.uploading ? "online" : input.connection,
     syncError:
       input.failureId === null || input.connection === "offline"
