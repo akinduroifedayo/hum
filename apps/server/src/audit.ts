@@ -565,10 +565,12 @@ function display(
 
 function fieldsOf(
   row: Row,
+  action: string,
   names: Map<string, { name: string; code: string | null }>,
   emails: boolean,
 ) {
   if (row.table_name === "sign_in_failure") return [];
+  if (row.table_name === "login" && action !== "Email changed") return [];
   if (row.table_name === "site_member") {
     const value = (record: Record<string, unknown> | null) =>
       Array.isArray(record?.roles) && record.roles.length > 0
@@ -637,12 +639,13 @@ function actionOf(row: Row): string {
       if (row.action === "remove") return "Removed from the site";
       return "Roles changed";
     case "person":
-      if (changed.has("access_ended_at"))
+      if (row.action === "update" && changed.has("access_ended_at"))
         return after.access_ended_at ? "Access ended" : "Access restored";
-      if (changed.has("company_role")) return "Company role changed";
+      if (row.action === "update" && changed.has("company_role"))
+        return "Company role changed";
       break;
     case "login":
-      if (changed.has("failures_cleared_at"))
+      if (after.failures_cleared_at && changed.has("failures_cleared_at"))
         return after.failures_cleared_reason === "new_password"
           ? "Password set"
           : "Sign-in unlocked";
@@ -656,6 +659,8 @@ function actionOf(row: Row): string {
         row.created_by === after.person_id
       )
         return "Password set";
+      if (row.action === "update" && changed.has("email"))
+        return "Email changed";
       break;
     case "sign_in_failure":
       return "Sign-in locked after 10 wrong tries";
@@ -741,7 +746,7 @@ function toView(
     activityKind: row.activity,
     action,
     created,
-    fields: fieldsOf(row, names, viewer.people),
+    fields: fieldsOf(row, action, names, viewer.people),
     actorId: row.created_by,
     actorName: actorName(row),
     actorRole: role && isRole(role) ? role : null,

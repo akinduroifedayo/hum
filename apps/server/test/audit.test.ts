@@ -230,6 +230,16 @@ describe("audit trail (#74, Foundation rule 13)", () => {
   });
 
   it("shows one sign-in lock to Admins without the raw sign-in, client, device or secret fields", async () => {
+    const invited = await call(admin, "/api/people", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Ira Invite",
+        email: "ira.invite@example.test",
+        company_role: null,
+        sites: [{ site_id: home.id, roles: ["Technician"] }],
+      }),
+    });
+    assert.equal(invited.status, 201, await invited.clone().text());
     await withActor(h.pool, "system:sign-in", async ({ client }) => {
       await client.query(
         `INSERT INTO sign_in_failure (organisation_id, email, person_id, device_id, reason, starts_lock)
@@ -248,6 +258,18 @@ describe("audit trail (#74, Foundation rule 13)", () => {
     assert.equal(locks[0]?.source, "Hum");
     assert.equal(locks[0]?.actorId, "system:sign-in");
     assert.deepEqual(locks[0]?.fields, []);
+    const invitation = asAdmin.body.entries.filter(
+      (entry) => entry.name === "Ira Invite",
+    );
+    assert.deepEqual(invitation.map((entry) => entry.action).sort(), [
+      "Added",
+      "Added to the site",
+      "Invite link copied",
+    ]);
+    assert.deepEqual(
+      invitation.find((entry) => entry.action === "Invite link copied")?.fields,
+      [],
+    );
     assert.equal((await trail(admin, { source: "Hum" })).body.total, 1);
     assert.equal((await trail(manager, { source: "Hum" })).body.total, 0);
     assert.ok(
