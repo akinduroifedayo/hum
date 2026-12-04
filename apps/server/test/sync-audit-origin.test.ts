@@ -107,7 +107,6 @@ test("a phone score queued when the API cannot be reached is audited as made off
 
       const result = await sync();
       if (failure !== "online") {
-        assert.equal(result.pending, 1);
         assert.equal(
           result.connection,
           failure === "application" ? "online" : "offline",

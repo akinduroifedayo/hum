@@ -29,8 +29,14 @@ export class SyncEngine {
       let receipts: Awaited<ReturnType<Transport["push"]>>["receipts"];
       try {
         ({ receipts } = await this.transport.push({ changes: batch }, signal));
-      } catch {
-        if (!signal?.aborted) this.store.markQueued(ids);
+      } catch (err) {
+        if (!signal?.aborted) {
+          const reason =
+            err instanceof TransportError && err.status === undefined
+              ? "offline-on-first-attempt"
+              : "retry";
+          this.store.markQueued(ids, reason);
+        }
         return false;
       }
       if (signal?.aborted) return false;
