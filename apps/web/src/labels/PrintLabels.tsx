@@ -3,6 +3,7 @@ import {
   defaultLabelOptions,
   type LabelHandoff,
   type LabelRecord,
+  type LabelSize,
   labelKey,
   labelSizes,
   labelStocks,
@@ -22,7 +23,9 @@ import {
   printProblem,
   printReducer,
 } from "../labels-model.ts";
+import { Icon } from "../shell/Icon.tsx";
 import { PagePreview } from "./LabelPreview.tsx";
+import "./labels-studio.css";
 
 /** Hands the PDF to the browser's print dialog; never a sign the printer printed it. */
 function openPrintDialog(pdf: Blob): void {
@@ -55,7 +58,7 @@ function CopiesStepper({
   onChange: (copies: number) => void;
 }) {
   return (
-    <fieldset className="lbl-stepper" aria-label={words.copiesOf(record.name)}>
+    <fieldset className="lst-stepper" aria-label={words.copiesOf(record.name)}>
       <button
         type="button"
         aria-label={words.fewer}
@@ -64,7 +67,7 @@ function CopiesStepper({
       >
         −
       </button>
-      <span className="lbl-copies">{words.copies(copies)}</span>
+      <span>{words.copies(copies)}</span>
       <button
         type="button"
         aria-label={words.more}
@@ -74,6 +77,29 @@ function CopiesStepper({
         +
       </button>
     </fieldset>
+  );
+}
+
+function Switch({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <label className="lst-switch">
+      <span>{label}</span>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-checked={checked}
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+    </label>
   );
 }
 
@@ -184,6 +210,11 @@ export function PrintLabels({
       on,
     });
 
+  const setSize = (size: LabelSize) => {
+    setPageIndex(0);
+    dispatch({ type: "options", options: { size } });
+  };
+
   const record = single ? chosen[0] : undefined;
   const firstLocation = initial.find((r) => r.kind === "location");
   const locationSelection = firstLocation ? under(firstLocation) : [];
@@ -199,62 +230,222 @@ export function PrintLabels({
       ? words.problems[state.run.problem](summary.labels)
       : null;
 
+  const close = (
+    <button
+      type="button"
+      className="lst-icon-btn"
+      aria-label={words.close}
+      onClick={onClose}
+      disabled={preparing}
+    >
+      <Icon id="close" size={18} />
+    </button>
+  );
+
+  const problems = (
+    <>
+      {summary.tooMany ? (
+        <p className="hum-field-error">{words.tooMany}</p>
+      ) : null}
+      {banner ? (
+        <div className="lst-banner" role="alert">
+          <p>{banner}</p>
+          {retry && canPrint ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={() => run(retry)}
+            >
+              {words.tryAgain}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+
+  const printButton = (
+    <button
+      type="button"
+      className="hum-btn hum-btn--primary"
+      disabled={!canPrint}
+      onClick={() => run("print")}
+    >
+      <Icon id="printer" size={16} />
+      {state.run.kind === "preparing" && state.run.handoff === "print"
+        ? words.preparing
+        : words.print(summary.labels)}
+    </button>
+  );
+
+  const downloadButton = (
+    <button
+      type="button"
+      className="hum-btn hum-btn--secondary"
+      disabled={!canPrint}
+      onClick={() => run("download")}
+    >
+      <Icon id="download" size={16} />
+      {words.download}
+    </button>
+  );
+
+  const preview = (
+    <PagePreview
+      labels={pages[page] ?? []}
+      options={state.options}
+      server={server}
+      title={words.preview}
+    />
+  );
+
+  if (record) {
+    return (
+      <dialog
+        ref={ref}
+        className="lst-modal"
+        aria-labelledby={titleId}
+        onCancel={(e) => {
+          e.preventDefault();
+          if (!preparing) onClose();
+        }}
+      >
+        <header className="lst-modal-head">
+          <div>
+            <h2 id={titleId} className="hum-type-title-section">
+              {words.printOne}
+            </h2>
+            <p className="lst-sub">
+              {record.code ? `${record.name} · ${record.code}` : record.name}
+            </p>
+          </div>
+          {close}
+        </header>
+        <div className="lst-modal-body">
+          <div className="lst-modal-preview">{preview}</div>
+          <div className="lst-modal-settings">
+            <fieldset className="lst-size-rows">
+              <legend>{words.size}</legend>
+              {labelSizes.map((size) => (
+                <label key={size} className="lst-size-row">
+                  <input
+                    className="lst-sr"
+                    type="radio"
+                    value={size}
+                    name={`${titleId}-size`}
+                    checked={state.options.size === size}
+                    onChange={() => setSize(size)}
+                  />
+                  <span className="lst-size-name">
+                    {words.sizes[size].name}
+                  </span>
+                  <span className="lst-measure lst-row-measure">
+                    {size === "sheet"
+                      ? words.sheetRow(state.options.stock, record.copies)
+                      : words.rollMeasure[size].metric}
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <div className="lst-copies-row">
+              <span>{words.copiesLabel}</span>
+              <CopiesStepper
+                record={record}
+                copies={record.copies}
+                onChange={(copies) =>
+                  dispatch({ type: "copies", key: labelKey(record), copies })
+                }
+              />
+            </div>
+            <p className="lst-note">
+              {words.singleNote(record.code)}{" "}
+              <button
+                type="button"
+                className="lst-link"
+                onClick={() => setSingle(false)}
+              >
+                {words.openBatch} →
+              </button>
+            </p>
+            {problems}
+          </div>
+        </div>
+        <footer className="lst-modal-foot">
+          {downloadButton}
+          {printButton}
+        </footer>
+      </dialog>
+    );
+  }
+
+  const bedHeading =
+    state.options.size === "sheet"
+      ? words.bedHeading[state.options.stock]
+      : words.bedHeading[state.options.size];
+  const pageOf = pages.length > 0 ? words.pageOf(page + 1, pages.length) : null;
+
   return (
     <dialog
       ref={ref}
-      className={single ? "lbl-studio is-single" : "lbl-studio"}
+      className={pickerOpen ? "lst-studio is-picking" : "lst-studio"}
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         if (!preparing) onClose();
       }}
     >
-      <header className="lbl-studio-head">
-        <h2 id={titleId} className="hum-type-title-section">
-          {single ? words.printOne : words.title}
-        </h2>
-        {!single ? (
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary lbl-picker-trigger"
-            aria-expanded={pickerOpen}
-            aria-controls={pickerId}
-            onClick={() => setPickerOpen((open) => !open)}
-          >
-            {words.chooseLabels(summary.records)}
-          </button>
-        ) : null}
+      <header className="lst-head">
         <button
           type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={onClose}
-          disabled={preparing}
+          className="hum-btn hum-btn--secondary lst-picker-trigger"
+          aria-expanded={pickerOpen}
+          aria-controls={pickerId}
+          onClick={() => setPickerOpen((open) => !open)}
         >
-          {words.close}
+          {words.chooseLabels(summary.records)}
         </button>
+        <div className="lst-crumb">
+          <span className="lst-crumb-parent">{words.breadcrumb} ›</span>
+          <h2 id={titleId}>{words.title}</h2>
+        </div>
+        <p className="lst-head-meta">
+          {words.pureBw}
+          {pageOf ? (
+            <>
+              <span className="lst-bar" aria-hidden="true" />
+              {pageOf}
+            </>
+          ) : null}
+        </p>
+        {close}
       </header>
 
-      {!single ? (
-        <section
-          id={pickerId}
-          className={pickerOpen ? "lbl-picker is-open" : "lbl-picker"}
-          aria-label={words.find}
+      <section
+        id={pickerId}
+        className="lst-picker"
+        aria-labelledby={`${pickerId}-title`}
+      >
+        <div className="lst-picker-head">
+          <h3 id={`${pickerId}-title`}>{words.pickerTitle}</h3>
+          <span className="lst-mono">{words.labelCount(summary.labels)}</span>
+        </div>
+        <fieldset
+          className="hum-segmented lst-segments"
+          aria-label={words.filters.all}
         >
-          <fieldset
-            className="hum-segmented lbl-segments"
-            aria-label={words.filters.all}
-          >
-            {(Object.keys(words.filters) as LabelFilter[]).map((f) => (
-              <button
-                key={f}
-                type="button"
-                aria-pressed={state.filter === f}
-                onClick={() => dispatch({ type: "filter", filter: f })}
-              >
-                {words.filters[f]}
-              </button>
-            ))}
-          </fieldset>
+          {(Object.keys(words.filters) as LabelFilter[]).map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={state.filter === f}
+              onClick={() => dispatch({ type: "filter", filter: f })}
+            >
+              {words.filters[f]}
+            </button>
+          ))}
+        </fieldset>
+        <div className="lst-search">
+          <Icon id="search" size={16} />
           <input
             className="hum-input"
             type="search"
@@ -263,80 +454,91 @@ export function PrintLabels({
             value={state.query}
             onChange={(e) => dispatch({ type: "query", query: e.target.value })}
           />
-          <label className="lbl-switch">
-            <input
-              type="checkbox"
-              checked={state.includeChildren}
-              onChange={(e) =>
-                dispatch({ type: "include_children", on: e.target.checked })
-              }
-            />
-            {words.includeChildren}
-          </label>
-          {rows.length === 0 && state.query ? (
-            <div className="lbl-empty">
-              <p>{words.noResults(state.query)}</p>
-              <p className="lbl-muted">{words.searchScope}</p>
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => dispatch({ type: "query", query: "" })}
-              >
-                {words.resetSearch}
-              </button>
-            </div>
-          ) : (
-            <ul className="lbl-rows">
-              {rows.map((r) => {
-                const key = labelKey(r);
-                const copies = state.selected.get(key);
-                return (
-                  <li
-                    key={key}
-                    className={`lbl-row${copies ? " is-chosen" : ""}`}
-                  >
-                    <label className="lbl-row-pick">
-                      <input
-                        type="checkbox"
-                        checked={copies !== undefined}
-                        aria-label={words.choose(r.name)}
-                        onChange={(e) => toggle(r, e.target.checked)}
-                      />
-                      <span className="loc-code">{r.code}</span>
-                      <span className="lbl-row-name">{r.name}</span>
-                    </label>
-                    {copies ? (
-                      <CopiesStepper
-                        record={r}
-                        copies={copies}
-                        onChange={(next) =>
-                          dispatch({ type: "copies", key, copies: next })
-                        }
-                      />
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-      ) : null}
-
-      <section className="lbl-bed" aria-label={words.preview}>
-        {!single && summary.records > 0 ? (
-          <p className="lbl-caption">
-            {words.selected(summary)}
+        </div>
+        <Switch
+          label={words.includeChildren}
+          checked={state.includeChildren}
+          onChange={(on) => dispatch({ type: "include_children", on })}
+        />
+        {rows.length === 0 && state.query ? (
+          <div className="lst-empty">
+            <p>{words.noResults(state.query)}</p>
+            <p className="lst-muted">{words.searchScope}</p>
             <button
               type="button"
-              className="lbl-link"
+              className="hum-btn hum-btn--secondary"
+              onClick={() => dispatch({ type: "query", query: "" })}
+            >
+              {words.resetSearch}
+            </button>
+          </div>
+        ) : (
+          <ul className="lst-rows">
+            {rows.map((r) => {
+              const key = labelKey(r);
+              const copies = state.selected.get(key);
+              return (
+                <li
+                  key={key}
+                  className={copies ? "lst-row is-chosen" : "lst-row"}
+                >
+                  <label className="lst-row-pick">
+                    <input
+                      type="checkbox"
+                      checked={copies !== undefined}
+                      aria-label={words.choose(r.name)}
+                      onChange={(e) => toggle(r, e.target.checked)}
+                    />
+                    <span className="lst-row-text">
+                      <span className="lst-row-name">
+                        {r.kind === "location" ? (
+                          <Icon id="pin" size={14} />
+                        ) : null}
+                        <span>{r.name}</span>
+                      </span>
+                      {r.code ? (
+                        <span className="lst-mono lst-muted">{r.code}</span>
+                      ) : null}
+                    </span>
+                  </label>
+                  {copies ? (
+                    <CopiesStepper
+                      record={r}
+                      copies={copies}
+                      onChange={(next) =>
+                        dispatch({ type: "copies", key, copies: next })
+                      }
+                    />
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {summary.records > 0 ? (
+          <footer className="lst-picker-foot">
+            <span>{words.pickedKinds(summary.locations, summary.assets)}</span>
+            <button
+              type="button"
+              className="lst-link"
               onClick={() => dispatch({ type: "clear" })}
             >
-              {words.clear}
+              {words.clearShort}
             </button>
-          </p>
+          </footer>
         ) : null}
+      </section>
+      {pickerOpen ? (
+        <div
+          className="lst-dim"
+          aria-hidden="true"
+          onClick={() => setPickerOpen(false)}
+        />
+      ) : null}
+
+      <section className="lst-bed" aria-label={words.preview}>
         {pages.length === 0 ? (
-          <div className="lbl-empty is-preview">
+          <div className="lst-empty is-preview">
             <p>{words.noLabels}</p>
             {firstLocation && locationSelection.length > 0 ? (
               <button
@@ -358,35 +560,28 @@ export function PrintLabels({
             ) : null}
           </div>
         ) : (
-          <>
-            {state.options.size === "sheet" ? (
-              <p className="lbl-caption is-mono">
-                {words.sheetCaption(state.options.stock, pages.length)}
-              </p>
-            ) : null}
-            <PagePreview
-              labels={pages[page] ?? []}
-              options={state.options}
-              server={server}
-              title={words.preview}
-            />
+          <div className={`lst-paper is-${state.options.size}`}>
+            <div className="lst-paper-head">
+              <span>{bedHeading}</span>
+              <span>{pageOf}</span>
+            </div>
+            {preview}
             {pages.length > 1 ? (
-              <div className="lbl-pager">
+              <div className="lst-pager">
                 <button
                   type="button"
-                  className="hum-btn hum-btn--secondary"
+                  className="lst-icon-btn"
+                  aria-label={words.prevPage}
                   disabled={page === 0}
                   onClick={() => setPageIndex(page - 1)}
                 >
                   ‹
                 </button>
-                <span className="is-mono">
-                  {(page + 1).toLocaleString("en-US")} /{" "}
-                  {pages.length.toLocaleString("en-US")}
-                </span>
+                <span className="lst-mono">{pageOf}</span>
                 <button
                   type="button"
-                  className="hum-btn hum-btn--secondary"
+                  className="lst-icon-btn"
+                  aria-label={words.nextPage}
                   disabled={page >= pages.length - 1}
                   onClick={() => setPageIndex(page + 1)}
                 >
@@ -394,37 +589,44 @@ export function PrintLabels({
                 </button>
               </div>
             ) : null}
-          </>
+          </div>
         )}
-        <p className="lbl-muted">{words.permanentLink}</p>
       </section>
 
-      <section className="lbl-settings" aria-label={words.size}>
-        <fieldset className="lbl-sizes">
-          <legend>{words.size}</legend>
-          {labelSizes.map((size) => (
-            <label key={size} className="lbl-size">
-              <input
-                type="radio"
-                name={`${titleId}-size`}
-                checked={state.options.size === size}
-                onChange={() => {
-                  setPageIndex(0);
-                  dispatch({ type: "options", options: { size } });
-                }}
-              />
-              <span className="lbl-size-name">{words.sizes[size].name}</span>
-              <span className="lbl-muted">{words.sizes[size].detail}</span>
-              {size === "sheet" ? null : (
-                <span className="lbl-muted">{words.thermal}</span>
-              )}
-            </label>
-          ))}
+      <section className="lst-rail" aria-label={words.labelSize}>
+        <fieldset className="lst-sizes">
+          <legend className="lst-section">{words.labelSize}</legend>
+          {labelSizes.map((size) => {
+            const on = state.options.size === size;
+            return (
+              <label key={size} className="lst-size">
+                <input
+                  className="lst-sr"
+                  type="radio"
+                  value={size}
+                  name={`${titleId}-size`}
+                  checked={on}
+                  onChange={() => setSize(size)}
+                />
+                <span className="lst-size-name">
+                  {words.sizes[size].name}
+                  {on ? <Icon id="check" size={16} /> : null}
+                </span>
+                <span className="lst-mono lst-measure">
+                  {size === "sheet"
+                    ? words.sheetMeasure[state.options.stock]
+                    : words.rollMeasure[size].both}
+                </span>
+                <span className="lst-muted">{words.sizes[size].use}</span>
+              </label>
+            );
+          })}
         </fieldset>
         {state.options.size === "sheet" ? (
-          <>
+          <div className="lst-group">
+            <h3 className="lst-section">{words.paperGuides}</h3>
             <fieldset
-              className="hum-segmented lbl-segments"
+              className="hum-segmented lst-segments"
               aria-label={words.stockLabel}
             >
               {labelStocks.map((stock) => (
@@ -440,83 +642,31 @@ export function PrintLabels({
                 </button>
               ))}
             </fieldset>
-            <p className="lbl-muted">{words.stockNote(units)}</p>
-            <label className="lbl-switch">
-              <input
-                type="checkbox"
-                checked={state.options.cut_guides}
-                onChange={(e) =>
-                  dispatch({
-                    type: "options",
-                    options: { cut_guides: e.target.checked },
-                  })
-                }
-              />
-              {words.cutGuides}
-            </label>
-          </>
-        ) : null}
-        {record ? (
-          <div className="lbl-single-copies">
-            <span>{words.copiesLabel}</span>
-            <CopiesStepper
-              record={record}
-              copies={record.copies}
-              onChange={(copies) =>
-                dispatch({ type: "copies", key: labelKey(record), copies })
+            <p className="lst-muted">{words.stockNote(units)}</p>
+            <Switch
+              label={words.cutGuides}
+              checked={state.options.cut_guides}
+              onChange={(on) =>
+                dispatch({ type: "options", options: { cut_guides: on } })
               }
             />
           </div>
         ) : null}
-        {single ? (
-          <button
-            type="button"
-            className="lbl-link lbl-open-batch"
-            onClick={() => setSingle(false)}
-          >
-            {words.openBatch} →
-          </button>
-        ) : null}
-        <p className="lbl-total is-mono">
-          {words.total(summary.labels, summary.pages)}
-        </p>
-        {summary.tooMany ? (
-          <p className="hum-field-error">{words.tooMany}</p>
-        ) : null}
-        {banner ? (
-          <div className="lbl-banner" role="alert">
-            <p>{banner}</p>
-            {retry && canPrint ? (
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => run(retry)}
-              >
-                {words.tryAgain}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        <button
-          type="button"
-          className="hum-btn hum-btn--primary"
-          disabled={!canPrint}
-          onClick={() => run("print")}
-        >
-          {preparing &&
-          state.run.kind === "preparing" &&
-          state.run.handoff === "print"
-            ? words.preparing
-            : words.print(summary.labels)}
-        </button>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          disabled={!canPrint}
-          onClick={() => run("download")}
-        >
-          {words.download}
-        </button>
+        <div className="lst-group">
+          <h3 className="lst-section">{words.printedOnEvery}</h3>
+          <p className="lst-muted">{words.printedOnEveryBody}</p>
+        </div>
+        <div className="lst-rail-foot">
+          <p className="lst-total">
+            <span>{words.batchTotal}</span>
+            <span className="lst-mono">
+              {words.total(summary.labels, summary.pages)}
+            </span>
+          </p>
+          {problems}
+          {printButton}
+          {downloadButton}
+        </div>
       </section>
     </dialog>
   );

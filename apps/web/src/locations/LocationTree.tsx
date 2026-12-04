@@ -143,10 +143,10 @@ export function LocationTree({
       case "ContextMenu":
       case "F10":
         if (
-          !editable ||
           list ||
           !current ||
           current.asset ||
+          (!editable && (!labelSelection || current.id === null)) ||
           (event.key === "F10" && !event.shiftKey)
         )
           return;
@@ -178,7 +178,10 @@ export function LocationTree({
       {rows.slice(first, last).map((row, offset) => {
         const i = first + offset;
         const isSelected = i === selectedAt;
-        const menuAllowed = editable && !row.asset && !list;
+        const menuAllowed =
+          !row.asset &&
+          !list &&
+          (editable || (labelSelection && row.id !== null));
         const label =
           labelSelection && row.id
             ? {

@@ -5,6 +5,7 @@ import {
   assetFieldsOf,
   assetStateLabels,
   formatAssetValue,
+  type LabelRef,
   nameplateFields,
   placeName,
   recentArrival,
@@ -18,8 +19,11 @@ import {
   assetsCopy as words,
 } from "../assets-copy.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
-import { LabelChoice, type LabelSelection } from "../labels/LabelChoice.tsx";
-import { labelsCopy } from "../labels-copy.ts";
+import {
+  LabelChoice,
+  type LabelSelection,
+  SelectAllLabels,
+} from "../labels/LabelChoice.tsx";
 import { locationsCopy } from "../locations-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
@@ -150,16 +154,18 @@ export function AssetRowView({
 
 export function AssetColumns({
   menu = false,
-  labelSelection = false,
+  labelSelection,
+  labelRecords = [],
 }: {
   menu?: boolean;
-  labelSelection?: boolean;
+  labelSelection?: LabelSelection;
+  labelRecords?: readonly LabelRef[];
 }) {
   return (
     <tr>
       {labelSelection ? (
         <th scope="col" className="lbl-choice-cell">
-          <span className="sr-only">{labelsCopy.printMany}</span>
+          <SelectAllLabels records={labelRecords} selection={labelSelection} />
         </th>
       ) : null}
       <th scope="col" className="loc-col-code">
@@ -338,7 +344,13 @@ export function AssetPage({
           <>
             <table className="loc-table asset-table">
               <thead>
-                <AssetColumns labelSelection={Boolean(labelSelection)} />
+                <AssetColumns
+                  labelSelection={labelSelection}
+                  labelRecords={children.map((child) => ({
+                    kind: "asset",
+                    id: child.id,
+                  }))}
+                />
               </thead>
               <tbody>
                 {children.slice(start, start + tablePageSize).map((child) => (

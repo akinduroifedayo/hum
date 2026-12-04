@@ -15,6 +15,7 @@ import { type FormEvent, useMemo, useRef, useState } from "react";
 import { commandProblem } from "../asset-lifecycle-model.ts";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { lifecycleCopy as words } from "../assets-copy.ts";
+import { labelsCopy as labelWords } from "../labels-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 import type { Assets } from "./useAssets.ts";
@@ -557,9 +558,11 @@ function RestoreDialog(props: DialogProps) {
 export function AssetActions({
   asset,
   assets,
+  onEditCode,
 }: {
   asset: AssetRow;
   assets: Assets;
+  onEditCode?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -572,7 +575,7 @@ export function AssetActions({
     );
   if (assets.mayRetire && asset.state !== "retired")
     items.push({ label: words.retire, icon: "archive", kind: "retire" });
-  if (items.length === 0) return null;
+  if (items.length === 0 && !onEditCode) return null;
   const close = () => {
     setOpen(false);
     button.current?.focus();
@@ -619,6 +622,21 @@ export function AssetActions({
             }
           }}
         >
+          {onEditCode ? (
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              className="loc-menu-item"
+              onClick={() => {
+                close();
+                onEditCode();
+              }}
+            >
+              <Icon id="pencil" size={14} />
+              <span>{labelWords.editCode}</span>
+            </button>
+          ) : null}
           {items.map((item) => (
             <button
               key={item.kind}

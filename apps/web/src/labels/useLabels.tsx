@@ -216,6 +216,7 @@ export function useLabels({
     [],
   );
   const selection: LabelSelection = {
+    active: checked.siteId === siteId && checked.records.size > 0,
     has: (record) =>
       checked.siteId === siteId && checked.records.has(labelKey(record)),
     toggle: (record) =>
@@ -223,6 +224,15 @@ export function useLabels({
         const key = labelKey(record);
         const next = new Set(was.siteId === siteId ? was.records : []);
         if (!next.delete(key)) next.add(key);
+        return { siteId, records: next };
+      }),
+    setMany: (refs, on) =>
+      setChecked((was) => {
+        const next = new Set(was.siteId === siteId ? was.records : []);
+        for (const ref of refs) {
+          if (on) next.add(labelKey(ref));
+          else next.delete(labelKey(ref));
+        }
         return { siteId, records: next };
       }),
   };
@@ -239,6 +249,9 @@ export function useLabels({
     <>
       {selected.length > 0 && !printing ? (
         <div className="lbl-selection-bar">
+          <span className="lbl-selection-count" aria-hidden="true">
+            {selected.length}
+          </span>
           <span role="status">
             {words.selected({
               records: selected.length,
@@ -251,6 +264,7 @@ export function useLabels({
             className="hum-btn hum-btn--primary"
             onClick={() => print(selected)}
           >
+            <Icon id="printer" size={15} />
             {words.printMany}
           </button>
           <button

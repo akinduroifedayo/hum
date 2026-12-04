@@ -54,6 +54,8 @@ export type IconId =
   | "filter"
   | "phone"
   | "download"
+  | "printer"
+  | "link"
   | "source-import"
   | "source-sensor"
   | "source-agent";

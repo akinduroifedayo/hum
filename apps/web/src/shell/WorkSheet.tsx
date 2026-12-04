@@ -59,7 +59,7 @@ function crumbsFor(
       name: assets.form.kind === "edit" ? assetWords.edit : assetWords.newAsset,
     });
   const full = words.fullPath(all.map((c) => c.name));
-  if (all.length <= 4) return { shown: all, hidden: false, full };
+  if (all.length <= 3) return { shown: all, hidden: false, full };
   return {
     shown: [all[0] as Crumb, ...all.slice(-2)],
     hidden: true,
@@ -67,52 +67,24 @@ function crumbsFor(
   };
 }
 
-function LabelActions({
-  labels,
-  record,
-  mayEdit,
+function PrintLabelButton({
+  label,
+  onClick,
 }: {
-  labels?: {
-    print?: (
-      records: readonly LabelRecord[],
-      mode?: "single" | "batch",
-    ) => void;
-    editCode?: (record: LabelRecord & { code: string }) => void;
-  };
-  record: (LabelRecord & { code: string }) | null;
-  mayEdit: boolean;
+  label: string;
+  onClick: () => void;
 }) {
-  const { print, editCode } = labels ?? {};
-  if (!print && !(editCode && mayEdit && record)) return null;
   return (
-    <div className="loc-actions lbl-actions">
-      {editCode && mayEdit && record ? (
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={() => editCode(record)}
-        >
-          <Icon id="pencil" size={14} />
-          {labelWords.editCode}
-        </button>
-      ) : null}
-      {print ? (
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={() =>
-            print(
-              record ? [record] : [],
-              record?.kind === "asset" ? "single" : "batch",
-            )
-          }
-        >
-          {record?.kind === "asset"
-            ? labelWords.printOne
-            : labelWords.printMany}
-        </button>
-      ) : null}
-    </div>
+    <button
+      type="button"
+      className="hum-btn hum-btn--secondary lbl-header-print"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      <Icon id="printer" size={15} />
+      <span>{label}</span>
+    </button>
   );
 }
 
@@ -168,6 +140,32 @@ export function WorkSheet({
     assets.openAsset(row);
     body.current?.scrollTo(0, 0);
   };
+  const locationRow = selected ? tree?.get(selected) : undefined;
+  const record = asset
+    ? {
+        kind: "asset" as const,
+        id: asset.id,
+        name: asset.name,
+        code: asset.code,
+      }
+    : locationRow
+      ? {
+          kind: "location" as const,
+          id: locationRow.id,
+          name: locationRow.name,
+          code: locationRow.code,
+        }
+      : null;
+  const editCode = labels?.editCode;
+  const printLabels = labels?.print;
+  const printButton = printLabels ? (
+    <PrintLabelButton
+      label={asset ? labelWords.printOne : labelWords.printMany}
+      onClick={() =>
+        printLabels(record ? [record] : [], asset ? "single" : "batch")
+      }
+    />
+  ) : null;
   const addLocation = () => {
     assets.openLocation(selected);
     startAdd(selected);
@@ -189,7 +187,7 @@ export function WorkSheet({
             onClick={drawer.onOpen}
           >
             <Icon id="tree" size={14} />
-            {words.tree}
+            <span>{words.tree}</span>
           </button>
         ) : null}
         <nav aria-label={words.breadcrumb} className="loc-crumbs-nav">
@@ -255,6 +253,7 @@ export function WorkSheet({
           </div>
         ) : asset ? (
           <div className="loc-actions asset-header-actions">
+            {printButton}
             {asset.state === "retired" && assets.mayRetire ? (
               <button
                 type="button"
@@ -268,80 +267,72 @@ export function WorkSheet({
             {mayEditAsset ? (
               <button
                 type="button"
-                className="hum-btn hum-btn--secondary"
+                className="hum-btn hum-btn--secondary loc-compact-action"
+                aria-label={assetWords.edit}
+                title={assetWords.edit}
                 onClick={assets.startEdit}
               >
                 <Icon id="pencil" size={14} />
-                {assetWords.edit}
+                <span className="loc-compact-label">{assetWords.edit}</span>
               </button>
             ) : null}
-            <AssetActions asset={asset} assets={assets} />
+            <AssetActions
+              asset={asset}
+              assets={assets}
+              onEditCode={
+                editCode && mayEditAsset && record
+                  ? () => editCode(record)
+                  : undefined
+              }
+            />
             {assets.editable &&
             asset.state !== "retired" &&
             (!assets.activeDetail || mayEditAsset) ? (
               <button
                 type="button"
-                className="hum-btn hum-btn--primary"
+                className="hum-btn hum-btn--primary loc-compact-action"
+                aria-label={assetWords.addChild}
+                title={assetWords.addChild}
                 onClick={() => assets.startCreate(asset.location_id, asset)}
               >
                 <Icon id="plus" size={14} />
-                {assetWords.addChild}
+                <span className="loc-compact-label">{assetWords.addChild}</span>
               </button>
             ) : null}
           </div>
-        ) : !emptySite && (editable || assets.editable) ? (
+        ) : !emptySite && (editable || assets.editable || printButton) ? (
           <div
             className={`loc-actions asset-header-actions${edit.kind === "adding" ? " is-quiet" : ""}`}
           >
+            {printButton}
             {editable ? (
               <button
                 type="button"
-                className="hum-btn hum-btn--secondary"
+                className="hum-btn hum-btn--secondary loc-compact-action"
+                aria-label={words.addLocation}
+                title={words.addLocation}
                 onClick={addLocation}
               >
-                {words.addLocation}
+                <span className="loc-compact-only">
+                  <Icon id="pin" size={14} />
+                </span>
+                <span className="loc-compact-label">{words.addLocation}</span>
               </button>
             ) : null}
             {assets.editable ? (
               <button
                 type="button"
-                className="hum-btn hum-btn--primary"
+                className="hum-btn hum-btn--primary loc-compact-action"
+                aria-label={assetWords.newAsset}
+                title={assetWords.newAsset}
                 onClick={() => assets.startCreate(selected)}
               >
                 <Icon id="plus" size={14} />
-                {assetWords.newAsset}
+                <span className="loc-compact-label">{assetWords.newAsset}</span>
               </button>
             ) : null}
           </div>
         ) : null}
-        {form ? null : (
-          <LabelActions
-            labels={labels}
-            record={
-              asset
-                ? {
-                    kind: "asset",
-                    id: asset.id,
-                    name: asset.name,
-                    code: asset.code,
-                  }
-                : selected === null
-                  ? null
-                  : (() => {
-                      const row = tree?.get(selected);
-                      return row
-                        ? {
-                            kind: "location",
-                            id: row.id,
-                            name: row.name,
-                            code: row.code,
-                          }
-                        : null;
-                    })()
-            }
-            mayEdit={asset ? Boolean(mayEditAsset) : editable}
-          />
-        )}
       </header>
       <div
         className="loc-body"
@@ -599,7 +590,14 @@ function Contents({
       </div>
       <table className="loc-table asset-table">
         <thead>
-          <AssetColumns menu labelSelection={Boolean(labelSelection)} />
+          <AssetColumns
+            menu
+            labelSelection={labelSelection}
+            labelRecords={[
+              ...kids.map((row) => ({ kind: "location" as const, id: row.id })),
+              ...roots.map((row) => ({ kind: "asset" as const, id: row.id })),
+            ]}
+          />
         </thead>
         <tbody>
           {edit.kind === "adding" ? (
@@ -696,12 +694,13 @@ function ContentRow({
   onMenu: (at: { x: number; y: number }) => void;
   labelSelection?: LabelSelection;
 }) {
+  const mayOpenMenu = editable || Boolean(labelSelection);
   return (
     <tr
       className="loc-content-row"
       onClick={onOpen}
       onContextMenu={(e) => {
-        if (!editable) return;
+        if (!mayOpenMenu) return;
         e.preventDefault();
         onMenu({ x: e.clientX, y: e.clientY });
       }}
@@ -726,7 +725,7 @@ function ContentRow({
           }}
           onKeyDown={(e) => {
             if (
-              editable &&
+              mayOpenMenu &&
               (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey))
             ) {
               e.preventDefault();
@@ -742,7 +741,7 @@ function ContentRow({
       <td className="asset-col-type">{words.location}</td>
       <td className="asset-col-state loc-count">{assetWords.count(inside)}</td>
       <td className="loc-col-menu">
-        {editable ? (
+        {mayOpenMenu ? (
           <button
             type="button"
             className="loc-row-more"

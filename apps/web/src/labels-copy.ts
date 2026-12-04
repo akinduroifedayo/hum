@@ -13,9 +13,21 @@ export const labelsCopy = {
   printOne: "Print QR label",
   printMany: "Print QR labels",
   title: "Print QR labels",
+  breadcrumb: "Assets",
+  pureBw: "Pure B&W preview",
+  pageOf: (page: number, pages: number) => `Page ${n(page)} of ${n(pages)}`,
+  prevPage: "Previous page",
+  nextPage: "Next page",
   openBatch: "Open batch print",
   chooseLabels: (count: number) => `Choose labels · ${n(count)}`,
+  pickerTitle: "Choose labels",
+  labelCount: (labels: number) => plural(labels, "label", "labels"),
+  pickedKinds: (locations: number, assets: number) =>
+    `${plural(locations, "location", "locations")} · ${plural(assets, "asset", "assets")}`,
+  clearShort: "Clear",
   copiesLabel: "Copies",
+  singleNote: (code: string | null) =>
+    `Carries a permanent link so editing ${code ?? "the code"} or its name never breaks this label. Need many labels?`,
   pickLocation: (name: string, count: number) => `Select ${name} (${n(count)})`,
   close: "Close",
   qrCard: "QR label",
@@ -44,26 +56,51 @@ export const labelsCopy = {
   resetSearch: "Reset search",
   searchScope: "Search finds names and codes at this site.",
   size: "Size",
+  labelSize: "Label size",
   sizes: {
-    small: { name: "Small sticker", detail: "25 × 50 mm · 1 × 2 in" },
-    standard: { name: "Standard label", detail: "50 × 75 mm · 2 × 3 in" },
-    sheet: { name: "Office printer sheet", detail: "10 labels a sheet" },
-  } satisfies Record<LabelSize, { name: string; detail: string }>,
-  thermal: "Thermal: PDF at exact label size",
+    small: { name: "Small sticker", use: "Thermal: PDF at exact label size" },
+    standard: { name: "Standard label", use: "Default plant tag for machines" },
+    sheet: {
+      name: "Office printer sheet",
+      use: "Laser printer, Letter or A4 stock",
+    },
+  } satisfies Record<LabelSize, { name: string; use: string }>,
+  rollMeasure: {
+    small: { metric: "25 × 50 mm", both: "25 × 50 mm · 1 × 2 in" },
+    standard: { metric: "50 × 75 mm", both: "50 × 75 mm · 2 × 3 in" },
+  } satisfies Record<
+    Exclude<LabelSize, "sheet">,
+    { metric: string; both: string }
+  >,
+  sheetMeasure: {
+    avery_5163:
+      "Avery\u00a05163 · 4\u00a0×\u00a02\u00a0in · 10\u00a0/\u00a0page",
+    avery_l7173:
+      "Avery\u00a0L7173 · 99.1\u00a0×\u00a057\u00a0mm · 10\u00a0/\u00a0page",
+  } satisfies Record<LabelStock, string>,
+  sheetRow: (stock: LabelStock, labels: number) =>
+    `${stock === "avery_l7173" ? "Avery L7173" : "Avery 5163"} · ${plural(labels, "label", "labels")}`,
+  bedHeading: {
+    small: "Small sticker · 25 × 50 mm · 1 × 2 in · 1 per page",
+    standard: "Standard label · 50 × 75 mm · 2 × 3 in · 1 per page",
+    avery_5163: "Avery 5163 · US Letter · 4 × 2 in · 10 per sheet",
+    avery_l7173: "Avery L7173 · A4 · 99.1 × 57 mm · 10 per sheet",
+  } satisfies Record<Exclude<LabelSize, "sheet"> | LabelStock, string>,
+  paperGuides: "Paper & guides",
   stockLabel: "Paper stock",
   stocks: {
     avery_5163: "5163 · Letter",
     avery_l7173: "L7173 · A4",
   } satisfies Record<LabelStock, string>,
   stockNote: (units: "us" | "metric") =>
-    units === "metric"
-      ? "Picked because your organisation uses metric units."
-      : "Picked because your organisation uses US units.",
+    `Picked because your organisation uses ${units === "metric" ? "metric" : "US"} units. Avery 5163 on Letter, Avery L7173 on A4; both 10 labels a page.`,
   cutGuides: "Print cut guides (plain paper)",
+  printedOnEvery: "Printed on every label",
+  printedOnEveryBody:
+    "QR code (permanent link), code, and name in pure black and white. Editing a code or name later never breaks printed labels.",
+  batchTotal: "Batch total",
   total: (labels: number, pages: number) =>
     `${plural(labels, "label", "labels")} · ${plural(pages, "page", "pages")}`,
-  sheetCaption: (stock: LabelStock, pages: number) =>
-    `${stock === "avery_5163" ? "Avery 5163 · Letter" : "Avery L7173 · A4"} · ${plural(pages, "page", "pages")}`,
   print: (labels: number) =>
     labels === 1 ? "Print 1 label" : `Print ${n(labels)} labels`,
   download: "Download PDF",

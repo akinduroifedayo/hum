@@ -591,6 +591,12 @@ export function Shell({
               assets={assets}
               siteName={site.name}
               onAssetForm={compact ? closeTray : undefined}
+              onEditCode={labelActions.editCode}
+              onPrint={
+                labelActions.print
+                  ? (record) => labelActions.print?.([record], "batch")
+                  : undefined
+              }
             />
             <MoveDialog locations={locations} siteName={site.name} />
           </>

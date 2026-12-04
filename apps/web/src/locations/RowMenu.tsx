@@ -1,5 +1,7 @@
+import type { LabelRecord } from "@hum/session";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef } from "react";
 import { assetsCopy } from "../assets-copy.ts";
+import { labelsCopy } from "../labels-copy.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
@@ -19,13 +21,17 @@ export function RowMenu({
   assets,
   siteName,
   onAssetForm,
+  onEditCode,
+  onPrint,
 }: {
   locations: Locations;
   assets: Assets;
   siteName: string;
   onAssetForm?: () => void;
+  onEditCode?: (record: LabelRecord & { code: string }) => void;
+  onPrint?: (record: LabelRecord) => void;
 }) {
-  const { menu, state, closeMenu, startAdd, startRename, startMove } =
+  const { menu, state, editable, closeMenu, startAdd, startRename, startMove } =
     locations;
   const ref = useRef<HTMLDivElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
@@ -62,14 +68,14 @@ export function RowMenu({
   if (target !== null && !row) return null;
   const name = row?.name ?? siteName;
 
-  const items: Item[] = [
-    {
+  const items: Item[] = [];
+  if (editable)
+    items.push({
       label: words.addInside(name),
       icon: "pin",
       run: () => startAdd(target),
-    },
-  ];
-  if (assets.editable)
+    });
+  if (editable && assets.editable)
     items.push({
       label: assetsCopy.newAssetIn(name),
       icon: "plus",
@@ -78,7 +84,7 @@ export function RowMenu({
         assets.startCreate(target);
       },
     });
-  if (row)
+  if (editable && row)
     items.push(
       {
         label: words.rename,
@@ -88,6 +94,30 @@ export function RowMenu({
       },
       { label: words.move, icon: "move", run: () => startMove(row.id) },
     );
+
+  const record = row
+    ? { kind: "location" as const, id: row.id, name: row.name, code: row.code }
+    : null;
+  if (record && onEditCode)
+    items.push({
+      label: labelsCopy.editCode,
+      icon: "pencil",
+      run: () => {
+        close();
+        onEditCode(record);
+      },
+    });
+
+  if (record && onPrint)
+    items.push({
+      label: labelsCopy.printMany,
+      icon: "printer",
+      run: () => {
+        close();
+        onPrint(record);
+      },
+    });
+  if (items.length === 0) return null;
 
   const close = () => {
     closeMenu();
