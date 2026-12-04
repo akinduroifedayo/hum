@@ -1178,7 +1178,7 @@ Paper: [M2 · #148 Checklists](https://app.paper.design/file/01M8VRSAAEZQM9P541T
   - A technician can record results, sign off and raise a follow-up while offline. Hum saves each on the device and syncs it as an add-only record.
   - If two devices record the same step, the first result to reach Hum counts toward completion. Keep both results in the audit trail.
   - A result that reaches Hum after sign-off appears as “Recorded after sign-off” and goes to the supervisor review queue (148-22).
-  - WO-1057’s starting status still waits on Q13.
+  - WO-1057 starts **Approved** as a follow-up (WO rules 13 and 24).
 
 **References.** [Typeform](https://mobbin.com/screens/9e432697-63a5-447c-8ace-cb78fc840711) for type and required controls at the selected field, [7shifts](https://mobbin.com/screens/7aca54e7-0218-4242-a597-adac752c9f34) for a short vertical list setup, and [Things 3](https://mobbin.com/screens/51b7617b-3a79-46c7-91e8-035532e61050) for a continuous, sectioned list. Paper comparisons: 148-35 vs Atlas work order with inline tasks (no comparable competitor authoring view in the teardown), 148-36 vs MaintainX Procedure and the unobstructed part of Limble Instructions, 148-37 vs MaintainX handwritten sign-off. UpKeep's PM marketing composite and the obscured Limble callout are excluded. Source crops stay private.
 
