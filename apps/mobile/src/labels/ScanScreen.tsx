@@ -289,15 +289,32 @@ function Sheet({
 }) {
   const { colors } = useShell();
   const insets = useSafeAreaInsets();
+  const body = [
+    styles.sheetBody,
+    { paddingBottom: insets.bottom + spacing.lg },
+  ];
+  // Docked above the keyboard, the whole sheet scrolls so a short window keeps the input, matches and action reachable.
+  if (docked)
+    return (
+      <ScrollView
+        style={[
+          styles.sheet,
+          styles.docked,
+          { backgroundColor: colors.surface },
+        ]}
+        contentContainerStyle={body}
+        keyboardShouldPersistTaps="handled"
+      >
+        {children}
+      </ScrollView>
+    );
   return (
     <View
       style={[
         styles.sheet,
-        docked && styles.docked,
-        {
-          backgroundColor: colors.surface,
-          paddingBottom: insets.bottom + spacing.lg,
-        },
+        styles.floating,
+        body,
+        { backgroundColor: colors.surface },
       ]}
     >
       {children}
@@ -419,13 +436,14 @@ function TypeCode({
 }) {
   const { colors, platform } = useShell();
   const insets = useSafeAreaInsets();
+  const header = insets.top + spacing.sm + touchTarget[platform].size;
   // Android's modal window resizes for the keyboard itself (adjustResize); padding too would lift the sheet twice.
   return (
     <KeyboardAvoidingView
       behavior="padding"
       enabled={platform === "ios"}
       pointerEvents="box-none"
-      style={[styles.keyboardFrame, { paddingTop: insets.top }]}
+      style={[styles.keyboardFrame, { paddingTop: header }]}
     >
       <Sheet docked>
         <HumText type="title-section" color={colors.textPrimary}>
@@ -448,13 +466,13 @@ function TypeCode({
             { borderColor: colors.hairlineStrong, color: colors.textPrimary },
           ]}
         />
-        <ScrollView style={styles.matches} keyboardShouldPersistTaps="handled">
-          {query.trim() !== "" && matches.length === 0 ? (
-            <HumText type="body" color={colors.textMuted}>
-              {words.noMatch(query.trim())}
-            </HumText>
-          ) : (
-            matches.map((m) => (
+        {query.trim() !== "" && matches.length === 0 ? (
+          <HumText type="body" color={colors.textMuted}>
+            {words.noMatch(query.trim())}
+          </HumText>
+        ) : (
+          <View>
+            {matches.map((m) => (
               <Press
                 key={`${m.record.kind}:${m.record.id}`}
                 label={`${m.record.code ?? ""} ${m.record.name}`}
@@ -472,9 +490,9 @@ function TypeCode({
                   {m.record.name}
                 </HumText>
               </Press>
-            ))
-          )}
-        </ScrollView>
+            ))}
+          </View>
+        )}
         <TextButton label={words.results.scanAgain} onPress={onClose} />
       </Sheet>
     </KeyboardAvoidingView>
@@ -511,15 +529,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
   },
   sheet: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    gap: spacing.md,
-    padding: screenMargin,
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,
   },
+  floating: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  sheetBody: { gap: spacing.md, padding: screenMargin },
   keyboardFrame: {
     position: "absolute",
     top: 0,
@@ -528,7 +542,7 @@ const styles = StyleSheet.create({
     left: 0,
     justifyContent: "flex-end",
   },
-  docked: { position: "relative", flexShrink: 1 },
+  docked: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
   card: {
     padding: spacing.md,
     borderWidth: 1,
@@ -542,7 +556,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     fontSize: 17,
   },
-  matches: { maxHeight: 260, flexShrink: 1 },
   match: {
     paddingVertical: spacing.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,
