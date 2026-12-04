@@ -6,13 +6,27 @@ import {
   assetStateLabels,
   formatAssetValue,
   nameplateFields,
+  placeName,
+  recentArrival,
 } from "@hum/session";
 import { type ReactNode, useState } from "react";
+import { whenText } from "../asset-lifecycle-model.ts";
 import { Drawing } from "../asset-types/Drawing.tsx";
-import { nameplateLabels, assetsCopy as words } from "../assets-copy.ts";
+import {
+  lifecycleCopy,
+  nameplateLabels,
+  assetsCopy as words,
+} from "../assets-copy.ts";
 import { locationsCopy } from "../locations-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
-import type { IconId } from "../shell-model.ts";
+import {
+  ActivityList,
+  ArrivalNote,
+  MovedOut,
+  RailTabs,
+  RetiredBanner,
+} from "./AssetActivity.tsx";
+import { stateIcon } from "./AssetDialogs.tsx";
 import type { Assets } from "./useAssets.ts";
 
 const date = new Intl.DateTimeFormat("en-GB", {
@@ -22,13 +36,6 @@ const date = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 const dateText = (value: string) => date.format(new Date(value));
-
-const stateIcon: Record<AssetState, IconId> = {
-  in_service: "power",
-  out_of_service: "pause",
-  in_storage: "cube",
-  retired: "archive",
-};
 
 function State({ state }: { state: AssetState }) {
   return (
@@ -172,6 +179,9 @@ export function AssetPage({
     detail?.ok && type ? assetFieldsOf(type, detail.value.field_values) : null;
   return (
     <div className="asset-page">
+      {row.state === "retired" ? (
+        <RetiredBanner asset={row} assets={assets} />
+      ) : null}
       <div className="asset-title">
         <div className="asset-title-line">
           <Drawing
@@ -190,6 +200,9 @@ export function AssetPage({
         </div>
         <State state={row.state} />
       </div>
+      {row.state !== "retired" ? (
+        <ArrivalNote asset={row} assets={assets} />
+      ) : null}
       {!detail ? (
         <div
           className="asset-section asset-detail-skeleton"
@@ -321,6 +334,7 @@ export function AssetPage({
           <p className="asset-empty">{words.noChildAssets}</p>
         )}
       </section>
+      <MovedOut place={{ kind: "asset", id: row.id }} assets={assets} />
     </div>
   );
 }
@@ -328,16 +342,35 @@ export function AssetPage({
 function Value({
   label,
   mono,
+  action,
+  sub,
   children,
 }: {
   label: string;
   mono?: boolean;
+  /** An inline text action, shown only to roles that may use it. */
+  action?: { label: string; run: () => void };
+  sub?: string;
   children: ReactNode;
 }) {
   return (
     <div>
-      <dt>{label}</dt>
-      <dd className={mono ? "loc-code" : undefined}>{children}</dd>
+      <dt>
+        {label}
+        {action ? (
+          <button
+            type="button"
+            className="asset-inline-action"
+            onClick={action.run}
+          >
+            {action.label}
+          </button>
+        ) : null}
+      </dt>
+      <dd className={mono ? "loc-code" : undefined}>
+        {children}
+        {sub ? <small className="asset-rail-sub">{sub}</small> : null}
+      </dd>
     </div>
   );
 }
@@ -355,65 +388,111 @@ export function AssetRail({
   const parents = assets.tree.parents(asset.id);
   const path = assets.tree.locationPath(asset.id);
   const type = assets.assetTypes.get(asset.asset_type_id ?? "");
+  const now = new Date();
+  const moved = recentArrival(assets.recentMoves, asset.id, now);
+  const arrival = moved
+    ? lifecycleCopy.movedFrom(
+        placeName(assets.tree, {
+          location_id: moved.from_location_id,
+          parent_id: moved.from_parent_id,
+        }),
+        whenText(moved.created_at, now, assets.timeZone),
+      )
+    : undefined;
   return (
     <aside className="shell-rail asset-rail" aria-label={words.detailsLabel}>
       <div className="rail-head">
-        <h2 className="loc-rail-heading">{locationsCopy.details}</h2>
+        <RailTabs
+          assets={assets}
+          count={
+            assets.activity?.ok ? assets.activity.value.events.length : null
+          }
+        />
       </div>
       <div className="rail-body">
-        <dl className="asset-rail-items">
-          <Value label={words.state}>
-            <State state={detail?.state ?? asset.state} />
-          </Value>
-          <Value label={words.type}>
-            {type?.name ?? (asset.asset_type_id ? "—" : words.noType)}
-          </Value>
-          <Value label={words.locationPath}>
-            <ol className="asset-rail-path">
-              <li>
-                <button
-                  type="button"
-                  className="loc-crumb"
-                  onClick={() => assets.openLocation(null)}
-                >
-                  {siteName}
-                </button>
-              </li>
-              {path.map((location) => (
-                <li key={location.id}>
-                  <button
-                    type="button"
-                    className="loc-crumb"
-                    onClick={() => assets.openLocation(location.id)}
-                  >
-                    {location.name}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </Value>
-          <Value label={words.assetPath}>
-            <ol className="asset-rail-path">
-              {parents.map((parent) => (
-                <li key={parent.id}>
-                  <button
-                    type="button"
-                    className="loc-crumb"
-                    onClick={() => assets.openAsset(parent)}
-                  >
-                    {parent.name}
-                  </button>
-                </li>
-              ))}
-              <li aria-current="page">{asset.name}</li>
-            </ol>
-          </Value>
-          {detail ? (
-            <Value label={words.added}>
-              {dateText(detail.created_at)} · {detail.created_by}
+        {assets.railTab === "activity" ? (
+          <ActivityList
+            activity={assets.activity}
+            place={{ kind: "asset", id: asset.id }}
+            timeZone={assets.timeZone}
+            onRetry={assets.reloadActivity}
+          />
+        ) : (
+          <dl className="asset-rail-items">
+            <Value
+              label={words.state}
+              action={
+                assets.mayMove
+                  ? {
+                      label: lifecycleCopy.change,
+                      run: () => assets.openDialog("state"),
+                    }
+                  : undefined
+              }
+            >
+              <State state={detail?.state ?? asset.state} />
             </Value>
-          ) : null}
-        </dl>
+            <Value label={words.type}>
+              {type?.name ?? (asset.asset_type_id ? "—" : words.noType)}
+            </Value>
+            <Value
+              label={words.locationPath}
+              action={
+                assets.mayMove
+                  ? {
+                      label: lifecycleCopy.move,
+                      run: () => assets.openDialog("move"),
+                    }
+                  : undefined
+              }
+              sub={arrival}
+            >
+              <ol className="asset-rail-path">
+                <li>
+                  <button
+                    type="button"
+                    className="loc-crumb"
+                    onClick={() => assets.openLocation(null)}
+                  >
+                    {siteName}
+                  </button>
+                </li>
+                {path.map((location) => (
+                  <li key={location.id}>
+                    <button
+                      type="button"
+                      className="loc-crumb"
+                      onClick={() => assets.openLocation(location.id)}
+                    >
+                      {location.name}
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </Value>
+            <Value label={words.assetPath}>
+              <ol className="asset-rail-path">
+                {parents.map((parent) => (
+                  <li key={parent.id}>
+                    <button
+                      type="button"
+                      className="loc-crumb"
+                      onClick={() => assets.openAsset(parent)}
+                    >
+                      {parent.name}
+                    </button>
+                  </li>
+                ))}
+                <li aria-current="page">{asset.name}</li>
+              </ol>
+            </Value>
+            {detail ? (
+              <Value label={words.added}>
+                {dateText(detail.created_at)} · {detail.created_by}
+              </Value>
+            ) : null}
+          </dl>
+        )}
       </div>
     </aside>
   );

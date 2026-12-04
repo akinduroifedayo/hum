@@ -122,8 +122,8 @@ export function TypeDialog({
   }
 }
 
-/** The modal frame every asset type dialog shares: title, intro, close, body, footer. */
-function Modal({
+/** The modal frame the asset type and asset dialogs share: title, intro, close, body, footer. */
+export function Modal({
   width,
   title,
   intro,
@@ -134,7 +134,7 @@ function Modal({
   note,
   actions,
 }: {
-  width: 500 | 520 | 540 | 560 | 580;
+  width: 480 | 500 | 520 | 540 | 560 | 580;
   title: string;
   intro: string;
   busy: boolean;
@@ -253,7 +253,7 @@ function Secondary({
 }
 
 /** Label above, control, help, then the inline error, all tied to the control. */
-function Row({
+export function Row({
   id: given,
   label,
   help,

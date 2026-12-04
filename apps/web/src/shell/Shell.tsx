@@ -157,6 +157,7 @@ export function Shell({
     online: sites.online,
     onSessionChanged: sites.onSitesChanged,
     active: settings === "assets",
+    timeZone: site.time_zone,
   });
   const railless =
     Boolean(assets.form) || (load.kind === "loaded" && load.rows.length === 0);
@@ -231,6 +232,7 @@ export function Shell({
     />
   ) : (
     <Rail
+      assets={assets}
       state={locations.state}
       siteName={site.name}
       siteCode={site.code}

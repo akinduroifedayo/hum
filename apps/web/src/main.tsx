@@ -67,11 +67,7 @@ function Preview({ role }: { role: Role }) {
     [companyRole],
   );
   const assetsApi = useMemo(
-    () =>
-      createPreviewAssetsApi(
-        assetTypes.api,
-        can(role, "editAssetsAndLocations"),
-      ),
+    () => createPreviewAssetsApi(assetTypes.api, role),
     [assetTypes.api, role],
   );
   const choices = useMemo(() => {

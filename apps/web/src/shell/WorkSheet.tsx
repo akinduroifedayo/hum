@@ -1,6 +1,11 @@
 import type { AssetRow, LocationRow } from "@hum/session";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
-import { assetsCopy as assetWords } from "../assets-copy.ts";
+import {
+  assetsCopy as assetWords,
+  lifecycleCopy as lifecycleWords,
+} from "../assets-copy.ts";
+import { MovedOut } from "../locations/AssetActivity.tsx";
+import { AssetActions, AssetDialogs } from "../locations/AssetDialogs.tsx";
 import { AssetForm, formId } from "../locations/AssetForm.tsx";
 import {
   AssetColumns,
@@ -188,6 +193,16 @@ export function WorkSheet({
           </div>
         ) : asset ? (
           <div className="loc-actions asset-header-actions">
+            {asset.state === "retired" && assets.mayRetire ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => assets.openDialog("restore")}
+              >
+                <Icon id="history" size={14} />
+                {lifecycleWords.restore}
+              </button>
+            ) : null}
             {mayEditAsset ? (
               <button
                 type="button"
@@ -198,6 +213,7 @@ export function WorkSheet({
                 {assetWords.edit}
               </button>
             ) : null}
+            <AssetActions asset={asset} assets={assets} />
             {assets.editable &&
             asset.state !== "retired" &&
             (!assets.activeDetail || mayEditAsset) ? (
@@ -398,6 +414,7 @@ export function WorkSheet({
         ) : null}
       </div>
       {rail}
+      <AssetDialogs assets={assets} notify={notify} />
     </main>
   );
 }
@@ -555,6 +572,9 @@ function Contents({
         </tbody>
       </table>
       <TablePager page={currentPage} count={count} onPage={setPage} />
+      {selected !== null ? (
+        <MovedOut place={{ kind: "location", id: selected }} assets={assets} />
+      ) : null}
     </>
   );
 }

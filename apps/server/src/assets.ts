@@ -7,10 +7,16 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  type Action,
+  type ActivityName,
   ASSET_REFUSALS,
+  type AssetActivity,
   type AssetChanges,
+  type AssetCommand,
   type AssetDetail,
   type AssetError,
+  type AssetEvent,
+  type AssetEventKind,
   type AssetFieldValue,
   type AssetRefusal,
   type AssetRow,
@@ -19,8 +25,12 @@ import {
   type AssetTypeField,
   type AssetValueProblem,
   type AssetValues,
+  assetCommandAction,
   assetNameProblem,
+  assetReasonProblem,
+  assetReasonValue,
   assetValueProblem,
+  can,
   creatableAssetStates,
   isAssetState,
   type NameplateField,
@@ -28,14 +38,24 @@ import {
   nameplateFields,
   nameplateProblem,
   nameplateValue,
+  type PlaceRef,
+  type Role,
+  roles,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
-import { mayDo, mayEditAssets, rolesAt, siteVisibleTo } from "./access.ts";
+import {
+  type HeldRoles,
+  mayDo,
+  mayEditAssets,
+  rolesAt,
+  siteVisibleTo,
+} from "./access.ts";
 
 /**
  * Assets in the trees (#70): every live asset of a site, one asset's page,
  * and creating and editing an asset's own fields. Location, parent and state
- * are set when the asset is made; moves and state changes are later tickets.
+ * change only through an `AssetCommand` (#71), which `applyAssetCommand`
+ * judges whole for the API and for sync alike.
  * The database assigns the code and checks where an asset sits; this service
  * checks names, nameplate and extra-field values first so it can answer with
  * the field and problem.
@@ -57,6 +77,16 @@ export interface AssetsService {
     id: string,
     changes: AssetChanges,
   ): Promise<{ asset: AssetDetail } | AssetError>;
+  command(
+    personId: string,
+    id: string,
+    command: AssetCommand,
+  ): Promise<{ asset: AssetDetail } | AssetError>;
+  /** State and place events on an asset, or moves in and out of a place. */
+  activity(
+    personId: string,
+    place: PlaceRef,
+  ): Promise<AssetActivity | AssetError>;
 }
 
 type Db = Pool | PoolClient;
@@ -67,16 +97,22 @@ const ROW_COLUMNS =
   "a.id, a.site_id, a.location_id, a.parent_id, a.name, a.code, a.state, a.asset_type_id, a.version";
 
 const DETAIL_COLUMNS = `${ROW_COLUMNS}, a.make, a.model, a.serial_number,
-  a.installed_on::text AS installed_on, a.field_values, a.created_at, a.updated_at,
-  coalesce(p.name, a.created_by) AS created_by`;
+  a.installed_on::text AS installed_on, a.field_values, a.field_versions,
+  a.created_at, a.updated_at, coalesce(p.name, a.created_by) AS created_by`;
 
 type DbDetail = Omit<
   AssetDetail,
-  "created_at" | "updated_at" | "may_edit" | "field_values"
+  | "created_at"
+  | "updated_at"
+  | "may_edit"
+  | "may_move"
+  | "may_retire"
+  | "field_values"
 > & {
   created_at: Date;
   updated_at: Date;
   field_values: AssetValues;
+  field_versions: Record<string, number>;
 };
 
 interface StoredField {
@@ -104,7 +140,8 @@ function toRow(row: AssetRow): AssetRow {
   };
 }
 
-function toDetail(row: DbDetail, mayEdit: boolean): AssetDetail {
+function toDetail(row: DbDetail, held: HeldRoles): AssetDetail {
+  const live = row.state !== "retired";
   return {
     ...toRow(row),
     make: row.make,
@@ -115,7 +152,9 @@ function toDetail(row: DbDetail, mayEdit: boolean): AssetDetail {
     created_at: row.created_at.toISOString(),
     created_by: row.created_by,
     updated_at: row.updated_at.toISOString(),
-    may_edit: mayEdit && row.state !== "retired",
+    may_edit: live && mayEditAssets(held),
+    may_move: live && mayDo(held, "moveAsset"),
+    may_retire: mayDo(held, "retireAsset"),
   };
 }
 
@@ -246,11 +285,18 @@ const CREATE_KEYS = [
   "field_values",
 ] as const;
 
-export function createAssetsService({ pool }: { pool: Pool }): AssetsService {
+export function createAssetsService({
+  pool,
+  now = () => new Date(),
+}: {
+  pool: Pool;
+  /** The clock the 7 days of `recent_moves` count from. */
+  now?: () => Date;
+}): AssetsService {
   async function write<T>(
     personId: string,
-    fn: (tx: ActorTx) => Promise<T | AssetError>,
-  ): Promise<T | AssetError> {
+    fn: (tx: ActorTx) => Promise<T>,
+  ): Promise<T | { error: AssetRefusal }> {
     try {
       return await withActor(pool, personId, fn);
     } catch (err) {
@@ -288,7 +334,7 @@ export function createAssetsService({ pool }: { pool: Pool }): AssetsService {
       return { error: "id_taken" };
     const row = await readDetail(pool, stored.id);
     const held = await rolesAt(pool, personId, row.site_id);
-    return { asset: toDetail(row, mayEditAssets(held)), created: false };
+    return { asset: toDetail(row, held), created: false };
   }
 
   return {
@@ -305,9 +351,20 @@ export function createAssetsService({ pool }: { pool: Pool }): AssetsService {
          ORDER BY length(a.code), a.code, a.id`,
         [siteId],
       );
+      const moves = await pool.query<DbEvent>(
+        `SELECT ${EVENT_COLUMNS} FROM asset_event e
+         WHERE e.site_id = $1
+           AND e.kind IN ('move', 'moved_up', 'moved_with_parent')
+           AND e.created_at > $2::timestamptz - interval '7 days'
+         ORDER BY e.created_at DESC, e.id`,
+        [siteId, now()],
+      );
       return {
         assets: res.rows,
         may_edit: mayEditAssets(held),
+        may_move: mayDo(held, "moveAsset"),
+        may_retire: mayDo(held, "retireAsset"),
+        recent_moves: moves.rows.map(toEvent),
       };
     },
 
@@ -323,7 +380,7 @@ export function createAssetsService({ pool }: { pool: Pool }): AssetsService {
       if (!row) return { error: "not_found" };
       const held = await rolesAt(pool, personId, row.site_id);
       if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
-      return { asset: toDetail(row, mayEditAssets(held)) };
+      return { asset: toDetail(row, held) };
     },
 
     async create(personId, siteId, input) {
@@ -333,8 +390,8 @@ export function createAssetsService({ pool }: { pool: Pool }): AssetsService {
         siteId,
       );
       if (!organisationId) return { error: "not_found" };
-      if (!mayEditAssets(await rolesAt(pool, personId, siteId)))
-        return { error: "role_refused" };
+      const held = await rolesAt(pool, personId, siteId);
+      if (!mayEditAssets(held)) return { error: "role_refused" };
       const own = readOwnFields(input);
       if ("error" in own) return own;
       const state: AssetState = input.state ?? "in_service";
@@ -375,7 +432,7 @@ export function createAssetsService({ pool }: { pool: Pool }): AssetsService {
             field_values: JSON.stringify(input.field_values),
           });
           return {
-            asset: toDetail(await readDetail(tx.client, made.id), true),
+            asset: toDetail(await readDetail(tx.client, made.id), held),
             created: true,
           };
         });
@@ -461,12 +518,366 @@ export function createAssetsService({ pool }: { pool: Pool }): AssetsService {
         }
 
         if (Object.keys(next).length === 0)
-          return { asset: toDetail(current, true) };
+          return { asset: toDetail(current, held) };
         await updateRecord(tx, "asset", id, next);
-        return { asset: toDetail(await readDetail(tx.client, id), true) };
+        return { asset: toDetail(await readDetail(tx.client, id), held) };
       });
     },
+
+    async command(personId, id, command) {
+      const result = await write(personId, (tx) =>
+        applyAssetCommand(tx, personId, id, command),
+      );
+      if ("error" in result)
+        return result.error === "wrong_site" ? { error: "not_found" } : result;
+      return { asset: toDetail(result.row, result.held) };
+    },
+
+    async activity(personId, place) {
+      const table = place.kind === "asset" ? "asset" : "location";
+      const found = await pool.query<{ site_id: string }>(
+        `SELECT x.site_id FROM ${table} x JOIN site s ON s.id = x.site_id
+         WHERE x.id = $2::uuid AND x.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+        [personId, place.id],
+      );
+      const siteId = found.rows[0]?.site_id;
+      if (!siteId) return { error: "not_found" };
+      if (!mayDo(await rolesAt(pool, personId, siteId), "readSiteRecords"))
+        return { error: "not_found" };
+      // An asset's own events, and moves in and out of it as a place; a
+      // location's moves in and out.
+      const res = await pool.query<DbEvent>(
+        place.kind === "asset"
+          ? `SELECT ${EVENT_COLUMNS} FROM asset_event e
+             WHERE e.asset_id = $1
+                OR ((e.from_parent_id = $1 OR e.to_parent_id = $1)
+                    AND e.kind IN ('move', 'moved_up')
+                    AND e.from_parent_id IS DISTINCT FROM e.to_parent_id)
+             ORDER BY e.created_at DESC, e.id`
+          : `SELECT ${EVENT_COLUMNS} FROM asset_event e
+             WHERE (e.from_location_id = $1 OR e.to_location_id = $1)
+               AND e.kind IN ('move', 'moved_up')
+               AND (e.from_location_id <> e.to_location_id
+                    OR (e.from_parent_id IS NULL) <> (e.to_parent_id IS NULL))
+             ORDER BY e.created_at DESC, e.id`,
+        [place.id],
+      );
+      const events = res.rows.map(toEvent);
+      const ids = [
+        ...new Set(
+          events.flatMap((e) =>
+            [
+              e.asset_id,
+              e.cause_asset_id,
+              e.from_location_id,
+              e.from_parent_id,
+              e.to_location_id,
+              e.to_parent_id,
+            ].filter((x): x is string => x !== null),
+          ),
+        ),
+      ];
+      const named = await pool.query<ActivityName & { id: string }>(
+        `SELECT id::text, name, code FROM asset WHERE id = ANY($1::uuid[]) AND site_id = $2
+         UNION ALL
+         SELECT id::text, name, code FROM location WHERE id = ANY($1::uuid[]) AND site_id = $2`,
+        [ids, siteId],
+      );
+      return {
+        events,
+        names: Object.fromEntries(
+          named.rows.map((r) => [r.id, { name: r.name, code: r.code }]),
+        ),
+      };
+    },
   };
+}
+
+const EVENT_COLUMNS = `e.id, e.site_id, e.asset_id, e.kind, e.cause_asset_id,
+  e.from_state, e.to_state, e.from_location_id, e.from_parent_id,
+  e.to_location_id, e.to_parent_id, e.reason, e.children, e.child_count,
+  e.role, e.company_role, e.actor_name, e.created_at`;
+
+type DbEvent = Omit<AssetEvent, "created_at"> & { created_at: Date };
+
+function toEvent(row: DbEvent): AssetEvent {
+  return { ...row, created_at: row.created_at.toISOString() };
+}
+
+/** The role a person acted in: their most senior site role that allows it, else their company role. */
+function actingRole(
+  held: HeldRoles,
+  action: Action,
+): { role: Role; company: boolean } | null {
+  const site = held.site
+    .filter((r) => can(r, action))
+    .sort((a, b) => roles.indexOf(b) - roles.indexOf(a))[0];
+  if (site) return { role: site, company: false };
+  if (held.company && can(held.company, action))
+    return { role: held.company, company: true };
+  return null;
+}
+
+interface TreeRow {
+  id: string;
+  parent_id: string | null;
+  location_id: string;
+  state: AssetState;
+}
+
+/** Every live asset below `id`, parents before their children. */
+async function liveBelow(db: Db, id: string): Promise<TreeRow[]> {
+  const res = await db.query<TreeRow>(
+    `WITH RECURSIVE below AS (
+       SELECT a.id, a.parent_id, a.location_id, a.state, 1 AS depth
+       FROM asset a WHERE a.parent_id = $1 AND a.deleted_at IS NULL
+       UNION ALL
+       SELECT a.id, a.parent_id, a.location_id, a.state, below.depth + 1
+       FROM asset a JOIN below ON a.parent_id = below.id
+       WHERE a.deleted_at IS NULL)
+     SELECT id, parent_id, location_id, state FROM below ORDER BY depth, id`,
+    [id],
+  );
+  return res.rows;
+}
+
+async function lockRows(tx: ActorTx, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await tx.client.query(
+    "SELECT 1 FROM asset WHERE id = ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE",
+    [ids],
+  );
+}
+
+export type AssetCommandError = AssetError | { error: "wrong_site" };
+
+/**
+ * The one authority for an `AssetCommand`, inside the caller's transaction:
+ * the API's own, or a sync push's (with `siteId`, the site the phone named).
+ * It takes the site's asset tree lock (the lock every asset create takes for
+ * its code) before any row lock, judges the whole command against the rows
+ * as they are then, writes every row it touches with one `asset_event`
+ * each, and has the database check the tree before it returns. A refusal
+ * comes back before anything is written.
+ */
+export async function applyAssetCommand(
+  tx: ActorTx,
+  personId: string,
+  id: string,
+  command: AssetCommand,
+  siteId?: string,
+): Promise<{ row: DbDetail; held: HeldRoles } | AssetCommandError> {
+  const found = await tx.client.query<{ site_id: string; actor: string }>(
+    `SELECT a.site_id, (SELECT name FROM person WHERE id = $1::uuid) AS actor
+     FROM asset a JOIN site s ON s.id = a.site_id
+     WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+    [personId, id],
+  );
+  const site = found.rows[0]?.site_id;
+  if (!site) return { error: "not_found" };
+  if (siteId !== undefined && siteId !== site) return { error: "wrong_site" };
+  const held = await rolesAt(tx.client, personId, site);
+  if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+  const acting = actingRole(held, assetCommandAction[command.kind]);
+  if (!acting) return { error: "role_refused" };
+  const actor = found.rows[0]?.actor ?? personId;
+
+  let reason: string | null = null;
+  if (command.kind !== "move") {
+    const problem = assetReasonProblem(
+      command.reason,
+      command.kind !== "state",
+    );
+    if (problem) return { error: "invalid", field: "reason", problem };
+    reason = assetReasonValue(command.reason);
+  }
+
+  await tx.client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('asset:' || $1::text, 0))",
+    [site],
+  );
+  const read = await tx.client.query<DbDetail>(
+    `SELECT ${DETAIL_COLUMNS} FROM asset a
+     LEFT JOIN person p ON p.id::text = a.created_by
+     WHERE a.id = $1 FOR NO KEY UPDATE OF a`,
+    [id],
+  );
+  const current = read.rows[0];
+  if (!current) return { error: "not_found" };
+
+  const event = (
+    asset: TreeRow,
+    kind: AssetEventKind,
+    to: Partial<Pick<TreeRow, "state" | "location_id" | "parent_id">>,
+    extra: {
+      reason?: string | null;
+      children?: "moved_up" | "retired";
+      child_count?: number;
+    } = {},
+  ) =>
+    tx.client.query(
+      `INSERT INTO asset_event (site_id, asset_id, kind, cause_asset_id,
+         from_state, to_state, from_location_id, from_parent_id,
+         to_location_id, to_parent_id, reason, children, child_count,
+         role, company_role, actor_name)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+      [
+        site,
+        asset.id,
+        kind,
+        asset.id === id ? null : id,
+        asset.state,
+        to.state ?? asset.state,
+        asset.location_id,
+        asset.parent_id,
+        to.location_id ?? asset.location_id,
+        to.parent_id === undefined ? asset.parent_id : to.parent_id,
+        extra.reason ?? null,
+        extra.children ?? null,
+        extra.child_count ?? null,
+        acting.role,
+        acting.company,
+        actor,
+      ],
+    );
+
+  switch (command.kind) {
+    case "state": {
+      if (current.state === "retired") return { error: "asset_retired" };
+      if (current.state === command.to) break;
+      if (current.state !== command.from)
+        return { error: "asset_state_changed" };
+      await updateRecord(tx, "asset", id, { state: command.to });
+      await event(current, "state", { state: command.to }, { reason });
+      break;
+    }
+    case "move": {
+      if (current.state === "retired") return { error: "asset_retired" };
+      const { from, to } = command;
+      if (
+        current.location_id === to.location_id &&
+        current.parent_id === to.parent_id
+      )
+        break;
+      if (
+        current.location_id !== from.location_id ||
+        current.parent_id !== from.parent_id
+      )
+        return { error: "asset_moved" };
+      // Another site's place answers as missing, never as somewhere else.
+      const place = await tx.client.query(
+        "SELECT 1 FROM location WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
+        [to.location_id, site],
+      );
+      if (place.rows.length === 0) return { error: "asset_location_missing" };
+      const carried = await liveBelow(tx.client, id);
+      if (to.parent_id === id || carried.some((a) => a.id === to.parent_id))
+        return { error: "asset_move_cycle" };
+      if (to.parent_id !== null) {
+        const parent = await tx.client.query<TreeRow>(
+          `SELECT id, parent_id, location_id, state FROM asset
+           WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL`,
+          [to.parent_id, site],
+        );
+        const into = parent.rows[0];
+        if (!into) return { error: "asset_parent_missing" };
+        if (into.location_id !== to.location_id)
+          return { error: "asset_parent_other_location" };
+        if (into.state === "retired") return { error: "asset_parent_retired" };
+      }
+      await updateRecord(tx, "asset", id, {
+        location_id: to.location_id,
+        parent_id: to.parent_id,
+      });
+      await event(current, "move", to);
+      if (to.location_id !== current.location_id) {
+        await lockRows(
+          tx,
+          carried.map((a) => a.id),
+        );
+        for (const child of carried) {
+          await updateRecord(tx, "asset", child.id, {
+            location_id: to.location_id,
+          });
+          await event(child, "moved_with_parent", {
+            location_id: to.location_id,
+          });
+        }
+      }
+      break;
+    }
+    case "retire": {
+      if (current.state === "retired") return { error: "asset_retired" };
+      const direct = await tx.client.query<TreeRow>(
+        `SELECT id, parent_id, location_id, state FROM asset
+         WHERE parent_id = $1 AND deleted_at IS NULL AND state <> 'retired'
+         ORDER BY id`,
+        [id],
+      );
+      const seen = new Set(command.child_ids);
+      if (
+        direct.rows.length !== seen.size ||
+        direct.rows.some((a) => !seen.has(a.id))
+      )
+        return { error: "asset_children_changed" };
+      const changed =
+        command.children === "move_up"
+          ? direct.rows
+          : (await liveBelow(tx.client, id)).filter(
+              (a) => a.state !== "retired",
+            );
+      await lockRows(
+        tx,
+        changed.map((a) => a.id),
+      );
+      for (const child of changed)
+        if (command.children === "move_up") {
+          await updateRecord(tx, "asset", child.id, {
+            parent_id: current.parent_id,
+          });
+          await event(child, "moved_up", { parent_id: current.parent_id });
+        } else {
+          await updateRecord(tx, "asset", child.id, { state: "retired" });
+          await event(
+            child,
+            "retired_with_parent",
+            { state: "retired" },
+            { reason },
+          );
+        }
+      await updateRecord(tx, "asset", id, { state: "retired" });
+      await event(
+        current,
+        "retire",
+        { state: "retired" },
+        changed.length > 0
+          ? {
+              reason,
+              children: command.children === "move_up" ? "moved_up" : "retired",
+              child_count: changed.length,
+            }
+          : { reason },
+      );
+      break;
+    }
+    case "restore": {
+      if (current.state !== "retired") return { error: "asset_not_retired" };
+      if (current.parent_id !== null) {
+        const parent = await tx.client.query<{ state: AssetState }>(
+          "SELECT state FROM asset WHERE id = $1",
+          [current.parent_id],
+        );
+        if (parent.rows[0]?.state === "retired")
+          return { error: "asset_parent_retired" };
+      }
+      await updateRecord(tx, "asset", id, { state: "in_storage" });
+      await event(current, "restore", { state: "in_storage" }, { reason });
+      break;
+    }
+  }
+  // The rows this command wrote, checked together (0011).
+  await tx.client.query("SET CONSTRAINTS hum_asset_tree_check IMMEDIATE");
+  return { row: await readDetail(tx.client, id), held };
 }
 
 const CREATE_FIELDS = [

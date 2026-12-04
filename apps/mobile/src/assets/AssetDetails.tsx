@@ -14,7 +14,12 @@ import type { Pill } from "../locations/view.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { assetRefusal, assetCopy as copy, nameplateLabels } from "./copy.ts";
+import {
+  assetRefusal,
+  assetCopy as copy,
+  lifecycleCopy,
+  nameplateLabels,
+} from "./copy.ts";
 import type { AssetNode } from "./store.ts";
 
 export function assetPill(asset: AssetNode): Pill | null {
@@ -116,25 +121,31 @@ export function AssetDetails({
   type,
   location,
   parent,
+  onState,
 }: {
   asset: AssetNode;
   type?: AssetType;
   location?: { path: string; onOpen: () => void };
   parent?: { path: string; onOpen: () => void };
+  /** Change state, for roles that may (#71). */
+  onState?: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { platform } = useShell();
   const extra = type ? assetFieldsOf(type, asset.field_values) : null;
   return (
     <View style={[styles.detail, platform === "ios" && styles.inset]}>
-      {asset.state === "retired" ? (
-        <HumText type="body" color={colors.textSecondary} style={styles.note}>
-          {copy.retired}
-        </HumText>
-      ) : null}
       <Section bare>
         <InfoRow
           label={copy.state}
-          trailing={<Tag label={assetStateLabels[asset.state]} />}
+          onPress={onState}
+          trailing={
+            <View style={styles.tags}>
+              {asset.sync === "saved_on_device" || asset.sync === "queued" ? (
+                <Tag label={lifecycleCopy.queued} />
+              ) : null}
+              <Tag label={assetStateLabels[asset.state]} />
+            </View>
+          }
         />
       </Section>
       <Section
@@ -207,5 +218,5 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: spacing.unit / 2 },
   detail: { gap: spacing.md },
   inset: { marginHorizontal: screenMargin },
-  note: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  tags: { flexDirection: "row", gap: spacing.sm },
 });

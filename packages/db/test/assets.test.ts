@@ -159,23 +159,77 @@ describe("assets in the trees: the database's place rules (#70)", () => {
     );
   });
 
-  it("an asset's location and parent stay where it was made", async () => {
+  it("a tree moves whole: a child stays in its parent's location and never under itself (#71)", async () => {
     const hall = await place(north, "Hall 3");
     const other = await place(north, "Hall 4");
     const motor = await addAsset(north, hall);
     const gearbox = await addAsset(north, hall, { parent_id: motor.id });
+    const shaft = await addAsset(north, hall, { parent_id: gearbox.id });
     await refused(
       change(gearbox.id, { location_id: other.id }),
-      "asset_place_fixed",
+      "asset_parent_other_location",
     );
-    await refused(change(gearbox.id, { parent_id: null }), "asset_place_fixed");
     await refused(
-      change(motor.id, { parent_id: gearbox.id }),
-      "asset_place_fixed",
+      change(motor.id, { location_id: other.id }),
+      "asset_parent_other_location",
+    );
+    await refused(
+      change(motor.id, { parent_id: shaft.id }),
+      "asset_move_cycle",
+    );
+    await refused(
+      change(motor.id, { parent_id: motor.id }),
+      "asset_move_cycle",
+    );
+    const elsewhere = await place(south, "South hall");
+    await refused(
+      change(motor.id, { location_id: elsewhere.id }),
+      "asset_location_other_site",
     );
     const stored = await asJson("asset", gearbox.id);
     assert.equal(stored?.location_id, hall.id);
     assert.equal(stored?.parent_id, motor.id);
+
+    // Moved together in one change, the tree stands.
+    await write(async (tx) => {
+      for (const id of [motor.id, gearbox.id, shaft.id])
+        await updateRecord(tx, "asset", id, { location_id: other.id });
+    });
+    assert.equal((await asJson("asset", shaft.id))?.location_id, other.id);
+    await change(gearbox.id, { parent_id: null });
+    assert.equal((await asJson("asset", gearbox.id))?.parent_id, null);
+  });
+
+  it("nothing in use sits under a Retired asset; a Retired one only travels with its parent (#71)", async () => {
+    const hall = await place(north, "Hall 10");
+    const other = await place(north, "Hall 11");
+    const press = await addAsset(north, hall);
+    const die = await addAsset(north, hall, { parent_id: press.id });
+    await refused(
+      change(press.id, { state: "retired" }),
+      "asset_children_in_use",
+    );
+    await change(die.id, { state: "retired" });
+    await refused(change(die.id, { parent_id: null }), "asset_retired");
+    await refused(change(die.id, { state: "in_service" }), "asset_retired");
+    // Its parent moves; the Retired child keeps its place in the tree.
+    await write(async (tx) => {
+      await updateRecord(tx, "asset", press.id, { location_id: other.id });
+      await updateRecord(tx, "asset", die.id, { location_id: other.id });
+    });
+    assert.equal((await asJson("asset", die.id))?.location_id, other.id);
+    await change(press.id, { state: "retired" });
+    await refused(
+      change(die.id, { state: "in_storage" }),
+      "asset_parent_retired",
+    );
+    await refused(
+      change(press.id, { state: "in_storage", location_id: hall.id }),
+      "asset_retired",
+    );
+    await change(press.id, { state: "in_storage" });
+    await change(die.id, { state: "in_storage" });
+    assert.equal((await asJson("asset", die.id))?.state, "in_storage");
   });
 
   it("never creates a Retired asset; its fields cannot change and it cannot be removed", async () => {
@@ -350,7 +404,7 @@ describe("assets made before #70 move to an Unplaced assets location", () => {
         "SELECT * FROM asset ORDER BY code",
       );
 
-      assert.deepEqual(await migrate(old), ["0010_assets.sql"]);
+      assert.equal((await migrate(old))[0], "0010_assets.sql");
 
       const places = await old.query<Location & { by: string }>(
         `SELECT l.*, a.created_by AS by FROM location l

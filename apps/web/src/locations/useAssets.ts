@@ -1,11 +1,15 @@
 import {
+  type AssetActivity,
   type AssetChanges,
+  type AssetCommand,
+  type AssetCommandKind,
   type AssetDetail,
   type AssetRow,
   type AssetsView,
   type AssetType,
   buildAssetTree,
   type NewAsset,
+  type PlaceRef,
 } from "@hum/session";
 import {
   useCallback,
@@ -27,6 +31,14 @@ const signedOut = (failure: { error: string }) =>
 
 export type Assets = ReturnType<typeof useAssets>;
 
+/** The command dialog open over the asset page (#71). */
+export interface AssetDialog {
+  kind: AssetCommandKind;
+  id: string;
+}
+
+const noMoves = [] as const;
+
 export function useAssets({
   api,
   typesApi,
@@ -36,6 +48,7 @@ export function useAssets({
   online,
   onSessionChanged,
   active,
+  timeZone,
 }: {
   api: AssetsApi;
   typesApi: AssetTypesApi;
@@ -45,6 +58,8 @@ export function useAssets({
   online: boolean;
   onSessionChanged: () => void;
   active: boolean;
+  /** The site's: Activity and Moved out times show in it. */
+  timeZone: string;
 }) {
   const [view, setView] = useState<AssetsResult<AssetsView> | null>(null);
   const [catalog, setCatalog] = useState<readonly AssetType[] | null>(null);
@@ -56,6 +71,14 @@ export function useAssets({
     result: AssetsResult<AssetDetail>;
   } | null>(null);
   const [form, setForm] = useState<AssetFormTarget | null>(null);
+  const [dialog, setDialog] = useState<AssetDialog | null>(null);
+  const [railTab, setRailTab] = useState<"details" | "activity">("details");
+  const [activity, setActivity] = useState<{
+    key: string;
+    result: AssetsResult<AssetActivity>;
+  } | null>(null);
+  const [activityReloadCount, setActivityReloadCount] = useState(0);
+  const reloadActivity = () => setActivityReloadCount((count) => count + 1);
   const [reloadCount, setReloadCount] = useState(0);
   const [detailReloadCount, setDetailReloadCount] = useState(0);
   const reload = () => setReloadCount((count) => count + 1);
@@ -78,6 +101,8 @@ export function useAssets({
     setExpanded(new Set());
     setDetail(null);
     setForm(null);
+    setDialog(null);
+    setActivity(null);
     return () => {
       visit.current++;
     };
@@ -139,7 +164,49 @@ export function useAssets({
     };
   }, [active, api, selected, online, detailReloadCount, onSessionChanged]);
 
+  // Activity follows the open record: the asset, else the location.
+  const placeKind: PlaceRef["kind"] | null =
+    selected !== null
+      ? "asset"
+      : locations.state.selected !== null
+        ? "location"
+        : null;
+  const placeId = selected ?? locations.state.selected;
+  const placeKey = placeKind ? `${placeKind}:${placeId}` : null;
+
+  useEffect(() => {
+    if (!active || placeKind === null || placeId === null) return;
+    let live = true;
+    const key = `${placeKind}:${placeId}`;
+    void activityReloadCount;
+    void online;
+    api.activity({ kind: placeKind, id: placeId }).then((result) => {
+      if (!live) return;
+      if (!result.ok && signedOut(result.error)) onSessionChanged();
+      setActivity((previous) =>
+        previous?.key === key &&
+        previous.result.ok &&
+        !result.ok &&
+        result.error.error === "no_connection"
+          ? previous
+          : { key, result },
+      );
+    });
+    return () => {
+      live = false;
+    };
+  }, [
+    active,
+    api,
+    placeKind,
+    placeId,
+    online,
+    activityReloadCount,
+    onSessionChanged,
+  ]);
+
   const rows = view?.ok ? view.value.assets : noRows;
+  const recentMoves = view?.ok ? view.value.recent_moves : noMoves;
   const locationRows =
     locations.state.load.kind === "loaded" ? locations.state.load.rows : noRows;
   const tree = useMemo(
@@ -154,6 +221,17 @@ export function useAssets({
   const activeDetail = detail?.id === selected ? detail.result : null;
   const mayEdit = roleMayEdit && view?.ok === true && view.value.may_edit;
   const editable = online && mayEdit;
+  const activeActivity = activity?.key === placeKey ? activity.result : null;
+  // What the open asset's page offers now: the server's answer for this
+  // person and this asset, and a connection (the web keeps no unsent changes).
+  const detailNow = activeDetail?.ok ? activeDetail.value : null;
+  const mayMove =
+    online && view?.ok === true && view.value.may_move && !!detailNow?.may_move;
+  const mayRetire =
+    online &&
+    view?.ok === true &&
+    view.value.may_retire &&
+    !!detailNow?.may_retire;
 
   const openLocation = (id: NodeId) => {
     if (id !== locations.state.selected)
@@ -190,6 +268,7 @@ export function useAssets({
   };
   const openAsset = (asset: AssetRow) => {
     setForm(null);
+    setDialog(null);
     revealAsset(asset);
   };
   const toggleAsset = (id: string) =>
@@ -218,6 +297,39 @@ export function useAssets({
     setForm({ kind: "edit", detail: activeDetail.value });
   };
   const closeForm = useCallback(() => setForm(null), []);
+  const openDialog = (kind: AssetCommandKind) => {
+    if (!activeAsset) return;
+    if (kind === "retire" || kind === "restore" ? !mayRetire : !mayMove) return;
+    locations.closeMenu();
+    setDialog({ kind, id: activeAsset.id });
+  };
+  const closeDialog = useCallback(() => setDialog(null), []);
+
+  /** Sends one command; the list, the page and Activity reload with what it did. */
+  const runCommand = async (
+    id: string,
+    command: AssetCommand,
+  ): Promise<AssetsResult<AssetDetail> | null> => {
+    if (!onlineRef.current)
+      return { ok: false, error: { error: "no_connection" } };
+    const visitAt = visit.current;
+    const result = await api.command(id, command);
+    if (visit.current !== visitAt) return null;
+    if (!result.ok) {
+      if (signedOut(result.error) || result.error.error === "role_refused")
+        onSessionChanged();
+      if (result.error.error !== "no_connection") {
+        reload();
+        reloadDetail();
+        reloadActivity();
+      }
+      return result;
+    }
+    setDetail({ id, result });
+    reload();
+    reloadActivity();
+    return result;
+  };
 
   const save = async (
     target: AssetFormTarget,
@@ -291,5 +403,17 @@ export function useAssets({
     reload,
     reloadDetail,
     save,
+    timeZone,
+    recentMoves,
+    activity: activeActivity,
+    reloadActivity,
+    railTab,
+    setRailTab,
+    mayMove,
+    mayRetire,
+    dialog,
+    openDialog,
+    closeDialog,
+    runCommand,
   };
 }

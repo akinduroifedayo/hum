@@ -6,7 +6,12 @@ export type Json =
   | Json[]
   | { [key: string]: Json };
 
-export type Op = "create" | "update" | "remove";
+/**
+ * command: one whole intent on a record, judged by the server at once (an
+ * asset's state, move, retire or restore, #71). Its fields are the command;
+ * they never become the record's fields.
+ */
+export type Op = "create" | "update" | "remove" | "command";
 
 export interface Change {
   /** Made on the device; the server applies a change_id once. */
@@ -15,7 +20,7 @@ export interface Change {
   record_id: string;
   site_id: string;
   op: Op;
-  /** create: initial values. update: only the changed fields. remove: {}. */
+  /** create: initial values. update: only the changed fields. remove: {}. command: the command. */
   fields: Record<string, Json>;
   /** update: per changed field, the field version this device last saw. */
   base: Record<string, number>;
@@ -124,7 +129,12 @@ export class CursorRefused extends Error {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
-const OPS: ReadonlySet<string> = new Set<Op>(["create", "update", "remove"]);
+const OPS: ReadonlySet<string> = new Set<Op>([
+  "create",
+  "update",
+  "remove",
+  "command",
+]);
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -150,7 +160,7 @@ function parseChange(value: unknown, path: string): Change {
   if (!isObject(value)) fail(path, "must be an object");
   const op = value.op;
   if (typeof op !== "string" || !OPS.has(op))
-    fail(`${path}.op`, "must be create, update or remove");
+    fail(`${path}.op`, "must be create, update, remove or command");
   const table = text(value.table, `${path}.table`, 63);
   if (!IDENTIFIER.test(table)) fail(`${path}.table`, "is not a table name");
   const fields = value.fields;

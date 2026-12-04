@@ -1,9 +1,13 @@
 import {
+  type AssetActivity,
   type AssetChanges,
+  type AssetCommand,
   type AssetDetail,
   type AssetError,
   type AssetsView,
   type NewAsset,
+  type PlaceRef,
+  parseAssetActivity,
   parseAssetDetail,
   parseAssetError,
   parseAssetsView,
@@ -19,6 +23,12 @@ export interface AssetsApi {
   detail(id: string): Promise<AssetsResult<AssetDetail>>;
   create(siteId: string, input: NewAsset): Promise<AssetsResult<AssetDetail>>;
   edit(id: string, changes: AssetChanges): Promise<AssetsResult<AssetDetail>>;
+  /** A state change, move, retire or restore: `POST /api/assets/:id/<kind>`. */
+  command(
+    id: string,
+    command: AssetCommand,
+  ): Promise<AssetsResult<AssetDetail>>;
+  activity(place: PlaceRef): Promise<AssetsResult<AssetActivity>>;
 }
 
 function parseAnswer(body: unknown): AssetDetail {
@@ -41,5 +51,15 @@ export function createAssetsApi(
       call(sitePath(id), { method: "POST", body }, parseAnswer),
     edit: (id, body) =>
       call(assetPath(id), { method: "PATCH", body }, parseAnswer),
+    command: (id, { kind, ...body }) =>
+      call(`${assetPath(id)}/${kind}`, { method: "POST", body }, parseAnswer),
+    activity: (place) =>
+      call(
+        place.kind === "asset"
+          ? `${assetPath(place.id)}/activity`
+          : `/api/locations/${encodeURIComponent(place.id)}/activity`,
+        { method: "GET" },
+        parseAssetActivity,
+      ),
   };
 }

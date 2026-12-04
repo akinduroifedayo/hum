@@ -887,6 +887,7 @@ export function FormSheet({
   confirm,
   onClose,
   bottom = false,
+  fullScreenOnIOS = false,
   footer,
   children,
 }: {
@@ -900,6 +901,7 @@ export function FormSheet({
   };
   onClose: () => void;
   bottom?: boolean;
+  fullScreenOnIOS?: boolean;
   footer?: ReactNode;
   children: ReactNode;
 }) {
@@ -941,7 +943,7 @@ export function FormSheet({
       <Modal
         visible
         animationType="slide"
-        presentationStyle="formSheet"
+        presentationStyle={fullScreenOnIOS ? "fullScreen" : "formSheet"}
         onRequestClose={onClose}
       >
         <View
@@ -951,6 +953,7 @@ export function FormSheet({
             {
               backgroundColor:
                 scheme === "dark" ? colors.surface : colors.canvas,
+              paddingTop: fullScreenOnIOS ? insets.top : 0,
             },
           ]}
         >

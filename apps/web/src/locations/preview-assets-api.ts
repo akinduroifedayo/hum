@@ -1,4 +1,14 @@
-import type { AssetDetail, AssetState } from "@hum/session";
+import {
+  type AssetDetail,
+  type AssetEvent,
+  type AssetEventKind,
+  type AssetState,
+  applyAssetCommands,
+  can,
+  enteredPlace,
+  leftPlace,
+  type Role,
+} from "@hum/session";
 import type { AssetTypesApi } from "../asset-types-api.ts";
 import type { AssetsApi } from "../assets-api.ts";
 
@@ -43,9 +53,18 @@ const sample: [
 
 export function createPreviewAssetsApi(
   types: AssetTypesApi,
-  editable: boolean,
+  role: Role,
 ): AssetsApi {
+  const editable = can(role, "editAssetsAndLocations");
+  const movable = can(role, "moveAsset");
+  const retirable = can(role, "retireAsset");
+  const flags = (state: AssetState) => ({
+    may_edit: editable && state !== "retired",
+    may_move: movable && state !== "retired",
+    may_retire: retirable,
+  });
   const assets = new Map<string, AssetDetail>();
+  const events: AssetEvent[] = [];
   let cursor = 491;
   let loaded: Promise<void> | undefined;
   const seed = () => {
@@ -79,7 +98,7 @@ export function createPreviewAssetsApi(
           created_by: "Dana Reyes",
           created_at: added,
           updated_at: added,
-          may_edit: editable && state !== "retired",
+          ...flags(state ?? "in_service"),
         });
       }
     });
@@ -117,6 +136,11 @@ export function createPreviewAssetsApi(
               }),
             ),
           may_edit: editable,
+          may_move: movable,
+          may_retire: retirable,
+          recent_moves: events.filter((e) =>
+            ["move", "moved_up", "moved_with_parent"].includes(e.kind),
+          ),
         },
       };
     },
@@ -144,7 +168,7 @@ export function createPreviewAssetsApi(
         created_at: now,
         updated_at: now,
         created_by: "Dana Reyes",
-        may_edit: true,
+        ...flags(input.state ?? "in_service"),
       };
       assets.set(id, asset);
       return { ok: true, value: asset };
@@ -179,6 +203,92 @@ export function createPreviewAssetsApi(
       }
       assets.set(id, asset);
       return { ok: true, value: asset };
+    },
+    async command(id, command) {
+      await seed();
+      const current = assets.get(id);
+      if (!current) return { ok: false, error: { error: "not_found" } };
+      if (
+        !can(
+          role,
+          command.kind === "retire" || command.kind === "restore"
+            ? "retireAsset"
+            : "moveAsset",
+        )
+      )
+        return { ok: false, error: { error: "role_refused" } };
+      const before = [...assets.values()];
+      const after = applyAssetCommands(before, [{ asset_id: id, command }]);
+      const at = new Date().toISOString();
+      const reason =
+        "reason" in command ? command.reason?.trim() || null : null;
+      for (const [i, next] of after.entries()) {
+        const was = before[i];
+        if (
+          !was ||
+          (was.state === next.state &&
+            was.location_id === next.location_id &&
+            was.parent_id === next.parent_id)
+        )
+          continue;
+        const kind: AssetEventKind =
+          next.id === id
+            ? command.kind
+            : command.kind === "move"
+              ? "moved_with_parent"
+              : command.kind === "retire" && command.children === "move_up"
+                ? "moved_up"
+                : "retired_with_parent";
+        events.unshift({
+          id: crypto.randomUUID(),
+          site_id: site,
+          asset_id: next.id,
+          kind,
+          cause_asset_id: next.id === id ? null : id,
+          from_state: was.state,
+          to_state: next.state,
+          from_location_id: was.location_id,
+          from_parent_id: was.parent_id,
+          to_location_id: next.location_id,
+          to_parent_id: next.parent_id,
+          reason:
+            kind === "move" ||
+            kind === "moved_up" ||
+            kind === "moved_with_parent"
+              ? null
+              : reason,
+          children: null,
+          child_count: null,
+          role,
+          company_role: false,
+          actor_name: "Dana Reyes",
+          created_at: at,
+        });
+        assets.set(next.id, {
+          ...next,
+          version: next.version + 1,
+          updated_at: at,
+          ...flags(next.state),
+        });
+      }
+      const value = assets.get(id);
+      return value
+        ? { ok: true, value }
+        : { ok: false, error: { error: "not_found" } };
+    },
+    async activity(place) {
+      await seed();
+      const shown = events.filter((e) =>
+        place.kind === "asset"
+          ? e.asset_id === place.id ||
+            leftPlace(e, place) ||
+            enteredPlace(e, place)
+          : leftPlace(e, place) || enteredPlace(e, place),
+      );
+      const names: Record<string, { name: string; code: string }> = {};
+      for (const asset of assets.values())
+        names[asset.id] = { name: asset.name, code: asset.code };
+      return { ok: true, value: { events: shown, names } };
     },
   };
 }
