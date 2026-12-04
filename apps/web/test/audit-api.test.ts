@@ -1,0 +1,224 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  type AuditEntryView,
+  auditQuery,
+  createAuditApi,
+  exportBody,
+  parseAuditPage,
+} from "../src/audit-api.ts";
+
+const SITE = "00000000-0000-4000-8000-000000000d02";
+
+const entry: AuditEntryView = {
+  id: "e1",
+  table: "asset",
+  recordId: "a1",
+  code: "AST-0301",
+  name: "Drive Motor M-304",
+  kind: "Assets",
+  activityKind: "Field edits",
+  action: "Serial number changed",
+  fields: [{ name: "Serial number", before: null, after: "SG-BX4-1187" }],
+  actorId: "p1",
+  actorName: "Lena Okafor",
+  actorRole: "Planner",
+  companyRole: false,
+  companyWide: false,
+  madeAt: "2026-12-02T15:40:00.000Z",
+  receivedAt: "2026-12-02T15:40:01.000Z",
+  offline: false,
+  clockAhead: false,
+  source: "Person",
+  reason: null,
+};
+
+const page = {
+  entries: [entry],
+  total: 1,
+  nextCursor: null,
+  timeZone: "America/Chicago",
+  people: [{ id: "p1", name: "Lena Okafor" }],
+  activityCounts: { "Field edits": 1 },
+};
+
+function fakeFetch(
+  answer: () => Response | Promise<Response>,
+  calls: { url: string; init?: RequestInit }[] = [],
+): typeof fetch {
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(input), init });
+    return answer();
+  }) as typeof fetch;
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+describe("audit query", () => {
+  it("orders the filters and leaves empty ones out", () => {
+    assert.equal(auditQuery({}), "");
+    assert.equal(
+      auditQuery({
+        cursor: "c2",
+        source: "Person,Import",
+        q: "motor",
+        kind: "Assets",
+        actor: "",
+      }),
+      "?q=motor&kind=Assets&source=Person%2CImport&cursor=c2",
+    );
+  });
+
+  it("asks record Activity with table and record together", () => {
+    assert.equal(
+      auditQuery({ table: "asset", record: "a1", activity: "Field edits" }),
+      "?record=a1&table=asset&activity=Field+edits",
+    );
+  });
+
+  it("never sends a cursor or an Activity kind with an export", () => {
+    assert.deepEqual(
+      exportBody({ q: "mo", cursor: "c", activity: "Flags", kind: "Flags" }),
+      { q: "mo", kind: "Flags" },
+    );
+  });
+});
+
+describe("audit page parsing", () => {
+  it("reads a page and keeps an email only when the server sent one", () => {
+    const parsed = parseAuditPage(page);
+    assert.equal(parsed.entries[0]?.actorEmail, undefined);
+    const withEmail = parseAuditPage({
+      ...page,
+      entries: [{ ...entry, actorEmail: "lena@northfield.example" }],
+    });
+    assert.equal(withEmail.entries[0]?.actorEmail, "lena@northfield.example");
+  });
+
+  it("refuses an unknown kind or source rather than guessing", () => {
+    assert.throws(() =>
+      parseAuditPage({ ...page, entries: [{ ...entry, kind: "Work orders" }] }),
+    );
+    assert.throws(() =>
+      parseAuditPage({ ...page, entries: [{ ...entry, source: "Robot" }] }),
+    );
+  });
+
+  it("drops an unknown role to none instead of showing it", () => {
+    const parsed = parseAuditPage({
+      ...page,
+      entries: [{ ...entry, actorRole: "Overlord" }],
+    });
+    assert.equal(parsed.entries[0]?.actorRole, null);
+  });
+});
+
+describe("audit api", () => {
+  it("gets one page for the site, with the session cookie", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const api = createAuditApi(fakeFetch(() => json(page), calls));
+    const result = await api.page(SITE, { kind: "Assets" });
+    assert.equal(result.ok, true);
+    assert.equal(calls[0]?.url, `/api/sites/${SITE}/audit?kind=Assets`);
+    assert.equal(calls[0]?.init?.credentials, "same-origin");
+    assert.equal(calls[0]?.init?.cache, "no-store");
+  });
+
+  it("answers signed out, refused, malformed and no connection", async () => {
+    const out = await createAuditApi(
+      fakeFetch(() => json({ error: "signed_out" }, 401)),
+    ).page(SITE, {});
+    assert.deepEqual(out, { ok: false, error: { error: "signed_out" } });
+    const refused = await createAuditApi(
+      fakeFetch(() => json({ error: "role_refused" }, 403)),
+    ).page(SITE, {});
+    assert.deepEqual(refused, { ok: false, error: { error: "role_refused" } });
+    const bad = await createAuditApi(
+      fakeFetch(() => json({ entries: "nope" })),
+    ).page(SITE, {});
+    assert.deepEqual(bad, {
+      ok: false,
+      error: { error: "server_error", status: 200 },
+    });
+    const offline = await createAuditApi(
+      fakeFetch(() => Promise.reject(new TypeError("offline"))),
+    ).page(SITE, {});
+    assert.deepEqual(offline, { ok: false, error: { error: "no_connection" } });
+  });
+
+  it("downloads a small export at once, named by the server", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const api = createAuditApi(
+      fakeFetch(
+        () =>
+          new Response("When,Who\n", {
+            headers: {
+              "content-type": "text/csv; charset=utf-8",
+              "content-disposition": 'attachment; filename="hum-audit.csv"',
+            },
+          }),
+        calls,
+      ),
+    );
+    const result = await api.startExport(SITE, { kind: "Assets", cursor: "x" });
+    assert.ok(result.ok && result.value.kind === "file");
+    assert.equal(result.value.file.name, "hum-audit.csv");
+    assert.equal(await result.value.file.blob.text(), "When,Who\n");
+    assert.equal(calls[0]?.url, `/api/sites/${SITE}/audit/exports`);
+    assert.equal(calls[0]?.init?.method, "POST");
+    assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), {
+      kind: "Assets",
+    });
+  });
+
+  it("never trusts a file name that isn't a plain CSV name", async () => {
+    const api = createAuditApi(
+      fakeFetch(
+        () =>
+          new Response("x", {
+            headers: {
+              "content-type": "text/csv",
+              "content-disposition": 'attachment; filename="../../evil.sh"',
+            },
+          }),
+      ),
+    );
+    const result = await api.startExport(SITE, {});
+    assert.ok(result.ok && result.value.kind === "file");
+    assert.equal(result.value.file.name, "hum-audit.csv");
+  });
+
+  it("starts a background export and reads the latest one", async () => {
+    const job = {
+      state: "preparing",
+      id: "x1",
+      count: 12480,
+      startedAt: "2026-12-02T15:40:00.000Z",
+      finishedAt: null,
+    };
+    const api = createAuditApi(fakeFetch(() => json(job)));
+    const started = await api.startExport(SITE, {});
+    assert.ok(started.ok && started.value.kind === "job");
+    assert.equal(started.value.job.count, 12480);
+    const latest = await api.latestExport(SITE);
+    assert.deepEqual(latest, { ok: true, value: job });
+    const none = await createAuditApi(fakeFetch(() => json(null))).latestExport(
+      SITE,
+    );
+    assert.deepEqual(none, { ok: true, value: null });
+  });
+
+  it("reports an expired download as the server says", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const api = createAuditApi(
+      fakeFetch(() => json({ error: "expired" }, 410), calls),
+    );
+    const result = await api.download(SITE, "x/1");
+    assert.deepEqual(result, { ok: false, error: { error: "expired" } });
+    assert.equal(calls[0]?.url, `/api/sites/${SITE}/audit/exports/x%2F1`);
+  });
+});

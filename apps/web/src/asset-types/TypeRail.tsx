@@ -10,6 +10,7 @@ import {
   formatMoment,
   levelSummary,
 } from "../asset-types-model.ts";
+import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { Drawing } from "./Drawing.tsx";
 
 /** Details | Activity · N beside the type page (wide) or under it (compact). */
@@ -38,6 +39,8 @@ export function TypeRail({
 }) {
   const [tab, setTab] = useState<"details" | "activity">("details");
   const panelId = useId();
+  // The audit trail's Activity when the shell has it; else the type's own list.
+  const record = useRecordActivity("asset_type", type.id, type.name);
   const shown =
     detail?.kind === "loaded" ? detail.detail : (detail?.saved ?? null);
   const activity = shown?.type.id === type.id ? shown.activity : null;
@@ -160,6 +163,8 @@ export function TypeRail({
           </dd>
         </div>
       </dl>
+    ) : record ? (
+      <RecordActivity activity={record} />
     ) : activity === null ? (
       detail?.kind === "failed" ? (
         <div className="at-rail-failed" role="alert">
@@ -228,7 +233,13 @@ export function TypeRail({
             aria-controls={panelId}
             onClick={() => setTab("activity")}
           >
-            {activity ? words.activityCount(activity.length) : words.activity}
+            {record
+              ? record.total === null
+                ? words.activity
+                : words.activityCount(record.total)
+              : activity
+                ? words.activityCount(activity.length)
+                : words.activity}
           </button>
         </fieldset>
       </div>

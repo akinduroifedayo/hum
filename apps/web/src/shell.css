@@ -741,11 +741,27 @@ button.sync-pill {
   font-weight: 500;
   cursor: pointer;
 }
+/* A toast with an action: cobalt action, then `×` in place of Dismiss. */
+.shell-toast-action {
+  margin-left: var(--space-2xl);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--signal-focus);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.shell-toast-dismiss.is-close {
+  display: inline-flex;
+  margin-left: var(--space-md);
+}
 @media (hover: hover) and (pointer: fine) {
   .shell-toast-dismiss:hover {
     color: var(--text-primary);
   }
 }
+.shell-toast-action:focus-visible,
 .shell-toast-dismiss:focus-visible {
   outline: 2px solid var(--signal-focus);
   outline-offset: 2px;

@@ -27,6 +27,12 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  ActivityPanel,
+  type AuditAccess,
+  activityTabLabel,
+  useRecordActivity,
+} from "../audit/ui";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import type { ShellStatus } from "../shell/sync.ts";
@@ -92,6 +98,7 @@ export function PersonScreen({
   onRestored,
   onLost,
   onBack,
+  audit = null,
 }: {
   id: string;
   /** The list row it opened from, shown until the page loads. */
@@ -112,8 +119,11 @@ export function PersonScreen({
   onRestored: (result: PersonWithLink) => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onBack: () => void;
+  /** Hum's audit trail at this site: the person's Activity. */
+  audit?: AuditAccess | null;
 }) {
   const { colors, platform, scheme } = useShell();
+  const activity = useRecordActivity(audit, "person", id);
   const insets = useSafeAreaInsets();
   const ios = platform === "ios";
   const [detail, setDetail] = useState<PersonDetail | null>(
@@ -307,6 +317,8 @@ export function PersonScreen({
         onBack={onBack}
       />
       <ScrollView
+        onScroll={audit?.maySee ? activity.onScroll : undefined}
+        scrollEventThrottle={100}
         contentContainerStyle={[
           styles.body,
           { paddingBottom: insets.bottom + spacing["3xl"] },
@@ -372,6 +384,18 @@ export function PersonScreen({
             onEnd={end}
             onEdit={openEdit}
           />
+        ) : null}
+        {audit?.maySee && shown ? (
+          <View style={[styles.section, styles.bleed]}>
+            <View style={styles.activityTitle}>
+              <SectionTitle title={activityTabLabel(activity)} />
+            </View>
+            <ActivityPanel
+              activity={activity}
+              access={audit}
+              name={shown.name}
+            />
+          </View>
         ) : null}
       </ScrollView>
       {mayRestore ? (
@@ -997,6 +1021,8 @@ const styles = StyleSheet.create({
   },
   header: { flexDirection: "row", alignItems: "center", gap: spacing.lg },
   section: { gap: spacing.sm },
+  bleed: { marginHorizontal: -spacing.lg },
+  activityTitle: { paddingHorizontal: spacing.lg },
   siteRow: {
     flexDirection: "row",
     alignItems: "flex-start",

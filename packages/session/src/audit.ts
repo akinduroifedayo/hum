@@ -1,0 +1,269 @@
+import type { Role } from "./roles.ts";
+
+/**
+ * The audit trail's API shapes (#74, Foundation rule 13). The server builds
+ * every entry from `audit_entry`: one access and redaction boundary, so a
+ * client never sees a raw row.
+ */
+
+/** The `Change` filter's kinds in the foundation. */
+export const auditKinds = [
+  "Assets",
+  "Locations",
+  "Asset types",
+  "Sites",
+  "People and roles",
+  "Flags",
+  "Conflicts and review",
+  "Settings",
+] as const;
+export type AuditKind = (typeof auditKinds)[number];
+
+/** Every entry's source. In the foundation only people make changes. */
+export const auditSources = [
+  "Person",
+  "Hum",
+  "Import",
+  "Sensor feed",
+  "Agent",
+] as const;
+export type AuditSource = (typeof auditSources)[number];
+
+/** The records an Activity tab can open on. */
+export const auditTables = [
+  "asset",
+  "location",
+  "asset_type",
+  "site",
+  "person",
+  "equipment_flag",
+  "organisation",
+] as const;
+export type AuditTable = (typeof auditTables)[number];
+
+/**
+ * A record's Activity kinds (DESIGN.md, Kind filter on record Activity). A
+ * site or the organisation has one kind; flags arrive with their milestone.
+ */
+export const auditActivityKinds = {
+  asset: ["Field edits", "State and moves", "Flags", "Conflicts"],
+  location: ["Field edits", "State and moves", "Flags", "Conflicts"],
+  asset_type: ["Fields", "Defaults and drawing", "Archive"],
+  person: ["Roles and access", "Details"],
+  site: ["Field edits"],
+  organisation: ["Field edits"],
+  equipment_flag: ["Field edits"],
+} as const satisfies Record<AuditTable, readonly string[]>;
+
+export interface AuditFilter {
+  /** Record code or name, from 2 characters. */
+  q?: string;
+  /** A person id. */
+  actor?: string;
+  /** A record id. With `table`, this is that record's Activity. */
+  record?: string;
+  table?: AuditTable;
+  kind?: AuditKind;
+  /** Comma-separated `AuditSource` values. */
+  source?: string;
+  /** Inclusive `YYYY-MM-DD`, in the site's time zone. */
+  from?: string;
+  to?: string;
+  /** One of the record's Activity kinds. */
+  activity?: string;
+  /** Server-opaque. */
+  cursor?: string;
+}
+
+export interface AuditField {
+  name: string;
+  before: string | null;
+  after: string | null;
+}
+
+export interface AuditEntryView {
+  id: string;
+  table: string;
+  recordId: string;
+  code: string | null;
+  name: string;
+  kind: AuditKind;
+  activityKind: string;
+  action: string;
+  created?: boolean;
+  fields: AuditField[];
+  actorId: string;
+  actorName: string;
+  /** The role held when the change was made; null when Hum doesn't know it. */
+  actorRole: Role | null;
+  companyRole: boolean;
+  /** Only for a viewer who may see people's emails (an Admin). */
+  actorEmail?: string;
+  companyWide: boolean;
+  /** When it was made: the device's time for an offline change, never later than `receivedAt`. */
+  madeAt: string;
+  receivedAt: string;
+  offline: boolean;
+  /** The device's time was later than when Hum received it, so `madeAt` is `receivedAt`. */
+  clockAhead: boolean;
+  source: AuditSource;
+  reason: string | null;
+}
+
+export function auditEntryTitle(entry: AuditEntryView, ledger = false): string {
+  if (entry.action !== "Edited") return entry.action;
+  const [field] = entry.fields;
+  if (!field) return entry.action;
+  if (entry.fields.length === 1)
+    return ledger ? `Edited · ${field.name}` : `Edited ${field.name}`;
+  return `Edited ${entry.fields.length} fields`;
+}
+
+export function auditDisplayFields(
+  entry: AuditEntryView,
+): readonly AuditField[] {
+  if (entry.created) return [];
+  return entry.fields.map((field) => ({
+    name: field.name,
+    before: auditValueText(field.name, field.before),
+    after: auditValueText(field.name, field.after),
+  }));
+}
+
+function auditValueText(name: string, value: string | null): string | null {
+  if (
+    value === null ||
+    !/date|installed/i.test(name) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(value)
+  )
+    return value;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : new Intl.DateTimeFormat("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(date);
+}
+
+export function auditMonoValue(name: string, value: string): boolean {
+  return (
+    /(?:code|serial number|model|count|number|unit)/i.test(name) ||
+    /^(?:[A-Z]+-\d+|[-+]?\d[\d,.]*(?:\s+[A-Za-z%/]+)?)$/.test(value)
+  );
+}
+
+export interface AuditPage {
+  entries: AuditEntryView[];
+  total: number;
+  nextCursor: string | null;
+  timeZone: string;
+  people: { id: string; name: string }[];
+  /**
+   * Record Activity: each of the record's Activity kinds. Site trail: each
+   * `AuditKind` and each `AuditSource`. Counts respect every other filter
+   * and include 0.
+   */
+  activityCounts: Record<string, number>;
+}
+
+export type AuditExport = {
+  state: "preparing" | "ready" | "failed" | "expired";
+  id: string;
+  count: number;
+  startedAt: string;
+  finishedAt: string | null;
+  filter?: AuditFilter;
+};
+
+export type AuditError =
+  | { error: "bad_request" }
+  | { error: "signed_out" }
+  | { error: "session_ended" }
+  | { error: "not_allowed" }
+  | { error: "not_found" }
+  | { error: "export_running"; export: AuditExport }
+  | { error: "expired" };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const FILTER_KEYS: ReadonlySet<string> = new Set([
+  "q",
+  "actor",
+  "record",
+  "table",
+  "kind",
+  "source",
+  "from",
+  "to",
+  "activity",
+  "cursor",
+]);
+
+function isDay(value: string): boolean {
+  if (!DAY.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
+/**
+ * Reads a filter from query strings or a JSON body. Unknown keys, a bad id,
+ * kind, source, table or day answer `null`. A search under 2 characters
+ * searches nothing.
+ */
+export function parseAuditFilter(value: unknown): AuditFilter | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return null;
+  const input = value as Record<string, unknown>;
+  const filter: AuditFilter = {};
+  for (const [key, raw] of Object.entries(input)) {
+    if (!FILTER_KEYS.has(key)) return null;
+    if (raw === undefined || raw === null || raw === "") continue;
+    if (typeof raw !== "string" || raw.length > 200 || raw.includes("\0"))
+      return null;
+    switch (key) {
+      case "q": {
+        const q = raw.trim();
+        if (q.length >= 2) filter.q = q;
+        break;
+      }
+      case "actor":
+      case "record":
+        if (!UUID.test(raw)) return null;
+        filter[key] = raw.toLowerCase();
+        break;
+      case "table":
+        if (!(auditTables as readonly string[]).includes(raw)) return null;
+        filter.table = raw as AuditTable;
+        break;
+      case "kind":
+        if (!(auditKinds as readonly string[]).includes(raw)) return null;
+        filter.kind = raw as AuditKind;
+        break;
+      case "source": {
+        const picked = raw.split(",").map((s) => s.trim());
+        if (
+          picked.some((s) => !(auditSources as readonly string[]).includes(s))
+        )
+          return null;
+        filter.source = [...new Set(picked)].join(",");
+        break;
+      }
+      case "from":
+      case "to":
+        if (!isDay(raw)) return null;
+        filter[key] = raw;
+        break;
+      case "activity":
+        filter.activity = raw;
+        break;
+      case "cursor":
+        filter.cursor = raw;
+        break;
+    }
+  }
+  if (filter.table && !filter.record) return null;
+  return filter;
+}

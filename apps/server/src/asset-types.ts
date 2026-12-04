@@ -35,7 +35,13 @@ import {
   type RemovedAssetTypeField,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
-import { mayDo, mayEditAssetTypes, rolesAt, siteVisibleTo } from "./access.ts";
+import {
+  actAs,
+  mayDo,
+  mayEditAssetTypes,
+  rolesAt,
+  siteVisibleTo,
+} from "./access.ts";
 
 /**
  * Asset types (#69): organisation-wide, read at any site the person can see,
@@ -613,6 +619,12 @@ export function createAssetTypesService({
           pool,
           personId,
           async (tx): Promise<AssetTypeDetail | AssetTypeError> => {
+            // Only a company-level role changes types (Foundation rule 12).
+            await actAs(
+              tx,
+              await rolesAt(tx.client, personId, null),
+              "editAssetTypes",
+            );
             let fields: StoredField[] = [];
             if (input.copyFromId !== undefined) {
               const source = await tx.client.query<StoredType>(
@@ -684,6 +696,11 @@ export function createAssetTypesService({
             if (!current) return { error: "not_found" };
             if (!(await companyEditor(tx.client, personId, siteId)))
               return { error: "role_refused" };
+            await actAs(
+              tx,
+              await rolesAt(tx.client, personId, null),
+              "editAssetTypes",
+            );
             const detail = () =>
               readDetail(
                 tx.client,

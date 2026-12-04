@@ -23,6 +23,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { SheetNote } from "../auth/Field.tsx";
 import { authCopy } from "../auth-copy.ts";
 import type { PeopleApi, PeopleFailure } from "../people-api.ts";
@@ -60,6 +61,8 @@ export interface PeoplePageProps {
   notify: (message: string) => void;
   /** Their roles or session may have changed: read the session again. */
   onPeopleChanged: () => void;
+  /** A person to show first, when the audit trail opened them. */
+  openPerson?: string | null;
 }
 
 /** What the sheet shows; `null` is the first person, or 51-06 when nobody else is here. */
@@ -385,13 +388,16 @@ export function PeoplePage({
   layout,
   notify,
   onPeopleChanged,
+  openPerson = null,
 }: PeoplePageProps) {
   const compact = layout === "compact";
   const site = currentSite(session);
   const [list, setList] = useState<PeopleList>({ kind: "loading" });
   const [filter, setFilter] = useState(NO_FILTER);
   const [tab, setTab] = useState<PeopleTab>("people");
-  const [sheet, setSheet] = useState<SheetView>(null);
+  const [sheet, setSheet] = useState<SheetView>(
+    openPerson ? { kind: "person", id: openPerson, issued: null } : null,
+  );
   const [refused, setRefused] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerId = useId();
@@ -462,6 +468,11 @@ export function PeoplePage({
   const shown: SheetView =
     sheet ??
     (firstId && !alone ? { kind: "person", id: firstId, issued: null } : null);
+  // Activity · N sits beside the person page (Foundation rule 13).
+  const personShown =
+    shown?.kind === "person"
+      ? (view?.people.find((p) => p.id === shown.id) ?? null)
+      : null;
   const selectedId =
     shown?.kind === "person"
       ? shown.id
@@ -731,8 +742,26 @@ export function PeoplePage({
             </div>
           ) : null}
           {body}
+          {compact && personShown ? (
+            <ActivityPanel
+              key={personShown.id}
+              table="person"
+              recordId={personShown.id}
+              label={personShown.name}
+              rail={false}
+            />
+          ) : null}
         </div>
       </main>
+      {!compact && personShown ? (
+        <ActivityPanel
+          key={personShown.id}
+          table="person"
+          recordId={personShown.id}
+          label={personShown.name}
+          rail
+        />
+      ) : null}
     </>
   );
 }

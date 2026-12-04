@@ -3,7 +3,6 @@ import {
   type AssetEvent,
   type AssetReasonProblem,
   type AssetTree,
-  assetEventLine,
   assetReasonProblem,
   assetStateLabels,
   dayText,
@@ -611,51 +610,6 @@ export function ArrivalNote({
   );
 }
 
-/** Activity on phones: state changes and moves, newest first. */
-export function ActivityList({
-  events,
-  place,
-  nameOf,
-  timeZone,
-}: {
-  events: readonly AssetEvent[];
-  place: PlaceRef;
-  nameOf: (id: string) => string;
-  timeZone: string;
-}) {
-  const { colors } = useShell();
-  const now = new Date();
-  if (events.length === 0)
-    return (
-      <Section>
-        <InfoRow label={words.noActivity} />
-      </Section>
-    );
-  return (
-    <Section>
-      {events.map((event) => {
-        const line = assetEventLine(event, place, nameOf);
-        const who = `${eventActor(event)} · ${whenText(event.created_at, now, timeZone)}`;
-        return (
-          <View key={event.id} style={styles.entry}>
-            <HumText type="body-large" color={colors.textPrimary}>
-              {line.title}
-            </HumText>
-            <HumText type="meta" color={colors.textSecondary}>
-              {who}
-            </HumText>
-            {line.detail ? (
-              <HumText type="meta" color={colors.textSecondary}>
-                {line.detail}
-              </HumText>
-            ) : null}
-          </View>
-        );
-      })}
-    </Section>
-  );
-}
-
 /** A place's `Moved out` group, each for exactly 7 days. */
 export function MovedOutSection({
   place,
@@ -746,10 +700,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
-  },
-  entry: {
-    gap: spacing.unit / 2,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
   },
 });

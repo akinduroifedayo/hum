@@ -2,6 +2,7 @@ import { assetEventLine, leftPlace } from "@hum/session";
 import type { CSSProperties } from "react";
 import { whenText } from "../asset-lifecycle-model.ts";
 import { assetsCopy, lifecycleCopy } from "../assets-copy.ts";
+import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { ActivityList, RailTabs } from "../locations/AssetActivity.tsx";
 import type { Assets } from "../locations/useAssets.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
@@ -23,6 +24,17 @@ export function Rail({
 }) {
   const { load, selected } = state;
   const tabs = assets && selected !== null;
+  const location =
+    load.kind === "loaded" && selected !== null
+      ? load.rows.find((r) => r.id === selected)
+      : undefined;
+  // The audit trail's Activity when the shell has it; else the moves in and out.
+  const record = useRecordActivity(
+    "location",
+    selected ?? "",
+    location ? `${location.code} ${location.name}` : "",
+    Boolean(tabs && location),
+  );
   return (
     <aside className="shell-rail" aria-label={words.detailsLabel}>
       <div className="rail-head">
@@ -30,7 +42,11 @@ export function Rail({
           <RailTabs
             assets={assets}
             count={
-              assets.activity?.ok ? assets.activity.value.events.length : null
+              record
+                ? record.total
+                : assets.activity?.ok
+                  ? assets.activity.value.events.length
+                  : null
             }
           />
         ) : (
@@ -38,7 +54,9 @@ export function Rail({
         )}
       </div>
       <div className="rail-body">
-        {tabs && assets.railTab === "activity" ? (
+        {tabs && assets.railTab === "activity" && record ? (
+          <RecordActivity activity={record} />
+        ) : tabs && assets.railTab === "activity" ? (
           <ActivityList
             activity={assets.activity}
             place={{ kind: "location", id: selected }}

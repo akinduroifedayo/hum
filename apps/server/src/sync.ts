@@ -4,6 +4,7 @@ import {
   createRecord,
   type RecordFields,
   removeRecord,
+  setAuditContext,
   updateRecord,
   withActor,
 } from "@hum/db";
@@ -24,6 +25,7 @@ import {
 } from "@hum/sync";
 import pg, { type Pool, type PoolClient } from "pg";
 import {
+  actAs,
   heldAt,
   mayDo,
   personRoles,
@@ -145,6 +147,19 @@ function commandRefusal(change: Change, result: AssetCommandError): Receipt {
     default:
       return refuse(change, "invalid", result.error);
   }
+}
+
+/**
+ * The time a device says it made a change, or null when it isn't a time
+ * Hum can keep. A time later than when Hum received it is kept as sent;
+ * the trail shows the received time and says the clock was ahead.
+ */
+export function deviceTime(madeAt: string): Date | null {
+  const time = new Date(madeAt);
+  const year = time.getUTCFullYear();
+  return Number.isNaN(time.getTime()) || year < 2000 || year > 9999
+    ? null
+    : time;
 }
 
 async function lockChange(tx: ActorTx, changeId: string): Promise<void> {
@@ -343,6 +358,7 @@ export function createSyncService({
         change.record_id,
         parsed,
         change.site_id,
+        deviceTime(change.made_at),
       );
       if ("error" in result) {
         await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
@@ -378,14 +394,14 @@ export function createSyncService({
     if (!("needs" in entry) || !entry.ops.includes(change.op))
       return refuse(change, "op_not_allowed");
     if (change.op === "command") return command(tx, who, entry, change);
-    if (
-      entry.needs !== "membership" &&
-      !mayDo(
-        await rolesAt(tx.client, who.person_id, change.site_id),
-        entry.needs,
-      )
-    )
-      return refuse(change, "not_allowed");
+    if (entry.needs !== "membership") {
+      const held = await rolesAt(tx.client, who.person_id, change.site_id);
+      if (!mayDo(held, entry.needs)) return refuse(change, "not_allowed");
+      await actAs(tx, held, entry.needs, {
+        siteId: change.site_id,
+        madeAt: deviceTime(change.made_at),
+      });
+    }
     const unwritable = Object.keys(change.fields).find(
       (f) =>
         !entry.writable.includes(f) &&
@@ -415,6 +431,16 @@ export function createSyncService({
           ? { ...stored.response, replayed: true }
           : refuse(change, "change_id_taken");
 
+      // Who and which device come from the session; only the time made
+      // comes from the change (Foundation rule 13).
+      await setAuditContext(tx, {
+        device: {
+          id: who.device_id,
+          changeId: change.change_id,
+          madeAt: deviceTime(change.made_at),
+          madeOffline: change.made_offline,
+        },
+      });
       const receipt = await decide(tx, who, change);
       await tx.client.query(
         `INSERT INTO sync_change (change_id, site_id, device_id, person_id,
