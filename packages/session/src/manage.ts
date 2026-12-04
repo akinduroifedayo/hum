@@ -1,4 +1,4 @@
-import { can, type Role } from "./roles.ts";
+import { type Action, can, type Role } from "./roles.ts";
 
 export type ManageItem =
   | "Sites & locations"
@@ -6,12 +6,16 @@ export type ManageItem =
   | "People & roles"
   | "Audit trail";
 
-/** The Manage group's rows for a role; empty means no Manage group at all. */
-export function manageGroup(role: Role): ManageItem[] {
+/**
+ * The Manage group's rows for the roles held at a site, which combine
+ * (Foundation rule 10); empty means no Manage group at all.
+ */
+export function manageGroup(held: readonly Role[]): ManageItem[] {
+  const may = (action: Action) => held.some((role) => can(role, action));
   const items: ManageItem[] = [];
-  if (can(role, "editSites")) items.push("Sites & locations");
-  else if (can(role, "editAssetsAndLocations")) items.push("Locations");
-  if (can(role, "managePeople")) items.push("People & roles");
-  if (can(role, "exportAuditTrail")) items.push("Audit trail");
+  if (may("editSites")) items.push("Sites & locations");
+  else if (may("editAssetsAndLocations")) items.push("Locations");
+  if (may("managePeople")) items.push("People & roles");
+  if (may("exportAuditTrail")) items.push("Audit trail");
   return items;
 }

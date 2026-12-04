@@ -17,7 +17,7 @@ import {
   type TreeRefusal,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
-import { mayEditLocations, rolesAt, siteVisibleTo } from "./access.ts";
+import { mayDo, mayEditLocations, rolesAt, siteVisibleTo } from "./access.ts";
 
 export interface LocationsService {
   list(
@@ -148,6 +148,8 @@ export function createLocationsService({
     async list(personId, siteId) {
       if (!(await siteVisible(pool, personId, siteId)))
         return { error: "not_found" };
+      const held = await rolesAt(pool, personId, siteId);
+      if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
       const res = await pool.query<DbRow>(
         `SELECT ${COLUMNS} FROM location l
          WHERE l.site_id = $1 AND l.deleted_at IS NULL ORDER BY l.name, l.id`,
@@ -155,7 +157,7 @@ export function createLocationsService({
       );
       return {
         locations: res.rows.map(toRow),
-        may_edit: mayEditLocations(await rolesAt(pool, personId, siteId)),
+        may_edit: mayEditLocations(held),
       };
     },
 

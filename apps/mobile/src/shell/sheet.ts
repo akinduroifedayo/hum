@@ -3,17 +3,30 @@ import {
   currentSite,
   type ManageItem,
   manageGroup,
+  mayHere,
   type Role,
+  roleShownAt,
   type Session,
   type Site,
 } from "@hum/session";
+import { editsTypes } from "../asset-types/list.ts";
 import { sheet, sheetLinks } from "./copy.ts";
 
 export type LinkId = keyof typeof sheetLinks;
 
+export type ManageOverlay = "sites" | "people" | "asset-types";
+export type ScreenId = ManageOverlay | "locations";
+
 export type SheetRow =
   | { kind: "site"; site: Site; role: Role; current: boolean }
-  | { kind: "screen"; id: "sites" | "locations"; label: string }
+  | { kind: "screen"; id: Exclude<ScreenId, "asset-types">; label: string }
+  | {
+      kind: "screen";
+      id: "asset-types";
+      label: string;
+      /** Live types the phone last saw, when it has seen them. */
+      count: number | null;
+    }
   | {
       kind: "link";
       id: LinkId;
@@ -26,6 +39,8 @@ export interface SheetGroup {
   id: "site" | "manage" | "account";
   title: string | null;
   rows: SheetRow[];
+  /** A note under the group. */
+  foot?: string;
 }
 
 function link(id: LinkId): SheetRow {
@@ -35,7 +50,7 @@ function link(id: LinkId): SheetRow {
 const manageRows: Record<ManageItem, SheetRow> = {
   "Sites & locations": { kind: "screen", id: "sites", label: sheet.sites },
   Locations: { kind: "screen", id: "locations", label: sheet.locations },
-  "People & roles": link("people"),
+  "People & roles": { kind: "screen", id: "people", label: sheet.people },
   "Audit trail": link("audit"),
 };
 
@@ -54,31 +69,61 @@ export function siteDetail(
     : row.role;
 }
 
-export function sheetGroups(session: Session): SheetGroup[] {
+/**
+ * Asset types (Foundation rule 12): a company-level Manager or Admin finds
+ * them under Manage, where they change them; anyone else who reads the site
+ * browses them, read-only, from the account group.
+ */
+export function sheetGroups(
+  session: Session,
+  typesCount: number | null = null,
+): SheetGroup[] {
+  const types: SheetRow = {
+    kind: "screen",
+    id: "asset-types",
+    label: sheet.assetTypes,
+    count: typesCount,
+  };
+  const editor = editsTypes(session.companyRole);
   const groups: SheetGroup[] = [
     {
       id: "site",
       title: sheet.siteGroup,
       rows: session.sites.flatMap((site) => {
-        const role = session.roleAt[site.code];
+        const role = roleShownAt(session, site.code);
         if (!role) return [];
         const current = site.code === session.currentSiteCode;
         return [{ kind: "site", site, role, current } as const];
       }),
     },
   ];
-  const manage = manageGroup(currentRole(session));
+  const manage = manageGroup(
+    session.rolesAt[session.currentSiteCode] ?? [],
+  ).map((item) => manageRows[item]);
+  if (editor) {
+    // After Sites or Locations, before People & roles and Audit trail (54-19).
+    const at = manage.findIndex(
+      (r) => r.kind === "link" || (r.kind === "screen" && r.id === "people"),
+    );
+    manage.splice(at === -1 ? manage.length : at, 0, types);
+  }
   if (manage.length > 0) {
     groups.push({
       id: "manage",
       title: sheet.manageGroup,
-      rows: manage.map((item) => manageRows[item]),
+      rows: manage,
+      ...(editor ? { foot: sheet.assetTypesNote } : {}),
     });
   }
+  const reads = mayHere(session, "readSiteRecords");
   groups.push({
     id: "account",
     title: null,
-    rows: [link("settings"), { kind: "sign-out", label: sheet.signOut }],
+    rows: [
+      ...(!editor && reads ? [types] : []),
+      link("settings"),
+      { kind: "sign-out", label: sheet.signOut },
+    ],
   });
   return groups;
 }

@@ -1,3 +1,9 @@
+import {
+  checkSessionStatus,
+  observeSession,
+  SESSION_STATUS_PATH,
+  type SessionLoss,
+} from "@hum/session";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { Alert, AppState, Platform, View } from "react-native";
@@ -11,6 +17,7 @@ import { humCloudUrl } from "./src/auth/hum-cloud";
 import { initialState, profileOf, reduce } from "./src/auth/machine.ts";
 import { newProfile, type Profile } from "./src/auth/profile.ts";
 import { SignInScreen } from "./src/auth/SignInScreen";
+import { credentialFetch, devBuild } from "./src/auth/server.ts";
 import {
   deviceId,
   forgetToken,
@@ -61,6 +68,35 @@ export function App() {
   useEffect(() => {
     if (profile) saveProfile(profile);
   }, [profile]);
+
+  const token = "token" in state ? state.token : null;
+  const server = profile?.server;
+  const loseSession = useCallback((error: SessionLoss) => {
+    dispatch({ type: "session-lost", error });
+    void forgetToken();
+  }, []);
+  useEffect(() => {
+    if (!token || !server) return;
+    const send = credentialFetch(server, devBuild);
+    const observer = observeSession({
+      check: (signal) =>
+        checkSessionStatus(() =>
+          send(server + SESSION_STATUS_PATH, {
+            headers: { authorization: `Bearer ${token}` },
+            signal,
+          }),
+        ),
+      canCheck: () => AppState.currentState !== "background",
+      onLost: loseSession,
+    });
+    const subscription = AppState.addEventListener("change", (now) => {
+      if (now === "active") observer.wake();
+    });
+    return () => {
+      observer.stop();
+      subscription.remove();
+    };
+  }, [server, token, loseSession]);
 
   const checking = state.kind === "checking" ? state.server : null;
   useEffect(() => {
@@ -170,10 +206,7 @@ export function App() {
             onProfile={(change) =>
               dispatch({ type: "profile-changed", change })
             }
-            onLost={async (error) => {
-              await forgetToken();
-              dispatch({ type: "session-lost", error });
-            }}
+            onLost={loseSession}
             onSignOut={async () => {
               await holdSignOut(state.profile, state.token);
               dispatch({ type: "signed-out" });

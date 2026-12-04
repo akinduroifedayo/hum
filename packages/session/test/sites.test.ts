@@ -8,6 +8,7 @@ import {
   parseSitesView,
   type SiteDetails,
   type SitesView,
+  siteClock,
   siteDay,
   siteProblem,
 } from "../src/sites.ts";
@@ -188,5 +189,13 @@ describe("site day", () => {
       kind: "date",
       text: "3 Dec 2025",
     });
+  });
+});
+
+describe("siteClock", () => {
+  it("is the site's time on a 24-hour clock, never the viewer's", () => {
+    assert.equal(siteClock("2026-12-03T15:42:00Z", "America/Chicago"), "09:42");
+    assert.equal(siteClock("2026-12-03T22:05:00Z", "America/Chicago"), "16:05");
+    assert.equal(siteClock("2026-12-03T00:07:00Z", "UTC"), "00:07");
   });
 });

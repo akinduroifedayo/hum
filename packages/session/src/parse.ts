@@ -19,3 +19,9 @@ export function role(value: unknown, path: string): Role {
     throw new SessionViewError(`${path} is not a role`);
   return value;
 }
+
+export function bool(value: unknown, path: string): boolean {
+  if (typeof value !== "boolean")
+    throw new SessionViewError(`${path} is not true or false`);
+  return value;
+}

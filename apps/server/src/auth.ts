@@ -9,10 +9,8 @@ import {
 } from "@hum/db";
 import {
   type Client,
-  isRole,
   normaliseEmail,
   normaliseSite,
-  type Role,
   type SessionView,
   type SetupField,
   type SetupProblem,
@@ -22,7 +20,7 @@ import {
   type Units,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import { siteVisibleTo } from "./access.ts";
+import { heldAt, heldList, personRoles, siteVisibleTo } from "./access.ts";
 import {
   DUMMY_HASH,
   hashPassword,
@@ -55,8 +53,11 @@ export interface AuthService {
   /** First run: the organisation, its first Admin and site, and a session. */
   setup(request: SetupRequest): Promise<SetupResult>;
   signIn(request: SignInRequest): Promise<SignInResult>;
-  /** Finds the token's session, ending it when idle and touching it otherwise. */
-  authenticate(token: string): Promise<Authenticated>;
+  /** Finds the token's session, ending it when idle, and records active use. */
+  authenticate(
+    token: string,
+    activity?: "active" | "passive",
+  ): Promise<Authenticated>;
   view(personId: string): Promise<SessionView>;
   /** Ends the token's session, if it is still open. */
   signOut(token: string): Promise<void>;
@@ -75,8 +76,68 @@ const TOUCH_EVERY = "1 minute";
 const SETUP_LOCK = 6_400_064;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
-function hashToken(token: string): string {
+export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
+}
+
+/**
+ * SQL for when an email's sign-in unlocks by itself, or null while it isn't
+ * locked: its last ten wrong tries since `cleared` fall within 15 minutes and
+ * the newest is under 15 minutes old. `pending` counts a try not yet stored.
+ * Every argument is SQL.
+ */
+export function lockedUntil(
+  organisation: string,
+  email: string,
+  cleared: string,
+  pending?: string,
+): string {
+  return `(SELECT max(recent.created_at) + interval '${LOCKOUT_WINDOW}'
+     FROM (SELECT created_at FROM sign_in_failure
+           WHERE organisation_id = ${organisation} AND email = ${email}
+             AND reason = 'wrong_details'
+             AND created_at > coalesce(${cleared}, '-infinity'::timestamptz)
+           ${pending ? `UNION ALL SELECT ${pending}` : ""}
+           ORDER BY created_at DESC LIMIT ${LOCKOUT_TRIES}) recent
+     HAVING count(*) = ${LOCKOUT_TRIES}
+       AND max(recent.created_at) - min(recent.created_at) <= interval '${LOCKOUT_WINDOW}'
+       AND max(recent.created_at) > clock_timestamp() - interval '${LOCKOUT_WINDOW}')`;
+}
+
+export async function lockEmail(
+  client: PoolClient,
+  organisationId: string,
+  email: string,
+) {
+  await client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2, 0))",
+    [organisationId, email],
+  );
+}
+
+export async function lockEmailAndGetClearFields(
+  client: PoolClient,
+  loginId: string,
+  reason: "unlock" | "new_password",
+): Promise<Record<string, unknown> | null> {
+  const login = await client.query<{ organisation_id: string; email: string }>(
+    "SELECT organisation_id, email FROM login WHERE id = $1",
+    [loginId],
+  );
+  const row = login.rows[0];
+  if (!row) throw new Error(`login ${loginId} not found`);
+  await lockEmail(client, row.organisation_id, row.email);
+  // As text, so the watermark keeps the database's microseconds.
+  const locked = await client.query<{ now: string }>(
+    `SELECT clock_timestamp()::text AS now FROM login l
+     WHERE l.id = $1
+       AND ${lockedUntil("l.organisation_id", "l.email", "l.failures_cleared_at")} IS NOT NULL`,
+    [loginId],
+  );
+  const now = locked.rows[0]?.now;
+  return now
+    ? { failures_cleared_at: now, failures_cleared_reason: reason }
+    : null;
 }
 
 function newToken(): { token: string; tokenHash: string } {
@@ -93,7 +154,7 @@ async function theOrganisation(
   return res.rows[0];
 }
 
-async function openSession(
+export async function openSession(
   tx: ActorTx,
   organisationId: string,
   personId: string,
@@ -117,12 +178,11 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       id: string;
       name: string;
       email: string;
-      company_role: string | null;
       organisation_id: string;
       organisation_name: string;
       organisation_units: Units;
     }>(
-      `SELECT p.id, p.name, l.email, p.company_role,
+      `SELECT p.id, p.name, l.email,
               o.id AS organisation_id, o.name AS organisation_name,
               o.units AS organisation_units
        FROM person p
@@ -133,10 +193,6 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
     );
     const person = res.rows[0];
     if (!person) throw new Error(`person ${personId} has no login`);
-    const companyRole =
-      person.company_role && isRole(person.company_role)
-        ? person.company_role
-        : null;
     const sites = await pool.query<{
       id: string;
       code: string;
@@ -149,7 +205,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
        ORDER BY s.code`,
       [personId],
     );
-    const roles: Role[] = companyRole ? [companyRole] : [];
+    const held = await personRoles(pool, personId);
     return {
       person: { id: person.id, name: person.name, email: person.email },
       organisation: {
@@ -157,8 +213,11 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
         name: person.organisation_name,
         units: person.organisation_units,
       },
-      company_role: companyRole,
-      sites: sites.rows.map((s) => ({ ...s, roles })),
+      company_role: held.company,
+      sites: sites.rows.map((s) => ({
+        ...s,
+        roles: heldList(heldAt(held, s.id)),
+      })),
     };
   }
 
@@ -176,22 +235,6 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
     if (!zone.rows[0]?.ok)
       return { field: "site.time_zone", problem: "bad_time_zone" };
     return null;
-  }
-
-  async function lockedOut(
-    db: PoolClient,
-    organisationId: string,
-    email: string,
-  ) {
-    const res = await db.query<{ locked: boolean }>(
-      `SELECT count(*) = $3 AND max(created_at) - min(created_at) <= $4::interval
-              AND max(created_at) > clock_timestamp() - $4::interval AS locked
-       FROM (SELECT created_at FROM sign_in_failure
-             WHERE organisation_id = $1 AND email = $2 AND reason = 'wrong_details'
-             ORDER BY created_at DESC LIMIT $3) recent`,
-      [organisationId, email, LOCKOUT_TRIES, LOCKOUT_WINDOW],
-    );
-    return res.rows[0]?.locked === true;
   }
 
   async function endSession(
@@ -217,13 +260,13 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       id: string;
       person_id: string;
       device_id: string;
-      ended_reason: "signed_out" | "idle" | null;
+      ended_reason: "signed_out" | "idle" | "access_ended" | null;
       removed: boolean;
       idle: boolean;
       stale: boolean;
     }>(
       `SELECT s.id, s.person_id, s.device_id, s.ended_reason,
-              p.deleted_at IS NOT NULL AS removed,
+              p.deleted_at IS NOT NULL OR p.access_ended_at IS NOT NULL AS removed,
               s.last_seen_at < clock_timestamp() - $2::interval - $3::interval AS idle,
               s.last_seen_at < clock_timestamp() - $3::interval AS stale
        FROM auth_session s JOIN person p ON p.id = s.person_id
@@ -248,37 +291,50 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
     | { ok: false; error: "wrong_details" | "paused" }
   > {
     return withActor(pool, SIGN_IN_ACTOR, async ({ client }) => {
-      await client.query(
-        "SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2, 0))",
-        [organisationId, email],
-      );
+      await lockEmail(client, organisationId, email);
       const found = await client.query<{
         id: string;
         person_id: string;
-        password_hash: string;
+        password_hash: string | null;
       }>(
         `SELECT l.id, l.person_id, l.password_hash FROM login l
          JOIN person p ON p.id = l.person_id
          WHERE l.organisation_id = $1 AND l.email = $2
-           AND l.deleted_at IS NULL AND p.deleted_at IS NULL`,
+           AND l.deleted_at IS NULL AND p.deleted_at IS NULL
+           AND p.access_ended_at IS NULL`,
         [organisationId, email],
       );
       const login = found.rows[0];
+      const until = (pending?: string) =>
+        lockedUntil(
+          "$1::uuid",
+          "$2::text",
+          `(SELECT failures_cleared_at FROM login
+            WHERE organisation_id = $1::uuid AND email = $2::text)`,
+          pending,
+        );
       const fail = async (reason: "wrong_details" | "paused") => {
         await client.query(
-          `INSERT INTO sign_in_failure (organisation_id, email, person_id, device_id, reason)
-           VALUES ($1, $2, $3, $4, $5)`,
+          `INSERT INTO sign_in_failure
+             (organisation_id, email, person_id, device_id, reason, created_at, starts_lock)
+           SELECT $1::uuid, $2::text, $3::uuid, $4::text, $5::text, attempt.at,
+                  $5::text = 'wrong_details' AND ${until("attempt.at")} IS NOT NULL
+           FROM (SELECT clock_timestamp() AS at) attempt`,
           [organisationId, email, login?.person_id ?? null, deviceId, reason],
         );
         return { ok: false, error: reason } as const;
       };
 
-      if (await lockedOut(client, organisationId, email)) return fail("paused");
+      const paused = await client.query<{ locked: boolean }>(
+        `SELECT ${until()} IS NOT NULL AS locked`,
+        [organisationId, email],
+      );
+      if (paused.rows[0]?.locked) return fail("paused");
       const { ok, rehash } = await verifyPassword(
         password,
         login?.password_hash ?? DUMMY_HASH,
       );
-      if (!login || !ok) return fail("wrong_details");
+      if (!login?.password_hash || !ok) return fail("wrong_details");
       return { ok: true, login, rehash };
     });
   }
@@ -353,7 +409,12 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
         await createRecord(tx, "site_member", {
           site_id: site.id,
           person_id: personId,
+          roles: ["Admin"],
         });
+        // The 34 starter asset types, in the units just picked (Foundation rule 12).
+        await tx.client.query("SELECT hum_provision_starter_asset_types($1)", [
+          organisation.id,
+        ]);
         return openSession(
           tx,
           organisation.id,
@@ -374,7 +435,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       return tryPassword(organisation.id, email, password, client, device_id);
     },
 
-    async authenticate(token) {
+    async authenticate(token, activity = "active") {
       const session = await findSession(token);
       if (!session) return { ok: false, error: "signed_out" };
       if (session.ended_reason)
@@ -388,7 +449,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
         await endSession(SESSIONS_ACTOR, session.id, "idle");
         return { ok: false, error: "session_ended" };
       }
-      if (session.stale)
+      if (activity === "active" && session.stale)
         await withActor(pool, session.person_id, (tx) =>
           tx.client.query(
             "UPDATE auth_session SET last_seen_at = clock_timestamp() WHERE id = $1",

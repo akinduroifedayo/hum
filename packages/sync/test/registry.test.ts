@@ -7,6 +7,17 @@ describe("sync registry", () => {
     const writable = SYNC_REGISTRY.flatMap((t) =>
       "needs" in t ? [[t.table, t.needs]] : [],
     );
-    assert.deepEqual(writable, [["location", "editAssetsAndLocations"]]);
+    assert.deepEqual(writable, [
+      ["location", "editAssetsAndLocations"],
+      ["asset", "editAssetsAndLocations"],
+    ]);
+  });
+
+  it("a device sets an asset's place and first state only when it makes the asset", () => {
+    const asset = SYNC_REGISTRY.find((t) => t.table === "asset");
+    assert.ok(asset && "needs" in asset);
+    assert.deepEqual(asset.createOnly, ["location_id", "parent_id", "state"]);
+    assert.ok(!asset.writable.some((f) => asset.createOnly?.includes(f)));
+    assert.ok(!asset.writable.includes("code"));
   });
 });

@@ -4,13 +4,21 @@ import "./primitives.css";
 import "./shell.css";
 import "./auth.css";
 import "./sites.css";
+import "./people.css";
 import "./locations.css";
-import { type Role, sampleSession, withRole } from "@hum/session";
-import { StrictMode, useMemo, useState } from "react";
+import "./asset-types.css";
+import "./assets.css";
+import { can, type Role, sampleSession, withRole } from "@hum/session";
+import { StrictMode, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { createPreviewAssetTypesApi } from "./asset-types/preview-api.ts";
 import { AuthApp } from "./auth/AuthApp.tsx";
+import { memoryStore } from "./device.ts";
 import { createPreviewLocationsApi } from "./locations/preview-api.ts";
+import { createPreviewAssetsApi } from "./locations/preview-assets-api.ts";
+import { createPeopleApi } from "./people-api.ts";
+import { mayManagePeople } from "./people-model.ts";
 import { Shell } from "./shell/Shell.tsx";
 import { roleFromSearch } from "./shell-model.ts";
 import { siteChoices } from "./site-fields.ts";
@@ -24,13 +32,48 @@ if (!root) throw new Error("#root element missing from index.html");
 // Development builds preview any role with the sample session, signed in or not.
 const previewRole = roleFromSearch(window.location.search, import.meta.env.DEV);
 
+const ignorePreviewSession = () => {};
+
 const defaults = { timeZone: "America/Chicago", currency: "USD" };
 
+function subscribeOnline(onChange: () => void) {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+}
+
 function Preview({ role }: { role: Role }) {
+  const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
   const [code, setCode] = useState(sampleSession.currentSiteCode);
-  const session = { ...withRole(sampleSession, role), currentSiteCode: code };
+  // Asset types change only for a company-level role, so the preview holds the role company-wide.
+  const companyRole = can(role, "editAssetTypes") ? role : null;
+  const session = {
+    ...withRole(sampleSession, role),
+    currentSiteCode: code,
+    companyRole,
+  };
   const api = useMemo(() => createSitesApi(), []);
+  const peopleApi = useMemo(() => createPeopleApi(), []);
   const locationsApi = useMemo(() => createPreviewLocationsApi(), []);
+  const assetTypes = useMemo(
+    () => ({
+      api: createPreviewAssetTypesApi(companyRole !== null),
+      identity: { organisationId: "preview", personId: "preview" },
+      store: memoryStore(),
+    }),
+    [companyRole],
+  );
+  const assetsApi = useMemo(
+    () =>
+      createPreviewAssetsApi(
+        assetTypes.api,
+        can(role, "editAssetsAndLocations"),
+      ),
+    [assetTypes.api, role],
+  );
   const choices = useMemo(() => {
     let made: ReturnType<typeof siteChoices> | null = null;
     return () => {
@@ -43,16 +86,23 @@ function Preview({ role }: { role: Role }) {
       session={session}
       sites={{
         organisation: "Northfield Foods",
-        online: true,
+        online,
         api,
         choices,
         locale: "en-US",
         defaults,
-        onSitesChanged: () => {},
+        onSitesChanged: ignorePreviewSession,
         onSwitchSite: (id) =>
           setCode(session.sites.find((s) => s.id === id)?.code ?? code),
       }}
+      people={{
+        api: peopleApi,
+        sites: mayManagePeople([role]) ? session.sites : [],
+        onPeopleChanged: () => {},
+      }}
       locationsApi={locationsApi}
+      assetsApi={assetsApi}
+      assetTypes={assetTypes}
       sync={{ kind: "synced" }}
       onSignOut={() => window.location.assign("/")}
     />

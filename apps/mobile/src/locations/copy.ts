@@ -28,7 +28,7 @@ export const locations = {
 };
 
 export const emptySite = {
-  title: "No locations yet",
+  title: "No locations or assets yet",
   canAdd: (site: string) =>
     `Tap + to add the first location for ${site}. It works without signal.`,
   readOnly: (site: string) => `No locations have been added to ${site} yet.`,
@@ -36,14 +36,14 @@ export const emptySite = {
 };
 
 export const search = {
-  placeholder: "Find location or code",
-  label: "Find a location by name or code",
+  placeholder: "Find location, asset or code",
+  label: "Find a location or asset by name or code",
   clear: "Clear search",
   cancel: "Cancel",
   close: "Close search",
   everywhere: (site: string) => `Searching all of ${site}`,
   noResults: (query: string) => `No results for “${query}”`,
-  help: "Search finds location names and codes, like LOC-0213.",
+  help: "Search finds location and asset names and codes, like LOC-0213 or AST-0304.",
   reset: "Reset search",
 };
 

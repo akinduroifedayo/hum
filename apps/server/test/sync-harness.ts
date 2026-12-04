@@ -15,9 +15,11 @@ import {
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import type pg from "pg";
 import { createApp } from "../src/app.ts";
+import { createAssetsService } from "../src/assets.ts";
 import { createAuthService } from "../src/auth.ts";
 import { createLocationsService } from "../src/locations.ts";
 import { hashPassword } from "../src/passwords.ts";
+import { createPeopleService } from "../src/people.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
 
@@ -52,6 +54,23 @@ export interface Device {
   restart(): void;
 }
 
+/** Every service the app takes, on one pool. */
+export function services(
+  pool: pg.Pool,
+  registry?: readonly SyncedTable[],
+  pageSize?: number,
+) {
+  const auth = createAuthService({ pool });
+  return {
+    auth,
+    sync: createSyncService({ pool, registry, pageSize }),
+    sites: createSitesService({ pool }),
+    locations: createLocationsService({ pool }),
+    assets: createAssetsService({ pool }),
+    people: createPeopleService({ pool, auth }),
+  };
+}
+
 /**
  * A migrated database behind the real app, set up through first run. People
  * sign in through the auth service and sync with their session's token.
@@ -61,13 +80,14 @@ export async function startSyncHarness(
 ) {
   const db = await freshDatabase();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hum-sync-server-"));
-  const auth = createAuthService({ pool: db.appPool });
-  const sync = createSyncService({ pool: db.appPool, ...options });
-  const sites = createSitesService({ pool: db.appPool });
-  const locations = createLocationsService({ pool: db.appPool });
+  const { auth, sync, ...rest } = services(
+    db.appPool,
+    options.registry,
+    options.pageSize,
+  );
   const app = createApp({
     checkDatabase: async () => ({ version: "test" }),
-    services: { auth, sync, sites, locations },
+    services: { auth, sync, ...rest },
   });
   const first = await auth.setup({
     organisation: { name: "Example Foods Ltd", units: "metric" },
@@ -130,7 +150,11 @@ export async function startSyncHarness(
 
     bearer: (token: string) => ({ authorization: `Bearer ${token}` }),
 
-    async createSite(name: string, members: string[]): Promise<Site> {
+    async createSite(
+      name: string,
+      members: string[],
+      memberRoles: readonly Role[] = ["Viewer"],
+    ): Promise<Site> {
       return withActor(db.pool, admin, async (tx) => {
         const site = await createRecord<Site>(tx, "site", {
           organisation_id: organisationId,
@@ -143,6 +167,7 @@ export async function startSyncHarness(
           await createRecord(tx, "site_member", {
             site_id: site.id,
             person_id: person,
+            roles: memberRoles,
           });
         return site;
       });

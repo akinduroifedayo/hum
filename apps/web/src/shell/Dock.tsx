@@ -1,9 +1,4 @@
-import {
-  currentRole,
-  currentSite,
-  manageGroup,
-  type Session,
-} from "@hum/session";
+import { currentRole, currentSite, mayHere, type Session } from "@hum/session";
 import {
   type CSSProperties,
   type ReactNode,
@@ -17,7 +12,6 @@ import {
 } from "react";
 import {
   copy,
-  laterVersionMessage,
   moduleMessage,
   modules,
   moduleTooltip,
@@ -205,7 +199,7 @@ function AccountMenu({
   );
 }
 
-export type ShellPage = "assets" | "sites";
+export type ShellPage = "assets" | "sites" | "people" | "asset-types";
 
 export function Dock({
   session,
@@ -230,6 +224,7 @@ export function Dock({
   const site = currentSite(session);
   const role = currentRole(session);
   const admin = managesSites(session);
+  const managing = page !== "assets";
   const [tip, setTip] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -311,22 +306,23 @@ export function Dock({
             <DockButton
               tooltip={{ title: copy.settings }}
               label={copy.settings}
-              className={`dock-tile${page === "sites" ? " is-active" : ""}`}
-              current={page === "sites"}
+              className={`dock-tile${managing ? " is-active" : ""}`}
+              current={managing}
               order={modules.length + 2}
               {...tipFor("manage")}
               onPress={() => onPage("sites")}
             >
               <Icon id="gear" size={20} />
             </DockButton>
-          ) : manageGroup(role).length > 0 ? (
+          ) : mayHere(session, "readSiteRecords") ? (
             <DockButton
               tooltip={{ title: copy.manage }}
               label={copy.manage}
-              className="dock-tile"
+              className={`dock-tile${managing ? " is-active" : ""}`}
+              current={managing}
               order={modules.length + 2}
               {...tipFor("manage")}
-              onPress={() => notify(laterVersionMessage("manage"))}
+              onPress={() => onPage("asset-types")}
             >
               <Icon id="gear" size={20} />
             </DockButton>

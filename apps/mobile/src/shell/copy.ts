@@ -6,10 +6,6 @@ export const comingLater = {
 };
 
 export const sheetLinks = {
-  people: {
-    label: "People & roles",
-    message: "People & roles are coming in a later version.",
-  },
   audit: {
     label: "Audit trail",
     message: "The audit trail is coming in a later version.",
@@ -41,7 +37,11 @@ export const header = {
 export const syncError = {
   title: "Couldn’t sync with the Hum server",
   body: (queued: number) =>
-    `${queued === 1 ? "1 change is" : `${queued} changes are`} queued on this phone and will upload on their own.`,
+    queued === 0
+      ? "Nothing on this phone is waiting to upload."
+      : queued === 1
+        ? "1 change is queued on this phone and stays here until Hum syncs."
+        : `${queued} changes are queued on this phone and stay here until Hum syncs.`,
   action: "Try again",
 };
 
@@ -52,7 +52,11 @@ export const sheet = {
   close: "Close",
   siteGroup: "Site",
   sites: "Sites",
+  people: "People & roles",
   locations: "Locations",
+  assetTypes: "Asset types",
+  assetTypesNote:
+    "Company-level Manager and Admin can create and change asset types.",
   allSites: "all sites",
   currentSite: "Current site",
   manageGroup: "Manage",

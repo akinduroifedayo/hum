@@ -84,6 +84,13 @@ export function saveRequest(state: SiteFormState): SaveRequest {
   return { kind: "update", id: state.id, changes };
 }
 
+export function closeAction(state: SiteFormState): "wait" | "ask" | "close" {
+  if (state.status.kind === "saving") return "wait";
+  return SITE_FIELDS.some((f) => state.values[f] !== state.initial[f])
+    ? "ask"
+    : "close";
+}
+
 const SETUP_FIELD: Record<SiteField, SetupField> = {
   name: "site.name",
   code: "site.code",

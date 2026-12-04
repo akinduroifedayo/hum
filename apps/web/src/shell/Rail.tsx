@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { assetsCopy } from "../assets-copy.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
 import type { LocationsState } from "../locations-model.ts";
 
@@ -6,10 +7,12 @@ export function Rail({
   state,
   siteName,
   siteCode,
+  assetCount,
 }: {
   state: LocationsState;
   siteName: string;
   siteCode: string;
+  assetCount: number;
 }) {
   const { load } = state;
   return (
@@ -19,7 +22,12 @@ export function Rail({
       </div>
       <div className="rail-body">
         {load.kind === "loaded" ? (
-          <Details state={state} siteName={siteName} siteCode={siteCode} />
+          <Details
+            state={state}
+            siteName={siteName}
+            siteCode={siteCode}
+            assetCount={assetCount}
+          />
         ) : load.kind === "loading" ? (
           <div className="loc-rail-skeleton" aria-hidden="true">
             {[60, 200, 180, 190, 170].map((w) => (
@@ -36,10 +44,12 @@ function Details({
   state,
   siteName,
   siteCode,
+  assetCount,
 }: {
   state: LocationsState;
   siteName: string;
   siteCode: string;
+  assetCount: number;
 }) {
   const { load, selected } = state;
   if (load.kind !== "loaded") return null;
@@ -57,6 +67,7 @@ function Details({
       words.number(self ? tree.countBelow(self.id) : rows.length),
     ],
   );
+  items.push([assetsCopy.inAll, words.number(assetCount)]);
   const full = self ? [siteName, ...path.map((p) => p.name), self.name] : [];
 
   return (
