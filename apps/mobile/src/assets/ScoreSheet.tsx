@@ -4,7 +4,9 @@ import {
   isCriticalityAnswers,
   sameAnswers,
 } from "@hum/session";
+import { selectionAsync } from "expo-haptics";
 import { useState } from "react";
+import { Platform } from "react-native";
 import { CriticalityQuestions } from "../asset-types/CriticalitySheet";
 import { critSummary } from "../asset-types/page.ts";
 import { LevelBanner } from "../asset-types/TypeScreen";
@@ -76,7 +78,13 @@ export function ScoreSheet({
       <CriticalityQuestions
         draft={draft}
         setsLevel={summary?.question ?? null}
-        onAnswer={(q, n) => setDraft((d) => ({ ...d, [q]: n }))}
+        onAnswer={(q, n) => {
+          if (draft[q] === n) return;
+          setDraft((d) => ({ ...d, [q]: n }));
+          if (Platform.OS === "ios" || Platform.OS === "android") {
+            void selectionAsync().catch(() => undefined);
+          }
+        }}
         origin={(q) => draftOrigin(original, draft, q, personName)}
       />
       <HumText type="meta" color={colors.textMuted}>
