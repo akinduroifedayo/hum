@@ -17,7 +17,13 @@ import {
   type TreeRefusal,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
-import { mayDo, mayEditLocations, rolesAt, siteVisibleTo } from "./access.ts";
+import {
+  actAs,
+  mayDo,
+  mayEditLocations,
+  rolesAt,
+  siteVisibleTo,
+} from "./access.ts";
 
 export interface LocationsService {
   list(
@@ -164,13 +170,14 @@ export function createLocationsService({
     async create(personId, siteId, input) {
       if (!(await siteVisible(pool, personId, siteId)))
         return { error: "not_found" };
-      if (!mayEditLocations(await rolesAt(pool, personId, siteId)))
-        return { error: "role_refused" };
+      const held = await rolesAt(pool, personId, siteId);
+      if (!mayEditLocations(held)) return { error: "role_refused" };
       const problem = locationNameProblem(input.name);
       if (problem) return { error: "invalid", field: "name", problem };
       const fields = { name: input.name.trim(), parent_id: input.parent_id };
       try {
         return await write(personId, async (tx) => {
+          await actAs(tx, held, "editAssetsAndLocations");
           const created = await createRecord<Stored>(tx, "location", {
             ...(input.id ? { id: input.id } : {}),
             site_id: siteId,
@@ -200,10 +207,9 @@ export function createLocationsService({
         );
         const current = found.rows[0];
         if (!current) return { error: "not_found" };
-        if (
-          !mayEditLocations(await rolesAt(tx.client, personId, current.site_id))
-        )
-          return { error: "role_refused" };
+        const held = await rolesAt(tx.client, personId, current.site_id);
+        if (!mayEditLocations(held)) return { error: "role_refused" };
+        await actAs(tx, held, "editAssetsAndLocations");
         const next: Record<string, unknown> = {};
         if (changes.name !== undefined) {
           const problem = locationNameProblem(changes.name);

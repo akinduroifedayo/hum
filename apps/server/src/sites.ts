@@ -12,6 +12,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
+  actAs,
   heldList,
   mayCreateSite,
   mayEditSite,
@@ -124,13 +125,14 @@ export function createSitesService({ pool }: { pool: Pool }): SitesService {
     },
 
     async create(personId, input) {
-      if (!mayCreateSite(await rolesAt(pool, personId, null)))
-        return { error: "not_allowed" };
+      const held = await rolesAt(pool, personId, null);
+      if (!mayCreateSite(held)) return { error: "not_allowed" };
       const problem = await problemWith(pool, input);
       if (problem) return { error: "invalid", ...problem };
       const site = normaliseSite(input);
       try {
         const id = await withActor(pool, personId, async (tx) => {
+          await actAs(tx, held, "editSites");
           const person = await tx.client.query<{ organisation_id: string }>(
             "SELECT organisation_id FROM person WHERE id = $1",
             [personId],
@@ -169,8 +171,9 @@ export function createSitesService({ pool }: { pool: Pool }): SitesService {
             );
             const current = found.rows[0];
             if (!current) return { error: "not_found" };
-            if (!mayEditSite(await rolesAt(tx.client, personId, current.id)))
-              return { error: "not_allowed" };
+            const held = await rolesAt(tx.client, personId, current.id);
+            if (!mayEditSite(held)) return { error: "not_allowed" };
+            await actAs(tx, held, "editSites");
             const problem = await problemWith(tx.client, changes);
             if (problem) return { error: "invalid", ...problem };
             const changed = SITE_FIELDS.filter(

@@ -1,4 +1,5 @@
-import { type Action, can, isRole, type Role } from "@hum/session";
+import { type ActorTx, setAuditContext } from "@hum/db";
+import { type Action, can, isRole, type Role, roles } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 
 /** The roles a person holds at one site, and their company-level role. */
@@ -159,4 +160,67 @@ export function mayActOn(actor: PersonRoles, target: PersonRoles): boolean {
   return [...target.sites.keys()].every((site) =>
     mayManagePeople(heldAt(actor, site)),
   );
+}
+
+/**
+ * The role a person acts in for `action`: their most senior site role that
+ * allows it, else their company role. Null when none does.
+ */
+export function actingRole(
+  held: HeldRoles,
+  action: Action,
+): { role: Role; company: boolean } | null {
+  const site = held.site
+    .filter((r) => can(r, action))
+    .sort((a, b) => roles.indexOf(b) - roles.indexOf(a))[0];
+  if (site) return { role: site, company: false };
+  if (held.company && can(held.company, action))
+    return { role: held.company, company: true };
+  return null;
+}
+
+async function heldWhenMade(
+  tx: ActorTx,
+  siteId: string,
+  madeAt: Date,
+): Promise<HeldRoles | null> {
+  const result = await tx.client.query<{
+    company: string | null;
+    site: string[] | null;
+  }>(
+    `SELECT p.after_value ->> 'company_role' AS company,
+       (SELECT CASE WHEN e.after_value ->> 'deleted_at' IS NULL
+                    THEN ARRAY(SELECT jsonb_array_elements_text(e.after_value -> 'roles'))
+                    ELSE ARRAY[]::text[] END
+        FROM site_member m JOIN audit_entry e
+          ON e.table_name = 'site_member' AND e.record_id = m.id
+        WHERE m.site_id = $2 AND m.person_id = $1 AND e.created_at <= $3
+        ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS site
+     FROM audit_entry p
+     WHERE p.table_name = 'person' AND p.record_id = $1::uuid AND p.created_at <= $3
+     ORDER BY p.created_at DESC, p.id DESC LIMIT 1`,
+    [tx.actor, siteId, madeAt],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    company: row.company !== null && isRole(row.company) ? row.company : null,
+    site: row.site?.filter(isRole) ?? [],
+  };
+}
+
+/** Stamps the role used for audit display. Callers authorize with current roles. */
+export async function actAs(
+  tx: ActorTx,
+  held: HeldRoles,
+  action: Action,
+  device?: { siteId: string; madeAt: Date | null },
+): Promise<void> {
+  const earlier =
+    device?.madeAt && device.madeAt.getTime() <= Date.now()
+      ? await heldWhenMade(tx, device.siteId, device.madeAt)
+      : null;
+  const role =
+    (earlier && actingRole(earlier, action)) ?? actingRole(held, action);
+  if (role) await setAuditContext(tx, { role });
 }

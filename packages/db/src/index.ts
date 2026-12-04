@@ -1,6 +1,7 @@
 export { MIGRATIONS_TABLE, migrate, migrationsDir } from "./migrate.ts";
 export {
   type ActorTx,
+  type AuditContext,
   type AuditEntry,
   createRecord,
   type Organisation,
@@ -10,6 +11,7 @@ export {
   restoreRecord,
   type Site,
   SYSTEM_FIELDS,
+  setAuditContext,
   updateRecord,
   withActor,
 } from "./records.ts";

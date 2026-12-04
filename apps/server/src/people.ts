@@ -3,6 +3,7 @@ import {
   type ActorTx,
   createRecord,
   removeRecord,
+  setAuditContext,
   updateRecord,
   withActor,
 } from "@hum/db";
@@ -38,6 +39,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
+  actingRole,
   heldAt,
   managesAnyone,
   mayActOn,
@@ -270,6 +272,43 @@ async function readPersonAccess(db: Db, actorId: string, personId: string) {
   if (!record) return NOT_FOUND;
   const mayAct = mayActOn(actor, await personRoles(db, personId));
   return { actor, record, mayAct };
+}
+
+/**
+ * Records the role an Admin acts in on people (Foundation rule 13): their
+ * site Admin role when it covers every one of `sites`, else their company
+ * role. `null` sites: a change only a company-level Admin may make.
+ */
+async function actOnPeople(
+  tx: ActorTx,
+  actor: PersonRoles,
+  sites: readonly string[] | null,
+): Promise<void> {
+  const atSites =
+    sites && sites.length > 0
+      ? sites.map((site) =>
+          actingRole(
+            { company: null, site: heldAt(actor, site).site },
+            "managePeople",
+          ),
+        )
+      : [];
+  const role =
+    atSites.length > 0 && atSites.every((r) => r !== null)
+      ? atSites[0]
+      : actingRole(
+          { company: heldAt(actor, null).company, site: [] },
+          "managePeople",
+        );
+  if (role) await setAuditContext(tx, { role });
+}
+
+/** The sites where a person holds a role, or null when only a company-level Admin acts on them. */
+async function targetSites(db: Db, personId: string): Promise<string[] | null> {
+  const target = await personRoles(db, personId);
+  return target.company !== null || target.sites.size === 0
+    ? null
+    : [...target.sites.keys()];
 }
 
 /** Issuing a link, ending access and restoring access act on the whole account. */
@@ -591,6 +630,7 @@ export function createPeopleService({
           );
           const holderId = holder.rows[0]?.person_id;
           if (holderId) return { holderId };
+          await actOnPeople(tx, actor, request.company_role ? null : siteIds);
           await createRecord(tx, "person", {
             id: personId,
             organisation_id: organisationId,
@@ -625,6 +665,11 @@ export function createPeopleService({
           await lockPerson(tx, personId);
           const record = await guard(tx.client, actorId, personId);
           if ("error" in record) return record;
+          await actOnPeople(
+            tx,
+            await personRoles(tx.client, actorId),
+            await targetSites(tx.client, personId),
+          );
           if (record.access_ended_at) return { error: "access_ended" };
           // A person with a password gets a reset link; one without keeps
           // their current link's kind (invite from adding, reset from a restore).
@@ -650,6 +695,11 @@ export function createPeopleService({
           await lockOrganisation(tx, personId);
           const record = await guard(tx.client, actorId, personId);
           if ("error" in record) return record;
+          await actOnPeople(
+            tx,
+            await personRoles(tx.client, actorId),
+            await targetSites(tx.client, personId),
+          );
           if (personId === actorId) return NOT_ALLOWED;
           if (record.access_ended_at) return null;
           await updateRecord(tx, "person", personId, {
@@ -673,6 +723,11 @@ export function createPeopleService({
           await lockPerson(tx, personId);
           const record = await guard(tx.client, actorId, personId);
           if ("error" in record) return record;
+          await actOnPeople(
+            tx,
+            await personRoles(tx.client, actorId),
+            await targetSites(tx.client, personId),
+          );
           const cleared = await lockEmailAndGetClearFields(
             tx.client,
             record.login_id,
@@ -694,6 +749,11 @@ export function createPeopleService({
           await lockPerson(tx, personId);
           const record = await guard(tx.client, actorId, personId);
           if ("error" in record) return record;
+          await actOnPeople(
+            tx,
+            await personRoles(tx.client, actorId),
+            await targetSites(tx.client, personId),
+          );
           if (!record.access_ended_at) return { error: "not_ended" };
           await updateRecord(tx, "person", personId, {
             access_ended_at: null,
@@ -723,6 +783,11 @@ export function createPeopleService({
           const sites = await sitesOf(tx.client, actorId, actor, personId);
           if (!mayViewPerson(actor, companyRole(record), sites))
             return NOT_ALLOWED;
+          await actOnPeople(
+            tx,
+            actor,
+            change.scope === "company" ? null : [change.site_id],
+          );
           return change.scope === "company"
             ? changeCompanyRole(tx, actor, record, change)
             : changeSiteRoles(tx, actorId, actor, record, change);

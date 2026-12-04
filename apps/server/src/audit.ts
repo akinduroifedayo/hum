@@ -1,0 +1,1160 @@
+import {
+  createRecord,
+  type RecordFields,
+  removeRecord,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import {
+  type AuditEntryView,
+  type AuditError,
+  type AuditExport,
+  type AuditField,
+  type AuditFilter,
+  type AuditKind,
+  type AuditPage,
+  type AuditSource,
+  type AuditTable,
+  auditActivityKinds,
+  auditKinds,
+  auditSources,
+  isRole,
+} from "@hum/session";
+import type { Pool, PoolClient } from "pg";
+import {
+  actAs,
+  type HeldRoles,
+  mayDo,
+  mayManagePeople,
+  rolesAt,
+  siteVisibleTo,
+} from "./access.ts";
+
+/**
+ * The audit trail (#74, Foundation rule 13): a site's trail and each
+ * record's Activity, read from `audit_entry` through one access and
+ * redaction boundary, and its CSV export.
+ *
+ * What a site's trail holds:
+ * - the site's own records (assets, locations, the site, its memberships
+ *   and conflicts), including site entries written before #74 with no site;
+ * - company-wide records (asset types, organisation settings), marked so;
+ * - people who belong to the site, or hold a company role: their person
+ *   entries for everyone who may see the trail, and their sign-in, session
+ *   and failed-try entries only for someone who manages people there (an
+ *   Admin). A failed try with no matching person shows in no site's trail.
+ *
+ * Emails show only to someone who manages people at the site, at any depth
+ * of a value, and secrets never show. Entries are never changed.
+ */
+
+type Db = Pool | PoolClient;
+
+export interface AuditService {
+  page(
+    personId: string,
+    siteId: string,
+    filter: AuditFilter,
+  ): Promise<AuditPage | AuditError>;
+  /** A CSV at once, or a background export over the threshold. */
+  startExport(
+    personId: string,
+    siteId: string,
+    filter: AuditFilter,
+  ): Promise<{ csv: string } | { job: AuditExport } | AuditError>;
+  latestExport(
+    personId: string,
+    siteId: string,
+  ): Promise<AuditExport | null | AuditError>;
+  download(
+    personId: string,
+    siteId: string,
+    exportId: string,
+  ): Promise<{ csv: string } | AuditError>;
+  /** Resolves when no background export is running in this process (tests). */
+  idle(): Promise<void>;
+}
+
+export const PAGE_SIZE = 50;
+/** An engineering setting, never shown (Foundation rule 13). */
+export const BACKGROUND_EXPORT_ABOVE = 5000;
+const EXPORT_LIFE_MS = 7 * 24 * 60 * 60 * 1000;
+/** A preparing export no process has finished by then failed (a restart). */
+const STALE_EXPORT_MS = 15 * 60 * 1000;
+/** A queued change that waited longer than this on its device was made offline. */
+export const OFFLINE_AFTER_MS = 60 * 1000;
+
+const SUBJECT_IS_PERSON = [
+  "site_member",
+  "login",
+  "auth_session",
+  "sign_in_failure",
+];
+const SECRET_KEYS: ReadonlySet<string> = new Set([
+  "password_hash",
+  "link_hash",
+  "token_hash",
+  "content",
+]);
+/** Columns that are bookkeeping, never a field of the change. */
+const INTERNAL = [
+  "id",
+  "organisation_id",
+  "site_id",
+  "version",
+  "field_versions",
+  "sync_seq",
+  "sync_txid",
+  "created_at",
+  "created_by",
+  "updated_at",
+  "updated_by",
+  "deleted_at",
+  "password_hash",
+  "link_hash",
+  "token_hash",
+  "last_seen_at",
+];
+const UUID_RE =
+  "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
+const CURSOR = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)\|(\d{1,19})$/;
+
+const SOURCE_SQL = `CASE e.source WHEN 'import' THEN 'Import'
+  WHEN 'sensor_feed' THEN 'Sensor feed' WHEN 'agent' THEN 'Agent' ELSE 'Person' END`;
+
+const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets'
+  WHEN 'location' THEN 'Locations' WHEN 'asset_type' THEN 'Asset types'
+  WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
+  WHEN 'sync_conflict' THEN 'Conflicts and review' ELSE 'People and roles' END`;
+
+/** The Activity kind of an entry; `changed` is its changed columns. */
+const ACTIVITY_SQL = `CASE
+  WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
+       AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
+  WHEN e.table_name = 'location' AND e.action = 'update' AND cardinality(e.changed) > 0
+       AND e.changed <@ ARRAY['parent_id'] THEN 'State and moves'
+  WHEN e.table_name = 'sync_conflict' AND e.subject_table IN ('asset', 'location') THEN 'Conflicts'
+  WHEN e.table_name = 'asset_type' AND e.action IN ('remove', 'restore') THEN 'Archive'
+  WHEN e.table_name = 'asset_type' AND e.action = 'update' AND cardinality(e.changed) > 0
+       AND e.changed <@ ARRAY['defaults', 'drawing'] THEN 'Defaults and drawing'
+  WHEN e.table_name = 'asset_type' THEN 'Fields'
+  WHEN e.table_name IN ('person', 'login') AND e.action = 'update' AND cardinality(e.changed) > 0
+       AND e.changed <@ ARRAY['name', 'email'] THEN 'Details'
+  WHEN e.subject_table = 'person' THEN 'Roles and access'
+  ELSE 'Field edits' END`;
+
+/** Who is asking, at which site, and what they may see there. */
+interface Viewer {
+  personId: string;
+  siteId: string;
+  organisationId: string;
+  timeZone: string;
+  held: HeldRoles;
+  /** Manages people at the site: sees emails and sign-in entries. */
+  people: boolean;
+}
+
+interface Row {
+  id: string;
+  table_name: string;
+  record_id: string;
+  action: "create" | "update" | "remove" | "restore";
+  before_value: Record<string, unknown> | null;
+  after_value: Record<string, unknown>;
+  created_at: Date;
+  created_by: string;
+  made_at: Date | null;
+  made_offline: boolean | null;
+  sort_at: string;
+  subject_table: string;
+  subject_id: string | null;
+  changed: string[];
+  kind: AuditKind;
+  activity: string;
+  source: AuditSource;
+  code: string | null;
+  label: string | null;
+  actor_name: string | null;
+  actor_role: string | null;
+  actor_company_role: boolean | null;
+  event_kind: string | null;
+  event_reason: string | null;
+  event_role: string | null;
+  event_company_role: boolean | null;
+  event_actor_name: string | null;
+  current_name: string | null;
+  actor_email: string | null;
+  company_wide: boolean;
+}
+
+/** SQL text with numbered parameters. */
+class Sql {
+  readonly params: unknown[] = [];
+  add(value: unknown): string {
+    this.params.push(value);
+    return `$${this.params.length}`;
+  }
+}
+
+function likePattern(q: string): string {
+  return `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
+
+export function encodeCursor(sortAt: string, id: string): string {
+  return Buffer.from(`${sortAt}|${id}`).toString("base64url");
+}
+
+function decodeCursor(cursor: string): { at: string; id: string } | null {
+  const text = Buffer.from(cursor, "base64url").toString();
+  const match = CURSOR.exec(text);
+  if (!match?.[1] || !match[2]) return null;
+  return { at: match[1], id: match[2] };
+}
+
+/**
+ * Every entry `viewer` may see at their site, with what the trail needs
+ * to filter: the record it is about (`subject_*`), its changed columns, kind,
+ * Activity kind, source and the time it sorts by.
+ */
+function visibleEntries(sql: Sql, viewer: Viewer): string {
+  const site = sql.add(viewer.siteId);
+  const org = sql.add(viewer.organisationId);
+  const people = sql.add(viewer.people);
+  const internal = sql.add(INTERNAL);
+  const uuid = sql.add(UUID_RE);
+  return `
+  raw AS (
+    SELECT e.*,
+      CASE WHEN e.made_at IS NOT NULL AND e.made_at < e.created_at
+           THEN e.made_at ELSE e.created_at END AS sort_at,
+      CASE WHEN e.table_name IN ('site_member', 'login', 'auth_session', 'sign_in_failure')
+             THEN 'person'
+           WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'table_name'
+           ELSE e.table_name END AS subject_table,
+      CASE WHEN e.table_name IN ('site_member', 'login', 'auth_session', 'sign_in_failure')
+             THEN e.after_value ->> 'person_id'
+           WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'record_id'
+           ELSE e.record_id::text END AS subject_id,
+      (SELECT coalesce(array_agg(k.key ORDER BY k.key), '{}')
+       FROM jsonb_each(e.after_value) k
+       WHERE k.key <> ALL (${internal}::text[])
+         AND (e.before_value IS NULL OR k.value IS DISTINCT FROM e.before_value -> k.key)
+      ) AS changed
+    FROM audit_entry e
+    WHERE e.organisation_id = ${org}::uuid
+      AND ((e.site_id = ${site}::uuid
+            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict'))
+        OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
+        OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person'))
+        OR (${people}::boolean AND e.site_id IS NULL
+            AND e.table_name IN ('login', 'auth_session', 'sign_in_failure')))
+  ),
+  subjects AS (
+    SELECT e.*, CASE WHEN e.subject_id ~ ${uuid} THEN e.subject_id::uuid END AS subject_uuid
+    FROM raw e
+  ),
+  visible AS (
+    SELECT e.* FROM subjects e
+    WHERE e.table_name NOT IN ('person', 'login', 'auth_session', 'sign_in_failure')
+       OR EXISTS (SELECT 1 FROM site_member m
+                  WHERE m.site_id = ${site}::uuid AND m.person_id = e.subject_uuid::text)
+       OR EXISTS (SELECT 1 FROM person p
+                  WHERE p.id = e.subject_uuid AND p.organisation_id = ${org}::uuid
+                    AND p.company_role IS NOT NULL)
+  ),
+  entries AS (
+    SELECT e.*, ${KIND_SQL} AS kind, ${ACTIVITY_SQL} AS activity, ${SOURCE_SQL} AS source_label,
+      e.table_name IN ('asset_type', 'organisation') AS company_wide,
+      coalesce(a.code, l.code, s.code) AS code,
+      coalesce(a.name, l.name, s.name, t.name, o.name, p.name) AS label
+    FROM visible e
+    LEFT JOIN asset a ON e.subject_table = 'asset' AND a.id = e.subject_uuid AND a.site_id = ${site}::uuid
+    LEFT JOIN location l ON e.subject_table = 'location' AND l.id = e.subject_uuid AND l.site_id = ${site}::uuid
+    LEFT JOIN site s ON e.subject_table = 'site' AND s.id = e.subject_uuid AND s.id = ${site}::uuid
+    LEFT JOIN asset_type t ON e.subject_table = 'asset_type' AND t.id = e.subject_uuid AND t.organisation_id = ${org}::uuid
+    LEFT JOIN organisation o ON e.subject_table = 'organisation' AND o.id = e.subject_uuid AND o.id = ${org}::uuid
+    LEFT JOIN person p ON e.subject_table = 'person' AND p.id = e.subject_uuid AND p.organisation_id = ${org}::uuid
+  )`;
+}
+
+interface Conditions {
+  /** Each filter, by name, so counts can leave one out. */
+  record?: string;
+  q?: string;
+  actor?: string;
+  from?: string;
+  to?: string;
+  kind?: string;
+  source?: string;
+  activity?: string;
+}
+
+function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
+  const c: Conditions = {};
+  if (filter.record) {
+    const record = sql.add(filter.record);
+    if (filter.table) {
+      const table = sql.add(filter.table);
+      c.record = `((e.subject_table = ${table} AND e.subject_id = ${record})
+        ${
+          filter.table === "location"
+            ? `OR (e.table_name = 'asset' AND e.action = 'update' AND 'location_id' = ANY (e.changed)
+                   AND ${record} IN (e.before_value ->> 'location_id', e.after_value ->> 'location_id'))`
+            : ""
+        })`;
+    } else
+      c.record = `(e.subject_id = ${record} OR e.record_id::text = ${record})`;
+  }
+  if (filter.q) {
+    const q = sql.add(likePattern(filter.q));
+    c.q = `(e.code ILIKE ${q} OR e.label ILIKE ${q})`;
+  }
+  if (filter.actor) c.actor = `e.created_by = ${sql.add(filter.actor)}`;
+  const tz = filter.from || filter.to ? sql.add(viewer.timeZone) : "";
+  if (filter.from)
+    c.from = `(e.sort_at AT TIME ZONE ${tz})::date >= ${sql.add(filter.from)}::date`;
+  if (filter.to)
+    c.to = `(e.sort_at AT TIME ZONE ${tz})::date <= ${sql.add(filter.to)}::date`;
+  if (filter.kind) c.kind = `e.kind = ${sql.add(filter.kind)}`;
+  if (filter.source)
+    c.source = `e.source_label = ANY (${sql.add(filter.source.split(","))}::text[])`;
+  if (filter.activity) c.activity = `e.activity = ${sql.add(filter.activity)}`;
+  return c;
+}
+
+function where(c: Conditions): string {
+  const parts = Object.values(c).filter(Boolean);
+  return parts.length === 0 ? "TRUE" : parts.join(" AND ");
+}
+
+const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
+  e.before_value, e.after_value, e.created_at, e.created_by, e.made_at, e.made_offline,
+  to_char(e.sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at,
+  e.subject_table, e.subject_id, e.changed, e.kind, e.activity,
+  e.source_label AS source, e.code, e.label, e.actor_name, e.actor_role,
+  e.actor_company_role, e.company_wide,
+  ev.kind AS event_kind, ev.reason AS event_reason, ev.role AS event_role,
+  ev.company_role AS event_company_role, ev.actor_name AS event_actor_name,
+  ap.name AS current_name`;
+
+async function readRows(
+  db: Db,
+  viewer: Viewer,
+  filter: AuditFilter,
+  limit: number | null,
+): Promise<Row[]> {
+  const sql = new Sql();
+  const base = visibleEntries(sql, viewer);
+  const c = conditions(sql, viewer, filter);
+  let after = "TRUE";
+  if (filter.cursor) {
+    const cursor = decodeCursor(filter.cursor);
+    if (!cursor) throw new BadCursor();
+    after = `(e.sort_at, e.id) < (${sql.add(cursor.at)}::timestamptz, ${sql.add(cursor.id)}::bigint)`;
+  }
+  const people = sql.add(viewer.people);
+  const res = await db.query<Row>(
+    `WITH ${base}
+     SELECT ${PAGE_COLUMNS},
+       CASE WHEN ${people}::boolean THEN lg.email END AS actor_email
+     FROM entries e
+     LEFT JOIN LATERAL (
+       SELECT x.kind, x.reason, x.role, x.company_role, x.actor_name FROM asset_event x
+       WHERE e.table_name = 'asset' AND x.asset_id = e.record_id AND x.sync_txid = e.sync_txid
+       LIMIT 1) ev ON true
+     LEFT JOIN person ap
+       ON ap.id = CASE WHEN e.created_by ~ ${sql.add(UUID_RE)} THEN e.created_by::uuid END
+       AND ap.organisation_id = ${sql.add(viewer.organisationId)}::uuid
+     LEFT JOIN login lg ON lg.person_id = ap.id
+     WHERE ${where(c)} AND ${after}
+     ORDER BY e.sort_at DESC, e.id DESC
+     ${limit === null ? "" : `LIMIT ${sql.add(limit)}`}`,
+    sql.params,
+  );
+  return res.rows;
+}
+
+class BadCursor extends Error {}
+
+/** Counts by kind, source and Activity kind, each respecting every other filter. */
+async function readCounts(db: Db, viewer: Viewer, filter: AuditFilter) {
+  const sql = new Sql();
+  const base = visibleEntries(sql, viewer);
+  const { kind: _k, source: _s, activity: _a, ...others } = filter;
+  const c = conditions(sql, viewer, others);
+  const res = await db.query<{
+    kind: string;
+    source: string;
+    activity: string;
+    n: string;
+  }>(
+    `WITH ${base}
+     SELECT e.kind, e.source_label AS source, e.activity, count(*) AS n
+     FROM entries e WHERE ${where(c)}
+     GROUP BY 1, 2, 3`,
+    sql.params,
+  );
+  const sources = filter.source?.split(",");
+  const match = {
+    kind: (r: { kind: string }) => !filter.kind || r.kind === filter.kind,
+    source: (r: { source: string }) => !sources || sources.includes(r.source),
+    activity: (r: { activity: string }) =>
+      !filter.activity || r.activity === filter.activity,
+  };
+  const rows = res.rows.map((r) => ({ ...r, n: Number(r.n) }));
+  const sum = (keep: (r: (typeof rows)[number]) => boolean) =>
+    rows.filter(keep).reduce((t, r) => t + r.n, 0);
+  return {
+    total: sum((r) => match.kind(r) && match.source(r) && match.activity(r)),
+    byKind: (kind: string) =>
+      sum((r) => r.kind === kind && match.source(r) && match.activity(r)),
+    bySource: (source: string) =>
+      sum((r) => r.source === source && match.kind(r) && match.activity(r)),
+    byActivity: (activity: string) =>
+      sum((r) => r.activity === activity && match.kind(r) && match.source(r)),
+  };
+}
+
+/** The people whose entries the viewer may see, for the Person filter. */
+async function readPeople(db: Db, viewer: Viewer) {
+  const sql = new Sql();
+  const base = visibleEntries(sql, viewer);
+  const res = await db.query<{ id: string; name: string }>(
+    `WITH ${base}
+     SELECT p.id::text, p.name FROM person p
+     WHERE p.organisation_id = ${sql.add(viewer.organisationId)}::uuid
+       AND p.id::text IN (SELECT DISTINCT e.created_by FROM entries e)
+     ORDER BY p.name, p.id`,
+    sql.params,
+  );
+  return res.rows;
+}
+
+/** Names for ids an entry's values hold: places, parents, types and people. */
+async function readNames(
+  db: Db,
+  viewer: Viewer,
+  rows: readonly Row[],
+): Promise<Map<string, string>> {
+  const ids = new Set<string>();
+  const uuid = new RegExp(UUID_RE, "i");
+  for (const row of rows)
+    for (const value of [row.before_value, row.after_value])
+      for (const key of [
+        "location_id",
+        "parent_id",
+        "asset_type_id",
+        "access_ended_by",
+        "person_id",
+      ]) {
+        const id = value?.[key];
+        if (typeof id === "string" && uuid.test(id)) ids.add(id);
+      }
+  if (ids.size === 0) return new Map();
+  const res = await db.query<{ id: string; code: string | null; name: string }>(
+    `SELECT id::text, code, name FROM asset WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, code, name FROM location WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, NULL, name FROM asset_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
+     UNION ALL SELECT id::text, NULL, name FROM person WHERE id = ANY ($1::uuid[]) AND organisation_id = $3`,
+    [[...ids], viewer.siteId, viewer.organisationId],
+  );
+  return new Map(
+    res.rows.map((r) => [r.id, r.code ? `${r.code} ${r.name}` : r.name]),
+  );
+}
+
+/** A value with secrets and, for someone who may not see them, emails taken out at any depth. */
+export function redact(value: unknown, emails: boolean): unknown {
+  if (Array.isArray(value)) return value.map((v) => redact(v, emails));
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [
+      k,
+      SECRET_KEYS.has(k)
+        ? "[redacted]"
+        : !emails && /email/i.test(k)
+          ? "[hidden]"
+          : redact(v, emails),
+    ]),
+  );
+}
+
+const FIELD_NAMES: Record<string, string> = {
+  serial_number: "Serial number",
+  location_id: "Location",
+  parent_id: "Parent",
+  asset_type_id: "Asset type",
+  field_values: "Type values",
+  company_role: "Company role",
+  access_ended_at: "Access ended",
+  access_ended_by: "Ended by",
+  link_kind: "Link",
+  link_expires_at: "Link expires",
+  failures_cleared_at: "Sign-in unlocked",
+  failures_cleared_reason: "Unlocked because",
+  ended_reason: "Ended because",
+  time_zone: "Time zone",
+  installed_on: "Installed on",
+  person_id: "Person",
+  device_id: "Device",
+  starts_lock: "Starts a pause",
+  table_name: "Record",
+  record_id: "Record id",
+};
+
+function fieldName(table: string, key: string): string {
+  if (key === "parent_id")
+    return table === "location" ? "Parent location" : "Parent asset";
+  const known = FIELD_NAMES[key];
+  if (known) return known;
+  const words = key.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+const STATE_NAMES: Record<string, string> = {
+  in_service: "In service",
+  out_of_service: "Out of service",
+  in_storage: "In storage",
+  retired: "Retired",
+};
+
+function display(
+  key: string,
+  value: unknown,
+  names: Map<string, string>,
+  emails: boolean,
+): string | null {
+  if (value === null || value === undefined) return null;
+  if (key === "state" && typeof value === "string")
+    return STATE_NAMES[value] ?? value;
+  if (typeof value === "string") return names.get(value) ?? value;
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "number") return String(value);
+  if (Array.isArray(value) && value.every((v) => typeof v === "string"))
+    return value.join(", ");
+  return JSON.stringify(redact(value, emails));
+}
+
+function fieldsOf(row: Row, names: Map<string, string>, emails: boolean) {
+  const fields: AuditField[] = [];
+  if (row.action === "remove" || row.action === "restore") {
+    const removed = row.action === "remove";
+    fields.push({
+      name: row.table_name === "asset_type" ? "Archived" : "Removed",
+      before: removed ? "No" : "Yes",
+      after: removed ? "Yes" : "No",
+    });
+  }
+  const hidden = new Set(INTERNAL);
+  if (row.table_name === "sync_conflict")
+    for (const key of ["table_name", "record_id", "change_id"]) hidden.add(key);
+  for (const key of row.changed) {
+    if (hidden.has(key) || SECRET_KEYS.has(key)) continue;
+    if (!emails && /email/i.test(key)) continue;
+    const before = display(key, row.before_value?.[key], names, emails);
+    const after = display(key, row.after_value[key], names, emails);
+    if (row.action === "create" && after === null) continue;
+    fields.push({ name: fieldName(row.table_name, key), before, after });
+  }
+  return fields;
+}
+
+const EVENT_ACTIONS: Record<string, string> = {
+  state: "State changed",
+  move: "Moved",
+  retire: "Retired",
+  restore: "Restored",
+  moved_with_parent: "Moved with its parent",
+  moved_up: "Moved up",
+  retired_with_parent: "Retired with its parent",
+};
+
+function actionOf(row: Row): string {
+  const after = row.after_value;
+  const before = row.before_value ?? {};
+  const changed = new Set(row.changed);
+  if (row.event_kind) return EVENT_ACTIONS[row.event_kind] ?? "Edited";
+  switch (row.table_name) {
+    case "asset_type":
+      if (row.action === "remove") return "Archived";
+      if (row.action === "restore") return "Brought back";
+      break;
+    case "site_member":
+      if (row.action === "create") return "Added to the site";
+      if (row.action === "remove") return "Removed from the site";
+      return "Roles changed";
+    case "person":
+      if (changed.has("access_ended_at"))
+        return after.access_ended_at ? "Access ended" : "Access restored";
+      if (changed.has("company_role")) return "Company role changed";
+      break;
+    case "login":
+      if (changed.has("failures_cleared_at"))
+        return after.failures_cleared_reason === "new_password"
+          ? "Password set"
+          : "Sign-in unlocked";
+      if (changed.has("link_kind") && after.link_kind)
+        return after.link_kind === "invite"
+          ? "Invite link copied"
+          : "Reset link copied";
+      break;
+    case "auth_session":
+      if (row.action === "create") return "Signed in";
+      if (row.action === "remove")
+        return after.ended_reason === "signed_out"
+          ? "Signed out"
+          : "Session ended";
+      break;
+    case "sign_in_failure":
+      return "Sign-in failed";
+    case "sync_conflict":
+      if (row.action === "create") return "Conflict opened";
+      if (after.status === "resolved" && before.status !== "resolved")
+        return "Conflict settled";
+      break;
+    case "asset":
+      if (row.action !== "update") break;
+      if (changed.has("state") && after.state === "retired") return "Retired";
+      if (changed.has("location_id") || changed.has("parent_id"))
+        return "Moved";
+      if (changed.has("state")) return "State changed";
+      break;
+    case "location":
+      if (
+        row.action === "update" &&
+        changed.size > 0 &&
+        [...changed].every((k) => k === "parent_id")
+      )
+        return "Moved";
+      break;
+  }
+  return {
+    create: "Added",
+    update: "Edited",
+    remove: "Removed",
+    restore: "Restored",
+  }[row.action];
+}
+
+function actorName(row: Row): string {
+  if (row.actor_name) return row.actor_name;
+  if (row.event_actor_name) return row.event_actor_name;
+  if (row.current_name) return row.current_name;
+  return row.created_by.startsWith("system:") ? "Hum" : "Unknown person";
+}
+
+function toView(
+  row: Row,
+  viewer: Viewer,
+  names: Map<string, string>,
+): AuditEntryView {
+  const received = row.created_at;
+  const made = row.made_at;
+  const clockAhead = made !== null && made.getTime() > received.getTime();
+  const offline =
+    row.made_offline ??
+    (made !== null &&
+      (clockAhead || received.getTime() - made.getTime() > OFFLINE_AFTER_MS));
+  // The role snapshot on the entry; an asset command from before #74 has
+  // one on its asset_event. With neither, the role is not known.
+  const role = row.actor_role ?? row.event_role;
+  const company = row.actor_role
+    ? row.actor_company_role
+    : row.event_role
+      ? row.event_company_role
+      : false;
+  const subjectTable =
+    row.table_name === "sync_conflict" ||
+    SUBJECT_IS_PERSON.includes(row.table_name)
+      ? row.subject_table
+      : row.table_name;
+  return {
+    id: row.id,
+    table: subjectTable,
+    recordId: row.subject_id ?? row.record_id,
+    code: row.code,
+    name:
+      row.label ??
+      (typeof row.after_value.name === "string"
+        ? row.after_value.name
+        : "Unknown record"),
+    kind: row.kind,
+    activityKind: row.activity,
+    action: actionOf(row),
+    fields: fieldsOf(row, names, viewer.people),
+    actorId: row.created_by,
+    actorName: actorName(row),
+    actorRole: role && isRole(role) ? role : null,
+    companyRole: role && isRole(role) ? company === true : false,
+    ...(viewer.people && row.actor_email
+      ? { actorEmail: row.actor_email }
+      : {}),
+    companyWide: row.company_wide,
+    madeAt: (clockAhead || made === null ? received : made).toISOString(),
+    receivedAt: received.toISOString(),
+    offline,
+    clockAhead,
+    source: row.source,
+    reason: row.event_reason,
+  };
+}
+
+const NOT_FOUND = { error: "not_found" } as const;
+const NOT_ALLOWED = { error: "not_allowed" } as const;
+const BAD_REQUEST = { error: "bad_request" } as const;
+
+async function readViewer(
+  db: Db,
+  personId: string,
+  siteId: string,
+): Promise<Viewer | AuditError> {
+  const res = await db.query<{ organisation_id: string; time_zone: string }>(
+    `SELECT s.organisation_id::text, s.time_zone FROM site s
+     WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+    [personId, siteId],
+  );
+  const site = res.rows[0];
+  if (!site) return NOT_FOUND;
+  const held = await rolesAt(db, personId, siteId);
+  if (!mayDo(held, "readSiteRecords")) return NOT_FOUND;
+  return {
+    personId,
+    siteId,
+    organisationId: site.organisation_id,
+    timeZone: site.time_zone,
+    held,
+    people: mayManagePeople(held),
+  };
+}
+
+/** Whether the record an Activity tab asks for is one the viewer may open here. */
+async function recordProblem(
+  db: Db,
+  viewer: Viewer,
+  table: AuditTable,
+  id: string,
+): Promise<AuditError | null> {
+  const one = async (text: string, params: unknown[]) =>
+    ((await db.query(text, params)).rowCount ?? 0) > 0 ? null : NOT_FOUND;
+  switch (table) {
+    case "asset":
+    case "location":
+      return one(`SELECT 1 FROM ${table} WHERE id = $1 AND site_id = $2`, [
+        id,
+        viewer.siteId,
+      ]);
+    case "site":
+      return id === viewer.siteId ? null : NOT_FOUND;
+    case "organisation":
+      return id === viewer.organisationId ? null : NOT_FOUND;
+    case "asset_type":
+      return one(
+        "SELECT 1 FROM asset_type WHERE id = $1 AND organisation_id = $2",
+        [id, viewer.organisationId],
+      );
+    case "person":
+      // A person's page is for whoever manages people (#66), here an Admin.
+      if (!viewer.people) return NOT_ALLOWED;
+      return one(
+        `SELECT 1 FROM person p WHERE p.id = $1 AND p.organisation_id = $2
+           AND (p.company_role IS NOT NULL OR EXISTS (
+             SELECT 1 FROM site_member m WHERE m.site_id = $3 AND m.person_id = p.id::text))`,
+        [id, viewer.organisationId, viewer.siteId],
+      );
+    case "equipment_flag":
+      return NOT_FOUND;
+  }
+}
+
+const CSV_FORMULA = /^(?:[\t\r\n]|\s*[=+\-@])/;
+
+/** One CSV cell: always quoted, and never read as a formula by a spreadsheet. */
+export function csvCell(value: string | null): string {
+  const text = value ?? "";
+  const safe = CSV_FORMULA.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/** The export (DESIGN.md, Export CSV dialog): one row per field changed, never grouped. */
+export function auditCsv(
+  entries: readonly AuditEntryView[],
+  timeZone: string,
+  emails: boolean,
+): string {
+  const header = [
+    `When made (${timeZone})`,
+    "When made (UTC)",
+    `Received by Hum (${timeZone})`,
+    "Received by Hum (UTC)",
+    "Made offline",
+    "Device clock ahead",
+    "Company-wide",
+    "Source",
+    "Run",
+    "Who",
+    "Role",
+    ...(emails ? ["Email"] : []),
+    "Record code",
+    "Record name",
+    "Change",
+    "Field",
+    "Was",
+    "Now",
+    "AI decision",
+    "Reason",
+  ];
+  const siteTime = new Intl.DateTimeFormat("sv-SE", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  const lines = [header.map(csvCell).join(",")];
+  for (const e of entries) {
+    const made = siteTime.format(new Date(e.madeAt));
+    const received = siteTime.format(new Date(e.receivedAt));
+    const role = e.actorRole
+      ? `${e.actorRole}${e.companyRole ? " (company)" : ""}`
+      : "";
+    const fields = e.fields.length > 0 ? e.fields : [null];
+    for (const field of fields)
+      lines.push(
+        [
+          made,
+          e.madeAt,
+          received,
+          e.receivedAt,
+          e.offline ? "Yes" : "No",
+          e.clockAhead ? "Yes" : "No",
+          e.companyWide ? "Yes" : "No",
+          e.source,
+          "",
+          e.actorName,
+          role,
+          ...(emails ? [e.actorEmail ?? ""] : []),
+          e.code,
+          e.name,
+          e.action,
+          field?.name ?? "",
+          field?.before ?? "",
+          field?.after ?? "",
+          "",
+          e.reason,
+        ]
+          .map((v) => csvCell(v))
+          .join(","),
+      );
+  }
+  return `﻿${lines.join("\r\n")}\r\n`;
+}
+
+interface ExportRow {
+  id: string;
+  person_id: string;
+  site_id: string;
+  filter: AuditFilter;
+  with_emails: boolean;
+  state: "preparing" | "ready" | "failed";
+  entry_count: number;
+  created_at: Date;
+  updated_at: Date;
+  finished_at: Date | null;
+  expires_at: Date | null;
+  deleted_at: Date | null;
+}
+
+const EXPORT_COLUMNS = `id::text, person_id::text, site_id::text, filter,
+  with_emails, state, entry_count, created_at, updated_at, finished_at,
+  expires_at, deleted_at`;
+
+function toExport(row: ExportRow, now = Date.now()): AuditExport {
+  const expired =
+    row.deleted_at !== null ||
+    (row.state === "ready" &&
+      row.expires_at !== null &&
+      row.expires_at.getTime() <= now);
+  return {
+    state: expired ? "expired" : row.state,
+    id: row.id,
+    count: row.entry_count,
+    startedAt: row.created_at.toISOString(),
+    finishedAt: row.finished_at?.toISOString() ?? null,
+  };
+}
+
+/** Site-trail filters only: an export never takes a record's Activity, a page or a cursor. */
+function siteFilter(filter: AuditFilter): AuditFilter | null {
+  if (filter.table || filter.activity || filter.cursor) return null;
+  return filter;
+}
+
+export function createAuditService({
+  pool,
+  backgroundAbove = BACKGROUND_EXPORT_ABOVE,
+  staleAfterMs = STALE_EXPORT_MS,
+}: {
+  pool: Pool;
+  backgroundAbove?: number;
+  staleAfterMs?: number;
+}): AuditService {
+  const running = new Set<Promise<void>>();
+
+  /** The viewer at the site, allowed to see the site's whole trail and export it. */
+  async function exporter(
+    personId: string,
+    siteId: string,
+  ): Promise<Viewer | AuditError> {
+    const viewer = await readViewer(pool, personId, siteId);
+    if ("error" in viewer) return viewer;
+    return mayDo(viewer.held, "exportAuditTrail") ? viewer : NOT_ALLOWED;
+  }
+
+  async function collect(
+    db: Db,
+    viewer: Viewer,
+    filter: AuditFilter,
+  ): Promise<AuditEntryView[]> {
+    const rows = await readRows(db, viewer, filter, null);
+    const names = await readNames(db, viewer, rows);
+    return rows.map((r) => toView(r, viewer, names));
+  }
+
+  async function prepare(jobId: string): Promise<void> {
+    const found = await pool.query<ExportRow>(
+      `SELECT ${EXPORT_COLUMNS} FROM audit_export WHERE id = $1`,
+      [jobId],
+    );
+    const job = found.rows[0];
+    if (job?.state !== "preparing") return;
+    const finish = async (changes: Record<string, unknown>): Promise<void> => {
+      await withActor(pool, job.person_id, async (tx) => {
+        const open = await tx.client.query(
+          "SELECT 1 FROM audit_export WHERE id = $1 AND state = 'preparing' FOR UPDATE",
+          [jobId],
+        );
+        if (open.rowCount)
+          await updateRecord(tx, "audit_export", jobId, {
+            finished_at: new Date(),
+            ...changes,
+          });
+      });
+    };
+    try {
+      // Who may see what is judged again now, not when it was asked for.
+      const viewer = await exporter(job.person_id, job.site_id);
+      if ("error" in viewer || viewer.people !== job.with_emails) {
+        await finish({ state: "failed" });
+        return;
+      }
+      const entries = await collect(pool, viewer, job.filter);
+      await finish({
+        state: "ready",
+        entry_count: entries.length,
+        expires_at: new Date(Date.now() + EXPORT_LIFE_MS),
+        content: auditCsv(entries, viewer.timeZone, viewer.people),
+      });
+    } catch (err) {
+      console.error("audit export failed:", err);
+      await finish({ state: "failed" }).catch(() => {});
+    }
+  }
+
+  function startPreparing(jobId: string) {
+    const work = new Promise<void>((resolve) => setImmediate(resolve))
+      .then(() => prepare(jobId))
+      .catch((err) => console.error("could not load audit export:", err))
+      .finally(() => running.delete(work));
+    running.add(work);
+  }
+
+  /**
+   * The person's latest export at the site, after settling its state: a
+   * preparing export no process finished in time failed (the server
+   * restarted), and a ready one past its 7 days loses its file.
+   */
+  async function latest(
+    personId: string,
+    siteId: string,
+  ): Promise<ExportRow | null> {
+    const res = await pool.query<ExportRow>(
+      `SELECT ${EXPORT_COLUMNS} FROM audit_export
+       WHERE person_id = $1 AND site_id = $2 ORDER BY created_at DESC, id DESC LIMIT 1`,
+      [personId, siteId],
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return settle(row);
+  }
+
+  async function settle(row: ExportRow): Promise<ExportRow> {
+    const now = Date.now();
+    const stale =
+      row.state === "preparing" &&
+      row.updated_at.getTime() < now - staleAfterMs;
+    const expired =
+      row.deleted_at === null &&
+      row.state === "ready" &&
+      row.expires_at !== null &&
+      row.expires_at.getTime() <= now;
+    if (!stale && !expired) return row;
+    return withActor(pool, row.person_id, async (tx) => {
+      const locked = await tx.client.query<ExportRow>(
+        `SELECT ${EXPORT_COLUMNS} FROM audit_export WHERE id = $1 FOR UPDATE`,
+        [row.id],
+      );
+      const current = locked.rows[0] ?? row;
+      if (stale && current.state === "preparing")
+        await updateRecord(tx, "audit_export", row.id, {
+          state: "failed",
+          finished_at: new Date(),
+        });
+      else if (expired && current.deleted_at === null)
+        await removeRecord(tx, "audit_export", row.id, { content: null });
+      const again = await tx.client.query<ExportRow>(
+        `SELECT ${EXPORT_COLUMNS} FROM audit_export WHERE id = $1`,
+        [row.id],
+      );
+      return again.rows[0] ?? current;
+    });
+  }
+
+  return {
+    async page(personId, siteId, filter) {
+      const viewer = await readViewer(pool, personId, siteId);
+      if ("error" in viewer) return viewer;
+      const activityTab = filter.table !== undefined;
+      if (activityTab) {
+        if (!mayDo(viewer.held, "seeAuditTrail")) return NOT_ALLOWED;
+        const problem = await recordProblem(
+          pool,
+          viewer,
+          filter.table as AuditTable,
+          filter.record ?? "",
+        );
+        if (problem) return problem;
+      } else if (!mayDo(viewer.held, "exportAuditTrail")) return NOT_ALLOWED;
+
+      let rows: Row[];
+      try {
+        rows = await readRows(pool, viewer, filter, PAGE_SIZE + 1);
+      } catch (err) {
+        if (err instanceof BadCursor) return BAD_REQUEST;
+        throw err;
+      }
+      const more = rows.length > PAGE_SIZE;
+      const shown = rows.slice(0, PAGE_SIZE);
+      const names = await readNames(pool, viewer, shown);
+      const counts = await readCounts(pool, viewer, filter);
+      const last = shown.at(-1);
+      const keys: readonly string[] = activityTab
+        ? auditActivityKinds[filter.table as AuditTable]
+        : [...auditKinds, ...auditSources];
+      return {
+        entries: shown.map((r) => toView(r, viewer, names)),
+        total: counts.total,
+        nextCursor: more && last ? encodeCursor(last.sort_at, last.id) : null,
+        timeZone: viewer.timeZone,
+        people: activityTab ? [] : await readPeople(pool, viewer),
+        activityCounts: Object.fromEntries(
+          keys.map((k) => [
+            k,
+            activityTab
+              ? counts.byActivity(k)
+              : (auditSources as readonly string[]).includes(k)
+                ? counts.bySource(k)
+                : counts.byKind(k),
+          ]),
+        ),
+      };
+    },
+
+    async startExport(personId, siteId, input) {
+      const filter = siteFilter(input);
+      if (!filter) return BAD_REQUEST;
+      const viewer = await exporter(personId, siteId);
+      if ("error" in viewer) return viewer;
+      const { total } = await readCounts(pool, viewer, filter);
+      if (total <= backgroundAbove)
+        return {
+          csv: auditCsv(
+            await collect(pool, viewer, filter),
+            viewer.timeZone,
+            viewer.people,
+          ),
+        };
+
+      const open = await pool.query<ExportRow>(
+        `SELECT ${EXPORT_COLUMNS} FROM audit_export
+         WHERE person_id = $1 AND state = 'preparing' AND deleted_at IS NULL`,
+        [personId],
+      );
+      const busy = open.rows[0] && (await settle(open.rows[0]));
+      if (busy && busy.state === "preparing")
+        return { error: "export_running", export: toExport(busy) };
+      try {
+        const id = await withActor(pool, personId, async (tx) => {
+          await actAs(tx, viewer.held, "exportAuditTrail");
+          const made = await createRecord<RecordFields>(tx, "audit_export", {
+            site_id: siteId,
+            person_id: personId,
+            filter: JSON.stringify(filter),
+            with_emails: viewer.people,
+            entry_count: total,
+          });
+          return made.id;
+        });
+        startPreparing(id);
+        const made = await pool.query<ExportRow>(
+          `SELECT ${EXPORT_COLUMNS} FROM audit_export WHERE id = $1`,
+          [id],
+        );
+        return { job: toExport(made.rows[0] as ExportRow) };
+      } catch (err) {
+        // Another request started one first (audit_export_one_running).
+        if ((err as { code?: string }).code !== "23505") throw err;
+        const again = await pool.query<ExportRow>(
+          `SELECT ${EXPORT_COLUMNS} FROM audit_export
+           WHERE person_id = $1 AND state = 'preparing' AND deleted_at IS NULL`,
+          [personId],
+        );
+        const other = again.rows[0];
+        if (!other) throw err;
+        return { error: "export_running", export: toExport(other) };
+      }
+    },
+
+    async latestExport(personId, siteId) {
+      const viewer = await exporter(personId, siteId);
+      if ("error" in viewer) return viewer;
+      const row = await latest(personId, siteId);
+      return row ? toExport(row) : null;
+    },
+
+    async download(personId, siteId, exportId) {
+      const viewer = await exporter(personId, siteId);
+      if ("error" in viewer) return viewer;
+      // Only the person who started it, at the site it was for, with what
+      // they may see now; knowing the id alone opens nothing.
+      const res = await pool.query<ExportRow & { content: string | null }>(
+        `SELECT ${EXPORT_COLUMNS}, content FROM audit_export
+         WHERE id = $1 AND person_id = $2 AND site_id = $3`,
+        [exportId, personId, siteId],
+      );
+      const found = res.rows[0];
+      if (!found) return NOT_FOUND;
+      if (found.with_emails && !viewer.people) return NOT_ALLOWED;
+      const row = await settle(found);
+      const state = toExport(row).state;
+      if (state === "expired") return { error: "expired" };
+      if (state !== "ready" || found.content === null) return NOT_FOUND;
+      return { csv: found.content };
+    },
+
+    async idle() {
+      while (running.size > 0) await Promise.all([...running]);
+    },
+  };
+}

@@ -18,6 +18,7 @@ function servedRoutes(): string[] {
       people: unused,
       assetTypes: unused,
       assets: unused,
+      audit: unused,
     },
   });
   return [

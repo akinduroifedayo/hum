@@ -7,7 +7,6 @@ import {
   withActor,
 } from "@hum/db";
 import {
-  type Action,
   type ActivityName,
   ASSET_REFUSALS,
   type AssetActivity,
@@ -30,7 +29,6 @@ import {
   assetReasonProblem,
   assetReasonValue,
   assetValueProblem,
-  can,
   creatableAssetStates,
   isAssetState,
   MOVED_OUT_MS,
@@ -40,11 +38,11 @@ import {
   nameplateProblem,
   nameplateValue,
   type PlaceRef,
-  type Role,
-  roles,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import {
+  actAs,
+  actingRole,
   type HeldRoles,
   mayDo,
   mayEditAssets,
@@ -427,6 +425,7 @@ export function createAssetsService({
       }
       try {
         return await write(personId, async (tx) => {
+          await actAs(tx, held, "editAssetsAndLocations");
           const made = await createRecord<RecordFields>(tx, "asset", {
             ...(input.id ? { id: input.id } : {}),
             ...stored,
@@ -464,6 +463,7 @@ export function createAssetsService({
         if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
         if (!mayEditAssets(held)) return { error: "role_refused" };
         if (current.state === "retired") return { error: "asset_retired" };
+        await actAs(tx, held, "editAssetsAndLocations");
 
         const own = readOwnFields(changes);
         if ("error" in own) return own;
@@ -605,20 +605,6 @@ function toEvent(row: DbEvent): AssetEvent {
   return { ...row, created_at: row.created_at.toISOString() };
 }
 
-/** The role a person acted in: their most senior site role that allows it, else their company role. */
-function actingRole(
-  held: HeldRoles,
-  action: Action,
-): { role: Role; company: boolean } | null {
-  const site = held.site
-    .filter((r) => can(r, action))
-    .sort((a, b) => roles.indexOf(b) - roles.indexOf(a))[0];
-  if (site) return { role: site, company: false };
-  if (held.company && can(held.company, action))
-    return { role: held.company, company: true };
-  return null;
-}
-
 interface TreeRow {
   id: string;
   parent_id: string | null;
@@ -667,6 +653,7 @@ export async function applyAssetCommand(
   id: string,
   command: AssetCommand,
   siteId?: string,
+  madeAt: Date | null = null,
 ): Promise<{ row: DbDetail; held: HeldRoles } | AssetCommandError> {
   const found = await tx.client.query<{ site_id: string; actor: string }>(
     `SELECT a.site_id, (SELECT name FROM person WHERE id = $1::uuid) AS actor
@@ -681,6 +668,10 @@ export async function applyAssetCommand(
   if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
   const acting = actingRole(held, assetCommandAction[command.kind]);
   if (!acting) return { error: "role_refused" };
+  await actAs(tx, held, assetCommandAction[command.kind], {
+    siteId: site,
+    madeAt,
+  });
   const actor = found.rows[0]?.actor ?? personId;
 
   let reason: string | null = null;
