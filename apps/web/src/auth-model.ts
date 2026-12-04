@@ -147,6 +147,7 @@ export type AuthEvent =
   | { type: "setup_next" }
   | { type: "setup_back" }
   | { type: "setup_answered"; result: Result<SessionView> }
+  | { type: "reconnected" }
   | { type: "entered" }
   | { type: "site_opened"; site: string }
   | { type: "session_reread"; result: Result<SessionView> }
@@ -226,6 +227,22 @@ export function setupProblemForStep(
   return problem && SETUP_STEPS[step - 1]?.includes(problem.field)
     ? problem
     : null;
+}
+
+export function setupWaitsForConnection(
+  screen: FirstRunScreen,
+  online: boolean,
+): boolean {
+  return screen.step === 3 && !online;
+}
+
+export function firstRunNote(
+  screen: FirstRunScreen,
+  online: boolean,
+): SheetNote | null {
+  return setupWaitsForConnection(screen, online)
+    ? { kind: "no_connection" }
+    : screen.note;
 }
 
 function stepOf(field: SetupField): SetupStep | null {
@@ -467,6 +484,10 @@ export function authReducer(state: AuthState, event: AuthEvent): AuthState {
             };
       case "setup_answered":
         return screen.busy ? answerSetup(state, screen, event.result) : state;
+      case "reconnected":
+        return screen.note?.kind === "no_connection"
+          ? { ...state, screen: { ...screen, note: null } }
+          : state;
       default:
         return state;
     }
