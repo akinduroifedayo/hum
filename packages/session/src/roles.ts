@@ -107,6 +107,11 @@ export const permissions = {
     allowed: ["Supervisor", "Manager", "Admin"],
   },
   managePeople: { specLabel: "Add people and give roles", allowed: ["Admin"] },
+  inviteContractorGuest: {
+    specLabel: "Invite a contractor guest",
+    allowed: ["Planner", "Supervisor", "Manager", "Admin"],
+    specRule: "assets rule 8",
+  },
   editSites: { specLabel: "Create and edit sites", allowed: ["Admin"] },
   planWorkOrders: {
     specLabel: "Create, assign and schedule work orders",
