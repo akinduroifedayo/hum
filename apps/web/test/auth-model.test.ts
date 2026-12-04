@@ -508,8 +508,11 @@ describe("first run", () => {
         result: { ok: false, error: { error: "server_error", status: 503 } },
       },
     );
+    assert.deepEqual(firstRunNote(firstRun(failed), false), {
+      kind: "no_connection",
+    });
     const still = firstRun(run(failed, { type: "reconnected" }));
-    assert.deepEqual(still.note, { kind: "server_error" });
+    assert.deepEqual(firstRunNote(still, true), { kind: "server_error" });
     assert.equal(setupWaitsForConnection(still, true), false);
   });
 });

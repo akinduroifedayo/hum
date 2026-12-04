@@ -32,6 +32,7 @@ import {
   type SignInScreen,
   setupProblemForStep,
   setupRequest,
+  setupWaitsForConnection,
   signedOutStatus,
 } from "../auth-model.ts";
 import {
@@ -80,6 +81,7 @@ function Sheet({
   screen,
   remembered,
   choices,
+  online,
   dispatch,
   onSignIn,
   onNext,
@@ -87,6 +89,7 @@ function Sheet({
   screen: Exclude<Screen, { kind: "signed_in" } | { kind: "link" }>;
   remembered: Remembered | null;
   choices: () => SiteChoices;
+  online: boolean;
   dispatch: (event: AuthEvent) => void;
   onSignIn: (screen: SignInScreen) => void;
   onNext: (screen: FirstRunScreen) => void;
@@ -117,6 +120,7 @@ function Sheet({
           <FirstRunSheet
             screen={screen}
             choices={choices()}
+            online={online}
             dispatch={dispatch}
             onNext={onNext}
           />
@@ -251,9 +255,13 @@ export function AuthApp() {
     [api, store],
   );
 
+  useEffect(() => {
+    if (online) dispatch({ type: "reconnected" });
+  }, [online]);
+
   const onNext = useCallback(
     (current: FirstRunScreen) => {
-      if (current.busy) return;
+      if (current.busy || setupWaitsForConnection(current, online)) return;
       const problem = setupProblemForStep(current.form, current.step);
       dispatch({ type: "setup_next" });
       if (problem || current.step !== 3) return;
@@ -261,7 +269,7 @@ export function AuthApp() {
         .setup(setupRequest(current.form, deviceId(store)))
         .then((result) => dispatch({ type: "setup_answered", result }));
     },
-    [api, store],
+    [api, store, online],
   );
 
   const onLinkSubmit = useCallback(
@@ -423,6 +431,7 @@ export function AuthApp() {
                 screen={screen.leaving}
                 remembered={state.remembered}
                 choices={choices}
+                online={online}
                 dispatch={noop}
                 onSignIn={noop}
                 onNext={noop}
@@ -477,6 +486,7 @@ export function AuthApp() {
         screen={screen}
         remembered={state.remembered}
         choices={choices}
+        online={online}
         dispatch={dispatch}
         onSignIn={onSignIn}
         onNext={onNext}
