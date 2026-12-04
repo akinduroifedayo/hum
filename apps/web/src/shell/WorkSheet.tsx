@@ -35,19 +35,21 @@ function crumbsFor(
   assets: Assets,
 ) {
   const all: Crumb[] = [{ id: null, name: siteName }];
-  if (tree && selected !== null) {
-    for (const a of tree.path(selected)) all.push({ id: a.id, name: a.name });
-    const self = tree.get(selected);
+  const asset = assets.activeDetail?.ok
+    ? assets.activeDetail.value
+    : assets.activeAsset;
+  const locationId = asset?.location_id ?? selected;
+  if (tree && locationId !== null) {
+    for (const a of tree.path(locationId)) all.push({ id: a.id, name: a.name });
+    const self = tree.get(locationId);
     if (self) all.push({ id: self.id, name: self.name });
   }
-  if (assets.activeAsset) {
-    for (const parent of assets.tree.parents(assets.activeAsset.id))
-      all.push({ id: parent.id, name: parent.name, asset: parent });
-    all.push({
-      id: assets.activeAsset.id,
-      name: assets.activeAsset.name,
-      asset: assets.activeAsset,
-    });
+  if (asset) {
+    const parent = asset.parent_id ? assets.tree.get(asset.parent_id) : null;
+    if (parent)
+      for (const ancestor of [...assets.tree.parents(parent.id), parent])
+        all.push({ id: ancestor.id, name: ancestor.name, asset: ancestor });
+    all.push({ id: asset.id, name: asset.name, asset });
   }
   if (assets.form)
     all.push({

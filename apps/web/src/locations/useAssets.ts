@@ -88,6 +88,8 @@ export function useAssets({
   const listSequence = useRef(0);
   const formRef = useRef(form);
   formRef.current = form;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const onlineRef = useRef(online);
   onlineRef.current = online;
 
@@ -253,12 +255,13 @@ export function useAssets({
       type: "revealed",
       ids: [
         null,
-        ...tree.locationPath(asset.id).map((row) => row.id),
+        ...tree.locations.path(asset.location_id).map((row) => row.id),
         asset.location_id,
       ],
     });
-    const parents = tree.parents(asset.id).map((row) => row.id);
-    if (asset.parent_id) parents.push(asset.parent_id);
+    const parents = asset.parent_id
+      ? [...tree.parents(asset.parent_id).map((row) => row.id), asset.parent_id]
+      : [];
     setExpanded((previous) =>
       parents.every((id) => previous.has(id))
         ? previous
@@ -325,7 +328,10 @@ export function useAssets({
       }
       return result;
     }
-    setDetail({ id, result });
+    if (selectedRef.current === id) {
+      setDetail({ id, result });
+      if (command.kind === "move") revealAsset(result.value);
+    }
     reload();
     reloadActivity();
     return result;

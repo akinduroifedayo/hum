@@ -589,10 +589,10 @@ export function retiredChildrenLine(
 ): string | null {
   if (!event.children || !event.child_count) return null;
   const n = event.child_count;
-  const its = `Its ${n} child ${n === 1 ? "asset" : "assets"}`;
+  const assets = `${n} ${n === 1 ? "asset" : "assets"}`;
   return event.children === "moved_up"
-    ? `${its} moved up to ${nameOf(eventPlace(event, "to").id)}.`
-    : `${its} ${n === 1 ? "was" : "were"} retired with it.`;
+    ? `Its ${n} child ${n === 1 ? "asset" : "assets"} moved up to ${nameOf(eventPlace(event, "to").id)}.`
+    : `It was retired with ${assets} beneath it.`;
 }
 
 /** One place the Move dialog offers: a location, or an asset to sit under. */

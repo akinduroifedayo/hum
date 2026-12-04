@@ -10,6 +10,7 @@ import {
   parseAssetCommand,
   parseAssetEvent,
   recentArrival,
+  retiredChildrenLine,
   retirement,
   retirePlan,
   type TreeAsset,
@@ -254,6 +255,16 @@ const names: Record<string, string> = {
   [G]: "Gearbox G-12",
 };
 const nameOf = (id: string) => names[id] ?? "?";
+
+it("describes the full retired subtree without calling every descendant a direct child", () => {
+  assert.equal(
+    retiredChildrenLine(
+      event({ kind: "retire", children: "retired", child_count: 3 }),
+      nameOf,
+    ),
+    "It was retired with 3 assets beneath it.",
+  );
+});
 
 describe("both places show a move", () => {
   const moved = event({});
