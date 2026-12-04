@@ -82,9 +82,34 @@ function recordRef(
   };
 }
 
-/** Each conflict's latest choice on this phone, unless it was undone or refused. */
-function choices(store: InboxStore): Map<string, Choice> {
+/**
+ * This phone's recent choices, by the change that carried each: when it was
+ * made. Hum's settled conflict names that change, so a choice keeps its Undo
+ * after the sync drops it from the outbox. One per open store.
+ */
+export type RecentChoices = Map<string, string>;
+
+/** Notes a choice just made, and forgets those past their Undo time. */
+export function rememberChoice(
+  recent: RecentChoices,
+  changeId: string,
+  now: number,
+): void {
+  for (const [id, at] of recent)
+    if (now - Date.parse(at) >= UNDO_MS) recent.delete(id);
+  recent.set(changeId, new Date(now).toISOString());
+}
+
+/**
+ * Each conflict's latest choice on this phone, unless it was undone or
+ * refused, and the choices an undo waiting on this phone takes back.
+ */
+function choices(store: InboxStore): {
+  chosen: Map<string, Choice>;
+  undone: Set<string>;
+} {
   const latest = new Map<string, Choice | null>();
+  const undone = new Set<string>();
   for (const { change, state, receipt } of store.outbox()) {
     if (change.table !== "sync_conflict" || change.op !== "command") continue;
     if (receipt?.outcome === "refused") continue;
@@ -98,11 +123,44 @@ function choices(store: InboxStore): Map<string, Choice> {
         state,
         made_at: change.made_at,
       });
-    else if (command?.kind === "undo") latest.set(change.record_id, null);
+    else if (command?.kind === "undo") {
+      latest.set(change.record_id, null);
+      undone.add(command.change_id);
+    }
   }
-  return new Map(
-    [...latest].filter((e): e is [string, Choice] => e[1] !== null),
-  );
+  return {
+    chosen: new Map(
+      [...latest].filter((e): e is [string, Choice] => e[1] !== null),
+    ),
+    undone,
+  };
+}
+
+/**
+ * The choice shown on a conflict Hum settled with this phone's choice: that
+ * choice, a later one, or none while an undo waits to open it again.
+ * Undefined when another person or device chose, or this phone forgot it.
+ */
+function settledHere(
+  conflict: ConflictDetail,
+  { chosen, undone }: ReturnType<typeof choices>,
+  recent: ReadonlyMap<string, string>,
+): Choice | null | undefined {
+  const by = conflict.resolved_change_id;
+  if (!by || !conflict.resolution) return undefined;
+  const latest = chosen.get(conflict.id);
+  if (latest?.change_id === by || undone.has(by)) return latest ?? null;
+  const madeAt = recent.get(by);
+  return madeAt === undefined
+    ? undefined
+    : {
+        change_id: by,
+        conflict_id: conflict.id,
+        keep: conflict.resolution,
+        value: conflict.resolved_value,
+        state: "sent",
+        made_at: madeAt,
+      };
 }
 
 /**
@@ -110,23 +168,25 @@ function choices(store: InboxStore): Map<string, Choice> {
  * Requesters and Viewers have none. Clashes are the conflict rows this
  * person may see in full (their own, or everyone's for a Supervisor,
  * Manager or Admin); not applied items are this phone's own refused changes.
+ * A clash Hum settled with one of `recent` stays, so its Undo can show.
  */
 export function inboxOf(
   store: InboxStore,
   siteId: string,
   held: readonly Role[],
+  recent: ReadonlyMap<string, string> = new Map(),
 ): Inbox {
   if (!held.some((r) => can(r, "settleOwnConflict"))) return EMPTY;
-  const chosen = choices(store);
+  const local = choices(store);
   const items: InboxItem[] = [];
   for (const record of store.records("sync_conflict")) {
     const conflict = parseConflictRow(record.data);
-    if (
-      !conflict?.detail ||
-      conflict.status !== "open" ||
-      conflict.site_id !== siteId
-    )
-      continue;
+    if (!conflict?.detail || conflict.site_id !== siteId) continue;
+    const choice =
+      conflict.status === "open"
+        ? (local.chosen.get(conflict.id) ?? null)
+        : settledHere(conflict, local, recent);
+    if (choice === undefined) continue;
     const target = store.record(conflict.table_name, conflict.record_id);
     const ref = recordRef(store, conflict.table_name, conflict.record_id);
     if (!target || !ref) continue;
@@ -139,7 +199,7 @@ export function inboxOf(
         value: target.data[conflict.field] ?? null,
         version: target.field_versions[conflict.field] ?? 0,
       },
-      choice: chosen.get(conflict.id) ?? null,
+      choice,
     });
   }
   for (const refusal of store.notApplied()) {
@@ -232,6 +292,16 @@ export function mayUndo(choice: Choice, now: number): boolean {
     choice.state === "saved_on_device" ||
     choice.state === "queued" ||
     now - Date.parse(choice.made_at) < UNDO_MS
+  );
+}
+
+/** A clash Hum settled shows while its Undo does, or while an undo opens it again. */
+export function shownAt(item: InboxItem, now: number): boolean {
+  return (
+    item.kind !== "clash" ||
+    item.conflict.status === "open" ||
+    item.choice === null ||
+    mayUndo(item.choice, now)
   );
 }
 

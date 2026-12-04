@@ -420,20 +420,22 @@ export class DeviceStore {
   }
 
   /**
-   * Sends a refused create or update again with the person's corrections
-   * (WO rule 21). A create keeps its record id, so changes queued under it
-   * still belong to it. An update rests on the server's copy shown now.
+   * Sends a refused create or update again, whole, with the person's
+   * corrections (WO rule 21). A create keeps its record id, so changes
+   * queued under it still belong to it. An update rests on the server's copy
+   * shown now.
    */
   resend(changeId: string, fields: Record<string, Json>): string {
     return this.db.transaction(() => {
       const { change } = this.refusedEntry(changeId);
+      const resent = { ...change.fields, ...fields };
       if (change.op === "create")
         return this.enqueue(
           "create",
           change.table,
           change.record_id,
           change.site_id,
-          { ...change.fields, ...fields },
+          resent,
           {},
           changeId,
         );
@@ -447,9 +449,9 @@ export class DeviceStore {
         change.table,
         change.record_id,
         change.site_id,
-        fields,
+        resent,
         Object.fromEntries(
-          Object.keys(fields).map((f) => [f, versions[f] ?? 0]),
+          Object.keys(resent).map((f) => [f, versions[f] ?? 0]),
         ),
         changeId,
       );

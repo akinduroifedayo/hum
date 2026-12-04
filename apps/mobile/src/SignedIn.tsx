@@ -53,7 +53,13 @@ import {
 } from "./auth/session-check.ts";
 import { deviceId as loadDeviceId } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
-import { inboxOf, reviewOf, settleFields } from "./inbox/model.ts";
+import {
+  inboxOf,
+  type RecentChoices,
+  rememberChoice,
+  reviewOf,
+  settleFields,
+} from "./inbox/model.ts";
 import type { AssetsData } from "./locations/AssetsTab";
 import { refusalText } from "./locations/copy.ts";
 import { editLocations, locationsOf } from "./locations/store.ts";
@@ -133,6 +139,7 @@ export function SignedIn({
   const [revision, setRevision] = useState(0);
   const refresh = useRef(() => {});
   const askAgain = useRef(() => {});
+  const recentChoices = useRef<RecentChoices>(new Map());
   const lane = useRef<SyncLane | null>(null);
   const linkUp = useRef(!networkDown);
   linkUp.current = !networkDown;
@@ -244,6 +251,7 @@ export function SignedIn({
       live = false;
       // Audit answers live only as long as this person's session here (#74).
       auditMemory.clear();
+      recentChoices.current.clear();
       started.retire();
       foreground.remove();
       clearInterval(timer);
@@ -335,7 +343,7 @@ export function SignedIn({
   const inbox = useMemo(
     () =>
       ready && mayReadRecords && siteId && store.current
-        ? inboxOf(store.current, siteId, held)
+        ? inboxOf(store.current, siteId, held, recentChoices.current)
         : { items: [], needsReview: 0 },
     [ready, mayReadRecords, siteId, revision, held.join()],
   );
@@ -698,10 +706,14 @@ export function SignedIn({
           actions: {
             settle: (item, keep, value) => {
               if (!opened) return;
-              opened.command(
-                "sync_conflict",
-                item.id,
-                settleFields(item, keep, value),
+              rememberChoice(
+                recentChoices.current,
+                opened.command(
+                  "sync_conflict",
+                  item.id,
+                  settleFields(item, keep, value),
+                ),
+                Date.now(),
               );
               onLocalWrite();
             },

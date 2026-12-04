@@ -38,6 +38,7 @@ import {
   mayUndo,
   notAppliedChoices,
   type RecordRef,
+  shownAt,
 } from "./model.ts";
 
 type Clash = Extract<InboxItem, { kind: "clash" }>;
@@ -95,8 +96,9 @@ export function InboxTab({
       (i) => i.kind === "clash" && i.choice && mayUndo(i.choice, Date.now()),
     ),
   );
+  const items = inbox.items.filter((i) => shownAt(i, now));
   const show = (value: unknown) => shownValue(value, nameOf);
-  const item = inbox.items.find((i) => i.id === openId);
+  const item = items.find((i) => i.id === openId);
 
   if (item)
     return (
@@ -132,7 +134,7 @@ export function InboxTab({
       </View>
     );
 
-  if (inbox.items.length === 0)
+  if (items.length === 0)
     return (
       <EmptyState
         icon="check"
@@ -144,7 +146,7 @@ export function InboxTab({
 
   return (
     <Section title={copy.section} count={inbox.needsReview}>
-      {inbox.items.map((i) => (
+      {items.map((i) => (
         <InboxRow
           key={i.id}
           item={i}
