@@ -418,6 +418,7 @@ function Frame({
     if (!auditPlace) return;
     if (auditPlace.table === "asset") assets.openAsset(auditPlace.id);
     else assets.open(auditPlace.id);
+    setSheetOpen(false);
     setTab("assets");
     onAuditPlaceOpened?.();
   }, [auditPlace, assets, onAuditPlaceOpened]);
