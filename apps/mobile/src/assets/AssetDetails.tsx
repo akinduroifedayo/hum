@@ -7,6 +7,7 @@ import {
   nameplateFields,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
+import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { typesScreen } from "../asset-types/copy.ts";
 import {
@@ -138,9 +139,11 @@ export function AssetDetails({
   parent,
   onState,
   onScore,
+  mark,
 }: {
   asset: AssetNode;
   type?: AssetType;
+  mark?: (field: string) => ReactNode;
   location?: { path: string; onOpen: () => void };
   parent?: { path: string; onOpen: () => void };
   /** Change state, for roles that may (#71). */
@@ -200,6 +203,7 @@ export function AssetDetails({
             key={key}
             label={nameplateLabels[key]}
             value={asset[key] ?? copy.mapEmpty}
+            mark={mark?.(key)}
           />
         ))}
         {extra?.live.map(({ field, value }) => (

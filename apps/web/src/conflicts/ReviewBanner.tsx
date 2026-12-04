@@ -1,3 +1,4 @@
+import type { FieldReview } from "@hum/session";
 import { createContext, useContext } from "react";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -8,6 +9,13 @@ export interface ReviewContextValue {
     id: string,
   ) => { title: string; itemId: string | null } | null;
   onSettle: (itemId: string) => void;
+  /** The record's open clashes, for field marks and pinned Activity rows (#235). */
+  fields: (table: string, id: string) => FieldReview[];
+  /** The clash a mark was pressed for: its Activity row takes focus once. */
+  target: string | null;
+  openReview: (conflictId: string) => void;
+  landed: () => void;
+  timeZone: string;
 }
 
 /** Each record's Needs review banner reads the shell's one copy of the site's conflicts. */

@@ -3,6 +3,9 @@ import {
   type AssetEvent,
   type AssetType,
   buildAssetTree,
+  conflictFieldLabel,
+  type FieldReview,
+  fieldReviewFor,
   labelRecordsUnder,
   type PlaceRef,
 } from "@hum/session";
@@ -11,18 +14,21 @@ import {
   Fragment,
   type ReactElement,
   type ReactNode,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import {
+  AccessibilityInfo,
   Animated,
   BackHandler,
   FlatList,
   StyleSheet,
   TextInput,
   View,
+  type ViewInstance,
 } from "react-native";
 import { OptionSheet, Tabs } from "../asset-types/ui";
 import { AssetDetails, AssetRow, assetPill } from "../assets/AssetDetails";
@@ -50,6 +56,7 @@ import {
   activityTabLabel,
   useRecordActivity,
 } from "../audit/ui";
+import { FieldMark, OpenClashes } from "../inbox/FieldReview";
 import { ReviewBanner } from "../inbox/ReviewBanner";
 import {
   LabelActions,
@@ -119,6 +126,8 @@ export interface AssetsData {
     table: "asset" | "location",
     id: string,
   ) => { fields: string[]; itemId: string | null } | null;
+  /** A record's open clashes, for field marks and pinned Activity rows (#235). */
+  clashes: (table: "asset" | "location", id: string) => FieldReview[];
 }
 
 type MenuOverlay = { kind: "menu"; id: string; top: number | null };
@@ -255,7 +264,7 @@ export function AssetsTab({
   bottom: number;
   onMessage: (text: string) => void;
 }) {
-  const { platform } = useShell();
+  const { platform, colors, reduceMotion } = useShell();
   const {
     tree,
     assetTree,
@@ -321,6 +330,63 @@ export function AssetsTab({
     asset !== undefined &&
     tab.id === asset.id &&
     tab.tab === "activity";
+  const clashes = placeRef ? data.clashes(placeRef.kind, placeRef.id) : [];
+  const [clashTarget, setClashTarget] = useState<string | null>(null);
+  const listRef = useRef<FlatList<ListRow>>(null);
+  const scrollY = useRef(0);
+  const openClash = (conflictId: string) => {
+    if (asset && maySeeActivity) setTab({ id: asset.id, tab: "activity" });
+    setClashTarget(conflictId);
+  };
+  const landClash = useCallback(
+    (row: ViewInstance) => {
+      setClashTarget(null);
+      const host = listRef.current?.getNativeScrollRef() as ViewInstance | null;
+      if (!host) return;
+      row.measureInWindow((_x, rowY) =>
+        host.measureInWindow((_hx, listY) => {
+          listRef.current?.scrollToOffset({
+            offset: Math.max(0, scrollY.current + rowY - listY - spacing.lg),
+            animated: !reduceMotion,
+          });
+          AccessibilityInfo.sendAccessibilityEvent(row, "focus");
+        }),
+      );
+    },
+    [reduceMotion],
+  );
+  const pinned = placeRef ? (
+    <OpenClashes
+      table={placeRef.kind}
+      reviews={clashes}
+      timeZone={data.timeZone}
+      target={clashTarget}
+      onLand={landClash}
+      onSettle={onSettle}
+    />
+  ) : null;
+  const mark = (field: string) => {
+    const review = fieldReviewFor(clashes, field);
+    return placeRef && review ? (
+      <FieldMark table={placeRef.kind} review={review} onOpen={openClash} />
+    ) : null;
+  };
+  const titleMarks = (fields: readonly string[]) => {
+    const shown = fields.filter((f) => fieldReviewFor(clashes, f));
+    if (!placeRef || shown.length === 0) return null;
+    return (
+      <View style={styles.titleMarks}>
+        {shown.map((field) => (
+          <View key={field} style={styles.titleMark}>
+            <HumText type="body" color={colors.textSecondary}>
+              {conflictFieldLabel(placeRef.kind, field)}
+            </HumText>
+            {mark(field)}
+          </View>
+        ))}
+      </View>
+    );
+  };
   const type = asset?.asset_type_id
     ? types.get(asset.asset_type_id)
     : undefined;
@@ -549,6 +615,7 @@ export function AssetsTab({
         )}
       </View>
       <FlatList
+        ref={listRef}
         key={searching ? "search" : (asset?.id ?? levelId ?? site.id)}
         style={styles.fill}
         keyboardShouldPersistTaps="handled"
@@ -556,11 +623,11 @@ export function AssetsTab({
         maxToRenderPerBatch={12}
         windowSize={7}
         data={list}
-        onScroll={
-          showActivity || (maySeeActivity && placeRef?.kind === "location")
-            ? activity.onScroll
-            : undefined
-        }
+        onScroll={(e) => {
+          scrollY.current = e.nativeEvent.contentOffset.y;
+          if (showActivity || (maySeeActivity && placeRef?.kind === "location"))
+            activity.onScroll(e);
+        }}
         scrollEventThrottle={100}
         keyExtractor={(item) =>
           item.kind === "section" ? item.title : `${item.kind}:${item.row.id}`
@@ -601,6 +668,12 @@ export function AssetsTab({
                     review={data.review("asset", asset.id)}
                     onSettle={onSettle}
                   />
+                  {titleMarks([
+                    "name",
+                    "code",
+                    "asset_type_id",
+                    "field_values",
+                  ])}
                   {asset.state === "retired" ? (
                     <RetiredBanner
                       asset={asset}
@@ -634,6 +707,7 @@ export function AssetsTab({
                       onChange={(value) => setTab({ id: asset.id, tab: value })}
                     />
                   ) : null}
+                  {showActivity || !maySeeActivity ? pinned : null}
                   {showActivity && data.audit ? (
                     <ActivityPanel
                       activity={activity}
@@ -645,6 +719,7 @@ export function AssetsTab({
                     <AssetDetails
                       asset={asset}
                       type={type}
+                      mark={mark}
                       onState={
                         canMove
                           ? () => assets.show({ kind: "asset-state" })
@@ -715,6 +790,9 @@ export function AssetsTab({
                       onSettle={onSettle}
                     />
                   ) : null}
+                  {level.location
+                    ? titleMarks(["name", "code", "parent_id"])
+                    : null}
                   {level.location ? (
                     <OpenedLabel
                       labels={data.labels}
@@ -755,6 +833,7 @@ export function AssetsTab({
                     title={lifecycleCopy.activity}
                     count={activity.all ?? undefined}
                   />
+                  {pinned}
                   <ActivityPanel
                     activity={activity}
                     access={data.audit}
@@ -762,6 +841,8 @@ export function AssetsTab({
                     code={level.location.code}
                   />
                 </>
+              ) : placeRef.kind === "location" ? (
+                pinned
               ) : null}
             </View>
           ) : undefined
@@ -1490,6 +1571,8 @@ const styles = StyleSheet.create({
   titleBlock: { marginTop: -spacing.lg + spacing.unit },
   body: { paddingTop: spacing.lg },
   contentHeader: { gap: spacing.md, paddingBottom: spacing.md },
+  titleMarks: { gap: spacing.sm, paddingHorizontal: screenMargin },
+  titleMark: { gap: spacing.unit },
   empty: { paddingTop: spacing.md },
   footer: { gap: spacing.md, paddingTop: spacing.lg },
   cellInset: { marginHorizontal: screenMargin, overflow: "hidden" },

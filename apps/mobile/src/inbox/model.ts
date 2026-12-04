@@ -2,6 +2,8 @@ import {
   type ConflictDetail,
   can,
   correctionFor,
+  type FieldReview,
+  fieldReviewsOf,
   type Keep,
   parseConflictCommand,
   parseConflictRow,
@@ -347,4 +349,22 @@ export function reviewOf(
   );
   if (fields.length === 0 && !item) return null;
   return { fields: [...new Set(fields)], itemId: item?.id ?? null };
+}
+
+export function clashesOf(
+  store: Pick<InboxStore, "records">,
+  inbox: Inbox,
+  table: string,
+  id: string,
+): FieldReview[] {
+  const settleable = new Set(
+    inbox.items.flatMap((i) =>
+      i.kind === "clash" && i.choice === null ? [i.id] : [],
+    ),
+  );
+  const rows = store
+    .records("sync_conflict")
+    .map((r) => parseConflictRow(r.data))
+    .filter((c) => c !== null);
+  return fieldReviewsOf(rows, table, id, settleable);
 }

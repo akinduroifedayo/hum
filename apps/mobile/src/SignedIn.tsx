@@ -59,6 +59,7 @@ import {
 import { deviceId as loadDeviceId } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
 import {
+  clashesOf,
   inboxOf,
   type RecentChoices,
   rememberChoice,
@@ -817,6 +818,7 @@ export function SignedIn({
         : undefined,
     },
     review: (table, id) => (opened ? reviewOf(opened, inbox, table, id) : null),
+    clashes: (table, id) => (opened ? clashesOf(opened, inbox, table, id) : []),
   };
   const live = liveStatus({
     ...syncStatus,

@@ -217,9 +217,10 @@ export function correctionFor(table: string, field: string): Correction | null {
 
 /** Field names in the words the record uses (GLOSSARY.md). */
 const FIELD_LABELS: Record<string, Record<string, string>> = {
-  location: { name: "Name", parent_id: "Inside" },
+  location: { name: "Name", code: "Code", parent_id: "Inside" },
   asset: {
     name: "Name",
+    code: "Code",
     make: "Make",
     model: "Model",
     serial_number: "Serial number",
@@ -231,6 +232,61 @@ const FIELD_LABELS: Record<string, Record<string, string>> = {
 
 export function conflictFieldLabel(table: string, field: string): string {
   return FIELD_LABELS[table]?.[field] ?? field;
+}
+
+/**
+ * One open two-value clash on a record's field (DESIGN.md, On a record,
+ * `57-07`): the field's `Needs review · 2 values` mark and its pinned `Two
+ * values clashed` row in Activity. Never the values themselves.
+ */
+export interface FieldReview {
+  conflictId: string;
+  field: string;
+  /** When Hum opened it, only where this person sees the details. */
+  createdAt: string | null;
+  /** The Inbox item this person may settle it with; null for everyone else. */
+  inboxItemId: string | null;
+}
+
+/**
+ * A record's open clashes, newest first, from the conflict rows this person
+ * was given (markers or details). `settleable` is the already permission
+ * filtered queue's clash ids; a resolved row or another record's gets nothing.
+ */
+export function fieldReviewsOf(
+  rows: Iterable<ConflictMarker | ConflictDetail>,
+  table: string,
+  recordId: string,
+  settleable: ReadonlySet<string>,
+): FieldReview[] {
+  const reviews: FieldReview[] = [];
+  for (const row of rows) {
+    if (
+      row.status !== "open" ||
+      row.table_name !== table ||
+      row.record_id !== recordId
+    )
+      continue;
+    reviews.push({
+      conflictId: row.id,
+      field: row.field,
+      createdAt: "created_at" in row && row.created_at ? row.created_at : null,
+      inboxItemId: settleable.has(row.id) ? row.id : null,
+    });
+  }
+  return reviews.sort(
+    (a, b) =>
+      (b.createdAt ?? "").localeCompare(a.createdAt ?? "") ||
+      a.conflictId.localeCompare(b.conflictId),
+  );
+}
+
+/** The clash a field's mark opens: the newest open one on that field. */
+export function fieldReviewFor(
+  reviews: readonly FieldReview[],
+  field: string,
+): FieldReview | undefined {
+  return reviews.find((r) => r.field === field);
 }
 
 /**

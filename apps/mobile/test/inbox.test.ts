@@ -14,6 +14,7 @@ import {
   reviewTitle,
 } from "../src/inbox/copy.ts";
 import {
+  clashesOf,
   inboxOf,
   madeAt,
   mayUndo,
@@ -312,5 +313,70 @@ describe("the phone's Conflict Inbox (#76)", () => {
       at: "2026-12-04T10:20:00Z",
       clockAhead: true,
     });
+  });
+});
+
+describe("a record's field marks on the phone (#235)", () => {
+  const OTHER = "c0ffee00-9999-4222-8333-444455556666";
+  const SHED = "0d1e2f3a-4b5c-4d6e-8f70-000000000001";
+
+  it("marks each open clash on its own record and links only what the person may choose on", () => {
+    const store = storeWith([
+      ["location", location],
+      ["location", { ...location, id: SHED, code: "LOC-0002", name: "Shed" }],
+      ["sync_conflict", conflict(true)],
+      [
+        "sync_conflict",
+        { ...conflict(false), id: OTHER, record_id: SHED, field: "parent_id" },
+      ],
+    ]);
+    const inbox = inboxOf(store, SITE, ["Planner"]);
+    assert.deepEqual(clashesOf(store, inbox, "location", PUMP), [
+      {
+        conflictId: CONFLICT,
+        field: "name",
+        createdAt: "2026-12-04T10:20:00.000Z",
+        inboxItemId: CONFLICT,
+      },
+    ]);
+    assert.deepEqual(clashesOf(store, inbox, "location", SHED), [
+      {
+        conflictId: OTHER,
+        field: "parent_id",
+        createdAt: null,
+        inboxItemId: null,
+      },
+    ]);
+    const viewer = inboxOf(store, SITE, ["Viewer"]);
+    assert.equal(
+      clashesOf(store, viewer, "location", PUMP)[0]?.inboxItemId,
+      null,
+    );
+  });
+
+  it("gives a settled clash no mark", () => {
+    const store = storeWith([
+      ["location", location],
+      ["sync_conflict", conflict(true, "resolved")],
+    ]);
+    const inbox = inboxOf(store, SITE, ["Planner"]);
+    assert.deepEqual(clashesOf(store, inbox, "location", PUMP), []);
+  });
+
+  it("drops the Inbox link once this phone has a choice waiting", () => {
+    const store = storeWith([
+      ["location", location],
+      ["sync_conflict", conflict(true)],
+    ]);
+    store.command("sync_conflict", CONFLICT, {
+      kind: "settle",
+      keep: "device",
+      seen: 3,
+    });
+    const inbox = inboxOf(store, SITE, ["Planner"]);
+    assert.equal(
+      clashesOf(store, inbox, "location", PUMP)[0]?.inboxItemId,
+      null,
+    );
   });
 });

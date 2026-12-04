@@ -122,3 +122,11 @@ export function reviewTitle(table: string, fields: string[]): string {
 }
 
 export const settleInInbox = "Settle in Conflict Inbox";
+
+export const clashCopy = {
+  mark: "Needs review · 2 values",
+  markLabel: (field: string) =>
+    `${field} needs review, 2 values. Show in Activity`,
+  clashed: "Two values clashed",
+  review: "Review in Conflict Inbox",
+} as const;
