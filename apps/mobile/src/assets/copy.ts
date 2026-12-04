@@ -134,8 +134,8 @@ export const lifecycleCopy = {
   findPlace: "Find a location or asset",
   hereNow: "Here now",
   openPlace: (name: string) => `Open ${name}`,
-  destinationCount: (count: number) =>
-    `${count} ${count === 1 ? "asset" : "assets"}`,
+  moveChildCount: (count: number) =>
+    count === 0 ? "No child assets" : assetCopy.childCount(count),
   newPath: (path: string) => `New path: ${path}`,
   noPlaces: "No locations or assets match.",
   movePath: (from: string, to: string) => `From ${from} to ${to}`,

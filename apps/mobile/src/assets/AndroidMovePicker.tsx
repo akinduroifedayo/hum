@@ -8,7 +8,7 @@ import type { LocationNode } from "../locations/store.ts";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { lifecycleCopy as words } from "./copy.ts";
+import { assetCopy, lifecycleCopy as words } from "./copy.ts";
 import {
   canOpenMoveLevel,
   initialMoveLevel,
@@ -114,14 +114,13 @@ export function AndroidMovePicker({
       ListEmptyComponent={<InfoRow label={words.noPlaces} />}
       renderItem={({ item }) => {
         const selected = choice !== null && keyOf(choice) === keyOf(item);
-        const count =
+        const countText =
           item.kind === "location"
-            ? tree.countIn(item.id)
-            : tree.countBelow(item.id);
+            ? assetCopy.assetCount(tree.countIn(item.id))
+            : words.moveChildCount(tree.children(item.id).length);
         const path = searching ? moveDestinationPath(tree, site, item) : null;
-        const detail = item.here
-          ? words.hereNow
-          : words.destinationCount(count);
+        const detail = item.here ? words.hereNow : countText;
+        const code = item.kind === "asset" ? item.code : null;
         return (
           <View
             style={[
@@ -155,6 +154,12 @@ export function AndroidMovePicker({
                   {item.name}
                 </HumText>
                 <HumText type="meta" color={colors.textSecondary}>
+                  {code ? (
+                    <HumText type="meta" mono color={colors.textSecondary}>
+                      {code}
+                      {" · "}
+                    </HumText>
+                  ) : null}
                   {detail}
                 </HumText>
                 {path ? (
