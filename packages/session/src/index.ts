@@ -5,6 +5,7 @@ export * from "./asset-types.ts";
 export * from "./assets.ts";
 export * from "./audit.ts";
 export * from "./auth.ts";
+export * from "./conflicts.ts";
 export * from "./locations.ts";
 export * from "./manage.ts";
 export * from "./people.ts";

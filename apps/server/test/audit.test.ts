@@ -523,12 +523,15 @@ describe("audit trail (#74, Foundation rule 13)", () => {
     assert.equal(quick?.offline, true);
     assert.equal(quick?.madeAt, brieflyOffline.made_at);
 
-    // A Viewer's queued change is refused and leaves no entry.
+    // A Viewer's queued change is refused: it changes nothing, and a
+    // Manager sees it as not applied (WO rule 21, Foundation rule 14).
     const refused = { record_id: randomUUID() };
     assert.equal((await push(viewer, refused))?.outcome, "refused");
-    assert.equal(
-      (await trail(manager, { record: refused.record_id })).body.total,
-      0,
+    assert.deepEqual(
+      (await trail(manager, { record: refused.record_id })).body.entries.map(
+        (e) => e.action,
+      ),
+      ["Change not applied"],
     );
   });
 

@@ -29,6 +29,7 @@ import {
 } from "../../mobile/src/locations/store.ts";
 import { liveStatus } from "../../mobile/src/shell/sync.ts";
 import {
+  conflictsHeld,
   type Device,
   PASSWORD,
   type SyncHarness,
@@ -402,6 +403,7 @@ describe("phones work with no signal on locations and assets (#75)", () => {
     }
 
     const conflicts = await h.pool.query<{
+      id: string;
       change_id: string;
       table_name: string;
       record_id: string;
@@ -410,7 +412,7 @@ describe("phones work with no signal on locations and assets (#75)", () => {
       server_value: Json;
       status: string;
     }>(
-      "SELECT change_id, table_name, record_id, field, client_value, server_value, status FROM sync_conflict",
+      "SELECT id, change_id, table_name, record_id, field, client_value, server_value, status FROM sync_conflict",
     );
     const conflictOf = new Map(
       conflicts.rows.map((r) => [`${r.change_id}/${r.field}`, r]),
@@ -505,6 +507,20 @@ describe("phones work with no signal on locations and assets (#75)", () => {
     );
 
     assert.equal(conflicts.rows.length, SHARED * 2 * 2);
+    const allClashes = conflicts.rows.map((row) => row.id).sort();
+    assert.deepEqual(conflictsHeld(c.device.store).detailed, allClashes);
+    const inbox = await call("GET", `/api/sites/${site.id}/conflicts`, web);
+    assert.equal(inbox.status, 200);
+    const { open } = (await inbox.json()) as {
+      open: Array<{ row: { id: string; detail: boolean } }>;
+    };
+    assert.deepEqual(
+      open
+        .filter(({ row }) => row.detail)
+        .map(({ row }) => row.id)
+        .sort(),
+      allClashes,
+    );
     for (const id of [...sharedLocations, ...sharedAssets])
       assert.equal(
         conflicts.rows.filter((r) => r.record_id === id && r.field === "name")

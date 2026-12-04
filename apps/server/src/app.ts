@@ -55,6 +55,7 @@ import {
 } from "./assets.ts";
 import type { AuditService } from "./audit.ts";
 import type { AuthService, Identity } from "./auth.ts";
+import type { ConflictsService } from "./conflicts.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import type { LocationsService } from "./locations.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
@@ -351,6 +352,8 @@ export function createApp({
     assets?: AssetsService;
     /** Without it, the audit trail routes don't exist. */
     audit?: AuditService;
+    /** Without it, the Conflict Inbox route doesn't exist. */
+    conflicts?: ConflictsService;
   };
 }) {
   const app = new Hono();
@@ -363,8 +366,17 @@ export function createApp({
   }
 
   if (!services) return app;
-  const { auth, sync, sites, locations, people, assetTypes, assets, audit } =
-    services;
+  const {
+    auth,
+    sync,
+    sites,
+    locations,
+    people,
+    assetTypes,
+    assets,
+    audit,
+    conflicts,
+  } = services;
 
   app.use("/api/*", csrf());
   app.use("/api/*", async (c, next) => {
@@ -869,6 +881,17 @@ export function createApp({
       return "error" in result ? auditError(c, result) : csv(c, result.csv);
     });
   }
+
+  if (conflicts)
+    app.get("/api/sites/:siteId/conflicts", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return c.json({ error: "not_found" }, 404);
+      c.header("Cache-Control", "no-store");
+      const result = await conflicts.list(who.identity, siteId.toLowerCase());
+      return "error" in result ? c.json(result, 404) : c.json(result);
+    });
 
   const syncRoute = <T>(
     parse: (body: unknown) => T,

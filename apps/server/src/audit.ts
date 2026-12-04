@@ -122,7 +122,8 @@ const SOURCE_SQL = `CASE WHEN e.source = 'hum' OR e.table_name = 'sign_in_failur
 const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets'
   WHEN 'location' THEN 'Locations' WHEN 'asset_type' THEN 'Asset types'
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
-  WHEN 'sync_conflict' THEN 'Conflicts and review' ELSE 'People and roles' END`;
+  WHEN 'sync_conflict' THEN 'Conflicts and review'
+  WHEN 'sync_change' THEN 'Conflicts and review' ELSE 'People and roles' END`;
 
 /** The Activity kind of an entry; `changed` is its changed columns. */
 const ACTIVITY_SQL = `CASE
@@ -130,7 +131,8 @@ const ACTIVITY_SQL = `CASE
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
   WHEN e.table_name = 'location' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['parent_id'] THEN 'State and moves'
-  WHEN e.table_name = 'sync_conflict' AND e.subject_table IN ('asset', 'location') THEN 'Conflicts'
+  WHEN e.table_name IN ('sync_conflict', 'sync_change')
+       AND e.subject_table IN ('asset', 'location') THEN 'Conflicts'
   WHEN e.table_name = 'asset_type' AND e.action IN ('remove', 'restore') THEN 'Archive'
   WHEN e.table_name = 'asset_type' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['defaults', 'drawing'] THEN 'Defaults and drawing'
@@ -223,6 +225,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   const people = sql.add(viewer.people);
   const internal = sql.add(INTERNAL);
   const uuid = sql.add(UUID_RE);
+  const me = sql.add(viewer.personId);
+  const seesAll = sql.add(mayDo(viewer.held, "settleAnyConflict"));
   return `
   raw AS (
     SELECT e.*,
@@ -231,10 +235,18 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN 'person'
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'table_name'
+           WHEN e.table_name = 'sync_change' THEN coalesce(
+             (SELECT x.table_name FROM sync_conflict x
+              WHERE e.after_value ->> 'table_name' = 'sync_conflict' AND x.id = e.record_id),
+             e.after_value ->> 'table_name')
            ELSE e.table_name END AS subject_table,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN e.after_value ->> 'person_id'
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'record_id'
+           WHEN e.table_name = 'sync_change' THEN coalesce(
+             (SELECT x.record_id::text FROM sync_conflict x
+              WHERE e.after_value ->> 'table_name' = 'sync_conflict' AND x.id = e.record_id),
+             e.record_id::text)
            ELSE e.record_id::text END AS subject_id,
       (SELECT coalesce(array_agg(k.key ORDER BY k.key), '{}')
        FROM jsonb_each(e.after_value) k
@@ -244,7 +256,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     FROM audit_entry e
     WHERE e.organisation_id = ${org}::uuid
       AND ((e.site_id = ${site}::uuid
-            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict'))
+            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change'))
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person'))
         OR (${people}::boolean AND e.site_id IS NULL
@@ -269,7 +281,13 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   ),
   visible AS (
     SELECT e.* FROM subjects e
-    WHERE e.table_name NOT IN ('person', 'login', 'sign_in_failure')
+    WHERE (e.table_name NOT IN ('person', 'login', 'sign_in_failure', 'sync_conflict', 'sync_change')
+           -- Clashes and refused changes: their author, and anyone who may
+           -- settle anyone's conflict here (Foundation rule 14).
+           OR (e.table_name IN ('sync_conflict', 'sync_change')
+               AND (${seesAll}::boolean
+                    OR coalesce(e.after_value ->> 'client_person_id',
+                                e.after_value ->> 'person_id') = ${me})))
        OR EXISTS (SELECT 1 FROM site_member m
                   WHERE m.site_id = ${site}::uuid AND m.person_id = e.subject_uuid::text)
        OR EXISTS (SELECT 1 FROM person p
@@ -530,6 +548,13 @@ const FIELD_NAMES: Record<string, string> = {
   starts_lock: "Starts a pause",
   table_name: "Record",
   record_id: "Record id",
+  fields: "Entered",
+  resolved_value: "Kept",
+  resolved_by: "Settled by",
+  resolved_at: "Settled",
+  client_value: "Device value",
+  server_value: "Value in Hum",
+  base_value: "Was",
 };
 
 function fieldName(table: string, key: string): string {
@@ -630,7 +655,25 @@ function fieldsOf(
   }
   const hidden = new Set(INTERNAL);
   if (row.table_name === "sync_conflict")
-    for (const key of ["table_name", "record_id", "change_id"]) hidden.add(key);
+    for (const key of [
+      "table_name",
+      "record_id",
+      "change_id",
+      "resolved_change_id",
+    ])
+      hidden.add(key);
+  if (row.table_name === "sync_change")
+    for (const key of [
+      "table_name",
+      "record_id",
+      "change_id",
+      "person_id",
+      "device_id",
+      "op",
+      "outcome",
+      "resends",
+    ])
+      hidden.add(key);
   for (const key of row.changed) {
     if (row.table_name === "login" && key !== "email") continue;
     if (
@@ -705,7 +748,17 @@ function actionOf(row: Row, viewer: Viewer): string {
       if (row.action === "create") return "Conflict opened";
       if (after.status === "resolved" && before.status !== "resolved")
         return "Conflict settled";
+      if (after.status === "open" && before.status === "resolved")
+        return "Choice undone";
       break;
+    case "sync_change":
+      if (after.op === "discard" && after.outcome === "applied")
+        return "Not applied change discarded";
+      if (typeof after.resends === "string" && after.outcome !== "refused")
+        return "Corrected change resent";
+      if (after.reason === "settled_first")
+        return "Choice not applied, settled first";
+      return "Change not applied";
     case "asset":
       if (row.action !== "update") break;
       if (changed.has("state") && after.state === "retired") return "Retired";

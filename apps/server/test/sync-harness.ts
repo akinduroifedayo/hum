@@ -16,7 +16,9 @@ import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import type pg from "pg";
 import { createApp } from "../src/app.ts";
 import { createAssetsService } from "../src/assets.ts";
+import { createAuditService } from "../src/audit.ts";
 import { createAuthService } from "../src/auth.ts";
+import { createConflictsService } from "../src/conflicts.ts";
 import { createLocationsService } from "../src/locations.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
@@ -67,6 +69,8 @@ export function services(
     sites: createSitesService({ pool }),
     locations: createLocationsService({ pool }),
     assets: createAssetsService({ pool }),
+    conflicts: createConflictsService({ pool }),
+    audit: createAuditService({ pool }),
     people: createPeopleService({ pool, auth }),
   };
 }
@@ -219,6 +223,39 @@ export async function startSyncHarness(
 }
 
 export type SyncHarness = Awaited<ReturnType<typeof startSyncHarness>>;
+
+/**
+ * What a phone holds of the conflicts at its sites. Every phone holds every
+ * conflict's Needs review marker; only its author and anyone who settles
+ * anyone's conflict there hold the values (Foundation rule 14).
+ */
+export function conflictsHeld(store: DeviceStore): {
+  markers: string;
+  detailed: string[];
+} {
+  const rows = store.records("sync_conflict");
+  return {
+    markers: JSON.stringify(
+      rows.map((r) => [r.id, r.data.record_id, r.data.field, r.data.status]),
+    ),
+    detailed: rows
+      .filter((r) => r.data.detail === true)
+      .map((r) => r.id)
+      .sort(),
+  };
+}
+
+/** The ids of the conflicts `person` made, and so may see the values of. */
+export async function conflictsBy(
+  pool: pg.Pool,
+  person: string,
+): Promise<string[]> {
+  const res = await pool.query<{ id: string }>(
+    "SELECT id FROM sync_conflict WHERE client_person_id = $1 ORDER BY id",
+    [person],
+  );
+  return res.rows.map((r) => r.id).sort();
+}
 
 export async function count(
   pool: pg.Pool,

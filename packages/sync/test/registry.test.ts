@@ -8,9 +8,21 @@ describe("sync registry", () => {
       "needs" in t ? [[t.table, t.needs]] : [],
     );
     assert.deepEqual(writable, [
+      ["sync_conflict", "settleOwnConflict"],
       ["location", "editAssetsAndLocations"],
       ["asset", "editAssetsAndLocations"],
     ]);
+  });
+
+  it("a choice on a conflict comes only as a whole command (#76)", () => {
+    const conflict = SYNC_REGISTRY.find((t) => t.table === "sync_conflict");
+    assert.ok(conflict && "needs" in conflict);
+    assert.deepEqual(conflict.ops, ["command"]);
+    assert.deepEqual(conflict.writable, []);
+    assert.deepEqual(conflict.commands, {
+      settle: "settleOwnConflict",
+      undo: "settleOwnConflict",
+    });
   });
 
   it("a device sets an asset's place and first state only when it makes the asset", () => {
