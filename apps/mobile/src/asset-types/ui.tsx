@@ -300,14 +300,12 @@ export function InfoRow({
   trailing,
   menu,
   spoken,
-  mark,
   onPress,
 }: {
   label: string;
   detail?: string;
   value?: string;
   trailing?: ReactNode;
-  mark?: ReactNode;
   /** Android: a ⋮ button at the end opening the row's actions. */
   menu?: { label: string; onPress: () => void };
   spoken?: string;
@@ -334,11 +332,7 @@ export function InfoRow({
         ) : null}
       </View>
       {!large && value ? (
-        <HumText
-          type="body-large"
-          color={colors.textSecondary}
-          style={mark ? styles.markedValue : undefined}
-        >
+        <HumText type="body-large" color={colors.textSecondary}>
           {value}
         </HumText>
       ) : null}
@@ -349,7 +343,7 @@ export function InfoRow({
     </>
   );
   const label_ = spoken ?? [label, detail, value].filter(Boolean).join(", ");
-  const row = (
+  return (
     <View style={styles.rowWrap}>
       <Press
         label={label_}
@@ -365,7 +359,6 @@ export function InfoRow({
       >
         {body}
       </Press>
-      {mark && !large ? <View style={styles.inlineMark}>{mark}</View> : null}
       {menu ? (
         <Press
           label={menu.label}
@@ -376,14 +369,6 @@ export function InfoRow({
         </Press>
       ) : null}
     </View>
-  );
-  return mark && large ? (
-    <View>
-      {row}
-      <View style={styles.rowMark}>{mark}</View>
-    </View>
-  ) : (
-    row
   );
 }
 
@@ -1158,13 +1143,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
   },
   rowWrap: { flexDirection: "row", alignItems: "stretch" },
-  rowMark: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
-  inlineMark: {
-    maxWidth: "48%",
-    paddingRight: spacing.lg,
-    justifyContent: "center",
-  },
-  markedValue: { flexShrink: 1 },
   row: {
     flexDirection: "row",
     alignItems: "center",

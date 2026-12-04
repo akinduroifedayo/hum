@@ -249,9 +249,8 @@ export interface FieldReview {
 }
 
 /**
- * A record's open clashes, newest first, from the conflict rows this person
- * was given (markers or details). `settleable` is the already permission
- * filtered queue's clash ids; a resolved row or another record's gets nothing.
+ * A record's open clashes in field order, newest first within each field.
+ * `settleable` contains the permission-filtered queue's clash IDs.
  */
 export function fieldReviewsOf(
   rows: Iterable<ConflictMarker | ConflictDetail>,
@@ -274,8 +273,15 @@ export function fieldReviewsOf(
       inboxItemId: settleable.has(row.id) ? row.id : null,
     });
   }
+  const fields = Object.keys(FIELD_LABELS[table] ?? {});
+  const order = (field: string) => {
+    const index = fields.indexOf(field);
+    return index < 0 ? fields.length : index;
+  };
   return reviews.sort(
     (a, b) =>
+      order(a.field) - order(b.field) ||
+      a.field.localeCompare(b.field) ||
       (b.createdAt ?? "").localeCompare(a.createdAt ?? "") ||
       a.conflictId.localeCompare(b.conflictId),
   );

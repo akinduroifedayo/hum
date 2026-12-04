@@ -113,17 +113,20 @@ describe("Field review marks (#235)", () => {
 
   it("marks only this record's open clashes, each by its own conflict id and field", () => {
     const rows = [
-      marker("c-name"),
       marker("c-serial", { field: "serial_number" }),
+      marker("c-name"),
       marker("c-other-record", { record_id: "a2" }),
       marker("c-location", { table_name: "location", record_id: "a1" }),
       marker("c-resolved", { field: "make", status: "resolved" }),
     ];
     const reviews = fieldReviewsOf(rows, "asset", "a1", new Set());
-    assert.deepEqual(reviews.map((r) => [r.conflictId, r.field]).sort(), [
-      ["c-name", "name"],
-      ["c-serial", "serial_number"],
-    ]);
+    assert.deepEqual(
+      reviews.map((r) => [r.conflictId, r.field]),
+      [
+        ["c-name", "name"],
+        ["c-serial", "serial_number"],
+      ],
+    );
     assert.equal(
       fieldReviewFor(reviews, "serial_number")?.conflictId,
       "c-serial",

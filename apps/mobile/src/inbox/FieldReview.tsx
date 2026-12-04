@@ -17,16 +17,35 @@ export function FieldMark({
   onOpen: (conflictId: string) => void;
 }) {
   const { colors, platform } = useShell();
+  const [firstLineHeight, setFirstLineHeight] = useState(16);
   return (
     <Press
       label={copy.markLabel(conflictFieldLabel(table, review.field))}
       onPress={() => onOpen(review.conflictId)}
       style={[styles.mark, { minHeight: touchTarget[platform].size }]}
     >
-      <View style={[styles.dot, { backgroundColor: colors.redline }]} />
-      <HumText type="body" color={colors.redlineText} style={styles.markText}>
-        {copy.mark}
-      </HumText>
+      <View style={styles.markLine}>
+        <View
+          style={[
+            styles.dot,
+            {
+              backgroundColor: colors.redline,
+              marginTop: Math.max(0, (firstLineHeight - 7) / 2),
+            },
+          ]}
+        />
+        <HumText
+          type="body"
+          color={colors.redlineText}
+          style={styles.markText}
+          onTextLayout={({ nativeEvent }) => {
+            const [first] = nativeEvent.lines;
+            if (first) setFirstLineHeight(first.height);
+          }}
+        >
+          {copy.mark}
+        </HumText>
+      </View>
     </Press>
   );
 }
@@ -154,9 +173,13 @@ export function OpenClashes({
 
 const styles = StyleSheet.create({
   mark: {
-    flexDirection: "row",
-    alignItems: "center",
+    maxWidth: "100%",
     alignSelf: "flex-start",
+    justifyContent: "center",
+  },
+  markLine: {
+    flexDirection: "row",
+    alignItems: "flex-start",
     gap: spacing.unit,
   },
   markText: { flexShrink: 1, fontSize: 12, fontWeight: "500" },
