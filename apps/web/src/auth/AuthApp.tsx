@@ -14,6 +14,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { createAiApi } from "../ai-api.ts";
 import { createAssetTypesApi } from "../asset-types-api.ts";
 import { createAssetsApi } from "../assets-api.ts";
 import { createAuditApi } from "../audit-api.ts";
@@ -139,6 +140,7 @@ export function AuthApp() {
   const assetsApi = useMemo(() => createAssetsApi(), []);
   const assetTypesApi = useMemo(() => createAssetTypesApi(), []);
   const audit = useMemo(() => ({ api: createAuditApi() }), []);
+  const ai = useMemo(() => ({ api: createAiApi() }), []);
   const store = useMemo(browserStore, []);
   const [state, dispatch] = useReducer(authReducer, store, (s) =>
     initialAuthState(
@@ -416,6 +418,7 @@ export function AuthApp() {
           assetsApi={assetsApi}
           assetTypes={assetTypes}
           audit={audit}
+          ai={ai}
           email={screen.view.person.email}
           sync={{ kind: "synced" }}
           toast={screen.toast}

@@ -20,6 +20,7 @@ import type { Refusal } from "../locations/store.ts";
 
 export interface AssetNode extends TreeAsset, Nameplate {
   field_values: AssetValues;
+  version: number;
   sync: SyncState;
   refusal: Refusal | null;
 }
@@ -48,6 +49,7 @@ export function assetsOf(store: DeviceStore, siteId: string): AssetNode[] {
       return [
         {
           ...assetFromRecord(record),
+          version: record.version,
           sync,
           refusal: refusal
             ? { reason: refusal.reason, detail: refusal.detail ?? null }

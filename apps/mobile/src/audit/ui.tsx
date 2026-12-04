@@ -29,6 +29,7 @@ import {
   kindChips,
   LONG_VALUE,
   type RecordPick,
+  recordActivityTotal,
   roleText,
   shownAt,
   shownFields,
@@ -719,6 +720,7 @@ export function useRecordActivity(
   recordId: string,
   /** Changes when the phone's store does, so its own queued edits read again. */
   revision = 0,
+  version?: number,
 ): RecordActivity {
   const [kind, setKind] = useState<string | null>(null);
   const filter = useMemo(
@@ -735,9 +737,14 @@ export function useRecordActivity(
       onLost: access?.onLost ?? (() => {}),
     },
     filter,
+    version,
   );
   const allKey = filterKey({ table, record: recordId });
-  const all = scope ? auditMemory.read(scope, allKey)?.total : undefined;
+  const cachedAll = scope ? auditMemory.read(scope, allKey) : null;
+  const all =
+    version === undefined
+      ? (cachedAll?.total ?? null)
+      : recordActivityTotal(pages.trail, kind !== null, cachedAll);
   const localEdits = access?.localEdits;
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks the phone's own writes
   const local = useMemo(
@@ -749,7 +756,7 @@ export function useRecordActivity(
     table,
     recordId,
     kind,
-    all: all ?? null,
+    all,
     local,
     setKind: (next) => setKind(validKind(table, next)),
   };

@@ -33,6 +33,7 @@ import {
 export interface Identity {
   person_id: string;
   device_id: string;
+  client: Client;
 }
 
 export type SetupResult =
@@ -261,12 +262,13 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       id: string;
       person_id: string;
       device_id: string;
+      client: Client;
       ended_reason: "signed_out" | "idle" | "access_ended" | null;
       removed: boolean;
       idle: boolean;
       stale: boolean;
     }>(
-      `SELECT s.id, s.person_id, s.device_id, s.ended_reason,
+      `SELECT s.id, s.person_id, s.device_id, s.client, s.ended_reason,
               p.deleted_at IS NOT NULL OR p.access_ended_at IS NOT NULL AS removed,
               s.last_seen_at < clock_timestamp() - $2::interval - $3::interval AS idle,
               s.last_seen_at < clock_timestamp() - $3::interval AS stale
@@ -464,6 +466,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
         identity: {
           person_id: session.person_id,
           device_id: session.device_id,
+          client: session.client,
         },
       };
     },
