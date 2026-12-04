@@ -74,6 +74,7 @@ export function rowMeta(row: PersonRow): string {
 }
 
 const LATER: readonly Action[] = [
+  "inviteContractorGuest",
   "editDocuments",
   "markDocumentNeedsUpdate",
   "approveSafetyProcedure",
