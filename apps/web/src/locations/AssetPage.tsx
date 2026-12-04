@@ -462,6 +462,8 @@ export function AssetRail({
     "asset",
     asset.id,
     `${asset.code} ${asset.name}`,
+    true,
+    detail?.version ?? asset.version,
   );
   return (
     <aside className="shell-rail asset-rail" aria-label={words.detailsLabel}>
