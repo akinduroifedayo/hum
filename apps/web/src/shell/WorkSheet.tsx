@@ -514,7 +514,7 @@ function Contents({
           {edit.kind === "adding" ? (
             <tr className="loc-draft-row">
               <td className="loc-col-code" />
-              <td colSpan={4}>
+              <td colSpan={5}>
                 <DraftForm
                   {...draft}
                   label={words.newLocationName}
@@ -533,7 +533,7 @@ function Contents({
             return draftRename ? (
               <tr key={row.id} className="loc-draft-row">
                 <td className="loc-col-code loc-code">{row.code}</td>
-                <td colSpan={4}>
+                <td colSpan={5}>
                   <DraftForm
                     {...draft}
                     label={words.locationName(row.code)}
@@ -571,7 +571,7 @@ function Contents({
             ))}
           {count === 0 && edit.kind !== "adding" ? (
             <tr>
-              <td colSpan={5} className="loc-nothing">
+              <td colSpan={6} className="loc-nothing">
                 {assetWords.noneInside(name)}
               </td>
             </tr>
@@ -639,6 +639,7 @@ function ContentRow({
         {assetWords.count(inside)}
         <ReviewBadge table="location" id={row.id} />
       </td>
+      <td className="asset-col-crit" />
       <td className="loc-col-menu">
         {editable ? (
           <button

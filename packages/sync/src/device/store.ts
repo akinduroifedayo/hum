@@ -635,12 +635,22 @@ export class DeviceStore {
     });
   }
 
-  markQueued(changeIds: string[]): void {
+  markQueued(
+    changeIds: string[],
+    reason: "retry" | "offline-on-first-attempt" = "retry",
+  ): void {
     this.db.transaction(() => {
       for (const id of changeIds)
         this.db.run(
-          "UPDATE outbox SET state = 'queued' WHERE change_id = ? AND state = 'uploading'",
-          [id],
+          `UPDATE outbox SET state = 'queued',
+             change = CASE
+               WHEN ? = 'offline-on-first-attempt' AND attempts = 1
+                 AND json_type(change, '$.made_offline') = 'false'
+               THEN json_set(change, '$.made_offline', json('true'))
+               ELSE change
+             END
+           WHERE change_id = ? AND state = 'uploading'`,
+          [reason, id],
         );
     });
   }

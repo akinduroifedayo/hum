@@ -2,6 +2,7 @@ import {
   type AssetType,
   type AssetTypeCommand,
   type CriticalityAnswers,
+  type CriticalityQuestion,
   criticalityAnchors,
   criticalityLabels,
   criticalityQuestions,
@@ -36,7 +37,7 @@ export function CriticalitySheet({
   onDone: () => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors } = useShell();
   const [draft, setDraft] = useState<Draft>(() => ({ ...type.defaults }));
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -80,6 +81,29 @@ export function CriticalitySheet({
       <HumText type="body" color={colors.textSecondary}>
         {criticality.info(type.name, type.totalCount)}
       </HumText>
+      <CriticalityQuestions
+        draft={draft}
+        setsLevel={summary?.question ?? null}
+        onAnswer={(q, n) => setDraft((d) => ({ ...d, [q]: n }))}
+      />
+    </FormSheet>
+  );
+}
+
+export function CriticalityQuestions({
+  draft,
+  setsLevel,
+  onAnswer,
+  origin,
+}: {
+  draft: Partial<CriticalityAnswers>;
+  setsLevel: CriticalityQuestion | null;
+  onAnswer: (question: CriticalityQuestion, answer: number) => void;
+  origin?: (question: CriticalityQuestion) => string | null;
+}) {
+  const { colors, platform, scheme } = useShell();
+  return (
+    <>
       {criticalityQuestions.map((q) => {
         const label = criticalityLabels[q];
         return (
@@ -103,10 +127,13 @@ export function CriticalitySheet({
               >
                 {label}
               </HumText>
-              {summary?.question === q ? (
-                <Tag label={criticality.setsLevel} />
-              ) : null}
+              {setsLevel === q ? <Tag label={criticality.setsLevel} /> : null}
             </View>
+            {origin?.(q) ? (
+              <HumText type="meta" color={colors.textMuted}>
+                {origin(q)}
+              </HumText>
+            ) : null}
             <HumText type="body" color={colors.textSecondary}>
               {criticality.questions[q]}
             </HumText>
@@ -123,7 +150,7 @@ export function CriticalitySheet({
                     label={criticality.answer(label, n)}
                     role="radio"
                     state={{ checked: chosen }}
-                    onPress={() => setDraft((d) => ({ ...d, [q]: n }))}
+                    onPress={() => onAnswer(q, n)}
                     style={[
                       styles.answer,
                       {
@@ -157,7 +184,7 @@ export function CriticalitySheet({
           </View>
         );
       })}
-    </FormSheet>
+    </>
   );
 }
 

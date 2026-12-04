@@ -10,6 +10,7 @@ import {
   assetStateLabels,
   assetValueProblemMessages,
   creatableAssetStates,
+  criticalityLevel,
   fieldDraftOf,
   formatAssetValue,
   isAssetState,
@@ -18,9 +19,11 @@ import {
   nameplateValue,
   pickableAssetTypes,
   readFieldDrafts,
+  startingCriticality,
 } from "@hum/session";
 import { useMemo, useState } from "react";
-import { FormSheet, OptionSheet } from "../asset-types/ui";
+import { StyleSheet, View } from "react-native";
+import { CritChip, FormSheet, OptionSheet } from "../asset-types/ui";
 import { Picker } from "../auth/Picker";
 import { ChoiceField, Field, FieldGroup } from "../auth/ui";
 import { locations } from "../locations/copy.ts";
@@ -30,8 +33,10 @@ import { HumText, useShell } from "../shell/ui";
 import {
   assetEditProblem,
   assetCopy as copy,
+  criticalityCopy,
   nameplateLabels,
 } from "./copy.ts";
+import { previewLine } from "./criticality.ts";
 import { locationChoices, parentChoices, selectLocation } from "./placement.ts";
 import type { AssetEdit, AssetEditResult, AssetNode } from "./store.ts";
 
@@ -116,6 +121,9 @@ export function AssetForm({
   const [failure, setFailure] = useState<string | null>(null);
 
   const type = types?.find((t) => t.id === typeId);
+  const start = assetAtOpen
+    ? null
+    : startingCriticality(chosenParent ?? null, type ?? null);
   const sameType = typeId === (assetAtOpen?.asset_type_id ?? "");
   const saved = sameType
     ? (assetAtOpen?.field_values ?? emptyValues)
@@ -423,6 +431,23 @@ export function AssetForm({
         ))}
         {editedFields?.live.map(({ field, value }) => entry(field, value))}
       </FieldGroup>
+      {start ? (
+        <>
+          <HumText
+            type="title-section"
+            color={colors.textPrimary}
+            accessibilityRole="header"
+          >
+            {criticalityCopy.criticality}
+          </HumText>
+          <View style={styles.chipRow}>
+            <CritChip level={criticalityLevel(start.criticality)} />
+          </View>
+          <HumText type="body" color={colors.textSecondary}>
+            {previewLine(start.criticality_source)}
+          </HumText>
+        </>
+      ) : null}
       {editedFields?.removed.length ? (
         <>
           <HumText
@@ -490,3 +515,7 @@ export function AssetForm({
     </FormSheet>
   );
 }
+
+const styles = StyleSheet.create({
+  chipRow: { flexDirection: "row" },
+});

@@ -91,6 +91,7 @@ export const ROUTE_RULES = {
   "POST /api/assets/:id/retire": { kind: "action", action: "retireAsset" },
   // Restoring is the Retire row's too: a Manager or Admin (Foundation rule 11).
   "POST /api/assets/:id/restore": { kind: "action", action: "retireAsset" },
+  "POST /api/assets/:id/score": { kind: "action", action: "scoreCriticality" },
   "GET /api/assets/:id/activity": read,
   "GET /api/locations/:id/activity": read,
   // A record's Activity needs this row and access to the record; the whole

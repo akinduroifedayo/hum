@@ -95,6 +95,8 @@ export function assetRefusal(refusal: Refusal | null): string {
       return "Not retired: its child assets changed before this uploaded.";
     case "asset_not_retired":
       return "Not restored: it was restored first.";
+    case "asset_criticality_changed":
+      return "Not scored: someone scored it first. It shows their answers.";
     case "asset_move_cycle":
       return "Not moved: an asset can’t go inside one of its own child assets.";
     default:
@@ -192,6 +194,37 @@ export const lifecycleCopy = {
   details: "Details",
   activity: "Activity",
   today: "Today",
+} as const;
+
+export const criticalityCopy = {
+  criticality: "Criticality",
+  scoreCriticality: "Score criticality",
+  sheetTitle: "Criticality",
+  save: "Save",
+  levelTitle: (level: string) => `Criticality ${level}`,
+  setsLevel: (question: string, answer: number) =>
+    `${question} ${answer} sets the level`,
+  unscoredTitle: "Criticality not scored",
+  unscoredBody: (name: string) =>
+    `Nothing is blocked. Until someone answers the four questions, Hum treats ${name} as C when it sets priority.`,
+  answerAll: "Answer all four questions to set a level.",
+  fromParent: (name: string, parent: string) =>
+    `${name} is a child asset of ${parent}, so its answers start from ${parent}’s answers. Change any that differ.`,
+  fromType: (name: string, type: string) =>
+    `${name} has no parent asset, so its answers start from the ${type} type’s defaults.`,
+  tagType: (type: string) => `${type} default`,
+  tagParent: (parent: string) => `From ${parent}`,
+  tagChanged: (name: string) => `Changed by ${name}`,
+  foot: "Changes go in the audit trail.",
+  saved: "Criticality saved on this phone",
+  scoredFirst:
+    "Someone scored it first. Close and reopen to see the latest answers.",
+  previewFromType: (type: string) =>
+    `Starts from the ${type} type’s default answers. Score it after adding to change any.`,
+  previewFromParent: (parent: string) =>
+    `Starts from ${parent}’s answers, because it’s a child asset. Score it after adding to change any.`,
+  previewNone:
+    "Starts Not scored: no parent asset and no type defaults. Hum treats it as C until someone scores it.",
 } as const;
 
 /** Why the phone didn't queue a command: shown before anything is saved. */

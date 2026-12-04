@@ -33,7 +33,7 @@ describe("sync registry", () => {
     assert.ok(!asset.writable.includes("code"));
   });
 
-  it("state, moves, retiring and restoring come only as whole commands, each with its role row", () => {
+  it("state, moves, retiring, restoring and scoring come only as whole commands, each with its role row", () => {
     const asset = SYNC_REGISTRY.find((t) => t.table === "asset");
     assert.ok(asset && "needs" in asset);
     assert.ok(asset.ops.includes("command"));
@@ -42,7 +42,13 @@ describe("sync registry", () => {
       move: "moveAsset",
       retire: "retireAsset",
       restore: "retireAsset",
+      score: "scoreCriticality",
     });
+    assert.ok(
+      ![...asset.writable, ...(asset.createOnly ?? [])].some((f) =>
+        f.startsWith("criticality"),
+      ),
+    );
     const events = SYNC_REGISTRY.find((t) => t.table === "asset_event");
     assert.deepEqual(events?.ops, []);
   });

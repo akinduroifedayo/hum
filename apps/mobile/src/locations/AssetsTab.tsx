@@ -26,7 +26,7 @@ import {
 import { OptionSheet, Tabs } from "../asset-types/ui";
 import { AssetDetails, AssetRow, assetPill } from "../assets/AssetDetails";
 import { AssetForm } from "../assets/AssetForm";
-import { assetCopy, lifecycleCopy } from "../assets/copy.ts";
+import { assetCopy, criticalityCopy, lifecycleCopy } from "../assets/copy.ts";
 import {
   ArrivalNote,
   MovedOutSection,
@@ -36,6 +36,7 @@ import {
   RetireSheet,
   StateSheet,
 } from "../assets/Lifecycle";
+import { ScoreSheet } from "../assets/ScoreSheet";
 import type {
   AssetCommandResult,
   AssetEdit,
@@ -97,6 +98,8 @@ export interface AssetsData {
   mayMove: boolean;
   /** Retire and restore: Manager or Admin. */
   mayRetire: boolean;
+  mayScore: boolean;
+  personName: string;
   /** The site's: Activity and Moved out times show in it. */
   timeZone: string;
   /** Hum's audit trail at this site, for Activity; null shows none. */
@@ -129,7 +132,8 @@ type Overlay =
   | { kind: "asset-state" }
   | { kind: "asset-move" }
   | { kind: "asset-retire" }
-  | { kind: "asset-restore" };
+  | { kind: "asset-restore" }
+  | { kind: "asset-score" };
 
 interface Nav {
   site: string;
@@ -281,6 +285,11 @@ export function AssetsTab({
     asset.state !== "retired";
   const canRestore =
     data.mayRetire && commands !== null && asset?.state === "retired";
+  const canScore =
+    data.mayScore &&
+    commands !== null &&
+    asset !== undefined &&
+    asset.state !== "retired";
   const [tab, setTab] = useState<{ id: string; tab: "details" | "activity" }>({
     id: "",
     tab: "details",
@@ -628,6 +637,11 @@ export function AssetsTab({
                           ? () => assets.show({ kind: "asset-state" })
                           : undefined
                       }
+                      onScore={
+                        canScore
+                          ? () => assets.show({ kind: "asset-score" })
+                          : undefined
+                      }
                       location={
                         place
                           ? {
@@ -829,7 +843,7 @@ export function AssetsTab({
       ) : null}
       {overlay?.kind === "asset-actions" &&
       asset &&
-      (canEditAsset || canMove || canRetire) ? (
+      (canEditAsset || canMove || canScore || canRetire) ? (
         <OptionSheet
           title={asset.name}
           options={[
@@ -842,6 +856,14 @@ export function AssetsTab({
                   { id: "asset-move", label: lifecycleCopy.move },
                 ]
               : []),
+            ...(canScore
+              ? [
+                  {
+                    id: "asset-score",
+                    label: criticalityCopy.scoreCriticality,
+                  },
+                ]
+              : []),
             ...(canRetire
               ? [{ id: "asset-retire", label: lifecycleCopy.retire }]
               : []),
@@ -852,6 +874,7 @@ export function AssetsTab({
                 | "edit-asset"
                 | "asset-state"
                 | "asset-move"
+                | "asset-score"
                 | "asset-retire",
             })
           }
@@ -895,6 +918,18 @@ export function AssetsTab({
               onSaved={() => {
                 close();
                 onMessage(lifecycleCopy.retired(asset.name));
+              }}
+            />
+          ) : null}
+          {overlay?.kind === "asset-score" && canScore ? (
+            <ScoreSheet
+              asset={asset}
+              personName={data.personName}
+              send={(command) => commands(asset.id, command)}
+              onClose={close}
+              onSaved={() => {
+                close();
+                onMessage(criticalityCopy.saved);
               }}
             />
           ) : null}
