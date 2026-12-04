@@ -442,6 +442,7 @@ export function Shell({
             online={sites.online}
             layout={layout}
             notify={notify}
+            clearNotice={clearToast}
             nav={{
               onSites: managesSites(session)
                 ? () => setPage("sites")

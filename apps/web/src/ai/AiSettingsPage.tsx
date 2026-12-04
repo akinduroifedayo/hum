@@ -2,6 +2,7 @@ import {
   AI_FEATURES,
   AI_MODE_LABELS,
   type AiFeature,
+  type AiMode,
   type AiSettingsView,
   type AiSetupMode,
   aiChoices,
@@ -13,6 +14,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useReducer,
   useRef,
   useState,
@@ -48,6 +50,7 @@ export interface AiSettingsPageProps {
   online: boolean;
   layout: Layout;
   notify: (message: string, done?: boolean) => void;
+  clearNotice: () => void;
   nav: {
     onSites?: () => void;
     onPeople?: () => void;
@@ -67,6 +70,7 @@ export function AiSettingsPage({
   online,
   layout,
   notify,
+  clearNotice,
   nav,
   onSignedOut,
   onRefused,
@@ -86,6 +90,9 @@ export function AiSettingsPage({
   const returnTo = useRef<HTMLElement>(null);
   const requestNumber = useRef(0);
   const live = useRef(true);
+  useLayoutEffect(() => {
+    if (drawerOpen) drawerRef.current?.querySelector("button")?.focus();
+  }, [drawerOpen]);
   useEffect(() => {
     live.current = true;
     return () => {
@@ -253,12 +260,7 @@ export function AiSettingsPage({
               aria-label={sitesCopy.openSettingsTray}
               aria-expanded={drawerOpen}
               aria-controls={drawerId}
-              onClick={() => {
-                setDrawerOpen(true);
-                requestAnimationFrame(() =>
-                  drawerRef.current?.querySelector("button")?.focus(),
-                );
-              }}
+              onClick={() => setDrawerOpen(true)}
             >
               <Icon id="sidebar" size={16} />
             </button>
@@ -297,7 +299,7 @@ export function AiSettingsPage({
                 <p>{aiCopy.refusedBody(site.name)}</p>
               </div>
             </div>
-          ) : view && !online ? (
+          ) : view && !online && !setup ? (
             <div className="sites-banner" role="status">
               <Icon id="wifi-off" size={16} />
               <div>
@@ -334,6 +336,7 @@ export function AiSettingsPage({
               api={api}
               online={online}
               notify={notify}
+              clearNotice={clearNotice}
               onSaved={accept}
               onReload={fetchView}
               onFailure={onFailure}
@@ -360,6 +363,7 @@ export function AiSettingsPage({
               failed={failed}
               onChange={(trigger) => {
                 returnTo.current = trigger;
+                clearNotice();
                 setSetup(true);
               }}
               onFeature={(feature, trigger) => {
@@ -656,6 +660,7 @@ function ProviderSetup({
   api,
   online,
   notify,
+  clearNotice,
   onSaved,
   onReload,
   onFailure,
@@ -667,6 +672,7 @@ function ProviderSetup({
   api: AiApi;
   online: boolean;
   notify: (message: string, done?: boolean) => void;
+  clearNotice: () => void;
   onSaved: (view: AiSettingsView) => void;
   onReload: () => void;
   onFailure: (failure: AiFailure) => string;
@@ -674,24 +680,33 @@ function ProviderSetup({
 }) {
   const [state, dispatch] = useReducer(aiSetupReducer, view, initialAiSetup);
   const setUpRefs = useRef(new Map<string, HTMLElement>());
+  const restoreFocus = useRef<AiSetupMode | null>(null);
   const firstField = useRef<HTMLElement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const checking = state.phase.kind === "checking";
   const rows = aiModeRows(view, state.chosen);
   const groupId = useId();
+  const choose = (mode: AiMode) => {
+    clearNotice();
+    dispatch({ type: "choose", mode });
+  };
 
-  useEffect(() => {
-    if (state.open) firstField.current?.focus();
+  useLayoutEffect(() => {
+    if (state.open) {
+      firstField.current?.focus();
+    } else if (restoreFocus.current) {
+      setUpRefs.current.get(restoreFocus.current)?.focus();
+      restoreFocus.current = null;
+    }
   }, [state.open]);
 
   const cancel = useCallback(() => {
-    const was = state.open;
+    restoreFocus.current = state.open;
     dispatch({ type: "cancel", view });
-    if (was) requestAnimationFrame(() => setUpRefs.current.get(was)?.focus());
   }, [state.open, view]);
 
   useEffect(() => {
-    if (!state.open) return;
+    if (!state.open || checking) return;
     const onEscape = (event: KeyboardEvent) => {
       if (
         event.key !== "Escape" ||
@@ -704,9 +719,10 @@ function ProviderSetup({
     };
     document.addEventListener("keydown", onEscape);
     return () => document.removeEventListener("keydown", onEscape);
-  }, [cancel, state.open]);
+  }, [cancel, checking, state.open]);
 
   const save = async () => {
+    clearNotice();
     const built = setupRequest(view, state);
     if (!built.ok) {
       dispatch({ type: "invalid", errors: built.errors });
@@ -735,6 +751,16 @@ function ProviderSetup({
           <p>{aiCopy.staleBody}</p>
         </div>
       ) : null}
+      {!online && !state.open ? (
+        <div className="ai-section">
+          <SheetNote
+            tone="neutral"
+            icon="wifi-off"
+            title={aiCopy.noConnection}
+            body={aiCopy.offlineBody}
+          />
+        </div>
+      ) : null}
       <fieldset
         className="ai-section ai-modes"
         aria-describedby={`${groupId}-note`}
@@ -757,7 +783,7 @@ function ProviderSetup({
                   className="ai-radio"
                   checked={state.chosen === row.mode}
                   disabled={blocked || checking}
-                  onChange={() => dispatch({ type: "choose", mode: row.mode })}
+                  onChange={() => choose(row.mode)}
                 />
                 <label
                   className="ai-row-text"
@@ -785,9 +811,7 @@ function ProviderSetup({
                       type="button"
                       className="ai-text-button ai-setup-action"
                       disabled={checking}
-                      onClick={() =>
-                        dispatch({ type: "choose", mode: setupMode })
-                      }
+                      onClick={() => choose(setupMode)}
                     >
                       {aiCopy.setUp}
                     </button>
@@ -940,7 +964,10 @@ function SetupFields({
                   <span>
                     {saved.prefix}
                     {saved.last4 ? (
-                      <span className="ai-mono"> {saved.last4}</span>
+                      <>
+                        {" "}
+                        <span className="ai-mono">{saved.last4}</span>
+                      </>
                     ) : null}
                   </span>
                   <button
