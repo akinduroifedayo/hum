@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { buildTree } from "@hum/session";
 import {
   type ConflictsView,
   createConflictsApi,
@@ -7,15 +8,18 @@ import {
 } from "../src/conflicts-api.ts";
 import { conflictsCopy } from "../src/conflicts-copy.ts";
 import {
+  answerSettled,
   deviceLabel,
+  holdSettled,
   inboxKey,
   madeAt,
   okChange,
-  pauseSettled,
+  parentChoices,
+  parentOf,
   queueOf,
-  resumeSettled,
   reviewOf,
   settleChange,
+  settledHeld,
   settledLeft,
   startSettled,
 } from "../src/conflicts-model.ts";
@@ -205,10 +209,82 @@ describe("the web Conflict Inbox (#76)", () => {
     assert.ok(item?.kind === "clash");
     let s = startSettled("c1", "ch1", item.conflict, "Settled", 0);
     assert.equal(settledLeft(s, 4_000), 6_000);
-    s = pauseSettled(s, 4_000);
+    s = holdSettled(s, "hover", true, 4_000);
     assert.equal(settledLeft(s, 60_000), 6_000);
-    s = resumeSettled(s, 60_000);
+    s = holdSettled(s, "hover", false, 60_000);
     assert.equal(settledLeft(s, 66_000), 0);
+  });
+
+  it("keeps Undo paused while hover or focus remains, whichever ends first", () => {
+    const [item] = queueOf(view(false), ME, "everyone").items;
+    assert.ok(item?.kind === "clash");
+    let s = startSettled("c1", "ch1", item.conflict, "Settled", 0);
+    s = holdSettled(s, "focus", true, 2_000);
+    s = holdSettled(s, "hover", true, 3_000);
+    s = holdSettled(s, "hover", false, 20_000);
+    assert.equal(settledHeld(s), true, "focus still holds it");
+    assert.equal(settledLeft(s, 40_000), 8_000);
+    s = holdSettled(s, "hover", true, 40_000);
+    s = holdSettled(s, "focus", false, 45_000);
+    assert.equal(settledLeft(s, 50_000), 8_000, "hover still holds it");
+    s = holdSettled(s, "hover", false, 50_000);
+    assert.equal(settledHeld(s), false);
+    assert.equal(settledLeft(s, 55_000), 3_000);
+    s = holdSettled(s, "hover", false, 55_000);
+    assert.equal(
+      settledLeft(s, 55_000),
+      3_000,
+      "a duplicate release does not consume time",
+    );
+  });
+
+  it("takes Hum's Undo time over its own, and drops Undo once Hum refuses it", () => {
+    const [item] = queueOf(view(false), ME, "everyone").items;
+    assert.ok(item?.kind === "clash");
+    const s = startSettled("c1", "ch1", item.conflict, "Settled", 0);
+    const answered = answerSettled(s, { left_ms: 4_000, held: false }, 9_000);
+    assert.ok(answered);
+    assert.equal(settledLeft(answered, 11_000), 2_000);
+    const held = holdSettled(s, "focus", true, 1_000);
+    const heldAnswer = answerSettled(
+      held,
+      { left_ms: 7_000, held: true },
+      2_000,
+    );
+    assert.ok(heldAnswer);
+    assert.equal(settledLeft(heldAnswer, 90_000), 7_000);
+    assert.equal(answerSettled(s, "no_answer", 1_000), s);
+    assert.equal(answerSettled(held, "no_answer", 3_000), null);
+    assert.equal(answerSettled(s, "unavailable", 1_000), null);
+    assert.equal(
+      answerSettled(s, { left_ms: 0, held: false }, 1_000),
+      null,
+      "no Undo once its time is up",
+    );
+  });
+
+  it("offers a location's correct places: the site and every location but itself and those inside it", () => {
+    const tree = buildTree([
+      { id: "hall", parent_id: null, name: "Hall", code: "LOC-1" },
+      { id: "bay", parent_id: "hall", name: "Bay", code: "LOC-2" },
+      { id: "shelf", parent_id: "bay", name: "Shelf", code: "LOC-3" },
+      { id: "yard", parent_id: null, name: "Yard", code: "LOC-4" },
+    ]);
+    const choices = parentChoices(tree, "bay", "Harbor Plant");
+    assert.deepEqual(choices, [
+      { value: "site", label: "Harbor Plant" },
+      { value: "hall", label: "Hall" },
+      { value: "yard", label: "Yard" },
+    ]);
+    assert.equal(parentOf("site"), null);
+    assert.equal(parentOf("yard"), "yard");
+    assert.deepEqual(parentChoices(tree, null, "Harbor Plant"), [
+      { value: "site", label: "Harbor Plant" },
+      { value: "hall", label: "Hall" },
+      { value: "bay", label: "Hall › Bay" },
+      { value: "shelf", label: "Hall › Bay › Shelf" },
+      { value: "yard", label: "Yard" },
+    ]);
   });
 
   it("reads the work sheet's keys, never while typing", () => {

@@ -634,6 +634,71 @@ describe("Conflict Inbox on the server (#76)", () => {
     );
   });
 
+  it("takes a web correction of a phone's move into its own location, and clears the refusal", async () => {
+    const id = await newLocation("Invalid Parent Fixture");
+    const valid = await newLocation("Valid Parent Fixture");
+    const inside = randomUUID();
+    await push(ADA, {
+      table: "location",
+      record_id: inside,
+      site_id: site.id,
+      op: "create",
+      fields: { name: "Inside Fixture", parent_id: id },
+      base: {},
+    });
+    const phone = await h.device(PIA, "invalid-parent");
+    await phone.engine.pull();
+    const changeId = phone.store.update("location", id, { parent_id: id });
+    await phone.engine.syncUntilDrained();
+    const refused = (await inbox(PIA)).refused.find(
+      (change) => change.change_id === changeId,
+    ) as
+      | { record: { field_versions: Record<string, number> } | null }
+      | undefined;
+    assert.ok(refused?.record, "the author sees the refused move on web");
+    const resend = (parent: string) =>
+      push(PIA, {
+        table: "location",
+        record_id: id,
+        site_id: site.id,
+        op: "update",
+        fields: { parent_id: parent },
+        base: { parent_id: refused.record?.field_versions.parent_id ?? 0 },
+        resends: changeId,
+      });
+    const intoItsOwn = await resend(inside);
+    assert.ok(intoItsOwn.outcome === "refused");
+    assert.equal(intoItsOwn.detail, "location_cycle");
+    const refusedAgain = (await inbox(PIA)).refused.find(
+      (change) => change.change_id === intoItsOwn.change_id,
+    );
+    assert.ok(refusedAgain, "the refused correction replaces the first");
+    const corrected = await push(PIA, {
+      table: "location",
+      record_id: id,
+      site_id: site.id,
+      op: "update",
+      fields: { parent_id: valid },
+      base: { parent_id: refused.record?.field_versions.parent_id ?? 0 },
+      resends: intoItsOwn.change_id,
+    });
+    assert.equal(corrected.outcome, "applied");
+    const now = await h.pool.query<{ parent_id: string }>(
+      "SELECT parent_id FROM location WHERE id = $1",
+      [id],
+    );
+    assert.equal(now.rows[0]?.parent_id, valid);
+    assert.deepEqual(
+      (await inbox(PIA)).refused.filter((change) =>
+        [changeId, intoItsOwn.change_id].includes(change.change_id),
+      ),
+      [],
+    );
+    await phone.engine.pull();
+    assert.deepEqual(phone.store.refusedChanges("location", id), []);
+    assert.equal(phone.store.record("location", id)?.data.parent_id, valid);
+  });
+
   it("refreshes legacy cursors and strips conflict details after the author becomes a Viewer", async () => {
     const author = await h.person("Rae Planner");
     await member(author, ["Planner"]);
