@@ -1,12 +1,21 @@
-import { currencyForLocale, sessionFromView } from "@hum/session";
+import {
+  checkSessionStatus,
+  currencyForLocale,
+  observeSession,
+  SESSION_STATUS_PATH,
+  sessionFromView,
+} from "@hum/session";
 import {
   useCallback,
   useEffect,
   useMemo,
   useReducer,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
+import { createAssetTypesApi } from "../asset-types-api.ts";
+import { createAssetsApi } from "../assets-api.ts";
 import { createAuthApi } from "../auth-api.ts";
 import {
   type AuthEvent,
@@ -15,6 +24,8 @@ import {
   ENTER_MS,
   type FirstRunScreen,
   initialAuthState,
+  type LinkScreen,
+  linkRequest,
   PAUSE_MS,
   type Screen,
   type SignInScreen,
@@ -32,13 +43,17 @@ import {
   saveLastSite,
   saveRemembered,
 } from "../device.ts";
+import { createLinksApi, linkRoute } from "../links.ts";
 import { createLocationsApi } from "../locations-api.ts";
-import { Shell, type ShellSites } from "../shell/Shell.tsx";
+import { createPeopleApi } from "../people-api.ts";
+import { mayManagePeople } from "../people-model.ts";
+import { Shell, type ShellPeople, type ShellSites } from "../shell/Shell.tsx";
 import { type SiteChoices, siteChoices, usableLocale } from "../site-fields.ts";
 import { createSitesApi } from "../sites-api.ts";
 import { AuthFrame } from "./AuthFrame.tsx";
 import { ChooseSiteSheet } from "./ChooseSiteSheet.tsx";
 import { FirstRunSheet } from "./FirstRunSheet.tsx";
+import { LinkSheet } from "./LinkSheet.tsx";
 import { ForgotSheet, NoSiteSheet, SignInSheet } from "./SignInSheet.tsx";
 
 function browserStore(): KeyValueStore {
@@ -68,7 +83,7 @@ function Sheet({
   onSignIn,
   onNext,
 }: {
-  screen: Exclude<Screen, { kind: "signed_in" }>;
+  screen: Exclude<Screen, { kind: "signed_in" } | { kind: "link" }>;
   remembered: Remembered | null;
   choices: () => SiteChoices;
   dispatch: (event: AuthEvent) => void;
@@ -113,12 +128,22 @@ function Sheet({
 export function AuthApp() {
   const api = useMemo(() => createAuthApi(), []);
   const sitesApi = useMemo(() => createSitesApi(), []);
+  const linksApi = useMemo(() => createLinksApi(), []);
+  const peopleApi = useMemo(() => createPeopleApi(), []);
   const locationsApi = useMemo(() => createLocationsApi(), []);
+  const assetsApi = useMemo(() => createAssetsApi(), []);
+  const assetTypesApi = useMemo(() => createAssetTypesApi(), []);
   const store = useMemo(browserStore, []);
   const [state, dispatch] = useReducer(authReducer, store, (s) =>
-    initialAuthState(readRemembered(s), readLastSite(s)),
+    initialAuthState(
+      readRemembered(s),
+      readLastSite(s),
+      linkRoute(window.location.pathname),
+    ),
   );
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
+  const [apiReachable, setApiReachable] = useState(true);
+  const connected = online && apiReachable;
   const { screen } = state;
 
   const locale = useMemo(() => usableLocale(navigator.language), []);
@@ -145,7 +170,35 @@ export function AuthApp() {
     })();
   }, [api, defaults]);
 
-  useEffect(boot, [boot]);
+  // An opened invite or reset link waits to boot until the person leaves it.
+  const onLink = screen.kind === "link";
+  useEffect(() => {
+    if (!onLink) boot();
+  }, [boot, onLink]);
+
+  useEffect(() => {
+    if (!onLink && linkRoute(window.location.pathname))
+      window.history.replaceState(null, "", "/");
+  }, [onLink]);
+
+  const linkToken =
+    screen.kind === "link" && screen.step.kind === "reading"
+      ? screen.route.token
+      : null;
+  const readLink = useCallback(() => {
+    if (linkToken === null) return;
+    linksApi
+      .info(linkToken)
+      .then((result) => dispatch({ type: "link_read", result }));
+  }, [linksApi, linkToken]);
+
+  useEffect(readLink, [readLink]);
+
+  useEffect(() => {
+    if (linkToken === null) return;
+    window.addEventListener("online", readLink);
+    return () => window.removeEventListener("online", readLink);
+  }, [linkToken, readLink]);
 
   useEffect(() => {
     if (state.booted) return;
@@ -167,7 +220,10 @@ export function AuthApp() {
       : null;
   useEffect(() => {
     if (pausedFor === null) return;
-    const timer = setTimeout(() => dispatch({ type: "pause_over" }), PAUSE_MS);
+    const timer = setTimeout(
+      () => dispatch({ type: "pause_notice_dismissed" }),
+      PAUSE_MS,
+    );
     return () => clearTimeout(timer);
   }, [pausedFor]);
 
@@ -206,6 +262,29 @@ export function AuthApp() {
     [api, store],
   );
 
+  const onLinkSubmit = useCallback(
+    (current: LinkScreen) => {
+      const after = authReducer(state, { type: "link_sent" });
+      dispatch({ type: "link_sent" });
+      if (
+        current.step.kind !== "form" ||
+        current.step.busy ||
+        current.route.token === null ||
+        after.screen.kind !== "link" ||
+        after.screen.step.kind !== "form" ||
+        !after.screen.step.busy
+      )
+        return;
+      linksApi
+        .use(current.route.token, {
+          ...linkRequest(current.step),
+          device_id: deviceId(store),
+        })
+        .then((result) => dispatch({ type: "link_answered", result }));
+    },
+    [linksApi, state, store],
+  );
+
   const onSignOut = useCallback(() => {
     api
       .signOut()
@@ -219,6 +298,35 @@ export function AuthApp() {
   }, [api]);
 
   const view = screen.kind === "signed_in" ? screen.view : null;
+  const personId = view?.person.id;
+  useEffect(() => {
+    if (!personId) return;
+    const observer = observeSession({
+      check: (signal) =>
+        checkSessionStatus(() =>
+          fetch(SESSION_STATUS_PATH, { credentials: "same-origin", signal }),
+        ),
+      canCheck: () => navigator.onLine && !document.hidden,
+      onLost: (error) =>
+        dispatch({
+          type: "session_reread",
+          result: { ok: false, error: { error } },
+        }),
+      onReachability: (reachable) =>
+        setApiReachable(reachable && navigator.onLine),
+    });
+    const offline = () => setApiReachable(false);
+    window.addEventListener("online", observer.wake);
+    window.addEventListener("offline", offline);
+    document.addEventListener("visibilitychange", observer.wake);
+    return () => {
+      observer.stop();
+      setApiReachable(true);
+      window.removeEventListener("online", observer.wake);
+      window.removeEventListener("offline", offline);
+      document.removeEventListener("visibilitychange", observer.wake);
+    };
+  }, [personId]);
   const openSite = screen.kind === "signed_in" ? screen.site : null;
   const anySession = useMemo(
     () => (view ? sessionFromView(view) : null),
@@ -234,7 +342,7 @@ export function AuthApp() {
       view
         ? {
             organisation: view.organisation.name,
-            online,
+            online: connected,
             api: sitesApi,
             choices,
             locale,
@@ -243,7 +351,31 @@ export function AuthApp() {
             onSwitchSite: (site) => dispatch({ type: "site_opened", site }),
           }
         : null,
-    [view, online, sitesApi, choices, locale, defaults, onSitesChanged],
+    [view, connected, sitesApi, choices, locale, defaults, onSitesChanged],
+  );
+
+  const organisationId = view?.organisation.id;
+  const assetTypes = useMemo(
+    () =>
+      personId && organisationId
+        ? {
+            api: assetTypesApi,
+            identity: { organisationId, personId },
+            store,
+          }
+        : null,
+    [assetTypesApi, personId, organisationId, store],
+  );
+  const people = useMemo<ShellPeople | undefined>(
+    () =>
+      view
+        ? {
+            api: peopleApi,
+            sites: view.sites.filter((s) => mayManagePeople(s.roles)),
+            onPeopleChanged: onSitesChanged,
+          }
+        : undefined,
+    [view, peopleApi, onSitesChanged],
   );
 
   const chooser = (leaving: boolean) =>
@@ -263,13 +395,16 @@ export function AuthApp() {
       </div>
     ) : null;
 
-  if (screen.kind === "signed_in" && session && sites) {
+  if (screen.kind === "signed_in" && session && sites && assetTypes) {
     return (
       <>
         <Shell
           session={session}
           sites={sites}
+          people={people}
           locationsApi={locationsApi}
+          assetsApi={assetsApi}
+          assetTypes={assetTypes}
           email={screen.view.person.email}
           sync={{ kind: "synced" }}
           toast={screen.toast}
@@ -312,6 +447,21 @@ export function AuthApp() {
             email={screen.view.person.email}
             message={screen.toast?.text ?? null}
             onSignOut={onSignOut}
+          />
+        </div>
+      </AuthFrame>
+    );
+  }
+
+  if (screen.kind === "link") {
+    return (
+      <AuthFrame status={signedOutStatus(state, online)}>
+        <div key={`link-${screen.step.kind}`} className="auth-swap">
+          <LinkSheet
+            screen={screen}
+            dispatch={dispatch}
+            onSubmit={onLinkSubmit}
+            onRetry={readLink}
           />
         </div>
       </AuthFrame>

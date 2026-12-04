@@ -26,10 +26,29 @@ export type IconId =
   | "pencil"
   | "person"
   | "sidebar"
+  | "plus"
+  | "copy"
+  | "clock"
+  | "ban"
+  | "person-plus"
+  | "link-off"
   | "pin"
   | "move"
   | "more"
-  | "tree";
+  | "tree"
+  | "plus"
+  | "archive"
+  | "power"
+  | "pause"
+  | "history"
+  | "refresh"
+  | "info"
+  | "kind-text"
+  | "kind-number"
+  | "kind-choice"
+  | "kind-boolean"
+  | "arrow-up"
+  | "arrow-down";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";

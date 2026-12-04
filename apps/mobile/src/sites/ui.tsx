@@ -13,14 +13,15 @@ import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { noConnection } from "./copy.ts";
 
-export function useBack(onBack: () => void) {
+export function useBack(onBack: () => void, enabled = true) {
   useEffect(() => {
+    if (!enabled) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack]);
+  }, [enabled, onBack]);
 }
 
 export function BarButton({
@@ -127,22 +128,44 @@ export function ScreenBar({
 /**
  * A neutral note: full width under the bar, or `inset` as a rounded card in an
  * iOS list, under its large title. `action` is a text button at its end.
+ * `stacked` puts the lead on its own line above the body.
  */
 export function Banner({
   icon,
   lead,
   body,
   inset = false,
+  stacked = false,
   action,
 }: {
   icon: IconName;
   lead: string;
   body: string;
   inset?: boolean;
+  stacked?: boolean;
   action?: { label: string; onPress: () => void };
 }) {
   const { colors, scheme, platform } = useShell();
   const leadText = `${lead} `;
+  const text = stacked ? (
+    <View style={styles.fill}>
+      <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+        {lead}
+      </HumText>
+      {body ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {body}
+        </HumText>
+      ) : null}
+    </View>
+  ) : (
+    <HumText type="body" color={colors.textSecondary} style={styles.fill}>
+      <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+        {leadText}
+      </HumText>
+      {body}
+    </HumText>
+  );
   return (
     <View
       style={[
@@ -158,15 +181,10 @@ export function Banner({
       <View
         accessible
         accessibilityLiveRegion="polite"
-        style={[styles.row, styles.fill]}
+        style={[styles.row, styles.fill, stacked && styles.top]}
       >
         <Icon name={icon} size={18} color={colors.textSecondary} />
-        <HumText type="body" color={colors.textSecondary} style={styles.fill}>
-          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
-            {leadText}
-          </HumText>
-          {body}
-        </HumText>
+        {text}
       </View>
       {action ? (
         <Press
@@ -197,14 +215,17 @@ export function NoConnectionBanner({ inset = false }: { inset?: boolean }) {
   );
 }
 
-/** An Android Snackbar that stays until its action or the state behind it ends. */
+/**
+ * An Android Snackbar that stays until its action or the state behind it
+ * ends. With no action it only tells, and its owner takes it away.
+ */
 export function Snackbar({
   text,
   action,
   bottom,
 }: {
   text: string;
-  action: { label: string; onPress: () => void };
+  action?: { label: string; onPress: () => void };
   bottom: number;
 }) {
   const { scheme } = useShell();
@@ -215,6 +236,7 @@ export function Snackbar({
       accessibilityLiveRegion="polite"
       style={[
         styles.snackbar,
+        !action && styles.snackbarTold,
         {
           bottom,
           backgroundColor: dark ? snack.surfaceSubtle : snack.surfaceElevated,
@@ -225,15 +247,17 @@ export function Snackbar({
       <HumText type="body" color={snack.textPrimary} style={styles.fill}>
         {text}
       </HumText>
-      <Press
-        label={action.label}
-        onPress={action.onPress}
-        style={[styles.bannerAction, { minHeight: touchTarget.android.size }]}
-      >
-        <HumText type="body" color={snack.focus} style={styles.strong}>
-          {action.label}
-        </HumText>
-      </Press>
+      {action ? (
+        <Press
+          label={action.label}
+          onPress={action.onPress}
+          style={[styles.bannerAction, { minHeight: touchTarget.android.size }]}
+        >
+          <HumText type="body" color={snack.focus} style={styles.strong}>
+            {action.label}
+          </HumText>
+        </Press>
+      ) : null}
     </View>
   );
 }
@@ -277,6 +301,7 @@ const styles = StyleSheet.create({
   },
   androidTitle: { paddingHorizontal: spacing.sm, fontWeight: "400" },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  top: { alignItems: "flex-start" },
   banner: {
     flexDirection: "row",
     alignItems: "center",
@@ -301,5 +326,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.unit,
     borderRadius: radius.md,
   },
+  snackbarTold: { paddingVertical: spacing.md, paddingRight: spacing.lg },
   bannerAction: { justifyContent: "center", paddingHorizontal: spacing.unit },
 });

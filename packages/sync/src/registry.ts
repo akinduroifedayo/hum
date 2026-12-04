@@ -18,6 +18,8 @@ interface WritableTable extends TableBase {
   ops: readonly [Op, ...Op[]];
   /** The fields a device may set on create or update. */
   writable: readonly string[];
+  /** Fields a device may set on create only; an update sending one is refused. */
+  createOnly?: readonly string[];
   /**
    * What one of the person's roles at the site must allow, checked when the
    * change arrives. "membership": any member may write (test registries).
@@ -38,6 +40,22 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     scope: "site_id",
     ops: ["create", "update"],
     writable: ["name", "parent_id"],
+    needs: "editAssetsAndLocations",
+  },
+  {
+    table: "asset",
+    scope: "site_id",
+    ops: ["create", "update"],
+    writable: [
+      "name",
+      "make",
+      "model",
+      "serial_number",
+      "installed_on",
+      "asset_type_id",
+      "field_values",
+    ],
+    createOnly: ["location_id", "parent_id", "state"],
     needs: "editAssetsAndLocations",
   },
 ];

@@ -1,6 +1,7 @@
 import {
   disabledOpacity,
   humTheme,
+  iconSize,
   nativeMonoFallback,
   nativeTextStyle,
   radius,
@@ -283,12 +284,14 @@ export function Note({
   title,
   chip,
   body,
+  action,
 }: {
   tone: NoteTone;
   icon?: IconName;
   title?: string;
   chip?: string;
   body: string;
+  action?: ReactNode;
 }) {
   const { colors, scheme } = useShell();
   const fill = {
@@ -310,7 +313,7 @@ export function Note({
   }[tone];
   return (
     <View
-      accessible
+      accessible={action === undefined}
       accessibilityLiveRegion="polite"
       style={[
         styles.note,
@@ -332,6 +335,7 @@ export function Note({
         <HumText type="body" color={colors.textSecondary}>
           {body}
         </HumText>
+        {action}
       </View>
     </View>
   );
@@ -671,21 +675,51 @@ function Notch() {
   );
 }
 
-/** A row that opens a list: iOS chevron row, Android exposed dropdown. */
+/**
+ * A row that opens a list: iOS chevron row, Android exposed dropdown.
+ * `stacked`: on iOS, the label above the value, as in a group of stacked fields.
+ */
 export function ChoiceField({
   label,
   value,
   error,
   help,
+  stacked = false,
   onPress,
 }: FieldMessages & {
   label: string;
   value: string;
+  stacked?: boolean;
   onPress: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
   const form = useFormLook();
   const press = form.pressable ? onPress : undefined;
+  if (platform === "ios" && stacked)
+    return (
+      <Press
+        label={`${label}, ${value}`}
+        onPress={press}
+        style={[
+          styles.iosRow,
+          { minHeight: look.ios.row, opacity: form.opacity },
+        ]}
+      >
+        <View style={[styles.fill, styles.stackedChoice]}>
+          <HumText type="meta" color={colors.textSecondary}>
+            {label}
+          </HumText>
+          <HumText type="body-large" color={colors.textPrimary}>
+            {value}
+          </HumText>
+        </View>
+        <Icon
+          name="chevron-up-down"
+          size={iconSize.small}
+          color={colors.textSecondary}
+        />
+      </Press>
+    );
   if (platform === "ios") {
     const stack = fontScale >= largeTextScale;
     return (
@@ -1011,6 +1045,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
+  stackedChoice: { gap: spacing.unit / 2 },
   iosRowStacked: { flexDirection: "column", alignItems: "stretch", gap: 2 },
   iosInputLine: { flex: 1, flexDirection: "row", alignItems: "center" },
   iosInput: { flex: 1, minWidth: 0, paddingVertical: spacing.sm },

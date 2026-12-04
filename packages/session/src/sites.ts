@@ -1,5 +1,5 @@
 import type { SetupProblem } from "./auth.ts";
-import { isObject, role, SessionViewError, str } from "./parse.ts";
+import { bool, isObject, role, SessionViewError, str } from "./parse.ts";
 import type { Role } from "./roles.ts";
 
 export interface SiteInput {
@@ -146,6 +146,16 @@ function calendarDay(instant: Date, timeZone: string) {
   return { year: part("year"), month: part("month"), day: part("day") };
 }
 
+/** `09:42`: the time of `instant` at a site on a 24-hour clock. */
+export function siteClock(instant: string | Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(instant));
+}
+
 /**
  * The calendar day of `instant` at a site, for lines like "Created today" or
  * "Created 2 Dec 2026". Days are the site's, never the viewer's.
@@ -172,12 +182,6 @@ export function siteDay(
 function int(value: unknown, path: string): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 0)
     throw new SessionViewError(`${path} is not a count`);
-  return value;
-}
-
-function bool(value: unknown, path: string): boolean {
-  if (typeof value !== "boolean")
-    throw new SessionViewError(`${path} is not true or false`);
   return value;
 }
 

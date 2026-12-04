@@ -1,4 +1,4 @@
-import { can, currentRole, currentSite, type Session } from "@hum/session";
+import { currentSite, mayHere, type Session, type Site } from "@hum/session";
 import {
   type KeyboardEvent,
   useCallback,
@@ -8,11 +8,21 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { AssetTypesPage } from "../asset-types/AssetTypesPage.tsx";
+import type { AssetTypesApi } from "../asset-types-api.ts";
+import { type Identity, scopeKey } from "../asset-types-model.ts";
+import type { AssetsApi } from "../assets-api.ts";
+import { assetsCopy } from "../assets-copy.ts";
+import type { KeyValueStore } from "../device.ts";
+import { AssetRail } from "../locations/AssetPage.tsx";
 import { MoveDialog } from "../locations/MoveDialog.tsx";
 import { RowMenu } from "../locations/RowMenu.tsx";
+import { useAssets } from "../locations/useAssets.ts";
 import { useLocations } from "../locations/useLocations.ts";
 import type { LocationsApi } from "../locations-api.ts";
-import { locationsCopy } from "../locations-copy.ts";
+import { PeoplePage } from "../people/PeoplePage.tsx";
+import type { PeopleApi } from "../people-api.ts";
+import { peopleCopy } from "../people-copy.ts";
 import {
   isFilterShortcut,
   type Layout,
@@ -20,6 +30,7 @@ import {
   type SyncState,
 } from "../shell-model.ts";
 import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
+import { managesSites } from "../sites-model.ts";
 import { Dock, type ShellPage } from "./Dock.tsx";
 import { Rail } from "./Rail.tsx";
 import { StatusBar } from "./StatusBar.tsx";
@@ -46,15 +57,25 @@ const focusable =
 
 export type ShellSites = Omit<
   SitesPageProps,
-  "session" | "layout" | "notify"
+  "session" | "layout" | "notify" | "onAssetTypes"
 > & {
   onSwitchSite: (siteId: string) => void;
 };
 
+export interface ShellPeople {
+  api: PeopleApi;
+  /** Sites where the signed-in person may add people and give roles. */
+  sites: readonly Site[];
+  onPeopleChanged: () => void;
+}
+
 export function Shell({
   session,
   sites,
+  people,
   locationsApi,
+  assetsApi,
+  assetTypes,
   email,
   sync,
   toast: announced = null,
@@ -63,7 +84,12 @@ export function Shell({
 }: {
   session: Session;
   sites: ShellSites;
+  /** People & roles shows at the open site only when it is in `people.sites`. */
+  people?: ShellPeople;
   locationsApi: LocationsApi;
+  assetsApi: AssetsApi;
+  /** Who is signed in, the asset types API and where this browser keeps its saved copy. */
+  assetTypes: { api: AssetTypesApi; identity: Identity; store: KeyValueStore };
   /** The signed-in person's email; the development preview has none. */
   email?: string;
   sync: SyncState;
@@ -75,20 +101,24 @@ export function Shell({
 }) {
   const layout = useLayout();
   const site = currentSite(session);
-  const role = currentRole(session);
+  const roleMayEdit = mayHere(session, "editAssetsAndLocations");
   const locations = useLocations({
     api: locationsApi,
     siteId: site.id,
-    roleMayEdit: can(role, "editAssetsAndLocations"),
+    roleMayEdit,
     online: sites.online,
-    onSignedOut: sites.onSitesChanged,
+    onSessionChanged: sites.onSitesChanged,
   });
   const { load } = locations.state;
-  const railless = load.kind === "loaded" && load.rows.length === 0;
 
   const [trayOpen, setTrayOpen] = useState(false);
-  const [page, setPage] = useState<ShellPage>("assets");
+  const [page, setPageState] = useState<ShellPage>("assets");
+  const setPage = useCallback((next: ShellPage) => {
+    setTrayOpen(false);
+    setPageState(next);
+  }, []);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const mayPeople = people?.sites.some((s) => s.id === site.id) ?? false;
 
   const filterRef = useRef<HTMLInputElement>(null);
   const commandRef = useRef<HTMLButtonElement>(null);
@@ -104,6 +134,32 @@ export function Shell({
   useEffect(() => {
     if (announced) notify(announced.text, announced.done);
   }, [announced, notify]);
+
+  // Losing People & roles at the same site means their roles changed (rule 10).
+  const lostPeople = page === "people" && !mayPeople;
+  const siteWas = useRef(site.id);
+  useEffect(() => {
+    if (lostPeople) {
+      if (siteWas.current === site.id)
+        notify(peopleCopy.refusedBody(site.name));
+      setPage(managesSites(session) ? "sites" : "assets");
+    }
+    siteWas.current = site.id;
+  }, [lostPeople, notify, session, site.id, site.name, setPage]);
+  const settings = page === "people" && !mayPeople ? "sites" : page;
+
+  const assets = useAssets({
+    api: assetsApi,
+    typesApi: assetTypes.api,
+    locations,
+    siteId: site.id,
+    roleMayEdit,
+    online: sites.online,
+    onSessionChanged: sites.onSitesChanged,
+    active: settings === "assets",
+  });
+  const railless =
+    Boolean(assets.form) || (load.kind === "loaded" && load.rows.length === 0);
 
   const compact = layout === "compact";
   const drawerOpen = compact && trayOpen;
@@ -160,19 +216,35 @@ export function Shell({
   const tray = (
     <Tray
       locations={locations}
+      assets={assets}
       filterRef={filterRef}
       siteName={site.name}
       onClose={compact ? closeTray : undefined}
       onOpened={compact ? closeTray : undefined}
     />
   );
-  const rail = railless ? null : (
-    <Rail state={locations.state} siteName={site.name} siteCode={site.code} />
+  const rail = railless ? null : assets.activeAsset ? (
+    <AssetRail
+      asset={assets.activeAsset}
+      assets={assets}
+      siteName={site.name}
+    />
+  ) : (
+    <Rail
+      state={locations.state}
+      siteName={site.name}
+      siteCode={site.code}
+      assetCount={
+        locations.state.selected === null
+          ? assets.rows.length
+          : assets.tree.countIn(locations.state.selected)
+      }
+    />
   );
 
   return (
     <div
-      className={`shell is-${layout}${entering ? " is-entering" : ""}${railless && page !== "sites" ? " is-railless" : ""}`}
+      className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
     >
       <Dock
         session={session}
@@ -184,12 +256,46 @@ export function Shell({
         onSwitchSite={sites.onSwitchSite}
         onSignOut={onSignOut}
       />
-      {page === "sites" ? (
+      {settings === "people" && people ? (
+        <PeoplePage
+          key={site.id}
+          session={session}
+          organisation={sites.organisation}
+          online={sites.online}
+          api={people.api}
+          sites={people.sites}
+          layout={layout}
+          notify={notify}
+          onPeopleChanged={people.onPeopleChanged}
+        />
+      ) : settings === "sites" ? (
         <SitesPage
           {...sites}
           session={session}
           layout={layout}
           notify={notify}
+          onAssetTypes={() => setPage("asset-types")}
+          onPeople={mayPeople ? () => setPage("people") : undefined}
+        />
+      ) : settings === "asset-types" ? (
+        <AssetTypesPage
+          key={scopeKey(assetTypes.identity, site.id)}
+          session={session}
+          organisation={sites.organisation}
+          identity={assetTypes.identity}
+          api={assetTypes.api}
+          store={assetTypes.store}
+          online={sites.online}
+          layout={layout}
+          filterRef={filterRef}
+          drawer={{
+            open: drawerOpen,
+            onOpen: () => setTrayOpen(true),
+            onClose: () => setTrayOpen(false),
+          }}
+          notify={notify}
+          onSignedOut={sites.onSitesChanged}
+          onManage={managesSites(session) ? () => setPage("sites") : undefined}
         />
       ) : compact ? (
         <>
@@ -204,7 +310,7 @@ export function Shell({
             className={`shell-tray is-drawer${drawerOpen ? " is-open" : ""}`}
             role="dialog"
             aria-modal="true"
-            aria-label={locationsCopy.treeLabel(site.name)}
+            aria-label={assetsCopy.treeLabel(site.name)}
             inert={!drawerOpen}
             onKeyDown={onDrawerKey}
           >
@@ -214,16 +320,18 @@ export function Shell({
       ) : (
         <aside
           className="shell-tray"
-          aria-label={locationsCopy.treeLabel(site.name)}
+          aria-label={assetsCopy.treeLabel(site.name)}
         >
           {tray}
         </aside>
       )}
-      {page === "sites" ? null : (
+      {settings !== "assets" ? null : (
         <WorkSheet
           siteName={site.name}
           siteCode={site.code}
           locations={locations}
+          assets={assets}
+          notify={notify}
           drawer={
             compact
               ? {
@@ -237,7 +345,7 @@ export function Shell({
           rail={compact ? rail : null}
         />
       )}
-      {page === "sites" || compact ? null : rail}
+      {settings !== "assets" || compact ? null : rail}
       <StatusBar
         sync={sync}
         online={sites.online}
@@ -246,9 +354,14 @@ export function Shell({
         commandRef={commandRef}
         notify={notify}
       />
-      {page === "sites" ? null : (
+      {settings !== "assets" ? null : (
         <>
-          <RowMenu locations={locations} siteName={site.name} />
+          <RowMenu
+            locations={locations}
+            assets={assets}
+            siteName={site.name}
+            onAssetForm={compact ? closeTray : undefined}
+          />
           <MoveDialog locations={locations} siteName={site.name} />
         </>
       )}

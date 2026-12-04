@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import type { SessionView } from "@hum/session";
-import { DeviceStore, TransportError } from "@hum/sync/device";
+import { DeviceStore, SyncEngine, TransportError } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { authApi } from "../src/auth/api.ts";
 import { siteChoices } from "../src/auth/choose-site.ts";
@@ -41,7 +41,7 @@ import {
 } from "../src/auth/profile.ts";
 import type { Saved } from "../src/auth/saved.ts";
 import { displayServer, normaliseServer } from "../src/auth/server.ts";
-import { liveStatus } from "../src/shell/sync.ts";
+import { liveStatus, shownSyncError } from "../src/shell/sync.ts";
 import { storeFileName, watchSession } from "../src/sync/person-store.ts";
 
 const HUM_CLOUD = "http://127.0.0.1:4000";
@@ -253,6 +253,18 @@ describe("choose a site", () => {
         token: "t-2",
         via: "sign-in",
       },
+    );
+  });
+
+  it("leaves the site list when the session is revoked", () => {
+    const state = run(
+      [{ type: "session-lost", error: "signed_out" }],
+      afterSignIn(twoSites),
+    );
+    assert.equal(state.kind, "sign-in");
+    assert.deepEqual(
+      state.kind === "sign-in" && state.profile?.view,
+      twoSites.view,
     );
   });
 
@@ -729,7 +741,7 @@ describe("one sync store per person and server (Foundation rule 8)", () => {
     );
   });
 
-  it("keeps one person's queued changes away from the next person on the phone", () => {
+  it("preserves a refused change across a lost session and restart, only for its owner", async () => {
     dir = mkdtempSync(join(tmpdir(), "hum-mobile-"));
     const open = (personId: string) =>
       DeviceStore.open(
@@ -737,9 +749,21 @@ describe("one sync store per person and server (Foundation rule 8)", () => {
           join(dir as string, storeFileName(HUM_CLOUD, personId)),
         ),
       );
-    const dana = open("p-dana");
+    const dana = open(profile.view.person.id);
     dana.create("site", "s-1", { name: "Queued while offline" });
-    assert.equal(dana.pendingCount(), 1);
+    const [saved] = dana.outbox();
+    assert.ok(saved);
+    let state: AppState = signedIn;
+    const refused = () =>
+      Promise.reject(new TransportError("Access ended", 401, "session_ended"));
+    const transport = watchSession(
+      { push: refused, pull: refused },
+      (error) => {
+        state = reduce(state, { type: "session-lost", error });
+      },
+    );
+    assert.equal(await new SyncEngine(dana, transport).push(), false);
+    assert.equal(state.kind, "session-ended");
     dana.close();
 
     const marcus = open("p-marcus");
@@ -747,8 +771,8 @@ describe("one sync store per person and server (Foundation rule 8)", () => {
     assert.deepEqual(marcus.outbox(), []);
     marcus.close();
 
-    const danaAgain = open("p-dana");
-    assert.equal(danaAgain.pendingCount(), 1);
+    const danaAgain = open(profile.view.person.id);
+    assert.deepEqual(danaAgain.oldestQueuedPerRecord(10), [saved.change]);
     danaAgain.close();
   });
 });
@@ -791,7 +815,8 @@ describe("live shell status", () => {
         pending: 3,
         connection: "offline",
         syncedAt: 0,
-        failed: false,
+        uploading: null,
+        failureId: null,
         now: 99_000,
       }),
       {
@@ -808,7 +833,8 @@ describe("live shell status", () => {
         pending: 0,
         connection: "online",
         syncedAt: 0,
-        failed: false,
+        uploading: null,
+        failureId: null,
         now: 120_000,
       }).sync,
       { kind: "synced", ago: { seconds: 120 } },
@@ -818,27 +844,63 @@ describe("live shell status", () => {
         pending: 0,
         connection: "online",
         syncedAt: null,
-        failed: false,
+        uploading: null,
+        failureId: null,
         now: 1,
       }).sync,
-      { kind: "synced", ago: "just-now" },
+      { kind: "saved-on-device" },
     );
   });
 
   it("shows the sync error, with what waits, when the last sync failed", () => {
-    const status = (failed: boolean) =>
+    const status = (failureId: number | null) =>
       liveStatus({
         pending: 2,
+        uploading: null,
         connection: "online",
         syncedAt: 0,
-        failed,
+        failureId,
         now: 1,
       });
-    assert.deepEqual(status(true), {
+    assert.deepEqual(status(4), {
       sync: { kind: "queued", count: 2 },
       connection: "online",
-      syncError: { queued: 2 },
+      syncError: { failureId: 4, queued: 2 },
     });
-    assert.equal(status(false).syncError, null);
+    assert.equal(status(null).syncError, null);
+  });
+
+  it("shows Uploading without the offline note when a reconnect sends queued work", () => {
+    assert.deepEqual(
+      liveStatus({
+        pending: 3,
+        uploading: { done: 1, total: 3 },
+        connection: "offline",
+        syncedAt: 0,
+        failureId: null,
+        now: 1,
+      }),
+      {
+        sync: { kind: "uploading", done: 1, total: 3 },
+        connection: "online",
+        syncError: null,
+      },
+    );
+  });
+
+  it("keeps a dismissed sync error hidden when a re-render builds a fresh status", () => {
+    const render = (failureId: number) =>
+      liveStatus({
+        pending: 1,
+        uploading: null,
+        connection: "online",
+        syncedAt: 0,
+        failureId,
+        now: 1,
+      });
+    const shown = shownSyncError(render(7), null);
+    assert.deepEqual(shown, { failureId: 7, queued: 1 });
+    assert.equal(shownSyncError(render(7), 7), null);
+    assert.deepEqual(shownSyncError(render(8), 7), { failureId: 8, queued: 1 });
   });
 });

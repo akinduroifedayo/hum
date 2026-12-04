@@ -1,6 +1,12 @@
 import { currentSite, type Session } from "@hum/session";
 import { radius, shadows, spacing } from "@hum/tokens";
-import { Children, Fragment, isValidElement, type ReactNode } from "react";
+import {
+  Children,
+  Fragment,
+  isValidElement,
+  type ReactNode,
+  useRef,
+} from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { comingLater, sheet } from "./copy.ts";
@@ -9,15 +15,17 @@ import { largeTextScale, touchTarget } from "./layout.ts";
 import {
   accountLine,
   type LinkId,
+  type ScreenId,
   type SheetRow,
   sheetGroups,
   siteDetail,
 } from "./sheet.ts";
 import { codeTile, HumText, inverse, Press, useShell } from "./ui";
 
-const linkIcons: Record<LinkId | "sites" | "locations", IconName> = {
+const linkIcons: Record<LinkId | ScreenId, IconName> = {
   sites: "building",
   locations: "pin",
+  "asset-types": "layers",
   people: "people",
   audit: "clock",
   settings: "sliders",
@@ -26,16 +34,23 @@ const linkIcons: Record<LinkId | "sites" | "locations", IconName> = {
 export function SheetSection({
   title,
   first = false,
+  foot,
+  radioGroup = false,
   children,
 }: {
   title: string | null;
   first?: boolean;
+  foot?: string;
+  radioGroup?: boolean;
   children: ReactNode;
 }) {
   const { colors, platform, scheme } = useShell();
   if (platform === "android")
     return (
       <View
+        accessible={false}
+        accessibilityRole={radioGroup ? "radiogroup" : undefined}
+        accessibilityLabel={radioGroup ? (title ?? undefined) : undefined}
         style={[
           styles.flatSection,
           !first && {
@@ -55,6 +70,15 @@ export function SheetSection({
           </HumText>
         ) : null}
         {children}
+        {foot ? (
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            style={styles.flatFoot}
+          >
+            {foot}
+          </HumText>
+        ) : null}
       </View>
     );
   return (
@@ -91,6 +115,15 @@ export function SheetSection({
           </Fragment>
         ))}
       </View>
+      {foot ? (
+        <HumText
+          type="body"
+          color={colors.textMuted}
+          style={styles.sectionTitle}
+        >
+          {foot}
+        </HumText>
+      ) : null}
     </View>
   );
 }
@@ -105,6 +138,7 @@ export function SheetButton({
   strong = false,
   chevron = true,
   selected,
+  radio = false,
   lines,
   stacked = false,
   tinted = false,
@@ -119,6 +153,7 @@ export function SheetButton({
   strong?: boolean;
   chevron?: boolean;
   selected?: boolean;
+  radio?: boolean;
   lines?: number;
   stacked?: boolean;
   tinted?: boolean;
@@ -145,7 +180,14 @@ export function SheetButton({
   return (
     <Press
       label={spokenLabel ?? (detail ? `${label}, ${detail}` : label)}
-      state={selected === undefined ? undefined : { selected }}
+      role={radio ? "radio" : "button"}
+      state={
+        radio
+          ? { checked: selected }
+          : selected === undefined
+            ? undefined
+            : { selected }
+      }
       onPress={onPress}
       style={[
         styles.row,
@@ -201,16 +243,14 @@ function Row({
   row,
   choosing,
   onSelectSite,
-  onOpenSites,
-  onOpenLocations,
+  onOpenScreen,
   onMessage,
   onSignOut,
 }: {
   row: SheetRow;
   choosing: boolean;
   onSelectSite: (siteCode: string) => void;
-  onOpenSites: () => void;
-  onOpenLocations: () => void;
+  onOpenScreen: (id: ScreenId) => void;
   onMessage: (message: string) => void;
   onSignOut: () => void;
 }) {
@@ -226,12 +266,31 @@ function Row({
       />
     );
   }
+  if (row.kind === "screen" && row.id === "asset-types") {
+    return (
+      <SheetButton
+        label={row.label}
+        spokenLabel={
+          row.count === null ? row.label : `${row.label}, ${row.count}`
+        }
+        icon={<IconTile name={linkIcons[row.id]} />}
+        trailing={
+          row.count === null ? null : (
+            <HumText type="body-large" color={colors.textSecondary}>
+              {String(row.count)}
+            </HumText>
+          )
+        }
+        onPress={() => onOpenScreen(row.id)}
+      />
+    );
+  }
   if (row.kind === "screen") {
     return (
       <SheetButton
         label={row.label}
         icon={<IconTile name={linkIcons[row.id]} />}
-        onPress={row.id === "sites" ? onOpenSites : onOpenLocations}
+        onPress={() => onOpenScreen(row.id)}
       />
     );
   }
@@ -252,6 +311,7 @@ function Row({
       spokenLabel={`${row.site.name}, ${row.site.code}, ${row.role}`}
       detail={siteDetail(row, large)}
       selected={row.current}
+      radio={android && choosing}
       chevron={false}
       lines={large ? undefined : 2}
       stacked={large}
@@ -282,8 +342,8 @@ export function SiteSheet({
   session,
   onClose,
   onSelectSite,
-  onOpenSites,
-  onOpenLocations,
+  onOpenScreen,
+  typesCount,
   onMessage,
   onSignOut,
   footer,
@@ -292,8 +352,8 @@ export function SiteSheet({
   session: Session;
   onClose: () => void;
   onSelectSite: (siteCode: string) => void;
-  onOpenSites: () => void;
-  onOpenLocations: () => void;
+  onOpenScreen: (id: ScreenId) => void;
+  typesCount: number | null;
   onMessage: (message: string) => void;
   onSignOut: () => void;
   footer?: ReactNode;
@@ -305,11 +365,23 @@ export function SiteSheet({
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const avatar = inverse(colors, scheme);
-  const groups = sheetGroups(session);
+  const groups = sheetGroups(session, typesCount);
   const choosing = (groups.find((g) => g.id === "site")?.rows.length ?? 0) > 1;
+
+  const scrollY = useRef(0);
+  const returnOffset = useRef({ x: 0, y: 0 });
+  const close = () => {
+    returnOffset.current = { x: 0, y: 0 };
+    onClose();
+  };
 
   const content = (
     <ScrollView
+      contentOffset={returnOffset.current}
+      onScroll={(event) => {
+        scrollY.current = event.nativeEvent.contentOffset.y;
+      }}
+      scrollEventThrottle={16}
       contentContainerStyle={[
         ios ? styles.content : styles.flatContent,
         { paddingBottom: insets.bottom + spacing["2xl"] },
@@ -332,7 +404,12 @@ export function SiteSheet({
         />
       </SheetSection>
       {groups.map((group) => (
-        <SheetSection key={group.id} title={group.title}>
+        <SheetSection
+          key={group.id}
+          title={group.title}
+          foot={group.foot}
+          radioGroup={group.id === "site" && choosing}
+        >
           {group.rows.map((row) => (
             <Row
               key={
@@ -345,8 +422,13 @@ export function SiteSheet({
               row={row}
               choosing={choosing}
               onSelectSite={onSelectSite}
-              onOpenSites={onOpenSites}
-              onOpenLocations={onOpenLocations}
+              onOpenScreen={(id) => {
+                returnOffset.current = {
+                  x: 0,
+                  y: id === "locations" ? 0 : scrollY.current,
+                };
+                onOpenScreen(id);
+              }}
               onMessage={onMessage}
               onSignOut={onSignOut}
             />
@@ -363,7 +445,7 @@ export function SiteSheet({
         visible={visible}
         animationType="slide"
         presentationStyle="pageSheet"
-        onRequestClose={onClose}
+        onRequestClose={close}
       >
         <View
           accessibilityViewIsModal
@@ -394,7 +476,7 @@ export function SiteSheet({
             </HumText>
             <Press
               label={sheet.done}
-              onPress={onClose}
+              onPress={close}
               style={[styles.iosBarSide, styles.done]}
             >
               <HumText
@@ -420,13 +502,13 @@ export function SiteSheet({
       animationType="fade"
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={close}
     >
       <View style={styles.fill}>
         <Pressable
           accessible={false}
           style={[StyleSheet.absoluteFill, { backgroundColor: shadows.scrim }]}
-          onPress={onClose}
+          onPress={close}
         />
         <View
           accessibilityViewIsModal
@@ -454,7 +536,7 @@ export function SiteSheet({
             </HumText>
             <Press
               label={sheet.close}
-              onPress={onClose}
+              onPress={close}
               style={styles.iconButton}
             >
               <Icon name="close" color={colors.textPrimary} />
@@ -473,6 +555,7 @@ const styles = StyleSheet.create({
   flatContent: {},
   section: { gap: spacing.sm },
   flatSection: { paddingVertical: spacing.sm },
+  flatFoot: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   flatTitle: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
