@@ -1,0 +1,135 @@
+import { useEffect, useRef, useState } from "react";
+import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
+import type { AuditApi } from "./api.ts";
+import { type AuditScope, auditMemory } from "./memory.ts";
+import {
+  filterKey,
+  nearEnd,
+  type Older,
+  shouldLoadOlder,
+  type Trail,
+  trailFrom,
+  withOlder,
+} from "./model.ts";
+import type { AuditFilter } from "./types.ts";
+
+export type Load = "asking" | "answered" | "unreachable" | "failed";
+
+export interface PagesSource {
+  api: AuditApi;
+  /** Null when this person may not see these entries: nothing loads or shows. */
+  scope: AuditScope | null;
+  online: boolean;
+  onLost: (error: "signed_out" | "session_ended") => void;
+}
+
+export interface Pages {
+  key: string;
+  trail: Trail | null;
+  load: Load;
+  older: Older;
+  loadOlder: () => void;
+  retry: () => void;
+  /** For the scroll view: the next page loads 5 rows from the end. */
+  onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
+}
+
+/**
+ * Pages of one filter set from Hum, 50 at a time, newest first. Each answer
+ * is remembered in this session's audit memory (scoped to person, site and
+ * roles, never on disk), so with no connection the screen shows what was
+ * last loaded. A refusal forgets it.
+ */
+export function useAuditPages(source: PagesSource, filter: AuditFilter): Pages {
+  const key = filterKey(filter);
+  const { scope, online } = source;
+  const scopeId = scope ? JSON.stringify(scope) : null;
+  const [loaded, setLoaded] = useState<{
+    scopeId: string;
+    trail: Trail;
+  } | null>(null);
+  const [load, setLoad] = useState<Load>("asking");
+  const [older, setOlder] = useState<Older>("idle");
+  const [attempt, setAttempt] = useState(0);
+  const request = useRef(0);
+  const latest = useRef({ source, filter });
+  latest.current = { source, filter };
+  const lost = (error: string): error is "signed_out" | "session_ended" =>
+    error === "signed_out" || error === "session_ended";
+  const trail =
+    scope && loaded?.scopeId === scopeId && loaded.trail.key === key
+      ? loaded.trail
+      : scope
+        ? auditMemory.read(scope, key)
+        : null;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: key stands for the filter, scopeId for the scope; attempt asks again
+  useEffect(() => {
+    setOlder("idle");
+    const mine = ++request.current;
+    const { source: s, filter: f } = latest.current;
+    const at = s.scope;
+    if (!at || scopeId === null) return;
+    if (!s.online) {
+      setLoad("unreachable");
+      return;
+    }
+    setLoad("asking");
+    void s.api.page(f).then((answer) => {
+      if (mine !== request.current) return;
+      if (answer.kind === "ok") {
+        const next = trailFrom(key, answer.value, Date.now());
+        auditMemory.write(at, next);
+        setLoaded({ scopeId, trail: next });
+        setLoad("answered");
+      } else if (answer.kind === "unreachable") setLoad("unreachable");
+      else if (lost(answer.error.error))
+        latest.current.source.onLost(answer.error.error);
+      else {
+        auditMemory.forget(at, key);
+        setLoaded(null);
+        setLoad("failed");
+      }
+    });
+    return () => {
+      request.current += 1;
+    };
+  }, [key, online, scopeId, attempt]);
+
+  const fetchOlder = (from: Trail) => {
+    const { source: s, filter: f } = latest.current;
+    const at = s.scope;
+    if (!at || scopeId === null || from.nextCursor === null || !s.online)
+      return;
+    setOlder("loading");
+    const mine = request.current;
+    void s.api.page({ ...f, cursor: from.nextCursor }).then((answer) => {
+      if (mine !== request.current) return;
+      if (answer.kind === "ok") {
+        const next = withOlder(from, answer.value, Date.now());
+        auditMemory.write(at, next);
+        setLoaded({ scopeId, trail: next });
+        setOlder("idle");
+      } else if (answer.kind === "refused" && lost(answer.error.error))
+        latest.current.source.onLost(answer.error.error);
+      else setOlder("failed");
+    });
+  };
+  const loadOlder = () => {
+    if (trail && shouldLoadOlder(trail, older, online)) fetchOlder(trail);
+  };
+  return {
+    key,
+    trail,
+    load: scope ? load : "failed",
+    older,
+    loadOlder,
+    retry: () => {
+      if (older === "failed" && trail) fetchOlder(trail);
+      else setAttempt((n) => n + 1);
+    },
+    onScroll: (e) => {
+      if (nearEnd(e.nativeEvent)) loadOlder();
+    },
+  };
+}

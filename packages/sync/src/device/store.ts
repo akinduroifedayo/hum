@@ -121,7 +121,9 @@ function toEntry(row: OutboxRow): OutboxEntry {
   };
 }
 
+/** A command's fields are the command, not the record's: it shows through `commandsShown`. */
 function enteredFields(change: Change): Record<string, Json> {
+  if (change.op === "command") return {};
   return change.op === "remove"
     ? { deleted_at: change.made_at }
     : change.fields;
@@ -248,17 +250,19 @@ function hasConflictNotYetPulled(
 
 export class DeviceStore {
   private readonly db: SqlDriver;
+  private readonly isOffline: (() => boolean) | undefined;
   private closed = false;
 
-  private constructor(db: SqlDriver) {
+  private constructor(db: SqlDriver, isOffline?: () => boolean) {
     this.db = db;
+    this.isOffline = isOffline;
   }
 
   /** Opens (or creates) the store. Call once per app start. */
-  static open(db: SqlDriver): DeviceStore {
+  static open(db: SqlDriver, isOffline?: () => boolean): DeviceStore {
     db.exec(SCHEMA);
     requeueInterruptedUploads(db);
-    return new DeviceStore(db);
+    return new DeviceStore(db, isOffline);
   }
 
   close(): void {
@@ -298,6 +302,49 @@ export class DeviceStore {
       );
       return this.enqueue("update", table, id, view.site_id, fields, base);
     });
+  }
+
+  /**
+   * Queues one whole command on a record (#71). It never changes the record's
+   * fields here; `commandsShown` lists it until the server's copy holds it.
+   */
+  command(table: string, id: string, fields: Record<string, Json>): string {
+    return this.db.transaction(() => {
+      const record = this.record(table, id);
+      if (!record) throw new Error(`${table} ${id} is not on this device`);
+      return this.enqueue("command", table, id, record.site_id, fields, {});
+    });
+  }
+
+  /**
+   * The commands on a table that the server's copy doesn't show yet, oldest
+   * first: unsent ones, and accepted ones until a pull brings their version.
+   * Refused ones are left out; their record shows Needs review instead.
+   */
+  commandsShown(table: string): Change[] {
+    const versions = new Map(
+      this.db
+        .all<{ id: string; version: number }>(
+          "SELECT id, version FROM server_record WHERE table_name = ?",
+          [table],
+        )
+        .map((r) => [r.id, r.version]),
+    );
+    return this.db
+      .all<OutboxRow>(
+        `SELECT * FROM outbox WHERE table_name = ?
+           AND json_extract(change, '$.op') = 'command' ORDER BY seq`,
+        [table],
+      )
+      .map(toEntry)
+      .filter(({ change, state, receipt }) =>
+        state !== "sent"
+          ? true
+          : receipt !== null &&
+            receipt.outcome !== "refused" &&
+            receipt.record_version > (versions.get(change.record_id) ?? 0),
+      )
+      .map((entry) => entry.change);
   }
 
   /** Removes a record on the device. Stored before this returns. */
@@ -420,18 +467,37 @@ export class DeviceStore {
     );
   }
 
+  /**
+   * The next batch: each record's oldest unsent change, in order. A command
+   * waiting behind an earlier change on its record holds back everything
+   * after it too, since later changes may rest on it (a child added under
+   * an asset the command moved).
+   */
   oldestQueuedPerRecord(limit: number): Change[] {
-    return this.db
-      .all<{ change: string }>(
-        `SELECT o.change FROM outbox o
-         WHERE o.state = 'queued' AND NOT EXISTS (
-           SELECT 1 FROM outbox p
-           WHERE p.table_name = o.table_name AND p.record_id = o.record_id
-             AND p.state <> 'sent' AND p.seq < o.seq)
-         ORDER BY o.seq LIMIT ?`,
-        [limit],
-      )
-      .map((r) => JSON.parse(r.change) as Change);
+    const batch: Change[] = [];
+    const pending = new Set<string>();
+    for (const row of this.db.all<{
+      table_name: string;
+      record_id: string;
+      change: string;
+      state: OutboxState;
+    }>(
+      `SELECT table_name, record_id, change, state FROM outbox
+       WHERE state <> 'sent' ORDER BY seq`,
+    )) {
+      const key = JSON.stringify([row.table_name, row.record_id]);
+      const behind = pending.has(key);
+      pending.add(key);
+      if (row.state !== "queued") continue;
+      const change = JSON.parse(row.change) as Change;
+      if (behind) {
+        if (change.op === "command") break;
+        continue;
+      }
+      batch.push(change);
+      if (batch.length >= limit) break;
+    }
+    return batch;
   }
 
   markUploading(changeIds: string[]): void {
@@ -632,6 +698,7 @@ export class DeviceStore {
       fields,
       base,
       made_at: new Date().toISOString(),
+      ...(this.isOffline ? { made_offline: this.isOffline() } : {}),
     };
     this.db.run(
       `INSERT INTO outbox (change_id, table_name, record_id, change, state)

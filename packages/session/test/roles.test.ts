@@ -48,6 +48,7 @@ function parseRowLabel(raw: string): {
   if (scope === "company level only") {
     return { label, level: "company", rule: rest.join("; ") || undefined };
   }
+  if (qualifier === "assets rule 8") return { label, rule: qualifier };
   const workOrderRule = /^(?:(.+), )?(WO rule \d+)$/.exec(qualifier);
   assert.ok(
     workOrderRule,

@@ -28,7 +28,10 @@ export const roleMatrixGroups = [
   },
   { name: "Audit trail", actions: ["seeAuditTrail", "exportAuditTrail"] },
   { name: "Conflicts", actions: ["settleOwnConflict", "settleAnyConflict"] },
-  { name: "People and sites", actions: ["managePeople", "editSites"] },
+  {
+    name: "People and sites",
+    actions: ["managePeople", "inviteContractorGuest", "editSites"],
+  },
   {
     name: "Documents and work instructions",
     actions: [

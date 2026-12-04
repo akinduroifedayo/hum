@@ -4,7 +4,9 @@ import {
   type AssetRefusal,
   type AssetTypeDetail,
   type AssetTypeError,
+  type AuditError,
   type AuthError,
+  assetCommandKinds,
   type Client,
   isClient,
   isDeviceId,
@@ -15,6 +17,8 @@ import {
   normalisePassword,
   type PeopleError,
   parseAddPersonRequest,
+  parseAssetCommand,
+  parseAuditFilter,
   parseRoleChange,
   SESSION_STATUS_PATH,
   type SessionView,
@@ -49,6 +53,7 @@ import {
   readAssetChanges,
   readNewAsset,
 } from "./assets.ts";
+import type { AuditService } from "./audit.ts";
 import type { AuthService, Identity } from "./auth.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import type { LocationsService } from "./locations.ts";
@@ -156,6 +161,16 @@ const ASSET_STATUS = {
   not_found: 404,
   id_taken: 409,
 } as const satisfies Record<AssetError["error"], ContentfulStatusCode>;
+
+const AUDIT_STATUS = {
+  bad_request: 400,
+  signed_out: 401,
+  session_ended: 401,
+  not_allowed: 403,
+  not_found: 404,
+  export_running: 409,
+  expired: 410,
+} as const satisfies Record<AuditError["error"], ContentfulStatusCode>;
 
 export function createDatabaseCheck(pool: Pool): DatabaseCheck {
   return async () => {
@@ -334,6 +349,8 @@ export function createApp({
     assetTypes?: AssetTypesService;
     /** Without it, the assets routes don't exist. */
     assets?: AssetsService;
+    /** Without it, the audit trail routes don't exist. */
+    audit?: AuditService;
   };
 }) {
   const app = new Hono();
@@ -346,7 +363,8 @@ export function createApp({
   }
 
   if (!services) return app;
-  const { auth, sync, sites, locations, people, assetTypes, assets } = services;
+  const { auth, sync, sites, locations, people, assetTypes, assets, audit } =
+    services;
 
   app.use("/api/*", csrf());
   app.use("/api/*", async (c, next) => {
@@ -749,6 +767,106 @@ export function createApp({
       if ("error" in changes) return assetError(c, changes);
       const result = await assets.update(req.personId, req.id, changes);
       return "error" in result ? assetError(c, result) : c.json(result);
+    });
+
+    // One route per command, so each has its role table row (#71).
+    for (const kind of assetCommandKinds)
+      app.post(`/api/assets/:id/${kind}`, async (c) => {
+        const req = await assetRequest(c, "id");
+        if ("answer" in req) return req.answer;
+        const body = await readBody(c);
+        const command = parseAssetCommand(
+          body !== null && typeof body === "object" && !Array.isArray(body)
+            ? { ...body, kind }
+            : null,
+        );
+        if (!command) return assetError(c, { error: "bad_request" });
+        const result = await assets.command(req.personId, req.id, command);
+        return "error" in result ? assetError(c, result) : c.json(result);
+      });
+
+    app.get("/api/assets/:id/activity", async (c) => {
+      const req = await assetRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await assets.activity(req.personId, {
+        kind: "asset",
+        id: req.id,
+      });
+      return "error" in result ? assetError(c, result) : c.json(result);
+    });
+
+    app.get("/api/locations/:id/activity", async (c) => {
+      const req = await assetRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await assets.activity(req.personId, {
+        kind: "location",
+        id: req.id,
+      });
+      return "error" in result ? assetError(c, result) : c.json(result);
+    });
+  }
+
+  if (audit) {
+    const auditError = (c: Context, error: AuditError) =>
+      c.json(error, AUDIT_STATUS[error.error]);
+    const csv = (c: Context, body: string) => {
+      c.header("Content-Type", "text/csv; charset=utf-8");
+      c.header("Content-Disposition", 'attachment; filename="hum-audit.csv"');
+      c.header("Cache-Control", "no-store");
+      return c.body(body, 200);
+    };
+
+    /** The signed-in person and a well-formed site id, or the answer to send. */
+    const auditRequest = async (c: Context) => {
+      const who = await identify(c);
+      if (!who.ok) return { answer: deny(c, who.error, 401) };
+      const siteId = c.req.param("siteId") ?? "";
+      if (!UUID.test(siteId))
+        return { answer: auditError(c, { error: "not_found" }) };
+      return { personId: who.identity.person_id, siteId: siteId.toLowerCase() };
+    };
+
+    app.get("/api/sites/:siteId/audit", async (c) => {
+      const req = await auditRequest(c);
+      if ("answer" in req) return req.answer;
+      c.header("Cache-Control", "no-store");
+      const filter = parseAuditFilter(c.req.query());
+      if (!filter) return auditError(c, { error: "bad_request" });
+      const result = await audit.page(req.personId, req.siteId, filter);
+      return "error" in result ? auditError(c, result) : c.json(result);
+    });
+
+    app.post("/api/sites/:siteId/audit/exports", async (c) => {
+      const req = await auditRequest(c);
+      if ("answer" in req) return req.answer;
+      const filter = parseAuditFilter((await readBody(c)) ?? {});
+      if (!filter) return auditError(c, { error: "bad_request" });
+      const result = await audit.startExport(req.personId, req.siteId, filter);
+      if ("error" in result) return auditError(c, result);
+      return "csv" in result ? csv(c, result.csv) : c.json(result.job, 202);
+    });
+
+    app.get("/api/sites/:siteId/audit/exports", async (c) => {
+      const req = await auditRequest(c);
+      if ("answer" in req) return req.answer;
+      c.header("Cache-Control", "no-store");
+      const result = await audit.latestExport(req.personId, req.siteId);
+      return result !== null && "error" in result
+        ? auditError(c, result)
+        : c.json(result);
+    });
+
+    app.get("/api/sites/:siteId/audit/exports/:id", async (c) => {
+      const req = await auditRequest(c);
+      if ("answer" in req) return req.answer;
+      const id = c.req.param("id");
+      if (!UUID.test(id)) return auditError(c, { error: "not_found" });
+      const result = await audit.download(
+        req.personId,
+        req.siteId,
+        id.toLowerCase(),
+      );
+      return "error" in result ? auditError(c, result) : csv(c, result.csv);
     });
   }
 

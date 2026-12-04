@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import type { RecordPick } from "../audit/model.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { comingLater, emptyInbox, header, syncError, toast } from "./copy.ts";
 import { Icon, type IconName } from "./icons";
@@ -191,7 +192,10 @@ function TabItems({
       ? colors.hairlineStrong
       : colors.hairline;
   return (
-    <View accessibilityRole="tablist" style={styles.tabItems}>
+    <View
+      accessibilityRole="tablist"
+      style={[styles.tabItems, ios && styles.fill]}
+    >
       {tabs.map((tab) => {
         const selected = tab.id === active;
         const color = selected ? colors.textPrimary : colors.textSecondary;
@@ -360,6 +364,9 @@ export interface PhoneShellProps {
   onSiteChange: (siteCode: string) => boolean;
   screen?: ManageOverlay | null;
   onOpenScreen: (id: ManageOverlay) => void;
+  auditPlace?: RecordPick | null;
+  onAuditPlaceOpened?: () => void;
+  onExportNoticeBottom?: (bottom: number) => void;
   /** Live asset types the phone last saw at this site, for the sheet's row. */
   typesCount: number | null;
   onSignOut: () => void;
@@ -385,6 +392,9 @@ function Frame({
   onSiteChange,
   screen,
   onOpenScreen,
+  auditPlace,
+  onAuditPlaceOpened,
+  onExportNoticeBottom,
   typesCount,
   onSignOut,
   onRetrySync,
@@ -404,6 +414,14 @@ function Frame({
 
   const site = currentSite(session);
   const assets = useAssets(locations, site);
+  useEffect(() => {
+    if (!auditPlace) return;
+    if (auditPlace.table === "asset") assets.openAsset(auditPlace.id);
+    else assets.open(auditPlace.id);
+    setSheetOpen(false);
+    setTab("assets");
+    onAuditPlaceOpened?.();
+  }, [auditPlace, assets, onAuditPlaceOpened]);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
   const mayEdit = mayAdd("assets", held) && locations.edit !== null;
   const add =
@@ -448,6 +466,9 @@ function Frame({
   const messagesBottom = ios
     ? barHeight + bottomInset + spacing.md
     : fabBottom + (add ? fabSize + spacing.lg : 0);
+  useEffect(() => {
+    if (!ios) onExportNoticeBottom?.(messagesBottom);
+  }, [ios, messagesBottom, onExportNoticeBottom]);
 
   // #53: leave a 16dp gap above and below the 56dp Android child-asset button.
   const androidAssetClearance = fabSize + 2 * spacing.lg;
@@ -692,7 +713,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: screenMargin,
     paddingTop: spacing.lg,
   },
-  tabItems: { flex: 1, flexDirection: "row" },
+  tabItems: { flexDirection: "row" },
   iosTab: {
     flex: 1,
     alignItems: "center",

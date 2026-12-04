@@ -1,4 +1,5 @@
 import type { NameplateField } from "@hum/session";
+import { assetChildrenDescription } from "@hum/session";
 
 export const assetsCopy = {
   tree: "Tree",
@@ -97,6 +98,123 @@ export const assetsCopy = {
   next: "Next",
   page: (first: number, last: number, total: number) =>
     `${first}–${last} of ${total.toLocaleString("en-US")}`,
+} as const;
+
+/** Asset states, moves, retiring and restoring (#71, DESIGN.md #53). */
+export const lifecycleCopy = {
+  more: "More actions",
+  changeState: "Change state",
+  move: "Move",
+  retire: "Retire",
+  restore: "Restore",
+  change: "Change",
+  now: "Now",
+  queued: "Queued",
+  stateHelp: {
+    in_service: "Working and in use.",
+    out_of_service:
+      "Broken down or taken out of use for now. Its PMs pause until it’s back in service.",
+    in_storage: "Kept for later and not in use. Its PMs pause too.",
+  },
+  reason: "Reason",
+  reasonOptional: "Reason (optional)",
+  reasonHelp:
+    "For In service, Out of service and In storage. Retiring always asks for a reason.",
+  retireRow: "Retire…",
+  retireRowHelp:
+    "Left use for good. Opens the retire confirm: you give a reason and choose what happens to any child assets.",
+  retireOnlyManagers: "Only a Manager or Admin can retire an asset.",
+  stateNote:
+    "Asset state is separate from condition. Condition comes from readings.",
+  saveState: "Save state",
+  stateSaved: (name: string, state: string) => `${name} is now ${state}.`,
+  moveTitle: (name: string) => `Move ${name}`,
+  findPlace: "Find a location or asset",
+  hereNow: "Here now",
+  noPlaces: "No locations or assets match.",
+  from: "From",
+  to: "To",
+  moveHistory: (name: string, from: string, to: string) =>
+    `History stays with ${name}. ${from} and ${to} both show the move.`,
+  moveChildren: (direct: number, total: number) =>
+    `Its ${assetChildrenDescription(direct, total)} ${total === 1 ? "moves" : "move"} with it.`,
+  moveHere: "Move here",
+  moved: (name: string, place: string) => `${name} moved to ${place}.`,
+  retireTitle: (name: string) => `Retire ${name}?`,
+  retireIntro: (name: string) =>
+    `${name} leaves use for good. Its record becomes read-only and stays in Hum with its history and audit trail. Nothing is deleted.`,
+  itsChildren: (n: number) => `Its ${n} child ${n === 1 ? "asset" : "assets"}`,
+  childrenChoice: "What happens to them",
+  moveUp: (place: string) => `Move them up to ${place}`,
+  moveUpHelp: (place: string) =>
+    `They stay in use, directly in ${place}. Each keeps its history.`,
+  defaultTag: "Default",
+  retireToo: "Retire these too",
+  retireTooHelp: (name: string, direct: number, total: number) =>
+    total > direct
+      ? `All ${total + 1} become read-only. That includes ${name}, its ${assetChildrenDescription(direct, total)}.`
+      : `All ${total + 1} become read-only, with the same reason.`,
+  lateEntries:
+    "Readings or work saved offline that arrive after this go to the review queue, not onto the asset.",
+  keepInUse: "Keep in use",
+  retireAsset: "Retire asset",
+  retired: (name: string) => `${name} retired.`,
+  restoreTitle: (name: string) => `Restore ${name}?`,
+  restoreIntro: (name: string) =>
+    `${name} comes back as In storage, so nothing restarts by itself. Any PMs that ended stay ended and must be set up again.`,
+  restoreTo: "Restore to",
+  restoreToHelp: "A restored asset always comes back In storage.",
+  restoreNote: "Goes in Activity and the audit trail.",
+  restoreAsset: "Restore asset",
+  restored: (name: string) => `${name} restored to In storage.`,
+  restoreParentFirst: (parent: string) =>
+    `Restore ${parent} first. A child asset comes back only under a parent asset that is in use.`,
+  openParent: (parent: string) => `Open ${parent}`,
+  retiredOn: (day: string, who: string) => `Retired on ${day} by ${who}`,
+  retiredBefore: "This asset is retired and read-only.",
+  arrived: (
+    from: string,
+    when: { today: boolean; day: string; time: string },
+    who: string,
+  ) =>
+    `Moved here from ${from} ${when.today ? "today" : `on ${when.day}`} at ${when.time} by ${who}. Its history came with it.`,
+  seeActivity: "See in Activity",
+  movedFrom: (from: string, when: string) => `Moved from ${from} · ${when}`,
+  movedOut: "Moved out",
+  lastMove: "Last move",
+  movedOutNote:
+    "Moved-out assets show here for 7 days. Their history went with them, and the move stays in Activity.",
+  showsUntil: (day: string) => `Shows until ${day}`,
+  details: "Details",
+  activity: "Activity",
+  activityCount: (n: number) => `Activity · ${n.toLocaleString("en-US")}`,
+  railTabs: "Details or activity",
+  noActivity: "No state changes or moves yet.",
+  activityFailed: "Activity didn’t load.",
+  activityLoading: "Loading activity",
+  today: "Today",
+  retry: "Try again",
+  cancel: "Cancel",
+  saving: "Saving…",
+  noConnection:
+    "No connection. Nothing changed. Try again when you’re back online.",
+  refused:
+    "Your role no longer allows this. The page now shows what you may do.",
+  stateChanged:
+    "Someone changed its state first. The page now shows its state.",
+  movedFirst: "Someone moved it first. The page now shows where it is.",
+  childrenChanged:
+    "Its child assets changed while this was open. Check the list and try again.",
+  retiredFirst: "It was retired first, so it’s read-only now.",
+  restoredFirst: "It was restored first.",
+  parentRetired:
+    "Its parent asset is retired. Restore the parent asset first, then this one.",
+  intoRetired: "That parent asset is retired. Choose another place.",
+  cycle: "An asset can’t go inside itself or one of its child assets.",
+  placeGone: "That place is no longer available. Choose another.",
+  reasonBlank: "Give a reason so people know why.",
+  reasonLong: "Use 500 characters or fewer.",
+  failed: "The change couldn’t be saved. Try again.",
 } as const;
 
 export const nameplateLabels: Record<NameplateField, string> = {
