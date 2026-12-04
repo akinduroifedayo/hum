@@ -86,14 +86,20 @@ export function AiSettingsPage({
   const [failed, setFailed] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerId = useId();
+  const overviewId = useId();
   const drawerRef = useRef<HTMLElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const returnTo = useRef<HTMLElement>(null);
+  const returnTo = useRef<string>(null);
   const requestNumber = useRef(0);
   const live = useRef(true);
   useLayoutEffect(() => {
     if (drawerOpen) drawerRef.current?.querySelector("button")?.focus();
   }, [drawerOpen]);
+  useLayoutEffect(() => {
+    if (setup || feature || !returnTo.current) return;
+    document.getElementById(returnTo.current)?.focus();
+    returnTo.current = null;
+  }, [setup, feature]);
   useEffect(() => {
     live.current = true;
     return () => {
@@ -144,7 +150,6 @@ export function AiSettingsPage({
     setSetup(false);
     setFeature(null);
     setFailed(null);
-    requestAnimationFrame(() => returnTo.current?.focus());
   };
   const handleFailure = (failure: AiFailure) => {
     const effect = onFailure(failure);
@@ -177,7 +182,7 @@ export function AiSettingsPage({
     if (!view) return;
     const request = siteToggleRequest(view, on);
     if (!request) {
-      returnTo.current = trigger;
+      returnTo.current = trigger.id;
       setSetup(true);
       return;
     }
@@ -375,17 +380,18 @@ export function AiSettingsPage({
             />
           ) : (
             <Overview
+              id={overviewId}
               view={view}
               online={online}
               pending={pending}
               failed={failed}
               onChange={(trigger) => {
-                returnTo.current = trigger;
+                returnTo.current = trigger.id;
                 clearNotice();
                 setSetup(true);
               }}
               onFeature={(feature, trigger) => {
-                returnTo.current = trigger;
+                returnTo.current = trigger.id;
                 setFailed(null);
                 setFeature(feature);
               }}
@@ -401,6 +407,7 @@ export function AiSettingsPage({
 }
 
 function AiSwitch({
+  id,
   label,
   describedBy,
   checked,
@@ -408,6 +415,7 @@ function AiSwitch({
   busy,
   onChange,
 }: {
+  id?: string;
   label: string;
   describedBy?: string;
   checked: boolean;
@@ -417,6 +425,7 @@ function AiSwitch({
 }) {
   return (
     <input
+      id={id}
       type="checkbox"
       role="switch"
       className="ai-switch"
@@ -432,6 +441,7 @@ function AiSwitch({
 }
 
 function Overview({
+  id,
   view,
   online,
   pending,
@@ -442,6 +452,7 @@ function Overview({
   onRetry,
   onToggle,
 }: {
+  id: string;
   view: AiSettingsView | null;
   online: boolean;
   pending: AiFeature | "site" | null;
@@ -483,6 +494,7 @@ function Overview({
           <div className="ai-lane">
             {view ? (
               <AiSwitch
+                id={`${id}-site`}
                 label={aiCopy.atSite}
                 checked={view.mode !== "off"}
                 disabled={disabled}
@@ -514,6 +526,7 @@ function Overview({
         </div>
         {view ? (
           <button
+            id={`${id}-provider`}
             type="button"
             className="ai-row ai-section-link"
             disabled={pending !== null}
@@ -547,6 +560,7 @@ function Overview({
             ? aiFeatureRows(view).map((row) => (
                 <li key={row.feature} className="ai-row ai-switch-row">
                   <button
+                    id={`${id}-${row.feature}`}
                     className="ai-row-text ai-row-link"
                     type="button"
                     onClick={(event) =>
