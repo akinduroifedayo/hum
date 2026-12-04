@@ -37,16 +37,17 @@ export function AssetDialogs({
   const { dialog } = assets;
   const asset = dialog ? assets.tree.get(dialog.id) : undefined;
   if (!dialog || !asset) return null;
-  const shared = { key: `${dialog.kind}:${asset.id}`, asset, assets, notify };
+  const key = `${dialog.kind}:${asset.id}`;
+  const shared = { asset, assets, notify };
   switch (dialog.kind) {
     case "state":
-      return <StateDialog {...shared} />;
+      return <StateDialog key={key} {...shared} />;
     case "move":
-      return <MoveAssetDialog {...shared} />;
+      return <MoveAssetDialog key={key} {...shared} />;
     case "retire":
-      return <RetireDialog {...shared} />;
+      return <RetireDialog key={key} {...shared} />;
     case "restore":
-      return <RestoreDialog {...shared} />;
+      return <RestoreDialog key={key} {...shared} />;
   }
 }
 
@@ -201,6 +202,7 @@ function StateDialog(props: DialogProps) {
           />
         </>
       }
+      footerClassName="asset-state-footer"
       note={problem ?? words.stateNote}
       actions={
         <>
@@ -236,6 +238,7 @@ function MoveAssetDialog(props: DialogProps) {
   );
   const from = { location_id: asset.location_id, parent_id: asset.parent_id };
   const fromName = placeName(assets.tree, from);
+  const directChildren = assets.tree.children(asset.id).length;
   const carried = assets.tree.countBelow(asset.id);
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -311,7 +314,10 @@ function MoveAssetDialog(props: DialogProps) {
           ) : null}
         </>
       }
-      note={problem ?? (carried > 0 ? words.moveChildren(carried) : null)}
+      note={
+        problem ??
+        (carried > 0 ? words.moveChildren(directChildren, carried) : null)
+      }
       actions={
         <>
           <button
@@ -419,7 +425,11 @@ function RetireDialog(props: DialogProps) {
                       {words.retireToo}
                     </span>
                     <span className="at-help">
-                      {words.retireTooHelp(plan.inUseBelow + 1)}
+                      {words.retireTooHelp(
+                        asset.name,
+                        plan.children.length,
+                        plan.inUseBelow,
+                      )}
                     </span>
                   </span>
                 </label>
@@ -574,18 +584,18 @@ export function AssetActions({
         ref={button}
         type="button"
         className="hum-btn hum-btn--secondary asset-more"
-        aria-label={words.more(asset.name)}
+        aria-label={words.more}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((was) => !was)}
       >
-        <Icon id="more" size={14} />
+        <Icon id="more" size={16} />
       </button>
       {open ? (
         <div
           className="loc-menu asset-menu"
           role="menu"
-          aria-label={words.more(asset.name)}
+          aria-label={words.more}
           ref={(el) =>
             el?.querySelector<HTMLElement>("[role=menuitem]")?.focus()
           }

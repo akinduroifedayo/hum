@@ -1,4 +1,5 @@
 import type { NameplateField } from "@hum/session";
+import { assetChildrenDescription } from "@hum/session";
 
 export const assetsCopy = {
   tree: "Tree",
@@ -101,7 +102,7 @@ export const assetsCopy = {
 
 /** Asset states, moves, retiring and restoring (#71, DESIGN.md #53). */
 export const lifecycleCopy = {
-  more: (name: string) => `More actions for ${name}`,
+  more: "More actions",
   changeState: "Change state",
   move: "Move",
   retire: "Retire",
@@ -135,8 +136,8 @@ export const lifecycleCopy = {
   to: "To",
   moveHistory: (name: string, from: string, to: string) =>
     `History stays with ${name}. ${from} and ${to} both show the move.`,
-  moveChildren: (n: number) =>
-    `Its ${n} child ${n === 1 ? "asset moves" : "assets move"} with it.`,
+  moveChildren: (direct: number, total: number) =>
+    `Its ${assetChildrenDescription(direct, total)} ${total === 1 ? "moves" : "move"} with it.`,
   moveHere: "Move here",
   moved: (name: string, place: string) => `${name} moved to ${place}.`,
   retireTitle: (name: string) => `Retire ${name}?`,
@@ -149,8 +150,10 @@ export const lifecycleCopy = {
     `They stay in use, directly in ${place}. Each keeps its history.`,
   defaultTag: "Default",
   retireToo: "Retire these too",
-  retireTooHelp: (n: number) =>
-    `All ${n} become read-only, with the same reason.`,
+  retireTooHelp: (name: string, direct: number, total: number) =>
+    total > direct
+      ? `All ${total + 1} become read-only. That includes ${name}, its ${assetChildrenDescription(direct, total)}.`
+      : `All ${total + 1} become read-only, with the same reason.`,
   lateEntries:
     "Readings or work saved offline that arrive after this go to the review queue, not onto the asset.",
   keepInUse: "Keep in use",

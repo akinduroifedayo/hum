@@ -283,7 +283,7 @@
   .asset-header-actions .hum-btn {
     padding-inline: var(--space-sm);
   }
-  .asset-header-actions .hum-btn svg,
+  .asset-header-actions .hum-btn:not(.asset-more) svg,
   .asset-child-meta {
     display: none;
   }
@@ -340,10 +340,26 @@
 .asset-actions {
   position: relative;
 }
-.asset-more {
-  width: var(--height-btn-primary);
+.asset-header-actions .asset-more {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   justify-content: center;
+}
+.asset-state-footer .hum-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.asset-state-footer .at-dialog-note {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.asset-title.is-retired :is(.loc-name, .at-tile) {
+  color: var(--text-secondary);
+}
+.asset-title.is-retired .at-tile {
+  background: var(--bg-tray);
 }
 .asset-menu {
   position: absolute;
@@ -396,6 +412,14 @@
 }
 .asset-note p {
   flex: 1;
+}
+.asset-moved-out.is-location {
+  padding-inline: var(--space-3xl);
+}
+@media (max-width: 640px) {
+  .asset-moved-out.is-location {
+    padding-inline: var(--space-lg);
+  }
 }
 .asset-moved-out ul {
   display: grid;
@@ -507,7 +531,9 @@
   opacity: 0;
   cursor: pointer;
 }
-.asset-move-row:hover,
+.asset-move-row:hover {
+  background: color-mix(in srgb, var(--bg-tray) 50%, transparent);
+}
 .asset-move-row.is-chosen {
   background: var(--bg-tray);
 }

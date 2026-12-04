@@ -197,7 +197,9 @@ export function MovedOut({
   });
   if (rows.length === 0) return null;
   return (
-    <section className="asset-section asset-moved-out">
+    <section
+      className={`asset-section asset-moved-out${place.kind === "location" ? " is-location" : ""}`}
+    >
       <div className="asset-section-title">
         <h2 className="hum-type-title-section">{words.movedOut}</h2>
         <p>{rows.length.toLocaleString("en-US")}</p>

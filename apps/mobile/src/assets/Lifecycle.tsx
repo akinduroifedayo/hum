@@ -229,6 +229,7 @@ export function MoveSheet({
     [tree, asset, query],
   );
   const { problem, queue } = useQueue(send, () => onSaved(choice?.name ?? ""));
+  const directChildren = tree.children(asset.id).length;
   const carried = tree.countBelow(asset.id);
   const from = { location_id: asset.location_id, parent_id: asset.parent_id };
   const fromName = placeName(tree, from);
@@ -249,7 +250,9 @@ export function MoveSheet({
               </HumText>
               <HumText type="meta" color={colors.textMuted}>
                 {words.moveHistory(asset.name, fromName, choice.name)}
-                {carried > 0 ? ` ${words.moveChildren(carried)}` : ""}
+                {carried > 0
+                  ? ` ${words.moveChildren(directChildren, carried)}`
+                  : ""}
               </HumText>
             </>
           ) : null}
@@ -392,7 +395,11 @@ export function RetireSheet({
             />
             <Choice
               label={words.retireToo}
-              help={words.retireTooHelp(plan.inUseBelow + 1)}
+              help={words.retireTooHelp(
+                asset.name,
+                plan.children.length,
+                plan.inUseBelow,
+              )}
               chosen={children === "retire"}
               onPress={() => setChildren("retire")}
             />

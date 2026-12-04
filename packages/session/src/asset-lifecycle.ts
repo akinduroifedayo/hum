@@ -399,6 +399,18 @@ export function retirement(
   return latest;
 }
 
+/** Names direct child assets and deeper descendants distinctly in lifecycle confirmations. */
+export function assetChildrenDescription(
+  direct: number,
+  total: number,
+): string {
+  const children = `${direct} child ${direct === 1 ? "asset" : "assets"}`;
+  const deeper = total - direct;
+  return deeper > 0
+    ? `${children} and ${deeper} ${deeper === 1 ? "asset" : "assets"} under ${direct === 1 ? "it" : "them"}`
+    : children;
+}
+
 /** The assets a Retire confirm lists, and what each choice changes. */
 export interface RetirePlan<A extends TreeAsset> {
   /** Direct child assets not already Retired: the ones `child_ids` names. */

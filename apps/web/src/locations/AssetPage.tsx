@@ -29,13 +29,13 @@ import {
 import { stateIcon } from "./AssetDialogs.tsx";
 import type { Assets } from "./useAssets.ts";
 
-const date = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
-const dateText = (value: string) => date.format(new Date(value));
+const dateText = (value: string, timeZone = "UTC") =>
+  new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone,
+  }).format(new Date(value));
 
 function State({ state }: { state: AssetState }) {
   return (
@@ -182,7 +182,9 @@ export function AssetPage({
       {row.state === "retired" ? (
         <RetiredBanner asset={row} assets={assets} />
       ) : null}
-      <div className="asset-title">
+      <div
+        className={`asset-title${row.state === "retired" ? " is-retired" : ""}`}
+      >
         <div className="asset-title-line">
           <Drawing
             size={48}
@@ -488,7 +490,8 @@ export function AssetRail({
             </Value>
             {detail ? (
               <Value label={words.added}>
-                {dateText(detail.created_at)} · {detail.created_by}
+                {dateText(detail.created_at, assets.timeZone)} ·{" "}
+                {detail.created_by}
               </Value>
             ) : null}
           </dl>
