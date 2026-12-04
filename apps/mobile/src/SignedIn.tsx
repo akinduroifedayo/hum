@@ -531,7 +531,9 @@ export function SignedIn({
       case "person":
         return offered.includes("people") ? open(table, "people") : undefined;
       case "site":
-        return offered.includes("sites") ? open(table, "sites") : undefined;
+        return connection === "online" && offered.includes("sites")
+          ? open(table, "sites")
+          : undefined;
       default:
         return undefined;
     }
@@ -725,6 +727,9 @@ export function SignedIn({
         <ShellProvider platform={platform}>
           <SitesScreen
             view={profile.view}
+            initialSiteId={
+              auditRecord?.table === "site" ? auditRecord.id : undefined
+            }
             currentCode={session.currentSiteCode}
             server={server}
             token={token}
