@@ -151,4 +151,6 @@ CREATE TABLE audit_export (
 CREATE UNIQUE INDEX audit_export_one_running ON audit_export (person_id)
   WHERE state = 'preparing' AND deleted_at IS NULL;
 CREATE INDEX audit_export_person_site_idx ON audit_export (person_id, site_id, created_at DESC);
+CREATE INDEX audit_export_expiry_idx ON audit_export (expires_at)
+  WHERE deleted_at IS NULL AND content IS NOT NULL;
 SELECT hum_attach_record_table('audit_export');

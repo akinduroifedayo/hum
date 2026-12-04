@@ -206,7 +206,14 @@ export function ActivityEntry({
   return (
     <li className="audit-activity-entry">
       <span className="audit-activity-icon" aria-hidden="true">
-        <Icon id={activityIcon[entry.activityKind] ?? "history"} size={13} />
+        <Icon
+          id={
+            entry.created
+              ? "plus"
+              : (activityIcon[entry.activityKind] ?? "history")
+          }
+          size={13}
+        />
       </span>
       <div className="audit-activity-body">
         <p className="audit-activity-title">{auditEntryTitle(entry)}</p>

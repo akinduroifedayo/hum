@@ -61,6 +61,16 @@ const services = databaseUrl
     }
   : undefined;
 
+const expiryInterval = 5 * 60 * 1000;
+const expireAuditFiles = () =>
+  services?.audit
+    .expireFiles()
+    .catch((err) => console.error("could not expire audit export files:", err));
+const auditCleanup = services
+  ? setInterval(expireAuditFiles, expiryInterval).unref()
+  : undefined;
+void expireAuditFiles();
+
 const server = serve(
   { fetch: createApp({ checkDatabase, services }).fetch, port, hostname },
   (info) =>
@@ -71,6 +81,7 @@ let shuttingDown = false;
 function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
+  clearInterval(auditCleanup);
   server.close(() => {
     pool.end().finally(() => process.exit(0));
   });

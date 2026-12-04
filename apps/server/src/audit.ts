@@ -71,6 +71,7 @@ export interface AuditService {
     siteId: string,
     exportId: string,
   ): Promise<{ csv: string } | AuditError>;
+  expireFiles(): Promise<void>;
   /** Resolves when no background export is running in this process (tests). */
   idle(): Promise<void>;
 }
@@ -1183,6 +1184,15 @@ export function createAuditService({
       if (state === "expired") return { error: "expired" };
       if (state !== "ready" || found.content === null) return NOT_FOUND;
       return { csv: found.content };
+    },
+
+    async expireFiles() {
+      await withActor(pool, "system:audit-exports", async ({ client }) => {
+        await client.query(
+          `UPDATE audit_export SET content = NULL, deleted_at = now()
+           WHERE deleted_at IS NULL AND content IS NOT NULL AND expires_at <= now()`,
+        );
+      });
     },
 
     async idle() {

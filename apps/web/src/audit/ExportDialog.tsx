@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import { auditCopy as words } from "../audit-copy.ts";
-import { exportsInBackground } from "../audit-model.ts";
+import { auditZoneLabel, exportsInBackground } from "../audit-model.ts";
 import type { ExportRun } from "./useAuditTrail.ts";
 
 /** `Export audit trail` (56-05): the current filters, as a CSV, never grouped. */
@@ -86,7 +86,9 @@ export function ExportDialog({
           </dl>
           <p className="audit-export-label">{words.rowHas}</p>
           <p className="audit-export-fields">{words.rowFields(admin)}</p>
-          <p className="audit-export-note">{words.timeZoneNote(timeZone)}</p>
+          <p className="audit-export-note">
+            {words.timeZoneNote(auditZoneLabel(timeZone))}
+          </p>
           {run.kind === "problem" ? (
             <p className="audit-export-problem" role="alert">
               {run.text}

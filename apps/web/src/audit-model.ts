@@ -396,14 +396,17 @@ export function dayLabel(iso: string, timeZone: string): string {
   }).replace(",", "");
 }
 
-/** `2 Dec 2026 · 09:40 · America/Chicago`, the entry rail's When. */
+export function auditZoneLabel(timeZone: string): string {
+  return timeZoneOptions([timeZone], "en-US")[0]?.label ?? timeZone;
+}
+
 export function momentText(iso: string, timeZone: string): string {
   const day = format(iso, timeZone, {
     day: "numeric",
     month: "short",
     year: "numeric",
   });
-  const zone = timeZoneOptions([timeZone], "en-US")[0]?.label ?? timeZone;
+  const zone = auditZoneLabel(timeZone);
   return `${day} · ${clockText(iso, timeZone)} · ${zone}`;
 }
 

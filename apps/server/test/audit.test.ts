@@ -635,6 +635,43 @@ describe("audit trail (#74, Foundation rule 13)", () => {
     assert.notEqual(kept.rows[0].deleted_at, null);
   });
 
+  it("clears an expired file even when a newer export is the only one its owner opens", async () => {
+    const owner = await h.signIn(await h.person("Ella Exporter"));
+    await member(home.id, owner.person_id, ["Manager"]);
+    const path = `/api/sites/${home.id}/audit/exports`;
+    async function ready(expiresAt: Date, content: string) {
+      return withActor(h.pool, owner.person_id, (tx) =>
+        createRecord(tx, "audit_export", {
+          site_id: home.id,
+          person_id: owner.person_id,
+          filter: "{}",
+          with_emails: false,
+          entry_count: 1,
+          state: "ready",
+          finished_at: new Date(),
+          expires_at: expiresAt,
+          content,
+        }),
+      );
+    }
+    const expired = await ready(new Date(Date.now() - 60_000), "old,file");
+    const current = await ready(new Date(Date.now() + 60_000), "new,file");
+    const latest = (await (await call(owner, path)).json()) as AuditExport;
+    assert.equal(latest.id, current.id);
+    await audit.expireFiles();
+    await audit.expireFiles();
+    const old = await h.pool.query(
+      "SELECT content, deleted_at IS NOT NULL AS expired FROM audit_export WHERE id = $1",
+      [expired.id],
+    );
+    assert.deepEqual(old.rows, [{ content: null, expired: true }]);
+    assert.equal((await call(owner, `${path}/${expired.id}`)).status, 410);
+    assert.equal(
+      await (await call(owner, `${path}/${current.id}`)).text(),
+      "new,file",
+    );
+  });
+
   it("never lets anyone change or delete an entry", async () => {
     await assert.rejects(
       h.appPool.query("UPDATE audit_entry SET created_by = 'someone'"),

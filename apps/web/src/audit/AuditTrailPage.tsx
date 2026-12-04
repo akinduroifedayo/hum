@@ -240,7 +240,7 @@ function WhoCell({ entry }: { entry: AuditEntryView }) {
   return (
     <span className="audit-who">
       <span className="audit-who-name">{entry.actorName}</span>
-      {role ? <span className="audit-muted">{role}</span> : null}
+      {role ? <span className="audit-muted">· {role}</span> : null}
     </span>
   );
 }
@@ -842,18 +842,20 @@ export function AuditTrailPage({
                               </span>
                             </td>
                             <td>
-                              <button
-                                type="button"
-                                className="audit-row-select"
-                                aria-pressed={isSelected}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedId(isSelected ? null : entry.id);
-                                }}
-                              >
-                                {auditEntryTitle(entry, true)}
-                              </button>
-                              <Marks entry={entry} />
+                              <div className="audit-change-cell">
+                                <button
+                                  type="button"
+                                  className="audit-row-select"
+                                  aria-pressed={isSelected}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedId(isSelected ? null : entry.id);
+                                  }}
+                                >
+                                  {auditEntryTitle(entry, true)}
+                                </button>
+                                <Marks entry={entry} />
+                              </div>
                             </td>
                             {wideTable ? (
                               <td>
