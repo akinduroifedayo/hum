@@ -338,6 +338,20 @@ export function kindChips(
   ];
 }
 
+export function recordActivityTotal(
+  shown: Trail | null,
+  filtered: boolean,
+  cachedAll: Trail | null,
+): number | null {
+  if (!shown || (cachedAll && cachedAll.loadedAt > shown.loadedAt))
+    return cachedAll?.total ?? null;
+  if (!filtered) return shown.total;
+  const counts = Object.values(shown.activityCounts);
+  return counts.length > 0
+    ? counts.reduce((total, count) => total + count, 0)
+    : (cachedAll?.total ?? null);
+}
+
 /** A selected kind the record type doesn't have falls back to All. */
 export function validKind(
   table: AuditTable,

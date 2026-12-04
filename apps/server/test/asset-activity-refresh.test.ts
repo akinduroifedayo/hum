@@ -51,7 +51,6 @@ test("an open asset receives each lifecycle change and its Activity counts after
       audit: createAuditService({ pool: h.appPool }),
     },
   });
-  // What the phone's audit client asks for one page, with its session.
   const page = async (filter: AuditFilter) => {
     const response = await app.request(
       `${base}/api/sites/${site.id}/audit?${new URLSearchParams({ ...filter })}`,
@@ -65,7 +64,6 @@ test("an open asset receives each lifecycle change and its Activity counts after
     assert.ok(shown, "the pump on the phone");
     return shown;
   };
-  // The page the open Activity asks for with "State and moves" chosen.
   const activity = async () => {
     const chosen = await page({
       table: "asset",
@@ -117,7 +115,9 @@ test("an open asset receives each lifecycle change and its Activity counts after
     await phone.engine.syncUntilDrained();
     assert.ok(open().version > version, `${command.kind} synced`);
     version = open().version;
-    expectedEntries.unshift(actions[i]);
+    const action = actions[i];
+    assert.ok(action);
+    expectedEntries.unshift(action);
     assert.deepEqual(
       await activity(),
       { entries: expectedEntries, kindCount: i + 1, total: i + 2 },
@@ -125,7 +125,6 @@ test("an open asset receives each lifecycle change and its Activity counts after
     );
   }
 
-  // Another client changes the open asset; the phone only pulls.
   await other.engine.syncUntilDrained();
   const fromOther = assetsOf(other.store, site.id).find(
     (a) => a.id === pump.id,
