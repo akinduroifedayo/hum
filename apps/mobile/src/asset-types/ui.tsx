@@ -10,7 +10,11 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { segmentedLook } from "../primitives.ts";
 import { Icon, type IconName } from "../shell/icons";
@@ -908,16 +912,21 @@ export function FormSheet({
   const { colors, platform, scheme } = useShell();
   const insets = useSafeAreaInsets();
   const ios = platform === "ios";
+  const androidBottom = !ios && bottom;
+  const bodyInset = androidBottom ? 0 : insets.bottom;
   useBack(onClose);
   const body = (
-    <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+    <KeyboardAvoidingView
+      behavior="padding"
+      style={androidBottom ? styles.bottomFormBody : styles.fill}
+    >
       <ScrollView
+        style={androidBottom ? styles.bottomFormScroll : undefined}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.formBody,
           {
-            paddingBottom:
-              (footer ? spacing.lg : insets.bottom) + spacing["2xl"],
+            paddingBottom: (footer ? spacing.lg : bodyInset) + spacing["2xl"],
           },
         ]}
       >
@@ -928,7 +937,7 @@ export function FormSheet({
           style={[
             styles.formFooter,
             {
-              paddingBottom: Math.max(insets.bottom, spacing.lg),
+              paddingBottom: Math.max(bodyInset, spacing.lg),
               borderTopColor: colors.hairline,
             },
           ]}
@@ -962,7 +971,7 @@ export function FormSheet({
         </View>
       </Modal>
     );
-  if (bottom)
+  if (androidBottom)
     return (
       <Modal
         visible
@@ -972,7 +981,7 @@ export function FormSheet({
         navigationBarTranslucent
         onRequestClose={onClose}
       >
-        <View style={styles.fill}>
+        <SafeAreaProvider>
           <Pressable
             accessible={false}
             style={[
@@ -981,12 +990,13 @@ export function FormSheet({
             ]}
             onPress={onClose}
           />
-          <View
+          <SafeAreaView
             accessibilityViewIsModal
+            edges={["bottom", "left", "right"]}
             style={[
               styles.bottomSheet,
+              styles.bottomFormSheet,
               {
-                maxHeight: "92%",
                 backgroundColor:
                   scheme === "dark" ? colors.surface : colors.surfaceElevated,
               },
@@ -999,8 +1009,8 @@ export function FormSheet({
               ]}
             />
             {body}
-          </View>
-        </View>
+          </SafeAreaView>
+        </SafeAreaProvider>
       </Modal>
     );
   return (
@@ -1223,8 +1233,12 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   bottomTitle: { paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
+  bottomFormSheet: { maxHeight: "92%", overflow: "hidden" },
+  bottomFormBody: { flexShrink: 1, minHeight: 0 },
+  bottomFormScroll: { flexGrow: 0 },
   formBody: { gap: spacing.xl, padding: spacing.lg },
   formFooter: {
+    flexShrink: 0,
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,

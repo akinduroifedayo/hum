@@ -266,12 +266,7 @@ export function MoveSheet({
     >
       {problem ? <Note tone="redline" icon="alert" body={problem} /> : null}
       <FieldGroup>
-        <Field
-          label={words.findPlace}
-          placeholder={words.findPlace}
-          value={query}
-          onChangeText={setQuery}
-        />
+        <Field label={words.findPlace} value={query} onChangeText={setQuery} />
       </FieldGroup>
       <Section>
         {targets.length === 0 ? (
