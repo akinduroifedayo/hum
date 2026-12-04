@@ -448,7 +448,7 @@ describe("late entries on the phone (#77)", () => {
     assert.equal(inbox.needsReview, 1);
     const [item] = inbox.review;
     assert.ok(item);
-    assert.deepEqual(item.now, { state: "retired", version: 5 });
+    assert.deepEqual(item.now, { state: "retired", version: 5, fields: asset });
     assert.equal(acceptsAsNote(item), true);
     assert.deepEqual(decisionFields(item, { kind: "accept" }), {
       kind: "accept",
