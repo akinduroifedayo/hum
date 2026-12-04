@@ -154,8 +154,9 @@ export function toggleSource(
 export function trailScope(
   identity: { organisationId: string; personId: string },
   siteId: string,
+  maySeeSignIns = false,
 ): string {
-  return `${identity.organisationId}/${identity.personId}/${siteId}`;
+  return `${identity.organisationId}/${identity.personId}/${siteId}/${maySeeSignIns ? "admin" : "regular"}`;
 }
 
 export function requestKey(scope: string, filter: AuditFilter): string {
@@ -178,6 +179,7 @@ export interface TrailState {
   activityCounts: Record<string, number>;
   /** When the shown entries came from this browser's saved copy, when it was saved. */
   savedAt: string | null;
+  loadedAt: string | null;
 }
 
 export const EMPTY_TRAIL: TrailState = {
@@ -191,12 +193,19 @@ export const EMPTY_TRAIL: TrailState = {
   people: [],
   activityCounts: {},
   savedAt: null,
+  loadedAt: null,
 };
 
 export type TrailEvent =
   | { type: "open"; key: string; saved?: SavedTrail | null }
   | { type: "more"; key: string }
-  | { type: "loaded"; key: string; page: AuditPage; append: boolean }
+  | {
+      type: "loaded";
+      key: string;
+      page: AuditPage;
+      append: boolean;
+      at?: string;
+    }
   | { type: "failed"; key: string; append: boolean };
 
 export function trailReducer(state: TrailState, event: TrailEvent): TrailState {
@@ -220,6 +229,7 @@ export function trailReducer(state: TrailState, event: TrailEvent): TrailState {
             people: saved.people,
             nextCursor: null,
             savedAt: saved.savedAt,
+            loadedAt: saved.savedAt,
           }
         : { ...EMPTY_TRAIL, key: event.key };
     }
@@ -243,6 +253,7 @@ export function trailReducer(state: TrailState, event: TrailEvent): TrailState {
           nextCursor: page.nextCursor,
           people: page.people,
           activityCounts: page.activityCounts,
+          loadedAt: event.at ?? state.loadedAt,
         };
       }
       return {
@@ -256,6 +267,7 @@ export function trailReducer(state: TrailState, event: TrailEvent): TrailState {
         people: page.people,
         activityCounts: page.activityCounts,
         savedAt: null,
+        loadedAt: event.at ?? null,
       };
     }
     case "failed":

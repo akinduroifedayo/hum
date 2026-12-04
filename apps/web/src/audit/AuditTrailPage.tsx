@@ -345,9 +345,8 @@ export function AuditTrailPage({
     state.status === "loading",
     SKELETON_AFTER_MS,
   );
-  const offlineCopy = !online && state.savedAt !== null;
   const asOf =
-    offlineCopy && state.savedAt ? clockText(state.savedAt, timeZone) : null;
+    !online && state.loadedAt ? clockText(state.loadedAt, timeZone) : null;
   const foot = footer(state, applied, online);
   const strip = exportStrip(trail.job, timeZone, online, trail.downloaded);
   const preparing = trail.job?.state === "preparing";
@@ -510,7 +509,7 @@ export function AuditTrailPage({
               ) : null}
             </div>
           ) : null}
-          {offlineCopy && asOf ? (
+          {asOf ? (
             <div className="audit-offline" role="status">
               <Icon id="wifi-off" size={16} />
               <div>

@@ -162,6 +162,12 @@ describe("site trail filters", () => {
   it("keys answers by organisation, person, site and filters", () => {
     const a = trailScope({ organisationId: "o", personId: "p" }, "s1");
     const b = trailScope({ organisationId: "o", personId: "p" }, "s2");
+    const admin = trailScope(
+      { organisationId: "o", personId: "p" },
+      "s1",
+      true,
+    );
+    assert.notEqual(requestKey(a, {}), requestKey(admin, {}));
     assert.notEqual(requestKey(a, {}), requestKey(b, {}));
     assert.equal(
       requestKey(a, { kind: "Assets", cursor: "c1" }),

@@ -111,7 +111,13 @@ export function useAuditTrail({
       if (append && cursor.current) wanted.cursor = cursor.current;
       api.page(siteId, wanted).then((result) => {
         if (result.ok) {
-          dispatch({ type: "loaded", key, page: result.value, append });
+          dispatch({
+            type: "loaded",
+            key,
+            page: result.value,
+            append,
+            at: new Date().toISOString(),
+          });
           return;
         }
         fail(result.error);

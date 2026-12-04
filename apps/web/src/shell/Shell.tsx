@@ -209,7 +209,7 @@ export function Shell({
     Boolean(assets.form) || (load.kind === "loaded" && load.rows.length === 0);
 
   const auditApi = audit?.api;
-  const auditScope = trailScope(assetTypes.identity, site.id);
+  const auditScope = trailScope(assetTypes.identity, site.id, mayPeople);
   const auditContext = useMemo<AuditContextValue | null>(
     () =>
       auditApi
