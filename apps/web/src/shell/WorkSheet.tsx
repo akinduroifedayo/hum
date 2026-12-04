@@ -227,7 +227,10 @@ export function WorkSheet({
           </ol>
         </nav>
         {form ? (
-          <div className="loc-actions asset-header-actions">
+          <div
+            key="asset-form-actions"
+            className="loc-actions asset-header-actions"
+          >
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
@@ -252,7 +255,7 @@ export function WorkSheet({
             </button>
           </div>
         ) : asset ? (
-          <div className="loc-actions asset-header-actions">
+          <div key="asset-actions" className="loc-actions asset-header-actions">
             {printButton}
             {asset.state === "retired" && assets.mayRetire ? (
               <button
@@ -302,6 +305,7 @@ export function WorkSheet({
           </div>
         ) : !emptySite && (editable || assets.editable || printButton) ? (
           <div
+            key="location-actions"
             className={`loc-actions asset-header-actions${edit.kind === "adding" ? " is-quiet" : ""}`}
           >
             {printButton}

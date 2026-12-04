@@ -253,7 +253,7 @@
 }
 .lst-row-name {
   display: flex;
-  align-items: center;
+  align-items: start;
   gap: var(--space-unit);
   min-width: 0;
   font-size: 15px;
@@ -262,12 +262,12 @@
 }
 .lst-row-name svg {
   flex: none;
+  margin-top: 3px;
   color: var(--text-secondary);
 }
 .lst-row-name span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .lst-picker-foot {
   display: flex;
