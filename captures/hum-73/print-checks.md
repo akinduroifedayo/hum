@@ -1,6 +1,6 @@
 # Hum #73 print evidence
 
-The files use synthetic assets and locations. The browser compared the same records on main and on the candidate.
+The files use synthetic assets and locations. The browser compared the same records on main and on PR head `146892d53145f3fcfceee71b38c613c2b382646e`. The fixture’s move and audit checks changed its activity history between captures. The renderer samples stayed the same. Both browser downloads and all after screenshots were re-captured on this PR head.
 
 | File | Page size | Pages | QR codes decoded |
 |---|---|---:|---:|
