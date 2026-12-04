@@ -1,0 +1,8 @@
+state-light-200 | note bottom 1969 | Save 2107–2233 | nav begins 2274 | clearance 41 px | sheet RGB (248, 249, 251)
+Saved in Android and read back on server: out_of_service|1
+state-dark-200 | note bottom 1969 | Save 2107–2233 | nav begins 2274 | clearance 41 px | sheet RGB (21, 25, 33)
+Saved in Android and read back on server: in_storage|2
+state-dark-100 | note bottom 1968 | Save 2107–2233 | nav begins 2274 | clearance 41 px | sheet RGB (21, 25, 33)
+Saved in Android and read back on server: in_service|3
+state-light-100 | note bottom 1968 | Save 2107–2233 | nav begins 2274 | clearance 41 px | sheet RGB (248, 249, 251)
+Saved in Android and read back on server: out_of_service|4
