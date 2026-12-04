@@ -11,6 +11,7 @@ import {
   type Session,
 } from "@hum/session";
 import {
+  type KeyboardEvent as ReactKeyboardEvent,
   useCallback,
   useEffect,
   useId,
@@ -198,6 +199,23 @@ export function AiSettingsPage({
     setDrawerOpen(false);
     triggerRef.current?.focus();
   };
+  const onDrawerKey = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeDrawer();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const items = event.currentTarget.querySelectorAll<HTMLElement>(
+      "button:not([disabled]), a[href]",
+    );
+    const first = items[0];
+    const last = items[items.length - 1];
+    const boundary = event.shiftKey ? first : last;
+    if (document.activeElement !== boundary) return;
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus();
+  };
   const navigate = (open: (() => void) | undefined) =>
     open
       ? () => {
@@ -233,11 +251,11 @@ export function AiSettingsPage({
             ref={drawerRef}
             id={drawerId}
             className={`shell-tray settings-tray is-drawer${drawerOpen ? " is-open" : ""}`}
+            role="dialog"
+            aria-modal="true"
             aria-label={sitesCopy.settings}
             inert={!drawerOpen}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") closeDrawer();
-            }}
+            onKeyDown={onDrawerKey}
           >
             {tray}
           </aside>
