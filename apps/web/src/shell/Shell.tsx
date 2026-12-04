@@ -26,7 +26,15 @@ import { useAuditExport } from "../audit/useAuditExport.ts";
 import type { AuditApi, AuditEntryView } from "../audit-api.ts";
 import { auditCopy } from "../audit-copy.ts";
 import { mayOpenTrail, type RecordRef, trailScope } from "../audit-model.ts";
-import type { KeyValueStore } from "../device.ts";
+import { ConflictInboxPage } from "../conflicts/ConflictInboxPage.tsx";
+import {
+  ReviewContext,
+  type ReviewContextValue,
+} from "../conflicts/ReviewBanner.tsx";
+import { useConflicts } from "../conflicts/useConflicts.ts";
+import type { ConflictsApi } from "../conflicts-api.ts";
+import { queueOf, reviewOf } from "../conflicts-model.ts";
+import { deviceId, type KeyValueStore } from "../device.ts";
 import { AssetRail } from "../locations/AssetPage.tsx";
 import { MoveDialog } from "../locations/MoveDialog.tsx";
 import { RowMenu } from "../locations/RowMenu.tsx";
@@ -90,6 +98,7 @@ export function Shell({
   assetsApi,
   assetTypes,
   audit,
+  conflicts: conflictsProp,
   ai,
   email,
   sync,
@@ -107,6 +116,8 @@ export function Shell({
   assetTypes: { api: AssetTypesApi; identity: Identity; store: KeyValueStore };
   /** The audit trail (#74): `Manage › Audit trail` and every record's Activity. */
   audit?: { api: AuditApi };
+  /** The Conflict Inbox (#76): the dock destination, the status bar's count and records' Needs review. */
+  conflicts?: { api: ConflictsApi };
   /** Settings › AI (#164) for an Admin at the open site. */
   ai?: { api: AiApi };
   /** The signed-in person's email; the development preview has none. */
@@ -198,6 +209,44 @@ export function Shell({
     },
     [setPage],
   );
+  // Requesters and Viewers have no Conflict Inbox (Foundation rule 14).
+  const mayInbox =
+    conflictsProp !== undefined && mayHere(session, "settleOwnConflict");
+  const conflicts = useConflicts({
+    api: conflictsProp?.api,
+    siteId: site.id,
+    online: sites.online,
+    onSignedOut: sites.onSitesChanged,
+  });
+  const reviewCount =
+    mayInbox && conflicts.view
+      ? queueOf(conflicts.view, assetTypes.identity.personId, "everyone")
+          .needsReview
+      : 0;
+  const [inboxOpening, setInboxOpening] = useState<string | null>(null);
+  const openInbox = useCallback(
+    (itemId: string | null) => {
+      setInboxOpening(itemId);
+      setPage("conflicts");
+    },
+    [setPage],
+  );
+  const clearInboxOpening = useCallback(() => setInboxOpening(null), []);
+  const reviewContext = useMemo<ReviewContextValue>(
+    () => ({
+      review: (table, id) => {
+        const found = reviewOf(
+          conflicts.view,
+          assetTypes.identity.personId,
+          table,
+          id,
+        );
+        return found && (mayInbox ? found : { ...found, itemId: null });
+      },
+      onSettle: openInbox,
+    }),
+    [conflicts.view, assetTypes.identity.personId, mayInbox, openInbox],
+  );
   const mayAi = ai !== undefined && mayHere(session, "editSites");
   const lostAi = page === "ai" && !mayAi;
   const aiSiteWas = useRef(site.id);
@@ -213,11 +262,13 @@ export function Shell({
       ? "sites"
       : page === "audit" && !mayTrail
         ? "assets"
-        : page === "ai" && !mayAi
-          ? managesSites(session)
-            ? "sites"
-            : "assets"
-          : page;
+        : page === "conflicts" && !mayInbox
+          ? "assets"
+          : page === "ai" && !mayAi
+            ? managesSites(session)
+              ? "sites"
+              : "assets"
+            : page;
 
   const assets = useAssets({
     api: assetsApi,
@@ -395,187 +446,225 @@ export function Shell({
     />
   );
 
+  const openConflictRecord = (table: string, id: string) => {
+    setPage("assets");
+    if (table === "asset") {
+      const row = assets.tree.get(id);
+      if (row) assets.openAsset(row);
+    } else assets.openLocation(id);
+  };
+
   return (
     <AuditContext.Provider value={auditContext}>
-      <div
-        className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
-      >
-        <Dock
-          session={session}
-          organisation={sites.organisation}
-          email={email}
-          page={page}
-          notify={notify}
-          onPage={setPage}
-          onSwitchSite={sites.onSwitchSite}
-          onSignOut={onSignOut}
-        />
-        {settings === "audit" && audit ? (
-          <AuditTrailPage
-            key={`${auditScope}:${trailRecord.visit}`}
+      <ReviewContext.Provider value={reviewContext}>
+        <div
+          className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+        >
+          <Dock
             session={session}
             organisation={sites.organisation}
-            scope={auditScope}
-            api={audit.api}
-            exports={auditExports}
-            store={assetTypes.store}
-            online={sites.online}
-            layout={layout}
-            filterRef={filterRef}
-            nav={{
-              onSites: managesSites(session)
-                ? () => setPage("sites")
-                : undefined,
-              onPeople: mayPeople ? () => setPage("people") : undefined,
-              onAssetTypes: () => setPage("asset-types"),
-            }}
-            initialRecord={trailRecord.record}
-            onSignedOut={sites.onSitesChanged}
-            onRefused={sites.onSitesChanged}
-            openRecord={openRecord}
-          />
-        ) : settings === "ai" && ai ? (
-          <AiSettingsPage
-            key={site.id}
-            session={session}
-            organisation={sites.organisation}
-            api={ai.api}
-            online={sites.online}
-            layout={layout}
+            email={email}
+            page={page}
             notify={notify}
-            clearNotice={clearToast}
-            nav={{
-              onSites: managesSites(session)
-                ? () => setPage("sites")
-                : undefined,
-              onPeople: mayPeople ? () => setPage("people") : undefined,
-              onAssetTypes: () => setPage("asset-types"),
-              onAudit: mayTrail ? () => openTrail(null) : undefined,
-            }}
-            onSignedOut={sites.onSitesChanged}
-            onRefused={sites.onSitesChanged}
+            onPage={setPage}
+            onSwitchSite={sites.onSwitchSite}
+            onSignOut={onSignOut}
+            inbox={mayInbox ? { count: reviewCount } : undefined}
           />
-        ) : settings === "people" && people ? (
-          <PeoplePage
-            key={site.id}
-            session={session}
-            organisation={sites.organisation}
-            online={sites.online}
-            api={people.api}
-            sites={people.sites}
-            layout={layout}
-            notify={notify}
-            onPeopleChanged={people.onPeopleChanged}
-            openPerson={openPerson}
-          />
-        ) : settings === "sites" ? (
-          <SitesPage
-            {...sites}
-            session={session}
-            layout={layout}
-            notify={notify}
-            onAssetTypes={() => setPage("asset-types")}
-            onPeople={mayPeople ? () => setPage("people") : undefined}
-            onAudit={mayTrail ? () => openTrail(null) : undefined}
-            onAi={mayAi ? () => setPage("ai") : undefined}
-          />
-        ) : settings === "asset-types" ? (
-          <AssetTypesPage
-            key={scopeKey(assetTypes.identity, site.id)}
-            session={session}
-            organisation={sites.organisation}
-            identity={assetTypes.identity}
-            api={assetTypes.api}
-            store={assetTypes.store}
-            online={sites.online}
-            layout={layout}
-            filterRef={filterRef}
-            drawer={{
-              open: drawerOpen,
-              onOpen: () => setTrayOpen(true),
-              onClose: () => setTrayOpen(false),
-            }}
-            notify={notify}
-            onSignedOut={sites.onSitesChanged}
-            openType={openType}
-            onManage={
-              managesSites(session)
-                ? () => setPage("sites")
-                : mayTrail
-                  ? () => openTrail(null)
-                  : undefined
-            }
-          />
-        ) : compact ? (
-          <>
-            <div
-              className={`tray-scrim${drawerOpen ? " is-open" : ""}`}
-              aria-hidden="true"
-              onClick={closeTray}
+          {settings === "conflicts" ? (
+            <ConflictInboxPage
+              key={site.id}
+              conflicts={conflicts}
+              personId={assetTypes.identity.personId}
+              deviceId={deviceId(assetTypes.store)}
+              layout={layout}
+              timeZone={site.time_zone}
+              locationTree={assets.tree.locations}
+              siteName={site.name}
+              online={sites.online}
+              opening={inboxOpening}
+              onOpened={clearInboxOpening}
+              nameOf={(id) =>
+                assets.tree.get(id)?.name ??
+                (load.kind === "loaded"
+                  ? load.rows.find((r) => r.id === id)?.name
+                  : undefined)
+              }
+              notify={notify}
+              onOpenRecord={openConflictRecord}
             />
+          ) : settings === "audit" && audit ? (
+            <AuditTrailPage
+              key={`${auditScope}:${trailRecord.visit}`}
+              session={session}
+              organisation={sites.organisation}
+              scope={auditScope}
+              api={audit.api}
+              exports={auditExports}
+              store={assetTypes.store}
+              online={sites.online}
+              layout={layout}
+              filterRef={filterRef}
+              nav={{
+                onSites: managesSites(session)
+                  ? () => setPage("sites")
+                  : undefined,
+                onPeople: mayPeople ? () => setPage("people") : undefined,
+                onAssetTypes: () => setPage("asset-types"),
+              }}
+              initialRecord={trailRecord.record}
+              onSignedOut={sites.onSitesChanged}
+              onRefused={sites.onSitesChanged}
+              openRecord={openRecord}
+            />
+          ) : settings === "ai" && ai ? (
+            <AiSettingsPage
+              key={site.id}
+              session={session}
+              organisation={sites.organisation}
+              api={ai.api}
+              online={sites.online}
+              layout={layout}
+              notify={notify}
+              clearNotice={clearToast}
+              nav={{
+                onSites: managesSites(session)
+                  ? () => setPage("sites")
+                  : undefined,
+                onPeople: mayPeople ? () => setPage("people") : undefined,
+                onAssetTypes: () => setPage("asset-types"),
+                onAudit: mayTrail ? () => openTrail(null) : undefined,
+              }}
+              onSignedOut={sites.onSitesChanged}
+              onRefused={sites.onSitesChanged}
+            />
+          ) : settings === "people" && people ? (
+            <PeoplePage
+              key={site.id}
+              session={session}
+              organisation={sites.organisation}
+              online={sites.online}
+              api={people.api}
+              sites={people.sites}
+              layout={layout}
+              notify={notify}
+              onPeopleChanged={people.onPeopleChanged}
+              openPerson={openPerson}
+            />
+          ) : settings === "sites" ? (
+            <SitesPage
+              {...sites}
+              session={session}
+              layout={layout}
+              notify={notify}
+              onAssetTypes={() => setPage("asset-types")}
+              onPeople={mayPeople ? () => setPage("people") : undefined}
+              onAudit={mayTrail ? () => openTrail(null) : undefined}
+              onAi={mayAi ? () => setPage("ai") : undefined}
+            />
+          ) : settings === "asset-types" ? (
+            <AssetTypesPage
+              key={scopeKey(assetTypes.identity, site.id)}
+              session={session}
+              organisation={sites.organisation}
+              identity={assetTypes.identity}
+              api={assetTypes.api}
+              store={assetTypes.store}
+              online={sites.online}
+              layout={layout}
+              filterRef={filterRef}
+              drawer={{
+                open: drawerOpen,
+                onOpen: () => setTrayOpen(true),
+                onClose: () => setTrayOpen(false),
+              }}
+              notify={notify}
+              onSignedOut={sites.onSitesChanged}
+              openType={openType}
+              onManage={
+                managesSites(session)
+                  ? () => setPage("sites")
+                  : mayTrail
+                    ? () => openTrail(null)
+                    : undefined
+              }
+            />
+          ) : compact ? (
+            <>
+              <div
+                className={`tray-scrim${drawerOpen ? " is-open" : ""}`}
+                aria-hidden="true"
+                onClick={closeTray}
+              />
+              <aside
+                ref={drawerRef}
+                id={drawerId}
+                className={`shell-tray is-drawer${drawerOpen ? " is-open" : ""}`}
+                role="dialog"
+                aria-modal="true"
+                aria-label={assetsCopy.treeLabel(site.name)}
+                inert={!drawerOpen}
+                onKeyDown={onDrawerKey}
+              >
+                {tray}
+              </aside>
+            </>
+          ) : (
             <aside
-              ref={drawerRef}
-              id={drawerId}
-              className={`shell-tray is-drawer${drawerOpen ? " is-open" : ""}`}
-              role="dialog"
-              aria-modal="true"
+              className="shell-tray"
               aria-label={assetsCopy.treeLabel(site.name)}
-              inert={!drawerOpen}
-              onKeyDown={onDrawerKey}
             >
               {tray}
             </aside>
-          </>
-        ) : (
-          <aside
-            className="shell-tray"
-            aria-label={assetsCopy.treeLabel(site.name)}
-          >
-            {tray}
-          </aside>
-        )}
-        {settings !== "assets" ? null : (
-          <WorkSheet
-            siteName={site.name}
-            siteCode={site.code}
-            locations={locations}
-            assets={assets}
-            notify={notify}
-            drawer={
-              compact
-                ? {
-                    open: drawerOpen,
-                    controls: drawerId,
-                    triggerRef,
-                    onOpen: () => setTrayOpen(true),
-                  }
-                : undefined
-            }
-            rail={compact ? rail : null}
-          />
-        )}
-        {settings !== "assets" || compact ? null : rail}
-        <StatusBar
-          sync={sync}
-          online={sites.online}
-          siteName={site.name}
-          layout={layout}
-          commandRef={commandRef}
-          notify={notify}
-        />
-        {settings !== "assets" ? null : (
-          <>
-            <RowMenu
+          )}
+          {settings !== "assets" ? null : (
+            <WorkSheet
+              siteName={site.name}
+              siteCode={site.code}
               locations={locations}
               assets={assets}
-              siteName={site.name}
-              onAssetForm={compact ? closeTray : undefined}
+              notify={notify}
+              drawer={
+                compact
+                  ? {
+                      open: drawerOpen,
+                      controls: drawerId,
+                      triggerRef,
+                      onOpen: () => setTrayOpen(true),
+                    }
+                  : undefined
+              }
+              rail={compact ? rail : null}
             />
-            <MoveDialog locations={locations} siteName={site.name} />
-          </>
-        )}
-        <Toast message={toast} onDone={clearToast} />
-      </div>
+          )}
+          {settings !== "assets" || compact ? null : rail}
+          <StatusBar
+            sync={
+              reviewCount > 0
+                ? { kind: "needs_review", count: reviewCount }
+                : sync
+            }
+            onReview={mayInbox ? () => openInbox(null) : undefined}
+            online={sites.online}
+            siteName={site.name}
+            layout={layout}
+            commandRef={commandRef}
+            notify={notify}
+          />
+          {settings !== "assets" ? null : (
+            <>
+              <RowMenu
+                locations={locations}
+                assets={assets}
+                siteName={site.name}
+                onAssetForm={compact ? closeTray : undefined}
+              />
+              <MoveDialog locations={locations} siteName={site.name} />
+            </>
+          )}
+          <Toast message={toast} onDone={clearToast} />
+        </div>
+      </ReviewContext.Provider>
     </AuditContext.Provider>
   );
 }

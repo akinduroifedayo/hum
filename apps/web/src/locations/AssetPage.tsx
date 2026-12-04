@@ -18,6 +18,7 @@ import {
   assetsCopy as words,
 } from "../assets-copy.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { locationsCopy } from "../locations-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
@@ -130,7 +131,10 @@ export function AssetRowView({
       <td className="asset-col-type">
         {type?.name ?? (row.asset_type_id ? "—" : words.noType)}
       </td>
-      <td className="asset-col-state">{assetStateLabels[row.state]}</td>
+      <td className="asset-col-state">
+        {assetStateLabels[row.state]}
+        <ReviewBadge table="asset" id={row.id} />
+      </td>
       {menuCell ? <td className="loc-col-menu" /> : null}
     </tr>
   );
@@ -203,6 +207,7 @@ export function AssetPage({
         </div>
         <State state={row.state} />
       </div>
+      <ReviewBanner table="asset" id={row.id} />
       {row.state !== "retired" ? (
         <ArrivalNote asset={row} assets={assets} />
       ) : null}

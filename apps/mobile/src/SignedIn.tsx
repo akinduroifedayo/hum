@@ -51,7 +51,15 @@ import {
   RECHECK_MS,
   type SessionCheck,
 } from "./auth/session-check.ts";
+import { deviceId as loadDeviceId } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
+import {
+  inboxOf,
+  type RecentChoices,
+  rememberChoice,
+  reviewOf,
+  settleFields,
+} from "./inbox/model.ts";
 import type { AssetsData } from "./locations/AssetsTab";
 import { refusalText } from "./locations/copy.ts";
 import { editLocations, locationsOf } from "./locations/store.ts";
@@ -131,6 +139,7 @@ export function SignedIn({
   const [revision, setRevision] = useState(0);
   const refresh = useRef(() => {});
   const askAgain = useRef(() => {});
+  const recentChoices = useRef<RecentChoices>(new Map());
   const lane = useRef<SyncLane | null>(null);
   const linkUp = useRef(!networkDown);
   linkUp.current = !networkDown;
@@ -242,6 +251,7 @@ export function SignedIn({
       live = false;
       // Audit answers live only as long as this person's session here (#74).
       auditMemory.clear();
+      recentChoices.current.clear();
       started.retire();
       foreground.remove();
       clearInterval(timer);
@@ -328,6 +338,19 @@ export function SignedIn({
         : new Map<string, string>(),
     [ready, mayReadRecords, siteId, revision],
   );
+  const held = session?.rolesAt[session.currentSiteCode] ?? [];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
+  const inbox = useMemo(
+    () =>
+      ready && mayReadRecords && siteId && store.current
+        ? inboxOf(store.current, siteId, held, recentChoices.current)
+        : { items: [], needsReview: 0 },
+    [ready, mayReadRecords, siteId, revision, held.join()],
+  );
+  const [thisDevice, setThisDevice] = useState("");
+  useEffect(() => {
+    loadDeviceId().then(setThisDevice, () => {});
+  }, []);
   const typesScope = `${server}|${personId}|${siteId}`;
   const typeCache = useMemo(
     () => (siteId ? phoneTypesCache({ server, personId, siteId }) : null),
@@ -631,6 +654,7 @@ export function SignedIn({
     timeZone: currentSite(session).time_zone,
     audit: recordAudit,
     revision,
+    review: (table, id) => (opened ? reviewOf(opened, inbox, table, id) : null),
   };
   const live = liveStatus({
     ...syncStatus,
@@ -675,6 +699,43 @@ export function SignedIn({
         onRetrySync={() => lane.current?.sync("try-again")}
         locations={locations}
         onAssetsVisible={setAssetsVisible}
+        inbox={{
+          data: inbox,
+          deviceId: thisDevice,
+          nameOf: (id) => placeNames.get(id),
+          actions: {
+            settle: (item, keep, value) => {
+              if (!opened) return;
+              rememberChoice(
+                recentChoices.current,
+                opened.command(
+                  "sync_conflict",
+                  item.id,
+                  settleFields(item, keep, value),
+                ),
+                Date.now(),
+              );
+              onLocalWrite();
+            },
+            undo: (choice) => {
+              if (!opened) return;
+              if (!opened.withdraw(choice.change_id))
+                opened.command("sync_conflict", choice.conflict_id, {
+                  kind: "undo",
+                  change_id: choice.change_id,
+                });
+              onLocalWrite();
+            },
+            discard: (changeId) => {
+              opened?.discard(changeId);
+              onLocalWrite();
+            },
+            resend: (changeId, fields) => {
+              opened?.resend(changeId, fields);
+              onLocalWrite();
+            },
+          },
+        }}
         sheetFooter={
           __DEV__ ? (
             <DevGroup

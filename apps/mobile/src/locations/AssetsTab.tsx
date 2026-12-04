@@ -48,6 +48,7 @@ import {
   activityTabLabel,
   useRecordActivity,
 } from "../audit/ui";
+import { ReviewBanner } from "../inbox/ReviewBanner";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin, touchTarget } from "../shell/layout.ts";
 import { EmptyState, NoConnection, SyncPill } from "../shell/parts";
@@ -102,6 +103,11 @@ export interface AssetsData {
   audit: AuditAccess | null;
   /** Bumped by every local write and sync. */
   revision: number;
+  /** What waits for review on a record (#76); null when nothing does. */
+  review: (
+    table: "asset" | "location",
+    id: string,
+  ) => { fields: string[]; itemId: string | null } | null;
 }
 
 type MenuOverlay = { kind: "menu"; id: string; top: number | null };
@@ -223,11 +229,14 @@ export function AssetsTab({
   top,
   bottom,
   onMessage,
+  onSettle,
 }: {
   assets: Assets;
   data: AssetsData;
   status: ShellStatus;
   mayEdit: boolean;
+  /** Opens a record's item in the Conflict Inbox. */
+  onSettle?: (itemId: string) => void;
   /** The shell's own header, shown at the site level. */
   rootHeader: ReactNode;
   top: number;
@@ -565,6 +574,11 @@ export function AssetsTab({
                     pill={pill}
                     onMessage={onMessage}
                   />
+                  <ReviewBanner
+                    table="asset"
+                    review={data.review("asset", asset.id)}
+                    onSettle={onSettle}
+                  />
                   {asset.state === "retired" ? (
                     <RetiredBanner
                       asset={asset}
@@ -650,6 +664,13 @@ export function AssetsTab({
                       status={status}
                       pill={pill}
                       onMessage={onMessage}
+                    />
+                  ) : null}
+                  {level.location ? (
+                    <ReviewBanner
+                      table="location"
+                      review={data.review("location", level.location.id)}
+                      onSettle={onSettle}
                     />
                   ) : null}
                   <SearchBox onPress={() => assets.search("")} />

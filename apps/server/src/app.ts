@@ -61,6 +61,7 @@ import {
 } from "./assets.ts";
 import type { AuditService } from "./audit.ts";
 import type { AuthService, Identity } from "./auth.ts";
+import type { ConflictsService } from "./conflicts.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import type { LocationsService } from "./locations.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
@@ -391,6 +392,8 @@ export function createApp({
     assets?: AssetsService;
     /** Without it, the audit trail routes don't exist. */
     audit?: AuditService;
+    /** Without it, the Conflict Inbox route doesn't exist. */
+    conflicts?: ConflictsService;
     /** Without it, the AI settings routes don't exist. */
     ai?: AiService;
   };
@@ -414,6 +417,7 @@ export function createApp({
     assetTypes,
     assets,
     audit,
+    conflicts,
     ai,
   } = services;
 
@@ -920,6 +924,39 @@ export function createApp({
       return "error" in result ? auditError(c, result) : csv(c, result.csv);
     });
   }
+
+  if (conflicts)
+    app.get("/api/sites/:siteId/conflicts", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return c.json({ error: "not_found" }, 404);
+      c.header("Cache-Control", "no-store");
+      const result = await conflicts.list(who.identity, siteId.toLowerCase());
+      return "error" in result ? c.json(result, 404) : c.json(result);
+    });
+
+  if (conflicts)
+    app.post("/api/conflicts/:id/undo-hold", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const id = c.req.param("id");
+      if (!UUID.test(id)) return c.json({ error: "not_found" }, 404);
+      const body = await readBody(c);
+      const changeId = field(body, "change_id");
+      const hold = isObject(body) ? body.hold : undefined;
+      if (changeId === "" || typeof hold !== "boolean")
+        return c.json({ error: "bad_request" }, 400);
+      c.header("Cache-Control", "no-store");
+      const result = await conflicts.holdUndo(
+        who.identity,
+        id.toLowerCase(),
+        changeId,
+        hold,
+      );
+      if (!("error" in result)) return c.json(result);
+      return c.json(result, result.error === "not_found" ? 404 : 409);
+    });
 
   if (ai) {
     const aiAnswer = (c: Context, result: object | AiSettingsError) => {

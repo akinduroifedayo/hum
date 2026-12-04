@@ -36,6 +36,7 @@ import {
   setupWaitsForConnection,
   signedOutStatus,
 } from "../auth-model.ts";
+import { createConflictsApi } from "../conflicts-api.ts";
 import {
   deviceId,
   type KeyValueStore,
@@ -140,6 +141,7 @@ export function AuthApp() {
   const assetsApi = useMemo(() => createAssetsApi(), []);
   const assetTypesApi = useMemo(() => createAssetTypesApi(), []);
   const audit = useMemo(() => ({ api: createAuditApi() }), []);
+  const conflicts = useMemo(() => ({ api: createConflictsApi() }), []);
   const ai = useMemo(() => ({ api: createAiApi() }), []);
   const store = useMemo(browserStore, []);
   const [state, dispatch] = useReducer(authReducer, store, (s) =>
@@ -418,6 +420,7 @@ export function AuthApp() {
           assetsApi={assetsApi}
           assetTypes={assetTypes}
           audit={audit}
+          conflicts={conflicts}
           ai={ai}
           email={screen.view.person.email}
           sync={{ kind: "synced" }}

@@ -6,6 +6,7 @@ import { createAssetTypesService } from "./asset-types.ts";
 import { createAssetsService } from "./assets.ts";
 import { createAuditService } from "./audit.ts";
 import { createAuthService } from "./auth.ts";
+import { createConflictsService } from "./conflicts.ts";
 import {
   databaseLocation,
   databaseLoginProblem,
@@ -68,6 +69,7 @@ const services = databaseUrl
       assetTypes: createAssetTypesService({ pool }),
       assets: createAssetsService({ pool }),
       audit: createAuditService({ pool }),
+      conflicts: createConflictsService({ pool }),
       ai: createAiService({ pool, config: aiConfig }),
       people: createPeopleService({ pool, auth }),
     }

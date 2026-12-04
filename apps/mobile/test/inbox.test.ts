@@ -1,0 +1,316 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, describe, it } from "node:test";
+import { UNDO_MS } from "@hum/session";
+import type { Receipt, ServerRow } from "@hum/sync";
+import { DeviceStore } from "@hum/sync/device";
+import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import {
+  deviceLabel,
+  notAppliedReason,
+  notAppliedTitle,
+  reviewTitle,
+} from "../src/inbox/copy.ts";
+import {
+  inboxOf,
+  madeAt,
+  mayUndo,
+  notAppliedChoices,
+  type RecentChoices,
+  rememberChoice,
+  reviewOf,
+  settleFields,
+  shownAt,
+} from "../src/inbox/model.ts";
+
+const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
+const PUMP = "0d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6";
+const CONFLICT = "c0ffee00-1111-4222-8333-444455556666";
+const ME = "11111111-2222-4333-8444-555555555555";
+
+const dirs: string[] = [];
+after(() => {
+  for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function openStore(): DeviceStore {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-inbox-"));
+  dirs.push(dir);
+  return DeviceStore.open(nodeSqliteDriver(path.join(dir, "phone.sqlite")));
+}
+
+const location: ServerRow = {
+  id: PUMP,
+  site_id: SITE,
+  code: "LOC-0001",
+  name: "Pump Room East",
+  parent_id: null,
+  deleted_at: null,
+  version: 3,
+  field_versions: { name: 3 },
+};
+
+function conflict(detail: boolean, status = "open"): ServerRow {
+  const marker = {
+    id: CONFLICT,
+    site_id: SITE,
+    table_name: "location",
+    record_id: PUMP,
+    field: "name",
+    status,
+    version: 1,
+    field_versions: {},
+    detail,
+  };
+  return detail
+    ? {
+        ...marker,
+        base_value: "Pump Room",
+        server_value: "Pump Room East",
+        client_value: "Pump Room West",
+        base_field_version: 0,
+        server_field_version: 3,
+        client_person_id: ME,
+        client_device_id: "phone-1",
+        client_name: "Pia Planner",
+        client_device: "phone",
+        client_made_at: "2026-12-04T09:52:00.000Z",
+        client_made_offline: true,
+        client_received_at: "2026-12-04T10:20:00.000Z",
+        created_at: "2026-12-04T10:20:00.000Z",
+        server_steps: [],
+        resolution: status === "resolved" ? "server" : null,
+        resolved_value: status === "resolved" ? "Pump Room East" : null,
+        resolved_name: status === "resolved" ? "Sam Supervisor" : null,
+      }
+    : marker;
+}
+
+function storeWith(rows: Array<[string, ServerRow]>): DeviceStore {
+  const store = openStore();
+  store.applyPull({
+    sites: [SITE],
+    pages: [
+      {
+        site_id: SITE,
+        cursor: "c1",
+        rows: rows.map(([table, row]) => ({ table, row })),
+        more: false,
+      },
+    ],
+  });
+  return store;
+}
+
+describe("the phone's Conflict Inbox (#76)", () => {
+  it("lists a clash the person may see, and nothing for a Viewer", () => {
+    const store = storeWith([
+      ["location", location],
+      ["sync_conflict", conflict(true)],
+    ]);
+    const inbox = inboxOf(store, SITE, ["Planner"]);
+    assert.equal(inbox.needsReview, 1);
+    const [item] = inbox.items;
+    assert.equal(item?.kind, "clash");
+    assert.ok(item?.kind === "clash");
+    assert.deepEqual(item.now, { value: "Pump Room East", version: 3 });
+    assert.deepEqual(settleFields(item, "device"), {
+      kind: "settle",
+      keep: "device",
+      seen: 3,
+    });
+    assert.deepEqual(inboxOf(store, SITE, ["Viewer"]).items, []);
+    assert.equal(deviceLabel(item.conflict, "phone-1"), "On this phone");
+    assert.equal(
+      deviceLabel(item.conflict, "phone-2"),
+      "On Pia Planner’s phone",
+    );
+  });
+
+  it("shows a marker it can't see the values of on the record, with no Inbox item", () => {
+    const store = storeWith([
+      ["location", location],
+      ["sync_conflict", conflict(false)],
+    ]);
+    const inbox = inboxOf(store, SITE, ["Storekeeper"]);
+    assert.deepEqual(inbox.items, []);
+    assert.deepEqual(reviewOf(store, inbox, "location", PUMP), {
+      fields: ["name"],
+      itemId: null,
+    });
+    assert.equal(reviewTitle("location", ["name"]), "Name needs review");
+  });
+
+  it("marks a choice saved on the phone as chosen, with Undo until it sends", () => {
+    const store = storeWith([
+      ["location", location],
+      ["sync_conflict", conflict(true)],
+    ]);
+    const id = store.command("sync_conflict", CONFLICT, {
+      kind: "settle",
+      keep: "device",
+      seen: 3,
+    });
+    const inbox = inboxOf(store, SITE, ["Planner"]);
+    const [item] = inbox.items;
+    assert.ok(item?.kind === "clash" && item.choice);
+    assert.equal(item.choice.change_id, id);
+    assert.equal(inbox.needsReview, 0);
+    assert.equal(
+      mayUndo(item.choice, Date.now() + 60_000),
+      true,
+      "offline: until it sends",
+    );
+    assert.equal(store.recordSyncState("location", PUMP), "synced");
+    assert.equal(store.withdraw(id), true);
+    assert.equal(inboxOf(store, SITE, ["Planner"]).needsReview, 1);
+    assert.equal(store.recordSyncState("location", PUMP), "needs_review");
+  });
+
+  it("keeps Undo on this phone's choice after Hum settles it, for the Undo time only", () => {
+    const store = storeWith([
+      ["location", location],
+      ["sync_conflict", conflict(true)],
+    ]);
+    const id = store.command("sync_conflict", CONFLICT, {
+      kind: "settle",
+      keep: "device",
+      seen: 3,
+    });
+    const madeAt = Date.now();
+    const recent: RecentChoices = new Map();
+    rememberChoice(recent, id, madeAt);
+    store.queueSaved();
+    store.markUploading([id]);
+    store.applyReceipts([
+      {
+        change_id: id,
+        outcome: "applied",
+        record_version: 2,
+        field_versions: {},
+        conflicts: [],
+      },
+    ]);
+    const settledBy = (changeId: string): ServerRow => ({
+      ...conflict(true, "resolved"),
+      version: 2,
+      resolution: "device",
+      resolved_value: "Pump Room West",
+      resolved_at: new Date(madeAt).toISOString(),
+      resolved_change_id: changeId,
+    });
+    store.applyPull({
+      sites: [SITE],
+      pages: [
+        {
+          site_id: SITE,
+          cursor: "c2",
+          rows: [{ table: "sync_conflict", row: settledBy(id) }],
+          more: false,
+        },
+      ],
+    });
+    assert.deepEqual(store.outbox(), [], "the pull drops the accepted choice");
+
+    const inbox = inboxOf(store, SITE, ["Planner"], recent);
+    const [item] = inbox.items;
+    assert.ok(item?.kind === "clash" && item.choice);
+    assert.equal(item.choice.change_id, id);
+    assert.equal(item.choice.keep, "device");
+    assert.equal(inbox.needsReview, 0);
+    assert.equal(mayUndo(item.choice, madeAt + UNDO_MS - 1), true);
+    assert.equal(shownAt(item, madeAt + UNDO_MS - 1), true);
+    assert.equal(shownAt(item, madeAt + UNDO_MS), false, "gone when Undo ends");
+
+    assert.deepEqual(
+      inboxOf(store, SITE, ["Planner"]).items,
+      [],
+      "another phone, or one that never made the choice, shows nothing",
+    );
+    assert.deepEqual(inboxOf(store, SITE, ["Viewer"], recent).items, []);
+    const elsewhere = storeWith([
+      ["location", location],
+      ["sync_conflict", settledBy("a-choice-made-elsewhere")],
+    ]);
+    assert.deepEqual(
+      inboxOf(elsewhere, SITE, ["Planner"], recent).items,
+      [],
+      "someone else's choice has no Undo here",
+    );
+
+    store.command("sync_conflict", CONFLICT, { kind: "undo", change_id: id });
+    const reopened = inboxOf(store, SITE, ["Planner"], recent);
+    assert.equal(reopened.needsReview, 1, "Undo opens it again at once");
+    assert.ok(reopened.items[0]?.kind === "clash");
+    assert.equal(reopened.items[0].choice, null);
+
+    rememberChoice(recent, "a-later-choice", madeAt + UNDO_MS);
+    assert.deepEqual([...recent.keys()], ["a-later-choice"]);
+  });
+
+  it("keeps a choice someone settled first as a neutral item until OK", () => {
+    const store = storeWith([
+      ["location", location],
+      ["sync_conflict", conflict(true, "resolved")],
+    ]);
+    const id = store.command("sync_conflict", CONFLICT, {
+      kind: "settle",
+      keep: "device",
+      seen: 3,
+    });
+    store.queueSaved();
+    store.markUploading([id]);
+    const refused: Receipt = {
+      change_id: id,
+      outcome: "refused",
+      reason: "settled_first",
+    };
+    store.applyReceipts([refused]);
+    const inbox = inboxOf(store, SITE, ["Planner"]);
+    assert.equal(inbox.items[0]?.kind, "settled_first");
+    assert.equal(inbox.needsReview, 0, "nothing left to choose");
+    store.discard(id);
+    assert.deepEqual(inboxOf(store, SITE, ["Planner"]).items, []);
+  });
+
+  it("offers Correct and resend only for a value that wasn't valid", () => {
+    const store = storeWith([["location", location]]);
+    const id = store.update("location", PUMP, { name: "x".repeat(201) });
+    store.queueSaved();
+    store.markUploading([id]);
+    store.applyReceipts([
+      { change_id: id, outcome: "refused", reason: "invalid" },
+    ]);
+    const [item] = inboxOf(store, SITE, ["Planner"]).items;
+    assert.ok(item?.kind === "not_applied");
+    assert.deepEqual(notAppliedChoices(item.refusal), {
+      correct: true,
+      fields: ["name"],
+    });
+    assert.equal(
+      notAppliedTitle(item.refusal),
+      "Your change to name wasn’t applied",
+    );
+    assert.equal(
+      notAppliedReason(item.refusal),
+      "Hum couldn’t save this change as it was entered.",
+    );
+    assert.deepEqual(
+      notAppliedChoices({ ...item.refusal, reason: "not_allowed" }),
+      { correct: false },
+    );
+  });
+
+  it("shows an offline time honestly, never later than Hum received it", () => {
+    assert.deepEqual(madeAt("2026-12-04T09:52:00Z", "2026-12-04T10:20:00Z"), {
+      at: "2026-12-04T09:52:00Z",
+      clockAhead: false,
+    });
+    assert.deepEqual(madeAt("2026-12-04T11:00:00Z", "2026-12-04T10:20:00Z"), {
+      at: "2026-12-04T10:20:00Z",
+      clockAhead: true,
+    });
+  });
+});

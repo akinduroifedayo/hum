@@ -7,9 +7,10 @@ export type Result<T, E> =
   | { ok: true; value: T }
   | { ok: false; error: Failure<E> };
 
-export type Request =
+export type Request = (
   | { method: "GET" }
-  | { method: "POST" | "PATCH"; body?: unknown };
+  | { method: "POST" | "PATCH"; body?: unknown }
+) & { signal?: AbortSignal };
 
 export function createCaller<E>(
   fetchImpl: typeof fetch,
@@ -26,6 +27,7 @@ export function createCaller<E>(
         method: init.method,
         credentials: "same-origin",
         cache: "no-store",
+        ...(init.signal === undefined ? {} : { signal: init.signal }),
         ...(init.method === "GET"
           ? {}
           : {

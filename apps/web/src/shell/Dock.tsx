@@ -15,6 +15,7 @@ import {
   moduleMessage,
   modules,
   moduleTooltip,
+  syncPill,
   type Tooltip,
 } from "../shell-model.ts";
 import { managesSites } from "../sites-model.ts";
@@ -205,7 +206,8 @@ export type ShellPage =
   | "people"
   | "asset-types"
   | "audit"
-  | "ai";
+  | "ai"
+  | "conflicts";
 
 export function Dock({
   session,
@@ -216,7 +218,10 @@ export function Dock({
   onPage,
   onSwitchSite,
   onSignOut,
+  inbox,
 }: {
+  /** The Conflict Inbox destination, for roles that have one (Foundation rule 14). */
+  inbox?: { count: number };
   session: Session;
   organisation: string;
   email?: string;
@@ -230,7 +235,7 @@ export function Dock({
   const site = currentSite(session);
   const role = currentRole(session);
   const admin = managesSites(session);
-  const managing = page !== "assets";
+  const managing = page !== "assets" && page !== "conflicts";
   const [tip, setTip] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -307,6 +312,34 @@ export function Dock({
             </li>
           ))}
         </ul>
+        {inbox ? (
+          <>
+            <hr
+              className="dock-divider"
+              style={staggerAt(modules.length + 2)}
+            />
+            <DockButton
+              tooltip={{ title: copy.conflictInbox }}
+              label={
+                inbox.count > 0
+                  ? `${copy.conflictInbox}, ${syncPill({ kind: "needs_review", count: inbox.count }).text}`
+                  : copy.conflictInbox
+              }
+              className={`dock-tile${page === "conflicts" ? " is-active" : ""}`}
+              current={page === "conflicts"}
+              order={modules.length + 2}
+              {...tipFor("conflicts")}
+              onPress={() => onPage("conflicts")}
+            >
+              <Icon id="alert" size={20} />
+              {inbox.count > 0 ? (
+                <span className="dock-count" aria-hidden="true">
+                  {inbox.count.toLocaleString("en-GB")}
+                </span>
+              ) : null}
+            </DockButton>
+          </>
+        ) : null}
         <div className="dock-bottom">
           {admin ? (
             <DockButton

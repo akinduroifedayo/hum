@@ -121,9 +121,12 @@ function toEntry(row: OutboxRow): OutboxEntry {
   };
 }
 
-/** A command's fields are the command, not the record's: it shows through `commandsShown`. */
+/**
+ * A command's fields are the command, not the record's: it shows through
+ * `commandsShown`. A discard changes no field.
+ */
 function enteredFields(change: Change): Record<string, Json> {
-  if (change.op === "command") return {};
+  if (change.op === "command" || change.op === "discard") return {};
   return change.op === "remove"
     ? { deleted_at: change.made_at }
     : change.fields;
@@ -140,6 +143,32 @@ function writtenFields(change: Change, receipt: Receipt): Record<string, Json> {
 /** Unsent, or refused and waiting for a person (WO rule 21): the device shows what was entered. */
 function shownAsEntered(entry: OutboxEntry): boolean {
   return entry.state !== "sent" || entry.receipt?.outcome === "refused";
+}
+
+/**
+ * Refused changes a later discard or corrected resend on the same record
+ * takes care of (WO rule 21). They stop showing at once, and go when the
+ * server answers the discard or resend.
+ */
+function settledRefusals(entries: OutboxEntry[]): Set<string> {
+  const settled = new Set<string>();
+  for (const { change, receipt } of entries) {
+    if (
+      change.op === "discard" &&
+      typeof change.fields.change_id === "string" &&
+      receipt?.outcome !== "refused"
+    )
+      settled.add(change.fields.change_id);
+    if (change.resends) settled.add(change.resends);
+  }
+  return settled;
+}
+
+function withoutSettledRefusals(entries: OutboxEntry[]): OutboxEntry[] {
+  const settled = settledRefusals(entries);
+  return settled.size === 0
+    ? entries
+    : entries.filter((e) => !settled.has(e.change.change_id));
 }
 
 type RecordView = {
@@ -356,6 +385,96 @@ export class DeviceStore {
     });
   }
 
+  /**
+   * Takes back a change that hasn't started uploading (Undo, Foundation rule
+   * 14). False once it is on its way: then it can only be undone on Hum.
+   */
+  withdraw(changeId: string): boolean {
+    return this.db.transaction(() => {
+      const waiting = this.db.get(
+        "SELECT 1 FROM outbox WHERE change_id = ? AND state IN ('saved_on_device', 'queued')",
+        [changeId],
+      );
+      if (waiting)
+        this.db.run("DELETE FROM outbox WHERE change_id = ?", [changeId]);
+      return waiting !== undefined;
+    });
+  }
+
+  /**
+   * Drops a refused change (WO rule 21). It stops showing at once; the
+   * server records the discard in the audit trail when it is sent.
+   */
+  discard(changeId: string): string {
+    return this.db.transaction(() => {
+      const { change } = this.refusedEntry(changeId);
+      return this.enqueue(
+        "discard",
+        change.table,
+        change.record_id,
+        change.site_id,
+        { change_id: changeId },
+        {},
+      );
+    });
+  }
+
+  /**
+   * Sends a refused create or update again, whole, with the person's
+   * corrections (WO rule 21). A create keeps its record id, so changes
+   * queued under it still belong to it. Only corrected fields use the
+   * server's current versions. Untouched fields keep their original bases.
+   */
+  resend(changeId: string, fields: Record<string, Json>): string {
+    return this.db.transaction(() => {
+      const { change } = this.refusedEntry(changeId);
+      const resent = { ...change.fields, ...fields };
+      if (change.op === "create")
+        return this.enqueue(
+          "create",
+          change.table,
+          change.record_id,
+          change.site_id,
+          resent,
+          {},
+          changeId,
+        );
+      if (change.op !== "update")
+        throw new Error(`a refused ${change.op} can't be resent`);
+      const versions =
+        this.serverRecord(change.table, change.record_id)?.row.field_versions ??
+        {};
+      return this.enqueue(
+        "update",
+        change.table,
+        change.record_id,
+        change.site_id,
+        resent,
+        Object.fromEntries(
+          Object.entries(resent).map(([field, value]) => [
+            field,
+            (Object.is(value, change.fields[field]) ? change.base : versions)[
+              field
+            ] ?? 0,
+          ]),
+        ),
+        changeId,
+      );
+    });
+  }
+
+  /** Changes the server refused and nothing has discarded or resent yet, oldest first. */
+  notApplied(): Array<RefusedChange & { seq: number }> {
+    const entries = this.outbox();
+    const settled = settledRefusals(entries);
+    return entries.flatMap((entry) => {
+      const refusal = refusalOf(entry);
+      return refusal && !settled.has(entry.change.change_id)
+        ? [{ ...refusal, seq: entry.seq }]
+        : [];
+    });
+  }
+
   record(table: string, id: string): LocalRecord | undefined {
     return localRecord(
       table,
@@ -396,8 +515,11 @@ export class DeviceStore {
       if (group) group.push(toEntry(row));
       else entries.set(row.record_id, [toEntry(row)]);
     }
+    for (const [id, group] of entries)
+      entries.set(id, withoutSettledRefusals(group));
     const knownConflicts = new Set<string>();
     const openConflicts = new Set<string>();
+    const decided = this.decidedConflicts();
     for (const conflict of this.db.all<{
       id: string;
       open_record: string | null;
@@ -409,7 +531,7 @@ export class DeviceStore {
       [table],
     )) {
       knownConflicts.add(conflict.id);
-      if (conflict.open_record !== null)
+      if (conflict.open_record !== null && !decided.has(conflict.id))
         openConflicts.add(conflict.open_record);
     }
 
@@ -537,6 +659,7 @@ export class DeviceStore {
           [JSON.stringify(receipt), entry.seq],
         );
         this.rebaseLaterEdits(entry, receipt);
+        this.dropSettledRefusal(entry.change, receipt);
       }
     });
   }
@@ -580,7 +703,16 @@ export class DeviceStore {
         const into = redownloading.has(page.site_id)
           ? "redownload_record"
           : "server_record";
-        for (const { table, row } of page.rows)
+        for (const { table, row } of page.rows) {
+          if (table === "sync_refusal_ack") {
+            this.db.run(
+              `DELETE FROM outbox WHERE change_id = ? AND state = 'sent'
+               AND json_extract(receipt, '$.outcome') = 'refused'
+               AND json_extract(change, '$.site_id') = ?`,
+              [row.id, page.site_id],
+            );
+            continue;
+          }
           this.db.run(
             `INSERT INTO ${into} (table_name, id, site_id, version, row)
              VALUES (?, ?, ?, ?, ?)
@@ -589,6 +721,7 @@ export class DeviceStore {
                WHERE excluded.version > ${into}.version`,
             [table, row.id, page.site_id, row.version, JSON.stringify(row)],
           );
+        }
         this.db.run(
           "INSERT OR REPLACE INTO sync_cursor (site_id, value) VALUES (?, ?)",
           [page.site_id, page.cursor],
@@ -644,6 +777,18 @@ export class DeviceStore {
     );
   }
 
+  /** A sent resend, or an accepted discard, ends the refused change it names. */
+  private dropSettledRefusal(change: Change, receipt: Receipt): void {
+    const target =
+      change.op === "discard"
+        ? receipt.outcome === "refused"
+          ? undefined
+          : change.fields.change_id
+        : change.resends;
+    if (typeof target === "string")
+      this.db.run("DELETE FROM outbox WHERE change_id = ?", [target]);
+  }
+
   private rebaseLaterEdits(entry: OutboxEntry, receipt: Receipt): void {
     if (receipt.outcome !== "applied" && receipt.outcome !== "merged") return;
     const written = Object.keys(writtenFields(entry.change, receipt));
@@ -691,6 +836,7 @@ export class DeviceStore {
     siteId: string,
     fields: Record<string, Json>,
     base: Record<string, number>,
+    resends?: string,
   ): string {
     const change: Change = {
       change_id: this.newId(),
@@ -702,6 +848,7 @@ export class DeviceStore {
       base,
       made_at: new Date().toISOString(),
       ...(this.isOffline ? { made_offline: this.isOffline() } : {}),
+      ...(resends ? { resends } : {}),
     };
     this.db.run(
       `INSERT INTO outbox (change_id, table_name, record_id, change, state)
@@ -716,16 +863,18 @@ export class DeviceStore {
     id: string,
     entries: OutboxEntry[],
   ): boolean {
-    const open = this.db.get(
-      `SELECT 1 FROM server_record
-       WHERE table_name = 'sync_conflict'
-         AND json_extract(row, '$.table_name') = ?
-         AND json_extract(row, '$.record_id') = ?
-         AND json_extract(row, '$.status') = 'open'
-       LIMIT 1`,
-      [table, id],
-    );
-    return open !== undefined || this.hasConflictNotYetPulled(entries);
+    const decided = this.decidedConflicts();
+    const open = this.db
+      .all<{ id: string }>(
+        `SELECT id FROM server_record
+         WHERE table_name = 'sync_conflict'
+           AND json_extract(row, '$.table_name') = ?
+           AND json_extract(row, '$.record_id') = ?
+           AND json_extract(row, '$.status') = 'open'`,
+        [table, id],
+      )
+      .some((c) => !decided.has(c.id));
+    return open || this.hasConflictNotYetPulled(entries);
   }
 
   private hasConflictNotYetPulled(entries: OutboxEntry[]): boolean {
@@ -736,12 +885,38 @@ export class DeviceStore {
   }
 
   private entries(table: string, id: string): OutboxEntry[] {
-    return this.db
-      .all<OutboxRow>(
-        "SELECT * FROM outbox WHERE table_name = ? AND record_id = ? ORDER BY seq",
-        [table, id],
-      )
-      .map(toEntry);
+    return withoutSettledRefusals(
+      this.db
+        .all<OutboxRow>(
+          "SELECT * FROM outbox WHERE table_name = ? AND record_id = ? ORDER BY seq",
+          [table, id],
+        )
+        .map(toEntry),
+    );
+  }
+
+  /**
+   * Conflicts the person chose on that Hum hasn't settled yet: a choice
+   * waiting to send, or sent and not yet pulled back. They show as chosen,
+   * not as Needs review (DESIGN.md "After a choice").
+   */
+  private decidedConflicts(): Set<string> {
+    const decided = new Set<string>();
+    for (const change of this.commandsShown("sync_conflict"))
+      if (change.fields.kind === "settle") decided.add(change.record_id);
+      else decided.delete(change.record_id);
+    return decided;
+  }
+
+  private refusedEntry(changeId: string): OutboxEntry {
+    const row = this.db.get<OutboxRow>(
+      "SELECT * FROM outbox WHERE change_id = ? AND state = 'sent'",
+      [changeId],
+    );
+    const entry = row && toEntry(row);
+    if (entry?.receipt?.outcome !== "refused")
+      throw new Error(`${changeId} is not a refused change on this device`);
+    return entry;
   }
 
   private serverRecord(table: string, id: string): ServerRecord | undefined {
