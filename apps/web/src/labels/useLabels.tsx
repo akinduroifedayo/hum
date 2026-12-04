@@ -262,12 +262,10 @@ export function useLabels({
           <button
             type="button"
             className="hum-btn hum-btn--primary"
-            aria-label={words.printMany}
-            title={words.printMany}
             onClick={() => print(selected)}
           >
             <Icon id="printer" size={15} />
-            <span>{words.printMany}</span>
+            {words.printMany}
           </button>
           <button
             type="button"
