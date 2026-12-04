@@ -216,6 +216,8 @@ export const exporting = {
   downloadAgain: "Download again",
   downloadOffline: "Download when you’re back online",
   readyBanner: "Audit trail export is ready",
+  readyAction: "Download",
+  dismiss: "Dismiss",
   failedTitle: "Couldn’t prepare the export",
   failedBody: "Nothing was lost; every entry is still kept.",
   expiredTitle: "This download has expired",

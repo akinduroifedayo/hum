@@ -154,7 +154,7 @@ export function toggleSource(
 export function trailScope(
   identity: { organisationId: string; personId: string },
   siteId: string,
-  maySeeSignIns = false,
+  maySeeSignIns: boolean,
 ): string {
   return `${identity.organisationId}/${identity.personId}/${siteId}/${maySeeSignIns ? "admin" : "regular"}`;
 }
@@ -279,11 +279,13 @@ export function trailReducer(state: TrailState, event: TrailEvent): TrailState {
   }
 }
 
-// Saved copy: the unfiltered trail as last loaded, per organisation, person
-// and site, so it reads offline (`Showing entries loaded before 11:52`).
+// Saved copy: the unfiltered trail as last loaded, per organisation, person,
+// site and role, so it reads offline (`Showing entries loaded before 11:52`).
 // Emails are never kept: whether they show is decided again on screen.
+// v2: copies from before the role was in the scope may hold Admin rows.
 
-const SAVED_PREFIX = "hum.audit.";
+const SAVED_PREFIX = "hum.audit.v2.";
+const OLD_PREFIX = "hum.audit.";
 const SAVED_MAX = 200;
 
 export interface SavedTrail {
@@ -300,6 +302,8 @@ export function readSavedTrail(
 ): SavedTrail | null {
   let raw: string | null;
   try {
+    if (store.getItem(OLD_PREFIX + scope))
+      store.setItem(OLD_PREFIX + scope, "");
     raw = store.getItem(SAVED_PREFIX + scope);
   } catch {
     return null;
@@ -335,9 +339,14 @@ export function readSavedTrail(
   }
 }
 
+const isEmail = (name: string) => /e-?mail/i.test(name);
+
+/** Drops `actorEmail`, any other email on the entry and changed email fields. */
 function withoutEmail(entry: AuditEntryView): AuditEntryView {
-  const { actorEmail: _email, ...rest } = entry;
-  return rest;
+  const kept = Object.fromEntries(
+    Object.entries(entry).filter(([key]) => !isEmail(key)),
+  ) as AuditEntryView;
+  return { ...kept, fields: entry.fields.filter((f) => !isEmail(f.name)) };
 }
 
 export function savedFrom(state: TrailState, at: Date): SavedTrail | null {

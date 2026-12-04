@@ -145,6 +145,7 @@ export const auditCopy = {
   downloadAgain: "Download again",
   downloadOffline: "Download when you’re back online",
   readyToast: "Audit trail export is ready",
+  readyToastAction: "Download",
   failedTitle: "Couldn’t prepare the export",
   failedBody: "Nothing was lost; every entry is still kept.",
   expiredTitle: "This download has expired",

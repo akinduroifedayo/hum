@@ -19,6 +19,7 @@ import {
   AuditContext,
   type AuditContextValue,
 } from "../audit/RecordActivity.tsx";
+import { useAuditExport } from "../audit/useAuditExport.ts";
 import type { AuditApi, AuditEntryView } from "../audit-api.ts";
 import { auditCopy } from "../audit-copy.ts";
 import { mayOpenTrail, type RecordRef, trailScope } from "../audit-model.ts";
@@ -43,7 +44,7 @@ import { managesSites } from "../sites-model.ts";
 import { Dock, type ShellPage } from "./Dock.tsx";
 import { Rail } from "./Rail.tsx";
 import { StatusBar } from "./StatusBar.tsx";
-import { Toast, type ToastMessage } from "./Toast.tsx";
+import { Toast, type ToastAction, type ToastMessage } from "./Toast.tsx";
 import { Tray } from "./Tray.tsx";
 import { WorkSheet } from "./WorkSheet.tsx";
 
@@ -143,9 +144,12 @@ export function Shell({
   const drawerRef = useRef<HTMLElement>(null);
   const drawerId = useId();
 
-  const notify = useCallback((text: string, done = false) => {
-    setToast((last) => ({ id: (last?.id ?? 0) + 1, text, done }));
-  }, []);
+  const notify = useCallback(
+    (text: string, done = false, action?: ToastAction) => {
+      setToast((last) => ({ id: (last?.id ?? 0) + 1, text, done, action }));
+    },
+    [],
+  );
   const clearToast = useCallback(() => setToast(null), []);
 
   useEffect(() => {
@@ -210,6 +214,18 @@ export function Shell({
 
   const auditApi = audit?.api;
   const auditScope = trailScope(assetTypes.identity, site.id, mayPeople);
+  // Mounted here so a ready export's toast reaches the person anywhere in Hum.
+  const auditExports = useAuditExport({
+    api: auditApi,
+    store: assetTypes.store,
+    scope: auditScope,
+    siteId: site.id,
+    enabled: mayTrail,
+    online: sites.online,
+    notify,
+    onSignedOut: sites.onSitesChanged,
+    onRefused: sites.onSitesChanged,
+  });
   const auditContext = useMemo<AuditContextValue | null>(
     () =>
       auditApi
@@ -378,8 +394,9 @@ export function Shell({
             key={`${auditScope}:${trailRecord.visit}`}
             session={session}
             organisation={sites.organisation}
-            identity={assetTypes.identity}
+            scope={auditScope}
             api={audit.api}
+            exports={auditExports}
             store={assetTypes.store}
             online={sites.online}
             layout={layout}
@@ -392,7 +409,6 @@ export function Shell({
               onAssetTypes: () => setPage("asset-types"),
             }}
             initialRecord={trailRecord.record}
-            notify={notify}
             onSignedOut={sites.onSitesChanged}
             onRefused={sites.onSitesChanged}
             openRecord={openRecord}

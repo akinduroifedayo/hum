@@ -37,7 +37,6 @@ import {
   shownTime,
   showsEmails,
   toggleSource,
-  trailScope,
 } from "../audit-model.ts";
 import type { KeyValueStore } from "../device.ts";
 import { peopleCopy } from "../people-copy.ts";
@@ -47,6 +46,7 @@ import { sitesCopy } from "../sites-copy.ts";
 import { InlineChange, Marks, SourceGlyph } from "./AuditEntry.tsx";
 import { EntryRail } from "./EntryRail.tsx";
 import { ExportDialog } from "./ExportDialog.tsx";
+import type { AuditExports } from "./useAuditExport.ts";
 import { useAuditTrail } from "./useAuditTrail.ts";
 
 const SKELETON_AFTER_MS = 300;
@@ -277,8 +277,11 @@ function SkeletonRows({ count, wide }: { count: number; wide: boolean }) {
 export interface AuditTrailPageProps {
   session: Session;
   organisation: string;
-  identity: { organisationId: string; personId: string };
+  /** The shell's scope for this person, site and role (`trailScope`). */
+  scope: string;
   api: AuditApi;
+  /** The shell's export, kept while the person is elsewhere in Hum. */
+  exports: AuditExports;
   store: KeyValueStore;
   online: boolean;
   layout: Layout;
@@ -286,7 +289,6 @@ export interface AuditTrailPageProps {
   nav: ManageNav;
   /** Set when a record's `Open in audit trail` opened the page. */
   initialRecord?: RecordRef | null;
-  notify: (text: string, done?: boolean) => void;
   onSignedOut: () => void;
   onRefused: () => void;
   /** How to open an entry's record from here, or undefined when it can't be. */
@@ -297,22 +299,21 @@ export interface AuditTrailPageProps {
 export function AuditTrailPage({
   session,
   organisation,
-  identity,
+  scope,
   api,
+  exports,
   store,
   online,
   layout,
   filterRef,
   nav,
   initialRecord,
-  notify,
   onSignedOut,
   onRefused,
   openRecord,
 }: AuditTrailPageProps) {
   const site = currentSite(session);
   const compact = layout === "compact";
-  const scope = trailScope(identity, site.id);
   const trail = useAuditTrail({
     api,
     store,
@@ -321,7 +322,6 @@ export function AuditTrailPage({
     timeZone: site.time_zone,
     online,
     initial: initialRecord ? { record: initialRecord } : undefined,
-    notify,
     onSignedOut,
     onRefused,
   });
@@ -348,8 +348,8 @@ export function AuditTrailPage({
   const asOf =
     !online && state.loadedAt ? clockText(state.loadedAt, timeZone) : null;
   const foot = footer(state, applied, online);
-  const strip = exportStrip(trail.job, timeZone, online, trail.downloaded);
-  const preparing = trail.job?.state === "preparing";
+  const strip = exportStrip(exports.job, timeZone, online, exports.downloaded);
+  const preparing = exports.job?.state === "preparing";
   const groups = dayGroups(state.entries, timeZone, now);
   const wideTable = !compact;
 
@@ -445,7 +445,7 @@ export function AuditTrailPage({
               type="button"
               className="hum-btn hum-btn--secondary audit-export-button"
               onClick={() => {
-                trail.clearRun();
+                exports.clearRun();
                 setExporting(true);
               }}
             >
@@ -492,7 +492,7 @@ export function AuditTrailPage({
                   type="button"
                   className="hum-btn hum-btn--primary"
                   disabled={strip.offline}
-                  onClick={() => void trail.download()}
+                  onClick={() => void exports.download()}
                 >
                   {strip.button}
                 </button>
@@ -501,7 +501,7 @@ export function AuditTrailPage({
                   <button
                     type="button"
                     className={`hum-btn ${strip.kind === "failed" ? "hum-btn--primary" : "hum-btn--secondary"}`}
-                    onClick={() => void trail.startExport()}
+                    onClick={() => void exports.retry(trail.filter)}
                   >
                     {strip.button}
                   </button>
@@ -950,9 +950,9 @@ export function AuditTrailPage({
           filters={filterSummary(applied, personName)}
           count={state.total}
           admin={admin}
-          run={trail.run}
+          run={exports.run}
           onExport={() =>
-            void trail.startExport().then((ok) => {
+            void exports.start(trail.filter).then((ok) => {
               if (ok) setExporting(false);
             })
           }

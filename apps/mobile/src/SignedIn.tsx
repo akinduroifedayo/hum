@@ -28,9 +28,17 @@ import {
 } from "./assets/store.ts";
 import { AuditTrailScreen } from "./audit/AuditTrailScreen";
 import { auditApi } from "./audit/api.ts";
+import {
+  type AwayExport,
+  type AwayNotice,
+  watchAwayExport,
+} from "./audit/away.ts";
+import { exporting } from "./audit/copy.ts";
 import { localEditsFor } from "./audit/local.ts";
 import { accessKey, auditMemory } from "./audit/memory.ts";
 import type { RecordPick } from "./audit/model.ts";
+import { ExportNotice } from "./audit/notice";
+import { shareAuditCsv } from "./audit/share-csv.ts";
 import type { AuditAccess } from "./audit/ui";
 import { authApi } from "./auth/api.ts";
 import { firstRun, noSite, signOut } from "./auth/copy.ts";
@@ -107,6 +115,9 @@ export function SignedIn({
     back: ManageOverlay | null;
   } | null>(null);
   const people = useRef(newPeopleMemory());
+  /** A background export left preparing on the Audit trail, followed while away (#74). */
+  const [awayExport, setAwayExport] = useState<AwayExport | null>(null);
+  const [exportNotice, setExportNotice] = useState<AwayNotice | null>(null);
   const [assetsVisible, setAssetsVisible] = useState(false);
   const [catalog, setCatalog] = useState<{
     scope: string;
@@ -427,6 +438,73 @@ export function SignedIn({
     auditShown !== null &&
     mayHere(auditShown, "exportAuditTrail") &&
     mayHere(auditShown, "seeAuditTrail");
+  // Only while this session may still export at the site it was started at.
+  const awaySite = awayExport
+    ? session?.sites.find((s) => s.id === awayExport.siteId)
+    : undefined;
+  const awaySession =
+    session && awaySite ? { ...session, currentSiteCode: awaySite.code } : null;
+  const mayFollowAway =
+    awaySession !== null &&
+    mayHere(awaySession, "exportAuditTrail") &&
+    mayHere(awaySession, "seeAuditTrail");
+  const onTrail = screen === "audit";
+  useEffect(() => {
+    if (!onTrail) return;
+    setAwayExport((away) => (away?.siteId === siteId ? null : away));
+    setExportNotice((notice) => (notice?.siteId === siteId ? null : notice));
+  }, [onTrail, siteId]);
+  useEffect(() => {
+    if (
+      !awayExport ||
+      (onTrail && awayExport.siteId === siteId) ||
+      connection !== "online"
+    )
+      return;
+    if (!mayFollowAway) {
+      setAwayExport(null);
+      return;
+    }
+    return watchAwayExport(
+      auditApi(server, token, awayExport.siteId),
+      awayExport,
+      {
+        notice: (notice) => {
+          setAwayExport(null);
+          setExportNotice(notice);
+        },
+        lost: (error) => callbacks.current.onLost(error),
+        done: () => setAwayExport(null),
+      },
+    );
+  }, [awayExport, onTrail, siteId, connection, mayFollowAway, server, token]);
+  const downloadAway = (notice: AwayNotice) => {
+    setExportNotice(null);
+    // The same authenticated file call as the trail's Download CSV.
+    void auditApi(server, token, notice.siteId)
+      .download(notice.job.id)
+      .then(async (answer) => {
+        if (answer.kind === "ok") {
+          await shareAuditCsv(answer.value);
+          return;
+        }
+        if (answer.kind === "refused") {
+          const { error } = answer.error;
+          if (error === "signed_out" || error === "session_ended")
+            return callbacks.current.onLost(error);
+          if (error === "expired")
+            return Alert.alert(exporting.expiredTitle, exporting.expiredBody, [
+              { text: exporting.ok },
+            ]);
+        }
+        throw new Error("download failed");
+      })
+      .catch(() =>
+        Alert.alert(exporting.title, exporting.couldNotStart, [
+          { text: exporting.ok },
+        ]),
+      );
+  };
   const recordAudit: AuditAccess | null =
     audit && mayOpenTrail
       ? {
@@ -648,10 +726,20 @@ export function SignedIn({
             mayExport={mayOpenTrail}
             status={shellStatus}
             record={auditFrom?.record ?? null}
+            onAway={setAwayExport}
             onClose={() => {
               setScreen(auditFrom?.back ?? null);
               setAuditFrom(null);
             }}
+          />
+        </ShellProvider>
+      ) : null}
+      {exportNotice && (!onTrail || exportNotice.siteId !== siteId) ? (
+        <ShellProvider platform={platform}>
+          <ExportNotice
+            notice={exportNotice}
+            onDownload={() => downloadAway(exportNotice)}
+            onDismiss={() => setExportNotice(null)}
           />
         </ShellProvider>
       ) : null}

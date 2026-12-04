@@ -5,6 +5,7 @@ import {
   type AuditPage,
   auditKinds,
   auditSources,
+  parseAuditFilter,
   roles,
 } from "@hum/session";
 
@@ -154,12 +155,14 @@ const exportStates = ["preparing", "ready", "failed", "expired"] as const;
 
 export function parseAuditExport(body: unknown): AuditExport {
   const o = object(body, "export");
+  const filter = parseAuditFilter(o.filter);
   return {
     state: oneOf(exportStates, o.state, "export.state"),
     id: str(o, "id", "export"),
     count: num(o, "count", "export"),
     startedAt: str(o, "startedAt", "export"),
     finishedAt: strOrNull(o, "finishedAt", "export"),
+    ...(filter ? { filter } : {}),
   };
 }
 

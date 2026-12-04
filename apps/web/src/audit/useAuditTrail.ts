@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type {
-  AuditApi,
-  AuditExport,
-  AuditFailure,
-  AuditFile,
-} from "../audit-api.ts";
-import { auditCopy as words } from "../audit-copy.ts";
+import type { AuditApi, AuditFailure } from "../audit-api.ts";
 import {
   EMPTY_TRAIL,
   failureEffect,
@@ -22,26 +16,6 @@ import {
 } from "../audit-model.ts";
 import type { KeyValueStore } from "../device.ts";
 
-const POLL_MS = 5000;
-
-/** Hands a CSV to the browser's downloads; the link never outlives the click. */
-export function saveFile(file: AuditFile): void {
-  const url = URL.createObjectURL(file.blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = file.name;
-  link.rel = "noopener";
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
-export type ExportRun =
-  | { kind: "idle" }
-  | { kind: "sending" }
-  | { kind: "problem"; text: string };
-
 export function useAuditTrail({
   api,
   store,
@@ -50,7 +24,6 @@ export function useAuditTrail({
   timeZone,
   online,
   initial,
-  notify,
   onSignedOut,
   onRefused,
 }: {
@@ -61,7 +34,6 @@ export function useAuditTrail({
   timeZone: string;
   online: boolean;
   initial?: Partial<TrailFilters>;
-  notify: (text: string, done?: boolean) => void;
   onSignedOut: () => void;
   onRefused: () => void;
 }) {
@@ -162,101 +134,6 @@ export function useAuditTrail({
     fetchPage(true);
   }, [state.savedAt, key, fetchPage]);
 
-  // Export: one per person; a background one is polled until it settles.
-  const [job, setJob] = useState<AuditExport | null>(null);
-  const [downloaded, setDownloaded] = useState(false);
-  const [run, setRun] = useState<ExportRun>({ kind: "idle" });
-  const jobScope = useRef(scope);
-  jobScope.current = scope;
-  const jobRef = useRef(job);
-  jobRef.current = job;
-
-  const readJob = useCallback(() => {
-    const asked = scope;
-    api.latestExport(siteId).then((result) => {
-      if (jobScope.current !== asked) return;
-      if (!result.ok) {
-        if (failureEffect(result.error) !== "offline") fail(result.error);
-        return;
-      }
-      const was = jobRef.current;
-      const next = result.value;
-      if (
-        was?.state === "preparing" &&
-        next?.id === was.id &&
-        next.state !== "preparing"
-      )
-        notify(
-          next.state === "ready" ? words.readyToast : words.failedTitle,
-          next.state === "ready",
-        );
-      if (next?.id !== was?.id) setDownloaded(false);
-      jobRef.current = next;
-      setJob(next);
-    });
-  }, [api, siteId, scope, notify, fail]);
-
-  useEffect(() => {
-    if (online) readJob();
-  }, [online, readJob]);
-
-  useEffect(() => {
-    if (!online || job?.state !== "preparing") return;
-    const timer = setInterval(readJob, POLL_MS);
-    return () => clearInterval(timer);
-  }, [online, job?.state, readJob]);
-
-  const startExport = useCallback(async (): Promise<boolean> => {
-    setRun({ kind: "sending" });
-    const result = await api.startExport(siteId, filterRef.current);
-    if (result.ok) {
-      setRun({ kind: "idle" });
-      if (result.value.kind === "file") {
-        saveFile(result.value.file);
-        notify(words.downloaded, true);
-      } else {
-        setJob(result.value.job);
-        setDownloaded(false);
-      }
-      return true;
-    }
-    // One export per person: one already running is the one to show.
-    if (result.error.error === "export_running") {
-      setRun({ kind: "idle" });
-      readJob();
-      return true;
-    }
-    const effect = failureEffect(result.error);
-    fail(result.error);
-    setRun({
-      kind: "problem",
-      text:
-        effect === "offline"
-          ? words.exportOffline
-          : effect === "refused"
-            ? words.exportRefused
-            : words.exportFailed,
-    });
-    return false;
-  }, [api, siteId, notify, fail, readJob]);
-
-  const download = useCallback(async () => {
-    if (!job) return;
-    const result = await api.download(siteId, job.id);
-    if (result.ok) {
-      saveFile(result.value);
-      setDownloaded(true);
-      return;
-    }
-    if (result.error.error === "expired") setJob({ ...job, state: "expired" });
-    else if (failureEffect(result.error) === "offline")
-      notify(words.downloadOffline);
-    else {
-      fail(result.error);
-      notify(words.exportFailed);
-    }
-  }, [api, siteId, job, notify, fail]);
-
   return {
     filters,
     setFilters,
@@ -265,12 +142,8 @@ export function useAuditTrail({
     state: state.key === key ? state : { ...EMPTY_TRAIL, key },
     reload: () => setReloads((n) => n + 1),
     loadMore,
-    job,
-    downloaded,
-    run,
-    clearRun: () => setRun({ kind: "idle" }),
-    startExport,
-    download,
+    /** The server filter for what is shown, which an export takes. */
+    filter,
   };
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from "react";
 import { auditCopy as words } from "../audit-copy.ts";
 import { auditZoneLabel, exportsInBackground } from "../audit-model.ts";
-import type { ExportRun } from "./useAuditTrail.ts";
+import type { ExportRun } from "./useAuditExport.ts";
 
 /** `Export audit trail` (56-05): the current filters, as a CSV, never grouped. */
 export function ExportDialog({

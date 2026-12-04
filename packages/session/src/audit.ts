@@ -174,6 +174,7 @@ export type AuditExport = {
   count: number;
   startedAt: string;
   finishedAt: string | null;
+  filter?: AuditFilter;
 };
 
 export type AuditError =

@@ -160,8 +160,8 @@ describe("site trail filters", () => {
   });
 
   it("keys answers by organisation, person, site and filters", () => {
-    const a = trailScope({ organisationId: "o", personId: "p" }, "s1");
-    const b = trailScope({ organisationId: "o", personId: "p" }, "s2");
+    const a = trailScope({ organisationId: "o", personId: "p" }, "s1", false);
+    const b = trailScope({ organisationId: "o", personId: "p" }, "s2", false);
     const admin = trailScope(
       { organisationId: "o", personId: "p" },
       "s1",
@@ -284,6 +284,52 @@ describe("saved copy", () => {
     timeZone: TZ,
   };
 
+  it("keeps an Admin's copy apart from the same person as Manager", () => {
+    const store = memoryStore();
+    const who = { organisationId: "o", personId: "p" };
+    const admin = trailScope(who, "s1", true);
+    const manager = trailScope(who, "s1", false);
+    assert.notEqual(admin, manager);
+    writeSavedTrail(store, admin, savedFrom(loaded, new Date()));
+    assert.ok(readSavedTrail(store, admin));
+    assert.equal(readSavedTrail(store, manager), null);
+  });
+
+  it("never reads a copy saved before the role was in the scope", () => {
+    const store = memoryStore();
+    const saved = savedFrom(loaded, new Date());
+    store.setItem("hum.audit.o/p/s1/regular", JSON.stringify(saved));
+    assert.equal(readSavedTrail(store, "o/p/s1/regular"), null);
+    assert.equal(store.getItem("hum.audit.o/p/s1/regular"), "");
+  });
+
+  it("drops email fields as well as the actor's email", () => {
+    const store = memoryStore();
+    const withEmails: TrailState = {
+      ...loaded,
+      entries: [
+        {
+          ...entry("1", { actorEmail: "lena@northfield.example" }),
+          fields: [
+            { name: "Email", before: "a@x.example", after: "b@x.example" },
+            { name: "Name", before: "Lena", after: "Lena Ortiz" },
+          ],
+          personEmail: "p@x.example",
+        } as TrailState["entries"][number],
+      ],
+    };
+    const saved = savedFrom(withEmails, new Date());
+    assert.ok(saved);
+    writeSavedTrail(store, "o/p/s", saved);
+    const raw = store.getItem("hum.audit.v2.o/p/s") ?? "";
+    assert.doesNotMatch(raw, /@/);
+    const read = readSavedTrail(store, "o/p/s");
+    assert.deepEqual(
+      read?.entries[0]?.fields.map((f) => f.name),
+      ["Name"],
+    );
+  });
+
   it("never keeps an email, and stays per person and site", () => {
     const store = memoryStore();
     const saved = savedFrom(loaded, new Date("2026-12-02T17:52:00.000Z"));
@@ -305,7 +351,7 @@ describe("saved copy", () => {
 
   it("reads nothing from a damaged copy", () => {
     const store = memoryStore();
-    store.setItem("hum.audit.o/p/s", "{not json");
+    store.setItem("hum.audit.v2.o/p/s", "{not json");
     assert.equal(readSavedTrail(store, "o/p/s"), null);
   });
 

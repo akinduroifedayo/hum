@@ -490,7 +490,7 @@ describe("audit trail (#74, Foundation rule 13)", () => {
   it("prepares a large export in the background for the person who asked, and only them", async () => {
     const start = await call(manager, `/api/sites/${home.id}/audit/exports`, {
       method: "POST",
-      body: "{}",
+      body: JSON.stringify({ source: "Person" }),
     });
     assert.equal(start.status, 202);
     const job = (await start.json()) as AuditExport;
@@ -501,6 +501,7 @@ describe("audit trail (#74, Foundation rule 13)", () => {
     const ready = (await latest.json()) as AuditExport;
     assert.equal(ready.state, "ready");
     assert.equal(ready.id, job.id);
+    assert.deepEqual(ready.filter, { source: "Person" });
     const file = await call(
       manager,
       `/api/sites/${home.id}/audit/exports/${job.id}`,
@@ -572,7 +573,7 @@ describe("audit trail (#74, Foundation rule 13)", () => {
     );
     const busy = await call(manager, `/api/sites/${home.id}/audit/exports`, {
       method: "POST",
-      body: "{}",
+      body: JSON.stringify({ kind: "Flags" }),
     });
     assert.equal(busy.status, 409);
     assert.equal(

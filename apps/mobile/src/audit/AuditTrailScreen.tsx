@@ -16,6 +16,7 @@ import { SyncPill } from "../shell/parts";
 import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
+import { type AwayExport, JOB_POLL_MS } from "./away.ts";
 import {
   exporting,
   filters as filterCopy,
@@ -57,7 +58,6 @@ import {
 /** Over this, Hum prepares the file in the background (an engineering setting, never shown). */
 export const BACKGROUND_EXPORT = 5_000;
 const SEARCH_WAIT_MS = 250;
-const JOB_POLL_MS = 5_000;
 
 type Picking = "date" | "person" | "record" | "change" | "source" | null;
 
@@ -71,6 +71,7 @@ export function AuditTrailScreen({
   mayExport,
   status,
   record,
+  onAway,
   onClose,
 }: {
   access: AuditAccess;
@@ -78,6 +79,8 @@ export function AuditTrailScreen({
   status: ShellStatus;
   /** Opened from a record's `Open in audit trail`: the Record filter is on. */
   record: RecordPick | null;
+  /** Leaving while an export is preparing: SignedIn follows it from here. */
+  onAway: (away: AwayExport) => void;
   onClose: () => void;
 }) {
   const { colors, platform, scheme, fontScale } = useShell();
@@ -128,7 +131,7 @@ export function AuditTrailScreen({
   const footer = t ? trailFooter(t, older, !offline) : null;
   const showSkeleton = useDelayed(t === null && load === "asking");
 
-  const exports = useExport(access, mayExport, filter, offline);
+  const exports = useExport(access, mayExport, filter, offline, onAway);
 
   const back = useCallback(() => {
     if (open) setOpen(null);
@@ -671,8 +674,19 @@ function useExport(
   mayExport: boolean,
   filter: ReturnType<typeof toAuditFilter>,
   offline: boolean,
+  onAway: (away: AwayExport) => void,
 ) {
   const [job, setJob] = useState<AuditExport | null>(null);
+  const leaving = useRef({ job, siteId: access.scope.siteId, onAway });
+  leaving.current = { job, siteId: access.scope.siteId, onAway };
+  // The polling below stops with this screen; a preparing job is handed on.
+  useEffect(
+    () => () => {
+      const { job: left, siteId, onAway: hand } = leaving.current;
+      if (left?.state === "preparing") hand({ job: left, siteId });
+    },
+    [],
+  );
   const [downloaded, setDownloaded] = useState(false);
   const last = useRef(filter);
   const live = useRef(true);
@@ -732,7 +746,12 @@ function useExport(
   const send = (from: ReturnType<typeof toAuditFilter>) => {
     last.current = from;
     void api.startExport(from).then((answer) => {
-      if (!live.current) return;
+      if (!live.current) {
+        if (answer.kind === "ok" && answer.value.kind === "job") {
+          onAway({ job: answer.value.job, siteId: access.scope.siteId });
+        }
+        return;
+      }
       if (answer.kind === "ok") {
         if (answer.value.kind === "file") void shareCsv(answer.value.csv);
         else {
@@ -794,7 +813,7 @@ function useExport(
       });
     },
     /** Try again or Prepare again, with the filters it was started with. */
-    again: () => send(last.current),
+    again: () => send(job?.filter ?? last.current),
   };
 }
 

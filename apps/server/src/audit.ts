@@ -903,7 +903,8 @@ const EXPORT_COLUMNS = `id::text, person_id::text, site_id::text, filter,
   with_emails, state, entry_count, created_at, updated_at, finished_at,
   expires_at, deleted_at`;
 
-function toExport(row: ExportRow, now = Date.now()): AuditExport {
+function toExport(row: ExportRow, includeFilter = true): AuditExport {
+  const now = Date.now();
   const expired =
     row.deleted_at !== null ||
     (row.state === "ready" &&
@@ -915,6 +916,7 @@ function toExport(row: ExportRow, now = Date.now()): AuditExport {
     count: row.entry_count,
     startedAt: row.created_at.toISOString(),
     finishedAt: row.finished_at?.toISOString() ?? null,
+    ...(includeFilter ? { filter: row.filter } : {}),
   };
 }
 
@@ -1109,6 +1111,18 @@ export function createAuditService({
       if (!filter) return BAD_REQUEST;
       const viewer = await exporter(personId, siteId);
       if ("error" in viewer) return viewer;
+      const open = await pool.query<ExportRow>(
+        `SELECT ${EXPORT_COLUMNS} FROM audit_export
+         WHERE person_id = $1 AND state = 'preparing' AND deleted_at IS NULL`,
+        [personId],
+      );
+      const busy = open.rows[0] && (await settle(open.rows[0]));
+      if (busy && busy.state === "preparing")
+        return {
+          error: "export_running",
+          export: toExport(busy, busy.site_id === siteId),
+        };
+
       const { total } = await readCounts(pool, viewer, filter);
       if (total <= backgroundAbove)
         return {
@@ -1119,14 +1133,6 @@ export function createAuditService({
           ),
         };
 
-      const open = await pool.query<ExportRow>(
-        `SELECT ${EXPORT_COLUMNS} FROM audit_export
-         WHERE person_id = $1 AND state = 'preparing' AND deleted_at IS NULL`,
-        [personId],
-      );
-      const busy = open.rows[0] && (await settle(open.rows[0]));
-      if (busy && busy.state === "preparing")
-        return { error: "export_running", export: toExport(busy) };
       try {
         const id = await withActor(pool, personId, async (tx) => {
           await actAs(tx, viewer.held, "exportAuditTrail");
@@ -1155,7 +1161,10 @@ export function createAuditService({
         );
         const other = again.rows[0];
         if (!other) throw err;
-        return { error: "export_running", export: toExport(other) };
+        return {
+          error: "export_running",
+          export: toExport(other, other.site_id === siteId),
+        };
       }
     },
 

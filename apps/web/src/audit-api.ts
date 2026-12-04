@@ -7,6 +7,7 @@ import {
   auditKinds,
   auditSources,
   isRole,
+  parseAuditFilter,
 } from "@hum/session";
 import * as api from "./api-call.ts";
 
@@ -168,12 +169,14 @@ const exportStates = ["preparing", "ready", "failed", "expired"] as const;
 
 export function parseAuditExport(value: unknown): AuditExport {
   const job = record(value, "export");
+  const filter = parseAuditFilter(job.filter);
   return {
     state: member(exportStates, job.state, "export state"),
     id: text(job.id, "export id"),
     count: count(job.count, "export count"),
     startedAt: text(job.startedAt, "export startedAt"),
     finishedAt: textOrNull(job.finishedAt, "export finishedAt"),
+    ...(filter ? { filter } : {}),
   };
 }
 
