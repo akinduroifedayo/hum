@@ -7,6 +7,7 @@ import {
   nameplateFields,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
+import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { typesScreen } from "../asset-types/copy.ts";
 import {
@@ -138,9 +139,11 @@ export function AssetDetails({
   parent,
   onState,
   onScore,
+  mark,
 }: {
   asset: AssetNode;
   type?: AssetType;
+  mark?: (field: string) => ReactNode;
   location?: { path: string; onOpen: () => void };
   parent?: { path: string; onOpen: () => void };
   /** Change state, for roles that may (#71). */
@@ -195,13 +198,18 @@ export function AssetDetails({
         title={type ? copy.typeFields(type.name) : copy.nameplate}
         foot={!type && asset.asset_type_id ? copy.typeUnavailable : undefined}
       >
-        {nameplateFields.map((key) => (
-          <InfoRow
-            key={key}
-            label={nameplateLabels[key]}
-            value={asset[key] ?? copy.mapEmpty}
-          />
-        ))}
+        {nameplateFields.map((key) => {
+          const label = nameplateLabels[key];
+          const value = asset[key] ?? copy.mapEmpty;
+          const review = mark?.(key);
+          return review ? (
+            <NameplateReviewRow key={key} label={label} value={value}>
+              {review}
+            </NameplateReviewRow>
+          ) : (
+            <InfoRow key={key} label={label} value={value} />
+          );
+        })}
         {extra?.live.map(({ field, value }) => (
           <InfoRow
             key={field.id}
@@ -250,6 +258,43 @@ export function AssetDetails({
   );
 }
 
+function NameplateReviewRow({
+  label,
+  value,
+  children,
+}: {
+  label: string;
+  value: string;
+  children: ReactNode;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const stacked = fontScale >= largeTextScale;
+  return (
+    <View
+      style={[
+        styles.reviewRow,
+        { minHeight: platform === "ios" ? 56 : 66 },
+        stacked && styles.reviewStack,
+      ]}
+    >
+      <HumText type="body-large" color={colors.textPrimary}>
+        {label}
+      </HumText>
+      <View style={stacked ? styles.reviewStack : styles.reviewValueAndMark}>
+        <HumText
+          type={stacked ? "body" : "body-large"}
+          mono={stacked}
+          color={colors.textSecondary}
+          style={styles.reviewValue}
+        >
+          {value}
+        </HumText>
+        {children}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   row: {
     minHeight: 56,
@@ -262,4 +307,25 @@ const styles = StyleSheet.create({
   detail: { gap: spacing.md },
   inset: { marginHorizontal: screenMargin },
   tags: { flexDirection: "row", gap: spacing.sm },
+  reviewRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  reviewValueAndMark: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    flexWrap: "wrap",
+    columnGap: spacing.sm,
+  },
+  reviewStack: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: spacing.unit,
+  },
+  reviewValue: { flexShrink: 1 },
 });

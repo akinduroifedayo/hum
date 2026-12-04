@@ -10,6 +10,7 @@ import { conflictsCopy } from "../src/conflicts-copy.ts";
 import {
   answerSettled,
   deviceLabel,
+  fieldReviews,
   holdSettled,
   inboxKey,
   madeAt,
@@ -344,5 +345,80 @@ describe("the web Conflict Inbox (#76)", () => {
         : [v],
     );
     assertNoBannedTerms(strings.map(String));
+  });
+});
+
+describe("a record's field marks and pinned Activity rows (#235)", () => {
+  const CHILLER = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+  function clashes(seesAll: boolean): ConflictsView {
+    const at = (
+      id: string,
+      author: string,
+      over: Record<string, unknown>,
+      detail = true,
+    ) => ({ row: { ...row(id, author, detail), ...over }, record });
+    return parseConflictsView({
+      open: [
+        at("c-name", ME, {}),
+        at("c-inside", SAM, { field: "parent_id" }, seesAll),
+        at("c-chiller", ME, {
+          record_id: CHILLER,
+          table_name: "asset",
+          field: "serial_number",
+        }),
+        at("c-done", ME, { field: "code", status: "resolved" }),
+      ],
+      refused: [
+        {
+          change_id: "refused-1",
+          site_id: SITE,
+          table_name: "location",
+          record_id: PUMP,
+          op: "update",
+          fields: { code: "X" },
+          reason: "invalid",
+          received_at: "2026-12-04T10:20:00.000Z",
+          record: null,
+        },
+      ],
+      settled_first: [],
+      may_settle_own: true,
+      sees_all: seesAll,
+    });
+  }
+
+  it("marks each open clash on its own record and field, never a refusal or a settled one", () => {
+    const pump = fieldReviews(clashes(true), SAM, true, "location", PUMP);
+    assert.deepEqual(pump.map((r) => [r.conflictId, r.field]).sort(), [
+      ["c-inside", "parent_id"],
+      ["c-name", "name"],
+    ]);
+    assert.deepEqual(
+      fieldReviews(clashes(true), SAM, true, "asset", CHILLER).map((r) => [
+        r.conflictId,
+        r.field,
+      ]),
+      [["c-chiller", "serial_number"]],
+    );
+    assert.deepEqual(fieldReviews(clashes(true), SAM, true, "asset", PUMP), []);
+  });
+
+  it("links to the Inbox only where this person may settle that same clash", () => {
+    const planner = fieldReviews(clashes(false), ME, true, "location", PUMP);
+    const linked = Object.fromEntries(
+      planner.map((r) => [r.conflictId, r.inboxItemId]),
+    );
+    assert.deepEqual(linked, { "c-name": "c-name", "c-inside": null });
+    assert.equal(
+      planner.find((r) => r.conflictId === "c-inside")?.createdAt,
+      null,
+    );
+    const supervisor = fieldReviews(clashes(true), SAM, true, "location", PUMP);
+    assert.ok(supervisor.every((r) => r.inboxItemId === r.conflictId));
+    assert.ok(
+      fieldReviews(clashes(true), SAM, false, "location", PUMP).every(
+        (r) => r.inboxItemId === null,
+      ),
+    );
   });
 });

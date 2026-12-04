@@ -8,6 +8,9 @@ export const conflictsCopy = {
   mine: "Mine",
   yours: "Needs review · yours",
   clashed: "Two values clashed",
+  twoValues: "Needs review · 2 values",
+  reviewInInbox: "Review in Conflict Inbox",
+  openClashes: "Open clashes",
   settledFirstGroup: "Settled first by someone else",
   settledFirstPill: "Settled first by someone else",
   of: (n: number, total: number) => `${n} of ${total.toLocaleString("en-GB")}`,
@@ -94,6 +97,8 @@ export const conflictsCopy = {
   failed: "Hum couldn’t apply that choice.",
   tooLateToUndo: "Too late to undo: the choice was kept.",
   recordNeedsReview: (field: string) => `${field} needs review`,
+  showFieldActivity: (field: string) =>
+    `${field} needs review, 2 values. Show in Activity`,
   fieldsNeedReview: (n: number) => `${n} fields need review`,
   settleInInbox: "Settle in Conflict Inbox",
   noun: (table: string) =>

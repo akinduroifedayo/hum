@@ -1,6 +1,8 @@
 import {
   type ConflictDetail,
   conflictFieldLabel,
+  type FieldReview,
+  fieldReviewsOf,
   type Keep,
   type LocationTree,
   parseConflictCommand,
@@ -155,6 +157,29 @@ export function reviewOf(
         : copy.fieldsNeedReview(fields.length),
     itemId: visible?.id ?? null,
   };
+}
+
+export function fieldReviews(
+  view: ConflictsView | null,
+  personId: string,
+  mayInbox: boolean,
+  table: string,
+  id: string,
+): FieldReview[] {
+  if (!view) return [];
+  const settleable = new Set(
+    mayInbox
+      ? queueOf(view, personId, "everyone").items.flatMap((i) =>
+          i.kind === "clash" ? [i.id] : [],
+        )
+      : [],
+  );
+  return fieldReviewsOf(
+    view.open.map((o) => o.conflict),
+    table,
+    id,
+    settleable,
+  );
 }
 
 /** The device a value was entered on, in the record's words. */

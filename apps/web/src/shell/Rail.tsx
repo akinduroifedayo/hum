@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { whenText } from "../asset-lifecycle-model.ts";
 import { assetsCopy, lifecycleCopy } from "../assets-copy.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ActivityList, RailTabs } from "../locations/AssetActivity.tsx";
 import type { Assets } from "../locations/useAssets.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
@@ -56,6 +57,9 @@ export function Rail({
         )}
       </div>
       <div className="rail-body">
+        {tabs && assets.railTab === "activity" ? (
+          <OpenClashes table="location" id={selected} />
+        ) : null}
         {tabs && assets.railTab === "activity" && record ? (
           <RecordActivity activity={record} />
         ) : tabs && assets.railTab === "activity" ? (
@@ -106,10 +110,11 @@ function Details({
   const { tree, rows } = load;
   const self = selected === null ? undefined : tree.get(selected);
   const path = self ? tree.path(self.id) : [];
-  const items: [string, string][] = [
+  const items: [string, string, string?][] = [
     [words.rows.code, self ? self.code : siteCode],
   ];
-  if (self) items.push([words.rows.inside, path.at(-1)?.name ?? siteName]);
+  if (self)
+    items.push([words.rows.inside, path.at(-1)?.name ?? siteName, "parent_id"]);
   items.push(
     [words.rows.directlyInside, words.number(tree.children(selected).length)],
     [
@@ -129,11 +134,19 @@ function Details({
   return (
     <>
       <dl className="rail-rows loc-rail-rows">
-        {items.map(([label, value]) => (
+        {items.map(([label, value, field]) => (
           <div key={label} className="rail-row">
             <dt>{label}</dt>
             <dd className={label === words.rows.code ? "loc-code" : undefined}>
               {value}
+              {self && field && assets ? (
+                <FieldMark
+                  table="location"
+                  id={self.id}
+                  field={field}
+                  onOpen={() => assets.setRailTab("activity")}
+                />
+              ) : null}
             </dd>
           </div>
         ))}

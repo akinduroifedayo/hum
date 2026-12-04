@@ -39,7 +39,7 @@ import {
 } from "../conflicts/ReviewBanner.tsx";
 import { useConflicts } from "../conflicts/useConflicts.ts";
 import type { ConflictsApi } from "../conflicts-api.ts";
-import { queueOf, reviewOf } from "../conflicts-model.ts";
+import { fieldReviews, queueOf, reviewOf } from "../conflicts-model.ts";
 import { deviceId, type KeyValueStore } from "../device.ts";
 import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
@@ -242,6 +242,8 @@ export function Shell({
     [setPage],
   );
   const clearInboxOpening = useCallback(() => setInboxOpening(null), []);
+  const [reviewTarget, setReviewTarget] = useState<string | null>(null);
+  const landed = useCallback(() => setReviewTarget(null), []);
   const reviewContext = useMemo<ReviewContextValue>(
     () => ({
       review: (table, id) => {
@@ -254,8 +256,28 @@ export function Shell({
         return found && (mayInbox ? found : { ...found, itemId: null });
       },
       onSettle: openInbox,
+      fields: (table, id) =>
+        fieldReviews(
+          conflicts.view,
+          assetTypes.identity.personId,
+          mayInbox,
+          table,
+          id,
+        ),
+      target: reviewTarget,
+      openReview: setReviewTarget,
+      landed,
+      timeZone: site.time_zone,
     }),
-    [conflicts.view, assetTypes.identity.personId, mayInbox, openInbox],
+    [
+      conflicts.view,
+      assetTypes.identity.personId,
+      mayInbox,
+      openInbox,
+      reviewTarget,
+      landed,
+      site.time_zone,
+    ],
   );
   const mayAi = ai !== undefined && mayHere(session, "editSites");
   const lostAi = page === "ai" && !mayAi;

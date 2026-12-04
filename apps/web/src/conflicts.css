@@ -398,3 +398,56 @@ kbd {
 .inbox-toast-region .shell-toast {
   pointer-events: auto;
 }
+
+.field-review-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  margin-inline-start: var(--space-sm);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--signal-redline-text);
+  font: inherit;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  min-block-size: 24px;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.field-review-mark:focus-visible,
+.open-clash:focus-visible {
+  outline: 2px solid var(--signal-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.asset-values dd:has(> .field-review-mark) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-sm);
+}
+.asset-values dd > .field-review-mark {
+  min-inline-size: 0;
+  margin-inline-start: 0;
+}
+.field-review-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--signal-redline);
+}
+.open-clashes {
+  margin-bottom: var(--space-lg);
+}
+.open-clash .audit-activity-icon.is-clash {
+  background: var(--signal-redline-bg);
+  color: var(--signal-redline-text);
+}
+.open-clash-review {
+  justify-self: start;
+  margin-top: var(--space-unit);
+}

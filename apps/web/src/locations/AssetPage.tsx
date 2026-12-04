@@ -21,6 +21,7 @@ import {
   assetsCopy as words,
 } from "../assets-copy.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { critChip, setsLevelText, sourcesText } from "../criticality-model.ts";
 import {
@@ -240,6 +241,10 @@ export function AssetPage({
   const fields =
     detail?.ok && type ? assetFieldsOf(type, detail.value.field_values) : null;
   const setsLevel = setsLevelText(row.criticality);
+  const openActivity = () => assets.setRailTab("activity");
+  const mark = (field: string) => (
+    <FieldMark table="asset" id={row.id} field={field} onOpen={openActivity} />
+  );
   return (
     <div className="asset-page">
       {row.state === "retired" ? (
@@ -256,8 +261,10 @@ export function AssetPage({
           />
           <div>
             <h1 className="hum-type-title-page loc-name">{row.name}</h1>
+            {mark("name")}
             <p className="asset-meta">
               <span className="loc-code">{row.code}</span>
+              {mark("code")}
               {type ? <> · {type.name}</> : null}
               {childTotal > 0 ? <> · {words.childCount(childTotal)}</> : null}
             </p>
@@ -313,6 +320,7 @@ export function AssetPage({
               {type ? words.typeFields(type.name) : words.nameplate}
             </h2>
             {type ? <p>{words.fromType(type.name)}</p> : null}
+            {mark("field_values")}
           </div>
           {assets.catalogFailed && row.asset_type_id ? (
             <div className="loc-failed" role="alert">
@@ -334,6 +342,7 @@ export function AssetPage({
                   key={field}
                   label={nameplateLabels[field]}
                   mono={field === "serial_number"}
+                  mark={mark(field)}
                 >
                   {value && field === "installed_on"
                     ? dateText(value)
@@ -443,10 +452,12 @@ function Value({
   mono,
   action,
   sub,
+  mark,
   children,
 }: {
   label: string;
   mono?: boolean;
+  mark?: ReactNode;
   /** An inline text action, shown only to roles that may use it. */
   action?: { label: string; run: () => void };
   sub?: string;
@@ -469,6 +480,7 @@ function Value({
       <dd className={mono ? "loc-code" : undefined}>
         {children}
         {sub ? <small className="asset-rail-sub">{sub}</small> : null}
+        {mark}
       </dd>
     </div>
   );
@@ -525,6 +537,9 @@ export function AssetRail({
         />
       </div>
       <div className="rail-body">
+        {assets.railTab === "activity" ? (
+          <OpenClashes table="asset" id={asset.id} />
+        ) : null}
         {assets.railTab === "activity" && record ? (
           <RecordActivity activity={record} />
         ) : assets.railTab === "activity" ? (
@@ -570,7 +585,17 @@ export function AssetRail({
                 {setBy ? <span>{setBy}</span> : null}
               </span>
             </Value>
-            <Value label={words.type}>
+            <Value
+              label={words.type}
+              mark={
+                <FieldMark
+                  table="asset"
+                  id={asset.id}
+                  field="asset_type_id"
+                  onOpen={() => assets.setRailTab("activity")}
+                />
+              }
+            >
               {type?.name ?? (asset.asset_type_id ? "—" : words.noType)}
             </Value>
             <Value

@@ -4,6 +4,7 @@ import {
   assetsCopy as assetWords,
   lifecycleCopy as lifecycleWords,
 } from "../assets-copy.ts";
+import { FieldMark } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { LabelChoice, type LabelSelection } from "../labels/LabelChoice.tsx";
 import { labelsCopy as labelWords } from "../labels-copy.ts";
@@ -564,6 +565,15 @@ function Contents({
   const renaming = (id: string) =>
     edit.kind === "renaming" && edit.id === id ? edit : null;
   const renameSelf = self ? renaming(self.id) : null;
+  const mark = (field: string) =>
+    self ? (
+      <FieldMark
+        table="location"
+        id={self.id}
+        field={field}
+        onOpen={() => assets.setRailTab("activity")}
+      />
+    ) : null;
 
   return (
     <>
@@ -571,6 +581,7 @@ function Contents({
         <p className="loc-eyebrow">
           <span className="loc-code">{self ? self.code : siteCode}</span>
           {self ? words.location : words.site}
+          {mark("code")}
         </p>
         {renameSelf && self ? (
           <DraftForm
@@ -586,6 +597,7 @@ function Contents({
         ) : (
           <h1 className="hum-type-title-page loc-name">{name}</h1>
         )}
+        {renameSelf ? null : mark("name")}
         {count > 0 ? (
           <p className="loc-subtitle">
             {words.inside(direct, all)} ·{" "}
