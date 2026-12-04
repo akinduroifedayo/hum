@@ -285,6 +285,7 @@ export function AssetsTab({
     placeRef?.kind ?? "asset",
     placeRef?.id ?? "",
     data.revision,
+    asset?.version,
   );
   // Every role but Requester (DESIGN.md #56 role permissions).
   const maySeeActivity = data.audit?.maySee === true && placeRef !== null;
