@@ -189,20 +189,37 @@ describe("asset types: the starter library and the database's rules", () => {
         fields: JSON.stringify(fields),
       }),
     );
-  const addAsset = (
+  const places = new Map<string, Promise<string>>();
+  const placeOn = (on: Site) => {
+    let place = places.get(on.id);
+    if (!place) {
+      place = write((tx) =>
+        createRecord(tx, "location", {
+          site_id: on.id,
+          name: "Sample area",
+        }),
+      ).then((l) => l.id);
+      places.set(on.id, place);
+    }
+    return place;
+  };
+  const addAsset = async (
     on: Site,
     type: AssetType | null,
     values: Record<string, unknown>,
     name = "Sample asset",
-  ) =>
-    write((tx) =>
+  ) => {
+    const location_id = await placeOn(on);
+    return write((tx) =>
       createRecord<Asset>(tx, "asset", {
         site_id: on.id,
+        location_id,
         asset_type_id: type?.id ?? null,
         name,
         field_values: JSON.stringify(values),
       }),
     );
+  };
   const setValues = (asset: Asset, values: Record<string, unknown>) =>
     write((tx) =>
       updateRecord<Asset>(tx, "asset", asset.id, {
@@ -337,13 +354,15 @@ describe("asset types: the starter library and the database's rules", () => {
         if (file < "0009")
           fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
       await migrate(old, dir);
+      const next = "0009_asset_types.sql";
+      fs.copyFileSync(path.join(migrationsDir, next), path.join(dir, next));
       const org = await withActor(old, MANAGER, (tx) =>
         createRecord<Organisation>(tx, "organisation", {
           name: "Older Works",
           units: "us",
         }),
       );
-      assert.deepEqual(await migrate(old), ["0009_asset_types.sql"]);
+      assert.deepEqual(await migrate(old, dir), ["0009_asset_types.sql"]);
       const types = await old.query<AssetType & { by: string }>(
         `SELECT t.*, a.created_by AS by FROM asset_type t
          JOIN audit_entry a ON a.record_id = t.id AND a.action = 'create'
@@ -530,6 +549,13 @@ describe("asset types: the starter library and the database's rules", () => {
       await write((tx) =>
         updateRecord(tx, "asset", asset.id, { state: "retired" }),
       );
+      await refused(
+        setFields(type, [{ ...f, kind: "text" }]),
+        "asset_type_kind_locked",
+      );
+      await write((tx) =>
+        updateRecord(tx, "asset", asset.id, { state: "in_storage" }),
+      );
       await write((tx) => removeRecord(tx, "asset", asset.id));
       await refused(
         setFields(type, [{ ...f, kind: "text" }]),
@@ -588,9 +614,11 @@ describe("asset types: the starter library and the database's rules", () => {
     const ready = new Promise<void>((resolve) => {
       inserted = resolve;
     });
+    const location_id = await placeOn(north);
     const writer = write(async (tx) => {
       await createRecord(tx, "asset", {
         site_id: north.id,
+        location_id,
         asset_type_id: type.id,
         name: "Racing asset",
         field_values: JSON.stringify({ [f.id]: 5 }),

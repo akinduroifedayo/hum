@@ -1,4 +1,4 @@
-import { sessionFromView } from "@hum/session";
+import { roleShownAt, sessionFromView } from "@hum/session";
 import type { Profile } from "./profile.ts";
 
 export interface SiteChoice {
@@ -14,7 +14,7 @@ export function siteChoices(profile: Profile): SiteChoice[] {
   return session.sites.map((site) => ({
     code: site.code,
     name: site.name,
-    role: session.roleAt[site.code] ?? "",
+    role: roleShownAt(session, site.code) ?? "",
     lastOpened: site.code === profile.siteCode,
   }));
 }

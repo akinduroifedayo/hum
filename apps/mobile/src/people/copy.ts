@@ -171,4 +171,19 @@ export const refusedAction = {
   end: "end this person’s access",
   restore: "restore this person’s access",
   unlock: "unlock this person’s sign-in",
+  roles: "change this person’s roles",
+};
+
+export const roleSheet = {
+  changeAt: (site: string) => `Change roles at ${site}`,
+  changeCompany: "Change company-level role",
+  giveAt: (site: string) => `Give a role at ${site}`,
+  save: "Save",
+  removeSiteRoles: "Remove site roles",
+  companyRoleStillApplies: "The company-level role still applies at this site.",
+  staleRoles:
+    "Someone changed these roles while the editor was open. Review the current roles before saving again.",
+  changed: (first: string) => `${first}’s roles changed`,
+  lastAdmin:
+    "Hum needs at least one company-level Admin. Give someone else Admin first.",
 };

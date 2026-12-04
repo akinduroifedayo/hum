@@ -1,18 +1,24 @@
-import type { RefObject } from "react";
+import { type RefObject, useMemo, useRef, useState } from "react";
+import { assetsCopy as assetWords } from "../assets-copy.ts";
+import { assetNavigation, searchAssets } from "../assets-model.ts";
 import { LocationTree } from "../locations/LocationTree.tsx";
+import type { Assets } from "../locations/useAssets.ts";
 import type { Locations } from "../locations/useLocations.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
+import { MATCH_LIMIT } from "../locations-model.ts";
 import { copy } from "../shell-model.ts";
 import { Icon } from "./Icon.tsx";
 
 export function Tray({
   locations,
+  assets,
   filterRef,
   siteName,
   onClose,
   onOpened,
 }: {
   locations: Locations;
+  assets: Assets;
   filterRef: RefObject<HTMLInputElement | null>;
   siteName: string;
   onClose?: () => void;
@@ -20,27 +26,92 @@ export function Tray({
   onOpened?: () => void;
 }) {
   const { state, dispatch } = locations;
-  const { query, search, load } = state;
+  const { query, search, load, expanded } = state;
+  const [list, setList] = useState(false);
+  const scrolling = useRef<HTMLDivElement>(null);
+  const assetSearch = useMemo(
+    () =>
+      query.trim() === ""
+        ? null
+        : searchAssets(assets.tree, assets.rows, query, MATCH_LIMIT),
+    [assets.tree, assets.rows, query],
+  );
+  const rows = useMemo(
+    () =>
+      assetNavigation({
+        tree: assets.tree,
+        assets: assets.rows,
+        siteName,
+        expanded: new Set([...expanded, ...assets.expanded]),
+        locationSearch: search,
+        assetSearch,
+        list,
+      }),
+    [
+      assets.tree,
+      assets.rows,
+      assets.expanded,
+      expanded,
+      siteName,
+      search,
+      assetSearch,
+      list,
+    ],
+  );
+  const count = (search?.total ?? 0) + (assetSearch?.total ?? 0);
+  const matches =
+    (search?.matched.size ?? 0) + (assetSearch?.matches.size ?? 0);
+  const changeQuery = (query: string) => {
+    if (scrolling.current) scrolling.current.scrollTop = 0;
+    dispatch({ type: "query_changed", query });
+  };
   const reset = () => {
-    dispatch({ type: "query_changed", query: "" });
+    changeQuery("");
     filterRef.current?.focus();
   };
 
   return (
     <>
       <div className="tray-head">
-        <div className="tray-title">
-          <h2 className="hum-type-title-section">{copy.assets}</h2>
-          {onClose ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary tray-close"
-              aria-label={words.closeTree}
-              onClick={onClose}
+        <div className="tray-title asset-tray-title">
+          <h2 className="hum-type-title-section">
+            {copy.assets}
+            {assets.view?.ok ? (
+              <span className="tray-count">
+                {words.number(assets.rows.length)}
+              </span>
+            ) : null}
+          </h2>
+          <div className="asset-tray-controls">
+            <fieldset
+              className="hum-segmented asset-view-switch"
+              aria-label={assetWords.view}
             >
-              <Icon id="close" size={16} />
-            </button>
-          ) : null}
+              {[false, true].map((mode) => (
+                <button
+                  key={mode ? "list" : "tree"}
+                  type="button"
+                  aria-pressed={list === mode}
+                  onClick={() => {
+                    if (scrolling.current) scrolling.current.scrollTop = 0;
+                    setList(mode);
+                  }}
+                >
+                  {mode ? assetWords.list : assetWords.tree}
+                </button>
+              ))}
+            </fieldset>
+            {onClose ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary tray-close"
+                aria-label={words.closeTree}
+                onClick={onClose}
+              >
+                <Icon id="close" size={16} />
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="tray-filter">
           <Icon id="search" size={14} />
@@ -48,18 +119,31 @@ export function Tray({
             ref={filterRef}
             type="search"
             className="hum-input"
-            aria-label={words.findLabel}
+            aria-label={assetWords.find}
             aria-keyshortcuts="/"
-            placeholder={words.findPlaceholder}
+            placeholder={assetWords.find}
             value={query}
-            onChange={(e) =>
-              dispatch({ type: "query_changed", query: e.target.value })
-            }
-            onKeyDown={(e) => {
-              if (e.key === "Escape" && query !== "") {
-                e.preventDefault();
-                e.stopPropagation();
+            onChange={(event) => changeQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && query !== "") {
+                event.preventDefault();
+                event.stopPropagation();
                 reset();
+              } else if (event.key === "Enter" && search) {
+                const first = rows.find((row) => row.match);
+                if (!first) return;
+                event.preventDefault();
+                if (first.asset) assets.openAsset(first.asset);
+                else assets.openLocation(first.id);
+                onOpened?.();
+              } else if (event.key === "ArrowDown") {
+                const navigation =
+                  scrolling.current?.querySelector<HTMLElement>(
+                    '[role="tree"], [role="listbox"]',
+                  );
+                if (!navigation) return;
+                event.preventDefault();
+                navigation.focus();
               }
             }}
           />
@@ -82,12 +166,12 @@ export function Tray({
           <p className="tray-scope">{words.searching(siteName)}</p>
         ) : null}
       </div>
-      <div className="tray-body loc-tray-body">
-        {search && search.total === 0 ? (
+      <div className="tray-body loc-tray-body" ref={scrolling}>
+        {search && count === 0 ? (
           <div className="tray-empty" role="status">
             <p className="tray-empty-title">{words.noResults(search.query)}</p>
             <p className="hum-type-body tray-empty-hint">
-              {words.noResultsHint}
+              {assetWords.searchHint}
             </p>
             <button
               type="button"
@@ -97,24 +181,27 @@ export function Tray({
               {words.resetSearch}
             </button>
           </div>
+        ) : list && rows.length === 0 && assets.view?.ok ? (
+          <p className="tray-empty tray-empty-title">{assetWords.noAssets}</p>
         ) : (
           <LocationTree
             locations={locations}
+            assets={assets}
+            rows={rows}
+            scrolling={scrolling}
+            list={list}
             siteName={siteName}
             onOpened={onOpened}
           />
         )}
-        {search && search.total > search.matched.size ? (
-          <p className="tray-more" role="status">
-            {words.moreMatches(search.matched.size, search.total)}
-          </p>
-        ) : null}
       </div>
       <div className="tray-foot">
         <span>{siteName}</span>
         {load.kind === "loaded" ? (
           <span className="tray-foot-count">
-            {words.locationCount(load.rows.length)}
+            {search && count > matches
+              ? words.moreMatches(matches, count)
+              : words.locationCount(load.rows.length)}
           </span>
         ) : null}
       </div>

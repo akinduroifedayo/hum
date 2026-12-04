@@ -1,7 +1,11 @@
 import {
+  mayMakeRoleEdit,
+  openRoleEdit,
   type PersonDetail,
   type PersonRow,
   type PersonWithLink,
+  type RoleEdit,
+  roleEditChange,
   siteClock,
 } from "@hum/session";
 import {
@@ -36,6 +40,7 @@ import {
   peopleScreen,
   personScreen,
   refusedAction,
+  roleSheet,
 } from "./copy.ts";
 import {
   endingRoles,
@@ -51,6 +56,7 @@ import {
   signInLock,
   siteChips,
 } from "./model.ts";
+import { RolesSheet } from "./RolesSheet";
 import {
   ActionRow,
   Avatar,
@@ -65,7 +71,7 @@ import {
   shareLink,
 } from "./ui";
 
-type Working = "link" | "end" | "restore" | "unlock" | null;
+type Working = "link" | "end" | "restore" | "unlock" | "roles" | null;
 
 const NOTICE_MS = 4000;
 
@@ -114,6 +120,7 @@ export function PersonScreen({
     () => memory.people.get(id) ?? null,
   );
   const [working, setWorking] = useState<Working>(null);
+  const [editing, setEditing] = useState<RoleEdit | null>(null);
   const [shared, setShared] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const detailRequest = useRef(0);
@@ -168,6 +175,9 @@ export function PersonScreen({
         case "unreachable":
           on.onUnreachable();
           break;
+        case "last_admin":
+          setNotice(roleSheet.lastAdmin);
+          break;
       }
       return false;
     },
@@ -202,7 +212,18 @@ export function PersonScreen({
     send().then((answer) => {
       setWorking(null);
       const result = outcome(answer);
-      if (result.kind === "stale") return load();
+      // An open role sheet closes on any answer but no connection.
+      if (result.kind !== "unreachable") setEditing(null);
+      if (result.kind === "stale") {
+        if (
+          answer.kind === "refused" &&
+          answer.error.error === "roles_changed"
+        ) {
+          setNotice(roleSheet.staleRoles);
+          callbacks.current.onChanged();
+        }
+        return load();
+      }
       if (!settle(result, action)) return;
       detailRequest.current++;
       callbacks.current.onChanged();
@@ -246,6 +267,27 @@ export function PersonScreen({
         onRestored(result);
       },
     );
+
+  const saveRoles = (edit: RoleEdit) => {
+    if (!detail) return;
+    act(
+      "roles",
+      refusedAction.roles,
+      () => api.changeRoles(id, roleEditChange(edit)),
+      ({ person }) => {
+        if (!person) return callbacks.current.onBack();
+        keep(person);
+        setNotice(roleSheet.changed(firstName(person.name)));
+      },
+    );
+  };
+  const openEdit = (target: Parameters<typeof openRoleEdit>[1]) => {
+    if (detail && live && !working) setEditing(openRoleEdit(detail, target));
+  };
+  const shownEdit =
+    editing && detail && live && mayMakeRoleEdit(detail, editing)
+      ? editing
+      : null;
 
   const shown = detail ?? row;
   const first = shown ? firstName(shown.name) : "";
@@ -328,6 +370,7 @@ export function PersonScreen({
             shared={shared}
             onShare={share}
             onEnd={end}
+            onEdit={openEdit}
           />
         ) : null}
       </ScrollView>
@@ -342,6 +385,19 @@ export function PersonScreen({
       ) : null}
       {notice ? (
         <Snackbar text={notice} bottom={insets.bottom + spacing.lg} />
+      ) : null}
+      {shownEdit && detail ? (
+        <RolesSheet
+          person={detail}
+          edit={shownEdit}
+          live={live}
+          busy={working === "roles"}
+          onEdit={setEditing}
+          onSave={saveRoles}
+          onClose={() => {
+            if (working !== "roles") setEditing(null);
+          }}
+        />
       ) : null}
     </View>
   );
@@ -449,19 +505,19 @@ function SiteRow({
   current,
   chips,
   muted,
+  onChange,
 }: {
   site: { code: string; name: string };
   current: boolean;
   chips: ReturnType<typeof siteChips>;
   muted?: boolean;
+  /** Opens the role sheet; only for an Admin at this site, online. */
+  onChange?: () => void;
 }) {
   const { colors } = useShell();
-  return (
-    <View
-      accessible
-      accessibilityLabel={[site.name, ...chips.map((c) => c.label)].join(", ")}
-      style={styles.siteRow}
-    >
+  const label = [site.name, ...chips.map((c) => c.label)].join(", ");
+  const body = (
+    <>
       <CodeTile code={site.code} current={current} />
       <View style={styles.siteText}>
         <HumText type="body-large" color={colors.textPrimary}>
@@ -469,7 +525,28 @@ function SiteRow({
         </HumText>
         {chips.length > 0 ? <Chips chips={chips} muted={muted} /> : null}
       </View>
-    </View>
+    </>
+  );
+  if (!onChange)
+    return (
+      <View accessible accessibilityLabel={label} style={styles.siteRow}>
+        {body}
+      </View>
+    );
+  return (
+    <Press
+      label={label}
+      hint={roleSheet.changeAt(site.name)}
+      onPress={onChange}
+      style={styles.siteRow}
+    >
+      {body}
+      <Icon
+        name="chevron-right"
+        size={iconSize.standard}
+        color={colors.textMuted}
+      />
+    </Press>
   );
 }
 
@@ -477,14 +554,17 @@ function CompanyRow({
   role,
   title,
   dashed,
+  onChange,
 }: {
   role: string | null;
   title: string;
   dashed?: boolean;
+  /** Opens the role sheet; only for a company-level Admin, online. */
+  onChange?: () => void;
 }) {
   const { colors, platform } = useShell();
-  return (
-    <View accessible style={styles.siteRow}>
+  const body = (
+    <>
       {dashed || platform === "ios" ? (
         <IconTile name="house" dashed={dashed} />
       ) : null}
@@ -500,7 +580,28 @@ function CompanyRow({
           {role}
         </HumText>
       </View>
-    </View>
+    </>
+  );
+  if (!onChange)
+    return (
+      <View accessible style={styles.siteRow}>
+        {body}
+      </View>
+    );
+  return (
+    <Press
+      label={[title, role].join(", ")}
+      hint={roleSheet.changeCompany}
+      onPress={onChange}
+      style={styles.siteRow}
+    >
+      {body}
+      <Icon
+        name="chevron-right"
+        size={iconSize.standard}
+        color={colors.textMuted}
+      />
+    </Press>
   );
 }
 
@@ -512,6 +613,7 @@ function Current({
   shared,
   onShare,
   onEnd,
+  onEdit,
 }: {
   detail: PersonDetail;
   siteId: string;
@@ -520,6 +622,9 @@ function Current({
   shared: boolean;
   onShare: () => void;
   onEnd: () => void;
+  onEdit: (
+    target: { scope: "company" } | { scope: "site"; site_id: string },
+  ) => void;
 }) {
   const { colors } = useShell();
   const first = firstName(detail.name);
@@ -586,10 +691,15 @@ function Current({
                 ? personScreen.companyApplies
                 : personScreen.noCompanyRole
             }
+            onChange={
+              live && detail.may_edit_company_role
+                ? () => onEdit({ scope: "company" })
+                : undefined
+            }
           />
         </Card>
       </View>
-      {detail.sites.length > 0 ? (
+      {detail.sites.length > 0 || (live && detail.addable_sites.length > 0) ? (
         <View style={styles.section}>
           <SectionTitle
             title={personScreen.rolesBySite}
@@ -602,8 +712,23 @@ function Current({
                 site={site}
                 current={site.id === siteId}
                 chips={siteChips(detail, site.roles)}
+                onChange={
+                  live && site.may_edit
+                    ? () => onEdit({ scope: "site", site_id: site.id })
+                    : undefined
+                }
               />
             ))}
+            {live
+              ? detail.addable_sites.map((site) => (
+                  <ActionRow
+                    key={site.id}
+                    icon="plus"
+                    label={roleSheet.giveAt(site.name)}
+                    onPress={() => onEdit({ scope: "site", site_id: site.id })}
+                  />
+                ))
+              : null}
           </Card>
         </View>
       ) : null}

@@ -343,7 +343,7 @@ describe("sites API (Sites rule 10, Foundation rules 6 and 7)", () => {
 
     before(async () => {
       const person = await h.person("Ben Tech");
-      benSiteId = (await h.createSite("Bee Plant", [person])).id;
+      benSiteId = (await h.createSite("Bee Plant", [person], [])).id;
       ben = h.bearer((await h.signIn(person)).token);
     });
 

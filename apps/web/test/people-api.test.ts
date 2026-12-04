@@ -37,10 +37,18 @@ const owen: PersonDetail = {
   you: false,
   may_act: true,
   sites: [
-    { id: SITE, code: "D02", name: "Dallas Plant 02", roles: ["Technician"] },
+    {
+      id: SITE,
+      code: "D02",
+      name: "Dallas Plant 02",
+      roles: ["Technician"],
+      may_edit: true,
+    },
   ],
   ended: null,
   may_end: true,
+  may_edit_company_role: true,
+  addable_sites: [],
 };
 
 const link = {

@@ -38,6 +38,8 @@ export type IconId =
   | "tree"
   | "plus"
   | "archive"
+  | "power"
+  | "pause"
   | "history"
   | "refresh"
   | "info"

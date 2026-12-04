@@ -7,6 +7,7 @@ import "./sites.css";
 import "./people.css";
 import "./locations.css";
 import "./asset-types.css";
+import "./assets.css";
 import { can, type Role, sampleSession, withRole } from "@hum/session";
 import { StrictMode, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
@@ -15,6 +16,7 @@ import { createPreviewAssetTypesApi } from "./asset-types/preview-api.ts";
 import { AuthApp } from "./auth/AuthApp.tsx";
 import { memoryStore } from "./device.ts";
 import { createPreviewLocationsApi } from "./locations/preview-api.ts";
+import { createPreviewAssetsApi } from "./locations/preview-assets-api.ts";
 import { createPeopleApi } from "./people-api.ts";
 import { mayManagePeople } from "./people-model.ts";
 import { Shell } from "./shell/Shell.tsx";
@@ -29,6 +31,8 @@ if (!root) throw new Error("#root element missing from index.html");
 
 // Development builds preview any role with the sample session, signed in or not.
 const previewRole = roleFromSearch(window.location.search, import.meta.env.DEV);
+
+const ignorePreviewSession = () => {};
 
 const defaults = { timeZone: "America/Chicago", currency: "USD" };
 
@@ -62,6 +66,14 @@ function Preview({ role }: { role: Role }) {
     }),
     [companyRole],
   );
+  const assetsApi = useMemo(
+    () =>
+      createPreviewAssetsApi(
+        assetTypes.api,
+        can(role, "editAssetsAndLocations"),
+      ),
+    [assetTypes.api, role],
+  );
   const choices = useMemo(() => {
     let made: ReturnType<typeof siteChoices> | null = null;
     return () => {
@@ -79,7 +91,7 @@ function Preview({ role }: { role: Role }) {
         choices,
         locale: "en-US",
         defaults,
-        onSitesChanged: () => {},
+        onSitesChanged: ignorePreviewSession,
         onSwitchSite: (id) =>
           setCode(session.sites.find((s) => s.id === id)?.code ?? code),
       }}
@@ -89,6 +101,7 @@ function Preview({ role }: { role: Role }) {
         onPeopleChanged: () => {},
       }}
       locationsApi={locationsApi}
+      assetsApi={assetsApi}
       assetTypes={assetTypes}
       sync={{ kind: "synced" }}
       onSignOut={() => window.location.assign("/")}
