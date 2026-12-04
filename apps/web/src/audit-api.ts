@@ -119,6 +119,7 @@ export function parseAuditEntry(value: unknown): AuditEntryView {
     activityKind: text(e.activityKind, "activityKind"),
     action: text(e.action, "action"),
     fields: e.fields.map(parseField),
+    ...(e.created === true ? { created: true } : {}),
     actorId: text(e.actorId, "actorId"),
     actorName: text(e.actorName, "actorName"),
     actorRole: typeof role === "string" && isRole(role) ? role : null,

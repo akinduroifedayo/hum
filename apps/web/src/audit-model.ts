@@ -15,6 +15,7 @@ import {
 import { auditCopy as words } from "./audit-copy.ts";
 import type { KeyValueStore } from "./device.ts";
 import type { IconId } from "./shell-model.ts";
+import { timeZoneOptions } from "./site-fields.ts";
 
 // Who may see what (approved role table, DESIGN.md "Role permissions").
 
@@ -402,7 +403,8 @@ export function momentText(iso: string, timeZone: string): string {
     month: "short",
     year: "numeric",
   });
-  return `${day} · ${clockText(iso, timeZone)} · ${timeZone}`;
+  const zone = timeZoneOptions([timeZone], "en-US")[0]?.label ?? timeZone;
+  return `${day} · ${clockText(iso, timeZone)} · ${zone}`;
 }
 
 /** `2 Dec 09:40` (or `Today 09:40`), for Activity meta lines. */

@@ -89,6 +89,7 @@ export interface AuditEntryView {
   kind: AuditKind;
   activityKind: string;
   action: string;
+  created?: boolean;
   fields: AuditField[];
   actorId: string;
   actorName: string;
@@ -106,6 +107,51 @@ export interface AuditEntryView {
   clockAhead: boolean;
   source: AuditSource;
   reason: string | null;
+}
+
+export function auditEntryTitle(entry: AuditEntryView, ledger = false): string {
+  if (entry.action !== "Edited") return entry.action;
+  const [field] = entry.fields;
+  if (!field) return entry.action;
+  if (entry.fields.length === 1)
+    return ledger ? `Edited · ${field.name}` : `Edited ${field.name}`;
+  return `Edited ${entry.fields.length} fields`;
+}
+
+export function auditDisplayFields(
+  entry: AuditEntryView,
+): readonly AuditField[] {
+  if (entry.created) return [];
+  return entry.fields.map((field) => ({
+    name: field.name,
+    before: auditValueText(field.name, field.before),
+    after: auditValueText(field.name, field.after),
+  }));
+}
+
+function auditValueText(name: string, value: string | null): string | null {
+  if (
+    value === null ||
+    !/date|installed/i.test(name) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(value)
+  )
+    return value;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : new Intl.DateTimeFormat("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(date);
+}
+
+export function auditMonoValue(name: string, value: string): boolean {
+  return (
+    /(?:code|serial number|model|count|number|unit)/i.test(name) ||
+    /^(?:[A-Z]+-\d+|[-+]?\d[\d,.]*(?:\s+[A-Za-z%/]+)?)$/.test(value)
+  );
 }
 
 export interface AuditPage {

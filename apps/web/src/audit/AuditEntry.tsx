@@ -1,3 +1,8 @@
+import {
+  auditDisplayFields,
+  auditEntryTitle,
+  auditMonoValue,
+} from "@hum/session";
 import { useState } from "react";
 import type { AuditEntryView, AuditField, AuditSource } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
@@ -61,7 +66,15 @@ export function Marks({ entry }: { entry: AuditEntryView }) {
   );
 }
 
-function Value({ value, strong }: { value: string | null; strong: boolean }) {
+function Value({
+  name,
+  value,
+  strong,
+}: {
+  name: string;
+  value: string | null;
+  strong: boolean;
+}) {
   const [full, setFull] = useState(false);
   const shown = valueText(value);
   if (shown.empty) return <span className="audit-empty">{words.empty}</span>;
@@ -69,7 +82,7 @@ function Value({ value, strong }: { value: string | null; strong: boolean }) {
   return (
     <>
       <span
-        className={`audit-value${strong ? " is-now" : ""}${long && !full ? " is-clamped" : ""}`}
+        className={`audit-value${auditMonoValue(name, shown.text) ? " is-mono" : ""}${strong ? " is-now" : ""}${long && !full ? " is-clamped" : ""}`}
       >
         {shown.text}
       </span>
@@ -92,21 +105,23 @@ export function WasNow({ fields }: { fields: readonly AuditField[] }) {
   const labelled = fields.length > 1;
   return (
     <div className="audit-wasnow">
-      {fields.map((field, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a field may repeat in one entry
-        <div key={`${field.name}-${i}`} className="audit-wasnow-field">
+      {fields.map((field) => (
+        <div
+          key={JSON.stringify([field.name, field.before, field.after])}
+          className="audit-wasnow-field"
+        >
           {labelled ? <p className="audit-field-label">{field.name}</p> : null}
           <dl>
             <div>
               <dt>{words.was}</dt>
               <dd>
-                <Value value={field.before} strong={false} />
+                <Value name={field.name} value={field.before} strong={false} />
               </dd>
             </div>
             <div>
               <dt>{words.now}</dt>
               <dd>
-                <Value value={field.after} strong />
+                <Value name={field.name} value={field.after} strong />
               </dd>
             </div>
           </dl>
@@ -118,8 +133,11 @@ export function WasNow({ fields }: { fields: readonly AuditField[] }) {
 
 /** The table row's one line: `old → new`, the old value muted, then any hidden fields. */
 export function InlineChange({ entry }: { entry: AuditEntryView }) {
-  const { field, more } = changeSummary(entry);
-  if (!field) return null;
+  const { field, more } = changeSummary({
+    ...entry,
+    fields: [...auditDisplayFields(entry)],
+  });
+  if (!field) return <span>{words.noChangeValues}</span>;
   const before = valueText(field.before);
   const after = valueText(field.after);
   return (
@@ -128,14 +146,22 @@ export function InlineChange({ entry }: { entry: AuditEntryView }) {
         {before.empty ? (
           <span className="audit-empty">{words.empty}</span>
         ) : (
-          <span className="audit-inline-was">{before.text}</span>
+          <span
+            className={`audit-inline-was${auditMonoValue(field.name, before.text) ? " is-mono" : ""}`}
+          >
+            {before.text}
+          </span>
         )}
         <span aria-hidden="true"> → </span>
         <span className="sr-only">, {words.now} </span>
         {after.empty ? (
           <span className="audit-empty">{words.empty}</span>
         ) : (
-          <span className="audit-inline-now">{after.text}</span>
+          <span
+            className={`audit-inline-now${auditMonoValue(field.name, after.text) ? " is-mono" : ""}`}
+          >
+            {after.text}
+          </span>
         )}
       </span>
       {more ? <span className="audit-inline-more">{more}</span> : null}
@@ -183,14 +209,14 @@ export function ActivityEntry({
         <Icon id={activityIcon[entry.activityKind] ?? "history"} size={13} />
       </span>
       <div className="audit-activity-body">
-        <p className="audit-activity-title">{entry.action}</p>
+        <p className="audit-activity-title">{auditEntryTitle(entry)}</p>
         <Marks entry={entry} />
         <p className="audit-activity-meta">
           <SourceGlyph source={entry.source} size={12} />
           {metaLine(entry, timeZone, now)}
         </p>
         {entry.reason ? <p className="audit-reason">“{entry.reason}”</p> : null}
-        <WasNow fields={entry.fields} />
+        <WasNow fields={auditDisplayFields(entry)} />
       </div>
     </li>
   );

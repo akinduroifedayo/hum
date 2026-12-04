@@ -75,6 +75,7 @@ export const auditCopy = {
   companyWide: "Company-wide",
   was: "Was",
   now: "Now",
+  noChangeValues: "—",
   empty: "Empty",
   showFull: "Show full value",
   companyRole: (role: string) => `${role} (company)`,

@@ -10,6 +10,7 @@
 
 .audit-sheet .is-mono,
 .audit-rail .is-mono,
+.audit-activity-entry .is-mono,
 .audit-export .is-mono,
 .audit-count {
   font-family: var(--font-mono);
@@ -691,6 +692,12 @@
   padding: var(--space-md) var(--space-lg);
   border-top: 1px solid var(--border-hairline);
 }
+.audit-open-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .audit-lock {
   display: flex;
   gap: 6px;
@@ -904,6 +911,23 @@ dl.audit-export-summary > div {
 }
 .audit-record-section > .audit-rail-heading {
   margin-bottom: var(--space-md);
+}
+
+@media (max-width: 800px) {
+  .audit-wasnow dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-unit);
+  }
+
+  .audit-strip {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .audit-strip > button {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

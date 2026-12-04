@@ -1,3 +1,4 @@
+import { auditDisplayFields, auditEntryTitle } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -294,8 +295,9 @@ export function EntryRow({
 }) {
   const { colors } = useShell();
   const meta = entryMeta(entry, now, timeZone);
-  const { shown, more } = shownFields(entry.fields);
-  const several = entry.fields.length > 1;
+  const fields = auditDisplayFields(entry);
+  const { shown, more } = shownFields(fields);
+  const several = fields.length > 1;
   const record = [entry.code, entry.name].filter(Boolean).join(" ");
   const codeLead = `${entry.code} `;
   const quoted = entryCopy.quoted(entry.reason ?? "");
@@ -306,12 +308,12 @@ export function EntryRow({
   return (
     <Press
       label={[
-        entry.action,
+        auditEntryTitle(entry, showRecord),
         entry.offline ? entryCopy.madeOffline : null,
         entry.companyWide ? entryCopy.companyWide : null,
         showRecord ? record : null,
         meta,
-        ...entry.fields.map(
+        ...fields.map(
           (f) =>
             `${f.name}: ${entryCopy.was} ${f.before ?? entryCopy.empty}, ${entryCopy.now} ${f.after ?? entryCopy.empty}`,
         ),
@@ -330,7 +332,7 @@ export function EntryRow({
             color={colors.textPrimary}
             style={[styles.strong, styles.shrink]}
           >
-            {entry.action}
+            {auditEntryTitle(entry, showRecord)}
           </HumText>
           <Marks entry={entry} />
         </View>
@@ -1077,7 +1079,7 @@ export function EntryScreen({
             accessibilityRole="header"
             style={styles.strong}
           >
-            {entry.action}
+            {auditEntryTitle(entry)}
           </HumText>
           <Marks entry={entry} />
           <HumText type="body" color={colors.textPrimary}>
@@ -1131,9 +1133,9 @@ export function EntryScreen({
               </HumText>
             ) : null}
           </DetailBlock>
-          {entry.fields.length > 0 ? (
+          {auditDisplayFields(entry).length > 0 ? (
             <View style={styles.detailBlock}>
-              {entry.fields.map((f) => (
+              {auditDisplayFields(entry).map((f) => (
                 <WasNow key={f.name} field={f} label full />
               ))}
             </View>

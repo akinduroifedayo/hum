@@ -1,3 +1,4 @@
+import { auditDisplayFields, auditEntryTitle } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import { useEffect, useRef } from "react";
 import type { AuditEntryView } from "../audit-api.ts";
@@ -44,7 +45,7 @@ export function EntryRail({
     if (overlay) closeRef.current?.focus();
   }, [overlay]);
   const role = roleText(entry);
-  const recordName = entry.code ? `${entry.code} ${entry.name}` : entry.name;
+  const openLabel = words.open(entry.name);
   return (
     <aside
       className={`shell-rail audit-rail${overlay ? " is-overlay" : ""}`}
@@ -69,7 +70,7 @@ export function EntryRail({
         </button>
       </div>
       <div className="rail-body audit-rail-body">
-        <p className="audit-rail-title">{entry.action}</p>
+        <p className="audit-rail-title">{auditEntryTitle(entry)}</p>
         <Marks entry={entry} />
         <p className="audit-rail-record">
           <Icon id={recordIcon(entry.table)} size={14} />
@@ -122,7 +123,7 @@ export function EntryRail({
             <p className="audit-rail-sub">{words.clockAhead}</p>
           ) : null}
         </section>
-        <WasNow fields={entry.fields} />
+        <WasNow fields={auditDisplayFields(entry)} />
         {entry.reason ? (
           <section className="audit-rail-section">
             <h3>{words.reason}</h3>
@@ -136,8 +137,10 @@ export function EntryRail({
             type="button"
             className="hum-btn hum-btn--secondary"
             onClick={onOpen}
+            aria-label={openLabel}
+            title={openLabel}
           >
-            {words.open(recordName)}
+            <span className="audit-open-label">{openLabel}</span>
           </button>
         ) : null}
         <p className="audit-lock">

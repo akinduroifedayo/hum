@@ -1,4 +1,4 @@
-import { currentSite, type Session } from "@hum/session";
+import { auditEntryTitle, currentSite, type Session } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import {
   type ReactNode,
@@ -851,7 +851,7 @@ export function AuditTrailPage({
                                   setSelectedId(isSelected ? null : entry.id);
                                 }}
                               >
-                                {entry.action}
+                                {auditEntryTitle(entry, true)}
                               </button>
                               <Marks entry={entry} />
                             </td>

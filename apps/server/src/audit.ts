@@ -435,7 +435,7 @@ async function readNames(
   db: Db,
   viewer: Viewer,
   rows: readonly Row[],
-): Promise<Map<string, string>> {
+): Promise<Map<string, { name: string; code: string | null }>> {
   const ids = new Set<string>();
   const uuid = new RegExp(UUID_RE, "i");
   for (const row of rows)
@@ -458,9 +458,7 @@ async function readNames(
      UNION ALL SELECT id::text, NULL, name FROM person WHERE id = ANY ($1::uuid[]) AND organisation_id = $3`,
     [[...ids], viewer.siteId, viewer.organisationId],
   );
-  return new Map(
-    res.rows.map((r) => [r.id, r.code ? `${r.code} ${r.name}` : r.name]),
-  );
+  return new Map(res.rows.map((r) => [r.id, { name: r.name, code: r.code }]));
 }
 
 /** A value with secrets and, for someone who may not see them, emails taken out at any depth. */
@@ -518,24 +516,50 @@ const STATE_NAMES: Record<string, string> = {
   retired: "Retired",
 };
 
+function structuredValue(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (Array.isArray(value)) {
+    const items = value.map(structuredValue).filter((item) => item !== null);
+    return items.length ? items.join("\n") : null;
+  }
+  if (typeof value !== "object") return String(value);
+  const items = Object.entries(value).flatMap(([key, entry]) => {
+    if (key === "id" || key === "sync_txid") return [];
+    const text = structuredValue(entry);
+    if (text === null) return [];
+    const label = /^[0-9a-f-]{36}$/i.test(key) ? "Field" : fieldName("", key);
+    return [`${label}: ${text}`];
+  });
+  return items.length ? items.join("\n") : null;
+}
+
 function display(
   key: string,
   value: unknown,
-  names: Map<string, string>,
+  names: Map<string, { name: string; code: string | null }>,
   emails: boolean,
 ): string | null {
   if (value === null || value === undefined) return null;
   if (key === "state" && typeof value === "string")
     return STATE_NAMES[value] ?? value;
-  if (typeof value === "string") return names.get(value) ?? value;
+  if (typeof value === "string") {
+    const record = names.get(value);
+    return record
+      ? [record.code, record.name].filter(Boolean).join(" ")
+      : value;
+  }
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "number") return String(value);
   if (Array.isArray(value) && value.every((v) => typeof v === "string"))
     return value.join(", ");
-  return JSON.stringify(redact(value, emails));
+  return structuredValue(redact(value, emails));
 }
 
-function fieldsOf(row: Row, names: Map<string, string>, emails: boolean) {
+function fieldsOf(
+  row: Row,
+  names: Map<string, { name: string; code: string | null }>,
+  emails: boolean,
+) {
   const fields: AuditField[] = [];
   if (row.action === "remove" || row.action === "restore") {
     const removed = row.action === "remove";
@@ -646,7 +670,7 @@ function actorName(row: Row): string {
 function toView(
   row: Row,
   viewer: Viewer,
-  names: Map<string, string>,
+  names: Map<string, { name: string; code: string | null }>,
 ): AuditEntryView {
   const received = row.created_at;
   const made = row.made_at;
@@ -668,6 +692,13 @@ function toView(
     SUBJECT_IS_PERSON.includes(row.table_name)
       ? row.subject_table
       : row.table_name;
+  const created = row.action === "create" && row.table_name === subjectTable;
+  const place = row.after_value.location_id;
+  const location = typeof place === "string" ? names.get(place)?.name : null;
+  const action =
+    created && row.table_name === "asset" && location
+      ? `Added in ${location}`
+      : actionOf(row);
   return {
     id: row.id,
     table: subjectTable,
@@ -680,7 +711,8 @@ function toView(
         : "Unknown record"),
     kind: row.kind,
     activityKind: row.activity,
-    action: actionOf(row),
+    action,
+    created,
     fields: fieldsOf(row, names, viewer.people),
     actorId: row.created_by,
     actorName: actorName(row),
