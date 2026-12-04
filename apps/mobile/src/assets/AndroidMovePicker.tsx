@@ -46,7 +46,7 @@ export function AndroidMovePicker({
   const targets = useMemo(
     () =>
       searching
-        ? moveTargets(tree, asset, query).slice(0, 100)
+        ? moveTargets(tree, asset, query)
         : moveLevelTargets(tree, asset, level),
     [asset, tree, level, query, searching],
   );
@@ -188,7 +188,7 @@ export function AndroidMovePicker({
             <View style={styles.drillSlot}>
               {canOpenMoveLevel(tree, asset, item) ? (
                 <Press
-                  label={words.openPlace(item.name)}
+                  label={words.openPlace(path ?? item.name)}
                   onPress={() => browse(item)}
                   style={styles.drill}
                 >
