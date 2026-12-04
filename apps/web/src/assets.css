@@ -347,14 +347,6 @@
   padding: 0;
   justify-content: center;
 }
-.asset-state-footer .hum-btn {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-.asset-state-footer .at-dialog-note {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
 .asset-title.is-retired :is(.loc-name, .at-tile) {
   color: var(--text-secondary);
 }
@@ -530,9 +522,6 @@
   margin: 0;
   opacity: 0;
   cursor: pointer;
-}
-.asset-move-row:hover {
-  background: color-mix(in srgb, var(--bg-tray) 50%, transparent);
 }
 .asset-move-row.is-chosen {
   background: var(--bg-tray);

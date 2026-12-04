@@ -202,7 +202,6 @@ function StateDialog(props: DialogProps) {
           />
         </>
       }
-      footerClassName="asset-state-footer"
       note={problem ?? words.stateNote}
       actions={
         <>

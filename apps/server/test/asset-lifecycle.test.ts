@@ -11,6 +11,7 @@ import {
   parseAssetsView,
   type Role,
 } from "@hum/session";
+import pg from "pg";
 import { createApp } from "../src/app.ts";
 import { createAssetsService } from "../src/assets.ts";
 import { services, startSyncHarness } from "./sync-harness.ts";
@@ -600,4 +601,56 @@ test("a child added while its parent moves either moves with it or is refused; t
     [rootId],
   );
   assert.ok(children.rows.every((c) => c.location_id === at));
+});
+
+test("Moved out lasts exactly 168 hours across daylight saving", async (t) => {
+  const h = await startSyncHarness();
+  const pool = new pg.Pool({
+    connectionString: h.appPool.options.connectionString,
+    options: "-c timezone=America/Chicago",
+  });
+  t.after(async () => {
+    await pool.end();
+    await h.close();
+  });
+  const site = await h.createSite("Clock test plant", []);
+  const movedAt = new Date("2026-03-07T17:40:00Z");
+  const event = await withActor(h.appPool, h.admin, async (tx) => {
+    const oldPlace = await createRecord(tx, "location", {
+      site_id: site.id,
+      name: "Line 3",
+    });
+    const newPlace = await createRecord(tx, "location", {
+      site_id: site.id,
+      name: "Line 4",
+    });
+    const asset = await createRecord(tx, "asset", {
+      site_id: site.id,
+      location_id: newPlace.id,
+      name: "Clock test conveyor",
+    });
+    const result = await tx.client.query<{ id: string }>(
+      `INSERT INTO asset_event (
+         site_id, asset_id, kind, from_state, to_state, from_location_id,
+         to_location_id, role, company_role, actor_name, created_at
+       ) VALUES ($1, $2, 'move', 'in_service', 'in_service', $3, $4, 'Admin',
+                 true, 'Example Admin', $5) RETURNING id`,
+      [site.id, asset.id, oldPlace.id, newPlace.id, movedAt],
+    );
+    return result.rows[0];
+  });
+  assert.ok(event);
+
+  const expiresAt = movedAt.getTime() + 7 * DAY;
+  let clock = new Date(expiresAt - 1);
+  const assets = createAssetsService({ pool, now: () => clock });
+  const recentIds = async () => {
+    const result = await assets.list(h.admin, site.id);
+    assert.ok("recent_moves" in result);
+    return result.recent_moves.map((move) => move.id);
+  };
+
+  assert.deepEqual(await recentIds(), [event.id]);
+  clock = new Date(expiresAt);
+  assert.deepEqual(await recentIds(), []);
 });

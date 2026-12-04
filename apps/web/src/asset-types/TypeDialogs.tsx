@@ -133,7 +133,6 @@ export function Modal({
   body,
   note,
   actions,
-  footerClassName = "",
 }: {
   width: 480 | 500 | 520 | 540 | 560 | 580;
   title: string;
@@ -144,7 +143,6 @@ export function Modal({
   body: ReactNode;
   note: ReactNode;
   actions: ReactNode;
-  footerClassName?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -185,7 +183,7 @@ export function Modal({
           </button>
         </header>
         <div className={`at-dialog-body${busy ? " is-busy" : ""}`}>{body}</div>
-        <footer className={`at-dialog-foot ${footerClassName}`}>
+        <footer className="at-dialog-foot">
           <p className="at-dialog-note" aria-live="polite">
             {note}
           </p>

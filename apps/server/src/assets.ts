@@ -33,6 +33,7 @@ import {
   can,
   creatableAssetStates,
   isAssetState,
+  MOVED_OUT_MS,
   type NameplateField,
   type NewAsset,
   nameplateFields,
@@ -355,9 +356,9 @@ export function createAssetsService({
         `SELECT ${EVENT_COLUMNS} FROM asset_event e
          WHERE e.site_id = $1
            AND e.kind IN ('move', 'moved_up', 'moved_with_parent')
-           AND e.created_at > $2::timestamptz - interval '7 days'
+           AND e.created_at > $2
          ORDER BY e.created_at DESC, e.id`,
-        [siteId, now()],
+        [siteId, new Date(now().getTime() - MOVED_OUT_MS)],
       );
       return {
         assets: res.rows,
