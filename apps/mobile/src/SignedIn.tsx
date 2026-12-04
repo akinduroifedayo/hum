@@ -120,6 +120,7 @@ export function SignedIn({
   /** A background export left preparing on the Audit trail, followed while away (#74). */
   const [awayExport, setAwayExport] = useState<AwayExport | null>(null);
   const [exportNotice, setExportNotice] = useState<AwayNotice | null>(null);
+  const [exportNoticeBottom, setExportNoticeBottom] = useState(0);
   const [assetsVisible, setAssetsVisible] = useState(false);
   const [catalog, setCatalog] = useState<{
     scope: string;
@@ -664,6 +665,7 @@ export function SignedIn({
             : null
         }
         onAuditPlaceOpened={() => setAuditRecord(null)}
+        onExportNoticeBottom={setExportNoticeBottom}
         typesCount={typesCount}
         onSignOut={confirmSignOut}
         onRetrySync={() => lane.current?.sync("try-again")}
@@ -791,6 +793,7 @@ export function SignedIn({
         <ShellProvider platform={platform}>
           <ExportNotice
             notice={exportNotice}
+            androidBottom={exportNoticeBottom}
             onDownload={() => downloadAway(exportNotice)}
             onDismiss={() => setExportNotice(null)}
           />

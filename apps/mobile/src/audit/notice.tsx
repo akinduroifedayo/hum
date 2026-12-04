@@ -14,10 +14,12 @@ import { exporting } from "./copy.ts";
  */
 export function ExportNotice({
   notice,
+  androidBottom,
   onDownload,
   onDismiss,
 }: {
   notice: AwayNotice;
+  androidBottom: number;
   onDownload: () => void;
   onDismiss: () => void;
 }) {
@@ -47,7 +49,7 @@ export function ExportNotice({
               boxShadow: dark ? undefined : shadows.light.float,
             }
           : {
-              bottom: insets.bottom + spacing.lg,
+              bottom: Math.max(androidBottom, insets.bottom + spacing.lg),
               backgroundColor: dark
                 ? snack.surfaceSubtle
                 : snack.surfaceElevated,
