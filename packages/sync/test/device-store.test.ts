@@ -453,7 +453,7 @@ describe("device store: receipts and pulls", () => {
     store.close();
   });
 
-  it("a corrected resend of a refused update sends every field entered, each on the server's copy shown now", async () => {
+  it("a corrected resend keeps the base of an untouched field", async () => {
     const store = seededStore();
     const server = new ScriptedServer();
     server.answer = ({ changes }) => changes.map((c) => refused(c, "invalid"));
@@ -470,7 +470,7 @@ describe("device store: receipts and pulls", () => {
       .outbox()
       .find((e) => e.change.change_id === resent)?.change;
     assert.deepEqual(change?.fields, { name: "Workshop", currency: "USD" });
-    assert.deepEqual(change?.base, { name: 2, currency: 3 });
+    assert.deepEqual(change?.base, { name: 2, currency: 0 });
     assert.equal(store.record("site", SITE)?.data.currency, "USD");
     store.close();
   });

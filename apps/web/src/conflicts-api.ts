@@ -62,6 +62,7 @@ export interface InboxRefusal {
   record_id: string;
   op: "create" | "update" | "command";
   fields: Record<string, unknown>;
+  base: Record<string, number>;
   reason: string;
   received_at: string;
   record: {
@@ -134,6 +135,16 @@ function parseLate(value: unknown): SettledFirst | null {
   };
 }
 
+function fieldVersions(value: unknown): Record<string, number> {
+  return isObject(value)
+    ? Object.fromEntries(
+        Object.entries(value).filter(
+          (entry): entry is [string, number] => typeof entry[1] === "number",
+        ),
+      )
+    : {};
+}
+
 function parseRefusal(value: unknown): InboxRefusal | null {
   if (!isObject(value)) return null;
   const {
@@ -166,20 +177,14 @@ function parseRefusal(value: unknown): InboxRefusal | null {
     record_id,
     op,
     fields,
+    base: fieldVersions(value.base),
     reason,
     received_at,
     record: isObject(record)
       ? {
           code: typeof record.code === "string" ? record.code : null,
           name: typeof record.name === "string" ? record.name : null,
-          field_versions: isObject(record.field_versions)
-            ? Object.fromEntries(
-                Object.entries(record.field_versions).filter(
-                  (entry): entry is [string, number] =>
-                    typeof entry[1] === "number",
-                ),
-              )
-            : {},
+          field_versions: fieldVersions(record.field_versions),
         }
       : null,
   };

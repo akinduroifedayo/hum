@@ -90,6 +90,7 @@ interface InboxRefusal {
   record_id: string;
   op: "create" | "update" | "command";
   fields: Record<string, unknown>;
+  base: Record<string, number>;
   reason: string;
   received_at: string;
   record: {
@@ -243,7 +244,8 @@ export function createConflictsService({
         Omit<InboxRefusal, "received_at"> & { received_at: Date }
       >(
         `SELECT ch.change_id, ch.site_id, ch.table_name, ch.record_id, ch.payload ->> 'op' AS op,
-                ch.payload -> 'fields' AS fields, ch.response ->> 'reason' AS reason,
+                ch.payload -> 'fields' AS fields, ch.payload -> 'base' AS base,
+                ch.response ->> 'reason' AS reason,
                 ch.created_at AS received_at, ${REFUSAL_RECORD_SQL} AS record
          FROM sync_change ch
          WHERE ch.site_id = $1 AND ch.person_id = $2 AND ch.outcome = 'refused'

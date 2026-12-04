@@ -312,6 +312,66 @@ describe("Conflict Inbox choices from phones and the web (#76)", () => {
     });
   });
 
+  it("keeps a newer location move when a refused update is corrected only by name", async () => {
+    const make = async (name: string) =>
+      (
+        (await api(`/api/sites/${site.id}/locations`, "POST", { name })).body
+          .location as { id: string }
+      ).id;
+    const id = await make("Saw Station");
+    const requestedParent = await make("Workshop");
+    const currentParent = await make("Fabrication");
+    const pia = await offlinePhone(PIA, "pia-protect-newer-parent");
+    pia.device.store.update("location", id, {
+      name: "x".repeat(201),
+      parent_id: requestedParent,
+    });
+    await pia.device.engine.syncUntilDrained();
+    const [refused] = pia.device.store.notApplied();
+    assert.equal(refused?.reason, "invalid");
+
+    assert.equal(
+      (await api(`/api/locations/${id}`, "PATCH", { parent_id: currentParent }))
+        .status,
+      200,
+    );
+    await pia.device.engine.syncUntilDrained();
+    const inbox = await api(
+      `/api/sites/${site.id}/conflicts`,
+      "GET",
+      undefined,
+      pia.device.token,
+    );
+    assert.equal(inbox.status, 200);
+    const visible = (
+      inbox.body.refused as Array<{
+        change_id: string;
+        base: Record<string, number>;
+        record: { field_versions: Record<string, number> };
+      }>
+    ).find(({ change_id }) => change_id === refused.change.change_id);
+    assert.deepEqual(visible?.base, refused.change.base);
+    assert.ok(
+      (visible?.record.field_versions.parent_id ?? 0) >
+        (refused.change.base.parent_id ?? 0),
+    );
+
+    pia.device.store.resend(refused.change.change_id, {
+      name: "Saw Station 2",
+    });
+    await pia.device.engine.syncUntilDrained();
+    assert.deepEqual(pia.device.store.notApplied(), []);
+    const record = pia.device.store.record("location", id);
+    assert.equal(record?.data.name, "Saw Station 2");
+    assert.equal(record?.data.parent_id, currentParent);
+    const clash = pia.device.store
+      .records("sync_conflict")
+      .find(({ data }) => data.record_id === id && data.field === "parent_id");
+    assert.equal(clash?.data.client_value, requestedParent);
+    assert.equal(clash?.data.server_value, currentParent);
+    assert.equal(clash?.data.status, "open");
+  });
+
   it("keeps a later phone choice as not applied when the web settled first, until the person says OK", async () => {
     const created = await api(`/api/sites/${site.id}/locations`, "POST", {
       name: "Mill",

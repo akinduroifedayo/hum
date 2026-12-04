@@ -422,8 +422,8 @@ export class DeviceStore {
   /**
    * Sends a refused create or update again, whole, with the person's
    * corrections (WO rule 21). A create keeps its record id, so changes
-   * queued under it still belong to it. An update rests on the server's copy
-   * shown now.
+   * queued under it still belong to it. Only corrected fields use the
+   * server's current versions. Untouched fields keep their original bases.
    */
   resend(changeId: string, fields: Record<string, Json>): string {
     return this.db.transaction(() => {
@@ -451,7 +451,12 @@ export class DeviceStore {
         change.site_id,
         resent,
         Object.fromEntries(
-          Object.keys(resent).map((f) => [f, versions[f] ?? 0]),
+          Object.entries(resent).map(([field, value]) => [
+            field,
+            (Object.is(value, change.fields[field]) ? change.base : versions)[
+              field
+            ] ?? 0,
+          ]),
         ),
         changeId,
       );

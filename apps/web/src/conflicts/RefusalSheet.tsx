@@ -88,9 +88,11 @@ export function RefusalSheet({
       op === "create"
         ? {}
         : Object.fromEntries(
-            Object.keys(corrected).map((field) => [
+            Object.entries(corrected).map(([field, value]) => [
               field,
-              record?.field_versions[field] ?? 0,
+              (Object.is(value, fields[field])
+                ? refusal.base[field]
+                : record?.field_versions[field]) ?? 0,
             ]),
           );
     onAction({ ...change, op, fields: corrected, base, resends: change_id });
