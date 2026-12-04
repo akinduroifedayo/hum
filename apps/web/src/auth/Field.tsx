@@ -93,12 +93,14 @@ export function Chevron({ children }: { children: ReactNode }) {
   );
 }
 
-/** A password input with the `Show password` eye button. */
+/** A password input with the `Show password` eye button (`showLabel` names it otherwise). */
 export function PasswordInput({
   inputRef,
+  showLabel = authCopy.showPassword,
   ...input
 }: InputHTMLAttributes<HTMLInputElement> & {
   inputRef?: Ref<HTMLInputElement>;
+  showLabel?: string;
 }) {
   const [shown, setShown] = useState(false);
   return (
@@ -113,7 +115,7 @@ export function PasswordInput({
       <button
         type="button"
         className="auth-eye"
-        aria-label={authCopy.showPassword}
+        aria-label={showLabel}
         aria-pressed={shown}
         onClick={() => setShown((s) => !s)}
       >

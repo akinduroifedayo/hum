@@ -5,7 +5,15 @@ import {
   type SiteDetails,
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { aiCopy } from "../ai-copy.ts";
 import { assetTypesCopy } from "../asset-types-copy.ts";
 import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { auditCopy } from "../audit-copy.ts";
@@ -43,25 +51,50 @@ export interface SitesPageProps {
   onPeople?: () => void;
   /** Opens Manage › Audit trail; absent when the person may not. */
   onAudit?: () => void;
+  /** Opens Settings › AI for the open site; absent when the person may not. */
+  onAi?: () => void;
 }
 
-function SettingsTray({
+/** The Settings sections: the organisation's, the open site's, then yours. */
+export function SettingsTray({
+  current,
   organisation,
+  siteName,
   count,
   notify,
+  onSites,
   onAssetTypes,
   onPeople,
   onAudit,
+  onAi,
   onClose,
 }: {
+  current: "sites" | "ai";
   organisation: string;
+  siteName: string;
   count: number | null;
   notify: (message: string) => void;
+  onSites?: () => void;
   onAssetTypes: () => void;
   onPeople?: () => void;
   onAudit?: () => void;
+  onAi?: () => void;
   onClose?: () => void;
 }) {
+  const item = (
+    page: "sites" | "ai",
+    onOpen: (() => void) | undefined,
+    content: ReactNode,
+  ) =>
+    current === page ? (
+      <span className="settings-item is-current" aria-current="page">
+        {content}
+      </span>
+    ) : (
+      <button type="button" className="settings-item" onClick={onOpen}>
+        {content}
+      </button>
+    );
   return (
     <>
       <div className="settings-head">
@@ -79,13 +112,17 @@ function SettingsTray({
       </div>
       <nav className="settings-nav" aria-label={sitesCopy.settingsNav}>
         <p className="settings-group">{organisation}</p>
-        <span className="settings-item is-current" aria-current="page">
-          <Icon id="building" size={16} />
-          {sitesCopy.sites}
-          {count === null ? null : (
-            <span className="settings-count">{count}</span>
-          )}
-        </span>
+        {item(
+          "sites",
+          onSites,
+          <>
+            <Icon id="building" size={16} />
+            {sitesCopy.sites}
+            {count === null ? null : (
+              <span className="settings-count">{count}</span>
+            )}
+          </>,
+        )}
         {onPeople ? (
           <button type="button" className="settings-item" onClick={onPeople}>
             <Icon id="person" size={iconSize.small} />
@@ -101,6 +138,19 @@ function SettingsTray({
             <Icon id="history" size={iconSize.small} />
             {auditCopy.auditTrail}
           </button>
+        ) : null}
+        {onAi || current === "ai" ? (
+          <>
+            <p className="settings-group site-name">{siteName}</p>
+            {item(
+              "ai",
+              onAi,
+              <>
+                <Icon id="power" size={iconSize.small} />
+                {aiCopy.ai}
+              </>,
+            )}
+          </>
         ) : null}
         <p className="settings-group">{sitesCopy.you}</p>
         <button
@@ -243,6 +293,7 @@ export function SitesPage({
   onAssetTypes,
   onPeople,
   onAudit,
+  onAi,
 }: SitesPageProps) {
   const compact = layout === "compact";
   const [list, setList] = useState<SitesList>({ kind: "loading" });
@@ -324,12 +375,15 @@ export function SitesPage({
   const count = view ? sites.length : null;
   const tray = (
     <SettingsTray
+      current="sites"
       organisation={organisation}
+      siteName={site.name}
       count={count}
       notify={notify}
       onAssetTypes={onAssetTypes}
       onPeople={onPeople}
       onAudit={onAudit}
+      onAi={onAi}
       onClose={
         compact
           ? () => {
