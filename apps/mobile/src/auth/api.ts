@@ -20,6 +20,8 @@ export type Answer<T, E = AuthError> =
   | { kind: "refused"; error: E }
   | { kind: "unreachable" };
 
+type SetupError = AuthError | { error: "setup_failed" };
+
 export interface PhoneSignIn {
   session: SessionView;
   token: string;
@@ -34,7 +36,7 @@ export interface ApiOptions {
 
 export interface AuthApi {
   setupState(): Promise<Answer<"new" | "ready">>;
-  setup(request: SetupRequest): Promise<Answer<PhoneSignIn>>;
+  setup(request: SetupRequest): Promise<Answer<PhoneSignIn, SetupError>>;
   signIn(request: SignInRequest): Promise<Answer<PhoneSignIn>>;
   /** Ends the session on the server. The server answers 204 even for a token it no longer knows. */
   signOut(token: string): Promise<Answer<undefined>>;
@@ -61,16 +63,17 @@ export function apiCaller<E>(
   const sendSecret = credentialFetch(baseUrl, devBuild, send);
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
 
-  return async function call<T>(
+  return async function call<T, F = never>(
     path: string,
     init: {
       method: "GET" | "POST" | "PATCH";
       secret: boolean;
       token?: string;
       body?: unknown;
+      fallbackHttpError?: F;
     },
     parse: (body: unknown) => T,
-  ): Promise<Answer<T, E>> {
+  ): Promise<Answer<T, E | F>> {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), timeoutMs);
     try {
@@ -87,7 +90,8 @@ export function apiCaller<E>(
       });
       const body: unknown = await res.json().catch(() => undefined);
       if (res.ok) return { kind: "ok", value: parse(body) };
-      const error = res.status < 500 ? parseError(body) : null;
+      const error =
+        (res.status < 500 ? parseError(body) : null) ?? init.fallbackHttpError;
       return error ? { kind: "refused", error } : { kind: "unreachable" };
     } catch {
       return { kind: "unreachable" };
@@ -105,7 +109,12 @@ export function authApi(baseUrl: string, options: ApiOptions = {}): AuthApi {
     setup: (request) =>
       call(
         "/api/setup",
-        { method: "POST", secret: true, body: request },
+        {
+          method: "POST",
+          secret: true,
+          body: request,
+          fallbackHttpError: { error: "setup_failed" } as const,
+        },
         parsePhoneSignIn,
       ),
     signIn: (request) =>

@@ -1,5 +1,6 @@
 import { normaliseSiteCode, type SetupField } from "@hum/session";
-import { useMemo, useRef, useState } from "react";
+import { useNetworkState } from "expo-network";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, type TextInputInstance } from "react-native";
 import { useShell } from "../shell/ui";
 import { authApi, type PhoneSignIn } from "./api.ts";
@@ -54,7 +55,12 @@ export function FirstRunScreen({
     platform === "ios" ? signIn.passwordPlaceholder : undefined;
   const [form, setForm] = useState<FirstRunForm>(emptyForm);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
-  const [offline, setOffline] = useState(false);
+  const [failure, setFailure] = useState<"no-connection" | "failed" | null>(
+    null,
+  );
+  const networkDown = useNetworkState().isConnected === false;
+  const waiting = step === 2 && networkDown;
+  const note = waiting ? "no-connection" : failure;
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [picking, setPicking] = useState<"timeZone" | "currency" | null>(null);
@@ -86,11 +92,16 @@ export function FirstRunScreen({
       if (problem?.field === field) setProblem(null);
     };
 
+  useEffect(() => {
+    if (!networkDown)
+      setFailure((last) => (last === "no-connection" ? null : last));
+  }, [networkDown]);
+
   const errorFor = (field: SetupField) =>
     problem?.field === field ? problem.text : undefined;
 
   async function next() {
-    if (loading) return;
+    if (loading || waiting) return;
     const found = stepProblem(form, step);
     if (found) return show(found);
     setProblem(null);
@@ -99,7 +110,7 @@ export function FirstRunScreen({
       return;
     }
     setLoading(true);
-    setOffline(false);
+    setFailure(null);
     const answer = await authApi(state.server.address).setup(
       setupRequest(form, await deviceId()),
     );
@@ -111,7 +122,7 @@ export function FirstRunScreen({
       );
     setLoading(false);
     if (answer.kind === "unreachable") {
-      setOffline(true);
+      setFailure("no-connection");
       AccessibilityInfo.announceForAccessibility(firstRun.noConnection.title);
       return;
     }
@@ -123,10 +134,13 @@ export function FirstRunScreen({
         field: error.field,
         text: problemText(error.field, error.problem),
       });
+    setFailure("failed");
+    AccessibilityInfo.announceForAccessibility(firstRun.problems.failed);
   }
 
   function back() {
     setProblem(null);
+    setFailure(null);
     if (step === 0) dispatch({ type: "first-run-cancel" });
     else dispatch({ type: "first-run-step", step: (step - 1) as FirstRunStep });
   }
@@ -141,17 +155,23 @@ export function FirstRunScreen({
       help={copy.intro(organisation)}
       busy={loading}
       primary={
-        <PrimaryButton
-          label={step === 2 ? firstRun.create : firstRun.next}
-          loadingLabel={firstRun.creating(organisation)}
-          loading={loading}
-          onPress={next}
-        />
+        <>
+          {note === "failed" ? (
+            <Note tone="redline" body={firstRun.problems.failed} />
+          ) : null}
+          <PrimaryButton
+            label={step === 2 ? firstRun.create : firstRun.next}
+            loadingLabel={firstRun.creating(organisation)}
+            loading={loading}
+            disabled={waiting}
+            onPress={next}
+          />
+        </>
       }
       below={<TextButton label={firstRun.back} tone="neutral" onPress={back} />}
       footnote={copy.footer ? <Footnote>{copy.footer}</Footnote> : null}
     >
-      {offline ? (
+      {note === "no-connection" ? (
         <Note
           tone="neutral"
           icon="no-connection"

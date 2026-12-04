@@ -1,10 +1,12 @@
 import { type SetupField, UNITS, type Units } from "@hum/session";
 import { type FormEvent, useEffect, useId, useRef } from "react";
 import { authCopy, setupProblemMessage } from "../auth-copy.ts";
-import type {
-  AuthEvent,
-  FirstRunScreen,
-  SetupTextField,
+import {
+  type AuthEvent,
+  type FirstRunScreen,
+  firstRunNote,
+  type SetupTextField,
+  setupWaitsForConnection,
 } from "../auth-model.ts";
 import type { SiteChoices } from "../site-fields.ts";
 import {
@@ -68,17 +70,20 @@ function UnitsField({
 export function FirstRunSheet({
   screen,
   choices,
+  online,
   dispatch,
   onNext,
 }: {
   screen: FirstRunScreen;
   choices: SiteChoices;
+  online: boolean;
   dispatch: (event: AuthEvent) => void;
   onNext: (screen: FirstRunScreen) => void;
 }) {
   const titleId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const { step, form, busy, problem } = screen;
+  const note = firstRunNote(screen, online);
 
   // Each step mounts afresh (keyed in AuthApp): focus its first field, then
   // the field with a problem whenever one is shown.
@@ -170,17 +175,17 @@ export function FirstRunSheet({
         </p>
       </header>
       <form ref={formRef} className="auth-form" onSubmit={submit} noValidate>
-        {screen.note ? (
+        {note ? (
           <SheetNote
             tone="neutral"
-            icon={screen.note.kind === "no_connection" ? "wifi-off" : undefined}
+            icon={note.kind === "no_connection" ? "wifi-off" : undefined}
             title={
-              screen.note.kind === "no_connection"
+              note.kind === "no_connection"
                 ? authCopy.noConnection
                 : authCopy.serverErrorTitle
             }
             body={
-              screen.note.kind === "no_connection"
+              note.kind === "no_connection"
                 ? authCopy.setupNoConnectionBody
                 : authCopy.serverErrorBody
             }
@@ -293,6 +298,7 @@ export function FirstRunSheet({
         </div>
         <Primary
           busy={busy}
+          disabled={!busy && setupWaitsForConnection(screen, online)}
           label={step === 3 ? authCopy.createOrganisation : authCopy.continue}
           busyLabel={authCopy.creating(form.organisation.trim())}
         />
