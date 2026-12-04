@@ -775,7 +775,7 @@ Every change to a work order, asset, part, PM, role or setting records who, when
 - **Entry rail (web, 260px, replaces Details while an entry is selected):**
   - `Entry` header with `×`; 15/600 title (`Conflict settled on Serial number`); record link (mono code + name).
   - `Who`: name, avatar, and the role held **when the change was made** (`Planner at Dallas Plant 02 when this happened`, or `Manager (company)`). The email shows to an Admin only; a Manager sees names. `When`: date, time made and site time zone; a `Made offline` entry adds `Received by Hum <time>` under it.
-  - An entry from an automatic source shows `Source` in place of `Who`: the source tile, the source label and its name (`Sensor feed` / `Line 3 PLC`), then `Part of a run: 42 readings · 08:00–08:05`, which opens the run (see **Run groups**).
+  - An entry from an automatic source shows `Source` in place of `Who`: the source tile, the source label and its name (`Sensor feed` / `Line 3 PLC`), then `Part of a run: 42 readings · 08:00–08:05`, which opens the run (see **Run groups**). A `Hum` entry (the sign-in lock) shows the tile with the waveform mark and `Hum` alone: no name, no run line.
   - Below that, the Was/Now block and the reason.
   - Conflict entries add `Two values clashed`: one card per side (`From Dana's phone · 11:40`, `Already in Hum · Lena Okafor · 11:31`). The kept side gets an obsidian `Kept` chip; the dropped value is struck through. The outcome sentence follows (`Settled with "Keep device": the value from Dana's phone stands.`).
   - Footer: secondary `Open <record>` + lock icon + `Entries can't be edited or deleted. Every entry is in the export.` There is no edit, delete or undo control anywhere.
@@ -799,6 +799,7 @@ Every change to a work order, asset, part, PM, role or setting records who, when
   - **Record Activity meta line:** `Sensor feed · Line 3 PLC · 08:05` in place of `<Name>, <Role> · <time>`, with the 12px glyph before it.
   - **`Started by`:** an import's panel adds `Started by <Name>, <Role>` under the source when the run recorded who started it (settled, Foundation rule 13). The entry stays an `Import` entry; the person is not its author.
 - **Source filter (`56-22`, `56-24`):**
+  - Boards `56-22` and `56-24` were drawn before Hum became a source and show four options. Add `Hum` as the fifth row with the same anatomy; the text here wins over those boards.
   - A `Source: All` chip right after `Change`, same chip as the others.
   - Web menu: 248px popover, 6px padding, 8px radius, inset 1px strong border + `--shadow-float` (popovers). Rows are 32px: checkbox, 14px glyph, label, and a mono count on the right that respects the other filters. `All sources` sits on top, then a hairline, then `Person`, `Import`, `Sensor feed`, `Agent`, `Hum` (Hum after Agent).
   - Several sources can be picked. The chip reads `Source: Import`, `Source: Import, Sensor feed`, or `Source: 3 sources`. An active chip uses the selection ring + `×`, like the others.
