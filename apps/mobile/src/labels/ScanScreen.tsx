@@ -1,6 +1,7 @@
 import type { LabelRecord, LabelScanOutcome } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { primitives, radius, spacing } from "@hum/tokens";
 import { CameraView, useCameraPermissions } from "expo-camera";
+import { ImpactFeedbackStyle, impactAsync } from "expo-haptics";
 import { useEffect, useRef, useState } from "react";
 import {
   Linking,
@@ -11,12 +12,16 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
+import { SyncPill } from "../shell/parts";
+import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { useBack } from "../sites/ui";
 import { labelCopy as words } from "./copy.ts";
+import type { PhoneLabelOutcome } from "./lookup.ts";
 
 type Found = { site_id: string; record: LabelRecord };
 
@@ -24,10 +29,14 @@ type Step =
   | { kind: "scanning" }
   | { kind: "checking" }
   | { kind: "typing"; query: string }
-  | { kind: "result"; outcome: Exclude<LabelScanOutcome, { outcome: "open" }> };
+  | {
+      kind: "result";
+      outcome: Exclude<PhoneLabelOutcome, { outcome: "open" }>;
+    };
 
 export function ScanScreen({
   siteName,
+  status,
   resolve,
   matches,
   decide,
@@ -39,7 +48,8 @@ export function ScanScreen({
   onClose,
 }: {
   siteName: string;
-  resolve: (text: string) => Promise<LabelScanOutcome>;
+  status: ShellStatus;
+  resolve: (text: string) => Promise<PhoneLabelOutcome>;
   matches: (query: string) => Found[];
   decide: (found: Found) => LabelScanOutcome;
   nameOfSite: (siteId: string) => string;
@@ -75,7 +85,7 @@ export function ScanScreen({
   };
   useBack(close);
 
-  const settle = (outcome: LabelScanOutcome) => {
+  const settle = (outcome: PhoneLabelOutcome) => {
     if (outcome.outcome === "open") {
       onOpen(outcome.record);
       return;
@@ -89,7 +99,10 @@ export function ScanScreen({
     setStep({ kind: "checking" });
     try {
       const outcome = await resolve(data);
-      if (active.current) settle(outcome);
+      if (!active.current) return;
+      if (outcome.outcome === "open" || outcome.outcome === "switch")
+        void impactAsync(ImpactFeedbackStyle.Light).catch(() => {});
+      settle(outcome);
     } catch {
       if (active.current) settle({ outcome: "offline_miss" });
     } finally {
@@ -150,13 +163,22 @@ export function ScanScreen({
       </Modal>
     );
 
+  const ink = primitives.white;
+  const background = primitives["obsidian-950"];
+  const reticle =
+    step.kind !== "result" || step.outcome.outcome === "unknown"
+      ? ink
+      : step.outcome.outcome === "not_hum"
+        ? primitives["crimson-400"]
+        : primitives["amber-400"];
+
   return (
     <Modal
       animationType="slide"
       presentationStyle="fullScreen"
       onRequestClose={close}
     >
-      <View style={[styles.fill, { backgroundColor: colors.dock }]}>
+      <View style={[styles.fill, { backgroundColor: background }]}>
         {permission?.granted ? (
           <CameraView
             style={StyleSheet.absoluteFill}
@@ -172,32 +194,29 @@ export function ScanScreen({
             onPress={close}
             style={[styles.round, { width: target, height: target }]}
           >
-            <Icon name="close" color={colors.surface} />
+            <Icon name="close" color={ink} />
           </Press>
           <View style={styles.title}>
-            <HumText type="body" color={colors.surface}>
+            <HumText type="body" color={ink}>
               {words.scan}
             </HumText>
-            <HumText type="meta" color={colors.surface}>
+            <HumText type="meta" color={ink}>
               {siteName}
             </HumText>
           </View>
+          <SyncPill status={status} />
         </View>
         <View style={[styles.fill, styles.centre]} pointerEvents="none">
-          <View
-            style={[
-              styles.reticle,
-              {
-                borderColor:
-                  step.kind === "result"
-                    ? step.outcome.outcome === "not_hum"
-                      ? colors.redline
-                      : colors.amber
-                    : colors.surface,
-              },
-            ]}
-          />
-          <HumText type="body" color={colors.surface}>
+          <Svg width={236} height={236} viewBox="0 0 236 236">
+            <Path
+              d="M30 2H10a8 8 0 0 0-8 8v20M206 2h20a8 8 0 0 1 8 8v20M2 206v20a8 8 0 0 0 8 8h20M234 206v20a8 8 0 0 1-8 8h-20"
+              fill="none"
+              stroke={reticle}
+              strokeWidth={3}
+              strokeLinecap="round"
+            />
+          </Svg>
+          <HumText type="body" color={ink}>
             {step.kind === "checking" ? words.opening : words.point}
           </HumText>
         </View>
@@ -213,8 +232,8 @@ export function ScanScreen({
           style={[styles.bottom, { paddingBottom: insets.bottom + spacing.lg }]}
         >
           <Press label={words.typeCode} onPress={typing} style={styles.thumb}>
-            <Icon name="search" color={colors.surface} />
-            <HumText type="meta" color={colors.surface}>
+            <Icon name="search" color={ink} />
+            <HumText type="meta" color={ink}>
               {words.typeCode}
             </HumText>
           </Press>
@@ -222,19 +241,10 @@ export function ScanScreen({
             label={words.torch}
             state={{ selected: torch }}
             onPress={() => setTorch((t) => !t)}
-            style={[
-              styles.thumb,
-              torch ? { backgroundColor: colors.surface } : null,
-            ]}
+            style={[styles.thumb, torch ? { backgroundColor: ink } : null]}
           >
-            <Icon
-              name="eye"
-              color={torch ? colors.textPrimary : colors.surface}
-            />
-            <HumText
-              type="meta"
-              color={torch ? colors.textPrimary : colors.surface}
-            >
+            <Icon name="eye" color={torch ? background : ink} />
+            <HumText type="meta" color={torch ? background : ink}>
               {words.torch}
             </HumText>
           </Press>
@@ -289,7 +299,7 @@ function ResultSheet({
   onSwitch,
   onClose,
 }: {
-  outcome: Exclude<LabelScanOutcome, { outcome: "open" }>;
+  outcome: Exclude<PhoneLabelOutcome, { outcome: "open" }>;
   nameOfSite: (siteId: string) => string;
   onAgain: () => void;
   onType: () => void;
@@ -326,6 +336,14 @@ function ResultSheet({
       return (
         <Sheet>
           {text(r.notYet, r.notYetBody)}
+          <PrimaryButton label={r.scanAgain} onPress={onAgain} />
+          <TextButton label={r.closeScanner} tone="neutral" onPress={onClose} />
+        </Sheet>
+      );
+    case "needs_review":
+      return (
+        <Sheet>
+          {text(r.needsReview, words.refusedLabel)}
           <PrimaryButton label={r.scanAgain} onPress={onAgain} />
           <TextButton label={r.closeScanner} tone="neutral" onPress={onClose} />
         </Sheet>
@@ -451,7 +469,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: radius.pill,
   },
-  reticle: { width: 236, height: 236, borderWidth: 3, borderRadius: radius.lg },
   permission: { paddingHorizontal: screenMargin, paddingBottom: spacing.lg },
   bottom: {
     flexDirection: "row",

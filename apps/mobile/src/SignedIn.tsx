@@ -7,7 +7,6 @@ import {
   currentRole,
   currentSite,
   type LabelRecord,
-  type LabelScanOutcome,
   labelRecordsUnder,
   mayHere,
   pickableAssetTypes,
@@ -64,6 +63,7 @@ import { EditCode } from "./labels/EditCode";
 import { phoneLabelFonts, preparePdf } from "./labels/handoff.ts";
 import {
   matchOutcome,
+  type PhoneLabelOutcome,
   savedMatches,
   scanOnPhone,
   serverScan,
@@ -680,7 +680,7 @@ export function SignedIn({
     setLabelScreen(null);
   };
   /** A scanned QR code: saved records first, then Hum when there's a connection. */
-  const resolveScan = async (text: string): Promise<LabelScanOutcome> => {
+  const resolveScan = async (text: string): Promise<PhoneLabelOutcome> => {
     if (!opened) return { outcome: "offline_miss" };
     const local = scanOnPhone({
       text,
@@ -970,6 +970,7 @@ export function SignedIn({
         <ShellProvider platform={platform}>
           <ScanScreen
             siteName={currentSite(session).name}
+            status={shellStatus}
             resolve={resolveScan}
             matches={(query) =>
               opened

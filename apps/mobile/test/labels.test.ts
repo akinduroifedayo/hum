@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { labelLink, type Session } from "@hum/session";
-import type { LocalRecord } from "@hum/sync/device";
+import { DeviceStore, type LocalRecord } from "@hum/sync/device";
+import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import {
   type SavedRecords,
   savedMatches,
@@ -86,6 +87,7 @@ const rows = [
 const store: SavedRecords = {
   record: (table, id) => rows.find((r) => r.table === table && r.id === id),
   records: (table) => rows.filter((r) => r.table === table),
+  refusedChanges: () => [],
 };
 
 const scan = (text: string, online = true) =>
@@ -122,6 +124,38 @@ describe("scanning a label on the phone", () => {
     );
     assert.equal(outcome.outcome, "open");
     assert.equal(outcome.outcome === "open" && outcome.record.code, null);
+  });
+
+  it("sends a refused create to review on the creating phone (55-36)", () => {
+    const device = DeviceStore.open(nodeSqliteDriver(":memory:"));
+    try {
+      const { record_id, change_id } = device.create("location", HERE, {
+        name: "Fixture workshop",
+      });
+      const ref = { kind: "location" as const, id: record_id };
+      const request = {
+        text: labelLink(SERVER, ref),
+        server: SERVER,
+        session,
+        store: device,
+        openSiteId: HERE,
+      };
+      assert.equal(scanOnPhone({ ...request, online: false }).outcome, "open");
+      device.applyReceipts([
+        { change_id, outcome: "refused", reason: "not_allowed" },
+      ]);
+      for (const online of [false, true])
+        assert.deepEqual(scanOnPhone({ ...request, online }), {
+          outcome: "needs_review",
+        });
+      assert.deepEqual(savedMatches({ ...request, query: "workshop" }), []);
+      assert.deepEqual(scanOnPhone({ ...request, store, online: true }), {
+        outcome: "ask_server",
+        ref,
+      });
+    } finally {
+      device.close();
+    }
   });
 
   it("offers to switch to another site the person reads", () => {

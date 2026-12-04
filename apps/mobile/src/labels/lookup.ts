@@ -10,12 +10,17 @@ import {
   type Session,
   scanOutcomeFor,
 } from "@hum/session";
-import type { DeviceStore } from "@hum/sync/device";
+import type { DeviceStore, LocalRecord } from "@hum/sync/device";
 
-export type SavedRecords = Pick<DeviceStore, "record" | "records">;
+export type SavedRecords = Pick<
+  DeviceStore,
+  "record" | "records" | "refusedChanges"
+>;
+
+export type PhoneLabelOutcome = LabelScanOutcome | { outcome: "needs_review" };
 
 export type PhoneScan =
-  | LabelScanOutcome
+  | PhoneLabelOutcome
   | { outcome: "ask_server"; ref: LabelRef };
 
 interface Found {
@@ -23,8 +28,7 @@ interface Found {
   record: LabelRecord;
 }
 
-function saved(store: SavedRecords, ref: LabelRef): Found | null {
-  const row = store.record(ref.kind, ref.id);
+function saved(ref: LabelRef, row: LocalRecord | undefined): Found | null {
   if (!row || row.data.deleted_at != null || typeof row.data.name !== "string")
     return null;
   return {
@@ -36,6 +40,15 @@ function saved(store: SavedRecords, ref: LabelRef): Found | null {
       code: typeof row.data.code === "string" ? row.data.code : null,
     },
   };
+}
+
+function isRefusedCreate(store: SavedRecords, row: LocalRecord): boolean {
+  return (
+    row.version === 0 &&
+    store
+      .refusedChanges(row.table, row.id)
+      .some(({ change }) => change.op === "create")
+  );
 }
 
 /**
@@ -62,11 +75,15 @@ export function scanOnPhone({
 }): PhoneScan {
   const ref = readScannedLabel(text, server);
   if (!ref) return { outcome: "not_hum", text };
-  const found = saved(store, ref);
-  if (found && mayReadSite(session, found.site_id))
-    return scanOutcomeFor(found, openSiteId, (site) =>
-      mayReadSite(session, site),
-    );
+  const row = store.record(ref.kind, ref.id);
+  if (row && mayReadSite(session, row.site_id)) {
+    if (isRefusedCreate(store, row)) return { outcome: "needs_review" };
+    const found = saved(ref, row);
+    if (found)
+      return scanOutcomeFor(found, openSiteId, (site) =>
+        mayReadSite(session, site),
+      );
+  }
   return online ? { outcome: "ask_server", ref } : { outcome: "offline_miss" };
 }
 
@@ -102,8 +119,10 @@ export function savedMatches({
   const out: Found[] = [];
   for (const kind of ["asset", "location"] as const)
     for (const row of store.records(kind)) {
-      const found = saved(store, { kind, id: row.id });
-      if (!found || !mayReadSite(session, found.site_id)) continue;
+      if (!mayReadSite(session, row.site_id) || isRefusedCreate(store, row))
+        continue;
+      const found = saved({ kind, id: row.id }, row);
+      if (!found) continue;
       const { name, code: recordCode } = found.record;
       if (
         (recordCode ?? "").startsWith(code) ||

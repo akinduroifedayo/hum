@@ -68,6 +68,7 @@ export const labelCopy = {
     notYet: "Hum doesn’t know this label yet",
     notYetBody:
       "If it was printed recently on a device with no signal, it opens once that device syncs.",
+    needsReview: "Needs review",
     noAccess: "You don’t have access to this site",
     noAccessBody: "This label belongs to a site you’re not part of.",
     offline: "Can’t look up this code offline",
