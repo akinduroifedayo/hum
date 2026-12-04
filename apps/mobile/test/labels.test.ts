@@ -4,6 +4,7 @@ import { labelLink, type Session } from "@hum/session";
 import { DeviceStore, type LocalRecord } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import {
+  openedLine,
   type SavedRecords,
   savedMatches,
   scanOnPhone,
@@ -219,6 +220,34 @@ describe("scanning a label on the phone", () => {
     assert.deepEqual(serverScan({ outcome: "unknown" }, session, HERE), {
       outcome: "unknown",
     });
+  });
+});
+
+describe("the strip on a record a label lookup opened", () => {
+  const record = {
+    kind: "asset" as const,
+    id: ids.motor,
+    name: "Pump",
+    code: "AST-0001",
+  };
+
+  it("names a QR scan only when the camera read the label", () => {
+    assert.equal(
+      openedLine({ record, offline: false, via: "scan" }),
+      "Opened from QR scan · AST-0001",
+    );
+    assert.equal(
+      openedLine({ record, offline: false, via: "code" }),
+      "Opened from saved record · AST-0001",
+    );
+  });
+
+  it("says no connection whichever way the record was found", () => {
+    for (const via of ["scan", "code"] as const)
+      assert.equal(
+        openedLine({ record, offline: true, via }),
+        "No connection · Opened from saved record",
+      );
   });
 });
 

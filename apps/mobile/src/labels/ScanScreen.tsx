@@ -4,6 +4,8 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { ImpactFeedbackStyle, impactAsync } from "expo-haptics";
 import { useEffect, useRef, useState } from "react";
 import {
+  Keyboard,
+  KeyboardAvoidingView,
   Linking,
   Modal,
   ScrollView,
@@ -21,7 +23,7 @@ import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { useBack } from "../sites/ui";
 import { labelCopy as words } from "./copy.ts";
-import type { PhoneLabelOutcome } from "./lookup.ts";
+import type { LabelVia, PhoneLabelOutcome } from "./lookup.ts";
 
 type Found = { site_id: string; record: LabelRecord };
 
@@ -32,6 +34,7 @@ type Step =
   | {
       kind: "result";
       outcome: Exclude<PhoneLabelOutcome, { outcome: "open" }>;
+      via: LabelVia;
     };
 
 export function ScanScreen({
@@ -55,8 +58,8 @@ export function ScanScreen({
   nameOfSite: (siteId: string) => string;
   opening: "loading" | "offline" | null;
   onClearOpening: () => void;
-  onOpen: (record: LabelRecord) => void;
-  onSwitch: (siteId: string, record: LabelRecord) => void;
+  onOpen: (record: LabelRecord, via: LabelVia) => void;
+  onSwitch: (siteId: string, record: LabelRecord, via: LabelVia) => void;
   onClose: () => void;
 }) {
   const { colors, platform } = useShell();
@@ -69,7 +72,7 @@ export function ScanScreen({
     opening === "loading"
       ? { kind: "checking" }
       : opening === "offline"
-        ? { kind: "result", outcome: { outcome: "offline_miss" } }
+        ? { kind: "result", outcome: { outcome: "offline_miss" }, via: "scan" }
         : scanStep;
   const busy = useRef(false);
   const active = useRef(true);
@@ -85,12 +88,16 @@ export function ScanScreen({
   };
   useBack(close);
 
-  const settle = (outcome: PhoneLabelOutcome) => {
+  const settle = (outcome: PhoneLabelOutcome, via: LabelVia) => {
     if (outcome.outcome === "open") {
-      onOpen(outcome.record);
+      onOpen(outcome.record, via);
       return;
     }
-    setStep({ kind: "result", outcome });
+    setStep({ kind: "result", outcome, via });
+  };
+  const pick = (found: Found) => {
+    Keyboard.dismiss();
+    settle(decide(found), "code");
   };
 
   const onScanned = async ({ data }: { data: string }) => {
@@ -102,9 +109,9 @@ export function ScanScreen({
       if (!active.current) return;
       if (outcome.outcome === "open" || outcome.outcome === "switch")
         void impactAsync(ImpactFeedbackStyle.Light).catch(() => {});
-      settle(outcome);
+      settle(outcome, "scan");
     } catch {
-      if (active.current) settle({ outcome: "offline_miss" });
+      if (active.current) settle({ outcome: "offline_miss" }, "scan");
     } finally {
       busy.current = false;
     }
@@ -156,7 +163,7 @@ export function ScanScreen({
             query={step.query}
             onQuery={(query) => setStep({ kind: "typing", query })}
             matches={matches(step.query)}
-            onPick={(f) => settle(decide(f))}
+            onPick={pick}
             onClose={again}
           />
         ) : null}
@@ -255,7 +262,7 @@ export function ScanScreen({
             nameOfSite={nameOfSite}
             onAgain={again}
             onType={typing}
-            onSwitch={onSwitch}
+            onSwitch={(siteId, record) => onSwitch(siteId, record, step.via)}
             onClose={close}
           />
         ) : null}
@@ -264,7 +271,7 @@ export function ScanScreen({
             query={step.query}
             onQuery={(query) => setStep({ kind: "typing", query })}
             matches={matches(step.query)}
-            onPick={(f) => settle(decide(f))}
+            onPick={pick}
             onClose={again}
           />
         ) : null}
@@ -273,13 +280,20 @@ export function ScanScreen({
   );
 }
 
-function Sheet({ children }: { children: React.ReactNode }) {
+function Sheet({
+  docked = false,
+  children,
+}: {
+  docked?: boolean;
+  children: React.ReactNode;
+}) {
   const { colors } = useShell();
   const insets = useSafeAreaInsets();
   return (
     <View
       style={[
         styles.sheet,
+        docked && styles.docked,
         {
           backgroundColor: colors.surface,
           paddingBottom: insets.bottom + spacing.lg,
@@ -403,54 +417,67 @@ function TypeCode({
   onPick: (found: Found) => void;
   onClose: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
+  const insets = useSafeAreaInsets();
+  // Android's modal window resizes for the keyboard itself (adjustResize); padding too would lift the sheet twice.
   return (
-    <Sheet>
-      <HumText type="title-section" color={colors.textPrimary}>
-        {words.typeTitle}
-      </HumText>
-      <HumText type="meta" color={colors.textSecondary}>
-        {words.typeHint}
-      </HumText>
-      <TextInput
-        value={query}
-        onChangeText={onQuery}
-        autoFocus
-        autoCapitalize="characters"
-        autoCorrect={false}
-        placeholder={words.typePlaceholder}
-        placeholderTextColor={colors.textMuted}
-        accessibilityLabel={words.typeTitle}
-        style={[
-          styles.input,
-          { borderColor: colors.hairlineStrong, color: colors.textPrimary },
-        ]}
-      />
-      <ScrollView style={styles.matches} keyboardShouldPersistTaps="handled">
-        {query.trim() !== "" && matches.length === 0 ? (
-          <HumText type="body" color={colors.textMuted}>
-            {words.noMatch(query.trim())}
-          </HumText>
-        ) : (
-          matches.map((m) => (
-            <Press
-              key={`${m.record.kind}:${m.record.id}`}
-              label={`${m.record.code ?? ""} ${m.record.name}`}
-              onPress={() => onPick(m)}
-              style={[styles.match, { borderColor: colors.hairline }]}
-            >
-              <HumText type="meta" color={colors.textSecondary} mono>
-                {m.record.code ?? words.noCodeYet}
-              </HumText>
-              <HumText type="body" color={colors.textPrimary} numberOfLines={1}>
-                {m.record.name}
-              </HumText>
-            </Press>
-          ))
-        )}
-      </ScrollView>
-      <TextButton label={words.results.scanAgain} onPress={onClose} />
-    </Sheet>
+    <KeyboardAvoidingView
+      behavior="padding"
+      enabled={platform === "ios"}
+      pointerEvents="box-none"
+      style={[styles.keyboardFrame, { paddingTop: insets.top }]}
+    >
+      <Sheet docked>
+        <HumText type="title-section" color={colors.textPrimary}>
+          {words.typeTitle}
+        </HumText>
+        <HumText type="meta" color={colors.textSecondary}>
+          {words.typeHint}
+        </HumText>
+        <TextInput
+          value={query}
+          onChangeText={onQuery}
+          autoFocus
+          autoCapitalize="characters"
+          autoCorrect={false}
+          placeholder={words.typePlaceholder}
+          placeholderTextColor={colors.textMuted}
+          accessibilityLabel={words.typeTitle}
+          style={[
+            styles.input,
+            { borderColor: colors.hairlineStrong, color: colors.textPrimary },
+          ]}
+        />
+        <ScrollView style={styles.matches} keyboardShouldPersistTaps="handled">
+          {query.trim() !== "" && matches.length === 0 ? (
+            <HumText type="body" color={colors.textMuted}>
+              {words.noMatch(query.trim())}
+            </HumText>
+          ) : (
+            matches.map((m) => (
+              <Press
+                key={`${m.record.kind}:${m.record.id}`}
+                label={`${m.record.code ?? ""} ${m.record.name}`}
+                onPress={() => onPick(m)}
+                style={[styles.match, { borderColor: colors.hairline }]}
+              >
+                <HumText type="meta" color={colors.textSecondary} mono>
+                  {m.record.code ?? words.noCodeYet}
+                </HumText>
+                <HumText
+                  type="body"
+                  color={colors.textPrimary}
+                  numberOfLines={1}
+                >
+                  {m.record.name}
+                </HumText>
+              </Press>
+            ))
+          )}
+        </ScrollView>
+        <TextButton label={words.results.scanAgain} onPress={onClose} />
+      </Sheet>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -493,6 +520,15 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,
   },
+  keyboardFrame: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: "flex-end",
+  },
+  docked: { position: "relative", flexShrink: 1 },
   card: {
     padding: spacing.md,
     borderWidth: 1,
@@ -506,7 +542,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     fontSize: 17,
   },
-  matches: { maxHeight: 260 },
+  matches: { maxHeight: 260, flexShrink: 1 },
   match: {
     paddingVertical: spacing.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,

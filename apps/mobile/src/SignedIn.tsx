@@ -70,7 +70,9 @@ import { labelCopy as labelWords } from "./labels/copy.ts";
 import { EditCode } from "./labels/EditCode";
 import { phoneLabelFonts, preparePdf } from "./labels/handoff.ts";
 import {
+  type LabelVia,
   matchOutcome,
+  type OpenedLabel,
   type PhoneLabelOutcome,
   savedMatches,
   scanOnPhone,
@@ -149,15 +151,10 @@ export function SignedIn({
     | { kind: "code"; record: LabelRecord }
     | null
   >(null);
-  const [pendingScan, setPendingScan] = useState<{
-    record: LabelRecord;
-    siteId: string;
-    offline: boolean;
-  } | null>(null);
-  const [shownScan, setShownScan] = useState<{
-    record: LabelRecord;
-    offline: boolean;
-  } | null>(null);
+  const [pendingScan, setPendingScan] = useState<
+    (OpenedLabel & { siteId: string }) | null
+  >(null);
+  const [shownScan, setShownScan] = useState<OpenedLabel | null>(null);
   /** Opened from a record's `Open in audit trail`: that record, and where to go back to. */
   const [auditFrom, setAuditFrom] = useState<{
     record: RecordPick;
@@ -413,7 +410,11 @@ export function SignedIn({
       name: scannedRecord.name,
       code: scannedRecord.code,
     };
-    setShownScan({ record, offline: pendingScan.offline });
+    setShownScan({
+      record,
+      offline: pendingScan.offline,
+      via: pendingScan.via,
+    });
     setLabelScreen(null);
     setScreen(null);
     setAuditRecord({ table: record.kind, id: record.id, label: record.name });
@@ -669,6 +670,7 @@ export function SignedIn({
   };
   const openRecord = (
     record: LabelRecord,
+    via: LabelVia,
     targetSite = currentSite(session).id,
   ) => {
     const cached = opened?.record(record.kind, record.id);
@@ -676,6 +678,7 @@ export function SignedIn({
       record,
       siteId: targetSite,
       offline: connection !== "online",
+      via,
     });
     if (!cached || cached.site_id !== targetSite) lane.current?.sync();
   };
@@ -1066,9 +1069,9 @@ export function SignedIn({
             }
             onClearOpening={() => setPendingScan(null)}
             onOpen={openRecord}
-            onSwitch={(siteId, record) => {
+            onSwitch={(siteId, record, via) => {
               const site = session.sites.find((s) => s.id === siteId);
-              if (site && openSite(site.code)) openRecord(record, siteId);
+              if (site && openSite(site.code)) openRecord(record, via, siteId);
             }}
             onClose={closeScan}
           />

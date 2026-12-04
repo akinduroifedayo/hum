@@ -5,11 +5,12 @@ import { Icon, type IconName } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { labelCopy as words } from "./copy.ts";
+import { type OpenedLabel as Opened, openedLine } from "./lookup.ts";
 
 export interface PhoneLabels {
   scan: () => void;
   editCode?: (record: LabelRecord) => void;
-  opened?: { record: LabelRecord; offline: boolean } | null;
+  opened?: Opened | null;
   dismissOpened?: () => void;
   print?: (records: readonly LabelRecord[]) => void;
 }
@@ -82,9 +83,7 @@ export function OpenedLabel({
   return (
     <View style={[styles.banner, { backgroundColor: colors.surfaceSubtle }]}>
       <HumText type="meta" color={colors.textPrimary}>
-        {opened.offline
-          ? words.openedOffline
-          : words.opened(opened.record.code)}
+        {openedLine(opened)}
       </HumText>
       <View style={styles.row}>
         <Press label={words.scanNext} onPress={labels.scan}>

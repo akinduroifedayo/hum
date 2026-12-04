@@ -11,6 +11,7 @@ import {
   scanOutcomeFor,
 } from "@hum/session";
 import type { DeviceStore, LocalRecord } from "@hum/sync/device";
+import { labelCopy } from "./copy.ts";
 
 export type SavedRecords = Pick<
   DeviceStore,
@@ -18,6 +19,23 @@ export type SavedRecords = Pick<
 >;
 
 export type PhoneLabelOutcome = LabelScanOutcome | { outcome: "needs_review" };
+
+/** How a record was found: a camera scan or `Type code` on saved records. */
+export type LabelVia = "scan" | "code";
+
+export interface OpenedLabel {
+  record: LabelRecord;
+  offline: boolean;
+  via: LabelVia;
+}
+
+/** The strip on the record a label lookup opened. */
+export function openedLine({ record, offline, via }: OpenedLabel): string {
+  if (offline) return labelCopy.openedOffline;
+  return via === "scan"
+    ? labelCopy.opened(record.code)
+    : labelCopy.openedTyped(record.code);
+}
 
 export type PhoneScan =
   | PhoneLabelOutcome

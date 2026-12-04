@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type Role, roles, sampleSession } from "@hum/session";
 import { inboxCopy } from "../src/inbox/copy.ts";
-import { comingLater, storeLine, syncError } from "../src/shell/copy.ts";
+import { storeLine, syncError } from "../src/shell/copy.ts";
 import {
   fabSize,
   headerLayout,
@@ -249,11 +249,7 @@ describe("touch targets", () => {
 });
 
 describe("copy", () => {
-  it("uses the agreed later-version and empty-state wording", () => {
-    assert.equal(
-      comingLater.scan,
-      "Scanning QR labels is coming in a later version.",
-    );
+  it("uses the agreed empty-state wording", () => {
     // DESIGN.md "Conflict Inbox (#57)", Empty.
     assert.equal(inboxCopy.emptyTitle, "Nothing to review");
     assert.equal(

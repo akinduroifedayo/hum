@@ -9,6 +9,8 @@ export const labelCopy = {
   opening: "Opening label…",
   opened: (code: string | null) =>
     code ? `Opened from QR scan · ${code}` : "Opened from QR scan",
+  openedTyped: (code: string | null) =>
+    code ? `Opened from saved record · ${code}` : "Opened from saved record",
   openedOffline: "No connection · Opened from saved record",
   scanNext: "Scan next",
   dismiss: "Dismiss scan message",

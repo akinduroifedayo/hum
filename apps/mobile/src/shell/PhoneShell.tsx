@@ -21,7 +21,7 @@ import type { RecordPick } from "../audit/model.ts";
 import { type InboxActions, InboxTab } from "../inbox/InboxTab";
 import type { Inbox } from "../inbox/model.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
-import { comingLater, header, syncError, toast } from "./copy.ts";
+import { header, syncError, toast } from "./copy.ts";
 import { Icon, type IconName } from "./icons";
 import {
   chip,
@@ -65,13 +65,13 @@ function Header({
   status,
   title,
   onOpenSheet,
-  onMessage,
+  onScan,
 }: {
   session: Session;
   status: ShellStatus;
   title: string;
   onOpenSheet: () => void;
-  onMessage: (message: string) => void;
+  onScan: (() => void) | undefined;
 }) {
   const { colors, scheme, platform, fontScale } = useShell();
   const { width } = useWindowDimensions();
@@ -123,22 +123,24 @@ function Header({
         </Press>
         <View style={styles.topRowEnd}>
           {layout.pill === "top-row" ? <SyncPill status={status} /> : null}
-          <Press
-            label={header.scan}
-            onPress={() => onMessage(comingLater.scan)}
-            style={[
-              styles.scan,
-              { width: target.size, height: target.size },
-              platform === "ios" && {
-                backgroundColor: colors.surface,
-                borderColor: dark ? colors.hairlineStrong : colors.hairline,
-                borderWidth: StyleSheet.hairlineWidth,
-                boxShadow: dark ? undefined : shadows.light.sheet,
-              },
-            ]}
-          >
-            <Icon name="scan" color={colors.textPrimary} />
-          </Press>
+          {onScan ? (
+            <Press
+              label={header.scan}
+              onPress={onScan}
+              style={[
+                styles.scan,
+                { width: target.size, height: target.size },
+                platform === "ios" && {
+                  backgroundColor: colors.surface,
+                  borderColor: dark ? colors.hairlineStrong : colors.hairline,
+                  borderWidth: StyleSheet.hairlineWidth,
+                  boxShadow: dark ? undefined : shadows.light.sheet,
+                },
+              ]}
+            >
+              <Icon name="scan" color={colors.textPrimary} />
+            </Press>
+          ) : null}
         </View>
       </View>
       <HumText
@@ -499,7 +501,7 @@ function Frame({
       status={status}
       title={tabById(tab).label}
       onOpenSheet={() => setSheetOpen(true)}
-      onMessage={showMessage}
+      onScan={locations.labels?.scan}
     />
   );
 
