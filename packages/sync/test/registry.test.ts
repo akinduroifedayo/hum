@@ -10,7 +10,15 @@ describe("sync registry", () => {
     assert.deepEqual(writable, [
       ["location", "editAssetsAndLocations"],
       ["asset", "editAssetsAndLocations"],
+      ["label_print", "printQrLabels"],
     ]);
+  });
+
+  it("a device only adds a label print, never changes one (#73)", () => {
+    const print = SYNC_REGISTRY.find((t) => t.table === "label_print");
+    assert.ok(print && "needs" in print);
+    assert.deepEqual(print.ops, ["create"]);
+    assert.ok(!print.writable.includes("site_id"));
   });
 
   it("a device sets an asset's place and first state only when it makes the asset", () => {
@@ -18,6 +26,7 @@ describe("sync registry", () => {
     assert.ok(asset && "needs" in asset);
     assert.deepEqual(asset.createOnly, ["location_id", "parent_id", "state"]);
     assert.ok(!asset.writable.some((f) => asset.createOnly?.includes(f)));
+    assert.deepEqual(asset.updateOnly, ["code"]);
     assert.ok(!asset.writable.includes("code"));
   });
 

@@ -8,6 +8,7 @@ import {
 import { spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
 import { InfoRow, Section, Tag, TypeTile } from "../asset-types/ui";
+import { withLabelNote } from "../labels/refused.ts";
 import { locations, rowPill } from "../locations/copy.ts";
 import { RowPill } from "../locations/LocationRow";
 import type { Pill } from "../locations/view.ts";
@@ -28,7 +29,7 @@ export function assetPill(asset: AssetNode): Pill | null {
     return {
       label: rowPill.needs_review,
       tone: "redline",
-      reason: assetRefusal(asset.refusal),
+      reason: withLabelNote(assetRefusal(asset.refusal), asset.refusal),
     };
   return {
     label: rowPill[asset.sync],

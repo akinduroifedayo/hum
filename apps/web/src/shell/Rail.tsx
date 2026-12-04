@@ -1,5 +1,5 @@
 import { assetEventLine, leftPlace } from "@hum/session";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { whenText } from "../asset-lifecycle-model.ts";
 import { assetsCopy, lifecycleCopy } from "../assets-copy.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
@@ -14,6 +14,7 @@ export function Rail({
   siteCode,
   assetCount,
   assets,
+  qrCard,
 }: {
   state: LocationsState;
   siteName: string;
@@ -21,6 +22,7 @@ export function Rail({
   assetCount: number;
   /** A location's Activity: assets that moved in and out of it (#71). */
   assets?: Assets;
+  qrCard?: ReactNode;
 }) {
   const { load, selected } = state;
   const tabs = assets && selected !== null;
@@ -64,13 +66,16 @@ export function Rail({
             onRetry={assets.reloadActivity}
           />
         ) : load.kind === "loaded" ? (
-          <Details
-            state={state}
-            siteName={siteName}
-            siteCode={siteCode}
-            assetCount={assetCount}
-            assets={assets}
-          />
+          <>
+            <Details
+              state={state}
+              siteName={siteName}
+              siteCode={siteCode}
+              assetCount={assetCount}
+              assets={assets}
+            />
+            {qrCard}
+          </>
         ) : load.kind === "loading" ? (
           <div className="loc-rail-skeleton" aria-hidden="true">
             {[60, 200, 180, 190, 170].map((w) => (

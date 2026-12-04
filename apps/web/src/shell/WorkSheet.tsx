@@ -1,9 +1,11 @@
-import type { AssetRow, LocationRow } from "@hum/session";
+import type { AssetRow, LabelRecord, LocationRow } from "@hum/session";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import {
   assetsCopy as assetWords,
   lifecycleCopy as lifecycleWords,
 } from "../assets-copy.ts";
+import { LabelChoice, type LabelSelection } from "../labels/LabelChoice.tsx";
+import { labelsCopy as labelWords } from "../labels-copy.ts";
 import { MovedOut } from "../locations/AssetActivity.tsx";
 import { AssetActions, AssetDialogs } from "../locations/AssetDialogs.tsx";
 import { AssetForm, formId } from "../locations/AssetForm.tsx";
@@ -65,6 +67,55 @@ function crumbsFor(
   };
 }
 
+function LabelActions({
+  labels,
+  record,
+  mayEdit,
+}: {
+  labels?: {
+    print?: (
+      records: readonly LabelRecord[],
+      mode?: "single" | "batch",
+    ) => void;
+    editCode?: (record: LabelRecord & { code: string }) => void;
+  };
+  record: (LabelRecord & { code: string }) | null;
+  mayEdit: boolean;
+}) {
+  const { print, editCode } = labels ?? {};
+  if (!print && !(editCode && mayEdit && record)) return null;
+  return (
+    <div className="loc-actions lbl-actions">
+      {editCode && mayEdit && record ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={() => editCode(record)}
+        >
+          <Icon id="pencil" size={14} />
+          {labelWords.editCode}
+        </button>
+      ) : null}
+      {print ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={() =>
+            print(
+              record ? [record] : [],
+              record?.kind === "asset" ? "single" : "batch",
+            )
+          }
+        >
+          {record?.kind === "asset"
+            ? labelWords.printOne
+            : labelWords.printMany}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export function WorkSheet({
   siteName,
   siteCode,
@@ -73,6 +124,7 @@ export function WorkSheet({
   notify,
   drawer,
   rail,
+  labels,
 }: {
   siteName: string;
   siteCode: string;
@@ -86,6 +138,14 @@ export function WorkSheet({
     onOpen: () => void;
   };
   rail?: ReactNode;
+  labels?: {
+    print?: (
+      records: readonly LabelRecord[],
+      mode?: "single" | "batch",
+    ) => void;
+    selection?: LabelSelection;
+    editCode?: (record: LabelRecord & { code: string }) => void;
+  };
 }) {
   const { state, dispatch, editable, startAdd } = locations;
   const { load, selected, edit, notice } = state;
@@ -254,6 +314,34 @@ export function WorkSheet({
             ) : null}
           </div>
         ) : null}
+        {form ? null : (
+          <LabelActions
+            labels={labels}
+            record={
+              asset
+                ? {
+                    kind: "asset",
+                    id: asset.id,
+                    name: asset.name,
+                    code: asset.code,
+                  }
+                : selected === null
+                  ? null
+                  : (() => {
+                      const row = tree?.get(selected);
+                      return row
+                        ? {
+                            kind: "location",
+                            id: row.id,
+                            name: row.name,
+                            code: row.code,
+                          }
+                        : null;
+                    })()
+            }
+            mayEdit={asset ? Boolean(mayEditAsset) : editable}
+          />
+        )}
       </header>
       <div
         className="loc-body"
@@ -340,7 +428,12 @@ export function WorkSheet({
             onAddLocation={editable ? addLocation : undefined}
           />
         ) : asset ? (
-          <AssetPage key={asset.id} asset={asset} assets={assets} />
+          <AssetPage
+            key={asset.id}
+            asset={asset}
+            assets={assets}
+            labelSelection={labels?.selection}
+          />
         ) : load.kind === "loading" ? (
           <SheetSkeleton />
         ) : load.kind === "failed" ? (
@@ -412,6 +505,7 @@ export function WorkSheet({
             total={load.kind === "loaded" ? load.rows.length : 0}
             siteName={siteName}
             siteCode={siteCode}
+            labelSelection={labels?.selection}
           />
         ) : null}
       </div>
@@ -430,6 +524,7 @@ function Contents({
   total,
   siteName,
   siteCode,
+  labelSelection,
 }: {
   locations: Locations;
   assets: Assets;
@@ -439,6 +534,7 @@ function Contents({
   total: number;
   siteName: string;
   siteCode: string;
+  labelSelection?: LabelSelection;
 }) {
   const { state, dispatch, editable, online, openMenu, submit } = locations;
   const { selected, edit } = state;
@@ -503,11 +599,12 @@ function Contents({
       </div>
       <table className="loc-table asset-table">
         <thead>
-          <AssetColumns menu />
+          <AssetColumns menu labelSelection={Boolean(labelSelection)} />
         </thead>
         <tbody>
           {edit.kind === "adding" ? (
             <tr className="loc-draft-row">
+              {labelSelection ? <td /> : null}
               <td className="loc-col-code" />
               <td colSpan={4}>
                 <DraftForm
@@ -527,6 +624,7 @@ function Contents({
             const draftRename = renaming(row.id);
             return draftRename ? (
               <tr key={row.id} className="loc-draft-row">
+                {labelSelection ? <td /> : null}
                 <td className="loc-col-code loc-code">{row.code}</td>
                 <td colSpan={4}>
                   <DraftForm
@@ -549,6 +647,7 @@ function Contents({
                 editable={editable}
                 onOpen={() => onOpenLocation(row.id)}
                 onMenu={(at) => openMenu(row.id, at)}
+                labelSelection={labelSelection}
               />
             );
           })}
@@ -562,11 +661,12 @@ function Contents({
                 childrenBelow={assets.tree.children(asset.id).length}
                 onOpen={() => onOpenAsset(asset)}
                 menuCell
+                labelSelection={labelSelection}
               />
             ))}
           {count === 0 && edit.kind !== "adding" ? (
             <tr>
-              <td colSpan={5} className="loc-nothing">
+              <td colSpan={labelSelection ? 6 : 5} className="loc-nothing">
                 {assetWords.noneInside(name)}
               </td>
             </tr>
@@ -587,12 +687,14 @@ function ContentRow({
   editable,
   onOpen,
   onMenu,
+  labelSelection,
 }: {
   row: LocationRow;
   inside: number;
   editable: boolean;
   onOpen: () => void;
   onMenu: (at: { x: number; y: number }) => void;
+  labelSelection?: LabelSelection;
 }) {
   return (
     <tr
@@ -604,6 +706,14 @@ function ContentRow({
         onMenu({ x: e.clientX, y: e.clientY });
       }}
     >
+      {labelSelection ? (
+        <td className="lbl-choice-cell">
+          <LabelChoice
+            record={{ ...row, kind: "location" }}
+            selection={labelSelection}
+          />
+        </td>
+      ) : null}
       <td className="loc-col-code loc-code">{row.code}</td>
       <td className="loc-col-name">
         <button

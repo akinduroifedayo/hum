@@ -50,7 +50,11 @@ export function assetsOf(store: DeviceStore, siteId: string): AssetNode[] {
           ...assetFromRecord(record),
           sync,
           refusal: refusal
-            ? { reason: refusal.reason, detail: refusal.detail ?? null }
+            ? {
+                reason: refusal.reason,
+                detail: refusal.detail ?? null,
+                ...(record.version === 0 ? { neverAdded: true } : {}),
+              }
             : null,
         },
       ];

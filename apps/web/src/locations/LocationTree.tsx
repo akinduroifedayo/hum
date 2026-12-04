@@ -11,6 +11,7 @@ import {
 import { Drawing } from "../asset-types/Drawing.tsx";
 import { assetsCopy as assetWords } from "../assets-copy.ts";
 import type { AssetTreeRow } from "../assets-model.ts";
+import { LabelChoice, type LabelSelection } from "../labels/LabelChoice.tsx";
 import { locationsCopy as words } from "../locations-copy.ts";
 import type { NodeId } from "../locations-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -28,6 +29,7 @@ export function LocationTree({
   scrolling,
   list,
   onOpened,
+  labelSelection,
 }: {
   locations: Locations;
   assets: Assets;
@@ -36,6 +38,7 @@ export function LocationTree({
   scrolling: RefObject<HTMLDivElement | null>;
   list: boolean;
   onOpened?: () => void;
+  labelSelection?: LabelSelection;
 }) {
   const { state, dispatch, editable, openMenu, startRename } = locations;
   const base = useId();
@@ -120,6 +123,18 @@ export function LocationTree({
         if (current) onOpened?.();
         else choose(rows[0]);
         break;
+      case " ":
+        if (
+          !labelSelection ||
+          !current?.id ||
+          event.target !== event.currentTarget
+        )
+          return;
+        labelSelection.toggle({
+          kind: current.asset ? "asset" : "location",
+          id: current.id,
+        });
+        break;
       case "F2":
         if (!editable || !current || current.asset || current.id === null)
           return;
@@ -156,6 +171,7 @@ export function LocationTree({
       tabIndex={0}
       aria-label={assetWords.treeLabel(siteName)}
       aria-activedescendant={showSelected ? rowId(selected) : undefined}
+      aria-keyshortcuts={labelSelection ? "Space" : undefined}
       onKeyDown={onKey}
     >
       <div aria-hidden="true" style={{ height: first * height }} />
@@ -163,6 +179,14 @@ export function LocationTree({
         const i = first + offset;
         const isSelected = i === selectedAt;
         const menuAllowed = editable && !row.asset && !list;
+        const label =
+          labelSelection && row.id
+            ? {
+                kind: row.asset ? ("asset" as const) : ("location" as const),
+                id: row.id,
+                name: row.name,
+              }
+            : null;
         const onContext = (event: MouseEvent) => {
           if (!menuAllowed) return;
           event.preventDefault();
@@ -190,6 +214,7 @@ export function LocationTree({
             aria-posinset={list ? i + 1 : undefined}
             aria-setsize={list ? rows.length : undefined}
             aria-selected={isSelected}
+            aria-checked={label ? labelSelection?.has(label) : undefined}
             aria-expanded={!list && row.hasChildren ? row.open : undefined}
             className={`loc-row${isSelected ? " is-selected" : ""}${row.id === null ? " is-site" : ""}${row.match ? " is-match" : ""}${hotGuide >= 0 ? " has-hot-guide" : ""}`}
             style={
@@ -226,6 +251,9 @@ export function LocationTree({
             ) : (
               <span className="loc-chevron" aria-hidden="true" />
             )}
+            {label && labelSelection ? (
+              <LabelChoice record={label} selection={labelSelection} inTree />
+            ) : null}
             {row.asset ? (
               <Drawing
                 className="asset-row-drawing"

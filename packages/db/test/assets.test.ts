@@ -294,7 +294,7 @@ describe("assets in the trees: the database's place rules (#70)", () => {
     await write((tx) => removeRecord(tx, "location", room.id));
   });
 
-  it("assigns the next AST code per site, ignores a sent one and never changes it", async () => {
+  it("assigns the next AST code per site, ignores a sent one, and counts edited codes", async () => {
     const east = await write((tx) =>
       createRecord<Site>(tx, "site", {
         organisation_id: org.id,
@@ -309,7 +309,10 @@ describe("assets in the trees: the database's place rules (#70)", () => {
     const second = await addAsset(east, bay);
     assert.equal(first.code, "AST-0001");
     assert.equal(second.code, "AST-0002");
-    await refused(change(first.id, { code: "AST-0042" }), "asset_code_fixed");
+    await change(first.id, { code: "AST-0042" });
+    assert.equal((await addAsset(east, bay)).code, "AST-0043");
+    await refused(change(second.id, { code: "AST-0042" }), "code_taken");
+    await refused(change(second.id, { code: "ast-0044" }), "code_invalid");
   });
 
   it("writes the exact before and after, with the actor, for a create and an edit", async () => {

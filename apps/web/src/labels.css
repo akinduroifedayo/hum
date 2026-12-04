@@ -1,0 +1,404 @@
+/* QR labels (#73, DESIGN.md "QR Labels & Scanning"). The label art itself
+   is pure black on white from @hum/labels; everything here is chrome. */
+
+.lbl-mono {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.lbl-bold {
+  font-family: var(--font-sans);
+  font-weight: 700;
+}
+.lbl-semibold {
+  font-family: var(--font-sans);
+  font-weight: 600;
+}
+
+.lbl-page {
+  display: block;
+  width: 100%;
+  height: auto;
+  box-shadow: var(--shadow-float);
+}
+.lbl-page.is-small {
+  max-width: 360px;
+}
+.lbl-page.is-standard {
+  max-width: 240px;
+}
+.lbl-page.is-sheet {
+  max-width: 472px;
+}
+
+.lbl-studio {
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+  box-shadow: var(--shadow-modal);
+  color: var(--text-primary);
+}
+.lbl-studio:not(.is-single) {
+  position: fixed;
+  inset: 0 0 var(--status-height) var(--dock-width);
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.lbl-studio[open] {
+  display: grid;
+  grid-template-columns: 320px 1fr 276px;
+  grid-template-rows: auto 1fr;
+}
+.lbl-studio.is-single::backdrop,
+.lbl-code::backdrop {
+  background: var(--scrim);
+}
+.lbl-studio :focus-visible,
+.lbl-code :focus-visible {
+  outline: 2px solid var(--signal-focus);
+  outline-offset: 2px;
+}
+.lbl-studio-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-md) var(--space-lg);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.lbl-studio-head h2 {
+  margin: 0;
+}
+
+.lbl-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-height: 0;
+  padding: var(--space-md);
+  background: var(--bg-tray);
+  border-right: 1px solid var(--border-hairline);
+}
+.lbl-rows {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.lbl-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-unit);
+  padding: var(--space-unit) 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.lbl-row-pick {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-unit);
+}
+.lbl-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lbl-row .loc-code {
+  white-space: nowrap;
+}
+.lbl-stepper,
+.lbl-segments {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+}
+.lbl-stepper {
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.lbl-stepper button {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+}
+.lbl-copies {
+  min-width: 3ch;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.lbl-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-unit);
+}
+
+.lbl-bed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 0;
+  padding: var(--space-lg);
+  overflow-y: auto;
+  background: var(--bg-tray);
+}
+.lbl-caption {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.is-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.lbl-link {
+  margin-left: var(--space-sm);
+  border: 0;
+  background: none;
+  color: var(--signal-focus);
+  cursor: pointer;
+}
+.lbl-pager {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.lbl-empty {
+  display: grid;
+  gap: var(--space-unit);
+  justify-items: start;
+}
+.lbl-empty.is-preview {
+  place-items: center;
+  width: 100%;
+  min-height: 200px;
+  border: 1px dashed var(--border-hairline);
+  border-radius: var(--radius-md);
+}
+
+.lbl-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border-left: 1px solid var(--border-hairline);
+  overflow-y: auto;
+}
+.lbl-sizes {
+  display: grid;
+  gap: var(--space-unit);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.lbl-sizes legend {
+  margin-bottom: var(--space-unit);
+  font-weight: 600;
+}
+.lbl-size {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-unit);
+  padding: var(--space-sm);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+}
+.lbl-size:has(:checked) {
+  border-color: var(--signal-focus);
+  background: var(--signal-focus-bg);
+}
+.lbl-size > :not(input) {
+  grid-column: 2;
+}
+.lbl-size-name {
+  font-weight: 600;
+}
+.lbl-total {
+  margin: auto 0 0;
+  padding-top: var(--space-sm);
+  white-space: nowrap;
+}
+.lbl-settings .hum-btn {
+  white-space: nowrap;
+}
+.lbl-settings .hum-btn:disabled {
+  opacity: 0.45;
+}
+.lbl-banner {
+  display: grid;
+  gap: var(--space-unit);
+  padding: var(--space-sm);
+  border-radius: var(--radius-md);
+  background: var(--bg-tray);
+}
+.lbl-banner p {
+  margin: 0;
+}
+.lbl-muted {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.lbl-card {
+  display: grid;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+.lbl-card h3 {
+  margin: 0;
+}
+.lbl-pause {
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--border-hairline);
+}
+.lbl-pause p {
+  margin: 0;
+}
+
+.lbl-code {
+  width: 420px;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  padding: var(--space-xl);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+  box-shadow: var(--shadow-modal);
+  color: var(--text-primary);
+}
+.lbl-code form,
+.lbl-code[open] {
+  display: grid;
+  gap: var(--space-sm);
+}
+.lbl-code h2 {
+  margin: 0;
+}
+.lbl-code-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.lbl-print-frame {
+  position: fixed;
+  width: 0;
+  height: 0;
+  border: 0;
+  visibility: hidden;
+}
+
+.lbl-choice {
+  flex: none;
+  margin: 0;
+  accent-color: var(--signal-focus);
+}
+.lbl-choice-cell {
+  width: 32px;
+  text-align: center;
+}
+
+.lbl-selection-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--status-height) + var(--space-2xl));
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  max-width: calc(100vw - 24px);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-dock);
+  color: var(--hum-white);
+  box-shadow: var(--shadow-float);
+  transform: translateX(-50%);
+}
+.lbl-selection-bar > button {
+  flex: none;
+}
+.lbl-selection-bar span {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.lbl-picker-trigger {
+  display: none;
+}
+
+.lbl-studio.is-single {
+  width: min(576px, calc(100vw - 32px));
+  height: min(560px, calc(100dvh - 32px));
+}
+.lbl-studio.is-single[open] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.lbl-single-copies {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.lbl-open-batch {
+  align-self: flex-start;
+  margin: 0;
+  padding: 0;
+}
+
+@media (max-width: 1279px) {
+  .lbl-studio:not(.is-single)[open] {
+    grid-template-columns: minmax(0, 1fr) 240px;
+  }
+  .lbl-picker-trigger {
+    display: inline-flex;
+  }
+  .lbl-studio .lbl-picker {
+    display: none;
+  }
+  .lbl-studio .lbl-picker.is-open {
+    position: absolute;
+    z-index: 1;
+    inset: 56px auto 0 0;
+    display: flex;
+    width: min(320px, 100%);
+    box-shadow: var(--shadow-float);
+  }
+}
+
+@media (max-width: 640px) {
+  .lbl-studio:not(.is-single)[open],
+  .lbl-studio.is-single[open] {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
+    overflow-y: auto;
+  }
+  .lbl-studio-head {
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+  }
+  .lbl-studio .lbl-picker.is-open {
+    position: static;
+    width: auto;
+    max-height: 50dvh;
+  }
+}

@@ -3,6 +3,7 @@ import {
   type AssetEvent,
   type AssetType,
   buildAssetTree,
+  labelRecordsUnder,
   type PlaceRef,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
@@ -48,6 +49,11 @@ import {
   activityTabLabel,
   useRecordActivity,
 } from "../audit/ui";
+import {
+  LabelActions,
+  OpenedLabel,
+  type PhoneLabels,
+} from "../labels/LabelActions";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin, touchTarget } from "../shell/layout.ts";
 import { EmptyState, NoConnection, SyncPill } from "../shell/parts";
@@ -101,6 +107,8 @@ export interface AssetsData {
   audit: AuditAccess | null;
   /** Bumped by every local write and sync. */
   revision: number;
+  /** Scan and print QR labels (#73). */
+  labels?: PhoneLabels;
 }
 
 type MenuOverlay = { kind: "menu"; id: string; top: number | null };
@@ -563,6 +571,11 @@ export function AssetsTab({
                     pill={pill}
                     onMessage={onMessage}
                   />
+                  <OpenedLabel
+                    labels={data.labels}
+                    kind="asset"
+                    id={asset.id}
+                  />
                   {asset.state === "retired" ? (
                     <RetiredBanner
                       asset={asset}
@@ -632,6 +645,21 @@ export function AssetsTab({
                       }
                     />
                   )}
+                  {showActivity ? null : (
+                    <LabelActions
+                      labels={data.labels}
+                      mayEditCode={canEditAsset}
+                      scan={false}
+                      records={[
+                        {
+                          kind: "asset",
+                          id: asset.id,
+                          name: asset.name,
+                          code: asset.code,
+                        },
+                      ]}
+                    />
+                  )}
                 </>
               ) : (
                 <>
@@ -650,6 +678,21 @@ export function AssetsTab({
                       onMessage={onMessage}
                     />
                   ) : null}
+                  {level.location ? (
+                    <OpenedLabel
+                      labels={data.labels}
+                      kind="location"
+                      id={level.location.id}
+                    />
+                  ) : null}
+                  <LabelActions
+                    labels={data.labels}
+                    records={
+                      level.location
+                        ? labelRecordsUnder(assetTree, level.location.id)
+                        : null
+                    }
+                  />
                   <SearchBox onPress={() => assets.search("")} />
                 </>
               )}

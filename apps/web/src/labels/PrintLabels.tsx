@@ -1,0 +1,523 @@
+import { paginate } from "@hum/labels";
+import {
+  defaultLabelOptions,
+  type LabelHandoff,
+  type LabelRecord,
+  labelKey,
+  labelSizes,
+  labelStocks,
+  MAX_LABEL_COPIES,
+  type Units,
+} from "@hum/session";
+import { useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
+import type { LabelsApi } from "../labels-api.ts";
+import { labelsCopy as words } from "../labels-copy.ts";
+import {
+  batchSummary,
+  chosenLabels,
+  entriesOf,
+  initialPrint,
+  type LabelFilter,
+  pickerRows,
+  printProblem,
+  printReducer,
+} from "../labels-model.ts";
+import { PagePreview } from "./LabelPreview.tsx";
+
+/** Hands the PDF to the browser's print dialog; never a sign the printer printed it. */
+function openPrintDialog(pdf: Blob): void {
+  const url = URL.createObjectURL(pdf);
+  const frame = document.createElement("iframe");
+  frame.className = "lbl-print-frame";
+  frame.src = url;
+  frame.onload = () => {
+    try {
+      frame.contentWindow?.focus();
+      frame.contentWindow?.print();
+    } catch {
+      window.open(url, "_blank", "noopener");
+    }
+  };
+  document.body.append(frame);
+  setTimeout(() => {
+    frame.remove();
+    URL.revokeObjectURL(url);
+  }, 120_000);
+}
+
+function CopiesStepper({
+  record,
+  copies,
+  onChange,
+}: {
+  record: LabelRecord;
+  copies: number;
+  onChange: (copies: number) => void;
+}) {
+  return (
+    <fieldset className="lbl-stepper" aria-label={words.copiesOf(record.name)}>
+      <button
+        type="button"
+        aria-label={words.fewer}
+        disabled={copies <= 1}
+        onClick={() => onChange(copies - 1)}
+      >
+        −
+      </button>
+      <span className="lbl-copies">{words.copies(copies)}</span>
+      <button
+        type="button"
+        aria-label={words.more}
+        disabled={copies >= MAX_LABEL_COPIES}
+        onClick={() => onChange(copies + 1)}
+      >
+        +
+      </button>
+    </fieldset>
+  );
+}
+
+function download(pdf: Blob): void {
+  const url = URL.createObjectURL(pdf);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "hum-labels.pdf";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export interface PrintLabelsProps {
+  siteId: string;
+  units: Units;
+  /** Every location and asset of the site, in tree order. */
+  records: readonly LabelRecord[];
+  initial: readonly LabelRecord[];
+  mode: "single" | "batch";
+  /** A location and everything inside it, for `Include child assets & locations`. */
+  under: (record: LabelRecord) => readonly LabelRecord[];
+  api: LabelsApi;
+  online: boolean;
+  notify: (text: string, done?: boolean) => void;
+  onSignedOut: () => void;
+  onClose: () => void;
+}
+
+export function PrintLabels({
+  siteId,
+  units,
+  records,
+  initial,
+  mode,
+  under,
+  api,
+  online,
+  notify,
+  onSignedOut,
+  onClose,
+}: PrintLabelsProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [state, dispatch] = useReducer(printReducer, null, () =>
+    initialPrint(defaultLabelOptions(units), initial),
+  );
+  const [pageIndex, setPageIndex] = useState(0);
+  const [single, setSingle] = useState(mode === "single");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerId = useId();
+  const server = window.location.origin;
+
+  useEffect(() => {
+    const dialog = ref.current;
+    const returnTo =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => returnTo?.focus();
+  }, []);
+
+  const chosen = useMemo(
+    () => chosenLabels(records, state.selected),
+    [records, state.selected],
+  );
+  const summary = batchSummary(chosen, state.options);
+  const pages = useMemo(
+    () => paginate(chosen, state.options.size),
+    [chosen, state.options.size],
+  );
+  const page = Math.min(pageIndex, Math.max(0, pages.length - 1));
+  const rows = pickerRows(records, state.filter, state.query);
+  const preparing = state.run.kind === "preparing";
+  const canPrint =
+    online && summary.labels > 0 && !summary.tooMany && !preparing;
+
+  const run = async (handoff: Exclude<LabelHandoff, "share">) => {
+    dispatch({ type: "print_started", handoff });
+    const result = await api.print(siteId, {
+      entries: entriesOf(chosen),
+      options: state.options,
+      handoff,
+    });
+    if (!result.ok) {
+      const problem = printProblem(result.error);
+      if (problem === "signed_out") onSignedOut();
+      dispatch({ type: "print_failed", problem, handoff });
+      return;
+    }
+    dispatch({ type: "print_done" });
+    if (handoff === "print") {
+      openPrintDialog(result.value.pdf);
+      notify(words.printed(result.value.labels), true);
+    } else {
+      download(result.value.pdf);
+      notify(words.downloaded(result.value.labels), true);
+    }
+  };
+
+  const toggle = (record: LabelRecord, on: boolean) =>
+    dispatch({
+      type: "toggle",
+      records:
+        state.includeChildren && record.kind === "location"
+          ? under(record)
+          : [record],
+      on,
+    });
+
+  const record = single ? chosen[0] : undefined;
+  const firstLocation = initial.find((r) => r.kind === "location");
+  const locationSelection = firstLocation ? under(firstLocation) : [];
+  const retry =
+    state.run.kind === "failed" &&
+    (state.run.problem === "failed" || state.run.problem === "no_connection")
+      ? state.run.handoff
+      : null;
+
+  const banner = !online
+    ? words.problems.no_connection(summary.labels)
+    : state.run.kind === "failed"
+      ? words.problems[state.run.problem](summary.labels)
+      : null;
+
+  return (
+    <dialog
+      ref={ref}
+      className={single ? "lbl-studio is-single" : "lbl-studio"}
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!preparing) onClose();
+      }}
+    >
+      <header className="lbl-studio-head">
+        <h2 id={titleId} className="hum-type-title-section">
+          {single ? words.printOne : words.title}
+        </h2>
+        {!single ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary lbl-picker-trigger"
+            aria-expanded={pickerOpen}
+            aria-controls={pickerId}
+            onClick={() => setPickerOpen((open) => !open)}
+          >
+            {words.chooseLabels(summary.records)}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={onClose}
+          disabled={preparing}
+        >
+          {words.close}
+        </button>
+      </header>
+
+      {!single ? (
+        <section
+          id={pickerId}
+          className={pickerOpen ? "lbl-picker is-open" : "lbl-picker"}
+          aria-label={words.find}
+        >
+          <fieldset
+            className="hum-segmented lbl-segments"
+            aria-label={words.filters.all}
+          >
+            {(Object.keys(words.filters) as LabelFilter[]).map((f) => (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={state.filter === f}
+                onClick={() => dispatch({ type: "filter", filter: f })}
+              >
+                {words.filters[f]}
+              </button>
+            ))}
+          </fieldset>
+          <input
+            className="hum-input"
+            type="search"
+            placeholder={words.find}
+            aria-label={words.find}
+            value={state.query}
+            onChange={(e) => dispatch({ type: "query", query: e.target.value })}
+          />
+          <label className="lbl-switch">
+            <input
+              type="checkbox"
+              checked={state.includeChildren}
+              onChange={(e) =>
+                dispatch({ type: "include_children", on: e.target.checked })
+              }
+            />
+            {words.includeChildren}
+          </label>
+          {rows.length === 0 && state.query ? (
+            <div className="lbl-empty">
+              <p>{words.noResults(state.query)}</p>
+              <p className="lbl-muted">{words.searchScope}</p>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => dispatch({ type: "query", query: "" })}
+              >
+                {words.resetSearch}
+              </button>
+            </div>
+          ) : (
+            <ul className="lbl-rows">
+              {rows.map((r) => {
+                const key = labelKey(r);
+                const copies = state.selected.get(key);
+                return (
+                  <li
+                    key={key}
+                    className={`lbl-row${copies ? " is-chosen" : ""}`}
+                  >
+                    <label className="lbl-row-pick">
+                      <input
+                        type="checkbox"
+                        checked={copies !== undefined}
+                        aria-label={words.choose(r.name)}
+                        onChange={(e) => toggle(r, e.target.checked)}
+                      />
+                      <span className="loc-code">{r.code}</span>
+                      <span className="lbl-row-name">{r.name}</span>
+                    </label>
+                    {copies ? (
+                      <CopiesStepper
+                        record={r}
+                        copies={copies}
+                        onChange={(next) =>
+                          dispatch({ type: "copies", key, copies: next })
+                        }
+                      />
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
+      <section className="lbl-bed" aria-label={words.preview}>
+        {!single && summary.records > 0 ? (
+          <p className="lbl-caption">
+            {words.selected(summary)}
+            <button
+              type="button"
+              className="lbl-link"
+              onClick={() => dispatch({ type: "clear" })}
+            >
+              {words.clear}
+            </button>
+          </p>
+        ) : null}
+        {pages.length === 0 ? (
+          <div className="lbl-empty is-preview">
+            <p>{words.noLabels}</p>
+            {firstLocation && locationSelection.length > 0 ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() =>
+                  dispatch({
+                    type: "toggle",
+                    records: locationSelection,
+                    on: true,
+                  })
+                }
+              >
+                {words.pickLocation(
+                  firstLocation.name,
+                  locationSelection.length,
+                )}
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <>
+            {state.options.size === "sheet" ? (
+              <p className="lbl-caption is-mono">
+                {words.sheetCaption(state.options.stock, pages.length)}
+              </p>
+            ) : null}
+            <PagePreview
+              labels={pages[page] ?? []}
+              options={state.options}
+              server={server}
+              title={words.preview}
+            />
+            {pages.length > 1 ? (
+              <div className="lbl-pager">
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  disabled={page === 0}
+                  onClick={() => setPageIndex(page - 1)}
+                >
+                  ‹
+                </button>
+                <span className="is-mono">
+                  {(page + 1).toLocaleString("en-US")} /{" "}
+                  {pages.length.toLocaleString("en-US")}
+                </span>
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  disabled={page >= pages.length - 1}
+                  onClick={() => setPageIndex(page + 1)}
+                >
+                  ›
+                </button>
+              </div>
+            ) : null}
+          </>
+        )}
+        <p className="lbl-muted">{words.permanentLink}</p>
+      </section>
+
+      <section className="lbl-settings" aria-label={words.size}>
+        <fieldset className="lbl-sizes">
+          <legend>{words.size}</legend>
+          {labelSizes.map((size) => (
+            <label key={size} className="lbl-size">
+              <input
+                type="radio"
+                name={`${titleId}-size`}
+                checked={state.options.size === size}
+                onChange={() => {
+                  setPageIndex(0);
+                  dispatch({ type: "options", options: { size } });
+                }}
+              />
+              <span className="lbl-size-name">{words.sizes[size].name}</span>
+              <span className="lbl-muted">{words.sizes[size].detail}</span>
+              {size === "sheet" ? null : (
+                <span className="lbl-muted">{words.thermal}</span>
+              )}
+            </label>
+          ))}
+        </fieldset>
+        {state.options.size === "sheet" ? (
+          <>
+            <fieldset
+              className="hum-segmented lbl-segments"
+              aria-label={words.stockLabel}
+            >
+              {labelStocks.map((stock) => (
+                <button
+                  key={stock}
+                  type="button"
+                  aria-pressed={state.options.stock === stock}
+                  onClick={() =>
+                    dispatch({ type: "options", options: { stock } })
+                  }
+                >
+                  {words.stocks[stock]}
+                </button>
+              ))}
+            </fieldset>
+            <p className="lbl-muted">{words.stockNote(units)}</p>
+            <label className="lbl-switch">
+              <input
+                type="checkbox"
+                checked={state.options.cut_guides}
+                onChange={(e) =>
+                  dispatch({
+                    type: "options",
+                    options: { cut_guides: e.target.checked },
+                  })
+                }
+              />
+              {words.cutGuides}
+            </label>
+          </>
+        ) : null}
+        {record ? (
+          <div className="lbl-single-copies">
+            <span>{words.copiesLabel}</span>
+            <CopiesStepper
+              record={record}
+              copies={record.copies}
+              onChange={(copies) =>
+                dispatch({ type: "copies", key: labelKey(record), copies })
+              }
+            />
+          </div>
+        ) : null}
+        {single ? (
+          <button
+            type="button"
+            className="lbl-link lbl-open-batch"
+            onClick={() => setSingle(false)}
+          >
+            {words.openBatch} →
+          </button>
+        ) : null}
+        <p className="lbl-total is-mono">
+          {words.total(summary.labels, summary.pages)}
+        </p>
+        {summary.tooMany ? (
+          <p className="hum-field-error">{words.tooMany}</p>
+        ) : null}
+        {banner ? (
+          <div className="lbl-banner" role="alert">
+            <p>{banner}</p>
+            {retry && canPrint ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => run(retry)}
+              >
+                {words.tryAgain}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        <button
+          type="button"
+          className="hum-btn hum-btn--primary"
+          disabled={!canPrint}
+          onClick={() => run("print")}
+        >
+          {preparing &&
+          state.run.kind === "preparing" &&
+          state.run.handoff === "print"
+            ? words.preparing
+            : words.print(summary.labels)}
+        </button>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          disabled={!canPrint}
+          onClick={() => run("download")}
+        >
+          {words.download}
+        </button>
+      </section>
+    </dialog>
+  );
+}

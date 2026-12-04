@@ -99,6 +99,9 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/audit/exports": exportAudit,
   "GET /api/sites/:siteId/audit/exports": exportAudit,
   "GET /api/sites/:siteId/audit/exports/:id": exportAudit,
+  // Lookup answers only what the person may read at the label's site.
+  "GET /api/labels/:token": read,
+  "POST /api/sites/:siteId/labels": { kind: "action", action: "printQrLabels" },
   "POST /api/sync/pull": read,
   "POST /api/sync/push": { kind: "sync" },
 } as const satisfies Record<string, RouteRule>;

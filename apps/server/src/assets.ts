@@ -29,6 +29,7 @@ import {
   assetReasonProblem,
   assetReasonValue,
   assetValueProblem,
+  codeProblem,
   creatableAssetStates,
   isAssetState,
   MOVED_OUT_MS,
@@ -37,6 +38,7 @@ import {
   nameplateFields,
   nameplateProblem,
   nameplateValue,
+  normaliseCode,
   type PlaceRef,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
@@ -470,6 +472,12 @@ export function createAssetsService({
         const next: Record<string, unknown> = {};
         if (own.name !== undefined && own.name !== current.name)
           next.name = own.name;
+        if (changes.code !== undefined) {
+          const code = normaliseCode(changes.code);
+          const problem = codeProblem("asset", code);
+          if (problem) return { error: "invalid", field: "code", problem };
+          if (code !== current.code) next.code = code;
+        }
         for (const [field, value] of Object.entries(own.nameplate))
           if (value !== current[field as NameplateField]) next[field] = value;
 
@@ -885,6 +893,7 @@ const CREATE_FIELDS = [
 
 const CHANGE_FIELDS = [
   "name",
+  "code",
   "asset_type_id",
   ...nameplateFields,
   "field_values",
@@ -920,7 +929,7 @@ function readAssetBody(
 ): (Partial<NewAsset> & AssetChanges) | AssetError {
   const bad = { error: "bad_request" } as const;
   if (!isObject(body)) return bad;
-  if ("code" in body)
+  if ("code" in body && !keys.includes("code"))
     return { error: "invalid", field: "code", problem: "server_assigned" };
   if ("state" in body && !keys.includes("state"))
     return { error: "invalid", field: "state", problem: "not_allowed" };
@@ -934,6 +943,10 @@ function readAssetBody(
   if (name !== undefined) {
     if (!isText(name)) return bad;
     out.name = name;
+  }
+  if (body.code !== undefined) {
+    if (!isText(body.code)) return bad;
+    out.code = body.code;
   }
   if (location_id !== undefined) {
     if (!isId(location_id)) return bad;

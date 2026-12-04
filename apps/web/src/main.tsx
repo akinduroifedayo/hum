@@ -9,6 +9,7 @@ import "./locations.css";
 import "./asset-types.css";
 import "./assets.css";
 import "./audit.css";
+import "./labels.css";
 import { can, type Role, sampleSession, withRole } from "@hum/session";
 import { StrictMode, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";

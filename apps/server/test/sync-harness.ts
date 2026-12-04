@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRecord, type Site, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
+import { nodeLabelFonts } from "@hum/labels/node-fonts";
 import type { Role } from "@hum/session";
 import { SYNC_REGISTRY, type SyncedTable } from "@hum/sync";
 import {
@@ -17,6 +18,7 @@ import type pg from "pg";
 import { createApp } from "../src/app.ts";
 import { createAssetsService } from "../src/assets.ts";
 import { createAuthService } from "../src/auth.ts";
+import { createLabelsService } from "../src/labels.ts";
 import { createLocationsService } from "../src/locations.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
@@ -68,6 +70,7 @@ export function services(
     locations: createLocationsService({ pool }),
     assets: createAssetsService({ pool }),
     people: createPeopleService({ pool, auth }),
+    labels: createLabelsService({ pool, fonts: nodeLabelFonts }),
   };
 }
 
