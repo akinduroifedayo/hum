@@ -833,6 +833,7 @@ export function AssetsTab({
             <MoveSheet
               asset={asset}
               tree={assetTree}
+              site={site.name}
               send={(command) => commands(asset.id, command)}
               onClose={close}
               onSaved={(to) => {

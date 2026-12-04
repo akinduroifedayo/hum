@@ -1,7 +1,6 @@
 import {
   type AssetCommand,
   type AssetEvent,
-  type AssetMoveTarget,
   type AssetReasonProblem,
   type AssetTree,
   assetEventLine,
@@ -37,7 +36,9 @@ import type { LocationNode } from "../locations/store.ts";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { AndroidMovePicker } from "./AndroidMovePicker";
 import { commandProblemText, lifecycleCopy as words } from "./copy.ts";
+import { type MoveDestination, moveDestinationPath } from "./move-picker.ts";
 import type { AssetCommandResult, AssetNode } from "./store.ts";
 
 type Tree = AssetTree<AssetNode, LocationNode>;
@@ -211,22 +212,25 @@ export function StateSheet({
 export function MoveSheet({
   asset,
   tree,
+  site,
   send,
   onClose,
   onSaved,
 }: {
   asset: AssetNode;
   tree: Tree;
+  site: string;
   send: Send;
   onClose: () => void;
   onSaved: (place: string) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
+  const android = platform === "android";
   const [query, setQuery] = useState("");
-  const [choice, setChoice] = useState<AssetMoveTarget | null>(null);
+  const [choice, setChoice] = useState<MoveDestination | null>(null);
   const targets = useMemo(
-    () => moveTargets(tree, asset, query),
-    [tree, asset, query],
+    () => (android ? [] : moveTargets(tree, asset, query)),
+    [android, tree, asset, query],
   );
   const { problem, queue } = useQueue(send, () => onSaved(choice?.name ?? ""));
   const directChildren = tree.children(asset.id).length;
@@ -241,12 +245,15 @@ export function MoveSheet({
       title={words.moveTitle(asset.name)}
       fullScreenOnIOS
       onClose={onClose}
+      scrollBody={!android}
       footer={
         <View style={styles.stack}>
           {choice ? (
             <>
               <HumText type="body" color={colors.textPrimary}>
-                {words.movePath(fromName, choice.name)}
+                {android
+                  ? words.newPath(moveDestinationPath(tree, site, choice))
+                  : words.movePath(fromName, choice.name)}
               </HumText>
               <HumText type="meta" color={colors.textMuted}>
                 {words.moveHistory(asset.name, fromName, choice.name)}
@@ -264,58 +271,75 @@ export function MoveSheet({
         </View>
       }
     >
-      {problem ? <Note tone="redline" icon="alert" body={problem} /> : null}
-      <FieldGroup>
-        <Field label={words.findPlace} value={query} onChangeText={setQuery} />
-      </FieldGroup>
-      <Section>
-        {targets.length === 0 ? (
-          <InfoRow label={words.noPlaces} />
-        ) : (
-          targets.map((target) => (
-            <Press
-              key={target.id}
-              label={[
-                target.name,
-                target.code,
-                target.here ? words.hereNow : "",
-              ]
-                .filter(Boolean)
-                .join(", ")}
-              role="radio"
-              state={{
-                checked: choice?.id === target.id,
-                disabled: target.here,
-              }}
-              onPress={() => (target.here ? undefined : setChoice(target))}
-              style={[
-                styles.target,
-                { paddingLeft: spacing.lg + target.depth * spacing.lg },
-              ]}
-            >
-              <Icon
-                name={target.kind === "location" ? "pin" : "assets"}
-                size={16}
-                color={colors.textMuted}
-              />
-              <View style={styles.fill}>
-                <HumText type="body-large" color={colors.textPrimary}>
-                  {target.name}
-                </HumText>
-                {target.code ? (
-                  <HumText type="meta" mono color={colors.textMuted}>
-                    {target.code}
-                  </HumText>
-                ) : null}
-              </View>
-              {target.here ? <Tag label={words.hereNow} /> : null}
-              {choice?.id === target.id ? (
-                <Icon name="check" size={18} color={colors.focus} />
-              ) : null}
-            </Press>
-          ))
-        )}
-      </Section>
+      {android ? (
+        <AndroidMovePicker
+          asset={asset}
+          tree={tree}
+          site={site}
+          choice={choice}
+          problem={problem}
+          onSelect={setChoice}
+        />
+      ) : (
+        <>
+          {problem ? <Note tone="redline" icon="alert" body={problem} /> : null}
+          <FieldGroup>
+            <Field
+              label={words.findPlace}
+              value={query}
+              onChangeText={setQuery}
+            />
+          </FieldGroup>
+          <Section>
+            {targets.length === 0 ? (
+              <InfoRow label={words.noPlaces} />
+            ) : (
+              targets.map((target) => (
+                <Press
+                  key={target.id}
+                  label={[
+                    target.name,
+                    target.code,
+                    target.here ? words.hereNow : "",
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                  role="radio"
+                  state={{
+                    checked: choice?.id === target.id,
+                    disabled: target.here,
+                  }}
+                  onPress={() => (target.here ? undefined : setChoice(target))}
+                  style={[
+                    styles.target,
+                    { paddingLeft: spacing.lg + target.depth * spacing.lg },
+                  ]}
+                >
+                  <Icon
+                    name={target.kind === "location" ? "pin" : "assets"}
+                    size={16}
+                    color={colors.textMuted}
+                  />
+                  <View style={styles.fill}>
+                    <HumText type="body-large" color={colors.textPrimary}>
+                      {target.name}
+                    </HumText>
+                    {target.code ? (
+                      <HumText type="meta" mono color={colors.textMuted}>
+                        {target.code}
+                      </HumText>
+                    ) : null}
+                  </View>
+                  {target.here ? <Tag label={words.hereNow} /> : null}
+                  {choice?.id === target.id ? (
+                    <Icon name="check" size={18} color={colors.focus} />
+                  ) : null}
+                </Press>
+              ))
+            )}
+          </Section>
+        </>
+      )}
     </FormSheet>
   );
 }

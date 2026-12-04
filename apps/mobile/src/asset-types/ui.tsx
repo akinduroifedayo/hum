@@ -892,6 +892,7 @@ export function FormSheet({
   onClose,
   bottom = false,
   fullScreenOnIOS = false,
+  scrollBody = true,
   footer,
   children,
 }: {
@@ -906,6 +907,7 @@ export function FormSheet({
   onClose: () => void;
   bottom?: boolean;
   fullScreenOnIOS?: boolean;
+  scrollBody?: boolean;
   footer?: ReactNode;
   children: ReactNode;
 }) {
@@ -920,18 +922,22 @@ export function FormSheet({
       behavior="padding"
       style={androidBottom ? styles.bottomFormBody : styles.fill}
     >
-      <ScrollView
-        style={androidBottom ? styles.bottomFormScroll : undefined}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          styles.formBody,
-          {
-            paddingBottom: (footer ? spacing.lg : bodyInset) + spacing["2xl"],
-          },
-        ]}
-      >
-        {children}
-      </ScrollView>
+      {scrollBody ? (
+        <ScrollView
+          style={androidBottom ? styles.bottomFormScroll : undefined}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[
+            styles.formBody,
+            {
+              paddingBottom: (footer ? spacing.lg : bodyInset) + spacing["2xl"],
+            },
+          ]}
+        >
+          {children}
+        </ScrollView>
+      ) : (
+        children
+      )}
       {footer ? (
         <View
           style={[
