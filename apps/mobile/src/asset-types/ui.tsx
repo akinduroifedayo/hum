@@ -907,6 +907,7 @@ export function FormSheet({
   onClose: () => void;
   bottom?: boolean;
   fullScreenOnIOS?: boolean;
+  /** A full-screen Android list relies on the modal's native keyboard resize. */
   scrollBody?: boolean;
   footer?: ReactNode;
   children: ReactNode;
@@ -920,6 +921,7 @@ export function FormSheet({
   const body = (
     <KeyboardAvoidingView
       behavior="padding"
+      enabled={ios || scrollBody}
       style={androidBottom ? styles.bottomFormBody : styles.fill}
     >
       {scrollBody ? (
