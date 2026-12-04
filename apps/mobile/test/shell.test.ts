@@ -1,12 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type Role, roles, sampleSession } from "@hum/session";
-import {
-  comingLater,
-  emptyInbox,
-  storeLine,
-  syncError,
-} from "../src/shell/copy.ts";
+import { inboxCopy } from "../src/inbox/copy.ts";
+import { comingLater, storeLine, syncError } from "../src/shell/copy.ts";
 import {
   fabSize,
   headerLayout,
@@ -258,10 +254,12 @@ describe("copy", () => {
       comingLater.scan,
       "Scanning QR labels is coming in a later version.",
     );
-    assert.deepEqual(emptyInbox, {
-      title: "Nothing needs review",
-      body: "Changes that need a decision show up here.",
-    });
+    // DESIGN.md "Conflict Inbox (#57)", Empty.
+    assert.equal(inboxCopy.emptyTitle, "Nothing to review");
+    assert.equal(
+      inboxCopy.emptyBody,
+      "When two values clash, or Hum can’t apply a change, it shows here. Nothing changes until someone chooses.",
+    );
   });
 
   it("says the sync error plainly, with what stays queued on the phone", () => {

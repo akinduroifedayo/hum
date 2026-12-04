@@ -51,7 +51,9 @@ import {
   RECHECK_MS,
   type SessionCheck,
 } from "./auth/session-check.ts";
+import { deviceId as loadDeviceId } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
+import { inboxOf, reviewOf, settleFields } from "./inbox/model.ts";
 import type { AssetsData } from "./locations/AssetsTab";
 import { refusalText } from "./locations/copy.ts";
 import { editLocations, locationsOf } from "./locations/store.ts";
@@ -328,6 +330,19 @@ export function SignedIn({
         : new Map<string, string>(),
     [ready, mayReadRecords, siteId, revision],
   );
+  const held = session?.rolesAt[session.currentSiteCode] ?? [];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
+  const inbox = useMemo(
+    () =>
+      ready && mayReadRecords && siteId && store.current
+        ? inboxOf(store.current, siteId, held)
+        : { items: [], needsReview: 0 },
+    [ready, mayReadRecords, siteId, revision, held.join()],
+  );
+  const [thisDevice, setThisDevice] = useState("");
+  useEffect(() => {
+    loadDeviceId().then(setThisDevice, () => {});
+  }, []);
   const typesScope = `${server}|${personId}|${siteId}`;
   const typeCache = useMemo(
     () => (siteId ? phoneTypesCache({ server, personId, siteId }) : null),
@@ -631,6 +646,7 @@ export function SignedIn({
     timeZone: currentSite(session).time_zone,
     audit: recordAudit,
     revision,
+    review: (table, id) => (opened ? reviewOf(opened, inbox, table, id) : null),
   };
   const live = liveStatus({
     ...syncStatus,
@@ -675,6 +691,39 @@ export function SignedIn({
         onRetrySync={() => lane.current?.sync("try-again")}
         locations={locations}
         onAssetsVisible={setAssetsVisible}
+        inbox={{
+          data: inbox,
+          deviceId: thisDevice,
+          nameOf: (id) => placeNames.get(id),
+          actions: {
+            settle: (item, keep, value) => {
+              if (!opened) return;
+              opened.command(
+                "sync_conflict",
+                item.id,
+                settleFields(item, keep, value),
+              );
+              onLocalWrite();
+            },
+            undo: (choice) => {
+              if (!opened) return;
+              if (!opened.withdraw(choice.change_id))
+                opened.command("sync_conflict", choice.conflict_id, {
+                  kind: "undo",
+                  change_id: choice.change_id,
+                });
+              onLocalWrite();
+            },
+            discard: (changeId) => {
+              opened?.discard(changeId);
+              onLocalWrite();
+            },
+            resend: (changeId, fields) => {
+              opened?.resend(changeId, fields);
+              onLocalWrite();
+            },
+          },
+        }}
         sheetFooter={
           __DEV__ ? (
             <DevGroup

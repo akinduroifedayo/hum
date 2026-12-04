@@ -1,0 +1,272 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  type ConflictsView,
+  createConflictsApi,
+  parseConflictsView,
+} from "../src/conflicts-api.ts";
+import { conflictsCopy } from "../src/conflicts-copy.ts";
+import {
+  deviceLabel,
+  inboxKey,
+  madeAt,
+  okChange,
+  pauseSettled,
+  queueOf,
+  resumeSettled,
+  reviewOf,
+  settleChange,
+  settledLeft,
+  startSettled,
+} from "../src/conflicts-model.ts";
+import { assertNoBannedTerms } from "./glossary.ts";
+
+const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
+const PUMP = "0d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6";
+const ME = "11111111-2222-4333-8444-555555555555";
+const SAM = "22222222-2222-4333-8444-555555555555";
+
+function row(id: string, author: string, detail = true) {
+  const marker = {
+    id,
+    site_id: SITE,
+    table_name: "location",
+    record_id: PUMP,
+    field: "name",
+    status: "open",
+    version: 1,
+    detail,
+  };
+  return detail
+    ? {
+        ...marker,
+        base_value: "Pump Room",
+        server_value: "Pump Room East",
+        client_value: "Pump Room West",
+        base_field_version: 0,
+        server_field_version: 3,
+        client_person_id: author,
+        client_device_id: "browser-1",
+        client_name: author === ME ? "Pia Planner" : "Sam Supervisor",
+        client_device: "phone",
+        client_made_at: "2026-12-04T09:52:00.000Z",
+        client_made_offline: true,
+        client_received_at: "2026-12-04T10:20:00.000Z",
+        created_at: "2026-12-04T10:20:00.000Z",
+        server_steps: [],
+      }
+    : marker;
+}
+
+const record = {
+  code: "LOC-0001",
+  name: "Pump Room",
+  value: "Pump Room East",
+  field_version: 3,
+};
+
+function view(seesAll: boolean): ConflictsView {
+  return parseConflictsView({
+    open: [
+      { row: row("c1", ME), record },
+      { row: row("c2", SAM, seesAll), record },
+    ],
+    settled_first: [],
+    may_settle_own: true,
+    sees_all: seesAll,
+  });
+}
+
+describe("the web Conflict Inbox (#76)", () => {
+  it("shows a Planner only their own clash, and a Supervisor everyone's or theirs", () => {
+    const planner = queueOf(view(false), ME, "everyone");
+    assert.deepEqual(
+      planner.items.map((i) => i.id),
+      ["c1"],
+    );
+    assert.equal(planner.needsReview, 1);
+    const sam = queueOf(view(true), SAM, "everyone");
+    assert.deepEqual(
+      sam.items.map((i) => i.id),
+      ["c1", "c2"],
+    );
+    assert.equal(sam.everyone, 2);
+    assert.equal(sam.mine, 1);
+    assert.deepEqual(
+      queueOf(view(true), SAM, "mine").items.map((i) => i.id),
+      ["c2"],
+    );
+  });
+
+  it("marks a record for anyone, and offers to settle only what the person may see", () => {
+    assert.deepEqual(reviewOf(view(false), ME, "location", PUMP), {
+      title: "Name needs review",
+      itemId: "c1",
+    });
+    assert.deepEqual(reviewOf(view(false), "someone-else", "location", PUMP), {
+      title: "Name needs review",
+      itemId: null,
+    });
+    assert.equal(reviewOf(view(false), ME, "asset", PUMP), null);
+  });
+
+  it("puts the author's refusal in Mine and links the record to it", () => {
+    const parsed = parseConflictsView({
+      open: [],
+      refused: [
+        {
+          change_id: "refused-1",
+          site_id: SITE,
+          table_name: "location",
+          record_id: PUMP,
+          op: "update",
+          fields: { name: " " },
+          reason: "invalid",
+          received_at: "2026-12-04T10:20:00.000Z",
+          record: {
+            code: record.code,
+            name: record.name,
+            field_versions: { name: 3 },
+          },
+        },
+      ],
+      sees_all: true,
+    });
+    assert.deepEqual(queueOf(parsed, ME, "everyone").items, []);
+    const [item] = queueOf(parsed, ME, "mine").items;
+    assert.ok(item?.kind === "not_applied");
+    assert.equal(item.id, "refused-1");
+    assert.equal(queueOf(parsed, ME, "everyone").needsReview, 1);
+    assert.deepEqual(reviewOf(parsed, ME, "location", PUMP), {
+      title: conflictsCopy.wasntChanged,
+      itemId: "refused-1",
+    });
+  });
+
+  it("sends a choice with the version of Hum's value the person saw, and OK as an audited discard", () => {
+    const [item] = queueOf(view(false), ME, "everyone").items;
+    assert.ok(item?.kind === "clash");
+    assert.deepEqual(settleChange(item, "device"), {
+      table: "sync_conflict",
+      record_id: "c1",
+      site_id: SITE,
+      op: "command",
+      fields: { kind: "settle", keep: "device", seen: 3 },
+      base: {},
+    });
+    assert.deepEqual(settleChange(item, "corrected", "Pump Room 2").fields, {
+      kind: "settle",
+      keep: "corrected",
+      value: "Pump Room 2",
+      seen: 3,
+    });
+    const late = queueOf(
+      parseConflictsView({
+        open: [],
+        settled_first: [
+          {
+            row: { ...row("c1", ME), status: "resolved" },
+            record,
+            change_id: "x1",
+            fields: { kind: "settle", keep: "server", seen: 3 },
+            made_at: "2026-12-04T09:52:00.000Z",
+          },
+        ],
+        sees_all: false,
+      }),
+      ME,
+      "everyone",
+    ).items[0];
+    assert.ok(late?.kind === "settled_first");
+    assert.equal(late.keep, "server");
+    assert.deepEqual(okChange(late), {
+      table: "sync_conflict",
+      record_id: "c1",
+      site_id: SITE,
+      op: "discard",
+      fields: { change_id: "x1" },
+      base: {},
+    });
+  });
+
+  it("names the device and keeps an offline time honest", () => {
+    const [item] = queueOf(view(false), ME, "everyone").items;
+    assert.ok(item?.kind === "clash");
+    assert.equal(deviceLabel(item.conflict, "browser-1"), "In this browser");
+    assert.equal(deviceLabel(item.conflict, "other"), "On Pia Planner’s phone");
+    assert.deepEqual(madeAt("2026-12-04T11:00:00Z", "2026-12-04T10:20:00Z"), {
+      at: "2026-12-04T10:20:00Z",
+      clockAhead: true,
+    });
+  });
+
+  it("runs Undo for 10 seconds and pauses it while the toast has hover or focus", () => {
+    const [item] = queueOf(view(false), ME, "everyone").items;
+    assert.ok(item?.kind === "clash");
+    let s = startSettled("c1", "ch1", item.conflict, "Settled", 0);
+    assert.equal(settledLeft(s, 4_000), 6_000);
+    s = pauseSettled(s, 4_000);
+    assert.equal(settledLeft(s, 60_000), 6_000);
+    s = resumeSettled(s, 60_000);
+    assert.equal(settledLeft(s, 66_000), 0);
+  });
+
+  it("reads the work sheet's keys, never while typing", () => {
+    const at = (key: string, meta = false, tag = "body") =>
+      inboxKey({
+        key,
+        metaKey: meta,
+        ctrlKey: false,
+        target: { tagName: tag, isContentEditable: false },
+      });
+    assert.equal(at("1"), "keep_device");
+    assert.equal(at("2"), "keep_server");
+    assert.equal(at("3"), "enter");
+    assert.equal(at("j"), "next");
+    assert.equal(at("k"), "previous");
+    assert.equal(at("z", true), "undo");
+    assert.equal(at("1", false, "input"), null);
+  });
+
+  it("sends choices through the sync push route", async () => {
+    const asked: Array<{ url: string; body: unknown }> = [];
+    const api = createConflictsApi(
+      async (url, init) => {
+        asked.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+        return new Response(
+          JSON.stringify({
+            receipts: [
+              { change_id: "n1", outcome: "refused", reason: "settled_first" },
+            ],
+          }),
+          { status: 200 },
+        );
+      },
+      () => "n1",
+    );
+    const result = await api.send({
+      table: "sync_conflict",
+      record_id: "c1",
+      site_id: SITE,
+      op: "command",
+      fields: { kind: "settle", keep: "device", seen: 3 },
+      base: {},
+    });
+    assert.deepEqual(result, {
+      ok: true,
+      value: { change_id: "n1", outcome: "refused", reason: "settled_first" },
+    });
+    assert.equal(asked[0]?.url, "/api/sync/push");
+    const sent = asked[0]?.body as { changes: Array<{ change_id: string }> };
+    assert.equal(sent.changes[0]?.change_id, "n1");
+  });
+
+  it("uses no word DESIGN.md bans", () => {
+    const strings = Object.values(conflictsCopy).flatMap((v) =>
+      typeof v === "function"
+        ? [(v as (...a: unknown[]) => string)("Sample", "Sample", "Sample")]
+        : [v],
+    );
+    assertNoBannedTerms(strings.map(String));
+  });
+});
