@@ -25,6 +25,7 @@ export interface Change {
   /** update: per changed field, the field version this device last saw. */
   base: Record<string, number>;
   made_at: string;
+  made_offline?: boolean;
 }
 
 export interface ConflictRef {
@@ -175,6 +176,11 @@ function parseChange(value: unknown, path: string): Change {
   const madeAt = text(value.made_at, `${path}.made_at`, 40);
   if (Number.isNaN(Date.parse(madeAt)))
     fail(`${path}.made_at`, "must be a timestamp");
+  if (
+    value.made_offline !== undefined &&
+    typeof value.made_offline !== "boolean"
+  )
+    fail(`${path}.made_offline`, "must be a boolean");
   return {
     change_id: text(value.change_id, `${path}.change_id`),
     table,
@@ -184,6 +190,9 @@ function parseChange(value: unknown, path: string): Change {
     fields: fields as Record<string, Json>,
     base: base as Record<string, number>,
     made_at: madeAt,
+    ...(typeof value.made_offline === "boolean"
+      ? { made_offline: value.made_offline }
+      : {}),
   };
 }
 

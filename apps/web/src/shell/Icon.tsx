@@ -229,6 +229,42 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M9.5 12h1M13.5 12h1M4 4l16 16" />
     </>
   ),
+  table: (
+    <>
+      <rect x="4" y="5" width="16" height="14" rx="2" />
+      <path d="M4 10h16M4 14.5h16M10 10v9" />
+    </>
+  ),
+  flag: <path d="M6 21V4M6 4h11l-2 4 2 4H6" />,
+  filter: <path d="M4 6h16M7 12h10M10 18h4" />,
+  phone: (
+    <>
+      <rect x="7" y="3" width="10" height="18" rx="2" />
+      <path d="M11 17.5h2" />
+    </>
+  ),
+  download: <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" />,
+  "source-import": (
+    <>
+      <path d="M4 13v4.5A1.5 1.5 0 0 0 5.5 19h13a1.5 1.5 0 0 0 1.5-1.5V13" />
+      <path d="M12 4v10M8.5 10.5L12 14l3.5-3.5" />
+    </>
+  ),
+  "source-sensor": (
+    <>
+      <circle cx="12" cy="12" r="1.5" />
+      <path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13" />
+    </>
+  ),
+  "source-agent": (
+    <>
+      <path d="M8 4h8l4 4v8l-4 4H8l-4-4V8z" />
+      <circle cx="9.5" cy="12" r="1.5" />
+      <circle cx="14.5" cy="12" r="1.5" />
+      <path d="M11 12h2" />
+    </>
+  ),
 };
 
 export function Icon({ id, size = 18 }: { id: IconId; size?: number }) {

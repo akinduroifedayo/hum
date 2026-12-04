@@ -119,11 +119,16 @@ describe("site & account sheet", () => {
   it("shows later-version messages and no counts on Admin rows", () => {
     assert.deepEqual(
       links("Admin").map((r) => [r.label, "count" in r, r.message]),
-      [
-        ["Audit trail", false, "The audit trail is coming in a later version."],
-        ["Settings", false, "Settings are coming in a later version."],
-      ],
+      [["Settings", false, "Settings are coming in a later version."]],
     );
+  });
+
+  it("opens the audit trail as a screen for Manager and Admin only (#74)", () => {
+    const opens = (role: Role) =>
+      sheetGroups(previewAs(role))
+        .flatMap((g) => g.rows)
+        .some((r) => r.kind === "screen" && r.id === "audit");
+    assert.deepEqual(roles.filter(opens), ["Manager", "Admin"]);
   });
 
   it("ends the account group with Sign out, which signs out", () => {

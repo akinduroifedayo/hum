@@ -3,8 +3,6 @@ import {
   type AssetEvent,
   type AssetType,
   buildAssetTree,
-  enteredPlace,
-  leftPlace,
   type PlaceRef,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
@@ -30,7 +28,6 @@ import { AssetDetails, AssetRow, assetPill } from "../assets/AssetDetails";
 import { AssetForm } from "../assets/AssetForm";
 import { assetCopy, lifecycleCopy } from "../assets/copy.ts";
 import {
-  ActivityList,
   ArrivalNote,
   MovedOutSection,
   MoveSheet,
@@ -45,6 +42,12 @@ import type {
   AssetEditResult,
   AssetNode,
 } from "../assets/store.ts";
+import {
+  ActivityPanel,
+  type AuditAccess,
+  activityTabLabel,
+  useRecordActivity,
+} from "../audit/ui";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin, touchTarget } from "../shell/layout.ts";
 import { EmptyState, NoConnection, SyncPill } from "../shell/parts";
@@ -94,6 +97,10 @@ export interface AssetsData {
   mayRetire: boolean;
   /** The site's: Activity and Moved out times show in it. */
   timeZone: string;
+  /** Hum's audit trail at this site, for Activity; null shows none. */
+  audit: AuditAccess | null;
+  /** Bumped by every local write and sync. */
+  revision: number;
 }
 
 type MenuOverlay = { kind: "menu"; id: string; top: number | null };
@@ -268,21 +275,24 @@ export function AssetsTab({
     id: "",
     tab: "details",
   });
-  const showActivity =
-    asset !== undefined && tab.id === asset.id && tab.tab === "activity";
   const placeRef: PlaceRef | null = asset
     ? { kind: "asset", id: asset.id }
     : level.location
       ? { kind: "location", id: level.location.id }
       : null;
-  const placeEvents = placeRef
-    ? data.events.filter(
-        (e) =>
-          (placeRef.kind === "asset" && e.asset_id === placeRef.id) ||
-          leftPlace(e, placeRef) ||
-          enteredPlace(e, placeRef),
-      )
-    : [];
+  const activity = useRecordActivity(
+    data.audit,
+    placeRef?.kind ?? "asset",
+    placeRef?.id ?? "",
+    data.revision,
+  );
+  // Every role but Requester (DESIGN.md #56 role permissions).
+  const maySeeActivity = data.audit?.maySee === true && placeRef !== null;
+  const showActivity =
+    maySeeActivity &&
+    asset !== undefined &&
+    tab.id === asset.id &&
+    tab.tab === "activity";
   const type = asset?.asset_type_id
     ? types.get(asset.asset_type_id)
     : undefined;
@@ -518,6 +528,12 @@ export function AssetsTab({
         maxToRenderPerBatch={12}
         windowSize={7}
         data={list}
+        onScroll={
+          showActivity || (maySeeActivity && placeRef?.kind === "location")
+            ? activity.onScroll
+            : undefined
+        }
+        scrollEventThrottle={100}
         keyExtractor={(item) =>
           item.kind === "section" ? item.title : `${item.kind}:${item.row.id}`
         }
@@ -567,23 +583,25 @@ export function AssetsTab({
                       timeZone={data.timeZone}
                     />
                   )}
-                  <Tabs
-                    tabs={[
-                      { value: "details", label: lifecycleCopy.details },
-                      {
-                        value: "activity",
-                        label: lifecycleCopy.activityCount(placeEvents.length),
-                      },
-                    ]}
-                    value={showActivity ? "activity" : "details"}
-                    onChange={(value) => setTab({ id: asset.id, tab: value })}
-                  />
-                  {showActivity ? (
-                    <ActivityList
-                      events={placeEvents}
-                      place={{ kind: "asset", id: asset.id }}
-                      nameOf={data.nameOf}
-                      timeZone={data.timeZone}
+                  {maySeeActivity ? (
+                    <Tabs
+                      tabs={[
+                        { value: "details", label: lifecycleCopy.details },
+                        {
+                          value: "activity",
+                          label: activityTabLabel(activity),
+                        },
+                      ]}
+                      value={showActivity ? "activity" : "details"}
+                      onChange={(value) => setTab({ id: asset.id, tab: value })}
+                    />
+                  ) : null}
+                  {showActivity && data.audit ? (
+                    <ActivityPanel
+                      activity={activity}
+                      access={data.audit}
+                      name={asset.name}
+                      code={asset.code}
                     />
                   ) : (
                     <AssetDetails
@@ -648,17 +666,20 @@ export function AssetsTab({
                 timeZone={data.timeZone}
                 onOpen={assets.openAsset}
               />
-              {placeRef.kind === "location" && placeEvents.length > 0 ? (
+              {placeRef.kind === "location" &&
+              maySeeActivity &&
+              data.audit &&
+              level.location ? (
                 <>
                   <SectionHeader
                     title={lifecycleCopy.activity}
-                    count={placeEvents.length}
+                    count={activity.all ?? undefined}
                   />
-                  <ActivityList
-                    events={placeEvents}
-                    place={placeRef}
-                    nameOf={data.nameOf}
-                    timeZone={data.timeZone}
+                  <ActivityPanel
+                    activity={activity}
+                    access={data.audit}
+                    name={level.location.name}
+                    code={level.location.code}
                   />
                 </>
               ) : null}
@@ -1179,7 +1200,14 @@ function Searching({ site }: { site: string }) {
   );
 }
 
-function SectionHeader({ title, count }: { title: string; count: number }) {
+function SectionHeader({
+  title,
+  count,
+}: {
+  title: string;
+  /** Left off until it is known. */
+  count?: number;
+}) {
   const { colors, platform } = useShell();
   return (
     <View
@@ -1196,9 +1224,11 @@ function SectionHeader({ title, count }: { title: string; count: number }) {
       >
         {title}
       </HumText>
-      <HumText type="meta" mono color={colors.textMuted}>
-        {count}
-      </HumText>
+      {count === undefined ? null : (
+        <HumText type="meta" mono color={colors.textMuted}>
+          {count.toLocaleString("en-US")}
+        </HumText>
+      )}
     </View>
   );
 }
