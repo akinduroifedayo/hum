@@ -1,5 +1,10 @@
+import { assetEventLine, leftPlace } from "@hum/session";
 import type { CSSProperties } from "react";
-import { assetsCopy } from "../assets-copy.ts";
+import { whenText } from "../asset-lifecycle-model.ts";
+import { assetsCopy, lifecycleCopy } from "../assets-copy.ts";
+import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import { ActivityList, RailTabs } from "../locations/AssetActivity.tsx";
+import type { Assets } from "../locations/useAssets.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
 import type { LocationsState } from "../locations-model.ts";
 
@@ -8,25 +13,63 @@ export function Rail({
   siteName,
   siteCode,
   assetCount,
+  assets,
 }: {
   state: LocationsState;
   siteName: string;
   siteCode: string;
   assetCount: number;
+  /** A location's Activity: assets that moved in and out of it (#71). */
+  assets?: Assets;
 }) {
-  const { load } = state;
+  const { load, selected } = state;
+  const tabs = assets && selected !== null;
+  const location =
+    load.kind === "loaded" && selected !== null
+      ? load.rows.find((r) => r.id === selected)
+      : undefined;
+  // The audit trail's Activity when the shell has it; else the moves in and out.
+  const record = useRecordActivity(
+    "location",
+    selected ?? "",
+    location ? `${location.code} ${location.name}` : "",
+    Boolean(tabs && location),
+  );
   return (
     <aside className="shell-rail" aria-label={words.detailsLabel}>
       <div className="rail-head">
-        <h2 className="loc-rail-heading">{words.details}</h2>
+        {tabs ? (
+          <RailTabs
+            assets={assets}
+            count={
+              record
+                ? record.total
+                : assets.activity?.ok
+                  ? assets.activity.value.events.length
+                  : null
+            }
+          />
+        ) : (
+          <h2 className="loc-rail-heading">{words.details}</h2>
+        )}
       </div>
       <div className="rail-body">
-        {load.kind === "loaded" ? (
+        {tabs && assets.railTab === "activity" && record ? (
+          <RecordActivity activity={record} />
+        ) : tabs && assets.railTab === "activity" ? (
+          <ActivityList
+            activity={assets.activity}
+            place={{ kind: "location", id: selected }}
+            timeZone={assets.timeZone}
+            onRetry={assets.reloadActivity}
+          />
+        ) : load.kind === "loaded" ? (
           <Details
             state={state}
             siteName={siteName}
             siteCode={siteCode}
             assetCount={assetCount}
+            assets={assets}
           />
         ) : load.kind === "loading" ? (
           <div className="loc-rail-skeleton" aria-hidden="true">
@@ -45,11 +88,13 @@ function Details({
   siteName,
   siteCode,
   assetCount,
+  assets,
 }: {
   state: LocationsState;
   siteName: string;
   siteCode: string;
   assetCount: number;
+  assets?: Assets;
 }) {
   const { load, selected } = state;
   if (load.kind !== "loaded") return null;
@@ -69,6 +114,12 @@ function Details({
   );
   items.push([assetsCopy.inAll, words.number(assetCount)]);
   const full = self ? [siteName, ...path.map((p) => p.name), self.name] : [];
+  const activity = assets?.activity?.ok ? assets.activity.value : null;
+  const place = self ? { kind: "location" as const, id: self.id } : null;
+  const lastMove =
+    place && activity
+      ? activity.events.find((event) => leftPlace(event, place))
+      : undefined;
 
   return (
     <>
@@ -81,6 +132,24 @@ function Details({
             </dd>
           </div>
         ))}
+        {lastMove && place && activity && assets ? (
+          <div className="rail-row">
+            <dt>{lifecycleCopy.lastMove}</dt>
+            <dd>
+              {
+                assetEventLine(
+                  lastMove,
+                  place,
+                  (id) => activity.names[id]?.name ?? "—",
+                ).title
+              }
+              <p className="at-rail-sub">
+                {whenText(lastMove.created_at, new Date(), assets.timeZone)} ·{" "}
+                {lastMove.actor_name}
+              </p>
+            </dd>
+          </div>
+        ) : null}
       </dl>
       {full.length > 2 ? (
         <section className="loc-path">

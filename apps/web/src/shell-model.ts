@@ -48,7 +48,15 @@ export type IconId =
   | "kind-choice"
   | "kind-boolean"
   | "arrow-up"
-  | "arrow-down";
+  | "arrow-down"
+  | "table"
+  | "flag"
+  | "filter"
+  | "phone"
+  | "download"
+  | "source-import"
+  | "source-sensor"
+  | "source-agent";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";

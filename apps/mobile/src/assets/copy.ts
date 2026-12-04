@@ -1,6 +1,7 @@
 import type { NameplateField } from "@hum/session";
+import { assetChildrenDescription } from "@hum/session";
 import type { Refusal } from "../locations/store.ts";
-import type { AssetEditResult } from "./store.ts";
+import type { AssetCommandProblem, AssetEditResult } from "./store.ts";
 
 export const assetCopy = {
   name: "Name",
@@ -86,7 +87,124 @@ export function assetRefusal(refusal: Refusal | null): string {
       return "The selected asset type was archived before this change uploaded.";
     case "asset_value_field_removed":
       return "One of the asset type fields was removed before this change uploaded.";
+    case "asset_moved":
+      return "Not moved: someone moved it first. It shows where it is now.";
+    case "asset_state_changed":
+      return "State not changed: someone changed it first.";
+    case "asset_children_changed":
+      return "Not retired: its child assets changed before this uploaded.";
+    case "asset_not_retired":
+      return "Not restored: it was restored first.";
+    case "asset_move_cycle":
+      return "Not moved: an asset can’t go inside one of its own child assets.";
     default:
       return "Hum couldn’t save this asset change as it was entered.";
   }
 }
+
+/** Asset states, moves, retiring and restoring on phones (#71, DESIGN.md #53). */
+export const lifecycleCopy = {
+  actions: "Asset actions",
+  edit: "Edit asset",
+  changeState: "Change state",
+  move: "Move to another place",
+  retire: "Retire asset",
+  stateTitle: "Asset state",
+  save: "Save",
+  stateHelp: {
+    in_service: "Working and in use.",
+    out_of_service:
+      "Broken down or taken out of use for now. Its PMs pause until it’s back in service.",
+    in_storage: "Kept for later and not in use. Its PMs pause too.",
+  },
+  now: "Now",
+  retireRow: "Retire…",
+  retireRowHelp:
+    "Left use for good. You give a reason and choose what happens to any child assets.",
+  retireOnlyManagers: "Only a Manager or Admin can retire an asset.",
+  stateNote:
+    "Asset state is separate from condition. Condition comes from readings.",
+  reason: "Reason",
+  reasonOptional: "Reason (optional)",
+  reasonHelp:
+    "For In service, Out of service and In storage. Retiring always asks for a reason.",
+  stateSaved: "State saved on this phone",
+  moveTitle: (name: string) => `Move ${name}`,
+  moveHere: "Move here",
+  findPlace: "Find a location or asset",
+  hereNow: "Here now",
+  openPlace: (name: string) => `Open ${name}`,
+  moveChildCount: (count: number) =>
+    count === 0 ? "No child assets" : assetCopy.childCount(count),
+  newPath: (path: string) => `New path: ${path}`,
+  noPlaces: "No locations or assets match.",
+  movePath: (from: string, to: string) => `From ${from} to ${to}`,
+  moveHistory: (name: string, from: string, to: string) =>
+    `History stays with ${name}. ${from} and ${to} both show the move.`,
+  moveChildren: (direct: number, total: number) =>
+    `Its ${assetChildrenDescription(direct, total)} ${total === 1 ? "moves" : "move"} with it.`,
+  moved: (name: string, place: string) => `${name} moved to ${place}.`,
+  retireTitle: "Retire asset",
+  retireConfirm: "Retire",
+  retireIntro: (name: string) =>
+    `${name} leaves use for good. Its record becomes read-only and stays in Hum with its history and audit trail. Nothing is deleted.`,
+  itsChildren: (n: number) => `Its ${n} child ${n === 1 ? "asset" : "assets"}`,
+  moveUp: (place: string) => `Move them up to ${place}`,
+  moveUpHelp: (place: string) =>
+    `They stay in use, directly in ${place}. Each keeps its history.`,
+  defaultTag: "Default",
+  retireToo: "Retire these too",
+  retireTooHelp: (name: string, direct: number, total: number) =>
+    total > direct
+      ? `All ${total + 1} become read-only. That includes ${name}, its ${assetChildrenDescription(direct, total)}.`
+      : `All ${total + 1} become read-only, with the same reason.`,
+  lateEntries:
+    "Readings or work saved offline that arrive after this go to the review queue, not onto the asset.",
+  retired: (name: string) => `${name} retired.`,
+  restoreRow: "Restore to In storage",
+  restoreRowFoot:
+    "You give a reason. It comes back In storage, and the restore shows in Activity.",
+  restoreTitle: "Restore",
+  restoreConfirm: "Restore asset",
+  restoreIntro: (name: string) =>
+    `${name} comes back as In storage, so nothing restarts by itself. Any PMs that ended stay ended and must be set up again.`,
+  restoreTo: "Restore to",
+  restoreToHelp: "A restored asset always comes back In storage.",
+  restoreNote: "Goes in Activity and the audit trail.",
+  restored: (name: string) => `${name} restored to In storage.`,
+  restoreParentFirst: (parent: string) =>
+    `Restore ${parent} first. A child asset comes back only under a parent asset that is in use.`,
+  openParent: (parent: string) => `Open ${parent}`,
+  retiredOn: (day: string, who: string) => `Retired on ${day} by ${who}`,
+  retiredBefore: "This asset is retired and read-only.",
+  arrived: (
+    from: string,
+    when: { today: boolean; day: string; time: string },
+    who: string,
+  ) =>
+    `Moved here from ${from} ${when.today ? "today" : `on ${when.day}`} at ${when.time} by ${who}. Its history came with it.`,
+  movedFrom: (from: string, when: string) => `Moved from ${from} · ${when}`,
+  movedOut: "Moved out",
+  movedOutRow: (to: string, when: string, who: string, until: string) =>
+    `→ ${to} · ${when} · ${who} · Shows until ${until}`,
+  movedOutNote:
+    "Moved-out assets show here for 7 days. Their history went with them, and the move stays in Activity.",
+  details: "Details",
+  activity: "Activity",
+  today: "Today",
+  queued: "Queued",
+} as const;
+
+/** Why the phone didn't queue a command: shown before anything is saved. */
+export const commandProblemText: Record<AssetCommandProblem, string> = {
+  asset_place_missing: "That place is no longer on this phone. Choose another.",
+  asset_retired: "This retired asset is read-only.",
+  asset_not_retired: "It isn’t retired.",
+  asset_parent_retired:
+    "Its parent asset is retired. Restore the parent asset first.",
+  asset_move_cycle:
+    "An asset can’t go inside itself or one of its child assets.",
+  reason_blank: "Give a reason so people know why.",
+  reason_too_long: "Use 500 characters or fewer.",
+  not_allowed: "Your role doesn’t allow this.",
+};

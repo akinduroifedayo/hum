@@ -33,6 +33,8 @@ const masterData = {
   action: "editAssetsAndLocations",
 } as const;
 
+const exportAudit = { kind: "action", action: "exportAuditTrail" } as const;
+
 export const ROUTE_RULES = {
   "GET /health": health,
   "GET /api/health": health,
@@ -84,6 +86,19 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/assets": masterData,
   "GET /api/assets/:id": read,
   "PATCH /api/assets/:id": masterData,
+  "POST /api/assets/:id/state": { kind: "action", action: "moveAsset" },
+  "POST /api/assets/:id/move": { kind: "action", action: "moveAsset" },
+  "POST /api/assets/:id/retire": { kind: "action", action: "retireAsset" },
+  // Restoring is the Retire row's too: a Manager or Admin (Foundation rule 11).
+  "POST /api/assets/:id/restore": { kind: "action", action: "retireAsset" },
+  "GET /api/assets/:id/activity": read,
+  "GET /api/locations/:id/activity": read,
+  // A record's Activity needs this row and access to the record; the whole
+  // site trail (no record) needs exportAuditTrail too (Foundation rule 13).
+  "GET /api/sites/:siteId/audit": { kind: "action", action: "seeAuditTrail" },
+  "POST /api/sites/:siteId/audit/exports": exportAudit,
+  "GET /api/sites/:siteId/audit/exports": exportAudit,
+  "GET /api/sites/:siteId/audit/exports/:id": exportAudit,
   "POST /api/sync/pull": read,
   "POST /api/sync/push": { kind: "sync" },
 } as const satisfies Record<string, RouteRule>;

@@ -60,6 +60,37 @@ export interface AuditEntry {
   sync_txid: string;
   created_at: Date;
   created_by: string;
+  /** The actor's name when the entry was written; null before #74 or for a system actor. */
+  actor_name: string | null;
+  /** The role the actor acted in; null when not recorded. */
+  actor_role: string | null;
+  actor_company_role: boolean | null;
+  /** null is a person (the only source in the foundation). */
+  source: "person" | "hum" | "import" | "sensor_feed" | "agent" | null;
+  /** A change a device queued: its device and change id, and when it was made there. */
+  device_id: string | null;
+  change_id: string | null;
+  made_at: Date | null;
+  made_offline: boolean | null;
+}
+
+/**
+ * What the audit entries a transaction writes say about how it was made.
+ * The database stamps it on every entry (`hum_audit_context`), whatever an
+ * insert supplies. Set it from the session and the server's own role
+ * decision only, never from what a client claims.
+ */
+export interface AuditContext {
+  /** The role the actor acted in, and whether it was their company role. */
+  role?: { role: string; company: boolean };
+  source?: "person" | "import" | "sensor_feed" | "agent";
+  /** A change a device queued: the session's device, and its time on the device. */
+  device?: {
+    id: string;
+    changeId: string;
+    madeAt: Date | null;
+    madeOffline?: boolean;
+  };
 }
 
 /** A transaction with a known actor. Only withActor() makes one. */
@@ -98,6 +129,45 @@ export async function withActor<T>(
   } finally {
     client.release();
   }
+}
+
+/**
+ * Sets parts of the audit context for the rest of the transaction; parts
+ * left out keep what an earlier call set.
+ */
+export async function setAuditContext(
+  tx: ActorTx,
+  context: AuditContext,
+): Promise<void> {
+  const settings: Array<[string, string]> = [];
+  if (context.role)
+    settings.push(
+      ["hum.actor_role", context.role.role],
+      ["hum.actor_company_role", String(context.role.company)],
+    );
+  if (context.source) settings.push(["hum.source", context.source]);
+  if (context.device) {
+    const made = context.device.madeAt;
+    settings.push(
+      ["hum.device_id", context.device.id],
+      ["hum.change_id", context.device.changeId],
+      [
+        "hum.made_offline",
+        context.device.madeOffline === undefined
+          ? ""
+          : String(context.device.madeOffline),
+      ],
+      [
+        "hum.made_at",
+        made && !Number.isNaN(made.getTime()) ? made.toISOString() : "",
+      ],
+    );
+  }
+  if (settings.length === 0) return;
+  await tx.client.query(
+    `SELECT ${settings.map((_, i) => `set_config($${2 * i + 1}, $${2 * i + 2}, true)`).join(", ")}`,
+    settings.flat(),
+  );
 }
 
 function assertNoSystemFields(values: Record<string, unknown>) {

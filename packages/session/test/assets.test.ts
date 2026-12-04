@@ -241,10 +241,15 @@ describe("asset API shapes", () => {
   };
 
   it("parses the list and the page", () => {
-    assert.deepEqual(parseAssetsView({ assets: [row], may_edit: true }), {
+    const view = {
       assets: [row],
       may_edit: true,
-    });
+      may_move: true,
+      may_retire: false,
+      recent_moves: [],
+    };
+    assert.deepEqual(parseAssetsView(view), view);
+    assert.throws(() => parseAssetsView({ assets: [row], may_edit: true }));
     const page = parseAssetDetail({
       ...row,
       make: "Interroll",
@@ -256,8 +261,11 @@ describe("asset API shapes", () => {
       created_by: "Dana Reyes",
       updated_at: "2026-01-01T00:00:00.000Z",
       may_edit: false,
+      may_move: false,
+      may_retire: true,
     });
     assert.deepEqual(page.field_values, { f: 1 });
+    assert.equal(page.may_retire, true);
     assert.throws(() => parseAssetsView({ assets: [{ ...row, state: "x" }] }));
   });
 
@@ -276,6 +284,14 @@ describe("asset API shapes", () => {
       }),
       { error: "invalid", field: "field_values", problems: { f: "required" } },
     );
+    assert.deepEqual(
+      parseAssetError({ error: "invalid", field: "reason", problem: "blank" }),
+      { error: "invalid", field: "reason", problem: "blank" },
+    );
+    assert.deepEqual(parseAssetError({ error: "asset_children_changed" }), {
+      error: "asset_children_changed",
+    });
+    assert.equal(parseAssetError({ error: "asset_place_fixed" }), null);
     assert.equal(parseAssetError({ error: "location_cycle" }), null);
   });
 

@@ -4,6 +4,7 @@ import {
   createRecord,
   type RecordFields,
   removeRecord,
+  setAuditContext,
   updateRecord,
   withActor,
 } from "@hum/db";
@@ -382,6 +383,8 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       const token = await withActor(pool, personId, async (tx) => {
         await tx.client.query("SELECT pg_advisory_xact_lock($1)", [SETUP_LOCK]);
         if (await theOrganisation(tx.client)) return null;
+        // First run makes its maker the company-level Admin.
+        await setAuditContext(tx, { role: { role: "Admin", company: true } });
         const organisation = await createRecord<RecordFields>(
           tx,
           "organisation",

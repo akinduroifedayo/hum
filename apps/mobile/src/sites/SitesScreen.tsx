@@ -38,6 +38,7 @@ import {
 
 export function SitesScreen({
   view,
+  initialSiteId,
   currentCode,
   server,
   token,
@@ -47,6 +48,7 @@ export function SitesScreen({
   onClose,
 }: {
   view: SessionView;
+  initialSiteId?: string;
   currentCode: string;
   server: string;
   token: string;
@@ -61,6 +63,7 @@ export function SitesScreen({
   const api = useMemo(() => sitesApi(server, token), [server, token]);
   const [online, setOnline] = useState<SitesView | null>(null);
   const [reach, setReach] = useState<Reach>("asking");
+  const auditSite = useRef(initialSiteId);
   const [form, setForm] = useState<SiteFormState | null>(null);
   const { connected, notice } = sitesStatus(reach, connection);
   const list = sitesList(view, currentCode, online, connected);
@@ -74,6 +77,13 @@ export function SitesScreen({
       if (answer.kind === "ok") {
         setOnline(answer.value);
         setReach("answered");
+        if (auditSite.current) {
+          const row = answer.value.sites.find(
+            (site) => site.id === auditSite.current && site.may_edit,
+          );
+          auditSite.current = undefined;
+          if (row) setForm(editSiteForm(row));
+        }
       } else if (answer.kind === "unreachable") setReach("unreachable");
       else if (
         answer.error.error === "signed_out" ||
@@ -100,7 +110,14 @@ export function SitesScreen({
     load();
     onChanged(saved);
   };
-  const openNew = () => setForm(newSiteForm(phoneDefaults()));
+  const openNew = () => {
+    auditSite.current = undefined;
+    setForm(newSiteForm(phoneDefaults()));
+  };
+  const openEdit = (row: SiteRow) => {
+    auditSite.current = undefined;
+    setForm(editSiteForm(row));
+  };
   const background =
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
   const onlySite =
@@ -198,9 +215,7 @@ export function SitesScreen({
                 ) : null}
                 <Row
                   row={row}
-                  onPress={
-                    row.mayEdit ? () => setForm(editSiteForm(row)) : undefined
-                  }
+                  onPress={row.mayEdit ? () => openEdit(row) : undefined}
                 />
               </Fragment>
             ))}

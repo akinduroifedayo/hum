@@ -1,4 +1,9 @@
 import {
+  type AssetEvent,
+  type AssetReasonProblem,
+  parseAssetEvent,
+} from "./asset-lifecycle.ts";
+import {
   type AssetFieldValue,
   type AssetType,
   type AssetTypeField,
@@ -12,7 +17,7 @@ import {
   type LocationTree,
   type TreeLocation,
 } from "./locations.ts";
-import { isObject, SessionViewError, str } from "./parse.ts";
+import { bool, isObject, SessionViewError, str } from "./parse.ts";
 
 export const assetStates = [
   "in_service",
@@ -69,6 +74,12 @@ export interface AssetsView {
   assets: AssetRow[];
   /** Whether the person's roles at the site let them add and edit assets. */
   may_edit: boolean;
+  /** Move assets and change their state (the role table's row). */
+  may_move: boolean;
+  /** Retire and restore assets: Manager or Admin. */
+  may_retire: boolean;
+  /** Moves of the last 7 days, newest first: the `Moved out` groups and arrival notes. */
+  recent_moves: AssetEvent[];
 }
 
 /** The nameplate every asset has (Foundation rule 12). Blank is null. */
@@ -101,6 +112,10 @@ export interface AssetDetail extends AssetRow, Nameplate {
   updated_at: string;
   /** Whether this person may edit it now (their roles, and not Retired). */
   may_edit: boolean;
+  /** Move it and change its state now (their roles, and not Retired). */
+  may_move: boolean;
+  /** Retire it (when in use) or restore it (when Retired): their roles. */
+  may_retire: boolean;
 }
 
 /**
@@ -119,7 +134,7 @@ export interface NewAsset extends Nameplate {
 
 /**
  * `PATCH /api/assets/:id`: the asset's own fields. Location, parent and
- * state change through moves and the states ticket, never here. A changed
+ * state change only through an `AssetCommand`, never here. A changed
  * type sends the new type's values; unchanged and removed fields keep theirs.
  */
 export interface AssetChanges extends Partial<Nameplate> {
@@ -139,9 +154,19 @@ export const ASSET_REFUSALS = [
   "asset_parent_other_site",
   "asset_parent_other_location",
   "asset_parent_retired",
-  "asset_place_fixed",
   "asset_retired",
   "asset_created_retired",
+  /** A move under the asset itself or one of its child assets. */
+  "asset_move_cycle",
+  /** A Retired asset with a child asset still in use. */
+  "asset_children_in_use",
+  /** A command's `from` no longer matches: someone changed it first. */
+  "asset_state_changed",
+  "asset_moved",
+  /** Retire's `child_ids` aren't the child assets in use now. */
+  "asset_children_changed",
+  /** Restore of an asset that isn't Retired. */
+  "asset_not_retired",
   "asset_type_archived",
   "asset_type_other_organisation",
   "asset_value_unknown_field",
@@ -167,6 +192,8 @@ export type AssetError =
     }
   /** A create that asked for Retired, or any edit that sent a state. */
   | { error: "invalid"; field: "state"; problem: "not_allowed" }
+  /** A Retire or Restore with no reason, or any reason over 500 characters. */
+  | { error: "invalid"; field: "reason"; problem: AssetReasonProblem }
   /** A create or edit that sent a code: only the server sets one (until #73). */
   | { error: "invalid"; field: "code"; problem: "server_assigned" }
   /** A body that is not a JSON object of asset fields. */
@@ -318,11 +345,16 @@ export function parseAssetsView(body: unknown): AssetsView {
   if (!isObject(body)) throw new SessionViewError("assets is not an object");
   if (!Array.isArray(body.assets))
     throw new SessionViewError("assets is not a list");
-  if (typeof body.may_edit !== "boolean")
-    throw new SessionViewError("may_edit is not true or false");
+  if (!Array.isArray(body.recent_moves))
+    throw new SessionViewError("recent_moves is not a list");
   return {
     assets: body.assets.map((row, i) => parseAssetRow(row, `assets[${i}]`)),
-    may_edit: body.may_edit,
+    may_edit: bool(body.may_edit, "may_edit"),
+    may_move: bool(body.may_move, "may_move"),
+    may_retire: bool(body.may_retire, "may_retire"),
+    recent_moves: body.recent_moves.map((e, i) =>
+      parseAssetEvent(e, `recent_moves[${i}]`),
+    ),
   };
 }
 
@@ -345,8 +377,6 @@ export function parseAssetDetail(body: unknown, path = "asset"): AssetDetail {
   if (!isObject(body)) throw new SessionViewError(`${path} is not an object`);
   if (!isObject(body.field_values))
     throw new SessionViewError(`${path}.field_values is not an object`);
-  if (typeof body.may_edit !== "boolean")
-    throw new SessionViewError(`${path}.may_edit is not true or false`);
   return {
     ...parseAssetRow(body, path),
     make: nullableStr(body.make, `${path}.make`),
@@ -357,7 +387,9 @@ export function parseAssetDetail(body: unknown, path = "asset"): AssetDetail {
     created_at: str(body.created_at, `${path}.created_at`),
     created_by: str(body.created_by, `${path}.created_by`),
     updated_at: str(body.updated_at, `${path}.updated_at`),
-    may_edit: body.may_edit,
+    may_edit: bool(body.may_edit, `${path}.may_edit`),
+    may_move: bool(body.may_move, `${path}.may_move`),
+    may_retire: bool(body.may_retire, `${path}.may_retire`),
   };
 }
 
@@ -393,6 +425,8 @@ export function parseAssetError(body: unknown): AssetError | null {
       if (field === "state" && problem === "not_allowed")
         return { error, field, problem };
       if (field === "code" && problem === "server_assigned")
+        return { error, field, problem };
+      if (field === "reason" && (problem === "blank" || problem === "too_long"))
         return { error, field, problem };
       if (field === "field_values" && isObject(body.problems)) {
         const problems: Record<string, AssetValueProblem> = {};

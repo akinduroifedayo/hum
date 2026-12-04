@@ -1,4 +1,4 @@
-import type { Action } from "@hum/session";
+import { type Action, assetCommandAction } from "@hum/session";
 import type { Op } from "./protocol.ts";
 
 interface TableBase {
@@ -7,10 +7,11 @@ interface TableBase {
   scope: "self" | "site_id";
 }
 
-/** Devices only read it. */
+/** Devices only read it. `addOnly`: an add-only table, whose rows never change. */
 interface ReadOnlyTable extends TableBase {
   ops: readonly [];
   writable: readonly [];
+  addOnly?: true;
 }
 
 interface WritableTable extends TableBase {
@@ -25,6 +26,11 @@ interface WritableTable extends TableBase {
    * change arrives. "membership": any member may write (test registries).
    */
   needs: Action | "membership";
+  /**
+   * With op `command`: each command kind a device may send, and the role
+   * table row it needs (instead of `needs`).
+   */
+  commands?: Readonly<Record<string, Action>>;
 }
 
 export type SyncedTable = ReadOnlyTable | WritableTable;
@@ -45,7 +51,7 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
   {
     table: "asset",
     scope: "site_id",
-    ops: ["create", "update"],
+    ops: ["create", "update", "command"],
     writable: [
       "name",
       "make",
@@ -57,5 +63,15 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     ],
     createOnly: ["location_id", "parent_id", "state"],
     needs: "editAssetsAndLocations",
+    // State, move, retire and restore come only as whole commands (#71).
+    commands: assetCommandAction,
+  },
+  // What each command did to each asset, for Activity and Moved out (#71).
+  {
+    table: "asset_event",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+    addOnly: true,
   },
 ];

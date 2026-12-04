@@ -6,10 +6,6 @@ export const comingLater = {
 };
 
 export const sheetLinks = {
-  audit: {
-    label: "Audit trail",
-    message: "The audit trail is coming in a later version.",
-  },
   settings: {
     label: "Settings",
     message: "Settings are coming in a later version.",
@@ -55,6 +51,7 @@ export const sheet = {
   people: "People & roles",
   locations: "Locations",
   assetTypes: "Asset types",
+  audit: "Audit trail",
   assetTypesNote:
     "Company-level Manager and Admin can create and change asset types.",
   allSites: "all sites",

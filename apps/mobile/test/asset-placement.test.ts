@@ -2,6 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildAssetTree } from "@hum/session";
 import {
+  canOpenMoveLevel,
+  initialMoveLevel,
+  moveDestinationPath,
+  moveLevelTargets,
+} from "../src/assets/move-picker.ts";
+import {
   locationChoices,
   parentChoices,
   selectLocation,
@@ -87,4 +93,41 @@ test("picking a different location clears the parent; picking the same location 
     locationId: "outside",
     parentId: null,
   });
+});
+
+test("Android Move starts among the current place's siblings and opens one level at a time", () => {
+  const moving = asset("Pump skid", "line");
+  const level = initialMoveLevel(tree, moving);
+  assert.equal(level?.name, "Mechanical Hall");
+  const [here] = moveLevelTargets(tree, moving, level);
+  assert.equal(here?.name, "Line 3");
+  assert.equal(here?.here, true);
+  assert.ok(here);
+  assert.equal(canOpenMoveLevel(tree, moving, here), false);
+  assert.deepEqual(moveLevelTargets(tree, moving, here), []);
+  assert.deepEqual(
+    moveLevelTargets(tree, moving, null).map((row) => row.name),
+    ["Mechanical Hall", "Outside"],
+  );
+});
+
+test("Android Move offers the parent's level and writes the full path to another asset", () => {
+  const moving = asset("Feed pump", "line", { parent_id: "Pump skid" });
+  const [here] = moveLevelTargets(tree, moving, initialMoveLevel(tree, moving));
+  assert.equal(here?.name, "Pump skid");
+  assert.equal(here?.here, true);
+  const [destination] = moveLevelTargets(tree, moving, {
+    kind: "location",
+    id: "outside",
+    name: "Outside",
+  });
+  assert.ok(destination);
+  assert.deepEqual(destination.place, {
+    location_id: "outside",
+    parent_id: "Yard light",
+  });
+  assert.equal(
+    moveDestinationPath(tree, "Plant", destination),
+    "Plant › Outside › Yard light",
+  );
 });

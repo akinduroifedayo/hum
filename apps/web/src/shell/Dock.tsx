@@ -199,7 +199,7 @@ function AccountMenu({
   );
 }
 
-export type ShellPage = "assets" | "sites" | "people" | "asset-types";
+export type ShellPage = "assets" | "sites" | "people" | "asset-types" | "audit";
 
 export function Dock({
   session,

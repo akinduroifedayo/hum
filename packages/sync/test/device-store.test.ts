@@ -1005,3 +1005,74 @@ describe("device store: downloading a site again after its cursor is refused", (
     store.close();
   });
 });
+
+describe("device store: whole commands (#71)", () => {
+  const ROOT = "a0000000-0000-4000-8000-000000000001";
+  const CHILD = "a0000000-0000-4000-8000-000000000002";
+  const assetRow = (id: string, version: number): SyncedRow => ({
+    table: "asset",
+    row: {
+      id,
+      site_id: SITE,
+      name: id === ROOT ? "Mixer" : "Paddle",
+      state: "in_service",
+      version,
+      field_versions: {},
+    },
+  });
+  const moved = {
+    kind: "move",
+    from: { location_id: SITE, parent_id: null },
+    to: { location_id: OTHER_SITE, parent_id: null },
+  };
+
+  it("keeps a command off the record's fields and lists it until the pulled copy holds it", () => {
+    const store = seededStore();
+    store.applyPull(pullOf([SITE, [assetRow(ROOT, 1)]]));
+    const id = store.command("asset", ROOT, moved);
+    assert.deepEqual(
+      Object.keys(store.record("asset", ROOT)?.data ?? {}).sort(),
+      ["field_versions", "id", "name", "site_id", "state", "version"],
+    );
+    assert.equal(store.recordSyncState("asset", ROOT), "saved_on_device");
+    assert.deepEqual(
+      store.commandsShown("asset").map((c) => c.change_id),
+      [id],
+    );
+    const [sent] = store.outbox();
+    assert.ok(sent);
+    store.applyReceipts([applied(sent.change, 2, {})]);
+    assert.equal(
+      store.commandsShown("asset").length,
+      1,
+      "accepted, not pulled",
+    );
+    store.applyPull(pullOf([SITE, [assetRow(ROOT, 2)]]));
+    assert.deepEqual(store.commandsShown("asset"), []);
+    assert.deepEqual(store.outbox(), []);
+  });
+
+  it("a refused command shows Needs review and is not listed as shown", () => {
+    const store = seededStore();
+    store.applyPull(pullOf([SITE, [assetRow(ROOT, 1)]]));
+    store.command("asset", ROOT, moved);
+    const [sent] = store.outbox();
+    assert.ok(sent);
+    store.applyReceipts([refused(sent.change, "invalid")]);
+    assert.equal(store.recordSyncState("asset", ROOT), "needs_review");
+    assert.deepEqual(store.commandsShown("asset"), []);
+  });
+
+  it("a command held behind an earlier change holds back every later change", () => {
+    const store = seededStore();
+    store.applyPull(pullOf([SITE, [assetRow(ROOT, 1), assetRow(CHILD, 1)]]));
+    store.update("asset", ROOT, { name: "Mixer M-1" });
+    store.command("asset", ROOT, moved);
+    store.update("asset", CHILD, { name: "Paddle P-1" });
+    store.queueSaved();
+    assert.deepEqual(
+      store.oldestQueuedPerRecord(50).map((c) => [c.record_id, c.op]),
+      [[ROOT, "update"]],
+    );
+  });
+});

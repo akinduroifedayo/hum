@@ -4,9 +4,11 @@ import {
   createRecord,
   type RecordFields,
   removeRecord,
+  setAuditContext,
   updateRecord,
   withActor,
 } from "@hum/db";
+import { parseAssetCommand } from "@hum/session";
 import {
   type Change,
   type ConflictRef,
@@ -23,12 +25,14 @@ import {
 } from "@hum/sync";
 import pg, { type Pool, type PoolClient } from "pg";
 import {
+  actAs,
   heldAt,
   mayDo,
   personRoles,
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { type AssetCommandError, applyAssetCommand } from "./assets.ts";
 import type { Identity } from "./auth.ts";
 
 export interface SyncService {
@@ -124,6 +128,38 @@ function changedSinceSeenAndDiffers(
   return (
     serverVersion > seenVersion && !isDeepStrictEqual(serverValue, clientValue)
   );
+}
+
+function commandRefusal(change: Change, result: AssetCommandError): Receipt {
+  switch (result.error) {
+    case "not_found":
+      return refuse(change, "unknown_record");
+    case "wrong_site":
+      return refuse(change, "wrong_site");
+    case "role_refused":
+      return refuse(change, "not_allowed");
+    case "invalid":
+      return refuse(
+        change,
+        "invalid",
+        "field" in result ? `${result.field}_invalid` : "invalid",
+      );
+    default:
+      return refuse(change, "invalid", result.error);
+  }
+}
+
+/**
+ * The time a device says it made a change, or null when it isn't a time
+ * Hum can keep. A time later than when Hum received it is kept as sent;
+ * the trail shows the received time and says the clock was ahead.
+ */
+export function deviceTime(madeAt: string): Date | null {
+  const time = new Date(madeAt);
+  const year = time.getUTCFullYear();
+  return Number.isNaN(time.getTime()) || year < 2000 || year > 9999
+    ? null
+    : time;
 }
 
 async function lockChange(tx: ActorTx, changeId: string): Promise<void> {
@@ -296,6 +332,53 @@ export function createSyncService({
     };
   }
 
+  /**
+   * A command change: one asset command, applied whole or refused whole.
+   * Its receipt carries the asset's version after it, so the phone drops it
+   * once a pull shows that version.
+   */
+  async function command(
+    tx: ActorTx,
+    who: Identity,
+    entry: SyncedTable,
+    change: Change,
+  ): Promise<Receipt> {
+    const parsed =
+      entry.table === "asset" ? parseAssetCommand(change.fields) : null;
+    const needs =
+      parsed && "commands" in entry ? entry.commands?.[parsed.kind] : undefined;
+    if (!parsed || !needs) return refuse(change, "invalid", "bad_request");
+    if (!mayDo(await rolesAt(tx.client, who.person_id, change.site_id), needs))
+      return refuse(change, "not_allowed");
+    await tx.client.query("SAVEPOINT apply_change");
+    try {
+      const result = await applyAssetCommand(
+        tx,
+        who.person_id,
+        change.record_id,
+        parsed,
+        change.site_id,
+        deviceTime(change.made_at),
+      );
+      if ("error" in result) {
+        await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
+        return commandRefusal(change, result);
+      }
+      await tx.client.query("RELEASE SAVEPOINT apply_change");
+      return {
+        change_id: change.change_id,
+        outcome: "applied",
+        record_version: result.row.version,
+        field_versions: result.row.field_versions,
+        conflicts: [],
+      };
+    } catch (err) {
+      if (!isDataError(err)) throw err;
+      await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
+      return refuse(change, "invalid", err.message);
+    }
+  }
+
   async function decide(
     tx: ActorTx,
     who: Identity,
@@ -310,14 +393,15 @@ export function createSyncService({
     if (!entry) return refuse(change, "unknown_table");
     if (!("needs" in entry) || !entry.ops.includes(change.op))
       return refuse(change, "op_not_allowed");
-    if (
-      entry.needs !== "membership" &&
-      !mayDo(
-        await rolesAt(tx.client, who.person_id, change.site_id),
-        entry.needs,
-      )
-    )
-      return refuse(change, "not_allowed");
+    if (change.op === "command") return command(tx, who, entry, change);
+    if (entry.needs !== "membership") {
+      const held = await rolesAt(tx.client, who.person_id, change.site_id);
+      if (!mayDo(held, entry.needs)) return refuse(change, "not_allowed");
+      await actAs(tx, held, entry.needs, {
+        siteId: change.site_id,
+        madeAt: deviceTime(change.made_at),
+      });
+    }
     const unwritable = Object.keys(change.fields).find(
       (f) =>
         !entry.writable.includes(f) &&
@@ -347,6 +431,16 @@ export function createSyncService({
           ? { ...stored.response, replayed: true }
           : refuse(change, "change_id_taken");
 
+      // Who and which device come from the session; only the time made
+      // comes from the change (Foundation rule 13).
+      await setAuditContext(tx, {
+        device: {
+          id: who.device_id,
+          changeId: change.change_id,
+          madeAt: deviceTime(change.made_at),
+          madeOffline: change.made_offline,
+        },
+      });
       const receipt = await decide(tx, who, change);
       await tx.client.query(
         `INSERT INTO sync_change (change_id, site_id, device_id, person_id,
@@ -371,7 +465,8 @@ export function createSyncService({
   const pageSql = (() => {
     const parts = registry.map(
       (t) =>
-        `SELECT '${t.table}' AS table_name, x.sync_seq, to_jsonb(x) - 'sync_txid' AS row
+        `SELECT '${t.table}' AS table_name, x.sync_seq,
+                ${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}(to_jsonb(x) - 'sync_txid') AS row
          FROM ${ident(t.table)} x
          WHERE x.${scopeColumn(t)} = $1 AND x.sync_txid >= $2::xid8
            AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)`,
