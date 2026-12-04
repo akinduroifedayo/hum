@@ -18,6 +18,7 @@ import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
 import type { Saved } from "./asset-types/cache.ts";
 import { phoneTypesCache } from "./asset-types/storage.ts";
+import { assetRefusal } from "./assets/copy.ts";
 import {
   assetEventsOf,
   assetsOf,
@@ -25,6 +26,12 @@ import {
   editAssets,
   placeNamesOf,
 } from "./assets/store.ts";
+import { AuditTrailScreen } from "./audit/AuditTrailScreen";
+import { auditApi } from "./audit/api.ts";
+import { localEditsFor } from "./audit/local.ts";
+import { accessKey, auditMemory } from "./audit/memory.ts";
+import type { RecordPick } from "./audit/model.ts";
+import type { AuditAccess } from "./audit/ui";
 import { authApi } from "./auth/api.ts";
 import { firstRun, noSite, signOut } from "./auth/copy.ts";
 import type { Profile } from "./auth/profile.ts";
@@ -37,6 +44,7 @@ import {
 } from "./auth/session-check.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
 import type { AssetsData } from "./locations/AssetsTab";
+import { refusalText } from "./locations/copy.ts";
 import { editLocations, locationsOf } from "./locations/store.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
@@ -93,6 +101,11 @@ export function SignedIn({
   const [role, setRole] = useState<Role | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [screen, setScreen] = useState<ManageOverlay | null>(null);
+  /** Opened from a record's `Open in audit trail`: that record, and where to go back to. */
+  const [auditFrom, setAuditFrom] = useState<{
+    record: RecordPick;
+    back: ManageOverlay | null;
+  } | null>(null);
   const people = useRef(newPeopleMemory());
   const [assetsVisible, setAssetsVisible] = useState(false);
   const [catalog, setCatalog] = useState<{
@@ -106,6 +119,8 @@ export function SignedIn({
   const lane = useRef<SyncLane | null>(null);
   const linkUp = useRef(!networkDown);
   linkUp.current = !networkDown;
+  const offlineAtEdit = useRef(false);
+  offlineAtEdit.current = networkDown || connection === "offline";
   const wasOffline = useRef(networkDown);
   useEffect(() => {
     lane.current?.setLink(!networkDown);
@@ -119,7 +134,7 @@ export function SignedIn({
     let live = true;
     let opened: DeviceStore;
     try {
-      opened = openPhoneStore(server, personId);
+      opened = openPhoneStore(server, personId, () => offlineAtEdit.current);
     } catch (err) {
       console.error("phone store failed to open:", err);
       setStoreStatus({
@@ -210,6 +225,8 @@ export function SignedIn({
 
     return () => {
       live = false;
+      // Audit answers live only as long as this person's session here (#74).
+      auditMemory.clear();
       started.retire();
       foreground.remove();
       clearInterval(timer);
@@ -347,6 +364,80 @@ export function SignedIn({
     typeCache,
     typesScope,
   ]);
+  const auditSite = session ? currentSite(session) : null;
+  const auditShown =
+    session && __DEV__ && role ? previewAs(role, session) : session;
+  const maySeeAudit =
+    auditShown !== null && mayHere(auditShown, "seeAuditTrail");
+  const auditRoles = session
+    ? accessKey(
+        session.companyRole,
+        session.rolesAt[session.currentSiteCode] ?? [],
+      )
+    : "";
+  const typeNames = useMemo(
+    () => new Map((types ?? []).map((t) => [t.id, t.name])),
+    [types],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks the phone's own writes, read through the store ref
+  const audit = useMemo((): AuditAccess | null => {
+    if (!auditSite) return null;
+    const siteHere = auditSite.id;
+    return {
+      api: auditApi(server, token, siteHere),
+      scope: { server, personId, siteId: siteHere, access: auditRoles },
+      siteName: auditSite.name,
+      timeZone: auditSite.time_zone,
+      online: connection === "online",
+      maySee: maySeeAudit,
+      onOpenTrail: null,
+      localEdits: (table, id) => {
+        const opened = store.current;
+        if (!opened) return [];
+        return localEditsFor(
+          opened.outbox(),
+          { table, id, siteId: siteHere },
+          {
+            nameOf: (ref) => placeNames.get(ref) ?? typeNames.get(ref) ?? null,
+            refusal: (reason, detail) =>
+              table === "location"
+                ? refusalText({ reason, detail })
+                : assetRefusal({ reason, detail }),
+          },
+        );
+      },
+      onLost,
+    };
+  }, [
+    auditSite?.id,
+    auditSite?.name,
+    auditSite?.time_zone,
+    server,
+    token,
+    personId,
+    auditRoles,
+    connection,
+    maySeeAudit,
+    placeNames,
+    typeNames,
+    onLost,
+    revision,
+  ]);
+  const mayOpenTrail =
+    auditShown !== null &&
+    mayHere(auditShown, "exportAuditTrail") &&
+    mayHere(auditShown, "seeAuditTrail");
+  const recordAudit: AuditAccess | null =
+    audit && mayOpenTrail
+      ? {
+          ...audit,
+          onOpenTrail: (record) => {
+            setAuditFrom({ record, back: screen });
+            setScreen("audit");
+          },
+        }
+      : audit;
+
   if (!session)
     return (
       <ShellProvider platform={platform}>
@@ -423,6 +514,8 @@ export function SignedIn({
     mayMove: mayHere(session, "moveAsset"),
     mayRetire: mayHere(session, "retireAsset"),
     timeZone: currentSite(session).time_zone,
+    audit: recordAudit,
+    revision,
   };
   const live = liveStatus({
     ...syncStatus,
@@ -487,6 +580,7 @@ export function SignedIn({
             token={token}
             connection={connection}
             status={shellStatus}
+            audit={recordAudit}
             onCount={() =>
               setCatalog({
                 scope: typesScope,
@@ -538,10 +632,26 @@ export function SignedIn({
             token={token}
             connection={connection}
             status={shellStatus}
+            audit={recordAudit}
             memory={people.current}
             onChanged={() => refresh.current()}
             onLost={onLost}
             onClose={() => setScreen(null)}
+          />
+        </ShellProvider>
+      ) : null}
+      {!lostScreen && screen === "audit" && audit ? (
+        <ShellProvider platform={platform}>
+          <AuditTrailScreen
+            key={`${audit.scope.siteId}|${auditFrom?.record.id ?? ""}`}
+            access={audit}
+            mayExport={mayOpenTrail}
+            status={shellStatus}
+            record={auditFrom?.record ?? null}
+            onClose={() => {
+              setScreen(auditFrom?.back ?? null);
+              setAuditFrom(null);
+            }}
           />
         </ShellProvider>
       ) : null}

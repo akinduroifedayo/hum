@@ -1,0 +1,1325 @@
+import { radius, spacing } from "@hum/tokens";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Alert,
+  Modal,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { OptionSheet } from "../asset-types/ui";
+import { Icon, type IconName } from "../shell/icons";
+import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { toneColors } from "../shell/parts";
+import { HumText, Press, useShell } from "../shell/ui";
+import { Banner, BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
+import type { AuditApi } from "./api.ts";
+import { activity as activityCopy, entry as entryCopy, trail } from "./copy.ts";
+import type { LocalEdit } from "./local.ts";
+import { type AuditScope, auditMemory } from "./memory.ts";
+import {
+  clockText,
+  entryMeta,
+  filterKey,
+  type KindChip,
+  kindChips,
+  LONG_VALUE,
+  type RecordPick,
+  roleText,
+  shownAt,
+  shownFields,
+  timeText,
+  trailFooter,
+  validKind,
+} from "./model.ts";
+import { type Pages, useAuditPages } from "./pages.ts";
+import type {
+  AuditEntryView,
+  AuditField,
+  AuditSource,
+  AuditTable,
+} from "./types.ts";
+
+/**
+ * What a screen needs to show audit entries at the open site. Built once in
+ * `SignedIn`, so every Activity tab uses the same rules and memory.
+ */
+export interface AuditAccess {
+  api: AuditApi;
+  scope: AuditScope;
+  siteName: string;
+  timeZone: string;
+  online: boolean;
+  /** `See the audit trail on a record` at this site. */
+  maySee: boolean;
+  /** Manager and Admin: `Open in audit trail` on a record. */
+  onOpenTrail: ((record: RecordPick) => void) | null;
+  /** This phone's queued and refused changes to one record. */
+  localEdits: (table: AuditTable, id: string) => LocalEdit[];
+  onLost: (error: "signed_out" | "session_ended") => void;
+}
+
+/** Skeletons wait 300ms, so a quick answer never flashes them (DESIGN.md #56). */
+export function useDelayed(on: boolean, ms = 300): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!on) {
+      setShown(false);
+      return;
+    }
+    const timer = setTimeout(() => setShown(true), ms);
+    return () => clearTimeout(timer);
+  }, [on, ms]);
+  return shown;
+}
+
+const recordIcons: Record<string, IconName> = {
+  asset: "assets-tile",
+  location: "pin",
+  asset_type: "layers",
+  site: "building",
+  person: "people",
+  equipment_flag: "alert",
+  organisation: "sliders",
+};
+
+const sourceIcons: Record<Exclude<AuditSource, "Person">, IconName> = {
+  Import: "upload",
+  "Sensor feed": "waveform",
+  Agent: "layers",
+};
+
+const monoFields = new Set(["Code", "Serial number"]);
+const monoValue = (name: string, value: string) =>
+  monoFields.has(name) || /^[\d,.\s]+$/.test(value);
+
+/** `Made offline` and `Company-wide`: neutral chips, never signal colours. */
+export function Mark({ label, icon }: { label: string; icon?: IconName }) {
+  const { colors, scheme } = useShell();
+  const dark = scheme === "dark";
+  return (
+    <View
+      style={[
+        styles.mark,
+        {
+          backgroundColor: dark ? colors.surfaceElevated : colors.surfaceSubtle,
+          borderColor: colors.hairlineStrong,
+        },
+      ]}
+    >
+      {icon ? (
+        <Icon name={icon} size={10} color={colors.textSecondary} />
+      ) : null}
+      <HumText type="meta" color={colors.textSecondary} maxScale={1.5}>
+        {label}
+      </HumText>
+    </View>
+  );
+}
+
+export function Marks({ entry }: { entry: AuditEntryView }) {
+  if (!entry.offline && !entry.companyWide) return null;
+  return (
+    <View style={styles.marks}>
+      {entry.offline ? (
+        <Mark label={entryCopy.madeOffline} icon="no-connection" />
+      ) : null}
+      {entry.companyWide ? <Mark label={entryCopy.companyWide} /> : null}
+    </View>
+  );
+}
+
+function Value({
+  name,
+  value,
+  strong,
+  full,
+}: {
+  name: string;
+  value: string | null;
+  strong: boolean;
+  full: boolean;
+}) {
+  const { colors } = useShell();
+  const [open, setOpen] = useState(false);
+  if (value === null)
+    return (
+      <HumText
+        type="body"
+        color={colors.textMuted}
+        style={[styles.fill, styles.italic]}
+      >
+        {entryCopy.empty}
+      </HumText>
+    );
+  const long = value.length > LONG_VALUE;
+  return (
+    <View style={styles.fill}>
+      <HumText
+        type="body"
+        mono={monoValue(name, value)}
+        color={strong ? colors.textPrimary : colors.textSecondary}
+        numberOfLines={open ? undefined : 3}
+        style={strong ? styles.strong : null}
+      >
+        {value}
+      </HumText>
+      {full && long && !open ? (
+        <Press
+          label={entryCopy.showFull}
+          onPress={() => setOpen(true)}
+          style={styles.inlineAction}
+        >
+          <HumText type="body" color={colors.focus} style={styles.medium}>
+            {entryCopy.showFull}
+          </HumText>
+        </Press>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The Was/Now block: `Was` muted and regular, `Now` at 600, never red and
+ * green. At large text the labels sit above their values.
+ */
+export function WasNow({
+  field,
+  label,
+  full = false,
+  showWas = true,
+}: {
+  field: Pick<AuditField, "name" | "before" | "after">;
+  /** The field's name over the block, when an entry changed several. */
+  label?: boolean;
+  full?: boolean;
+  showWas?: boolean;
+}) {
+  const { colors, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
+  const rowStyle = large ? styles.stacked : styles.wasRow;
+  const labelWidth = { width: large ? undefined : fontScale > 1.3 ? 36 : 32 };
+  return (
+    <View
+      accessible
+      accessibilityLabel={[
+        label ? field.name : null,
+        showWas ? `${entryCopy.was} ${field.before ?? entryCopy.empty}` : null,
+        `${entryCopy.now} ${field.after ?? entryCopy.empty}`,
+      ]
+        .filter(Boolean)
+        .join(", ")}
+      style={styles.wasNow}
+    >
+      {label ? (
+        <HumText type="meta" color={colors.textSecondary} style={styles.strong}>
+          {field.name}
+        </HumText>
+      ) : null}
+      {showWas ? (
+        <View style={rowStyle}>
+          <HumText type="meta" color={colors.textMuted} style={labelWidth}>
+            {entryCopy.was}
+          </HumText>
+          <Value
+            name={field.name}
+            value={field.before}
+            strong={false}
+            full={full}
+          />
+        </View>
+      ) : null}
+      <View style={rowStyle}>
+        <HumText type="meta" color={colors.textMuted} style={labelWidth}>
+          {entryCopy.now}
+        </HumText>
+        <Value name={field.name} value={field.after} strong full={full} />
+      </View>
+    </View>
+  );
+}
+
+function KindTile({ entry }: { entry: AuditEntryView }) {
+  const { colors, scheme } = useShell();
+  const tray =
+    scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle;
+  if (entry.source !== "Person")
+    return (
+      <View
+        style={[
+          styles.sourceTile,
+          { backgroundColor: tray, borderColor: colors.hairline },
+        ]}
+      >
+        <Icon
+          name={sourceIcons[entry.source]}
+          size={18}
+          color={colors.textPrimary}
+        />
+      </View>
+    );
+  return (
+    <View style={[styles.kindTile, { backgroundColor: tray }]}>
+      <Icon
+        name={recordIcons[entry.table] ?? "history"}
+        size={16}
+        color={colors.textSecondary}
+      />
+    </View>
+  );
+}
+
+/**
+ * One entry, the same anatomy in Activity and the site trail: tile, change
+ * name with any marks, the record (site trail only), `<Name>, <Role> ·
+ * <time>`, the Was/Now block and the reason in quotes.
+ */
+export function EntryRow({
+  entry,
+  timeZone,
+  now,
+  showRecord,
+  query,
+  onPress,
+}: {
+  entry: AuditEntryView;
+  timeZone: string;
+  now: Date;
+  showRecord: boolean;
+  /** The search, whose record match is set at 600. */
+  query?: string;
+  onPress: () => void;
+}) {
+  const { colors } = useShell();
+  const meta = entryMeta(entry, now, timeZone);
+  const { shown, more } = shownFields(entry.fields);
+  const several = entry.fields.length > 1;
+  const record = [entry.code, entry.name].filter(Boolean).join(" ");
+  const codeLead = `${entry.code} `;
+  const quoted = entryCopy.quoted(entry.reason ?? "");
+  const match =
+    query !== undefined &&
+    query.trim().length >= 2 &&
+    record.toLowerCase().includes(query.trim().toLowerCase());
+  return (
+    <Press
+      label={[
+        entry.action,
+        entry.offline ? entryCopy.madeOffline : null,
+        entry.companyWide ? entryCopy.companyWide : null,
+        showRecord ? record : null,
+        meta,
+        ...entry.fields.map(
+          (f) =>
+            `${f.name}: ${entryCopy.was} ${f.before ?? entryCopy.empty}, ${entryCopy.now} ${f.after ?? entryCopy.empty}`,
+        ),
+        entry.reason ? quoted : null,
+      ]
+        .filter(Boolean)
+        .join(", ")}
+      onPress={onPress}
+      style={styles.entry}
+    >
+      <KindTile entry={entry} />
+      <View style={styles.entryText}>
+        <View style={styles.titleRow}>
+          <HumText
+            type="body-large"
+            color={colors.textPrimary}
+            style={[styles.strong, styles.shrink]}
+          >
+            {entry.action}
+          </HumText>
+          <Marks entry={entry} />
+        </View>
+        {showRecord ? (
+          <HumText
+            type="body"
+            color={colors.textPrimary}
+            numberOfLines={1}
+            style={match ? styles.strong : null}
+          >
+            {entry.code ? (
+              <HumText type="body" mono color={colors.textSecondary}>
+                {codeLead}
+              </HumText>
+            ) : null}
+            {entry.name}
+          </HumText>
+        ) : null}
+        <HumText type="body" color={colors.textSecondary} numberOfLines={1}>
+          {meta}
+        </HumText>
+        {shown.map((field) => (
+          <WasNow key={field.name} field={field} label={several} />
+        ))}
+        {more ? (
+          <HumText type="meta" color={colors.textSecondary}>
+            {entryCopy.moreFields(more.count, more.first)}
+          </HumText>
+        ) : null}
+        {entry.reason ? (
+          <HumText type="body" color={colors.textSecondary} numberOfLines={3}>
+            {quoted}
+          </HumText>
+        ) : null}
+      </View>
+    </Press>
+  );
+}
+
+/** 72pt/dp placeholders keeping the row's lanes: tile and two bars. */
+export function EntrySkeleton({ rows = 3 }: { rows?: number }) {
+  const { colors, scheme } = useShell();
+  const fill = scheme === "dark" ? colors.surfaceElevated : colors.hairline;
+  return (
+    <View
+      accessible
+      accessibilityLabel={trail.loadingOlder}
+      accessibilityState={{ busy: true }}
+    >
+      {Array.from({ length: rows }, (_, i) => (
+        <View
+          // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
+          key={i}
+          style={styles.skeleton}
+        >
+          <View style={[styles.boneTile, { backgroundColor: fill }]} />
+          <View style={styles.entryText}>
+            <View
+              style={[
+                styles.bone,
+                { width: `${50 + ((i * 19) % 30)}%`, backgroundColor: fill },
+              ]}
+            />
+            <View
+              style={[styles.bone, styles.boneShort, { backgroundColor: fill }]}
+            />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Pill({ label, tone }: { label: string; tone: "amber" | "redline" }) {
+  const { colors, platform } = useShell();
+  const c = toneColors(colors, tone);
+  return (
+    <View
+      style={[
+        styles.pill,
+        {
+          backgroundColor: c.bg,
+          borderRadius: platform === "ios" ? radius.sm : radius.pill,
+        },
+      ]}
+    >
+      <HumText type="meta" color={c.text} style={styles.strong}>
+        {label}
+      </HumText>
+    </View>
+  );
+}
+
+/** A change this phone made, before Hum has it: amber Queued, or crimson Needs review. */
+export function LocalEditCard({
+  edit,
+  timeZone,
+  now,
+}: {
+  edit: LocalEdit;
+  timeZone: string;
+  now: Date;
+}) {
+  const { colors, scheme } = useShell();
+  const refused = edit.state === "needs_review";
+  const time = timeText(edit.madeAt, now, timeZone);
+  return (
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor:
+            scheme === "dark" ? colors.surfaceElevated : colors.surface,
+          borderColor: colors.hairlineStrong,
+        },
+      ]}
+    >
+      <View style={styles.titleRow}>
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          style={[styles.strong, styles.shrink]}
+        >
+          {edit.title}
+        </HumText>
+        <Pill
+          label={refused ? activityCopy.needsReview : activityCopy.queued}
+          tone={refused ? "redline" : "amber"}
+        />
+      </View>
+      <HumText type="body" color={colors.textSecondary}>
+        {time}
+      </HumText>
+      {edit.fields.map((f) => (
+        <WasNow
+          key={f.label}
+          field={{ name: f.label, before: null, after: f.now }}
+          label={edit.fields.length > 1}
+          showWas={false}
+        />
+      ))}
+      <HumText type="body" color={colors.textSecondary}>
+        {refused ? edit.refusal : activityCopy.queuedNote}
+      </HumText>
+      {refused ? (
+        <Press
+          label={activityCopy.review}
+          onPress={() =>
+            Alert.alert(activityCopy.review, activityCopy.reviewLater)
+          }
+          style={[styles.secondary, { borderColor: colors.hairlineStrong }]}
+        >
+          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+            {activityCopy.review}
+          </HumText>
+        </Press>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The kind filter: a sideways chip row (`All 86` first, the selected one
+ * kept in view); at large text, one `Kind: All` chip opening a sheet.
+ */
+export function KindFilter({
+  chips,
+  value,
+  onChange,
+}: {
+  chips: readonly KindChip[];
+  value: string | null;
+  onChange: (value: string | null) => void;
+}) {
+  const { colors, fontScale } = useShell();
+  const [picking, setPicking] = useState(false);
+  const scroller = useRef<ScrollViewInstance>(null);
+  const spots = useRef(new Map<string, number>());
+  const selected = chips.find((c) => c.value === value) ?? chips[0];
+  useEffect(() => {
+    const x = spots.current.get(value ?? "");
+    if (x !== undefined)
+      scroller.current?.scrollTo({ x: Math.max(0, x - spacing.lg) });
+  }, [value]);
+  if (!selected) return null;
+  if (fontScale >= largeTextScale)
+    return (
+      <View style={styles.chipRow}>
+        <Chip
+          label={`${activityCopy.kinds}: ${selected.label}`}
+          chosen={value !== null}
+          onPress={() => setPicking(true)}
+          menu
+        />
+        {picking ? (
+          <OptionSheet
+            title={activityCopy.kinds}
+            options={chips.map((c) => ({
+              id: c.value ?? "",
+              label: c.label,
+              detail: c.count.toLocaleString("en-US"),
+            }))}
+            selected={value ?? ""}
+            onPick={(id) => {
+              setPicking(false);
+              onChange(id === "" ? null : id);
+            }}
+            onClose={() => setPicking(false)}
+          />
+        ) : null}
+      </View>
+    );
+  return (
+    <ScrollView
+      ref={scroller}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      accessibilityRole="radiogroup"
+      accessibilityLabel={activityCopy.kinds}
+      contentContainerStyle={styles.chipRow}
+    >
+      {chips.map((chip) => (
+        <View
+          key={chip.value ?? "all"}
+          onLayout={(e) =>
+            spots.current.set(chip.value ?? "", e.nativeEvent.layout.x)
+          }
+        >
+          <Chip
+            label={activityCopy.chip(chip.label, chip.count)}
+            count={chip.count}
+            name={chip.label}
+            chosen={chip.value === value}
+            radio
+            onPress={() => onChange(chip.value)}
+          />
+        </View>
+      ))}
+      <View style={{ width: spacing.sm, backgroundColor: colors.canvas }} />
+    </ScrollView>
+  );
+}
+
+/** A 32pt/dp filter chip; the chosen one wears the selection ring. */
+export function Chip({
+  label,
+  name,
+  count,
+  chosen,
+  radio = false,
+  menu = false,
+  icon,
+  onClear,
+  onPress,
+}: {
+  label: string;
+  /** With `count`: the label in body text and the count in mono. */
+  name?: string;
+  count?: number;
+  chosen: boolean;
+  radio?: boolean;
+  menu?: boolean;
+  icon?: IconName;
+  onClear?: () => void;
+  onPress: () => void;
+}) {
+  const { colors, scheme } = useShell();
+  const nameLead = `${name} `;
+  return (
+    <View
+      style={[
+        styles.chip,
+        {
+          backgroundColor: chosen
+            ? scheme === "dark"
+              ? colors.surfaceElevated
+              : colors.surfaceSubtle
+            : colors.surface,
+          borderColor: chosen ? colors.focus : colors.hairlineStrong,
+        },
+      ]}
+    >
+      <Press
+        label={label}
+        role={radio ? "radio" : "button"}
+        state={radio ? { checked: chosen } : { selected: chosen }}
+        onPress={onPress}
+        hitSlop={spacing.sm}
+        style={styles.chipBody}
+      >
+        {icon ? (
+          <Icon name={icon} size={14} color={colors.textPrimary} />
+        ) : null}
+        {name !== undefined && count !== undefined ? (
+          <HumText type="body" color={colors.textPrimary} numberOfLines={1}>
+            <HumText
+              type="body"
+              color={colors.textPrimary}
+              style={chosen ? styles.strong : styles.medium}
+            >
+              {nameLead}
+            </HumText>
+            <HumText type="body" mono color={colors.textSecondary}>
+              {count.toLocaleString("en-US")}
+            </HumText>
+          </HumText>
+        ) : (
+          <HumText
+            type="body"
+            color={colors.textPrimary}
+            numberOfLines={1}
+            style={chosen ? styles.strong : styles.medium}
+          >
+            {label}
+          </HumText>
+        )}
+        {menu && !onClear ? (
+          <Icon name="chevron-down" size={14} color={colors.textSecondary} />
+        ) : null}
+      </Press>
+      {onClear ? (
+        <Press
+          label={`Clear ${label}`}
+          onPress={onClear}
+          hitSlop={spacing.sm}
+          style={styles.chipClear}
+        >
+          <Icon name="close" size={14} color={colors.textSecondary} />
+        </Press>
+      ) : null}
+    </View>
+  );
+}
+
+/** A record's Activity, loaded from Hum's trail and remembered for no connection. */
+export interface RecordActivity extends Pages {
+  table: AuditTable;
+  recordId: string;
+  kind: string | null;
+  /** `All` and the tab's count: every entry on the record, once Hum has said. */
+  all: number | null;
+  local: LocalEdit[];
+  setKind: (kind: string | null) => void;
+}
+
+export function useRecordActivity(
+  access: AuditAccess | null,
+  table: AuditTable,
+  recordId: string,
+  /** Changes when the phone's store does, so its own queued edits read again. */
+  revision = 0,
+): RecordActivity {
+  const [kind, setKind] = useState<string | null>(null);
+  const filter = useMemo(
+    () => ({ table, record: recordId, ...(kind ? { activity: kind } : {}) }),
+    [table, recordId, kind],
+  );
+  // No record yet (a site level) asks nothing: an empty record would be the whole site.
+  const scope = access?.maySee && recordId !== "" ? access.scope : null;
+  const pages = useAuditPages(
+    {
+      api: access?.api ?? noApi,
+      scope,
+      online: access?.online ?? false,
+      onLost: access?.onLost ?? (() => {}),
+    },
+    filter,
+  );
+  const allKey = filterKey({ table, record: recordId });
+  const all = scope ? auditMemory.read(scope, allKey)?.total : undefined;
+  const localEdits = access?.localEdits;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks the phone's own writes
+  const local = useMemo(
+    () => (localEdits ? localEdits(table, recordId) : []),
+    [localEdits, table, recordId, revision],
+  );
+  return {
+    ...pages,
+    table,
+    recordId,
+    kind,
+    all: all ?? null,
+    local,
+    setKind: (next) => setKind(validKind(table, next)),
+  };
+}
+
+const unreachable = async () => ({ kind: "unreachable" as const });
+/** Stands in when there is no access: nothing is ever asked. */
+const noApi: AuditApi = {
+  page: unreachable,
+  startExport: unreachable,
+  latestExport: unreachable,
+  download: unreachable,
+};
+
+/** The tab label: `Activity · N` once Hum has said how many. */
+export function activityTabLabel(a: RecordActivity): string {
+  return a.all === null ? activityCopy.activity : activityCopy.count(a.all);
+}
+
+/**
+ * A record's Activity tab (Foundation rule 13): the kind chips, this phone's
+ * own unsent and refused changes on top, then Hum's entries newest first,
+ * loading older pages by themselves.
+ */
+export function ActivityPanel({
+  activity,
+  access,
+  name,
+  code,
+}: {
+  activity: RecordActivity;
+  access: AuditAccess;
+  /** The record's name, for the empty kind sentence and the trail link. */
+  name: string;
+  code?: string | null;
+}) {
+  const { colors } = useShell();
+  const now = new Date();
+  const [open, setOpen] = useState<AuditEntryView | null>(null);
+  const { trail: t, load, older, local, kind } = activity;
+  const zone = access.timeZone;
+  const showSkeleton = useDelayed(t === null && load === "asking");
+  const chips = kindChips(
+    activity.table,
+    t?.activityCounts ?? {},
+    activity.all ?? 0,
+  );
+  const stale = t !== null && (load === "unreachable" || load === "failed");
+  const footer = t ? trailFooter(t, older, access.online) : null;
+
+  return (
+    <View style={styles.panel}>
+      {chips.length > 1 && t ? (
+        <KindFilter chips={chips} value={kind} onChange={activity.setKind} />
+      ) : null}
+      {stale ? (
+        <Banner
+          icon={load === "unreachable" ? "no-connection" : "alert"}
+          lead={
+            load === "unreachable" ? trail.offlineLead : trail.refreshFailed
+          }
+          body={trail.showingLoaded(clockText(t.loadedAt, zone))}
+          action={
+            access.online
+              ? { label: trail.tryAgain, onPress: activity.retry }
+              : undefined
+          }
+        />
+      ) : null}
+      {local.length > 0 ? (
+        <View style={styles.group}>
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            accessibilityRole="header"
+            style={styles.strong}
+          >
+            {activityCopy.onPhone}
+          </HumText>
+          {local.map((edit) => (
+            <LocalEditCard
+              key={edit.id}
+              edit={edit}
+              timeZone={zone}
+              now={now}
+            />
+          ))}
+        </View>
+      ) : null}
+      {local.length > 0 && t ? (
+        <HumText
+          type="meta"
+          color={colors.textSecondary}
+          accessibilityRole="header"
+          style={[styles.strong, styles.inHum]}
+        >
+          {activityCopy.inHum(clockText(t.loadedAt, zone))}
+        </HumText>
+      ) : null}
+      {t === null ? (
+        load === "asking" ? (
+          showSkeleton ? (
+            <EntrySkeleton rows={3} />
+          ) : null
+        ) : (
+          <View style={styles.note}>
+            <HumText type="body" color={colors.textSecondary}>
+              {load === "failed" ? trail.errorBody : activityCopy.noCache}
+            </HumText>
+            {load === "failed" && access.online ? (
+              <Press
+                label={trail.tryAgain}
+                onPress={activity.retry}
+                style={styles.inlineAction}
+              >
+                <HumText type="body" color={colors.focus} style={styles.strong}>
+                  {trail.tryAgain}
+                </HumText>
+              </Press>
+            ) : null}
+          </View>
+        )
+      ) : t.entries.length === 0 && kind !== null ? (
+        <EmptyKind
+          kind={kind}
+          name={name}
+          onShowAll={() => activity.setKind(null)}
+        />
+      ) : (
+        t.entries.map((e) => (
+          <EntryRow
+            key={e.id}
+            entry={e}
+            timeZone={zone}
+            now={now}
+            showRecord={false}
+            onPress={() => setOpen(e)}
+          />
+        ))
+      )}
+      {footer ? (
+        <TrailFooter
+          footer={footer}
+          total={t?.total ?? 0}
+          onRetry={activity.retry}
+        />
+      ) : null}
+      {access.onOpenTrail && access.online ? (
+        <Press
+          label={activityCopy.openTrail}
+          onPress={() =>
+            access.onOpenTrail?.({
+              id: activity.recordId,
+              table: activity.table,
+              label: [code, name].filter(Boolean).join(" "),
+            })
+          }
+          style={[styles.inlineAction, styles.openTrail]}
+        >
+          <Icon name="history" size={18} color={colors.focus} />
+          <HumText type="body" color={colors.focus} style={styles.strong}>
+            {activityCopy.openTrail}
+          </HumText>
+        </Press>
+      ) : null}
+      {open ? (
+        <EntryScreen
+          entry={open}
+          siteName={access.siteName}
+          timeZone={zone}
+          onBack={() => setOpen(null)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function EmptyKind({
+  kind,
+  name,
+  onShowAll,
+}: {
+  kind: string;
+  name: string;
+  onShowAll: () => void;
+}) {
+  const { colors, scheme } = useShell();
+  return (
+    <View style={styles.emptyKind}>
+      <View
+        style={[
+          styles.emptyTile,
+          {
+            backgroundColor:
+              scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
+          },
+        ]}
+      >
+        <Icon name="sliders" size={18} color={colors.textSecondary} />
+      </View>
+      <HumText
+        type="body-large"
+        color={colors.textPrimary}
+        accessibilityRole="header"
+        style={[styles.strong, styles.centre]}
+      >
+        {activityCopy.noKindTitle}
+      </HumText>
+      <HumText type="body" color={colors.textSecondary} style={styles.centre}>
+        {activityCopy.noKind(kind, name)}
+      </HumText>
+      <Press
+        label={activityCopy.showAll}
+        onPress={onShowAll}
+        style={[styles.secondary, { borderColor: colors.hairlineStrong }]}
+      >
+        <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+          {activityCopy.showAll}
+        </HumText>
+      </Press>
+    </View>
+  );
+}
+
+/** Loading older, couldn't, no connection, or the end of the list. */
+export function TrailFooter({
+  footer,
+  total,
+  onRetry,
+  onLookFurther,
+}: {
+  footer: ReturnType<typeof trailFooter>;
+  total: number;
+  onRetry: () => void;
+  onLookFurther?: () => void;
+}) {
+  const { colors } = useShell();
+  if (footer === "loading") return <EntrySkeleton rows={3} />;
+  if (footer === "more") return null;
+  if (footer === "failed")
+    return (
+      <View style={styles.footerRow} accessibilityLiveRegion="polite">
+        <HumText type="body" color={colors.textSecondary} style={styles.fill}>
+          {trail.olderFailed}
+        </HumText>
+        <Press
+          label={trail.tryAgain}
+          onPress={onRetry}
+          style={styles.inlineAction}
+        >
+          <HumText type="body" color={colors.focus} style={styles.strong}>
+            {trail.tryAgain}
+          </HumText>
+        </Press>
+      </View>
+    );
+  return (
+    <View style={styles.endNote}>
+      <HumText type="body" color={colors.textSecondary} style={styles.centre}>
+        {footer === "offline" ? trail.olderOffline : trail.end(total)}
+      </HumText>
+      {footer === "end" && onLookFurther ? (
+        <Press
+          label={trail.lookFurther}
+          onPress={onLookFurther}
+          style={styles.inlineAction}
+        >
+          <HumText type="body" color={colors.focus} style={styles.strong}>
+            {trail.lookFurther}
+          </HumText>
+        </Press>
+      ) : null}
+    </View>
+  );
+}
+
+function DetailBlock({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.detailBlock}>
+      <HumText
+        type="meta"
+        color={colors.textMuted}
+        accessibilityRole="header"
+        style={styles.strong}
+      >
+        {title}
+      </HumText>
+      {children}
+    </View>
+  );
+}
+
+/**
+ * The pushed `Entry` screen: who with the role they held then, when with the
+ * site's zone, the Was/Now block and the reason. Nothing on it edits, deletes
+ * or undoes.
+ */
+export function EntryScreen({
+  entry,
+  siteName,
+  timeZone,
+  onBack,
+}: {
+  entry: AuditEntryView;
+  siteName: string;
+  timeZone: string;
+  onBack: () => void;
+}) {
+  const { colors, platform, scheme } = useShell();
+  const insets = useSafeAreaInsets();
+  const ios = platform === "ios";
+  const now = new Date();
+  const role = roleText(entry);
+  useBack(onBack);
+  const background =
+    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const record = [entry.code, entry.name].filter(Boolean).join(" ");
+  const codeLead = `${entry.code} `;
+  const quoted = entryCopy.quoted(entry.reason ?? "");
+  return (
+    <Modal
+      visible
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={onBack}
+    >
+      <View style={[styles.fill, { backgroundColor: background }]}>
+        <ScreenBar
+          title={entryCopy.title}
+          leading={
+            ios ? (
+              <BarButton
+                label={entryCopy.back}
+                icon="chevron-left"
+                onPress={onBack}
+              />
+            ) : (
+              <BarIcon
+                label={entryCopy.back}
+                icon="arrow-left"
+                onPress={onBack}
+              />
+            )
+          }
+        />
+        <ScrollView
+          contentContainerStyle={[
+            styles.detail,
+            { paddingBottom: insets.bottom + spacing["3xl"] },
+          ]}
+        >
+          <HumText
+            type="title-section"
+            color={colors.textPrimary}
+            accessibilityRole="header"
+            style={styles.strong}
+          >
+            {entry.action}
+          </HumText>
+          <Marks entry={entry} />
+          <HumText type="body" color={colors.textPrimary}>
+            {entry.code ? (
+              <HumText type="body" mono color={colors.textSecondary}>
+                {codeLead}
+              </HumText>
+            ) : null}
+            {entry.name}
+          </HumText>
+          {entry.source === "Person" ? (
+            <DetailBlock title={entryCopy.who}>
+              <HumText type="body-large" color={colors.textPrimary}>
+                {entry.actorName}
+              </HumText>
+              {role ? (
+                <HumText type="body" color={colors.textSecondary}>
+                  {entry.companyRole
+                    ? role
+                    : entryCopy.roleThen(role, siteName)}
+                </HumText>
+              ) : null}
+              {entry.actorEmail ? (
+                <HumText type="body" color={colors.textSecondary}>
+                  {entry.actorEmail}
+                </HumText>
+              ) : null}
+            </DetailBlock>
+          ) : (
+            <DetailBlock title={entryCopy.source}>
+              <HumText type="body-large" color={colors.textPrimary}>
+                {[entry.source, entry.actorName].filter(Boolean).join(" · ")}
+              </HumText>
+            </DetailBlock>
+          )}
+          <DetailBlock title={entryCopy.when}>
+            <HumText type="body-large" color={colors.textPrimary}>
+              {timeText(shownAt(entry), now, timeZone)}
+            </HumText>
+            <HumText type="body" color={colors.textSecondary}>
+              {entryCopy.timeZone(timeZone)}
+            </HumText>
+            {entry.offline ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {entryCopy.received(timeText(entry.receivedAt, now, timeZone))}
+              </HumText>
+            ) : null}
+            {entry.clockAhead ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {entryCopy.clockAhead}
+              </HumText>
+            ) : null}
+          </DetailBlock>
+          {entry.fields.length > 0 ? (
+            <View style={styles.detailBlock}>
+              {entry.fields.map((f) => (
+                <WasNow key={f.name} field={f} label full />
+              ))}
+            </View>
+          ) : null}
+          {entry.reason ? (
+            <DetailBlock title={entryCopy.reason}>
+              <HumText type="body" color={colors.textPrimary}>
+                {quoted}
+              </HumText>
+            </DetailBlock>
+          ) : null}
+          <View
+            style={[styles.lockNote, { borderTopColor: colors.hairline }]}
+            accessible
+            accessibilityLabel={entryCopy.lock}
+          >
+            <Icon name="lock" size={16} color={colors.textMuted} />
+            <HumText
+              type="body"
+              color={colors.textSecondary}
+              style={styles.fill}
+            >
+              {entryCopy.lock}
+            </HumText>
+          </View>
+          <HumText
+            type="meta"
+            color={colors.textMuted}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          >
+            {record}
+          </HumText>
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+const ROW = Math.max(touchTarget.ios.size, touchTarget.android.size);
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  shrink: { flexShrink: 1 },
+  centre: { textAlign: "center" },
+  strong: { fontWeight: "600" },
+  medium: { fontWeight: "500" },
+  italic: { fontStyle: "italic" },
+  panel: { paddingBottom: spacing.lg },
+  mark: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+    minHeight: 18,
+    paddingHorizontal: spacing.unit + 2,
+    borderRadius: radius.xs,
+    borderWidth: 1,
+  },
+  marks: { flexDirection: "row", flexWrap: "wrap", gap: spacing.unit },
+  wasNow: { gap: 2 },
+  wasRow: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
+  stacked: { gap: 2 },
+  kindTile: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sourceTile: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  entry: {
+    minHeight: 72,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  entryText: { flex: 1, gap: 2 },
+  titleRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  skeleton: {
+    minHeight: 72,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+  },
+  boneTile: { width: 36, height: 36, borderRadius: radius.md },
+  bone: { height: 12, borderRadius: radius.xs },
+  boneShort: { width: "35%", marginTop: spacing.sm },
+  pill: { paddingHorizontal: spacing.sm, paddingVertical: 2 },
+  card: {
+    marginHorizontal: spacing.lg,
+    padding: spacing.md,
+    gap: spacing.unit,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  secondary: {
+    alignSelf: "flex-start",
+    minHeight: ROW,
+    justifyContent: "center",
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.unit,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  group: { gap: spacing.sm, paddingTop: spacing.md },
+  inHum: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
+  chipRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  chip: {
+    minHeight: 32,
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  chipBody: {
+    minHeight: 32,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+    paddingHorizontal: spacing.md,
+  },
+  chipClear: {
+    minHeight: 32,
+    justifyContent: "center",
+    paddingRight: spacing.sm,
+  },
+  note: { gap: spacing.sm, padding: spacing.lg },
+  inlineAction: {
+    minHeight: ROW,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  openTrail: { paddingHorizontal: spacing.lg },
+  footerRow: {
+    minHeight: 72,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+  },
+  endNote: {
+    alignItems: "center",
+    gap: spacing.unit,
+    padding: spacing.lg,
+  },
+  emptyKind: {
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing["2xl"],
+    paddingVertical: spacing["2xl"],
+  },
+  emptyTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  detail: { gap: spacing.lg, padding: spacing.lg },
+  detailBlock: { gap: spacing.unit },
+  lockNote: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.sm,
+    paddingTop: spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+});

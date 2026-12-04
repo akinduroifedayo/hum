@@ -191,8 +191,6 @@ export const lifecycleCopy = {
     "Moved-out assets show here for 7 days. Their history went with them, and the move stays in Activity.",
   details: "Details",
   activity: "Activity",
-  activityCount: (n: number) => `Activity · ${n}`,
-  noActivity: "No state changes or moves yet.",
   today: "Today",
   queued: "Queued",
 } as const;

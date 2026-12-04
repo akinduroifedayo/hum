@@ -17,6 +17,7 @@ import {
   nameplateLabels,
   assetsCopy as words,
 } from "../assets-copy.ts";
+import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { locationsCopy } from "../locations-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
@@ -401,18 +402,30 @@ export function AssetRail({
         whenText(moved.created_at, now, assets.timeZone),
       )
     : undefined;
+  // The audit trail's Activity when the shell has it; else the asset's events.
+  const record = useRecordActivity(
+    "asset",
+    asset.id,
+    `${asset.code} ${asset.name}`,
+  );
   return (
     <aside className="shell-rail asset-rail" aria-label={words.detailsLabel}>
       <div className="rail-head">
         <RailTabs
           assets={assets}
           count={
-            assets.activity?.ok ? assets.activity.value.events.length : null
+            record
+              ? record.total
+              : assets.activity?.ok
+                ? assets.activity.value.events.length
+                : null
           }
         />
       </div>
       <div className="rail-body">
-        {assets.railTab === "activity" ? (
+        {assets.railTab === "activity" && record ? (
+          <RecordActivity activity={record} />
+        ) : assets.railTab === "activity" ? (
           <ActivityList
             activity={assets.activity}
             place={{ kind: "asset", id: asset.id }}

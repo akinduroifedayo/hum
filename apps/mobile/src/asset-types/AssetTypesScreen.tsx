@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import type { AuditAccess } from "../audit/ui";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { SyncPill } from "../shell/parts";
@@ -62,6 +63,8 @@ interface AssetTypesScreenProps {
   token: string;
   connection: Connection;
   status: ShellStatus;
+  /** Hum's audit trail at this site, for each type's Activity. */
+  audit?: AuditAccess | null;
   onCount: (count: number) => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
@@ -83,6 +86,7 @@ function SiteAssetTypes({
   token,
   connection,
   status,
+  audit = null,
   onCount,
   onLost,
   onClose,
@@ -206,6 +210,7 @@ function SiteAssetTypes({
         onUnreachable={unreachable}
         onLost={onLost}
         onBack={() => setOpenId(null)}
+        audit={audit}
       />
     );
   }

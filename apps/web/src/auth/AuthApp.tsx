@@ -16,6 +16,7 @@ import {
 } from "react";
 import { createAssetTypesApi } from "../asset-types-api.ts";
 import { createAssetsApi } from "../assets-api.ts";
+import { createAuditApi } from "../audit-api.ts";
 import { createAuthApi } from "../auth-api.ts";
 import {
   type AuthEvent,
@@ -133,6 +134,7 @@ export function AuthApp() {
   const locationsApi = useMemo(() => createLocationsApi(), []);
   const assetsApi = useMemo(() => createAssetsApi(), []);
   const assetTypesApi = useMemo(() => createAssetTypesApi(), []);
+  const audit = useMemo(() => ({ api: createAuditApi() }), []);
   const store = useMemo(browserStore, []);
   const [state, dispatch] = useReducer(authReducer, store, (s) =>
     initialAuthState(
@@ -405,6 +407,7 @@ export function AuthApp() {
           locationsApi={locationsApi}
           assetsApi={assetsApi}
           assetTypes={assetTypes}
+          audit={audit}
           email={screen.view.person.email}
           sync={{ kind: "synced" }}
           toast={screen.toast}

@@ -1,0 +1,197 @@
+import { useState } from "react";
+import type { AuditEntryView, AuditField, AuditSource } from "../audit-api.ts";
+import { auditCopy as words } from "../audit-copy.ts";
+import {
+  changeSummary,
+  isLongValue,
+  isPerson,
+  shortWhen,
+  shownTime,
+  valueText,
+  whoLine,
+} from "../audit-model.ts";
+import { Icon } from "../shell/Icon.tsx";
+import type { IconId } from "../shell-model.ts";
+
+// One entry anatomy for the site trail and every record's Activity
+// (Foundation rule 13, DESIGN.md "Two surfaces, one entry anatomy").
+
+const sourceIcon: Record<Exclude<AuditSource, "Person">, IconId> = {
+  Import: "source-import",
+  "Sensor feed": "source-sensor",
+  Agent: "source-agent",
+};
+
+/** An automatic source's line glyph; a person has none (never drawn as a person). */
+export function SourceGlyph({
+  source,
+  size = 14,
+}: {
+  source: AuditSource;
+  size?: number;
+}) {
+  return source === "Person" ? null : (
+    <Icon id={sourceIcon[source]} size={size} />
+  );
+}
+
+export function SourceTile({ source }: { source: AuditSource }) {
+  return (
+    <span className="audit-source-tile" aria-hidden="true">
+      <SourceGlyph source={source} size={16} />
+    </span>
+  );
+}
+
+/** `Made offline` and `Company-wide`: neutral chips, never signal colours. */
+export function Marks({ entry }: { entry: AuditEntryView }) {
+  if (!entry.offline && !entry.companyWide) return null;
+  return (
+    <span className="audit-marks">
+      {entry.offline ? (
+        <span className="audit-mark">
+          <Icon id="phone" size={10} />
+          {words.madeOffline}
+        </span>
+      ) : null}
+      {entry.companyWide ? (
+        <span className="audit-mark">{words.companyWide}</span>
+      ) : null}
+    </span>
+  );
+}
+
+function Value({ value, strong }: { value: string | null; strong: boolean }) {
+  const [full, setFull] = useState(false);
+  const shown = valueText(value);
+  if (shown.empty) return <span className="audit-empty">{words.empty}</span>;
+  const long = isLongValue(shown.text);
+  return (
+    <>
+      <span
+        className={`audit-value${strong ? " is-now" : ""}${long && !full ? " is-clamped" : ""}`}
+      >
+        {shown.text}
+      </span>
+      {long && !full ? (
+        <button
+          type="button"
+          className="audit-link"
+          onClick={() => setFull(true)}
+        >
+          {words.showFull}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+/** Was / Now, each field under its label when there are several. Never red and green. */
+export function WasNow({ fields }: { fields: readonly AuditField[] }) {
+  if (fields.length === 0) return null;
+  const labelled = fields.length > 1;
+  return (
+    <div className="audit-wasnow">
+      {fields.map((field, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a field may repeat in one entry
+        <div key={`${field.name}-${i}`} className="audit-wasnow-field">
+          {labelled ? <p className="audit-field-label">{field.name}</p> : null}
+          <dl>
+            <div>
+              <dt>{words.was}</dt>
+              <dd>
+                <Value value={field.before} strong={false} />
+              </dd>
+            </div>
+            <div>
+              <dt>{words.now}</dt>
+              <dd>
+                <Value value={field.after} strong />
+              </dd>
+            </div>
+          </dl>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The table row's one line: `old → new`, the old value muted, then any hidden fields. */
+export function InlineChange({ entry }: { entry: AuditEntryView }) {
+  const { field, more } = changeSummary(entry);
+  if (!field) return null;
+  const before = valueText(field.before);
+  const after = valueText(field.after);
+  return (
+    <span className="audit-inline">
+      <span className="audit-inline-line">
+        {before.empty ? (
+          <span className="audit-empty">{words.empty}</span>
+        ) : (
+          <span className="audit-inline-was">{before.text}</span>
+        )}
+        <span aria-hidden="true"> → </span>
+        <span className="sr-only">, {words.now} </span>
+        {after.empty ? (
+          <span className="audit-empty">{words.empty}</span>
+        ) : (
+          <span className="audit-inline-now">{after.text}</span>
+        )}
+      </span>
+      {more ? <span className="audit-inline-more">{more}</span> : null}
+    </span>
+  );
+}
+
+const activityIcon: Record<string, IconId> = {
+  "Field edits": "pencil",
+  Fields: "pencil",
+  Details: "pencil",
+  "State and moves": "move",
+  Flags: "flag",
+  Conflicts: "alert",
+  "Roles and access": "key",
+  "Defaults and drawing": "cad-motor",
+  Archive: "archive",
+};
+
+/** `<Name>, <Role> · <time>`, or `Sensor feed · <name> · 08:05` for an automatic source. */
+export function metaLine(
+  entry: AuditEntryView,
+  timeZone: string,
+  now: Date,
+): string {
+  const when = shortWhen(shownTime(entry), timeZone, now);
+  return isPerson(entry)
+    ? `${whoLine(entry)} · ${when}`
+    : `${entry.source} · ${entry.actorName} · ${when}`;
+}
+
+/** The record Activity entry: tray circle, title, marks, meta line, reason, Was/Now. */
+export function ActivityEntry({
+  entry,
+  timeZone,
+  now,
+}: {
+  entry: AuditEntryView;
+  timeZone: string;
+  now: Date;
+}) {
+  return (
+    <li className="audit-activity-entry">
+      <span className="audit-activity-icon" aria-hidden="true">
+        <Icon id={activityIcon[entry.activityKind] ?? "history"} size={13} />
+      </span>
+      <div className="audit-activity-body">
+        <p className="audit-activity-title">{entry.action}</p>
+        <Marks entry={entry} />
+        <p className="audit-activity-meta">
+          <SourceGlyph source={entry.source} size={12} />
+          {metaLine(entry, timeZone, now)}
+        </p>
+        {entry.reason ? <p className="audit-reason">“{entry.reason}”</p> : null}
+        <WasNow fields={entry.fields} />
+      </div>
+    </li>
+  );
+}

@@ -75,6 +75,8 @@ export interface AssetTypesPageProps {
   onSignedOut: () => void;
   /** Back to Settings › Sites, for the people who may manage sites. */
   onManage?: () => void;
+  /** A type to show first, when the audit trail opened it. */
+  openType?: string | null;
 }
 
 export function AssetTypesPage({
@@ -90,6 +92,7 @@ export function AssetTypesPage({
   notify,
   onSignedOut,
   onManage,
+  openType = null,
 }: AssetTypesPageProps) {
   const site = currentSite(session);
   const compact = layout === "compact";
@@ -111,7 +114,7 @@ export function AssetTypesPage({
 
   const [filter, setFilter] = useState<TypeFilter>("all");
   const [query, setQuery] = useState("");
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(openType);
   const [dialog, setDialog] = useState<TypeDialogMode | null>(null);
   const [banner, setBanner] = useState<Banner | null>(null);
   const [retrying, setRetrying] = useState(false);

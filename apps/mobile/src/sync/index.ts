@@ -4,8 +4,13 @@ import { expoSqliteDriver } from "./expo-sqlite-driver";
 import { storeFileName } from "./person-store.ts";
 
 /** A person's sync store on this phone, in its own SQLite file (`storeFileName`). */
-export function openPhoneStore(server: string, personId: string): DeviceStore {
+export function openPhoneStore(
+  server: string,
+  personId: string,
+  isOffline?: () => boolean,
+): DeviceStore {
   return DeviceStore.open(
     expoSqliteDriver(openDatabaseSync(storeFileName(server, personId))),
+    isOffline,
   );
 }

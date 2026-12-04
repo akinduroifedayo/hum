@@ -28,6 +28,7 @@ import {
 import { Alert, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Segments } from "../asset-types/ui";
+import type { AuditAccess } from "../audit/ui";
 import { Icon } from "../shell/icons";
 import { fabSize, largeTextScale } from "../shell/layout.ts";
 import type { Connection, ShellStatus } from "../shell/sync.ts";
@@ -75,6 +76,7 @@ export function PeopleScreen({
   onChanged,
   onLost,
   onClose,
+  audit = null,
 }: {
   view: SessionView;
   /** The open site, whose people the list shows. */
@@ -88,6 +90,8 @@ export function PeopleScreen({
   onChanged: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
+  /** Hum's audit trail at this site, for each person's Activity. */
+  audit?: AuditAccess | null;
 }) {
   const { colors, platform, scheme, fontScale } = useShell();
   const insets = useSafeAreaInsets();
@@ -408,6 +412,7 @@ export function PeopleScreen({
           }
           onLost={onLost}
           onBack={pop}
+          audit={audit}
         />
       ) : null}
       {top?.kind === "add" && list ? (
