@@ -9,6 +9,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
+import type { AiApi } from "../ai-api.ts";
+import { aiCopy } from "../ai-copy.ts";
 import { AssetTypesPage } from "../asset-types/AssetTypesPage.tsx";
 import type { AssetTypesApi } from "../asset-types-api.ts";
 import { type Identity, scopeKey } from "../asset-types-model.ts";
@@ -67,7 +70,7 @@ const focusable =
 
 export type ShellSites = Omit<
   SitesPageProps,
-  "session" | "layout" | "notify" | "onAssetTypes" | "onAudit"
+  "session" | "layout" | "notify" | "onAssetTypes" | "onAudit" | "onAi"
 > & {
   onSwitchSite: (siteId: string) => void;
 };
@@ -87,6 +90,7 @@ export function Shell({
   assetsApi,
   assetTypes,
   audit,
+  ai,
   email,
   sync,
   toast: announced = null,
@@ -103,6 +107,8 @@ export function Shell({
   assetTypes: { api: AssetTypesApi; identity: Identity; store: KeyValueStore };
   /** The audit trail (#74): `Manage › Audit trail` and every record's Activity. */
   audit?: { api: AuditApi };
+  /** Settings › AI (#164) for an Admin at the open site. */
+  ai?: { api: AiApi };
   /** The signed-in person's email; the development preview has none. */
   email?: string;
   sync: SyncState;
@@ -192,12 +198,26 @@ export function Shell({
     },
     [setPage],
   );
+  const mayAi = ai !== undefined && mayHere(session, "editSites");
+  const lostAi = page === "ai" && !mayAi;
+  const aiSiteWas = useRef(site.id);
+  useEffect(() => {
+    if (lostAi) {
+      if (aiSiteWas.current === site.id) notify(aiCopy.refusedBody(site.name));
+      setPage(managesSites(session) ? "sites" : "assets");
+    }
+    aiSiteWas.current = site.id;
+  }, [lostAi, notify, session, site.id, site.name, setPage]);
   const settings =
     page === "people" && !mayPeople
       ? "sites"
       : page === "audit" && !mayTrail
         ? "assets"
-        : page;
+        : page === "ai" && !mayAi
+          ? managesSites(session)
+            ? "sites"
+            : "assets"
+          : page;
 
   const assets = useAssets({
     api: assetsApi,
@@ -378,7 +398,7 @@ export function Shell({
   return (
     <AuditContext.Provider value={auditContext}>
       <div
-        className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+        className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
       >
         <Dock
           session={session}
@@ -414,6 +434,27 @@ export function Shell({
             onRefused={sites.onSitesChanged}
             openRecord={openRecord}
           />
+        ) : settings === "ai" && ai ? (
+          <AiSettingsPage
+            key={site.id}
+            session={session}
+            organisation={sites.organisation}
+            api={ai.api}
+            online={sites.online}
+            layout={layout}
+            notify={notify}
+            clearNotice={clearToast}
+            nav={{
+              onSites: managesSites(session)
+                ? () => setPage("sites")
+                : undefined,
+              onPeople: mayPeople ? () => setPage("people") : undefined,
+              onAssetTypes: () => setPage("asset-types"),
+              onAudit: mayTrail ? () => openTrail(null) : undefined,
+            }}
+            onSignedOut={sites.onSitesChanged}
+            onRefused={sites.onSitesChanged}
+          />
         ) : settings === "people" && people ? (
           <PeoplePage
             key={site.id}
@@ -436,6 +477,7 @@ export function Shell({
             onAssetTypes={() => setPage("asset-types")}
             onPeople={mayPeople ? () => setPage("people") : undefined}
             onAudit={mayTrail ? () => openTrail(null) : undefined}
+            onAi={mayAi ? () => setPage("ai") : undefined}
           />
         ) : settings === "asset-types" ? (
           <AssetTypesPage

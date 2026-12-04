@@ -38,9 +38,14 @@ export interface Pages {
  * Pages of one filter set from Hum, 50 at a time, newest first. Each answer
  * is remembered in this session's audit memory (scoped to person, site and
  * roles, never on disk), so with no connection the screen shows what was
- * last loaded. A refusal forgets it.
+ * last loaded. A refusal forgets it. A new `generation` asks again for the
+ * same filter set, keeping what shows until Hum answers.
  */
-export function useAuditPages(source: PagesSource, filter: AuditFilter): Pages {
+export function useAuditPages(
+  source: PagesSource,
+  filter: AuditFilter,
+  generation = 0,
+): Pages {
   const key = filterKey(filter);
   const { scope, online } = source;
   const scopeId = scope ? JSON.stringify(scope) : null;
@@ -63,7 +68,7 @@ export function useAuditPages(source: PagesSource, filter: AuditFilter): Pages {
         ? auditMemory.read(scope, key)
         : null;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: key stands for the filter, scopeId for the scope; attempt asks again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: key stands for the filter, scopeId for the scope; attempt and generation ask again
   useEffect(() => {
     setOlder("idle");
     const mine = ++request.current;
@@ -94,7 +99,7 @@ export function useAuditPages(source: PagesSource, filter: AuditFilter): Pages {
     return () => {
       request.current += 1;
     };
-  }, [key, online, scopeId, attempt]);
+  }, [key, online, scopeId, attempt, generation]);
 
   const fetchOlder = (from: Trail) => {
     const { source: s, filter: f } = latest.current;
@@ -116,7 +121,8 @@ export function useAuditPages(source: PagesSource, filter: AuditFilter): Pages {
     });
   };
   const loadOlder = () => {
-    if (trail && shouldLoadOlder(trail, older, online)) fetchOlder(trail);
+    if (load !== "asking" && trail && shouldLoadOlder(trail, older, online))
+      fetchOlder(trail);
   };
   return {
     key,
