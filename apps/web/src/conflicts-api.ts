@@ -2,6 +2,8 @@ import {
   type ConflictDetail,
   type ConflictMarker,
   parseConflictRow,
+  parseReviewRow,
+  type ReviewRow,
   SessionViewError,
   UNDO_HOLD_MS,
 } from "@hum/session";
@@ -47,8 +49,21 @@ export interface SettledFirst {
   received_at: string;
 }
 
+export interface ReviewEntry {
+  entry: ReviewRow;
+  record: {
+    code: string | null;
+    name: string | null;
+    state: string | null;
+    /** What an accept sends as `seen`. */
+    version: number;
+  } | null;
+}
+
 export interface ConflictsView {
   open: OpenConflict[];
+  /** Open late entries, and this person's own decided ones. */
+  review: ReviewEntry[];
   refused: InboxRefusal[];
   settled_first: SettledFirst[];
   may_settle_own: boolean;
@@ -135,6 +150,22 @@ function parseLate(value: unknown): SettledFirst | null {
   };
 }
 
+function parseReview(value: unknown): ReviewEntry | null {
+  if (!isObject(value)) return null;
+  const entry = parseReviewRow(value.row);
+  if (!entry) return null;
+  const record = isObject(value.record) ? value.record : null;
+  return {
+    entry,
+    record: record && {
+      code: typeof record.code === "string" ? record.code : null,
+      name: typeof record.name === "string" ? record.name : null,
+      state: typeof record.state === "string" ? record.state : null,
+      version: Number(record.version ?? 0),
+    },
+  };
+}
+
 function fieldVersions(value: unknown): Record<string, number> {
   return isObject(value)
     ? Object.fromEntries(
@@ -195,6 +226,9 @@ export function parseConflictsView(body: unknown): ConflictsView {
     throw new SessionViewError("conflicts answer is malformed");
   return {
     open: body.open.map(parseOpen),
+    review: Array.isArray(body.review)
+      ? body.review.map(parseReview).filter((r) => r !== null)
+      : [],
     refused: Array.isArray(body.refused)
       ? body.refused.map(parseRefusal).filter((refusal) => refusal !== null)
       : [],

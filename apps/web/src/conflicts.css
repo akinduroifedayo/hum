@@ -451,3 +451,97 @@ kbd {
   justify-self: start;
   margin-top: var(--space-unit);
 }
+
+.inbox-segments {
+  display: flex;
+  gap: 0;
+  margin: var(--space-sm) 0 0;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--bg-tray);
+}
+.inbox-segment {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-unit);
+  padding: var(--space-unit) var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.inbox-segment.is-on {
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+}
+.inbox-count.is-alert {
+  color: var(--signal-redline-text);
+}
+.late-chip {
+  justify-self: start;
+  display: inline-block;
+  width: fit-content;
+  padding: 2px var(--space-sm);
+  border-radius: var(--radius-pill);
+  background: var(--signal-amber-bg);
+  color: var(--signal-amber-text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.review-filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-sm);
+  padding: 0 var(--space-md) var(--space-sm);
+}
+.review-wasnow {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+}
+.review-wasnow-head,
+.review-wasnow-row {
+  display: grid;
+  grid-template-columns: minmax(96px, 1fr) 2fr 2fr;
+  gap: var(--space-sm);
+  align-items: baseline;
+}
+.review-wasnow-head {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.review-wasnow-row .inbox-value {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.review-why {
+  display: grid;
+  gap: var(--space-xs);
+}
+.late-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: var(--space-md) 0;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--signal-amber-bg);
+  color: var(--signal-amber-text);
+}
+.late-banner-title {
+  flex: 1;
+  font-weight: 600;
+}

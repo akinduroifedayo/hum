@@ -48,6 +48,52 @@ export const inboxCopy = {
   settledFirstFooter: "Both choices are in the audit trail.",
   none: "None",
   clockAhead: "device clock was ahead",
+  reviewQueue: "Review queue",
+  sentForReview: "Sent for review",
+  lateEntry: "Late entry",
+  afterRetired: "After it was Retired",
+  afterAccessEnded: "After access ended",
+  lateTitleRetired: (noun: string) => `Arrived after this ${noun} was Retired`,
+  lateTitleAccess: (name: string) => `Arrived after ${name}’s access ended`,
+  lateBody: (name: string, made: string, received: string) =>
+    `${name} made this at ${made} and it reached Hum at ${received}. Nothing changes until someone decides.`,
+  newRecord: "New record",
+  wasLabel: "Was",
+  nowLabel: "Now",
+  whyItsLate: "Why it’s late",
+  recordedOffline: "Recorded offline",
+  recordedOnDevice: "Recorded on the device",
+  retiredAt: "Retired",
+  accessEndedAt: "Access ended",
+  receivedByHum: "Received by Hum",
+  keepAsNote: "Keep as note (fields unchanged)",
+  accept: "Accept",
+  reject: "Reject",
+  noteHelp: "It stays on the asset as a note. The asset’s fields don’t change.",
+  acceptHelp: (name: string) =>
+    `Hum applies it as ${name}’s change, with the usual checks.`,
+  rejectHelp: (name: string) => `${name} sees your reason.`,
+  rejectReason: (name: string) => `Reason · required, ${name} sees this`,
+  rejectEntry: "Reject entry",
+  rejectProblem: "Enter a reason to reject this entry.",
+  rejectTooLong: "Keep the reason to 500 characters.",
+  decidedWaiting: "Decided · sends when this phone syncs",
+  decidedSending: "Decided · sending to Hum",
+  waitingForReview: "Waiting for a Supervisor, Manager or Admin",
+  acceptedBy: (name: string) => `Accepted by ${name}`,
+  notedBy: (name: string) => `Kept as a note by ${name}`,
+  rejectedBy: (name: string, reason: string) =>
+    `Rejected by ${name}: ${reason}`,
+  reviewFooter: (name: string) =>
+    `Your decision and your name go in the audit trail. ${name} sees what you decided.`,
+  sentFooter:
+    "Hum kept your entry. A Supervisor, Manager or Admin decides; you see what they decide here and on the record.",
+  lateWaiting: "A late entry is waiting in the review queue",
+  lateWaitingMany: (n: number) =>
+    `${n} late entries are waiting in the review queue`,
+  openInReviewQueue: "Open in review queue",
+  yourLateRejected: (reason: string) =>
+    `Your late entry was rejected: ${reason}`,
 } as const;
 
 const NOUNS: Record<string, string> = { location: "location", asset: "asset" };

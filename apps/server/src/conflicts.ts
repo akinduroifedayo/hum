@@ -100,9 +100,25 @@ interface InboxRefusal {
   } | null;
 }
 
+export interface ReviewEntry {
+  row: Record<string, unknown>;
+  record: {
+    code: string | null;
+    name: string | null;
+    state: string | null;
+    /** The record's version now: what an accept sends as `seen`. */
+    version: number;
+  } | null;
+}
+
 export interface ConflictsView {
   /** Every open conflict at the site: details only where Foundation rule 14 allows. */
   open: InboxConflict[];
+  /**
+   * Every open late entry at the site, and the person's own decided ones:
+   * details only for their author and whoever works the review queue.
+   */
+  review: ReviewEntry[];
   refused: InboxRefusal[];
   settled_first: SettledFirst[];
   may_settle_own: boolean;
@@ -127,8 +143,8 @@ export interface ConflictsService {
 }
 
 const RECORD_SQL = `CASE c.table_name
-  WHEN 'asset' THEN (SELECT to_jsonb(a) FROM asset a WHERE a.id = c.record_id)
-  WHEN 'location' THEN (SELECT to_jsonb(l) FROM location l WHERE l.id = c.record_id)
+  WHEN 'asset' THEN (SELECT to_jsonb(a) FROM asset a WHERE a.id = c.record_id AND a.site_id = c.site_id)
+  WHEN 'location' THEN (SELECT to_jsonb(l) FROM location l WHERE l.id = c.record_id AND l.site_id = c.site_id)
 END`;
 
 const REFUSAL_RECORD_SQL = `CASE ch.table_name
@@ -169,7 +185,7 @@ export function createConflictsService({
                   c.undo_until, c.undo_held_until, ch.device_id
            FROM sync_conflict c
            LEFT JOIN sync_change ch ON ch.change_id = c.resolved_change_id
-           WHERE c.id = $1 FOR UPDATE OF c`,
+           WHERE c.id = $1 AND c.route = 'conflict_inbox' FOR UPDATE OF c`,
           [conflictId],
         );
         const c = found.rows[0];
@@ -211,9 +227,20 @@ export function createConflictsService({
       }>(
         `SELECT hum_conflict_view(c, $2, $3) AS row, ${RECORD_SQL} AS record, c.field
          FROM sync_conflict c
-         WHERE c.site_id = $1 AND c.status = 'open'
+         WHERE c.site_id = $1 AND c.status = 'open' AND c.route = 'conflict_inbox'
          ORDER BY c.created_at, c.id`,
         [siteId, viewer, seesAll],
+      );
+      const review = await pool.query<{
+        row: Record<string, unknown>;
+        record: Record<string, unknown> | null;
+      }>(
+        `SELECT hum_conflict_view(c, $2, $3) AS row, ${RECORD_SQL} AS record
+         FROM sync_conflict c
+         WHERE c.site_id = $1 AND c.route = 'review_queue'
+           AND (c.status = 'open' OR c.client_person_id = $2)
+         ORDER BY c.created_at, c.id`,
+        [siteId, who.person_id, seesAll],
       );
       const late = await pool.query<{
         row: Record<string, unknown>;
@@ -273,6 +300,15 @@ export function createConflictsService({
                 field
               ] ?? 0,
             ),
+          },
+        })),
+        review: review.rows.map(({ row, record }) => ({
+          row,
+          record: record && {
+            code: typeof record.code === "string" ? record.code : null,
+            name: typeof record.name === "string" ? record.name : null,
+            state: typeof record.state === "string" ? record.state : null,
+            version: Number(record.version ?? 0),
           },
         })),
         refused: refused.rows.map((row) => ({

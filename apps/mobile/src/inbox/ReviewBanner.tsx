@@ -3,7 +3,13 @@ import { StyleSheet, View } from "react-native";
 import { WideButton } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
-import { reviewTitle, settleInInbox } from "./copy.ts";
+import { inboxCopy, reviewTitle, settleInInbox } from "./copy.ts";
+
+export interface LateOnRecord {
+  open: number;
+  itemId: string | null;
+  rejected: string | null;
+}
 
 /**
  * A record's crimson `<Field> needs review` banner (DESIGN.md, On a record).
@@ -12,14 +18,75 @@ import { reviewTitle, settleInInbox } from "./copy.ts";
 export function ReviewBanner({
   table,
   review,
+  late = null,
   onSettle,
 }: {
   table: string;
   review: { fields: string[]; itemId: string | null } | null;
+  late?: LateOnRecord | null;
+  onSettle?: (itemId: string) => void;
+}) {
+  return (
+    <>
+      {review ? (
+        <ClashBanner table={table} review={review} onSettle={onSettle} />
+      ) : null}
+      {late ? <LateBanner late={late} onOpen={onSettle} /> : null}
+    </>
+  );
+}
+
+function LateBanner({
+  late,
+  onOpen,
+}: {
+  late: LateOnRecord;
+  onOpen?: (itemId: string) => void;
+}) {
+  const { colors } = useShell();
+  const { itemId } = late;
+  const lines = [
+    late.open === 0
+      ? null
+      : late.open === 1
+        ? inboxCopy.lateWaiting
+        : inboxCopy.lateWaitingMany(late.open),
+    late.rejected ? inboxCopy.yourLateRejected(late.rejected) : null,
+  ].filter((line): line is string => line !== null);
+  return (
+    <View
+      accessibilityRole="alert"
+      style={[styles.banner, { backgroundColor: colors.amberBg }]}
+    >
+      {lines.map((line) => (
+        <View key={line} style={styles.line}>
+          <Icon name="alert" size={18} color={colors.amberText} />
+          <HumText type="body" color={colors.amberText} style={styles.title}>
+            {line}
+          </HumText>
+        </View>
+      ))}
+      {itemId !== null && onOpen ? (
+        <WideButton
+          tone="text"
+          label={inboxCopy.openInReviewQueue}
+          onPress={() => onOpen(itemId)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function ClashBanner({
+  table,
+  review,
+  onSettle,
+}: {
+  table: string;
+  review: { fields: string[]; itemId: string | null };
   onSettle?: (itemId: string) => void;
 }) {
   const { colors } = useShell();
-  if (!review) return null;
   const { itemId } = review;
   return (
     <View

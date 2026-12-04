@@ -30,6 +30,7 @@ import {
 import { liveStatus } from "../../mobile/src/shell/sync.ts";
 import {
   conflictsHeld,
+  count,
   type Device,
   PASSWORD,
   type SyncHarness,
@@ -412,11 +413,21 @@ describe("phones work with no signal on locations and assets (#75)", () => {
       server_value: Json;
       status: string;
     }>(
-      "SELECT id, change_id, table_name, record_id, field, client_value, server_value, status FROM sync_conflict",
+      "SELECT id, change_id, table_name, record_id, field, client_value, server_value, status FROM sync_conflict WHERE route = 'conflict_inbox'",
     );
     const conflictOf = new Map(
       conflicts.rows.map((r) => [`${r.change_id}/${r.field}`, r]),
     );
+    const late = await h.pool.query<{
+      id: string;
+      change_id: string;
+      record_id: string;
+      late_reason: string;
+      client_person_id: string;
+    }>(
+      "SELECT id, change_id, record_id, late_reason, client_person_id FROM sync_conflict WHERE route = 'review_queue'",
+    );
+    const lateOf = new Map(late.rows.map((r) => [r.change_id, r]));
     const audit = await h.pool.query<{
       record_id: string;
       version: number;
@@ -460,6 +471,8 @@ describe("phones work with no signal on locations and assets (#75)", () => {
         const conflict = conflictOf.get(`${change_id}/${field}`);
         const kept =
           refusedAndKept ||
+          (receipt.outcome === "late" &&
+            lateOf.get(change_id)?.id === receipt.review_id) ||
           (conflict && isDeepStrictEqual(conflict.client_value, value)) ||
           isDeepStrictEqual(entry?.after_value[field], value);
         if (!kept) lost += 1;
@@ -490,12 +503,16 @@ describe("phones work with no signal on locations and assets (#75)", () => {
     assert.deepEqual(outcomes, {
       applied: creates + ownEdits + SHARED * 2,
       conflict: SHARED * 2 * 2,
-      refused: editors.length * RETIRED + techActions,
+      late: editors.length * RETIRED,
+      refused: techActions,
     });
-    assert.deepEqual(refusals, {
-      "invalid:asset_retired": editors.length * RETIRED,
-      not_allowed: techActions,
-    });
+    assert.deepEqual(refusals, { not_allowed: techActions });
+    assert.equal(late.rows.length, editors.length * RETIRED);
+    for (const r of late.rows) {
+      assert.equal(r.late_reason, "retired");
+      assert.ok(retiring.includes(r.record_id));
+      assert.equal(r.client_person_id, byId.get(r.change_id)?.person_id);
+    }
 
     const phoneAudit = audit.rows.filter((r) =>
       [PIA, SAM, TOM].includes(r.created_by),
@@ -612,18 +629,29 @@ describe("phones work with no signal on locations and assets (#75)", () => {
         assert.equal(r?.sync, "needs_review", `${p.name} shows ${id}`);
         assert.ok(r?.refusal, "with the reason");
       }
-      if (p !== tech)
+      if (p !== tech) {
+        const held = conflictsHeld(p.device.store);
         for (const id of retiring) {
           const r = records.find((x) => x.id === id);
-          assert.deepEqual(r?.refusal, {
-            reason: "invalid",
-            detail: "asset_retired",
-          });
+          assert.equal(r?.sync, "synced", "a late edit isn't Needs review");
+          assert.equal(r?.refusal, null);
           assert.equal(
             (r as { make?: string | null } | undefined)?.make,
-            `Make by ${p.name}`,
+            null,
+            "the Retired asset shows what Hum holds, not the late edit",
+          );
+          const entries = late.rows.filter(
+            (row) =>
+              row.record_id === id &&
+              byId.get(row.change_id)?.device_id === p.device.id,
+          );
+          assert.equal(entries.length, 1, `${p.name} sent one late edit`);
+          assert.ok(
+            held.late.includes((entries[0] as { id: string }).id),
+            "and holds its late entry in full",
           );
         }
+      }
       const header = liveStatus({
         pending: p.device.store.pendingCount(),
         saved: p.device.store.pendingCount("saved_on_device"),
@@ -854,9 +882,18 @@ describe("phones work with no signal on locations and assets (#75)", () => {
     faults.setProfile({ dropReplyRate: 0 });
     const engine = new SyncEngine(store, faults);
     await engine.syncUntilDrained();
-    assert.equal(store.recordSyncState("location", room.id), "synced");
+    assert.deepEqual(
+      store.outbox(),
+      [],
+      "each late receipt clears once pulled",
+    );
+    assert.equal(
+      store.record("location", room.id),
+      undefined,
+      "a late create isn't shown as added",
+    );
     assert.equal(store.recordSyncState("asset", pump), "synced");
-    assert.deepEqual(store.outbox(), []);
+    assert.equal(store.record("asset", pump)?.data.model, null);
 
     const delivered = await h.pool.query<{
       change_id: string;
@@ -869,37 +906,189 @@ describe("phones work with no signal on locations and assets (#75)", () => {
     );
     assert.deepEqual(
       delivered.rows.map((r) => [r.change_id, r.person_id, r.outcome]),
-      queued.map((c) => [c.change_id, RHEA, "applied"]),
-      "each queued change arrived once, as Rhea's",
+      queued.map((c) => [c.change_id, RHEA, "late"]),
+      "each queued change arrived once, as Rhea's, late",
     );
     assert.deepEqual(
       delivered.rows.map((r) => r.payload.made_at),
       queued.map((c) => c.made_at),
       "with the time it was made on the phone",
     );
-    const written = await h.pool.query<{
+    const entries = await h.pool.query<{
+      id: string;
+      change_id: string;
       record_id: string;
-      action: string;
-      created_by: string;
+      route: string;
+      late_reason: string;
+      late_was: Record<string, Json> | null;
     }>(
-      `SELECT record_id, action, created_by FROM audit_entry
-       WHERE table_name IN ('location', 'asset') AND record_id IN ($1, $2)
-         AND created_by = $3 ORDER BY id`,
-      [room.id, pump, RHEA],
+      "SELECT id, change_id, record_id, route, late_reason, late_was FROM sync_conflict WHERE client_person_id = $1 ORDER BY created_at",
+      [RHEA],
     );
     assert.deepEqual(
-      written.rows.map((r) => [r.record_id, r.action]),
-      [
-        [room.id, "create"],
-        [pump, "update"],
-      ],
-      "one audit entry each, by Rhea",
+      entries.rows.map((r) => [
+        r.change_id,
+        r.record_id,
+        r.route,
+        r.late_reason,
+      ]),
+      queued.map((c) => [
+        c.change_id,
+        c.record_id,
+        "review_queue",
+        "access_ended",
+      ]),
+      "one late entry per change, in the review queue only",
     );
-    const model = await h.pool.query<{ model: string }>(
-      "SELECT model FROM asset WHERE id = $1",
+    const [roomEntry, pumpEntry] = entries.rows;
+    assert.ok(roomEntry && pumpEntry);
+    assert.equal(roomEntry.late_was, null);
+    assert.deepEqual(pumpEntry.late_was, { model: null });
+    assert.deepEqual(
+      conflictsHeld(store).late,
+      [roomEntry.id, pumpEntry.id].sort(),
+      "Rhea's phone holds her late entries in full",
+    );
+    const writtenBy = (person: string) =>
+      h.pool.query<{ record_id: string; action: string; change_id: string }>(
+        `SELECT record_id, action, change_id FROM audit_entry
+         WHERE table_name IN ('location', 'asset') AND record_id IN ($1, $2)
+           AND created_by = $3 ORDER BY id`,
+        [room.id, pump, person],
+      );
+    assert.deepEqual((await writtenBy(RHEA)).rows, [], "nothing applied yet");
+
+    assert.deepEqual(
+      editAssets(store, site.id, {
+        kind: "edit",
+        id: pump,
+        changes: { make: "Rhea's make" },
+      }),
+      { ok: true, id: pump },
+    );
+    await engine.syncUntilDrained();
+    const fresh = await h.pool.query<{ outcome: string; change_id: string }>(
+      "SELECT outcome, change_id FROM sync_change WHERE person_id = $1 ORDER BY sync_seq DESC LIMIT 1",
+      [RHEA],
+    );
+    assert.equal(
+      fresh.rows[0]?.outcome,
+      "applied",
+      "an edit made after the restore applies",
+    );
+
+    const SOL = await h.person("Sol Supervisor");
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: SOL,
+        roles: ["Supervisor"],
+      }),
+    );
+    const sup = await h.device(SOL, "sol-phone");
+    assert.equal(await sup.engine.pull(), true);
+    const supHeld = conflictsHeld(sup.store).late;
+    assert.ok(
+      supHeld.includes(roomEntry.id) && supHeld.includes(pumpEntry.id),
+      "a Supervisor holds every late entry at the site in full",
+    );
+    const seen = sup.store.record("asset", pump)?.version ?? 0;
+    const stale = await sup.transport.push({
+      changes: [
+        {
+          change_id: randomUUID(),
+          table: "sync_conflict",
+          record_id: pumpEntry.id,
+          site_id: site.id,
+          op: "command",
+          fields: { kind: "accept", seen: seen - 1 },
+          base: {},
+          made_at: new Date().toISOString(),
+        },
+      ],
+    });
+    assert.deepEqual(stale.receipts[0], {
+      change_id: stale.receipts[0]?.change_id,
+      outcome: "refused",
+      reason: "invalid",
+      detail: "review_changed",
+    });
+    sup.store.command("sync_conflict", pumpEntry.id, { kind: "accept", seen });
+    sup.store.command("sync_conflict", roomEntry.id, {
+      kind: "reject",
+      reason: "  The tool room was never built.  ",
+    });
+    await sup.engine.syncUntilDrained();
+    assert.deepEqual(sup.store.notApplied(), []);
+
+    const model = await h.pool.query<{ model: string; make: string }>(
+      "SELECT model, make FROM asset WHERE id = $1",
       [pump],
     );
-    assert.equal(model.rows[0]?.model, "Rhea's model");
+    assert.deepEqual(model.rows[0], {
+      model: "Rhea's model",
+      make: "Rhea's make",
+    });
+    assert.deepEqual(
+      (await writtenBy(RHEA)).rows.map((r) => [
+        r.record_id,
+        r.action,
+        r.change_id,
+      ]),
+      [
+        [pump, "update", fresh.rows[0]?.change_id],
+        [pump, "update", queued[1]?.change_id],
+      ],
+      "the fresh edit, then the accepted late edit as Rhea's own change",
+    );
+    const decided = await h.pool.query<{
+      id: string;
+      status: string;
+      resolution: string;
+      resolved_by: string;
+      reject_reason: string | null;
+    }>(
+      "SELECT id, status, resolution, resolved_by, reject_reason FROM sync_conflict WHERE client_person_id = $1 ORDER BY created_at",
+      [RHEA],
+    );
+    assert.deepEqual(decided.rows, [
+      {
+        id: roomEntry.id,
+        status: "resolved",
+        resolution: "rejected",
+        resolved_by: SOL,
+        reject_reason: "The tool room was never built.",
+      },
+      {
+        id: pumpEntry.id,
+        status: "resolved",
+        resolution: "accepted",
+        resolved_by: SOL,
+        reject_reason: null,
+      },
+    ]);
+    assert.equal(
+      await count(h.pool, "SELECT count(*) AS n FROM location WHERE id = $1", [
+        room.id,
+      ]),
+      0,
+      "a rejected create adds nothing",
+    );
+    assert.equal(
+      await count(
+        h.pool,
+        "SELECT count(*) AS n FROM sync_conflict WHERE route = 'conflict_inbox' AND record_id IN ($1, $2)",
+        [room.id, pump],
+      ),
+      0,
+      "accepting over what the reviewer saw opens no clash",
+    );
+
+    await engine.syncUntilDrained();
+    const rejected = store.record("sync_conflict", roomEntry.id)?.data;
+    assert.equal(rejected?.resolution, "rejected");
+    assert.equal(rejected?.reject_reason, "The tool room was never built.");
+    assert.equal(store.record("asset", pump)?.data.model, "Rhea's model");
 
     await assert.rejects(
       phone.transport.push({ changes: queued }),
@@ -909,7 +1098,7 @@ describe("phones work with no signal on locations and assets (#75)", () => {
       phone.transport.pull({ cursors: {} }),
       (err: unknown) => err instanceof TransportError && err.status === 401,
     );
-    assert.equal(await fromRhea(), 2);
+    assert.equal(await fromRhea(), 3);
     store.close();
   });
 });

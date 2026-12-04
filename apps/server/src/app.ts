@@ -71,7 +71,7 @@ import type { LocationsService } from "./locations.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
 import type { PeopleService } from "./people.ts";
 import type { SitesService } from "./sites.ts";
-import type { SyncService } from "./sync.ts";
+import { AccessEnded, type SyncService } from "./sync.ts";
 
 export const SESSION_COOKIE = "hum_session";
 // Browsers cap cookie lifetimes near 400 days; the server ends idle sessions
@@ -1101,6 +1101,8 @@ export function createApp({
       } catch (err) {
         if (err instanceof CursorRefused)
           return c.json({ error: "cursor_refused", sites: err.sites }, 400);
+        if (err instanceof AccessEnded)
+          return deny(c, { error: "signed_out" }, 401);
         if (err instanceof ProtocolError || err instanceof SyntaxError)
           return c.json({ error: err.message }, 400);
         throw err;

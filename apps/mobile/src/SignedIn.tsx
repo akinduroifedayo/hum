@@ -60,7 +60,9 @@ import { deviceId as loadDeviceId } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
 import {
   clashesOf,
+  decisionFields,
   inboxOf,
+  lateOf,
   type RecentChoices,
   rememberChoice,
   reviewOf,
@@ -371,9 +373,9 @@ export function SignedIn({
   const inbox = useMemo(
     () =>
       ready && mayReadRecords && siteId && store.current
-        ? inboxOf(store.current, siteId, held, recentChoices.current)
-        : { items: [], needsReview: 0 },
-    [ready, mayReadRecords, siteId, revision, held.join()],
+        ? inboxOf(store.current, siteId, held, recentChoices.current, personId)
+        : { items: [], needsReview: 0, review: [], sent: [] },
+    [ready, mayReadRecords, siteId, revision, held.join(), personId],
   );
   const [thisDevice, setThisDevice] = useState("");
   useEffect(() => {
@@ -819,6 +821,7 @@ export function SignedIn({
     },
     review: (table, id) => (opened ? reviewOf(opened, inbox, table, id) : null),
     clashes: (table, id) => (opened ? clashesOf(opened, inbox, table, id) : []),
+    late: (table, id) => (opened ? lateOf(opened, inbox, table, id) : null),
   };
   const live = liveStatus({
     ...syncStatus,
@@ -896,6 +899,15 @@ export function SignedIn({
             },
             resend: (changeId, fields) => {
               opened?.resend(changeId, fields);
+              onLocalWrite();
+            },
+            decide: (item, decision) => {
+              if (!opened) return;
+              opened.command(
+                "sync_conflict",
+                item.id,
+                decisionFields(item, decision),
+              );
               onLocalWrite();
             },
           },

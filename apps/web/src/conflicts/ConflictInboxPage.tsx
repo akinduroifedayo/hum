@@ -41,9 +41,19 @@ import {
   TOP_LEVEL,
   undoChange,
 } from "../conflicts-model.ts";
+import {
+  acceptsAsNote,
+  decisionChange,
+  decisionRefusalText,
+  type RecordFilter,
+  type ReviewItem,
+  reviewQueueOf,
+  type WhyLateFilter,
+} from "../review-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { Layout } from "../shell-model.ts";
 import { RefusalSheet } from "./RefusalSheet.tsx";
+import { ReviewRows, ReviewSheet } from "./ReviewQueue.tsx";
 import type { Conflicts } from "./useConflicts.ts";
 
 type Clash = Extract<InboxItem, { kind: "clash" }>;
@@ -75,6 +85,7 @@ function shown(
 /**
  * The web Conflict Inbox (#76, DESIGN.md "Conflict Inbox (#57)"): queue
  * tray, work sheet and rail. Choices go through sync push, as on phones.
+ * Supervisors, Managers and Admins switch to the Review queue (#77).
  */
 export function ConflictInboxPage({
   conflicts,
@@ -121,9 +132,32 @@ export function ConflictInboxPage({
   const items = queue?.items ?? [];
   const index = items.findIndex((i) => i.id === selected);
   const item = index >= 0 ? items[index] : items[0];
+  const [mode, setMode] = useState<"needs_review" | "review_queue">(
+    "needs_review",
+  );
+  const [why, setWhy] = useState<WhyLateFilter>("any");
+  const [recordFilter, setRecordFilter] = useState<RecordFilter>("any");
+  const [reviewSelected, setReviewSelected] = useState<string | null>(null);
+  const review = useMemo(
+    () => reviewQueueOf(view, why, recordFilter),
+    [view, why, recordFilter],
+  );
+  const reviewing = mode === "review_queue" && view?.sees_all === true;
+  const reviewIndex = review.items.findIndex(
+    (i) => i.entry.id === reviewSelected,
+  );
+  const reviewItem =
+    reviewIndex >= 0 ? review.items[reviewIndex] : review.items[0];
 
   useEffect(() => {
     if (opening === null) return;
+    if (view?.review.some((r) => r.entry.id === opening)) {
+      setMode("review_queue");
+      setReviewSelected(opening);
+      onOpened();
+      return;
+    }
+    setMode("needs_review");
     setScope(
       view?.refused?.some((refusal) => refusal.change_id === opening)
         ? "mine"
@@ -217,6 +251,14 @@ export function ConflictInboxPage({
     online && settled && settledLeft(settled, now) > 0 ? settled : null;
 
   const move = (step: number) => {
+    if (reviewing) {
+      const list = review.items;
+      if (list.length === 0) return;
+      const at = Math.max(0, reviewIndex);
+      const next = list[(at + step + list.length) % list.length];
+      if (next) setReviewSelected(next.entry.id);
+      return;
+    }
     if (items.length === 0) return;
     const at = Math.max(0, index);
     const next = items[(at + step + items.length) % items.length];
@@ -276,6 +318,42 @@ export function ConflictInboxPage({
     setBusy(false);
   };
 
+  /** Accept or reject a late entry; true once Hum took it. */
+  const decide = async (
+    late: ReviewItem,
+    decision: { kind: "accept" } | { kind: "reject"; reason: string },
+  ): Promise<boolean> => {
+    if (busy || !online) return false;
+    setBusy(true);
+    const receipt = await send(decisionChange(late, decision));
+    setBusy(false);
+    if (!receipt) {
+      notify(copy.offline(clock(new Date().toISOString(), timeZone)));
+      return false;
+    }
+    if (receipt.outcome === "refused") {
+      notify(decisionRefusalText(late, receipt.reason, receipt.detail));
+      return receipt.reason === "settled_first";
+    }
+    const author = late.entry.client_name ?? copy.someone;
+    notify(
+      copy.decided(
+        decision.kind === "reject"
+          ? copy.rejected
+          : acceptsAsNote(late)
+            ? copy.keptAsNote
+            : copy.accepted,
+        author,
+      ),
+    );
+    const list = review.items;
+    const next = list[reviewIndex + 1] ?? list[reviewIndex - 1];
+    setReviewSelected(
+      next && next.entry.id !== late.entry.id ? next.entry.id : null,
+    );
+    return true;
+  };
+
   const actOnRefusal = async (change: InboxChange) => {
     if (busy || !online) return;
     setBusy(true);
@@ -304,7 +382,7 @@ export function ConflictInboxPage({
     e.preventDefault();
     if (key === "next") return move(1);
     if (key === "previous") return move(-1);
-    if (item?.kind !== "clash" || !online) return;
+    if (reviewing || item?.kind !== "clash" || !online) return;
     if (key === "keep_device") void choose(item, "device");
     if (key === "keep_server") void choose(item, "server");
     if (key === "enter" && correctable(item)) setCorrecting(true);
@@ -321,6 +399,30 @@ export function ConflictInboxPage({
         <h1 className="inbox-title">{copy.title}</h1>
         <p className="inbox-intro">{copy.intro}</p>
         {view?.sees_all ? (
+          <fieldset className="inbox-segments">
+            <legend className="sr-only">{copy.title}</legend>
+            {(["needs_review", "review_queue"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                className={`inbox-segment${mode === m ? " is-on" : ""}`}
+                onClick={() => setMode(m)}
+              >
+                {m === "needs_review" ? copy.needsReview : copy.reviewQueue}
+                <span
+                  className={`inbox-count${m === "needs_review" ? " is-alert" : ""}`}
+                >
+                  {(m === "needs_review"
+                    ? (queue?.needsReview ?? 0)
+                    : review.total
+                  ).toLocaleString("en-GB")}
+                </span>
+              </button>
+            ))}
+          </fieldset>
+        ) : null}
+        {reviewing ? null : view?.sees_all ? (
           <fieldset className="inbox-chips">
             <legend className="sr-only">{copy.needsReview}</legend>
             {(["everyone", "mine"] as const).map((s) => (
@@ -354,6 +456,22 @@ export function ConflictInboxPage({
             <li key={n} className="inbox-row is-skeleton" />
           ))}
         </ul>
+      ) : reviewing ? (
+        <ReviewRows
+          items={review.items}
+          selected={reviewItem?.entry.id ?? null}
+          why={why}
+          record={recordFilter}
+          onWhy={(w) => {
+            setWhy(w);
+            setReviewSelected(null);
+          }}
+          onRecord={(r) => {
+            setRecordFilter(r);
+            setReviewSelected(null);
+          }}
+          onSelect={setReviewSelected}
+        />
       ) : (
         <InboxRows
           items={items}
@@ -384,6 +502,32 @@ export function ConflictInboxPage({
           {copy.tryAgain}
         </button>
       </div>
+    ) : reviewing ? (
+      reviewItem ? (
+        <ReviewSheet
+          key={reviewItem.entry.id}
+          item={reviewItem}
+          position={{
+            at: Math.max(0, reviewIndex) + 1,
+            total: review.items.length,
+          }}
+          timeZone={timeZone}
+          online={online && !busy}
+          show={show}
+          onMove={move}
+          onAccept={() => void decide(reviewItem, { kind: "accept" })}
+          onReject={(reason) => decide(reviewItem, { kind: "reject", reason })}
+          onOpenRecord={onOpenRecord}
+        />
+      ) : load.kind === "loaded" ? (
+        <div className="inbox-empty">
+          <span className="inbox-empty-tile" aria-hidden="true">
+            <Icon id="check" size={22} />
+          </span>
+          <h2>{copy.reviewEmptyTitle}</h2>
+          <p>{copy.reviewEmptyBody}</p>
+        </div>
+      ) : null
     ) : load.kind === "loaded" && items.length === 0 ? (
       <div className="inbox-empty">
         <span className="inbox-empty-tile" aria-hidden="true">
@@ -432,7 +576,7 @@ export function ConflictInboxPage({
     ) : null;
 
   const rail =
-    item && item.kind === "clash" ? (
+    !reviewing && item && item.kind === "clash" ? (
       <aside
         className="shell-rail inbox-rail"
         aria-label={copy.history(

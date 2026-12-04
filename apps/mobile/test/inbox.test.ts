@@ -14,8 +14,11 @@ import {
   reviewTitle,
 } from "../src/inbox/copy.ts";
 import {
+  acceptsAsNote,
   clashesOf,
+  decisionFields,
   inboxOf,
+  lateOf,
   madeAt,
   mayUndo,
   notAppliedChoices,
@@ -378,5 +381,129 @@ describe("a record's field marks on the phone (#235)", () => {
       clashesOf(store, inbox, "location", PUMP)[0]?.inboxItemId,
       null,
     );
+  });
+});
+
+describe("late entries on the phone (#77)", () => {
+  const LATE = "d00dfeed-2222-4333-8444-555566667777";
+  const asset: ServerRow = {
+    id: PUMP,
+    site_id: SITE,
+    code: "AST-0001",
+    name: "Brine pump",
+    state: "retired",
+    deleted_at: null,
+    version: 5,
+    field_versions: { name: 1 },
+  };
+  function entry(
+    detail: boolean,
+    over: Record<string, unknown> = {},
+  ): ServerRow {
+    const marker = {
+      id: LATE,
+      site_id: SITE,
+      table_name: "asset",
+      record_id: PUMP,
+      field: null,
+      route: "review_queue",
+      status: "open",
+      version: 1,
+      field_versions: {},
+      detail,
+    };
+    return (
+      detail
+        ? {
+            ...marker,
+            late_reason: "retired",
+            late_at: "2026-12-04T09:30:00.000Z",
+            late_was: { make: null },
+            entry_op: "update",
+            entry_fields: { make: "Pia make" },
+            change_id: "late-change",
+            client_person_id: ME,
+            client_name: "Pia Planner",
+            client_made_at: "2026-12-04T09:00:00.000Z",
+            client_made_offline: true,
+            client_received_at: "2026-12-04T10:00:00.000Z",
+            resolution: null,
+            ...over,
+          }
+        : marker
+    ) as ServerRow;
+  }
+
+  it("puts an open late entry in a reviewer's review queue, never among the clashes, and decides it over the version held", () => {
+    const store = storeWith([
+      ["asset", asset],
+      ["sync_conflict", entry(true)],
+    ]);
+    const inbox = inboxOf(store, SITE, ["Supervisor"], new Map(), "someone");
+    assert.deepEqual(inbox.items, [], "not a clash");
+    assert.equal(inbox.review.length, 1);
+    assert.equal(inbox.sent.length, 0);
+    assert.equal(inbox.needsReview, 1);
+    const [item] = inbox.review;
+    assert.ok(item);
+    assert.deepEqual(item.now, { state: "retired", version: 5 });
+    assert.equal(acceptsAsNote(item), true);
+    assert.deepEqual(decisionFields(item, { kind: "accept" }), {
+      kind: "accept",
+      seen: 5,
+    });
+    assert.deepEqual(reviewOf(store, inbox, "asset", PUMP), null);
+    assert.deepEqual(lateOf(store, inbox, "asset", PUMP), {
+      open: 1,
+      itemId: LATE,
+      rejected: null,
+    });
+    store.command(
+      "sync_conflict",
+      LATE,
+      decisionFields(item, { kind: "reject", reason: " Scrapped " }),
+    );
+    const decided = inboxOf(store, SITE, ["Supervisor"], new Map(), "someone");
+    assert.equal(decided.review[0]?.decision?.kind, "reject");
+    assert.equal(decided.needsReview, 0);
+    assert.equal(lateOf(store, decided, "asset", PUMP)?.itemId, null);
+  });
+
+  it("shows its author the entry in Sent for review with the rejection's reason, and others only the record's marker", () => {
+    const rejected = storeWith([
+      ["asset", asset],
+      [
+        "sync_conflict",
+        entry(true, {
+          status: "resolved",
+          resolution: "rejected",
+          reject_reason: "That pump was scrapped",
+          resolved_name: "Sam Supervisor",
+          resolved_at: "2026-12-04T11:00:00.000Z",
+        }),
+      ],
+    ]);
+    const now = Date.parse("2026-12-05T11:00:00.000Z");
+    const own = inboxOf(rejected, SITE, ["Planner"], new Map(), ME, now);
+    assert.equal(own.review.length, 0);
+    assert.equal(own.sent[0]?.entry.reject_reason, "That pump was scrapped");
+    assert.deepEqual(lateOf(rejected, own, "asset", PUMP), {
+      open: 0,
+      itemId: null,
+      rejected: "That pump was scrapped",
+    });
+    assert.equal(
+      inboxOf(rejected, SITE, ["Planner"], new Map(), ME, now + 8 * 864e5).sent
+        .length,
+      0,
+      "a decided entry leaves Sent for review after a week",
+    );
+    const marker = storeWith([
+      ["asset", asset],
+      ["sync_conflict", entry(false)],
+    ]);
+    const other = inboxOf(marker, SITE, ["Technician"], new Map(), "someone");
+    assert.deepEqual([other.review, other.sent, other.items], [[], [], []]);
+    assert.equal(lateOf(marker, other, "asset", PUMP)?.open, 1);
   });
 });

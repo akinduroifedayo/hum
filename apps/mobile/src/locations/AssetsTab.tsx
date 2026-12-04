@@ -57,7 +57,7 @@ import {
   useRecordActivity,
 } from "../audit/ui";
 import { FieldMark, OpenClashes } from "../inbox/FieldReview";
-import { ReviewBanner } from "../inbox/ReviewBanner";
+import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import {
   LabelActions,
   OpenedLabel,
@@ -128,6 +128,7 @@ export interface AssetsData {
   ) => { fields: string[]; itemId: string | null } | null;
   /** A record's open clashes, for field marks and pinned Activity rows (#235). */
   clashes: (table: "asset" | "location", id: string) => FieldReview[];
+  late?: (table: "asset" | "location", id: string) => LateOnRecord | null;
 }
 
 type MenuOverlay = { kind: "menu"; id: string; top: number | null };
@@ -666,6 +667,7 @@ export function AssetsTab({
                   <ReviewBanner
                     table="asset"
                     review={data.review("asset", asset.id)}
+                    late={data.late?.("asset", asset.id) ?? null}
                     onSettle={onSettle}
                   />
                   {titleMarks([
@@ -787,6 +789,7 @@ export function AssetsTab({
                     <ReviewBanner
                       table="location"
                       review={data.review("location", level.location.id)}
+                      late={data.late?.("location", level.location.id) ?? null}
                       onSettle={onSettle}
                     />
                   ) : null}
@@ -868,6 +871,7 @@ export function AssetsTab({
                   }
                   path={item.path}
                   childCount={assetTree.children(row.id).length}
+                  hasLateEntry={(data.late?.("asset", row.id)?.open ?? 0) > 0}
                   onOpen={() => assets.openAsset(row.id)}
                 />
               ) : (

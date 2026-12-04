@@ -1,4 +1,5 @@
 import {
+  acceptEffect,
   type ConflictDetail,
   can,
   correctionFor,
@@ -7,6 +8,8 @@ import {
   type Keep,
   parseConflictCommand,
   parseConflictRow,
+  parseReviewRow,
+  type ReviewDetail,
   type Role,
   UNDO_MS,
 } from "@hum/session";
@@ -61,13 +64,33 @@ export type InboxItem =
       record: RecordRef | null;
     };
 
-export interface Inbox {
-  items: InboxItem[];
-  /** The tab badge: items still waiting for this person to choose. */
-  needsReview: number;
+export interface Decision {
+  change_id: string;
+  kind: "accept" | "reject";
+  state: OutboxState;
 }
 
-const EMPTY: Inbox = { items: [], needsReview: 0 };
+export interface LateItem {
+  id: string;
+  entry: ReviewDetail;
+  /** The record as this phone holds it; null for a new record not in Hum. */
+  record: RecordRef | null;
+  /** The record's state and version now, as this phone last pulled it. */
+  now: { state: string | null; version: number };
+  decision: Decision | null;
+}
+
+export interface Inbox {
+  items: InboxItem[];
+  needsReview: number;
+  review: LateItem[];
+  /** This person's own late entries: open ones, and ones decided this week. */
+  sent: LateItem[];
+}
+
+const EMPTY: Inbox = { items: [], needsReview: 0, review: [], sent: [] };
+
+export const SENT_SHOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 function recordRef(
   store: InboxStore,
@@ -172,11 +195,116 @@ function settledHere(
  * Manager or Admin); not applied items are this phone's own refused changes.
  * A clash Hum settled with one of `recent` stays, so its Undo can show.
  */
+function decisions(store: InboxStore): Map<string, Decision> {
+  const pending = new Map<string, Decision>();
+  for (const { change, state, receipt } of store.outbox()) {
+    if (change.table !== "sync_conflict" || change.op !== "command") continue;
+    if (receipt?.outcome === "refused") continue;
+    const command = parseConflictCommand(change.fields);
+    if (command?.kind === "accept" || command?.kind === "reject")
+      pending.set(change.record_id, {
+        change_id: change.change_id,
+        kind: command.kind,
+        state,
+      });
+  }
+  return pending;
+}
+
+function lateItems(
+  store: InboxStore,
+  siteId: string,
+  personId: string,
+  reviewer: boolean,
+  now: number,
+): Pick<Inbox, "review" | "sent"> {
+  const pending = decisions(store);
+  const review: LateItem[] = [];
+  const sent: LateItem[] = [];
+  for (const row of store.records("sync_conflict")) {
+    const entry = parseReviewRow(row.data);
+    if (!entry?.detail || entry.site_id !== siteId) continue;
+    const target = store.record(entry.table_name, entry.record_id);
+    const item: LateItem = {
+      id: entry.id,
+      entry,
+      record: recordRef(store, entry.table_name, entry.record_id),
+      now: {
+        state:
+          typeof target?.data.state === "string" ? target.data.state : null,
+        version: target?.version ?? 0,
+      },
+      decision: pending.get(entry.id) ?? null,
+    };
+    if (reviewer && entry.status === "open") review.push(item);
+    if (
+      entry.client_person_id === personId &&
+      (entry.status === "open" ||
+        now - Date.parse(entry.resolved_at ?? "") < SENT_SHOWN_MS)
+    )
+      sent.push(item);
+  }
+  const oldest = (a: LateItem, b: LateItem) =>
+    a.entry.client_received_at.localeCompare(b.entry.client_received_at);
+  return { review: review.sort(oldest), sent: sent.sort(oldest) };
+}
+
+export function acceptsAsNote(item: LateItem): boolean {
+  return acceptEffect(item.entry, item.now.state) === "note";
+}
+
+export function decisionFields(
+  item: LateItem,
+  decision: { kind: "accept" } | { kind: "reject"; reason: string },
+): Record<string, Json> {
+  return decision.kind === "accept"
+    ? { kind: "accept", seen: item.now.version }
+    : { kind: "reject", reason: decision.reason.trim() };
+}
+
+export function lateOf(
+  store: Pick<InboxStore, "records">,
+  inbox: Inbox,
+  table: string,
+  id: string,
+): { open: number; itemId: string | null; rejected: string | null } | null {
+  const open = store
+    .records("sync_conflict")
+    .map((r) => parseReviewRow(r.data))
+    .filter(
+      (e) =>
+        e !== null &&
+        e.status === "open" &&
+        e.table_name === table &&
+        e.record_id === id,
+    );
+  const decidable = inbox.review.find(
+    (i) =>
+      i.entry.table_name === table && i.entry.record_id === id && !i.decision,
+  );
+  const rejected = inbox.sent
+    .filter(
+      (i) =>
+        i.entry.table_name === table &&
+        i.entry.record_id === id &&
+        i.entry.resolution === "rejected",
+    )
+    .at(-1);
+  if (open.length === 0 && !rejected) return null;
+  return {
+    open: open.length,
+    itemId: decidable?.id ?? null,
+    rejected: rejected?.entry.reject_reason ?? null,
+  };
+}
+
 export function inboxOf(
   store: InboxStore,
   siteId: string,
   held: readonly Role[],
   recent: ReadonlyMap<string, string> = new Map(),
+  personId = "",
+  now = Date.now(),
 ): Inbox {
   if (!held.some((r) => can(r, "settleOwnConflict"))) return EMPTY;
   const local = choices(store);
@@ -239,12 +367,21 @@ export function inboxOf(
         : recordRef(store, change.table, change.record_id),
     });
   }
+  const late = lateItems(
+    store,
+    siteId,
+    personId,
+    held.some((r) => can(r, "settleAnyConflict")),
+    now,
+  );
   return {
     items,
-    needsReview: items.filter(
-      (i) =>
-        (i.kind === "clash" && i.choice === null) || i.kind === "not_applied",
-    ).length,
+    needsReview:
+      items.filter(
+        (i) =>
+          (i.kind === "clash" && i.choice === null) || i.kind === "not_applied",
+      ).length + late.review.filter((i) => i.decision === null).length,
+    ...late,
   };
 }
 

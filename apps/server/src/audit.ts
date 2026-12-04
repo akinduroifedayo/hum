@@ -121,6 +121,7 @@ const INTERNAL = [
   "link_hash",
   "token_hash",
   "last_seen_at",
+  "access_generation",
   "criticality_source",
   "criticality_by",
   "slot_mode",
@@ -576,6 +577,8 @@ const FIELD_NAMES: Record<string, string> = {
   client_value: "Device value",
   server_value: "Value in Hum",
   base_value: "Was",
+  late_reason: "Why late",
+  reject_reason: "Reason",
 };
 
 function fieldName(table: string, key: string): string {
@@ -586,6 +589,11 @@ function fieldName(table: string, key: string): string {
   const words = key.replace(/_/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+const LATE_REASONS: Record<string, string> = {
+  retired: "After it was Retired",
+  access_ended: "After access ended",
+};
 
 const STATE_NAMES: Record<string, string> = {
   in_service: "In service",
@@ -620,6 +628,8 @@ function display(
   if (value === null || value === undefined) return null;
   if (key === "state" && typeof value === "string")
     return STATE_NAMES[value] ?? value;
+  if (key === "late_reason" && typeof value === "string")
+    return LATE_REASONS[value] ?? value;
   if (key === "criticality") {
     const answers = criticalityOf(value);
     return answers ? criticalityText(answers) : null;
@@ -713,6 +723,35 @@ function fieldsOf(
       "undo_held_until",
     ])
       hidden.add(key);
+  if (
+    row.table_name === "sync_conflict" &&
+    row.after_value.route === "review_queue"
+  )
+    for (const key of row.changed) {
+      if (key === "resolved_value" && row.after_value.resolution === "noted") {
+        const before = row.after_value.late_was;
+        const proposed = row.after_value[key];
+        if (proposed && typeof proposed === "object") {
+          for (const [field, value] of Object.entries(proposed)) {
+            if (SECRET_KEYS.has(field) || (!emails && /email/i.test(field)))
+              continue;
+            const prior =
+              before && typeof before === "object"
+                ? (before as Record<string, unknown>)[field]
+                : null;
+            fields.push({
+              name: fieldName(String(row.after_value.table_name), field),
+              before: display(field, prior, names, emails),
+              after:
+                value === null
+                  ? "Cleared"
+                  : display(field, value, names, emails),
+            });
+          }
+        }
+      }
+      if (key !== "late_reason" && key !== "reject_reason") hidden.add(key);
+    }
   if (row.table_name === "sync_change")
     for (const key of [
       "table_name",
@@ -846,6 +885,16 @@ function actionOf(row: Row, viewer: Viewer): string {
     case "site_ai_setting":
       return "AI settings changed";
     case "sync_conflict":
+      if (after.route === "review_queue") {
+        if (row.action === "create") return "Late entry received";
+        if (after.status === "resolved" && before.status !== "resolved")
+          return after.resolution === "rejected"
+            ? "Late entry rejected"
+            : after.resolution === "noted"
+              ? "Late entry kept as note"
+              : "Late entry accepted";
+        break;
+      }
       if (row.action === "create") return "Conflict opened";
       if (after.status === "resolved" && before.status !== "resolved")
         return "Conflict settled";

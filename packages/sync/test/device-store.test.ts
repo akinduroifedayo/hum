@@ -1098,3 +1098,61 @@ describe("device store: whole commands (#71)", () => {
     );
   });
 });
+
+describe("device store: late entries (#77)", () => {
+  const REVIEW = "d00dfeed-2222-4333-8444-555566667777";
+  const reviewRow = (status: "open" | "resolved"): SyncedRow => ({
+    table: "sync_conflict",
+    row: {
+      id: REVIEW,
+      site_id: SITE,
+      table_name: "site",
+      record_id: SITE,
+      field: null,
+      route: "review_queue",
+      status,
+      version: status === "open" ? 1 : 2,
+      field_versions: {},
+    },
+  });
+
+  it("stamps each change with the access generation the last pull gave", () => {
+    const store = seededStore();
+    store.update("site", SITE, { name: "Before any access" });
+    store.applyPull({ ...pullOf([SITE, []]), access: 2 });
+    store.update("site", SITE, { name: "After access 2" });
+    assert.deepEqual(
+      store.outbox().map((e) => e.change.access),
+      [undefined, 2],
+    );
+  });
+
+  it("a late receipt stops showing the entry as applied, isn't Needs review, and leaves once its entry is pulled", () => {
+    const store = seededStore();
+    store.update("site", SITE, { name: "Late name" });
+    const [sent] = store.outbox();
+    assert.ok(sent);
+    const late: Receipt = {
+      change_id: sent.change.change_id,
+      outcome: "late",
+      review_id: REVIEW,
+      record_version: 1,
+      field_versions: {},
+      conflicts: [],
+    };
+    store.applyReceipts([late]);
+    assert.equal(store.record("site", SITE)?.data.name, "North Plant");
+    assert.equal(store.recordSyncState("site", SITE), "synced");
+    store.applyPull(pullOf([SITE, []]));
+    assert.equal(store.outbox().length, 1, "kept until the entry is pulled");
+    store.applyPull(pullOf([SITE, [reviewRow("open")]]));
+    assert.deepEqual(store.outbox(), []);
+    assert.equal(
+      store.recordSyncState("site", SITE),
+      "synced",
+      "an open late entry is not a clash",
+    );
+    store.applyReceipts([late]);
+    assert.deepEqual(store.outbox(), [], "a replayed receipt adds nothing");
+  });
+});

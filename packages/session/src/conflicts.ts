@@ -1,4 +1,5 @@
 import { isObject } from "./parse.ts";
+import { rejectReasonProblem } from "./review.ts";
 import type { Action } from "./roles.ts";
 
 /**
@@ -20,7 +21,14 @@ export type ConflictCommand =
       seen: number;
     }
   /** Takes back the person's own choice (`change_id` carried it) within the undo time. */
-  | { kind: "undo"; change_id: string };
+  | { kind: "undo"; change_id: string }
+  /**
+   * Accepts a late entry (#77). `seen` is the record's version the reviewer
+   * saw (0 for a record not in Hum yet). Applying fields requires that version.
+   */
+  | { kind: "accept"; seen: number }
+  /** Rejects a late entry with a reason its author sees. */
+  | { kind: "reject"; reason: string };
 
 export type ConflictCommandKind = ConflictCommand["kind"];
 
@@ -28,6 +36,8 @@ export type ConflictCommandKind = ConflictCommand["kind"];
 export const conflictCommandAction = {
   settle: "settleOwnConflict",
   undo: "settleOwnConflict",
+  accept: "settleAnyConflict",
+  reject: "settleAnyConflict",
 } as const satisfies Record<ConflictCommandKind, Action>;
 
 /** Undo shows for 10 seconds (Foundation rule 14). */
@@ -47,6 +57,20 @@ const KEEPS: readonly Keep[] = ["device", "server", "corrected"];
 
 export function parseConflictCommand(value: unknown): ConflictCommand | null {
   if (!isObject(value)) return null;
+  const only = (...keys: string[]) =>
+    Object.keys(value).every((k) => k === "kind" || keys.includes(k));
+  if (value.kind === "accept")
+    return only("seen") &&
+      Number.isSafeInteger(value.seen) &&
+      (value.seen as number) >= 0
+      ? { kind: "accept", seen: value.seen as number }
+      : null;
+  if (value.kind === "reject")
+    return only("reason") &&
+      typeof value.reason === "string" &&
+      rejectReasonProblem(value.reason) === null
+      ? { kind: "reject", reason: value.reason.trim() }
+      : null;
   if (value.kind === "undo") {
     const keys = Object.keys(value);
     if (keys.some((k) => k !== "kind" && k !== "change_id")) return null;
@@ -139,9 +163,9 @@ function step(value: unknown): ServerStep | null {
   };
 }
 
-/** A `sync_conflict` row from a pull or `GET /api/sites/:id/conflicts`. */
+/** A clash's `sync_conflict` row from a pull or `GET /api/sites/:id/conflicts`; null for a late entry (`parseReviewRow`). */
 export function parseConflictRow(row: unknown): ConflictRow | null {
-  if (!isObject(row)) return null;
+  if (!isObject(row) || row.route === "review_queue") return null;
   const { id, site_id, table_name, record_id, field, status, version } = row;
   if (
     typeof id !== "string" ||

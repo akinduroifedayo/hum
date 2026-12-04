@@ -31,6 +31,7 @@ import {
 
 /** Who a request acts as, from its session. */
 export interface Identity {
+  session_id?: string;
   person_id: string;
   device_id: string;
   client: Client;
@@ -464,6 +465,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       return {
         ok: true,
         identity: {
+          session_id: session.id,
           person_id: session.person_id,
           device_id: session.device_id,
           client: session.client,

@@ -4,6 +4,8 @@ import {
   correctionFor,
   type Keep,
   parseConflictCommand,
+  rejectReasonProblem,
+  wasNowOf,
 } from "@hum/session";
 import type { Json } from "@hum/sync";
 import { radius, spacing } from "@hum/tokens";
@@ -31,9 +33,11 @@ import {
   settledFirstTitle,
 } from "./copy.ts";
 import {
+  acceptsAsNote,
   type Choice,
   type Inbox,
   type InboxItem,
+  type LateItem,
   madeAt,
   mayUndo,
   notAppliedChoices,
@@ -49,6 +53,11 @@ export interface InboxActions {
   discard: (changeId: string) => void;
   resend: (changeId: string, fields: Record<string, Json>) => void;
   openRecord: (record: RecordRef) => void;
+  /** Accepts or rejects a late entry (#77); saved on this phone, sent when it syncs. */
+  decide: (
+    item: LateItem,
+    decision: { kind: "accept" } | { kind: "reject"; reason: string },
+  ) => void;
 }
 
 interface Props {
@@ -99,6 +108,23 @@ export function InboxTab({
   const items = inbox.items.filter((i) => shownAt(i, now));
   const show = (value: unknown) => shownValue(value, nameOf);
   const item = items.find((i) => i.id === openId);
+  const reviewing = inbox.review.find((i) => i.id === openId);
+  const late = reviewing ?? inbox.sent.find((i) => i.id === openId);
+
+  if (late)
+    return (
+      <View style={styles.page}>
+        <BackButton label={copy.back} onPress={() => setOpenId(null)} />
+        <LateSheet
+          item={late}
+          reviewer={reviewing !== undefined}
+          timeZone={timeZone}
+          show={show}
+          actions={actions}
+          onDone={() => setOpenId(null)}
+        />
+      </View>
+    );
 
   if (item)
     return (
@@ -134,7 +160,11 @@ export function InboxTab({
       </View>
     );
 
-  if (items.length === 0)
+  if (
+    items.length === 0 &&
+    inbox.review.length === 0 &&
+    inbox.sent.length === 0
+  )
     return (
       <EmptyState
         icon="check"
@@ -145,17 +175,276 @@ export function InboxTab({
     );
 
   return (
-    <Section title={copy.section} count={inbox.needsReview}>
-      {items.map((i) => (
-        <InboxRow
-          key={i.id}
-          item={i}
-          now={now}
-          timeZone={timeZone}
-          onOpen={() => setOpenId(i.id)}
+    <>
+      {items.length > 0 ? (
+        <Section
+          title={copy.section}
+          count={
+            inbox.needsReview - inbox.review.filter((i) => !i.decision).length
+          }
+        >
+          {items.map((i) => (
+            <InboxRow
+              key={i.id}
+              item={i}
+              now={now}
+              timeZone={timeZone}
+              onOpen={() => setOpenId(i.id)}
+            />
+          ))}
+        </Section>
+      ) : null}
+      {inbox.review.length > 0 ? (
+        <Section title={copy.reviewQueue} count={inbox.review.length}>
+          {inbox.review.map((i) => (
+            <LateRow key={i.id} item={i} onOpen={() => setOpenId(i.id)} />
+          ))}
+        </Section>
+      ) : null}
+      {inbox.sent.length > 0 ? (
+        <Section title={copy.sentForReview} count={inbox.sent.length}>
+          {inbox.sent.map((i) => (
+            <LateRow key={i.id} item={i} onOpen={() => setOpenId(i.id)} />
+          ))}
+        </Section>
+      ) : null}
+    </>
+  );
+}
+
+function whyLate(item: LateItem): string {
+  return item.entry.late_reason === "retired"
+    ? copy.afterRetired
+    : copy.afterAccessEnded;
+}
+
+function lateName(item: LateItem): string {
+  const sent = item.entry.fields.name;
+  return (
+    item.record?.name || (typeof sent === "string" ? sent : copy.newRecord)
+  );
+}
+
+function LateRow({ item, onOpen }: { item: LateItem; onOpen: () => void }) {
+  const { colors, platform } = useShell();
+  const line = `${whyLate(item)} · ${item.entry.client_name ?? ""}`;
+  const pill = {
+    label: item.decision
+      ? (copy.decidedWaiting.split(" · ")[0] ?? "")
+      : copy.lateEntry,
+    tone: "amber" as const,
+    reason: null,
+  };
+  return (
+    <Press
+      label={[item.record?.code, lateName(item), line, pill.label]
+        .filter(Boolean)
+        .join(", ")}
+      onPress={onOpen}
+      style={[
+        styles.row,
+        { paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin },
+      ]}
+    >
+      <View
+        style={[
+          styles.tile,
+          {
+            backgroundColor: colors.surfaceSubtle,
+            borderColor: colors.hairline,
+          },
+        ]}
+      >
+        <Icon
+          name={item.entry.table_name === "location" ? "pin" : "assets-tile"}
+          size={18}
+          color={colors.textPrimary}
         />
-      ))}
-    </Section>
+      </View>
+      <View style={styles.rowText}>
+        {item.record?.code ? (
+          <HumText type="meta" mono color={colors.textMuted}>
+            {item.record.code}
+          </HumText>
+        ) : null}
+        <HumText type="body-large" color={colors.textPrimary} numberOfLines={2}>
+          {lateName(item)}
+        </HumText>
+        <HumText type="meta" color={colors.textSecondary} numberOfLines={3}>
+          {line}
+        </HumText>
+      </View>
+      <RowPill pill={pill} />
+      {platform === "ios" ? (
+        <Icon name="chevron-right" size={14} color={colors.textMuted} />
+      ) : null}
+    </Press>
+  );
+}
+
+function LateSheet({
+  item,
+  reviewer,
+  timeZone,
+  show,
+  actions,
+  onDone,
+}: {
+  item: LateItem;
+  reviewer: boolean;
+  timeZone: string;
+  show: (value: unknown) => string;
+  actions: InboxActions;
+  onDone: () => void;
+}) {
+  const { colors } = useShell();
+  const { entry, decision } = item;
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const [tried, setTried] = useState(false);
+  const at = (iso: string | null) => timeText(iso ?? "", new Date(), timeZone);
+  const name = entry.client_name ?? "";
+  const made = madeAt(entry.client_made_at, entry.client_received_at).at;
+  const problem = rejectReasonProblem(reason);
+  const error = !tried
+    ? null
+    : problem === "blank"
+      ? copy.rejectProblem
+      : problem === "too_long"
+        ? copy.rejectTooLong
+        : null;
+  const decider = entry.resolved_name ?? "";
+  const status =
+    entry.resolution === "rejected"
+      ? copy.rejectedBy(decider, entry.reject_reason ?? "")
+      : entry.resolution === "noted"
+        ? copy.notedBy(decider)
+        : entry.resolution === "accepted"
+          ? copy.acceptedBy(decider)
+          : copy.waitingForReview;
+  const note = acceptsAsNote(item);
+  return (
+    <View style={styles.sheet}>
+      <RecordLine record={item.record} actions={actions} />
+      <View style={styles.heading}>
+        <RowPill
+          pill={{ label: copy.lateEntry, tone: "amber", reason: null }}
+        />
+        <HumText
+          type="title-section"
+          color={colors.textPrimary}
+          accessibilityRole="header"
+        >
+          {entry.late_reason === "retired"
+            ? copy.lateTitleRetired(noun(entry.table_name))
+            : copy.lateTitleAccess(name)}
+        </HumText>
+        <HumText type="body" color={colors.textSecondary}>
+          {copy.lateBody(name, at(made), at(entry.client_received_at))}
+        </HumText>
+      </View>
+      <Section title={`${copy.wasLabel} · ${copy.nowLabel}`}>
+        {wasNowOf(entry).map((row) => (
+          <InfoRow
+            key={row.field}
+            label={row.field}
+            value={`${row.was === undefined ? copy.newRecord : show(row.was)} → ${show(row.now)}`}
+          />
+        ))}
+      </Section>
+      <Section title={copy.whyItsLate}>
+        <InfoRow
+          label={
+            entry.client_made_offline
+              ? copy.recordedOffline
+              : copy.recordedOnDevice
+          }
+          value={at(made)}
+        />
+        <InfoRow
+          label={
+            entry.late_reason === "retired"
+              ? copy.retiredAt
+              : copy.accessEndedAt
+          }
+          value={at(entry.late_at)}
+        />
+        <InfoRow
+          label={copy.receivedByHum}
+          value={at(entry.client_received_at)}
+        />
+      </Section>
+      {!reviewer || entry.status !== "open" ? (
+        <View
+          style={[styles.chosen, { backgroundColor: colors.surfaceSubtle }]}
+        >
+          <HumText type="body" color={colors.textPrimary} style={styles.fill}>
+            {status}
+          </HumText>
+        </View>
+      ) : decision ? (
+        <View
+          style={[styles.chosen, { backgroundColor: colors.surfaceSubtle }]}
+        >
+          <HumText type="body" color={colors.textPrimary} style={styles.fill}>
+            {decision.state === "uploading"
+              ? copy.decidedSending
+              : copy.decidedWaiting}
+          </HumText>
+        </View>
+      ) : rejecting ? (
+        <View style={styles.correct}>
+          <HumText type="meta" color={colors.textSecondary}>
+            {copy.rejectReason(name)}
+          </HumText>
+          <CorrectedField
+            value={reason}
+            onChange={(t) => setReason(t)}
+            problem={error}
+            date={false}
+          />
+          <WideButton
+            label={copy.rejectEntry}
+            onPress={() => {
+              setTried(true);
+              if (problem) return;
+              actions.decide(item, { kind: "reject", reason });
+              onDone();
+            }}
+          />
+          <WideButton
+            tone="text"
+            label={copy.cancel}
+            onPress={() => setRejecting(false)}
+          />
+        </View>
+      ) : (
+        <>
+          <View style={styles.choiceCard}>
+            <HumText type="meta" color={colors.textSecondary}>
+              {note ? copy.noteHelp : copy.acceptHelp(name)}
+            </HumText>
+            <WideButton
+              label={note ? copy.keepAsNote : copy.accept}
+              onPress={() => {
+                actions.decide(item, { kind: "accept" });
+                onDone();
+              }}
+            />
+          </View>
+          <View style={styles.choiceCard}>
+            <HumText type="meta" color={colors.textSecondary}>
+              {copy.rejectHelp(name)}
+            </HumText>
+            <SecondaryButton
+              label={copy.reject}
+              onPress={() => setRejecting(true)}
+            />
+          </View>
+        </>
+      )}
+      <Footer text={reviewer ? copy.reviewFooter(name) : copy.sentFooter} />
+    </View>
   );
 }
 
