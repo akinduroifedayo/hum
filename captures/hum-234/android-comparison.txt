@@ -1,0 +1,4 @@
+Android font scale 2.0
+Status bar ends at y=136
+main-first-run-scrolled: intro top y=0 FAIL
+head-scrolled: intro top y=136 PASS
