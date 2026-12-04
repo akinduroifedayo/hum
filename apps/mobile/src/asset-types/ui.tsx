@@ -1022,7 +1022,12 @@ export function FormSheet({
       </Modal>
     );
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible
+      animationType="slide"
+      statusBarTranslucent={!scrollBody}
+      onRequestClose={onClose}
+    >
       <View
         accessibilityViewIsModal
         style={[
