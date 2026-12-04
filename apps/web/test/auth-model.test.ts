@@ -8,12 +8,14 @@ import {
   authReducer,
   canSignIn,
   type FirstRunScreen,
+  firstRunNote,
   initialAuthState,
   type LinkScreen,
   linkKind,
   linkRequest,
   type SignInScreen,
   setupRequest,
+  setupWaitsForConnection,
   signedOutStatus,
   signInText,
 } from "../src/auth-model.ts";
@@ -472,6 +474,43 @@ describe("first run", () => {
       },
     );
     assert.equal(signIn(taken).arrival, "fresh");
+  });
+
+  it("holds Create with the no-connection note while offline, and only on the last step", () => {
+    const step3 = firstRun(onStep3());
+    assert.equal(setupWaitsForConnection(step3, false), true);
+    assert.deepEqual(firstRunNote(step3, false), { kind: "no_connection" });
+    assert.equal(setupWaitsForConnection(step3, true), false);
+    assert.equal(firstRunNote(step3, true), null);
+
+    const step2 = firstRun(run(onStep3(), { type: "setup_back" }));
+    assert.equal(setupWaitsForConnection(step2, false), false);
+    assert.equal(firstRunNote(step2, false), null);
+  });
+
+  it("clears a missed request's no-connection note on reconnect, keeping the form and sending nothing", () => {
+    const missed = run(
+      onStep3(),
+      { type: "setup_next" },
+      { type: "setup_answered", result: noConnection },
+    );
+    const back = firstRun(run(missed, { type: "reconnected" }));
+    assert.equal(back.note, null);
+    assert.equal(back.busy, false);
+    assert.equal(back.step, 3);
+    assert.deepEqual(back.form, firstRun(missed).form);
+
+    const failed = run(
+      onStep3(),
+      { type: "setup_next" },
+      {
+        type: "setup_answered",
+        result: { ok: false, error: { error: "server_error", status: 503 } },
+      },
+    );
+    const still = firstRun(run(failed, { type: "reconnected" }));
+    assert.deepEqual(still.note, { kind: "server_error" });
+    assert.equal(setupWaitsForConnection(still, true), false);
   });
 });
 
