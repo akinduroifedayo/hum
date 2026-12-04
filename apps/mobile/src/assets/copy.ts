@@ -192,7 +192,6 @@ export const lifecycleCopy = {
   details: "Details",
   activity: "Activity",
   today: "Today",
-  queued: "Queued",
 } as const;
 
 /** Why the phone didn't queue a command: shown before anything is saved. */

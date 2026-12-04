@@ -102,6 +102,7 @@ export function SignedIn({
   const networkDown = network.isConnected === false;
   const [syncStatus, setSyncStatus] = useState<LaneStatus>({
     pending: 0,
+    saved: 0,
     uploading: null,
     connection: networkDown ? "offline" : "online",
     failureId: null,
@@ -634,6 +635,9 @@ export function SignedIn({
   const live = liveStatus({
     ...syncStatus,
     pending: storeStatus.status === "ready" ? storeStatus.pending : 0,
+    needsReview:
+      nodes.filter((n) => n.sync === "needs_review").length +
+      assetNodes.filter((a) => a.sync === "needs_review").length,
     syncedAt: profile.syncedAt,
     now: Date.now(),
   });

@@ -55,6 +55,8 @@ export const rowPill: Record<Exclude<SyncState, "synced">, string> = {
   needs_review: "Needs review",
 };
 
+export const recordSynced = "Synced";
+
 /** Why a location needs review, in one plain sentence. */
 export function refusalText(refusal: Refusal | null): string {
   if (!refusal)

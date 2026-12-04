@@ -11,8 +11,11 @@ export const RETRY_MS = 5_000;
 
 export const REQUEST_MS = 8_000;
 
+export const SAVED_MS = 4_000;
+
 export interface LaneStatus {
   pending: number;
+  saved: number;
 
   uploading: { done: number; total: number } | null;
   connection: Connection;
@@ -72,12 +75,14 @@ export function syncLane(options: {
   let failures = 0;
   let lastError: unknown;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let savedTimer: ReturnType<typeof setTimeout> | undefined;
   let cancelRequest: (() => void) | undefined;
 
   const emit = () => {
     if (signal.aborted) return;
     options.onStatus({
       pending: store.pendingCount(),
+      saved: store.pendingCount("saved_on_device"),
       uploading: linkUp ? uploading : null,
       connection: linkUp ? answered : "offline",
       failureId: failure?.id ?? null,
@@ -143,13 +148,26 @@ export function syncLane(options: {
     pull: (request) => guarded.pull(request),
   });
 
+  const queueSavedSoon = () => {
+    if (savedTimer !== undefined || store.pendingCount("saved_on_device") === 0)
+      return;
+    savedTimer = setTimeout(() => {
+      savedTimer = undefined;
+      if (signal.aborted) return;
+      store.queueSaved();
+      emit();
+    }, SAVED_MS);
+  };
+
   const run = async (trigger: Trigger) => {
     clearTimeout(retryTimer);
     if (!linkUp || !active) {
-      store.queueSaved();
+      queueSavedSoon();
       emit();
       return;
     }
+    clearTimeout(savedTimer);
+    savedTimer = undefined;
     running = true;
     lastError = undefined;
     let outcome: Outcome;
@@ -201,6 +219,7 @@ export function syncLane(options: {
   const retire = () => {
     lifetime.abort();
     clearTimeout(retryTimer);
+    clearTimeout(savedTimer);
     cancelRequest?.();
   };
 
