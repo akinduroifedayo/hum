@@ -20,8 +20,8 @@ import {
   assetsCopy as words,
 } from "../assets-copy.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
-import { critChip, setsLevelText, sourcesText } from "../criticality-model.ts";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
+import { critChip, setsLevelText, sourcesText } from "../criticality-model.ts";
 import { locationsCopy } from "../locations-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {

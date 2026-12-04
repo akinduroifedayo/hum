@@ -28,7 +28,6 @@ import {
   assetRefusal,
   assetCopy as copy,
   criticalityCopy,
-  lifecycleCopy,
   nameplateLabels,
 } from "./copy.ts";
 import { setsLevelText, sourcesText } from "./criticality.ts";
