@@ -65,13 +65,13 @@ interface Props {
 }
 
 function useTicking(on: boolean): number {
-  const [now, setNow] = useState(Date.now());
+  const [, setTick] = useState(0);
   useEffect(() => {
     if (!on) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setTick((tick) => tick + 1), 1000);
     return () => clearInterval(timer);
   }, [on]);
-  return now;
+  return Date.now();
 }
 
 export function InboxTab({
