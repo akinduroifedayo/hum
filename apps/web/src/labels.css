@@ -114,7 +114,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  max-width: calc(100vw - 24px);
+  width: max-content;
+  max-width: calc(100% - 24px);
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-sheet);
   background: var(--bg-dock);
@@ -125,8 +126,11 @@
 .lbl-selection-bar > button {
   flex: none;
 }
-.lbl-selection-bar span {
+.lbl-selection-bar [role="status"] {
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .lbl-card-head,
@@ -168,6 +172,7 @@
 }
 .lbl-selection-count {
   display: grid;
+  flex: none;
   min-width: 28px;
   min-height: 28px;
   place-items: center;

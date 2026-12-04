@@ -48,8 +48,14 @@ export const labelsCopy = {
   fewer: "One fewer copy",
   more: "One more copy",
   copies: (count: number) => `${n(count)}×`,
-  selected: (s: Pick<BatchSummary, "records" | "locations" | "assets">) =>
-    `${n(s.records)} selected · ${plural(s.locations, "location", "locations")}, ${plural(s.assets, "asset", "assets")}`,
+  selected: (s: Pick<BatchSummary, "records" | "locations" | "assets">) => {
+    const kinds = [
+      s.locations > 0 && plural(s.locations, "location", "locations"),
+      s.assets > 0 && plural(s.assets, "asset", "assets"),
+    ].filter(Boolean);
+    const selected = `${n(s.records)} selected`;
+    return kinds.length ? `${selected} · ${kinds.join(", ")}` : selected;
+  },
   clear: "Clear selection",
   noLabels: "No labels selected",
   noResults: (query: string) => `No results for “${query}”`,

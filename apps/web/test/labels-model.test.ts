@@ -128,6 +128,17 @@ describe("choosing records to label", () => {
     );
   });
 
+  it("omits empty kinds from the selection summary", () => {
+    assert.equal(
+      labelsCopy.selected({ records: 2, locations: 0, assets: 2 }),
+      "2 selected · 2 assets",
+    );
+    assert.equal(
+      labelsCopy.selected({ records: 1, locations: 1, assets: 0 }),
+      "1 selected · 1 location",
+    );
+  });
+
   it("says the stress batch's totals with grouped digits", () => {
     assert.equal(labelsCopy.total(1248, 125), "1,248 labels · 125 pages");
     assert.equal(labelsCopy.print(1248), "Print 1,248 labels");

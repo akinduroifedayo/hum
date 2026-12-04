@@ -395,6 +395,10 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+.lst-paper-head > span:last-child {
+  flex: none;
+  white-space: nowrap;
+}
 .lst-pager {
   display: flex;
   align-items: center;
