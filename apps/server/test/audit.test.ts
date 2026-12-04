@@ -240,6 +240,40 @@ describe("audit trail (#74, Foundation rule 13)", () => {
       }),
     });
     assert.equal(invited.status, 201, await invited.clone().text());
+    const { person: invitee } = (await invited.json()) as {
+      person: { id: string };
+    };
+    const changed = await call(admin, `/api/people/${invitee.id}/roles`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        scope: "site",
+        site_id: home.id,
+        from: ["Technician"],
+        roles: ["Viewer"],
+      }),
+    });
+    assert.equal(changed.status, 200, await changed.clone().text());
+    const ended = await call(admin, `/api/people/${invitee.id}/end-access`, {
+      method: "POST",
+      body: "{}",
+    });
+    assert.equal(ended.status, 200, await ended.clone().text());
+    const restored = await call(admin, `/api/people/${invitee.id}/restore`, {
+      method: "POST",
+      body: "{}",
+    });
+    assert.equal(restored.status, 200, await restored.clone().text());
+    const { link } = (await restored.json()) as { link: { token: string } };
+    const redeemed = await app.request(`/api/links/${link.token}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        password: "Fictional-Example-Password-37",
+        client: "phone",
+        device_id: randomUUID(),
+      }),
+    });
+    assert.equal(redeemed.status, 200, await redeemed.clone().text());
     await withActor(h.pool, "system:sign-in", async ({ client }) => {
       await client.query(
         `INSERT INTO sign_in_failure (organisation_id, email, person_id, device_id, reason, starts_lock)
@@ -262,13 +296,22 @@ describe("audit trail (#74, Foundation rule 13)", () => {
       (entry) => entry.name === "Ira Invite",
     );
     assert.deepEqual(invitation.map((entry) => entry.action).sort(), [
-      "Added",
+      "Access ended",
+      "Access restored",
+      "Added to Example Foods Ltd",
       "Added to the site",
       "Invite link copied",
+      "Password set from a reset link",
+      "Reset link copied",
+      `Roles changed at ${home.name}`,
     ]);
     assert.deepEqual(
       invitation.find((entry) => entry.action === "Invite link copied")?.fields,
       [],
+    );
+    assert.deepEqual(
+      invitation.find((entry) => entry.action === "Access restored")?.fields,
+      [{ name: "Access", before: "Access ended", after: "Active" }],
     );
     assert.equal((await trail(admin, { source: "Hum" })).body.total, 1);
     assert.equal((await trail(manager, { source: "Hum" })).body.total, 0);

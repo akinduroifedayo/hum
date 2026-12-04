@@ -22,7 +22,7 @@ import type { IconId } from "../shell-model.ts";
 // (Foundation rule 13, DESIGN.md "Two surfaces, one entry anatomy").
 
 const sourceIcon: Record<Exclude<AuditSource, "Person">, IconId> = {
-  Hum: "lock",
+  Hum: "brand",
   Import: "source-import",
   "Sensor feed": "source-sensor",
   Agent: "source-agent",

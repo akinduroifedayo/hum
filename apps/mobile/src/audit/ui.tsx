@@ -87,7 +87,7 @@ const recordIcons: Record<string, IconName> = {
 };
 
 const sourceIcons: Record<Exclude<AuditSource, "Person">, IconName> = {
-  Hum: "lock",
+  Hum: "waveform",
   Import: "upload",
   "Sensor feed": "waveform",
   Agent: "layers",

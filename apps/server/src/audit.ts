@@ -143,7 +143,9 @@ const ACTIVITY_SQL = `CASE
 interface Viewer {
   personId: string;
   siteId: string;
+  siteName: string;
   organisationId: string;
+  organisationName: string;
   timeZone: string;
   held: HeldRoles;
   /** Manages people at the site: sees emails and sign-in entries. */
@@ -251,7 +253,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                 OR (e.before_value ->> 'link_kind' = 'reset'
                     AND e.after_value ->> 'link_kind' IS NULL
                     AND e.created_by = e.after_value ->> 'person_id')
-                OR (e.after_value ->> 'failures_cleared_at' IS NOT NULL
+                OR (e.after_value ->> 'failures_cleared_reason' = 'unlock'
+                    AND e.after_value ->> 'failures_cleared_at' IS NOT NULL
                     AND e.before_value ->> 'failures_cleared_at' IS DISTINCT FROM e.after_value ->> 'failures_cleared_at')
                 OR (e.action = 'update' AND e.before_value ->> 'email' IS DISTINCT FROM e.after_value ->> 'email')
               ))
@@ -571,6 +574,16 @@ function fieldsOf(
 ) {
   if (row.table_name === "sign_in_failure") return [];
   if (row.table_name === "login" && action !== "Email changed") return [];
+  if (action === "Access ended" || action === "Access restored") {
+    const ended = action === "Access ended";
+    return [
+      {
+        name: "Access",
+        before: ended ? "Active" : "Access ended",
+        after: ended ? "Access ended" : "Active",
+      },
+    ];
+  }
   if (row.table_name === "site_member") {
     const value = (record: Record<string, unknown> | null) =>
       Array.isArray(record?.roles) && record.roles.length > 0
@@ -624,7 +637,7 @@ const EVENT_ACTIONS: Record<string, string> = {
   retired_with_parent: "Retired with its parent",
 };
 
-function actionOf(row: Row): string {
+function actionOf(row: Row, viewer: Viewer): string {
   const after = row.after_value;
   const before = row.before_value ?? {};
   const changed = new Set(row.changed);
@@ -637,18 +650,21 @@ function actionOf(row: Row): string {
     case "site_member":
       if (row.action === "create") return "Added to the site";
       if (row.action === "remove") return "Removed from the site";
-      return "Roles changed";
+      return `Roles changed at ${viewer.siteName}`;
     case "person":
+      if (row.action === "create") return `Added to ${viewer.organisationName}`;
       if (row.action === "update" && changed.has("access_ended_at"))
         return after.access_ended_at ? "Access ended" : "Access restored";
       if (row.action === "update" && changed.has("company_role"))
         return "Company role changed";
       break;
     case "login":
-      if (after.failures_cleared_at && changed.has("failures_cleared_at"))
-        return after.failures_cleared_reason === "new_password"
-          ? "Password set"
-          : "Sign-in unlocked";
+      if (
+        after.failures_cleared_reason === "unlock" &&
+        after.failures_cleared_at &&
+        changed.has("failures_cleared_at")
+      )
+        return "Sign-in unlocked";
       if (after.link_kind && changed.has("link_expires_at"))
         return after.link_kind === "invite"
           ? "Invite link copied"
@@ -658,7 +674,7 @@ function actionOf(row: Row): string {
         !after.link_kind &&
         row.created_by === after.person_id
       )
-        return "Password set";
+        return "Password set from a reset link";
       if (row.action === "update" && changed.has("email"))
         return "Email changed";
       break;
@@ -731,7 +747,7 @@ function toView(
   const action =
     created && row.table_name === "asset" && location
       ? `Added in ${location}`
-      : actionOf(row);
+      : actionOf(row, viewer);
   return {
     id: row.id,
     table: subjectTable,
@@ -773,8 +789,14 @@ async function readViewer(
   personId: string,
   siteId: string,
 ): Promise<Viewer | AuditError> {
-  const res = await db.query<{ organisation_id: string; time_zone: string }>(
-    `SELECT s.organisation_id::text, s.time_zone FROM site s
+  const res = await db.query<{
+    organisation_id: string;
+    organisation_name: string;
+    name: string;
+    time_zone: string;
+  }>(
+    `SELECT s.organisation_id::text, o.name AS organisation_name, s.name, s.time_zone
+     FROM site s JOIN organisation o ON o.id = s.organisation_id
      WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
     [personId, siteId],
   );
@@ -785,7 +807,9 @@ async function readViewer(
   return {
     personId,
     siteId,
+    siteName: site.name,
     organisationId: site.organisation_id,
+    organisationName: site.organisation_name,
     timeZone: site.time_zone,
     held,
     people: mayManagePeople(held),
