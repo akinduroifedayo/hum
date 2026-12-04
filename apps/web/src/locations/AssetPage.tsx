@@ -266,7 +266,6 @@ export function AssetPage({
               <span className="loc-code">{row.code}</span>
               {mark("code")}
               {type ? <> · {type.name}</> : null}
-              {mark("asset_type_id")}
               {childTotal > 0 ? <> · {words.childCount(childTotal)}</> : null}
             </p>
           </div>

@@ -417,6 +417,11 @@ kbd {
   overflow-wrap: anywhere;
   cursor: pointer;
 }
+@media (min-width: 1280px) {
+  .asset-values dd:has(> .field-review-mark) {
+    margin-inline-end: calc(-1 * var(--space-md));
+  }
+}
 .field-review-mark:focus-visible,
 .open-clash:focus-visible {
   outline: 2px solid var(--signal-focus);

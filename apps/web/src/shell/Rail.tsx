@@ -111,7 +111,7 @@ function Details({
   const self = selected === null ? undefined : tree.get(selected);
   const path = self ? tree.path(self.id) : [];
   const items: [string, string, string?][] = [
-    [words.rows.code, self ? self.code : siteCode, "code"],
+    [words.rows.code, self ? self.code : siteCode],
   ];
   if (self)
     items.push([words.rows.inside, path.at(-1)?.name ?? siteName, "parent_id"]);
