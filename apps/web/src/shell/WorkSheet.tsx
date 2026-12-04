@@ -169,7 +169,10 @@ export function WorkSheet({
           </ol>
         </nav>
         {form ? (
-          <div className="loc-actions asset-header-actions">
+          <div
+            key="asset-form-actions"
+            className="loc-actions asset-header-actions"
+          >
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
