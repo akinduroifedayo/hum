@@ -250,17 +250,19 @@ function hasConflictNotYetPulled(
 
 export class DeviceStore {
   private readonly db: SqlDriver;
+  private readonly isOffline: (() => boolean) | undefined;
   private closed = false;
 
-  private constructor(db: SqlDriver) {
+  private constructor(db: SqlDriver, isOffline?: () => boolean) {
     this.db = db;
+    this.isOffline = isOffline;
   }
 
   /** Opens (or creates) the store. Call once per app start. */
-  static open(db: SqlDriver): DeviceStore {
+  static open(db: SqlDriver, isOffline?: () => boolean): DeviceStore {
     db.exec(SCHEMA);
     requeueInterruptedUploads(db);
-    return new DeviceStore(db);
+    return new DeviceStore(db, isOffline);
   }
 
   close(): void {
@@ -696,6 +698,7 @@ export class DeviceStore {
       fields,
       base,
       made_at: new Date().toISOString(),
+      ...(this.isOffline ? { made_offline: this.isOffline() } : {}),
     };
     this.db.run(
       `INSERT INTO outbox (change_id, table_name, record_id, change, state)

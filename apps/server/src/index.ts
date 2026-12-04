@@ -3,6 +3,7 @@ import pg from "pg";
 import { createApp, createDatabaseCheck } from "./app.ts";
 import { createAssetTypesService } from "./asset-types.ts";
 import { createAssetsService } from "./assets.ts";
+import { createAuditService } from "./audit.ts";
 import { createAuthService } from "./auth.ts";
 import {
   databaseLocation,
@@ -55,9 +56,20 @@ const services = databaseUrl
       locations: createLocationsService({ pool }),
       assetTypes: createAssetTypesService({ pool }),
       assets: createAssetsService({ pool }),
+      audit: createAuditService({ pool }),
       people: createPeopleService({ pool, auth }),
     }
   : undefined;
+
+const expiryInterval = 5 * 60 * 1000;
+const expireAuditFiles = () =>
+  services?.audit
+    .expireFiles()
+    .catch((err) => console.error("could not expire audit export files:", err));
+const auditCleanup = services
+  ? setInterval(expireAuditFiles, expiryInterval).unref()
+  : undefined;
+void expireAuditFiles();
 
 const server = serve(
   { fetch: createApp({ checkDatabase, services }).fetch, port, hostname },
@@ -69,6 +81,7 @@ let shuttingDown = false;
 function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
+  clearInterval(auditCleanup);
   server.close(() => {
     pool.end().finally(() => process.exit(0));
   });

@@ -9,8 +9,21 @@ import {
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Alert,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  ActivityPanel,
+  type AuditAccess,
+  activityTabLabel,
+  useRecordActivity,
+} from "../audit/ui";
 import { Note } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
@@ -95,6 +108,7 @@ export function TypeScreen({
   onUnreachable,
   onLost,
   onBack,
+  audit = null,
 }: {
   id: string;
   /** The type as the list has it, shown until the page answers. */
@@ -113,6 +127,8 @@ export function TypeScreen({
   onUnreachable: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onBack: () => void;
+  /** Hum's audit trail at this site: Activity uses its one entry layout. */
+  audit?: AuditAccess | null;
 }) {
   const { colors, platform, fontScale } = useShell();
   const insets = useSafeAreaInsets();
@@ -123,6 +139,8 @@ export function TypeScreen({
   );
   const [load, setLoad] = useState<Load>("asking");
   const [tab, setTab] = useState<"details" | "activity">("details");
+  const activity = useRecordActivity(audit, "asset_type", id);
+  const trailActivity = audit?.maySee === true;
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [problem, setProblem] = useState<{
     text: string;
@@ -650,53 +668,62 @@ export function TypeScreen({
     </>
   );
 
-  const activityList = !detail ? (
-    <View style={styles.pad}>
-      {load === "asking" ? (
-        <SkeletonRows rows={4} />
-      ) : (
-        <HumText type="body" color={colors.textSecondary}>
-          {typePage.activityOffline}
-        </HumText>
-      )}
-    </View>
-  ) : detail.activity.length === 0 ? (
-    <HumText type="body" color={colors.textSecondary} style={styles.pad}>
-      {typePage.noActivity}
-    </HumText>
-  ) : (
-    <Section bare>
-      {detail.activity.map((entry) => {
-        const changes = activityChanges(entry);
-        const meta = activityCopy.meta(
-          timeLabel(entry.at, site.time_zone),
-          entry.actor,
-        );
-        return (
-          <View
-            key={entry.id}
-            accessible
-            accessibilityLabel={[activityTitle(entry), meta, ...changes].join(
-              ", ",
-            )}
-            style={styles.entry}
-          >
-            <HumText type="body-large" color={colors.textPrimary}>
-              {activityTitle(entry)}
-            </HumText>
-            <HumText type="body" color={colors.textSecondary}>
-              {meta}
-            </HumText>
-            {changes.map((line) => (
-              <HumText key={line} type="body" color={colors.textSecondary}>
-                {line}
+  const activityList =
+    trailActivity && audit ? (
+      <View style={ios ? styles.bleed : null}>
+        <ActivityPanel
+          activity={activity}
+          access={audit}
+          name={from?.name ?? detail?.type.name ?? ""}
+        />
+      </View>
+    ) : !detail ? (
+      <View style={styles.pad}>
+        {load === "asking" ? (
+          <SkeletonRows rows={4} />
+        ) : (
+          <HumText type="body" color={colors.textSecondary}>
+            {typePage.activityOffline}
+          </HumText>
+        )}
+      </View>
+    ) : detail.activity.length === 0 ? (
+      <HumText type="body" color={colors.textSecondary} style={styles.pad}>
+        {typePage.noActivity}
+      </HumText>
+    ) : (
+      <Section bare>
+        {detail.activity.map((entry) => {
+          const changes = activityChanges(entry);
+          const meta = activityCopy.meta(
+            timeLabel(entry.at, site.time_zone),
+            entry.actor,
+          );
+          return (
+            <View
+              key={entry.id}
+              accessible
+              accessibilityLabel={[activityTitle(entry), meta, ...changes].join(
+                ", ",
+              )}
+              style={styles.entry}
+            >
+              <HumText type="body-large" color={colors.textPrimary}>
+                {activityTitle(entry)}
               </HumText>
-            ))}
-          </View>
-        );
-      })}
-    </Section>
-  );
+              <HumText type="body" color={colors.textSecondary}>
+                {meta}
+              </HumText>
+              {changes.map((line) => (
+                <HumText key={line} type="body" color={colors.textSecondary}>
+                  {line}
+                </HumText>
+              ))}
+            </View>
+          );
+        })}
+      </Section>
+    );
 
   const banners = (
     <>
@@ -758,6 +785,7 @@ export function TypeScreen({
       title={null}
       status={status}
       onBack={onBack}
+      onScroll={tab === "activity" ? activity.onScroll : undefined}
       menu={moreActions.length > 0 ? openMore : null}
       bottomPad={bringBack ? spacing["3xl"] * 2 : 0}
       pinned={
@@ -794,8 +822,9 @@ export function TypeScreen({
             { value: "details", label: typePage.details },
             {
               value: "activity",
-              label:
-                activityCount === undefined
+              label: trailActivity
+                ? activityTabLabel(activity)
+                : activityCount === undefined
                   ? typePage.activity
                   : typePage.activityCount(activityCount),
             },
@@ -876,12 +905,14 @@ function Frame({
   menu,
   pinned,
   bottomPad = 0,
+  onScroll,
   children,
 }: {
   title: string | null;
   status: ShellStatus;
   onBack: () => void;
   menu: (() => void) | null;
+  onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
   pinned?: React.ReactNode;
   bottomPad?: number;
   children: React.ReactNode;
@@ -914,6 +945,8 @@ function Frame({
         }
       />
       <ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={100}
         contentContainerStyle={[
           ios ? styles.iosBody : styles.androidBody,
           { paddingBottom: insets.bottom + spacing["3xl"] + bottomPad },
@@ -1000,6 +1033,7 @@ const styles = StyleSheet.create({
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },
   androidBody: { gap: 0 },
+  bleed: { marginHorizontal: -spacing.lg },
   pad: { padding: spacing.lg },
   margin: { marginHorizontal: spacing.lg, marginVertical: spacing.sm },
   notePad: {

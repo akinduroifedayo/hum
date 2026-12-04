@@ -135,6 +135,7 @@ const glyphs = {
       { circle: [15, 16, 2] },
     ],
   },
+  phone: { shapes: [{ rect: [6, 2, 12, 20, 2] }, { d: "M11 18h2" }] },
   "no-connection": {
     shapes: [
       {

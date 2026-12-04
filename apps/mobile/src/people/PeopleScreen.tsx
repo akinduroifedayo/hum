@@ -28,6 +28,7 @@ import {
 import { Alert, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Segments } from "../asset-types/ui";
+import type { AuditAccess } from "../audit/ui";
 import { Icon } from "../shell/icons";
 import { fabSize, largeTextScale } from "../shell/layout.ts";
 import type { Connection, ShellStatus } from "../shell/sync.ts";
@@ -75,6 +76,8 @@ export function PeopleScreen({
   onChanged,
   onLost,
   onClose,
+  audit = null,
+  initialPersonId,
 }: {
   view: SessionView;
   /** The open site, whose people the list shows. */
@@ -88,6 +91,9 @@ export function PeopleScreen({
   onChanged: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
+  /** Hum's audit trail at this site, for each person's Activity. */
+  audit?: AuditAccess | null;
+  initialPersonId?: string;
 }) {
   const { colors, platform, scheme, fontScale } = useShell();
   const insets = useSafeAreaInsets();
@@ -100,7 +106,9 @@ export function PeopleScreen({
   const [reach, setReach] = useState<Reach>("asking");
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"people" | "roles">("people");
-  const [layers, setLayers] = useState<Layer[]>([]);
+  const [layers, setLayers] = useState<Layer[]>(() =>
+    initialPersonId ? [{ kind: "person", id: initialPersonId, row: null }] : [],
+  );
   const listRequest = useRef(0);
   const { connected, notice } = sitesStatus(reach, connection);
   // People change only once this screen's own request has the latest list.
@@ -408,6 +416,7 @@ export function PeopleScreen({
           }
           onLost={onLost}
           onBack={pop}
+          audit={audit}
         />
       ) : null}
       {top?.kind === "add" && list ? (

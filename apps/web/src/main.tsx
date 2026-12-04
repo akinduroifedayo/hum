@@ -8,11 +8,13 @@ import "./people.css";
 import "./locations.css";
 import "./asset-types.css";
 import "./assets.css";
+import "./audit.css";
 import { can, type Role, sampleSession, withRole } from "@hum/session";
 import { StrictMode, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { createPreviewAssetTypesApi } from "./asset-types/preview-api.ts";
+import { createAuditApi } from "./audit-api.ts";
 import { AuthApp } from "./auth/AuthApp.tsx";
 import { memoryStore } from "./device.ts";
 import { createPreviewLocationsApi } from "./locations/preview-api.ts";
@@ -57,6 +59,7 @@ function Preview({ role }: { role: Role }) {
   };
   const api = useMemo(() => createSitesApi(), []);
   const peopleApi = useMemo(() => createPeopleApi(), []);
+  const audit = useMemo(() => ({ api: createAuditApi() }), []);
   const locationsApi = useMemo(() => createPreviewLocationsApi(), []);
   const assetTypes = useMemo(
     () => ({
@@ -99,6 +102,7 @@ function Preview({ role }: { role: Role }) {
       locationsApi={locationsApi}
       assetsApi={assetsApi}
       assetTypes={assetTypes}
+      audit={audit}
       sync={{ kind: "synced" }}
       onSignOut={() => window.location.assign("/")}
     />
