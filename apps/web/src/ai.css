@@ -20,6 +20,7 @@
 }
 .ai-section {
   max-width: 760px;
+  container: ai-content / inline-size;
   margin: 0;
   padding: 0 var(--space-3xl) var(--space-2xl);
   border: 0;
@@ -78,6 +79,9 @@
   padding: var(--space-sm) 0;
   border-bottom: 1px solid var(--border-hairline);
 }
+.ai-switch-row {
+  flex-wrap: nowrap;
+}
 .ai-row-text {
   flex: 1 1 260px;
   display: grid;
@@ -85,6 +89,7 @@
   min-width: 0;
 }
 .ai-row-label {
+  min-inline-size: 0;
   font-size: 14px;
   font-weight: 500;
   overflow-wrap: anywhere;
@@ -100,6 +105,9 @@
   align-items: center;
   gap: var(--space-md);
   margin-left: auto;
+}
+.ai-switch-row > .ai-lane {
+  flex: 0 0 var(--action-tile);
 }
 .ai-provider-value {
   color: var(--text-secondary);
@@ -147,10 +155,7 @@
   font-size: var(--helper-size);
 }
 .ai-selected {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-unit);
-  color: var(--signal-clear-text);
+  color: var(--text-secondary);
   font-size: var(--helper-size);
   font-weight: 500;
 }
@@ -287,8 +292,11 @@
   display: grid;
   gap: var(--space-md);
 }
-.ai-actions > p {
+.ai-data-note {
   margin: 0;
+}
+.ai-setup-action {
+  min-height: var(--action-tile);
 }
 .ai-buttons {
   display: flex;
@@ -296,8 +304,15 @@
   gap: var(--space-sm);
 }
 
-.shell.is-compact .ai-section {
+.shell.is-compact .ai-section,
+.shell.is-compact .ai-body .sites-title {
   padding-inline: var(--compact-gutter);
+}
+
+@container ai-content (width < 15rem) {
+  .ai-switch-row {
+    flex-wrap: wrap;
+  }
 }
 .shell.is-compact .ai-panel > * {
   max-width: none;

@@ -58,7 +58,7 @@ export function aiSummary(view: AiSettingsView): {
   const mode = AI_MODE_LABELS[view.mode];
   switch (status.kind) {
     case "off":
-      return { mode, provider: aiCopy.noProvider, note: aiCopy.offNote };
+      return { mode, provider: aiCopy.noProvider, note: aiCopy.manualWork };
     case "ready":
       return { mode, provider: status.provider.label, note: null };
     case "unavailable":
@@ -98,23 +98,28 @@ export interface AiFeatureRow {
   feature: AiFeature;
   label: string;
   on: boolean;
+  editable: boolean;
   /** What it sends now, or why it sends nothing. */
   detail: string;
 }
 
 export function aiFeatureRows(view: AiSettingsView): AiFeatureRow[] {
+  const siteOn = view.mode !== "off";
   return aiFeatures.map((feature) => {
     const on = view.features[feature];
     const sends = aiFeatureSends(view, feature);
     return {
       feature,
       label: AI_FEATURES[feature].label,
-      on,
-      detail: !on
-        ? aiCopy.sendsNothingOff
-        : sends.length > 0
-          ? aiCopy.sends(sends)
-          : aiCopy.sendsNothingSite,
+      on: siteOn && on,
+      editable: siteOn,
+      detail: !siteOn
+        ? aiCopy.sendsNothingSite
+        : !on
+          ? aiCopy.sendsNothingOff
+          : sends.length > 0
+            ? aiCopy.sends(sends)
+            : aiCopy.sendsNothingUnavailable,
     };
   });
 }

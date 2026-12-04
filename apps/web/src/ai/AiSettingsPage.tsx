@@ -81,6 +81,7 @@ export function AiSettingsPage({
   const [failed, setFailed] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerId = useId();
+  const drawerRef = useRef<HTMLElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLElement>(null);
   const requestNumber = useRef(0);
@@ -222,6 +223,7 @@ export function AiSettingsPage({
             onClick={closeDrawer}
           />
           <aside
+            ref={drawerRef}
             id={drawerId}
             className={`shell-tray settings-tray is-drawer${drawerOpen ? " is-open" : ""}`}
             aria-label={sitesCopy.settings}
@@ -251,7 +253,12 @@ export function AiSettingsPage({
               aria-label={sitesCopy.openSettingsTray}
               aria-expanded={drawerOpen}
               aria-controls={drawerId}
-              onClick={() => setDrawerOpen(true)}
+              onClick={() => {
+                setDrawerOpen(true);
+                requestAnimationFrame(() =>
+                  drawerRef.current?.querySelector("button")?.focus(),
+                );
+              }}
             >
               <Icon id="sidebar" size={16} />
             </button>
@@ -491,7 +498,7 @@ function Overview({
             onClick={(event) => onChange(event.currentTarget)}
           >
             <span className="ai-row-text">
-              <span className="ai-row-label">{aiCopy.providerSetup}</span>
+              <span className="ai-row-label">{aiCopy.providerSetupRow}</span>
               <span className="ai-row-detail">{aiCopy.providerOptions}</span>
             </span>
             <Icon id="chevron-right" size={14} />
@@ -516,7 +523,7 @@ function Overview({
         <ul className="ai-features">
           {view
             ? aiFeatureRows(view).map((row) => (
-                <li key={row.feature} className="ai-row">
+                <li key={row.feature} className="ai-row ai-switch-row">
                   <button
                     className="ai-row-text ai-row-link"
                     type="button"
@@ -538,7 +545,7 @@ function Overview({
                       describedBy={`ai-${row.feature}-detail`}
                       checked={row.on}
                       busy={pending === row.feature}
-                      disabled={disabled}
+                      disabled={disabled || !row.editable}
                       onChange={(on) => onToggle(row.feature, on, row.label)}
                     />
                   </div>
@@ -578,20 +585,21 @@ function FeatureSetting({
   const [on, setOn] = useState(view.features[feature]);
   const provider =
     view.status.kind === "ready" ? view.status.provider.label : null;
-  const toggleLabel = aiCopy.useFeature(label);
+  const siteDisabled = view.mode === "off";
+  const toggleLabel = aiCopy.useFeature[feature];
   return (
     <>
       <div className="sites-title">
         <h1 className="hum-type-title-page">{label}</h1>
       </div>
       <section className="ai-section ai-feature">
-        <div className="ai-row">
+        <div className="ai-row ai-switch-row">
           <span className="ai-row-label">{toggleLabel}</span>
           <div className="ai-lane">
             <AiSwitch
               label={toggleLabel}
-              checked={on}
-              disabled={disabled}
+              checked={!siteDisabled && on}
+              disabled={disabled || siteDisabled}
               onChange={setOn}
             />
           </div>
@@ -600,10 +608,14 @@ function FeatureSetting({
           {provider ? (
             <>
               <strong>{aiCopy.dataSent(provider)}</strong>
-              <span>{aiCopy.sends(sends.map(({ label }) => label))}.</span>
+              <span>{aiCopy.sends(sends.map(({ label }) => label))}</span>
             </>
           ) : (
-            <span>{aiCopy.sendsNothingSite}</span>
+            <span>
+              {siteDisabled
+                ? aiCopy.sendsNothingSite
+                : aiCopy.sendsNothingUnavailable}
+            </span>
           )}
           <span>{aiCopy.noTraining}</span>
         </div>
@@ -619,7 +631,7 @@ function FeatureSetting({
           <button
             type="button"
             className="hum-btn hum-btn--primary"
-            disabled={disabled || on === view.features[feature]}
+            disabled={disabled || siteDisabled || on === view.features[feature]}
             onClick={() => onSave(on)}
           >
             {aiCopy.saveFeature}
@@ -675,7 +687,7 @@ function ProviderSetup({
   const cancel = useCallback(() => {
     const was = state.open;
     dispatch({ type: "cancel", view });
-    if (was) setUpRefs.current.get(was)?.focus();
+    if (was) requestAnimationFrame(() => setUpRefs.current.get(was)?.focus());
   }, [state.open, view]);
 
   useEffect(() => {
@@ -756,10 +768,7 @@ function ProviderSetup({
                 </label>
                 <div className="ai-lane">
                   {row.trailing === "selected" ? (
-                    <span className="ai-selected">
-                      <Icon id="check" size={14} />
-                      {aiCopy.selected}
-                    </span>
+                    <span className="ai-selected">{aiCopy.selected}</span>
                   ) : null}
                   {blocked ? (
                     <span className="ai-muted">
@@ -771,9 +780,10 @@ function ProviderSetup({
                     <button
                       ref={(el) => {
                         if (el) setUpRefs.current.set(setupMode, el);
+                        else setUpRefs.current.delete(setupMode);
                       }}
                       type="button"
-                      className="hum-btn hum-btn--secondary"
+                      className="ai-text-button ai-setup-action"
                       disabled={checking}
                       onClick={() =>
                         dispatch({ type: "choose", mode: setupMode })
@@ -800,9 +810,10 @@ function ProviderSetup({
         })}
       </fieldset>
       <div className="ai-section ai-actions">
-        <p className="hum-type-body ai-muted" id={`${groupId}-note`}>
-          {aiCopy.dataFollows}
-        </p>
+        <div className="ai-banner ai-data-note" id={`${groupId}-note`}>
+          <strong>{aiCopy.dataFollows}</strong>
+          <span>{aiCopy.dataFollowsBody}</span>
+        </div>
         {state.phase.kind === "check_failed" ? (
           <SheetNote tone="redline" title={state.phase.text} body="" />
         ) : state.phase.kind === "error" ? (

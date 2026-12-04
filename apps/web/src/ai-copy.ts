@@ -1,12 +1,15 @@
 import type { AiSetupMode } from "@hum/session";
 
+const dataList = new Intl.ListFormat("en", { type: "conjunction" });
+
 export const aiCopy = {
   ai: "AI settings",
   settings: "Settings",
   providerSetup: "AI provider setup",
+  providerSetupRow: "Provider setup",
   noTraining: "Customer data is never used for model training.",
   onTitle: "AI is on",
-  offTitle: "AI is off",
+  offTitle: "AI is off for this site",
   unavailableTitle: "AI provider couldn’t be reached",
   manualWork:
     "Every feature works with AI off. People can enter close-out fields by hand.",
@@ -15,8 +18,6 @@ export const aiCopy = {
   providerGroup: "Provider",
   providerOptions: "On · Own key · Own agent · Local model on self-host · Off",
   noProvider: "None",
-  offNote:
-    "AI is off for this site. No data is sent and manual work is unaffected.",
   notConfigured:
     "Hum’s AI provider isn’t set up for this installation yet, so nothing is sent. Manual work is unaffected.",
   profileRemoved: (provider: string) =>
@@ -24,12 +25,20 @@ export const aiCopy = {
   unreachable: "Close-out and other work are still available by hand.",
   siteChanged: (on: boolean) => `AI turned ${on ? "on" : "off"} at this site.`,
   features: "Features",
-  sends: (kinds: readonly string[]) => `Sends ${kinds.join(", ")}`,
+  sends: (kinds: readonly string[]) => `Sends ${dataList.format(kinds)}.`,
   sendsNothingOff: "Off. Sends nothing.",
-  sendsNothingSite: "Sends nothing while AI isn’t running at this site.",
+  sendsNothingSite: "Sends nothing while AI is off at this site.",
+  sendsNothingUnavailable: "Sends nothing while the provider is unavailable.",
   featureSaved: (feature: string, on: boolean) =>
     `${feature} turned ${on ? "on" : "off"}.`,
-  useFeature: (label: string) => `Use AI for ${label}`,
+  useFeature: {
+    structured_close_out: "Use AI for structured close-out",
+    ask_hum: "Use Ask Hum",
+    triage_suggestions: "Use AI for triage suggestions",
+    pm_drafts: "Use AI for PM drafts",
+    week_drafts: "Use AI for week drafts",
+    purchase_suggestions: "Use AI for purchase suggestions",
+  },
   dataSent: (provider: string) => `Data sent to ${provider}`,
   saveFeature: "Save feature setting",
   proposalNote:
@@ -45,8 +54,9 @@ export const aiCopy = {
     `You no longer manage AI settings at ${site}. Ask an Admin there if you need access.`,
   staleBody:
     "Another Admin changed AI settings. Review the latest settings, then save again.",
-  dataFollows:
-    "Data follows the provider: each feature sends what it lists to the mode chosen here.",
+  dataFollows: "Data follows the provider",
+  dataFollowsBody:
+    "A local model on self-host keeps AI processing on site. Review what each feature sends before saving.",
   modes: "Provider mode",
   selected: "Selected",
   setUp: "Set up",

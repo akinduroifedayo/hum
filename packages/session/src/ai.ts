@@ -25,53 +25,53 @@ export const AI_FEATURES: Record<
   structured_close_out: {
     label: "Structured close-out",
     sends: [
-      { field: "recording", label: "Recording" },
-      { field: "transcript", label: "Spoken note transcript" },
-      { field: "photos", label: "Selected close-out photo" },
-      { field: "work_type", label: "Work type" },
-      { field: "asset", label: "Asset name and type" },
-      { field: "pick_lists", label: "Problem, cause and remedy lists" },
+      { field: "recording", label: "the recording" },
+      { field: "transcript", label: "spoken note transcript" },
+      { field: "photos", label: "selected close-out photo" },
+      { field: "work_type", label: "work type" },
+      { field: "asset", label: "asset name and type" },
+      { field: "pick_lists", label: "problem, cause and remedy lists" },
     ],
   },
   ask_hum: {
     label: "Ask Hum",
     sends: [
-      { field: "question", label: "The question asked" },
+      { field: "question", label: "the question asked" },
       {
         field: "sources",
-        label: "Records, manual pages and readings it may cite",
+        label: "records, manual pages and readings it may cite",
       },
     ],
   },
   triage_suggestions: {
     label: "Triage suggestions",
     sends: [
-      { field: "request_text", label: "Request text" },
-      { field: "photos", label: "Request photos" },
-      { field: "place", label: "Asset and location" },
+      { field: "request_text", label: "request text" },
+      { field: "photos", label: "request photos" },
+      { field: "place", label: "asset and location" },
     ],
   },
   pm_drafts: {
     label: "PM drafts",
     sends: [
-      { field: "asset_type", label: "Asset type and nameplate" },
-      { field: "manual_pages", label: "Manual pages" },
+      { field: "asset_type", label: "asset type and nameplate" },
+      { field: "manual_pages", label: "manual pages" },
     ],
   },
   week_drafts: {
     label: "Week drafts",
     sends: [
       { field: "due_pms", label: "PMs due" },
-      { field: "open_work", label: "Open work orders" },
-      { field: "crew_hours", label: "Crew hours available" },
+      { field: "open_work", label: "open work orders" },
+      { field: "crew_hours", label: "crew hours available" },
     ],
   },
   purchase_suggestions: {
     label: "Purchase suggestions",
     sends: [
-      { field: "parts_used", label: "Parts used" },
-      { field: "stock", label: "Stock levels" },
-      { field: "open_orders", label: "Open orders" },
+      { field: "parts_used", label: "parts used" },
+      { field: "stock", label: "stock levels" },
+      { field: "open_orders", label: "open orders" },
     ],
   },
 };

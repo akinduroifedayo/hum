@@ -79,7 +79,7 @@ describe("AI settings overview (#164)", () => {
     });
     assert.equal(
       aiSummary(view({ mode: "off", status: { kind: "off" } })).note,
-      aiCopy.offNote,
+      aiCopy.manualWork,
     );
     const cloud = aiSummary(
       view({
@@ -109,10 +109,22 @@ describe("AI settings overview (#164)", () => {
     const triage = rows.find((r) => r.feature === "triage_suggestions");
     assert.equal(
       triage?.detail,
-      "Sends Request text, Request photos, Asset and location",
+      "Sends request text, request photos, and asset and location.",
     );
     const off = aiFeatureRows(view({ mode: "off", status: { kind: "off" } }));
-    assert.ok(off.every((r) => r.on && r.detail === aiCopy.sendsNothingSite));
+    assert.ok(
+      off.every(
+        (r) => !r.on && !r.editable && r.detail === aiCopy.sendsNothingSite,
+      ),
+    );
+    const onAgain = aiFeatureRows(
+      view({ features: { ...view().features, ask_hum: false } }),
+    );
+    assert.equal(onAgain.find((r) => r.feature === "ask_hum")?.on, false);
+    assert.equal(
+      onAgain.find((r) => r.feature === "triage_suggestions")?.on,
+      true,
+    );
   });
 });
 
