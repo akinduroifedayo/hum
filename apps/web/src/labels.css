@@ -114,6 +114,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-sm);
+  box-sizing: border-box;
   width: max-content;
   max-width: calc(100% - 24px);
   padding: var(--space-sm) var(--space-md);
@@ -212,6 +213,9 @@
   }
 }
 @media (max-width: 420px) {
+  .lbl-selection-bar > .hum-btn--primary span {
+    display: none;
+  }
   .sheet-head:has(.lbl-header-print) .sheet-tray-button > span,
   .sheet-head:has(.lbl-header-print) .loc-compact-label {
     display: none;
