@@ -120,7 +120,8 @@ export function AndroidMovePicker({
             : words.moveChildCount(tree.children(item.id).length);
         const path = searching ? moveDestinationPath(tree, site, item) : null;
         const detail = item.here ? words.hereNow : countText;
-        const code = item.kind === "asset" ? item.code : null;
+        const codePrefix =
+          item.kind === "asset" && item.code ? `${item.code} · ` : null;
         return (
           <View
             style={[
@@ -154,10 +155,9 @@ export function AndroidMovePicker({
                   {item.name}
                 </HumText>
                 <HumText type="meta" color={colors.textSecondary}>
-                  {code ? (
+                  {codePrefix ? (
                     <HumText type="meta" mono color={colors.textSecondary}>
-                      {code}
-                      {" · "}
+                      {codePrefix}
                     </HumText>
                   ) : null}
                   {detail}
