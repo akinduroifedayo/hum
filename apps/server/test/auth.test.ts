@@ -6,12 +6,8 @@ import { freshDatabase } from "@hum/db/testing";
 import type { SessionView, SetupRequest } from "@hum/session";
 import pg from "pg";
 import { createApp } from "../src/app.ts";
-import {
-  createAuthService,
-  SESSIONS_ACTOR,
-  SIGN_IN_ACTOR,
-} from "../src/auth.ts";
-import { createSyncService } from "../src/sync.ts";
+import { SESSIONS_ACTOR, SIGN_IN_ACTOR } from "../src/auth.ts";
+import { services } from "./sync-harness.ts";
 
 // Invented sample data only.
 const PASSWORD = "pump room seven key";
@@ -40,10 +36,10 @@ function setupBody(overrides: Partial<SetupRequest> = {}): SetupRequest {
 
 async function start() {
   const db = await freshDatabase();
-  const auth = createAuthService({ pool: db.appPool });
+  const appServices = services(db.appPool);
   const app = createApp({
     checkDatabase: async () => ({ version: "test" }),
-    services: { auth, sync: createSyncService({ pool: db.appPool }) },
+    services: appServices,
   });
   const post = (path: string, body: unknown, headers = {}, base = BASE) =>
     app.request(`${base}${path}`, {
@@ -53,7 +49,7 @@ async function start() {
     });
   const get = (path: string, headers = {}) =>
     app.request(`${BASE}${path}`, { headers });
-  return { ...db, auth, app, post, get };
+  return { ...db, auth: appServices.auth, app, post, get };
 }
 
 type Server = Awaited<ReturnType<typeof start>>;
@@ -176,6 +172,7 @@ describe("first run (Sites rule 10, Foundation rule 7)", () => {
             code: "D02",
             name: "Dallas Plant 02",
             time_zone: "America/Chicago",
+            currency: "USD",
             roles: ["Admin"],
           },
         ],
@@ -198,6 +195,8 @@ describe("first run (Sites rule 10, Foundation rule 7)", () => {
     assert.deepEqual(
       written.map((r) => [r.table_name, r.created_by]),
       [
+        // The 34 starter asset types, made in the same transaction.
+        "asset_type",
         "auth_session",
         "login",
         "organisation",
@@ -525,6 +524,13 @@ describe("signing in and out", () => {
       ),
     );
     const old = await seen();
+    const status = await s.get("/api/session/status", {
+      cookie: `hum_session=${token}`,
+    });
+    assert.equal(status.status, 204);
+    assert.equal(status.headers.get("cache-control"), "no-store");
+    assert.equal(status.headers.get("set-cookie"), null);
+    assert.equal(await seen(), old);
     await s.get("/api/session", bearer);
     assert.ok(((await seen()) ?? 0) > (old ?? 0));
     assert.equal((await audits()).length, before);
@@ -681,10 +687,7 @@ describe("repeated wrong tries pause sign-in (Foundation rule 8)", () => {
       const servers = pools.map((pool) =>
         createApp({
           checkDatabase: async () => ({ version: "test" }),
-          services: {
-            auth: createAuthService({ pool }),
-            sync: createSyncService({ pool }),
-          },
+          services: services(pool),
         }),
       );
       const answers = await Promise.all(
@@ -740,8 +743,6 @@ describe("repeated wrong tries pause sign-in (Foundation rule 8)", () => {
     await backdatedTries(email, [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
     assert.equal((await signIn(`other.${email}`)).status, 401);
   });
-
-  it.todo("an Admin can unlock sign-in sooner (#66)");
 });
 
 describe("text the database can't hold (U+0000, over-long fields)", () => {

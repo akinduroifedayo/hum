@@ -1,7 +1,6 @@
-import { currentRole, currentSite, type Session } from "@hum/session";
+import { currentSite, type Session } from "@hum/session";
 import {
   disabledOpacity,
-  type HumColors,
   humTheme,
   type NativePlatform,
   radius,
@@ -17,14 +16,9 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  comingLater,
-  emptyAssets,
-  emptyInbox,
-  header,
-  syncError,
-  toast,
-} from "./copy.ts";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
+import { comingLater, emptyInbox, header, syncError, toast } from "./copy.ts";
 import { Icon, type IconName } from "./icons";
 import {
   chip,
@@ -33,23 +27,26 @@ import {
   headerLayout,
   messageLayout,
   messagePad,
-  pill,
   screenMargin,
   tabLabelMaxScale,
   touchTarget,
 } from "./layout.ts";
+import { EmptyState, NoConnection, SyncPill } from "./parts";
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
-import { type ShellStatus, syncPill, type Tone } from "./sync.ts";
+import type { ManageOverlay } from "./sheet.ts";
+import { type ShellStatus, shownSyncError, syncPill } from "./sync.ts";
 import {
-  addButton,
   defaultTab,
   hasAddButton,
+  mayAdd,
   type TabId,
   tabById,
   tabs,
 } from "./tabs.ts";
 import { HumText, inverse, Press, ShellProvider, useShell } from "./ui";
+
+export { SyncPill } from "./parts";
 
 const tabIcons: Record<TabId, IconName> = {
   today: "today",
@@ -59,52 +56,6 @@ const tabIcons: Record<TabId, IconName> = {
 };
 
 const messageDuration = 4000;
-
-function toneColors(colors: HumColors, tone: Tone) {
-  switch (tone) {
-    case "amber":
-      return { dot: colors.amber, text: colors.amberText, bg: colors.amberBg };
-    case "focus":
-      return { dot: colors.focus, text: colors.focus, bg: colors.focusBg };
-    case "clear":
-      return { dot: colors.clear, text: colors.clearText, bg: colors.clearBg };
-    case "redline":
-      return {
-        dot: colors.redline,
-        text: colors.redlineText,
-        bg: colors.redlineBg,
-      };
-  }
-}
-
-function SyncPill({ status }: { status: ShellStatus }) {
-  const { colors, platform, fontScale } = useShell();
-  const p = syncPill(status.sync);
-  const c = toneColors(colors, p.tone);
-  const borderRadius = platform === "ios" ? radius.pill : radius.md;
-  return (
-    <View
-      accessible
-      accessibilityLabel={p.spokenLabel}
-      style={[
-        styles.pill,
-        { backgroundColor: c.bg, borderRadius, gap: pill.gap * fontScale },
-      ]}
-    >
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          styles.pillBorder,
-          { borderColor: c.dot, borderRadius },
-        ]}
-      />
-      <View style={[styles.pillDot, { backgroundColor: c.dot }]} />
-      <HumText type="meta" mono color={c.text} style={styles.shrink}>
-        {p.label}
-      </HumText>
-    </View>
-  );
-}
 
 function Header({
   session,
@@ -203,136 +154,19 @@ function Header({
         <HumText type="body" color={colors.textSecondary}>
           {subtitle}
         </HumText>
-        {status.connection === "offline" ? (
-          <View accessible style={styles.offline}>
-            <Icon name="no-connection" size={18} color={colors.textMuted} />
-            <HumText type="body" color={colors.textSecondary}>
-              {header.noConnection}
-            </HumText>
-          </View>
-        ) : null}
+        {status.connection === "offline" ? <NoConnection /> : null}
       </View>
     </View>
   );
 }
 
-function EmptyState({
-  icon,
-  title,
-  body,
-  action,
-}: {
-  icon: IconName;
-  title: string;
-  body: string;
-  action: { label: string; onPress: () => void } | null;
-}) {
-  const { colors, scheme, platform } = useShell();
-  const dark = scheme === "dark";
-  const ios = platform === "ios";
-  return (
-    <View
-      style={[
-        styles.empty,
-        {
-          backgroundColor: colors.surface,
-          borderColor: dark || !ios ? colors.hairline : "transparent",
-          boxShadow: dark ? undefined : shadows.light.sheet,
-        },
-      ]}
-    >
-      <View
-        style={[
-          styles.emptyTile,
-          {
-            backgroundColor: dark
-              ? colors.surfaceElevated
-              : colors.surfaceSubtle,
-            borderColor: ios ? colors.hairline : "transparent",
-            borderRadius: ios ? radius.sheet : 16,
-          },
-        ]}
-      >
-        <Icon
-          name={icon}
-          size={30}
-          color={colors.textPrimary}
-          mutedColor={colors.textMuted}
-        />
-      </View>
-      <HumText
-        type={ios ? "title-section" : "title-page"}
-        color={colors.textPrimary}
-        accessibilityRole="header"
-        style={styles.center}
-      >
-        {title}
-      </HumText>
-      <HumText type="body" color={colors.textSecondary} style={styles.center}>
-        {body}
-      </HumText>
-      {action ? (
-        <Press
-          label={action.label}
-          onPress={action.onPress}
-          style={[
-            styles.tonal,
-            {
-              minHeight: touchTarget[platform].size,
-              borderRadius: ios ? radius.lg : radius.pill,
-              backgroundColor: dark
-                ? colors.surfaceElevated
-                : colors.surfaceSubtle,
-            },
-          ]}
-        >
-          <HumText
-            type="body"
-            color={colors.textPrimary}
-            style={styles.tonalText}
-          >
-            {action.label}
-          </HumText>
-        </Press>
-      ) : null}
-    </View>
-  );
-}
-
-function TabBody({
-  tab,
-  session,
-  onMessage,
-}: {
-  tab: TabId;
-  session: Session;
-  onMessage: (message: string) => void;
-}) {
-  if (tab === "inbox") {
-    return (
-      <EmptyState
-        icon="inbox"
-        title={emptyInbox.title}
-        body={emptyInbox.body}
-        action={null}
-      />
-    );
-  }
-  const site = currentSite(session).name;
-  const canAdd = addButton("assets", currentRole(session)) !== null;
+function InboxBody() {
   return (
     <EmptyState
-      icon="assets-tile"
-      title={emptyAssets.title}
-      body={canAdd ? emptyAssets.canAdd(site) : emptyAssets.readOnly(site)}
-      action={
-        canAdd
-          ? {
-              label: emptyAssets.addLocation,
-              onPress: () => onMessage(comingLater.addLocation),
-            }
-          : null
-      }
+      icon="inbox"
+      title={emptyInbox.title}
+      body={emptyInbox.body}
+      action={null}
     />
   );
 }
@@ -402,20 +236,14 @@ function TabItems({
   );
 }
 
-function Fab({
-  message,
-  onMessage,
-}: {
-  message: string;
-  onMessage: (m: string) => void;
-}) {
+function Fab({ label, onPress }: { label: string; onPress: () => void }) {
   const { colors, scheme, platform } = useShell();
   const fill = inverse(colors, scheme);
   const dark = scheme === "dark";
   return (
     <Press
-      label={header.add}
-      onPress={() => onMessage(message)}
+      label={label}
+      onPress={onPress}
       style={[
         styles.fab,
         {
@@ -529,8 +357,16 @@ export interface PhoneShellProps {
   status: ShellStatus;
   /** A message shown once when the shell opens, such as first run's done toast. */
   openingMessage?: string;
-  onSiteChange: (siteCode: string) => void;
+  onSiteChange: (siteCode: string) => boolean;
+  screen?: ManageOverlay | null;
+  onOpenScreen: (id: ManageOverlay) => void;
+  /** Live asset types the phone last saw at this site, for the sheet's row. */
+  typesCount: number | null;
   onSignOut: () => void;
+  onRetrySync: () => void;
+  /** The current site's locations, read from and written to the phone's store. */
+  locations: AssetsData;
+  onAssetsVisible: (visible: boolean) => void;
   sheetFooter?: ReactNode;
 }
 
@@ -543,30 +379,48 @@ export function PhoneShell(props: PhoneShellProps) {
 }
 
 function Frame({
-  session: initial,
+  session,
   status,
   openingMessage,
   onSiteChange,
+  screen,
+  onOpenScreen,
+  typesCount,
   onSignOut,
+  onRetrySync,
+  locations,
+  onAssetsVisible,
   sheetFooter,
 }: PhoneShellProps) {
   const { colors, scheme, platform } = useShell();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<TabId>(defaultTab);
-  const [siteCode, setSiteCode] = useState(initial.currentSiteCode);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [later, setLater] = useState<{ text: string } | null>(
     openingMessage ? { text: openingMessage } : null,
   );
-  const [dismissedError, setDismissedError] =
-    useState<ShellStatus["syncError"]>(null);
+  const [dismissedError, setDismissedError] = useState<number | null>(null);
   const [barHeight, setBarHeight] = useState(0);
 
-  const session = { ...initial, currentSiteCode: siteCode };
-  const add = addButton(tab, currentRole(session));
-  const centreBar = !hasAddButton(currentRole(session));
+  const site = currentSite(session);
+  const assets = useAssets(locations, site);
+  const held = session.rolesAt[session.currentSiteCode] ?? [];
+  const mayEdit = mayAdd("assets", held) && locations.edit !== null;
+  const add =
+    tab === "assets" &&
+    mayEdit &&
+    assets.query === null &&
+    assets.asset?.state !== "retired" &&
+    (!assets.asset || assets.level !== null)
+      ? {
+          label: assets.addLabel,
+          onPress: assets.add,
+        }
+      : null;
+  const centreBar = !hasAddButton(held);
   const ios = platform === "ios";
   const dark = scheme === "dark";
+  const pageColor = ios || dark ? colors.canvas : colors.surfaceElevated;
 
   useEffect(() => {
     if (!later) return;
@@ -579,15 +433,13 @@ function Frame({
     setSheetOpen(false);
     setLater({ text });
   };
+  useEffect(() => onAssetsVisible(tab === "assets"), [onAssetsVisible, tab]);
   const selectTab = (id: TabId) => {
     setTab(id);
     setLater(null);
   };
 
-  const error =
-    status.syncError && status.syncError !== dismissedError
-      ? status.syncError
-      : null;
+  const error = shownSyncError(status, dismissedError);
 
   const bottomInset = ios
     ? Math.max(insets.bottom - spacing.sm, spacing.lg)
@@ -597,39 +449,103 @@ function Frame({
     ? barHeight + bottomInset + spacing.md
     : fabBottom + (add ? fabSize + spacing.lg : 0);
 
+  // #53: leave a 16dp gap above and below the 56dp Android child-asset button.
+  const androidAssetClearance = fabSize + 2 * spacing.lg;
+  const assetsBottom =
+    !ios && assets.asset && add
+      ? barHeight + androidAssetClearance
+      : messagesBottom + spacing["3xl"];
+  const rootHeader = (
+    <Header
+      session={session}
+      status={status}
+      title={tabById(tab).label}
+      onOpenSheet={() => setSheetOpen(true)}
+      onMessage={showMessage}
+    />
+  );
+
   return (
     <View
       style={[
         styles.fill,
         {
-          backgroundColor: ios || dark ? colors.canvas : colors.surfaceElevated,
+          backgroundColor: pageColor,
         },
       ]}
     >
-      <View style={{ paddingTop: insets.top + spacing.sm }}>
-        <Header
-          session={session}
+      {tab === "assets" ? (
+        <AssetsTab
+          assets={assets}
+          data={locations}
           status={status}
-          title={tabById(tab).label}
-          onOpenSheet={() => setSheetOpen(true)}
+          mayEdit={mayEdit}
+          rootHeader={rootHeader}
+          top={insets.top + spacing.sm}
+          bottom={assetsBottom}
           onMessage={showMessage}
         />
-      </View>
-      <ScrollView
-        style={styles.fill}
-        contentContainerStyle={[
-          styles.body,
-          { paddingBottom: messagesBottom + spacing["3xl"] },
-        ]}
-      >
-        <TabBody tab={tab} session={session} onMessage={showMessage} />
-      </ScrollView>
+      ) : (
+        <>
+          <View style={{ paddingTop: insets.top + spacing.sm }}>
+            {rootHeader}
+          </View>
+          <ScrollView
+            style={styles.fill}
+            contentContainerStyle={[
+              styles.body,
+              { paddingBottom: messagesBottom + spacing["3xl"] },
+            ]}
+          >
+            <InboxBody />
+          </ScrollView>
+        </>
+      )}
 
+      {tab === "assets" && (ios || (assets.asset && add)) ? (
+        <View
+          pointerEvents="none"
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          style={[
+            styles.bottomFade,
+            ios
+              ? { bottom: 0, height: bottomInset + barHeight + spacing.xl }
+              : {
+                  bottom: barHeight,
+                  height: androidAssetClearance + spacing.sm,
+                },
+          ]}
+        >
+          <Svg width="100%" height="100%">
+            <Defs>
+              <LinearGradient
+                id="assets-bottom-fade"
+                x1="0%"
+                y1="0%"
+                x2="0%"
+                y2="100%"
+              >
+                <Stop offset="0%" stopColor={pageColor} stopOpacity="0" />
+                <Stop
+                  offset={ios ? "45%" : "55%"}
+                  stopColor={pageColor}
+                  stopOpacity="1"
+                />
+              </LinearGradient>
+            </Defs>
+            <Rect width="100%" height="100%" fill="url(#assets-bottom-fade)" />
+          </Svg>
+        </View>
+      ) : null}
       <View style={[styles.messages, { bottom: messagesBottom }]}>
         {error ? (
           <MessageCard
             message={{ kind: "sync-error", queued: error.queued }}
-            onAction={() => setDismissedError(error)}
+            onAction={() => {
+              setDismissedError(error.failureId);
+              onRetrySync();
+            }}
           />
         ) : null}
         {later ? (
@@ -664,9 +580,7 @@ function Frame({
           </View>
           {centreBar ? null : (
             <View style={styles.fabSlot}>
-              {add ? (
-                <Fab message={add.message} onMessage={showMessage} />
-              ) : null}
+              {add ? <Fab label={add.label} onPress={add.onPress} /> : null}
             </View>
           )}
         </View>
@@ -674,7 +588,7 @@ function Frame({
         <>
           {add ? (
             <View style={[styles.androidFab, { bottom: fabBottom }]}>
-              <Fab message={add.message} onMessage={showMessage} />
+              <Fab label={add.label} onPress={add.onPress} />
             </View>
           ) : null}
           <View
@@ -697,14 +611,22 @@ function Frame({
       )}
 
       <SiteSheet
-        visible={sheetOpen}
+        visible={sheetOpen && !screen}
         session={session}
         onClose={() => setSheetOpen(false)}
         onSelectSite={(code) => {
-          setSiteCode(code);
-          setSheetOpen(false);
-          onSiteChange(code);
+          if (onSiteChange(code)) setSheetOpen(false);
         }}
+        onOpenScreen={(id) => {
+          if (id === "locations") {
+            setSheetOpen(false);
+            assets.open(null);
+            selectTab("assets");
+          } else {
+            onOpenScreen(id);
+          }
+        }}
+        typesCount={typesCount}
         onMessage={showMessage}
         onSignOut={onSignOut}
         footer={sheetFooter}
@@ -714,8 +636,8 @@ function Frame({
 }
 
 const styles = StyleSheet.create({
+  bottomFade: { position: "absolute", left: 0, right: 0 },
   fill: { flex: 1 },
-  shrink: { flexShrink: 1 },
   center: { textAlign: "center" },
   header: { paddingHorizontal: screenMargin, gap: spacing.unit },
   topRow: {
@@ -750,16 +672,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   chipCode: { fontWeight: "600" },
-  pill: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexShrink: 1,
-    minHeight: pill.height,
-    paddingHorizontal: pill.padX,
-    paddingVertical: spacing.unit,
-  },
-  pillBorder: { borderWidth: 1, opacity: 0.35 },
-  pillDot: { width: pill.dot, height: pill.dot, borderRadius: radius.pill },
   scan: {
     alignItems: "center",
     justifyContent: "center",
@@ -774,41 +686,12 @@ const styles = StyleSheet.create({
     columnGap: spacing.md,
     rowGap: spacing.unit,
   },
-  offline: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit + 2,
-  },
   body: {
     flexGrow: 1,
     justifyContent: "center",
     paddingHorizontal: screenMargin,
     paddingTop: spacing.lg,
   },
-  empty: {
-    alignItems: "center",
-    gap: spacing.md,
-    padding: spacing["2xl"],
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  emptyTile: {
-    width: 60,
-    height: 60,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    marginBottom: spacing.sm,
-  },
-  tonal: {
-    alignSelf: "stretch",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  tonalText: { fontWeight: "600", textAlign: "center" },
   tabItems: { flex: 1, flexDirection: "row" },
   iosTab: {
     flex: 1,

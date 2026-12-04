@@ -1,0 +1,96 @@
+import {
+  ADD_FORM_ROLES,
+  ROLE_SUMMARIES,
+  type Role,
+  type Site,
+} from "@hum/session";
+import { iconSize } from "@hum/tokens";
+import { Field } from "../auth/Field.tsx";
+import { peopleCopy } from "../people-copy.ts";
+import { Icon } from "../shell/Icon.tsx";
+
+export function SitePicker({
+  value,
+  sites,
+  onPick,
+}: {
+  value: string;
+  sites: readonly Pick<Site, "id" | "code" | "name">[];
+  onPick: (siteId: string) => void;
+}) {
+  const site = sites.find((s) => s.id === value);
+  return (
+    <Field label={peopleCopy.site}>
+      {(control) => (
+        <div className="auth-input-wrap auth-chevron add-site-picker">
+          {site ? (
+            <span className="site-tile is-strong" aria-hidden="true">
+              {site.code}
+            </span>
+          ) : null}
+          <select
+            {...control}
+            className="hum-input auth-input has-trailing"
+            value={value}
+            onChange={(e) => onPick(e.target.value)}
+          >
+            {sites.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+          <Icon id="chevron-down" size={iconSize.compact} />
+        </div>
+      )}
+    </Field>
+  );
+}
+
+export function RolePicker({
+  title,
+  aside,
+  type,
+  name,
+  picked,
+  onPick,
+  onRemove,
+}: {
+  title: string;
+  aside: string;
+  type: "checkbox" | "radio";
+  name: string;
+  picked: readonly Role[];
+  onPick: (role: Role) => void;
+  onRemove?: () => void;
+}) {
+  return (
+    <fieldset className="add-roles">
+      <legend className="add-roles-head">
+        <span className="add-roles-title">{title}</span>
+        <span className="add-roles-aside">{aside}</span>
+      </legend>
+      <div className="add-roles-grid">
+        {ADD_FORM_ROLES.map((role) => (
+          <label key={role} className="add-role">
+            <input
+              type={type}
+              name={name}
+              checked={picked.includes(role)}
+              onChange={() => onPick(role)}
+            />
+            <span>
+              <span className="add-role-name">{role}</span>
+              <span className="add-role-summary">{ROLE_SUMMARIES[role]}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {onRemove ? (
+        <button type="button" className="add-remove" onClick={onRemove}>
+          {peopleCopy.remove}
+        </button>
+      ) : null}
+    </fieldset>
+  );
+}

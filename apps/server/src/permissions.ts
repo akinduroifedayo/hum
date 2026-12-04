@@ -1,0 +1,89 @@
+import type { Action } from "@hum/session";
+
+/**
+ * What lets a person through one server route. Every route the app serves is
+ * listed in `ROUTE_RULES`; `test/permissions.test.ts` fails CI on a route
+ * with no rule.
+ *
+ * - `action`: a row of the role table (`@hum/session` `permissions`), checked
+ *   against the roles the person holds where it acts (`src/access.ts`).
+ * - `sync`: each change needs what its table's `SYNC_REGISTRY` entry names.
+ * - `public`: no session; `why` says what stands in for one.
+ * - `identity`: a session, answering only about the signed-in person.
+ */
+export type RouteRule =
+  | { kind: "action"; action: Action }
+  | { kind: "sync" }
+  | { kind: "public"; why: string }
+  | { kind: "identity"; why: string };
+
+const health = { kind: "public", why: "health check, no data" } as const;
+const firstRun = {
+  kind: "public",
+  why: "first run, refused once the organisation exists",
+} as const;
+const link = {
+  kind: "public",
+  why: "the link token is the credential",
+} as const;
+const people = { kind: "action", action: "managePeople" } as const;
+const read = { kind: "action", action: "readSiteRecords" } as const;
+const masterData = {
+  kind: "action",
+  action: "editAssetsAndLocations",
+} as const;
+
+export const ROUTE_RULES = {
+  "GET /health": health,
+  "GET /api/health": health,
+  "GET /api/setup": firstRun,
+  "POST /api/setup": firstRun,
+  "POST /api/auth/sign-in": {
+    kind: "public",
+    why: "email and password are the credential",
+  },
+  "POST /api/auth/sign-out": {
+    kind: "public",
+    why: "ends only the session it is sent with",
+  },
+  "GET /api/session": { kind: "identity", why: "the person's own session" },
+  "GET /api/session/status": {
+    kind: "identity",
+    why: "whether the person's own session is still open",
+  },
+  "GET /api/sites": {
+    kind: "identity",
+    why: "the sites the person belongs to (Foundation rule 7)",
+  },
+  "POST /api/sites": { kind: "action", action: "editSites" },
+  "PATCH /api/sites/:id": { kind: "action", action: "editSites" },
+  "GET /api/people": people,
+  "POST /api/people": people,
+  "GET /api/people/:id": people,
+  "POST /api/people/:id/link": people,
+  "POST /api/people/:id/end-access": people,
+  "POST /api/people/:id/unlock": people,
+  "POST /api/people/:id/restore": people,
+  "PATCH /api/people/:id/roles": people,
+  "GET /api/links/:token": link,
+  "POST /api/links/:token": link,
+  "GET /api/sites/:siteId/locations": read,
+  "POST /api/sites/:siteId/locations": masterData,
+  "PATCH /api/locations/:id": masterData,
+  "GET /api/sites/:siteId/asset-types": read,
+  "POST /api/sites/:siteId/asset-types": {
+    kind: "action",
+    action: "editAssetTypes",
+  },
+  "GET /api/sites/:siteId/asset-types/:id": read,
+  "PATCH /api/sites/:siteId/asset-types/:id": {
+    kind: "action",
+    action: "editAssetTypes",
+  },
+  "GET /api/sites/:siteId/assets": read,
+  "POST /api/sites/:siteId/assets": masterData,
+  "GET /api/assets/:id": read,
+  "PATCH /api/assets/:id": masterData,
+  "POST /api/sync/pull": read,
+  "POST /api/sync/push": { kind: "sync" },
+} as const satisfies Record<string, RouteRule>;

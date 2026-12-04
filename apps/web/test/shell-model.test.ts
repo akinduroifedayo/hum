@@ -17,10 +17,7 @@ import {
 import { assertNoBannedTerms, designMd } from "./glossary.ts";
 
 const laterFeatures: LaterFeature[] = [
-  "newAsset",
-  "addLocation",
   "commandMenu",
-  "siteSwitcher",
   "manage",
   "conflictInbox",
 ];
@@ -42,8 +39,6 @@ function onScreenStrings(): string[] {
   });
   return [
     ...fromCopy,
-    copy.emptyBody("Dallas Plant 02"),
-    copy.noResults("pump-99"),
     ...modules.flatMap((m) => {
       const t = moduleTooltip(m);
       return [t.title, t.badge ?? "", t.body ?? "", moduleMessage(m) ?? ""];
@@ -142,27 +137,12 @@ describe("shell copy", () => {
       );
     }
     assert.equal(
-      laterVersionMessage("newAsset"),
-      "Adding assets is coming in a later version.",
-    );
-    assert.equal(
       laterVersionMessage("manage"),
       "The Manage menu is coming in a later version.",
     );
   });
 
-  it("names the site in the empty work sheet and the search query when nothing matches", () => {
-    assert.equal(
-      copy.emptyBody("Dallas Plant 02"),
-      "Build your location and asset tree for Dallas Plant 02 to print QR labels and record every change in the audit trail.",
-    );
-    assert.equal(
-      copy.emptyBodyReadOnly("Dallas Plant 02"),
-      "No assets have been added to Dallas Plant 02 yet.",
-    );
-    assert.equal(copy.noResults("pump-99"), 'No results for "pump-99"');
-    assert.equal(copy.assetCount(0), "0 assets");
-    assert.equal(copy.assetCount(1), "1 asset");
+  it("names the role and the site in the account menu", () => {
     assert.equal(
       copy.roleAtSite("Admin", "Dallas Plant 02"),
       "Admin · Dallas Plant 02",

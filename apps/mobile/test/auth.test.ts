@@ -4,11 +4,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import type { SessionView } from "@hum/session";
-import { DeviceStore, TransportError } from "@hum/sync/device";
+import { DeviceStore, SyncEngine, TransportError } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { authApi } from "../src/auth/api.ts";
+import { siteChoices } from "../src/auth/choose-site.ts";
 import * as copy from "../src/auth/copy.ts";
-import { firstRun, sessionEnded, signIn, signOut } from "../src/auth/copy.ts";
+import {
+  chooseSite,
+  firstRun,
+  sessionEnded,
+  signIn,
+  signOut,
+} from "../src/auth/copy.ts";
 import { newDeviceId } from "../src/auth/device-id.ts";
 import {
   emptyForm,
@@ -34,7 +41,7 @@ import {
 } from "../src/auth/profile.ts";
 import type { Saved } from "../src/auth/saved.ts";
 import { displayServer, normaliseServer } from "../src/auth/server.ts";
-import { liveStatus } from "../src/shell/sync.ts";
+import { liveStatus, shownSyncError } from "../src/shell/sync.ts";
 import { storeFileName, watchSession } from "../src/sync/person-store.ts";
 
 const HUM_CLOUD = "http://127.0.0.1:4000";
@@ -49,6 +56,7 @@ const view: SessionView = {
       code: "D02",
       name: "Dallas Plant 02",
       time_zone: "America/Chicago",
+      currency: "USD",
       roles: ["Admin"],
     },
   ],
@@ -185,6 +193,112 @@ describe("first run", () => {
   });
 });
 
+describe("choose a site", () => {
+  const twoSites: Profile = {
+    ...profile,
+    siteCode: "T01",
+    view: {
+      ...view,
+      sites: [
+        ...view.sites,
+        {
+          id: "s-2",
+          code: "T01",
+          name: "Tulsa Plant 01",
+          time_zone: "America/Chicago",
+          currency: "USD",
+          roles: ["Planner"],
+        },
+        {
+          id: "s-3",
+          code: "X01",
+          name: "Not a member",
+          time_zone: "UTC",
+          currency: "USD",
+          roles: [],
+        },
+      ],
+    },
+  };
+  const afterSignIn = (p: Profile, via: "sign-in" | "setup" = "sign-in") =>
+    run([{ type: "signed-in", profile: p, token: "t-2", via }], {
+      kind: "session-ended",
+      profile: p,
+    });
+
+  it("asks which site after signing in to more than one", () => {
+    assert.deepEqual(afterSignIn(twoSites), {
+      kind: "choose-site",
+      profile: twoSites,
+      token: "t-2",
+    });
+  });
+
+  it("goes straight in with one site, after first run, and on boot", () => {
+    assert.equal(afterSignIn(profile).kind, "signed-in");
+    assert.equal(afterSignIn(twoSites, "setup").kind, "signed-in");
+    const booted = boot({
+      profile: twoSites,
+      token: { token: "t-1", personId: "p-1", server: HUM_CLOUD },
+    });
+    assert.equal(booted.kind, "signed-in");
+  });
+
+  it("opens the site tapped", () => {
+    assert.deepEqual(
+      run([{ type: "site-chosen", siteCode: "D02" }], afterSignIn(twoSites)),
+      {
+        kind: "signed-in",
+        profile: { ...twoSites, siteCode: "D02" },
+        token: "t-2",
+        via: "sign-in",
+      },
+    );
+  });
+
+  it("leaves the site list when the session is revoked", () => {
+    const state = run(
+      [{ type: "session-lost", error: "signed_out" }],
+      afterSignIn(twoSites),
+    );
+    assert.equal(state.kind, "sign-in");
+    assert.deepEqual(
+      state.kind === "sign-in" && state.profile?.view,
+      twoSites.view,
+    );
+  });
+
+  it("signs out from the list", () => {
+    const state = run([{ type: "signed-out" }], afterSignIn(twoSites));
+    assert.equal(state.kind === "sign-in" && state.notice, "signed-out");
+  });
+
+  it("lists only the person's own sites, with their role, the last opened marked", () => {
+    assert.deepEqual(siteChoices(twoSites), [
+      {
+        code: "D02",
+        name: "Dallas Plant 02",
+        role: "Admin",
+        lastOpened: false,
+      },
+      {
+        code: "T01",
+        name: "Tulsa Plant 01",
+        role: "Planner",
+        lastOpened: true,
+      },
+    ]);
+    assert.equal(
+      chooseSite.help(5, "Northfield Foods"),
+      "You belong to 5 sites at Northfield Foods. You can switch later by tapping the site code at the top.",
+    );
+    assert.equal(
+      chooseSite.signedInAs("dana@example.test"),
+      "Signed in as dana@example.test",
+    );
+  });
+});
+
 describe("leaving a session", () => {
   it("shows the session-ended screen when the server says session_ended", () => {
     assert.deepEqual(
@@ -265,6 +379,23 @@ describe("profile", () => {
   it("round-trips through its saved text", () => {
     const saved = { ...profile, siteCode: "D02", syncedAt: 1000 };
     assert.deepEqual(parseProfile(JSON.stringify(saved)), saved);
+  });
+
+  it("keeps a profile saved before sites had a currency, with none until the session fills it", () => {
+    const { currency: _, ...site } = view.sites[0] ?? assert.fail();
+    const old = { ...profile, view: { ...view, sites: [site] } };
+    const read = parseProfile(JSON.stringify(old));
+    assert.equal(read?.view.person.id, "p-1");
+    assert.deepEqual(read?.view.sites[0], { ...site, currency: "" });
+    assert.equal(
+      parseProfile(
+        JSON.stringify({
+          ...old,
+          view: { ...view, sites: [{ ...site, currency: 3 }] },
+        }),
+      ),
+      null,
+    );
   });
 
   it("reads nothing from missing or broken text", () => {
@@ -545,6 +676,7 @@ describe("first-run steps", () => {
 
   it("names time zones in plain words first", () => {
     assert.equal(timeZoneLabel("America/Chicago"), "Central Time (Chicago)");
+    assert.equal(timeZoneLabel("America/Edmonton"), "Mountain Time (Edmonton)");
     assert.equal(timeZoneLabel("Not/A_Zone"), "Not/A_Zone");
   });
 });
@@ -609,7 +741,7 @@ describe("one sync store per person and server (Foundation rule 8)", () => {
     );
   });
 
-  it("keeps one person's queued changes away from the next person on the phone", () => {
+  it("preserves a refused change across a lost session and restart, only for its owner", async () => {
     dir = mkdtempSync(join(tmpdir(), "hum-mobile-"));
     const open = (personId: string) =>
       DeviceStore.open(
@@ -617,9 +749,21 @@ describe("one sync store per person and server (Foundation rule 8)", () => {
           join(dir as string, storeFileName(HUM_CLOUD, personId)),
         ),
       );
-    const dana = open("p-dana");
+    const dana = open(profile.view.person.id);
     dana.create("site", "s-1", { name: "Queued while offline" });
-    assert.equal(dana.pendingCount(), 1);
+    const [saved] = dana.outbox();
+    assert.ok(saved);
+    let state: AppState = signedIn;
+    const refused = () =>
+      Promise.reject(new TransportError("Access ended", 401, "session_ended"));
+    const transport = watchSession(
+      { push: refused, pull: refused },
+      (error) => {
+        state = reduce(state, { type: "session-lost", error });
+      },
+    );
+    assert.equal(await new SyncEngine(dana, transport).push(), false);
+    assert.equal(state.kind, "session-ended");
     dana.close();
 
     const marcus = open("p-marcus");
@@ -627,8 +771,8 @@ describe("one sync store per person and server (Foundation rule 8)", () => {
     assert.deepEqual(marcus.outbox(), []);
     marcus.close();
 
-    const danaAgain = open("p-dana");
-    assert.equal(danaAgain.pendingCount(), 1);
+    const danaAgain = open(profile.view.person.id);
+    assert.deepEqual(danaAgain.oldestQueuedPerRecord(10), [saved.change]);
     danaAgain.close();
   });
 });
@@ -671,6 +815,8 @@ describe("live shell status", () => {
         pending: 3,
         connection: "offline",
         syncedAt: 0,
+        uploading: null,
+        failureId: null,
         now: 99_000,
       }),
       {
@@ -687,14 +833,74 @@ describe("live shell status", () => {
         pending: 0,
         connection: "online",
         syncedAt: 0,
+        uploading: null,
+        failureId: null,
         now: 120_000,
       }).sync,
       { kind: "synced", ago: { seconds: 120 } },
     );
     assert.deepEqual(
-      liveStatus({ pending: 0, connection: "online", syncedAt: null, now: 1 })
-        .sync,
-      { kind: "synced", ago: "just-now" },
+      liveStatus({
+        pending: 0,
+        connection: "online",
+        syncedAt: null,
+        uploading: null,
+        failureId: null,
+        now: 1,
+      }).sync,
+      { kind: "saved-on-device" },
     );
+  });
+
+  it("shows the sync error, with what waits, when the last sync failed", () => {
+    const status = (failureId: number | null) =>
+      liveStatus({
+        pending: 2,
+        uploading: null,
+        connection: "online",
+        syncedAt: 0,
+        failureId,
+        now: 1,
+      });
+    assert.deepEqual(status(4), {
+      sync: { kind: "queued", count: 2 },
+      connection: "online",
+      syncError: { failureId: 4, queued: 2 },
+    });
+    assert.equal(status(null).syncError, null);
+  });
+
+  it("shows Uploading without the offline note when a reconnect sends queued work", () => {
+    assert.deepEqual(
+      liveStatus({
+        pending: 3,
+        uploading: { done: 1, total: 3 },
+        connection: "offline",
+        syncedAt: 0,
+        failureId: null,
+        now: 1,
+      }),
+      {
+        sync: { kind: "uploading", done: 1, total: 3 },
+        connection: "online",
+        syncError: null,
+      },
+    );
+  });
+
+  it("keeps a dismissed sync error hidden when a re-render builds a fresh status", () => {
+    const render = (failureId: number) =>
+      liveStatus({
+        pending: 1,
+        uploading: null,
+        connection: "online",
+        syncedAt: 0,
+        failureId,
+        now: 1,
+      });
+    const shown = shownSyncError(render(7), null);
+    assert.deepEqual(shown, { failureId: 7, queued: 1 });
+    assert.equal(shownSyncError(render(7), 7), null);
+    assert.deepEqual(shownSyncError(render(8), 7), { failureId: 8, queued: 1 });
   });
 });

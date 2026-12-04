@@ -9,12 +9,14 @@ import {
 
 export function StatusBar({
   sync,
+  online,
   siteName,
   layout,
   commandRef,
   notify,
 }: {
   sync: SyncState;
+  online: boolean;
   siteName: string;
   layout: Layout;
   commandRef: RefObject<HTMLButtonElement | null>;
@@ -46,7 +48,12 @@ export function StatusBar({
       ) : null}
       <span className="status-sync" role="status">
         <span className="sr-only">{copy.syncLabel}</span>
-        {sync.kind === "needs_review" ? (
+        {!online ? (
+          <span className="sync-pill tone-clear is-offline">
+            <span className="sync-dot" aria-hidden="true" />
+            {copy.noConnection}
+          </span>
+        ) : sync.kind === "needs_review" ? (
           <button
             type="button"
             className={`sync-pill tone-${pill.tone}`}

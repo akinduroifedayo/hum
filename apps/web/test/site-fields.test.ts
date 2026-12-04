@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   currencyOptions,
+  plainZoneLabel,
   resolveTimeZone,
   siteChoices,
   timeZoneLabel,
@@ -78,5 +79,22 @@ describe("site form choices", () => {
     assert.ok(choices.timeZones.some((o) => o.id === "America/Chicago"));
     assert.equal(choices.currencies[0]?.code, "XTS");
     assert.ok(choices.currencies.some((c) => c.code === "USD"));
+  });
+});
+
+describe("plain time zone words", () => {
+  it("puts the city after the generic name, dropping a region the engine adds", () => {
+    assert.equal(
+      plainZoneLabel("Mountain Time (Canada)", "America/Edmonton"),
+      "Mountain Time (Edmonton)",
+    );
+    assert.equal(
+      plainZoneLabel("Central Time", "America/Chicago"),
+      "Central Time (Chicago)",
+    );
+    assert.equal(
+      plainZoneLabel("Coordinated Universal Time", "UTC"),
+      "Coordinated Universal Time",
+    );
   });
 });
