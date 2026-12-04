@@ -23,6 +23,7 @@ import { type AuditScope, auditMemory } from "./memory.ts";
 import {
   clockText,
   entryMeta,
+  entryMoment,
   filterKey,
   type KindChip,
   kindChips,
@@ -57,6 +58,8 @@ export interface AuditAccess {
   maySee: boolean;
   /** Manager and Admin: `Open in audit trail` on a record. */
   onOpenTrail: ((record: RecordPick) => void) | null;
+  /** Opens the record through the shell, if it is available here. */
+  openRecord?: (entry: AuditEntryView) => (() => void) | undefined;
   /** This phone's queued and refused changes to one record. */
   localEdits: (table: AuditTable, id: string) => LocalEdit[];
   onLost: (error: "signed_out" | "session_ended") => void;
@@ -250,7 +253,25 @@ export function WasNow({
   );
 }
 
-function KindTile({ entry }: { entry: AuditEntryView }) {
+const activityIcons: Record<string, IconName> = {
+  "Field edits": "pencil",
+  Fields: "pencil",
+  Details: "pencil",
+  "State and moves": "corner-down-right",
+  Flags: "alert",
+  Conflicts: "alert",
+  "Roles and access": "people",
+  "Defaults and drawing": "assets-tile",
+  Archive: "archive",
+};
+
+function KindTile({
+  entry,
+  activity = false,
+}: {
+  entry: AuditEntryView;
+  activity?: boolean;
+}) {
   const { colors, scheme } = useShell();
   const tray =
     scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle;
@@ -272,7 +293,13 @@ function KindTile({ entry }: { entry: AuditEntryView }) {
   return (
     <View style={[styles.kindTile, { backgroundColor: tray }]}>
       <Icon
-        name={recordIcons[entry.table] ?? "history"}
+        name={
+          activity
+            ? entry.created
+              ? "plus"
+              : (activityIcons[entry.activityKind] ?? "history")
+            : (recordIcons[entry.table] ?? "history")
+        }
         size={16}
         color={colors.textSecondary}
       />
@@ -332,7 +359,7 @@ export function EntryRow({
       onPress={onPress}
       style={styles.entry}
     >
-      <KindTile entry={entry} />
+      <KindTile entry={entry} activity={!showRecord} />
       <View style={styles.entryText}>
         <View style={styles.titleRow}>
           <HumText
@@ -893,6 +920,11 @@ export function ActivityPanel({
           entry={open}
           siteName={access.siteName}
           timeZone={zone}
+          onOpen={
+            open.table === activity.table && open.recordId === activity.recordId
+              ? () => setOpen(null)
+              : access.openRecord?.(open)
+          }
           onBack={() => setOpen(null)}
         />
       ) : null}
@@ -1031,22 +1063,23 @@ export function EntryScreen({
   entry,
   siteName,
   timeZone,
+  onOpen,
   onBack,
 }: {
   entry: AuditEntryView;
   siteName: string;
   timeZone: string;
+  onOpen?: () => void;
   onBack: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
   const insets = useSafeAreaInsets();
   const ios = platform === "ios";
-  const now = new Date();
   const role = roleText(entry);
   useBack(onBack);
   const background =
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
-  const record = [entry.code, entry.name].filter(Boolean).join(" ");
+  const openLabel = entryCopy.open(entry.name);
   const codeLead = `${entry.code} `;
   const quoted = entryCopy.quoted(entry.reason ?? "");
   return (
@@ -1118,23 +1151,29 @@ export function EntryScreen({
             </DetailBlock>
           ) : (
             <DetailBlock title={entryCopy.source}>
-              <HumText type="body-large" color={colors.textPrimary}>
-                {entry.source === "Hum"
-                  ? entry.source
-                  : [entry.source, entry.actorName].filter(Boolean).join(" · ")}
-              </HumText>
+              <View style={styles.detailSource}>
+                <KindTile entry={entry} />
+                <HumText
+                  type="body-large"
+                  color={colors.textPrimary}
+                  style={styles.shrink}
+                >
+                  {entry.source === "Hum"
+                    ? entry.source
+                    : [entry.source, entry.actorName]
+                        .filter(Boolean)
+                        .join(" · ")}
+                </HumText>
+              </View>
             </DetailBlock>
           )}
           <DetailBlock title={entryCopy.when}>
             <HumText type="body-large" color={colors.textPrimary}>
-              {timeText(shownAt(entry), now, timeZone)}
-            </HumText>
-            <HumText type="body" color={colors.textSecondary}>
-              {entryCopy.timeZone(timeZone)}
+              {entryMoment(shownAt(entry), timeZone)}
             </HumText>
             {entry.offline ? (
               <HumText type="body" color={colors.textSecondary}>
-                {entryCopy.received(timeText(entry.receivedAt, now, timeZone))}
+                {entryCopy.received(entryMoment(entry.receivedAt, timeZone))}
               </HumText>
             ) : null}
             {entry.clockAhead ? (
@@ -1157,6 +1196,29 @@ export function EntryScreen({
               </HumText>
             </DetailBlock>
           ) : null}
+          {onOpen ? (
+            <Press
+              label={openLabel}
+              onPress={() => {
+                onBack();
+                onOpen();
+              }}
+              style={[
+                styles.secondary,
+                styles.openRecord,
+                { borderColor: colors.hairlineStrong },
+              ]}
+            >
+              <HumText
+                type="body"
+                color={colors.textPrimary}
+                numberOfLines={1}
+                style={[styles.strong, styles.centre]}
+              >
+                {openLabel}
+              </HumText>
+            </Press>
+          ) : null}
           <View
             style={[styles.lockNote, { borderTopColor: colors.hairline }]}
             accessible
@@ -1171,14 +1233,6 @@ export function EntryScreen({
               {entryCopy.lock}
             </HumText>
           </View>
-          <HumText
-            type="meta"
-            color={colors.textMuted}
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-          >
-            {record}
-          </HumText>
         </ScrollView>
       </View>
     </Modal>
@@ -1328,6 +1382,8 @@ const styles = StyleSheet.create({
   },
   detail: { gap: spacing.lg, padding: spacing.lg },
   detailBlock: { gap: spacing.unit },
+  detailSource: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  openRecord: { alignSelf: "stretch", paddingVertical: spacing.sm },
   lockNote: {
     flexDirection: "row",
     alignItems: "flex-start",

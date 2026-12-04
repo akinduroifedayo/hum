@@ -125,7 +125,7 @@ export const entry = {
   showFull: "Show full value",
   moreFields: (n: number, first: string) =>
     `+${plural(n, "more field", "more fields")} · ${first}`,
-  timeZone: (zone: string) => zone,
+  open: (name: string) => `Open ${name}`,
 };
 
 export const activity = {

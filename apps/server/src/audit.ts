@@ -19,6 +19,7 @@ import {
   auditKinds,
   auditSources,
   isRole,
+  roles,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -175,6 +176,8 @@ interface Row {
   actor_name: string | null;
   actor_role: string | null;
   actor_company_role: boolean | null;
+  self_site_roles: string[] | null;
+  self_company_role: string | null;
   event_kind: string | null;
   event_reason: string | null;
   event_role: string | null;
@@ -364,10 +367,12 @@ async function readRows(
     after = `(e.sort_at, e.id) < (${sql.add(cursor.at)}::timestamptz, ${sql.add(cursor.id)}::bigint)`;
   }
   const people = sql.add(viewer.people);
+  const site = sql.add(viewer.siteId);
   const res = await db.query<Row>(
     `WITH ${base}
      SELECT ${PAGE_COLUMNS},
-       CASE WHEN ${people}::boolean THEN lg.email END AS actor_email
+       CASE WHEN ${people}::boolean THEN lg.email END AS actor_email,
+       self.site_roles AS self_site_roles, self.company_role AS self_company_role
      FROM entries e
      LEFT JOIN LATERAL (
        SELECT x.kind, x.reason, x.role, x.company_role, x.actor_name FROM asset_event x
@@ -377,6 +382,22 @@ async function readRows(
        ON ap.id = CASE WHEN e.created_by ~ ${sql.add(UUID_RE)} THEN e.created_by::uuid END
        AND ap.organisation_id = ${sql.add(viewer.organisationId)}::uuid
      LEFT JOIN login lg ON lg.person_id = ap.id
+     LEFT JOIN LATERAL (
+       SELECT
+         (SELECT CASE WHEN mh.after_value ->> 'deleted_at' IS NULL
+                      THEN ARRAY(SELECT jsonb_array_elements_text(mh.after_value -> 'roles')) END
+          FROM site_member m JOIN audit_entry mh
+            ON mh.table_name = 'site_member' AND mh.record_id = m.id
+          WHERE m.site_id = ${site}::uuid AND m.person_id = e.created_by
+            AND (mh.created_at, mh.id) < (e.created_at, e.id)
+          ORDER BY mh.created_at DESC, mh.id DESC LIMIT 1) AS site_roles,
+         (SELECT ph.after_value ->> 'company_role' FROM audit_entry ph
+          WHERE ph.table_name = 'person' AND ph.record_id = e.subject_uuid
+            AND (ph.created_at, ph.id) < (e.created_at, e.id)
+          ORDER BY ph.created_at DESC, ph.id DESC LIMIT 1) AS company_role
+       WHERE e.actor_role IS NULL AND e.created_by = e.subject_id
+         AND e.table_name IN ('login', 'person')
+     ) self ON true
      WHERE ${where(c)} AND ${after}
      ORDER BY e.sort_at DESC, e.id DESC
      ${limit === null ? "" : `LIMIT ${sql.add(limit)}`}`,
@@ -728,14 +749,18 @@ function toView(
     row.made_offline ??
     (made !== null &&
       (clockAhead || received.getTime() - made.getTime() > OFFLINE_AFTER_MS));
-  // The role snapshot on the entry; an asset command from before #74 has
-  // one on its asset_event. With neither, the role is not known.
-  const role = row.actor_role ?? row.event_role;
+  // Account actions such as resetting your password have no site in the
+  // request. Use the actor's historical roles at the site showing the entry.
+  const selfSiteRole = roles.findLast((role) =>
+    row.self_site_roles?.includes(role),
+  );
+  const role =
+    row.actor_role ?? row.event_role ?? selfSiteRole ?? row.self_company_role;
   const company = row.actor_role
     ? row.actor_company_role
     : row.event_role
       ? row.event_company_role
-      : false;
+      : !selfSiteRole && row.self_company_role !== null;
   const subjectTable =
     row.table_name === "sync_conflict" ||
     SUBJECT_IS_PERSON.includes(row.table_name)

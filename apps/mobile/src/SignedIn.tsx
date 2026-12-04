@@ -39,6 +39,7 @@ import { accessKey, auditMemory } from "./audit/memory.ts";
 import type { RecordPick } from "./audit/model.ts";
 import { ExportNotice } from "./audit/notice";
 import { shareAuditCsv } from "./audit/share-csv.ts";
+import type { AuditEntryView } from "./audit/types.ts";
 import type { AuditAccess } from "./audit/ui";
 import { authApi } from "./auth/api.ts";
 import { firstRun, noSite, signOut } from "./auth/copy.ts";
@@ -109,6 +110,7 @@ export function SignedIn({
   const [role, setRole] = useState<Role | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [screen, setScreen] = useState<ManageOverlay | null>(null);
+  const [auditRecord, setAuditRecord] = useState<RecordPick | null>(null);
   /** Opened from a record's `Open in audit trail`: that record, and where to go back to. */
   const [auditFrom, setAuditFrom] = useState<{
     record: RecordPick;
@@ -505,16 +507,47 @@ export function SignedIn({
         ]),
       );
   };
-  const recordAudit: AuditAccess | null =
-    audit && mayOpenTrail
-      ? {
-          ...audit,
-          onOpenTrail: (record) => {
-            setAuditFrom({ record, back: screen });
-            setScreen("audit");
-          },
+  const openAuditRecord = (entry: AuditEntryView): (() => void) | undefined => {
+    const { table, recordId, name } = entry;
+    const open =
+      (table: RecordPick["table"], next: ManageOverlay | null) => () => {
+        setAuditRecord({ table, id: recordId, label: name });
+        setAuditFrom(null);
+        setScreen(next);
+      };
+    switch (table) {
+      case "asset":
+        return assetNodes.some((node) => node.id === recordId)
+          ? open(table, null)
+          : undefined;
+      case "location":
+        return nodes.some((node) => node.id === recordId)
+          ? open(table, null)
+          : undefined;
+      case "asset_type":
+        return offered.includes("asset-types")
+          ? open(table, "asset-types")
+          : undefined;
+      case "person":
+        return offered.includes("people") ? open(table, "people") : undefined;
+      case "site":
+        return offered.includes("sites") ? open(table, "sites") : undefined;
+      default:
+        return undefined;
+    }
+  };
+  const recordAudit: AuditAccess | null = audit && {
+    ...audit,
+    openRecord: openAuditRecord,
+    onOpenTrail: mayOpenTrail
+      ? (record) => {
+          if (screen === "people" || screen === "asset-types")
+            setAuditRecord(record);
+          setAuditFrom({ record, back: screen });
+          setScreen("audit");
         }
-      : audit;
+      : null,
+  };
 
   if (!session)
     return (
@@ -619,7 +652,16 @@ export function SignedIn({
         }
         onSiteChange={openSite}
         screen={screen}
-        onOpenScreen={setScreen}
+        onOpenScreen={(next) => {
+          setAuditRecord(null);
+          setScreen(next);
+        }}
+        auditPlace={
+          auditRecord?.table === "asset" || auditRecord?.table === "location"
+            ? auditRecord
+            : null
+        }
+        onAuditPlaceOpened={() => setAuditRecord(null)}
         typesCount={typesCount}
         onSignOut={confirmSignOut}
         onRetrySync={() => lane.current?.sync("try-again")}
@@ -659,6 +701,9 @@ export function SignedIn({
             connection={connection}
             status={shellStatus}
             audit={recordAudit}
+            initialTypeId={
+              auditRecord?.table === "asset_type" ? auditRecord.id : undefined
+            }
             onCount={() =>
               setCatalog({
                 scope: typesScope,
@@ -711,6 +756,9 @@ export function SignedIn({
             connection={connection}
             status={shellStatus}
             audit={recordAudit}
+            initialPersonId={
+              auditRecord?.table === "person" ? auditRecord.id : undefined
+            }
             memory={people.current}
             onChanged={() => refresh.current()}
             onLost={onLost}
@@ -718,11 +766,11 @@ export function SignedIn({
           />
         </ShellProvider>
       ) : null}
-      {!lostScreen && screen === "audit" && audit ? (
+      {!lostScreen && screen === "audit" && recordAudit ? (
         <ShellProvider platform={platform}>
           <AuditTrailScreen
-            key={`${audit.scope.siteId}|${auditFrom?.record.id ?? ""}`}
-            access={audit}
+            key={`${recordAudit.scope.siteId}|${auditFrom?.record.id ?? ""}`}
+            access={recordAudit}
             mayExport={mayOpenTrail}
             status={shellStatus}
             record={auditFrom?.record ?? null}

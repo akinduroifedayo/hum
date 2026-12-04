@@ -77,6 +77,7 @@ export function PeopleScreen({
   onLost,
   onClose,
   audit = null,
+  initialPersonId,
 }: {
   view: SessionView;
   /** The open site, whose people the list shows. */
@@ -92,6 +93,7 @@ export function PeopleScreen({
   onClose: () => void;
   /** Hum's audit trail at this site, for each person's Activity. */
   audit?: AuditAccess | null;
+  initialPersonId?: string;
 }) {
   const { colors, platform, scheme, fontScale } = useShell();
   const insets = useSafeAreaInsets();
@@ -104,7 +106,9 @@ export function PeopleScreen({
   const [reach, setReach] = useState<Reach>("asking");
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"people" | "roles">("people");
-  const [layers, setLayers] = useState<Layer[]>([]);
+  const [layers, setLayers] = useState<Layer[]>(() =>
+    initialPersonId ? [{ kind: "person", id: initialPersonId, row: null }] : [],
+  );
   const listRequest = useRef(0);
   const { connected, notice } = sitesStatus(reach, connection);
   // People change only once this screen's own request has the latest list.

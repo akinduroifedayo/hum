@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import type { RecordPick } from "../audit/model.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { comingLater, emptyInbox, header, syncError, toast } from "./copy.ts";
 import { Icon, type IconName } from "./icons";
@@ -360,6 +361,8 @@ export interface PhoneShellProps {
   onSiteChange: (siteCode: string) => boolean;
   screen?: ManageOverlay | null;
   onOpenScreen: (id: ManageOverlay) => void;
+  auditPlace?: RecordPick | null;
+  onAuditPlaceOpened?: () => void;
   /** Live asset types the phone last saw at this site, for the sheet's row. */
   typesCount: number | null;
   onSignOut: () => void;
@@ -385,6 +388,8 @@ function Frame({
   onSiteChange,
   screen,
   onOpenScreen,
+  auditPlace,
+  onAuditPlaceOpened,
   typesCount,
   onSignOut,
   onRetrySync,
@@ -404,6 +409,13 @@ function Frame({
 
   const site = currentSite(session);
   const assets = useAssets(locations, site);
+  useEffect(() => {
+    if (!auditPlace) return;
+    if (auditPlace.table === "asset") assets.openAsset(auditPlace.id);
+    else assets.open(auditPlace.id);
+    setTab("assets");
+    onAuditPlaceOpened?.();
+  }, [auditPlace, assets, onAuditPlaceOpened]);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
   const mayEdit = mayAdd("assets", held) && locations.edit !== null;
   const add =

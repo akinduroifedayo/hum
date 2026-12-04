@@ -24,6 +24,7 @@ import {
   dateBounds,
   dayHeader,
   entryMeta,
+  entryMoment,
   filterKey,
   kindChips,
   nearEnd,
@@ -222,6 +223,12 @@ describe("audit pages", () => {
 });
 
 describe("audit entries", () => {
+  it("includes the site date and full zone in the entry, even on the current day", () => {
+    assert.equal(
+      entryMoment("2026-12-04T03:29:00Z", "America/Chicago"),
+      "3 Dec 2026 · 21:29 · Central Time (Chicago)",
+    );
+  });
   const now = new Date("2026-12-02T20:00:00Z");
 
   it("shows who with the role they held then, and when in the site's zone", () => {

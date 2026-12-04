@@ -540,6 +540,7 @@ export function AuditTrailScreen({
           entry={open}
           siteName={access.siteName}
           timeZone={zone}
+          onOpen={access.openRecord?.(open)}
           onBack={() => setOpen(null)}
         />
       ) : null}

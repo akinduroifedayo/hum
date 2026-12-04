@@ -274,6 +274,16 @@ describe("audit trail (#74, Foundation rule 13)", () => {
       }),
     });
     assert.equal(redeemed.status, 200, await redeemed.clone().text());
+    const promoted = await call(admin, `/api/people/${invitee.id}/roles`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        scope: "site",
+        site_id: home.id,
+        from: ["Viewer"],
+        roles: ["Technician"],
+      }),
+    });
+    assert.equal(promoted.status, 200, await promoted.clone().text());
     await withActor(h.pool, "system:sign-in", async ({ client }) => {
       await client.query(
         `INSERT INTO sign_in_failure (organisation_id, email, person_id, device_id, reason, starts_lock)
@@ -304,6 +314,7 @@ describe("audit trail (#74, Foundation rule 13)", () => {
       "Password set from a reset link",
       "Reset link copied",
       `Roles changed at ${home.name}`,
+      `Roles changed at ${home.name}`,
     ]);
     assert.deepEqual(
       invitation.find((entry) => entry.action === "Invite link copied")?.fields,
@@ -313,6 +324,12 @@ describe("audit trail (#74, Foundation rule 13)", () => {
       invitation.find((entry) => entry.action === "Access restored")?.fields,
       [{ name: "Access", before: "Access ended", after: "Active" }],
     );
+    const passwordSet = invitation.find(
+      (entry) => entry.action === "Password set from a reset link",
+    );
+    assert.equal(passwordSet?.actorId, invitee.id);
+    assert.equal(passwordSet?.actorRole, "Viewer");
+    assert.equal(passwordSet?.companyRole, false);
     assert.equal((await trail(admin, { source: "Hum" })).body.total, 1);
     assert.equal((await trail(manager, { source: "Hum" })).body.total, 0);
     assert.ok(

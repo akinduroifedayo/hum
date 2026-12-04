@@ -1,4 +1,5 @@
 import { siteDay, whenParts } from "@hum/session";
+import { timeZoneLabel } from "../auth/first-run.ts";
 import { entry as entryCopy, filters as filterCopy, trail } from "./copy.ts";
 import {
   type AuditEntryView,
@@ -239,6 +240,18 @@ export function roleText(e: AuditEntryView): string | null {
 export function timeText(iso: string, now: Date, timeZone: string): string {
   const when = whenParts(iso, now, timeZone);
   return when.today ? when.time : `${when.day} · ${when.time}`;
+}
+
+/** Entry detail always includes the calendar date and the site's time zone. */
+export function entryMoment(iso: string, timeZone: string): string {
+  const date = new Date(iso);
+  const day = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+  return `${day} · ${clockText(date.getTime(), timeZone)} · ${timeZoneLabel(timeZone)}`;
 }
 
 /** `<Name>, <Role> · <time>`; an automatic source is named by what it is. */

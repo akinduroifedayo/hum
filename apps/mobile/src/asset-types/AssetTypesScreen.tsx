@@ -65,6 +65,7 @@ interface AssetTypesScreenProps {
   status: ShellStatus;
   /** Hum's audit trail at this site, for each type's Activity. */
   audit?: AuditAccess | null;
+  initialTypeId?: string;
   onCount: (count: number) => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
@@ -87,6 +88,7 @@ function SiteAssetTypes({
   connection,
   status,
   audit = null,
+  initialTypeId,
   onCount,
   onLost,
   onClose,
@@ -108,7 +110,7 @@ function SiteAssetTypes({
   const [filter, setFilter] = useState<TypeFilter>("all");
   const [query, setQuery] = useState("");
   const [browsing, setBrowsing] = useState<"live" | "archived">("live");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialTypeId ?? null);
   const [creating, setCreating] = useState<string | null>(null);
   const { connected: deviceConnected, notice } = sitesStatus(reach, connection);
   const connected = deviceConnected && reach === "answered";
