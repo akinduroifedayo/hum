@@ -49,6 +49,7 @@ export function useAssets({
   onSessionChanged,
   active,
   timeZone,
+  personName,
 }: {
   api: AssetsApi;
   typesApi: AssetTypesApi;
@@ -60,6 +61,7 @@ export function useAssets({
   active: boolean;
   /** The site's: Activity and Moved out times show in it. */
   timeZone: string;
+  personName: string;
 }) {
   const [view, setView] = useState<AssetsResult<AssetsView> | null>(null);
   const [catalog, setCatalog] = useState<readonly AssetType[] | null>(null);
@@ -234,6 +236,11 @@ export function useAssets({
     view?.ok === true &&
     view.value.may_retire &&
     !!detailNow?.may_retire;
+  const mayScore =
+    online &&
+    view?.ok === true &&
+    view.value.may_score &&
+    !!detailNow?.may_score;
 
   const openLocation = (id: NodeId) => {
     if (id !== locations.state.selected)
@@ -302,7 +309,13 @@ export function useAssets({
   const closeForm = useCallback(() => setForm(null), []);
   const openDialog = (kind: AssetCommandKind) => {
     if (!activeAsset) return;
-    if (kind === "retire" || kind === "restore" ? !mayRetire : !mayMove) return;
+    const may =
+      kind === "retire" || kind === "restore"
+        ? mayRetire
+        : kind === "score"
+          ? mayScore
+          : mayMove;
+    if (!may) return;
     locations.closeMenu();
     setDialog({ kind, id: activeAsset.id });
   };
@@ -331,6 +344,24 @@ export function useAssets({
     if (selectedRef.current === id) {
       setDetail({ id, result });
       if (command.kind === "move") revealAsset(result.value);
+    }
+    if (command.kind === "score") {
+      listSequence.current++;
+      setView((previous) =>
+        previous?.ok
+          ? {
+              ok: true,
+              value: {
+                ...previous.value,
+                assets: previous.value.assets.map((row) =>
+                  row.id === id
+                    ? { ...row, criticality: result.value.criticality }
+                    : row,
+                ),
+              },
+            }
+          : previous,
+      );
     }
     reload();
     reloadActivity();
@@ -417,6 +448,8 @@ export function useAssets({
     setRailTab,
     mayMove,
     mayRetire,
+    mayScore,
+    personName,
     dialog,
     openDialog,
     closeDialog,

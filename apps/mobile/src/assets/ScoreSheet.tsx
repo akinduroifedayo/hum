@@ -1,0 +1,87 @@
+import {
+  type AssetCommand,
+  type CriticalityAnswers,
+  isCriticalityAnswers,
+  sameAnswers,
+} from "@hum/session";
+import { useState } from "react";
+import { CriticalityQuestions } from "../asset-types/CriticalitySheet";
+import { critSummary } from "../asset-types/page.ts";
+import { LevelBanner } from "../asset-types/TypeScreen";
+import { FormSheet } from "../asset-types/ui";
+import { Note } from "../auth/ui";
+import { HumText, useShell } from "../shell/ui";
+import { commandProblemText, criticalityCopy as words } from "./copy.ts";
+import { draftOrigin, startLine } from "./criticality.ts";
+import type { AssetCommandResult, AssetNode } from "./store.ts";
+
+export function ScoreSheet({
+  asset,
+  personName,
+  send,
+  onClose,
+  onSaved,
+}: {
+  asset: AssetNode;
+  personName: string;
+  send: (
+    command: Extract<AssetCommand, { kind: "score" }>,
+  ) => AssetCommandResult;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const [original] = useState(() => asset);
+  const [draft, setDraft] = useState<Partial<CriticalityAnswers>>(() => ({
+    ...original.criticality,
+  }));
+  const [problem, setProblem] = useState<string | null>(null);
+  const answers = isCriticalityAnswers(draft) ? draft : null;
+  const summary = critSummary(answers);
+  const stale = !sameAnswers(asset.criticality, original.criticality);
+  const info = startLine(asset.name, original.criticality_source);
+  const notice = stale ? words.scoredFirst : problem;
+  return (
+    <FormSheet
+      title={platform === "ios" ? words.sheetTitle : words.scoreCriticality}
+      confirm={{
+        label: words.save,
+        disabled: !answers || stale,
+        busy: false,
+        onPress: () => {
+          if (!answers) return setProblem(words.answerAll);
+          if (stale) return;
+          const result = send({
+            kind: "score",
+            from: original.criticality,
+            to: answers,
+          });
+          if (result.ok) onSaved();
+          else setProblem(commandProblemText[result.problem]);
+        },
+      }}
+      onClose={onClose}
+    >
+      {notice ? <Note tone="redline" icon="alert" body={notice} /> : null}
+      {summary ? (
+        <LevelBanner
+          level={summary.level}
+          body={summary.body}
+          title={words.levelTitle(summary.level)}
+        />
+      ) : (
+        <Note tone="amber" title={words.unscoredTitle} body={words.answerAll} />
+      )}
+      {info ? <Note tone="neutral" icon="info" body={info} /> : null}
+      <CriticalityQuestions
+        draft={draft}
+        setsLevel={summary?.question ?? null}
+        onAnswer={(q, n) => setDraft((d) => ({ ...d, [q]: n }))}
+        origin={(q) => draftOrigin(original, draft, q, personName)}
+      />
+      <HumText type="meta" color={colors.textMuted}>
+        {words.foot}
+      </HumText>
+    </FormSheet>
+  );
+}

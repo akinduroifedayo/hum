@@ -1,24 +1,34 @@
 import {
   type AssetChanges,
   type AssetCommand,
+  type AssetCriticality,
   type AssetEvent,
   type AssetReasonProblem,
+  type AssetType,
   type AssetValues,
   applyAssetCommands,
   assetEventOf,
   assetFromRecord,
   assetReasonProblem,
+  type CriticalityChanger,
+  commandReason,
   isAssetState,
   type Nameplate,
   type NewAsset,
   parseAssetCommand,
+  sameAnswers,
+  scoredBy,
+  startingCriticality,
   type TreeAsset,
 } from "@hum/session";
 import type { Json } from "@hum/sync";
 import type { DeviceStore, SyncState } from "@hum/sync/device";
 import type { Refusal } from "../locations/store.ts";
 
-export interface AssetNode extends TreeAsset, Nameplate {
+export interface AssetNode
+  extends Omit<TreeAsset, "criticality">,
+    Nameplate,
+    AssetCriticality {
   field_values: AssetValues;
   sync: SyncState;
   refusal: Refusal | null;
@@ -27,12 +37,20 @@ export interface AssetNode extends TreeAsset, Nameplate {
 const TABLE = "asset";
 
 /**
- * Every live asset of a site on this phone, with the state, move, retire and
- * restore commands it hasn't heard back on applied the way the server will
- * apply them (#71). A refused command isn't applied: its asset shows where
- * it really is, with Needs review.
+ * Every live asset of a site on this phone, with the state, move, retire,
+ * restore and score commands it hasn't heard back on applied the way the
+ * server will apply them (#71, #72). A refused command isn't applied: its
+ * asset shows where it really is, with Needs review.
  */
-export function assetsOf(store: DeviceStore, siteId: string): AssetNode[] {
+export function assetsOf(
+  store: DeviceStore,
+  siteId: string,
+  {
+    types,
+    me,
+  }: { types?: readonly AssetType[] | null; me?: CriticalityChanger } = {},
+): AssetNode[] {
+  const unpulled = new Set<string>();
   const nodes = store
     .recordsWithSync(TABLE)
     .flatMap(({ record, sync, refusal }) => {
@@ -45,6 +63,7 @@ export function assetsOf(store: DeviceStore, siteId: string): AssetNode[] {
         !isAssetState(row.state)
       )
         return [];
+      if (!("criticality_source" in row)) unpulled.add(record.id);
       return [
         {
           ...assetFromRecord(record),
@@ -60,7 +79,41 @@ export function assetsOf(store: DeviceStore, siteId: string): AssetNode[] {
       change.site_id === siteId ? parseAssetCommand(change.fields) : null;
     return command ? [{ asset_id: change.record_id, command }] : [];
   });
-  return applyAssetCommands(nodes, commands);
+  const started = previewStartingCriticality(nodes, unpulled, types ?? []);
+  const shown = applyAssetCommands(started, commands);
+  if (!me) return shown;
+  return shown.map((node, i) => {
+    const saved = started[i] as AssetNode;
+    return node.criticality && !sameAnswers(node.criticality, saved.criticality)
+      ? { ...node, criticality_by: scoredBy(saved, node.criticality, me) }
+      : node;
+  });
+}
+
+function previewStartingCriticality(
+  nodes: AssetNode[],
+  unpulled: ReadonlySet<string>,
+  types: readonly AssetType[],
+): AssetNode[] {
+  if (unpulled.size === 0) return nodes;
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const done = new Map<string, AssetNode>();
+  const start = (node: AssetNode, seen: Set<string>): AssetNode => {
+    const ready = done.get(node.id);
+    if (ready) return ready;
+    if (!unpulled.has(node.id) || seen.has(node.id)) return node;
+    seen.add(node.id);
+    const parent = node.parent_id ? byId.get(node.parent_id) : undefined;
+    const type = types.find((t) => t.id === node.asset_type_id) ?? null;
+    const shown = {
+      ...node,
+      ...startingCriticality(parent ? start(parent, seen) : null, type),
+      criticality_by: {},
+    };
+    done.set(node.id, shown);
+    return shown;
+  };
+  return nodes.map((node) => start(node, new Set()));
 }
 
 /** What each command did, newest first, as this phone last pulled it. */
@@ -170,11 +223,9 @@ export function commandAsset(
   const assets = assetsOf(store, siteId);
   const asset = assets.find((a) => a.id === id);
   if (!asset) return { ok: false, problem: "asset_place_missing" };
-  if (command.kind !== "move") {
-    const problem = assetReasonProblem(
-      command.reason,
-      command.kind !== "state",
-    );
+  const reason = commandReason(command);
+  if (reason) {
+    const problem = assetReasonProblem(reason.text, reason.required);
     if (problem) return { ok: false, problem: `reason_${problem}` };
   }
   if (command.kind === "restore") {

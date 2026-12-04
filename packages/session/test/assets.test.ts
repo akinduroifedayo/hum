@@ -238,6 +238,7 @@ describe("asset API shapes", () => {
     state: "in_service",
     asset_type_id: null,
     version: 1,
+    criticality: null,
   };
 
   it("parses the list and the page", () => {
@@ -246,6 +247,7 @@ describe("asset API shapes", () => {
       may_edit: true,
       may_move: true,
       may_retire: false,
+      may_score: true,
       recent_moves: [],
     };
     assert.deepEqual(parseAssetsView(view), view);
@@ -263,6 +265,7 @@ describe("asset API shapes", () => {
       may_edit: false,
       may_move: false,
       may_retire: true,
+      may_score: false,
     });
     assert.deepEqual(page.field_values, { f: 1 });
     assert.equal(page.may_retire, true);

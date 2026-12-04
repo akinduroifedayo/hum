@@ -4,6 +4,7 @@ import {
   type AssetType,
   assetFieldsOf,
   assetStateLabels,
+  type CriticalityAnswers,
   formatAssetValue,
   nameplateFields,
   placeName,
@@ -13,11 +14,13 @@ import { type ReactNode, useState } from "react";
 import { whenText } from "../asset-lifecycle-model.ts";
 import { Drawing } from "../asset-types/Drawing.tsx";
 import {
+  criticalityCopy,
   lifecycleCopy,
   nameplateLabels,
   assetsCopy as words,
 } from "../assets-copy.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import { critChip, setsLevelText, sourcesText } from "../criticality-model.ts";
 import { locationsCopy } from "../locations-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
@@ -43,6 +46,23 @@ function State({ state }: { state: AssetState }) {
     <span className="asset-state">
       <Icon id={stateIcon[state]} size={13} />
       {assetStateLabels[state]}
+    </span>
+  );
+}
+
+export function CritChip({
+  answers,
+}: {
+  answers: CriticalityAnswers | null | undefined;
+}) {
+  const chip = critChip(answers);
+  return (
+    <span
+      className={`at-chip ${chip.level ? "is-mono" : "is-amber"}`}
+      role="img"
+      aria-label={chip.label}
+    >
+      {chip.text}
     </span>
   );
 }
@@ -131,6 +151,9 @@ export function AssetRowView({
         {type?.name ?? (row.asset_type_id ? "—" : words.noType)}
       </td>
       <td className="asset-col-state">{assetStateLabels[row.state]}</td>
+      <td className="asset-col-crit">
+        <CritChip answers={row.criticality} />
+      </td>
       {menuCell ? <td className="loc-col-menu" /> : null}
     </tr>
   );
@@ -148,6 +171,9 @@ export function AssetColumns({ menu = false }: { menu?: boolean }) {
       </th>
       <th scope="col" className="asset-col-state">
         {words.stateColumn}
+      </th>
+      <th scope="col" className="asset-col-crit">
+        {criticalityCopy.column}
       </th>
       {menu ? (
         <th scope="col" className="loc-col-menu">
@@ -178,6 +204,7 @@ export function AssetPage({
   const start = currentPage * tablePageSize;
   const fields =
     detail?.ok && type ? assetFieldsOf(type, detail.value.field_values) : null;
+  const setsLevel = setsLevelText(row.criticality);
   return (
     <div className="asset-page">
       {row.state === "retired" ? (
@@ -201,10 +228,36 @@ export function AssetPage({
             </p>
           </div>
         </div>
-        <State state={row.state} />
+        <ul className="at-chips asset-chips">
+          <li>
+            <State state={row.state} />
+          </li>
+          <li>
+            <CritChip answers={row.criticality} />
+          </li>
+          {setsLevel ? <li className="at-chip-note">{setsLevel}</li> : null}
+        </ul>
       </div>
       {row.state !== "retired" ? (
         <ArrivalNote asset={row} assets={assets} />
+      ) : null}
+      {row.state !== "retired" && row.criticality === null ? (
+        <div className="at-impact is-amber asset-unscored">
+          <Icon id="alert" size={16} />
+          <div>
+            <p className="at-impact-title">{criticalityCopy.unscoredTitle}</p>
+            <p>{criticalityCopy.unscoredBody(row.name)}</p>
+            {assets.mayScore ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => assets.openDialog("score")}
+              >
+                {criticalityCopy.scoreCriticality}
+              </button>
+            ) : null}
+          </div>
+        </div>
       ) : null}
       {!detail ? (
         <div
@@ -446,6 +499,20 @@ export function AssetRail({
               }
             >
               <State state={detail?.state ?? asset.state} />
+            </Value>
+            <Value
+              label={criticalityCopy.criticality}
+              action={
+                assets.mayScore
+                  ? {
+                      label: criticalityCopy.score,
+                      run: () => assets.openDialog("score"),
+                    }
+                  : undefined
+              }
+              sub={detail ? (sourcesText(detail) ?? undefined) : undefined}
+            >
+              <CritChip answers={detail?.criticality ?? asset.criticality} />
             </Value>
             <Value label={words.type}>
               {type?.name ?? (asset.asset_type_id ? "—" : words.noType)}

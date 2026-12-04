@@ -47,6 +47,17 @@
 .asset-table .asset-col-state.loc-count {
   color: var(--text-muted);
 }
+.asset-table .asset-col-crit {
+  width: 92px;
+}
+.asset-col-crit .at-chip,
+.asset-chips .at-chip {
+  min-height: 20px;
+  font-size: 11px;
+}
+.asset-chips {
+  margin: 0;
+}
 .asset-row-muted .loc-open {
   color: var(--text-secondary);
 }
@@ -269,6 +280,11 @@
 .is-compact .asset-table .asset-col-type {
   display: none;
 }
+@media (max-width: 480px) {
+  .asset-table .asset-col-crit {
+    display: none;
+  }
+}
 .is-compact .asset-values {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -385,6 +401,13 @@
   border-radius: var(--radius-lg);
   background: var(--bg-tray);
   color: var(--text-secondary);
+}
+.asset-unscored {
+  margin-bottom: var(--space-lg);
+}
+.asset-unscored .hum-btn {
+  justify-self: start;
+  margin-top: var(--space-sm);
 }
 .asset-banner p,
 .asset-note p {

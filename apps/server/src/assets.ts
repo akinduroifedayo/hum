@@ -29,6 +29,9 @@ import {
   assetReasonProblem,
   assetReasonValue,
   assetValueProblem,
+  type CriticalityBy,
+  type CriticalitySource,
+  commandReason,
   creatableAssetStates,
   isAssetState,
   MOVED_OUT_MS,
@@ -38,6 +41,8 @@ import {
   nameplateProblem,
   nameplateValue,
   type PlaceRef,
+  sameAnswers,
+  scoredBy,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import {
@@ -93,11 +98,11 @@ type Db = Pool | PoolClient;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ROW_COLUMNS =
-  "a.id, a.site_id, a.location_id, a.parent_id, a.name, a.code, a.state, a.asset_type_id, a.version";
+  "a.id, a.site_id, a.location_id, a.parent_id, a.name, a.code, a.state, a.asset_type_id, a.version, a.criticality";
 
 const DETAIL_COLUMNS = `${ROW_COLUMNS}, a.make, a.model, a.serial_number,
   a.installed_on::text AS installed_on, a.field_values, a.field_versions,
-  a.created_at, a.updated_at, coalesce(p.name, a.created_by) AS created_by`;
+  a.criticality_source, a.criticality_by, a.created_at, a.updated_at, coalesce(p.name, a.created_by) AS created_by`;
 
 type DbDetail = Omit<
   AssetDetail,
@@ -106,12 +111,17 @@ type DbDetail = Omit<
   | "may_edit"
   | "may_move"
   | "may_retire"
+  | "may_score"
   | "field_values"
+  | "criticality_source"
+  | "criticality_by"
 > & {
   created_at: Date;
   updated_at: Date;
   field_values: AssetValues;
   field_versions: Record<string, number>;
+  criticality_source: CriticalitySource;
+  criticality_by: CriticalityBy;
 };
 
 interface StoredField {
@@ -136,6 +146,7 @@ function toRow(row: AssetRow): AssetRow {
     state: row.state,
     asset_type_id: row.asset_type_id,
     version: row.version,
+    criticality: row.criticality,
   };
 }
 
@@ -148,12 +159,15 @@ function toDetail(row: DbDetail, held: HeldRoles): AssetDetail {
     serial_number: row.serial_number,
     installed_on: row.installed_on,
     field_values: row.field_values,
+    criticality_source: row.criticality_source,
+    criticality_by: row.criticality_by,
     created_at: row.created_at.toISOString(),
     created_by: row.created_by,
     updated_at: row.updated_at.toISOString(),
     may_edit: live && mayEditAssets(held),
     may_move: live && mayDo(held, "moveAsset"),
     may_retire: mayDo(held, "retireAsset"),
+    may_score: live && mayDo(held, "scoreCriticality"),
   };
 }
 
@@ -363,6 +377,7 @@ export function createAssetsService({
         may_edit: mayEditAssets(held),
         may_move: mayDo(held, "moveAsset"),
         may_retire: mayDo(held, "retireAsset"),
+        may_score: mayDo(held, "scoreCriticality"),
         recent_moves: moves.rows.map(toEvent),
       };
     },
@@ -675,13 +690,11 @@ export async function applyAssetCommand(
   const actor = found.rows[0]?.actor ?? personId;
 
   let reason: string | null = null;
-  if (command.kind !== "move") {
-    const problem = assetReasonProblem(
-      command.reason,
-      command.kind !== "state",
-    );
+  const given = commandReason(command);
+  if (given) {
+    const problem = assetReasonProblem(given.text, given.required);
     if (problem) return { error: "invalid", field: "reason", problem };
-    reason = assetReasonValue(command.reason);
+    reason = assetReasonValue(given.text);
   }
 
   await tx.client.query(
@@ -864,6 +877,19 @@ export async function applyAssetCommand(
       }
       await updateRecord(tx, "asset", id, { state: "in_storage" });
       await event(current, "restore", { state: "in_storage" }, { reason });
+      break;
+    }
+    case "score": {
+      if (current.state === "retired") return { error: "asset_retired" };
+      if (sameAnswers(current.criticality, command.to)) break;
+      if (!sameAnswers(current.criticality, command.from))
+        return { error: "asset_criticality_changed" };
+      await updateRecord(tx, "asset", id, {
+        criticality: JSON.stringify(command.to),
+        criticality_by: JSON.stringify(
+          scoredBy(current, command.to, { person_id: personId, name: actor }),
+        ),
+      });
       break;
     }
   }

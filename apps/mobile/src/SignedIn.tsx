@@ -304,14 +304,6 @@ export function SignedIn({
     [ready, mayReadRecords, siteId, revision],
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
-  const assetNodes = useMemo(
-    () =>
-      ready && mayReadRecords && siteId && store.current
-        ? assetsOf(store.current, siteId)
-        : [],
-    [ready, mayReadRecords, siteId, revision],
-  );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
   const assetEvents = useMemo(
     () =>
       ready && mayReadRecords && siteId && store.current
@@ -336,6 +328,16 @@ export function SignedIn({
   const cached = catalog?.scope === typesScope ? catalog.saved : diskCatalog;
   const types = mayReadRecords ? (cached?.value.types ?? null) : null;
   const typesCount = types ? pickableAssetTypes(types).length : null;
+  const me = profile.view.person;
+  const assetNodes = useMemo(() => {
+    void revision;
+    return ready && mayReadRecords && siteId && store.current
+      ? assetsOf(store.current, siteId, {
+          types,
+          me: { person_id: me.id, name: me.name },
+        })
+      : [];
+  }, [ready, mayReadRecords, siteId, revision, types, me.id, me.name]);
   useEffect(() => {
     if (
       !siteId ||
@@ -627,6 +629,8 @@ export function SignedIn({
     nameOf: (id) => placeNames.get(id) ?? "—",
     mayMove: mayHere(session, "moveAsset"),
     mayRetire: mayHere(session, "retireAsset"),
+    mayScore: mayHere(session, "scoreCriticality"),
+    personName: me.name,
     timeZone: currentSite(session).time_zone,
     audit: recordAudit,
     revision,

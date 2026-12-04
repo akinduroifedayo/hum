@@ -18,6 +18,8 @@ import {
   auditActivityKinds,
   auditKinds,
   auditSources,
+  criticalityOf,
+  criticalityText,
   isRole,
   roles,
 } from "@hum/session";
@@ -110,6 +112,8 @@ const INTERNAL = [
   "link_hash",
   "token_hash",
   "last_seen_at",
+  "criticality_source",
+  "criticality_by",
 ];
 const UUID_RE =
   "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
@@ -574,6 +578,10 @@ function display(
   if (value === null || value === undefined) return null;
   if (key === "state" && typeof value === "string")
     return STATE_NAMES[value] ?? value;
+  if (key === "criticality") {
+    const answers = criticalityOf(value);
+    return answers ? criticalityText(answers) : null;
+  }
   if (typeof value === "string") {
     const record = names.get(value);
     return record

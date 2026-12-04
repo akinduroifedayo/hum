@@ -217,6 +217,43 @@ export const lifecycleCopy = {
   failed: "The change couldn’t be saved. Try again.",
 } as const;
 
+export const criticalityCopy = {
+  criticality: "Criticality",
+  column: "Criticality",
+  crit: (level: string) => `Crit ${level}`,
+  critLabel: (level: string) => `Criticality ${level}`,
+  notScored: "Not scored",
+  setsLevel: (question: string, answer: number) =>
+    `${question} ${answer} sets the level`,
+  score: "Score",
+  scoreCriticality: "Score criticality",
+  scoreTitle: (name: string) => `Score criticality · ${name}`,
+  unscoredTitle: "Criticality not scored",
+  unscoredBody: (name: string) =>
+    `Nothing is blocked. Until someone answers the four questions, Hum treats ${name} as C when it sets priority.`,
+  levelTitle: (level: string) => `Criticality ${level}`,
+  intro:
+    "Answer four questions, each from 1 to 5. The highest single answer sets the level.",
+  fromParent: (name: string, parent: string) =>
+    `${name} is a child asset of ${parent}, so its answers start from ${parent}’s answers. Change any that differ.`,
+  fromType: (name: string, type: string) =>
+    `${name} has no parent asset, so its answers start from the ${type} type’s defaults.`,
+  tagType: (type: string) => `${type} default`,
+  tagParent: (parent: string) => `From ${parent}`,
+  tagChanged: (name: string) => `Changed by ${name}`,
+  foot: "Changes go in the audit trail.",
+  save: "Save criticality",
+  saved: (name: string, level: string) => `${name} is now Crit ${level}.`,
+  scoredFirst:
+    "Someone scored it first. Close and reopen to see the latest answers.",
+  previewFromType: (type: string) =>
+    `Starts from the ${type} type’s default answers. Score it after adding to change any.`,
+  previewFromParent: (parent: string) =>
+    `Starts from ${parent}’s answers, because it’s a child asset. Score it after adding to change any.`,
+  previewNone:
+    "Starts Not scored: no parent asset and no type defaults. Hum treats it as C until someone scores it.",
+} as const;
+
 export const nameplateLabels: Record<NameplateField, string> = {
   make: "Make",
   model: "Model",

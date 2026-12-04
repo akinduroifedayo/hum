@@ -986,7 +986,15 @@ function MoreButton({ onPress }: { onPress: () => void }) {
 }
 
 /** `[B] Default Criticality B · Set by the highest answer: …` */
-export function LevelBanner({ level, body }: { level: string; body: string }) {
+export function LevelBanner({
+  level,
+  body,
+  title,
+}: {
+  level: string;
+  body: string;
+  title?: string;
+}) {
   const { colors, scheme } = useShell();
   const dark = scheme === "dark";
   return (
@@ -1016,7 +1024,7 @@ export function LevelBanner({ level, body }: { level: string; body: string }) {
           color={colors.textPrimary}
           style={styles.bold}
         >
-          {criticality.levelTitle(level)}
+          {title ?? criticality.levelTitle(level)}
         </HumText>
         <HumText type="body" color={colors.textSecondary}>
           {body}

@@ -2,12 +2,22 @@ import {
   type AssetType,
   assetFieldsOf,
   assetStateLabels,
+  criticalityLevel,
   formatAssetValue,
   nameplateFields,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
-import { InfoRow, Section, Tag, TypeTile } from "../asset-types/ui";
+import { typesScreen } from "../asset-types/copy.ts";
+import {
+  CritChip,
+  InfoRow,
+  Section,
+  Tag,
+  TextAction,
+  TypeTile,
+} from "../asset-types/ui";
+import { Note } from "../auth/ui";
 import { locations, rowPill } from "../locations/copy.ts";
 import { RowPill } from "../locations/LocationRow";
 import type { Pill } from "../locations/view.ts";
@@ -17,9 +27,11 @@ import { HumText, Press, useShell } from "../shell/ui";
 import {
   assetRefusal,
   assetCopy as copy,
+  criticalityCopy,
   lifecycleCopy,
   nameplateLabels,
 } from "./copy.ts";
+import { setsLevelText, sourcesText } from "./criticality.ts";
 import type { AssetNode } from "./store.ts";
 
 export function assetPill(asset: AssetNode): Pill | null {
@@ -55,13 +67,16 @@ export function AssetRow({
   const muted = asset.state !== "in_service";
   const state = assetStateLabels[asset.state];
   const children = childCount > 0 ? copy.childCount(childCount) : null;
-  const stateMeta = ` · ${state}`;
+  const level = criticalityLevel(asset.criticality);
+  const crit = level ? typesScreen.crit(level) : typesScreen.notScored;
+  const stateMeta = ` · ${state} · ${crit}`;
   return (
     <Press
       label={[
         asset.name,
         asset.code ?? locations.codeLater,
         state,
+        level ? criticalityCopy.levelTitle(level) : typesScreen.notScored,
         children,
         path,
         pill?.label,
@@ -122,6 +137,7 @@ export function AssetDetails({
   location,
   parent,
   onState,
+  onScore,
 }: {
   asset: AssetNode;
   type?: AssetType;
@@ -129,11 +145,32 @@ export function AssetDetails({
   parent?: { path: string; onOpen: () => void };
   /** Change state, for roles that may (#71). */
   onState?: () => void;
+  onScore?: () => void;
 }) {
   const { platform } = useShell();
   const extra = type ? assetFieldsOf(type, asset.field_values) : null;
+  const unscored = asset.criticality === null && asset.state !== "retired";
+  const critDetail = [setsLevelText(asset.criticality), sourcesText(asset)]
+    .filter(Boolean)
+    .join("\n");
   return (
     <View style={[styles.detail, platform === "ios" && styles.inset]}>
+      {unscored ? (
+        <Note
+          tone="amber"
+          icon="alert"
+          title={criticalityCopy.unscoredTitle}
+          body={criticalityCopy.unscoredBody(asset.name)}
+          action={
+            onScore ? (
+              <TextAction
+                label={criticalityCopy.scoreCriticality}
+                onPress={onScore}
+              />
+            ) : undefined
+          }
+        />
+      ) : null}
       <Section bare>
         <InfoRow
           label={copy.state}
@@ -146,6 +183,12 @@ export function AssetDetails({
               <Tag label={assetStateLabels[asset.state]} />
             </View>
           }
+        />
+        <InfoRow
+          label={criticalityCopy.criticality}
+          detail={critDetail || undefined}
+          onPress={onScore}
+          trailing={<CritChip level={criticalityLevel(asset.criticality)} />}
         />
       </Section>
       <Section

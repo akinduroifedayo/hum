@@ -8,6 +8,9 @@ import {
   enteredPlace,
   leftPlace,
   type Role,
+  sameAnswers,
+  scoredBy,
+  startingCriticality,
 } from "@hum/session";
 import type { AssetTypesApi } from "../asset-types-api.ts";
 import type { AssetsApi } from "../assets-api.ts";
@@ -58,10 +61,12 @@ export function createPreviewAssetsApi(
   const editable = can(role, "editAssetsAndLocations");
   const movable = can(role, "moveAsset");
   const retirable = can(role, "retireAsset");
+  const scorable = can(role, "scoreCriticality");
   const flags = (state: AssetState) => ({
     may_edit: editable && state !== "retired",
     may_move: movable && state !== "retired",
     may_retire: retirable,
+    may_score: scorable && state !== "retired",
   });
   const assets = new Map<string, AssetDetail>();
   const events: AssetEvent[] = [];
@@ -80,6 +85,10 @@ export function createPreviewAssetsApi(
           ) ?? [],
         );
         const id = assetId(n);
+        const start = startingCriticality(
+          parent ? (assets.get(assetId(parent)) ?? null) : null,
+          type ?? null,
+        );
         assets.set(id, {
           id,
           site_id: site,
@@ -95,6 +104,8 @@ export function createPreviewAssetsApi(
           serial_number: n === 300 ? "IR-84-22917" : null,
           installed_on: n === 300 ? "2019-03-12" : null,
           field_values,
+          ...start,
+          criticality_by: {},
           created_by: "Dana Reyes",
           created_at: added,
           updated_at: added,
@@ -123,6 +134,7 @@ export function createPreviewAssetsApi(
                 parent_id,
                 state,
                 version,
+                criticality,
               }) => ({
                 id,
                 site_id,
@@ -133,11 +145,13 @@ export function createPreviewAssetsApi(
                 parent_id,
                 state,
                 version,
+                criticality,
               }),
             ),
           may_edit: editable,
           may_move: movable,
           may_retire: retirable,
+          may_score: scorable,
           recent_moves: events.filter((e) =>
             ["move", "moved_up", "moved_with_parent"].includes(e.kind),
           ),
@@ -158,8 +172,16 @@ export function createPreviewAssetsApi(
       const known = assets.get(id);
       if (known) return { ok: true, value: known };
       const now = new Date().toISOString();
+      const catalog = await types.list(siteId);
       const asset: AssetDetail = {
         ...input,
+        ...startingCriticality(
+          input.parent_id ? (assets.get(input.parent_id) ?? null) : null,
+          (catalog.ok &&
+            catalog.value.types.find((t) => t.id === input.asset_type_id)) ||
+            null,
+        ),
+        criticality_by: {},
         id,
         state: input.state ?? "in_service",
         code: code(++cursor),
@@ -208,6 +230,27 @@ export function createPreviewAssetsApi(
       await seed();
       const current = assets.get(id);
       if (!current) return { ok: false, error: { error: "not_found" } };
+      if (command.kind === "score") {
+        if (!scorable) return { ok: false, error: { error: "role_refused" } };
+        if (current.state === "retired")
+          return { ok: false, error: { error: "asset_retired" } };
+        if (sameAnswers(current.criticality, command.to))
+          return { ok: true, value: current };
+        if (!sameAnswers(current.criticality, command.from))
+          return { ok: false, error: { error: "asset_criticality_changed" } };
+        const value: AssetDetail = {
+          ...current,
+          criticality: command.to,
+          criticality_by: scoredBy(current, command.to, {
+            person_id: "preview",
+            name: "Dana Reyes",
+          }),
+          version: current.version + 1,
+          updated_at: new Date().toISOString(),
+        };
+        assets.set(id, value);
+        return { ok: true, value };
+      }
       if (
         !can(
           role,

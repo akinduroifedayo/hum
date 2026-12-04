@@ -208,6 +208,7 @@ export function Shell({
     onSessionChanged: sites.onSitesChanged,
     active: settings === "assets",
     timeZone: site.time_zone,
+    personName: session.person.name,
   });
   const railless =
     Boolean(assets.form) || (load.kind === "loaded" && load.rows.length === 0);
