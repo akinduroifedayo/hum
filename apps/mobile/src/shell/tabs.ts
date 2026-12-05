@@ -46,6 +46,32 @@ export function tabById(id: TabId): Tab {
 export const hasAddButton = (held: readonly Role[]) =>
   tabs.some((t) => mayAdd(t.id, held));
 
+/**
+ * Where flagging equipment is a role's main action on a tab, when it can't
+ * add there (#98, rule 9). Once work orders exist a Technician's main action
+ * on these screens becomes work, and flagging moves into the `+` menu: change
+ * this table, not the button.
+ */
+const flagWhereNoAdd: Partial<Record<TabId, Action>> = {
+  assets: "flagEquipment",
+};
+
+/** The one primary a tab's floating slot holds for these roles. */
+export type PrimaryAction = "add" | "flag";
+
+export function primaryAction(
+  id: TabId,
+  held: readonly Role[],
+): PrimaryAction | null {
+  if (mayAdd(id, held)) return "add";
+  const needs = flagWhereNoAdd[id];
+  return needs && held.some((r) => can(r, needs)) ? "flag" : null;
+}
+
+/** Whether any tab gives these roles a floating primary, so the bar makes room. */
+export const hasPrimarySlot = (held: readonly Role[]) =>
+  tabs.some((t) => primaryAction(t.id, held) !== null);
+
 /** Any role held at the site that allows the tab's add combines (Foundation rule 10). */
 export function mayAdd(id: TabId, held: readonly Role[]): boolean {
   const tab = tabById(id);

@@ -25,6 +25,8 @@ import { editAssets } from "../assets/store.ts";
  */
 
 const TABLE = "equipment_flag";
+/** Reads only a flag's status; who acts doesn't change it. */
+const STATUS_ONLY: FlagActor = { id: "this phone", name: "", role: null };
 const PHOTOS = "equipment_flag_photo";
 
 /** A change of this person's Hum did not apply to the flag (WO rule 21). */
@@ -209,6 +211,12 @@ export function editFlag(
         })
       : null);
   if (problem) return { ok: false, problem };
+  const shown = flagsOf(store, siteId, STATUS_ONLY).find(
+    (f) => f.id === flagId,
+  );
+  // Checked before a new photo is stored, so a refused edit leaves none behind.
+  if (shown?.status !== "waiting")
+    return { ok: false, problem: "flag_handled" };
   const edit: FlagEdit = {
     ...changes,
     ...(changes.name === undefined ? {} : { name: changes.name.trim() }),
@@ -230,9 +238,9 @@ export function commandFlag(
   command: FlagCommand,
   actor?: FlagActor,
 ): FlagResult {
-  const flag = actor
-    ? flagsOf(store, siteId, actor).find((f) => f.id === flagId)
-    : undefined;
+  // Who acts only names the handler on the phone's view; the status is the same.
+  const viewer = actor ?? STATUS_ONLY;
+  const flag = flagsOf(store, siteId, viewer).find((f) => f.id === flagId);
   if (!store.record(TABLE, flagId))
     return { ok: false, problem: "flag_missing" };
   const text = flagCommandProblem(command);

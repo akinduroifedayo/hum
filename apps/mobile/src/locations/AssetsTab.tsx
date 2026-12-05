@@ -56,6 +56,8 @@ import {
   activityTabLabel,
   useRecordActivity,
 } from "../audit/ui";
+import { TextButton } from "../auth/ui";
+import { flagCopy } from "../flags/copy.ts";
 import { FieldMark, OpenClashes } from "../inbox/FieldReview";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import {
@@ -253,6 +255,7 @@ export function AssetsTab({
   scrollEndInset,
   onMessage,
   onSettle,
+  onFlagQuery,
 }: {
   assets: Assets;
   data: AssetsData;
@@ -266,6 +269,8 @@ export function AssetsTab({
   bottom: number;
   scrollEndInset: number;
   onMessage: (text: string) => void;
+  /** The flag offer under a search that found nothing (#98). */
+  onFlagQuery?: { offer: string; flag: (query: string) => void };
 }) {
   const { platform, colors, reduceMotion } = useShell();
   const {
@@ -511,6 +516,17 @@ export function AssetsTab({
               onPress: () => assets.search(""),
             }}
           />
+          {onFlagQuery ? (
+            <View style={styles.flagOffer}>
+              <HumText type="body" color={colors.textSecondary}>
+                {onFlagQuery.offer}
+              </HumText>
+              <TextButton
+                label={flagCopy.flagQuery(query.trim())}
+                onPress={() => onFlagQuery.flag(query.trim())}
+              />
+            </View>
+          ) : null}
         </View>
       );
   } else if (data.loading) {
@@ -1568,6 +1584,7 @@ function Skeleton() {
 }
 
 const styles = StyleSheet.create({
+  flagOffer: { gap: spacing.sm, marginTop: spacing.lg },
   fill: { flex: 1 },
   grow: { flexGrow: 1 },
   shrink: { flexShrink: 1 },

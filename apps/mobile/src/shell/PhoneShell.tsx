@@ -19,6 +19,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { RecordPick } from "../audit/model.ts";
+import { flagCopy } from "../flags/copy.ts";
+import {
+  type FlagsOpen,
+  FlagsScreen,
+  type PhoneFlags,
+} from "../flags/FlagsScreen";
 import { inboxCopy } from "../inbox/copy.ts";
 import { type InboxActions, InboxTab } from "../inbox/InboxTab";
 import type { Inbox } from "../inbox/model.ts";
@@ -46,7 +52,9 @@ import { type ShellStatus, shownSyncError, syncPill } from "./sync.ts";
 import {
   defaultTab,
   hasAddButton,
+  hasPrimarySlot,
   mayAdd,
+  primaryAction,
   type TabId,
   tabById,
   tabs,
@@ -270,7 +278,15 @@ function TabItems({
   );
 }
 
-function Fab({ label, onPress }: { label: string; onPress: () => void }) {
+function Fab({
+  label,
+  onPress,
+  icon = "plus",
+}: {
+  label: string;
+  onPress: () => void;
+  icon?: IconName;
+}) {
   const { colors, scheme, platform } = useShell();
   const fill = inverse(colors, scheme);
   const dark = scheme === "dark";
@@ -287,8 +303,49 @@ function Fab({ label, onPress }: { label: string; onPress: () => void }) {
         },
       ]}
     >
-      <Icon name="plus" size={28} strokeWidth={2} color={fill.fg} />
+      <Icon
+        name={icon}
+        size={icon === "plus" ? 28 : 24}
+        strokeWidth={2}
+        color={fill.fg}
+      />
     </Press>
+  );
+}
+
+/** Your flags and Flags to handle with its waiting count, under the Assets header. */
+function FlagEntries({
+  flags,
+  onOpen,
+}: {
+  flags: PhoneFlags;
+  onOpen: (open: FlagsOpen) => void;
+}) {
+  const { colors } = useShell();
+  const waiting = flags.flags.filter((f) => f.status === "waiting").length;
+  const entry = (label: string, list: "handle" | "yours", count?: number) => (
+    <Press
+      label={count === undefined ? label : `${label}, ${count}`}
+      onPress={() => onOpen({ kind: "list", list })}
+      style={[styles.flagEntry, { borderColor: colors.hairline }]}
+    >
+      <Icon name="flag" size={18} color={colors.textPrimary} />
+      <HumText type="body-large" color={colors.textPrimary} style={styles.fill}>
+        {label}
+      </HumText>
+      {count === undefined ? null : (
+        <HumText type="body" mono color={colors.textSecondary}>
+          {String(count)}
+        </HumText>
+      )}
+      <Icon name="chevron-right" size={16} color={colors.textMuted} />
+    </Press>
+  );
+  return (
+    <View style={styles.flagEntries}>
+      {flags.mayHandle ? entry(flagCopy.toHandle, "handle", waiting) : null}
+      {flags.mayFlag ? entry(flagCopy.yours, "yours") : null}
+    </View>
   );
 }
 
@@ -413,6 +470,8 @@ export interface PhoneShellProps {
     actions: Omit<InboxActions, "openRecord">;
   };
   sheetFooter?: ReactNode;
+  /** Equipment flags at the open site (#98); left out where the person may neither flag nor handle. */
+  flags?: PhoneFlags;
 }
 
 export function PhoneShell(props: PhoneShellProps) {
@@ -441,6 +500,7 @@ function Frame({
   onAssetsVisible,
   inbox,
   sheetFooter,
+  flags,
 }: PhoneShellProps) {
   const { colors, scheme, platform, fontScale } = useShell();
   const insets = useSafeAreaInsets();
@@ -452,6 +512,7 @@ function Frame({
   const [dismissedError, setDismissedError] = useState<number | null>(null);
   const [barHeight, setBarHeight] = useState(0);
   const [inboxId, setInboxId] = useState<string | null>(null);
+  const [flagsOpen, setFlagsOpen] = useState<FlagsOpen | null>(null);
 
   const site = currentSite(session);
   const assets = useAssets(locations, site);
@@ -474,9 +535,30 @@ function Frame({
       ? {
           label: assets.addLabel,
           onPress: assets.add,
+          icon: "plus" as const,
         }
-      : null;
-  const centreBar = !hasAddButton(held);
+      : tab === "assets" &&
+          flags?.mayFlag &&
+          primaryAction("assets", held) === "flag" &&
+          assets.query === null
+        ? {
+            // The flag owns the slot only while it is the main action here.
+            label: assets.asset
+              ? flagCopy.flagNotInHum
+              : flagCopy.flagEquipment,
+            onPress: () =>
+              setFlagsOpen({
+                kind: "raise",
+                start: {
+                  location_id: assets.asset?.location_id ?? assets.level,
+                  near_asset_id: assets.asset?.id ?? null,
+                  name: "",
+                },
+              }),
+            icon: "flag" as const,
+          }
+        : null;
+  const centreBar = flags ? !hasPrimarySlot(held) : !hasAddButton(held);
   const ios = platform === "ios";
   const dark = scheme === "dark";
   const pageColor = ios || dark ? colors.canvas : colors.surfaceElevated;
@@ -544,7 +626,7 @@ function Frame({
     !ios && assets.asset && add
       ? barHeight + androidAssetClearance
       : messagesBottom + spacing["3xl"];
-  const rootHeader = (
+  const header = (
     <Header
       session={session}
       status={status}
@@ -552,6 +634,18 @@ function Frame({
       onOpenSheet={() => setSheetOpen(true)}
       onScan={locations.labels?.scan}
     />
+  );
+  const flagEntries =
+    tab === "assets" && flags && (flags.mayFlag || flags.mayHandle) ? (
+      <FlagEntries flags={flags} onOpen={setFlagsOpen} />
+    ) : null;
+  const rootHeader = flagEntries ? (
+    <>
+      {header}
+      {flagEntries}
+    </>
+  ) : (
+    header
   );
 
   return (
@@ -582,6 +676,24 @@ function Frame({
             setInboxId(itemId);
             selectTab("inbox");
           }}
+          onFlagQuery={
+            flags?.mayFlag
+              ? {
+                  offer: mayEdit
+                    ? flagCopy.noHitsOfferHandler
+                    : flagCopy.noHitsOffer,
+                  flag: (query) =>
+                    setFlagsOpen({
+                      kind: "raise",
+                      start: {
+                        location_id: assets.level,
+                        near_asset_id: null,
+                        name: query,
+                      },
+                    }),
+                }
+              : undefined
+          }
         />
       ) : (
         <>
@@ -605,7 +717,7 @@ function Frame({
                 <SyncPill status={status} />
               </View>
             ) : (
-              rootHeader
+              header
             )}
           </View>
           <ScrollView
@@ -630,6 +742,10 @@ function Frame({
               actions={{
                 ...inbox.actions,
                 openRecord: (record) => {
+                  if (record.table === "equipment_flag") {
+                    setFlagsOpen({ kind: "detail", id: record.id });
+                    return;
+                  }
                   if (record.table === "asset") assets.openAsset(record.id);
                   else assets.open(record.id);
                   selectTab("assets");
@@ -719,7 +835,9 @@ function Frame({
           </View>
           {centreBar ? null : (
             <View style={styles.fabSlot}>
-              {add ? <Fab label={add.label} onPress={add.onPress} /> : null}
+              {add ? (
+                <Fab label={add.label} onPress={add.onPress} icon={add.icon} />
+              ) : null}
             </View>
           )}
         </View>
@@ -727,7 +845,7 @@ function Frame({
         <>
           {add ? (
             <View style={[styles.androidFab, { bottom: fabBottom }]}>
-              <Fab label={add.label} onPress={add.onPress} />
+              <Fab label={add.label} onPress={add.onPress} icon={add.icon} />
             </View>
           ) : null}
           <View
@@ -750,6 +868,13 @@ function Frame({
         </>
       )}
 
+      {flags && flagsOpen ? (
+        <FlagsScreen
+          data={{ ...flags, onSaved: showMessage }}
+          open={flagsOpen}
+          onClose={() => setFlagsOpen(null)}
+        />
+      ) : null}
       <SiteSheet
         visible={sheetOpen && !screen}
         session={session}
@@ -885,6 +1010,14 @@ const styles = StyleSheet.create({
   },
   iosBarCentred: { marginHorizontal: (fabSize + spacing.md) / 2 },
   fabSlot: { width: fabSize, height: fabSize },
+  flagEntries: { paddingHorizontal: screenMargin, paddingTop: spacing.sm },
+  flagEntry: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minHeight: 44,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   fab: {
     width: fabSize,
     height: fabSize,
