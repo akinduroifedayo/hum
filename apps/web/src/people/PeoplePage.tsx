@@ -399,7 +399,6 @@ export function PeoplePage({
     openPerson ? { kind: "person", id: openPerson, issued: null } : null,
   );
   const [refused, setRefused] = useState<string | null>(null);
-  const [activityGeneration, setActivityGeneration] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -624,7 +623,6 @@ export function PeoplePage({
         compact={compact}
         notify={notify}
         onFailure={onFailure}
-        onActivityChanged={() => setActivityGeneration((n) => n + 1)}
         onChanged={(person: PersonDetail) => {
           setList((was) =>
             was.kind === "loaded"
@@ -751,7 +749,6 @@ export function PeoplePage({
               recordId={personShown.id}
               label={personShown.name}
               rail={false}
-              version={activityGeneration}
             />
           ) : null}
         </div>
@@ -763,7 +760,6 @@ export function PeoplePage({
           recordId={personShown.id}
           label={personShown.name}
           rail
-          version={activityGeneration}
         />
       ) : null}
     </>

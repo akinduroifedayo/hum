@@ -27,5 +27,41 @@
         "organizeImports": "on"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/web/src/**", "!apps/web/src/api-call.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "fetch": "Reach Hum through humFetch (and the Fetch type) in apps/web/src/api-call.ts, usually by way of createCaller: it moves writeSignal, which every record's Activity loads again from."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/mobile/src/**", "!apps/mobile/src/auth/server.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "fetch": "Reach Hum through humFetch (and the Fetch type) in apps/mobile/src/auth/server.ts, usually by way of apiCaller in apps/mobile/src/auth/api.ts: it moves humWrites, which every record's Activity loads again from."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

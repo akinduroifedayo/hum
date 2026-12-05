@@ -1021,8 +1021,6 @@ function WorkOrderRail({
     "work_order",
     order.id,
     `${codeOf(order)} ${order.title}`,
-    true,
-    order.version,
   );
   const sub = subTypes.find((s) => s.id === order.sub_type_id);
   const body: ReactNode =

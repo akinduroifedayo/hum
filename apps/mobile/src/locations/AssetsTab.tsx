@@ -127,8 +127,6 @@ export interface AssetsData {
   timeZone: string;
   /** Hum's audit trail at this site, for Activity; null shows none. */
   audit: AuditAccess | null;
-  /** Bumped by every local write and sync. */
-  revision: number;
   /** Scan and print QR labels (#73). */
   labels?: PhoneLabels;
   /** What waits for review on a record (#76); null when nothing does. */
@@ -342,8 +340,6 @@ export function AssetsTab({
     data.audit,
     placeRef?.kind ?? "asset",
     placeRef?.id ?? "",
-    data.revision,
-    asset?.version,
   );
   // Every role but Requester (DESIGN.md #56 role permissions).
   const maySeeActivity = data.audit?.maySee === true && placeRef !== null;

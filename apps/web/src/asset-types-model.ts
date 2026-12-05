@@ -215,18 +215,6 @@ export function shownDetail(
   return state.kind === "loaded" ? state.detail : state.saved;
 }
 
-/**
- * The version Activity loads for (#247): the shown detail's, else the tray
- * row's. A confirmed write raises it, so the count and entries load again.
- */
-export function activityVersion(
-  type: AssetType,
-  state: DetailState | undefined,
-): number {
-  const shown = shownDetail(state);
-  return shown?.type.id === type.id ? shown.type.version : type.version;
-}
-
 export function typesReducer(state: TypesState, event: TypesEvent): TypesState {
   if (event.type === "opened")
     return event.key === state.key ? state : openTypes(event.key, event.saved);

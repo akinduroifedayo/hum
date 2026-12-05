@@ -48,6 +48,40 @@ export function mayCarryCredentials(server: string, dev: boolean): boolean {
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
+let writes = 0;
+const writeListeners = new Set<() => void>();
+
+/**
+ * Goes up each time Hum answers a request that isn't a read, refused or not
+ * (never with no connection): API writes and sync pushes and pulls. Every
+ * record's Activity loads again from it, so a screen passes nothing.
+ */
+export const humWrites = {
+  current: (): number => writes,
+  subscribe(listener: () => void): () => void {
+    writeListeners.add(listener);
+    return () => {
+      writeListeners.delete(listener);
+    };
+  },
+};
+
+/** `send` that moves `humWrites` when Hum answers a write. */
+export function observeWrites(send: Fetch): Fetch {
+  return async (url, init) => {
+    const res = await send(url, init);
+    const method = (init.method ?? "GET").toUpperCase();
+    if (method !== "GET" && method !== "HEAD") {
+      writes += 1;
+      for (const listener of writeListeners) listener();
+    }
+    return res;
+  };
+}
+
+/** The one `fetch` the phone reaches Hum with (lint refuses the global). */
+export const humFetch: Fetch = observeWrites((url, init) => fetch(url, init));
+
 /**
  * `send` for requests that carry a password or a token. To a server
  * `mayCarryCredentials` refuses, it sends nothing and fails the way a
@@ -56,7 +90,7 @@ type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 export function credentialFetch(
   server: string,
   dev: boolean,
-  send: Fetch = (url, init) => fetch(url, init),
+  send: Fetch = humFetch,
 ): Fetch {
   return mayCarryCredentials(server, dev)
     ? send

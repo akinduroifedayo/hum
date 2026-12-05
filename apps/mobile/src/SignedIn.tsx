@@ -18,7 +18,13 @@ import {
 import { type DeviceStore, httpTransport } from "@hum/sync/device";
 import type { NativePlatform } from "@hum/tokens";
 import { useNetworkState } from "expo-network";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Alert, AppState, StyleSheet, View } from "react-native";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
@@ -50,7 +56,7 @@ import type { AuditAccess } from "./audit/ui";
 import { authApi } from "./auth/api.ts";
 import { firstRun, noSite, signOut } from "./auth/copy.ts";
 import type { Profile } from "./auth/profile.ts";
-import { credentialFetch, devBuild } from "./auth/server.ts";
+import { credentialFetch, devBuild, humWrites } from "./auth/server.ts";
 import {
   type CheckEvent,
   nextCheck,
@@ -567,6 +573,7 @@ export function SignedIn({
     () => new Map((types ?? []).map((t) => [t.id, t.name])),
     [types],
   );
+  const writes = useSyncExternalStore(humWrites.subscribe, humWrites.current);
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks the phone's own writes, read through the store ref
   const audit = useMemo((): AuditAccess | null => {
     if (!auditSite) return null;
@@ -578,6 +585,7 @@ export function SignedIn({
       timeZone: auditSite.time_zone,
       online: connection === "online",
       maySee: maySeeAudit,
+      writes,
       onOpenTrail: null,
       localEdits: (table, id) => {
         const opened = store.current;
@@ -606,6 +614,7 @@ export function SignedIn({
     auditRoles,
     connection,
     maySeeAudit,
+    writes,
     placeNames,
     typeNames,
     onLost,
@@ -886,7 +895,6 @@ export function SignedIn({
     personName: me.name,
     timeZone: currentSite(session).time_zone,
     audit: recordAudit,
-    revision,
     labels: {
       scan: () => setLabelScreen({ kind: "scan" }),
       editCode: mayHere(session, "editAssetsAndLocations")

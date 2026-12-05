@@ -33,9 +33,7 @@ function parseSetupState(body: unknown): SetupState {
 }
 
 /** Same-origin calls to the server's sign-in API, answered as typed results. */
-export function createAuthApi(
-  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
-): AuthApi {
+export function createAuthApi(fetchImpl: api.Fetch = api.humFetch): AuthApi {
   const call = api.createCaller(fetchImpl, parseAuthError);
   return {
     setupState: () => call("/api/setup", { method: "GET" }, parseSetupState),

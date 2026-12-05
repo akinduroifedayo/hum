@@ -8,10 +8,13 @@ import {
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
+import { writeSignal } from "../api-call.ts";
 import type { AuditApi, AuditTable } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
 import {
+  activityAsk,
   activityFilter,
   activityKinds,
   activityTotal,
@@ -62,14 +65,14 @@ export interface RecordActivityState {
 /**
  * One record's Activity from the audit trail, newest first, 50 at a time.
  * Null when the shell gives no audit trail or the role may not see it.
- * A new `version` (the record's server-confirmed one) loads it again.
+ * Every write Hum answers (`writeSignal`) loads it again, keeping what shows
+ * until the new page answers.
  */
 export function useRecordActivity(
   table: AuditTable,
   recordId: string,
   label: string,
   enabled = true,
-  version?: number,
 ): RecordActivityState | null {
   const context = useContext(AuditContext);
   const allowed =
@@ -81,6 +84,10 @@ export function useRecordActivity(
     total: number;
   } | null>(null);
   const [reloads, setReloads] = useState(0);
+  const writes = useSyncExternalStore(
+    writeSignal.subscribe,
+    writeSignal.current,
+  );
 
   const api = context?.api;
   const scope = context?.scope ?? "";
@@ -88,12 +95,14 @@ export function useRecordActivity(
   const online = context?.online ?? false;
   const onSignedOut = context?.onSignedOut;
   const filter = activityFilter(table, recordId, kind);
-  const versionSuffix = version === undefined ? "" : `@${version}`;
-  const key = requestKey(scope, filter) + versionSuffix;
-  const recordKey = requestKey(scope, activityFilter(table, recordId, null));
-  const recordVersionKey = recordKey + versionSuffix;
-  const currentRecordVersionKey = useRef(recordVersionKey);
-  currentRecordVersionKey.current = recordVersionKey;
+  const key = requestKey(scope, filter);
+  const ask = activityAsk(key, writes);
+  const recordAsk = activityAsk(
+    requestKey(scope, activityFilter(table, recordId, null)),
+    writes,
+  );
+  const currentAsk = useRef(ask);
+  currentAsk.current = ask;
   const cursor = useRef<string | null>(null);
   cursor.current = state.key === key ? state.nextCursor : null;
 
@@ -103,14 +112,11 @@ export function useRecordActivity(
       const wanted = activityFilter(table, recordId, kind);
       if (append && cursor.current) wanted.cursor = cursor.current;
       api.page(siteId, wanted).then((result) => {
+        if (currentAsk.current !== ask) return;
         if (result.ok) {
           dispatch({ type: "loaded", key, page: result.value, append });
-          if (
-            kind === null &&
-            !append &&
-            currentRecordVersionKey.current === recordVersionKey
-          )
-            setAllCount({ key: recordKey, total: result.value.total });
+          if (kind === null && !append)
+            setAllCount({ key: recordAsk, total: result.value.total });
           return;
         }
         if (failureEffect(result.error) === "signed_out") onSignedOut?.();
@@ -125,8 +131,8 @@ export function useRecordActivity(
       recordId,
       kind,
       key,
-      recordKey,
-      recordVersionKey,
+      ask,
+      recordAsk,
       onSignedOut,
     ],
   );
@@ -148,7 +154,7 @@ export function useRecordActivity(
   if (!context || !allowed) return null;
   const kinds = activityKinds(table);
   const shownTotal =
-    allCount?.key === recordKey
+    allCount?.key === recordAsk
       ? allCount.total
       : kind === null && state.key === key && state.status === "loaded"
         ? state.total
@@ -342,15 +348,13 @@ export function ActivityPanel({
   recordId,
   label,
   rail,
-  version,
 }: {
   table: AuditTable;
   recordId: string;
   label: string;
   rail: boolean;
-  version?: number;
 }) {
-  const activity = useRecordActivity(table, recordId, label, true, version);
+  const activity = useRecordActivity(table, recordId, label);
   if (!activity) return null;
   const title =
     activity.total === null

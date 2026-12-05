@@ -164,6 +164,14 @@ export function requestKey(scope: string, filter: AuditFilter): string {
   return `${scope}?${JSON.stringify(rest)}`;
 }
 
+/**
+ * One ask for a record's Activity: its request key after `writes` answered
+ * writes (`writeSignal` in `api-call.ts`). Only the newest ask's answer shows.
+ */
+export function activityAsk(key: string, writes: number): string {
+  return `${key}@${writes}`;
+}
+
 // Pages. Every answer names the key it was asked for; only answers for the
 // open key are taken, so a slow reply for another site or filter never shows.
 

@@ -18,7 +18,9 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
+import { writeSignal } from "../api-call.ts";
 import type { AssetTypesApi } from "../asset-types-api.ts";
 import type { AssetsApi, AssetsResult } from "../assets-api.ts";
 import type { AssetFormTarget } from "../assets-model.ts";
@@ -81,6 +83,10 @@ export function useAssets({
   } | null>(null);
   const [activityReloadCount, setActivityReloadCount] = useState(0);
   const reloadActivity = () => setActivityReloadCount((count) => count + 1);
+  const writes = useSyncExternalStore(
+    writeSignal.subscribe,
+    writeSignal.current,
+  );
   const [reloadCount, setReloadCount] = useState(0);
   const [detailReloadCount, setDetailReloadCount] = useState(0);
   const reload = () => setReloadCount((count) => count + 1);
@@ -168,7 +174,8 @@ export function useAssets({
     };
   }, [active, api, selected, online, detailReloadCount, onSessionChanged]);
 
-  // Activity follows the open record: the asset, else the location.
+  // Activity follows the open record: the asset, else the location, and
+  // loads again after every write Hum answers.
   const placeKind: PlaceRef["kind"] | null =
     selected !== null
       ? "asset"
@@ -183,6 +190,7 @@ export function useAssets({
     let live = true;
     const key = `${placeKind}:${placeId}`;
     void activityReloadCount;
+    void writes;
     void online;
     api.activity({ kind: placeKind, id: placeId }).then((result) => {
       if (!live) return;
@@ -206,6 +214,7 @@ export function useAssets({
     placeId,
     online,
     activityReloadCount,
+    writes,
     onSessionChanged,
   ]);
 
@@ -321,7 +330,7 @@ export function useAssets({
   };
   const closeDialog = useCallback(() => setDialog(null), []);
 
-  /** Sends one command; the list, the page and Activity reload with what it did. */
+  /** Sends one command; the list and the page reload with what it did. */
   const runCommand = async (
     id: string,
     command: AssetCommand,
@@ -337,7 +346,6 @@ export function useAssets({
       if (result.error.error !== "no_connection") {
         reload();
         reloadDetail();
-        reloadActivity();
       }
       return result;
     }
@@ -364,7 +372,6 @@ export function useAssets({
       );
     }
     reload();
-    reloadActivity();
     return result;
   };
 
