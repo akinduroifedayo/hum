@@ -95,7 +95,8 @@ export const workOrdersCopy = {
     planned: "The work is planned. Next it is scheduled.",
     scheduled: "It’s scheduled. Next someone starts it.",
     in_progress: "Work starts now.",
-    complete: "The work is done. A supervisor closes it next.",
+    complete:
+      "The work is done. A supervisor, manager or admin closes it next.",
     closed:
       "Locks the work order. A supervisor, manager or admin can reopen it with a reason.",
   } as Partial<Record<WorkOrderStatus, string>>,

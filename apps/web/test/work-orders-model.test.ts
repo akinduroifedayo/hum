@@ -140,6 +140,13 @@ describe("Change status (144-05)", () => {
     );
   });
 
+  it("names who closes after Complete", () => {
+    assert.equal(
+      moveOptions("in_progress", as("Technician"))[0]?.effect,
+      "The work is done. A supervisor, manager or admin closes it next.",
+    );
+  });
+
   it("hides every move a role may not make", () => {
     assert.deepEqual(
       moveOptions("scheduled", as("Technician")).map((o) => o.label),

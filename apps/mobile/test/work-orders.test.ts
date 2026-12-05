@@ -361,6 +361,13 @@ describe("Change status on the phone (144-21, 144-37)", () => {
     assert.deepEqual(moveRows("approved", as("Viewer")), []);
   });
 
+  it("names who closes after Complete", () => {
+    assert.equal(
+      moveRows("in_progress", as("Technician"))[0]?.effect,
+      "The work is done. A supervisor, manager or admin closes it next.",
+    );
+  });
+
   it("says who can reopen in the Close alert", () => {
     assert.equal(
       workOrderCopy.closeBody,
