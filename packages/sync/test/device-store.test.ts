@@ -253,6 +253,13 @@ describe("device store: the five sync states", () => {
     assert.equal(seenWhileSending, "uploading");
     release();
     assert.equal(await sending, true);
+    assert.equal(store.recordSyncState("site", SITE), "uploading");
+    store.applyPull(
+      pullOf([
+        SITE,
+        [siteRow(SITE, 2, { name: "North Plant A" }, { name: 2 })],
+      ]),
+    );
     assert.equal(store.recordSyncState("site", SITE), "synced");
 
     store.update("site", SITE, { name: "North Plant B" });
@@ -581,6 +588,72 @@ describe("device store: receipts and pulls", () => {
     store.close();
   });
 
+  it("an applied change reads Uploading until a pull brings its version, everywhere the record's state shows (#263)", () => {
+    const store = seededStore();
+    const edit = store.update("site", SITE, { name: "North Plant A" });
+    const move = store.command("site", SITE, { kind: "state" });
+    const shown = () => ({
+      record: store.recordSyncState("site", SITE),
+      list: store.recordsWithSync("site")[0]?.sync,
+      commands: store.commandsShown("site").length,
+    });
+    const [first, second] = store.outbox();
+    assert.ok(first && second);
+    store.applyReceipts([applied(first.change, 2, { name: 2 })]);
+    assert.deepEqual(shown(), {
+      record: "saved_on_device",
+      list: "saved_on_device",
+      commands: 1,
+    });
+    store.applyReceipts([applied(second.change, 3, {})]);
+    assert.deepEqual(shown(), {
+      record: "uploading",
+      list: "uploading",
+      commands: 1,
+    });
+    assert.deepEqual(
+      store.outbox().map((e) => [e.change.change_id, e.awaitingCopy]),
+      [
+        [edit, true],
+        [move, true],
+      ],
+    );
+
+    store.applyPull(
+      pullOf([
+        SITE,
+        [siteRow(SITE, 2, { name: "North Plant A" }, { name: 2 })],
+      ]),
+    );
+    assert.deepEqual(shown(), {
+      record: "uploading",
+      list: "uploading",
+      commands: 1,
+    });
+    store.applyPull(
+      pullOf([
+        SITE,
+        [siteRow(SITE, 3, { name: "North Plant A" }, { name: 2 })],
+      ]),
+    );
+    assert.deepEqual(shown(), {
+      record: "synced",
+      list: "synced",
+      commands: 0,
+    });
+
+    const again = store.update("site", SITE, { name: "North Plant B" });
+    const [refusal] = store.outbox();
+    assert.ok(refusal?.change.change_id === again);
+    store.applyReceipts([refused(refusal.change, "invalid")]);
+    assert.deepEqual(shown(), {
+      record: "needs_review",
+      list: "needs_review",
+      commands: 0,
+    });
+    store.close();
+  });
+
   it("a created record shows at once and gives way to the server's copy", async () => {
     const store = seededStore();
     const { record_id } = store.create("site", SITE, { name: "New one" });
@@ -595,11 +668,12 @@ describe("device store: receipts and pulls", () => {
     server.answer = ({ changes }) => changes.map((c) => applied(c, 1, {}));
     await new SyncEngine(store, server).push();
     assert.equal(store.record("site", record_id)?.data.name, "New one");
-    assert.equal(store.recordSyncState("site", record_id), "synced");
+    assert.equal(store.recordSyncState("site", record_id), "uploading");
 
     store.applyPull(
       pullOf([SITE, [siteRow(record_id, 1, { name: "New one, trimmed" })]]),
     );
+    assert.equal(store.recordSyncState("site", record_id), "synced");
     assert.equal(
       store.record("site", record_id)?.data.name,
       "New one, trimmed",

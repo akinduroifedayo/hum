@@ -24,6 +24,8 @@ export interface OutboxEntry {
   state: OutboxState;
   receipt: Receipt | null;
   attempts: number;
+  /** Hum applied it, but the pulled copy doesn't hold its version yet: it still shows Uploading. */
+  awaitingCopy: boolean;
 }
 
 /** A record as the person sees it: the server's copy with their unsent changes on top. */
@@ -107,6 +109,7 @@ type OutboxRow = {
   state: OutboxState;
   receipt: string | null;
   attempts: number;
+  held: number | null;
 };
 type ServerRecordRow = { site_id: string; version: number; row: string };
 type ServerRecord = { site_id: string; version: number; row: ServerRow };
@@ -115,13 +118,23 @@ function requeueInterruptedUploads(db: SqlDriver): void {
   db.run("UPDATE outbox SET state = 'queued' WHERE state = 'uploading'");
 }
 
+/** Outbox rows with the version of the record's pulled copy (`held`). */
+const OUTBOX = `SELECT outbox.*, server_record.version AS held FROM outbox
+  LEFT JOIN server_record ON server_record.table_name = outbox.table_name
+    AND server_record.id = outbox.record_id`;
+
 function toEntry(row: OutboxRow): OutboxEntry {
+  const receipt =
+    row.receipt === null ? null : (JSON.parse(row.receipt) as Receipt);
   return {
     seq: row.seq,
     change: JSON.parse(row.change) as Change,
     state: row.state,
-    receipt: row.receipt === null ? null : (JSON.parse(row.receipt) as Receipt),
+    receipt,
     attempts: row.attempts,
+    awaitingCopy:
+      receipt?.outcome === "applied" &&
+      receipt.record_version > (row.held ?? 0),
   };
 }
 
@@ -260,7 +273,7 @@ function syncStateOf(entries: OutboxEntry[], openConflict: boolean): SyncState {
     return "needs_review";
   for (const state of PENDING_STATES_MOST_BEHIND_FIRST)
     if (entries.some((e) => e.state === state)) return state;
-  return "synced";
+  return entries.some((e) => e.awaitingCopy) ? "uploading" : "synced";
 }
 
 function refusalOf({ change, receipt }: OutboxEntry): RefusedChange | null {
@@ -364,32 +377,18 @@ export class DeviceStore {
 
   /**
    * The commands on a table that the server's copy doesn't show yet, oldest
-   * first: unsent ones, and accepted ones until a pull brings their version.
+   * first: unsent ones, and applied ones until a pull brings their version.
    * Refused ones are left out; their record shows Needs review instead.
    */
   commandsShown(table: string): Change[] {
-    const versions = new Map(
-      this.db
-        .all<{ id: string; version: number }>(
-          "SELECT id, version FROM server_record WHERE table_name = ?",
-          [table],
-        )
-        .map((r) => [r.id, r.version]),
-    );
     return this.db
       .all<OutboxRow>(
-        `SELECT * FROM outbox WHERE table_name = ?
+        `${OUTBOX} WHERE outbox.table_name = ?
            AND json_extract(change, '$.op') = 'command' ORDER BY seq`,
         [table],
       )
       .map(toEntry)
-      .filter(({ change, state, receipt }) =>
-        state !== "sent"
-          ? true
-          : receipt !== null &&
-            receipt.outcome !== "refused" &&
-            receipt.record_version > (versions.get(change.record_id) ?? 0),
-      )
+      .filter(({ state, awaitingCopy }) => state !== "sent" || awaitingCopy)
       .map((entry) => entry.change);
   }
 
@@ -527,7 +526,7 @@ export class DeviceStore {
     );
     const entries = new Map<string, OutboxEntry[]>();
     for (const row of this.db.all<OutboxRow & { record_id: string }>(
-      "SELECT * FROM outbox WHERE table_name = ? ORDER BY seq",
+      `${OUTBOX} WHERE outbox.table_name = ? ORDER BY seq`,
       [table],
     )) {
       const group = entries.get(row.record_id);
@@ -590,9 +589,7 @@ export class DeviceStore {
   }
 
   outbox(): OutboxEntry[] {
-    return this.db
-      .all<OutboxRow>("SELECT * FROM outbox ORDER BY seq")
-      .map(toEntry);
+    return this.db.all<OutboxRow>(`${OUTBOX} ORDER BY seq`).map(toEntry);
   }
 
   pendingCount(state?: Exclude<OutboxState, "sent">): number {
@@ -699,7 +696,7 @@ export class DeviceStore {
     this.db.transaction(() => {
       for (const receipt of receipts) {
         const row = this.db.get<OutboxRow>(
-          "SELECT * FROM outbox WHERE change_id = ? AND state <> 'sent'",
+          `${OUTBOX} WHERE change_id = ? AND state <> 'sent'`,
           [receipt.change_id],
         );
         if (!row) continue;
@@ -956,7 +953,7 @@ export class DeviceStore {
     return withoutSettledRefusals(
       this.db
         .all<OutboxRow>(
-          "SELECT * FROM outbox WHERE table_name = ? AND record_id = ? ORDER BY seq",
+          `${OUTBOX} WHERE outbox.table_name = ? AND record_id = ? ORDER BY seq`,
           [table, id],
         )
         .map(toEntry),
@@ -978,7 +975,7 @@ export class DeviceStore {
 
   private refusedEntry(changeId: string): OutboxEntry {
     const row = this.db.get<OutboxRow>(
-      "SELECT * FROM outbox WHERE change_id = ? AND state = 'sent'",
+      `${OUTBOX} WHERE change_id = ? AND state = 'sent'`,
       [changeId],
     );
     const entry = row && toEntry(row);

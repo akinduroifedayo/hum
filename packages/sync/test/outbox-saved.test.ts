@@ -102,7 +102,11 @@ describe("an upload Hum doesn't answer", () => {
     assert.equal(await new SyncEngine(store, transport).push(), false);
 
     assert.deepEqual(during, ["saved_on_device", "uploading"]);
-    assert.equal(store.recordSyncState("location", hall.record_id), "synced");
+    assert.equal(
+      store.recordSyncState("location", hall.record_id),
+      "uploading",
+      "applied, waiting for Hum's copy",
+    );
     assert.equal(store.recordSyncState("location", line.record_id), "queued");
   });
 
