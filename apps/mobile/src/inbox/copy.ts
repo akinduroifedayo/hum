@@ -54,8 +54,8 @@ export const inboxCopy = {
   afterAccessEnded: "After access ended",
   lateTitleRetired: (noun: string) => `Arrived after this ${noun} was Retired`,
   lateTitleAccess: (name: string) => `Arrived after ${name}’s access ended`,
-  lateBody: (name: string, made: string, received: string) =>
-    `${name} made this at ${made} and it reached Hum at ${received}. Nothing changes until someone decides.`,
+  lateBody: (name: string, made: string, received: string, waiting: boolean) =>
+    `${name} made this at ${made} and it reached Hum at ${received}.${waiting ? " Nothing changes until someone decides." : ""}`,
   newRecord: "New record",
   wasLabel: "Was",
   nowLabel: "Now",
@@ -88,6 +88,7 @@ export const inboxCopy = {
   rejectHelp: (name: string, noun: string) =>
     `${name} sees your reason on the ${noun} and in the Inbox. The entry stays in the audit trail.`,
   rejectReason: (name: string) => `Reason · required, ${name} sees this`,
+  reasonCount: (length: number, max: number) => `${length} / ${max}`,
   rejectEntry: "Reject entry",
   rejectProblem: "Enter a reason to reject this entry.",
   rejectTooLong: "Keep the reason to 500 characters.",

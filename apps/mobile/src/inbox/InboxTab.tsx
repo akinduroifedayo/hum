@@ -3,6 +3,7 @@ import {
   correctedValue,
   correctionFor,
   type Keep,
+  MAX_REJECT_REASON_LENGTH,
   parseConflictCommand,
   rejectReasonProblem,
   wasNowOf,
@@ -10,7 +11,7 @@ import {
 import type { Json } from "@hum/sync";
 import { radius, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, TextInput, View } from "react-native";
 import { InfoRow, Section, WideButton } from "../asset-types/ui";
 import { timeText } from "../audit/model.ts";
 import { RowPill } from "../locations/LocationRow";
@@ -468,6 +469,7 @@ function LateSheet({
   const [tried, setTried] = useState(false);
   const at = (iso: string | null) => timeText(iso ?? "", new Date(), timeZone);
   const name = entry.client_name ?? "";
+  const reasonLabel = copy.rejectReason(name);
   const made = madeAt(entry.client_made_at, entry.client_received_at).at;
   const problem = rejectReasonProblem(reason);
   const error = !tried
@@ -477,6 +479,9 @@ function LateSheet({
       : problem === "too_long"
         ? copy.rejectTooLong
         : null;
+  useEffect(() => {
+    if (rejecting && error) AccessibilityInfo.announceForAccessibility(error);
+  }, [error, rejecting]);
   const decider = entry.resolved_name ?? "";
   const outcome =
     entry.pending || entry.status === "open" ? null : entry.resolution;
@@ -544,7 +549,12 @@ function LateSheet({
             : copy.lateTitleAccess(name)}
         </HumText>
         <HumText type="body" color={colors.textSecondary}>
-          {copy.lateBody(name, at(made), at(entry.client_received_at))}
+          {copy.lateBody(
+            name,
+            at(made),
+            at(entry.client_received_at),
+            outcome === null && !decision,
+          )}
         </HumText>
       </View>
       <View style={[styles.card, { borderColor: colors.hairline }]}>
@@ -616,14 +626,21 @@ function LateSheet({
       ) : rejecting ? (
         <View style={styles.correct}>
           <HumText type="meta" color={colors.textSecondary}>
-            {copy.rejectReason(name)}
+            {reasonLabel}
           </HumText>
           <CorrectedField
+            accessibilityLabel={reasonLabel}
             value={reason}
             onChange={(t) => setReason(t)}
             problem={error}
             date={false}
           />
+          <HumText type="meta" mono color={colors.textMuted}>
+            {copy.reasonCount(
+              [...reason.trim()].length,
+              MAX_REJECT_REASON_LENGTH,
+            )}
+          </HumText>
           <WideButton
             label={copy.rejectEntry}
             onPress={() => {
@@ -671,7 +688,10 @@ function LateSheet({
             </HumText>
             <SecondaryButton
               label={copy.rejectWithReason}
-              onPress={() => setRejecting(true)}
+              onPress={() => {
+                setTried(false);
+                setRejecting(true);
+              }}
             />
           </View>
         </>
@@ -926,11 +946,13 @@ function ValueCard({
 }
 
 function CorrectedField({
+  accessibilityLabel,
   value,
   onChange,
   problem,
   date,
 }: {
+  accessibilityLabel?: string;
   value: string;
   onChange: (text: string) => void;
   problem: string | null;
@@ -940,6 +962,7 @@ function CorrectedField({
   return (
     <View style={styles.field}>
       <TextInput
+        accessibilityLabel={accessibilityLabel}
         value={value}
         onChangeText={onChange}
         placeholder={date ? "YYYY-MM-DD" : undefined}
