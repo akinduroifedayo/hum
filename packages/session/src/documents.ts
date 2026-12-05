@@ -1,0 +1,343 @@
+import { fileSizeText } from "./media.ts";
+import { can, type Role } from "./roles.ts";
+import type { Session } from "./sample-session.ts";
+
+/**
+ * Technical documents on an asset, an asset type or a location (#172, Doc
+ * rules 2-5, 8 and 9). A document is a titled record; its files are
+ * numbered versions, uploaded in parts like photos and recordings, and the
+ * newest verified one is what people open.
+ */
+
+export const documentOwnerKinds = ["asset", "location", "asset_type"] as const;
+export type DocumentOwnerKind = (typeof documentOwnerKinds)[number];
+
+/**
+ * Where an asset's documents come from, in source order (DESIGN.md): its
+ * own, its parent assets' (nearest first), its asset type's, then its
+ * location's.
+ */
+export const documentSources = [
+  "asset",
+  "parent",
+  "asset_type",
+  "location",
+] as const;
+export type DocumentSource = (typeof documentSources)[number];
+
+/** A document's owner record: an asset type's documents belong to the organisation. */
+export interface DocumentOwner {
+  kind: DocumentOwnerKind;
+  id: string;
+  name: string;
+}
+
+/** A verified version of a document. */
+export interface DocumentFile {
+  id: string;
+  number: number;
+  file_name: string;
+  mime_type: string;
+  byte_size: number;
+  verified_at: string;
+  created_by_name: string;
+}
+
+/** One row of a documents list. */
+export interface DocumentSummary {
+  id: string;
+  title: string;
+  owner: DocumentOwner;
+  newest: DocumentFile;
+  /** Open "Needs update" notes; null for someone who may not change the document. */
+  open_notes: number | null;
+  archived_at: string | null;
+}
+
+export interface DocumentGroup {
+  source: DocumentSource;
+  documents: DocumentSummary[];
+}
+
+/** What a person may do with the documents of one owner (Doc rule 4). */
+export interface DocumentPowers {
+  open: boolean;
+  /** Add, replace (a new version) and archive. */
+  edit: boolean;
+  /** Mark "Needs update" with a note. */
+  note: boolean;
+}
+
+/** `GET /api/assets/:id/documents`: the asset's documents in source order. */
+export interface AssetDocuments {
+  groups: DocumentGroup[];
+  count: number;
+  /** For the asset's own documents. */
+  powers: DocumentPowers;
+  max_file_bytes: number;
+}
+
+/** `GET /api/locations/:id/documents` and `GET /api/asset-types/:id/documents`. */
+export interface OwnerDocuments {
+  owner: DocumentOwner;
+  documents: DocumentSummary[];
+  powers: DocumentPowers;
+  max_file_bytes: number;
+}
+
+export interface DocumentNote {
+  id: string;
+  note: string;
+  /** The version its author looked at. */
+  version_number: number;
+  created_at: string;
+  created_by_name: string;
+}
+
+/** `GET /api/documents/:id`. */
+export interface DocumentDetail {
+  id: string;
+  title: string;
+  owner: DocumentOwner;
+  archived_at: string | null;
+  /** Verified versions, newest first. */
+  versions: DocumentFile[];
+  /** Open notes, for someone who may change the document; otherwise empty. */
+  notes: DocumentNote[];
+  powers: DocumentPowers;
+  max_file_bytes: number;
+}
+
+/** What a create or new version sends about its file. */
+export interface DocumentFileInput {
+  /** Made by the client: the same request again answers the same version. */
+  version_id: string;
+  file_name: string;
+  mime_type: string;
+  byte_size: number;
+  part_size: number;
+  part_count: number;
+  digest: string;
+}
+
+/** `POST /api/documents` and `POST /api/documents/:id/versions` answer the version to upload. */
+export interface DocumentUpload {
+  document_id: string;
+  version_id: string;
+  part_size: number;
+  part_count: number;
+}
+
+/**
+ * Doc rule 4. An asset or location document follows the person's roles at
+ * its site (`held`: those roles and their company role). An asset type's
+ * document serves the whole organisation (`held`: every role they hold at
+ * any site, and their company role): anyone who reads any site opens it,
+ * anyone who may mark a document anywhere notes it, and only a document
+ * role held at company level changes it (product lead, 2026-12-05).
+ */
+export function documentPowers(
+  scope: "site" | "organisation",
+  held: readonly Role[],
+  company: Role | null,
+): DocumentPowers {
+  const any = (action: Parameters<typeof can>[1]) =>
+    held.some((role) => can(role, action));
+  return {
+    open: any("readSiteRecords"),
+    edit:
+      scope === "site"
+        ? any("editDocuments")
+        : company !== null && can(company, "editDocuments"),
+    note: any("markDocumentNeedsUpdate"),
+  };
+}
+
+export function documentScopeOf(
+  kind: DocumentOwnerKind,
+): "site" | "organisation" {
+  return kind === "asset_type" ? "organisation" : "site";
+}
+
+/** The same powers on a client, from its session: the current site, or every site for an asset type. */
+export function documentPowersIn(
+  session: Session,
+  kind: DocumentOwnerKind,
+): DocumentPowers {
+  const scope = documentScopeOf(kind);
+  const held =
+    scope === "site"
+      ? (session.rolesAt[session.currentSiteCode] ?? [])
+      : Object.values(session.rolesAt).flat();
+  const all = session.companyRole ? [...held, session.companyRole] : held;
+  return documentPowers(scope, all, session.companyRole);
+}
+
+export interface Named {
+  id: string;
+  name: string;
+}
+
+/** An asset's places documents come from. */
+export interface AssetDocumentChain {
+  asset: Named;
+  /** Nearest first. */
+  parents: readonly Named[];
+  type: Named | null;
+  location: Named;
+}
+
+/**
+ * An asset's documents in source order (DESIGN.md "Work order and source
+ * order"): one group per source that has any, one row per document even
+ * when reached twice (nearest source first), archived ones left out. Rows
+ * keep their given order within an owner.
+ */
+export function groupAssetDocuments(
+  chain: AssetDocumentChain,
+  documents: readonly DocumentSummary[],
+): { groups: DocumentGroup[]; count: number } {
+  const owners: Record<DocumentSource, Array<[DocumentOwnerKind, string]>> = {
+    asset: [["asset", chain.asset.id]],
+    parent: chain.parents.map((p) => ["asset", p.id]),
+    asset_type: chain.type ? [["asset_type", chain.type.id]] : [],
+    location: [["location", chain.location.id]],
+  };
+  const seen = new Set<string>();
+  const groups: DocumentGroup[] = [];
+  for (const source of documentSources) {
+    const rows: DocumentSummary[] = [];
+    for (const [kind, id] of owners[source])
+      for (const d of documents)
+        if (
+          d.owner.kind === kind &&
+          d.owner.id === id &&
+          d.archived_at === null &&
+          !seen.has(d.id)
+        ) {
+          seen.add(d.id);
+          rows.push(d);
+        }
+    if (rows.length > 0) groups.push({ source, documents: rows });
+  }
+  return { groups, count: seen.size };
+}
+
+/** File types Hum shows inside its own viewer (Doc rule 3); anything else downloads. */
+export const VIEWABLE_DOCUMENT_TYPES = {
+  "application/pdf": "pdf",
+  "image/png": "image",
+  "image/jpeg": "image",
+  "image/webp": "image",
+  "image/gif": "image",
+} as const satisfies Record<string, "pdf" | "image">;
+
+export type DocumentView = "pdf" | "image" | "download";
+
+export function documentViewOf(mimeType: string): DocumentView {
+  return (
+    (VIEWABLE_DOCUMENT_TYPES as Record<string, "pdf" | "image">)[
+      mimeType.toLowerCase()
+    ] ?? "download"
+  );
+}
+
+/** `PDF`, `PNG`, `XLSX`: the file's extension, else its type's subtype. */
+export function fileTypeLabel(fileName: string, mimeType: string): string {
+  const ext = /\.([a-z0-9]{1,8})$/i.exec(fileName)?.[1];
+  if (ext) return ext.toUpperCase();
+  const sub = mimeType.split("/")[1] ?? "";
+  return (sub.split(/[.+-]/).pop() || "File").toUpperCase();
+}
+
+/** The word a provenance line starts with. */
+export const DOCUMENT_SOURCE_LABELS: Record<DocumentSource, string> = {
+  asset: "Asset",
+  parent: "Parent asset",
+  asset_type: "Asset type",
+  location: "Location",
+};
+
+/** `Parent asset · Main Conveyor C-3 · PDF · v4 · 3.1 MB`. */
+export function documentProvenance(
+  document: DocumentSummary,
+  source: DocumentSource,
+): string {
+  const file = document.newest;
+  return [
+    DOCUMENT_SOURCE_LABELS[source],
+    document.owner.name,
+    fileTypeLabel(file.file_name, file.mime_type),
+    `v${file.number}`,
+    fileSizeText(file.byte_size),
+  ].join(" · ");
+}
+
+/** `PDF · v7 · 2.8 MB`. */
+export function documentFileLine(file: DocumentFile): string {
+  return [
+    fileTypeLabel(file.file_name, file.mime_type),
+    `v${file.number}`,
+    fileSizeText(file.byte_size),
+  ].join(" · ");
+}
+
+export const MAX_DOCUMENT_TITLE = 200;
+export const MAX_DOCUMENT_NOTE = 1000;
+
+export type DocumentTextProblem = "required" | "too_long";
+
+/** A title or note's problem, judged on its trimmed text. */
+export function documentTextProblem(
+  text: string,
+  max: number,
+): DocumentTextProblem | null {
+  const trimmed = text.trim();
+  if (trimmed === "") return "required";
+  return trimmed.length > max ? "too_long" : null;
+}
+
+/** `drive-end_bearing-v8.pdf` → `Drive end bearing v8`: a starting title. */
+export function titleFromFileName(fileName: string): string {
+  const base = fileName.replace(/\.[a-z0-9]{1,8}$/i, "");
+  const words = base.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
+  const title = words.charAt(0).toUpperCase() + words.slice(1);
+  return title.slice(0, MAX_DOCUMENT_TITLE).trim();
+}
+
+/** The refusals a document write or part upload can answer. */
+export const DOCUMENT_REFUSALS = [
+  "file_too_large",
+  "document_owner_missing",
+  "document_unknown",
+  "document_archived",
+  "document_fixed",
+  "document_kept",
+  "document_version_unknown",
+  "document_version_fixed",
+  "document_parts_missing",
+  "document_digest_mismatch",
+  "document_note_fixed",
+  "document_part_fixed",
+  "part_out_of_range",
+  "part_size_wrong",
+  "part_hash_wrong",
+  "part_mismatch",
+] as const;
+export type DocumentRefusal = (typeof DOCUMENT_REFUSALS)[number];
+
+export function isDocumentRefusal(value: unknown): value is DocumentRefusal {
+  return (DOCUMENT_REFUSALS as readonly unknown[]).includes(value);
+}
+
+export type DocumentError =
+  | { error: "not_found" }
+  | { error: "not_allowed" }
+  | { error: "bad_request" }
+  | { error: "version_taken" }
+  | {
+      error: "invalid";
+      field: "title" | "note";
+      problem: DocumentTextProblem;
+    }
+  | { error: DocumentRefusal };
