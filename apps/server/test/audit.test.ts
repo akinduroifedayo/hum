@@ -985,10 +985,12 @@ describe("audit trail (#74, Foundation rule 13)", () => {
       cursor = page.body.nextCursor;
     }
     assert.ok(entries.some((e) => e.action === "Conflict settled"));
-    // The #255 test corrected a name to text that happens to be an id.
+    // The #255 test corrected a name to text that happens to be an id, and
+    // the #269 test renamed a location to another one.
     const typed = [
       ["Name", managerId],
       ["Kept", managerId],
+      ["Name", h.admin],
     ] as const;
     assertWordsOnly(entryValues(entries), typed);
     const exported = await createAuditService({
