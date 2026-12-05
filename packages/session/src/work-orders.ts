@@ -185,7 +185,7 @@ export function hoursProblem(hours: number | null): WorkOrderProblem | null {
   return Number.isFinite(hours) &&
     hours > 0 &&
     hours <= MAX_ESTIMATED_HOURS &&
-    Math.round(hours * 100) === hours * 100
+    Number(hours.toFixed(2)) === hours
     ? null
     : "not_hours";
 }

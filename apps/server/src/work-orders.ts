@@ -257,6 +257,7 @@ export function createWorkOrdersService({
     const sent: Record<string, unknown> = {
       site_id: siteId,
       asset_id: input.asset_id,
+      ...(input.asset_id === null ? { location_id: input.location_id } : {}),
       ...stored(fieldsOf(input)),
     };
     const was = (key: string) => {
