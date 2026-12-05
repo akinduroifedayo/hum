@@ -13,9 +13,11 @@ import {
   acceptEffect,
   type ConflictCommand,
   correctionFor,
+  type FlagCommand,
   type LateReason,
   parseAssetCommand,
   parseConflictCommand,
+  parseFlagCommand,
   parseLateChoice,
   UNDO_MS,
 } from "@hum/session";
@@ -52,6 +54,7 @@ import {
   undoLeft,
   undoWindow,
 } from "./conflicts.ts";
+import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
 
 /**
  * The person's access ended while their push was on its way: a session
@@ -176,13 +179,17 @@ function decodeCursor(
   };
 }
 
-// Refresh every cached conflict when its payload shape or access changes.
+// Refresh every cached conflict when its payload shape or access changes,
+// and every flag when the person starts or stops handling flags (#98).
 function viewEpoch(
   epoch: string,
   visibility: ReturnType<typeof conflictVisibility>,
+  handlesFlags: boolean,
 ): string {
   const hex = createHash("sha256")
-    .update(`${epoch}:conflicts-v2:${visibility}`)
+    .update(
+      `${epoch}:conflicts-v2:${visibility}${handlesFlags ? ":flags-all" : ""}`,
+    )
     .digest("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
@@ -212,6 +219,22 @@ function commandRefusal(change: Change, result: AssetCommandError): Receipt {
         "invalid",
         "field" in result ? `${result.field}_invalid` : "invalid",
       );
+    default:
+      return refuse(change, "invalid", result.error);
+  }
+}
+
+function flagRefusal(change: Change, result: FlagCommandError): Receipt {
+  switch (result.error) {
+    case "not_found":
+      return refuse(change, "unknown_record");
+    case "wrong_site":
+      return refuse(change, "wrong_site");
+    case "role_refused":
+    case "flag_not_raiser":
+      return refuse(change, "not_allowed", result.error);
+    case "invalid":
+      return refuse(change, "invalid", `${result.field}_${result.problem}`);
     default:
       return refuse(change, "invalid", result.error);
   }
@@ -473,9 +496,9 @@ export function createSyncService({
   }
 
   /**
-   * A command change: one asset command, applied whole or refused whole.
-   * Its receipt carries the asset's version after it, so the phone drops it
-   * once a pull shows that version.
+   * A command change: one asset or flag command, applied whole or refused
+   * whole. Its receipt carries the record's version after it, so the phone
+   * drops it once a pull shows that version.
    */
   async function command(
     tx: ActorTx,
@@ -484,6 +507,7 @@ export function createSyncService({
     change: Change,
     author: Author,
   ): Promise<Receipt> {
+    if (entry.table === "equipment_flag") return flagCommand(tx, who, change);
     const parsed =
       entry.table === "asset" ? parseAssetCommand(change.fields) : null;
     const needs =
@@ -519,6 +543,49 @@ export function createSyncService({
         outcome: "applied",
         record_version: result.row.version,
         field_versions: result.row.field_versions,
+        conflicts: [],
+      };
+    } catch (err) {
+      if (!isDataError(err)) throw err;
+      await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
+      return refuse(change, "invalid", err.message);
+    }
+  }
+
+  /**
+   * A flag command (#98), judged by `applyFlagCommand`. Flags never arrive
+   * late: a flag is a report of what someone saw, applied on arrival like a
+   * label print, and the row lock lets the first handler's action stand.
+   */
+  async function flagCommand(
+    tx: ActorTx,
+    who: Identity,
+    change: Change,
+  ): Promise<Receipt> {
+    const parsed: FlagCommand | null = parseFlagCommand(change.fields);
+    if (!parsed) return refuse(change, "invalid", "bad_request");
+    await tx.client.query("SAVEPOINT apply_change");
+    try {
+      const result = await applyFlagCommand(
+        tx,
+        who.person_id,
+        change.record_id,
+        parsed,
+        change.site_id,
+        deviceTime(change.made_at),
+      );
+      if ("error" in result) {
+        await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
+        return flagRefusal(change, result);
+      }
+      await tx.client.query("RELEASE SAVEPOINT apply_change");
+      return {
+        change_id: change.change_id,
+        outcome: "applied",
+        record_version: result.flag.version,
+        field_versions: (
+          await versionOf(tx, "equipment_flag", change.record_id)
+        ).field_versions,
         conflicts: [],
       };
     } catch (err) {
@@ -1606,6 +1673,11 @@ export function createSyncService({
   }
 
   const projectsConflicts = tables.has("sync_conflict");
+  // Flags and their photos show to their raiser and to handlers (#98).
+  const FLAG_TABLES = new Set(["equipment_flag", "equipment_flag_photo"]);
+  const projectsFlags = registry.some((t) => FLAG_TABLES.has(t.table));
+  const person = "$5";
+  const handlesParam = projectsConflicts ? "$8" : "$6";
   const pageSql = (() => {
     const parts = registry.map(
       (t) =>
@@ -1617,7 +1689,11 @@ export function createSyncService({
                 } AS row
          FROM ${ident(t.table)} x
          WHERE x.${scopeColumn(t)} = $1 AND x.sync_txid >= $2::xid8
-           AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)`,
+           AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)${
+             FLAG_TABLES.has(t.table)
+               ? `\n           AND (${handlesParam}::boolean OR x.created_by = ${person}::text)`
+               : ""
+           }`,
     );
     if (projectsConflicts)
       parts.push(`SELECT 'sync_refusal_ack' AS table_name, ch.sync_seq,
@@ -1638,6 +1714,7 @@ export function createSyncService({
     viewer: {
       personId: string;
       visibility: ReturnType<typeof conflictVisibility>;
+      handlesFlags: boolean;
     },
   ): Promise<PullPage> {
     const res = await db.query<{
@@ -1649,13 +1726,11 @@ export function createSyncService({
       String(cursor.txidFloor),
       cursor.after,
       pageSize + 1,
+      ...(projectsConflicts || projectsFlags ? [viewer.personId] : []),
       ...(projectsConflicts
-        ? [
-            viewer.personId,
-            viewer.visibility === "everyone",
-            viewer.visibility !== "marker",
-          ]
+        ? [viewer.visibility === "everyone", viewer.visibility !== "marker"]
         : []),
+      ...(projectsFlags ? [viewer.handlesFlags] : []),
     ]);
     const more = res.rows.length > pageSize;
     const rows = res.rows.slice(0, pageSize);
@@ -1750,8 +1825,12 @@ export function createSyncService({
         const roles = await personRoles(client, who.person_id);
         const visibility = (site: string) =>
           conflictVisibility(heldAt(roles, site));
+        const handlesFlags = (site: string) =>
+          mayDo(heldAt(roles, site), "handleEquipmentFlag");
+        const siteEpoch = (site: string) =>
+          viewEpoch(epoch, visibility(site), handlesFlags(site));
         const foreign = [...cursors]
-          .filter(([site, c]) => c.epoch !== viewEpoch(epoch, visibility(site)))
+          .filter(([site, c]) => c.epoch !== siteEpoch(site))
           .map(([site]) => site);
         if (foreign.length > 0) throw new CursorRefused(foreign);
         const snapshot = await client.query<{ xmin: string }>(
@@ -1771,11 +1850,15 @@ export function createSyncService({
           pages.push(
             await readPage(
               client,
-              viewEpoch(epoch, visibility(site)),
+              siteEpoch(site),
               site,
               cursors.get(site)?.cursor ?? START,
               xmin,
-              { personId: who.person_id, visibility: visibility(site) },
+              {
+                personId: who.person_id,
+                visibility: visibility(site),
+                handlesFlags: handlesFlags(site),
+              },
             ),
           );
         const access = await client.query<Author>(

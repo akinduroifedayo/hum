@@ -43,7 +43,7 @@ export type AuditTable = (typeof auditTables)[number];
 
 /**
  * A record's Activity kinds (DESIGN.md, Kind filter on record Activity). A
- * site or the organisation has one kind; flags arrive with their milestone.
+ * site or the organisation has one kind, and so does a flag.
  */
 export const auditActivityKinds = {
   asset: ["Field edits", "State and moves", "Flags", "Conflicts"],
@@ -52,7 +52,7 @@ export const auditActivityKinds = {
   person: ["Roles and access", "Details"],
   site: ["Field edits"],
   organisation: ["Field edits"],
-  equipment_flag: ["Field edits"],
+  equipment_flag: ["Flags"],
 } as const satisfies Record<AuditTable, readonly string[]>;
 
 export interface AuditFilter {

@@ -22,6 +22,7 @@ function servedRoutes(): string[] {
       labels: unused,
       conflicts: unused,
       ai: unused,
+      flags: unused,
     },
   });
   return [

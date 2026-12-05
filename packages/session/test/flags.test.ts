@@ -92,7 +92,10 @@ describe("flag commands on the wire", () => {
         kind: "edit",
         changes: { name: "Pump", note: null, near_asset_id: null },
       }),
-      { kind: "edit", changes: { name: "Pump", note: null, near_asset_id: null } },
+      {
+        kind: "edit",
+        changes: { name: "Pump", note: null, near_asset_id: null },
+      },
     );
     assert.deepEqual(parseFlagCommand({ kind: "withdraw" }), {
       kind: "withdraw",
@@ -298,9 +301,27 @@ describe("flag lists", () => {
 
 describe("attaching and adding from a flag", () => {
   const assets = [
-    { id: A1, name: "Booster pump", code: "AST-0010", location_id: L1, state: "in_service" },
-    { id: A2, name: "Booster fan", code: "AST-0002", location_id: L2, state: "in_service" },
-    { id: A3, name: "Old pump", code: "AST-0003", location_id: L1, state: "retired" },
+    {
+      id: A1,
+      name: "Booster pump",
+      code: "AST-0010",
+      location_id: L1,
+      state: "in_service",
+    },
+    {
+      id: A2,
+      name: "Booster fan",
+      code: "AST-0002",
+      location_id: L2,
+      state: "in_service",
+    },
+    {
+      id: A3,
+      name: "Old pump",
+      code: "AST-0003",
+      location_id: L1,
+      state: "retired",
+    },
   ];
 
   it("lists only the flag's location before anything is typed, then the whole site with it first", () => {

@@ -328,6 +328,52 @@ export function flagOf(row: unknown): Flag | null {
   };
 }
 
+/**
+ * `GET /api/sites/:siteId/flags`: everyone's flags for a person who may
+ * handle them, else only the person's own (rule 9). Photos come separately.
+ */
+export interface FlagsView {
+  flags: Flag[];
+  waiting_count: number;
+  may_flag: boolean;
+  may_handle: boolean;
+}
+
+/** `GET /api/assets/:id/flags`: the flags added as or attached to an asset. */
+export interface AssetFlagsView {
+  flags: Flag[];
+}
+
+function flagList(value: unknown): Flag[] | null {
+  if (!Array.isArray(value)) return null;
+  const flags = value.map(flagOf);
+  return flags.every((f) => f !== null) ? (flags as Flag[]) : null;
+}
+
+export function parseFlagsView(body: unknown): FlagsView | null {
+  if (!isObject(body)) return null;
+  const flags = flagList(body.flags);
+  if (
+    !flags ||
+    typeof body.waiting_count !== "number" ||
+    typeof body.may_flag !== "boolean" ||
+    typeof body.may_handle !== "boolean"
+  )
+    return null;
+  return {
+    flags,
+    waiting_count: body.waiting_count,
+    may_flag: body.may_flag,
+    may_handle: body.may_handle,
+  };
+}
+
+export function parseAssetFlagsView(body: unknown): AssetFlagsView | null {
+  if (!isObject(body)) return null;
+  const flags = flagList(body.flags);
+  return flags ? { flags } : null;
+}
+
 /** Who a phone shows as acting on its own queued commands. */
 export interface FlagActor {
   id: string;
@@ -380,7 +426,9 @@ export function applyFlagCommands(
         flag.asset_id = command.asset_id;
         flag.added_new = command.kind === "add";
         flag.photo_on_asset =
-          command.kind === "add" && command.keep_photo && flag.photo_id !== null;
+          command.kind === "add" &&
+          command.keep_photo &&
+          flag.photo_id !== null;
         flag.reason = null;
         handled(flag, at);
         break;
