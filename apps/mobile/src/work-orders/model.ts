@@ -62,11 +62,27 @@ export function mayReopen(
   return allowedMoves(status, may).some((m) => m.kind === "reopen");
 }
 
-export function refusalWhy(refusal: WorkOrderRefusal): RefusalReasonText {
+/**
+ * Why Hum refused a change. A locked work order names what locked it from
+ * its pulled events; until they arrive the phone only knows it was locked.
+ */
+export function refusalWhy(
+  refusal: WorkOrderRefusal,
+  events: readonly WorkOrderEvent[],
+): RefusalReasonText {
   if (refusal.reason === "not_allowed") return "role";
   if (refusal.reason === "unknown_record" || refusal.reason === "wrong_site")
     return "gone";
-  if (refusal.detail === "work_order_locked") return "locked";
+  if (refusal.detail === "work_order_locked") {
+    const lock = historyOf(events).findLast(
+      (e) => e.kind === "cancelled" || e.kind === "closed",
+    );
+    return lock?.kind === "cancelled"
+      ? "cancelled"
+      : lock
+        ? "closed"
+        : "locked";
+  }
   if (
     refusal.detail === "work_order_status_changed" ||
     refusal.detail === "work_order_move_invalid"
@@ -183,12 +199,13 @@ export function refusedCardOf<
   R extends { fields: string[]; itemId: string | null },
 >(
   order: Pick<WorkOrderNode, "code" | "refusal">,
+  events: readonly WorkOrderEvent[],
   review: R | null,
   timeZone: string,
 ): { card: RefusedCard | null; banner: R | null } {
   const refusal = order.refusal;
   if (!refusal) return { card: null, banner: review };
-  const why = words.why[refusalWhy(refusal)];
+  const why = words.why[refusalWhy(refusal, events)];
   const time = siteClock(refusal.made_at, timeZone);
   const to = refusal.move
     ? (nextStatus(refusal.move.from, refusal.move.kind)?.to ?? null)

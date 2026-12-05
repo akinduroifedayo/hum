@@ -342,6 +342,7 @@ function WorkOrderPage({
   const typeLine = ` · ${workTypeLine(order, data.subTypes)}`;
   const refused = refusedCardOf(
     order,
+    events,
     data.review("work_order", order.id),
     data.timeZone,
   );

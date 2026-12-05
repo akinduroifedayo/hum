@@ -6,6 +6,8 @@ import {
 } from "@hum/session";
 
 export type RefusalReasonText =
+  | "cancelled"
+  | "closed"
   | "locked"
   | "moved"
   | "role"
@@ -60,7 +62,9 @@ export const workOrderCopy = {
     `You changed ${code} on this phone at ${time}. ${why} Nothing else changed.`,
   discard: "Discard",
   why: {
-    locked: "It had already been closed or cancelled, and it’s locked.",
+    cancelled: "It had already been cancelled, and it’s locked.",
+    closed: "It had already been closed, and it’s locked.",
+    locked: "It was already locked when it reached Hum.",
     moved: "Someone had already moved it, so the move no longer fits.",
     role: "Your role doesn’t allow that change.",
     invalid: "Hum couldn’t take one of the values.",

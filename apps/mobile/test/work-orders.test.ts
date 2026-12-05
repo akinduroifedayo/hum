@@ -290,7 +290,11 @@ describe("work orders on the phone (#155)", () => {
     assert.equal(refused?.sync, "needs_review");
     assert.equal(refused?.status, "scheduled", "the move isn't shown");
     assert.ok(refused?.refusal);
-    assert.equal(refusalWhy(refused.refusal), "locked");
+    assert.equal(
+      refusalWhy(refused.refusal, eventsOf(store, PULLED, [])),
+      "locked",
+      "nothing pulled yet says what locked it",
+    );
     assert.deepEqual(refused.refusal.move, moveFrom("scheduled", "start"));
     discardRefusal(store, refused.refusal);
     assert.equal(
@@ -467,12 +471,12 @@ describe("the work order page on the phone (144-20 to 144-32)", () => {
     refusedMove(store);
     const { order } = pulled(store);
     const review = { fields: [], itemId: "item-1" };
-    const { card, banner } = refusedCardOf(order, review, LONDON);
+    const { card, banner } = refusedCardOf(order, [], review, LONDON);
     assert.equal(banner, null, "no second card");
     assert.equal(card?.title, "Your change wasn’t applied");
     assert.match(
       card?.body ?? "",
-      /^You moved WO-0041 to In progress on this phone at \d\d:\d\d\. It had already been closed or cancelled, and it’s locked\. Nothing else changed\.$/,
+      /^You moved WO-0041 to In progress on this phone at \d\d:\d\d\. It was already locked when it reached Hum\. Nothing else changed\.$/,
     );
     assert.deepEqual(
       card?.actions.map((a) => a.label),
@@ -480,7 +484,50 @@ describe("the work order page on the phone (144-20 to 144-32)", () => {
     );
     assert.equal(card?.settleId, "item-1");
     const clash = { fields: ["title"], itemId: "item-2" };
-    assert.equal(refusedCardOf(order, clash, LONDON).banner, clash);
+    assert.equal(refusedCardOf(order, [], clash, LONDON).banner, clash);
+    store.close();
+  });
+
+  const lockEvent = (kind: "cancelled" | "closed", reason: string | null) =>
+    row("work_order_event", {
+      id: "6f607182-93a4-4b52-c6d7-e8f901234599",
+      site_id: SITE,
+      work_order_id: PULLED,
+      kind,
+      from_status: "scheduled",
+      to_status: kind,
+      reason,
+      role: "Supervisor",
+      company_role: false,
+      actor_name: "Sam Kim",
+      made_at: null,
+      made_offline: false,
+      created_at: "2026-12-03T08:00:00.000Z",
+    });
+
+  it("says a refused move met a work order that had already been cancelled", () => {
+    const store = phone();
+    refusedMove(store);
+    pullAgain(store, 2, { status: "cancelled" }, [
+      lockEvent("cancelled", "Duplicate of WO-0040"),
+    ]);
+    const { order, events } = pulled(store);
+    assert.match(
+      refusedCardOf(order, events, null, LONDON).card?.body ?? "",
+      /\. It had already been cancelled, and it’s locked\. Nothing else changed\.$/,
+    );
+    store.close();
+  });
+
+  it("says a refused move met a work order that had already been closed", () => {
+    const store = phone();
+    refusedMove(store);
+    pullAgain(store, 2, { status: "closed" }, [lockEvent("closed", null)]);
+    const { order, events } = pulled(store);
+    assert.match(
+      refusedCardOf(order, events, null, LONDON).card?.body ?? "",
+      /\. It had already been closed, and it’s locked\. Nothing else changed\.$/,
+    );
     store.close();
   });
 
