@@ -17,14 +17,13 @@ import {
   Alert,
   Image,
   Linking,
-  Modal,
   StyleSheet,
   View,
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { pictureSizeFor } from "../flags/photo.ts";
 import { RowPill } from "../locations/LocationRow";
-import { useBottomInset, useTopInset } from "../shell/frame";
+import { FullScreenTask, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
 import { workOrderCopy as words } from "./copy.ts";
@@ -365,11 +364,7 @@ function PhotoCamera({
     else setFailed(true);
   };
   return (
-    <Modal
-      animationType="slide"
-      presentationStyle="fullScreen"
-      onRequestClose={onClose}
-    >
+    <FullScreenTask onRequestClose={onClose}>
       <View
         style={[
           styles.fill,
@@ -428,7 +423,7 @@ function PhotoCamera({
           <TextButton label={words.cancel} onPress={onClose} />
         </View>
       </View>
-    </Modal>
+    </FullScreenTask>
   );
 }
 
