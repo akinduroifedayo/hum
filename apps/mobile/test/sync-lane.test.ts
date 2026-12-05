@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import type { PushRequest, Receipt, SyncedRow } from "@hum/sync";
 import { DeviceStore, httpTransport } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { localEditsFor } from "../src/audit/local.ts";
 import { addLocation, renameLocation } from "../src/locations/store.ts";
 import { liveStatus, shownSyncError } from "../src/shell/sync.ts";
 import {
@@ -57,7 +58,8 @@ type Mode = "up" | "down" | "hang" | { status: number; error?: string };
  * A Hum server behind `fetch`, as the phone's real `httpTransport` sees it:
  * push answers a receipt per change and pull hands back every location.
  * `down` refuses the connection, `hang` never answers, and a status answers
- * that error. `hold` keeps answers back until `release`.
+ * that error. `hold` keeps answers back until `release`, and `delay` holds
+ * one route's answers that many ms.
  */
 function hum() {
   const rows = new Map<string, SyncedRow>();
@@ -68,6 +70,7 @@ function hum() {
   const server = {
     mode: "up" as Mode,
     hold: false,
+    delay: {} as Record<string, number>,
     refuseCursors: 0,
     requests,
     aborted: [] as string[],
@@ -97,6 +100,8 @@ function hum() {
       inFlight++;
       server.maxInFlight = Math.max(server.maxInFlight, inFlight);
       if (server.hold) await new Promise<void>((go) => held.push(go));
+      const delay = server.delay[route];
+      if (delay) await new Promise((go) => setTimeout(go, delay));
       inFlight--;
       if (typeof mode === "object")
         return Response.json({ error: mode.error ?? "unavailable" }, mode);
@@ -438,14 +443,93 @@ describe("phone sync lane", () => {
     assert.deepEqual(steps(watched.slice(from)), [
       "saved_on_device",
       "queued",
+      "uploading",
       "synced",
     ]);
+  });
+
+  it("after an outage the header, the record and its Activity card go Saved on device, Queued, Uploading, Synced together, Uploading until Hum's copy arrives (#263)", async () => {
+    const store = openStore();
+    const server = hum();
+    server.mode = "down";
+    let hall = "";
+    const record = () => {
+      const card = localEditsFor(
+        store.outbox(),
+        { table: "location", id: hall, siteId: SITE },
+        { nameOf: () => null, refusal: (reason) => reason },
+      );
+      return {
+        record: store.recordSyncState("location", hall),
+        card: card[0]?.state ?? "synced",
+      };
+    };
+    const { lane, seen, watched, last } = start(store, server, {
+      watch: record,
+    });
+    const header = (status: LaneStatus | undefined) =>
+      liveStatus({ ...(status as LaneStatus), syncedAt: 0, now: 1 }).sync.kind;
+
+    hall = add(store, "Packaging Hall");
+    lane.sync();
+    await settle();
+    await wait(SAVED_MS);
+    assert.equal(header(last()), "queued");
+    assert.deepEqual(record(), { record: "queued", card: "queued" });
+
+    server.mode = "up";
+    server.delay = { "/api/sync/push": 2_000, "/api/sync/pull": 3_000 };
+    const tries = server.pushes().length;
+    await wait(RETRY_MS - SAVED_MS);
+    assert.equal(server.pushes().length, tries + 1, "the push is out");
+    assert.equal(header(last()), "queued", "no answer has begun");
+    assert.deepEqual(record(), { record: "queued", card: "queued" });
+
+    await wait(2_000);
+    assert.equal(
+      server.requests.at(-1)?.path,
+      "/api/sync/pull",
+      "Hum answered the push; the pull is out",
+    );
+    assert.equal(header(last()), "uploading");
+    assert.deepEqual(record(), { record: "uploading", card: "uploading" });
+    assert.deepEqual(watched.at(-1), record(), "shown with the header");
+
+    await wait(3_000);
+    assert.equal(header(last()), "synced");
+    assert.deepEqual(record(), { record: "synced", card: "synced" });
+
+    const kinds = {
+      "saved-on-device": "saved_on_device",
+      queued: "queued",
+      uploading: "uploading",
+      synced: "synced",
+    } as Record<string, string>;
+    const shown = seen.map((status, i) => ({
+      header: kinds[header(status)],
+      ...(watched[i] as ReturnType<typeof record>),
+    }));
+    for (const step of shown)
+      assert.deepEqual(
+        [step.record, step.card],
+        [step.header, step.header],
+        "the record and its card read what the header reads",
+      );
+    assert.deepEqual(
+      shown
+        .map((s) => s.header)
+        .filter((state, i, all) => state !== all[i - 1]),
+      ["saved_on_device", "queued", "uploading", "synced"],
+    );
   });
 
   it("a save made online stays Saved on device until Hum answers, then shows Uploading and Synced", async () => {
     const store = openStore();
     const server = hum();
-    const { lane, seen, last } = start(store, server);
+    let hall = "";
+    const { lane, seen, watched, last } = start(store, server, {
+      watch: () => hall && store.recordSyncState("location", hall),
+    });
     lane.sync();
     await settle();
     const from = seen.length;
@@ -453,7 +537,7 @@ describe("phone sync lane", () => {
       liveStatus({ ...(status as LaneStatus), syncedAt: 0, now: 1 }).sync.kind;
 
     server.hold = true;
-    const hall = add(store, "Packaging Hall");
+    hall = add(store, "Packaging Hall");
     lane.sync();
     await settle();
     assert.equal(server.pushes().length, 1, "sent at once");
@@ -470,6 +554,10 @@ describe("phone sync lane", () => {
         .map(header)
         .filter((state, i, all) => state !== all[i - 1]),
       ["saved-on-device", "uploading", "synced"],
+    );
+    assert.deepEqual(
+      watched.slice(from).filter((state, i, all) => state !== all[i - 1]),
+      ["saved_on_device", "uploading", "synced"],
     );
   });
 
