@@ -1,11 +1,11 @@
 ---
 name: verify-sync-model
-description: "Model-check Hum's offline sync with TLA+ (TLC): each change applies once under its author, the first clash choice to reach Hum stands, a phone whose access ended uploads nothing, a restored person's queue goes to the Review queue, late entries are never dropped or applied silently, and the phone's sync state only moves forward. Use when a PR touches the covered sync code or carries the formal-model label, when a sync bug needs every interleaving checked, and at each milestone end."
+description: "Model-check Hum's offline sync with TLA+ (TLC): each change applies once under its author, the first clash choice to reach Hum stands, a phone whose access ended uploads nothing, a restored person's queue goes to the Review queue, late entries are never dropped or applied silently, the phone's sync state only moves forward, and a work order's files with the Missing mark (WO rule 20). Use when a PR touches the covered sync code or carries the formal-model label, when a sync bug needs every interleaving checked, and at each milestone end."
 ---
 
 # Verify the sync model
 
-`model/HumSync.tla` is a TLA+ model of Hum's offline sync: phones that queue changes and push them over a network that drops requests and answers, Hum's `pushOne` transactions, an Admin ending and restoring access or changing roles, and a Supervisor deciding late entries. TLC checks every order of those steps within the bounds below. Paths are relative to this skill's folder unless they start with `apps/` or `packages/`.
+`model/HumSync.tla` is a TLA+ model of Hum's offline sync: phones that queue changes and push them over a network that drops requests and answers, Hum's `pushOne` transactions, an Admin ending and restoring access or changing roles, and a Supervisor deciding late entries. `model/HumMedia.tla` models one work order file: resumable part uploads, a phone lost for good, the Missing mark, Close and a late arrival (WO rule 20). TLC checks every order of those steps within the bounds below. Paths are relative to this skill's folder unless they start with `apps/` or `packages/`.
 
 ## When a change needs it
 
@@ -20,7 +20,7 @@ It lists the covered files the branch changed. Rerun the model when it lists any
 Needs Java 11 or later (`JAVA` to pick one). The script downloads TLC 1.7.4 once into `<repo>/.hum/tools/` and checks its SHA-256.
 
 ```sh
-node .agents/skills/verify-sync-model/scripts/check.mjs              # the rules on three slices, about 2 minutes
+node .agents/skills/verify-sync-model/scripts/check.mjs              # the rules on four slices, about 3 minutes
 node .agents/skills/verify-sync-model/scripts/check.mjs --mutants    # each broken variant must break its rule, under a minute
 node .agents/skills/verify-sync-model/scripts/check.mjs --witnesses  # the model reaches each case the rules guard, under a minute
 ```
@@ -32,6 +32,7 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | `phones` | edits e1 on phone d1, e2 on phone d2 | saves, the 4-second Saved timer, batches, lost requests and answers, timeouts, app restarts, replays | 3 pushes, access and roles still |
 | `access` | edit e1 and clash choice k1 on d1 | the above, plus access ends once and is restored, roles change, sign-in again, review accept, reject, Undo, finalize | 3 pushes |
 | `clash` | choice k1 on d1, choice k2 on d2, one clash | the above with two phones choosing | 2 pushes |
+| `media` (`HumMedia.tla`) | one file in 2 parts on one work order | parts sent, stored, lost and resumed, the phone lost for good, access ends and returns, Missing mark by a lead or a technician, Close, late arrival | none needed (138 states) |
 
 ## The rules
 
@@ -46,8 +47,16 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | `LateEntryKept` | A late entry stays in the review queue and applies only when accepted. | `late_dropped` |
 | `PhoneKeepsUntilStored` | The phone keeps a change until Hum stored it, with Hum's receipt. | `forget_unanswered` |
 | `StatusOnlyForward` | Saved on device, Queued, Uploading, Synced, never back; Uploading to Queued only when a try gets no answer (#263). | `uploading_before_answer` |
+| `NoCloseWhileUploading` (media) | Close waits until every file is verified or marked Missing. | `close_while_uploading` |
+| `OnlyLeadsMark` (media) | Only a Supervisor, Manager or Admin marks a file Missing. | `any_role_marks` |
+| `FileKept` (media) | The Missing mark deletes nothing. | `mark_deletes` |
+| `MarkAudited` (media) | The mark is on exactly when the audit trail shows more marks than clears. | `mark_unaudited` |
+| `ArrivalClearsMark` (media) | A file that arrives clears its Missing mark. | `keep_mark` |
+| `LateFileAttaches` (media) | A file that arrives after Close attaches. | `refuse_late_file` |
+| `ArrivalKeepsStatus` (media) | A file's arrival never changes the work order's status. | `reopen_on_arrival` |
+| `EndedUploadsNoPart` (media) | Hum stores no part from a session whose access ended. | `media_no_access_check` |
 
-`OneChoiceSettles` catches `no_clash_lock` first; `SettledChoiceStays` guards the same code.
+`OneChoiceSettles` catches `no_clash_lock` first; `SettledChoiceStays` guards the same code. Removing only the receipt check in `pushOne` breaks no rule: the `sync_change` primary key rolls the second copy back (`HumRollsBackDuplicate`), so `no_dedupe_or_key` removes both.
 
 ## Read a failure
 
@@ -71,7 +80,7 @@ When a PR changes what a covered step does on purpose:
 
 ## Coverage
 
-Sync commit: `a5d24e68ea3d3c56200514621531b9beeec9adc6`. The model was last confirmed to describe the code below at this commit. `--touches <sync commit>` lists what changed since.
+Sync commit: `a5d24e68ea3d3c56200514621531b9beeec9adc6`. `HumSync.tla` was last confirmed to describe the code below at this commit. `--touches <sync commit>` lists what changed since.
 
 | Model action | Code |
 | --- | --- |
@@ -92,13 +101,23 @@ Sync commit: `a5d24e68ea3d3c56200514621531b9beeec9adc6`. The model was last conf
 | `ReviewerAccepts`, `ReviewerRejects`, `ReviewerUndoes` | `review`, `undoReview` |
 | `HumFinalizesAccept`, `HumReopensEntry`, `HumFinalizesReject` | `finalize`, `applyDecision`, `applyAsAuthor`, `settleAsAuthor`, `reopenForLateEntry` |
 | `AdminEndsAccess`, `AdminRestoresAccess`, `AdminChangesRole` | `endAccess` (generation + 1, every session ended), `restore`, `changeRoles` in `apps/server/src/people.ts` |
+| `HumRollsBackDuplicate` | `sync_change.change_id` is the primary key (`packages/db/migrations/0002_sync.sql`); `pushOne` inserts it in the change's transaction |
+
+`HumMedia.tla` describes WO rule 20 as specified, ahead of its code. Its steps map to #160 (PR #277: `media` and `media_part` in `0021_media.sql`, `PUT /api/media/:id/parts/:index` and the Close gate in `apps/server/src/media.ts` and `applyWorkOrderCommand`, the phone uploader in `apps/mobile/src/work-orders/media.ts`) and to #278 (the Missing mark). Until #278 lands it has no sync commit. #278 fills in this table and the sync commit, and must make a file that arrives for a Closed work order attach: #277 refuses it (`work_order_locked`), which is the `refuse_late_file` mutant.
+
+| Model action | Code |
+| --- | --- |
+| `PhoneSendsPart`, `PhoneGetsAnswer`, `PhoneGetsNoAnswer` | the phone uploader, which resumes from the parts Hum holds |
+| `HumStoresPart`, `HumVerifiesFile` | `PUT /api/media/:id/parts/:index` (idempotent; the last part checks the digest and stamps `verified_at`) |
+| `SupervisorCloses` | `applyWorkOrderCommand`'s Close gate and the `work_order_media_uploading` trigger |
+| `SomeoneMarksMissing` | #278 |
 
 ## Scope
 
-Verified: the rules above, for every order of the listed steps, within each slice's bounds. Left out, so a pass says nothing about them: the Undo of a clash choice and Undo holds, corrected resends and discards, `seen` field versions, field-level clash creation, the asset Retired and work order Closed or Cancelled late reasons, pulls by cursor and site redownloads, more than one record per change, the header pill (`liveStatus`; the model checks each change's own state), role rules on choices, and colliding change ids (they are random UUIDs). Liveness is not checked: the rules are safety rules.
+Verified: the rules above, for every order of the listed steps, within each slice's bounds. A run of `clash` at 3 pushes reached 28 million distinct states, and `full` 31 million, with no rule broken before they stopped. Neither finished. Left out, so a pass says nothing about them: the Undo of a clash choice and Undo holds, corrected resends and discards, `seen` field versions, field-level clash creation, the asset Retired and work order Closed or Cancelled late reasons, pulls by cursor and site redownloads, more than one record per change, the header pill (`liveStatus`; the model checks each change's own state), role rules on choices, and colliding change ids (they are random UUIDs). For files: one file per work order, Reopen, retention purges and Admin deletes. Liveness is not checked: the rules are safety rules.
 
 Known behavior the rules allow: a change saved after a restore, before the phone's first pull, still carries the old access stamp and goes to the review queue.
 
 ## Chart
 
-`model/chart.md` is the committed Mermaid chart of one phone's edit through faults, an access end and restore, and the review queue. To regenerate it, run the pstack `statechart` skill on `model/HumSync.tla` with `--config model/chart.cfg --view model/chart-view.mjs` into a new folder, and paste its `chart.mmd` into `chart.md`. The `chart` slice leaves out role changes, app restarts, Undo, Reject, lost pulls and idle lane runs to stay under statechart's 500-state budget. It is a picture, not the check.
+`model/chart.md` holds the committed Mermaid charts: one phone's edit through faults, an access end and restore, and the review queue; and one work order file with the Missing mark. To regenerate the first, run the pstack `statechart` skill on `model/HumSync.tla` with `--config model/chart.cfg --view model/chart-view.mjs` into a new folder, and paste its `chart.mmd` into `chart.md`. The second comes the same way from `model/HumMedia.tla` with `--config model/HumMedia.cfg --view model/media-view.mjs`. The `chart` slice leaves out role changes, app restarts, Undo, Reject, lost pulls and idle lane runs to stay under statechart's 500-state budget. It is a picture, not the check.

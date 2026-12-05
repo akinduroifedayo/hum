@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Model-checks Hum's offline sync (model/HumSync.tla) with TLC.
+// Model-checks Hum's offline sync (model/HumSync.tla) and a work order's files
+// with the Missing mark (model/HumMedia.tla) with TLC.
 //
 //   node .agents/skills/verify-sync-model/scripts/check.mjs            the rules, every slice
 //   node .agents/skills/verify-sync-model/scripts/check.mjs --mutants  each broken variant must break its rule
@@ -28,14 +29,15 @@ const TLC_SHA256 =
   "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
 const TLC_URL = `https://github.com/tlaplus/tlaplus/releases/download/v${TLC_VERSION}/tla2tools.jar`;
 
-// Each slice and its bounds. Every rule is checked in every slice.
+// Each slice, its spec and bounds. Every rule of a spec is checked in each of its slices.
 const INSTANCES = {
-  phones: { maxPushes: 3, maxGen: 0 },
-  access: { maxPushes: 3, maxGen: 1 },
-  clash: { maxPushes: 2, maxGen: 1 },
-  full: { maxPushes: 3, maxGen: 1 },
+  phones: { spec: "HumSync", maxPushes: 3, maxGen: 0 },
+  access: { spec: "HumSync", maxPushes: 3, maxGen: 1 },
+  clash: { spec: "HumSync", maxPushes: 2, maxGen: 1 },
+  media: { spec: "HumMedia" },
+  full: { spec: "HumSync", maxPushes: 3, maxGen: 1 },
 };
-const DEFAULT_INSTANCES = ["phones", "access", "clash"];
+const DEFAULT_INSTANCES = ["phones", "access", "clash", "media"];
 
 // Each broken variant of the code, the slice that shows it, and the rule it must break.
 const MUTANTS = {
@@ -57,6 +59,24 @@ const MUTANTS = {
     instance: "phones",
     breaks: ["StatusOnlyForward"],
   },
+  close_while_uploading: {
+    instance: "media",
+    breaks: ["NoCloseWhileUploading"],
+  },
+  any_role_marks: { instance: "media", breaks: ["OnlyLeadsMark"] },
+  mark_deletes: { instance: "media", breaks: ["FileKept"] },
+  mark_unaudited: { instance: "media", breaks: ["MarkAudited"] },
+  keep_mark: {
+    instance: "media",
+    breaks: ["ArrivalClearsMark", "MarkAudited"],
+  },
+  refuse_late_file: { instance: "media", breaks: ["LateFileAttaches"] },
+  reopen_on_arrival: { instance: "media", breaks: ["ArrivalKeepsStatus"] },
+  media_no_access_check: {
+    instance: "media",
+    mutant: "no_access_check",
+    breaks: ["EndedUploadsNoPart"],
+  },
 };
 
 // Each witness says something interesting never happens; TLC must find it happening, so the
@@ -69,6 +89,9 @@ const WITNESSES = {
   NeverEditRefused: "access",
   NeverSettledFirst: "clash",
   NeverLateChoice: "clash",
+  NeverClosedWhileMissing: "media",
+  NeverClearedAfterClose: "media",
+  NeverLostForGood: "media",
 };
 
 // The code the model describes (SKILL.md's coverage table names the functions).
@@ -81,6 +104,9 @@ const COVERED = [
   "apps/mobile/src/sync/lane.ts",
   "apps/mobile/src/sync/person-store.ts",
   "apps/mobile/src/SignedIn.tsx",
+  "apps/server/src/media.ts",
+  "apps/server/src/work-orders.ts",
+  "apps/mobile/src/work-orders/media.ts",
 ];
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -115,8 +141,8 @@ async function tlcJar() {
 }
 
 function config(instance, mutant, witness) {
-  const { maxPushes, maxGen } = INSTANCES[instance];
-  const base = readFileSync(path.join(modelDir, "HumSync.cfg"), "utf8");
+  const { spec, maxPushes, maxGen } = INSTANCES[instance];
+  const base = readFileSync(path.join(modelDir, `${spec}.cfg`), "utf8");
   return (
     witness
       ? base.replace(
@@ -138,13 +164,14 @@ function run(jar, out, instance, mutant, witness) {
       ? instance
       : `${instance}-${mutant}`;
   const dir = path.join(out, name);
+  const { spec } = INSTANCES[instance];
   mkdirSync(dir, { recursive: true });
   writeFileSync(
-    path.join(dir, "HumSync.tla"),
-    readFileSync(path.join(modelDir, "HumSync.tla")),
+    path.join(dir, `${spec}.tla`),
+    readFileSync(path.join(modelDir, `${spec}.tla`)),
   );
   writeFileSync(
-    path.join(dir, "HumSync.cfg"),
+    path.join(dir, `${spec}.cfg`),
     config(instance, mutant, witness),
   );
   const started = Date.now();
@@ -160,8 +187,8 @@ function run(jar, out, instance, mutant, witness) {
       "-metadir",
       path.join(dir, "states"),
       "-config",
-      "HumSync.cfg",
-      "HumSync.tla",
+      `${spec}.cfg`,
+      `${spec}.tla`,
     ],
     { cwd: dir, encoding: "utf8", maxBuffer: 1 << 30 },
   );
@@ -235,8 +262,10 @@ if (process.argv.includes("--witnesses")) {
     );
   }
 } else if (process.argv.includes("--mutants")) {
-  for (const [mutant, { instance, breaks }] of Object.entries(MUTANTS)) {
-    const r = run(jar, out, instance, mutant);
+  for (const [mutant, { instance, breaks, ...rest }] of Object.entries(
+    MUTANTS,
+  )) {
+    const r = run(jar, out, instance, rest.mutant ?? mutant);
     const caught = breaks.includes(r.broken);
     if (!caught) failed = true;
     console.log(
