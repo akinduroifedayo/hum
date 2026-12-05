@@ -1,8 +1,9 @@
 import { type HumColors, radius, shadows, spacing } from "@hum/tokens";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { header } from "./copy.ts";
+import { showFullLabel } from "./full-label";
 import { Icon, type IconName } from "./icons";
-import { pill, touchTarget } from "./layout.ts";
+import { type PillFit, pill, touchTarget } from "./layout.ts";
 import { type ShellStatus, syncPill, type Tone } from "./sync.ts";
 import { HumText, Press, useShell } from "./ui";
 
@@ -23,18 +24,30 @@ export function toneColors(colors: HumColors, tone: Tone) {
   }
 }
 
-export function SyncPill({ status }: { status: ShellStatus }) {
+/** The header's sync state. A long press shows the full label: the Large Content Viewer on iOS, a toast on Android. */
+export function SyncPill({
+  status,
+  fit = "full",
+}: {
+  status: ShellStatus;
+  fit?: PillFit;
+}) {
   const { colors, platform, fontScale } = useShell();
+  const ios = platform === "ios";
   const p = syncPill(status.sync);
   const c = toneColors(colors, p.tone);
-  const borderRadius = platform === "ios" ? radius.pill : radius.md;
+  const borderRadius = ios ? radius.pill : radius.md;
+  const scale = Math.min(fontScale, pill.maxScale[platform]);
   return (
-    <View
+    <Pressable
       accessible
       accessibilityLabel={p.spokenLabel}
+      accessibilityShowsLargeContentViewer={ios}
+      accessibilityLargeContentTitle={ios ? p.label : undefined}
+      onLongPress={showFullLabel?.bind(null, p.label)}
       style={[
         styles.pill,
-        { backgroundColor: c.bg, borderRadius, gap: pill.gap * fontScale },
+        { backgroundColor: c.bg, borderRadius, gap: pill.gap * scale },
       ]}
     >
       <View
@@ -45,10 +58,16 @@ export function SyncPill({ status }: { status: ShellStatus }) {
         ]}
       />
       <View style={[styles.pillDot, { backgroundColor: c.dot }]} />
-      <HumText type="meta" mono color={c.text} numberOfLines={pill.lines}>
-        {p.label}
+      <HumText
+        type="meta"
+        mono
+        color={c.text}
+        numberOfLines={pill.lines}
+        maxScale={pill.maxScale[platform]}
+      >
+        {fit === "full" ? p.label : p.word}
       </HumText>
-    </View>
+    </Pressable>
   );
 }
 

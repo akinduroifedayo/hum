@@ -6,7 +6,7 @@ import {
   barShowsTitle,
   chevronOnly,
   headerLayout,
-  levelBarLayout,
+  iconBarLayout,
   pill,
   screenBarPillLayout,
 } from "../src/shell/layout.ts";
@@ -52,7 +52,7 @@ describe("the sync pill at every text size (#263)", () => {
     assert.equal(pill.maxScale.ios * nativeType.ios.meta.size, 15);
     assert.equal(pill.maxScale.android, 1.3);
     const bar = (fontScale: number, windowWidth: number) =>
-      levelBarLayout({
+      iconBarLayout({
         platform: "ios",
         fontScale,
         windowWidth,
@@ -72,10 +72,10 @@ describe("the sync pill at every text size (#263)", () => {
       actions: true,
       pillLabel: uploading,
     } as const;
-    assert.equal(levelBarLayout({ ...record, windowWidth: 375 }).pill, "full");
-    assert.equal(levelBarLayout({ ...record, windowWidth: 320 }).pill, "word");
+    assert.equal(iconBarLayout({ ...record, windowWidth: 375 }).pill, "full");
+    assert.equal(iconBarLayout({ ...record, windowWidth: 320 }).pill, "word");
     assert.equal(
-      levelBarLayout({ ...record, windowWidth: 320, actions: false }).pill,
+      iconBarLayout({ ...record, windowWidth: 320, actions: false }).pill,
       "full",
     );
 
@@ -141,7 +141,11 @@ describe("the sync pill at every text size (#263)", () => {
       "../src/sites/ui.tsx",
       "../src/shell/PhoneShell.tsx",
     ]) {
-      assert.doesNotMatch(source(file), /own-row|ownRow|statusRow/, file);
+      assert.doesNotMatch(
+        source(file),
+        /ownRow|statusRow|pill === "(own|top)-row"/,
+        file,
+      );
     }
     const title = source("../src/locations/AssetsTab.tsx");
     const levelTitle = title.slice(

@@ -3,11 +3,7 @@ import { describe, it } from "node:test";
 import { type Role, roles, sampleSession } from "@hum/session";
 import { inboxCopy } from "../src/inbox/copy.ts";
 import { storeLine, syncError } from "../src/shell/copy.ts";
-import {
-  fabSize,
-  messageLayout,
-  touchTarget,
-} from "../src/shell/layout.ts";
+import { fabSize, messageLayout, touchTarget } from "../src/shell/layout.ts";
 import { previewAs, shortName } from "../src/shell/session.ts";
 import { accountLine, sheetGroups, siteDetail } from "../src/shell/sheet.ts";
 import { defaultTab, hasAddButton, mayAdd, tabs } from "../src/shell/tabs.ts";

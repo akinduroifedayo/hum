@@ -5,6 +5,11 @@ export const notOnDevice = {
   ok: "OK",
 };
 
+/** A pushed screen's bar. */
+export const bar = {
+  backTo: (parent: string) => `Back to ${parent}`,
+};
+
 export const sitesScreen = {
   title: "Sites",
   back: "Back",

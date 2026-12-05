@@ -27,6 +27,7 @@ import {
   FlatList,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   View,
   type ViewInstance,
 } from "react-native";
@@ -66,10 +67,17 @@ import {
   type PhoneLabels,
 } from "../labels/LabelActions";
 import { Icon } from "../shell/icons";
-import { largeTextScale, screenMargin, touchTarget } from "../shell/layout.ts";
+import {
+  chevronOnly,
+  iconBarLayout,
+  largeTextScale,
+  screenMargin,
+  touchTarget,
+} from "../shell/layout.ts";
 import { EmptyState, NoConnection, SyncPill } from "../shell/parts";
-import type { ShellStatus } from "../shell/sync.ts";
+import { type ShellStatus, syncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { bar } from "../sites/copy.ts";
 import { emptySite, locations, rowPill, search as searchCopy } from "./copy.ts";
 import { LocationForm, RenameDialog } from "./LocationForm";
 import { LocationRow, RowPill } from "./LocationRow";
@@ -1153,30 +1161,40 @@ function LevelBar({
   onActions?: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
+  const { width } = useWindowDimensions();
   const ios = platform === "ios";
   const target = touchTarget[platform].size;
+  const layout = iconBarLayout({
+    platform,
+    fontScale,
+    windowWidth: width,
+    actions: onActions !== undefined,
+    pillLabel: syncPill(status.sync).label,
+  });
   return (
     <View style={styles.header}>
       <View style={styles.topRow}>
         {ios ? (
           <Press
-            label={`${locations.back}, ${back}`}
+            label={bar.backTo(back)}
             onPress={onBack}
-            style={[styles.iosBack, { minHeight: target }]}
+            style={[styles.iosBack, { minHeight: target, minWidth: target }]}
           >
             <Icon name="chevron-left" size={22} color={colors.focus} />
-            <HumText
-              type="body-large"
-              color={colors.focus}
-              numberOfLines={1}
-              style={styles.shrink}
-            >
-              {back}
-            </HumText>
+            {chevronOnly(platform, fontScale) ? null : (
+              <HumText
+                type="body-large"
+                color={colors.focus}
+                numberOfLines={1}
+                style={styles.shrink}
+              >
+                {back}
+              </HumText>
+            )}
           </Press>
         ) : (
           <Press
-            label={`${locations.back}, ${back}`}
+            label={bar.backTo(back)}
             onPress={onBack}
             style={[styles.androidBack, { width: target, height: target }]}
           >
@@ -1184,7 +1202,7 @@ function LevelBar({
           </Press>
         )}
         <View style={styles.topRowEnd}>
-          {fontScale >= largeTextScale ? null : <SyncPill status={status} />}
+          <SyncPill status={status} fit={layout.pill} />
         </View>
         {onActions ? (
           <Press
@@ -1227,7 +1245,7 @@ function LevelTitle({
   pill: Pill | null;
   onMessage: (text: string) => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform } = useShell();
   const [full, setFull] = useState(false);
   return (
     <View style={[styles.header, styles.titleBlock]}>
@@ -1244,11 +1262,6 @@ function LevelTitle({
       >
         {title}
       </HumText>
-      {fontScale >= largeTextScale ? (
-        <View style={styles.ownRow}>
-          <SyncPill status={status} />
-        </View>
-      ) : null}
       <View style={styles.metaRow}>
         <HumText type="meta" color={colors.textSecondary}>
           <HumText
@@ -1657,7 +1670,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginLeft: -spacing.md,
   },
-  ownRow: { flexDirection: "row", marginVertical: spacing.sm },
   metaRow: {
     flexDirection: "row",
     flexWrap: "wrap",
