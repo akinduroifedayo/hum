@@ -242,16 +242,24 @@ export type SyncHarness = Awaited<ReturnType<typeof startSyncHarness>>;
 export function conflictsHeld(store: DeviceStore): {
   markers: string;
   detailed: string[];
+  late: string[];
 } {
   const rows = store.records("sync_conflict");
+  const held = (route: string) =>
+    rows
+      .filter(
+        (r) =>
+          r.data.detail === true &&
+          (r.data.route === "review_queue") === (route === "review_queue"),
+      )
+      .map((r) => r.id)
+      .sort();
   return {
     markers: JSON.stringify(
       rows.map((r) => [r.id, r.data.record_id, r.data.field, r.data.status]),
     ),
-    detailed: rows
-      .filter((r) => r.data.detail === true)
-      .map((r) => r.id)
-      .sort(),
+    detailed: held("conflict_inbox"),
+    late: held("review_queue"),
   };
 }
 
@@ -261,7 +269,7 @@ export async function conflictsBy(
   person: string,
 ): Promise<string[]> {
   const res = await pool.query<{ id: string }>(
-    "SELECT id FROM sync_conflict WHERE client_person_id = $1 ORDER BY id",
+    "SELECT id FROM sync_conflict WHERE client_person_id = $1 AND route = 'conflict_inbox' ORDER BY id",
     [person],
   );
   return res.rows.map((r) => r.id).sort();

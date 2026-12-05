@@ -103,4 +103,79 @@ export const conflictsCopy = {
   settleInInbox: "Settle in Conflict Inbox",
   noun: (table: string) =>
     table === "location" ? "location" : table === "asset" ? "asset" : "record",
+  reviewQueue: "Review queue",
+  lateEntry: "Late entry",
+  lateEntries: "Late entries",
+  whyLate: "Why late",
+  record: "Record",
+  anyReason: "Any reason",
+  anyRecord: "Any record",
+  assets: "Assets",
+  locations: "Locations",
+  afterRetired: "After it was Retired",
+  afterAccessEnded: "After access ended",
+  rowWhy: (why: string, name: string) => `${why} · ${name}`,
+  lateTitleRetired: (noun: string) => `Arrived after this ${noun} was Retired`,
+  lateTitleAccess: (name: string) => `Arrived after ${name}’s access ended`,
+  lateBody: (name: string, made: string, received: string) =>
+    `${name} made this at ${made} and it reached Hum at ${received}. Nothing changes until someone decides.`,
+  newRecord: "New record",
+  wasLabel: "Was",
+  nowLabel: "Now",
+  sent: "Sent",
+  whyItsLate: "Why it’s late",
+  keepAsNote: "Keep as note (fields unchanged)",
+  accept: "Accept",
+  reject: "Reject",
+  rejectWithReason: "Reject with reason",
+  reviewIntro:
+    "Late entries wait here for a Supervisor, Manager or Admin. Nothing in them is applied until someone accepts.",
+  lateEntriesExplained:
+    "An entry is late when it reaches Hum after its asset was Retired or after its author’s access ended.",
+  fieldEdited: (field: string) => `${field} edited`,
+  fieldsEdited: (count: number) => `${count} fields edited`,
+  keepNoteTitle: "Keep as a note",
+  stateRemains: (record: string) => `${record} stays Retired.`,
+  fieldRemains: (field: string, value: string) => `${field} stays ${value}.`,
+  authorNote: (name: string) => `${name}’s note`,
+  editedOnPhone: (name: string) => `${name} edits on a phone`,
+  editedOnWeb: (name: string) => `${name} edits on the web`,
+  editedOnDevice: (name: string) => `${name} edits on a device`,
+  lateNoSignal: "No signal",
+  byRetirer: (actor: string, record: string) => `${actor} retires ${record}`,
+  assetWasRetired: (record: string) => `${record} was Retired`,
+  authorAccessEnded: (name: string) => `${name}’s access ended`,
+  editReceived: (name: string) => `${name}’s edit reaches Hum`,
+  editHeld: "Held here. Nothing applied.",
+  retired: "Retired",
+  reasonCount: (count: number, max: number) => `${count} / ${max}`,
+  noteHelp: (name: string) =>
+    `${name}’s edit is kept on the asset as a note, with their name and time.`,
+  acceptHelp: (name: string) =>
+    `Hum applies it as ${name}’s change, with the usual checks.`,
+  rejectHelp: (name: string, noun: string) =>
+    `${name} sees your reason on the ${noun} and in the Inbox. The entry stays in the audit trail.`,
+  rejectTitle: (name: string, record: string) =>
+    `Reject ${name}’s edit to ${record}?`,
+  rejectReason: "Reason",
+  rejectReasonHint: (name: string) => `· required, ${name} sees this`,
+  rejectEntry: "Reject entry",
+  rejectProblem: "Enter a reason to reject this entry.",
+  rejectTooLong: "Keep the reason to 500 characters.",
+  reviewFooter: (name: string) =>
+    `Your decision and your name go in the audit trail. ${name} sees what you decided.`,
+  reviewEmptyTitle: "Nothing in the review queue",
+  reviewEmptyBody:
+    "When an offline entry reaches Hum late, it waits here for a Supervisor, Manager or Admin.",
+  reviewChanged:
+    "The record changed since you looked. Check what it holds now, then decide.",
+  authorNotAllowed: (name: string) =>
+    `${name}’s roles at this site no longer allow this change. Reject it with a reason instead.`,
+  reviewFailed: "Hum couldn’t apply that decision.",
+  lateWaiting: "A late entry is waiting in the review queue",
+  lateWaitingMany: (n: number) =>
+    `${n} late entries are waiting in the review queue`,
+  openInReviewQueue: "Open in review queue",
+  yourLateRejected: (name: string, reason: string) =>
+    `${name} rejected your late entry: ${reason}`,
 } as const;

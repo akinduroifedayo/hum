@@ -31,6 +31,13 @@ const glyphs = {
       },
     ],
   },
+  cube: {
+    strokeWidth: 1.6,
+    shapes: [
+      { d: "m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" },
+      { d: "m4 7.5 8 4.5 8-4.5M12 12v9" },
+    ],
+  },
   "assets-tile": {
     viewBox: 32,
     strokeWidth: 1.5,

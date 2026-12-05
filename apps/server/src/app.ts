@@ -71,7 +71,7 @@ import type { LocationsService } from "./locations.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
 import type { PeopleService } from "./people.ts";
 import type { SitesService } from "./sites.ts";
-import type { SyncService } from "./sync.ts";
+import { AccessEnded, type SyncService } from "./sync.ts";
 
 export const SESSION_COOKIE = "hum_session";
 // Browsers cap cookie lifetimes near 400 days; the server ends idle sessions
@@ -1005,6 +1005,7 @@ export function createApp({
       const siteId = c.req.param("siteId");
       if (!UUID.test(siteId)) return c.json({ error: "not_found" }, 404);
       c.header("Cache-Control", "no-store");
+      await sync.finalizeDue();
       const result = await conflicts.list(who.identity, siteId.toLowerCase());
       return "error" in result ? c.json(result, 404) : c.json(result);
     });
@@ -1021,12 +1022,11 @@ export function createApp({
       if (changeId === "" || typeof hold !== "boolean")
         return c.json({ error: "bad_request" }, 400);
       c.header("Cache-Control", "no-store");
-      const result = await conflicts.holdUndo(
-        who.identity,
-        id.toLowerCase(),
-        changeId,
-        hold,
-      );
+      const args = [who.identity, id.toLowerCase(), changeId, hold] as const;
+      let result = await conflicts.holdUndo(...args);
+      // A late entry's decision holds its Undo time the same way (#77).
+      if ("error" in result && result.error === "not_found")
+        result = await sync.holdReviewUndo(...args);
       if (!("error" in result)) return c.json(result);
       return c.json(result, result.error === "not_found" ? 404 : 409);
     });
@@ -1101,6 +1101,8 @@ export function createApp({
       } catch (err) {
         if (err instanceof CursorRefused)
           return c.json({ error: "cursor_refused", sites: err.sites }, 400);
+        if (err instanceof AccessEnded)
+          return deny(c, { error: "signed_out" }, 401);
         if (err instanceof ProtocolError || err instanceof SyntaxError)
           return c.json({ error: err.message }, 400);
         throw err;

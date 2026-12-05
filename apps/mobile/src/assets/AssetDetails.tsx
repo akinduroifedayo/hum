@@ -19,6 +19,7 @@ import {
   TypeTile,
 } from "../asset-types/ui";
 import { Note } from "../auth/ui";
+import { inboxCopy } from "../inbox/copy.ts";
 import { withLabelNote } from "../labels/refused.ts";
 import { locations, rowPill } from "../locations/copy.ts";
 import { RowPill } from "../locations/LocationRow";
@@ -55,16 +56,20 @@ export function AssetRow({
   type,
   path,
   childCount,
+  hasLateEntry,
   onOpen,
 }: {
   asset: AssetNode;
   type?: AssetType;
   path?: string;
   childCount: number;
+  hasLateEntry: boolean;
   onOpen: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
-  const pill = assetPill(asset);
+  const pill: Pill | null = hasLateEntry
+    ? { label: inboxCopy.lateEntry, tone: "amber", reason: null }
+    : assetPill(asset);
   const muted = asset.state !== "in_service";
   const state = assetStateLabels[asset.state];
   const children = childCount > 0 ? copy.childCount(childCount) : null;

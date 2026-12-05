@@ -31,6 +31,12 @@ export interface Change {
   made_offline?: boolean;
   /** The refused change this one corrects and sends again (WO rule 21). */
   resends?: string;
+  /**
+   * The author's access generation the device last pulled when the change
+   * was made (`PullResponse.access`). Lower than Hum's: the change was
+   * queued before the author's access ended, so it arrives late (#77).
+   */
+  access?: number;
 }
 
 export interface ConflictRef {
@@ -56,7 +62,8 @@ export type RefusalReason =
 /**
  * applied: every field written (or already equal). merged: some fields
  * written, some became conflicts. conflict: every field became a conflict.
- * refused: nothing written; the change is still kept on the server.
+ * late: the whole change waits for review as `review_id`. The record is unchanged.
+ * refused: the server keeps the change without applying it.
  */
 export type Receipt = (
   | {
@@ -65,6 +72,14 @@ export type Receipt = (
       record_version: number;
       field_versions: Record<string, number>;
       conflicts: ConflictRef[];
+    }
+  | {
+      change_id: string;
+      outcome: "late";
+      review_id: string;
+      record_version: number;
+      field_versions: Record<string, number>;
+      conflicts: [];
     }
   | {
       change_id: string;
@@ -110,6 +125,8 @@ export interface PullResponse {
   /** Every site the person belongs to now. */
   sites: string[];
   pages: PullPage[];
+  /** The person's access generation: the device stamps it on each change it makes (`Change.access`). */
+  access?: number;
 }
 
 export const MAX_CHANGES_PER_PUSH = 500;
@@ -193,6 +210,12 @@ function parseChange(value: unknown, path: string): Change {
     value.resends === undefined
       ? undefined
       : text(value.resends, `${path}.resends`);
+  const access = value.access;
+  if (
+    access !== undefined &&
+    (!Number.isSafeInteger(access) || (access as number) < 0)
+  )
+    fail(`${path}.access`, "must be a whole number, 0 or more");
   return {
     change_id: text(value.change_id, `${path}.change_id`),
     table,
@@ -206,6 +229,7 @@ function parseChange(value: unknown, path: string): Change {
       ? { made_offline: value.made_offline }
       : {}),
     ...(resends === undefined ? {} : { resends }),
+    ...(access === undefined ? {} : { access: access as number }),
   };
 }
 

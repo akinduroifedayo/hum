@@ -89,6 +89,10 @@ CREATE TABLE IF NOT EXISTS redownload_record (
   PRIMARY KEY (table_name, id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS redownload_record_site ON redownload_record (site_id);
+CREATE TABLE IF NOT EXISTS sync_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 `;
 
 const PENDING_STATES_MOST_BEHIND_FIRST: readonly (OutboxState & SyncState)[] = [
@@ -276,6 +280,17 @@ function hasConflictNotYetPulled(
       e.receipt.conflicts.some((c) => !hasConflict(c.id)),
   );
 }
+
+function hasReviewNotYetPulled(
+  entries: OutboxEntry[],
+  hasReview: (id: string) => boolean,
+): boolean {
+  return entries.some(
+    (e) => e.receipt?.outcome === "late" && !hasReview(e.receipt.review_id),
+  );
+}
+
+const CLASH_ROW = "json_extract(row, '$.route') IS NOT 'review_queue'";
 
 export class DeviceStore {
   private readonly db: SqlDriver;
@@ -526,6 +541,7 @@ export class DeviceStore {
     }>(
       `SELECT id, CASE WHEN json_extract(row, '$.table_name') = ?
                          AND json_extract(row, '$.status') = 'open'
+                         AND ${CLASH_ROW}
                       THEN json_extract(row, '$.record_id') END AS open_record
        FROM server_record WHERE table_name = 'sync_conflict'`,
       [table],
@@ -703,6 +719,11 @@ export class DeviceStore {
 
   applyPull(response: PullResponse): void {
     this.db.transaction(() => {
+      if (response.access !== undefined)
+        this.db.run(
+          "INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('access', ?)",
+          [String(response.access)],
+        );
       this.dropSitesNoLongerMember(response.sites);
       const redownloading = new Set(
         this.db
@@ -783,7 +804,11 @@ export class DeviceStore {
       receipt.outcome !== "refused" &&
       receipt.record_version <=
         (this.serverRecord(change.table, change.record_id)?.version ?? 0) &&
-      !this.hasConflictNotYetPulled([entry])
+      !this.hasConflictNotYetPulled([entry]) &&
+      !hasReviewNotYetPulled(
+        [entry],
+        (id) => this.serverRecord("sync_conflict", id) !== undefined,
+      )
     );
   }
 
@@ -859,6 +884,7 @@ export class DeviceStore {
       made_at: new Date().toISOString(),
       ...(this.isOffline ? { made_offline: this.isOffline() } : {}),
       ...(resends ? { resends } : {}),
+      ...this.access(),
     };
     this.db.run(
       `INSERT INTO outbox (change_id, table_name, record_id, change, state)
@@ -866,6 +892,13 @@ export class DeviceStore {
       [change.change_id, table, recordId, JSON.stringify(change)],
     );
     return change.change_id;
+  }
+
+  private access(): { access?: number } {
+    const row = this.db.get<{ value: string }>(
+      "SELECT value FROM sync_meta WHERE key = 'access'",
+    );
+    return row ? { access: Number(row.value) } : {};
   }
 
   private hasOpenConflict(
@@ -880,7 +913,8 @@ export class DeviceStore {
          WHERE table_name = 'sync_conflict'
            AND json_extract(row, '$.table_name') = ?
            AND json_extract(row, '$.record_id') = ?
-           AND json_extract(row, '$.status') = 'open'`,
+           AND json_extract(row, '$.status') = 'open'
+           AND ${CLASH_ROW}`,
         [table, id],
       )
       .some((c) => !decided.has(c.id));

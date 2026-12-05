@@ -702,9 +702,14 @@ export function createPeopleService({
           );
           if (personId === actorId) return NOT_ALLOWED;
           if (record.access_ended_at) return null;
+          const generation = await tx.client.query<{ n: number }>(
+            "SELECT access_generation AS n FROM person WHERE id = $1",
+            [personId],
+          );
           await updateRecord(tx, "person", personId, {
             access_ended_at: new Date(),
             access_ended_by: actorId,
+            access_generation: (generation.rows[0]?.n ?? 0) + 1,
           });
           await endOpenSessions(tx, personId, "access_ended");
           if (record.link_kind)

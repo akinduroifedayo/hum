@@ -10,9 +10,13 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  acceptEffect,
+  type ConflictCommand,
   correctionFor,
+  type LateReason,
   parseAssetCommand,
   parseConflictCommand,
+  UNDO_MS,
 } from "@hum/session";
 import {
   type Change,
@@ -40,13 +44,58 @@ import {
 } from "./access.ts";
 import { type AssetCommandError, applyAssetCommand } from "./assets.ts";
 import type { Identity } from "./auth.ts";
-import { conflictVisibility, undoWindow } from "./conflicts.ts";
+import {
+  conflictVisibility,
+  holdUndo,
+  releaseUndo,
+  undoLeft,
+  undoWindow,
+} from "./conflicts.ts";
+
+/**
+ * The person's access ended while their push was on its way: a session
+ * whose access ended uploads nothing more (Foundation rule 8). The route
+ * answers 401 `signed_out`.
+ */
+export class AccessEnded extends Error {
+  override name = "AccessEnded";
+}
 
 export interface SyncService {
   /** Applies each change once, in order, each in its own transaction. */
   push(who: Identity, changes: Change[]): Promise<Receipt[]>;
   pull(who: Identity, request: PullRequest): Promise<PullResponse>;
+  /**
+   * Makes final every late entry decision whose Undo time is over on Hum's
+   * clock (#77): applies an accepted entry as its author's change, or opens
+   * the entry again when it no longer applies. Push, pull and the inbox
+   * read call it first; the server also runs it on a timer. Answers how
+   * many it made final or opened again.
+   */
+  finalizeDue(): Promise<number>;
+  /**
+   * Pauses or resumes the Undo time of the person's pending late entry
+   * decision from the browser that made it, like a clash choice's hold.
+   */
+  holdReviewUndo(
+    who: Identity,
+    reviewId: string,
+    changeId: string,
+    hold: boolean,
+  ): Promise<
+    | { left_ms: number; held: boolean }
+    | { error: "not_found" | "undo_unavailable" }
+  >;
 }
+
+/** The actor that opens a late entry again when its accepted change no longer applies. */
+export const REVIEW_UNDO_TRIP_MS = 1000;
+export const REVIEW_UNDO_GRACE_MS = UNDO_MS + REVIEW_UNDO_TRIP_MS;
+
+const REVIEW_ACTOR = "system:review-queue";
+
+/** How many due decisions one call makes final, so a backlog never holds up a sync. */
+const FINALIZE_BATCH = 50;
 
 const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
 
@@ -132,7 +181,7 @@ function viewEpoch(
   visibility: ReturnType<typeof conflictVisibility>,
 ): string {
   const hex = createHash("sha256")
-    .update(`${epoch}:conflicts-v1:${visibility}`)
+    .update(`${epoch}:conflicts-v2:${visibility}`)
     .digest("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
@@ -200,6 +249,7 @@ type ConflictRecord = {
   field: string;
   client_value: Json;
   client_person_id: string;
+  client_device_id: string;
   status: "open" | "resolved";
   resolution: string | null;
   resolved_by: string | null;
@@ -207,7 +257,38 @@ type ConflictRecord = {
   resolved_change_id: string | null;
   undo_until: Date | null;
   undo_held_until: Date | null;
+  route: "conflict_inbox" | "review_queue";
+  late_reason: LateReason | null;
+  change_id: string;
 };
+
+/** A decided late entry whose Undo time hasn't been made final (`0017_review_undo.sql`). */
+function pendingDecision(c: ConflictRecord): boolean {
+  return (
+    c.route === "review_queue" &&
+    c.status === "resolved" &&
+    c.undo_until !== null
+  );
+}
+
+/** Tables whose changes can arrive late (#77). A label print is a physical fact: it applies on arrival (WO rule 18). */
+const LATE_TABLES: ReadonlySet<string> = new Set(["asset", "location"]);
+
+/** Why a change is late, and since when by Hum's clock; null when it isn't. */
+type Lateness = { reason: LateReason; at: Date } | null;
+
+/** The author as Hum holds them while their push is applied (locked FOR SHARE). */
+interface Author {
+  access_generation: number;
+}
+
+/** The site's asset lock, which every asset command and create takes before any row lock. */
+async function lockAssets(tx: ActorTx, siteId: string): Promise<void> {
+  await tx.client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('asset:' || $1::text, 0))",
+    [siteId],
+  );
+}
 
 async function lockChange(tx: ActorTx, changeId: string): Promise<void> {
   await tx.client.query(
@@ -397,14 +478,23 @@ export function createSyncService({
     who: Identity,
     entry: SyncedTable,
     change: Change,
+    author: Author,
   ): Promise<Receipt> {
     const parsed =
       entry.table === "asset" ? parseAssetCommand(change.fields) : null;
     const needs =
       parsed && "commands" in entry ? entry.commands?.[parsed.kind] : undefined;
     if (!parsed || !needs) return refuse(change, "invalid", "bad_request");
-    if (!mayDo(await rolesAt(tx.client, who.person_id, change.site_id), needs))
-      return refuse(change, "not_allowed");
+    const held = await rolesAt(tx.client, who.person_id, change.site_id);
+    if (!mayDo(held, needs)) return refuse(change, "not_allowed");
+    const late = await lateness(tx, who, entry, change, author);
+    if (late) {
+      await actAs(tx, held, needs, {
+        siteId: change.site_id,
+        madeAt: deviceTime(change.made_at),
+      });
+      return routeToReview(tx, who, entry, change, late);
+    }
     await tx.client.query("SAVEPOINT apply_change");
     try {
       const result = await applyAssetCommand(
@@ -529,6 +619,13 @@ export function createSyncService({
       return refuse(change, "not_allowed");
     const entry = tables.get(conflict.table_name);
     if (!entry || !("needs" in entry)) return refuse(change, "unknown_table");
+    const reviewing = conflict.route === "review_queue";
+    if (
+      reviewing
+        ? parsed.kind === "settle"
+        : parsed.kind === "accept" || parsed.kind === "reject"
+    )
+      return refuse(change, "invalid", "bad_request");
     await actAs(tx, held, anyone ? "settleAnyConflict" : "settleOwnConflict", {
       siteId: change.site_id,
       madeAt: deviceTime(change.made_at),
@@ -539,15 +636,19 @@ export function createSyncService({
       const refusal =
         parsed.kind === "settle"
           ? await settle(tx, who, held, entry, conflict, change, parsed)
-          : await undo(
-              tx,
-              who,
-              held,
-              entry,
-              conflict,
-              change,
-              parsed.change_id,
-            );
+          : parsed.kind === "undo"
+            ? reviewing
+              ? await undoReview(tx, who, held, conflict, change, parsed)
+              : await undo(
+                  tx,
+                  who,
+                  held,
+                  entry,
+                  conflict,
+                  change,
+                  parsed.change_id,
+                )
+            : await review(tx, who, held, entry, conflict, change, parsed);
       if (refusal) {
         await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
         return refusal;
@@ -687,10 +788,473 @@ export function createSyncService({
     return null;
   }
 
+  /**
+   * Whether the change was queued before the author's access ended (Foundation
+   * rule 8). A device stamps each change with the access generation it last
+   * pulled. A change with no stamp (an older phone) counts as queued before
+   * when access once ended this device's session.
+   */
+  async function queuedBeforeAccessEnded(
+    tx: ActorTx,
+    who: Identity,
+    change: Change,
+    author: Author,
+  ): Promise<boolean> {
+    if (change.access !== undefined)
+      return change.access !== author.access_generation;
+    const ended = await tx.client.query(
+      `SELECT 1 FROM auth_session
+       WHERE person_id = $1 AND device_id = $2 AND ended_reason = 'access_ended'
+       LIMIT 1`,
+      [who.person_id, who.device_id],
+    );
+    return ended.rows.length > 0;
+  }
+
+  /**
+   * Why a change is late (WO rule 18), judged when it reached Hum: its asset
+   * is Retired (restoring one is the only change a Retired asset takes), or
+   * it was queued before the author's access ended. The asset's row lock
+   * orders this against a retire.
+   */
+  async function lateness(
+    tx: ActorTx,
+    who: Identity,
+    entry: SyncedTable,
+    change: Change,
+    author: Author,
+  ): Promise<Lateness> {
+    if (!LATE_TABLES.has(entry.table)) return null;
+    if (
+      entry.table === "asset" &&
+      change.op !== "create" &&
+      !(change.op === "command" && change.fields.kind === "restore")
+    ) {
+      if (change.op === "command") await lockAssets(tx, change.site_id);
+      const asset = await tx.client.query<{ retired_at: Date | null }>(
+        `SELECT CASE WHEN a.state = 'retired' THEN coalesce(
+                  (SELECT max(e.created_at) FROM asset_event e
+                   WHERE e.asset_id = a.id AND e.to_state = 'retired'),
+                  a.updated_at) END AS retired_at
+         FROM asset a WHERE a.id = $1 AND a.site_id = $2 FOR NO KEY UPDATE OF a`,
+        [change.record_id, change.site_id],
+      );
+      const retiredAt = asset.rows[0]?.retired_at;
+      if (retiredAt) return { reason: "retired", at: retiredAt };
+    }
+    if (!(await queuedBeforeAccessEnded(tx, who, change, author))) return null;
+    const ended = await tx.client.query<{ at: Date | null }>(
+      `SELECT (after_value ->> 'access_ended_at')::timestamptz AS at
+       FROM audit_entry
+       WHERE table_name = 'person' AND record_id = $1::uuid
+         AND after_value ->> 'access_ended_at' IS NOT NULL
+         AND before_value ->> 'access_ended_at' IS NULL
+       ORDER BY id DESC LIMIT 1`,
+      [who.person_id],
+    );
+    return {
+      reason: "access_ended",
+      at: ended.rows[0]?.at ?? new Date(now()),
+    };
+  }
+
+  /**
+   * Keeps the whole change as one late entry in the review queue, written
+   * nowhere else: no field, and no clash even if it would clash (WO rule
+   * 18). It notes what the record held for the entry's fields then.
+   */
+  async function routeToReview(
+    tx: ActorTx,
+    who: Identity,
+    entry: SyncedTable,
+    change: Change,
+    late: NonNullable<Lateness>,
+  ): Promise<Receipt> {
+    const found = await tx.client.query<{ row: JsonRow; scope: string }>(
+      `SELECT to_jsonb(t) AS row, t.${scopeColumn(entry)}::text AS scope
+       FROM ${ident(entry.table)} t WHERE t.id = $1 FOR NO KEY UPDATE`,
+      [change.record_id],
+    );
+    const record = found.rows[0];
+    if (record && record.scope !== change.site_id)
+      return refuse(change, "wrong_site");
+    if (record && change.op === "create")
+      return refuse(change, "invalid", "record_already_exists");
+    const current = record?.row;
+    const shown =
+      change.op === "command"
+        ? ["state", "location_id", "parent_id", "criticality"]
+        : Object.keys(change.fields);
+    const was =
+      current && Object.fromEntries(shown.map((f) => [f, current[f] ?? null]));
+    const review = await createRecord<RecordFields>(tx, "sync_conflict", {
+      site_id: change.site_id,
+      table_name: entry.table,
+      record_id: change.record_id,
+      client_person_id: who.person_id,
+      client_device_id: who.device_id,
+      change_id: change.change_id,
+      route: "review_queue",
+      late_reason: late.reason,
+      late_at: late.at,
+      late_was: was ? JSON.stringify(was) : null,
+    });
+    return {
+      change_id: change.change_id,
+      outcome: "late",
+      review_id: review.id,
+      record_version: current?.version ?? 0,
+      field_versions: current?.field_versions ?? {},
+      conflicts: [],
+    };
+  }
+
+  /**
+   * A Supervisor, Manager or Admin decides a late entry (WO rule 18,
+   * Foundation rule 14). Reject keeps it with a reason its author sees.
+   * Accept keeps it as a note when it arrived on a Retired asset or the
+   * asset is Retired now (Foundation rule 5); otherwise it applies the
+   * change as sent, as its author, through the normal checks, over the
+   * record version the reviewer saw. A refusal, or null.
+   */
+  async function review(
+    tx: ActorTx,
+    who: Identity,
+    held: HeldRoles,
+    entry: WritableTable,
+    conflict: ConflictRecord,
+    change: Change,
+    command: ConflictCommand,
+  ): Promise<Receipt | null> {
+    if (command.kind !== "accept" && command.kind !== "reject")
+      return refuse(change, "invalid", "bad_request");
+    if (!mayDo(held, "settleAnyConflict")) return refuse(change, "not_allowed");
+    if (conflict.status === "resolved") return refuse(change, "settled_first");
+    const original = await tx.client.query<{ payload: Change }>(
+      "SELECT payload FROM sync_change WHERE change_id = $1",
+      [conflict.change_id],
+    );
+    const sent = original.rows[0]?.payload;
+    if (!sent) return refuse(change, "unknown_record");
+    let resolution: "accepted" | "noted" | "rejected" = "rejected";
+    if (command.kind === "accept") {
+      if (entry.table === "asset") await lockAssets(tx, conflict.site_id);
+      const found = await tx.client.query<{ row: JsonRow }>(
+        `SELECT to_jsonb(t) AS row FROM ${ident(entry.table)} t
+         WHERE t.id = $1 AND t.${scopeColumn(entry)} = $2 FOR NO KEY UPDATE`,
+        [conflict.record_id, conflict.site_id],
+      );
+      const record = found.rows[0]?.row;
+      const state = typeof record?.state === "string" ? record.state : null;
+      const effect = acceptEffect(
+        {
+          late_reason: conflict.late_reason ?? "retired",
+          table_name: conflict.table_name,
+        },
+        state,
+      );
+      if (
+        conflict.late_reason !== "retired" &&
+        (record?.version ?? 0) !== command.seen
+      )
+        return refuse(change, "invalid", "review_changed");
+      if (effect === "note") resolution = "noted";
+      else {
+        // Checked now so the reviewer hears at once, written only when the
+        // Undo time is over (`finalize`): an undone accept changed nothing.
+        await tx.client.query("SAVEPOINT review_check");
+        const refusal = await applyAsAuthor(tx, who, held, entry, conflict, {
+          // Over the version the reviewer saw: nothing clashes, every field is written.
+          sent: { ...sent, base: record?.field_versions ?? {} },
+          decision: change,
+        });
+        await tx.client.query("ROLLBACK TO SAVEPOINT review_check");
+        if (refusal) return refusal;
+        resolution = "accepted";
+      }
+    }
+    const at = now();
+    await updateRecord(tx, "sync_conflict", conflict.id, {
+      status: "resolved",
+      resolution,
+      resolved_value: JSON.stringify(sent.fields),
+      resolved_by: who.person_id,
+      resolved_at: new Date(at),
+      resolved_change_id: change.change_id,
+      undo_until: new Date(at + REVIEW_UNDO_GRACE_MS),
+      ...(command.kind === "reject" ? { reject_reason: command.reason } : {}),
+    });
+    return null;
+  }
+
+  /**
+   * Takes back the reviewer's own pending decision within its Undo time
+   * (Foundation rule 14). Nothing was written to the record, so the entry
+   * simply opens again. A refusal, or null.
+   */
+  async function undoReview(
+    tx: ActorTx,
+    who: Identity,
+    held: HeldRoles,
+    conflict: ConflictRecord,
+    change: Change,
+    command: Extract<ConflictCommand, { kind: "undo" }>,
+  ): Promise<Receipt | null> {
+    if (!mayDo(held, "settleAnyConflict")) return refuse(change, "not_allowed");
+    if (
+      !pendingDecision(conflict) ||
+      conflict.resolved_change_id !== command.change_id ||
+      conflict.resolved_by !== who.person_id ||
+      now() >= undoWindow(conflict).until
+    )
+      return refuse(change, "invalid", "undo_unavailable");
+    await reopen(tx, conflict.id);
+    return null;
+  }
+
+  async function reopen(tx: ActorTx, id: string): Promise<void> {
+    await updateRecord(tx, "sync_conflict", id, {
+      status: "open",
+      resolution: null,
+      resolved_value: null,
+      resolved_by: null,
+      resolved_at: null,
+      resolved_change_id: null,
+      reject_reason: null,
+      undo_until: null,
+      undo_held_until: null,
+    });
+  }
+
+  /**
+   * Writes an accepted late entry once its Undo time is over, as the
+   * reviewer decided it: over the record version they saw, as its author's
+   * change, through the same checks as at the decision. False when it no
+   * longer applies; the caller opens the entry again.
+   */
+  async function applyDecision(
+    { client }: ActorTx,
+    conflict: ConflictRecord,
+    reviewer: string,
+  ): Promise<boolean> {
+    const tx: ActorTx = { actor: reviewer, client };
+    const entry = tables.get(conflict.table_name);
+    if (!entry || !("needs" in entry)) return false;
+    const changes = await tx.client.query<{
+      change_id: string;
+      payload: Change;
+      device_id: string;
+    }>(
+      "SELECT change_id, payload, device_id FROM sync_change WHERE change_id = ANY ($1)",
+      [[conflict.change_id, conflict.resolved_change_id]],
+    );
+    const byId = new Map(changes.rows.map((r) => [r.change_id, r]));
+    const sent = byId.get(conflict.change_id)?.payload;
+    const decided = byId.get(conflict.resolved_change_id ?? "");
+    const command = decided && parseConflictCommand(decided.payload.fields);
+    if (!sent || !decided || command?.kind !== "accept") return false;
+    const who: Identity = {
+      person_id: reviewer,
+      device_id: decided.device_id,
+      client: "web",
+    };
+    const decision = decided.payload;
+    await tx.client.query("SAVEPOINT apply_decision");
+    try {
+      await tx.client.query("SELECT set_config('hum.actor', $1, true)", [
+        reviewer,
+      ]);
+      await setAuditContext(tx, {
+        device: {
+          id: decided.device_id,
+          changeId: decision.change_id,
+          madeAt: deviceTime(decision.made_at),
+          madeOffline: decision.made_offline,
+        },
+      });
+      const held = await rolesAt(tx.client, reviewer, conflict.site_id);
+      await actAs(tx, held, "settleAnyConflict", {
+        siteId: conflict.site_id,
+        madeAt: deviceTime(decision.made_at),
+      });
+      if (entry.table === "asset") await lockAssets(tx, conflict.site_id);
+      const found = await tx.client.query<{ row: JsonRow }>(
+        `SELECT to_jsonb(t) AS row FROM ${ident(entry.table)} t
+         WHERE t.id = $1 AND t.${scopeColumn(entry)} = $2 FOR NO KEY UPDATE`,
+        [conflict.record_id, conflict.site_id],
+      );
+      const record = found.rows[0]?.row;
+      const state = typeof record?.state === "string" ? record.state : null;
+      const applies =
+        (record?.version ?? 0) === command.seen &&
+        acceptEffect(
+          {
+            late_reason: conflict.late_reason ?? "retired",
+            table_name: conflict.table_name,
+          },
+          state,
+        ) === "apply" &&
+        (await applyAsAuthor(tx, who, held, entry, conflict, {
+          sent: { ...sent, base: record?.field_versions ?? {} },
+          decision,
+        })) === null;
+      if (!applies) {
+        await tx.client.query("ROLLBACK TO SAVEPOINT apply_decision");
+        return false;
+      }
+      await tx.client.query("RELEASE SAVEPOINT apply_decision");
+      return true;
+    } catch (err) {
+      if (!isDataError(err)) throw err;
+      await tx.client.query("ROLLBACK TO SAVEPOINT apply_decision");
+      return false;
+    }
+  }
+
+  /**
+   * Makes one pending decision final once Hum's clock passes its Undo
+   * time, at most once: the row lock orders it against an undo and another
+   * finalizer, and a row already final or still undoable is left alone.
+   */
+  async function finalize(id: string): Promise<boolean> {
+    return withActor(pool, REVIEW_ACTOR, async (tx) => {
+      const found = await tx.client.query<ConflictRecord>(
+        "SELECT * FROM sync_conflict WHERE id = $1 FOR UPDATE SKIP LOCKED",
+        [id],
+      );
+      const conflict = found.rows[0];
+      if (
+        !conflict ||
+        !pendingDecision(conflict) ||
+        now() < undoWindow(conflict).until
+      )
+        return false;
+      const reviewer = conflict.resolved_by ?? "";
+      if (
+        conflict.resolution === "accepted" &&
+        !(await applyDecision(tx, conflict, reviewer))
+      ) {
+        await reopen(tx, conflict.id);
+        return true;
+      }
+      await tx.client.query("SELECT set_config('hum.actor', $1, true)", [
+        reviewer,
+      ]);
+      await updateRecord(tx, "sync_conflict", conflict.id, {
+        undo_until: null,
+        undo_held_until: null,
+      });
+      return true;
+    });
+  }
+
+  async function finalizeDue(): Promise<number> {
+    const due = await pool.query<{ id: string }>(
+      `SELECT id FROM sync_conflict
+       WHERE route = 'review_queue' AND undo_until IS NOT NULL AND undo_until <= $1
+       ORDER BY undo_until LIMIT $2`,
+      [new Date(now()), FINALIZE_BATCH],
+    );
+    let done = 0;
+    for (const { id } of due.rows) {
+      // A decision that can't be made final now stays pending and is
+      // tried again on the next call; it never holds up the sync.
+      const final = await finalize(id).catch((err: unknown) => {
+        console.error(`could not finalize review decision ${id}:`, err);
+        return false;
+      });
+      if (final) done++;
+    }
+    return done;
+  }
+
+  /**
+   * Applies an accepted late entry as its author's change, made when their
+   * device made it: their roles now must still allow it, and the record's
+   * audit entry names them and their device. The decision's own context is
+   * put back after. A refusal, or null.
+   */
+  async function applyAsAuthor(
+    tx: ActorTx,
+    who: Identity,
+    held: HeldRoles,
+    entry: WritableTable,
+    conflict: ConflictRecord,
+    { sent, decision }: { sent: Change; decision: Change },
+  ): Promise<Receipt | null> {
+    const author = conflict.client_person_id;
+    const authorHeld = await rolesAt(tx.client, author, conflict.site_id);
+    const parsed =
+      sent.op === "command" && entry.table === "asset"
+        ? parseAssetCommand(sent.fields)
+        : null;
+    const needs =
+      sent.op === "command"
+        ? parsed && entry.commands?.[parsed.kind]
+        : entry.needs;
+    if (!needs) return refuse(decision, "invalid", "bad_request");
+    if (needs !== "membership" && !mayDo(authorHeld, needs))
+      return refuse(decision, "not_allowed", "author_not_allowed");
+    const authorTx: ActorTx = { actor: author, client: tx.client };
+    const madeAt = deviceTime(sent.made_at);
+    const act = (actor: string) =>
+      tx.client.query("SELECT set_config('hum.actor', $1, true)", [actor]);
+    await act(author);
+    await setAuditContext(authorTx, {
+      device: {
+        id: conflict.client_device_id,
+        changeId: sent.change_id,
+        madeAt,
+        madeOffline: sent.made_offline,
+      },
+    });
+    let refusal: Receipt | null = null;
+    if (parsed) {
+      const result = await applyAssetCommand(
+        authorTx,
+        author,
+        sent.record_id,
+        parsed,
+        sent.site_id,
+        madeAt,
+      );
+      if ("error" in result) refusal = commandRefusal(decision, result);
+    } else {
+      if (needs !== "membership")
+        await actAs(authorTx, authorHeld, needs, {
+          siteId: sent.site_id,
+          madeAt,
+        });
+      const receipt = await apply(
+        authorTx,
+        { ...who, person_id: author, device_id: conflict.client_device_id },
+        entry,
+        sent,
+      );
+      if (receipt.outcome === "refused")
+        refusal = refuse(decision, receipt.reason, receipt.detail);
+    }
+    await act(who.person_id);
+    await setAuditContext(tx, {
+      device: {
+        id: who.device_id,
+        changeId: decision.change_id,
+        madeAt: deviceTime(decision.made_at),
+        madeOffline: decision.made_offline,
+      },
+    });
+    await actAs(tx, held, "settleAnyConflict", {
+      siteId: conflict.site_id,
+      madeAt: deviceTime(decision.made_at),
+    });
+    return refusal;
+  }
+
   async function decide(
     tx: ActorTx,
     who: Identity,
     change: Change,
+    author: Author,
   ): Promise<Receipt> {
     const visible = await tx.client.query(
       `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
@@ -711,7 +1275,7 @@ export function createSyncService({
     if (change.op === "command")
       return entry.table === "sync_conflict"
         ? conflictCommand(tx, who, change)
-        : command(tx, who, entry, change);
+        : command(tx, who, entry, change, author);
     if (entry.needs !== "membership") {
       const held = await rolesAt(tx.client, who.person_id, change.site_id);
       if (!mayDo(held, entry.needs)) return refuse(change, "not_allowed");
@@ -727,6 +1291,8 @@ export function createSyncService({
         !(change.op === "update" && entry.updateOnly?.includes(f)),
     );
     if (unwritable) return refuse(change, "field_not_writable", unwritable);
+    const late = await lateness(tx, who, entry, change, author);
+    if (late) return routeToReview(tx, who, entry, change, late);
 
     await tx.client.query("SAVEPOINT apply_change");
     try {
@@ -743,6 +1309,24 @@ export function createSyncService({
   async function pushOne(who: Identity, change: Change): Promise<Receipt> {
     return withActor(pool, who.person_id, async (tx) => {
       await lockChange(tx, change.change_id);
+      // Ending access locks the person row first; holding it shared
+      // orders this change before or after that end, never across it.
+      const author = await tx.client.query<
+        Author & { access_ended_at: Date | null }
+      >(
+        "SELECT access_generation, access_ended_at FROM person WHERE id = $1 FOR SHARE",
+        [who.person_id],
+      );
+      const person = author.rows[0];
+      if (!person || person.access_ended_at) throw new AccessEnded();
+      if (who.session_id) {
+        const session = await tx.client.query(
+          "SELECT 1 FROM auth_session WHERE id = $1 AND deleted_at IS NULL",
+          [who.session_id],
+        );
+        if (!session.rows.length) throw new AccessEnded();
+      }
+
       const stored = await storedChange(tx, change.change_id);
       if (stored)
         return stored.person_id === who.person_id &&
@@ -760,7 +1344,7 @@ export function createSyncService({
           madeOffline: change.made_offline,
         },
       });
-      const receipt = await decide(tx, who, change);
+      const receipt = await decide(tx, who, change, person);
       await tx.client.query(
         `INSERT INTO sync_change (change_id, site_id, device_id, person_id,
                                   table_name, record_id, outcome, response, payload)
@@ -788,7 +1372,7 @@ export function createSyncService({
         `SELECT '${t.table}' AS table_name, x.sync_seq,
                 ${
                   t.table === "sync_conflict"
-                    ? "hum_conflict_view(x, CASE WHEN $7 THEN $5 ELSE '' END, $6)"
+                    ? "hum_conflict_view(x, CASE WHEN $7 OR x.route = 'review_queue' THEN $5 ELSE '' END, $6)"
                     : `${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}(to_jsonb(x) - 'sync_txid')`
                 } AS row
          FROM ${ident(t.table)} x
@@ -854,7 +1438,52 @@ export function createSyncService({
   }
 
   return {
+    finalizeDue,
+
+    holdReviewUndo: (who, reviewId, changeId, hold) =>
+      withActor(pool, who.person_id, async (tx) => {
+        const found = await tx.client.query<
+          ConflictRecord & { device_id: string | null }
+        >(
+          `SELECT c.*, ch.device_id FROM sync_conflict c
+           LEFT JOIN sync_change ch ON ch.change_id = c.resolved_change_id
+           WHERE c.id = $1 AND c.route = 'review_queue' FOR UPDATE OF c`,
+          [reviewId],
+        );
+        const c = found.rows[0];
+        if (!c) return { error: "not_found" as const };
+        const held = await rolesAt(tx.client, who.person_id, c.site_id);
+        if (!mayDo(held, "readSiteRecords"))
+          return { error: "not_found" as const };
+        const t = now();
+        const was = undoWindow(c);
+        if (
+          !mayDo(held, "settleAnyConflict") ||
+          !pendingDecision(c) ||
+          c.resolved_change_id !== changeId ||
+          c.resolved_by !== who.person_id ||
+          c.device_id !== who.device_id ||
+          t >= was.until
+        )
+          return { error: "undo_unavailable" as const };
+        const next = hold
+          ? holdUndo(was, t, REVIEW_UNDO_TRIP_MS)
+          : releaseUndo(was, t);
+        if (!next) return { error: "undo_unavailable" as const };
+        if (next.until !== was.until || next.heldUntil !== was.heldUntil)
+          await updateRecord(tx, "sync_conflict", reviewId, {
+            undo_until: new Date(next.until),
+            undo_held_until:
+              next.heldUntil === null ? null : new Date(next.heldUntil),
+          });
+        return {
+          left_ms: undoLeft(next, t, REVIEW_UNDO_TRIP_MS),
+          held: next.heldUntil !== null,
+        };
+      }),
+
     async push(who, changes) {
+      await finalizeDue();
       const receipts: Receipt[] = [];
       for (const change of changes) receipts.push(await pushOne(who, change));
       return receipts;
@@ -869,6 +1498,7 @@ export function createSyncService({
         else malformed.push(site);
       }
       if (malformed.length > 0) throw new CursorRefused(malformed);
+      await finalizeDue();
       const client = await pool.connect();
       try {
         await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -908,8 +1538,16 @@ export function createSyncService({
               { personId: who.person_id, visibility: visibility(site) },
             ),
           );
+        const access = await client.query<Author>(
+          "SELECT access_generation FROM person WHERE id = $1",
+          [who.person_id],
+        );
         await client.query("COMMIT");
-        return { sites, pages };
+        return {
+          sites,
+          pages,
+          access: access.rows[0]?.access_generation ?? 0,
+        };
       } catch (err) {
         await client.query("ROLLBACK").catch(() => {});
         throw err;

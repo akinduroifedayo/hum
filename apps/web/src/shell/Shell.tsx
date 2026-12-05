@@ -52,6 +52,7 @@ import type { LocationsApi } from "../locations-api.ts";
 import { PeoplePage } from "../people/PeoplePage.tsx";
 import type { PeopleApi } from "../people-api.ts";
 import { peopleCopy } from "../people-copy.ts";
+import { lateOf } from "../review-model.ts";
 import {
   isFilterShortcut,
   type Layout,
@@ -256,6 +257,15 @@ export function Shell({
         return found && (mayInbox ? found : { ...found, itemId: null });
       },
       onSettle: openInbox,
+      late: (table, id) => {
+        const found = lateOf(
+          conflicts.view,
+          assetTypes.identity.personId,
+          table,
+          id,
+        );
+        return found && (mayInbox ? found : { ...found, itemId: null });
+      },
       fields: (table, id) =>
         fieldReviews(
           conflicts.view,

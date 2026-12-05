@@ -1,4 +1,5 @@
 import {
+  acceptEffect,
   type ConflictDetail,
   can,
   correctionFor,
@@ -7,6 +8,8 @@ import {
   type Keep,
   parseConflictCommand,
   parseConflictRow,
+  parseReviewRow,
+  type ReviewDetail,
   type Role,
   UNDO_MS,
 } from "@hum/session";
@@ -61,13 +64,43 @@ export type InboxItem =
       record: RecordRef | null;
     };
 
-export interface Inbox {
-  items: InboxItem[];
-  /** The tab badge: items still waiting for this person to choose. */
-  needsReview: number;
+/** A late entry decision made on this phone (#77), until Hum makes it final. */
+export interface Decision {
+  change_id: string;
+  review_id: string;
+  kind: "accept" | "reject";
+  /** A reject's reason, as sent. */
+  reason: string | null;
+  state: OutboxState;
+  /** When the person decided, by this phone's clock. */
+  made_at: string;
 }
 
-const EMPTY: Inbox = { items: [], needsReview: 0 };
+export interface LateItem {
+  id: string;
+  entry: ReviewDetail;
+  /** The record as this phone holds it; null for a new record not in Hum. */
+  record: RecordRef | null;
+  /** The record's state and version now, as this phone last pulled it. */
+  now: {
+    state: string | null;
+    version: number;
+    fields?: Record<string, unknown>;
+  };
+  decision: Decision | null;
+}
+
+export interface Inbox {
+  items: InboxItem[];
+  needsReview: number;
+  review: LateItem[];
+  /** This person's own late entries: open ones, and ones decided this week. */
+  sent: LateItem[];
+}
+
+const EMPTY: Inbox = { items: [], needsReview: 0, review: [], sent: [] };
+
+export const SENT_SHOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 function recordRef(
   store: InboxStore,
@@ -166,17 +199,200 @@ function settledHere(
 }
 
 /**
+ * Each late entry's decision on this phone, unless it was refused or an
+ * undo took it back, and the decisions an undo waiting on this phone takes
+ * back.
+ */
+function decisions(store: InboxStore): {
+  pending: Map<string, Decision>;
+  undone: Set<string>;
+} {
+  const pending = new Map<string, Decision>();
+  const undone = new Set<string>();
+  for (const { change, state, receipt } of store.outbox()) {
+    if (change.table !== "sync_conflict" || change.op !== "command") continue;
+    if (receipt?.outcome === "refused") continue;
+    const command = parseConflictCommand(change.fields);
+    if (command?.kind === "accept" || command?.kind === "reject")
+      pending.set(change.record_id, {
+        change_id: change.change_id,
+        review_id: change.record_id,
+        kind: command.kind,
+        reason: command.kind === "reject" ? command.reason : null,
+        state,
+        made_at: change.made_at,
+      });
+    else if (command?.kind === "undo") {
+      undone.add(command.change_id);
+      if (pending.get(change.record_id)?.change_id === command.change_id)
+        pending.delete(change.record_id);
+    }
+  }
+  return { pending, undone };
+}
+
+/**
+ * The decision a reviewer sees on an entry Hum holds as decided: this
+ * phone's own, kept while its Undo shows even after the sync drops it from
+ * the outbox; null while an undo waits to open it again. Undefined when
+ * someone else decided it, Hum made it final, or this phone forgot it.
+ */
+function decidedHere(
+  entry: ReviewDetail,
+  { pending, undone }: ReturnType<typeof decisions>,
+  recent: ReadonlyMap<string, string>,
+): Decision | null | undefined {
+  const by = entry.resolved_change_id;
+  if (!entry.pending || !by || !entry.resolution) return undefined;
+  if (undone.has(by)) return null;
+  const local = pending.get(entry.id);
+  if (local?.change_id === by) return local;
+  const madeAt = recent.get(by);
+  return madeAt === undefined
+    ? undefined
+    : {
+        change_id: by,
+        review_id: entry.id,
+        kind: entry.resolution === "rejected" ? "reject" : "accept",
+        reason: entry.reject_reason,
+        state: "sent",
+        made_at: madeAt,
+      };
+}
+
+function lateItems(
+  store: InboxStore,
+  siteId: string,
+  personId: string,
+  reviewer: boolean,
+  now: number,
+  recent: ReadonlyMap<string, string>,
+): Pick<Inbox, "review" | "sent"> {
+  const local = decisions(store);
+  const review: LateItem[] = [];
+  const sent: LateItem[] = [];
+  for (const row of store.records("sync_conflict")) {
+    const entry = parseReviewRow(row.data);
+    if (!entry?.detail || entry.site_id !== siteId) continue;
+    const target = store.record(entry.table_name, entry.record_id);
+    const decision =
+      entry.status === "open"
+        ? (local.pending.get(entry.id) ?? null)
+        : decidedHere(entry, local, recent);
+    const item: LateItem = {
+      id: entry.id,
+      entry,
+      record: recordRef(store, entry.table_name, entry.record_id),
+      now: {
+        state:
+          typeof target?.data.state === "string" ? target.data.state : null,
+        version: target?.version ?? 0,
+        ...(target ? { fields: target.data } : {}),
+      },
+      decision: decision ?? null,
+    };
+    if (reviewer && decision !== undefined) review.push(item);
+    if (
+      entry.client_person_id === personId &&
+      (entry.status === "open" ||
+        now - Date.parse(entry.resolved_at ?? "") < SENT_SHOWN_MS)
+    )
+      sent.push(item);
+  }
+  const oldest = (a: LateItem, b: LateItem) =>
+    a.entry.client_received_at.localeCompare(b.entry.client_received_at);
+  return { review: review.sort(oldest), sent: sent.sort(oldest) };
+}
+
+export function acceptsAsNote(item: LateItem): boolean {
+  return acceptEffect(item.entry, item.now.state) === "note";
+}
+
+/**
+ * What a decision does, for its collapsed row: kept as a note, applied,
+ * or rejected with its reason. Hum's own word wins once it has decided.
+ */
+export function decisionEffect(
+  item: LateItem,
+  decision: Decision,
+): { kind: "note" | "accept" } | { kind: "reject"; reason: string } {
+  if (decision.kind === "reject")
+    return { kind: "reject", reason: decision.reason ?? "" };
+  if (item.entry.resolution === "noted") return { kind: "note" };
+  if (item.entry.resolution === "accepted") return { kind: "accept" };
+  return { kind: acceptsAsNote(item) ? "note" : "accept" };
+}
+
+/** A decided entry stays in the review queue while its Undo shows, or while it waits for Hum. */
+export function lateShownAt(item: LateItem, now: number): boolean {
+  return (
+    item.entry.status === "open" ||
+    item.decision === null ||
+    mayUndo(item.decision, now)
+  );
+}
+
+export function decisionFields(
+  item: LateItem,
+  decision: { kind: "accept" } | { kind: "reject"; reason: string },
+): Record<string, Json> {
+  return decision.kind === "accept"
+    ? { kind: "accept", seen: item.now.version }
+    : { kind: "reject", reason: decision.reason.trim() };
+}
+
+export function lateOf(
+  store: Pick<InboxStore, "records">,
+  inbox: Inbox,
+  table: string,
+  id: string,
+): { open: number; itemId: string | null; rejected: string | null } | null {
+  const open = store
+    .records("sync_conflict")
+    .map((r) => parseReviewRow(r.data))
+    .filter(
+      (e) =>
+        e !== null &&
+        e.status === "open" &&
+        e.table_name === table &&
+        e.record_id === id,
+    );
+  const decidable = inbox.review.find(
+    (i) =>
+      i.entry.table_name === table && i.entry.record_id === id && !i.decision,
+  );
+  const rejected = inbox.sent
+    .filter(
+      (i) =>
+        i.entry.table_name === table &&
+        i.entry.record_id === id &&
+        i.entry.resolution === "rejected" &&
+        !i.entry.pending,
+    )
+    .at(-1);
+  if (open.length === 0 && !rejected) return null;
+  return {
+    open: open.length,
+    itemId: decidable?.id ?? null,
+    rejected: rejected?.entry.reject_reason ?? null,
+  };
+}
+
+/**
  * The Conflict Inbox on this phone for one site (Foundation rule 14).
  * Requesters and Viewers have none. Clashes are the conflict rows this
  * person may see in full (their own, or everyone's for a Supervisor,
  * Manager or Admin); not applied items are this phone's own refused changes.
- * A clash Hum settled with one of `recent` stays, so its Undo can show.
+ * A clash or late entry Hum settled with one of `recent` stays, so its
+ * Undo can show.
  */
 export function inboxOf(
   store: InboxStore,
   siteId: string,
   held: readonly Role[],
   recent: ReadonlyMap<string, string> = new Map(),
+  personId = "",
+  now = Date.now(),
 ): Inbox {
   if (!held.some((r) => can(r, "settleOwnConflict"))) return EMPTY;
   const local = choices(store);
@@ -239,12 +455,22 @@ export function inboxOf(
         : recordRef(store, change.table, change.record_id),
     });
   }
+  const late = lateItems(
+    store,
+    siteId,
+    personId,
+    held.some((r) => can(r, "settleAnyConflict")),
+    now,
+    recent,
+  );
   return {
     items,
-    needsReview: items.filter(
-      (i) =>
-        (i.kind === "clash" && i.choice === null) || i.kind === "not_applied",
-    ).length,
+    needsReview:
+      items.filter(
+        (i) =>
+          (i.kind === "clash" && i.choice === null) || i.kind === "not_applied",
+      ).length + late.review.filter((i) => i.decision === null).length,
+    ...late,
   };
 }
 
@@ -288,8 +514,11 @@ export function madeAt(
     : { at: made, clockAhead: false };
 }
 
-/** Undo shows for 10 seconds after a choice, and while a choice made offline waits to send. */
-export function mayUndo(choice: Choice, now: number): boolean {
+/** Undo shows for 10 seconds after a choice or decision, and while one made offline waits to send. */
+export function mayUndo(
+  choice: Pick<Choice, "state" | "made_at">,
+  now: number,
+): boolean {
   return (
     choice.state === "saved_on_device" ||
     choice.state === "queued" ||

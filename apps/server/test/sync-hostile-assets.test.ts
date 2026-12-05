@@ -252,18 +252,22 @@ test("offline asset depth, restart and lost reply preserve a six-level chain and
   await withActor(h.pool, h.admin, (tx) =>
     updateRecord(tx, "asset", retired.id, { state: "retired" }),
   );
+  const [lateEdit] = phone.store.outbox();
   await phone.engine.syncUntilDrained();
-  const retiredReceipt = phone.store.outbox()[0]?.receipt;
-  assert.equal(retiredReceipt?.outcome, "refused");
-  if (retiredReceipt?.outcome === "refused")
-    assert.deepEqual(
-      [retiredReceipt.reason, retiredReceipt.detail],
-      ["invalid", "asset_retired"],
-    );
+  const entry = await h.pool.query<{ id: string; late_reason: string }>(
+    "SELECT id, late_reason FROM sync_conflict WHERE route = 'review_queue' AND change_id = $1",
+    [lateEdit?.change.change_id],
+  );
+  assert.equal(entry.rows[0]?.late_reason, "retired");
+  assert.equal(phone.store.notApplied().length, 0);
+  assert.equal(
+    phone.store.record("sync_conflict", entry.rows[0]?.id ?? "")?.data.status,
+    "open",
+  );
   const retiredLocal = localTree().get(retired.id);
   assert.equal(retiredLocal?.state, "retired");
-  assert.equal(retiredLocal?.make, "Offline make");
-  assert.equal(retiredLocal?.sync, "needs_review");
+  assert.equal(retiredLocal?.make, null);
+  assert.equal(retiredLocal?.sync, "synced");
   assert.deepEqual(
     editAssets(phone.store, site.id, {
       kind: "edit",

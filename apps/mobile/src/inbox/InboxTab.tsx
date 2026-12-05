@@ -3,21 +3,23 @@ import {
   correctedValue,
   correctionFor,
   type Keep,
+  MAX_REJECT_REASON_LENGTH,
   parseConflictCommand,
+  rejectReasonProblem,
+  wasNowOf,
 } from "@hum/session";
 import type { Json } from "@hum/sync";
 import { radius, spacing } from "@hum/tokens";
-import { useEffect, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { type ReactNode, useEffect, useState } from "react";
+import { AccessibilityInfo, StyleSheet, TextInput, View } from "react-native";
 import { InfoRow, Section, WideButton } from "../asset-types/ui";
 import { timeText } from "../audit/model.ts";
 import { RowPill } from "../locations/LocationRow";
 import { MovePicker } from "../locations/MovePicker";
 import type { Tree } from "../locations/view.ts";
-import { BackButton } from "../people/ui";
 import { buttonLook } from "../primitives.ts";
 import { Icon } from "../shell/icons";
-import { screenMargin, touchTarget } from "../shell/layout.ts";
+import { largeTextScale, screenMargin, touchTarget } from "../shell/layout.ts";
 import { EmptyState } from "../shell/parts";
 import { HumText, Press, useShell } from "../shell/ui";
 import {
@@ -31,9 +33,14 @@ import {
   settledFirstTitle,
 } from "./copy.ts";
 import {
+  acceptsAsNote,
   type Choice,
+  type Decision,
+  decisionEffect,
   type Inbox,
   type InboxItem,
+  type LateItem,
+  lateShownAt,
   madeAt,
   mayUndo,
   notAppliedChoices,
@@ -49,13 +56,19 @@ export interface InboxActions {
   discard: (changeId: string) => void;
   resend: (changeId: string, fields: Record<string, Json>) => void;
   openRecord: (record: RecordRef) => void;
+  /** Accepts or rejects a late entry (#77); saved on this phone, sent when it syncs. */
+  decide: (
+    item: LateItem,
+    decision: { kind: "accept" } | { kind: "reject"; reason: string },
+  ) => void;
+  /** Withdraws a decision not yet sent, or sends its undo within the Undo time. */
+  undoDecision: (decision: Decision) => void;
 }
 
 interface Props {
   inbox: Inbox;
-  /** The item a record's `Settle in Conflict Inbox` asked for. */
-  opening: string | null;
-  onOpened: () => void;
+  openId: string | null;
+  onOpen: (id: string | null) => void;
   deviceId: string;
   timeZone: string;
   locationTree: Tree;
@@ -76,8 +89,8 @@ function useTicking(on: boolean): number {
 
 export function InboxTab({
   inbox,
-  opening,
-  onOpened,
+  openId,
+  onOpen,
   deviceId,
   timeZone,
   locationTree,
@@ -85,25 +98,37 @@ export function InboxTab({
   nameOf,
   actions,
 }: Props) {
-  const [openId, setOpenId] = useState<string | null>(null);
-  useEffect(() => {
-    if (opening === null) return;
-    setOpenId(opening);
-    onOpened();
-  }, [opening, onOpened]);
   const now = useTicking(
     inbox.items.some(
       (i) => i.kind === "clash" && i.choice && mayUndo(i.choice, Date.now()),
-    ),
+    ) ||
+      inbox.review.some((i) => i.decision && mayUndo(i.decision, Date.now())),
   );
   const items = inbox.items.filter((i) => shownAt(i, now));
+  const review = inbox.review.filter((i) => lateShownAt(i, now));
   const show = (value: unknown) => shownValue(value, nameOf);
   const item = items.find((i) => i.id === openId);
+  const reviewing = review.find((i) => i.id === openId);
+  const late = reviewing ?? inbox.sent.find((i) => i.id === openId);
+
+  if (late)
+    return (
+      <View style={styles.page}>
+        <LateSheet
+          item={late}
+          now={now}
+          reviewer={reviewing !== undefined}
+          timeZone={timeZone}
+          show={show}
+          actions={actions}
+          onDone={() => onOpen(null)}
+        />
+      </View>
+    );
 
   if (item)
     return (
       <View style={styles.page}>
-        <BackButton label={copy.back} onPress={() => setOpenId(null)} />
         {item.kind === "clash" ? (
           <ClashSheet
             item={item}
@@ -120,7 +145,7 @@ export function InboxTab({
             item={item}
             show={show}
             actions={actions}
-            onDone={() => setOpenId(null)}
+            onDone={() => onOpen(null)}
           />
         ) : (
           <SettledFirstSheet
@@ -128,13 +153,13 @@ export function InboxTab({
             timeZone={timeZone}
             show={show}
             actions={actions}
-            onDone={() => setOpenId(null)}
+            onDone={() => onOpen(null)}
           />
         )}
       </View>
     );
 
-  if (items.length === 0)
+  if (items.length === 0 && review.length === 0 && inbox.sent.length === 0)
     return (
       <EmptyState
         icon="check"
@@ -145,17 +170,542 @@ export function InboxTab({
     );
 
   return (
-    <Section title={copy.section} count={inbox.needsReview}>
-      {items.map((i) => (
-        <InboxRow
-          key={i.id}
-          item={i}
-          now={now}
-          timeZone={timeZone}
-          onOpen={() => setOpenId(i.id)}
+    <>
+      {items.length > 0 ? (
+        <Section
+          title={copy.section}
+          count={
+            inbox.needsReview - inbox.review.filter((i) => !i.decision).length
+          }
+        >
+          {items.map((i) => (
+            <InboxRow
+              key={i.id}
+              item={i}
+              now={now}
+              timeZone={timeZone}
+              onOpen={() => onOpen(i.id)}
+            />
+          ))}
+        </Section>
+      ) : null}
+      {review.length > 0 ? (
+        <LateSection
+          title={copy.reviewQueue}
+          count={review.filter((i) => !i.decision).length}
+        >
+          {review.map((i) =>
+            i.decision ? (
+              <DecidedRow
+                key={i.id}
+                item={i}
+                decision={i.decision}
+                now={now}
+                actions={actions}
+              />
+            ) : (
+              <LateRow
+                key={i.id}
+                item={i}
+                reviewer
+                timeZone={timeZone}
+                onOpen={() => onOpen(i.id)}
+              />
+            ),
+          )}
+        </LateSection>
+      ) : null}
+      {inbox.sent.length > 0 ? (
+        <LateSection title={copy.sentForReview} count={inbox.sent.length}>
+          {inbox.sent.map((i) => (
+            <LateRow
+              key={i.id}
+              item={i}
+              reviewer={false}
+              timeZone={timeZone}
+              onOpen={() => onOpen(i.id)}
+            />
+          ))}
+        </LateSection>
+      ) : null}
+    </>
+  );
+}
+
+function LateSection({
+  title,
+  count,
+  children,
+}: {
+  title: string;
+  count: number;
+  children: ReactNode;
+}) {
+  const { colors, platform } = useShell();
+  if (platform === "ios")
+    return (
+      <Section title={title} count={count}>
+        {children}
+      </Section>
+    );
+  return (
+    <View style={[styles.lateSection, { borderColor: colors.hairlineStrong }]}>
+      <View style={styles.lateSectionHeader}>
+        <HumText
+          type="body"
+          color={colors.focus}
+          accessibilityRole="header"
+          style={[styles.fill, styles.lateSectionTitle]}
+        >
+          {title}
+        </HumText>
+        <HumText type="meta" mono color={colors.textSecondary}>
+          {count}
+        </HumText>
+      </View>
+      {children}
+    </View>
+  );
+}
+
+function lateName(item: LateItem): string {
+  const sent = item.entry.fields.name;
+  return (
+    item.record?.name || (typeof sent === "string" ? sent : copy.newRecord)
+  );
+}
+
+function LateRow({
+  item,
+  reviewer,
+  timeZone,
+  onOpen,
+}: {
+  item: LateItem;
+  reviewer: boolean;
+  timeZone: string;
+  onOpen: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const { entry } = item;
+  const comparison = wasNowOf(entry);
+  const field =
+    comparison.length === 1 ? comparison[0]?.field : copy.editedFields;
+  const what =
+    entry.late_reason === "retired"
+      ? copy.editToRetired
+      : copy.afterAccessEnded;
+  const received = timeText(entry.client_received_at, new Date(), timeZone);
+  const final = !entry.pending && entry.status === "resolved";
+  const meta = reviewer
+    ? [entry.client_name, received].filter(Boolean).join(" · ")
+    : final
+      ? copy.outcomeHere(received)
+      : copy.sentOutcome(received);
+  const line = [
+    field,
+    what,
+    !reviewer && !final ? copy.waitingSupervisor : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <Press
+      label={[item.record?.code, lateName(item), line, meta, copy.lateEntry]
+        .filter(Boolean)
+        .join(", ")}
+      onPress={onOpen}
+      style={[
+        styles.row,
+        { paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin },
+      ]}
+    >
+      <View
+        style={[
+          styles.tile,
+          {
+            backgroundColor: colors.surfaceSubtle,
+            borderColor: colors.hairline,
+          },
+        ]}
+      >
+        <Icon
+          name={entry.table_name === "location" ? "pin" : "cube"}
+          size={18}
+          color={colors.textPrimary}
         />
-      ))}
-    </Section>
+      </View>
+      <View style={styles.rowText}>
+        {item.record?.code ? (
+          <HumText type="meta" mono color={colors.textMuted}>
+            {item.record.code}
+          </HumText>
+        ) : null}
+        <HumText type="body-large" color={colors.textPrimary}>
+          {lateName(item)}
+        </HumText>
+        <HumText type="meta" color={colors.textSecondary}>
+          {line}
+        </HumText>
+        <HumText type="meta" color={colors.textMuted}>
+          {meta}
+        </HumText>
+        <View style={styles.lateRowStatus}>
+          <View style={[styles.dot, { backgroundColor: colors.amber }]} />
+          <RowPill
+            pill={{ label: copy.lateEntry, tone: "amber", reason: null }}
+          />
+        </View>
+      </View>
+      {platform === "ios" ? (
+        <Icon name="chevron-right" size={14} color={colors.textMuted} />
+      ) : null}
+    </Press>
+  );
+}
+
+/** A decided entry collapsed in the review queue: what was decided, and Undo while it shows. */
+function DecidedRow({
+  item,
+  decision,
+  now,
+  actions,
+}: {
+  item: LateItem;
+  decision: Decision;
+  now: number;
+  actions: InboxActions;
+}) {
+  const { colors, platform } = useShell();
+  return (
+    <View
+      style={[
+        styles.decided,
+        { paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin },
+      ]}
+    >
+      <HumText type="meta" color={colors.textSecondary} numberOfLines={1}>
+        {[item.record?.code, lateName(item)].filter(Boolean).join(" · ")}
+      </HumText>
+      <DecisionBar
+        item={item}
+        decision={decision}
+        now={now}
+        actions={actions}
+      />
+    </View>
+  );
+}
+
+function DecisionBar({
+  item,
+  decision,
+  now,
+  actions,
+}: {
+  item: LateItem;
+  decision: Decision;
+  now: number;
+  actions: InboxActions;
+}) {
+  const { colors } = useShell();
+  const effect = decisionEffect(item, decision);
+  const line =
+    effect.kind === "reject"
+      ? copy.decidedReject(effect.reason)
+      : effect.kind === "note"
+        ? copy.decidedNote
+        : copy.decidedAccept(item.entry.client_name ?? "");
+  const state =
+    decision.state === "saved_on_device" || decision.state === "queued"
+      ? copy.decisionSends
+      : decision.state === "uploading"
+        ? copy.decisionSending
+        : null;
+  return (
+    <View style={[styles.chosen, { backgroundColor: colors.surfaceSubtle }]}>
+      <View style={styles.fill}>
+        <HumText type="body" color={colors.textPrimary}>
+          {line}
+        </HumText>
+        {state ? (
+          <HumText type="meta" color={colors.textSecondary}>
+            {state}
+          </HumText>
+        ) : null}
+      </View>
+      {mayUndo(decision, now) && decision.state !== "uploading" ? (
+        <WideButton
+          tone="text"
+          label={copy.undo}
+          onPress={() => actions.undoDecision(decision)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function LateSheet({
+  item,
+  now,
+  reviewer,
+  timeZone,
+  show,
+  actions,
+  onDone,
+}: {
+  item: LateItem;
+  now: number;
+  reviewer: boolean;
+  timeZone: string;
+  show: (value: unknown) => string;
+  actions: InboxActions;
+  onDone: () => void;
+}) {
+  const { colors } = useShell();
+  const { entry, decision } = item;
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const [tried, setTried] = useState(false);
+  const at = (iso: string | null) => timeText(iso ?? "", new Date(), timeZone);
+  const name = entry.client_name ?? "";
+  const reasonLabel = copy.rejectReason(name);
+  const made = madeAt(entry.client_made_at, entry.client_received_at).at;
+  const problem = rejectReasonProblem(reason);
+  const error = !tried
+    ? null
+    : problem === "blank"
+      ? copy.rejectProblem
+      : problem === "too_long"
+        ? copy.rejectTooLong
+        : null;
+  useEffect(() => {
+    if (rejecting && error) AccessibilityInfo.announceForAccessibility(error);
+  }, [error, rejecting]);
+  const decider = entry.resolved_name ?? "";
+  const outcome =
+    entry.pending || entry.status === "open" ? null : entry.resolution;
+  const resultLabel =
+    outcome === "rejected"
+      ? copy.rejected
+      : outcome === "noted"
+        ? copy.keptAsNote
+        : copy.accepted;
+  const rows = wasNowOf(entry);
+  const field = Object.keys(entry.fields)[0];
+  const current = item.now.fields;
+  const unchanged =
+    rows.length === 1 &&
+    rows[0] &&
+    field &&
+    current &&
+    Object.hasOwn(current, field)
+      ? copy.fieldStays(rows[0].field, show(current[field]))
+      : null;
+  const note = acceptsAsNote(item);
+  return (
+    <View style={styles.sheet}>
+      {!reviewer && outcome ? (
+        <View
+          style={[
+            styles.card,
+            {
+              borderColor: colors.hairline,
+              backgroundColor: colors.surfaceSubtle,
+            },
+          ]}
+        >
+          <View style={styles.lateOutcomeHeading}>
+            <View
+              style={[styles.neutralPill, { backgroundColor: colors.surface }]}
+            >
+              <HumText type="meta" color={colors.textPrimary}>
+                {resultLabel}
+              </HumText>
+            </View>
+            <HumText type="meta" color={colors.textSecondary}>
+              {[decider, at(entry.resolved_at)].filter(Boolean).join(" · ")}
+            </HumText>
+          </View>
+          {outcome === "rejected" && entry.reject_reason ? (
+            <HumText type="body" color={colors.textPrimary}>
+              {copy.quotedReason(entry.reject_reason)}
+            </HumText>
+          ) : null}
+        </View>
+      ) : null}
+      <RecordLine record={item.record} actions={actions} />
+      <View style={styles.heading}>
+        <RowPill
+          pill={{ label: copy.lateEntry, tone: "amber", reason: null }}
+        />
+        <HumText
+          type="title-section"
+          color={colors.textPrimary}
+          accessibilityRole="header"
+        >
+          {entry.late_reason === "retired"
+            ? copy.lateTitleRetired(noun(entry.table_name))
+            : copy.lateTitleAccess(name)}
+        </HumText>
+        <HumText type="body" color={colors.textSecondary}>
+          {copy.lateBody(
+            name,
+            at(made),
+            at(entry.client_received_at),
+            outcome === null && !decision,
+          )}
+        </HumText>
+      </View>
+      <View style={[styles.card, { borderColor: colors.hairline }]}>
+        {rows.map((row) => {
+          const mono =
+            /serial|code/i.test(row.field) ||
+            typeof row.was === "number" ||
+            typeof row.now === "number";
+          return (
+            <View key={row.field} style={styles.lateComparison}>
+              <HumText type="meta" color={colors.textSecondary}>
+                {row.field}
+              </HumText>
+              <HumText type="meta" color={colors.textMuted}>
+                {copy.wasLabel}
+              </HumText>
+              <HumText type="body" mono={mono} color={colors.textSecondary}>
+                {row.was === undefined ? copy.newRecord : show(row.was)}
+              </HumText>
+              <HumText type="meta" color={colors.textMuted}>
+                {copy.nowLabel}
+              </HumText>
+              <HumText type="body" mono={mono} color={colors.textPrimary}>
+                {show(row.now)}
+              </HumText>
+            </View>
+          );
+        })}
+      </View>
+      <Section title={copy.whyItsLate}>
+        <InfoRow
+          label={
+            entry.client_made_offline
+              ? copy.recordedOffline
+              : copy.recordedOnDevice
+          }
+          value={at(made)}
+        />
+        <InfoRow
+          label={
+            entry.late_reason === "retired"
+              ? copy.retiredAt
+              : copy.accessEndedAt
+          }
+          value={at(entry.late_at)}
+        />
+        <InfoRow
+          label={copy.receivedByHum}
+          value={at(entry.client_received_at)}
+        />
+      </Section>
+      {!reviewer || (entry.status !== "open" && !decision) ? (
+        outcome === null ? (
+          <View
+            style={[styles.chosen, { backgroundColor: colors.surfaceSubtle }]}
+          >
+            <HumText type="body" color={colors.textPrimary} style={styles.fill}>
+              {copy.waitingForReview}
+            </HumText>
+          </View>
+        ) : null
+      ) : decision ? (
+        <DecisionBar
+          item={item}
+          decision={decision}
+          now={now}
+          actions={actions}
+        />
+      ) : rejecting ? (
+        <View style={styles.correct}>
+          <HumText type="meta" color={colors.textSecondary}>
+            {reasonLabel}
+          </HumText>
+          <CorrectedField
+            accessibilityLabel={reasonLabel}
+            value={reason}
+            onChange={(t) => setReason(t)}
+            problem={error}
+            date={false}
+          />
+          <HumText type="meta" mono color={colors.textMuted}>
+            {copy.reasonCount(
+              [...reason.trim()].length,
+              MAX_REJECT_REASON_LENGTH,
+            )}
+          </HumText>
+          <WideButton
+            label={copy.rejectEntry}
+            onPress={() => {
+              setTried(true);
+              if (problem) return;
+              actions.decide(item, { kind: "reject", reason });
+              onDone();
+            }}
+          />
+          <WideButton
+            tone="text"
+            label={copy.cancel}
+            onPress={() => setRejecting(false)}
+          />
+        </View>
+      ) : (
+        <>
+          <View style={styles.choiceCard}>
+            <HumText type="meta" color={colors.textSecondary}>
+              {note
+                ? [
+                    item.now.state === "retired"
+                      ? copy.staysRetired(lateName(item))
+                      : null,
+                    unchanged,
+                    copy.noteHelp(name),
+                  ]
+                    .filter(Boolean)
+                    .join(" ")
+                : copy.acceptHelp(name)}
+            </HumText>
+            <WideButton
+              label={note ? copy.keepAsNote : copy.accept}
+              onPress={() => {
+                actions.decide(item, { kind: "accept" });
+                onDone();
+              }}
+            />
+          </View>
+          <View style={styles.choiceCard}>
+            <HumText type="meta" color={colors.textSecondary}>
+              {[unchanged, copy.rejectHelp(name, noun(entry.table_name))]
+                .filter(Boolean)
+                .join(" ")}
+            </HumText>
+            <SecondaryButton
+              label={copy.rejectWithReason}
+              onPress={() => {
+                setTried(false);
+                setRejecting(true);
+              }}
+            />
+          </View>
+        </>
+      )}
+      <Footer
+        text={
+          reviewer
+            ? copy.reviewFooter(name)
+            : outcome
+              ? copy.sentFinalFooter
+              : copy.sentFooter
+        }
+      />
+    </View>
   );
 }
 
@@ -396,11 +946,13 @@ function ValueCard({
 }
 
 function CorrectedField({
+  accessibilityLabel,
   value,
   onChange,
   problem,
   date,
 }: {
+  accessibilityLabel?: string;
   value: string;
   onChange: (text: string) => void;
   problem: string | null;
@@ -410,6 +962,7 @@ function CorrectedField({
   return (
     <View style={styles.field}>
       <TextInput
+        accessibilityLabel={accessibilityLabel}
         value={value}
         onChangeText={onChange}
         placeholder={date ? "YYYY-MM-DD" : undefined}
@@ -638,11 +1191,12 @@ function RecordLine({
   record: RecordRef | null;
   actions: InboxActions;
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale } = useShell();
   if (!record) return null;
+  const stacked = fontScale >= largeTextScale;
   return (
-    <View style={styles.recordLine}>
-      <View style={styles.fill}>
+    <View style={[styles.recordLine, stacked && styles.recordLineStacked]}>
+      <View style={stacked ? undefined : styles.fill}>
         {record.code ? (
           <HumText type="meta" mono color={colors.textMuted}>
             {record.code}
@@ -874,7 +1428,32 @@ function SettledFirstSheet({
 }
 
 const styles = StyleSheet.create({
-  page: { gap: spacing.md, paddingHorizontal: screenMargin },
+  page: { gap: spacing.md },
+  lateSection: {
+    marginTop: spacing.sm,
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  lateSectionTitle: { fontWeight: "500" },
+  lateSectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    padding: spacing.md,
+  },
+  lateRowStatus: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+  },
+  lateOutcomeHeading: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  lateComparison: { gap: spacing.unit, paddingVertical: spacing.sm },
   sheet: { gap: spacing.md },
   row: {
     minHeight: 64,
@@ -932,7 +1511,9 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   recordLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  recordLineStacked: { flexDirection: "column", alignItems: "stretch" },
   footer: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
   choiceCard: { gap: spacing.sm },
   fill: { flex: 1 },
+  decided: { gap: spacing.unit, paddingVertical: spacing.sm },
 });

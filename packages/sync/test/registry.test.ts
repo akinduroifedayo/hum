@@ -22,7 +22,7 @@ describe("sync registry", () => {
     assert.ok(!print.writable.includes("site_id"));
   });
 
-  it("a choice on a conflict comes only as a whole command (#76)", () => {
+  it("a choice on a conflict, or a decision on a late entry, comes only as a whole command (#76, #77)", () => {
     const conflict = SYNC_REGISTRY.find((t) => t.table === "sync_conflict");
     assert.ok(conflict && "needs" in conflict);
     assert.deepEqual(conflict.ops, ["command"]);
@@ -30,6 +30,8 @@ describe("sync registry", () => {
     assert.deepEqual(conflict.commands, {
       settle: "settleOwnConflict",
       undo: "settleOwnConflict",
+      accept: "settleAnyConflict",
+      reject: "settleAnyConflict",
     });
   });
 
