@@ -561,10 +561,10 @@ export function FlagRail({ flags, site }: { flags: Flags; site: FlagSite }) {
           </div>
         ) : null}
         {mayChangeFlag(flag, site.personId) ? (
-          <div className="flg-actions is-stacked">
+          <div className="flg-edit-options">
             <button
               type="button"
-              className="hum-btn hum-btn--secondary"
+              className="flg-link"
               disabled={!site.online}
               onClick={() =>
                 open({ type: "dialog", dialog: { kind: "edit", flag } })
@@ -575,7 +575,7 @@ export function FlagRail({ flags, site }: { flags: Flags; site: FlagSite }) {
             </button>
             <button
               type="button"
-              className="hum-btn hum-btn--secondary"
+              className="flg-link"
               disabled={!site.online}
               onClick={() =>
                 open({ type: "dialog", dialog: { kind: "withdraw", flag } })
@@ -1082,21 +1082,45 @@ function AttachDialog({
     query,
   );
   const picked = assetOf(site, chosen);
-  const radio = (a: AssetRow, path?: string) => (
-    <li key={a.id}>
-      <label className="flg-choice">
-        <input
-          type="radio"
-          name="flag-attach"
-          checked={chosen === a.id}
-          onChange={() => setChosen(a.id)}
-        />
-        <span className="flg-mono">{a.code}</span>
-        <span className="flg-choice-name">{a.name}</span>
-        {path ? <span className="flg-muted">{path}</span> : null}
-      </label>
-    </li>
-  );
+  const origins = new Map<string, Flag>();
+  if (flags.state.load.kind === "loaded") {
+    for (const origin of flags.state.load.view.flags) {
+      if (origin.added_new && origin.asset_id)
+        origins.set(origin.asset_id, origin);
+    }
+  }
+  const types = new Map(site.catalog?.map((type) => [type.id, type.name]));
+  const radio = (a: AssetRow, path?: string) => {
+    const origin = origins.get(a.id);
+    const detail = [
+      a.asset_type_id && types.get(a.asset_type_id),
+      origin?.handled_at &&
+        words.attachedAssetOrigin(
+          origin.raised_by_name,
+          when(origin.handled_at, site.timeZone),
+        ),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return (
+      <li key={a.id}>
+        <label className="flg-choice">
+          <input
+            type="radio"
+            name="flag-attach"
+            checked={chosen === a.id}
+            onChange={() => setChosen(a.id)}
+          />
+          <span className="flg-mono">{a.code}</span>
+          <span className="flg-choice-name">
+            <span>{a.name}</span>
+            {detail ? <span className="flg-muted">{detail}</span> : null}
+          </span>
+          {path ? <span className="flg-muted">{path}</span> : null}
+        </label>
+      </li>
+    );
+  };
   return (
     <Modal
       width={520}
@@ -1297,7 +1321,7 @@ function AddDialog({
               />
             )}
           </Row>
-          <Row label={assetsCopy.code} help={words.codeNext}>
+          <Row label={assetsCopy.code}>
             {(control) => (
               <input
                 {...control}

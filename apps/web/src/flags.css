@@ -231,12 +231,18 @@
 .flg-link:hover {
   text-decoration: underline;
 }
+.flg-link:disabled {
+  opacity: 0.55;
+  cursor: default;
+  text-decoration: none;
+}
 .flg-link:focus-visible {
   outline: 2px solid var(--signal-focus);
   outline-offset: 2px;
 }
 .flg-why,
 .flg-submitted,
+.flg-edit-options,
 .flg-refused,
 .flg-refused-asset {
   display: grid;
@@ -244,6 +250,9 @@
   padding: var(--space-md);
   border-radius: var(--radius-md);
   background: var(--bg-tray);
+}
+.is-compact :is(.flg-why, .flg-submitted, .flg-edit-options) {
+  background: var(--bg-sheet);
 }
 .flg-why h3,
 .flg-why p,
@@ -278,6 +287,10 @@
   gap: var(--space-sm);
   margin-top: var(--space-sm);
 }
+.flg-offer .flg-offer-tonal {
+  --btn-bg: var(--bg-tray);
+  --btn-border: transparent;
+}
 
 .flg-photo-pick,
 .flg-photo-take {
@@ -309,6 +322,11 @@
   font-variant-numeric: tabular-nums;
 }
 .flg-choice-name {
+  display: grid;
+  min-width: 0;
+  padding-block: var(--space-xs);
+}
+.flg-choice .flg-choice-name > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

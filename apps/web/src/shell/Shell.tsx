@@ -641,7 +641,7 @@ export function Shell({
                 </p>
                 <button
                   type="button"
-                  className="hum-btn hum-btn--secondary"
+                  className={`hum-btn hum-btn--secondary${roleMayEdit ? "" : " flg-offer-tonal"}`}
                   onClick={() =>
                     raiseFlag({
                       location_id: locations.state.selected,
