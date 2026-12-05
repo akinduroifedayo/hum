@@ -15,7 +15,7 @@ import {
   type ReviewDetail,
   type Role,
 } from "@hum/session";
-import type { Change, Receipt } from "@hum/sync";
+import type { Change, Json, Receipt } from "@hum/sync";
 import {
   AccessEnded,
   createSyncService,
@@ -947,5 +947,402 @@ describe("review queue on the server (#77)", () => {
       (e) => e.action === "Late entry opened again",
     );
     assert.equal(again?.actorName, "Hum");
+  });
+
+  describe("a clash choice queued before access ended (#240)", () => {
+    async function clash(name: string, author = PIA) {
+      const id = await newAsset(name);
+      await withActor(h.pool, ADA, (tx) =>
+        updateRecord(tx, "asset", id, { model: "Server model" }),
+      );
+      const sent = await push(author, {
+        table: "asset",
+        record_id: id,
+        op: "update",
+        fields: { model: "Device model" },
+        base: { model: 0 },
+      });
+      assert.equal(sent.outcome, "conflict", JSON.stringify(sent));
+      const conflict =
+        sent.outcome === "conflict" ? (sent.conflicts[0]?.id ?? "") : "";
+      return {
+        id,
+        conflict,
+        seen: (await asset(id)).field_versions.model ?? 0,
+      };
+    }
+
+    async function clashRow(id: string) {
+      const res = await h.pool.query<{
+        status: string;
+        resolution: string | null;
+        resolved_by: string | null;
+        resolved_change_id: string | null;
+        resolved_value: unknown;
+      }>(
+        "SELECT status, resolution, resolved_by, resolved_change_id, resolved_value FROM sync_conflict WHERE id = $1",
+        [id],
+      );
+      const row = res.rows[0];
+      assert.ok(row);
+      return row;
+    }
+
+    const choose = (
+      conflict: string,
+      fields: Record<string, Json>,
+      access?: number,
+    ) => ({
+      change_id: randomUUID(),
+      table: "sync_conflict",
+      record_id: conflict,
+      op: "command" as const,
+      fields,
+      base: {},
+      ...(access === undefined ? {} : { access }),
+    });
+
+    it("keeps the choice once as a late entry on the record naming the value picked; Accept settles the clash with it, as its author, over a field changed since, after the Undo time", async () => {
+      const { id, conflict, seen } = await clash("Late choice pump");
+      const late = choose(
+        conflict,
+        { kind: "settle", keep: "device", seen },
+        7,
+      );
+      const receipt = await push(PIA, late);
+      const review = lateId(receipt);
+      assert.deepEqual(
+        await push(PIA, late),
+        { ...receipt, replayed: true },
+        "a resent choice gets its stored receipt",
+      );
+      assert.equal(
+        await count(
+          h.pool,
+          "SELECT count(*) AS n FROM sync_conflict WHERE record_id = $1 AND route = 'review_queue'",
+          [id],
+        ),
+        1,
+        "one late entry, on the asset",
+      );
+      assert.equal((await clashRow(conflict)).status, "open");
+      assert.equal((await asset(id)).model, "Server model");
+
+      const entry = parseReviewRow(await pulledRow(SAM, review));
+      assert.equal(entry?.detail, true);
+      const detail = entry as ReviewDetail;
+      assert.deepEqual(
+        [detail.table_name, detail.record_id, detail.late_reason],
+        ["asset", id, "access_ended"],
+      );
+      assert.equal(detail.op, "choice");
+      assert.deepEqual(detail.fields, { model: "Device model" });
+      assert.deepEqual(detail.choice, { field: "model", keep: "device" });
+      assert.deepEqual(detail.late_was, { model: "Server model" });
+      assert.equal(
+        JSON.stringify(detail).includes(conflict),
+        false,
+        "the late entry never names the clash's id",
+      );
+      const marker = await pulledRow(TOM, review);
+      assert.equal(parseReviewRow(marker)?.detail, false);
+      assert.equal("late_choice" in (marker ?? {}), false);
+
+      const inbox = await call("GET", `/api/sites/${site.id}/conflicts`, SAM);
+      const view = (await inbox.json()) as {
+        open: Array<{ row: { id: string } }>;
+        review: Array<{
+          row: { id: string };
+          record: { current_fields: Record<string, unknown> };
+        }>;
+      };
+      assert.equal(
+        view.open.some((o) => o.row.id === conflict),
+        true,
+        "the clash still needs review",
+      );
+      assert.equal(
+        view.open.some((o) => o.row.id === review),
+        false,
+        "the late entry adds nothing to Needs review",
+      );
+      assert.deepEqual(
+        view.review.find((r) => r.row.id === review)?.record.current_fields,
+        { model: "Server model" },
+      );
+
+      await withActor(h.pool, ADA, (tx) =>
+        updateRecord(tx, "asset", id, { model: "Changed meanwhile" }),
+      );
+      const before = await asset(id);
+      refused(
+        await decide(TOM, review, { kind: "accept", seen: before.version }),
+        "not_allowed",
+      );
+      refused(
+        await decide(PIA, review, { kind: "accept", seen: before.version }),
+        "not_allowed",
+        undefined,
+        "a Planner settles only their own clash and works no review queue",
+      );
+      refused(
+        await decide(SAM, review, {
+          kind: "accept",
+          seen: before.version - 1,
+        }),
+        "invalid",
+        "review_changed",
+      );
+      const first = await decide(SAM, review, {
+        kind: "accept",
+        seen: before.version,
+      });
+      assert.equal(first.outcome, "applied", JSON.stringify(first));
+      assert.equal((await asset(id)).version, before.version);
+      assert.equal((await clashRow(conflict)).status, "open");
+      assert.equal(
+        (
+          await decide(SAM, review, {
+            kind: "undo",
+            change_id: first.change_id,
+          })
+        ).outcome,
+        "applied",
+      );
+      assert.equal(
+        parseReviewRow(await pulledRow(SAM, review))?.status,
+        "open",
+      );
+      const accepted = await decide(SAM, review, {
+        kind: "accept",
+        seen: before.version,
+      });
+      assert.equal(accepted.outcome, "applied");
+      const hold = (on: boolean) =>
+        call("POST", `/api/conflicts/${review}/undo-hold`, SAM, {
+          change_id: accepted.change_id,
+          hold: on,
+        });
+      assert.equal((await hold(true)).status, 200);
+      assert.equal((await hold(false)).status, 200);
+
+      await pastUndo();
+      const after = await asset(id);
+      assert.equal(after.model, "Device model", "the picked value stands");
+      assert.equal(after.version, before.version + 1);
+      const settled = await clashRow(conflict);
+      assert.deepEqual(
+        [
+          settled.status,
+          settled.resolution,
+          settled.resolved_by,
+          settled.resolved_change_id,
+          settled.resolved_value,
+        ],
+        ["resolved", "device", PIA, late.change_id, "Device model"],
+      );
+      assert.equal(
+        parseReviewRow(await pulledRow(SAM, review))?.status,
+        "resolved",
+      );
+      const written = await h.pool.query<{
+        created_by: string;
+        change_id: string;
+      }>(
+        `SELECT created_by, change_id FROM audit_entry
+         WHERE table_name = 'asset' AND record_id = $1
+           AND (after_value ->> 'version')::int = $2`,
+        [id, after.version],
+      );
+      assert.deepEqual(written.rows, [
+        { created_by: PIA, change_id: late.change_id },
+      ]);
+      refused(
+        await decide(PIA, conflict, {
+          kind: "undo",
+          change_id: late.change_id,
+        }),
+        "invalid",
+        "undo_unavailable",
+        "the review's Undo time was the choice's Undo time",
+      );
+      const activity = (await trail(SAM, id)).map((e) => e.action);
+      for (const kind of [
+        "Late entry received",
+        "Late entry accepted",
+        "Conflict settled",
+      ])
+        assert.ok(activity.includes(kind), `${kind} in ${activity}`);
+    });
+
+    it("leaves the clash open on Reject, lets a settle that reaches Hum first stand, and needs the reviewer and the author to be allowed now", async () => {
+      const rejected = await clash("Rejected choice pump");
+      await withActor(h.pool, ADA, (tx) =>
+        updateRecord(tx, "asset", rejected.id, { model: null }),
+      );
+      const seen = (await asset(rejected.id)).field_versions.model;
+      assert.ok(seen !== undefined);
+      await withActor(h.pool, ADA, (tx) =>
+        updateRecord(tx, "asset", rejected.id, { model: "New model" }),
+      );
+      const current = (await asset(rejected.id)).field_versions.model;
+      assert.ok(current !== undefined);
+      const review = lateId(
+        await push(
+          PIA,
+          choose(
+            rejected.conflict,
+            { kind: "settle", keep: "server", seen },
+            7,
+          ),
+        ),
+      );
+      const shown = parseReviewRow(await pulledRow(PIA, review));
+      assert.deepEqual(
+        shown?.detail && [shown.fields, shown.choice],
+        [{ model: null }, { field: "model", keep: "server" }],
+        "keeping Hum's value names the value the author saw",
+      );
+      assert.equal(
+        (
+          await decide(SAM, review, {
+            kind: "reject",
+            reason: "Talk to Ada first",
+          })
+        ).outcome,
+        "applied",
+      );
+      await pastUndo();
+      assert.equal((await clashRow(rejected.conflict)).status, "open");
+      const own = parseReviewRow(await pulledRow(PIA, review));
+      assert.equal(own?.detail && own.reject_reason, "Talk to Ada first");
+      assert.equal(
+        (
+          await push(
+            PIA,
+            choose(
+              rejected.conflict,
+              { kind: "settle", keep: "device", seen: current },
+              0,
+            ),
+          )
+        ).outcome,
+        "applied",
+        "a fresh choice settles on the direct path",
+      );
+      assert.equal((await asset(rejected.id)).model, "Device model");
+
+      const raced = await clash("Raced choice pump");
+      const racing = lateId(
+        await push(
+          PIA,
+          choose(
+            raced.conflict,
+            {
+              kind: "settle",
+              keep: "corrected",
+              value: "Fixed",
+              seen: raced.seen,
+            },
+            7,
+          ),
+        ),
+      );
+      const shownRace = parseReviewRow(await pulledRow(SAM, racing));
+      assert.deepEqual(shownRace?.detail && shownRace.fields, {
+        model: "Fixed",
+      });
+      assert.equal(
+        (
+          await decide(SAM, racing, {
+            kind: "accept",
+            seen: (await asset(raced.id)).version,
+          })
+        ).outcome,
+        "applied",
+      );
+      assert.equal(
+        (
+          await push(
+            ADA,
+            choose(raced.conflict, {
+              kind: "settle",
+              keep: "server",
+              seen: raced.seen,
+            }),
+          )
+        ).outcome,
+        "applied",
+        "a pending accept has written nothing, so a settle meanwhile stands",
+      );
+      await pastUndo();
+      assert.equal((await asset(raced.id)).model, "Server model");
+      assert.deepEqual(
+        [
+          (await clashRow(raced.conflict)).resolution,
+          (await clashRow(raced.conflict)).resolved_by,
+        ],
+        ["server", ADA],
+      );
+      assert.equal(
+        parseReviewRow(await pulledRow(SAM, racing))?.status,
+        "open",
+        "the accepted choice no longer applies, so it opens again",
+      );
+      refused(
+        await decide(SAM, racing, {
+          kind: "accept",
+          seen: (await asset(raced.id)).version,
+        }),
+        "settled_first",
+      );
+      refused(
+        await push(
+          PIA,
+          choose(
+            raced.conflict,
+            { kind: "settle", keep: "device", seen: raced.seen },
+            7,
+          ),
+        ),
+        "settled_first",
+        undefined,
+        "a late choice on a settled clash is refused as a later choice",
+      );
+
+      const LEA = await h.person("Lea Planner");
+      await member(LEA, ["Planner"]);
+      tokens.set(LEA, (await h.signIn(LEA)).token);
+      const demoted = await clash("Demoted choice pump", LEA);
+      const leas = lateId(
+        await push(
+          LEA,
+          choose(
+            demoted.conflict,
+            { kind: "settle", keep: "device", seen: demoted.seen },
+            7,
+          ),
+        ),
+      );
+      await withActor(h.pool, ADA, async (tx) => {
+        const m = await tx.client.query<{ id: string }>(
+          "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+          [site.id, LEA],
+        );
+        await updateRecord(tx, "site_member", m.rows[0]?.id ?? "", {
+          roles: ["Viewer"],
+        });
+      });
+      refused(
+        await decide(SAM, leas, {
+          kind: "accept",
+          seen: (await asset(demoted.id)).version,
+        }),
+        "not_allowed",
+        "author_not_allowed",
+        "the author's roles now must still let them settle it",
+      );
+      assert.equal((await clashRow(demoted.conflict)).status, "open");
+    });
   });
 });
