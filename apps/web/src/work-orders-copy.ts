@@ -12,15 +12,14 @@ export const workOrdersCopy = {
   closedAndCancelled: "Closed and cancelled",
   views: "Work order views",
   openCount: (n: number) => `${n} open`,
+  closedCount: (n: number) => `${n} closed and cancelled`,
   filteredCount: (shown: number, total: number) => `${shown} of ${total}`,
-  listFooter: (shown: number, total: number, open: boolean) =>
-    shown === total
-      ? open
-        ? `${total} open work orders`
-        : `${total} closed and cancelled work orders`
-      : open
-        ? `${shown} of ${total} open work orders match`
-        : `${shown} of ${total} closed and cancelled work orders match`,
+  listFooter: (shown: number, total: number, open: boolean) => {
+    const kind = `${open ? "open" : "closed and cancelled"} ${total === 1 ? "work order" : "work orders"}`;
+    return shown === total
+      ? `${total} ${kind}`
+      : `${shown} of ${total} ${kind} match`;
+  },
   newWorkOrder: "New work order",
   columns: {
     id: "ID",
@@ -125,7 +124,7 @@ export const workOrdersCopy = {
 
   closeTitle: (code: string) => `Close ${code}?`,
   closeIntro:
-    "Closing locks the work order. If something comes up later, a supervisor can reopen it with a reason.",
+    "Closing locks the work order. If something comes up later, a supervisor, manager or admin can reopen it with a reason.",
   closeWorkOrder: "Close work order",
   closed: (code: string) => `${code} closed.`,
 

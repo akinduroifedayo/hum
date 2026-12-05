@@ -182,7 +182,11 @@ export function Modal({
             <Icon id="close" size={16} />
           </button>
         </header>
-        <div className={`at-dialog-body${busy ? " is-busy" : ""}`}>{body}</div>
+        {body === null ? null : (
+          <div className={`at-dialog-body${busy ? " is-busy" : ""}`}>
+            {body}
+          </div>
+        )}
         <footer className="at-dialog-foot">
           <p className="at-dialog-note" aria-live="polite">
             {note}
