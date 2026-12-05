@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, type Site, updateRecord, withActor } from "@hum/db";
-import type {
-  AssetTypeDetail,
-  AuditEntryView,
-  AuditExport,
-  AuditPage,
-  Role,
+import {
+  type AssetTypeDetail,
+  type AuditEntryView,
+  type AuditExport,
+  type AuditPage,
+  type Role,
+  siteClock,
 } from "@hum/session";
 import type { Change, PushResponse } from "@hum/sync";
 import { createApp } from "../src/app.ts";
@@ -451,14 +452,88 @@ describe("audit trail (#74, Foundation rule 13)", () => {
     const newest = after.body.entries[0];
     assert.equal(newest?.recordId, type.id);
     assert.equal(newest?.actorId, h.admin);
-    assert.ok(
-      newest?.fields.some((f) => f.after?.includes("Stroke length")),
-      JSON.stringify(newest?.fields),
-    );
+    assert.deepEqual(newest?.fields, [
+      {
+        name: "Extra fields",
+        before: null,
+        after: "Kind: Text\nName: Stroke length\nRequired: No",
+      },
+    ]);
     assert.ok(
       !before.body.entries.some((e) => e.id === newest?.id),
       "the newest entry is the save, not an older one",
     );
+  });
+
+  it("describes a settled conflict in the record, site trail and CSV (#255)", async () => {
+    const location = await newLocation(admin, "Audit clash bay");
+    const saved = await push(admin, {
+      record_id: location.id,
+      op: "update",
+      fields: { name: "server" },
+      base: { name: 0 },
+    });
+    assert.equal(saved?.outcome, "applied");
+    const clashed = await push(manager, {
+      record_id: location.id,
+      op: "update",
+      fields: { name: "device" },
+      base: { name: 0 },
+    });
+    assert.equal(clashed?.outcome, "conflict", JSON.stringify(clashed));
+    const conflict = clashed.conflicts[0];
+    assert.ok(conflict);
+    const settled = await push(manager, {
+      table: "sync_conflict",
+      record_id: conflict.id,
+      op: "command",
+      fields: {
+        kind: "settle",
+        keep: "server",
+        seen: saved.field_versions.name ?? 0,
+      },
+    });
+    assert.equal(settled?.outcome, "applied");
+    const result = await h.pool.query<{ resolved_at: Date }>(
+      "SELECT resolved_at FROM sync_conflict WHERE id = $1",
+      [conflict.id],
+    );
+    const at = result.rows[0]?.resolved_at;
+    assert.ok(at);
+    const expected = [
+      { name: "Resolution", before: null, after: "Kept the value in Hum" },
+      { name: "Settled", before: null, after: siteClock(at, home.time_zone) },
+      { name: "Settled by", before: null, after: "Mina Manager" },
+      { name: "Status", before: "Open", after: "Settled" },
+      { name: "Kept", before: null, after: "server" },
+    ];
+    for (const response of [
+      await trail(admin),
+      await trail(admin, { table: "location", record: location.id }),
+    ]) {
+      assert.equal(response.status, 200);
+      const row = response.body.entries.find(
+        (e) => e.action === "Conflict settled",
+      );
+      assert.ok(row);
+      for (const field of expected)
+        assert.deepEqual(
+          row.fields.find((f) => f.name === field.name),
+          field,
+        );
+    }
+    const res = await call(manager, `/api/sites/${home.id}/audit/exports`, {
+      method: "POST",
+      body: JSON.stringify({ kind: "Conflicts and review" }),
+    });
+    assert.equal(res.status, 200);
+    const csv = await res.text();
+    for (const field of expected)
+      assert.ok(
+        csv.includes(
+          `"Conflict settled","${field.name}","${field.before ?? ""}","${field.after}"`,
+        ),
+      );
   });
 
   it("pages 50 at a time, newest first, and searches by code or name", async () => {

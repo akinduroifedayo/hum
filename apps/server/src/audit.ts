@@ -23,8 +23,11 @@ import {
   conflictFieldLabel,
   criticalityOf,
   criticalityText,
+  fieldKindLabels,
+  isFieldKind,
   isRole,
   roles,
+  siteClock,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -543,6 +546,7 @@ async function readNames(
         "parent_id",
         "asset_type_id",
         "access_ended_by",
+        "resolved_by",
         "person_id",
         "asset_id",
         "near_asset_id",
@@ -655,6 +659,7 @@ const FIELD_NAMES: Record<string, string> = {
 function fieldName(table: string, key: string): string {
   if (key === "parent_id")
     return table === "location" ? "Parent location" : "Parent asset";
+  if (table === "asset_type" && key === "fields") return "Extra fields";
   const known = FIELD_NAMES[key];
   if (known) return known;
   const words = key.replace(/_/g, " ");
@@ -673,16 +678,22 @@ const STATE_NAMES: Record<string, string> = {
   retired: "Retired",
 };
 
-function structuredValue(value: unknown): string | null {
+function structuredValue(value: unknown, extraFields = false): string | null {
   if (value === null || value === undefined) return null;
   if (Array.isArray(value)) {
-    const items = value.map(structuredValue).filter((item) => item !== null);
+    const items = value
+      .map((item) => structuredValue(item, extraFields))
+      .filter((item) => item !== null);
     return items.length ? items.join("\n") : null;
   }
+  if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value !== "object") return String(value);
   const items = Object.entries(value).flatMap(([key, entry]) => {
     if (key === "id" || key === "sync_txid") return [];
-    const text = structuredValue(entry);
+    const text =
+      extraFields && key === "kind" && isFieldKind(entry)
+        ? fieldKindLabels[entry]
+        : structuredValue(entry, extraFields);
     if (text === null) return [];
     const label = /^[0-9a-f-]{36}$/i.test(key) ? "Field" : fieldName("", key);
     return [`${label}: ${text}`];
@@ -714,7 +725,7 @@ function display(
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "number") return String(value);
   if (Array.isArray(value) && value.every((v) => typeof v === "string"))
-    return value.join(", ");
+    return value.length ? value.join(", ") : null;
   return structuredValue(redact(value, emails));
 }
 
@@ -785,9 +796,10 @@ function clashField(
 function fieldsOf(
   row: Row,
   action: string,
-  names: Map<string, { name: string; code: string | null }>,
-  emails: boolean,
+  names: Map<string, AuditName>,
+  viewer: Viewer,
 ) {
+  const { people: emails, timeZone } = viewer;
   if (row.table_name === "sign_in_failure") return [];
   if (row.table_name === "label_print") {
     const values = row.after_value;
@@ -900,6 +912,28 @@ function fieldsOf(
       "resends",
     ])
       hidden.add(key);
+  const show = (key: string, value: unknown): string | null => {
+    if (row.table_name === "asset_type" && key === "fields")
+      return structuredValue(redact(value, emails), true);
+    if (row.table_name === "sync_conflict" && typeof value === "string") {
+      if (key === "resolved_by")
+        return value === row.created_by
+          ? actorName(row)
+          : (names.get(value)?.name ?? "Unknown person");
+      if (key === "resolved_at" && Number.isFinite(Date.parse(value)))
+        return siteClock(value, timeZone);
+      if (key === "status") {
+        if (value === "open") return "Open";
+        if (value === "resolved") return "Settled";
+      }
+      if (key === "resolution") {
+        if (value === "server") return "Kept the value in Hum";
+        if (value === "device") return "Kept the value from the device";
+        if (value === "corrected") return "Kept a corrected value";
+      }
+    }
+    return display(key, value, names, emails);
+  };
   for (const key of row.changed) {
     if (row.table_name === "login" && key !== "email") continue;
     if (
@@ -909,8 +943,8 @@ function fieldsOf(
       continue;
     if (hidden.has(key) || SECRET_KEYS.has(key)) continue;
     if (!emails && /email/i.test(key)) continue;
-    const before = display(key, row.before_value?.[key], names, emails);
-    const after = display(key, row.after_value[key], names, emails);
+    const before = show(key, row.before_value?.[key]);
+    const after = show(key, row.after_value[key]);
     if (row.action === "create" && after === null) continue;
     fields.push({ name: fieldName(row.table_name, key), before, after });
   }
@@ -1204,7 +1238,7 @@ function toView(
     ...(clash ? { clash: true as const } : {}),
     fields: clash
       ? [clashField(row, names, viewer.people)]
-      : fieldsOf(row, action, names, viewer.people),
+      : fieldsOf(row, action, names, viewer),
     actorId: row.created_by,
     actorName: actorName(row),
     actorRole: role && isRole(role) ? role : null,
