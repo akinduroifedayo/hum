@@ -1,0 +1,32 @@
+74 220 Button Manage
+479 219 View Audit trail
+930 220 Button Export
+930 220 TextView Export
+305 357 ViewGroup Sync state: Synced, 1 minute ago
+328 356 TextView Synced · 1m
+540 639 TextView Every change at Closeout QA Site: who, when, and the value before and after. Entries are kept for good and can’t be edited.
+540 914 TextView 42 entries
+574 1060 EditText Find by code or name
+171 1211 Button Date
+147 1211 TextView Date
+489 1211 Button Person
+465 1211 TextView Person
+844 1211 Button Record
+820 1211 TextView Record
+218 1329 Button Change
+194 1329 TextView Change
+639 1329 Button Source: All
+615 1329 TextView Source: All
+540 1462 View Today · Fri 4 Dec
+540 1892 Button Added to the site, Taylor Sample, Quinn Sample · 19:34, Roles: Was Empty, Now Supervisor
+429 1608 TextView Added to the site
+592 1709 TextView Taylor Sample
+592 1806 TextView Quinn Sample · 19:34
+592 2043 ViewGroup Was Empty, Now Supervisor
+592 1900 TextView Was
+592 1994 TextView Empty
+592 2088 TextView Now
+592 2182 TextView Supervisor
+540 2329 Button Added to Sample Works, Taylor Sample, Quinn Sample · 19:34
+544 2340 TextView Added to Sample Works
+592 2397 TextView Taylor Sample
