@@ -322,3 +322,9 @@
     transition: background var(--duration-press) var(--ease-out);
   }
 }
+.flg-form-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

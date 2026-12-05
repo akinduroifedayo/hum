@@ -118,9 +118,9 @@ export function useFlags({
   );
 
   const raise = useCallback(
-    (input: Omit<RaiseFlag, "id">) =>
+    (input: RaiseFlag) =>
       api
-        ? finish(api.raise(siteId, { ...input, id: crypto.randomUUID() }))
+        ? finish(api.raise(siteId, input))
         : Promise.resolve<FlagSend>({
             ok: false,
             error: { error: "no_connection" },

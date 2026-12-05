@@ -28,7 +28,7 @@ import {
 } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { assetsCopy } from "../assets-copy.ts";
-import { flagPhotoUrl } from "../flags-api.ts";
+import { flagPhotoUrl, type RaiseFlag } from "../flags-api.ts";
 import { flagErrorText, flagsCopy as words } from "../flags-copy.ts";
 import {
   type FlagStart,
@@ -665,6 +665,8 @@ function FlagForm({
   editing,
   onClose,
 }: DialogProps & { start?: FlagStart; editing?: Flag }) {
+  const [flagId] = useState(() => crypto.randomUUID());
+  const [retry, setRetry] = useState<RaiseFlag | null>(null);
   const [name, setName] = useState(editing?.name ?? start?.name ?? "");
   const [location, setLocation] = useState(
     editing?.location_id ?? start?.location_id ?? site.places[0]?.id ?? "",
@@ -708,9 +710,17 @@ function FlagForm({
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (nameProblem || noteProblem || !location || busy) return;
+    if (busy || (!retry && (nameProblem || noteProblem || !location))) return;
     setBusy(true);
     setProblem(null);
+    const raise = retry ?? {
+      id: flagId,
+      name,
+      location_id: location,
+      near_asset_id: near,
+      note: note.trim() === "" ? null : note,
+      photo: photo ?? null,
+    };
     const result = editing
       ? await flags.command(
           editing,
@@ -726,19 +736,21 @@ function FlagForm({
           },
           photo ?? undefined,
         )
-      : await flags.raise({
-          name,
-          location_id: location,
-          near_asset_id: near,
-          note: note.trim() === "" ? null : note,
-          photo: photo ?? null,
-        });
+      : await flags.raise(raise);
     setBusy(false);
     if ("left" in result) return;
     if (result.ok) {
       site.notify(editing ? words.edited : words.raised, true);
       onClose();
-    } else setProblem(flagErrorText(result.error));
+    } else {
+      const mayHaveSaved =
+        result.error.error === "no_connection" ||
+        (result.error.error === "server_error" &&
+          (result.error.status < 300 || result.error.status >= 500));
+      // Replay the same request until Hum confirms whether it saved the flag.
+      setRetry(!editing && (retry !== null || mayHaveSaved) ? raise : null);
+      setProblem(flagErrorText(result.error));
+    }
   };
 
   const nearChoices = site.assets.filter(
@@ -753,7 +765,10 @@ function FlagForm({
       onClose={onClose}
       onSubmit={onSubmit}
       body={
-        <>
+        <fieldset
+          className="flg-form-fields at-dialog-stack"
+          disabled={busy || retry !== null}
+        >
           <Row label={words.name} help={words.nameHelp} error={nameError}>
             {(control) => (
               <input
@@ -858,7 +873,7 @@ function FlagForm({
               />
             )}
           </Row>
-        </>
+        </fieldset>
       }
       note={problem ?? words.footnote}
       actions={
@@ -876,7 +891,13 @@ function FlagForm({
             className="hum-btn hum-btn--primary"
             disabled={busy || !site.online}
           >
-            {busy ? words.saving : editing ? words.saveChanges : words.submit}
+            {busy
+              ? words.saving
+              : retry
+                ? words.tryAgain
+                : editing
+                  ? words.saveChanges
+                  : words.submit}
           </button>
         </>
       }
