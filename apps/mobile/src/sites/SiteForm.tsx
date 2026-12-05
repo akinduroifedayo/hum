@@ -189,6 +189,7 @@ export function SiteForm({
       style={[StyleSheet.absoluteFill, { backgroundColor: background }]}
     >
       <ScreenBar
+        kind="sheet"
         title={title}
         leading={
           ios ? (

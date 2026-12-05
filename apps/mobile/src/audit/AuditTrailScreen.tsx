@@ -14,7 +14,6 @@ import { timeZoneLabel } from "../auth/first-run.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale } from "../shell/layout.ts";
-import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { type AwayExport, JOB_POLL_MS } from "./away.ts";
@@ -71,7 +70,6 @@ export function AuditTrailScreen({
   access,
   mayExport,
   maySeeEmails,
-  status,
   record,
   onAway,
   onClose,
@@ -79,7 +77,6 @@ export function AuditTrailScreen({
   access: AuditAccess;
   mayExport: boolean;
   maySeeEmails: boolean;
-  status: ShellStatus;
   /** Opened from a record's `Open in audit trail`: the Record filter is on. */
   record: RecordPick | null;
   /** Leaving while an export is preparing: SignedIn follows it from here. */
@@ -356,6 +353,7 @@ export function AuditTrailScreen({
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <ScreenBar
+        kind="screen"
         title={ios ? null : words.title}
         leading={
           ios ? (
@@ -379,7 +377,6 @@ export function AuditTrailScreen({
               }
             : undefined
         }
-        status={status}
       />
       <FlatList
         data={rows}

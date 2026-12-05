@@ -42,6 +42,7 @@ export function PersonAdded({
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <ScreenBar
+        kind="sheet"
         title={
           ios
             ? null

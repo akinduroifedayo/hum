@@ -74,9 +74,9 @@ import {
   screenMargin,
   touchTarget,
 } from "../shell/layout.ts";
-import { EmptyState, NoConnection, SyncPill } from "../shell/parts";
-import { type ShellStatus, syncPill } from "../shell/sync.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { BarPill, EmptyState, NoConnection } from "../shell/parts";
+import { syncPill } from "../shell/sync.ts";
+import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
 import { bar } from "../sites/copy.ts";
 import { emptySite, locations, rowPill, search as searchCopy } from "./copy.ts";
 import { LocationForm, RenameDialog } from "./LocationForm";
@@ -253,7 +253,6 @@ type ListRow =
 export function AssetsTab({
   assets,
   data,
-  status,
   mayEdit,
   rootHeader,
   top,
@@ -267,7 +266,6 @@ export function AssetsTab({
 }: {
   assets: Assets;
   data: AssetsData;
-  status: ShellStatus;
   mayEdit: boolean;
   /** Opens a record's item in the Conflict Inbox. */
   onSettle?: (itemId: string) => void;
@@ -285,6 +283,7 @@ export function AssetsTab({
   assetFlags?: (assetId: string) => ReactNode;
 }) {
   const { platform, colors, reduceMotion } = useShell();
+  const status = useShellStatus();
   const {
     tree,
     assetTree,
@@ -637,7 +636,6 @@ export function AssetsTab({
         ) : asset || level.location ? (
           <LevelBar
             back={back}
-            status={status}
             onBack={goUp}
             onActions={
               asset && (canEditAsset || canMove || canRetire)
@@ -694,7 +692,6 @@ export function AssetsTab({
                       (asset.asset_type_id ? assetCopy.unknownType : "")
                     }
                     path={assetPath}
-                    status={status}
                     pill={pill}
                     onMessage={onMessage}
                   />
@@ -820,7 +817,6 @@ export function AssetsTab({
                         assetTree.countIn(level.location.id),
                       )}
                       path={level.path}
-                      status={status}
                       pill={pill}
                       onMessage={onMessage}
                     />
@@ -1142,16 +1138,15 @@ export function AssetsTab({
 /** A level's pinned bar: back to the parent, and the sync pill. */
 function LevelBar({
   back,
-  status,
   onBack,
   onActions,
 }: {
   back: string;
-  status: ShellStatus;
   onBack: () => void;
   onActions?: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
+  const status = useShellStatus();
   const { width } = useWindowDimensions();
   const ios = platform === "ios";
   const target = touchTarget[platform].size;
@@ -1193,7 +1188,7 @@ function LevelBar({
           </Press>
         )}
         <View style={styles.topRowEnd}>
-          <SyncPill status={status} fit={layout.pill} />
+          <BarPill fit={layout.pill} />
         </View>
         {onActions ? (
           <Press
@@ -1223,7 +1218,6 @@ function LevelTitle({
   code,
   meta,
   path,
-  status,
   pill,
   onMessage,
 }: {
@@ -1232,11 +1226,11 @@ function LevelTitle({
   code: string | null;
   meta: string;
   path: { short: string; full: string } | null;
-  status: ShellStatus;
   pill: Pill | null;
   onMessage: (text: string) => void;
 }) {
   const { colors, platform } = useShell();
+  const status = useShellStatus();
   const [full, setFull] = useState(false);
   return (
     <View style={[styles.header, styles.titleBlock]}>

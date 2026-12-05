@@ -32,7 +32,7 @@ import type { AuditAccess } from "../audit/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import { fabSize, largeTextScale } from "../shell/layout.ts";
-import type { Connection, ShellStatus } from "../shell/sync.ts";
+import type { Connection } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { refused } from "../sites/copy.ts";
 import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
@@ -72,7 +72,6 @@ export function PeopleScreen({
   server,
   token,
   connection,
-  status,
   memory,
   onChanged,
   onLost,
@@ -86,7 +85,6 @@ export function PeopleScreen({
   server: string;
   token: string;
   connection: Connection;
-  status: ShellStatus;
   memory: PeopleMemory;
   /** Ask the server for the session again: roles may have changed. */
   onChanged: () => void;
@@ -250,7 +248,6 @@ export function PeopleScreen({
       <PeopleHeader
         title={ios ? null : peopleScreen.title}
         backLabel={peopleScreen.back}
-        status={status}
         onBack={onClose}
       />
       <ScrollView
@@ -406,7 +403,6 @@ export function PeopleScreen({
           organisation={view.organisation.name}
           api={api}
           live={live}
-          status={status}
           memory={memory}
           onRefused={refuse}
           onUnreachable={unreachable}

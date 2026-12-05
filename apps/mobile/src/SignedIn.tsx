@@ -122,7 +122,7 @@ import { PhoneShell } from "./shell/PhoneShell";
 import { previewAs } from "./shell/session";
 import { type ManageOverlay, sheetGroups } from "./shell/sheet.ts";
 import { liveStatus, type Preview, previewStatuses } from "./shell/sync";
-import { ShellProvider } from "./shell/ui";
+import { ShellProvider, ShellStatusProvider } from "./shell/ui";
 import { notOnDevice } from "./sites/copy.ts";
 import { mayOpenSite, withSavedSite } from "./sites/open.ts";
 import { SitesScreen } from "./sites/SitesScreen";
@@ -1129,303 +1129,287 @@ export function SignedIn({
     lostScreen || (screen === "audit" && !recordAudit) ? null : screen;
 
   return (
-    <View style={styles.fill}>
-      <PhoneShell
-        platform={platform}
-        session={shown}
-        status={shellStatus}
-        openingMessage={
-          via === "setup"
-            ? firstRun.done(
-                profile.view.organisation.name,
-                currentSite(session).name,
-              )
-            : undefined
-        }
-        onSiteChange={openSite}
-        screen={visibleManageScreen}
-        accessibilityHidden={
-          visibleManageScreen !== null || labelScreen !== null
-        }
-        onOpenScreen={(next) => {
-          setAuditRecord(null);
-          setScreen(next);
-        }}
-        auditPlace={
-          auditRecord?.table === "asset" || auditRecord?.table === "location"
-            ? auditRecord
-            : null
-        }
-        onAuditPlaceOpened={() => setAuditRecord(null)}
-        onExportNoticeBottom={setExportNoticeBottom}
-        typesCount={typesCount}
-        onSignOut={confirmSignOut}
-        onRetrySync={() => lane.current?.sync("try-again")}
-        locations={locations}
-        flags={flags}
-        workOrders={workOrders}
-        keptPhotos={
-          opened
-            ? {
-                photoOf: (id) => flagPhotoOf(opened, id),
-                keptOf,
-                remotePhoto: keptOnline
-                  ? (id) => flagPhotoSource(server, token, id, devBuild)
-                  : undefined,
-              }
-            : undefined
-        }
-        onAssetsVisible={setAssetsVisible}
-        inbox={{
-          data: inbox,
-          deviceId: thisDevice,
-          nameOf: (id) => placeNames.get(id),
-          actions: {
-            settle: (item, keep, value) => {
-              if (!opened) return;
-              rememberChoice(
-                recentChoices.current,
-                opened.command(
-                  "sync_conflict",
-                  item.id,
-                  settleFields(item, keep, value),
-                ),
-                Date.now(),
-              );
-              onLocalWrite();
-            },
-            undo: (choice) => {
-              if (!opened) return;
-              if (!opened.withdraw(choice.change_id))
-                opened.command("sync_conflict", choice.conflict_id, {
-                  kind: "undo",
-                  change_id: choice.change_id,
-                });
-              onLocalWrite();
-            },
-            discard: (changeId) => {
-              opened?.discard(changeId);
-              onLocalWrite();
-            },
-            resend: (changeId, fields) => {
-              opened?.resend(changeId, fields);
-              onLocalWrite();
-            },
-            decide: (item, decision) => {
-              if (!opened) return;
-              rememberChoice(
-                recentChoices.current,
-                opened.command(
-                  "sync_conflict",
-                  item.id,
-                  decisionFields(item, decision),
-                ),
-                Date.now(),
-              );
-              onLocalWrite();
-            },
-            undoDecision: (decision) => {
-              if (!opened) return;
-              if (!opened.withdraw(decision.change_id))
-                opened.command("sync_conflict", decision.review_id, {
-                  kind: "undo",
-                  change_id: decision.change_id,
-                });
-              onLocalWrite();
-            },
-          },
-        }}
-        sheetFooter={
-          __DEV__ ? (
-            <DevGroup
-              server={server}
-              role={role ?? currentRole(session)}
-              syncState={preview?.name ?? "Live"}
-              store={storeStatus}
-              onNextRole={() =>
-                setRole(next(roles, role ?? currentRole(session)))
-              }
-              onNextSyncState={() =>
-                setPreview(
-                  preview === previewStatuses.at(-1)
-                    ? null
-                    : preview
-                      ? next(previewStatuses, preview)
-                      : previewStatuses[0],
-                )
-              }
-              onDesignTokens={onDesignTokens}
-            />
-          ) : null
-        }
-      />
-      {visibleManageScreen === "asset-types" ? (
-        <ShellProvider platform={platform}>
-          <AssetTypesScreen
-            view={profile.view}
-            site={typesSite}
-            server={server}
-            token={token}
-            connection={connection}
-            status={shellStatus}
-            audit={recordAudit}
-            initialTypeId={
-              auditRecord?.table === "asset_type" ? auditRecord.id : undefined
+    <ShellProvider platform={platform}>
+      <ShellStatusProvider status={shellStatus}>
+        <View style={styles.fill}>
+          <PhoneShell
+            platform={platform}
+            session={shown}
+            openingMessage={
+              via === "setup"
+                ? firstRun.done(
+                    profile.view.organisation.name,
+                    currentSite(session).name,
+                  )
+                : undefined
             }
-            onCount={() =>
-              setCatalog({
-                scope: typesScope,
-                saved: typeCache?.list() ?? null,
-              })
+            onSiteChange={openSite}
+            screen={visibleManageScreen}
+            accessibilityHidden={
+              visibleManageScreen !== null || labelScreen !== null
             }
-            onLost={onLost}
-            onClose={() => {
-              setCatalog({
-                scope: typesScope,
-                saved: typeCache?.list() ?? null,
-              });
-              setScreen(null);
+            onOpenScreen={(next) => {
+              setAuditRecord(null);
+              setScreen(next);
             }}
-          />
-        </ShellProvider>
-      ) : null}
-      {visibleManageScreen === "sites" ? (
-        <ShellProvider platform={platform}>
-          <SitesScreen
-            view={profile.view}
-            initialSiteId={
-              auditRecord?.table === "site" ? auditRecord.id : undefined
-            }
-            currentCode={session.currentSiteCode}
-            server={server}
-            token={token}
-            connection={connection}
-            status={shellStatus}
-            onChanged={(saved) => {
-              if (saved)
-                onProfile((p) => {
-                  const next = withSavedSite(
-                    p.view,
-                    session.currentSiteCode,
-                    saved,
-                  );
-                  return { ...p, view: next.view, siteCode: next.openCode };
-                });
-              refresh.current();
-            }}
-            onLost={onLost}
-            onClose={() => setScreen(null)}
-          />
-        </ShellProvider>
-      ) : null}
-      {visibleManageScreen === "people" ? (
-        <ShellProvider platform={platform}>
-          <PeopleScreen
-            view={profile.view}
-            site={currentSite(session)}
-            server={server}
-            token={token}
-            connection={connection}
-            status={shellStatus}
-            audit={recordAudit}
-            initialPersonId={
-              auditRecord?.table === "person" ? auditRecord.id : undefined
-            }
-            memory={people.current}
-            onChanged={() => refresh.current()}
-            onLost={onLost}
-            onClose={() => setScreen(null)}
-          />
-        </ShellProvider>
-      ) : null}
-      {visibleManageScreen === "audit" && recordAudit ? (
-        <ShellProvider platform={platform}>
-          <AuditTrailScreen
-            key={`${recordAudit.scope.siteId}|${auditFrom?.record.id ?? ""}`}
-            access={recordAudit}
-            mayExport={mayOpenTrail}
-            maySeeEmails={mayHere(session, "managePeople")}
-            status={shellStatus}
-            record={auditFrom?.record ?? null}
-            onAway={setAwayExport}
-            onClose={() => {
-              setScreen(auditFrom?.back ?? null);
-              setAuditFrom(null);
-            }}
-          />
-        </ShellProvider>
-      ) : null}
-      {labelScreen?.kind === "code" ? (
-        <ShellProvider platform={platform}>
-          <EditCode
-            record={labelScreen.record}
-            onSave={(code) => saveLabelCode(labelScreen.record, code)}
-            onClose={() => setLabelScreen(null)}
-          />
-        </ShellProvider>
-      ) : null}
-      {labelScreen?.kind === "print" ? (
-        <ShellProvider platform={platform}>
-          <PrintScreen
-            records={labelScreen.records}
-            initial={labelScreen.initial}
-            units={profile.view.organisation.units}
-            server={server}
-            onPrint={printLabels}
-            onClose={() => setLabelScreen(null)}
-          />
-        </ShellProvider>
-      ) : null}
-      {labelScreen?.kind === "scan" ? (
-        <ShellProvider platform={platform}>
-          <ScanScreen
-            siteName={currentSite(session).name}
-            status={shellStatus}
-            resolve={resolveScan}
-            matches={(query) =>
-              opened
-                ? savedMatches({
-                    query,
-                    session,
-                    store: opened,
-                    openSiteId: currentSite(session).id,
-                  })
-                : []
-            }
-            decide={(found) =>
-              matchOutcome(found, session, currentSite(session).id)
-            }
-            nameOfSite={(id) =>
-              session.sites.find((s) => s.id === id)?.name ?? ""
-            }
-            opening={
-              pendingScan
-                ? connection !== "online"
-                  ? "offline"
-                  : "loading"
+            auditPlace={
+              auditRecord?.table === "asset" ||
+              auditRecord?.table === "location"
+                ? auditRecord
                 : null
             }
-            onClearOpening={() => setPendingScan(null)}
-            onOpen={openRecord}
-            onSwitch={(siteId, record, via) => {
-              const site = session.sites.find((s) => s.id === siteId);
-              if (site && openSite(site.code)) openRecord(record, via, siteId);
+            onAuditPlaceOpened={() => setAuditRecord(null)}
+            onExportNoticeBottom={setExportNoticeBottom}
+            typesCount={typesCount}
+            onSignOut={confirmSignOut}
+            onRetrySync={() => lane.current?.sync("try-again")}
+            locations={locations}
+            flags={flags}
+            workOrders={workOrders}
+            keptPhotos={
+              opened
+                ? {
+                    photoOf: (id) => flagPhotoOf(opened, id),
+                    keptOf,
+                    remotePhoto: keptOnline
+                      ? (id) => flagPhotoSource(server, token, id, devBuild)
+                      : undefined,
+                  }
+                : undefined
+            }
+            onAssetsVisible={setAssetsVisible}
+            inbox={{
+              data: inbox,
+              deviceId: thisDevice,
+              nameOf: (id) => placeNames.get(id),
+              actions: {
+                settle: (item, keep, value) => {
+                  if (!opened) return;
+                  rememberChoice(
+                    recentChoices.current,
+                    opened.command(
+                      "sync_conflict",
+                      item.id,
+                      settleFields(item, keep, value),
+                    ),
+                    Date.now(),
+                  );
+                  onLocalWrite();
+                },
+                undo: (choice) => {
+                  if (!opened) return;
+                  if (!opened.withdraw(choice.change_id))
+                    opened.command("sync_conflict", choice.conflict_id, {
+                      kind: "undo",
+                      change_id: choice.change_id,
+                    });
+                  onLocalWrite();
+                },
+                discard: (changeId) => {
+                  opened?.discard(changeId);
+                  onLocalWrite();
+                },
+                resend: (changeId, fields) => {
+                  opened?.resend(changeId, fields);
+                  onLocalWrite();
+                },
+                decide: (item, decision) => {
+                  if (!opened) return;
+                  rememberChoice(
+                    recentChoices.current,
+                    opened.command(
+                      "sync_conflict",
+                      item.id,
+                      decisionFields(item, decision),
+                    ),
+                    Date.now(),
+                  );
+                  onLocalWrite();
+                },
+                undoDecision: (decision) => {
+                  if (!opened) return;
+                  if (!opened.withdraw(decision.change_id))
+                    opened.command("sync_conflict", decision.review_id, {
+                      kind: "undo",
+                      change_id: decision.change_id,
+                    });
+                  onLocalWrite();
+                },
+              },
             }}
-            onClose={closeScan}
+            sheetFooter={
+              __DEV__ ? (
+                <DevGroup
+                  server={server}
+                  role={role ?? currentRole(session)}
+                  syncState={preview?.name ?? "Live"}
+                  store={storeStatus}
+                  onNextRole={() =>
+                    setRole(next(roles, role ?? currentRole(session)))
+                  }
+                  onNextSyncState={() =>
+                    setPreview(
+                      preview === previewStatuses.at(-1)
+                        ? null
+                        : preview
+                          ? next(previewStatuses, preview)
+                          : previewStatuses[0],
+                    )
+                  }
+                  onDesignTokens={onDesignTokens}
+                />
+              ) : null
+            }
           />
-        </ShellProvider>
-      ) : null}
-      {exportNotice && (!onTrail || exportNotice.siteId !== siteId) ? (
-        <ShellProvider platform={platform}>
-          <ExportNotice
-            notice={exportNotice}
-            androidBottom={exportNoticeBottom}
-            onDownload={() => downloadAway(exportNotice)}
-            onDismiss={() => setExportNotice(null)}
-          />
-        </ShellProvider>
-      ) : null}
-    </View>
+          {visibleManageScreen === "asset-types" ? (
+            <AssetTypesScreen
+              view={profile.view}
+              site={typesSite}
+              server={server}
+              token={token}
+              connection={connection}
+              audit={recordAudit}
+              initialTypeId={
+                auditRecord?.table === "asset_type" ? auditRecord.id : undefined
+              }
+              onCount={() =>
+                setCatalog({
+                  scope: typesScope,
+                  saved: typeCache?.list() ?? null,
+                })
+              }
+              onLost={onLost}
+              onClose={() => {
+                setCatalog({
+                  scope: typesScope,
+                  saved: typeCache?.list() ?? null,
+                });
+                setScreen(null);
+              }}
+            />
+          ) : null}
+          {visibleManageScreen === "sites" ? (
+            <SitesScreen
+              view={profile.view}
+              initialSiteId={
+                auditRecord?.table === "site" ? auditRecord.id : undefined
+              }
+              currentCode={session.currentSiteCode}
+              server={server}
+              token={token}
+              connection={connection}
+              onChanged={(saved) => {
+                if (saved)
+                  onProfile((p) => {
+                    const next = withSavedSite(
+                      p.view,
+                      session.currentSiteCode,
+                      saved,
+                    );
+                    return { ...p, view: next.view, siteCode: next.openCode };
+                  });
+                refresh.current();
+              }}
+              onLost={onLost}
+              onClose={() => setScreen(null)}
+            />
+          ) : null}
+          {visibleManageScreen === "people" ? (
+            <PeopleScreen
+              view={profile.view}
+              site={currentSite(session)}
+              server={server}
+              token={token}
+              connection={connection}
+              audit={recordAudit}
+              initialPersonId={
+                auditRecord?.table === "person" ? auditRecord.id : undefined
+              }
+              memory={people.current}
+              onChanged={() => refresh.current()}
+              onLost={onLost}
+              onClose={() => setScreen(null)}
+            />
+          ) : null}
+          {visibleManageScreen === "audit" && recordAudit ? (
+            <AuditTrailScreen
+              key={`${recordAudit.scope.siteId}|${auditFrom?.record.id ?? ""}`}
+              access={recordAudit}
+              mayExport={mayOpenTrail}
+              maySeeEmails={mayHere(session, "managePeople")}
+              record={auditFrom?.record ?? null}
+              onAway={setAwayExport}
+              onClose={() => {
+                setScreen(auditFrom?.back ?? null);
+                setAuditFrom(null);
+              }}
+            />
+          ) : null}
+          {labelScreen?.kind === "code" ? (
+            <EditCode
+              record={labelScreen.record}
+              onSave={(code) => saveLabelCode(labelScreen.record, code)}
+              onClose={() => setLabelScreen(null)}
+            />
+          ) : null}
+          {labelScreen?.kind === "print" ? (
+            <PrintScreen
+              records={labelScreen.records}
+              initial={labelScreen.initial}
+              units={profile.view.organisation.units}
+              server={server}
+              onPrint={printLabels}
+              onClose={() => setLabelScreen(null)}
+            />
+          ) : null}
+          {labelScreen?.kind === "scan" ? (
+            <ScanScreen
+              siteName={currentSite(session).name}
+              resolve={resolveScan}
+              matches={(query) =>
+                opened
+                  ? savedMatches({
+                      query,
+                      session,
+                      store: opened,
+                      openSiteId: currentSite(session).id,
+                    })
+                  : []
+              }
+              decide={(found) =>
+                matchOutcome(found, session, currentSite(session).id)
+              }
+              nameOfSite={(id) =>
+                session.sites.find((s) => s.id === id)?.name ?? ""
+              }
+              opening={
+                pendingScan
+                  ? connection !== "online"
+                    ? "offline"
+                    : "loading"
+                  : null
+              }
+              onClearOpening={() => setPendingScan(null)}
+              onOpen={openRecord}
+              onSwitch={(siteId, record, via) => {
+                const site = session.sites.find((s) => s.id === siteId);
+                if (site && openSite(site.code))
+                  openRecord(record, via, siteId);
+              }}
+              onClose={closeScan}
+            />
+          ) : null}
+          {exportNotice && (!onTrail || exportNotice.siteId !== siteId) ? (
+            <ExportNotice
+              notice={exportNotice}
+              androidBottom={exportNoticeBottom}
+              onDownload={() => downloadAway(exportNotice)}
+              onDismiss={() => setExportNotice(null)}
+            />
+          ) : null}
+        </View>
+      </ShellStatusProvider>
+    </ShellProvider>
   );
 }
 

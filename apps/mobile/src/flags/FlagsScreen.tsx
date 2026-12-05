@@ -44,7 +44,6 @@ import { locations as locationWords } from "../locations/copy.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
-import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { flagProblemText, flagCopy as words } from "./copy.ts";
@@ -177,15 +176,12 @@ function initial(open: FlagsOpen): Step[] {
 export function FlagsScreen({
   data,
   open,
-  status,
   types,
   onOpenAsset,
   onClose,
 }: {
   data: PhoneFlags;
   open: FlagsOpen;
-  /** The shell's sync status, for the scanner's pill. */
-  status: ShellStatus;
   /** The organisation's asset types on this phone, or null while unknown. */
   types: readonly AssetType[] | null;
   /** Leaves the flag screens for an asset's page (an added flag's link). */
@@ -286,7 +282,6 @@ export function FlagsScreen({
       data={data}
       editing={form.editing}
       start={form.start}
-      status={status}
       onCancel={back}
       onDone={(saved) => {
         onClose();
@@ -962,6 +957,7 @@ function Camera({
   return (
     <Modal
       animationType="slide"
+      // sync-pill-exception: the flag photo camera has no bar; the design lead decides (expires 2027-01-05, approval: PENDING Ife)
       presentationStyle="fullScreen"
       onRequestClose={onClose}
     >
@@ -1025,14 +1021,12 @@ function FlagForm({
   data,
   editing,
   start,
-  status,
   onCancel,
   onDone,
 }: {
   data: PhoneFlags;
   editing: FlagNode | null;
   start: FlagStart;
-  status: ShellStatus;
   onCancel: () => void;
   onDone: (saved: FlagSaved) => void;
 }) {
@@ -1264,7 +1258,6 @@ function FlagForm({
       {scanning ? (
         <ScanScreen
           siteName={data.siteName}
-          status={status}
           resolve={resolveScan}
           matches={(query) =>
             locationMatches(data.savedLabels(query), data.siteId, data.places)
@@ -1308,6 +1301,7 @@ function FlagForm({
         ]}
       >
         <ScreenBar
+          kind="sheet"
           title={editing ? words.editTitle : words.formTitle}
           leading={
             ios ? (
@@ -1407,6 +1401,7 @@ function FlagLocationPicker({
         ]}
       >
         <ScreenBar
+          kind="sheet"
           title={words.whereIsIt}
           leading={
             ios ? (

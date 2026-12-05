@@ -18,7 +18,7 @@ import type { AuditAccess } from "../audit/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
-import type { Connection, ShellStatus } from "../shell/sync.ts";
+import type { Connection } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
 import { Banner, BarButton, BarIcon, ScreenBar, Snackbar } from "../sites/ui";
@@ -61,7 +61,6 @@ interface AssetTypesScreenProps {
   server: string;
   token: string;
   connection: Connection;
-  status: ShellStatus;
   /** Hum's audit trail at this site, for each type's Activity. */
   audit?: AuditAccess | null;
   initialTypeId?: string;
@@ -85,7 +84,6 @@ function SiteAssetTypes({
   server,
   token,
   connection,
-  status,
   audit = null,
   initialTypeId,
   onCount,
@@ -200,7 +198,6 @@ function SiteAssetTypes({
       site={site}
       mayEdit={mayEdit}
       connected={connected}
-      status={status}
       onChanged={typeChanged}
       onGone={() => {
         setOpenId(null);
@@ -234,7 +231,6 @@ function SiteAssetTypes({
           loading={!types && reach === "asking"}
           editable={editable}
           mayEdit={mayEdit}
-          status={status}
           onFilter={setFilter}
           onQuery={setQuery}
           onBrowse={setBrowsing}
@@ -287,7 +283,6 @@ function ListFrame({
   loading,
   editable,
   mayEdit,
-  status,
   onFilter,
   onQuery,
   onBrowse,
@@ -307,7 +302,6 @@ function ListFrame({
   loading: boolean;
   editable: boolean;
   mayEdit: boolean;
-  status: ShellStatus;
   onFilter: (filter: TypeFilter) => void;
   onQuery: (query: string) => void;
   onBrowse: (to: "live" | "archived") => void;
@@ -404,6 +398,7 @@ function ListFrame({
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <ScreenBar
+        kind="screen"
         title={ios ? null : title}
         leading={
           ios ? (
@@ -412,7 +407,6 @@ function ListFrame({
             <BarIcon label={backLabel} icon="arrow-left" onPress={back} />
           )
         }
-        status={status}
       />
       <ScrollView
         keyboardShouldPersistTaps="handled"

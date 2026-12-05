@@ -1,5 +1,11 @@
 # Hum
 
+## Rules and what enforces them
+
+| Rule | Enforced by |
+| --- | --- |
+| Every full phone screen shows the sync pill in its bar; no screen places or hides it by hand | `ScreenBar`'s required `kind` and no `status` prop (`pnpm typecheck`); `apps/mobile/test/sync-pill.test.ts` checks every screen `SignedIn` lays over the shell, every `presentationStyle="fullScreen"` Modal and every `BarPill` (`pnpm test`) |
+
 Hum is an open-source CMMS (maintenance management) for plant maintenance teams, private while in early development. It is a pnpm monorepo in strict TypeScript: a Node server (Hono and PostgreSQL), a React web app (Vite), and an Expo phone app (React Native, New Architecture).
 
 ## Start here

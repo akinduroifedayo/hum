@@ -14,7 +14,7 @@ import { phoneDefaults, timeZoneLabel } from "../auth/first-run.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
-import type { Connection, ShellStatus } from "../shell/sync.ts";
+import type { Connection } from "../shell/sync.ts";
 import { codeTile, HumText, Press, useShell } from "../shell/ui";
 import { sitesApi } from "./api.ts";
 import { loadError, sitesScreen } from "./copy.ts";
@@ -43,7 +43,6 @@ export function SitesScreen({
   server,
   token,
   connection,
-  status,
   onChanged,
   onLost,
   onClose,
@@ -54,7 +53,6 @@ export function SitesScreen({
   server: string;
   token: string;
   connection: Connection;
-  status: ShellStatus;
   onChanged: (saved: SiteDetails | null) => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
@@ -134,6 +132,7 @@ export function SitesScreen({
         importantForAccessibility={form ? "no-hide-descendants" : "auto"}
       >
         <ScreenBar
+          kind="screen"
           title={ios ? null : sitesScreen.title}
           leading={
             ios ? (
@@ -160,7 +159,6 @@ export function SitesScreen({
                 }
               : undefined
           }
-          status={status}
         />
         {!ios && notice === "no-connection" ? <NoConnectionBanner /> : null}
         <ScrollView

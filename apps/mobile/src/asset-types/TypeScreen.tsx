@@ -28,7 +28,6 @@ import { Note } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
-import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import type { TypesSite } from "./AssetTypesScreen";
@@ -102,7 +101,6 @@ export function TypeScreen({
   site,
   mayEdit: listMayEdit,
   connected,
-  status,
   onChanged,
   onGone,
   onUnreachable,
@@ -120,7 +118,6 @@ export function TypeScreen({
   site: TypesSite;
   mayEdit: boolean;
   connected: boolean;
-  status: ShellStatus;
   onChanged: (detail: AssetTypeDetail) => void;
   /** The type is no longer one this person can see. */
   onGone: () => void;
@@ -276,7 +273,7 @@ export function TypeScreen({
 
   if (!type)
     return (
-      <Frame title={typePage.back} status={status} onBack={onBack} menu={null}>
+      <Frame title={typePage.back} onBack={onBack} menu={null}>
         <View style={styles.pad}>
           {load === "asking" ? (
             <SkeletonRows rows={5} />
@@ -783,7 +780,6 @@ export function TypeScreen({
   return (
     <Frame
       title={null}
-      status={status}
       onBack={onBack}
       onScroll={tab === "activity" ? activity.onScroll : undefined}
       menu={moreActions.length > 0 ? openMore : null}
@@ -900,7 +896,6 @@ export function TypeScreen({
 
 function Frame({
   title,
-  status,
   onBack,
   menu,
   pinned,
@@ -909,7 +904,6 @@ function Frame({
   children,
 }: {
   title: string | null;
-  status: ShellStatus;
   onBack: () => void;
   menu: (() => void) | null;
   onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
@@ -925,6 +919,7 @@ function Frame({
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <ScreenBar
+        kind="screen"
         title={title}
         leading={
           ios ? (
@@ -937,7 +932,6 @@ function Frame({
             <BarIcon label={typePage.back} icon="arrow-left" onPress={onBack} />
           )
         }
-        status={status}
         trailing={menu ? <MoreButton onPress={menu} /> : undefined}
       />
       <ScrollView

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { posix } from "node:path";
 import { describe, it } from "node:test";
 import { nativeType } from "@hum/tokens";
+import ts from "typescript";
 import { labelCopy } from "../src/labels/copy.ts";
 import {
   barMaxScale,
@@ -185,25 +187,218 @@ describe("the sync pill at every text size (#263)", () => {
     assert.equal(at(1.3), true);
     assert.equal(at(1.5), false);
   });
+});
 
-  it("keeps the pill in the bar: no screen moves it under the title", () => {
-    for (const file of [
-      "../src/locations/AssetsTab.tsx",
-      "../src/sites/ui.tsx",
-      "../src/shell/PhoneShell.tsx",
-    ]) {
-      assert.doesNotMatch(
-        source(file),
-        /ownRow|statusRow|pill === "(own|top)-row"/,
-        file,
-      );
-    }
-    const title = source("../src/locations/AssetsTab.tsx");
-    const levelTitle = title.slice(
-      title.indexOf("function LevelTitle("),
-      title.indexOf("function SearchBox("),
+/**
+ * Every full screen shows the pill in its bar (#241, #263). The shell owns
+ * it: `<ScreenBar kind="screen">` draws it from the shell's status, and only
+ * the shell's own bars place `BarPill` themselves.
+ */
+describe("every full screen shows the sync pill in its bar (#241, #263)", () => {
+  const FIX = `use <ScreenBar kind="screen"> from src/sites/ui.tsx, which always shows the pill`;
+  /** The bars that place `BarPill` themselves, by file and component. */
+  const SHELL_BARS: Record<string, string[]> = {
+    "sites/ui.tsx": ["Bar"],
+    "shell/PhoneShell.tsx": ["Header", "InboxBar"],
+    "locations/AssetsTab.tsx": ["LevelBar"],
+    "labels/ScanScreen.tsx": ["ScanScreen"],
+  };
+  /** What SignedIn lays over the shell that isn't a screen. */
+  const NOT_SCREENS: Record<string, string> = {
+    ExportNotice: "a notice card over the shell",
+  };
+
+  const files = (dir = ""): string[] =>
+    readdirSync(new URL(`../src/${dir}`, import.meta.url), {
+      withFileTypes: true,
+    }).flatMap((e) =>
+      e.isDirectory()
+        ? files(`${dir}${e.name}/`)
+        : e.name.endsWith(".tsx")
+          ? [`${dir}${e.name}`]
+          : [],
     );
-    assert.doesNotMatch(levelTitle, /SyncPill/);
+  const parsed = new Map<string, ts.SourceFile>();
+  const parse = (file: string) => {
+    let tree = parsed.get(file);
+    if (!tree) {
+      tree = ts.createSourceFile(
+        file,
+        source(`../src/${file}`),
+        ts.ScriptTarget.Latest,
+        true,
+        ts.ScriptKind.TSX,
+      );
+      parsed.set(file, tree);
+    }
+    return tree;
+  };
+  type Jsx = ts.JsxElement | ts.JsxSelfClosingElement;
+  const opening = (el: Jsx) => (ts.isJsxElement(el) ? el.openingElement : el);
+  const tag = (el: Jsx) => opening(el).tagName.getText();
+  const attr = (el: Jsx, name: string) => {
+    const found = opening(el).attributes.properties.find(
+      (a) => ts.isJsxAttribute(a) && a.name.getText() === name,
+    );
+    return found && ts.isJsxAttribute(found) && found.initializer
+      ? ts.isStringLiteral(found.initializer)
+        ? found.initializer.text
+        : found.initializer.getText()
+      : undefined;
+  };
+  const isJsx = (node: ts.Node): node is Jsx =>
+    ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node);
+  const jsxIn = (node: ts.Node): Jsx[] => {
+    const out: Jsx[] = [];
+    const walk = (n: ts.Node) => {
+      if (isJsx(n)) out.push(n);
+      ts.forEachChild(n, walk);
+    };
+    walk(node);
+    return out;
+  };
+  /** The outermost JSX in an expression, unwrapping providers. */
+  const topJsx = (node: ts.Node): Jsx[] => {
+    if (isJsx(node))
+      return tag(node).endsWith("Provider") && ts.isJsxElement(node)
+        ? node.children.flatMap(topJsx)
+        : [node];
+    const out: Jsx[] = [];
+    ts.forEachChild(node, (n) => {
+      out.push(...topJsx(n));
+    });
+    return out;
+  };
+  const enclosing = (node: ts.Node) => {
+    for (let n = node.parent; n; n = n.parent)
+      if (ts.isFunctionDeclaration(n) && n.name) return n.name.text;
+    return null;
+  };
+  const component = (file: string, name: string) => {
+    let found: ts.Node | undefined;
+    ts.forEachChild(parse(file), (n) => {
+      if (ts.isFunctionDeclaration(n) && n.name?.text === name) found = n;
+    });
+    return found;
+  };
+  /** The file a name in `file` is imported from, within src. */
+  const importOf = (file: string, name: string) => {
+    for (const statement of parse(file).statements) {
+      if (!ts.isImportDeclaration(statement)) continue;
+      const spec = (statement.moduleSpecifier as ts.StringLiteral).text;
+      const names = statement.importClause?.namedBindings;
+      if (
+        !spec.startsWith(".") ||
+        !names ||
+        !ts.isNamedImports(names) ||
+        !names.elements.some((e) => e.name.text === name)
+      )
+        continue;
+      const base = posix.join(posix.dirname(file), spec);
+      return /\.tsx?$/.test(base) ? base : `${base}.tsx`;
+    }
+    return null;
+  };
+  /** A design call on a full-screen Modal with no pill, on its opening tag. */
+  const exceptionOf = (el: Jsx) =>
+    opening(el)
+      .getText()
+      .match(
+        /sync-pill-exception: .+ \(expires (\d{4}-\d{2}-\d{2}), approval: [^)]+\)/,
+      );
+  /** The bar owners are judged by their tags, never entered. */
+  const owner = (file: string) =>
+    file === "sites/ui.tsx" || file.startsWith("shell/");
+
+  /** Whether `node` draws a bar with the pill, following the components it renders. */
+  const showsPill = (
+    file: string,
+    node: ts.Node,
+    seen = new Set<string>(),
+  ): boolean =>
+    jsxIn(node).some((el) => {
+      const name = tag(el);
+      if (name === "ScreenBar") return attr(el, "kind") === "screen";
+      if (name === "BarPill") return true;
+      const local = component(file, name);
+      const from = local ? file : importOf(file, name);
+      const key = `${from}#${name}`;
+      if (!from || owner(from) || seen.has(key)) return false;
+      seen.add(key);
+      const body = local ?? component(from, name);
+      return body !== undefined && showsPill(from, body, seen);
+    });
+
+  it("gives every screen SignedIn lays over the shell the shell's status and a bar with the pill", () => {
+    const signedIn = parse("SignedIn.tsx");
+    const shell = jsxIn(signedIn).find((el) => tag(el) === "PhoneShell");
+    assert.ok(shell, "SignedIn renders PhoneShell");
+    const above: string[] = [];
+    for (let n: ts.Node = shell.parent; n; n = n.parent)
+      if (isJsx(n)) above.push(tag(n));
+    const root = shell.parent;
+    assert.ok(ts.isJsxElement(root));
+    const overlays = root.children
+      .flatMap(topJsx)
+      .map(tag)
+      .filter((name) => name !== "PhoneShell" && !(name in NOT_SCREENS));
+    assert.ok(overlays.length >= 6, `found ${overlays.join(", ")}`);
+    const problems = overlays
+      .filter((name) => {
+        const from = importOf("SignedIn.tsx", name);
+        const body = from && component(from, name);
+        if (!from || !body) return true;
+        const excepted = topJsx(body).every(
+          (el) => tag(el) === "Modal" && exceptionOf(el),
+        );
+        return !excepted && !showsPill(from, body);
+      })
+      .map((name) => `${name} covers the shell with no sync pill: ${FIX}`);
+    if (!above.includes("ShellStatusProvider"))
+      problems.push(
+        "SignedIn must render PhoneShell and every screen over it inside one <ShellStatusProvider status={shellStatus}> from src/shell/ui.tsx",
+      );
+    assert.deepEqual(problems, []);
+  });
+
+  it("puts the pill in the bar of every full-screen Modal", () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const problems: string[] = [];
+    for (const file of files()) {
+      for (const el of jsxIn(parse(file))) {
+        if (
+          tag(el) !== "Modal" ||
+          attr(el, "presentationStyle") !== "fullScreen"
+        )
+          continue;
+        const at = `${file}:${parse(file).getLineAndCharacterOfPosition(el.getStart()).line + 1}`;
+        const exception = exceptionOf(el);
+        if (exception) {
+          if ((exception[1] ?? "") < today)
+            problems.push(`${at}: its sync-pill-exception expired`);
+        } else if (!showsPill(file, el))
+          problems.push(`${at}: a full-screen Modal with no sync pill`);
+      }
+    }
+    assert.deepEqual(problems, [], FIX);
+  });
+
+  it("lets only the shell's own bars place the pill", () => {
+    const problems: string[] = [];
+    for (const file of files()) {
+      if (
+        !file.startsWith("shell/") &&
+        /\bSyncPill\b/.test(source(`../src/${file}`))
+      )
+        problems.push(`${file} names SyncPill`);
+      for (const el of jsxIn(parse(file))) {
+        if (tag(el) !== "BarPill") continue;
+        const where = enclosing(el) ?? "";
+        if (!SHELL_BARS[file]?.includes(where))
+          problems.push(`${file} (${where}) places BarPill by hand`);
+      }
+    }
+    assert.deepEqual(problems, [], `${FIX}; never place it by hand`);
   });
 
   it("scrolls Today's and Inbox's large title and site line away, and pins only the bar with the pill", () => {

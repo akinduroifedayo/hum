@@ -82,6 +82,7 @@ export function RolesSheet({
         />
       ) : null}
       <ScreenBar
+        kind="sheet"
         title={title}
         leading={
           ios ? (
