@@ -449,7 +449,7 @@ test("a phone with no signal makes a work order and overrides it; Hum counts fro
   const pulled = phone.store.records("site_priority_setting");
   assert.equal(pulled.length, 1);
   assert.equal(
-    (pulled[0]?.data.targets as Record<string, number>)["2"],
+    (pulled[0]?.data.targets as Record<string, number> | undefined)?.["2"],
     12 * 60,
   );
 
