@@ -186,6 +186,7 @@ const FLAG_STATUS = {
     409
   >),
   flag_not_raiser: 403,
+  id_taken: 409,
   invalid: 400,
   bad_request: 400,
   role_refused: 403,

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type AssetFlagsView,
@@ -48,7 +49,10 @@ export interface FlagsService {
   ): Promise<{ flag: Flag } | FlagError>;
   /** The JPEG bytes, for someone who may see a flag holding it. */
   photo(personId: string, id: string): Promise<{ jpeg: Buffer } | FlagError>;
-  /** The flags added as or attached to an asset, for anyone who reads it. */
+  /**
+   * For anyone who reads the asset: the flags added as or attached to it
+   * that they may see, and the photos kept on it.
+   */
   forAsset(
     personId: string,
     assetId: string,
@@ -82,6 +86,12 @@ function toFlag(row: unknown): Flag {
   const flag = flagOf(row);
   if (!flag) throw new Error("equipment_flag row does not read as a flag");
   return flag;
+}
+
+function isIdTaken(err: unknown): boolean {
+  return (
+    err instanceof pg.DatabaseError && err.constraint === "equipment_flag_pkey"
+  );
 }
 
 /** The rule the database refused, when that is what `err` is. */
@@ -244,6 +254,49 @@ export function createFlagsService({ pool }: { pool: Pool }): FlagsService {
     return made.id;
   }
 
+  /**
+   * A create sent again with the same id: the flag this person raised at
+   * this site with these fields and photo, as Hum holds it now, or id_taken.
+   */
+  async function earlierCreate(
+    personId: string,
+    siteId: string,
+    input: FlagInput,
+  ): Promise<{ flag: Flag; created: false } | FlagError> {
+    const res = await pool.query<{
+      after_value: Record<string, unknown>;
+      created_by: string;
+      photo: string | null;
+    }>(
+      `SELECT e.after_value, e.created_by, p.data AS photo
+       FROM audit_entry e
+       LEFT JOIN equipment_flag_photo p
+         ON p.id::text = e.after_value ->> 'photo_id'
+       WHERE e.table_name = 'equipment_flag' AND e.record_id = $1
+         AND e.action = 'create'`,
+      [input.id],
+    );
+    const made = res.rows[0];
+    const sent = {
+      site_id: siteId,
+      name: input.name.trim(),
+      location_id: input.location_id,
+      near_asset_id: input.near_asset_id,
+      note: flagNoteValue(input.note),
+    };
+    if (
+      !made ||
+      made.created_by !== personId ||
+      made.photo !== input.photo ||
+      !isDeepStrictEqual(
+        Object.keys(sent).map((k) => made.after_value[k] ?? null),
+        Object.values(sent),
+      )
+    )
+      return { error: "id_taken" };
+    return { flag: await readFlag(pool, input.id as string), created: false };
+  }
+
   return {
     async list(personId, siteId) {
       const held = await visibleSite(pool, personId, siteId);
@@ -272,35 +325,40 @@ export function createFlagsService({ pool }: { pool: Pool }): FlagsService {
       if (problem) return problem;
       if (input.id) {
         const taken = await pool.query(
-          `SELECT ${FLAG_COLUMNS} FROM equipment_flag f WHERE f.id = $1`,
+          "SELECT 1 FROM equipment_flag WHERE id = $1",
           [input.id],
         );
-        const earlier = taken.rows[0] as { raised_by: string; site_id: string };
-        if (earlier)
-          return earlier.raised_by === personId && earlier.site_id === siteId
-            ? { flag: toFlag(earlier), created: false }
-            : { error: "bad_request" };
+        if ((taken.rowCount ?? 0) > 0)
+          return earlierCreate(personId, siteId, input);
       }
-      return write(personId, async (tx) => {
-        await actAs(tx, held, "flagEquipment");
-        const photoId =
-          input.photo === null
-            ? null
-            : await savePhoto(tx, siteId, input.photo);
-        const fields: NewFlag = {
-          name: input.name.trim(),
-          location_id: input.location_id,
-          near_asset_id: input.near_asset_id,
-          note: flagNoteValue(input.note),
-          photo_id: photoId,
-        };
-        const made = await createRecord(tx, "equipment_flag", {
-          ...(input.id ? { id: input.id } : {}),
-          site_id: siteId,
-          ...fields,
+      try {
+        return await write(personId, async (tx) => {
+          await actAs(tx, held, "flagEquipment");
+          const photoId =
+            input.photo === null
+              ? null
+              : await savePhoto(tx, siteId, input.photo);
+          const fields: NewFlag = {
+            name: input.name.trim(),
+            location_id: input.location_id,
+            near_asset_id: input.near_asset_id,
+            note: flagNoteValue(input.note),
+            photo_id: photoId,
+          };
+          const made = await createRecord(tx, "equipment_flag", {
+            ...(input.id ? { id: input.id } : {}),
+            site_id: siteId,
+            ...fields,
+          });
+          return { flag: await readFlag(tx.client, made.id), created: true };
         });
-        return { flag: await readFlag(tx.client, made.id), created: true };
-      });
+      } catch (err) {
+        // The same create raced in twice: the loser rolled back, its photo
+        // with it, and answers with the flag that won.
+        if (input.id && isIdTaken(err))
+          return earlierCreate(personId, siteId, input);
+        throw err;
+      }
     },
 
     async command(personId, id, command, photo = null) {
@@ -354,7 +412,8 @@ export function createFlagsService({ pool }: { pool: Pool }): FlagsService {
         `SELECT 1 FROM equipment_flag_photo p
          WHERE p.id = $1 AND (p.created_by = $2 OR $3
            OR EXISTS (SELECT 1 FROM equipment_flag f
-                      WHERE f.photo_id = p.id AND f.photo_on_asset))`,
+                      WHERE f.photo_id = p.id AND f.photo_on_asset
+                        AND f.status = 'added'))`,
         [id, personId, mayDo(held, "handleEquipmentFlag")],
       );
       if (allowed.rowCount === 0) return { error: "not_found" };
@@ -368,15 +427,28 @@ export function createFlagsService({ pool }: { pool: Pool }): FlagsService {
         [personId, assetId],
       );
       const site = res.rows[0]?.site_id;
-      if (!site || !(await visibleSite(pool, personId, site)))
-        return { error: "not_found" };
+      const held = site ? await visibleSite(pool, personId, site) : null;
+      if (!held) return { error: "not_found" };
+      // A flag's details stay with its raiser and handlers, even once added
+      // (rule 9); a photo kept on the asset is the asset's, for every reader.
       const flags = await pool.query(
         `SELECT ${FLAG_COLUMNS} FROM equipment_flag f
          WHERE f.asset_id = $1 AND f.status = 'added'
+           AND ${flagVisibleTo("$2", "$3")}
+         ORDER BY f.handled_at, f.id`,
+        [assetId, personId, mayDo(held, "handleEquipmentFlag")],
+      );
+      const kept = await pool.query<{ photo_id: string }>(
+        `SELECT f.photo_id FROM equipment_flag f
+         WHERE f.asset_id = $1 AND f.status = 'added' AND f.photo_on_asset
+           AND f.photo_id IS NOT NULL
          ORDER BY f.handled_at, f.id`,
         [assetId],
       );
-      return { flags: flags.rows.map(toFlag) };
+      return {
+        flags: flags.rows.map(toFlag),
+        kept_photos: kept.rows.map((r) => r.photo_id),
+      };
     },
   };
 }

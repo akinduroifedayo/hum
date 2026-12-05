@@ -15,6 +15,7 @@ import {
   MAX_FLAG_PHOTO_LENGTH,
   mayChangeFlag,
   OPENING_FLAG_FILTER,
+  parseAssetFlagsView,
   parseFlagCommand,
   roles,
   suggestedParent,
@@ -172,6 +173,19 @@ describe("a flag from a sync row", () => {
     assert.equal(read?.raised_at, "2026-12-01T09:00:00.000Z");
     assert.equal(read?.version, 2);
     assert.equal(flagOf({ id: F1, status: "lost" }), null);
+  });
+
+  it("reads an asset's flags apart from the photos kept on it", () => {
+    const P1 = "00000000-0000-4000-8000-0000000000D1";
+    assert.deepEqual(parseAssetFlagsView({ flags: [], kept_photos: [P1] }), {
+      flags: [],
+      kept_photos: [P1.toLowerCase()],
+    });
+    assert.equal(parseAssetFlagsView({ flags: [] }), null, "kept photos named");
+    assert.equal(
+      parseAssetFlagsView({ flags: [], kept_photos: ["not an id"] }),
+      null,
+    );
   });
 });
 

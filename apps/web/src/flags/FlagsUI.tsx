@@ -1,4 +1,5 @@
 import {
+  type AssetFlagsView,
   type AssetRow,
   attachChoices,
   type Flag,
@@ -374,6 +375,7 @@ export function FlagRail({ flags, site }: { flags: Flags; site: FlagSite }) {
                       asset_id: asset.id,
                       from: "dismissed",
                     });
+                    if ("left" in result) return;
                     if (result.ok) {
                       dispatch({ type: "refusal_done" });
                       site.notify(words.attached, true);
@@ -695,6 +697,7 @@ function FlagForm({
           photo: photo ?? null,
         });
     setBusy(false);
+    if ("left" in result) return;
     if (result.ok) {
       site.notify(editing ? words.edited : words.raised, true);
       onClose();
@@ -864,6 +867,7 @@ function WithdrawDialog({
         setBusy(true);
         const result = await flags.command(flag, { kind: "withdraw" });
         setBusy(false);
+        if ("left" in result) return;
         if (result.ok) {
           site.notify(words.withdrawn, true);
           onClose();
@@ -926,6 +930,7 @@ function DismissDialog({
         setBusy(true);
         const result = await flags.command(flag, { kind: "dismiss", reason });
         setBusy(false);
+        if ("left" in result) return;
         if (result.ok) {
           site.notify(words.dismissed, true);
           onClose();
@@ -1020,6 +1025,7 @@ function AttachDialog({
           from: "waiting",
         });
         setBusy(false);
+        if ("left" in result) return;
         if (result.ok) {
           site.notify(words.attached, true);
           onClose();
@@ -1137,6 +1143,7 @@ function AddDialog({
           keepPhoto,
         );
         setBusy(false);
+        if ("left" in result) return;
         if (result.ok) {
           site.notify(words.added, true);
           onClose();
@@ -1242,26 +1249,32 @@ function AddDialog({
   );
 }
 
-/** An asset's flags in its rail: who flagged it, and the photo kept on it. */
+const NO_ASSET_FLAGS: AssetFlagsView = { flags: [], kept_photos: [] };
+
+/**
+ * An asset's flags in its rail: the photo kept on it, for every reader, and
+ * who flagged it, for its raiser and handlers (rule 9).
+ */
 export function AssetFlagsCard({
   load,
 }: {
-  load: (onLoaded: (flags: Flag[]) => void) => () => void;
+  load: (onLoaded: (view: AssetFlagsView) => void) => () => void;
 }): ReactNode {
-  const [flags, setFlags] = useState<Flag[]>([]);
-  useEffect(() => load(setFlags), [load]);
-  if (flags.length === 0) return null;
-  const kept = flags.find((f) => f.photo_on_asset && f.photo_id);
+  const [view, setView] = useState<AssetFlagsView>(NO_ASSET_FLAGS);
+  useEffect(() => load(setView), [load]);
+  const { flags, kept_photos } = view;
+  if (flags.length === 0 && kept_photos.length === 0) return null;
+  const kept = kept_photos[0];
   return (
     <section className="lbl-card flg-asset-card" aria-label={words.assetFlags}>
       <header className="lbl-card-head">
         <h3>{words.assetFlags}</h3>
       </header>
-      {kept?.photo_id ? (
+      {kept ? (
         <img
           className="flg-photo"
-          src={flagPhotoUrl(kept.photo_id)}
-          alt={words.photoAlt(kept.name)}
+          src={flagPhotoUrl(kept)}
+          alt={words.keptPhotoAlt}
         />
       ) : null}
       <ul className="flg-asset-list">

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createRecord, withActor } from "@hum/db";
-import type { FlagActor } from "@hum/session";
+import { type FlagActor, MAX_FLAG_PHOTO_LENGTH } from "@hum/session";
 import { FaultInjectingTransport } from "@hum/sync/testing";
 import { assetsOf } from "../../mobile/src/assets/store.ts";
 import {
@@ -14,6 +14,7 @@ import {
   leaveRefusal,
   raiseFlag,
 } from "../../mobile/src/flags/store.ts";
+import { PHOTO_PAGE_LIMIT } from "../src/sync.ts";
 import { count, startSyncHarness } from "./sync-harness.ts";
 
 const PHOTO = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP////8=";
@@ -347,4 +348,150 @@ test("a refused dismissal can be left; refusals and pull follow the role table",
   );
   await otherPhone.engine.syncUntilDrained();
   assert.equal(otherPhone.store.records("equipment_flag").length, 1);
+
+  // A photo the handler's phone holds goes when handling stops: the phone
+  // downloads the site again with only its own flags.
+  const withPhoto = raiseFlag(techPhone.store, s.site.id, {
+    name: "Pump with a photo",
+    location_id: s.line.id,
+    near_asset_id: null,
+    note: "Behind the panel",
+    photo: PHOTO,
+  });
+  assert.ok(withPhoto.ok);
+  await techPhone.engine.syncUntilDrained();
+  await otherPhone.engine.syncUntilDrained();
+  assert.equal(otherPhone.store.records("equipment_flag").length, 2);
+  assert.equal(otherPhone.store.records("equipment_flag_photo").length, 1);
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    tx.client.query(
+      `UPDATE site_member SET roles = ARRAY['Team lead'] WHERE person_id = $1 AND site_id = $2`,
+      [otherTech, s.site.id],
+    ),
+  );
+  await otherPhone.engine.syncUntilDrained();
+  assert.equal(otherPhone.store.records("equipment_flag").length, 0);
+  assert.equal(otherPhone.store.records("equipment_flag_photo").length, 0);
+});
+
+test("photo pulls stay bounded: at most six photos a pull across sites, interleaved with records, none lost", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const tech = await h.person("Marcus Bell");
+  const planner = await h.person("Dana Ruiz");
+  const siteA = await h.createSite("Flag Plant", [tech], ["Technician"]);
+  const siteB = await h.createSite("Second Plant", [tech], ["Technician"]);
+  const places = await withActor(h.pool, h.admin, async (tx) => {
+    const made: Record<string, string> = {};
+    for (const site of [siteA, siteB]) {
+      await createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: planner,
+        roles: ["Planner"],
+      });
+      made[site.id] = (
+        await createRecord(tx, "location", { site_id: site.id, name: "Line" })
+      ).id;
+    }
+    return made;
+  });
+  // Photos at the declared most, each one different.
+  const big = (i: number) =>
+    `/9j/${String(i).padStart(4, "0")}${"A".repeat(MAX_FLAG_PHOTO_LENGTH - 8)}`;
+  let faults: FaultInjectingTransport | undefined;
+  const phone = await h.device(tech, "tech-phone", (http) => {
+    faults = new FaultInjectingTransport(http, {}, 7);
+    return faults;
+  });
+  assert.ok(faults);
+  await phone.engine.syncUntilDrained();
+  const sent = new Map<string, string>();
+  const raise = (site: string, i: number) => {
+    const raised = raiseFlag(phone.store, site, {
+      name: `Pump ${i}`,
+      location_id: places[site] ?? "",
+      near_asset_id: null,
+      note: null,
+      photo: big(i),
+    });
+    assert.ok(raised.ok);
+    sent.set(raised.id, big(i));
+  };
+  // Queued with no signal, then records between them on the server.
+  faults.setProfile({ offline: true });
+  for (let i = 0; i < 4; i++) raise(siteA.id, i);
+  faults.setProfile({ offline: false });
+  await phone.engine.syncUntilDrained();
+  await withActor(h.pool, h.admin, async (tx) => {
+    for (let i = 0; i < 3; i++)
+      await createRecord(tx, "location", {
+        site_id: siteA.id,
+        name: `Bay ${i}`,
+      });
+  });
+  faults.setProfile({ offline: true });
+  for (let i = 4; i < 8; i++) raise(siteA.id, i);
+  for (let i = 8; i < 11; i++) raise(siteB.id, i);
+  faults.setProfile({ offline: false });
+  await phone.engine.syncUntilDrained();
+  assert.equal(phone.store.pendingCount(), 0);
+  // The phone keeps its own photos after they upload.
+  for (const flag of [siteA, siteB].flatMap((site) =>
+    flagsOf(phone.store, site.id, {
+      id: tech,
+      name: "Marcus Bell",
+      role: "Technician",
+    }),
+  ))
+    assert.equal(
+      flagPhotoOf(phone.store, flag.photo_id ?? ""),
+      sent.get(flag.id),
+    );
+
+  // A handler's new phone downloads both sites.
+  const pulls: { photos: number; bytes: number; more: boolean }[] = [];
+  const handler = await h.device(planner, "planner-phone", (http) => ({
+    push: (request, signal) => http.push(request, signal),
+    async pull(request, signal) {
+      const response = await http.pull(request, signal);
+      pulls.push({
+        photos: response.pages
+          .flatMap((p) => p.rows)
+          .filter((r) => r.table === "equipment_flag_photo").length,
+        bytes: Buffer.byteLength(JSON.stringify(response)),
+        more: response.pages.some((p) => p.more),
+      });
+      return response;
+    },
+  }));
+  await handler.engine.syncUntilDrained();
+  assert.ok(pulls.length >= 2, JSON.stringify(pulls));
+  for (const pull of pulls) {
+    assert.ok(pull.photos <= PHOTO_PAGE_LIMIT, JSON.stringify(pulls));
+    assert.ok(
+      pull.bytes < (PHOTO_PAGE_LIMIT + 1) * MAX_FLAG_PHOTO_LENGTH,
+      `a pull carried ${pull.bytes} bytes`,
+    );
+  }
+  assert.equal(
+    pulls.reduce((n, p) => n + p.photos, 0),
+    11,
+    "every photo once",
+  );
+  const actor = { id: planner, name: "Dana Ruiz", role: "Planner" as const };
+  const held = [siteA, siteB].flatMap((site) =>
+    flagsOf(handler.store, site.id, actor),
+  );
+  assert.equal(held.length, 11);
+  for (const flag of held)
+    assert.equal(
+      flagPhotoOf(handler.store, flag.photo_id ?? ""),
+      sent.get(flag.id),
+    );
+  assert.equal(
+    handler.store.records("location").filter((r) => r.site_id === siteA.id)
+      .length,
+    4,
+    "records between the photos arrive too",
+  );
 });

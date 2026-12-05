@@ -145,6 +145,7 @@ export const flagsCopy = {
   assetFlagLine: (name: string, addedNew: boolean) =>
     addedNew ? `Added from ${name}’s flag` : `${name}’s flag attached`,
   photoAlt: (name: string) => `Photo flagged as ${name}`,
+  keptPhotoAlt: "Photo kept on this asset from a flag",
   noConnection: "No connection. Try again when you’re back online.",
 };
 

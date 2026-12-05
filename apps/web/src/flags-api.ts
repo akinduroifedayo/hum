@@ -43,7 +43,12 @@ export function flagPhotoUrl(photoId: string): string {
   return `/api/flag-photos/${encodeURIComponent(photoId)}`;
 }
 
-const SIMPLE = new Set(["not_found", "role_refused", "bad_request"]);
+const SIMPLE = new Set([
+  "not_found",
+  "role_refused",
+  "bad_request",
+  "id_taken",
+]);
 
 export function parseFlagError(body: unknown): FlagError | null {
   if (typeof body !== "object" || body === null || !("error" in body))

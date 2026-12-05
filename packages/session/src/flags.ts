@@ -124,6 +124,8 @@ export type FlagError =
   | { error: "not_found" }
   | { error: "role_refused" }
   | { error: "bad_request" }
+  /** A create's id is another flag, or this person's with other fields. */
+  | { error: "id_taken" }
   | { error: "invalid"; field: FlagTextField; problem: FlagTextProblem }
   | { error: FlagRefusal };
 
@@ -339,9 +341,16 @@ export interface FlagsView {
   may_handle: boolean;
 }
 
-/** `GET /api/assets/:id/flags`: the flags added as or attached to an asset. */
+/**
+ * `GET /api/assets/:id/flags`: the flags added as or attached to an asset
+ * that the person may see (their own, or every one when they may handle
+ * flags), and the photos kept on the asset, which anyone who reads the asset
+ * sees without the flag behind them.
+ */
 export interface AssetFlagsView {
   flags: Flag[];
+  /** Photo ids, oldest first. */
+  kept_photos: string[];
 }
 
 function flagList(value: unknown): Flag[] | null {
@@ -371,7 +380,9 @@ export function parseFlagsView(body: unknown): FlagsView | null {
 export function parseAssetFlagsView(body: unknown): AssetFlagsView | null {
   if (!isObject(body)) return null;
   const flags = flagList(body.flags);
-  return flags ? { flags } : null;
+  const kept = body.kept_photos;
+  if (!flags || !Array.isArray(kept) || !kept.every(isId)) return null;
+  return { flags, kept_photos: kept.map((k) => k.toLowerCase()) };
 }
 
 /** Who a phone shows as acting on its own queued commands. */

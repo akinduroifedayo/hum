@@ -148,6 +148,14 @@ interface Cursor {
 
 const START: Cursor = { txidFloor: 0n, after: null, nextTxidFloor: null };
 
+/**
+ * Flag photos are up to about 1 MB of base64 each (#98), so one pull carries
+ * at most six, about 8.4 MB, whatever its page size; the rest come on the
+ * pulls after it.
+ */
+export const PHOTO_PAGE_LIMIT = 6;
+const PHOTO_TABLE = "equipment_flag_photo";
+
 function encodeCursor(epoch: string, c: Cursor): string {
   return `${epoch}:${c.txidFloor}.${c.after ?? ""}.${c.nextTxidFloor ?? ""}`;
 }
@@ -345,11 +353,14 @@ export function createSyncService({
   pool,
   registry = SYNC_REGISTRY,
   pageSize = 500,
+  photoPageLimit = PHOTO_PAGE_LIMIT,
   now = Date.now,
 }: {
   pool: Pool;
   registry?: readonly SyncedTable[];
   pageSize?: number;
+  /** The most flag photos one pull carries, across every site's page. */
+  photoPageLimit?: number;
   /** The server's clock, for the Undo time. */
   now?: () => number;
 }): SyncService {
@@ -1676,35 +1687,59 @@ export function createSyncService({
   // Flags and their photos show to their raiser and to handlers (#98).
   const FLAG_TABLES = new Set(["equipment_flag", "equipment_flag_photo"]);
   const projectsFlags = registry.some((t) => FLAG_TABLES.has(t.table));
-  const person = "$5";
-  const handlesParam = projectsConflicts ? "$8" : "$6";
+  const projectsPhotos = tables.has(PHOTO_TABLE);
+  const params = (() => {
+    let n = 4;
+    const person = projectsConflicts || projectsFlags ? `$${++n}` : "";
+    const seesAll = projectsConflicts ? `$${++n}` : "";
+    const seesDetails = projectsConflicts ? `$${++n}` : "";
+    const handles = projectsFlags ? `$${++n}` : "";
+    const photos = projectsPhotos ? `$${++n}` : "";
+    return { person, seesAll, seesDetails, handles, photos };
+  })();
   const pageSql = (() => {
-    const parts = registry.map(
-      (t) =>
-        `SELECT '${t.table}' AS table_name, x.sync_seq,
+    const where = (t: SyncedTable) =>
+      `WHERE x.${scopeColumn(t)} = $1 AND x.sync_txid >= $2::xid8
+           AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)${
+             FLAG_TABLES.has(t.table)
+               ? `\n           AND (${params.handles}::boolean OR x.created_by = ${params.person}::text)`
+               : ""
+           }`;
+    const parts = registry.map((t) =>
+      t.table === PHOTO_TABLE
+        ? // Photos are large: only the pull's photo allowance, plus one more
+          // with no bytes as the sentinel that ends the page before it.
+          `(SELECT '${t.table}' AS table_name, p.sync_seq,
+                CASE WHEN p.n <= ${params.photos}::int
+                     THEN to_jsonb(p.x) - 'sync_txid' END AS row
+         FROM (SELECT x, x.sync_seq, row_number() OVER (ORDER BY x.sync_seq) AS n
+               FROM ${ident(t.table)} x
+               ${where(t)}
+               ORDER BY x.sync_seq LIMIT ${params.photos}::int + 1) p)`
+        : `SELECT '${t.table}' AS table_name, x.sync_seq,
                 ${
                   t.table === "sync_conflict"
-                    ? "hum_conflict_view(x, CASE WHEN $7 OR x.route = 'review_queue' THEN $5 ELSE '' END, $6)"
+                    ? `hum_conflict_view(x, CASE WHEN ${params.seesDetails} OR x.route = 'review_queue' THEN ${params.person} ELSE '' END, ${params.seesAll})`
                     : `${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}(to_jsonb(x) - 'sync_txid')`
                 } AS row
          FROM ${ident(t.table)} x
-         WHERE x.${scopeColumn(t)} = $1 AND x.sync_txid >= $2::xid8
-           AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)${
-             FLAG_TABLES.has(t.table)
-               ? `\n           AND (${handlesParam}::boolean OR x.created_by = ${person}::text)`
-               : ""
-           }`,
+         ${where(t)}`,
     );
     if (projectsConflicts)
       parts.push(`SELECT 'sync_refusal_ack' AS table_name, ch.sync_seq,
         jsonb_build_object('id', hum_refusal_target(ch), 'version', 1, 'field_versions', '{}'::jsonb) AS row
         FROM sync_change ch
-        WHERE ch.site_id = $1 AND ch.person_id = $5 AND ch.sync_txid >= $2::xid8
+        WHERE ch.site_id = $1 AND ch.person_id = ${params.person} AND ch.sync_txid >= $2::xid8
           AND ($3::bigint IS NULL OR ch.sync_seq > $3::bigint)
           AND hum_refusal_target(ch) IS NOT NULL`);
     return `${parts.join("\nUNION ALL\n")}\nORDER BY sync_seq LIMIT $4`;
   })();
 
+  /**
+   * One site's next page. `photos` is how many flag photos this pull may
+   * still carry; a page stops before the first photo past it and says there
+   * is more, so one pull never carries more than `photoPageLimit` photos.
+   */
   async function readPage(
     db: PoolClient,
     epoch: string,
@@ -1716,11 +1751,12 @@ export function createSyncService({
       visibility: ReturnType<typeof conflictVisibility>;
       handlesFlags: boolean;
     },
-  ): Promise<PullPage> {
+    photos: number,
+  ): Promise<{ page: PullPage; photos: number }> {
     const res = await db.query<{
       table_name: string;
       sync_seq: string;
-      row: ServerRow;
+      row: ServerRow | null;
     }>(pageSql, [
       siteId,
       String(cursor.txidFloor),
@@ -1731,24 +1767,37 @@ export function createSyncService({
         ? [viewer.visibility === "everyone", viewer.visibility !== "marker"]
         : []),
       ...(projectsFlags ? [viewer.handlesFlags] : []),
+      ...(projectsPhotos ? [photos] : []),
     ]);
-    const more = res.rows.length > pageSize;
-    const rows = res.rows.slice(0, pageSize);
+    const sentinel = res.rows.findIndex(
+      (r) => r.table_name === PHOTO_TABLE && r.row === null,
+    );
+    const more = sentinel !== -1 || res.rows.length > pageSize;
+    const rows = res.rows.slice(
+      0,
+      sentinel === -1 ? pageSize : Math.min(sentinel, pageSize),
+    ) as { table_name: string; sync_seq: string; row: ServerRow }[];
     const nextTxidFloor =
       cursor.nextTxidFloor === null || xmin < cursor.nextTxidFloor
         ? xmin
         : cursor.nextTxidFloor;
     const last = rows.at(-1)?.sync_seq ?? cursor.after;
     return {
-      site_id: siteId,
-      cursor: encodeCursor(
-        epoch,
-        more
-          ? { txidFloor: cursor.txidFloor, after: last, nextTxidFloor }
-          : { txidFloor: nextTxidFloor, after: null, nextTxidFloor: null },
-      ),
-      rows: rows.map((r) => ({ table: r.table_name, row: r.row })),
-      more,
+      page: {
+        site_id: siteId,
+        cursor: encodeCursor(
+          epoch,
+          !more
+            ? { txidFloor: nextTxidFloor, after: null, nextTxidFloor: null }
+            : last === null
+              ? // Nothing fit before the sentinel: start this site again later.
+                cursor
+              : { txidFloor: cursor.txidFloor, after: last, nextTxidFloor },
+        ),
+        rows: rows.map((r) => ({ table: r.table_name, row: r.row })),
+        more,
+      },
+      photos: photos - rows.filter((r) => r.table_name === PHOTO_TABLE).length,
     };
   }
 
@@ -1846,21 +1895,24 @@ export function createSyncService({
           .map(({ site_id }) => site_id)
           .filter((site) => mayDo(heldAt(roles, site), "readSiteRecords"));
         const pages: PullPage[] = [];
-        for (const site of sites)
-          pages.push(
-            await readPage(
-              client,
-              siteEpoch(site),
-              site,
-              cursors.get(site)?.cursor ?? START,
-              xmin,
-              {
-                personId: who.person_id,
-                visibility: visibility(site),
-                handlesFlags: handlesFlags(site),
-              },
-            ),
+        let photos = photoPageLimit;
+        for (const site of sites) {
+          const read = await readPage(
+            client,
+            siteEpoch(site),
+            site,
+            cursors.get(site)?.cursor ?? START,
+            xmin,
+            {
+              personId: who.person_id,
+              visibility: visibility(site),
+              handlesFlags: handlesFlags(site),
+            },
+            photos,
           );
+          pages.push(read.page);
+          photos = read.photos;
+        }
         const access = await client.query<Author>(
           "SELECT access_generation FROM person WHERE id = $1",
           [who.person_id],

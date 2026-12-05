@@ -11,7 +11,20 @@ import {
  * The web's equipment flags (#98): one reducer for the list, its filter, the
  * open flag and the dialog over it. Handlers see Flags to handle; anyone who
  * may flag sees Your flags.
+ *
+ * The shell stays open across a site switch or a role change, so the state
+ * belongs to one scope (`flagsScope`): opening another starts it over, and
+ * an answer asked for in another scope is dropped.
  */
+
+/** Who is looking, where, and what they may do with flags there. */
+export function flagsScope(
+  personId: string,
+  siteId: string,
+  may: { flag: boolean; handle: boolean },
+): string {
+  return `${personId}/${siteId}/${may.flag ? "flag" : ""}+${may.handle ? "handle" : ""}`;
+}
 
 export type FlagsLoad =
   | { kind: "loading" }
@@ -44,6 +57,8 @@ export interface FlagRefusal {
 }
 
 export interface FlagsState {
+  /** The scope this state belongs to. */
+  key: string;
   load: FlagsLoad;
   /** Which list the panel shows; handlers open on Flags to handle. */
   list: "handle" | "yours";
@@ -53,26 +68,34 @@ export interface FlagsState {
   refusal: FlagRefusal | null;
 }
 
-export type FlagsAction =
-  | { type: "loading" }
+/** What Hum answered, for the scope it was asked in. */
+type Answer =
   | { type: "loaded"; view: FlagsView }
   | { type: "failed" }
+  | { type: "saved"; flag: Flag }
+  | { type: "refused"; refusal: FlagRefusal; flag: Flag | null };
+
+export type FlagsAction =
+  | { type: "opened"; key: string }
+  | { type: "loading" }
+  | (Answer & { key: string })
   | { type: "list"; list: "handle" | "yours" }
   | { type: "filter"; filter: Partial<FlagListFilter> }
   | { type: "select"; id: string | null }
   | { type: "dialog"; dialog: FlagDialog }
-  | { type: "saved"; flag: Flag }
-  | { type: "refused"; refusal: FlagRefusal; flag: Flag | null }
   | { type: "refusal_done" };
 
-export const initialFlags: FlagsState = {
-  load: { kind: "loading" },
-  list: "handle",
-  filter: OPENING_FLAG_FILTER,
-  selected: null,
-  dialog: { kind: "none" },
-  refusal: null,
-};
+export function openFlags(key: string): FlagsState {
+  return {
+    key,
+    load: { kind: "loading" },
+    list: "handle",
+    filter: OPENING_FLAG_FILTER,
+    selected: null,
+    dialog: { kind: "none" },
+    refusal: null,
+  };
+}
 
 function withFlag(view: FlagsView, flag: Flag): FlagsView {
   const others = view.flags.filter((f) => f.id !== flag.id);
@@ -90,7 +113,11 @@ export function flagsReducer(
   state: FlagsState,
   action: FlagsAction,
 ): FlagsState {
+  if ("key" in action && action.key !== state.key)
+    return action.type === "opened" ? openFlags(action.key) : state;
   switch (action.type) {
+    case "opened":
+      return state;
     case "loading":
       return state.load.kind === "loaded"
         ? state

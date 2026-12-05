@@ -5,7 +5,8 @@ import { createFlagsApi, parseFlagError } from "../src/flags-api.ts";
 import { flagErrorText, flagsCopy } from "../src/flags-copy.ts";
 import {
   flagsReducer,
-  initialFlags,
+  flagsScope,
+  openFlags,
   photoFromDataUrl,
   photoScale,
   selectedFlag,
@@ -16,6 +17,8 @@ import { assertNoBannedTerms, designMd } from "./glossary.ts";
 const SITE = "00000000-0000-4000-8000-0000000000a1";
 const LINE = "00000000-0000-4000-8000-000000000001";
 const ME = "00000000-0000-4000-8000-0000000000c1";
+const KEY = flagsScope(ME, SITE, { flag: true, handle: true });
+const initialFlags = openFlags(KEY);
 
 function flag(n: number, over: Partial<Flag> = {}): Flag {
   return {
@@ -58,6 +61,7 @@ describe("the flags panel", () => {
     const handled = flag(2, { status: "dismissed", reason: "Dup" });
     const handler = flagsReducer(initialFlags, {
       type: "loaded",
+      key: KEY,
       view: view([flag(1), handled], true),
     });
     assert.equal(handler.list, "handle");
@@ -75,6 +79,7 @@ describe("the flags panel", () => {
 
     const raiser = flagsReducer(initialFlags, {
       type: "loaded",
+      key: KEY,
       view: view([flag(1), handled], false),
     });
     assert.equal(raiser.list, "yours");
@@ -89,10 +94,12 @@ describe("the flags panel", () => {
   it("puts a saved flag first, recounts and opens it", () => {
     const loaded = flagsReducer(initialFlags, {
       type: "loaded",
+      key: KEY,
       view: view([flag(1)], true),
     });
     const saved = flagsReducer(loaded, {
       type: "saved",
+      key: KEY,
       flag: flag(1, { status: "added", asset_id: LINE }),
     });
     assert.equal(
@@ -106,10 +113,12 @@ describe("the flags panel", () => {
   it("keeps a refused handler's asset on the refusal card until they choose", () => {
     const loaded = flagsReducer(initialFlags, {
       type: "loaded",
+      key: KEY,
       view: view([flag(1)], true),
     });
     const refused = flagsReducer(loaded, {
       type: "refused",
+      key: KEY,
       refusal: {
         flag_id: flag(1).id,
         asset: { id: LINE, code: "AST-0492", name: "CIP Booster Pump BP-2" },
@@ -119,6 +128,66 @@ describe("the flags panel", () => {
     assert.equal(refused.refusal?.asset?.code, "AST-0492");
     assert.equal(selectedFlag(refused)?.status, "dismissed");
     assert.equal(flagsReducer(refused, { type: "refusal_done" }).refusal, null);
+  });
+
+  it("drops answers asked at another site or with other flag roles", () => {
+    const OTHER = "00000000-0000-4000-8000-0000000000a2";
+    const handlerHere = flagsReducer(initialFlags, {
+      type: "loaded",
+      key: KEY,
+      view: view([flag(1), flag(2)], true),
+    });
+    const withDialog = flagsReducer(
+      flagsReducer(handlerHere, { type: "select", id: flag(1).id }),
+      { type: "dialog", dialog: { kind: "dismiss", flag: flag(1) } },
+    );
+    // A Technician at the other site: only their own flags, no handling.
+    const there = flagsScope(ME, OTHER, { flag: true, handle: false });
+    const opened = flagsReducer(withDialog, { type: "opened", key: there });
+    assert.equal(opened.load.kind, "loading");
+    assert.equal(opened.dialog.kind, "none");
+    assert.equal(opened.selected, null);
+    assert.equal(opened.refusal, null);
+
+    // Late answers from the first site change nothing here.
+    let late = flagsReducer(opened, {
+      type: "loaded",
+      key: KEY,
+      view: view([flag(1), flag(2)], true),
+    });
+    late = flagsReducer(late, { type: "saved", key: KEY, flag: flag(3) });
+    late = flagsReducer(late, {
+      type: "refused",
+      key: KEY,
+      refusal: { flag_id: flag(1).id, asset: null },
+      flag: flag(1, { status: "dismissed" }),
+    });
+    late = flagsReducer(late, { type: "failed", key: KEY });
+    assert.deepEqual(late, opened);
+
+    const own = flagsReducer(late, {
+      type: "loaded",
+      key: there,
+      view: view([flag(4, { site_id: OTHER })], false),
+    });
+    assert.equal(own.list, "yours");
+    assert.deepEqual(
+      own.load.kind === "loaded" && own.load.view.flags.map((f) => f.id),
+      [flag(4).id],
+    );
+
+    // The same site after a role change is a new scope too.
+    const demoted = flagsScope(ME, SITE, { flag: true, handle: false });
+    assert.notEqual(demoted, KEY);
+    assert.equal(
+      flagsReducer(handlerHere, { type: "opened", key: demoted }).load.kind,
+      "loading",
+    );
+    assert.equal(
+      flagsReducer(handlerHere, { type: "opened", key: KEY }),
+      handlerHere,
+      "opening the same scope keeps it",
+    );
   });
 
   it("shrinks photos and sends only base64 JPEG", () => {

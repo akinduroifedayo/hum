@@ -15,6 +15,7 @@ interface Answer {
   problem?: string;
   flag: Flag;
   flags: Flag[];
+  kept_photos: string[];
   waiting_count: number;
   may_handle: boolean;
   entries?: Array<{ name: string; action: string }>;
@@ -307,16 +308,29 @@ test("handlers add, attach or dismiss with a reason; the asset keeps its link", 
   assert.equal(added.body.flag.photo_on_asset, true);
   assert.equal(added.body.flag.handled_role, "Planner");
 
-  // Anyone who reads the asset sees the link and the kept photo.
-  const linked = await s.call("Viewer", "GET", `/api/assets/${assetId}/flags`);
-  assert.deepEqual(
-    linked.body.flags.map((f: Flag) => f.id),
-    [flag.id],
-  );
-  assert.equal(
-    (await s.call("Viewer", "GET", `/api/flag-photos/${flag.photo_id}`)).status,
-    200,
-  );
+  // The raiser and handlers see the flag behind the asset; anyone else who
+  // reads the asset sees only the photo kept on it (rule 9).
+  const onAsset = async (role: Role) =>
+    (await s.call(role, "GET", `/api/assets/${assetId}/flags`)).body as {
+      flags: Flag[];
+      kept_photos: string[];
+    };
+  for (const role of ["Technician", "Planner"] as const)
+    assert.deepEqual(
+      (await onAsset(role)).flags.map((f) => f.id),
+      [flag.id],
+      role,
+    );
+  for (const role of ["Viewer", "Team lead", "Requester"] as const) {
+    const seen = await onAsset(role);
+    if (role === "Requester") continue;
+    assert.deepEqual(seen, { flags: [], kept_photos: [flag.photo_id] }, role);
+    assert.equal(
+      (await s.call(role, "GET", `/api/flag-photos/${flag.photo_id}`)).status,
+      200,
+      role,
+    );
+  }
 
   const second = (await s.raise("Team lead", { name: "Same pump" })).body
     .flag as Flag;
@@ -327,8 +341,23 @@ test("handlers add, attach or dismiss with a reason; the asset keeps its link", 
     { asset_id: assetId, from: "waiting" },
   );
   assert.equal(attached.body.flag.added_new, false);
-  const both = await s.call("Viewer", "GET", `/api/assets/${assetId}/flags`);
-  assert.equal(both.body.flags.length, 2);
+  assert.equal((await onAsset("Supervisor")).flags.length, 2);
+  assert.deepEqual(
+    (await onAsset("Team lead")).flags.map((f) => f.id),
+    [second.id],
+    "only their own",
+  );
+  assert.deepEqual(await onAsset("Viewer"), {
+    flags: [],
+    kept_photos: [flag.photo_id],
+  });
+  const viewerTrail = await s.call(
+    "Viewer",
+    "GET",
+    `/api/sites/${s.site.id}/audit?table=asset&record=${assetId}&activity=Flags`,
+  );
+  assert.equal(viewerTrail.status, 200);
+  assert.deepEqual(viewerTrail.body.entries, [], "no flag entries");
 
   const activity = await s.call(
     "Planner",
@@ -398,13 +427,59 @@ test("a retried raise applies once, and a raise for another site's place is refu
   assert.equal(first.status, 201);
   assert.equal(again.status, 200);
   assert.equal(again.body.flag.id, id);
-  assert.equal(
-    (await s.raise("Team lead", { id })).status,
-    400,
+  assert.deepEqual(
+    (await s.raise("Team lead", { id })).body,
+    { error: "id_taken" },
     "someone else's id",
+  );
+  assert.equal(
+    (await s.raise("Technician", { id, name: "Another pump" })).status,
+    409,
+    "the same id with other words",
   );
   const stray = await s.raise("Technician", { location_id: s.yard.id });
   assert.equal(stray.body.error, "flag_location_missing");
   const tooBig = await s.raise("Technician", { photo: "iVBORw0KGgo=" });
   assert.equal(tooBig.body.problem, "not_jpeg");
+});
+
+test("the same raise sent at once converges on one flag, one photo and matching answers", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  for (let round = 0; round < 3; round++) {
+    const id = randomUUID();
+    const answers = await Promise.all(
+      Array.from({ length: 4 }, () =>
+        s.raise("Technician", { id, photo: PHOTO, note: "Leaks" }),
+      ),
+    );
+    assert.deepEqual(
+      answers.map((a) => a.status).sort(),
+      [200, 200, 200, 201],
+      JSON.stringify(answers.map((a) => a.body)),
+    );
+    const flags = answers.map((a) => a.body.flag);
+    for (const flag of flags) assert.deepEqual(flag, flags[0]);
+    assert.equal(
+      await count(
+        s.h.pool,
+        "SELECT count(*) AS n FROM equipment_flag WHERE id = $1",
+        [id],
+      ),
+      1,
+    );
+  }
+  // No photo left behind by a create that lost.
+  assert.equal(
+    await count(
+      s.h.pool,
+      `SELECT count(*) AS n FROM equipment_flag_photo p
+       WHERE NOT EXISTS (SELECT 1 FROM equipment_flag f WHERE f.photo_id = p.id)`,
+    ),
+    0,
+  );
+  assert.equal(
+    await count(s.h.pool, "SELECT count(*) AS n FROM equipment_flag_photo"),
+    3,
+  );
 });

@@ -1,12 +1,25 @@
 import type { AssetDetail, Flag, FlagCommand, NewAsset } from "@hum/session";
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+} from "react";
 import type { AssetsApi } from "../assets-api.ts";
 import type { FlagsApi, FlagsFailure, RaiseFlag } from "../flags-api.ts";
-import { flagsReducer, initialFlags } from "../flags-model.ts";
+import { flagsReducer, flagsScope, openFlags } from "../flags-model.ts";
 
+/**
+ * How a flag call ended. `left`: the person switched site, or their flag
+ * roles changed, before Hum answered, so nothing of it shows here.
+ */
 export type FlagSend =
   | { ok: true; flag: Flag }
-  | { ok: false; error: FlagsFailure };
+  | { ok: false; error: FlagsFailure }
+  | { ok: false; left: true };
+
+const LEFT = { ok: false, left: true } as const;
 
 /**
  * Equipment flags at the open site (#98): the list, and every action on it.
@@ -17,20 +30,33 @@ export type FlagSend =
 export function useFlags({
   api,
   assetsApi,
+  personId,
   siteId,
+  may,
   online,
   active,
   onAssetsChanged,
 }: {
+  /** Undefined when the person may neither flag nor handle flags here. */
   api: FlagsApi | undefined;
   assetsApi: AssetsApi;
+  personId: string;
   siteId: string;
+  may: { flag: boolean; handle: boolean };
   online: boolean;
   active: boolean;
   onAssetsChanged: () => void;
 }) {
-  const [state, dispatch] = useReducer(flagsReducer, initialFlags);
+  const key = flagsScope(personId, siteId, may);
+  const [state, dispatch] = useReducer(flagsReducer, key, openFlags);
+  // The scope answers belong to: read when they arrive, never captured.
+  const scope = useRef(key);
   const loads = useRef(0);
+
+  useLayoutEffect(() => {
+    scope.current = key;
+    dispatch({ type: "opened", key });
+  }, [key]);
 
   const reload = useCallback(async () => {
     if (!api) return;
@@ -39,9 +65,11 @@ export function useFlags({
     const result = await api.list(siteId);
     if (visit !== loads.current) return;
     dispatch(
-      result.ok ? { type: "loaded", view: result.value } : { type: "failed" },
+      result.ok
+        ? { type: "loaded", key, view: result.value }
+        : { type: "failed", key },
     );
-  }, [api, siteId]);
+  }, [api, siteId, key]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a site change or coming back online loads again.
   useEffect(() => {
@@ -54,9 +82,11 @@ export function useFlags({
         { ok: true; value: Flag } | { ok: false; error: FlagsFailure }
       >,
     ): Promise<FlagSend> => {
+      const asked = scope.current;
       const result = await sent;
+      if (scope.current !== asked) return LEFT;
       if (result.ok) {
-        dispatch({ type: "saved", flag: result.value });
+        dispatch({ type: "saved", key: asked, flag: result.value });
         return { ok: true, flag: result.value };
       }
       return { ok: false, error: result.error };
@@ -89,11 +119,15 @@ export function useFlags({
       photo?: string,
     ): Promise<FlagSend> => {
       if (!api) return { ok: false, error: { error: "no_connection" } };
+      const asked = scope.current;
       const result = await finish(api.command(flag.id, sent, photo));
+      if ("left" in result) return result;
       if (!result.ok && isFirstActionError(result.error)) {
         await reload();
+        if (scope.current !== asked) return LEFT;
         dispatch({
           type: "refused",
+          key: asked,
           refusal: {
             flag_id: flag.id,
             asset:
@@ -117,10 +151,12 @@ export function useFlags({
       input: Omit<NewAsset, "id">,
       keepPhoto: boolean,
     ): Promise<FlagSend | { ok: false; asset: "refused"; detail: unknown }> => {
+      const asked = scope.current;
       const made = await assetsApi.create(siteId, {
         ...input,
         id: crypto.randomUUID(),
       });
+      if (scope.current !== asked) return LEFT;
       if (!made.ok) return { ok: false, asset: "refused", detail: made.error };
       const asset: AssetDetail = made.value;
       onAssetsChanged();

@@ -1,6 +1,6 @@
 import {
+  type AssetFlagsView,
   currentSite,
-  type Flag,
   type LabelRecord,
   mayHere,
   type Session,
@@ -346,7 +346,9 @@ export function Shell({
   const flags = useFlags({
     api: mayFlag || mayHandleFlags ? flagsProp?.api : undefined,
     assetsApi,
+    personId: assetTypes.identity.personId,
     siteId: site.id,
+    may: { flag: mayFlag, handle: mayHandleFlags },
     online: sites.online,
     active: settings === "assets",
     onAssetsChanged: assets.reload,
@@ -403,17 +405,21 @@ export function Shell({
       },
     });
   const flagsApi = flagsProp?.api;
-  const loadAssetFlags = useCallback(
-    (assetId: string) => (onLoaded: (list: Flag[]) => void) => {
-      let live = true;
-      void flagsApi?.forAsset(assetId).then((result) => {
-        if (live && result.ok) onLoaded(result.value.flags);
-      });
-      return () => {
-        live = false;
-      };
-    },
-    [flagsApi],
+  // One loader per asset, so a re-render doesn't ask again.
+  const loadAssetFlags = useMemo(
+    () =>
+      activeAssetId
+        ? (onLoaded: (view: AssetFlagsView) => void) => {
+            let live = true;
+            void flagsApi?.forAsset(activeAssetId).then((result) => {
+              if (live && result.ok) onLoaded(result.value);
+            });
+            return () => {
+              live = false;
+            };
+          }
+        : null,
+    [flagsApi, activeAssetId],
   );
   const railless =
     flagList === null &&
@@ -634,11 +640,8 @@ export function Shell({
       assets={assets}
       siteName={site.name}
       flags={
-        flagsApi ? (
-          <AssetFlagsCard
-            key={assets.activeAsset.id}
-            load={loadAssetFlags(assets.activeAsset.id)}
-          />
+        flagsApi && loadAssetFlags ? (
+          <AssetFlagsCard key={assets.activeAsset.id} load={loadAssetFlags} />
         ) : null
       }
       qrCard={qrCard({
