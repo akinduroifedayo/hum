@@ -9,6 +9,8 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  type AuditEntryView,
+  type AuditPage,
   parsePersonWithLink,
   parsePhoneSignIn,
   parseReviewRow,
@@ -21,6 +23,7 @@ import {
   createSyncService,
   REVIEW_UNDO_GRACE_MS,
 } from "../src/sync.ts";
+import { assertWordsOnly, entryValues } from "./audit-words.ts";
 import { count, type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 /**
@@ -1387,5 +1390,20 @@ describe("review queue on the server (#77)", () => {
       );
       assert.equal((await clashRow(demoted.conflict)).status, "open");
     });
+  });
+
+  it("words every late entry, decision and refusal in the site trail, never as stored (#238)", async () => {
+    const entries: AuditEntryView[] = [];
+    let cursor: string | null = "";
+    while (cursor !== null) {
+      const query: string = cursor ? `?cursor=${cursor}` : "";
+      const res = await call("GET", `/api/sites/${site.id}/audit${query}`, ADA);
+      assert.equal(res.status, 200);
+      const page = (await res.json()) as AuditPage;
+      entries.push(...page.entries);
+      cursor = page.nextCursor;
+    }
+    assert.ok(entries.some((e) => e.action === "Late entry kept as note"));
+    assertWordsOnly(entryValues(entries));
   });
 });

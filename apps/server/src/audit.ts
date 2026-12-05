@@ -7,7 +7,6 @@ import {
 } from "@hum/db";
 import {
   AI_FEATURES,
-  AI_MODE_LABELS,
   type AuditEntryView,
   type AuditError,
   type AuditExport,
@@ -20,22 +19,10 @@ import {
   auditActivityKinds,
   auditKinds,
   auditSources,
+  commandFields,
   conflictFieldLabel,
-  correctionFor,
-  criticalityOf,
-  criticalityText,
-  durationText,
-  fieldKindLabels,
-  fileSizeText,
-  hoursText,
-  isFieldKind,
   isRole,
-  isWorkOrderStatus,
-  isWorkType,
   roles,
-  siteClock,
-  workOrderStatusLabels,
-  workTypeLabels,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -46,6 +33,14 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import {
+  type AuditName,
+  auditColumn,
+  columnName,
+  readsNames,
+  type ShowContext,
+  showValue,
+} from "./audit-columns.ts";
 
 /**
  * The audit trail (#74, Foundation rule 13): a site's trail and each
@@ -60,8 +55,9 @@ import {
  *   entries for everyone who may see the trail, and account access changes
  *   and sign-in locks for site Admins.
  *
- * Emails show only to someone who manages people at the site, at any depth
- * of a value, and secrets never show. Entries are never changed.
+ * Emails show only to someone who manages people at the site, and secrets
+ * never show. Every value reads as `audit-columns.ts` words it. Entries are
+ * never changed.
  */
 
 type Db = Pool | PoolClient;
@@ -107,14 +103,6 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "sync_conflict",
   "site_ai_setting",
 ];
-const SECRET_KEYS: ReadonlySet<string> = new Set([
-  "password_hash",
-  "link_hash",
-  "token_hash",
-  "content",
-  "secret",
-  "secret_last4",
-]);
 /** Columns that are bookkeeping, never a field of the change. */
 const INTERNAL = [
   "id",
@@ -551,55 +539,27 @@ async function readPeople(db: Db, viewer: Viewer) {
   return res.rows;
 }
 
-/** Names for ids an entry's values hold: places, parents, types and people. */
-type AuditName = {
-  name: string;
-  code: string | null;
-  typeField?: { order: number; choice: boolean };
-};
-
-const CLASH_REFERENCE_FIELDS = ["parent_id", "location_id", "asset_type_id"];
-const AUDIT_REFERENCE_FIELDS = new Set([
-  ...CLASH_REFERENCE_FIELDS,
-  "access_ended_by",
-  "person_id",
-  "asset_id",
-  "near_asset_id",
-  "sub_type_id",
-]);
-
+/** Names for the ids in each value whose column reads names (`readsNames`). */
 async function readNames(
   db: Db,
   viewer: Viewer,
   rows: readonly Row[],
-  forDisplay = false,
 ): Promise<Map<string, AuditName>> {
   const ids = new Set<string>();
   const uuid = new RegExp(UUID_RE, "i");
+  const collect = (value: unknown): void => {
+    if (typeof value === "string") {
+      if (uuid.test(value)) ids.add(value);
+    } else if (typeof value === "object" && value !== null)
+      for (const [key, entry] of Object.entries(value)) {
+        if (uuid.test(key)) ids.add(key);
+        collect(entry);
+      }
+  };
   for (const row of rows)
     for (const value of [row.before_value, row.after_value])
-      for (const key of AUDIT_REFERENCE_FIELDS) {
-        const id = value?.[key];
-        if (typeof id === "string" && uuid.test(id)) ids.add(id);
-      }
-  // A clash's values: a parent or type id, or type values keyed by field id
-  // holding option ids.
-  for (const row of forDisplay ? rows.filter(isClash) : []) {
-    const field = String(row.after_value.field);
-    if (field !== "field_values" && !CLASH_REFERENCE_FIELDS.includes(field))
-      continue;
-    for (const value of [
-      row.after_value.server_value,
-      row.after_value.client_value,
-    ]) {
-      const parts =
-        typeof value === "object" && value !== null && !Array.isArray(value)
-          ? [...Object.keys(value), ...Object.values(value)]
-          : [value];
-      for (const id of parts)
-        if (typeof id === "string" && uuid.test(id)) ids.add(id);
-    }
-  }
+      for (const [column, entry] of Object.entries(value ?? {}))
+        if (readsNames(row.table_name, column)) collect(entry);
   if (ids.size === 0) return new Map();
   const res = await db.query<{
     id: string;
@@ -615,13 +575,13 @@ async function readNames(
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM work_sub_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT f ->> 'id', NULL, f ->> 'name', f.ord, f ->> 'kind' = 'choice'
        FROM asset_type t, jsonb_array_elements(t.fields) WITH ORDINALITY AS f(f, ord)
-       WHERE $4 AND t.organisation_id = $3 AND f ->> 'id' = ANY ($1::uuid[]::text[])
+       WHERE t.organisation_id = $3 AND f ->> 'id' = ANY ($1::uuid[]::text[])
      UNION ALL SELECT o ->> 'id', NULL, o ->> 'label', NULL, NULL
        FROM asset_type t, jsonb_array_elements(t.fields) f,
          jsonb_array_elements(CASE WHEN jsonb_typeof(f -> 'options') = 'array'
            THEN f -> 'options' ELSE '[]'::jsonb END) o
-       WHERE $4 AND t.organisation_id = $3 AND o ->> 'id' = ANY ($1::uuid[]::text[])`,
-    [[...ids], viewer.siteId, viewer.organisationId, forDisplay],
+       WHERE t.organisation_id = $3 AND o ->> 'id' = ANY ($1::uuid[]::text[])`,
+    [[...ids], viewer.siteId, viewer.organisationId],
   );
   return new Map(
     res.rows.map((r) => [
@@ -637,189 +597,7 @@ async function readNames(
   );
 }
 
-type AuditNames = {
-  values: Map<string, AuditName>;
-  resolvers: Map<string, string>;
-};
-
-/** Resolver references never participate in lookups for ordinary field values. */
-async function readResolverNames(db: Db, viewer: Viewer, rows: readonly Row[]) {
-  const ids = new Set<string>();
-  const uuid = new RegExp(UUID_RE, "i");
-  for (const row of rows) {
-    if (
-      row.table_name !== "sync_conflict" ||
-      !row.changed.includes("resolved_by")
-    )
-      continue;
-    for (const value of [
-      row.before_value?.resolved_by,
-      row.after_value.resolved_by,
-    ]) {
-      if (
-        typeof value === "string" &&
-        value !== row.created_by &&
-        uuid.test(value)
-      )
-        ids.add(value);
-    }
-  }
-  if (ids.size === 0) return new Map<string, string>();
-  const res = await db.query<{ id: string; name: string }>(
-    "SELECT id::text, name FROM person WHERE organisation_id = $1 AND id = ANY ($2::uuid[])",
-    [viewer.organisationId, [...ids]],
-  );
-  return new Map(res.rows.map((row) => [row.id, row.name]));
-}
-
-async function readAuditNames(
-  db: Db,
-  viewer: Viewer,
-  rows: readonly Row[],
-  forDisplay = false,
-): Promise<AuditNames> {
-  const [values, resolvers] = await Promise.all([
-    readNames(db, viewer, rows, forDisplay),
-    readResolverNames(db, viewer, rows),
-  ]);
-  return { values, resolvers };
-}
-
-/** A value with secrets and, for someone who may not see them, emails taken out at any depth. */
-export function redact(value: unknown, emails: boolean): unknown {
-  if (Array.isArray(value)) return value.map((v) => redact(v, emails));
-  if (typeof value !== "object" || value === null) return value;
-  return Object.fromEntries(
-    Object.entries(value).map(([k, v]) => [
-      k,
-      SECRET_KEYS.has(k)
-        ? "[redacted]"
-        : !emails && /email/i.test(k)
-          ? "[hidden]"
-          : redact(v, emails),
-    ]),
-  );
-}
-
-const FIELD_NAMES: Record<string, string> = {
-  serial_number: "Serial number",
-  location_id: "Location",
-  parent_id: "Parent",
-  asset_type_id: "Asset type",
-  field_values: "Type values",
-  company_role: "Company role",
-  access_ended_at: "Access ended",
-  access_ended_by: "Ended by",
-  link_kind: "Link",
-  link_expires_at: "Link expires",
-  failures_cleared_at: "Sign-in unlocked",
-  failures_cleared_reason: "Unlocked because",
-  ended_reason: "Ended because",
-  time_zone: "Time zone",
-  installed_on: "Installed on",
-  person_id: "Person",
-  device_id: "Device",
-  starts_lock: "Starts a pause",
-  table_name: "Record",
-  record_id: "Record id",
-  fields: "Entered",
-  resolved_value: "Kept",
-  resolved_by: "Settled by",
-  resolved_at: "Settled",
-  client_value: "Device value",
-  server_value: "Value in Hum",
-  base_value: "Was",
-  late_reason: "Why late",
-  reject_reason: "Reason",
-  sub_type_id: "Sub-type",
-  estimated_hours: "Estimated duration",
-  asset_id: "Asset",
-};
-
-function fieldName(table: string, key: string): string {
-  if (key === "parent_id")
-    return table === "location" ? "Parent location" : "Parent asset";
-  if (table === "asset_type" && key === "fields") return "Extra fields";
-  const known = FIELD_NAMES[key];
-  if (known) return known;
-  const words = key.replace(/_/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-const LATE_REASONS: Record<string, string> = {
-  retired: "After it was Retired",
-  access_ended: "After access ended",
-  closed: "After it was Closed",
-  cancelled: "After it was Cancelled",
-};
-
-const STATE_NAMES: Record<string, string> = {
-  in_service: "In service",
-  out_of_service: "Out of service",
-  in_storage: "In storage",
-  retired: "Retired",
-};
-
-function structuredValue(value: unknown, extraFields = false): string | null {
-  if (value === null || value === undefined) return null;
-  if (Array.isArray(value)) {
-    const items = value
-      .map((item) => structuredValue(item, extraFields))
-      .filter((item) => item !== null);
-    return items.length ? items.join("\n") : null;
-  }
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value !== "object") return String(value);
-  const items = Object.entries(value).flatMap(([key, entry]) => {
-    if (key === "id" || key === "sync_txid") return [];
-    const text =
-      extraFields && key === "kind" && isFieldKind(entry)
-        ? fieldKindLabels[entry]
-        : structuredValue(entry, extraFields);
-    if (text === null) return [];
-    const label = /^[0-9a-f-]{36}$/i.test(key) ? "Field" : fieldName("", key);
-    return [`${label}: ${text}`];
-  });
-  return items.length ? items.join("\n") : null;
-}
-
-function display(
-  key: string,
-  value: unknown,
-  names: Map<string, { name: string; code: string | null }>,
-  emails: boolean,
-): string | null {
-  if (value === null || value === undefined) return null;
-  if (key === "state" && typeof value === "string")
-    return STATE_NAMES[value] ?? value;
-  if (key === "late_reason" && typeof value === "string")
-    return LATE_REASONS[value] ?? value;
-  if (key === "work_type" && isWorkType(value)) return workTypeLabels[value];
-  if (key === "status" && isWorkOrderStatus(value))
-    return workOrderStatusLabels[value];
-  if (key === "estimated_hours" && value !== null)
-    return hoursText(Number(value));
-  if (key === "criticality") {
-    const answers = criticalityOf(value);
-    return answers ? criticalityText(answers) : null;
-  }
-  if (typeof value === "string") {
-    const record = AUDIT_REFERENCE_FIELDS.has(key)
-      ? names.get(value)
-      : undefined;
-    return record
-      ? [record.code, record.name].filter(Boolean).join(" ")
-      : value;
-  }
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "number") return String(value);
-  if (Array.isArray(value) && value.every((v) => typeof v === "string"))
-    return value.length ? value.join(", ") : null;
-  return structuredValue(redact(value, emails));
-}
-
 const CLASHED = "Two values clashed";
-const NOT_AVAILABLE = "Not available";
 
 /** A two-value clash Hum opened, never a late entry. */
 function isClash(row: Row): boolean {
@@ -830,91 +608,86 @@ function isClash(row: Row): boolean {
   );
 }
 
-/**
- * The clashed field with what was already in Hum and what was entered, in
- * the record's words: references by name, type values by field and choice
- * name, and no ids or keys.
- */
-function clashField(
+/** How an entry's values read: its names, the site's clock and its actor. */
+function contextOf(
   row: Row,
   names: Map<string, AuditName>,
-  emails: boolean,
-): AuditField {
+  viewer: Viewer,
+): ShowContext {
+  return {
+    names,
+    timeZone: viewer.timeZone,
+    entry: row.after_value,
+    actor: { id: row.created_by, name: actorName(row) },
+  };
+}
+
+/** The clashed field with what was already in Hum and what was entered, as the record reads them. */
+function clashField(row: Row, context: ShowContext): AuditField {
   const table = String(row.after_value.table_name);
   const field = String(row.after_value.field);
   const label = conflictFieldLabel(table, field);
-  const known = typeof label === "string" && label !== field;
-  const named = (value: unknown, reference: boolean): string | null => {
-    if (value === null || value === undefined) return null;
-    if (typeof value === "boolean") return value ? "Yes" : "No";
-    if (typeof value === "number") return String(value);
-    if (typeof value !== "string")
-      return structuredValue(redact(value, emails));
-    if (!reference || !new RegExp(UUID_RE, "i").test(value)) return value;
-    const record = names.get(value);
-    return record
-      ? [record.code, record.name].filter(Boolean).join(" ")
-      : NOT_AVAILABLE;
-  };
-  const shown = (value: unknown): string | null => {
-    if (
-      field !== "field_values" ||
-      typeof value !== "object" ||
-      value === null ||
-      Array.isArray(value)
-    )
-      return named(value, !known || CLASH_REFERENCE_FIELDS.includes(field));
-    const order = (id: string) =>
-      names.get(id)?.typeField?.order ?? Number.MAX_VALUE;
-    const lines = Object.entries(value)
-      .sort(([a], [b]) => order(a) - order(b))
-      .flatMap(([id, entry]) => {
-        const definition = names.get(id);
-        const text = named(entry, definition?.typeField?.choice ?? true);
-        return text === null ? [] : [`${definition?.name ?? "Field"}: ${text}`];
-      });
-    return lines.length ? lines.join("\n") : null;
-  };
+  const show = (column: string) =>
+    showValue("sync_conflict", column, row.after_value[column], context);
   return {
-    name: known ? label : "Field",
-    before: shown(row.after_value.server_value),
-    after: shown(row.after_value.client_value),
+    name: label !== field ? label : "Field",
+    before: show("server_value"),
+    after: show("client_value"),
   };
+}
+
+/** A late entry kept as a note: each field it would have set, Was and Now. */
+function notedFields(
+  row: Row,
+  context: ShowContext,
+  emails: boolean,
+): AuditField[] {
+  const table = String(row.after_value.table_name);
+  const sent = row.after_value.resolved_value;
+  if (!sent || typeof sent !== "object") return [];
+  const proposed =
+    "kind" in sent
+      ? commandFields(table, sent as Record<string, unknown>)
+      : (sent as Record<string, unknown>);
+  const was = (row.after_value.late_was ?? {}) as Record<string, unknown>;
+  return Object.entries(proposed ?? {}).flatMap(([column, value]) => {
+    if (!emails && /email/i.test(column)) return [];
+    const shown = auditColumn(table, column);
+    if (shown === null || shown === "hidden") return [];
+    return [
+      {
+        name: shown.name,
+        before: showValue(table, column, was[column], context),
+        after:
+          value === null ? "Cleared" : showValue(table, column, value, context),
+      },
+    ];
+  });
 }
 
 function fieldsOf(
   row: Row,
   action: string,
-  { values: names, resolvers }: AuditNames,
-  viewer: Viewer,
+  context: ShowContext,
+  emails: boolean,
 ) {
-  const { people: emails, timeZone } = viewer;
-  if (row.table_name === "sign_in_failure") return [];
+  const show = (column: string, value: unknown) =>
+    showValue(row.table_name, column, value, context);
   if (row.table_name === "label_print") {
     const values = row.after_value;
-    const size =
-      values.size === "small"
-        ? "Small sticker"
-        : values.size === "standard"
-          ? "Standard label"
-          : "Office printer sheet";
-    const fields: AuditField[] = [
-      { name: "Labels", before: null, after: String(values.label_count) },
-      { name: "Size", before: null, after: size },
+    const once = (column: string): AuditField => ({
+      name: columnName(row.table_name, column),
+      before: null,
+      after: show(column, values[column]),
+    });
+    return [
+      once("label_count"),
+      once("size"),
+      ...(values.size === "sheet" ? [once("stock")] : []),
     ];
-    if (values.size === "sheet")
-      fields.push({
-        name: "Paper stock",
-        before: null,
-        after:
-          values.stock === "avery_l7173"
-            ? "Avery L7173 · A4"
-            : "Avery 5163 · Letter",
-      });
-    return fields;
   }
-  if (row.table_name === "equipment_flag") return flagFields(row, names);
-  if (row.table_name === "media") return mediaFields(row);
+  if (row.table_name === "equipment_flag") return flagFields(row, show);
+  if (row.table_name === "media") return mediaFields(row, show);
   if (row.table_name === "login" && action !== "Email changed") return [];
   if (action === "Access ended" || action === "Access restored") {
     const ended = action === "Access ended";
@@ -926,20 +699,15 @@ function fieldsOf(
       },
     ];
   }
-  if (row.table_name === "site_ai_setting") return aiFields(row);
-  if (row.table_name === "site_member") {
-    const value = (record: Record<string, unknown> | null) =>
-      Array.isArray(record?.roles) && record.roles.length > 0
-        ? record.roles.filter(isRole).join(", ")
-        : null;
+  if (row.table_name === "site_ai_setting") return aiFields(row, show);
+  if (row.table_name === "site_member")
     return [
       {
-        name: "Roles",
-        before: value(row.before_value),
-        after: value(row.after_value),
+        name: columnName(row.table_name, "roles"),
+        before: show("roles", row.before_value?.roles),
+        after: show("roles", row.after_value.roles),
       },
     ];
-  }
 
   const fields: AuditField[] = [];
   if (row.action === "remove" || row.action === "restore") {
@@ -950,139 +718,53 @@ function fieldsOf(
       after: removed ? "Yes" : "No",
     });
   }
-  const hidden = new Set(INTERNAL);
-  if (row.table_name === "sync_conflict")
-    for (const key of [
-      "table_name",
-      "record_id",
-      "change_id",
-      "resolved_change_id",
-      "undo_until",
-      "undo_held_until",
-    ])
-      hidden.add(key);
-  if (
+  // A late entry shows why it was late, a reject's reason and, kept as a
+  // note, what it would have set; its other columns are the queue's.
+  const late =
     row.table_name === "sync_conflict" &&
-    row.after_value.route === "review_queue"
+    row.after_value.route === "review_queue";
+  if (
+    late &&
+    row.changed.includes("resolved_value") &&
+    row.after_value.resolution === "noted"
   )
-    for (const key of row.changed) {
-      if (key === "resolved_value" && row.after_value.resolution === "noted") {
-        const before = row.after_value.late_was;
-        const proposed = row.after_value[key];
-        if (proposed && typeof proposed === "object") {
-          for (const [field, value] of Object.entries(proposed)) {
-            if (SECRET_KEYS.has(field) || (!emails && /email/i.test(field)))
-              continue;
-            const prior =
-              before && typeof before === "object"
-                ? (before as Record<string, unknown>)[field]
-                : null;
-            fields.push({
-              name: fieldName(String(row.after_value.table_name), field),
-              before: display(field, prior, names, emails),
-              after:
-                value === null
-                  ? "Cleared"
-                  : display(field, value, names, emails),
-            });
-          }
-        }
-      }
-      if (key !== "late_reason" && key !== "reject_reason") hidden.add(key);
-    }
-  if (row.table_name === "sync_change")
-    for (const key of [
-      "table_name",
-      "record_id",
-      "change_id",
-      "person_id",
-      "device_id",
-      "op",
-      "outcome",
-      "resends",
-    ])
-      hidden.add(key);
-  const show = (key: string, value: unknown): string | null => {
-    if (row.table_name === "asset_type" && key === "fields")
-      return structuredValue(redact(value, emails), true);
-    if (row.table_name === "sync_conflict" && typeof value === "string") {
-      if (key === "resolved_by")
-        return value === row.created_by
-          ? actorName(row)
-          : (resolvers.get(value) ?? "Unknown person");
-      if (key === "resolved_at" && Number.isFinite(Date.parse(value)))
-        return siteClock(value, timeZone);
-      if (key === "resolved_value") {
-        const field = String(row.after_value.field);
-        if (correctionFor(String(row.after_value.table_name), field) === "text")
-          return value;
-        if (CLASH_REFERENCE_FIELDS.includes(field))
-          return display(field, value, names, emails);
-      }
-      if (key === "status") {
-        if (value === "open") return "Open";
-        if (value === "resolved") return "Settled";
-      }
-      if (key === "resolution") {
-        if (value === "server") return "Kept the value in Hum";
-        if (value === "device") return "Kept the value from the device";
-        if (value === "corrected") return "Kept a corrected value";
-      }
-    }
-    return display(key, value, names, emails);
-  };
+    fields.push(...notedFields(row, context, emails));
   for (const key of row.changed) {
-    if (row.table_name === "login" && key !== "email") continue;
-    if (
-      row.table_name === "person" &&
-      (key === "access_ended_at" || key === "access_ended_by")
-    )
-      continue;
-    if (hidden.has(key) || SECRET_KEYS.has(key)) continue;
+    if (late && key !== "late_reason" && key !== "reject_reason") continue;
     if (!emails && /email/i.test(key)) continue;
+    const column = auditColumn(row.table_name, key);
+    if (column === null || column === "hidden") continue;
     const before = show(key, row.before_value?.[key]);
     const after = show(key, row.after_value[key]);
     if (row.action === "create" && after === null) continue;
-    fields.push({ name: fieldName(row.table_name, key), before, after });
+    fields.push({ name: column.name, before, after });
   }
   return fields;
 }
 
-const FLAG_STATUS_NAMES: Record<string, string> = {
-  waiting: "Waiting",
-  added: "Added",
-  dismissed: "Dismissed",
-};
+type Show = (column: string, value: unknown) => string | null;
 
 /** A flag's entry: what was sent, and how it was handled. A photo shows as words, never bytes. */
-function flagFields(
-  row: Row,
-  names: Map<string, { name: string; code: string | null }>,
-): AuditField[] {
+function flagFields(row: Row, show: Show): AuditField[] {
   const before = row.action === "create" ? {} : (row.before_value ?? {});
   const after = row.after_value;
   const changed = new Set(
     row.action === "create" ? Object.keys(after) : row.changed,
   );
-  const named = (v: unknown) => display("location_id", v, names, false);
-  const text = (v: unknown) => (typeof v === "string" ? v : null);
   const fields: AuditField[] = [];
-  const add = (name: string, was: string | null, now: string | null) => {
-    if (was !== now) fields.push({ name, before: was, after: now });
+  const add = (column: string, was: unknown, now: unknown) => {
+    const field = {
+      name: columnName("equipment_flag", column),
+      before: show(column, was),
+      after: show(column, now),
+    };
+    if (field.before !== field.after) fields.push(field);
   };
-  if (changed.has("name")) add("Name", text(before.name), text(after.name));
-  if (changed.has("location_id"))
-    add("Location", named(before.location_id), named(after.location_id));
-  if (changed.has("near_asset_id"))
-    add(
-      "Found on or near",
-      named(before.near_asset_id),
-      named(after.near_asset_id),
-    );
-  if (changed.has("note")) add("Note", text(before.note), text(after.note));
+  for (const column of ["name", "location_id", "near_asset_id", "note"])
+    if (changed.has(column)) add(column, before[column], after[column]);
   if (changed.has("photo_id") && before.photo_id !== after.photo_id)
     fields.push({
-      name: "Photo",
+      name: columnName("equipment_flag", "photo_id"),
       before: null,
       after: !after.photo_id
         ? "Removed"
@@ -1091,49 +773,36 @@ function flagFields(
           : "Added",
     });
   if (row.action !== "create" && changed.has("status")) {
-    add(
-      "Status",
-      FLAG_STATUS_NAMES[String(before.status)] ?? null,
-      FLAG_STATUS_NAMES[String(after.status)] ?? null,
-    );
-    if (after.asset_id) add("Asset", null, named(after.asset_id));
+    add("status", before.status, after.status);
+    if (after.asset_id) add("asset_id", null, after.asset_id);
     if (after.withdrawn)
-      add(
-        "Reason",
-        null,
-        `Withdrawn by ${text(after.handled_by_name) ?? ""}`.trim(),
-      );
+      fields.push({
+        name: columnName("equipment_flag", "withdrawn"),
+        before: null,
+        after:
+          `Withdrawn by ${typeof after.handled_by_name === "string" ? after.handled_by_name : ""}`.trim(),
+      });
     else if (after.reason || before.reason)
-      add("Reason", text(before.reason), text(after.reason));
-    if (after.photo_on_asset) add("Photo kept on the asset", null, "Yes");
+      add("reason", before.reason, after.reason);
+    if (after.photo_on_asset) add("photo_on_asset", null, true);
   }
   return fields;
 }
 
 const onOff = (value: unknown) => (value === false ? "Off" : "On");
 
-function aiFields(row: Row): AuditField[] {
+function aiFields(row: Row, show: Show): AuditField[] {
   const before = row.before_value ?? {};
   const after = row.after_value;
-  const text = (v: unknown) => (typeof v === "string" ? v : null);
-  const mode = (v: unknown) =>
-    typeof v === "string" && v in AI_MODE_LABELS
-      ? AI_MODE_LABELS[v as keyof typeof AI_MODE_LABELS]
-      : null;
   const changed = new Set(row.changed);
   const fields: AuditField[] = [];
-  if (changed.has("mode"))
-    fields.push({
-      name: "AI mode",
-      before: mode(before.mode),
-      after: mode(after.mode),
-    });
-  if (changed.has("profile_label"))
-    fields.push({
-      name: "AI provider",
-      before: text(before.profile_label),
-      after: text(after.profile_label),
-    });
+  for (const column of ["mode", "profile_label"])
+    if (changed.has(column))
+      fields.push({
+        name: columnName("site_ai_setting", column),
+        before: show(column, before[column]),
+        after: show(column, after[column]),
+      });
   if (changed.has("secret_replaced_at") && after.secret_replaced_at)
     fields.push({
       name: after.slot_mode === "own_key" ? "API key" : "Access token",
@@ -1155,23 +824,17 @@ function aiFields(row: Row): AuditField[] {
 }
 
 /** A photo or recording's create shows its size and length; later entries say it all in their title. */
-function mediaFields(row: Row): AuditField[] {
+function mediaFields(row: Row, show: Show): AuditField[] {
   if (row.action !== "create") return [];
   const values = row.after_value;
-  const fields: AuditField[] = [
-    {
-      name: "Size",
-      before: null,
-      after: fileSizeText(Number(values.byte_size)),
-    },
-  ];
-  if (typeof values.duration_ms === "number")
-    fields.push({
-      name: "Length",
-      before: null,
-      after: durationText(values.duration_ms),
-    });
-  return fields;
+  return [
+    "byte_size",
+    ...(values.duration_ms == null ? [] : ["duration_ms"]),
+  ].map((column) => ({
+    name: columnName("media", column),
+    before: null,
+    after: show(column, values[column]),
+  }));
 }
 
 const EVENT_ACTIONS: Record<string, string> = {
@@ -1318,7 +981,7 @@ function actorName(row: Row): string {
 function toView(
   row: Row,
   viewer: Viewer,
-  names: AuditNames,
+  names: Map<string, AuditName>,
   forDisplay = false,
 ): AuditEntryView {
   const received = row.created_at;
@@ -1345,8 +1008,8 @@ function toView(
     : row.table_name;
   const created = row.action === "create" && row.table_name === subjectTable;
   const place = row.after_value.location_id;
-  const location =
-    typeof place === "string" ? names.values.get(place)?.name : null;
+  const location = typeof place === "string" ? names.get(place)?.name : null;
+  const context = contextOf(row, names, viewer);
   const clash = forDisplay && isClash(row);
   const action = clash
     ? CLASHED
@@ -1369,8 +1032,8 @@ function toView(
     created,
     ...(clash ? { clash: true as const } : {}),
     fields: clash
-      ? [clashField(row, names.values, viewer.people)]
-      : fieldsOf(row, action, names, viewer),
+      ? [clashField(row, context)]
+      : fieldsOf(row, action, context, viewer.people),
     actorId: row.created_by,
     actorName: actorName(row),
     actorRole: role && isRole(role) ? role : null,
@@ -1618,7 +1281,7 @@ export function createAuditService({
     filter: AuditFilter,
   ): Promise<AuditEntryView[]> {
     const rows = await readRows(db, viewer, filter, null);
-    const names = await readAuditNames(db, viewer, rows);
+    const names = await readNames(db, viewer, rows);
     return rows.map((r) => toView(r, viewer, names));
   }
 
@@ -1746,7 +1409,7 @@ export function createAuditService({
       }
       const more = rows.length > PAGE_SIZE;
       const shown = rows.slice(0, PAGE_SIZE);
-      const names = await readAuditNames(pool, viewer, shown, true);
+      const names = await readNames(pool, viewer, shown);
       const counts = await readCounts(pool, viewer, filter);
       const last = shown.at(-1);
       const keys: readonly string[] = activityTab
