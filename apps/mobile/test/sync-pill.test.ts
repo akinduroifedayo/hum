@@ -206,6 +206,30 @@ describe("the sync pill at every text size (#263)", () => {
     assert.doesNotMatch(levelTitle, /SyncPill/);
   });
 
+  it("scrolls Today's and Inbox's large title and site line away, and pins only the bar with the pill", () => {
+    const shell = source("../src/shell/PhoneShell.tsx");
+    const scroll = shell.slice(
+      shell.indexOf("<ScrollView"),
+      shell.indexOf("</ScrollView>"),
+    );
+    const pinned = shell.slice(0, shell.indexOf("<ScrollView"));
+    assert.match(scroll, /<HeaderTitle \{\.\.\.headerProps\} \/>/);
+    assert.doesNotMatch(scroll, /<HeaderBar/);
+    assert.match(pinned, /<HeaderBar \{\.\.\.headerProps\} \/>/);
+    const bar = shell.slice(
+      shell.indexOf("function HeaderBar("),
+      shell.indexOf("function HeaderTitle("),
+    );
+    assert.match(bar, /<SyncPill /);
+    const title = shell.slice(
+      shell.indexOf("function HeaderTitle("),
+      shell.indexOf("function TabItems("),
+    );
+    assert.match(title, /type="large-title"/);
+    assert.match(title, /subtitle/);
+    assert.doesNotMatch(title, /SyncPill/);
+  });
+
   it("keeps a bar's Edit whole beside the pill at every phone width and text size, iOS and Android", () => {
     const states: SyncState[] = [
       { kind: "synced", ago: "just-now" },
@@ -244,7 +268,7 @@ describe("the sync pill at every text size (#263)", () => {
   });
 
   it("lets a bar's text button grow to 1.3× on Android and hold, like the pill", () => {
-    assert.equal(barText.maxScale.android, pill.maxScale.android);
+    assert.equal(barText.maxScale.android, barMaxScale("android", "pill"));
     const edit = (fontScale: number) =>
       screenBarPillLayout({
         platform: "android",
