@@ -960,7 +960,7 @@ function Frame({
   );
 }
 
-function MoreButton({ onPress }: { onPress: () => void }) {
+export function MoreButton({ onPress }: { onPress: () => void }) {
   const { colors, platform, scheme } = useShell();
   const ios = platform === "ios";
   return (

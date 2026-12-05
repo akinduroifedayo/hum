@@ -6,6 +6,7 @@ import {
   CODE_MESSAGES,
   currentRole,
   currentSite,
+  defaultPrioritySetting,
   flagsHeld,
   type LabelRecord,
   labelRecordsUnder,
@@ -133,6 +134,7 @@ import {
   editWorkOrder,
   eventsOf,
   moveWorkOrder,
+  overridePriority,
   subTypesOf,
   workOrdersOf,
 } from "./work-orders/store.ts";
@@ -472,7 +474,7 @@ export function SignedIn({
     void revision;
     return ready && mayReadRecords && siteId && store.current
       ? workOrdersOf(store.current, siteId, flagActor)
-      : { orders: [], pending: [] };
+      : { orders: [], pending: [], setting: defaultPrioritySetting };
   }, [ready, mayReadRecords, siteId, revision, flagActor]);
   const subTypes = useMemo(() => {
     void revision;
@@ -1061,11 +1063,16 @@ export function SignedIn({
           })),
           siteName: currentSite(session).name,
           timeZone: currentSite(session).time_zone,
+          prioritySetting: workOrderData.setting,
           may: (action) => mayHere(shown, action),
-          create: (input) =>
-            written(createWorkOrder(opened, currentSite(session).id, input)),
+          create: (input, override) =>
+            written(
+              createWorkOrder(opened, currentSite(session).id, input, override),
+            ),
           edit: (id, changes) => written(editWorkOrder(opened, id, changes)),
           move: (id, move) => written(moveWorkOrder(opened, id, move)),
+          overridePriority: (id, change) =>
+            written(overridePriority(opened, id, change)),
           discard: (order) => {
             if (!order.refusal) return;
             discardRefusal(opened, order.refusal);
