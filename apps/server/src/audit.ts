@@ -1219,9 +1219,7 @@ function actionOf(row: Row, viewer: Viewer): string {
       if (changed.has("purged_at"))
         return `${what} cleared after the time the site keeps it`;
       if (changed.has("missing_at"))
-        return after.missing_at
-          ? `${what} marked missing`
-          : `${what} uploaded and verified, Missing mark cleared`;
+        return after.missing_at ? "Marked missing" : "Arrived, mark cleared";
       return `${what} uploaded and verified`;
     }
     case "label_print":

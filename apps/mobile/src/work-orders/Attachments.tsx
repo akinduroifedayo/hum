@@ -18,7 +18,9 @@ import {
   Image,
   Linking,
   Modal,
+  type StyleProp,
   StyleSheet,
+  type TextStyle,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -250,6 +252,23 @@ export function Attachments({
                     source={source}
                     style={[styles.thumb, { backgroundColor: colors.surface }]}
                   />
+                ) : row.missing ? (
+                  <View
+                    style={[
+                      styles.thumb,
+                      styles.centred,
+                      {
+                        backgroundColor: colors.surfaceSubtle,
+                        borderColor: colors.hairline,
+                      },
+                    ]}
+                  >
+                    <Icon
+                      name="image-off"
+                      size={22}
+                      color={colors.textSecondary}
+                    />
+                  </View>
                 ) : (
                   <View
                     style={[
@@ -265,16 +284,7 @@ export function Attachments({
                   </View>
                 )}
                 <RowPill pill={row.pill} onPress={showReason(row)} />
-                {row.missing ? (
-                  <HumText
-                    type="meta"
-                    color={colors.textSecondary}
-                    numberOfLines={3}
-                    style={styles.missingUnderThumb}
-                  >
-                    {row.missing}
-                  </HumText>
-                ) : null}
+                <MissingLines row={row} style={styles.missingUnderThumb} />
               </View>
             );
           })}
@@ -318,7 +328,13 @@ export function Attachments({
                   </Press>
                 ) : (
                   <View style={styles.play}>
-                    <Icon name="waveform" size={20} color={colors.textMuted} />
+                    <Icon
+                      name={row.missing ? "mic-off" : "waveform"}
+                      size={20}
+                      color={
+                        row.missing ? colors.textSecondary : colors.textMuted
+                      }
+                    />
                   </View>
                 )}
                 <View
@@ -332,11 +348,7 @@ export function Attachments({
                   <HumText type="meta" mono color={colors.textSecondary}>
                     {row.length}
                   </HumText>
-                  {row.missing ? (
-                    <HumText type="meta" color={colors.textSecondary}>
-                      {row.missing}
-                    </HumText>
-                  ) : null}
+                  <MissingLines row={row} />
                 </View>
                 <RowPill pill={row.pill} onPress={showReason(row)} />
               </View>
@@ -354,6 +366,28 @@ export function Attachments({
         />
       ) : null}
     </View>
+  );
+}
+
+/** WO rule 20: who marked a file Missing, in which role and when, then why in quotes. */
+function MissingLines({
+  row,
+  style,
+}: {
+  row: AttachmentRow;
+  style?: StyleProp<TextStyle>;
+}) {
+  const { colors } = useShell();
+  if (!row.missing) return null;
+  return (
+    <>
+      <HumText type="meta" color={colors.textSecondary} style={style}>
+        {row.missing}
+      </HumText>
+      <HumText type="meta" color={colors.textMuted} style={style}>
+        {row.missingReason}
+      </HumText>
+    </>
   );
 }
 

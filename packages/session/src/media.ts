@@ -1,5 +1,5 @@
 import { isObject } from "./parse.ts";
-import { type Action, can, type Role } from "./roles.ts";
+import { type Action, can, isRole, type Role } from "./roles.ts";
 import type { ReasonProblem } from "./work-order-lifecycle.ts";
 
 /**
@@ -155,15 +155,20 @@ export function mayDeleteRecording(roles: readonly Role[]): boolean {
   return roles.some((role) => DELETE_RECORDING_ROLES.includes(role));
 }
 
-/** WO rule 20: who marks a file that can never arrive Missing, at the file's site. */
+/** WO rule 20: who marks a file that can never arrive Missing, at the file's site, highest first. */
 export const MARK_MEDIA_MISSING_ROLES: readonly Role[] = [
-  "Supervisor",
-  "Manager",
   "Admin",
+  "Manager",
+  "Supervisor",
 ];
 
+/** The role a mark is made in: the highest of the three the person holds, or null. */
+export function markMissingRole(roles: readonly Role[]): Role | null {
+  return MARK_MEDIA_MISSING_ROLES.find((role) => roles.includes(role)) ?? null;
+}
+
 export function mayMarkMediaMissing(roles: readonly Role[]): boolean {
-  return roles.some((role) => MARK_MEDIA_MISSING_ROLES.includes(role));
+  return markMissingRole(roles) !== null;
 }
 
 export function partCountOf(byteSize: number, partSize: number): number {
@@ -179,11 +184,12 @@ export function partLengthOf(
   return Math.min(partSize, byteSize - index * partSize);
 }
 
-/** WO rule 20: a file marked Missing, by whom (their name then) and why. */
+/** WO rule 20: a file marked Missing, by whom (their name then), in which role, and why. */
 export interface MediaMissing {
   at: string;
   by: string;
   name: string;
+  role: Role;
   reason: string;
 }
 
@@ -225,12 +231,19 @@ export function mediaMissingOf(
   row: Record<string, unknown>,
 ): MediaMissing | null {
   const at = time(row.missing_at);
-  const { missing_by: by, missing_by_name: name, missing_reason: reason } = row;
+  const {
+    missing_by: by,
+    missing_by_name: name,
+    missing_by_role: role,
+    missing_reason: reason,
+  } = row;
   return at &&
     typeof by === "string" &&
     typeof name === "string" &&
+    typeof role === "string" &&
+    isRole(role) &&
     typeof reason === "string"
-    ? { at, by, name, reason }
+    ? { at, by, name, role, reason }
     : null;
 }
 

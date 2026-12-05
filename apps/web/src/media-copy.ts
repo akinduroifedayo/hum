@@ -23,7 +23,7 @@ export const mediaCopy = {
   verifiedCount: (verified: number, total: number) =>
     `${verified} of ${total} ${total === 1 ? "file" : "files"} verified`,
   closeWaits:
-    "Close work order waits until every photo and recording is uploaded and verified.",
+    "Close work order waits until every photo and recording is uploaded and verified, or marked missing.",
 
   deleteRecording: "Delete recording…",
   deleteTitle: "Delete this recording?",
@@ -43,13 +43,18 @@ export const mediaCopy = {
   markIntro:
     "Use this when the file can’t arrive, for example the phone was lost or broken. Nothing is deleted. If it arrives later, Hum attaches it and clears the mark.",
   reason: "Reason",
+  markReasonHelp: (code: string) =>
+    `People who open ${code} later will see it.`,
+  markReasonBlank: (code: string) =>
+    `Give a reason. People who open ${code} later will see it.`,
   keepWaiting: "Keep waiting",
   confirmMark: "Mark missing",
   marking: "Marking…",
-  marked: "Marked missing.",
+  marked: "Marked missing. Close no longer waits for it.",
   missing: "Missing",
-  markedBy: (name: string, reason: string) =>
-    `Marked missing by ${name} · ${reason}`,
+  markedBy: (name: string, role: string, time: string) =>
+    `Marked missing by ${name}, ${role} · ${time}`,
+  quoted: (reason: string) => `“${reason}”`,
   arrivedAfterMissing: "Arrived after it was marked missing",
   markRefused: "Your role no longer allows this. Nothing was changed.",
   markArrived: "The file arrived, so it isn’t missing. Nothing was changed.",

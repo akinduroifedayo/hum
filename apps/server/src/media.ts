@@ -9,11 +9,11 @@ import {
 } from "@hum/db";
 import {
   isMediaRefusal,
-  MARK_MEDIA_MISSING_ROLES,
   type Media,
   type MediaError,
   type MediaKind,
   type MediaParts,
+  markMissingRole,
   mayDeleteRecording,
   mayMarkMediaMissing,
   mayPlayRecording,
@@ -215,6 +215,7 @@ export function createMediaService({
               missing_at: null,
               missing_by: null,
               missing_by_name: null,
+              missing_by_role: null,
               missing_reason: null,
             }),
           });
@@ -287,9 +288,8 @@ export function createMediaService({
               return { error: "media_already_missing" } as const;
           } else {
             const held = await rolesAt(tx.client, personId, row.site_id);
-            const role =
-              MARK_MEDIA_MISSING_ROLES.find((r) => held.site.includes(r)) ??
-              held.company;
+            const role = markMissingRole(heldList(held));
+            // The trigger stamps this role on the mark for its row line.
             if (role)
               await setAuditContext(tx, {
                 role: { role, company: !held.site.includes(role) },

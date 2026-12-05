@@ -1038,13 +1038,16 @@ function Attachments({
                   />
                 </a>
               ) : (
-                <span className="wo-photo-tile is-waiting">
-                  <Icon id="clock" size={16} />
+                <span
+                  className={`wo-photo-tile ${photo.missing ? "is-missing" : "is-waiting"}`}
+                >
+                  <Icon id={photo.missing ? "image-off" : "clock"} size={16} />
                   <span className="sr-only">{mediaCopy.photo(i + 1)}</span>
                 </span>
               )}
               <MissingPill item={photo} />
               <span className="wo-media-line">{photo.line}</span>
+              <MediaDetail item={photo} />
               <MarkMissing item={photo} onMarkMissing={onMarkMissing} />
             </li>
           ))}
@@ -1068,7 +1071,13 @@ function Attachments({
 
 function MissingPill({ item }: { item: MediaItem }) {
   return item.missing ? (
-    <span className="wo-pill is-amber">{mediaCopy.missing}</span>
+    <span className="wo-pill is-slate">{mediaCopy.missing}</span>
+  ) : null;
+}
+
+function MediaDetail({ item }: { item: MediaItem }) {
+  return item.detail ? (
+    <span className="wo-media-line">{item.detail}</span>
   ) : null;
 }
 
@@ -1082,7 +1091,7 @@ function MarkMissing({
   return item.markable ? (
     <button
       type="button"
-      className="hum-btn hum-btn--secondary wo-media-mark"
+      className="wo-link wo-media-mark"
       onClick={() => onMarkMissing(item.id, item.kind)}
     >
       {mediaCopy.markMissing}
@@ -1102,10 +1111,10 @@ function Recording({
   return (
     <li className="wo-recording">
       <div className="wo-recording-head">
+        {item.missing ? <Icon id="mic-off" size={16} /> : null}
         <span className="wo-recording-name">{mediaCopy.recording}</span>
         {item.length ? <span className="wo-mono">{item.length}</span> : null}
         <MissingPill item={item} />
-        <MarkMissing item={item} onMarkMissing={onMarkMissing} />
         {item.deletable ? (
           <button
             type="button"
@@ -1122,6 +1131,8 @@ function Recording({
       ) : null}
       {item.note ? <p className="wo-media-note">{item.note}</p> : null}
       <span className="wo-media-line">{item.line}</span>
+      <MediaDetail item={item} />
+      <MarkMissing item={item} onMarkMissing={onMarkMissing} />
     </li>
   );
 }

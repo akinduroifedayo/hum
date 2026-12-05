@@ -77,6 +77,7 @@ class FakeHum implements Transport, MediaTransport {
           missing_at: "2026-12-05T09:00:00Z",
           missing_by: "sam",
           missing_by_name: "Sam Kim",
+          missing_by_role: "Supervisor",
           missing_reason: "Phone lost on the line",
         }),
       } as ServerRow,
@@ -272,6 +273,7 @@ describe("a phone's photos and recordings (#160, WO rule 20)", () => {
       at: "2026-12-05T09:00:00.000Z",
       by: "sam",
       name: "Sam Kim",
+      role: "Supervisor",
       reason: "Phone lost on the line",
     });
     assert.equal(marked?.sync, "synced");

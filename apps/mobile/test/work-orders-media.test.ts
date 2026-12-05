@@ -30,7 +30,11 @@ const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
 const ORDER = "4e5f6071-8293-4a41-b5c6-d7e8f9012345";
 const ME = "0d9c8b7a-6f5e-4d3c-8b2a-1f0d7c3b9a01";
 const SAM = "1e2d3c4b-5a69-4788-9a0b-1c2d3e4f5a6b";
-const DALLAS = { name: "Dallas Plant 02", max_file_bytes: 100 * 1024 * 1024 };
+const DALLAS = {
+  name: "Dallas Plant 02",
+  max_file_bytes: 100 * 1024 * 1024,
+  time_zone: "America/Chicago",
+};
 const MB = 1024 * 1024;
 
 const dirs: string[] = [];
@@ -205,7 +209,7 @@ describe("a photo or recording's file on the phone (#160, Doc rule 9)", () => {
         byteSize: 2000,
         durationMs: null,
       },
-      { name: "Dallas Plant 02", max_file_bytes: 1000 },
+      { name: "Dallas Plant 02", max_file_bytes: 1000, time_zone: "UTC" },
       readPart,
     );
     assert.deepEqual(made, {
@@ -347,11 +351,12 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
     );
   });
 
-  it("shows a file marked Missing with who marked it and why, and its own state on the phone still sending it (WO rule 20)", () => {
+  it("shows a file marked Missing with who marked it, in which role, at the site's time, and why in quotes, and its own state on the phone still sending it (WO rule 20)", () => {
     const mark = {
-      at: "2026-12-05T09:00:00.000Z",
+      at: "2026-12-05T21:40:00.000Z",
       by: SAM,
       name: "Sam Kim",
+      role: "Supervisor" as const,
       reason: "Phone lost on the line",
     };
     const row = (patch: Partial<MediaItem>) =>
@@ -359,18 +364,19 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
     const elsewhere = row({ sync: "synced", missing: mark });
     assert.deepEqual(elsewhere?.pill, {
       label: "Missing",
-      tone: "amber",
-      reason: "Marked missing by Sam Kim · Phone lost on the line",
+      tone: "slate",
+      reason: null,
     });
     assert.equal(
       elsewhere?.missing,
-      "Marked missing by Sam Kim · Phone lost on the line",
+      "Marked missing by Sam Kim, Supervisor · 15:40",
     );
+    assert.equal(elsewhere?.missingReason, "“Phone lost on the line”");
     const sending = row({ sync: "uploading", missing: mark, path: "/f.m4a" });
     assert.equal(sending?.pill.label, "Uploading");
     assert.equal(
       sending?.label,
-      "Voice note, 0:42, Uploading, Marked missing by Sam Kim · Phone lost on the line",
+      "Voice note, 0:42, Uploading, Marked missing by Sam Kim, Supervisor · 15:40, “Phone lost on the line”",
     );
     assert.equal(row({ sync: "synced", verified: true })?.missing, null);
   });
@@ -405,7 +411,7 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
     );
     assert.equal(
       closeWaitsNote("complete", supervisor, waiting),
-      "Close work order waits until every photo and recording is uploaded and verified.",
+      "Close work order waits until every photo and recording is uploaded and verified, or marked missing.",
     );
     assert.deepEqual(
       moveRows("complete", supervisor, 0).map((r) => r.kind),
@@ -430,6 +436,7 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
           at: "2026-12-05T09:00:00.000Z",
           by: SAM,
           name: "Sam Kim",
+          role: "Supervisor",
           reason: "Phone lost on the line",
         },
       }),
@@ -482,7 +489,8 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
       words.uploadingVerified(1, 3),
       words.tooLarge("photo", "142 MB", "Dallas Plant 02", "100 MB"),
       words.missing,
-      words.markedBy("Sam Kim", "Phone lost on the line"),
+      words.markedBy("Sam Kim", "Supervisor", "15:40"),
+      words.quoted("Phone lost on the line"),
     ]);
   });
 });

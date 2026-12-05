@@ -12,7 +12,7 @@ const ELLIPSIS = "…";
 
 export interface Pill {
   label: string;
-  tone: "amber" | "focus" | "redline" | "clear";
+  tone: "amber" | "focus" | "redline" | "clear" | "slate";
   /** Needs review only: why, shown when the pill is tapped. */
   reason: string | null;
 }

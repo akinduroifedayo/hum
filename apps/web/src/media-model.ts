@@ -14,6 +14,7 @@ import {
   type WorkOrderStatus,
 } from "@hum/session";
 import { mediaCopy as words } from "./media-copy.ts";
+import { reasonError } from "./work-orders-model.ts";
 
 /** One photo or recording as the work sheet shows it (#160, AI rule 9). */
 export interface MediaItem {
@@ -26,7 +27,9 @@ export interface MediaItem {
   /** Who may play a recording this person can't. */
   note: string | null;
   deletable: boolean;
-  /** WO rule 20: shows the `Missing` pill; `line` says who marked it and why. */
+  /** A second, muted line: a Missing mark's reason in quotes, or that a file arrived after its mark. */
+  detail: string | null;
+  /** WO rule 20: shows the `Missing` pill; `line` says who marked it, `detail` why. */
   missing: boolean;
   /** This person may mark it Missing now. */
   markable: boolean;
@@ -44,12 +47,19 @@ function lineOf(media: Media, timeZone: string): string {
       ? words.deletedByAdmin
       : words.cleared;
   if (media.missing)
-    return words.markedBy(media.missing.name, media.missing.reason);
+    return words.markedBy(
+      media.missing.name,
+      media.missing.role,
+      siteClock(media.missing.at, timeZone),
+    );
   if (media.verified_at === null) return words.uploading;
-  const verified = words.verifiedAt(siteClock(media.verified_at, timeZone));
-  return media.arrived_after_missing
-    ? `${verified} · ${words.arrivedAfterMissing}`
-    : verified;
+  return words.verifiedAt(siteClock(media.verified_at, timeZone));
+}
+
+function detailOf(media: Media): string | null {
+  if (!isLiveMedia(media)) return null;
+  if (media.missing) return words.quoted(media.missing.reason);
+  return media.arrived_after_missing ? words.arrivedAfterMissing : null;
 }
 
 export function mediaItemOf(
@@ -67,6 +77,7 @@ export function mediaItemOf(
     kind: media.kind,
     loads: live && media.verified_at !== null && plays,
     line: lineOf(media, viewer.timeZone),
+    detail: detailOf(media),
     length:
       recording && media.duration_ms !== null
         ? durationText(media.duration_ms)
@@ -126,6 +137,11 @@ export function uploadCardOf(
     total: progress.total,
     waits: isLocked(status) ? null : words.closeWaits,
   };
+}
+
+/** The Mark missing reason's problem, naming the work order its readers open. */
+export function markReasonError(text: string, code: string): string | null {
+  return text.trim() === "" ? words.markReasonBlank(code) : reasonError(text);
 }
 
 /** What the Mark missing dialog says when Hum refuses the mark. */

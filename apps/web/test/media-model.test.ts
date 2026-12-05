@@ -5,6 +5,7 @@ import { mediaCopy } from "../src/media-copy.ts";
 import {
   closeWaits,
   markProblem,
+  markReasonError,
   mediaItemOf,
   mediaItems,
   uploadCardOf,
@@ -158,7 +159,7 @@ describe("Uploading and the Close gate (WO rule 20)", () => {
       verified: 1,
       total: 3,
       waits:
-        "Close work order waits until every photo and recording is uploaded and verified.",
+        "Close work order waits until every photo and recording is uploaded and verified, or marked missing.",
     });
     assert.equal(
       uploadCardOf([recording({ verified_at: null })], "in_progress")?.title,
@@ -202,16 +203,17 @@ describe("Uploading and the Close gate (WO rule 20)", () => {
   it("puts Hum's refusal of an early Close in plain words", () => {
     assert.equal(
       refusalText({ error: "work_order_media_uploading" }, "WO-1048", null),
-      "Close work order waits until every photo and recording is uploaded and verified. Nothing was changed.",
+      "Close work order waits until every photo and recording is uploaded and verified, or marked missing. Nothing was changed.",
     );
   });
 });
 
 describe("a file marked Missing (WO rule 20)", () => {
   const SAM_MARK = {
-    at: "2026-12-05T09:00:00.000Z",
+    at: "2026-12-05T21:40:00.000Z",
     by: SAM,
     name: "Sam Kim",
+    role: "Supervisor" as const,
     reason: "Phone lost on the line",
   };
   const missing = (over: Partial<Media> = {}) =>
@@ -243,13 +245,15 @@ describe("a file marked Missing (WO rule 20)", () => {
     assert.equal(mediaItemOf(waiting, admin, "cancelled").markable, false);
   });
 
-  it("shows the Missing pill with who marked it and why", () => {
+  it("shows the Missing pill with who marked it, in which role, at the site's time, and why in quotes", () => {
     const item = mediaItemOf(missing(), viewer(["Viewer"]), "closed");
     assert.equal(item.missing, true);
     assert.equal(item.loads, false);
+    assert.equal(item.line, "Marked missing by Sam Kim, Supervisor · 15:40");
+    assert.equal(item.detail, "“Phone lost on the line”");
     assert.equal(
-      item.line,
-      "Marked missing by Sam Kim · Phone lost on the line",
+      mediaItemOf(media(), viewer(["Viewer"]), "closed").detail,
+      null,
     );
   });
 
@@ -260,15 +264,14 @@ describe("a file marked Missing (WO rule 20)", () => {
       "closed",
     );
     assert.equal(item.missing, false);
-    assert.equal(
-      item.line,
-      "Uploaded and verified 11:30 · Arrived after it was marked missing",
-    );
+    assert.equal(item.line, "Uploaded and verified 11:30");
+    assert.equal(item.detail, "Arrived after it was marked missing");
   });
 
   it("lets Close through once every file is verified or marked, and leaves marked ones out of the card", () => {
     assert.equal(closeWaits([media(), missing()]), false);
     assert.equal(uploadCardOf([media(), missing()], "complete"), null);
+    assert.equal(uploadCardOf([missing(), missing()], "complete"), null);
     const card = uploadCardOf(
       [media(), missing(), media({ verified_at: null })],
       "complete",
@@ -276,6 +279,29 @@ describe("a file marked Missing (WO rule 20)", () => {
     assert.equal(card?.title, "Uploading 1 photo");
     assert.equal(card?.count, "1 of 2 files verified");
     assert.ok(closeWaits([missing(), media({ verified_at: null })]));
+  });
+
+  it("asks for a reason naming the work order its readers open", () => {
+    assert.equal(
+      mediaCopy.markReasonHelp("WO-1048"),
+      "People who open WO-1048 later will see it.",
+    );
+    assert.equal(
+      markReasonError("  ", "WO-1048"),
+      "Give a reason. People who open WO-1048 later will see it.",
+    );
+    assert.equal(
+      markReasonError("x".repeat(501), "WO-1048"),
+      "Keep the reason to 500 characters.",
+    );
+    assert.equal(markReasonError("Phone lost", "WO-1048"), null);
+  });
+
+  it("confirms the mark in the toast", () => {
+    assert.equal(
+      mediaCopy.marked,
+      "Marked missing. Close no longer waits for it.",
+    );
   });
 
   it("puts Hum's refusals of a mark in plain words", () => {
@@ -306,6 +332,7 @@ describe("the Mark missing call", () => {
       missing_at: "2026-12-05T09:00:00Z",
       missing_by: SAM,
       missing_by_name: "Sam Kim",
+      missing_by_role: "Supervisor",
       missing_reason: "Lost",
     };
     const result = await createWorkOrdersApi(

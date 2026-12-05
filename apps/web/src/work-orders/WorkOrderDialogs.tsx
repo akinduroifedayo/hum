@@ -23,7 +23,7 @@ import {
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { critChip } from "../criticality-model.ts";
 import { mediaCopy } from "../media-copy.ts";
-import { markProblem } from "../media-model.ts";
+import { markProblem, markReasonError } from "../media-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
@@ -636,7 +636,7 @@ function MarkMissingDialog({
   const [problem, setProblem] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
-  const blank = reasonError(reason);
+  const blank = markReasonError(reason, codeOf(order));
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
@@ -664,7 +664,11 @@ function MarkMissingDialog({
       onClose={shared.onClose}
       onSubmit={(e) => void onSubmit(e)}
       body={
-        <Row label={mediaCopy.reason} error={tried ? blank : null}>
+        <Row
+          label={mediaCopy.reason}
+          help={mediaCopy.markReasonHelp(codeOf(order))}
+          error={tried ? blank : null}
+        >
           {(control) => (
             <textarea
               {...control}

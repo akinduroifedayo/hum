@@ -6,6 +6,7 @@ import {
   fileSizeText,
   isAwaitedMedia,
   type Media,
+  markMissingRole,
   mayAttachMedia,
   mayDeleteRecording,
   mayMarkMediaMissing,
@@ -70,12 +71,22 @@ describe("who may attach, play and delete (#160, AI rule 9)", () => {
     assert.deepEqual(markers, ["Supervisor", "Manager", "Admin"]);
     assert.equal(mayMarkMediaMissing(["Technician", "Manager"]), true);
   });
+
+  it("marks in the highest of Admin, Manager and Supervisor the person holds", () => {
+    assert.equal(markMissingRole(["Supervisor", "Manager"]), "Manager");
+    assert.equal(
+      markMissingRole(["Technician", "Admin", "Supervisor"]),
+      "Admin",
+    );
+    assert.equal(markMissingRole(["Technician", "Planner"]), null);
+  });
 });
 
 const MARKED = {
   missing_at: "2026-12-05T09:00:00Z",
   missing_by: "sam",
   missing_by_name: "Sam Kim",
+  missing_by_role: "Supervisor",
   missing_reason: "Phone dropped in the mixer",
 };
 
@@ -103,6 +114,7 @@ describe("media rows and progress", () => {
       at: "2026-12-05T09:00:00.000Z",
       by: "sam",
       name: "Sam Kim",
+      role: "Supervisor",
       reason: "Phone dropped in the mixer",
     });
     assert.equal(mediaOf(row())?.missing, null);

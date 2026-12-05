@@ -5,7 +5,8 @@ export type SyncState =
   | { kind: "synced"; ago: "just-now" | { seconds: number } }
   | { kind: "needs-review"; count: number };
 
-export type Tone = "amber" | "focus" | "clear" | "redline";
+/** `slate` is a decision, not a sync: a file marked Missing (WO rule 20). */
+export type Tone = "amber" | "focus" | "clear" | "redline" | "slate";
 
 export interface SyncPill {
   label: string;

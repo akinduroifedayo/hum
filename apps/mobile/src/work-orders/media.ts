@@ -10,6 +10,7 @@ import {
   mediaOf,
   partCountOf,
   type Role,
+  siteClock,
   type WorkOrderStatus,
 } from "@hum/session";
 import { mediaDigest, sha256 } from "@hum/sync";
@@ -22,10 +23,11 @@ import type {
 import { type Pill, recordPill, stateTag } from "../locations/view.ts";
 import { workOrderCopy as words } from "./copy.ts";
 
-/** The site as a file's size is judged against it (Doc rule 9). */
+/** The site as a file's size is judged against it (Doc rule 9), and its clock for a Missing mark. */
 export interface FileLimit {
   name: string;
   max_file_bytes: number;
+  time_zone: string;
 }
 
 const noun = (kind: MediaKind) =>
@@ -163,8 +165,10 @@ export interface AttachmentRow {
   /** AI rule 9: the speaker and the site's Supervisors, Managers and Admins. */
   mayPlay: boolean;
   pill: Pill;
-  /** WO rule 20: `Marked missing by Sam Kim · Phone lost`, while the mark stands. */
+  /** WO rule 20: `Marked missing by Sam Kim, Supervisor · 15:40`, while the mark stands. */
   missing: string | null;
+  /** The mark's reason in quotes. */
+  missingReason: string | null;
   label: string;
 }
 
@@ -186,11 +190,18 @@ export function attachmentsOf(
     const recording = media.kind === "recording";
     const length = recording ? durationText(media.duration_ms ?? 0) : null;
     const missing = item.missing
-      ? words.markedBy(item.missing.name, item.missing.reason)
+      ? words.markedBy(
+          item.missing.name,
+          item.missing.role,
+          siteClock(item.missing.at, site.time_zone),
+        )
+      : null;
+    const missingReason = item.missing
+      ? words.quoted(item.missing.reason)
       : null;
     const pill =
       missing && item.sync === "synced"
-        ? { label: words.missing, tone: "amber" as const, reason: missing }
+        ? { label: words.missing, tone: "slate" as const, reason: null }
         : recordPill(
             item.sync === "synced"
               ? null
@@ -211,10 +222,13 @@ export function attachmentsOf(
           mayPlayRecording(who.roles, speaker, who.personId),
         pill,
         missing,
+        missingReason,
         label: [
           length ? words.voiceNoteRow(length) : words.photo,
           pill.label,
-          pill.reason ?? missing,
+          pill.reason,
+          missing,
+          missingReason,
         ]
           .filter(Boolean)
           .join(", "),

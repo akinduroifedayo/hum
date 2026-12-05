@@ -10,18 +10,24 @@ ALTER TABLE media
   ADD COLUMN missing_by text,
   -- The marker's name then, so phones show it without a people list.
   ADD COLUMN missing_by_name text,
+  -- The role they marked it in (the highest they hold of the three), for
+  -- the row line `Marked missing by Sam Kim, Supervisor`.
+  ADD COLUMN missing_by_role text
+    CHECK (missing_by_role IN ('Supervisor', 'Manager', 'Admin')),
   ADD COLUMN missing_reason text
     CHECK (char_length(missing_reason) BETWEEN 1 AND 500 AND missing_reason ~ '\S'),
   ADD CONSTRAINT media_missing_whole CHECK (
     (missing_at IS NULL) = (missing_by IS NULL)
     AND (missing_at IS NULL) = (missing_by_name IS NULL)
+    AND (missing_at IS NULL) = (missing_by_role IS NULL)
     AND (missing_at IS NULL) = (missing_reason IS NULL)),
   ADD CONSTRAINT media_missing_unverified CHECK (missing_at IS NULL OR verified_at IS NULL);
 
 -- As 0021, with the mark, and a file now attaching to a Closed work order
 -- (a Cancelled one still refuses it until #177 routes it to review). The
 -- mark is set once, on a kept, unverified file of a work order that is not
--- Closed or Cancelled, and stamped with who and when from the actor. It is
+-- Closed or Cancelled, and stamped with who, the role they acted in and
+-- when from the actor and the audit context. It is
 -- cleared only by the file's verification.
 CREATE OR REPLACE FUNCTION hum_media_rules() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -50,6 +56,7 @@ BEGIN
     NEW.missing_at := NULL;
     NEW.missing_by := NULL;
     NEW.missing_by_name := NULL;
+    NEW.missing_by_role := NULL;
     NEW.missing_reason := NULL;
     RETURN NEW;
   END IF;
@@ -82,13 +89,16 @@ BEGIN
     NEW.missing_at := now();
     NEW.missing_by := actor;
     NEW.missing_by_name := hum_actor_name(actor);
+    NEW.missing_by_role := nullif(current_setting('hum.actor_role', true), '');
   ELSIF OLD.missing_at IS NOT NULL AND NEW.missing_at IS NULL THEN
     IF OLD.verified_at IS NOT NULL OR NEW.verified_at IS NULL THEN
       RAISE EXCEPTION 'media_fixed';
     END IF;
-  ELSIF (NEW.missing_at, NEW.missing_by, NEW.missing_by_name, NEW.missing_reason)
+  ELSIF (NEW.missing_at, NEW.missing_by, NEW.missing_by_name, NEW.missing_by_role,
+         NEW.missing_reason)
         IS DISTINCT FROM
-        (OLD.missing_at, OLD.missing_by, OLD.missing_by_name, OLD.missing_reason) THEN
+        (OLD.missing_at, OLD.missing_by, OLD.missing_by_name, OLD.missing_by_role,
+         OLD.missing_reason) THEN
     RAISE EXCEPTION 'media_already_missing';
   END IF;
 

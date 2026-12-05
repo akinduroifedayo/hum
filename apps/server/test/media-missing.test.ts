@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { after, before, describe, it } from "node:test";
-import { createRecord, withActor } from "@hum/db";
+import {
+  createRecord,
+  setAuditContext,
+  updateRecord,
+  withActor,
+} from "@hum/db";
 import { type Role, roles } from "@hum/session";
 import { type Change, mediaDigest, type Receipt, sha256 } from "@hum/sync";
 import { count, type SyncHarness, startSyncHarness } from "./sync-harness.ts";
@@ -339,10 +344,11 @@ describe("who marks a file Missing (WO rule 20)", () => {
     const verified = await attach(s.id, order, done);
     await put(speakerToken, verified.id, 0, done.parts[0] as Uint8Array);
     const waiting = await attach(s.id, order, fileOf(randomBytes(1000)));
-    const sql = (text: string, id: string) =>
-      withActor(h.pool, people.get("Supervisor") ?? "", (tx) =>
-        tx.client.query(text, [id]),
-      );
+    const sql = (text: string, id: string, role?: Role) =>
+      withActor(h.pool, people.get("Supervisor") ?? "", async (tx) => {
+        if (role) await setAuditContext(tx, { role: { role, company: false } });
+        return tx.client.query(text, [id]);
+      });
     await assert.rejects(
       sql(
         "UPDATE media SET missing_at = now(), missing_reason = 'Lost' WHERE id = $1",
@@ -354,17 +360,27 @@ describe("who marks a file Missing (WO rule 20)", () => {
       sql("UPDATE media SET missing_at = now() WHERE id = $1", waiting.id),
       /media_missing_whole/,
     );
+    // A mark with no role acted in is refused whole.
+    await assert.rejects(
+      sql(
+        "UPDATE media SET missing_at = now(), missing_reason = 'Lost' WHERE id = $1",
+        waiting.id,
+      ),
+      /media_missing_whole/,
+    );
     await sql(
-      "UPDATE media SET missing_at = now(), missing_by = 'someone else', missing_reason = 'Lost' WHERE id = $1",
+      "UPDATE media SET missing_at = now(), missing_by = 'someone else', missing_by_role = 'Admin', missing_reason = 'Lost' WHERE id = $1",
       waiting.id,
+      "Supervisor",
     );
     const stamped = await h.pool.query(
-      "SELECT missing_by, missing_by_name FROM media WHERE id = $1",
+      "SELECT missing_by, missing_by_name, missing_by_role FROM media WHERE id = $1",
       [waiting.id],
     );
     assert.deepEqual(stamped.rows[0], {
       missing_by: people.get("Supervisor"),
       missing_by_name: "Supervisor Person",
+      missing_by_role: "Supervisor",
     });
     await assert.rejects(
       sql(
@@ -375,7 +391,7 @@ describe("who marks a file Missing (WO rule 20)", () => {
     );
     await assert.rejects(
       sql(
-        "UPDATE media SET missing_at = NULL, missing_by = NULL, missing_by_name = NULL, missing_reason = NULL WHERE id = $1",
+        "UPDATE media SET missing_at = NULL, missing_by = NULL, missing_by_name = NULL, missing_by_role = NULL, missing_reason = NULL WHERE id = $1",
         waiting.id,
       ),
       /media_fixed/,
@@ -461,10 +477,19 @@ describe("the mark lets Close through and deletes nothing (WO rule 20)", () => {
     }
   });
 
-  it("shows the mark on the work order and in its audit trail", async () => {
+  it("shows the mark, in the highest role the marker holds, on the work order and in its audit trail", async () => {
     const s = await site("Audit Plant");
     const order = await workOrder(s.id, s.asset);
     const { id } = await attach(s.id, order, fileOf(randomBytes(1000)));
+    await withActor(h.pool, h.admin, async (tx) => {
+      const member = await tx.client.query(
+        "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2 AND deleted_at IS NULL",
+        [s.id, people.get("Supervisor")],
+      );
+      await updateRecord(tx, "site_member", member.rows[0].id, {
+        roles: ["Supervisor", "Manager"],
+      });
+    });
     await mark(as("Supervisor"), id, "Phone lost on the line");
     const detail = await call(as("Viewer"), "GET", `/api/work-orders/${order}`);
     const [file] = detail.body.media as Array<Record<string, unknown>>;
@@ -478,6 +503,7 @@ describe("the mark lets Close through and deletes nothing (WO rule 20)", () => {
         at: undefined,
         by: people.get("Supervisor"),
         name: "Supervisor Person",
+        role: "Manager",
         reason: "Phone lost on the line",
       },
     );
@@ -488,7 +514,7 @@ describe("the mark lets Close through and deletes nothing (WO rule 20)", () => {
       `/api/sites/${s.id}/audit?table=work_order&record=${order}`,
     );
     const entry = trail.body.entries?.find(
-      (e) => e.action === "Photo marked missing",
+      (e) => e.action === "Marked missing",
     );
     assert.ok(entry, trail.body.entries?.map((e) => e.action).join(", "));
     assert.equal(entry.kind, "Work orders");
@@ -534,7 +560,7 @@ describe("a file that arrives after the mark (WO rule 20)", () => {
       `/api/sites/${s.id}/audit?table=work_order&record=${order}`,
     );
     const cleared = trail.body.entries?.find(
-      (e) => e.action === "Photo uploaded and verified, Missing mark cleared",
+      (e) => e.action === "Arrived, mark cleared",
     );
     assert.ok(cleared, trail.body.entries?.map((e) => e.action).join(", "));
     assert.deepEqual(cleared.fields, [

@@ -36,6 +36,12 @@ export function toneColors(colors: HumColors, tone: Tone) {
         text: colors.redlineText,
         bg: colors.redlineBg,
       };
+    case "slate":
+      return {
+        dot: colors.textSecondary,
+        text: colors.textSecondary,
+        bg: colors.surfaceSubtle,
+      };
   }
 }
 
