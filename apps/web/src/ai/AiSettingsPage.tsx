@@ -57,6 +57,7 @@ export interface AiSettingsPageProps {
     onPeople?: () => void;
     onAssetTypes: () => void;
     onAudit?: () => void;
+    onPriority?: () => void;
   };
   onSignedOut: () => void;
   /** The server refused: the person's roles changed; refresh the session. */
@@ -239,6 +240,7 @@ export function AiSettingsPage({
       onAssetTypes={navigate(nav.onAssetTypes) ?? nav.onAssetTypes}
       onPeople={navigate(nav.onPeople)}
       onAudit={navigate(nav.onAudit)}
+      onPriority={navigate(nav.onPriority)}
       onClose={compact ? closeDrawer : undefined}
     />
   );

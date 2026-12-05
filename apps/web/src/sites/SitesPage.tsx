@@ -18,6 +18,7 @@ import { assetTypesCopy } from "../asset-types-copy.ts";
 import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { auditCopy } from "../audit-copy.ts";
 import { peopleCopy } from "../people-copy.ts";
+import { priorityCopy } from "../priority-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { type SiteChoices, timeZoneLabel } from "../site-fields.ts";
@@ -53,6 +54,8 @@ export interface SitesPageProps {
   onAudit?: () => void;
   /** Opens Settings › AI for the open site; absent when the person may not. */
   onAi?: () => void;
+  /** Opens Settings › Priority for the open site; absent when the person may not. */
+  onPriority?: () => void;
 }
 
 /** The Settings sections: the organisation's, the open site's, then yours. */
@@ -67,9 +70,10 @@ export function SettingsTray({
   onPeople,
   onAudit,
   onAi,
+  onPriority,
   onClose,
 }: {
-  current: "sites" | "ai";
+  current: "sites" | "ai" | "priority";
   organisation: string;
   siteName: string;
   count: number | null;
@@ -79,10 +83,11 @@ export function SettingsTray({
   onPeople?: () => void;
   onAudit?: () => void;
   onAi?: () => void;
+  onPriority?: () => void;
   onClose?: () => void;
 }) {
   const item = (
-    page: "sites" | "ai",
+    page: "sites" | "ai" | "priority",
     onOpen: (() => void) | undefined,
     content: ReactNode,
   ) =>
@@ -139,19 +144,34 @@ export function SettingsTray({
             {auditCopy.auditTrail}
           </button>
         ) : null}
-        {onAi || current === "ai" ? (
-          <>
-            <p className="settings-group site-name">{siteName}</p>
-            {item(
+        {onAi || onPriority || current !== "sites" ? (
+          <p className="settings-group site-name">{siteName}</p>
+        ) : null}
+        {onAi || current === "ai"
+          ? item(
               "ai",
               onAi,
               <>
                 <Icon id="power" size={iconSize.small} />
                 {aiCopy.ai}
               </>,
-            )}
-          </>
-        ) : null}
+            )
+          : null}
+        {onPriority || current === "priority"
+          ? item(
+              "priority",
+              onPriority,
+              <>
+                <Icon id="bars" size={iconSize.small} />
+                <span className="settings-item-text">
+                  {priorityCopy.priority}
+                  <span className="settings-item-help">
+                    {priorityCopy.trayHelp}
+                  </span>
+                </span>
+              </>,
+            )
+          : null}
         <p className="settings-group">{sitesCopy.you}</p>
         <button
           type="button"
@@ -294,6 +314,7 @@ export function SitesPage({
   onPeople,
   onAudit,
   onAi,
+  onPriority,
 }: SitesPageProps) {
   const compact = layout === "compact";
   const [list, setList] = useState<SitesList>({ kind: "loading" });
@@ -384,6 +405,7 @@ export function SitesPage({
       onPeople={onPeople}
       onAudit={onAudit}
       onAi={onAi}
+      onPriority={onPriority}
       onClose={
         compact
           ? () => {

@@ -67,6 +67,10 @@ import type { LocationsApi } from "../locations-api.ts";
 import { PeoplePage } from "../people/PeoplePage.tsx";
 import type { PeopleApi } from "../people-api.ts";
 import { peopleCopy } from "../people-copy.ts";
+import {
+  LeaveDialog,
+  PrioritySettingsPage,
+} from "../priority/PrioritySettingsPage.tsx";
 import { lateOf } from "../review-model.ts";
 import {
   isFilterShortcut,
@@ -106,7 +110,13 @@ const focusable =
 
 export type ShellSites = Omit<
   SitesPageProps,
-  "session" | "layout" | "notify" | "onAssetTypes" | "onAudit" | "onAi"
+  | "session"
+  | "layout"
+  | "notify"
+  | "onAssetTypes"
+  | "onAudit"
+  | "onAi"
+  | "onPriority"
 > & {
   onSwitchSite: (siteId: string) => void;
 };
@@ -323,6 +333,17 @@ export function Shell({
     }
     aiSiteWas.current = site.id;
   }, [lostAi, notify, session, site.id, site.name, setPage]);
+  const mayPriority = workOrders !== undefined && mayHere(session, "editSites");
+  const [priorityDirty, setPriorityDirty] = useState(false);
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  /** Settings › Priority with unsaved changes asks before anything leaves it. */
+  const guard = useCallback(
+    (go: () => void) => {
+      if (page === "priority" && priorityDirty) setLeaving(() => go);
+      else go();
+    },
+    [page, priorityDirty],
+  );
   const [workOrderOpening, setWorkOrderOpening] = useState<string | null>(null);
   const openWorkOrder = useCallback(
     (id: string) => {
@@ -344,7 +365,7 @@ export function Shell({
           ? "assets"
           : page === "conflicts" && !mayInbox
             ? "assets"
-            : page === "ai" && !mayAi
+            : (page === "ai" && !mayAi) || (page === "priority" && !mayPriority)
               ? managesSites(session)
                 ? "sites"
                 : "assets"
@@ -743,7 +764,7 @@ export function Shell({
     <AuditContext.Provider value={auditContext}>
       <ReviewContext.Provider value={reviewContext}>
         <div
-          className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -751,8 +772,8 @@ export function Shell({
             email={email}
             page={page}
             notify={notify}
-            onPage={setPage}
-            onSwitchSite={sites.onSwitchSite}
+            onPage={(next) => guard(() => setPage(next))}
+            onSwitchSite={(id) => guard(() => sites.onSwitchSite(id))}
             onSignOut={onSignOut}
             inbox={mayInbox ? { count: reviewCount } : undefined}
           />
@@ -846,8 +867,34 @@ export function Shell({
                 onPeople: mayPeople ? () => setPage("people") : undefined,
                 onAssetTypes: () => setPage("asset-types"),
                 onAudit: mayTrail ? () => openTrail(null) : undefined,
+                onPriority: mayPriority ? () => setPage("priority") : undefined,
               }}
               onSignedOut={sites.onSitesChanged}
+              onRefused={sites.onSitesChanged}
+            />
+          ) : settings === "priority" && workOrders ? (
+            <PrioritySettingsPage
+              key={site.id}
+              session={session}
+              organisation={sites.organisation}
+              api={workOrders.api}
+              online={sites.online}
+              layout={layout}
+              notify={notify}
+              nav={{
+                onSites: managesSites(session)
+                  ? () => guard(() => setPage("sites"))
+                  : undefined,
+                onPeople: mayPeople
+                  ? () => guard(() => setPage("people"))
+                  : undefined,
+                onAssetTypes: () => guard(() => setPage("asset-types")),
+                onAudit: mayTrail
+                  ? () => guard(() => openTrail(null))
+                  : undefined,
+                onAi: mayAi ? () => guard(() => setPage("ai")) : undefined,
+              }}
+              onDirty={setPriorityDirty}
               onRefused={sites.onSitesChanged}
             />
           ) : settings === "people" && people ? (
@@ -873,6 +920,7 @@ export function Shell({
               onPeople={mayPeople ? () => setPage("people") : undefined}
               onAudit={mayTrail ? () => openTrail(null) : undefined}
               onAi={mayAi ? () => setPage("ai") : undefined}
+              onPriority={mayPriority ? () => setPage("priority") : undefined}
             />
           ) : settings === "asset-types" ? (
             <AssetTypesPage
@@ -1013,6 +1061,17 @@ export function Shell({
             </>
           )}
           {settings === "assets" ? labelActions.layer : null}
+          {leaving ? (
+            <LeaveDialog
+              siteName={site.name}
+              onStay={() => setLeaving(null)}
+              onLeave={() => {
+                setLeaving(null);
+                setPriorityDirty(false);
+                leaving();
+              }}
+            />
+          ) : null}
           <Toast message={toast} onDone={clearToast} />
         </div>
       </ReviewContext.Provider>
