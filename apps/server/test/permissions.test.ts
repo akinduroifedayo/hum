@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { permissions } from "@hum/session";
+import { isRole, permissions } from "@hum/session";
 import { SYNC_REGISTRY } from "@hum/sync";
 import { createApp } from "../src/app.ts";
 import { ROUTE_RULES } from "../src/permissions.ts";
@@ -24,6 +24,7 @@ function servedRoutes(): string[] {
       ai: unused,
       flags: unused,
       workOrders: unused,
+      media: unused,
     },
   });
   return [
@@ -54,9 +55,16 @@ describe("every server action has an explicit permission rule (#67)", () => {
   });
 
   it("names a row of the role table for each action rule", () => {
-    for (const [route, rule] of Object.entries(ROUTE_RULES))
+    for (const [route, rule] of Object.entries(ROUTE_RULES)) {
       if (rule.kind === "action")
         assert.ok(rule.action in permissions, `${route}: ${rule.action}`);
+      if (rule.kind === "anyOf")
+        for (const action of rule.actions)
+          assert.ok(action in permissions, `${route}: ${action}`);
+      if (rule.kind === "roles")
+        for (const role of rule.roles)
+          assert.ok(isRole(role), `${route}: ${role}`);
+    }
   });
 
   it("keeps every change that writes records behind a role, never a public or identity rule", () => {
@@ -76,7 +84,10 @@ describe("every server action has an explicit permission rule (#67)", () => {
     for (const entry of SYNC_REGISTRY) {
       if (entry.ops.length === 0) continue;
       assert.ok(
-        "needs" in entry && entry.needs in permissions,
+        "needs" in entry &&
+          (typeof entry.needs === "string" ? [entry.needs] : entry.needs).every(
+            (action) => action in permissions,
+          ),
         `${entry.table} syncs writes with no role rule`,
       );
     }

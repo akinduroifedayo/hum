@@ -14,6 +14,7 @@ import {
   type Role,
   roles,
   sessionFromView,
+  siteMediaOf,
 } from "@hum/session";
 import { type DeviceStore, httpTransport } from "@hum/sync/device";
 import type { NativePlatform } from "@hum/tokens";
@@ -50,7 +51,11 @@ import type { AuditAccess } from "./audit/ui";
 import { authApi } from "./auth/api.ts";
 import { firstRun, noSite, signOut } from "./auth/copy.ts";
 import type { Profile } from "./auth/profile.ts";
-import { credentialFetch, devBuild } from "./auth/server.ts";
+import {
+  credentialFetch,
+  devBuild,
+  mayCarryCredentials,
+} from "./auth/server.ts";
 import {
   type CheckEvent,
   nextCheck,
@@ -115,7 +120,13 @@ import { notOnDevice } from "./sites/copy.ts";
 import { mayOpenSite, withSavedSite } from "./sites/open.ts";
 import { SitesScreen } from "./sites/SitesScreen";
 import { openPhoneStore } from "./sync";
-import { type LaneStatus, type SyncLane, syncLane } from "./sync/lane.ts";
+import {
+  type LaneStatus,
+  pendingOf,
+  type SyncLane,
+  syncLane,
+} from "./sync/lane.ts";
+import { attachFile, readPart } from "./work-orders/media-files.ts";
 import {
   createWorkOrder,
   discardRefusal,
@@ -231,7 +242,7 @@ export function SignedIn({
       return;
     }
     store.current = opened;
-    setStoreStatus({ status: "ready", pending: opened.pendingCount() });
+    setStoreStatus({ status: "ready", pending: pendingOf(opened) });
     const lost = (error: "signed_out" | "session_ended") => {
       if (live) callbacks.current.onLost(error);
     };
@@ -242,6 +253,7 @@ export function SignedIn({
         token: () => token,
         fetch: credentialFetch(server, devBuild),
       }),
+      readPart,
       linkUp: linkUp.current,
       active:
         AppState.currentState == null || AppState.currentState === "active",
@@ -331,7 +343,7 @@ export function SignedIn({
       lane.current?.retire();
       onSignOut();
     };
-    const pending = store.current?.pendingCount() ?? 0;
+    const pending = store.current ? pendingOf(store.current) : 0;
     if (pending === 0) return leave();
     Alert.alert(signOut.title(pending), signOut.body, [
       { text: signOut.cancel, style: "cancel" },
@@ -754,7 +766,7 @@ export function SignedIn({
   const opened = store.current;
   const onLocalWrite = () => {
     if (!opened) return;
-    setStoreStatus({ status: "ready", pending: opened.pendingCount() });
+    setStoreStatus({ status: "ready", pending: pendingOf(opened) });
     setRevision((r) => r + 1);
     lane.current?.sync();
   };
@@ -1024,6 +1036,13 @@ export function SignedIn({
     if (result.ok) onLocalWrite();
     return result;
   };
+  // Doc rule 9: the open site's largest file, from its synced row.
+  const fileLimit = (on: DeviceStore) => ({
+    name: currentSite(session).name,
+    max_file_bytes: siteMediaOf(
+      on.record("site", currentSite(session).id)?.data,
+    ).max_file_bytes,
+  });
   const workOrders: PhoneWorkOrders | undefined =
     opened && mayReadRecords
       ? {
@@ -1055,6 +1074,33 @@ export function SignedIn({
           review: (table, id) => reviewOf(opened, inbox, table, id),
           late: (table, id) => lateOf(opened, inbox, table, id),
           audit: recordAudit,
+          media: {
+            itemsOf: (id) => opened.mediaOn("work_order", id),
+            roles: shown.rolesAt[shown.currentSiteCode] ?? [],
+            personId,
+            limit: fileLimit(opened),
+            attach: async (id, taken) =>
+              written(
+                await attachFile(
+                  opened,
+                  server,
+                  personId,
+                  {
+                    ...taken,
+                    siteId: currentSite(session).id,
+                    workOrderId: id,
+                  },
+                  fileLimit(opened),
+                ),
+              ),
+            content: (id) =>
+              mayCarryCredentials(server, devBuild)
+                ? {
+                    uri: `${server}/api/media/${encodeURIComponent(id)}/content`,
+                    headers: { authorization: `Bearer ${token}` },
+                  }
+                : null,
+          },
           revision,
         }
       : undefined;

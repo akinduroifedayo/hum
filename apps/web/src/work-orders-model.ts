@@ -17,6 +17,7 @@ import {
   type WorkOrdersView,
   workOrderLists,
 } from "@hum/session";
+import { mediaCopy } from "./media-copy.ts";
 import type { CreateWorkOrder, WorkOrdersFailure } from "./work-orders-api.ts";
 import { workOrdersCopy as words } from "./work-orders-copy.ts";
 
@@ -86,6 +87,8 @@ export interface MoveOption {
   asks: boolean;
   label: string;
   effect: string;
+  /** Close while a photo or recording is uploading (WO rule 20). */
+  disabled: boolean;
 }
 
 const ASKS: ReadonlySet<WorkOrderMoveKind> = new Set([
@@ -98,6 +101,7 @@ const ASKS: ReadonlySet<WorkOrderMoveKind> = new Set([
 export function moveOptions(
   status: WorkOrderStatus,
   may: (action: Action) => boolean,
+  closeWaits = false,
 ): MoveOption[] {
   return allowedMoves(status, may)
     .filter((m) => m.kind !== "reopen")
@@ -112,11 +116,14 @@ export function moveOptions(
             ? words.cancelWorkOrderAction
             : (statusLabel(m.to) ?? m.to),
       effect:
-        m.kind === "back"
-          ? words.requiresReason
-          : m.kind === "cancel"
-            ? words.cancelEffect
-            : (words.forward[m.to] ?? ""),
+        m.kind === "close" && closeWaits
+          ? mediaCopy.closeWaits
+          : m.kind === "back"
+            ? words.requiresReason
+            : m.kind === "cancel"
+              ? words.cancelEffect
+              : (words.forward[m.to] ?? ""),
+      disabled: m.kind === "close" && closeWaits,
     }));
 }
 
@@ -144,6 +151,7 @@ function statusLabel(status: WorkOrderStatus): string | undefined {
 export type WorkOrderDialog =
   | { kind: "new" }
   | { kind: "edit"; id: string }
+  | { kind: "deleteRecording"; id: string; media: string }
   | {
       kind: "back" | "cancel" | "close" | "reopen";
       id: string;
@@ -187,7 +195,7 @@ export function shownDetail(
   row: WorkOrder | undefined,
 ): WorkOrderDetail | null {
   if (state?.kind === "loaded" || state?.kind === "stale") return state.detail;
-  return row ? { work_order: row, events: [] } : null;
+  return row ? { work_order: row, events: [], media: [] } : null;
 }
 
 export function withOrder(
@@ -214,6 +222,8 @@ export function refusalText(
         : words.refused.other;
     case "work_order_locked":
       return words.refused.work_order_locked(code);
+    case "work_order_media_uploading":
+      return words.refused.work_order_media_uploading;
     case "role_refused":
       return words.refused.role_refused;
     case "work_order_sub_type_invalid":
@@ -244,6 +254,7 @@ export function refusalReloads(failure: WorkOrdersFailure): boolean {
   return (
     failure.error === "work_order_status_changed" ||
     failure.error === "work_order_locked" ||
+    failure.error === "work_order_media_uploading" ||
     failure.error === "role_refused" ||
     failure.error === "not_found"
   );

@@ -21,6 +21,7 @@ import {
 } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { critChip } from "../criticality-model.ts";
+import { mediaCopy } from "../media-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
@@ -101,6 +102,10 @@ export function WorkOrderDialogs({
       />
     );
   if (dialog.kind === "close") return <CloseDialog {...shared} order={order} />;
+  if (dialog.kind === "deleteRecording")
+    return (
+      <DeleteRecordingDialog {...shared} order={order} media={dialog.media} />
+    );
   return (
     <ReasonDialog {...shared} order={order} kind={dialog.kind} to={dialog.to} />
   );
@@ -136,6 +141,7 @@ function useSend(shared: Shared, order: WorkOrder | null) {
     if (
       result.error.error === "work_order_status_changed" ||
       result.error.error === "work_order_locked" ||
+      result.error.error === "work_order_media_uploading" ||
       result.error.error === "role_refused"
     )
       shared.onRefused();
@@ -547,6 +553,68 @@ function CloseDialog({ order, ...shared }: Shared & { order: WorkOrder }) {
   );
 }
 
+function DeleteRecordingDialog({
+  order,
+  media,
+  ...shared
+}: Shared & { order: WorkOrder; media: string }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy || !shared.online) return;
+    setBusy(true);
+    setProblem(null);
+    const result = await shared.works.deleteRecording(media);
+    setBusy(false);
+    if (result.ok || result.error.error === "not_found") {
+      shared.works.loadDetail(order.id);
+      shared.onClose();
+      if (result.ok) shared.notify(mediaCopy.deleted, true);
+      return;
+    }
+    setProblem(
+      result.error.error === "not_allowed"
+        ? mediaCopy.deleteRefused
+        : result.error.error === "no_connection"
+          ? mediaCopy.noConnection
+          : mediaCopy.deleteFailed,
+    );
+    if (result.error.error === "not_allowed") shared.onRefused();
+  };
+  return (
+    <Modal
+      width={480}
+      title={mediaCopy.deleteTitle}
+      intro={mediaCopy.deleteIntro}
+      busy={busy}
+      onClose={shared.onClose}
+      onSubmit={(e) => void onSubmit(e)}
+      body={null}
+      note={problem ?? (shared.online ? "" : mediaCopy.noConnection)}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            onClick={shared.onClose}
+          >
+            {mediaCopy.keepRecording}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn is-destructive"
+            disabled={busy || !shared.online}
+          >
+            {busy ? mediaCopy.deleting : mediaCopy.confirmDelete}
+          </button>
+        </>
+      }
+    />
+  );
+}
+
 export function StatusPopover({
   order,
   options,
@@ -598,7 +666,7 @@ export function StatusPopover({
           type="button"
           role="menuitem"
           className={`wo-popover-item${option.kind === "cancel" ? " is-cancel" : ""}`}
-          disabled={busy}
+          disabled={busy || option.disabled}
           onClick={() => onPick(option)}
         >
           <span className="wo-popover-label">

@@ -33,9 +33,17 @@ import {
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
+import { mediaCopy } from "../media-copy.ts";
+import {
+  closeWaits,
+  type MediaItem,
+  mediaItems,
+  uploadCardOf,
+  type Viewer,
+} from "../media-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { Layout } from "../shell-model.ts";
-import type { WorkOrdersApi } from "../work-orders-api.ts";
+import { mediaContentPath, type WorkOrdersApi } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
   clockTime,
@@ -66,6 +74,7 @@ const focusable =
 
 export interface WorkOrdersPageProps {
   session: Session;
+  personId: string;
   api: WorkOrdersApi;
   assets: readonly WorkAsset[];
   places: readonly WorkPlace[];
@@ -82,6 +91,7 @@ export interface WorkOrdersPageProps {
 
 export function WorkOrdersPage({
   session,
+  personId,
   api,
   assets,
   places,
@@ -308,7 +318,10 @@ export function WorkOrdersPage({
       onClose={compact ? closeQueue : undefined}
     />
   );
-  const options = order ? moveOptions(order.status, may) : [];
+  const options =
+    order && detail
+      ? moveOptions(order.status, may, closeWaits(detail.media))
+      : [];
   const reopenable = order ? mayReopen(order.status, may) : false;
   const rail = order ? (
     <WorkOrderRail
@@ -486,6 +499,14 @@ export function WorkOrdersPage({
               subTypes={subTypes}
               timeZone={site.time_zone}
               placeText={placeText(order)}
+              viewer={{
+                roles: session.rolesAt[session.currentSiteCode] ?? [],
+                personId,
+                timeZone: site.time_zone,
+              }}
+              onDeleteRecording={(media) =>
+                openDialog({ kind: "deleteRecording", id: order.id, media })
+              }
               onOpenAsset={
                 order.asset_id && assetById.has(order.asset_id)
                   ? () => onOpenAsset(order.asset_id as string)
@@ -852,6 +873,8 @@ function WorkOrderSheet({
   subTypes,
   timeZone,
   placeText,
+  viewer,
+  onDeleteRecording,
   onOpenAsset,
   onActivity,
 }: {
@@ -860,6 +883,8 @@ function WorkOrderSheet({
   subTypes: readonly WorkSubType[];
   timeZone: string;
   placeText: string;
+  viewer: Viewer;
+  onDeleteRecording: (mediaId: string) => void;
   onOpenAsset?: () => void;
   onActivity: () => void;
 }) {
@@ -890,6 +915,7 @@ function WorkOrderSheet({
       ) : (
         <StatusBlock detail={detail} loading={loading} timeZone={timeZone} />
       )}
+      <UploadCard detail={detail} />
       <section className="wo-plan" aria-labelledby={`wo-plan-${order.id}`}>
         <h2 id={`wo-plan-${order.id}`} className="hum-type-title-section">
           {words.plan}
@@ -925,7 +951,125 @@ function WorkOrderSheet({
           </div>
         </dl>
       </section>
+      <Attachments
+        detail={detail}
+        viewer={viewer}
+        onDelete={onDeleteRecording}
+      />
     </article>
+  );
+}
+
+function UploadCard({ detail }: { detail: WorkOrderDetail }) {
+  const card = uploadCardOf(detail.media, detail.work_order.status);
+  if (!card) return null;
+  return (
+    <section className="wo-upload" aria-label={card.title}>
+      <div className="wo-upload-head">
+        <span className="wo-upload-title">{card.title}</span>
+        <span className="wo-mono">{card.count}</span>
+      </div>
+      <div
+        className="wo-upload-bar"
+        role="progressbar"
+        aria-label={card.count}
+        aria-valuemin={0}
+        aria-valuemax={card.total}
+        aria-valuenow={card.verified}
+      >
+        <span style={{ width: `${(100 * card.verified) / card.total}%` }} />
+      </div>
+      {card.waits ? <p className="wo-upload-waits">{card.waits}</p> : null}
+    </section>
+  );
+}
+
+function Attachments({
+  detail,
+  viewer,
+  onDelete,
+}: {
+  detail: WorkOrderDetail;
+  viewer: Viewer;
+  onDelete: (mediaId: string) => void;
+}) {
+  if (detail.media.length === 0) return null;
+  const { photos, recordings } = mediaItems(detail.media, viewer);
+  const headingId = `wo-media-${detail.work_order.id}`;
+  return (
+    <section className="wo-media" aria-labelledby={headingId}>
+      <h2 id={headingId} className="hum-type-title-section">
+        {mediaCopy.headingCount(detail.media.length)}
+      </h2>
+      {photos.length > 0 ? (
+        <ul className="wo-photos">
+          {photos.map((photo, i) => (
+            <li key={photo.id} className="wo-photo">
+              {photo.loads ? (
+                <a
+                  className="wo-photo-tile"
+                  href={mediaContentPath(photo.id)}
+                  target="_blank"
+                  rel="noopener"
+                  aria-label={mediaCopy.openPhoto(i + 1)}
+                >
+                  <img
+                    src={mediaContentPath(photo.id)}
+                    alt={mediaCopy.photo(i + 1)}
+                    loading="lazy"
+                  />
+                </a>
+              ) : (
+                <span className="wo-photo-tile is-waiting">
+                  <Icon id="clock" size={16} />
+                  <span className="sr-only">{mediaCopy.photo(i + 1)}</span>
+                </span>
+              )}
+              <span className="wo-media-line">{photo.line}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {recordings.length > 0 ? (
+        <ul className="wo-recordings">
+          {recordings.map((rec) => (
+            <Recording key={rec.id} item={rec} onDelete={onDelete} />
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+function Recording({
+  item,
+  onDelete,
+}: {
+  item: MediaItem;
+  onDelete: (mediaId: string) => void;
+}) {
+  return (
+    <li className="wo-recording">
+      <div className="wo-recording-head">
+        <span className="wo-recording-name">{mediaCopy.recording}</span>
+        {item.length ? <span className="wo-mono">{item.length}</span> : null}
+        {item.deletable ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary wo-recording-delete"
+            onClick={() => onDelete(item.id)}
+          >
+            {mediaCopy.deleteRecording}
+          </button>
+        ) : null}
+      </div>
+      {item.loads ? (
+        // biome-ignore lint/a11y/useMediaCaption: a voice note has its transcript on the record, not a caption track.
+        <audio controls preload="metadata" src={mediaContentPath(item.id)} />
+      ) : null}
+      {item.note ? <p className="wo-media-note">{item.note}</p> : null}
+      <span className="wo-media-line">{item.line}</span>
+    </li>
   );
 }
 

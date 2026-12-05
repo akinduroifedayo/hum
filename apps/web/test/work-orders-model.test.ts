@@ -207,7 +207,7 @@ describe("Change status (144-05)", () => {
 
 describe("a failed refresh keeps the saved copy (144-39, 144-40)", () => {
   it("keeps what Hum last answered and says how old it is", () => {
-    const detail = { work_order: order(), events: [] };
+    const detail = { work_order: order(), events: [], media: [] };
     const loaded = detailAfter(
       undefined,
       { ok: true, value: detail },

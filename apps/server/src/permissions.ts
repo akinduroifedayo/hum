@@ -1,4 +1,9 @@
-import type { Action } from "@hum/session";
+import {
+  type Action,
+  ATTACH_MEDIA_ACTIONS,
+  DELETE_RECORDING_ROLES,
+  type Role,
+} from "@hum/session";
 
 /**
  * What lets a person through one server route. Every route the app serves is
@@ -7,12 +12,16 @@ import type { Action } from "@hum/session";
  *
  * - `action`: a row of the role table (`@hum/session` `permissions`), checked
  *   against the roles the person holds where it acts (`src/access.ts`).
+ * - `anyOf`: any one of several rows, where the spec has no row of its own.
+ * - `roles`: a spec rule naming roles outside the role table.
  * - `sync`: each change needs what its table's `SYNC_REGISTRY` entry names.
  * - `public`: no session; `why` says what stands in for one.
  * - `identity`: a session, answering only about the signed-in person.
  */
 export type RouteRule =
   | { kind: "action"; action: Action }
+  | { kind: "anyOf"; actions: readonly [Action, ...Action[]]; why: string }
+  | { kind: "roles"; roles: readonly Role[]; why: string }
   | { kind: "sync" }
   | { kind: "public"; why: string }
   | { kind: "identity"; why: string };
@@ -174,6 +183,18 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/ai/provider": {
     kind: "action",
     action: "editSites",
+  },
+  "GET /api/media/:id/parts": read,
+  "PUT /api/media/:id/parts/:index": {
+    kind: "anyOf",
+    actions: ATTACH_MEDIA_ACTIONS,
+    why: "only the file's author, whose attach sync checked",
+  },
+  "GET /api/media/:id/content": read,
+  "POST /api/media/:id/delete": {
+    kind: "roles",
+    roles: DELETE_RECORDING_ROLES,
+    why: "AI rule 9: an Admin at the site deletes a recording",
   },
   "POST /api/sync/pull": read,
   "POST /api/sync/push": { kind: "sync" },

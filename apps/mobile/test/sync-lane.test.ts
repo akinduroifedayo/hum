@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { MEDIA_PART_BYTES } from "@hum/session";
 import type { PushRequest, Receipt, SyncedRow } from "@hum/sync";
 import { DeviceStore, httpTransport } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
@@ -11,6 +12,7 @@ import { addLocation, renameLocation } from "../src/locations/store.ts";
 import { liveStatus, shownSyncError } from "../src/shell/sync.ts";
 import {
   type LaneStatus,
+  MEDIA_PART_MS,
   REQUEST_MS,
   RETRY_MS,
   SAVED_MS,
@@ -18,6 +20,7 @@ import {
   syncLane,
 } from "../src/sync/lane.ts";
 import { storeFileName } from "../src/sync/person-store.ts";
+import { attachTaken } from "../src/work-orders/media.ts";
 
 const SERVER = "https://hum.example.test";
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
@@ -948,5 +951,232 @@ describe("phone sync lane", () => {
     const danaAgain = openStore("p-dana");
     assert.equal(danaAgain.pendingCount(), 1);
     danaAgain.close();
+  });
+});
+
+const ORDER = "4e5f6071-8293-4a41-b5c6-d7e8f9012345";
+
+/**
+ * Hum as a phone's photos see it: details by push, bytes by part, verified
+ * once every part is in. `holdParts` keeps part answers back until
+ * `release`, `partsMode` makes the parts routes refuse or hang.
+ */
+function humWithFiles() {
+  const media = new Map<
+    string,
+    {
+      fields: Record<string, unknown>;
+      parts: Set<number>;
+      verified: string | null;
+    }
+  >();
+  const log: string[] = [];
+  const held: (() => void)[] = [];
+  const server = {
+    log,
+    media,
+    aborted: [] as string[],
+    holdParts: false,
+    /** `hang` holds part uploads only. */
+    partsMode: "up" as "up" | "hang" | { status: number },
+    release() {
+      for (const go of held.splice(0)) go();
+    },
+    async fetch(url: string, init: RequestInit): Promise<Response> {
+      const route = new URL(url).pathname;
+      log.push(`${init.method} ${route.replace(/[0-9a-f-]{36}/, ":id")}`);
+      init.signal?.addEventListener("abort", () => server.aborted.push(route), {
+        once: true,
+      });
+      if (route === "/api/sync/push") {
+        const { changes } = JSON.parse(String(init.body)) as PushRequest;
+        for (const c of changes)
+          media.set(c.record_id, {
+            fields: { ...c.fields, site_id: c.site_id },
+            parts: new Set(),
+            verified: null,
+          });
+        return Response.json({
+          receipts: changes.map((c) => ({
+            change_id: c.change_id,
+            outcome: "applied",
+            record_version: 1,
+            field_versions: {},
+            conflicts: [],
+          })),
+        });
+      }
+      if (route === "/api/sync/pull")
+        return Response.json({
+          sites: [SITE],
+          pages: [
+            {
+              site_id: SITE,
+              cursor: "c",
+              more: false,
+              rows: [...media].map(([id, m]) => ({
+                table: "media",
+                row: {
+                  ...m.fields,
+                  id,
+                  version: 1,
+                  field_versions: {},
+                  verified_at: m.verified,
+                  purged_at: null,
+                  deleted_at: null,
+                  created_by: "p-dana",
+                  created_at: "2026-12-03T10:00:00.000Z",
+                },
+              })),
+            },
+          ],
+        });
+      const [, id, index] =
+        /^\/api\/media\/([^/]+)\/parts(?:\/(\d+))?$/.exec(route) ?? [];
+      const file = id ? media.get(id) : undefined;
+      if (!file)
+        return Response.json({ error: "media_unknown" }, { status: 404 });
+      const mode = server.partsMode;
+      if (mode === "hang" && index !== undefined)
+        return new Promise<Response>(() => {});
+      if (typeof mode === "object")
+        return Response.json({ error: "unavailable" }, mode);
+      if (index !== undefined) {
+        if (server.holdParts) await new Promise<void>((go) => held.push(go));
+        file.parts.add(Number(index));
+        if (file.parts.size === file.fields.part_count)
+          file.verified = "2026-12-03T10:01:00.000Z";
+      }
+      return Response.json({
+        received: [...file.parts],
+        verified_at: file.verified,
+      });
+    },
+  };
+  return server;
+}
+
+describe("photos and recordings in the phone sync lane (#160)", () => {
+  const readPart = async (file: string, offset: number, length: number) =>
+    new Uint8Array(fs.readFileSync(file).subarray(offset, offset + length));
+
+  async function photo(store: DeviceStore, size = MEDIA_PART_BYTES + 5) {
+    const file = path.join(dir, `${Math.random().toString(36).slice(2)}.jpg`);
+    fs.writeFileSync(file, new Uint8Array(size).fill(7));
+    const made = await attachTaken(
+      store,
+      {
+        siteId: SITE,
+        workOrderId: ORDER,
+        kind: "photo",
+        path: file,
+        byteSize: size,
+        durationMs: null,
+      },
+      { name: "Dallas Plant 02", max_file_bytes: 100 * MEDIA_PART_BYTES },
+      readPart,
+    );
+    assert.ok(made.ok);
+    return made.media_id;
+  }
+
+  function startWithFiles(
+    store: DeviceStore,
+    server: ReturnType<typeof humWithFiles>,
+    linkUp = true,
+  ) {
+    const seen: LaneStatus[] = [];
+    const lane = syncLane({
+      store,
+      transport: httpTransport({
+        baseUrl: SERVER,
+        token: () => "token-dana",
+        fetch: (url, init) => server.fetch(url, init),
+      }),
+      readPart,
+      linkUp,
+      active: true,
+      onStatus: (status) => seen.push(status),
+      onSynced: () => {},
+      onLost: () => {},
+    });
+    lanes.push(lane);
+    const header = () =>
+      liveStatus({ ...(seen.at(-1) as LaneStatus), syncedAt: 0, now: 1 }).sync;
+    return { lane, seen, last: () => seen.at(-1), header };
+  }
+
+  it("sends the files after push and before pull, and shows Uploading while a part is on its way", async () => {
+    const store = openStore();
+    await photo(store);
+    const server = humWithFiles();
+    server.holdParts = true;
+    const { lane, header } = startWithFiles(store, server);
+    lane.sync();
+    await settle();
+    assert.equal(header().kind, "uploading");
+    assert.deepEqual(server.log, [
+      "POST /api/sync/push",
+      "GET /api/media/:id/parts",
+      "PUT /api/media/:id/parts/0",
+    ]);
+    assert.equal(store.mediaOn("work_order", ORDER)[0]?.sync, "uploading");
+
+    server.holdParts = false;
+    server.release();
+    await settle();
+    assert.deepEqual(server.log.slice(3), [
+      "PUT /api/media/:id/parts/1",
+      "POST /api/sync/pull",
+    ]);
+    assert.deepEqual(header(), { kind: "synced", ago: "just-now" });
+    assert.equal(store.mediaInFlight(), 0);
+    assert.equal(store.mediaOn("work_order", ORDER)[0]?.verified, true);
+  });
+
+  it("counts a photo once while it waits, and keeps it counted until Hum verifies its file", async () => {
+    const store = openStore();
+    await photo(store);
+    const server = humWithFiles();
+    server.partsMode = { status: 503 };
+    const { lane, last, header } = startWithFiles(store, server, false);
+    lane.sync();
+    await settle();
+    assert.equal(last()?.pending, 1, "its details and file are one photo");
+    await wait(SAVED_MS);
+    assert.deepEqual(header(), { kind: "queued", count: 1 });
+
+    lane.setLink(true);
+    await settle();
+    assert.equal(server.media.size, 1, "the details reached Hum");
+    assert.equal(last()?.pending, 1, "the file is still on its way");
+    assert.notEqual(last()?.failureId, null);
+    assert.ok(!server.log.includes("POST /api/sync/pull"));
+
+    server.partsMode = "up";
+    await wait(RETRY_MS);
+    assert.equal(last()?.pending, 0);
+    assert.equal(last()?.failureId, null);
+    assert.deepEqual(header(), { kind: "synced", ago: "just-now" });
+  });
+
+  it("gives a part 60 s to arrive, not the 8 s of a sync request", async () => {
+    const store = openStore();
+    await photo(store, 100);
+    const server = humWithFiles();
+    const { lane, last } = startWithFiles(store, server);
+    lane.sync();
+    await settle();
+    server.partsMode = "hang";
+    server.media.clear();
+    await photo(store, 100);
+    lane.sync();
+    await settle();
+    await wait(REQUEST_MS + 500);
+    assert.ok(!server.aborted.some((r) => r.includes("/parts/")));
+    await wait(MEDIA_PART_MS - REQUEST_MS);
+    assert.ok(server.aborted.some((r) => r.includes("/parts/")));
+    assert.equal(last()?.connection, "offline");
+    assert.equal(last()?.pending, 1);
   });
 });

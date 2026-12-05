@@ -25,12 +25,19 @@ import {
   workTypes,
 } from "@hum/session";
 import { radius, shadows, spacing } from "@hum/tokens";
-import { Children, isValidElement, type ReactNode, useState } from "react";
+import {
+  Children,
+  isValidElement,
+  type ReactNode,
+  useRef,
+  useState,
+} from "react";
 import {
   Alert,
   KeyboardAvoidingView,
   Modal,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   TextInput,
   useWindowDimensions,
@@ -47,16 +54,19 @@ import {
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import { RowPill } from "../locations/LocationRow";
-import { recordPill, stateTag } from "../locations/view.ts";
+import { recordPill } from "../locations/view.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, screenMargin, sheetLayout } from "../shell/layout.ts";
 import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
+import { Attachments, type PhoneMedia } from "./Attachments";
 import { workOrderCopy as words } from "./copy.ts";
+import { mediaWaiting, workOrderPill } from "./media.ts";
 import {
   barCodeOf,
   cancelReasonOf,
+  closeWaitsNote,
   codeOf,
   historyLine,
   type MoveRow,
@@ -108,6 +118,8 @@ export interface PhoneWorkOrders {
   ) => { fields: string[]; itemId: string | null } | null;
   late: (table: string, id: string) => LateOnRecord | null;
   audit: AuditAccess | null;
+  /** Photos and recordings (#160); absent where the phone can't keep them. */
+  media?: PhoneMedia;
   revision: number;
 }
 
@@ -146,8 +158,8 @@ function StatusChip({ status }: { status: WorkOrderStatus }) {
 }
 
 function SyncTag({ order }: { order: WorkOrderNode }) {
-  if (order.sync === "synced") return null;
-  return <RowPill pill={{ ...stateTag(order.sync), reason: null }} />;
+  const pill = workOrderPill(order.sync, order.media);
+  return pill ? <RowPill pill={pill} /> : null;
 }
 
 export function WorkOrdersList({
@@ -354,15 +366,30 @@ function WorkOrderPage({
   onMessage: (text: string) => void;
   onSettle: (itemId: string) => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, fontScale, reduceMotion } = useShell();
   const insets = useSafeAreaInsets();
   const ios = platform === "ios";
   const [step, setStep] = useState<Step>({ kind: "page" });
+  const scroll = useRef<ScrollViewInstance>(null);
+  const view = useRef({ height: 0, offset: 0, attachments: 0 });
+  /** Scrolls a message in the attachments section fully clear of the pinned bar. */
+  const reveal = (y: number, height: number) => {
+    const bottom = view.current.attachments + y + height + spacing.lg;
+    const visible = view.current.offset + view.current.height;
+    if (bottom > visible)
+      scroll.current?.scrollTo({
+        y: bottom - view.current.height,
+        animated: !reduceMotion,
+      });
+  };
   const back = () =>
     step.kind === "page" ? onClose() : setStep({ kind: "page" });
   useBack(back);
   const events = data.eventsOf(order.id);
-  const rows = moveRows(order.status, data.may);
+  // WO rule 20: Close waits for every photo and recording Hum hasn't verified.
+  const waiting = data.media ? mediaWaiting(data.media.itemsOf(order.id)) : 0;
+  const rows = moveRows(order.status, data.may, waiting);
+  const closeNote = closeWaitsNote(order.status, data.may, waiting);
   const reopenable =
     order.status === "closed" && mayReopen(order.status, data.may);
   const editable = !isLocked(order.status) && data.may("editWorkOrders");
@@ -452,11 +479,19 @@ function WorkOrderPage({
           }
         />
         <ScrollView
+          ref={scroll}
           style={styles.fill}
           contentContainerStyle={[
             styles.body,
             { paddingBottom: spacing["3xl"] },
           ]}
+          scrollEventThrottle={64}
+          onLayout={(e) => {
+            view.current.height = e.nativeEvent.layout.height;
+          }}
+          onScroll={(e) => {
+            view.current.offset = e.nativeEvent.contentOffset.y;
+          }}
         >
           {step.kind === "activity" && data.audit ? (
             <ActivityPanel
@@ -484,11 +519,7 @@ function WorkOrderPage({
                     {typeLine}
                   </HumText>
                   <RowPill
-                    pill={recordPill(
-                      order.sync === "synced"
-                        ? null
-                        : { ...stateTag(order.sync), reason: null },
-                    )}
+                    pill={recordPill(workOrderPill(order.sync, order.media))}
                   />
                 </View>
                 <HumText
@@ -544,6 +575,19 @@ function WorkOrderPage({
                   value={order.description ?? words.none}
                 />
               </Group>
+              {data.media ? (
+                <View
+                  onLayout={(e) => {
+                    view.current.attachments = e.nativeEvent.layout.y;
+                  }}
+                >
+                  <Attachments
+                    media={data.media}
+                    order={order}
+                    onReveal={reveal}
+                  />
+                </View>
+              ) : null}
             </>
           )}
         </ScrollView>
@@ -578,7 +622,7 @@ function WorkOrderPage({
                   }
                 />
               </View>
-            ) : rows.length > 0 ? (
+            ) : rows.length > 0 || closeNote ? (
               <View style={styles.fill}>
                 <PrimaryButton
                   label={words.changeStatus}
@@ -593,6 +637,7 @@ function WorkOrderPage({
         <MoveSheet
           order={order}
           rows={rows}
+          note={closeNote}
           timeZone={data.timeZone}
           onPick={pick}
           onClose={back}
@@ -779,12 +824,15 @@ function StatusCard({
 function MoveSheet({
   order,
   rows,
+  note,
   timeZone,
   onPick,
   onClose,
 }: {
   order: WorkOrderNode;
   rows: readonly MoveRow[];
+  /** Why Close isn't offered yet (WO rule 20). */
+  note: string | null;
   timeZone: string;
   onPick: (row: MoveRow) => void;
   onClose: () => void;
@@ -877,6 +925,11 @@ function MoveSheet({
               </Press>
             ))}
           </Group>
+          {note ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {note}
+            </HumText>
+          ) : null}
           {ios ? null : (
             <HumText type="body" color={colors.textSecondary}>
               {words.sheetFooter}

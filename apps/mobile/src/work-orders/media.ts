@@ -1,0 +1,246 @@
+import {
+  durationText,
+  fileSizeText,
+  isLocked,
+  MEDIA_MIME_TYPES,
+  MEDIA_PART_BYTES,
+  type MediaKind,
+  mayAttachMedia,
+  mayPlayRecording,
+  mediaOf,
+  partCountOf,
+  type Role,
+  type WorkOrderStatus,
+} from "@hum/session";
+import { mediaDigest, sha256 } from "@hum/sync";
+import type {
+  DeviceStore,
+  MediaItem,
+  ReadPart,
+  SyncState,
+} from "@hum/sync/device";
+import { type Pill, recordPill, stateTag } from "../locations/view.ts";
+import { workOrderCopy as words } from "./copy.ts";
+
+/** The site as a file's size is judged against it (Doc rule 9). */
+export interface FileLimit {
+  name: string;
+  max_file_bytes: number;
+}
+
+const noun = (kind: MediaKind) =>
+  kind === "photo" ? words.aPhoto : words.aVoiceNote;
+
+export type FilePlan =
+  | { ok: true; part_size: number; part_count: number }
+  | { ok: false; problem: string };
+
+/** How a file goes up in parts, or why it can't: the site's own limit, never a law (DESIGN.md #146). */
+export function planFile(
+  kind: MediaKind,
+  byteSize: number,
+  site: FileLimit,
+): FilePlan {
+  if (!(byteSize > 0))
+    return { ok: false, problem: words.notSaved(noun(kind)) };
+  if (byteSize > site.max_file_bytes)
+    return {
+      ok: false,
+      problem: words.tooLarge(
+        noun(kind),
+        fileSizeText(byteSize),
+        site.name,
+        fileSizeText(site.max_file_bytes),
+      ),
+    };
+  return {
+    ok: true,
+    part_size: MEDIA_PART_BYTES,
+    part_count: partCountOf(byteSize, MEDIA_PART_BYTES),
+  };
+}
+
+/** The file's digest as Hum checks it: read part by part, never whole. */
+export async function fileDigest(
+  path: string,
+  byteSize: number,
+  partSize: number,
+  readPart: ReadPart,
+): Promise<string> {
+  const hashes: Uint8Array[] = [];
+  for (let at = 0; at < byteSize; at += partSize) {
+    const length = Math.min(partSize, byteSize - at);
+    const bytes = await readPart(path, at, length);
+    if (bytes.length !== length) throw new Error("file shorter than its size");
+    hashes.push(sha256(bytes));
+  }
+  return mediaDigest(hashes);
+}
+
+export interface Taken {
+  siteId: string;
+  workOrderId: string;
+  kind: MediaKind;
+  /** The file in the person's media folder. */
+  path: string;
+  byteSize: number;
+  durationMs: number | null;
+}
+
+export type AttachResult =
+  | { ok: true; media_id: string }
+  | { ok: false; problem: string };
+
+/**
+ * Attaches a photo or recording taken on this phone: checks the site's
+ * largest file first, then stores its details and the file to upload.
+ */
+export async function attachTaken(
+  store: DeviceStore,
+  taken: Taken,
+  site: FileLimit,
+  readPart: ReadPart,
+): Promise<AttachResult> {
+  const plan = planFile(taken.kind, taken.byteSize, site);
+  if (!plan.ok) return plan;
+  let digest: string;
+  try {
+    digest = await fileDigest(
+      taken.path,
+      taken.byteSize,
+      plan.part_size,
+      readPart,
+    );
+  } catch {
+    return { ok: false, problem: words.notSaved(noun(taken.kind)) };
+  }
+  const { media_id } = store.attachMedia({
+    siteId: taken.siteId,
+    recordTable: "work_order",
+    recordId: taken.workOrderId,
+    path: taken.path,
+    fields: {
+      kind: taken.kind,
+      mime_type: MEDIA_MIME_TYPES[taken.kind],
+      byte_size: taken.byteSize,
+      part_size: plan.part_size,
+      part_count: plan.part_count,
+      duration_ms: taken.kind === "recording" ? taken.durationMs : null,
+      digest,
+    },
+  });
+  return { ok: true, media_id };
+}
+
+/** Why a photo or recording needs review, in plain words. */
+export function mediaReason(item: MediaItem, site: FileLimit): string | null {
+  if (item.sync !== "needs_review") return null;
+  if (item.failure === "file_missing") return words.fileMissing;
+  if (item.failure === "file_changed") return words.fileChanged;
+  if (item.failure) return words.fileNotWhole;
+  const refusal = item.refusal;
+  if (refusal?.detail === "file_too_large")
+    return words.fileLimit(site.name, fileSizeText(site.max_file_bytes));
+  if (refusal?.reason === "not_allowed") return words.fileRole;
+  if (refusal?.detail === "work_order_locked") return words.fileLocked;
+  if (
+    refusal?.reason === "unknown_record" ||
+    refusal?.reason === "wrong_site" ||
+    refusal?.detail === "media_work_order_missing"
+  )
+    return words.why.gone;
+  return words.fileRefused;
+}
+
+export interface AttachmentRow {
+  id: string;
+  kind: MediaKind;
+  /** The file on this phone, or null when it comes from Hum. */
+  path: string | null;
+  verified: boolean;
+  /** `0:42` for a recording. */
+  length: string | null;
+  /** AI rule 9: the speaker and the site's Supervisors, Managers and Admins. */
+  mayPlay: boolean;
+  pill: Pill;
+  label: string;
+}
+
+export interface AttachmentsView {
+  /** The `Photo` and `Voice note` tiles. */
+  capture: boolean;
+  rows: AttachmentRow[];
+}
+
+export function attachmentsOf(
+  items: readonly MediaItem[],
+  who: { roles: readonly Role[]; personId: string },
+  status: WorkOrderStatus,
+  site: FileLimit,
+): AttachmentsView {
+  const rows = items.flatMap((item): AttachmentRow[] => {
+    const media = mediaOf(item.data);
+    if (!media) return [];
+    const recording = media.kind === "recording";
+    const length = recording ? durationText(media.duration_ms ?? 0) : null;
+    const pill = recordPill(
+      item.sync === "synced"
+        ? null
+        : { ...stateTag(item.sync), reason: mediaReason(item, site) },
+    );
+    // A row with no author yet is this person's own, not yet sent.
+    const speaker = media.created_by || who.personId;
+    return [
+      {
+        id: item.id,
+        kind: media.kind,
+        path: item.path,
+        verified: item.verified,
+        length,
+        mayPlay:
+          recording &&
+          (item.path !== null || item.verified) &&
+          mayPlayRecording(who.roles, speaker, who.personId),
+        pill,
+        label: [
+          length ? words.voiceNoteRow(length) : words.photo,
+          pill.label,
+          pill.reason,
+        ]
+          .filter(Boolean)
+          .join(", "),
+      },
+    ];
+  });
+  return { capture: mayAttachMedia(who.roles) && !isLocked(status), rows };
+}
+
+/**
+ * WO rule 20: a work order's photos and recordings that Hum hasn't
+ * verified. A refused one never reached Hum, so it doesn't hold Close.
+ */
+export function mediaWaiting(
+  items: readonly Pick<MediaItem, "verified" | "refusal">[],
+): number {
+  return items.filter((m) => !m.verified && m.refusal === null).length;
+}
+
+/** A work order's sync tag: `Uploading · 1 of 3 files verified` while its files are on their way. */
+export function workOrderPill(
+  sync: SyncState,
+  media: { verified: number; total: number } | null,
+): Pill | null {
+  if (sync === "synced") return null;
+  if (sync === "uploading" && media && media.verified < media.total)
+    return {
+      label: words.uploadingVerified(media.verified, media.total),
+      tone: "focus",
+      reason: null,
+    };
+  return { ...stateTag(sync), reason: null };
+}
+
+/** What assistive tech hears when a recording stops: `Stopped, 42 seconds`. */
+export function stoppedText(ms: number): string {
+  return words.stoppedAfter(Math.max(0, Math.round(ms / 1000)));
+}

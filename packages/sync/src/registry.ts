@@ -1,5 +1,6 @@
 import {
   type Action,
+  ATTACH_MEDIA_ACTIONS,
   assetCommandAction,
   conflictCommandAction,
   flagCommandAction,
@@ -30,9 +31,10 @@ interface WritableTable extends TableBase {
   updateOnly?: readonly string[];
   /**
    * What one of the person's roles at the site must allow, checked when the
-   * change arrives. "membership": any member may write (test registries).
+   * change arrives: a row, or a list of rows any one of which is enough.
+   * "membership": any member may write (test registries).
    */
-  needs: Action | "membership";
+  needs: Needs;
   creates?: Action;
   /**
    * With op `command`: each command kind a device may send, and the role
@@ -40,6 +42,8 @@ interface WritableTable extends TableBase {
    */
   commands?: Readonly<Record<string, Action>>;
 }
+
+export type Needs = Action | readonly [Action, ...Action[]] | "membership";
 
 export type SyncedTable = ReadOnlyTable | WritableTable;
 
@@ -158,11 +162,30 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     writable: [],
     addOnly: true,
   },
+  // A photo or recording on a work order (#160): its details only, made once
+  // on the phone. Its bytes go up over the media parts route and never sync;
+  // Hum stamps it verified there.
+  {
+    table: "media",
+    scope: "site_id",
+    ops: ["create"],
+    writable: [
+      "work_order_id",
+      "kind",
+      "mime_type",
+      "byte_size",
+      "part_size",
+      "part_count",
+      "duration_ms",
+      "digest",
+    ],
+    needs: ATTACH_MEDIA_ACTIONS,
+  },
 ];
 
 export function needsFor(
   entry: Extract<SyncedTable, { needs: unknown }>,
   op: Op,
-): Action | "membership" {
+): Needs {
   return op === "create" && entry.creates ? entry.creates : entry.needs;
 }

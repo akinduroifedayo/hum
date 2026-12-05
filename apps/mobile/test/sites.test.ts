@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { describe, it } from "node:test";
 import {
   currentSite,
+  DEFAULT_SITE_MEDIA,
   type SessionView,
   type SiteDetails,
   type SitesView,
@@ -71,6 +72,7 @@ const tulsa: SiteDetails = {
   created_by: "Dana Reyes",
   roles: ["Admin"],
   may_edit: true,
+  media: DEFAULT_SITE_MEDIA,
 };
 
 describe("opening a site (50-12)", () => {

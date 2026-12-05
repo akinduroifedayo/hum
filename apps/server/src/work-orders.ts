@@ -6,6 +6,8 @@ import {
   isLocked,
   isWorkOrderRefusal,
   isWorkType,
+  type Media,
+  mediaOf,
   moveReasonProblem,
   type NewWorkOrder,
   nextStatus,
@@ -119,9 +121,15 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
      WHERE e.work_order_id = $1 ORDER BY e.created_at, e.id`,
     [id],
   );
+  const media = await db.query(
+    `SELECT m.* FROM media m WHERE m.work_order_id = $1 AND m.deleted_at IS NULL
+     ORDER BY m.created_at, m.id`,
+    [id],
+  );
   return {
     work_order: toOrder(await readRow(db, id)),
     events: events.rows.map(toEvent),
+    media: media.rows.map(mediaOf).filter((m): m is Media => m !== null),
   };
 }
 
@@ -148,6 +156,16 @@ async function readableSite(
   if (res.rowCount === 0) return null;
   const held = await rolesAt(db, personId, siteId);
   return mayDo(held, "readSiteRecords") ? held : null;
+}
+
+/** WO rule 20: a live photo or recording on it that Hum hasn't verified yet. */
+async function mediaUploading(db: Db, id: string): Promise<boolean> {
+  const res = await db.query(
+    `SELECT 1 FROM media WHERE work_order_id = $1 AND deleted_at IS NULL
+       AND purged_at IS NULL AND verified_at IS NULL LIMIT 1`,
+    [id],
+  );
+  return (res.rowCount ?? 0) > 0;
 }
 
 async function setReason(tx: ActorTx, reason: string): Promise<void> {
@@ -196,6 +214,9 @@ export async function applyWorkOrderCommand(
         ? "work_order_locked"
         : "work_order_move_invalid",
     };
+
+  if (step.to === "closed" && (await mediaUploading(tx.client, id)))
+    return { error: "work_order_media_uploading" };
 
   await actAs(tx, held, action, { siteId: current.site_id, madeAt });
   if ("reason" in move) await setReason(tx, move.reason.trim());

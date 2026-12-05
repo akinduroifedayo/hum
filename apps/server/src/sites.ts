@@ -7,7 +7,9 @@ import {
   type SiteError,
   type SiteField,
   type SiteInput,
+  type SiteMediaSettings,
   type SitesView,
+  siteMediaOf,
   siteProblem,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -27,6 +29,7 @@ export interface SitesService {
     personId: string,
     siteId: string,
     changes: Partial<SiteInput>,
+    media?: Partial<SiteMediaSettings>,
   ): Promise<SiteDetails | SiteError>;
 }
 
@@ -46,8 +49,12 @@ async function readSites(
     people: number;
     created_at: Date;
     creator: string | null;
+    max_file_bytes: string;
+    recording_keep: string;
+    recording_keep_days: number | null;
   }>(
     `SELECT s.id, s.code, s.name, s.time_zone, s.currency, s.created_at,
+            s.max_file_bytes, s.recording_keep, s.recording_keep_days,
             creator.name AS creator,
             (SELECT count(*)::int FROM site_member m
              WHERE m.site_id = s.id AND m.deleted_at IS NULL) AS people
@@ -58,10 +65,22 @@ async function readSites(
     [personId, siteId],
   );
   const sites: SiteDetails[] = [];
-  for (const { creator, created_at, ...site } of res.rows) {
+  for (const {
+    creator,
+    created_at,
+    max_file_bytes,
+    recording_keep,
+    recording_keep_days,
+    ...site
+  } of res.rows) {
     const held = await rolesAt(db, personId, site.id);
     sites.push({
       ...site,
+      media: siteMediaOf({
+        max_file_bytes,
+        recording_keep,
+        recording_keep_days,
+      }),
       created_at: created_at.toISOString(),
       created_by: creator,
       roles: heldList(held),
@@ -156,7 +175,7 @@ export function createSitesService({ pool }: { pool: Pool }): SitesService {
       }
     },
 
-    async update(personId, siteId, changes) {
+    async update(personId, siteId, changes, media = {}) {
       const normal = normaliseSite(changes);
       try {
         return await withActor(
@@ -176,17 +195,29 @@ export function createSitesService({ pool }: { pool: Pool }): SitesService {
             await actAs(tx, held, "editSites");
             const problem = await problemWith(tx.client, changes);
             if (problem) return { error: "invalid", ...problem };
-            const changed = SITE_FIELDS.filter(
-              (field) =>
-                normal[field] !== undefined && normal[field] !== current[field],
-            );
-            if (changed.length > 0)
-              await updateRecord(
-                tx,
-                "site",
-                current.id,
-                Object.fromEntries(changed.map((f) => [f, normal[f]])),
-              );
+            const now = siteMediaOf(current);
+            const next = { ...now, ...media };
+            if (
+              next.recording_keep === "days" &&
+              next.recording_keep_days === null
+            )
+              return {
+                error: "invalid_setting",
+                field: "recording_keep_days",
+                problem: "bad_days",
+              };
+            const changed: Record<string, unknown> = {};
+            for (const field of SITE_FIELDS)
+              if (
+                normal[field] !== undefined &&
+                normal[field] !== current[field]
+              )
+                changed[field] = normal[field];
+            for (const [field, value] of Object.entries(media))
+              if (value !== now[field as keyof SiteMediaSettings])
+                changed[field] = value;
+            if (Object.keys(changed).length > 0)
+              await updateRecord(tx, "site", current.id, changed);
             return readSite(tx.client, personId, current.id);
           },
         );

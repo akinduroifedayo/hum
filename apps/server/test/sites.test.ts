@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { readAuditTrail } from "@hum/db";
 import {
+  DEFAULT_SITE_MEDIA,
   parseSessionView,
   parseSiteDetails,
   parseSitesView,
@@ -91,6 +92,7 @@ describe("sites API (Sites rule 10, Foundation rules 6 and 7)", () => {
         created_by: "Ada Admin",
         roles: ["Admin"],
         may_edit: true,
+        media: DEFAULT_SITE_MEDIA,
       },
     );
     assert.ok(Date.now() - Date.parse(home.created_at) < 60_000);
@@ -111,6 +113,7 @@ describe("sites API (Sites rule 10, Foundation rules 6 and 7)", () => {
         created_by: "Ada Admin",
         roles: ["Admin"],
         may_edit: true,
+        media: DEFAULT_SITE_MEDIA,
       },
     );
     assert.deepEqual(await sessionCodes(ada), ["HOME", "T01"]);

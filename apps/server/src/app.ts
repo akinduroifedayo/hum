@@ -24,6 +24,10 @@ import {
   type LinkError,
   type LocationChanges,
   type LocationError,
+  MAX_MEDIA_PART_BYTES,
+  MEDIA_REFUSALS,
+  type MediaError,
+  type MediaRefusal,
   normalisePassword,
   type PeopleError,
   parseAddPersonRequest,
@@ -40,9 +44,12 @@ import {
   type SetupProblem,
   type SetupRequest,
   SITE_FIELDS,
+  SITE_MEDIA_FIELDS,
   type SiteDetails,
   type SiteError,
   type SiteInput,
+  type SiteMediaSettings,
+  siteMediaChangesOf,
   WORK_ORDER_REFUSALS,
   type WorkOrderError,
   type WorkOrderRefusal,
@@ -57,6 +64,7 @@ import {
   parsePushRequest,
 } from "@hum/sync";
 import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -79,6 +87,7 @@ import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import type { LabelsService } from "./labels.ts";
 import type { LocationsService } from "./locations.ts";
+import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
 import type { PeopleService } from "./people.ts";
 import type { SitesService } from "./sites.ts";
@@ -120,6 +129,7 @@ const SETUP_TEXT: Record<SetupText, { cap: number; problem: SetupProblem }> = {
 
 const SITE_STATUS = {
   invalid: 400,
+  invalid_setting: 400,
   bad_request: 400,
   signed_out: 401,
   session_ended: 401,
@@ -214,6 +224,51 @@ const WORK_ORDER_STATUS = {
   role_refused: 403,
   not_found: 404,
 } as const satisfies Record<WorkOrderError["error"], ContentfulStatusCode>;
+
+const MEDIA_STATUS = {
+  ...(Object.fromEntries(MEDIA_REFUSALS.map((r) => [r, 409])) as Record<
+    MediaRefusal,
+    409
+  >),
+  file_too_large: 413,
+  part_out_of_range: 400,
+  part_size_wrong: 400,
+  part_hash_wrong: 400,
+  media_digest_mismatch: 422,
+  media_gone: 410,
+  work_order_locked: 409,
+  bad_request: 400,
+  not_allowed: 403,
+  not_found: 404,
+} as const satisfies Record<MediaError["error"], ContentfulStatusCode>;
+
+/** A media part's path; the one write that carries raw bytes, not JSON. */
+const MEDIA_PART_PATH = /^\/api\/media\/[^/]+\/parts\/[^/]+$/;
+
+/**
+ * One `bytes=start-end` range of a file `size` long, end inclusive and at
+ * most `MAX_RANGE_BYTES`; null with no Range header, "unsatisfiable" when
+ * it lies outside the file or asks for several ranges.
+ */
+export function rangeOf(
+  header: string | undefined,
+  size: number,
+): { start: number; end: number } | "unsatisfiable" | null {
+  if (header === undefined) return null;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!match || (match[1] === "" && match[2] === "")) return "unsatisfiable";
+  let start: number;
+  let end: number;
+  if (match[1] === "") {
+    start = Math.max(0, size - Number(match[2]));
+    end = size - 1;
+  } else {
+    start = Number(match[1]);
+    end = match[2] === "" ? size - 1 : Math.min(Number(match[2]), size - 1);
+  }
+  if (start >= size || start > end) return "unsatisfiable";
+  return { start, end: Math.min(end, start + MAX_RANGE_BYTES - 1) };
+}
 
 const LABEL_STATUS = {
   bad_request: 400,
@@ -339,6 +394,29 @@ function readSiteFields(body: unknown): Partial<SiteInput> | SiteError {
   const fields: readonly string[] = SITE_FIELDS;
   if (Object.keys(body).some((key) => !fields.includes(key)))
     return { error: "bad_request" };
+  return readSiteText(body);
+}
+
+/** A site edit: its text fields and its media settings (#160). */
+function readSiteChanges(
+  body: unknown,
+):
+  | { fields: Partial<SiteInput>; media: Partial<SiteMediaSettings> }
+  | SiteError {
+  if (!isObject(body)) return { error: "bad_request" };
+  const fields: readonly string[] = [...SITE_FIELDS, ...SITE_MEDIA_FIELDS];
+  if (Object.keys(body).some((key) => !fields.includes(key)))
+    return { error: "bad_request" };
+  const text = readSiteText(body);
+  if ("error" in text) return text;
+  const media = siteMediaChangesOf(body);
+  if ("problem" in media) return { error: "invalid_setting", ...media };
+  return { fields: text, media };
+}
+
+function readSiteText(
+  body: Record<string, unknown>,
+): Partial<SiteInput> | SiteError {
   const input: Partial<SiteInput> = {};
   for (const name of SITE_FIELDS) {
     const value = body[name];
@@ -467,6 +545,8 @@ export function createApp({
     /** Without it, the equipment flag routes don't exist. */
     flags?: FlagsService;
     workOrders?: WorkOrdersService;
+    /** Without it, the media routes don't exist. */
+    media?: MediaService;
   };
 }) {
   const app = new Hono();
@@ -493,14 +573,21 @@ export function createApp({
     ai,
     flags,
     workOrders,
+    media,
   } = services;
 
   app.use("/api/*", csrf());
   app.use("/api/*", async (c, next) => {
+    const type = c.req.header("content-type") ?? "";
     if (
       c.req.method !== "GET" &&
       c.req.method !== "HEAD" &&
-      !/^application\/json\b/i.test(c.req.header("content-type") ?? "")
+      !/^application\/json\b/i.test(type) &&
+      !(
+        c.req.method === "PUT" &&
+        MEDIA_PART_PATH.test(c.req.path) &&
+        /^application\/octet-stream\b/i.test(type)
+      )
     )
       return c.json({ error: "unsupported_media_type" }, 415);
     await next();
@@ -620,11 +707,16 @@ export function createApp({
     if (!who.ok) return deny(c, who.error, 401);
     const id = c.req.param("id");
     if (!UUID.test(id)) return siteAnswer(c, { error: "not_found" });
-    const fields = readSiteFields(await readBody(c));
-    if ("error" in fields) return siteAnswer(c, fields);
+    const changes = readSiteChanges(await readBody(c));
+    if ("error" in changes) return siteAnswer(c, changes);
     return siteAnswer(
       c,
-      await sites.update(who.identity.person_id, id, fields),
+      await sites.update(
+        who.identity.person_id,
+        id,
+        changes.fields,
+        changes.media,
+      ),
     );
   });
 
@@ -1075,6 +1167,86 @@ export function createApp({
       if ("answer" in req) return req.answer;
       const result = await workOrders.forAsset(req.personId, req.id);
       return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+  }
+
+  if (media) {
+    const mediaError = (c: Context, error: MediaError) =>
+      c.json(error, MEDIA_STATUS[error.error]);
+
+    const mediaRequest = async (c: Context) => {
+      const who = await identify(c);
+      if (!who.ok) return { answer: deny(c, who.error, 401) };
+      const id = c.req.param("id") ?? "";
+      if (!UUID.test(id))
+        return { answer: mediaError(c, { error: "not_found" }) };
+      return { personId: who.identity.person_id, id: id.toLowerCase() };
+    };
+
+    app.get("/api/media/:id/parts", async (c) => {
+      c.header("Cache-Control", "no-store");
+      const req = await mediaRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await media.parts(req.personId, req.id);
+      return "error" in result ? mediaError(c, result) : c.json(result);
+    });
+
+    app.put(
+      "/api/media/:id/parts/:index",
+      bodyLimit({
+        maxSize: MAX_MEDIA_PART_BYTES,
+        onError: (c) => c.json({ error: "part_size_wrong" }, 400),
+      }),
+      async (c) => {
+        const req = await mediaRequest(c);
+        if ("answer" in req) return req.answer;
+        const index = c.req.param("index");
+        const sha256 = c.req.header("x-hum-part-sha256") ?? "";
+        if (!/^\d{1,9}$/.test(index) || !/^[0-9a-f]{64}$/.test(sha256))
+          return mediaError(c, { error: "bad_request" });
+        const bytes = new Uint8Array(await c.req.arrayBuffer());
+        const result = await media.putPart(
+          req.personId,
+          req.id,
+          Number(index),
+          bytes,
+          sha256,
+        );
+        return "error" in result ? mediaError(c, result) : c.json(result);
+      },
+    );
+
+    app.get("/api/media/:id/content", async (c) => {
+      const req = await mediaRequest(c);
+      if ("answer" in req) return req.answer;
+      const file = await media.content(req.personId, req.id);
+      if ("error" in file) return mediaError(c, file);
+      c.header("Content-Type", file.mime_type);
+      // A browser may never reuse a recording without the play check (AI rule 9);
+      // a photo revalidates so a sign-out or ended access takes effect.
+      c.header(
+        "Cache-Control",
+        file.kind === "recording" ? "no-store" : "private, no-cache",
+      );
+      c.header("Accept-Ranges", "bytes");
+      c.header("ETag", `"${file.digest}"`);
+      const range = rangeOf(c.req.header("range"), file.byte_size);
+      if (range === "unsatisfiable") {
+        c.header("Content-Range", `bytes */${file.byte_size}`);
+        return c.body(null, 416);
+      }
+      const { start, end } = range ?? { start: 0, end: file.byte_size - 1 };
+      const bytes = await media.read(file.id, start, end);
+      if (range)
+        c.header("Content-Range", `bytes ${start}-${end}/${file.byte_size}`);
+      return c.body(new Uint8Array(bytes), range ? 206 : 200);
+    });
+
+    app.post("/api/media/:id/delete", async (c) => {
+      const req = await mediaRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await media.remove(req.personId, req.id);
+      return "error" in result ? mediaError(c, result) : c.json(result);
     });
   }
 

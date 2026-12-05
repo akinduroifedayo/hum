@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Session, SiteDetails } from "@hum/session";
+import { DEFAULT_SITE_MEDIA } from "@hum/session";
 import {
   filterSites,
   managesSites,
@@ -46,6 +47,7 @@ const tulsa: SiteDetails = {
   created_by: "Dana Reyes",
   roles: ["Admin"],
   may_edit: true,
+  media: DEFAULT_SITE_MEDIA,
 };
 
 describe("who manages sites", () => {

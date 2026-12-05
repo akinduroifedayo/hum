@@ -1,3 +1,4 @@
+import { type MediaTransport, type ReadPart, uploadMedia } from "./media.ts";
 import type { DeviceStore } from "./store.ts";
 import { type Transport, TransportError } from "./transport.ts";
 
@@ -12,11 +13,35 @@ export class SyncEngine {
   private readonly store: DeviceStore;
   private readonly transport: Transport;
   private readonly batchSize: number;
+  private readonly media:
+    | { transport: MediaTransport; readPart: ReadPart }
+    | undefined;
 
-  constructor(store: DeviceStore, transport: Transport, batchSize = 50) {
+  /** With `media`, it also uploads the files of photos and recordings (#160). */
+  constructor(
+    store: DeviceStore,
+    transport: Transport,
+    batchSize = 50,
+    media?: { transport: MediaTransport; readPart: ReadPart },
+  ) {
     this.store = store;
     this.transport = transport;
     this.batchSize = batchSize;
+    this.media = media;
+  }
+
+  /**
+   * Sends the files of photos and recordings whose details Hum holds, after
+   * a push. False when the connection failed.
+   */
+  async uploadMedia(signal?: AbortSignal): Promise<boolean> {
+    if (!this.media || signal?.aborted) return !signal?.aborted;
+    return uploadMedia(
+      this.store,
+      this.media.transport,
+      this.media.readPart,
+      signal,
+    );
   }
 
   /**
@@ -98,11 +123,17 @@ export class SyncEngine {
   async syncUntilDrained(maxRounds = 25): Promise<void> {
     for (let round = 0; round < maxRounds; round++) {
       const pushed = await this.push();
-      const pulled = pushed && (await this.pull());
-      if (pulled && this.store.pendingCount() === 0) return;
+      const uploaded = pushed && (await this.uploadMedia());
+      const pulled = uploaded && (await this.pull());
+      if (
+        pulled &&
+        this.store.pendingCount() === 0 &&
+        this.store.mediaInFlight() === 0
+      )
+        return;
     }
     throw new Error(
-      `sync did not drain in ${maxRounds} rounds; ${this.store.pendingCount()} changes still waiting`,
+      `sync did not drain in ${maxRounds} rounds; ${this.store.pendingCount()} changes and ${this.store.mediaInFlight()} files still waiting`,
     );
   }
 }

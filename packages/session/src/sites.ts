@@ -1,4 +1,11 @@
 import type { SetupProblem } from "./auth.ts";
+import {
+  SITE_MEDIA_FIELDS,
+  type SiteMediaField,
+  type SiteMediaProblem,
+  type SiteMediaSettings,
+  siteMediaOf,
+} from "./media.ts";
 import { bool, isObject, role, SessionViewError, str } from "./parse.ts";
 import type { Role } from "./roles.ts";
 
@@ -34,6 +41,8 @@ export interface SiteDetails {
   /** Every role the person holds at this site, company-level ones included. */
   roles: Role[];
   may_edit: boolean;
+  /** The largest file it accepts and how long it keeps recordings (#160). */
+  media: SiteMediaSettings;
 }
 
 /** What `GET /api/sites` answers: only the person's own sites. */
@@ -47,6 +56,12 @@ export type SiteError =
   | { error: "not_allowed" }
   | { error: "not_found" }
   | { error: "invalid"; field: SiteField; problem: SetupProblem }
+  /** A media setting no form shows yet (#160): only the sites API takes them. */
+  | {
+      error: "invalid_setting";
+      field: SiteMediaField;
+      problem: SiteMediaProblem;
+    }
   /** A body that is not a JSON object of site fields. */
   | { error: "bad_request" }
   /** `taken_by` is the holder's name, null when it is not one of the person's sites. */
@@ -231,6 +246,7 @@ export function parseSiteDetails(body: unknown, path = "site"): SiteDetails {
         : str(body.created_by, `${path}.created_by`),
     roles: body.roles.map((r, i) => role(r, `${path}.roles[${i}]`)),
     may_edit: bool(body.may_edit, `${path}.may_edit`),
+    media: siteMediaOf(body.media),
   };
 }
 
@@ -265,6 +281,15 @@ export function parseSiteError(body: unknown): SiteError | null {
             error: "invalid",
             field: body.field,
             problem: body.problem as SetupProblem,
+          }
+        : null;
+    case "invalid_setting":
+      return SITE_MEDIA_FIELDS.some((f) => f === body.field) &&
+        typeof body.problem === "string"
+        ? {
+            error: "invalid_setting",
+            field: body.field as SiteMediaField,
+            problem: body.problem as SiteMediaProblem,
           }
         : null;
     case "code_taken":

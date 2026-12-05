@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { SiteDetails } from "@hum/session";
+import { DEFAULT_SITE_MEDIA } from "@hum/session";
 import { createSitesApi } from "../src/sites-api.ts";
 
 const tulsa: SiteDetails = {
@@ -14,6 +15,7 @@ const tulsa: SiteDetails = {
   created_by: "Dana Reyes",
   roles: ["Admin"],
   may_edit: true,
+  media: DEFAULT_SITE_MEDIA,
 };
 
 interface Sent {

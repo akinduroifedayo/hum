@@ -49,6 +49,66 @@ export interface RecordWithSync {
   record: LocalRecord;
   sync: SyncState;
   refusal: RefusedChange | null;
+  /** Its live photos and recordings, and how many Hum has verified; null with none (#160). */
+  media: { verified: number; total: number } | null;
+}
+
+/**
+ * Where a file waits on this device (#160): `sending` until Hum verifies it,
+ * `failed` when its bytes can't make the file it described (Needs review),
+ * `gone` when Hum no longer keeps it.
+ */
+export type MediaFileState = "sending" | "verified" | "failed" | "gone";
+
+export interface MediaFile {
+  media_id: string;
+  site_id: string;
+  record_table: string;
+  record_id: string;
+  path: string;
+  byte_size: number;
+  part_size: number;
+  part_count: number;
+  digest: string;
+  /** Parts Hum said it holds, at its last answer. */
+  acked: number;
+  state: MediaFileState;
+  failure: string | null;
+}
+
+/** One photo or recording on a record as the person sees it. */
+export interface MediaItem {
+  id: string;
+  /** The `media` row: Hum's copy, or what the phone sent. */
+  data: Record<string, Json>;
+  verified: boolean;
+  sync: SyncState;
+  /** The file on this device, if it was taken here. */
+  path: string | null;
+  acked: number;
+  refusal: RefusedChange | null;
+  failure: string | null;
+}
+
+/** The field a media row names its record by, per record table. */
+const MEDIA_PARENT: Readonly<Record<string, string>> = {
+  work_order: "work_order_id",
+};
+
+export interface NewMedia {
+  siteId: string;
+  recordTable: keyof typeof MEDIA_PARENT;
+  recordId: string;
+  path: string;
+  fields: {
+    kind: "photo" | "recording";
+    mime_type: string;
+    byte_size: number;
+    part_size: number;
+    part_count: number;
+    duration_ms: number | null;
+    digest: string;
+  };
 }
 
 const SCHEMA = `
@@ -95,6 +155,22 @@ CREATE TABLE IF NOT EXISTS sync_meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS media_file (
+  media_id TEXT PRIMARY KEY,
+  site_id TEXT NOT NULL,
+  record_table TEXT NOT NULL,
+  record_id TEXT NOT NULL,
+  path TEXT NOT NULL,
+  byte_size INTEGER NOT NULL,
+  part_size INTEGER NOT NULL,
+  part_count INTEGER NOT NULL,
+  digest TEXT NOT NULL,
+  acked INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'sending'
+    CHECK (state IN ('sending', 'verified', 'failed', 'gone')),
+  failure TEXT
+);
+CREATE INDEX IF NOT EXISTS media_file_record ON media_file (record_table, record_id);
 `;
 
 const PENDING_STATES_MOST_BEHIND_FIRST: readonly (OutboxState & SyncState)[] = [
@@ -274,6 +350,66 @@ function syncStateOf(entries: OutboxEntry[], openConflict: boolean): SyncState {
   for (const state of PENDING_STATES_MOST_BEHIND_FIRST)
     if (entries.some((e) => e.state === state)) return state;
   return entries.some((e) => e.awaitingCopy) ? "uploading" : "synced";
+}
+
+const MOST_BEHIND_FIRST: readonly SyncState[] = [
+  "needs_review",
+  ...PENDING_STATES_MOST_BEHIND_FIRST,
+  "synced",
+];
+
+/**
+ * WO rule 20: a record shows the state of its own changes, or of a photo or
+ * recording on it further behind: Uploading until Hum verifies every one.
+ */
+function withMedia(own: SyncState, media: readonly MediaItem[]): SyncState {
+  return MOST_BEHIND_FIRST.find(
+    (state) => own === state || media.some((m) => m.sync === state),
+  ) as SyncState;
+}
+
+function mediaCounts(media: readonly MediaItem[]): RecordWithSync["media"] {
+  return media.length === 0
+    ? null
+    : { verified: media.filter((m) => m.verified).length, total: media.length };
+}
+
+type MediaFileRow = Omit<MediaFile, "state"> & { state: MediaFileState };
+
+/** A record's live media from Hum's copies, its outbox and its local files. */
+function mediaItems(
+  rows: readonly Record<string, Json>[],
+  outbox: ReadonlyMap<string, OutboxEntry[]>,
+  files: ReadonlyMap<string, MediaFileRow>,
+): MediaItem[] {
+  const items: MediaItem[] = [];
+  for (const row of rows) {
+    const id = String(row.id);
+    const entries = outbox.get(id) ?? [];
+    const file = files.get(id);
+    if (row.deleted_at || row.purged_at || file?.state === "gone") continue;
+    const refused = entries.findLast((e) => e.receipt?.outcome === "refused");
+    const verified = Boolean(row.verified_at) || file?.state === "verified";
+    const own = syncStateOf(entries, false);
+    items.push({
+      id,
+      data: row,
+      verified,
+      sync:
+        refused || file?.state === "failed"
+          ? "needs_review"
+          : own !== "synced"
+            ? own
+            : verified
+              ? "synced"
+              : "uploading",
+      path: file?.path ?? null,
+      acked: file?.acked ?? 0,
+      refusal: refused ? refusalOf(refused) : null,
+      failure: file?.state === "failed" ? file.failure : null,
+    });
+  }
+  return items;
 }
 
 function refusalOf({ change, receipt }: OutboxEntry): RefusedChange | null {
@@ -564,6 +700,7 @@ export class DeviceStore {
         openConflicts.add(conflict.open_record);
     }
 
+    const media = this.mediaByRecord(table);
     const views: RecordWithSync[] = [];
     for (const id of new Set([...server.keys(), ...entries.keys()])) {
       const outbox = entries.get(id) ?? [];
@@ -575,10 +712,12 @@ export class DeviceStore {
       const latestRefusal = outbox.findLast(
         (e) => e.receipt?.outcome === "refused",
       );
+      const attached = media.get(id) ?? [];
       views.push({
         record,
-        sync: syncStateOf(outbox, openConflict),
+        sync: withMedia(syncStateOf(outbox, openConflict), attached),
         refusal: latestRefusal ? refusalOf(latestRefusal) : null,
+        media: mediaCounts(attached),
       });
     }
     return views;
@@ -588,7 +727,177 @@ export class DeviceStore {
     const entries = this.entries(table, id);
     if (!localRecord(table, id, this.serverRecord(table, id), entries))
       return undefined;
-    return syncStateOf(entries, this.hasOpenConflict(table, id, entries));
+    return withMedia(
+      syncStateOf(entries, this.hasOpenConflict(table, id, entries)),
+      this.mediaOn(table, id),
+    );
+  }
+
+  /**
+   * Attaches a photo or recording taken on this device (#160): its details
+   * go in the outbox as a `media` create, and the file waits to upload once
+   * Hum has them. Both are stored before this returns.
+   */
+  attachMedia(media: NewMedia): { media_id: string; change_id: string } {
+    return this.db.transaction(() => {
+      const mediaId = this.newId();
+      const parent = MEDIA_PARENT[media.recordTable];
+      if (!parent) throw new Error(`${media.recordTable} takes no media`);
+      const changeId = this.enqueue(
+        "create",
+        "media",
+        mediaId,
+        media.siteId,
+        {
+          ...media.fields,
+          [parent]: media.recordId,
+        },
+        {},
+      );
+      this.db.run(
+        `INSERT INTO media_file (media_id, site_id, record_table, record_id, path,
+           byte_size, part_size, part_count, digest)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          mediaId,
+          media.siteId,
+          media.recordTable,
+          media.recordId,
+          media.path,
+          media.fields.byte_size,
+          media.fields.part_size,
+          media.fields.part_count,
+          media.fields.digest,
+        ],
+      );
+      return { media_id: mediaId, change_id: changeId };
+    });
+  }
+
+  /** A record's live photos and recordings, oldest first. */
+  mediaOn(table: string, id: string): MediaItem[] {
+    return this.mediaByRecord(table, id).get(id) ?? [];
+  }
+
+  /**
+   * Files Hum holds the details of and hasn't verified: the uploader's work.
+   * A file whose create is unsent, or refused, waits.
+   */
+  mediaToUpload(): MediaFile[] {
+    return this.db.all<MediaFileRow>(
+      `SELECT f.* FROM media_file f
+         WHERE f.state = 'sending'
+           AND (EXISTS (SELECT 1 FROM server_record r
+                        WHERE r.table_name = 'media' AND r.id = f.media_id)
+                OR EXISTS (SELECT 1 FROM outbox o
+                           WHERE o.table_name = 'media' AND o.record_id = f.media_id
+                             AND json_extract(o.receipt, '$.outcome') IN ('applied', 'merged')))
+         ORDER BY f.rowid`,
+    );
+  }
+
+  /** Files on their way: taken here, not yet verified, and not refused or gone. */
+  mediaInFlight(): number {
+    return (
+      this.db.get<{ n: number }>(
+        `SELECT count(*) AS n FROM media_file f
+         WHERE f.state = 'sending'
+           AND NOT EXISTS (SELECT 1 FROM server_record r
+                           WHERE r.table_name = 'media' AND r.id = f.media_id
+                             AND (json_extract(r.row, '$.verified_at') IS NOT NULL
+                                  OR json_extract(r.row, '$.deleted_at') IS NOT NULL
+                                  OR json_extract(r.row, '$.purged_at') IS NOT NULL))
+           AND NOT EXISTS (SELECT 1 FROM outbox o
+                           WHERE o.table_name = 'media' AND o.record_id = f.media_id
+                             AND json_extract(o.receipt, '$.outcome') = 'refused')
+           AND (EXISTS (SELECT 1 FROM server_record r
+                        WHERE r.table_name = 'media' AND r.id = f.media_id)
+                OR EXISTS (SELECT 1 FROM outbox o
+                           WHERE o.table_name = 'media' AND o.record_id = f.media_id))`,
+      )?.n ?? 0
+    );
+  }
+
+  /** Records what Hum last said of a file: how many parts it holds, and whether it verified it. */
+  mediaAnswered(
+    mediaId: string,
+    answer: { received: number; verified: boolean },
+  ): void {
+    this.db.run(
+      `UPDATE media_file SET acked = ?,
+         state = CASE WHEN ? THEN 'verified' ELSE state END
+       WHERE media_id = ? AND state = 'sending'`,
+      [answer.received, answer.verified ? 1 : 0, mediaId],
+    );
+  }
+
+  /** Ends a file's upload: `failed` shows Needs review with the reason; `gone`, Hum no longer keeps it. */
+  mediaEnded(mediaId: string, state: "failed" | "gone", failure: string): void {
+    this.db.run(
+      "UPDATE media_file SET state = ?, failure = ? WHERE media_id = ? AND state = 'sending'",
+      [state, failure, mediaId],
+    );
+  }
+
+  private mediaByRecord(
+    table: string,
+    only?: string,
+  ): Map<string, MediaItem[]> {
+    const parent = MEDIA_PARENT[table];
+    const byRecord = new Map<string, MediaItem[]>();
+    if (!parent) return byRecord;
+    const path = `$.${parent}`;
+    const rows = new Map<string, Record<string, Json>>();
+    for (const r of this.db.all<{ row: string }>(
+      `SELECT row FROM server_record WHERE table_name = 'media'
+         AND (? IS NULL OR json_extract(row, ?) = ?)`,
+      [only ?? null, path, only ?? null],
+    )) {
+      const row = JSON.parse(r.row) as Record<string, Json>;
+      rows.set(String(row.id), row);
+    }
+    const outbox = new Map<string, OutboxEntry[]>();
+    for (const row of this.db.all<OutboxRow & { record_id: string }>(
+      `${OUTBOX} WHERE outbox.table_name = 'media'
+         AND (? IS NULL OR json_extract(change, ?) = ?) ORDER BY seq`,
+      [only ?? null, `$.fields.${parent}`, only ?? null],
+    )) {
+      const entry = toEntry(row);
+      const group = outbox.get(row.record_id);
+      if (group) group.push(entry);
+      else outbox.set(row.record_id, [entry]);
+      const { change } = entry;
+      if (change.op === "create" && !rows.has(change.record_id))
+        rows.set(change.record_id, {
+          ...change.fields,
+          id: change.record_id,
+          site_id: change.site_id,
+          verified_at: null,
+          purged_at: null,
+          deleted_at: null,
+          created_at: change.made_at,
+        });
+    }
+    for (const [id, group] of outbox)
+      outbox.set(id, withoutSettledRefusals(group));
+    const files = new Map(
+      this.db
+        .all<MediaFileRow>(
+          "SELECT * FROM media_file WHERE record_table = ? AND (? IS NULL OR record_id = ?)",
+          [table, only ?? null, only ?? null],
+        )
+        .map((f) => [f.media_id, f]),
+    );
+    const sorted = [...rows.values()].sort((a, b) =>
+      String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")),
+    );
+    for (const item of mediaItems(sorted, outbox, files)) {
+      const record = String(item.data[parent]);
+      const group = byRecord.get(record);
+      if (group) group.push(item);
+      else byRecord.set(record, [item]);
+    }
+    return byRecord;
   }
 
   /** Changes the server refused for this record, oldest first. They stay until a person resends or discards them (#76). */

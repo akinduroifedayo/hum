@@ -1,15 +1,21 @@
 import {
   type DeviceStore,
+  type MediaParts,
+  type MediaTransport,
+  type ReadPart,
   SyncEngine,
   type Transport,
   TransportError,
 } from "@hum/sync/device";
 import type { Connection } from "../shell/sync.ts";
-import { watchSession } from "./person-store.ts";
+import { watchCall, watchSession } from "./person-store.ts";
 
 export const RETRY_MS = 5_000;
 
 export const REQUEST_MS = 8_000;
+
+/** A media part is up to 1 MiB, which a weak signal can take well over 8 s to send (#160). */
+export const MEDIA_PART_MS = 60_000;
 
 export const SAVED_MS = 4_000;
 
@@ -53,10 +59,31 @@ function outcomeOf(err: unknown): Outcome {
   };
 }
 
+/**
+ * Files on their way whose details already left the outbox, so a photo
+ * counts once in Queued and Uploading (#160).
+ */
+function filesOf(store: DeviceStore): number {
+  return Math.max(
+    0,
+    store.mediaInFlight() -
+      store
+        .outbox()
+        .filter((e) => e.change.table === "media" && e.state !== "sent").length,
+  );
+}
+
+/** Unsent changes and files Hum hasn't verified: what the header counts. */
+export function pendingOf(store: DeviceStore): number {
+  return store.pendingCount() + filesOf(store);
+}
+
 export function syncLane(options: {
   store: DeviceStore;
 
-  transport: Transport;
+  transport: Transport & MediaTransport;
+  /** Reads a photo's or recording's file; without it no files upload (#160). */
+  readPart?: ReadPart;
   linkUp: boolean;
   active: boolean;
   onStatus: (status: LaneStatus) => void;
@@ -72,6 +99,7 @@ export function syncLane(options: {
   let answered: Connection = "online";
   let uploading: LaneStatus["uploading"] = null;
   let heard = false;
+  let sendingFiles = false;
   let failure: { id: number; cause: string } | null = null;
   let failures = 0;
   let lastError: unknown;
@@ -83,15 +111,19 @@ export function syncLane(options: {
   const awaitingCopy = () =>
     store.outbox().filter((e) => e.awaitingCopy).length;
 
+  const files = () => filesOf(store);
+
   const emit = () => {
     if (signal.aborted) return;
     const waiting = awaitingCopy();
-    const pending = store.pendingCount();
+    const pending = pendingOf(store);
     options.onStatus({
       pending,
       saved: store.pendingCount("saved_on_device"),
       uploading:
-        linkUp && uploading && (heard || store.pendingCount("uploading") > 0)
+        linkUp &&
+        uploading &&
+        (heard || sendingFiles || store.pendingCount("uploading") > 0)
           ? uploading
           : waiting > 0
             ? { done: waiting, total: waiting + pending }
@@ -102,7 +134,10 @@ export function syncLane(options: {
   };
 
   const guard =
-    <A, R>(call: (request: A, signal: AbortSignal) => Promise<R>) =>
+    <A, R>(
+      call: (request: A, signal: AbortSignal) => Promise<R>,
+      ms = REQUEST_MS,
+    ) =>
     async (request: A): Promise<R> => {
       if (signal.aborted) throw new TransportError("session sync stopped");
       const attempt = new AbortController();
@@ -112,7 +147,7 @@ export function syncLane(options: {
           attempt.abort();
           reject(new TransportError("sync request stopped before an answer"));
         };
-        timer = setTimeout(cancelRequest, REQUEST_MS);
+        timer = setTimeout(cancelRequest, ms);
       });
       try {
         return await Promise.race([call(request, attempt.signal), deadline]);
@@ -125,6 +160,11 @@ export function syncLane(options: {
       }
     };
 
+  const lostSession = (error: "signed_out" | "session_ended") => {
+    if (signal.aborted) return;
+    retire();
+    options.onLost(error);
+  };
   const guarded = watchSession(
     {
       push: guard((r, requestSignal) =>
@@ -134,34 +174,103 @@ export function syncLane(options: {
         options.transport.pull(r, requestSignal),
       ),
     },
-    (error) => {
-      if (signal.aborted) return;
-      retire();
-      options.onLost(error);
-    },
+    lostSession,
   );
-  const engine = new SyncEngine(store, {
-    async push(request) {
-      const done = uploading?.done ?? awaitingCopy();
-      uploading = { done, total: done + store.pendingCount() };
-      emit();
-      const response = await guarded.push(request);
-      if (signal.aborted) return response;
-      heard = true;
+  const mediaParts = watchCall(
+    guard((id: string, requestSignal) =>
+      options.transport.mediaParts(id, requestSignal),
+    ),
+    lostSession,
+  );
+  const putMediaPart = watchCall(
+    guard(
+      (
+        part: { id: string; index: number; bytes: Uint8Array; sha256: string },
+        requestSignal,
+      ) =>
+        options.transport.putMediaPart(
+          part.id,
+          part.index,
+          part.bytes,
+          part.sha256,
+          requestSignal,
+        ),
+      MEDIA_PART_MS,
+    ),
+    lostSession,
+  );
+  // Files show Uploading the way queued work does: while Hum answered last.
+  const sendingFile = () => {
+    sendingFiles = answered === "online";
+    const done = uploading?.done ?? awaitingCopy();
+    uploading = {
+      done,
+      total: Math.max(
+        uploading?.total ?? 0,
+        done + store.pendingCount() + files(),
+      ),
+    };
+    emit();
+  };
+  const fileAnswered = (parts: MediaParts) => {
+    if (signal.aborted) return parts;
+    heard = true;
+    if (parts.verified_at && uploading)
       uploading = {
         total: uploading.total,
-        done: Math.min(
-          uploading.total,
-          uploading.done + response.receipts.length,
-        ),
+        done: Math.min(uploading.total, uploading.done + 1),
       };
-      return response;
+    return parts;
+  };
+  const media = options.readPart
+    ? {
+        readPart: options.readPart,
+        transport: {
+          async mediaParts(id: string) {
+            sendingFile();
+            return fileAnswered(await mediaParts(id));
+          },
+          async putMediaPart(
+            id: string,
+            index: number,
+            bytes: Uint8Array,
+            sha256: string,
+          ) {
+            sendingFile();
+            return fileAnswered(
+              await putMediaPart({ id, index, bytes, sha256 }),
+            );
+          },
+        },
+      }
+    : undefined;
+  const engine = new SyncEngine(
+    store,
+    {
+      async push(request) {
+        const done = uploading?.done ?? awaitingCopy();
+        uploading = { done, total: done + store.pendingCount() + files() };
+        emit();
+        const response = await guarded.push(request);
+        if (signal.aborted) return response;
+        heard = true;
+        uploading = {
+          total: uploading.total,
+          done: Math.min(
+            uploading.total,
+            uploading.done + response.receipts.length,
+          ),
+        };
+        return response;
+      },
+      pull(request) {
+        emit();
+        return guarded.pull(request);
+      },
     },
-    pull(request) {
-      emit();
-      return guarded.pull(request);
-    },
-  });
+    undefined,
+    media,
+  );
 
   const queueSavedSoon = () => {
     if (savedTimer !== undefined || store.pendingCount("saved_on_device") === 0)
@@ -187,6 +296,7 @@ export function syncLane(options: {
     try {
       const pulled =
         (await engine.push(signal, answered === "online")) &&
+        (await engine.uploadMedia(signal)) &&
         (await engine.pull(signal));
       outcome = pulled
         ? { kind: "synced" }
@@ -201,6 +311,7 @@ export function syncLane(options: {
     queueSavedSoon();
     uploading = null;
     heard = false;
+    sendingFiles = false;
     if (outcome.kind === "synced") {
       answered = "online";
       failure = null;

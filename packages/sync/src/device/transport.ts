@@ -4,6 +4,7 @@ import type {
   PushRequest,
   PushResponse,
 } from "../protocol.ts";
+import type { MediaParts, MediaTransport } from "./media.ts";
 
 /** How the engine reaches the server. Any failure is thrown; the engine retries later. */
 export interface Transport {
@@ -65,30 +66,47 @@ async function failureOf(
     : { error };
 }
 
-/** `token` gives the session token sent as a bearer credential on each call. */
+/**
+ * `token` gives the session token sent as a bearer credential on each call.
+ * It also reaches the media parts route (#160).
+ */
 export function httpTransport(options: {
   baseUrl: string;
   token: () => string | null;
   fetch?: Fetch;
-}): Transport {
+}): Transport & MediaTransport {
   const baseUrl = options.baseUrl.replace(/\/+$/, "");
   const send = options.fetch ?? ((url, init) => fetch(url, init));
-  const post = async <T>(
+  const call = async <T>(
+    method: "GET" | "POST" | "PUT",
     path: string,
     body: unknown,
     signal?: AbortSignal,
+    headers: Record<string, string> = {},
   ): Promise<T> => {
     const token = options.token();
+    const raw = body instanceof Uint8Array;
     let res: Response;
     try {
       res = await send(`${baseUrl}${path}`, {
-        method: "POST",
+        method,
         signal,
         headers: {
-          "content-type": "application/json",
+          ...(body === undefined
+            ? {}
+            : {
+                "content-type": raw
+                  ? "application/octet-stream"
+                  : "application/json",
+              }),
           ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...headers,
         },
-        body: JSON.stringify(body),
+        ...(body === undefined
+          ? {}
+          : {
+              body: raw ? (body as RequestInit["body"]) : JSON.stringify(body),
+            }),
       });
     } catch (err) {
       throw new TransportError(
@@ -106,10 +124,17 @@ export function httpTransport(options: {
     }
     return (await res.json()) as T;
   };
+  const media = (id: string) => `/api/media/${encodeURIComponent(id)}/parts`;
   return {
     push: (request, signal) =>
-      post<PushResponse>("/api/sync/push", request, signal),
+      call<PushResponse>("POST", "/api/sync/push", request, signal),
     pull: (request, signal) =>
-      post<PullResponse>("/api/sync/pull", request, signal),
+      call<PullResponse>("POST", "/api/sync/pull", request, signal),
+    mediaParts: (id, signal) =>
+      call<MediaParts>("GET", media(id), undefined, signal),
+    putMediaPart: (id, index, bytes, sha256, signal) =>
+      call<MediaParts>("PUT", `${media(id)}/${index}`, bytes, signal, {
+        "x-hum-part-sha256": sha256,
+      }),
   };
 }

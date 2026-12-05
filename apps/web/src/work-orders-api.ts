@@ -44,6 +44,28 @@ export interface WorkOrdersApi {
     move: WorkOrderMove,
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
   forAsset(assetId: string): Promise<WorkOrdersResult<AssetWorkView>>;
+  /** AI rule 9: an Admin at the site deletes a recording. */
+  deleteRecording(mediaId: string): Promise<DeleteRecordingResult>;
+}
+
+export type DeleteRecordingResult = api.Result<
+  true,
+  { error: "not_found" } | { error: "not_allowed" }
+>;
+
+/** A photo's or recording's bytes; Hum checks who may load them. */
+export function mediaContentPath(mediaId: string): string {
+  return `/api/media/${encodeURIComponent(mediaId)}/content`;
+}
+
+function parseDeleteError(
+  body: unknown,
+): { error: "not_found" } | { error: "not_allowed" } | null {
+  const error =
+    typeof body === "object" && body !== null && "error" in body
+      ? body.error
+      : null;
+  return error === "not_found" || error === "not_allowed" ? { error } : null;
 }
 
 const SIMPLE = new Set([
@@ -87,6 +109,7 @@ export function createWorkOrdersApi(
   fetchImpl: typeof fetch = (input, init) => fetch(input, init),
 ): WorkOrdersApi {
   const call = api.createCaller(fetchImpl, parseWorkOrderError);
+  const callMedia = api.createCaller(fetchImpl, parseDeleteError);
   const orderPath = (id: string) =>
     `/api/work-orders/${encodeURIComponent(id)}`;
   const detail = parsed(parseWorkOrderDetail);
@@ -113,6 +136,12 @@ export function createWorkOrdersApi(
         `/api/assets/${encodeURIComponent(assetId)}/work-orders`,
         { method: "GET" },
         parsed(parseAssetWorkView),
+      ),
+    deleteRecording: (mediaId) =>
+      callMedia(
+        `/api/media/${encodeURIComponent(mediaId)}/delete`,
+        { method: "POST", body: {} },
+        () => true as const,
       ),
   };
 }

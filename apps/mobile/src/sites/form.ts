@@ -143,6 +143,7 @@ function answered(
     case "session_ended":
       return { ...state, status: { kind: "ended", error: error.error } };
     case "bad_request":
+    case "invalid_setting":
       return { ...state, status: { kind: "failed" } };
   }
 }
