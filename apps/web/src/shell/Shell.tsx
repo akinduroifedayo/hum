@@ -760,6 +760,7 @@ export function Shell({
             <WorkOrdersPage
               key={site.id}
               session={session}
+              personId={assetTypes.identity.personId}
               api={workOrders.api}
               assets={assets.rows}
               places={flagPlaces}

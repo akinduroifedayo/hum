@@ -176,6 +176,8 @@ export const workOrdersCopy = {
       `Someone moved ${code} since you opened it. It’s ${workOrderStatusLabels[status]} now.`,
     work_order_locked: (code: string) =>
       `${code} is locked. Nothing was changed.`,
+    work_order_media_uploading:
+      "Close work order waits until every photo and recording is uploaded and verified. Nothing was changed.",
     role_refused: "Your role no longer allows this. Nothing was changed.",
     sub_type: "That sub-type isn’t under this work type. Choose another.",
     asset: "That asset can’t take new work. Choose another.",

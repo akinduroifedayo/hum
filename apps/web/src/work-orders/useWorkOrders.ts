@@ -7,6 +7,7 @@ import type {
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   CreateWorkOrder,
+  DeleteRecordingResult,
   WorkOrdersApi,
   WorkOrdersFailure,
   WorkOrdersResult,
@@ -43,6 +44,7 @@ export interface WorkOrders {
     id: string,
     move: WorkOrderMove,
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+  deleteRecording: (mediaId: string) => Promise<DeleteRecordingResult>;
 }
 
 export function useWorkOrders({
@@ -136,5 +138,6 @@ export function useWorkOrders({
     create: (input) => answer(null, api.create(siteId, input)),
     update: (id, changes) => answer(id, api.update(id, changes)),
     move: (id, move) => answer(id, api.move(id, move)),
+    deleteRecording: (mediaId) => api.deleteRecording(mediaId),
   };
 }
