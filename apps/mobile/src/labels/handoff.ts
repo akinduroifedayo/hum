@@ -50,7 +50,12 @@ export async function preparePdf(
   const directory = new Directory(Paths.cache, `labels-${Date.now()}`);
   directory.create({ idempotent: true });
   const file = new File(directory, "hum-labels.pdf");
-  file.write(pdf);
+  try {
+    await file.write(pdf);
+  } catch (error) {
+    directory.delete();
+    throw error;
+  }
   return async () => {
     try {
       if (handoff === "print") await printAsync({ uri: file.uri });

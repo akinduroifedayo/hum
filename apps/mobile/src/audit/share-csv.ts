@@ -22,7 +22,7 @@ export async function shareAuditCsv(csv: string): Promise<void> {
   directory.create();
   const file = new File(directory, "hum-audit.csv");
   try {
-    file.write(csv);
+    await file.write(csv);
     await shareAsync(file.uri, {
       mimeType: "text/csv",
       UTI: "public.comma-separated-values-text",
