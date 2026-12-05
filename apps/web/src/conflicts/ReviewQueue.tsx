@@ -335,7 +335,11 @@ export function ReviewSheet({
             )
           : copy.lateBody(name, at(madeLater), at(entry.client_received_at))}
       </p>
-      <section className="review-wasnow" aria-label={copy.sent}>
+      <section
+        className="review-wasnow"
+        data-choice={entry.op === "choice" ? "" : undefined}
+        aria-label={copy.sent}
+      >
         {rows.map((row) => {
           const was =
             showCurrent && field && current ? current[field] : row.was;

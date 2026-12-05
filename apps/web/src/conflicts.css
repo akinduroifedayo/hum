@@ -556,6 +556,19 @@ kbd {
   font-size: 12px;
   font-weight: 400;
 }
+[data-choice] .review-wasnow-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+[data-choice] .review-wasnow-row > :first-child {
+  flex: 0 0 auto;
+  max-inline-size: 100%;
+}
+[data-choice] .review-wasnow-row > :last-child {
+  flex: 1 1 60%;
+  min-inline-size: 0;
+}
 .review-value-mono,
 .review-reason-count {
   font-family: var(--font-mono);
