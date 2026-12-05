@@ -1,0 +1,22 @@
+# Work orders
+
+A Planner creates an order on an asset or location. Status history and the asset's open-work list show what happened to it.
+
+## Sub-features
+
+Create, search and edit orders; plan, schedule, start or complete work; close, reopen or cancel when the current role and status permit it.
+
+## How to get to it (user POV)
+
+Web: Priya opens `Work orders` from the dock. iPhone and Pixel: open the `Today` tab, then the add control labelled `New work order`. Existing orders on an asset also appear in its `Open work` or `Work history` section.
+
+## Driving it with the browser and native controls
+
+Preconditions: Priya holds Planner at D02. The fixture seeds the motor and sub-types, but creates no work orders.
+
+1. Select `New work order`. Choose the asset `Drive Motor M-304`, work type Breakdown, sub-type `Electrical fault`, and enter the title `Inspect motor terminal box`. Choose `Create work order` on web or `Create` on phone. Wait for a WO code; reopen by that code and verify Approved, title and asset.
+2. As Priya choose `Change status` → `Planned`. Check the new status and the dated Approved and Planned steps. Open the motor's `Open work` section and select the same order by its code. Cross-check it in `GET /api/assets/:id/work-orders` and inspect its Activity for the transition.
+
+## Gotchas
+
+A company Admin alone cannot create a Planner's order. A newly created offline order gets its WO code after sync. To test closing, first move it through Scheduled, In progress and Complete with the permitted role, then use Sam’s Supervisor session to close it.

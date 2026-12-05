@@ -1,0 +1,29 @@
+# Hum verification map
+
+Start with [launch, doctor, controls and evidence](../SKILL.md). These journeys use one disposable installation of Northfield Foods, site **Dallas Plant 02 (D02)**, seeded by [dev-fixture.mjs](../../../../scripts/dev-fixture.mjs). Use the password printed by the fixture. Sign in through the real form. A role preview or development sync-state switch can render the same words without touching the installation.
+
+| Fixture account | Role at D02 |
+| --- | --- |
+| ada.admin@example.test | Ada Admin, company Admin |
+| priya.nair@example.test | Priya Nair, Planner |
+| sam.kim@example.test | Sam Kim, Supervisor |
+| dana.reyes@example.test | Dana Reyes, Technician |
+| luis.ortega@example.test | Luis Ortega, Storekeeper |
+
+Start each journey on the named site and check the role before acting. On a phone, "site sheet" means the control labelled `Dallas Plant 02, site and account`. When a web tray is collapsed, open the named tray to reveal its controls. Use a separate signed-in session for a second actor. Read API receipts from the authenticated local installation, substituting IDs returned by Hum. Keep action, result and receipt evidence per platform. If a prerequisite fails, record that failure and the entry point affected.
+
+| Feature | Start here to prove |
+| --- | --- |
+| [Sites](sites.md) | Add a second site and check its badge and settings |
+| [People and roles](people-and-roles.md) | Grant and restore one site role |
+| [Assets](assets.md) | Find one seeded motor, edit and audit it from each platform |
+| [Asset types](asset-types.md) | Create a custom type and find it in the asset picker |
+| [Locations](locations.md) | Add a child location and verify its issued code and path |
+| [QR labels](qr-labels.md) | Download a label and resolve its asset |
+| [Flags](flags.md) | Report equipment and return a handler’s decision to the reporter |
+| [Sync and offline](sync-and-offline.md) | Save offline, reopen, reconnect and confirm the server copy |
+| [Conflict Inbox](conflict-inbox.md) | Produce and settle competing edits to one field |
+| [Review queue](review-queue.md) | Decide an edit that reached Hum after retirement |
+| [Audit trail](audit-trail.md) | Trace an edit from record Activity to the ledger and CSV |
+| [AI settings](ai-settings.md) | Inspect site controls and the persisted provider mode |
+| [Work orders](work-orders.md) | Create work on the motor and advance its status |
