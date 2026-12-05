@@ -1,7 +1,23 @@
 import { conflictFieldLabel } from "./conflicts.ts";
 import { isObject } from "./parse.ts";
+import {
+  nextStatus,
+  parseWorkOrderMove,
+  workOrderStatusLabels,
+} from "./work-order-lifecycle.ts";
 
-export type LateReason = "retired" | "access_ended";
+/**
+ * Why an entry is late (WO rule 18): its asset was Retired, its author's
+ * access had ended, or its work order was Closed or Cancelled.
+ */
+export type LateReason = "retired" | "access_ended" | "closed" | "cancelled";
+
+const LATE_REASONS: readonly LateReason[] = [
+  "retired",
+  "access_ended",
+  "closed",
+  "cancelled",
+];
 
 export type ReviewResolution = "accepted" | "noted" | "rejected";
 
@@ -27,7 +43,7 @@ export interface ReviewMarker {
 
 export interface ReviewDetail extends ReviewMarker {
   late_reason: LateReason;
-  /** When the asset was Retired or the access ended, by Hum's clock. */
+  /** When the asset was Retired, the access ended or the work order was locked, by Hum's clock. */
   late_at: string;
   /** The record's values for the entry's fields when it arrived; null for a new record. */
   late_was: Record<string, unknown> | null;
@@ -125,13 +141,13 @@ export function parseReviewRow(row: unknown): ReviewRow | null {
       op !== "update" &&
       op !== "command" &&
       op !== "choice") ||
-    (reason !== "retired" && reason !== "access_ended")
+    !LATE_REASONS.includes(reason as LateReason)
   )
     return null;
   return {
     detail: true,
     ...marker,
-    late_reason: reason,
+    late_reason: reason as LateReason,
     late_at: text(row.late_at) ?? "",
     late_was: isObject(row.late_was) ? row.late_was : null,
     op,
@@ -165,18 +181,46 @@ export function parseReviewRow(row: unknown): ReviewRow | null {
 }
 
 /**
- * What accepting does (Foundation rules 5 and 14): an entry that arrived on
- * a Retired asset stays a note even if the asset was restored since, and
- * a review decision never changes a Retired asset; anything else is applied.
+ * What accepting does (Foundation rules 5 and 14, WO rule 18): an entry
+ * that arrived on a Retired asset stays a note even if the asset was
+ * restored since, and a review decision never changes a Retired asset. An
+ * entry on a Cancelled work order is attached as a note and the status never
+ * changes. Anything else is applied; on a work order that is Closed, Hum
+ * reopens it first with the reason "Late offline entry".
  */
 export function acceptEffect(
   entry: Pick<ReviewDetail, "late_reason" | "table_name">,
   recordState: string | null,
 ): "note" | "apply" {
   return entry.late_reason === "retired" ||
-    (entry.table_name === "asset" && recordState === "retired")
+    entry.late_reason === "cancelled" ||
+    (entry.table_name === "asset" && recordState === "retired") ||
+    (entry.table_name === "work_order" && recordState === "cancelled")
     ? "note"
     : "apply";
+}
+
+/** The reason a reopen for an accepted late entry keeps (WO rule 18). */
+export const LATE_ENTRY_REOPEN_REASON = "Late offline entry";
+
+/**
+ * What the Accept button says it does (Foundation rule 14): keep it as a
+ * note on a Retired asset, reopen a Closed work order, attach it to a
+ * Cancelled one with the status unchanged, or simply accept.
+ */
+export function acceptKind(
+  entry: Pick<ReviewDetail, "late_reason">,
+): "keep_as_note" | "accept_and_reopen" | "accept_and_attach" | "accept" {
+  switch (entry.late_reason) {
+    case "retired":
+      return "keep_as_note";
+    case "closed":
+      return "accept_and_reopen";
+    case "cancelled":
+      return "accept_and_attach";
+    default:
+      return "accept";
+  }
 }
 
 export function lateEntriesOf<T extends ReviewMarker>(
@@ -226,6 +270,15 @@ function commandValue(fields: Record<string, unknown>, path: string): unknown {
 
 export function wasNowOf(entry: ReviewDetail): WasNow[] {
   const was = entry.late_was;
+  if (entry.op === "command" && entry.table_name === "work_order") {
+    const move = parseWorkOrderMove(entry.fields);
+    const to = move && nextStatus(move.from, move.kind)?.to;
+    const label = (status: unknown) =>
+      typeof status === "string" && status in workOrderStatusLabels
+        ? workOrderStatusLabels[status as keyof typeof workOrderStatusLabels]
+        : null;
+    return [{ field: "Status", was: label(was?.status), now: label(to) }];
+  }
   if (entry.op === "command") {
     const kind = typeof entry.fields.kind === "string" ? entry.fields.kind : "";
     return (COMMAND_FIELDS[kind] ?? []).map(([field, path]) => ({
