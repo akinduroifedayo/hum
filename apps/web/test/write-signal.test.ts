@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { createCaller, observeWrites, writeSignal } from "../src/api-call.ts";
+import { createAssetTypesApi } from "../src/asset-types-api.ts";
+import { activityAsk, activityFilter, requestKey } from "../src/audit-model.ts";
+import { createConflictsApi } from "../src/conflicts-api.ts";
+import { createPeopleApi } from "../src/people-api.ts";
+
+// Activity used to load again only when each screen passed and bumped a
+// `version` (#232, #247, #254). Now Hum's answer to any write moves the one
+// signal every record's Activity asks with, so a screen has nothing to pass.
+
+const SCOPE = "org-1/person-1/site-1/regular";
+const TYPE = "00000000-0000-4000-8000-0000000000a1";
+const OWEN = "00000000-0000-4000-8000-0000000000c1";
+const SITE = "00000000-0000-4000-8000-000000000d02";
+
+const answering =
+  (status: number, body: unknown = {}): typeof fetch =>
+  async () =>
+    Response.json(body, { status });
+const offline: typeof fetch = async () => {
+  throw new TypeError("Failed to fetch");
+};
+
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+function moved(run: () => Promise<unknown>): Promise<number> {
+  const before = writeSignal.current();
+  return run().then(() => writeSignal.current() - before);
+}
+
+describe("the write signal (api-call.ts)", () => {
+  it("moves when Hum answers a write, refused or not", async () => {
+    const call = createCaller(observeWrites(answering(200)), () => null);
+    assert.equal(
+      await moved(() => call("/api/x", { method: "POST" }, () => null)),
+      1,
+    );
+    const refused = createCaller(
+      observeWrites(answering(409, { error: "roles_changed" })),
+      () => null,
+    );
+    assert.equal(
+      await moved(() => refused("/api/x", { method: "PATCH" }, () => null)),
+      1,
+    );
+  });
+
+  it("stays put for a read and with no connection", async () => {
+    const read = createCaller(observeWrites(answering(200)), () => null);
+    assert.equal(
+      await moved(() => read("/api/x", { method: "GET" }, () => null)),
+      0,
+    );
+    const dropped = createCaller(observeWrites(offline), () => null);
+    let answer: unknown;
+    assert.equal(
+      await moved(async () => {
+        answer = await dropped("/api/x", { method: "POST" }, () => null);
+      }),
+      0,
+    );
+    assert.deepEqual(answer, {
+      ok: false,
+      error: { error: "no_connection" },
+    });
+  });
+
+  it("tells subscribers, and stops once they leave", async () => {
+    let told = 0;
+    const leave = writeSignal.subscribe(() => told++);
+    const call = createCaller(observeWrites(answering(200)), () => null);
+    await call("/api/x", { method: "POST" }, () => null);
+    leave();
+    await call("/api/x", { method: "POST" }, () => null);
+    assert.equal(told, 1);
+  });
+
+  it("keeps Activity current without reloading for Undo timer renewals", async () => {
+    globalThis.fetch = answering(200, { left_ms: 5_000, held: true });
+    const conflicts = createConflictsApi();
+    assert.equal(
+      await moved(async () => {
+        assert.deepEqual(
+          await conflicts.holdUndo("conflict-1", "change-1", true),
+          {
+            ok: true,
+            value: { left_ms: 5_000, held: true },
+          },
+        );
+      }),
+      0,
+    );
+  });
+
+  it("is what every API reaches Hum with when none is given", async () => {
+    globalThis.fetch = answering(409, { error: "roles_changed" });
+    assert.equal(
+      await moved(() =>
+        createPeopleApi().changeRoles(OWEN, {
+          scope: "site",
+          site_id: SITE,
+          roles: ["Supervisor"],
+          from: ["Technician"],
+        }),
+      ),
+      1,
+    );
+    globalThis.fetch = answering(200, { people: [] });
+    assert.equal(await moved(() => createPeopleApi().list(SITE)), 0);
+  });
+});
+
+describe("a record's Activity asks again after a write (#247, #254)", () => {
+  const ask = (table: "asset_type" | "person", id: string) =>
+    activityAsk(
+      requestKey(SCOPE, activityFilter(table, id, null)),
+      writeSignal.current(),
+    );
+
+  it("a saved asset type field changes its Activity's ask (#247)", async () => {
+    globalThis.fetch = answering(200, {});
+    const before = ask("asset_type", TYPE);
+    await createAssetTypesApi().change(SITE, TYPE, 4, {
+      kind: "move-field",
+      fieldId: "f-stroke",
+      direction: "up",
+    });
+    assert.notEqual(ask("asset_type", TYPE), before);
+  });
+
+  it("a role change changes the person's Activity ask (#254)", async () => {
+    globalThis.fetch = answering(200, { person: null });
+    const before = ask("person", OWEN);
+    await createPeopleApi().changeRoles(OWEN, {
+      scope: "company",
+      role: "Manager",
+      from: null,
+    });
+    assert.notEqual(ask("person", OWEN), before);
+  });
+
+  it("reading the record leaves its Activity's ask alone", async () => {
+    globalThis.fetch = answering(200, {});
+    const before = ask("asset_type", TYPE);
+    await createAssetTypesApi().detail(SITE, TYPE);
+    assert.equal(ask("asset_type", TYPE), before);
+  });
+});

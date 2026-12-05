@@ -11,6 +11,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 ## Conventions
 
 - Keep route handlers pure: pass I/O in (copy `createApp({ checkDatabase })` in `apps/server/src/app.ts`) so tests use `app.request()` without a network.
+- Apps reach Hum only through `humFetch`: web `apps/web/src/api-call.ts` (usually via `createCaller`), phone `apps/mobile/src/auth/server.ts` (usually via `apiCaller`). Every write Hum answers moves its write signal (`writeSignal`, `humWrites`), and every record's Activity loads again from it, so a screen passes no version to `useRecordActivity`. Biome's `noRestrictedGlobals` refuses the global `fetch` anywhere else in `apps/web/src` and `apps/mobile/src`; `test/write-signal.test.ts` in each app checks the signal.
 - Put logic a UI needs in a plain `.ts` module and test that (copy `apps/web/src/health.ts`), rather than adding a browser test harness.
 - Biome owns formatting and lint for code and JSON. It skips `proofs/`, Markdown and the generated `packages/tokens/tokens.css`.
 - Colours, type, radius, spacing, shadow and motion come from `@hum/tokens` only: CSS custom properties on web (`var(--bg-sheet)`), `useHumAppearance()` on the phone (`apps/mobile/src/appearance.ts`), which follows the system light/dark and Reduce Motion settings. Never hard-code a hex in an app. Change a value in `DESIGN.md` and `src/tokens.ts` together, then regenerate.

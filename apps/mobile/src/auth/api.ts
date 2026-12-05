@@ -7,7 +7,7 @@ import {
   type SetupRequest,
   type SignInRequest,
 } from "@hum/session";
-import { credentialFetch, devBuild } from "./server.ts";
+import { credentialFetch, devBuild, humFetch } from "./server.ts";
 
 /**
  * A call to the sign-in API: the parsed answer, the server's refusal, or
@@ -59,7 +59,7 @@ export function apiCaller<E>(
   parseError: (body: unknown) => E | null,
   options: ApiOptions = {},
 ) {
-  const send = options.fetch ?? ((url, init) => fetch(url, init));
+  const send = options.fetch ?? humFetch;
   const sendSecret = credentialFetch(baseUrl, devBuild, send);
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
 

@@ -38,7 +38,7 @@ function parseAnswer(body: unknown): AssetDetail {
 }
 
 export function createAssetsApi(
-  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+  fetchImpl: api.Fetch = api.humFetch,
 ): AssetsApi {
   const call = api.createCaller(fetchImpl, parseAssetError);
   const sitePath = (id: string) =>

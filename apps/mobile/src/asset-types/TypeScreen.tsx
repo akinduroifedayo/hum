@@ -138,13 +138,7 @@ export function TypeScreen({
   );
   const [load, setLoad] = useState<Load>("asking");
   const [tab, setTab] = useState<"details" | "activity">("details");
-  const activity = useRecordActivity(
-    audit,
-    "asset_type",
-    id,
-    0,
-    saved?.value.type.version,
-  );
+  const activity = useRecordActivity(audit, "asset_type", id);
   const trailActivity = audit?.maySee === true;
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [problem, setProblem] = useState<{

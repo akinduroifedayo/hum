@@ -59,11 +59,13 @@ export interface AuditAccess {
   online: boolean;
   /** `See the audit trail on a record` at this site. */
   maySee: boolean;
+  /** `humWrites` now: each write Hum answers loads every record's Activity again. */
+  writes: number;
   /** Manager and Admin: `Open in audit trail` on a record. */
   onOpenTrail: ((record: RecordPick) => void) | null;
   /** Opens the record through the shell, if it is available here. */
   openRecord?: (entry: AuditEntryView) => (() => void) | undefined;
-  /** This phone's queued and refused changes to one record. */
+  /** This phone's queued and refused changes to one record; a new function when they change. */
   localEdits: (table: AuditTable, id: string) => LocalEdit[];
   onLost: (error: "signed_out" | "session_ended") => void;
 }
@@ -723,13 +725,15 @@ export interface RecordActivity extends Pages {
   setKind: (kind: string | null) => void;
 }
 
+/**
+ * One record's Activity. It loads again whenever Hum answers a write
+ * (`access.writes`) and reads this phone's own edits again with `localEdits`,
+ * so a screen passes nothing more.
+ */
 export function useRecordActivity(
   access: AuditAccess | null,
   table: AuditTable,
   recordId: string,
-  /** Changes when the phone's store does, so its own queued edits read again. */
-  revision = 0,
-  version?: number,
 ): RecordActivity {
   const [kind, setKind] = useState<string | null>(null);
   const filter = useMemo(
@@ -746,19 +750,15 @@ export function useRecordActivity(
       onLost: access?.onLost ?? (() => {}),
     },
     filter,
-    version,
+    access?.writes ?? 0,
   );
   const allKey = filterKey({ table, record: recordId });
   const cachedAll = scope ? auditMemory.read(scope, allKey) : null;
-  const all =
-    version === undefined
-      ? (cachedAll?.total ?? null)
-      : recordActivityTotal(pages.trail, kind !== null, cachedAll);
+  const all = recordActivityTotal(pages.trail, kind !== null, cachedAll);
   const localEdits = access?.localEdits;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks the phone's own writes
   const local = useMemo(
     () => (localEdits ? localEdits(table, recordId) : []),
-    [localEdits, table, recordId, revision],
+    [localEdits, table, recordId],
   );
   return {
     ...pages,

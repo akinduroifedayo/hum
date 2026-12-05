@@ -123,14 +123,7 @@ export function PersonScreen({
   audit?: AuditAccess | null;
 }) {
   const { colors, platform, scheme } = useShell();
-  const [activityGeneration, setActivityGeneration] = useState(0);
-  const activity = useRecordActivity(
-    audit,
-    "person",
-    id,
-    0,
-    activityGeneration,
-  );
+  const activity = useRecordActivity(audit, "person", id);
   const insets = useSafeAreaInsets();
   const ios = platform === "ios";
   const [detail, setDetail] = useState<PersonDetail | null>(
@@ -243,7 +236,6 @@ export function PersonScreen({
       }
       if (!settle(result, action)) return;
       detailRequest.current++;
-      setActivityGeneration((generation) => generation + 1);
       callbacks.current.onChanged();
       done(result.value);
     });

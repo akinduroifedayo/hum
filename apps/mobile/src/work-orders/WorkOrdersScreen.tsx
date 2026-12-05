@@ -405,8 +405,6 @@ function WorkOrderPage({
     data.audit,
     "work_order",
     order.version > 0 ? order.id : "",
-    data.revision,
-    order.version,
   );
 
   const queue = (move: WorkOrderMove, done: string) => {

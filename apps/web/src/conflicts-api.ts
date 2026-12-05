@@ -297,7 +297,7 @@ function parseError(body: unknown): ConflictsError | null {
 }
 
 export function createConflictsApi(
-  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+  fetchImpl: api.Fetch = api.humFetch,
   newId: () => string = () => crypto.randomUUID(),
 ): ConflictsApi {
   const call = api.createCaller(fetchImpl, parseError);

@@ -5,7 +5,7 @@ import {
   parseLabelError,
   parseLabelLookup,
 } from "@hum/session";
-import { createCaller, type Result } from "./api-call.ts";
+import { createCaller, type Fetch, humFetch, type Result } from "./api-call.ts";
 
 export interface PrintedLabels {
   pdf: Blob;
@@ -22,9 +22,7 @@ export interface LabelsApi {
   ): Promise<Result<PrintedLabels, LabelError>>;
 }
 
-export function createLabelsApi(
-  fetchImpl: typeof fetch = (...a) => fetch(...a),
-): LabelsApi {
+export function createLabelsApi(fetchImpl: Fetch = humFetch): LabelsApi {
   const call = createCaller<LabelError>(fetchImpl, parseLabelError);
   return {
     lookup: (token) =>

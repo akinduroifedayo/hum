@@ -1,4 +1,5 @@
 import type { HealthResponse } from "@hum/server/health";
+import { type Fetch, humFetch } from "./api-call.ts";
 
 export type HealthState =
   | { status: "checking" }
@@ -12,7 +13,7 @@ export interface HealthSummary {
 }
 
 export async function fetchHealth(
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: Fetch = humFetch,
 ): Promise<HealthState> {
   let res: Response;
   try {
