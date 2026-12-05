@@ -47,10 +47,12 @@ import {
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import { useBack } from "../shell/back-handler.ts";
-import { useBottomInset, useTopInset } from "../shell/frame";
+import { useBottomInset, useSafeWidth, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { screenMargin } from "../shell/layout.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { screenBarPillLayout, screenMargin } from "../shell/layout.ts";
+import { BarPill } from "../shell/parts";
+import { syncPill } from "../shell/sync.ts";
+import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
 import { BarButton } from "../sites/ui";
 import { workOrderCopy as words } from "./copy.ts";
 import {
@@ -139,6 +141,62 @@ function StatusChip({ status }: { status: WorkOrderStatus }) {
       >
         {workOrderStatusLabels[status]}
       </HumText>
+    </View>
+  );
+}
+
+/**
+ * The work order page's bar (DESIGN.md 144-45): back, the shell's sync pill,
+ * the order's own state and `Edit`. Like the asset page's bar it places the
+ * pill itself, so it is one of the shell bars `test/sync-pill.test.ts` lists.
+ */
+function WorkOrderBar({
+  code,
+  order,
+  onBack,
+  onEdit,
+}: {
+  code: string;
+  order: WorkOrderNode;
+  onBack: () => void;
+  onEdit: (() => void) | undefined;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const status = useShellStatus();
+  const safeWidth = useSafeWidth();
+  const ios = platform === "ios";
+  const layout = screenBarPillLayout({
+    platform,
+    fontScale,
+    windowWidth: safeWidth,
+    action: onEdit ? words.edit : "",
+    trailing: false,
+    pillLabel: syncPill(status.sync).label,
+  });
+  return (
+    <View style={styles.nav}>
+      <Press label={words.back} onPress={onBack} style={styles.navButton}>
+        <Icon
+          name={ios ? "chevron-left" : "arrow-left"}
+          size={22}
+          color={ios ? colors.focus : colors.textPrimary}
+        />
+        {ios ? (
+          <HumText type="body-large" color={colors.focus}>
+            {words.back}
+          </HumText>
+        ) : (
+          <HumText type="body-large" color={colors.textPrimary} mono>
+            {code}
+          </HumText>
+        )}
+      </Press>
+      <View style={styles.fill} />
+      <BarPill fit={layout.pill} />
+      <SyncWord order={order} />
+      {onEdit ? (
+        <BarButton label={words.edit} align="end" onPress={onEdit} />
+      ) : null}
     </View>
   );
 }
@@ -393,37 +451,12 @@ function WorkOrderPage({
           { backgroundColor: colors.canvas, paddingTop: topInset },
         ]}
       >
-        <View style={styles.nav}>
-          <Press
-            label={words.back}
-            onPress={step.kind === "activity" ? back : onClose}
-            style={styles.navButton}
-          >
-            <Icon
-              name={ios ? "chevron-left" : "arrow-left"}
-              size={22}
-              color={ios ? colors.focus : colors.textPrimary}
-            />
-            {ios ? (
-              <HumText type="body-large" color={colors.focus}>
-                {words.back}
-              </HumText>
-            ) : (
-              <HumText type="body-large" color={colors.textPrimary} mono>
-                {code}
-              </HumText>
-            )}
-          </Press>
-          <View style={styles.fill} />
-          <SyncWord order={order} />
-          {editable ? (
-            <BarButton
-              label={words.edit}
-              align="end"
-              onPress={() => setStep({ kind: "edit" })}
-            />
-          ) : null}
-        </View>
+        <WorkOrderBar
+          code={code}
+          order={order}
+          onBack={step.kind === "activity" ? back : onClose}
+          onEdit={editable ? () => setStep({ kind: "edit" }) : undefined}
+        />
         <ScrollView
           style={styles.fill}
           contentContainerStyle={[
