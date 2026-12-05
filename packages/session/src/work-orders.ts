@@ -446,7 +446,7 @@ export function workTypeLine(
     : workTypeLabels[order.work_type];
 }
 
-export function eventTime(
+export function shownAt(
   event: Pick<WorkOrderEvent, "made_at" | "created_at">,
 ): string {
   return event.made_at !== null && event.made_at < event.created_at
@@ -455,7 +455,7 @@ export function eventTime(
 }
 
 const oldestFirst = (a: WorkOrderEvent, b: WorkOrderEvent) =>
-  eventTime(a).localeCompare(eventTime(b)) ||
+  shownAt(a).localeCompare(shownAt(b)) ||
   a.created_at.localeCompare(b.created_at) ||
   a.id.localeCompare(b.id);
 
@@ -492,13 +492,13 @@ export function stepperOf(
       return {
         status: step,
         state: "done",
-        at: entered ? eventTime(entered) : null,
+        at: entered ? shownAt(entered) : null,
       };
     if (i === index)
       return {
         status: step,
         state: "current",
-        at: entered ? eventTime(entered) : null,
+        at: entered ? shownAt(entered) : null,
       };
     return { status: step, state: "future", at: null };
   });

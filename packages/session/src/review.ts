@@ -179,36 +179,44 @@ export function parseReviewRow(row: unknown): ReviewRow | null {
 /**
  * What accepting does (Foundation rules 5 and 14): an entry that arrived on
  * a Retired asset stays a note even if the asset was restored since, and
- * a review decision never changes a Retired asset; anything else is applied.
+ * a review decision never changes a Retired asset.
  */
+export type AcceptEffect =
+  | "keep_as_note"
+  | "attach_as_note"
+  | "reopen_then_apply"
+  | "apply";
+
 export function acceptEffect(
   entry: Pick<ReviewDetail, "late_reason" | "table_name">,
   recordState: string | null,
-): "note" | "apply" {
-  return entry.late_reason === "retired" ||
+): AcceptEffect {
+  if (
     entry.late_reason === "cancelled" ||
-    (entry.table_name === "asset" && recordState === "retired") ||
     (entry.table_name === "work_order" && recordState === "cancelled")
-    ? "note"
-    : "apply";
+  )
+    return "attach_as_note";
+  if (
+    entry.late_reason === "retired" ||
+    (entry.table_name === "asset" && recordState === "retired")
+  )
+    return "keep_as_note";
+  if (
+    entry.table_name === "work_order" &&
+    entry.late_reason === "closed" &&
+    recordState === "closed"
+  )
+    return "reopen_then_apply";
+  return "apply";
+}
+
+export function isNoteEffect(
+  effect: AcceptEffect,
+): effect is "keep_as_note" | "attach_as_note" {
+  return effect === "keep_as_note" || effect === "attach_as_note";
 }
 
 export const LATE_ENTRY_REOPEN_REASON = "Late offline entry";
-
-export function acceptKind(
-  entry: Pick<ReviewDetail, "late_reason">,
-): "keep_as_note" | "accept_and_reopen" | "accept_and_attach" | "accept" {
-  switch (entry.late_reason) {
-    case "retired":
-      return "keep_as_note";
-    case "closed":
-      return "accept_and_reopen";
-    case "cancelled":
-      return "accept_and_attach";
-    default:
-      return "accept";
-  }
-}
 
 export function lateEntriesOf<T extends ReviewMarker>(
   rows: Iterable<T>,

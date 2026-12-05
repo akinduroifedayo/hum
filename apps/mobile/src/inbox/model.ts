@@ -1,10 +1,12 @@
 import {
+  type AcceptEffect,
   acceptEffect,
   type ConflictDetail,
   can,
   correctionFor,
   type FieldReview,
   fieldReviewsOf,
+  isNoteEffect,
   type Keep,
   parseConflictCommand,
   parseConflictRow,
@@ -309,8 +311,12 @@ function lateItems(
   return { review: review.sort(oldest), sent: sent.sort(oldest) };
 }
 
+export function acceptEffectOf(item: LateItem): AcceptEffect {
+  return acceptEffect(item.entry, item.now.state);
+}
+
 export function acceptsAsNote(item: LateItem): boolean {
-  return acceptEffect(item.entry, item.now.state) === "note";
+  return isNoteEffect(acceptEffectOf(item));
 }
 
 /**

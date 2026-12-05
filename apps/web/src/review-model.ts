@@ -1,6 +1,7 @@
 import {
+  type AcceptEffect,
   acceptEffect,
-  acceptKind,
+  isNoteEffect,
   type LateReason,
   type ReviewDetail,
 } from "@hum/session";
@@ -57,19 +58,23 @@ export function whyLate(reason: LateReason): string {
   return WHY_LATE[reason];
 }
 
+const ACCEPT_LABELS: Record<AcceptEffect, string> = {
+  keep_as_note: copy.keepAsNote,
+  attach_as_note: copy.acceptAndAttach,
+  reopen_then_apply: copy.acceptAndReopen,
+  apply: copy.accept,
+};
+
+function effectOf(item: ReviewItem): AcceptEffect {
+  return acceptEffect(item.entry, item.record?.state ?? null);
+}
+
 export function acceptLabel(item: ReviewItem): string {
-  switch (acceptKind(item.entry)) {
-    case "accept_and_reopen":
-      return copy.acceptAndReopen;
-    case "accept_and_attach":
-      return copy.acceptAndAttach;
-    default:
-      return acceptsAsNote(item) ? copy.keepAsNote : copy.accept;
-  }
+  return ACCEPT_LABELS[effectOf(item)];
 }
 
 export function acceptsAsNote(item: ReviewItem): boolean {
-  return acceptEffect(item.entry, item.record?.state ?? null) === "note";
+  return isNoteEffect(effectOf(item));
 }
 
 export function decisionChange(

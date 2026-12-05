@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { acceptEffect, acceptKind, wasNowOf } from "../src/review.ts";
+import { acceptEffect, wasNowOf } from "../src/review.ts";
 import { can, type Role, roles } from "../src/roles.ts";
 import {
   allowedMoves,
@@ -421,17 +421,10 @@ describe("late entries on work orders (WO rule 18)", () => {
       late_reason: "cancelled",
       table_name: "work_order",
     } as const;
-    assert.equal(acceptEffect(closed, "closed"), "apply");
-    assert.equal(acceptKind(closed), "accept_and_reopen");
-    assert.equal(acceptEffect(cancelled, "cancelled"), "note");
-    assert.equal(acceptKind(cancelled), "accept_and_attach");
-    assert.equal(
-      acceptEffect(
-        { late_reason: "closed", table_name: "work_order" },
-        "cancelled",
-      ),
-      "note",
-    );
+    assert.equal(acceptEffect(closed, "closed"), "reopen_then_apply");
+    assert.equal(acceptEffect(closed, "in_progress"), "apply");
+    assert.equal(acceptEffect(cancelled, "cancelled"), "attach_as_note");
+    assert.equal(acceptEffect(closed, "cancelled"), "attach_as_note");
   });
 
   it("shows a late status move as Was and Now", () => {

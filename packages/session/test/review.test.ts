@@ -134,16 +134,19 @@ describe("late entries (#77)", () => {
       op,
       fields: kind ? { kind } : { make: "X" },
     });
-    assert.equal(acceptEffect(entry("retired"), "in_storage"), "note");
-    assert.equal(acceptEffect(entry("access_ended"), "retired"), "note");
+    assert.equal(acceptEffect(entry("retired"), "in_storage"), "keep_as_note");
+    assert.equal(
+      acceptEffect(entry("access_ended"), "retired"),
+      "keep_as_note",
+    );
     assert.equal(acceptEffect(entry("access_ended"), "in_service"), "apply");
     assert.equal(
       acceptEffect(entry("access_ended", "command", "restore"), "retired"),
-      "note",
+      "keep_as_note",
     );
     assert.equal(
       acceptEffect(entry("access_ended", "command", "state"), "retired"),
-      "note",
+      "keep_as_note",
     );
   });
 

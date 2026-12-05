@@ -1,5 +1,4 @@
 import {
-  acceptKind,
   conflictFieldLabel,
   correctedValue,
   correctionFor,
@@ -34,6 +33,7 @@ import {
   settledFirstTitle,
 } from "./copy.ts";
 import {
+  acceptEffectOf,
   acceptsAsNote,
   type Choice,
   type Decision,
@@ -714,11 +714,11 @@ function LateSheet({
             <WideButton
               label={
                 {
-                  accept_and_reopen: copy.acceptAndReopen,
-                  accept_and_attach: copy.acceptAndAttach,
                   keep_as_note: copy.keepAsNote,
-                  accept: note ? copy.keepAsNote : copy.accept,
-                }[acceptKind(entry)]
+                  attach_as_note: copy.acceptAndAttach,
+                  reopen_then_apply: copy.acceptAndReopen,
+                  apply: copy.accept,
+                }[acceptEffectOf(item)]
               }
               onPress={() => {
                 actions.decide(item, { kind: "accept" });

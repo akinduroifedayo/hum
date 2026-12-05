@@ -1,7 +1,6 @@
 import {
   type Action,
   currentSite,
-  eventTime,
   historyOf,
   hoursText,
   isLocked,
@@ -9,6 +8,7 @@ import {
   mayHere,
   moveFrom,
   type Session,
+  shownAt,
   stepperOf,
   type WorkOrder,
   type WorkOrderDetail,
@@ -116,12 +116,6 @@ export function WorkOrdersPage({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const drawerId = useId();
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a site switch closes the open work order.
-  useEffect(() => {
-    setSelected(null);
-    setDialog(null);
-  }, [site.id]);
 
   useEffect(() => {
     if (opening === null) return;
@@ -985,7 +979,7 @@ function CancelledBlock({
         </span>
         {cancel ? (
           <span className="wo-since">
-            {words.cancelledBy(dayTime(eventTime(cancel), timeZone), who)}
+            {words.cancelledBy(dayTime(shownAt(cancel), timeZone), who)}
           </span>
         ) : null}
       </div>
@@ -998,7 +992,7 @@ function CancelledBlock({
         {historyOf(detail.events)
           .map(
             (e) =>
-              `${workOrderStatusLabels[e.to_status]} ${stepTime(eventTime(e), timeZone)}`,
+              `${workOrderStatusLabels[e.to_status]} ${stepTime(shownAt(e), timeZone)}`,
           )
           .join(" · ")}
       </p>
