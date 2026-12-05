@@ -28,7 +28,15 @@ export const chip = {
   gap: 8,
   chevron: { ios: 12, android: 16 },
 };
-export const pill = { height: 32, dot: 6, gap: 6, padX: 12 };
+/** The sync pill keeps its one line; what sits beside it gives way first. */
+export const pill = {
+  height: 32,
+  dot: 6,
+  gap: 6,
+  padX: 12,
+  lines: 1,
+  shrink: 0,
+};
 export const screenMargin = 16;
 export const headerGap = 8;
 

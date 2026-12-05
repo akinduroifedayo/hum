@@ -1638,7 +1638,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   topRowEnd: {
-    flex: 1,
+    flexGrow: 1,
     flexDirection: "row",
     justifyContent: "flex-end",
   },
