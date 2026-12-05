@@ -33,6 +33,7 @@ export const flagsCopy = {
     by: "Flagged by",
     when: "Flagged",
     photo: "Photo",
+    status: "Status",
   },
   emptyTitle: "No flags waiting",
   emptyBody:
@@ -66,12 +67,12 @@ export const flagsCopy = {
   saveChanges: "Save changes",
   saving: "Saving…",
   cancel: "Cancel",
-  footnote: "It uploads as soon as Hum answers.",
   raised: "Flag sent",
   edited: "Flag changed",
 
   youFlagged: (date: string) => `You flagged this on ${date}.`,
-  flaggedBy: (name: string, when: string) => `${name} · ${when}`,
+  you: "You",
+  noteDetail: "Note",
   whatYouSent: "What you sent",
   whyDismissed: "Why it was dismissed",
   handledLine: (name: string, role: string | null, when: string) =>

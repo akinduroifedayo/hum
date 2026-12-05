@@ -172,38 +172,53 @@ export function FlagsSheet({
   const shown = shownFlags(state, site.personId);
   const select = (flag: Flag) => dispatch({ type: "select", id: flag.id });
   const title = state.list === "handle" ? words.toHandle : words.yours;
-  const row = (flag: Flag) => (
-    <tr
-      key={flag.id}
-      className={state.selected === flag.id ? "is-selected" : undefined}
-    >
-      <td>
-        <button
-          type="button"
-          className="flg-row-name"
-          onClick={() => select(flag)}
-        >
-          {flag.name}
-        </button>
-      </td>
-      <td>{placeOf(site, flag.location_id)?.name ?? ""}</td>
-      {state.list === "handle" ? <td>{flag.raised_by_name}</td> : null}
-      <td>{when(flag.raised_at, site.timeZone)}</td>
-      <td>
-        {state.list === "handle" ? (
-          flag.photo_id ? (
-            <img
-              className="flg-thumb"
-              src={flagPhotoUrl(flag.photo_id)}
-              alt={words.photoAlt(flag.name)}
-            />
-          ) : null
-        ) : (
-          <FlagStatusPill status={flag.status} />
-        )}
-      </td>
-    </tr>
-  );
+  const row = (flag: Flag) => {
+    const own = state.list === "yours";
+    const linked = own ? assetOf(site, flag.asset_id) : null;
+    return (
+      <tr
+        key={flag.id}
+        className={state.selected === flag.id ? "is-selected" : undefined}
+      >
+        <td>
+          <button
+            type="button"
+            className="flg-row-name"
+            onClick={() => select(flag)}
+          >
+            {flag.name}
+          </button>
+          {linked ? (
+            <button
+              type="button"
+              className="flg-link flg-row-outcome"
+              onClick={() => site.onOpenAsset(linked.id)}
+            >
+              {words.addedAs(linked.code, linked.name)}
+            </button>
+          ) : own && flag.status === "dismissed" ? (
+            <p className="flg-muted flg-row-outcome">{dismissedReason(flag)}</p>
+          ) : null}
+        </td>
+        <td>{placeOf(site, flag.location_id)?.name ?? ""}</td>
+        {state.list === "handle" ? <td>{flag.raised_by_name}</td> : null}
+        <td>{when(flag.raised_at, site.timeZone)}</td>
+        <td>
+          {state.list === "handle" ? (
+            flag.photo_id ? (
+              <img
+                className="flg-thumb"
+                src={flagPhotoUrl(flag.photo_id)}
+                alt={words.photoAlt(flag.name)}
+              />
+            ) : null
+          ) : (
+            <FlagStatusPill status={flag.status} />
+          )}
+        </td>
+      </tr>
+    );
+  };
   const table = (rows: Flag[]) => (
     <table className="flg-table">
       <thead>
@@ -217,7 +232,7 @@ export function FlagsSheet({
           <th scope="col">
             {state.list === "handle"
               ? words.columns.photo
-              : words.status.waiting}
+              : words.columns.status}
           </th>
         </tr>
       </thead>
@@ -327,17 +342,23 @@ export function FlagsSheet({
             <h3 className="flg-group">
               {words.waitingGroup(shown.waiting.length)}
             </h3>
-            {table(shown.waiting)}
+            {shown.waiting.length > 0 ? table(shown.waiting) : null}
             <h3 className="flg-group">
               {words.handledGroup(shown.handled.length)}
             </h3>
-            {table(shown.handled)}
+            {shown.handled.length > 0 ? table(shown.handled) : null}
           </>
         )}
       </div>
       {rail}
     </main>
   );
+}
+
+function dismissedReason(flag: Flag): string {
+  return flag.withdrawn
+    ? words.withdrawnBy(flag.handled_by_name ?? "")
+    : `“${flag.reason ?? ""}”`;
 }
 
 /** The right rail: the open flag, and what this person may do with it. */
@@ -353,6 +374,38 @@ export function FlagRail({ flags, site }: { flags: Flags; site: FlagSite }) {
   const near = assetOf(site, flag.near_asset_id);
   const linked = assetOf(site, flag.asset_id);
   const mine = flag.raised_by === site.personId;
+  const own = state.list === "yours" && mine;
+  const raisedAt = when(flag.raised_at, site.timeZone);
+  const photo = flag.photo_id ? (
+    <img
+      className="flg-photo"
+      src={flagPhotoUrl(flag.photo_id)}
+      alt={words.photoAlt(flag.name)}
+    />
+  ) : null;
+  const submittedFacts = (
+    <>
+      <dt>{words.location}</dt>
+      <dd>
+        {place?.name ?? ""}
+        {place?.path ? (
+          <span className="flg-muted"> · {place.path}</span>
+        ) : null}
+      </dd>
+      {near ? (
+        <>
+          <dt>{words.near}</dt>
+          <dd>{[near.code, near.name].filter(Boolean).join(" ")}</dd>
+        </>
+      ) : null}
+      {flag.note ? (
+        <>
+          <dt>{words.noteDetail}</dt>
+          <dd>{flag.note}</dd>
+        </>
+      ) : null}
+    </>
+  );
   const open = (dialog: Parameters<typeof dispatch>[0]) => dispatch(dialog);
   const refusal = state.refusal?.flag_id === flag.id ? state.refusal : null;
 
@@ -421,45 +474,20 @@ export function FlagRail({ flags, site }: { flags: Flags; site: FlagSite }) {
             </div>
           </section>
         ) : null}
-        {flag.photo_id ? (
-          <img
-            className="flg-photo"
-            src={flagPhotoUrl(flag.photo_id)}
-            alt={words.photoAlt(flag.name)}
-          />
-        ) : null}
+        {own ? null : photo}
         <FlagStatusPill status={flag.status} />
         <h2 className="hum-type-title-section flg-rail-title">{flag.name}</h2>
-        <dl className="flg-facts">
-          <dt>{words.location}</dt>
-          <dd>
-            {place?.name ?? ""}
-            {place?.path ? (
-              <span className="flg-muted"> · {place.path}</span>
-            ) : null}
-          </dd>
-          {near ? (
-            <>
-              <dt>{words.near}</dt>
-              <dd>{[near.code, near.name].filter(Boolean).join(" ")}</dd>
-            </>
-          ) : null}
-          <dt>{words.columns.by}</dt>
-          <dd>
-            {mine
-              ? words.youFlagged(when(flag.raised_at, site.timeZone))
-              : words.flaggedBy(
-                  flag.raised_by_name,
-                  when(flag.raised_at, site.timeZone),
-                )}
-          </dd>
-          {flag.note ? (
-            <>
-              <dt>{words.note}</dt>
-              <dd>{flag.note}</dd>
-            </>
-          ) : null}
-        </dl>
+        {own ? (
+          <p className="flg-muted">{words.youFlagged(raisedAt)}</p>
+        ) : (
+          <dl className="flg-facts">
+            <dt>{words.columns.by}</dt>
+            <dd>{mine ? words.you : flag.raised_by_name}</dd>
+            <dt>{words.columns.when}</dt>
+            <dd>{raisedAt}</dd>
+            {submittedFacts}
+          </dl>
+        )}
         {flag.status === "added" && flag.asset_id ? (
           linked ? (
             <button
@@ -480,11 +508,7 @@ export function FlagRail({ flags, site }: { flags: Flags; site: FlagSite }) {
         {flag.status === "dismissed" ? (
           <section className="flg-why">
             <h3>{words.whyDismissed}</h3>
-            <p>
-              {flag.withdrawn
-                ? words.withdrawnBy(flag.handled_by_name ?? "")
-                : `“${flag.reason ?? ""}”`}
-            </p>
+            <p>{dismissedReason(flag)}</p>
             <p className="flg-muted">
               {words.handledLine(
                 flag.handled_by_name ?? "",
@@ -493,6 +517,13 @@ export function FlagRail({ flags, site }: { flags: Flags; site: FlagSite }) {
               )}
             </p>
             <p className="flg-muted">{words.kept}</p>
+          </section>
+        ) : null}
+        {own ? (
+          <section className="flg-submitted">
+            <h3>{words.whatYouSent}</h3>
+            <dl className="flg-facts">{submittedFacts}</dl>
+            {photo}
           </section>
         ) : null}
         {view.may_handle && mayHandleFlag(flag) ? (
@@ -875,7 +906,7 @@ function FlagForm({
           </Row>
         </fieldset>
       }
-      note={problem ?? words.footnote}
+      note={problem}
       actions={
         <>
           <button

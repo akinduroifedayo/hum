@@ -123,6 +123,9 @@
 .flg-table th:last-child {
   width: 96px;
 }
+.flg-table td:has(.flg-row-outcome) {
+  padding-block: var(--space-xs);
+}
 .flg-table tr.is-selected td {
   background: var(--tree-selected-bg);
 }
@@ -137,6 +140,11 @@
   text-align: left;
   text-overflow: ellipsis;
   cursor: pointer;
+}
+.flg-row-outcome {
+  margin-top: var(--space-xs);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .flg-thumb {
   width: 28px;
@@ -228,6 +236,7 @@
   outline-offset: 2px;
 }
 .flg-why,
+.flg-submitted,
 .flg-refused,
 .flg-refused-asset {
   display: grid;
@@ -238,6 +247,7 @@
 }
 .flg-why h3,
 .flg-why p,
+.flg-submitted h3,
 .flg-refused p {
   margin: 0;
 }

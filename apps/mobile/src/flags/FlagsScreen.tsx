@@ -226,6 +226,7 @@ export function FlagsScreen({
           all={step.all}
           onToggleAll={() => replace({ ...step, all: !step.all })}
           onOpen={(id) => go({ kind: "detail", id })}
+          onOpenAsset={onOpenAsset}
         />
       );
       break;
@@ -403,51 +404,66 @@ function FlagList({
   all,
   onToggleAll,
   onOpen,
+  onOpenAsset,
 }: {
   data: PhoneFlags;
   list: "handle" | "yours";
   all: boolean;
   onToggleAll: () => void;
   onOpen: (id: string) => void;
+  onOpenAsset: (id: string) => void;
 }) {
   const { colors } = useShell();
   const place = (id: string) =>
     data.places.find((p) => p.id === id)?.name ?? "";
-  const row = (flag: FlagNode) => (
-    <Press
-      key={flag.id}
-      label={flag.name}
-      onPress={() => onOpen(flag.id)}
-      style={[styles.row, { borderColor: colors.hairline }]}
-    >
-      <View style={styles.fill}>
-        <HumText type="body-large" color={colors.textPrimary}>
-          {flag.name}
-        </HumText>
-        <HumText type="body" color={colors.textSecondary}>
-          {list === "handle"
-            ? words.handlerLine(
-                place(flag.location_id),
-                flag.raised_by_name,
-                when(flag.raised_at, data.timeZone),
-              )
-            : words.rowLine(
-                place(flag.location_id),
-                when(flag.raised_at, data.timeZone),
-              )}
-        </HumText>
-        {flag.status === "dismissed" ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {flag.withdrawn
-              ? words.withdrawnBy(flag.handled_by_name ?? "")
-              : `“${flag.reason ?? ""}”`}
-          </HumText>
+  const row = (flag: FlagNode) => {
+    const linked =
+      list === "yours" && flag.status === "added"
+        ? data.assets.find((asset) => asset.id === flag.asset_id)
+        : undefined;
+    return (
+      <View
+        key={flag.id}
+        style={[styles.rowDivider, { borderColor: colors.hairline }]}
+      >
+        <Press
+          label={flag.name}
+          onPress={() => onOpen(flag.id)}
+          style={[styles.row, styles.rowWithoutDivider]}
+        >
+          <View style={styles.fill}>
+            <HumText type="body-large" color={colors.textPrimary}>
+              {flag.name}
+            </HumText>
+            <HumText type="body" color={colors.textSecondary}>
+              {list === "handle"
+                ? words.handlerLine(
+                    place(flag.location_id),
+                    flag.raised_by_name,
+                    when(flag.raised_at, data.timeZone),
+                  )
+                : words.rowLine(
+                    place(flag.location_id),
+                    when(flag.raised_at, data.timeZone),
+                  )}
+            </HumText>
+            {flag.status === "dismissed" ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {flag.withdrawn
+                  ? words.withdrawnBy(flag.handled_by_name ?? "")
+                  : `“${flag.reason ?? ""}”`}
+              </HumText>
+            ) : null}
+            <SyncNote flag={flag} />
+          </View>
+          <StatusPill status={flag.status} />
+        </Press>
+        {linked ? (
+          <AddedAssetLink asset={linked} onOpen={onOpenAsset} inList />
         ) : null}
-        <SyncNote flag={flag} />
       </View>
-      <StatusPill status={flag.status} />
-    </Press>
-  );
+    );
+  };
   if (list === "yours") {
     const { waiting, handled } = yourFlags(data.flags, data.personId);
     if (waiting.length + handled.length === 0)
@@ -491,6 +507,34 @@ function FlagList({
         align="start"
       />
     </>
+  );
+}
+
+function AddedAssetLink({
+  asset,
+  onOpen,
+  inList = false,
+}: {
+  asset: FlagAssetRef;
+  onOpen: (id: string) => void;
+  inList?: boolean;
+}) {
+  const { colors } = useShell();
+  const label = words.addedAs(
+    [asset.code, asset.name].filter(Boolean).join(" "),
+  );
+  return (
+    <Press
+      label={label}
+      role="link"
+      onPress={() => onOpen(asset.id)}
+      style={[styles.link, inList && styles.rowAssetLink]}
+    >
+      <HumText type="body-large" color={colors.focus} style={styles.fill}>
+        {label}
+      </HumText>
+      <Icon name="chevron-right" size={14} color={colors.focus} />
+    </Press>
   );
 }
 
@@ -613,21 +657,7 @@ function FlagDetail({
         </HumText>
       )}
       {flag.status === "added" && linked ? (
-        <Press
-          label={words.addedAs(
-            [linked.code, linked.name].filter(Boolean).join(" "),
-          )}
-          role="link"
-          onPress={() => onOpenAsset(linked.id)}
-          style={styles.link}
-        >
-          <HumText type="body-large" color={colors.focus} style={styles.fill}>
-            {words.addedAs(
-              [linked.code, linked.name].filter(Boolean).join(" "),
-            )}
-          </HumText>
-          <Icon name="chevron-right" size={14} color={colors.focus} />
-        </Press>
+        <AddedAssetLink asset={linked} onOpen={onOpenAsset} />
       ) : null}
       {flag.status === "dismissed" ? (
         <View style={[styles.card, { backgroundColor: colors.surfaceSubtle }]}>
@@ -1504,6 +1534,9 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth },
+  rowWithoutDivider: { borderBottomWidth: 0 },
+  rowAssetLink: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
   pill: {
     flexDirection: "row",
     alignItems: "center",
