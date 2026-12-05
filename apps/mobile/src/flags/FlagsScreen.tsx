@@ -503,13 +503,16 @@ function FlagList({
       </>
     );
   }
-  const shown = [...data.flags]
-    .filter((f) => all || f.status === "waiting")
-    .sort((a, b) => b.raised_at.localeCompare(a.raised_at));
-  const waiting = data.flags.filter((f) => f.status === "waiting").length;
+  const ordered = [...data.flags].sort((a, b) =>
+    b.raised_at.localeCompare(a.raised_at),
+  );
+  const waiting = ordered.filter((flag) => flag.status === "waiting");
+  const handled = all
+    ? ordered.filter((flag) => flag.status !== "waiting")
+    : [];
   return (
     <>
-      {shown.length === 0 ? (
+      {waiting.length + handled.length === 0 ? (
         <View style={styles.group}>
           <HumText type="body-large" color={colors.textPrimary}>
             {words.emptyTitle}
@@ -519,7 +522,16 @@ function FlagList({
           </HumText>
         </View>
       ) : (
-        <Group title={words.waitingGroup(waiting)}>{shown.map(row)}</Group>
+        <>
+          <Group title={words.waitingGroup(waiting.length)}>
+            {waiting.map(row)}
+          </Group>
+          {all ? (
+            <Group title={words.handledGroup(handled.length)}>
+              {handled.map(row)}
+            </Group>
+          ) : null}
+        </>
       )}
       <TextButton
         label={all ? words.showWaiting : words.showHandled}
