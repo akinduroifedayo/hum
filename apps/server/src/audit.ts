@@ -20,6 +20,7 @@ import {
   auditActivityKinds,
   auditKinds,
   auditSources,
+  conflictFieldLabel,
   criticalityOf,
   criticalityText,
   isRole,
@@ -503,11 +504,20 @@ async function readPeople(db: Db, viewer: Viewer) {
 }
 
 /** Names for ids an entry's values hold: places, parents, types and people. */
+type AuditName = {
+  name: string;
+  code: string | null;
+  typeField?: { order: number; choice: boolean };
+};
+
+const CLASH_REFERENCE_FIELDS = ["parent_id", "location_id", "asset_type_id"];
+
 async function readNames(
   db: Db,
   viewer: Viewer,
   rows: readonly Row[],
-): Promise<Map<string, { name: string; code: string | null }>> {
+  forDisplay = false,
+): Promise<Map<string, AuditName>> {
   const ids = new Set<string>();
   const uuid = new RegExp(UUID_RE, "i");
   for (const row of rows)
@@ -522,15 +532,58 @@ async function readNames(
         const id = value?.[key];
         if (typeof id === "string" && uuid.test(id)) ids.add(id);
       }
+  // A clash's values: a parent or type id, or type values keyed by field id
+  // holding option ids.
+  for (const row of forDisplay ? rows.filter(isClash) : []) {
+    const field = String(row.after_value.field);
+    if (field !== "field_values" && !CLASH_REFERENCE_FIELDS.includes(field))
+      continue;
+    for (const value of [
+      row.after_value.server_value,
+      row.after_value.client_value,
+    ]) {
+      const parts =
+        typeof value === "object" && value !== null && !Array.isArray(value)
+          ? [...Object.keys(value), ...Object.values(value)]
+          : [value];
+      for (const id of parts)
+        if (typeof id === "string" && uuid.test(id)) ids.add(id);
+    }
+  }
   if (ids.size === 0) return new Map();
-  const res = await db.query<{ id: string; code: string | null; name: string }>(
-    `SELECT id::text, code, name FROM asset WHERE id = ANY ($1::uuid[]) AND site_id = $2
-     UNION ALL SELECT id::text, code, name FROM location WHERE id = ANY ($1::uuid[]) AND site_id = $2
-     UNION ALL SELECT id::text, NULL, name FROM asset_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
-     UNION ALL SELECT id::text, NULL, name FROM person WHERE id = ANY ($1::uuid[]) AND organisation_id = $3`,
-    [[...ids], viewer.siteId, viewer.organisationId],
+  const res = await db.query<{
+    id: string;
+    code: string | null;
+    name: string;
+    ord: string | null;
+    choice: boolean | null;
+  }>(
+    `SELECT id::text, code, name, NULL::bigint AS ord, NULL::boolean AS choice FROM asset WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, code, name, NULL, NULL FROM location WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM asset_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM person WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
+     UNION ALL SELECT f ->> 'id', NULL, f ->> 'name', f.ord, f ->> 'kind' = 'choice'
+       FROM asset_type t, jsonb_array_elements(t.fields) WITH ORDINALITY AS f(f, ord)
+       WHERE $4 AND t.organisation_id = $3 AND f ->> 'id' = ANY ($1::uuid[]::text[])
+     UNION ALL SELECT o ->> 'id', NULL, o ->> 'label', NULL, NULL
+       FROM asset_type t, jsonb_array_elements(t.fields) f,
+         jsonb_array_elements(CASE WHEN jsonb_typeof(f -> 'options') = 'array'
+           THEN f -> 'options' ELSE '[]'::jsonb END) o
+       WHERE $4 AND t.organisation_id = $3 AND o ->> 'id' = ANY ($1::uuid[]::text[])`,
+    [[...ids], viewer.siteId, viewer.organisationId, forDisplay],
   );
-  return new Map(res.rows.map((r) => [r.id, { name: r.name, code: r.code }]));
+  return new Map(
+    res.rows.map((r) => [
+      r.id,
+      {
+        name: r.name,
+        code: r.code,
+        ...(r.ord === null
+          ? {}
+          : { typeField: { order: Number(r.ord), choice: r.choice === true } }),
+      },
+    ]),
+  );
 }
 
 /** A value with secrets and, for someone who may not see them, emails taken out at any depth. */
@@ -645,6 +698,70 @@ function display(
   if (Array.isArray(value) && value.every((v) => typeof v === "string"))
     return value.join(", ");
   return structuredValue(redact(value, emails));
+}
+
+const CLASHED = "Two values clashed";
+const NOT_AVAILABLE = "Not available";
+
+/** A two-value clash Hum opened, never a late entry. */
+function isClash(row: Row): boolean {
+  return (
+    row.table_name === "sync_conflict" &&
+    row.action === "create" &&
+    row.after_value.route !== "review_queue"
+  );
+}
+
+/**
+ * The clashed field with what was already in Hum and what was entered, in
+ * the record's words: references by name, type values by field and choice
+ * name, and no ids or keys.
+ */
+function clashField(
+  row: Row,
+  names: Map<string, AuditName>,
+  emails: boolean,
+): AuditField {
+  const table = String(row.after_value.table_name);
+  const field = String(row.after_value.field);
+  const label = conflictFieldLabel(table, field);
+  const known = typeof label === "string" && label !== field;
+  const named = (value: unknown, reference: boolean): string | null => {
+    if (value === null || value === undefined) return null;
+    if (typeof value === "boolean") return value ? "Yes" : "No";
+    if (typeof value === "number") return String(value);
+    if (typeof value !== "string")
+      return structuredValue(redact(value, emails));
+    if (!reference || !new RegExp(UUID_RE, "i").test(value)) return value;
+    const record = names.get(value);
+    return record
+      ? [record.code, record.name].filter(Boolean).join(" ")
+      : NOT_AVAILABLE;
+  };
+  const shown = (value: unknown): string | null => {
+    if (
+      field !== "field_values" ||
+      typeof value !== "object" ||
+      value === null ||
+      Array.isArray(value)
+    )
+      return named(value, !known || CLASH_REFERENCE_FIELDS.includes(field));
+    const order = (id: string) =>
+      names.get(id)?.typeField?.order ?? Number.MAX_VALUE;
+    const lines = Object.entries(value)
+      .sort(([a], [b]) => order(a) - order(b))
+      .flatMap(([id, entry]) => {
+        const definition = names.get(id);
+        const text = named(entry, definition?.typeField?.choice ?? true);
+        return text === null ? [] : [`${definition?.name ?? "Field"}: ${text}`];
+      });
+    return lines.length ? lines.join("\n") : null;
+  };
+  return {
+    name: known ? label : "Field",
+    before: shown(row.after_value.server_value),
+    after: shown(row.after_value.client_value),
+  };
 }
 
 function fieldsOf(
@@ -947,7 +1064,8 @@ function actorName(row: Row): string {
 function toView(
   row: Row,
   viewer: Viewer,
-  names: Map<string, { name: string; code: string | null }>,
+  names: Map<string, AuditName>,
+  forDisplay = false,
 ): AuditEntryView {
   const received = row.created_at;
   const made = row.made_at;
@@ -974,8 +1092,10 @@ function toView(
   const created = row.action === "create" && row.table_name === subjectTable;
   const place = row.after_value.location_id;
   const location = typeof place === "string" ? names.get(place)?.name : null;
-  const action =
-    created && row.table_name === "asset" && location
+  const clash = forDisplay && isClash(row);
+  const action = clash
+    ? CLASHED
+    : created && row.table_name === "asset" && location
       ? `Added in ${location}`
       : actionOf(row, viewer);
   return {
@@ -992,7 +1112,10 @@ function toView(
     activityKind: row.activity,
     action,
     created,
-    fields: fieldsOf(row, action, names, viewer.people),
+    ...(clash ? { clash: true as const } : {}),
+    fields: clash
+      ? [clashField(row, names, viewer.people)]
+      : fieldsOf(row, action, names, viewer.people),
     actorId: row.created_by,
     actorName: actorName(row),
     actorRole: role && isRole(role) ? role : null,
@@ -1367,14 +1490,14 @@ export function createAuditService({
       }
       const more = rows.length > PAGE_SIZE;
       const shown = rows.slice(0, PAGE_SIZE);
-      const names = await readNames(pool, viewer, shown);
+      const names = await readNames(pool, viewer, shown, true);
       const counts = await readCounts(pool, viewer, filter);
       const last = shown.at(-1);
       const keys: readonly string[] = activityTab
         ? auditActivityKinds[filter.table as AuditTable]
         : [...auditKinds, ...auditSources];
       return {
-        entries: shown.map((r) => toView(r, viewer, names)),
+        entries: shown.map((r) => toView(r, viewer, names, true)),
         total: counts.total,
         nextCursor: more && last ? encodeCursor(last.sort_at, last.id) : null,
         timeZone: viewer.timeZone,

@@ -100,12 +100,22 @@ function Value({
   );
 }
 
-/** Was / Now, each field under its label when there are several. Never red and green. */
-export function WasNow({ fields }: { fields: readonly AuditField[] }) {
+/**
+ * Was / Now, each field under its label when there are several. A clash
+ * names its field over `Already in Hum` / `Entered` at equal weight. Never
+ * red and green.
+ */
+export function WasNow({
+  fields,
+  clash = false,
+}: {
+  fields: readonly AuditField[];
+  clash?: boolean;
+}) {
   if (fields.length === 0) return null;
-  const labelled = fields.length > 1;
+  const labelled = clash || fields.length > 1;
   return (
-    <div className="audit-wasnow">
+    <div className={`audit-wasnow${clash ? " is-clash" : ""}`}>
       {fields.map((field) => (
         <div
           key={JSON.stringify([field.name, field.before, field.after])}
@@ -114,13 +124,13 @@ export function WasNow({ fields }: { fields: readonly AuditField[] }) {
           {labelled ? <p className="audit-field-label">{field.name}</p> : null}
           <dl>
             <div>
-              <dt>{words.was}</dt>
+              <dt>{clash ? words.alreadyInHum : words.was}</dt>
               <dd>
-                <Value name={field.name} value={field.before} strong={false} />
+                <Value name={field.name} value={field.before} strong={clash} />
               </dd>
             </div>
             <div>
-              <dt>{words.now}</dt>
+              <dt>{clash ? words.entered : words.now}</dt>
               <dd>
                 <Value name={field.name} value={field.after} strong />
               </dd>
@@ -144,17 +154,22 @@ export function InlineChange({ entry }: { entry: AuditEntryView }) {
   return (
     <span className="audit-inline">
       <span className="audit-inline-line">
+        {entry.clash ? (
+          <span className="sr-only">{words.alreadyInHum} </span>
+        ) : null}
         {before.empty ? (
           <span className="audit-empty">{words.empty}</span>
         ) : (
           <span
-            className={`audit-inline-was${auditMonoValue(field.name, before.text) ? " is-mono" : ""}`}
+            className={`${entry.clash ? "audit-inline-now" : "audit-inline-was"}${auditMonoValue(field.name, before.text) ? " is-mono" : ""}`}
           >
             {before.text}
           </span>
         )}
-        <span aria-hidden="true"> → </span>
-        <span className="sr-only">, {words.now} </span>
+        <span aria-hidden="true">{entry.clash ? " · " : " → "}</span>
+        <span className="sr-only">
+          , {entry.clash ? words.entered : words.now}{" "}
+        </span>
         {after.empty ? (
           <span className="audit-empty">{words.empty}</span>
         ) : (
@@ -226,7 +241,7 @@ export function ActivityEntry({
           {metaLine(entry, timeZone, now)}
         </p>
         {entry.reason ? <p className="audit-reason">“{entry.reason}”</p> : null}
-        <WasNow fields={auditDisplayFields(entry)} />
+        <WasNow fields={auditDisplayFields(entry)} clash={entry.clash} />
       </div>
     </li>
   );

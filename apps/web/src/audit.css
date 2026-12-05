@@ -521,9 +521,12 @@
 }
 .audit-wasnow dl > div {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-columns: var(--audit-label-width, 32px) minmax(0, 1fr);
   gap: var(--space-sm);
   align-items: baseline;
+}
+.audit-wasnow.is-clash {
+  --audit-label-width: 88px;
 }
 .audit-wasnow dt {
   color: var(--text-muted);
