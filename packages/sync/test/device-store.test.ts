@@ -206,14 +206,14 @@ describe("device store: saved on the device first", () => {
     store.close();
   });
 
-  it("a send cut off by a kill is queued again on restart, not lost", () => {
+  it("a save cut off by a kill mid-send is still waiting on restart, not lost", () => {
     const dbPath = tempDbPath();
     seededStore(dbPath).close();
 
     runAndKill(dbPath, "upload");
 
     const store = DeviceStore.open(nodeSqliteDriver(dbPath));
-    assert.equal(store.recordSyncState("site", SITE), "queued");
+    assert.equal(store.recordSyncState("site", SITE), "saved_on_device");
     assert.equal(store.pendingCount(), 1);
     assert.equal(store.outbox()[0]?.attempts, 1);
     store.close();
