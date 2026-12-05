@@ -220,8 +220,3 @@ export function parseWorkOrderMove(value: unknown): WorkOrderMove | null {
     return null;
   return moveFrom(from, kind as WorkOrderMoveKind, reason);
 }
-
-/** The status a move would leave a work order in, if it may be made from `from`. */
-export function moveTarget(move: WorkOrderMove): WorkOrderStatus | null {
-  return nextStatus(move.from, move.kind)?.to ?? null;
-}
