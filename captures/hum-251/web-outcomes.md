@@ -1,0 +1,3 @@
+# Your flags on cffebe19cb778acc460a68cb269f2a4317a7b90f
+
+Live Hum web with synthetic Cedar Test Plant / Pump Bay, LOC-0001. Dark wide 1920 × 965 and light compact 1024 × 860 outer viewport. The empty Waiting group has no column headers. The populated group has one Status heading and the lines show Withdrawn by Foundation QA, the quoted dismissal reason, and clickable Added as AST-0001 CIP Booster Pump under both added flags. The row link opens the asset; From flags opens the exact flag again. The displayed What you sent panel contains the saved location and the original note for the booster flag. The dismissed flag had no note or photo.
