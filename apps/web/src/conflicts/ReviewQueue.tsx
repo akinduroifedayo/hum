@@ -152,11 +152,16 @@ export function ReviewTimeline({
   const timeline = [
     {
       at: recorded,
-      title: (entry.client_device === "phone"
-        ? copy.editedOnPhone
-        : entry.client_device === "web"
-          ? copy.editedOnWeb
-          : copy.editedOnDevice)(name),
+      title:
+        entry.op === "choice"
+          ? (entry.client_device === "phone"
+              ? copy.pickedOnPhone
+              : copy.pickedOnDevice)(name)
+          : (entry.client_device === "phone"
+              ? copy.editedOnPhone
+              : entry.client_device === "web"
+                ? copy.editedOnWeb
+                : copy.editedOnDevice)(name),
       detail: [entry.client_made_offline ? copy.lateNoSignal : null, path]
         .filter(Boolean)
         .join(" · "),
@@ -173,7 +178,9 @@ export function ReviewTimeline({
     },
     {
       at: entry.client_received_at,
-      title: copy.editReceived(name),
+      title: (entry.op === "choice" ? copy.choiceReceived : copy.editReceived)(
+        name,
+      ),
       detail: copy.editHeld,
     },
   ];
@@ -232,6 +239,7 @@ export function ReviewSheet({
       : made;
   const at = (iso: string | null) => clock(iso, timeZone);
   const rows = wasNowOf(entry);
+  const picked = entry.op === "choice" ? rows[0] : undefined;
   const note = acceptsAsNote(item);
   const record = recordName(item);
   const noun = copy.noun(entry.table_name);
@@ -253,7 +261,12 @@ export function ReviewSheet({
       : "";
   const stays =
     item.record?.state === "retired" ? copy.stateRemains(record) : "";
-  const rejectHelp = copy.rejectHelp(name, noun);
+  const rejectHelp = [
+    picked ? copy.rejectChoiceEffect : null,
+    copy.rejectHelp(name, noun),
+  ]
+    .filter(Boolean)
+    .join(" ");
   const authorNote =
     typeof entry.fields.reason === "string" ? entry.fields.reason : null;
   return (
@@ -312,7 +325,15 @@ export function ReviewSheet({
           : copy.lateTitleAccess(name)}
       </h2>
       <p className="inbox-who-line">
-        {copy.lateBody(name, at(madeLater), at(entry.client_received_at))}
+        {picked
+          ? copy.lateChoiceBody(
+              name,
+              show(picked.now),
+              at(madeLater),
+              at(entry.client_received_at),
+              true,
+            )
+          : copy.lateBody(name, at(madeLater), at(entry.client_received_at))}
       </p>
       <section className="review-wasnow" aria-label={copy.sent}>
         {rows.map((row) => {
@@ -333,7 +354,9 @@ export function ReviewSheet({
               </div>
               <div className="review-wasnow-row">
                 <span>
-                  {entry.op === "choice" ? copy.pickedLabel : copy.nowLabel}
+                  {entry.op === "choice"
+                    ? copy.pickedLabel(name)
+                    : copy.nowLabel}
                 </span>
                 <strong className={mono ? "review-value-mono" : undefined}>
                   {show(row.now)}
@@ -358,7 +381,13 @@ export function ReviewSheet({
                   ? [stays, unchanged, copy.noteHelp(name)]
                       .filter(Boolean)
                       .join(" ")
-                  : copy.acceptHelp(name)}
+                  : picked
+                    ? copy.acceptChoiceHelp(
+                        name,
+                        picked.field,
+                        show(picked.now),
+                      )
+                    : copy.acceptHelp(name)}
               </p>
             </div>
             <button type="button" className="hum-btn" onClick={onAccept}>
@@ -388,6 +417,7 @@ export function ReviewSheet({
         <RejectDialog
           name={name}
           record={record}
+          choice={!!picked}
           intro={[unchanged, rejectHelp].filter(Boolean).join(" ")}
           onClose={() => setRejecting(false)}
           onReject={onReject}
@@ -400,12 +430,14 @@ export function ReviewSheet({
 function RejectDialog({
   name,
   record,
+  choice,
   intro,
   onClose,
   onReject,
 }: {
   name: string;
   record: string;
+  choice: boolean;
   intro: string;
   onClose: () => void;
   onReject: (reason: string) => Promise<boolean>;
@@ -433,7 +465,7 @@ function RejectDialog({
   return (
     <Modal
       width={480}
-      title={copy.rejectTitle(name, record)}
+      title={(choice ? copy.rejectChoiceTitle : copy.rejectTitle)(name, record)}
       intro={intro}
       busy={busy}
       onClose={onClose}

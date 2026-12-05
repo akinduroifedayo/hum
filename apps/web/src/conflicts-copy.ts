@@ -119,11 +119,19 @@ export const conflictsCopy = {
   lateTitleAccess: (name: string) => `Arrived after ${name}’s access ended`,
   lateBody: (name: string, made: string, received: string) =>
     `${name} made this at ${made} and it reached Hum at ${received}. Nothing changes until someone decides.`,
+  lateChoiceBody: (
+    name: string,
+    value: string,
+    made: string,
+    received: string,
+    waiting: boolean,
+  ) =>
+    `${name} picked ${value} in the Conflict Inbox at ${made}. It reached Hum at ${received}.${waiting ? " Nothing changes until someone decides." : ""}`,
   newRecord: "New record",
   wasLabel: "Was",
   nowLabel: "Now",
-  currentLabel: "In Hum",
-  pickedLabel: "Picked",
+  currentLabel: "Already in Hum",
+  pickedLabel: (name: string) => `${name} picked`,
   sent: "Sent",
   whyItsLate: "Why it’s late",
   keepAsNote: "Keep as note (fields unchanged)",
@@ -148,6 +156,9 @@ export const conflictsCopy = {
   byRetirer: (actor: string, record: string) => `${actor} retires ${record}`,
   assetWasRetired: (record: string) => `${record} was Retired`,
   authorAccessEnded: (name: string) => `${name}’s access ended`,
+  pickedOnPhone: (name: string) => `${name} picks a value on a phone`,
+  pickedOnDevice: (name: string) => `${name} picks a value on a device`,
+  choiceReceived: (name: string) => `${name}’s choice reaches Hum`,
   editReceived: (name: string) => `${name}’s edit reaches Hum`,
   editHeld: "Held here. Nothing applied.",
   retired: "Retired",
@@ -156,8 +167,13 @@ export const conflictsCopy = {
     `${name}’s edit is kept on the asset as a note, with their name and time.`,
   acceptHelp: (name: string) =>
     `Hum applies it as ${name}’s change, with the usual checks.`,
+  acceptChoiceHelp: (name: string, field: string, value: string) =>
+    `Hum keeps ${value} for ${field} and settles the clash as ${name}’s choice.`,
+  rejectChoiceEffect: "An open clash stays in Needs review.",
   rejectHelp: (name: string, noun: string) =>
     `${name} sees your reason on the ${noun} and in the Inbox. The entry stays in the audit trail.`,
+  rejectChoiceTitle: (name: string, record: string) =>
+    `Reject ${name}’s choice for ${record}?`,
   rejectTitle: (name: string, record: string) =>
     `Reject ${name}’s edit to ${record}?`,
   rejectReason: "Reason",
