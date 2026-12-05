@@ -92,18 +92,14 @@ function pillFit(
   return syncPillWidth(platform, fontScale, label) > room ? "word" : "full";
 }
 
-export interface HeaderLayout {
-  pill: "top-row" | "own-row";
-}
-
+/** The phone shell's top row: site chip, sync pill, Scan. */
 export function headerLayout(input: {
   platform: NativePlatform;
   fontScale: number;
   windowWidth: number;
   siteCode: string;
   pillLabel: string;
-}): HeaderLayout {
-  if (input.fontScale >= largeTextScale) return { pill: "own-row" };
+}): { pill: PillFit } {
   const type = nativeType[input.platform];
   const chipWidth =
     chip.padStart +
@@ -112,18 +108,15 @@ export function headerLayout(input: {
     monoWidth(input.siteCode.length, type.telemetry.size, input.fontScale) +
     chip.chevron[input.platform] +
     chip.padEnd;
-  const pillWidth = syncPillWidth(
-    input.platform,
-    input.fontScale,
-    input.pillLabel,
-  );
-  const needed =
-    screenMargin * 2 +
-    chipWidth +
-    headerGap * 2 +
-    pillWidth +
+  const room =
+    input.windowWidth -
+    screenMargin * 2 -
+    chipWidth -
+    headerGap * 2 -
     touchTarget[input.platform].size;
-  return { pill: needed > input.windowWidth ? "own-row" : "top-row" };
+  return {
+    pill: pillFit(input.platform, input.fontScale, input.pillLabel, room),
+  };
 }
 
 /**
