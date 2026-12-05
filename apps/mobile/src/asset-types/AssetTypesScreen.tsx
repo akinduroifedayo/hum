@@ -5,7 +5,13 @@ import type {
 } from "@hum/session";
 import { nativeTextStyle, radius, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import {
+  Keyboard,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { AuditAccess } from "../audit/ui";
@@ -240,7 +246,10 @@ function SiteAssetTypes({
           onFilter={setFilter}
           onQuery={setQuery}
           onBrowse={setBrowsing}
-          onOpen={setOpenId}
+          onOpen={(id) => {
+            Keyboard.dismiss();
+            setOpenId(id);
+          }}
           onNew={(name) => setCreating(name)}
           onRetry={load}
           onClose={onClose}
