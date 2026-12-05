@@ -1,0 +1,64 @@
+TAP version 13
+# (node:72983) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# {
+#   "test": "\#75 offline locations and assets on phones",
+#   "offline_actions": 500,
+#   "device_identities": 3,
+#   "stored_in_sync_change": 500,
+#   "lost": 0,
+#   "outcomes": {
+#     "applied": 402,
+#     "refused": 68,
+#     "late": 10,
+#     "conflict": 20
+#   },
+#   "conflicts_visible_to_supervisor_and_web": 20,
+#   "late_visible_in_supervisor_review_queue": 10,
+#   "refusals": {
+#     "not_allowed": 68
+#   },
+#   "audit_entries_by_phone_authors": 402,
+#   "on_web": {
+#     "locations": 66,
+#     "assets": 124
+#   },
+#   "needs_review_on_tech_phone": 54,
+#   "faults": {
+#     "injected_503s": 8,
+#     "dropped_replies_after_commit": 1,
+#     "replayed_receipts": 250,
+#     "force_kills_mid_sync": 7,
+#     "force_kills_offline": 10
+#   },
+#   "hostile_rounds": 9,
+#   "duration_ms": 2430
+# }
+# Subtest: phones work with no signal on locations and assets (\#75)
+    # Subtest: 500 offline actions on both trees from exactly three phones lose nothing, show every clash and refusal, and meet the web's changes
+    ok 1 - 500 offline actions on both trees from exactly three phones lose nothing, show every clash and refusal, and meet the web's changes
+      ---
+      duration_ms: 2430.6015
+      type: 'test'
+      ...
+    # Subtest: a change queued before access ended uploads nothing on the revoked session, survives sign-out and restarts, and arrives once under its author after a restore
+    ok 2 - a change queued before access ended uploads nothing on the revoked session, survives sign-out and restarts, and arrives once under its author after a restore
+      ---
+      duration_ms: 1240.112584
+      type: 'test'
+      ...
+    1..2
+ok 1 - phones work with no signal on locations and assets (\#75)
+  ---
+  duration_ms: 6101.80525
+  type: 'suite'
+  ...
+1..1
+# tests 2
+# suites 1
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6483.760291
