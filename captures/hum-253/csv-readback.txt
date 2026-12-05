@@ -1,0 +1,4 @@
+ios: 80551 bytes, 267 field rows, SHA-256 6c3c89b94789ee942a3560c00a4858829c625e84e842188ad63eddc5f04d2cd9
+{'Alder QA Admin': 224, 'Jordan Device': 28, 'Team lead': 1, 'IsolationBay': 2}
+android: 81365 bytes, 270 field rows, SHA-256 0fe45f4ff1087d9e85fb53ede45c71684659aa1678859d7a7b4657a75c90088e
+{'Alder QA Admin': 227, 'Jordan Device': 29, 'Team lead': 2, 'IsolationBay': 2}
