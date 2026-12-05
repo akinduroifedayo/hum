@@ -37,4 +37,26 @@ export const mediaCopy = {
   deleteFailed: "Hum couldn’t delete this recording. Try again.",
   noConnection:
     "No connection. Nothing is deleted until Hum answers; the web keeps nothing on this computer.",
+
+  markMissing: "Mark missing…",
+  markTitle: (kind: "photo" | "recording") => `Mark this ${kind} missing?`,
+  markIntro:
+    "Use this when the file can’t arrive, for example the phone was lost or broken. Nothing is deleted. If it arrives later, Hum attaches it and clears the mark.",
+  reason: "Reason",
+  keepWaiting: "Keep waiting",
+  confirmMark: "Mark missing",
+  marking: "Marking…",
+  marked: "Marked missing.",
+  missing: "Missing",
+  markedBy: (name: string, reason: string) =>
+    `Marked missing by ${name} · ${reason}`,
+  arrivedAfterMissing: "Arrived after it was marked missing",
+  markRefused: "Your role no longer allows this. Nothing was changed.",
+  markArrived: "The file arrived, so it isn’t missing. Nothing was changed.",
+  markTaken: "Someone else marked it missing first. Nothing was changed.",
+  markLocked:
+    "This work order is closed or cancelled, so its files can’t be marked. Nothing was changed.",
+  markFailed: "Hum couldn’t mark this file missing. Try again.",
+  markNoConnection:
+    "No connection. Nothing is marked until Hum answers; the web keeps nothing on this computer.",
 } as const;

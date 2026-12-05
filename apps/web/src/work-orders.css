@@ -570,8 +570,16 @@
 .wo-recording-name {
   font-weight: 600;
 }
-.wo-recording-delete {
+.wo-recording-delete,
+.wo-recording .wo-media-mark {
   margin-left: auto;
+}
+.wo-media-mark + .wo-recording-delete {
+  margin-left: 0;
+}
+.wo-photo .wo-pill,
+.wo-photo .wo-media-mark {
+  justify-self: start;
 }
 .wo-recording audio {
   width: 100%;

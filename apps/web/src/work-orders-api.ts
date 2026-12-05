@@ -1,6 +1,8 @@
 import {
   type AssetWorkView,
   isWorkOrderRefusal,
+  type Media,
+  mediaOf,
   parseAssetWorkView,
   parseWorkOrderDetail,
   parseWorkOrdersView,
@@ -46,6 +48,31 @@ export interface WorkOrdersApi {
   forAsset(assetId: string): Promise<WorkOrdersResult<AssetWorkView>>;
   /** AI rule 9: an Admin at the site deletes a recording. */
   deleteRecording(mediaId: string): Promise<DeleteRecordingResult>;
+  /** WO rule 20: a Supervisor, Manager or Admin marks a file that can't arrive Missing. */
+  markMissing(mediaId: string, reason: string): Promise<MarkMissingResult>;
+}
+
+const MARK_REFUSALS = [
+  "not_found",
+  "not_allowed",
+  "invalid",
+  "media_gone",
+  "media_verified",
+  "media_already_missing",
+  "work_order_locked",
+] as const;
+
+type MarkRefusal = (typeof MARK_REFUSALS)[number];
+
+export type MarkMissingResult = api.Result<Media, { error: MarkRefusal }>;
+
+function parseMarkError(body: unknown): { error: MarkRefusal } | null {
+  const error =
+    typeof body === "object" && body !== null && "error" in body
+      ? body.error
+      : null;
+  const known = MARK_REFUSALS.find((r) => r === error);
+  return known ? { error: known } : null;
 }
 
 export type DeleteRecordingResult = api.Result<
@@ -110,6 +137,7 @@ export function createWorkOrdersApi(
 ): WorkOrdersApi {
   const call = api.createCaller(fetchImpl, parseWorkOrderError);
   const callMedia = api.createCaller(fetchImpl, parseDeleteError);
+  const callMark = api.createCaller(fetchImpl, parseMarkError);
   const orderPath = (id: string) =>
     `/api/work-orders/${encodeURIComponent(id)}`;
   const detail = parsed(parseWorkOrderDetail);
@@ -142,6 +170,16 @@ export function createWorkOrdersApi(
         `/api/media/${encodeURIComponent(mediaId)}/delete`,
         { method: "POST", body: {} },
         () => true as const,
+      ),
+    markMissing: (mediaId, reason) =>
+      callMark(
+        `/api/media/${encodeURIComponent(mediaId)}/missing`,
+        { method: "POST", body: { reason } },
+        parsed((body) =>
+          typeof body === "object" && body !== null && "media" in body
+            ? mediaOf(body.media)
+            : null,
+        ),
       ),
   };
 }
