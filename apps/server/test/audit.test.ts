@@ -18,6 +18,7 @@ import {
   createAuditService,
   csvCell,
 } from "../src/audit.ts";
+import { assertWordsOnly, csvValues, entryValues } from "./audit-words.ts";
 import {
   type SignedIn,
   type SyncHarness,
@@ -952,6 +953,32 @@ describe("audit trail (#74, Foundation rule 13)", () => {
       await (await call(owner, `${path}/${current.id}`)).text(),
       "new,file",
     );
+  });
+
+  it("shows every value in words, never as stored, on screen and in the CSV (#238, #255)", async () => {
+    // Everything the tests above wrote: clashes, a settled and an undone
+    // choice, refused changes, people, asset types, the organisation.
+    const entries: AuditEntryView[] = [];
+    let cursor: string | null = "";
+    while (cursor !== null) {
+      const page = await trail(admin, cursor ? { cursor } : {});
+      assert.equal(page.status, 200);
+      entries.push(...page.body.entries);
+      cursor = page.body.nextCursor;
+    }
+    assert.ok(entries.some((e) => e.action === "Conflict settled"));
+    // The #255 test corrected a name to text that happens to be an id.
+    const typed = [
+      ["Name", managerId],
+      ["Kept", managerId],
+    ] as const;
+    assertWordsOnly(entryValues(entries), typed);
+    const exported = await createAuditService({
+      pool: h.appPool,
+      backgroundAbove: Number.POSITIVE_INFINITY,
+    }).startExport(admin.person_id, home.id, {});
+    assert.ok("csv" in exported);
+    assertWordsOnly(csvValues(exported.csv), typed);
   });
 
   it("never lets anyone change or delete an entry", async () => {
