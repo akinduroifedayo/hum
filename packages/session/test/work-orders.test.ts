@@ -46,7 +46,6 @@ describe("work order moves (WO rules 1, 10, 12 and 24)", () => {
     ];
     for (const [from, kind, to] of path)
       assert.equal(nextStatus(from, kind)?.to, to, `${from} ${kind}`);
-    // Never a skip: each forward kind works only from its own step.
     assert.equal(nextStatus("approved", "schedule"), null);
     assert.equal(nextStatus("approved", "start"), null);
     assert.equal(nextStatus("scheduled", "close"), null);
@@ -426,7 +425,6 @@ describe("late entries on work orders (WO rule 18)", () => {
     assert.equal(acceptKind(closed), "accept_and_reopen");
     assert.equal(acceptEffect(cancelled, "cancelled"), "note");
     assert.equal(acceptKind(cancelled), "accept_and_attach");
-    // Cancelled since it arrived: still never changes its status.
     assert.equal(
       acceptEffect(
         { late_reason: "closed", table_name: "work_order" },

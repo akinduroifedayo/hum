@@ -17,7 +17,6 @@ import {
   withOrder,
 } from "../work-orders-model.ts";
 
-/** The site's work orders as Hum last answered, kept while a refresh fails. */
 export type ListState =
   | { kind: "loading" }
   | { kind: "loaded"; view: WorkOrdersView; at: string }
@@ -46,11 +45,6 @@ export interface WorkOrders {
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
 }
 
-/**
- * Loads a site's work orders and the pages a person opens, and sends every
- * change straight to Hum: the web keeps nothing on the computer
- * (Foundation rule 6). A site switch starts over and drops late answers.
- */
 export function useWorkOrders({
   api,
   siteId,

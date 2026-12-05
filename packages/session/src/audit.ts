@@ -6,7 +6,7 @@ import type { Role } from "./roles.ts";
  * client never sees a raw row.
  */
 
-/** The `Change` filter's kinds: the foundation's, and Work orders (#155). */
+/** The `Change` filter's kinds in the foundation. */
 export const auditKinds = [
   "Assets",
   "Locations",
@@ -45,8 +45,7 @@ export type AuditTable = (typeof auditTables)[number];
 
 /**
  * A record's Activity kinds (DESIGN.md, Kind filter on record Activity). A
- * site or the organisation has one kind, and so does a flag. Work orders
- * add `Work` to assets and locations (Foundation rule 13).
+ * site or the organisation has one kind, and so does a flag.
  */
 export const auditActivityKinds = {
   asset: ["Field edits", "State and moves", "Flags", "Work", "Conflicts"],

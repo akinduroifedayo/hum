@@ -5,7 +5,6 @@ import {
   workOrderStatusLabels,
 } from "@hum/session";
 
-/** The plain reason a refused change card gives (WO rule 21). */
 export type RefusalReasonText =
   | "locked"
   | "moved"
@@ -13,7 +12,6 @@ export type RefusalReasonText =
   | "invalid"
   | "gone";
 
-/** Every word the phone's work order screens show (DESIGN.md #144, GLOSSARY.md). */
 export const workOrderCopy = {
   workOrders: "Work orders",
   back: "Work orders",

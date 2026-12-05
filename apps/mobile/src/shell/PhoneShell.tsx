@@ -717,7 +717,6 @@ export interface PhoneShellProps {
   flags?: PhoneFlags;
   /** Photos Hum keeps on an asset from flags, which every reader sees (#98). */
   keptPhotos?: Pick<AssetFlagsSource, "keptOf" | "remotePhoto" | "photoOf">;
-  /** Work orders at the open site (#155): the Today tab and an asset's work. */
   workOrders?: PhoneWorkOrders;
 }
 
@@ -825,7 +824,6 @@ function Frame({
             primaryAction("assets", held) === "flag" &&
             assets.query === null
           ? {
-              // The flag owns the slot only while it is the main action here.
               label: assets.asset
                 ? flagCopy.flagNotInHum
                 : flagCopy.flagEquipment,

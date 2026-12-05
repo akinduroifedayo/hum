@@ -454,7 +454,6 @@ async function readRows(
        WHERE e.table_name = 'asset' AND x.asset_id = e.record_id AND x.sync_txid = e.sync_txid
        LIMIT 1) ev ON true
      LEFT JOIN LATERAL (
-       -- The status event this entry wrote, when it changed the status.
        SELECT x.kind, x.reason, x.role, x.company_role, x.actor_name FROM work_order_event x
        WHERE e.table_name = 'work_order' AND x.work_order_id = e.record_id
          AND x.sync_txid = e.sync_txid AND x.to_status = e.after_value ->> 'status'

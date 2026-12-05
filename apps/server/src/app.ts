@@ -466,7 +466,6 @@ export function createApp({
     ai?: AiService;
     /** Without it, the equipment flag routes don't exist. */
     flags?: FlagsService;
-    /** Without it, the work order routes don't exist. */
     workOrders?: WorkOrdersService;
   };
 }) {
@@ -1056,7 +1055,6 @@ export function createApp({
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
-    // One route per kind of move, so each has its role table row.
     for (const kind of workOrderMoveKinds)
       app.post(`/api/work-orders/:id/${kind}`, async (c) => {
         const req = await workOrderRequest(c, "id");

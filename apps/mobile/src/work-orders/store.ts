@@ -22,22 +22,13 @@ import {
 import type { Json, RefusalReason } from "@hum/sync";
 import type { DeviceStore, SyncState } from "@hum/sync/device";
 
-/**
- * Work orders on the phone (#155). Making one, editing its fields and every
- * status move work with no signal: each is stored as one sync change, and
- * Hum judges it again when it arrives (WO rules 19 and 21).
- */
-
 const TABLE = "work_order";
 
-/** A change of this person's Hum did not apply (WO rule 21). */
 export interface WorkOrderRefusal {
   change_id: string;
   reason: RefusalReason;
   detail: string | null;
-  /** The refused move, or null when the refused change made or edited it. */
   move: WorkOrderMove | null;
-  /** When the phone made it. */
   made_at: string;
 }
 
@@ -46,11 +37,6 @@ export interface WorkOrderNode extends WorkOrder {
   refusal: WorkOrderRefusal | null;
 }
 
-/**
- * The work orders this phone holds at a site, with its own queued moves
- * shown the way Hum will apply them, and the status events those moves
- * make on the device (dated when they were made, `Made offline`).
- */
 export function workOrdersOf(
   store: DeviceStore,
   siteId: string,
@@ -65,7 +51,6 @@ export function workOrdersOf(
   for (const { record, sync, refusal } of store.recordsWithSync(TABLE)) {
     if (record.site_id !== siteId) continue;
     const at = made.get(record.id) ?? new Date(0).toISOString();
-    // Not yet on Hum: Approved, made by this person when they saved it.
     const unsent =
       record.version === 0
         ? {
@@ -136,7 +121,6 @@ export function workOrdersOf(
   };
 }
 
-/** A work order's status history as Hum sent it, and this phone's own moves on top. */
 export function eventsOf(
   store: DeviceStore,
   workOrderId: string,
@@ -151,7 +135,6 @@ export function eventsOf(
   return [...pulled, ...pending.filter((e) => e.work_order_id === workOrderId)];
 }
 
-/** The company's sub-types this phone holds (company-wide, beside every site). */
 export function subTypesOf(store: DeviceStore): WorkSubType[] {
   return store
     .records("work_sub_type")
@@ -175,7 +158,6 @@ function stored(changes: WorkOrderChanges): Record<string, Json> {
   return out;
 }
 
-/** Makes a work order on the phone. It starts Approved and gets its code when it uploads. */
 export function createWorkOrder(
   store: DeviceStore,
   siteId: string,
@@ -193,7 +175,6 @@ export function createWorkOrder(
   return { ok: true, id: record_id };
 }
 
-/** Edits a Planner's fields; a clash with another edit goes to the Conflict Inbox. */
 export function editWorkOrder(
   store: DeviceStore,
   id: string,
@@ -205,7 +186,6 @@ export function editWorkOrder(
   return { ok: true, id };
 }
 
-/** Queues one status move from the status the person saw. */
 export function moveWorkOrder(
   store: DeviceStore,
   id: string,
@@ -222,7 +202,6 @@ export function moveWorkOrder(
   return { ok: true, id };
 }
 
-/** `Discard` on a refused change: it stops showing, and Hum records the discard. */
 export function discardRefusal(
   store: DeviceStore,
   refusal: WorkOrderRefusal,
@@ -230,7 +209,6 @@ export function discardRefusal(
   store.discard(refusal.change_id);
 }
 
-/** An asset page's open work and work history, its child assets included. */
 export function assetWorkOf<W extends WorkOrder>(
   orders: readonly W[],
   assetId: string,

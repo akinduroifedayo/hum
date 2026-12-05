@@ -14,7 +14,6 @@ import {
 } from "@hum/session";
 import * as api from "./api-call.ts";
 
-/** Work orders (#155): the web's client for the work order routes. */
 export type WorkOrdersFailure = api.Failure<WorkOrderError>;
 export type WorkOrdersResult<T> = api.Result<T, WorkOrderError>;
 
@@ -40,7 +39,6 @@ export interface WorkOrdersApi {
     id: string,
     changes: WorkOrderChanges,
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
-  /** `POST /api/work-orders/:id/<kind>`. */
   move(
     id: string,
     move: WorkOrderMove,

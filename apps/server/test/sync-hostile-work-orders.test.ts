@@ -43,16 +43,6 @@ interface Phone {
   restarts: number;
 }
 
-/**
- * Three phones work on the same work orders with no signal (#155): two
- * Planners plan, schedule, edit and make work orders while a Supervisor
- * moves them back, cancels, closes and reopens. Then they sync through
- * injected 503s, lost replies and restarts. Nothing is lost, every move
- * Hum keeps follows the move table, a clash on a field reaches the
- * Conflict Inbox, a move made from a status that changed is refused and
- * shows as Needs review, an edit after Close or Cancel is a late entry,
- * and every phone ends up with Hum's copy.
- */
 test("three phones offline on shared work orders: zero lost, valid history, clashes, refusals and late entries", async (t) => {
   const started = Date.now();
   const h = await startSyncHarness();
@@ -116,7 +106,6 @@ test("three phones offline on shared work orders: zero lost, valid history, clas
     if (id) p.queued.push(id);
   };
 
-  // Online: a Planner makes the shared work orders and every phone pulls them.
   for (let i = 0; i < SEEDED; i++) {
     const asset = assets[i % assets.length];
     assert.ok(asset);
@@ -136,7 +125,6 @@ test("three phones offline on shared work orders: zero lost, valid history, clas
   for (const p of phones) await p.device.engine.pull();
   for (const p of phones) assert.equal(shown(p).length, SEEDED, p.name);
 
-  // Offline: each phone acts on what it sees, the way its role may.
   for (const p of phones) p.faults.setProfile({ offline: true });
   const tally = { creates: 0, edits: 0, moves: 0 };
   const random = seeded(2026);
@@ -168,7 +156,6 @@ test("three phones offline on shared work orders: zero lost, valid history, clas
       const order = pick(orders.slice(0, SEEDED));
       if (!order) continue;
       if (p.role === "Planner" && roll < 0.45) {
-        // Both Planners edit the same few fields: clashes by field (WO rule 19).
         const field = pick(["title", "estimated_hours"] as const);
         assert.ok(
           editWorkOrder(
@@ -203,15 +190,12 @@ test("three phones offline on shared work orders: zero lost, valid history, clas
     "every offline action is kept on its phone",
   );
 
-  // Back online, each phone is killed after Hum commits its first upload
-  // and before the reply arrives; it restarts with that upload unanswered.
   for (const p of phones) {
     p.faults.setProfile({ offline: false, dropReplyRate: 1 });
     await p.device.engine.push().catch(() => {});
     p.device.restart();
     p.restarts++;
   }
-  // Then a hostile network, with more restarts.
   for (const p of phones)
     p.faults.setProfile({ serverErrorRate: 0.15, dropReplyRate: 0.12 });
   let rounds = 0;
@@ -237,7 +221,6 @@ test("three phones offline on shared work orders: zero lost, valid history, clas
   for (const p of phones) await p.device.engine.syncUntilDrained();
   for (const p of phones) await p.device.engine.pull();
 
-  // Zero lost: every change each phone made is stored exactly once.
   const stored = await h.pool.query<{ change_id: string; outcome: string }>(
     "SELECT change_id, outcome FROM sync_change WHERE table_name = 'work_order'",
   );
@@ -252,7 +235,6 @@ test("three phones offline on shared work orders: zero lost, valid history, clas
     outcomes[outcome] = (outcomes[outcome] ?? 0) + 1;
   }
 
-  // Every work order a phone made is on Hum exactly once.
   const total = await count(
     h.pool,
     "SELECT count(*) AS n FROM work_order WHERE site_id = $1",
@@ -260,7 +242,6 @@ test("three phones offline on shared work orders: zero lost, valid history, clas
   );
   assert.equal(total, SEEDED + tally.creates);
 
-  // Every status Hum kept follows the move table, step by step.
   const orders = await h.pool.query<{ id: string; status: WorkOrderStatus }>(
     "SELECT id, status FROM work_order WHERE site_id = $1",
     [site.id],
@@ -310,8 +291,6 @@ test("three phones offline on shared work orders: zero lost, valid history, clas
     assert.equal(chain.at(-1)?.to_status, order.status);
   }
 
-  // Clashes reached the Conflict Inbox; refused moves wait on their phone;
-  // edits after Close or Cancel are late entries.
   const clashes = await count(
     h.pool,
     `SELECT count(*) AS n FROM sync_conflict
@@ -345,7 +324,6 @@ test("three phones offline on shared work orders: zero lost, valid history, clas
     for (const w of shown(p))
       if (w.refusal) assert.equal(w.sync, "needs_review", `${p.name} ${w.id}`);
 
-  // Every phone ends up with Hum's copy of every work order.
   const rows = await h.pool.query<{
     id: string;
     status: string;

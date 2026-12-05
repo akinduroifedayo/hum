@@ -36,7 +36,6 @@ import {
 } from "../work-orders-model.ts";
 import type { WorkOrders } from "./useWorkOrders.ts";
 
-/** A place the New work order form offers. */
 export interface WorkPlace {
   id: string;
   name: string;
@@ -44,7 +43,6 @@ export interface WorkPlace {
   path: string;
 }
 
-/** An asset the New work order form offers. */
 export interface WorkAsset {
   id: string;
   name: string;
@@ -59,11 +57,9 @@ interface Shared {
   online: boolean;
   notify: (text: string, done?: boolean) => void;
   onClose: () => void;
-  /** After a refusal that means someone acted first or a role changed. */
   onRefused: () => void;
 }
 
-/** The dialog the page holds open, if any. */
 export function WorkOrderDialogs({
   dialog,
   order,
@@ -110,7 +106,6 @@ export function WorkOrderDialogs({
   );
 }
 
-/** Sends one change at a time; a refusal stays in the dialog as words. */
 function useSend(shared: Shared, order: WorkOrder | null) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -552,11 +547,6 @@ function CloseDialog({ order, ...shared }: Shared & { order: WorkOrder }) {
   );
 }
 
-/**
- * Change status (`144-05`): a popover under the button listing only the
- * moves this person may make. A forward step applies at once; a move that
- * needs a reason or a confirmation opens its dialog.
- */
 export function StatusPopover({
   order,
   options,

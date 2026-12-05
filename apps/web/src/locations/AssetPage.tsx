@@ -227,7 +227,6 @@ export function AssetPage({
   asset: AssetRow;
   assets: Assets;
   labelSelection?: LabelSelection;
-  /** Open work and work history (#155), under the child assets. */
   work?: ReactNode;
 }) {
   const [page, setPage] = useState(0);

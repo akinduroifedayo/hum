@@ -1,6 +1,5 @@
 import { type WorkOrderStatus, workOrderStatusLabels } from "@hum/session";
 
-/** Every word the web's work order screens show (DESIGN.md #144, GLOSSARY.md). */
 export const workOrdersCopy = {
   workOrders: "Work orders",
   queueLabel: (site: string) => `Work orders at ${site}`,
