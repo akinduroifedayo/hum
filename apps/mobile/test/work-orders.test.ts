@@ -284,6 +284,13 @@ describe("Change status on the phone (144-21, 144-37)", () => {
     assert.deepEqual(moveRows("approved", as("Viewer")), []);
   });
 
+  it("says who can reopen in the Close alert", () => {
+    assert.equal(
+      workOrderCopy.closeBody,
+      "Closing locks the work order. If something comes up later, a supervisor, manager or admin can reopen it with a reason.",
+    );
+  });
+
   it("puts a new work order on an asset in that asset's location", () => {
     const assets = [{ id: MOTOR, location_id: LINE }];
     assert.equal(

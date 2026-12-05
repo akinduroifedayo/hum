@@ -615,7 +615,7 @@ function WorkOrderList({
                 : words.openCount(counts.open)
               : filtered
                 ? words.filteredCount(rows.length, counts.total)
-                : String(counts.closed)}
+                : words.closedCount(counts.closed)}
           </p>
         </div>
         {mayCreate ? (

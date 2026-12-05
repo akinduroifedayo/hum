@@ -77,6 +77,36 @@ describe("the list and queue (144-13, 144-36)", () => {
     );
   });
 
+  it("counts one work order in the singular, on both views", () => {
+    const { listFooter, openCount, closedCount } = workOrdersCopy;
+    assert.deepEqual(
+      [listFooter(1, 1, true), listFooter(2, 2, true)],
+      ["1 open work order", "2 open work orders"],
+    );
+    assert.deepEqual(
+      [listFooter(1, 1, false), listFooter(3, 3, false)],
+      [
+        "1 closed and cancelled work order",
+        "3 closed and cancelled work orders",
+      ],
+    );
+    assert.equal(
+      listFooter(0, 1, false),
+      "0 of 1 closed and cancelled work order match",
+    );
+    assert.deepEqual(
+      [openCount(58), closedCount(1)],
+      ["58 open", "1 closed and cancelled"],
+    );
+  });
+
+  it("says who can reopen in the Close dialog", () => {
+    assert.equal(
+      workOrdersCopy.closeIntro,
+      "Closing locks the work order. If something comes up later, a supervisor, manager or admin can reopen it with a reason.",
+    );
+  });
+
   it("draws each status with the design's pill", () => {
     assert.equal(statusTone("scheduled"), "outline");
     assert.equal(statusTone("in_progress"), "cobalt");

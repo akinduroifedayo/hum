@@ -111,7 +111,7 @@ export const workOrderCopy = {
   cancelled: (code: string) => `${code} cancelled.`,
   closeTitle: (code: string) => `Close ${code}?`,
   closeBody:
-    "Closing locks the work order. If something comes up later, a supervisor can reopen it with a reason.",
+    "Closing locks the work order. If something comes up later, a supervisor, manager or admin can reopen it with a reason.",
   closeWorkOrder: "Close work order",
   closed: (code: string) => `${code} closed.`,
   reopenTitle: (code: string) => `Reopen ${code}?`,
