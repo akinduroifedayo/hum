@@ -168,7 +168,7 @@ function Header({
           />
         </Press>
         <View style={styles.topRowEnd}>
-          {layout.pill === "top-row" ? <SyncPill status={status} /> : null}
+          <SyncPill status={status} fit={layout.pill} />
           {onScan ? (
             <Press
               label={header.scan}
@@ -196,11 +196,6 @@ function Header({
       >
         {title}
       </HumText>
-      {layout.pill === "own-row" ? (
-        <View style={styles.ownRow}>
-          <SyncPill status={status} />
-        </View>
-      ) : null}
       <View style={styles.subtitleRow}>
         <HumText type="body" color={colors.textSecondary}>
           {subtitle}
@@ -1304,7 +1299,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: radius.pill,
   },
-  ownRow: { flexDirection: "row", marginVertical: spacing.sm },
   subtitleRow: {
     flexDirection: "row",
     flexWrap: "wrap",
