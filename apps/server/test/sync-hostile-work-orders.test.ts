@@ -117,6 +117,7 @@ test("three phones offline on shared work orders: zero lost, valid history, clas
       sub_type_id: null,
       description: null,
       estimated_hours: 2,
+      urgency: "normal",
     });
     assert.ok(made.ok);
     lastChange(a);
@@ -147,6 +148,7 @@ test("three phones offline on shared work orders: zero lost, valid history, clas
             sub_type_id: null,
             description: null,
             estimated_hours: null,
+            urgency: "high",
           }).ok,
         );
         tally.creates++;

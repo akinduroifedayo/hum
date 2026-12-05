@@ -174,6 +174,18 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "closeWorkOrders",
   },
+  "POST /api/work-orders/:id/priority": {
+    kind: "action",
+    action: "overridePriority",
+  },
+  "GET /api/sites/:siteId/priority-setting": {
+    kind: "action",
+    action: "editSites",
+  },
+  "PUT /api/sites/:siteId/priority-setting": {
+    kind: "action",
+    action: "editSites",
+  },
   "GET /api/assets/:id/work-orders": read,
   "GET /api/sites/:siteId/ai": { kind: "action", action: "editSites" },
   "PATCH /api/sites/:siteId/ai/features": {

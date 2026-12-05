@@ -1,10 +1,21 @@
 import {
-  applyWorkOrderMoves,
+  applyWorkOrderCommands,
   assetWork,
+  criticalityOf,
+  defaultPrioritySetting,
+  finishBy,
+  isUrgency,
   moveReasonProblem,
   type NewWorkOrder,
   optionalText,
+  type Priority,
+  type PriorityChange,
+  type PrioritySetting,
+  parsePriorityChange,
+  parsePrioritySetting,
   parseWorkOrderMove,
+  priorityLevel,
+  priorityOf,
   type TreeAsset,
   type WorkOrder,
   type WorkOrderActor,
@@ -29,6 +40,7 @@ export interface WorkOrderRefusal {
   reason: RefusalReason;
   detail: string | null;
   move: WorkOrderMove | null;
+  priority: PriorityChange | null;
   made_at: string;
 }
 
@@ -39,11 +51,41 @@ export interface WorkOrderNode extends WorkOrder {
   media: { verified: number; total: number } | null;
 }
 
+/** The site's priority table and targets as the phone last pulled them. */
+export function prioritySettingOf(
+  store: DeviceStore,
+  siteId: string,
+): PrioritySetting {
+  const row = store
+    .records("site_priority_setting")
+    .find((r) => r.site_id === siteId && !r.data.deleted_at);
+  return (
+    (row && parsePrioritySetting({ ...row.data, version: row.version })) ??
+    defaultPrioritySetting
+  );
+}
+
+/** The priority Hum will give: the site's table, the asset's criticality on this phone. */
+export function givenPriorityOf(
+  store: DeviceStore,
+  setting: PrioritySetting,
+  assetId: string | null,
+  urgency: NewWorkOrder["urgency"],
+): Priority {
+  const asset = assetId ? store.record("asset", assetId) : null;
+  return priorityOf(
+    setting.priority_table,
+    priorityLevel(criticalityOf(asset?.data.criticality)),
+    urgency,
+  );
+}
+
 export function workOrdersOf(
   store: DeviceStore,
   siteId: string,
   actor: WorkOrderActor & { id: string },
 ): { orders: WorkOrderNode[]; pending: WorkOrderEvent[] } {
+  const setting = prioritySettingOf(store, siteId);
   const made = new Map<string, string>();
   for (const { change } of store.outbox())
     if (change.table === TABLE && change.op === "create")
@@ -53,6 +95,18 @@ export function workOrdersOf(
   for (const { record, sync, refusal, media } of store.recordsWithSync(TABLE)) {
     if (record.site_id !== siteId) continue;
     const at = made.get(record.id) ?? new Date(0).toISOString();
+    const urgency = record.data.urgency;
+    const given =
+      record.version === 0 && isUrgency(urgency)
+        ? givenPriorityOf(
+            store,
+            setting,
+            typeof record.data.asset_id === "string"
+              ? record.data.asset_id
+              : null,
+            urgency,
+          )
+        : null;
     const unsent =
       record.version === 0
         ? {
@@ -61,6 +115,10 @@ export function workOrdersOf(
             created_by: actor.id,
             created_at: at,
             code: null,
+            priority: given,
+            priority_overridden: false,
+            target_from: at,
+            finish_by: given && finishBy(at, setting.targets, given),
           }
         : {};
     const order = workOrderOf({
@@ -77,6 +135,8 @@ export function workOrdersOf(
         kind: "created",
         from_status: null,
         to_status: "approved",
+        from_priority: null,
+        to_priority: order.priority,
         reason: null,
         role: actor.role,
         company_role: actor.role === null ? null : false,
@@ -98,26 +158,33 @@ export function workOrdersOf(
               refusal.change.op === "command"
                 ? parseWorkOrderMove(refusal.change.fields)
                 : null,
+            priority:
+              refusal.change.op === "command"
+                ? parsePriorityChange(refusal.change.fields)
+                : null,
             made_at: refusal.change.made_at,
           }
         : null,
     });
   }
-  const moves = store.commandsShown(TABLE).flatMap((change) => {
-    const move =
-      change.site_id === siteId ? parseWorkOrderMove(change.fields) : null;
-    return move
+  const commands = store.commandsShown(TABLE).flatMap((change) => {
+    const command =
+      change.site_id === siteId
+        ? (parseWorkOrderMove(change.fields) ??
+          parsePriorityChange(change.fields))
+        : null;
+    return command
       ? [
           {
             work_order_id: change.record_id,
             change_id: change.change_id,
-            move,
+            command,
             at: change.made_at,
           },
         ]
       : [];
   });
-  const shown = applyWorkOrderMoves(nodes, moves, actor);
+  const shown = applyWorkOrderCommands(nodes, commands, actor, setting.targets);
   return {
     orders: shown.orders,
     pending: [...pending, ...shown.events],
@@ -161,21 +228,43 @@ function stored(changes: WorkOrderChanges): Record<string, Json> {
   return out;
 }
 
+/**
+ * Queues a new work order, and a Planner's override of the priority they saw
+ * Hum give as its own command after it (WO rule 6).
+ */
 export function createWorkOrder(
   store: DeviceStore,
   siteId: string,
   input: NewWorkOrder,
+  override: Omit<PriorityChange, "kind"> | null = null,
 ): WorkOrderResult {
   const problem = workOrderFieldsProblem(input);
   if (problem) return { ok: false, ...problem };
-  const { asset_id, location_id, ...fields } = input;
+  const reason = override && moveReasonProblem(override.reason);
+  if (reason) return { ok: false, field: "reason", problem: reason };
+  const { asset_id, location_id, urgency, ...fields } = input;
   const { record_id } = store.create(TABLE, siteId, {
     asset_id,
     location_id,
     status: "approved",
+    urgency,
     ...stored(fields),
   });
+  if (override && override.to !== override.from)
+    overridePriority(store, record_id, { kind: "priority", ...override });
   return { ok: true, id: record_id };
+}
+
+/** A Planner's override, queued as a whole command with the priority they saw. */
+export function overridePriority(
+  store: DeviceStore,
+  id: string,
+  change: PriorityChange,
+): WorkOrderResult {
+  const problem = moveReasonProblem(change.reason);
+  if (problem) return { ok: false, field: "reason", problem };
+  store.command(TABLE, id, { ...change, reason: change.reason.trim() });
+  return { ok: true, id };
 }
 
 export function editWorkOrder(

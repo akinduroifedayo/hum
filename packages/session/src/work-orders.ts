@@ -17,6 +17,8 @@ import {
   isUrgency,
   type Priority,
   type PriorityChange,
+  type PrioritySetting,
+  parsePrioritySetting,
   type TargetFinish,
   type Urgency,
 } from "./work-order-priority.ts";
@@ -162,6 +164,7 @@ export type WorkOrderError =
   | { error: "role_refused" }
   | { error: "bad_request" }
   | { error: "id_taken" }
+  | { error: "priority_setting_changed" }
   | { error: "invalid"; field: WorkOrderField; problem: WorkOrderProblem }
   | { error: WorkOrderRefusal };
 
@@ -381,14 +384,17 @@ function listOf<T>(
 export interface WorkOrdersView {
   work_orders: WorkOrder[];
   sub_types: WorkSubType[];
+  /** The site's priority table and targets, for a new work order's preview. */
+  priority_setting: PrioritySetting;
 }
 
 export function parseWorkOrdersView(body: unknown): WorkOrdersView | null {
   if (!isObject(body)) return null;
   const orders = listOf(body.work_orders, workOrderOf);
   const subTypes = listOf(body.sub_types, workSubTypeOf);
-  return orders && subTypes
-    ? { work_orders: orders, sub_types: subTypes }
+  const setting = parsePrioritySetting(body.priority_setting);
+  return orders && subTypes && setting
+    ? { work_orders: orders, sub_types: subTypes, priority_setting: setting }
     : null;
 }
 

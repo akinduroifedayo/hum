@@ -36,6 +36,8 @@ import {
   parseFlagCommand,
   parseLabelPrintRequest,
   parseLabelToken,
+  parsePriorityChange,
+  parsePrioritySetting,
   parseRoleChange,
   parseWorkOrderMove,
   SESSION_STATUS_PATH,
@@ -219,6 +221,7 @@ const WORK_ORDER_STATUS = {
     409
   >),
   id_taken: 409,
+  priority_setting_changed: 409,
   invalid: 400,
   bad_request: 400,
   role_refused: 403,
@@ -1161,6 +1164,42 @@ export function createApp({
         const result = await workOrders.command(req.personId, req.id, move);
         return "error" in result ? workOrderError(c, result) : c.json(result);
       });
+
+    app.post("/api/work-orders/:id/priority", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const change = parsePriorityChange(
+        isObject(body) ? { ...body, kind: "priority" } : null,
+      );
+      if (!change) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.command(req.personId, req.id, change);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    app.get("/api/sites/:siteId/priority-setting", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.prioritySetting(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    app.put("/api/sites/:siteId/priority-setting", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const setting =
+        isObject(body) && Object.keys(body).length === 3
+          ? parsePrioritySetting(body)
+          : null;
+      if (!setting) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.savePrioritySetting(
+        req.personId,
+        req.id,
+        setting,
+      );
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
 
     app.get("/api/assets/:id/work-orders", async (c) => {
       const req = await workOrderRequest(c, "id");

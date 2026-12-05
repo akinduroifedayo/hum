@@ -110,6 +110,7 @@ async function setUp() {
       sub_type_id: made.belts.id,
       description: "Belt is glazed and slipping under load.",
       estimated_hours: 2.5,
+      urgency: "normal",
       ...over,
     });
   const move = (
