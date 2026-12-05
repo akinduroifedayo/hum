@@ -1389,6 +1389,8 @@ export function createSyncService({
       authorHeld,
     }: { sent: Change; decision: Change; authorHeld: HeldRoles },
   ): Promise<Receipt | null> {
+    if (!mayDo(held, "settleAnyConflict"))
+      return refuse(decision, "not_allowed");
     const author = conflict.client_person_id;
     const found = await tx.client.query<ConflictRecord>(
       "SELECT * FROM sync_conflict WHERE id = $1 FOR UPDATE",

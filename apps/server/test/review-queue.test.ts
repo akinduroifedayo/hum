@@ -1175,6 +1175,49 @@ describe("review queue on the server (#77)", () => {
         assert.ok(activity.includes(kind), `${kind} in ${activity}`);
     });
 
+    it("reopens a pending choice when its reviewer loses permission before Undo expires", async () => {
+      const reviewer = await h.person("Hal Supervisor");
+      await member(reviewer, ["Supervisor"]);
+      tokens.set(reviewer, (await h.signIn(reviewer)).token);
+      const queued = await clash("Permission changed pump");
+      const review = lateId(
+        await push(
+          PIA,
+          choose(
+            queued.conflict,
+            { kind: "settle", keep: "device", seen: queued.seen },
+            7,
+          ),
+        ),
+      );
+      const before = await asset(queued.id);
+      assert.equal(
+        (
+          await decide(reviewer, review, {
+            kind: "accept",
+            seen: before.version,
+          })
+        ).outcome,
+        "applied",
+      );
+      await withActor(h.pool, ADA, async (tx) => {
+        const membership = await tx.client.query<{ id: string }>(
+          "SELECT id FROM site_member WHERE person_id = $1 AND site_id = $2",
+          [reviewer, site.id],
+        );
+        const row = membership.rows[0];
+        assert.ok(row);
+        await updateRecord(tx, "site_member", row.id, { roles: ["Planner"] });
+      });
+      await pastUndo();
+      assert.equal((await asset(queued.id)).version, before.version);
+      assert.equal((await clashRow(queued.conflict)).status, "open");
+      assert.equal(
+        parseReviewRow(await pulledRow(SAM, review))?.status,
+        "open",
+      );
+    });
+
     it("leaves the clash open on Reject, lets a settle that reaches Hum first stand, and needs the reviewer and the author to be allowed now", async () => {
       const rejected = await clash("Rejected choice pump");
       await withActor(h.pool, ADA, (tx) =>
