@@ -187,12 +187,7 @@ test("phones attach photos and recordings offline, then sync through 503s, lost 
     assert.equal(await phone.device.engine.push(), false);
     assert.equal(
       phone.device.store.recordSyncState("work_order", closing),
-      phone.attached.some(
-        (id) =>
-          phone.device.store
-            .mediaOn("work_order", closing)
-            .find((m) => m.id === id) !== undefined,
-      )
+      phone.device.store.mediaOn("work_order", closing).length > 0
         ? "saved_on_device"
         : "synced",
     );
