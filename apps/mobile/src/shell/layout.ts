@@ -16,6 +16,26 @@ export const fabSize = 56;
 
 export const largeTextScale = 1.5;
 
+/** A text's line limit: a count, or `"wrap"` for as many lines as it needs. */
+export type LineLimit = number | "wrap";
+
+/**
+ * A clamped text's lines below `largeTextScale` and from it up. Both are
+ * required, so a clamp copied from a 100% screen says what it does at
+ * accessibility sizes, where DESIGN.md has names wrap and nothing truncate
+ * (#242). Counts, codes and bar items that keep their line say why.
+ */
+export interface Lines {
+  normal: LineLimit;
+  large: LineLimit;
+}
+
+/** `numberOfLines` for a text at this font scale; undefined wraps. */
+export function linesAt(lines: Lines | undefined, fontScale: number) {
+  const limit = lines?.[fontScale >= largeTextScale ? "large" : "normal"];
+  return limit === "wrap" ? undefined : limit;
+}
+
 export const tabLabelMaxScale: Readonly<Record<NativePlatform, number>> = {
   ios: 1,
   android: 1.5,

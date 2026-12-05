@@ -5,8 +5,8 @@ import {
   shadows,
   spacing,
 } from "@hum/tokens";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
+import { useSafeWidth, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import {
   barText,
@@ -106,13 +106,12 @@ interface ScreenBarProps {
 function PillBar(props: ScreenBarProps) {
   const { platform, fontScale } = useShell();
   const status = useShellStatus();
-  const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const safeWidth = useSafeWidth();
   const pill = syncPill(status.sync);
   const layout = screenBarPillLayout({
     platform,
     fontScale,
-    windowWidth: width - insets.left - insets.right,
+    windowWidth: safeWidth,
     action: props.action?.label ?? "",
     trailing: props.trailing !== undefined,
     pillLabel: pill.label,
@@ -132,7 +131,7 @@ function Bar({
   layout: ReturnType<typeof screenBarPillLayout> | null;
 }) {
   const { colors, platform } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
   const ios = platform === "ios";
   const end = action ? (
     <View style={[styles.actionSlot, layout && { minWidth: layout.action }]}>
@@ -145,7 +144,7 @@ function Bar({
     <View
       style={[
         ios ? styles.iosBar : styles.androidBar,
-        { paddingTop: insets.top + (ios ? 0 : spacing.sm) },
+        { paddingTop: topInset + (ios ? 0 : spacing.sm) },
       ]}
     >
       <View style={ios ? styles.iosSide : null}>{leading}</View>
@@ -155,7 +154,7 @@ function Bar({
           color={placeholder ? colors.textMuted : colors.textPrimary}
           accessibilityRole="header"
           accessibilityLabel={placeholder}
-          numberOfLines={1}
+          lines={{ normal: 1, large: 1 }}
           maxScale={ios ? 1 : undefined}
           style={[styles.fill, ios ? styles.centre : styles.androidTitle]}
         >

@@ -62,7 +62,7 @@ export function AssetRow({
   hasLateEntry: boolean;
   onOpen: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform } = useShell();
   const pill: Pill | null = hasLateEntry
     ? { label: inboxCopy.lateEntry, tone: "amber", reason: null }
     : assetPill(asset);
@@ -96,14 +96,14 @@ export function AssetRow({
         <HumText
           type="body-large"
           color={muted ? colors.textSecondary : colors.textPrimary}
-          numberOfLines={fontScale >= largeTextScale ? undefined : 2}
+          lines={{ normal: 2, large: "wrap" }}
         >
           {asset.name}
         </HumText>
         <HumText
           type="meta"
           color={colors.textMuted}
-          numberOfLines={fontScale >= largeTextScale ? undefined : 1}
+          lines={{ normal: 1, large: "wrap" }}
         >
           <HumText
             type="meta"
@@ -120,7 +120,11 @@ export function AssetRow({
           </HumText>
         ) : null}
         {path ? (
-          <HumText type="meta" color={colors.textMuted} numberOfLines={2}>
+          <HumText
+            type="meta"
+            color={colors.textMuted}
+            lines={{ normal: 2, large: "wrap" }}
+          >
             {path}
           </HumText>
         ) : null}

@@ -9,10 +9,10 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { OptionSheet } from "../asset-types/ui";
 import { stateTag } from "../locations/view.ts";
 import { useBack } from "../shell/back-handler.ts";
+import { useBottomInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { toneColors } from "../shell/parts";
@@ -153,7 +153,7 @@ function Value({
   strong: boolean;
   full: boolean;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const [open, setOpen] = useState(false);
   if (value === null)
     return (
@@ -173,7 +173,7 @@ function Value({
         type="body"
         mono={mono}
         color={strong ? colors.textPrimary : colors.textSecondary}
-        numberOfLines={open ? undefined : 3}
+        lines={open ? undefined : { normal: 3, large: "wrap" }}
         style={
           strong
             ? mono && platform === "android"
@@ -184,7 +184,7 @@ function Value({
       >
         {value}
       </HumText>
-      {full && long && !open ? (
+      {full && long && !open && fontScale < largeTextScale ? (
         <Press
           label={entryCopy.showFull}
           onPress={() => setOpen(true)}
@@ -386,7 +386,7 @@ export function EntryRow({
           <HumText
             type="body"
             color={colors.textPrimary}
-            numberOfLines={1}
+            lines={{ normal: 1, large: "wrap" }}
             style={match ? styles.strong : null}
           >
             {entry.code ? (
@@ -397,7 +397,11 @@ export function EntryRow({
             {entry.name}
           </HumText>
         ) : null}
-        <HumText type="body" color={colors.textSecondary} numberOfLines={1}>
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          lines={{ normal: 1, large: "wrap" }}
+        >
           {meta}
         </HumText>
         {shown.map((field) => (
@@ -414,7 +418,11 @@ export function EntryRow({
           </HumText>
         ) : null}
         {entry.reason ? (
-          <HumText type="body" color={colors.textSecondary} numberOfLines={3}>
+          <HumText
+            type="body"
+            color={colors.textSecondary}
+            lines={{ normal: 3, large: "wrap" }}
+          >
             {quoted}
           </HumText>
         ) : null}
@@ -675,7 +683,12 @@ export function Chip({
           <Icon name={icon} size={14} color={colors.textPrimary} />
         ) : null}
         {name !== undefined && count !== undefined ? (
-          <HumText type="body" color={colors.textPrimary} numberOfLines={1}>
+          <HumText
+            type="body"
+            color={colors.textPrimary}
+            // Chips never wrap; at large text the kinds become one menu.
+            lines={{ normal: 1, large: 1 }}
+          >
             <HumText
               type="body"
               color={colors.textPrimary}
@@ -691,7 +704,8 @@ export function Chip({
           <HumText
             type="body"
             color={colors.textPrimary}
-            numberOfLines={1}
+            // Chips never wrap; at large text the kinds become one menu.
+            lines={{ normal: 1, large: 1 }}
             style={chosen ? styles.strong : styles.medium}
           >
             {label}
@@ -1090,7 +1104,7 @@ export function EntryScreen({
   onBack: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const role = roleText(entry);
   useBack(onBack);
@@ -1103,13 +1117,12 @@ export function EntryScreen({
     <Modal
       visible
       animationType="slide"
-      // sync-pill-exception: the audit entry detail has no pill; the design lead decides (expires 2027-01-05, approval: PENDING Ife)
       presentationStyle="fullScreen"
       onRequestClose={onBack}
     >
       <View style={[styles.fill, { backgroundColor: background }]}>
         <ScreenBar
-          kind="sheet"
+          kind="screen"
           title={entryCopy.title}
           leading={
             ios ? (
@@ -1130,7 +1143,7 @@ export function EntryScreen({
         <ScrollView
           contentContainerStyle={[
             styles.detail,
-            { paddingBottom: insets.bottom + spacing["3xl"] },
+            { paddingBottom: bottomInset + spacing["3xl"] },
           ]}
         >
           <HumText
@@ -1231,7 +1244,7 @@ export function EntryScreen({
               <HumText
                 type="body"
                 color={colors.textPrimary}
-                numberOfLines={1}
+                lines={{ normal: 1, large: "wrap" }}
                 style={[styles.strong, styles.centre]}
               >
                 {openLabel}

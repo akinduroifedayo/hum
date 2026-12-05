@@ -18,7 +18,6 @@ import {
   type TextInputInstance,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { firstRun } from "../auth/copy.ts";
 import { choices, timeZoneLabel } from "../auth/first-run.ts";
 import { Picker } from "../auth/Picker";
@@ -32,6 +31,7 @@ import {
   useBackground,
 } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
+import { useBottomInset } from "../shell/frame";
 import { useShell } from "../shell/ui";
 import type { SitesApi } from "./api.ts";
 import { showDiscardSheet } from "./ask-discard";
@@ -68,7 +68,7 @@ export function SiteForm({
   onClose: () => void;
 }) {
   const { platform } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const background = useBackground();
   const ios = platform === "ios";
   const [state, dispatch] = useReducer(reduceSiteForm, start);
@@ -209,7 +209,7 @@ export function SiteForm({
               styles.body,
               {
                 paddingHorizontal: spacing.lg,
-                paddingBottom: insets.bottom + spacing["2xl"],
+                paddingBottom: bottomInset + spacing["2xl"],
               },
             ]}
           >

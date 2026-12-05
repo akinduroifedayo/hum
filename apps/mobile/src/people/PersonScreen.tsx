@@ -26,13 +26,13 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ActivityPanel,
   type AuditAccess,
   activityTabLabel,
   useRecordActivity,
 } from "../audit/ui";
+import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
@@ -121,7 +121,7 @@ export function PersonScreen({
 }) {
   const { colors, platform, scheme } = useShell();
   const activity = useRecordActivity(audit, "person", id);
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const [detail, setDetail] = useState<PersonDetail | null>(
     () => memory.people.get(id) ?? null,
@@ -317,7 +317,7 @@ export function PersonScreen({
         scrollEventThrottle={100}
         contentContainerStyle={[
           styles.body,
-          { paddingBottom: insets.bottom + spacing["3xl"] },
+          { paddingBottom: bottomInset + spacing["3xl"] },
         ]}
       >
         {shown ? (
@@ -399,12 +399,12 @@ export function PersonScreen({
           helper={personScreen.ended.restoreHelp(first)}
           label={personScreen.ended.restore}
           busy={working === "restore"}
-          bottom={insets.bottom + spacing.sm}
+          bottom={bottomInset + spacing.sm}
           onPress={restore}
         />
       ) : null}
       {notice ? (
-        <Snackbar text={notice} bottom={insets.bottom + spacing.lg} />
+        <Snackbar text={notice} bottom={bottomInset + spacing.lg} />
       ) : null}
       {shownEdit && detail ? (
         <RolesSheet
@@ -911,7 +911,8 @@ function EndAccessBody({
   onKeep: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const { height } = useWindowDimensions();
   const ios = platform === "ios";
   const lines = endingRoles(detail);
@@ -936,8 +937,8 @@ function EndAccessBody({
           styles.sheet,
           {
             backgroundColor: colors.surface,
-            maxHeight: height - insets.top - spacing.lg,
-            paddingBottom: insets.bottom + spacing.lg,
+            maxHeight: height - topInset - spacing.lg,
+            paddingBottom: bottomInset + spacing.lg,
           },
         ]}
       >

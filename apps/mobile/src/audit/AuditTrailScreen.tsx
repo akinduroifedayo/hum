@@ -8,10 +8,10 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { OptionSheet } from "../asset-types/ui";
 import { timeZoneLabel } from "../auth/first-run.ts";
 import { useBack } from "../shell/back-handler.ts";
+import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -84,7 +84,7 @@ export function AuditTrailScreen({
   onClose: () => void;
 }) {
   const { colors, platform, scheme, fontScale } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const zone = access.timeZone;
@@ -306,7 +306,7 @@ export function AuditTrailScreen({
           type="body"
           mono
           color={colors.textPrimary}
-          numberOfLines={1}
+          lines={{ normal: 1, large: "wrap" }}
           accessibilityLiveRegion="polite"
           style={[styles.margin, styles.strong]}
         >
@@ -403,7 +403,7 @@ export function AuditTrailScreen({
           ) : undefined
         }
         contentContainerStyle={{
-          paddingBottom: insets.bottom + spacing["3xl"],
+          paddingBottom: bottomInset + spacing["3xl"],
         }}
         renderItem={({ item }) =>
           item.kind === "day" ? (

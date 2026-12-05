@@ -5,6 +5,9 @@
 | Rule | Enforced by |
 | --- | --- |
 | Every full phone screen shows the sync pill in its bar; no screen places or hides it by hand | `ScreenBar`'s required `kind` and no `status` prop (`pnpm typecheck`); `apps/mobile/test/sync-pill.test.ts` checks every screen `SignedIn` lays over the shell, every `presentationStyle="fullScreen"` Modal and every `BarPill` (`pnpm test`) |
+| Phone insets come only from `apps/mobile/src/shell/frame.tsx` | `pnpm lint` (`noRestrictedImports` in `biome.json`) |
+| The top inset never sits in a ScrollView's `contentContainerStyle` (#234) | `pnpm test` (`apps/mobile/test/safe-area.test.ts`) |
+| Phone text is `HumText`, and a clamp says what it does at large text sizes (#242) | `pnpm lint` (no raw `Text`), `pnpm typecheck` (`numberOfLines` refused, `lines` needs `normal` and `large`) |
 
 Hum is an open-source CMMS (maintenance management) for plant maintenance teams, private while in early development. It is a pnpm monorepo in strict TypeScript: a Node server (Hono and PostgreSQL), a React web app (Vite), and an Expo phone app (React Native, New Architecture).
 
@@ -20,6 +23,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 - Apps reach Hum only through `humFetch`: web `apps/web/src/api-call.ts` (usually via `createCaller`), phone `apps/mobile/src/auth/server.ts` (usually via `apiCaller`). Every write Hum answers moves its write signal (`writeSignal`, `humWrites`), and every record's Activity loads again from it, so a screen passes no version to `useRecordActivity`. Biome's `noRestrictedGlobals` refuses the global `fetch` anywhere else in `apps/web/src` and `apps/mobile/src`; `test/write-signal.test.ts` in each app checks the signal.
 - Put logic a UI needs in a plain `.ts` module and test that (copy `apps/web/src/health.ts`), rather than adding a browser test harness.
 - Biome owns formatting and lint for code and JSON. It skips `proofs/`, Markdown and the generated `packages/tokens/tokens.css`.
+- Phone text is `HumText` (`apps/mobile/src/shell/ui.tsx`). A clamp is `lines={{ normal, large }}` (`Lines` in `shell/layout.ts`), each a count or `"wrap"`, with `large` applying from `largeTextScale`: names wrap there; a count, code, chip or bar item that keeps its line says why on the line above.
 - Colours, type, radius, spacing, shadow and motion come from `@hum/tokens` only: CSS custom properties on web (`var(--bg-sheet)`), `useHumAppearance()` on the phone (`apps/mobile/src/appearance.ts`), which follows the system light/dark and Reduce Motion settings. Never hard-code a hex in an app. Change a value in `DESIGN.md` and `src/tokens.ts` together, then regenerate.
 - The server build emits with `rewriteRelativeImportExtensions`, so `.ts` imports become `.js` in `dist/`.
 

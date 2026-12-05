@@ -6,10 +6,10 @@ import {
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
-import { Modal, StyleSheet, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, TextInput, View } from "react-native";
 import { PrimaryButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
+import { FullScreenTask, Screen } from "../shell/frame";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
 import { BarButton, ScreenBar } from "../sites/ui";
@@ -25,7 +25,6 @@ export function EditCode({
   onSave: (code: string) => string | null;
 }) {
   const { colors } = useShell();
-  const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState(record.code ?? "");
   const [error, setError] = useState<string | null>(null);
   useBack(onClose);
@@ -35,18 +34,8 @@ export function EditCode({
     setError(problem ? CODE_MESSAGES[problem] : onSave(code));
   };
   return (
-    <Modal
-      animationType="slide"
-      // sync-pill-exception: Edit code is a full-screen form with no pill; the design lead decides (expires 2027-01-05, approval: PENDING Ife)
-      presentationStyle="fullScreen"
-      onRequestClose={onClose}
-    >
-      <View
-        style={[
-          styles.screen,
-          { backgroundColor: colors.canvas, paddingTop: insets.top },
-        ]}
-      >
+    <FullScreenTask onRequestClose={onClose}>
+      <Screen style={[styles.screen, { backgroundColor: colors.canvas }]}>
         <ScreenBar
           kind="sheet"
           title={words.editCode}
@@ -83,8 +72,8 @@ export function EditCode({
           ) : null}
           <PrimaryButton label={words.saveCode} onPress={save} />
         </View>
-      </View>
-    </Modal>
+      </Screen>
+    </FullScreenTask>
   );
 }
 

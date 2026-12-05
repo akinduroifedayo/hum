@@ -199,9 +199,9 @@ describe("every full screen shows the sync pill in its bar (#241, #263)", () => 
   /** The bars that place `BarPill` themselves, by file and component. */
   const SHELL_BARS: Record<string, string[]> = {
     "sites/ui.tsx": ["Bar"],
-    "shell/PhoneShell.tsx": ["Header", "InboxBar"],
+    "shell/PhoneShell.tsx": ["HeaderBar", "InboxBar"],
     "locations/AssetsTab.tsx": ["LevelBar"],
-    "labels/ScanScreen.tsx": ["ScanScreen"],
+    "labels/ScanScreen.tsx": ["ScannerBar"],
   };
   /** What SignedIn lays over the shell that isn't a screen. */
   const NOT_SCREENS: Record<string, string> = {
@@ -299,13 +299,6 @@ describe("every full screen shows the sync pill in its bar (#241, #263)", () => 
     }
     return null;
   };
-  /** A design call on a full-screen Modal with no pill, on its opening tag. */
-  const exceptionOf = (el: Jsx) =>
-    opening(el)
-      .getText()
-      .match(
-        /sync-pill-exception: .+ \(expires (\d{4}-\d{2}-\d{2}), approval: [^)]+\)/,
-      );
   /** The bar owners are judged by their tags, never entered. */
   const owner = (file: string) =>
     file === "sites/ui.tsx" || file.startsWith("shell/");
@@ -348,10 +341,10 @@ describe("every full screen shows the sync pill in its bar (#241, #263)", () => 
         const from = importOf("SignedIn.tsx", name);
         const body = from && component(from, name);
         if (!from || !body) return true;
-        const excepted = topJsx(body).every(
-          (el) => tag(el) === "Modal" && exceptionOf(el),
-        );
-        return !excepted && !showsPill(from, body);
+        const roots = topJsx(body);
+        const isTask =
+          roots.length > 0 && roots.every((el) => tag(el) === "FullScreenTask");
+        return !isTask && !showsPill(from, body);
       })
       .map((name) => `${name} covers the shell with no sync pill: ${FIX}`);
     if (!above.includes("ShellStatusProvider"))
@@ -361,22 +354,20 @@ describe("every full screen shows the sync pill in its bar (#241, #263)", () => 
     assert.deepEqual(problems, []);
   });
 
-  it("puts the pill in the bar of every full-screen Modal", () => {
-    const today = new Date().toISOString().slice(0, 10);
+  it("puts the pill in each full-screen destination and keeps it out of tasks", () => {
     const problems: string[] = [];
     for (const file of files()) {
       for (const el of jsxIn(parse(file))) {
+        if (tag(el) === "FullScreenTask" && showsPill(file, el))
+          problems.push(`${file}: a task uses a destination sync pill`);
         if (
+          (file === "shell/frame.tsx" && enclosing(el) === "FullScreenTask") ||
           tag(el) !== "Modal" ||
           attr(el, "presentationStyle") !== "fullScreen"
         )
           continue;
         const at = `${file}:${parse(file).getLineAndCharacterOfPosition(el.getStart()).line + 1}`;
-        const exception = exceptionOf(el);
-        if (exception) {
-          if ((exception[1] ?? "") < today)
-            problems.push(`${at}: its sync-pill-exception expired`);
-        } else if (!showsPill(file, el))
+        if (!showsPill(file, el))
           problems.push(`${at}: a full-screen Modal with no sync pill`);
       }
     }
@@ -415,14 +406,14 @@ describe("every full screen shows the sync pill in its bar (#241, #263)", () => 
       shell.indexOf("function HeaderBar("),
       shell.indexOf("function HeaderTitle("),
     );
-    assert.match(bar, /<SyncPill /);
+    assert.match(bar, /<BarPill /);
     const title = shell.slice(
       shell.indexOf("function HeaderTitle("),
       shell.indexOf("function TabItems("),
     );
     assert.match(title, /type="large-title"/);
     assert.match(title, /subtitle/);
-    assert.doesNotMatch(title, /SyncPill/);
+    assert.doesNotMatch(title, /BarPill/);
   });
 
   it("keeps a bar's Edit whole beside the pill at every phone width and text size, iOS and Android", () => {

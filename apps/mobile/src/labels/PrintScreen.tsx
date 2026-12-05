@@ -12,9 +12,9 @@ import {
 import { nativeMonoFallback, radius, spacing } from "@hum/tokens";
 import { useMemo, useState } from "react";
 import { Modal, ScrollView, StyleSheet, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PrimaryButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
+import { Screen, useBottomInset } from "../shell/frame";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { BarButton, ScreenBar, Snackbar } from "../sites/ui";
@@ -44,7 +44,7 @@ export function PrintScreen({
   onClose: () => void;
 }) {
   const { colors, platform } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const target = touchTarget[platform].size;
   const [options, setOptions] = useState(() => defaultLabelOptions(units));
   const [copies, setCopies] = useState<ReadonlyMap<string, number>>(
@@ -105,12 +105,7 @@ export function PrintScreen({
       presentationStyle="fullScreen"
       onRequestClose={onClose}
     >
-      <View
-        style={[
-          styles.fill,
-          { backgroundColor: colors.canvas, paddingTop: insets.top },
-        ]}
-      >
+      <Screen style={[styles.fill, { backgroundColor: colors.canvas }]}>
         <ScreenBar
           kind="screen"
           title={words.printTitle}
@@ -261,7 +256,7 @@ export function PrintScreen({
                   <HumText
                     type="body"
                     color={colors.textPrimary}
-                    numberOfLines={2}
+                    lines={{ normal: 2, large: "wrap" }}
                   >
                     {r.name}
                   </HumText>
@@ -311,7 +306,7 @@ export function PrintScreen({
           style={[
             styles.bar,
             {
-              paddingBottom: insets.bottom + spacing.md,
+              paddingBottom: bottomInset + spacing.md,
               borderColor: colors.hairline,
             },
           ]}
@@ -340,10 +335,10 @@ export function PrintScreen({
           <Snackbar
             text={words.failed}
             action={{ label: words.tryAgain, onPress: () => run(failed) }}
-            bottom={insets.bottom + 120}
+            bottom={bottomInset + 120}
           />
         ) : null}
-      </View>
+      </Screen>
     </Modal>
   );
 }

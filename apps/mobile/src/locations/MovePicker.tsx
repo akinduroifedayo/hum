@@ -1,8 +1,8 @@
 import { radius, spacing } from "@hum/tokens";
 import { Fragment, useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PrimaryButton, useBackground } from "../auth/ui";
+import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -42,7 +42,7 @@ export function MovePicker({
   onComplete: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const background = useBackground();
   const ios = platform === "ios";
   const now = moveStart(tree, moving);
@@ -160,7 +160,7 @@ export function MovePicker({
           style={[
             styles.footer,
             {
-              paddingBottom: insets.bottom + spacing.md,
+              paddingBottom: bottomInset + spacing.md,
               borderColor: colors.hairline,
               backgroundColor: background,
             },

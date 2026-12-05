@@ -7,8 +7,8 @@ import {
 import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChoiceField, Field, FieldGroup, Note } from "../auth/ui";
+import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -208,7 +208,8 @@ function DrawingPicker({
   onClose: () => void;
 }) {
   const { colors, platform, scheme, fontScale } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const columns = fontScale >= largeTextScale ? 2 : 3;
   const items = [
@@ -231,7 +232,7 @@ function DrawingPicker({
           styles.fill,
           {
             backgroundColor: scheme === "dark" ? colors.surface : colors.canvas,
-            paddingTop: ios ? spacing.md : insets.top,
+            paddingTop: ios ? spacing.md : topInset,
           },
         ]}
       >
@@ -251,7 +252,7 @@ function DrawingPicker({
         <ScrollView
           contentContainerStyle={[
             styles.grid,
-            { paddingBottom: insets.bottom + spacing["2xl"] },
+            { paddingBottom: bottomInset + spacing["2xl"] },
           ]}
         >
           {items.map((item) => {

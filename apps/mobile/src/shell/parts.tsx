@@ -58,7 +58,7 @@ export function BarText({
       type={type}
       mono={mono}
       color={color}
-      numberOfLines={barLabelLines}
+      lines={{ normal: barLabelLines, large: barLabelLines }}
       maxScale={barMaxScale(platform, label)}
       style={style}
     >

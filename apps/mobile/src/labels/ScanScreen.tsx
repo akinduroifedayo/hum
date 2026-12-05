@@ -12,13 +12,12 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
+import { useBottomInset, useSafeWidth, useTopInset } from "../shell/frame";
 import { showFullLabel } from "../shell/full-label";
 import { Icon } from "../shell/icons";
 import {
@@ -68,20 +67,9 @@ export function ScanScreen({
   onSwitch: (siteId: string, record: LabelRecord, via: LabelVia) => void;
   onClose: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
-  const status = useShellStatus();
-  const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { colors, platform } = useShell();
   const ios = platform === "ios";
-  const target = touchTarget[platform].size;
-  const title = `${words.scan} · ${siteName}`;
-  const bar = scanBarLayout({
-    platform,
-    fontScale,
-    windowWidth: width - insets.left - insets.right,
-    title: words.scan,
-    pillLabel: syncPill(status.sync).label,
-  });
+  const bottomInset = useBottomInset();
   const [permission, requestPermission] = useCameraPermissions();
   const [torch, setTorch] = useState(false);
   const [scanStep, setStep] = useState<Step>({ kind: "scanning" });
@@ -147,15 +135,19 @@ export function ScanScreen({
     return (
       <Modal
         animationType="slide"
-        // sync-pill-exception: Camera off has no bar; the design lead decides (expires 2027-01-05, approval: PENDING Ife)
         presentationStyle="fullScreen"
         onRequestClose={close}
       >
-        <View
-          style={[
-            styles.fill,
+        <ScannerBar siteName={siteName} onClose={close} />
+        <ScrollView
+          style={[styles.fill, { backgroundColor: colors.canvas }]}
+          contentContainerStyle={[
             styles.centre,
-            { backgroundColor: colors.canvas, padding: screenMargin },
+            {
+              flexGrow: 1,
+              padding: screenMargin,
+              paddingBottom: bottomInset + screenMargin,
+            },
           ]}
         >
           <Icon name="ban" color={colors.textSecondary} />
@@ -175,7 +167,7 @@ export function ScanScreen({
             tone="neutral"
             onPress={close}
           />
-        </View>
+        </ScrollView>
         {step.kind === "typing" ? (
           <TypeCode
             query={step.query}
@@ -213,32 +205,7 @@ export function ScanScreen({
             onBarcodeScanned={step.kind === "scanning" ? onScanned : undefined}
           />
         ) : null}
-        <View style={[styles.top, { paddingTop: insets.top + spacing.sm }]}>
-          <Press
-            label={words.close}
-            onPress={close}
-            style={[styles.round, { width: target, height: target }]}
-          >
-            <Icon name="close" color={ink} />
-          </Press>
-          <Pressable
-            accessible
-            accessibilityRole="header"
-            accessibilityLabel={title}
-            accessibilityShowsLargeContentViewer={ios}
-            accessibilityLargeContentTitle={ios ? title : undefined}
-            onLongPress={showFullLabel?.bind(null, title)}
-            style={styles.title}
-          >
-            <BarText label="scanTitle" color={ink}>
-              {words.scan}
-            </BarText>
-            <BarText label="scanSite" color={ink}>
-              {siteName}
-            </BarText>
-          </Pressable>
-          <BarPill fit={bar.pill} />
-        </View>
+        <ScannerBar siteName={siteName} onClose={close} />
         <View style={[styles.fill, styles.centre]} pointerEvents="none">
           <View style={styles.reticle}>
             <Svg width="100%" height="100%" viewBox="0 0 236 236">
@@ -264,7 +231,7 @@ export function ScanScreen({
           </View>
         ) : null}
         <View
-          style={[styles.bottom, { paddingBottom: insets.bottom + spacing.lg }]}
+          style={[styles.bottom, { paddingBottom: bottomInset + spacing.lg }]}
         >
           <Press
             label={words.typeCode}
@@ -316,6 +283,66 @@ export function ScanScreen({
   );
 }
 
+function ScannerBar({
+  siteName,
+  onClose,
+}: {
+  siteName: string;
+  onClose: () => void;
+}) {
+  const { platform, fontScale } = useShell();
+  const ink = primitives.white;
+  const status = useShellStatus();
+  const topInset = useTopInset();
+  const safeWidth = useSafeWidth();
+  const ios = platform === "ios";
+  const target = touchTarget[platform].size;
+  const title = `${words.scan} · ${siteName}`;
+  const bar = scanBarLayout({
+    platform,
+    fontScale,
+    windowWidth: safeWidth,
+    title: words.scan,
+    pillLabel: syncPill(status.sync).label,
+  });
+  return (
+    <View
+      style={[
+        styles.top,
+        {
+          paddingTop: topInset + spacing.sm,
+          backgroundColor: primitives["obsidian-950"],
+        },
+      ]}
+    >
+      <Press
+        label={words.close}
+        onPress={onClose}
+        style={[styles.round, { width: target, height: target }]}
+      >
+        <Icon name="close" color={ink} />
+      </Press>
+      <Pressable
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={title}
+        accessibilityShowsLargeContentViewer={ios}
+        accessibilityLargeContentTitle={ios ? title : undefined}
+        onLongPress={showFullLabel?.bind(null, title)}
+        style={styles.title}
+      >
+        <BarText label="scanTitle" color={ink}>
+          {words.scan}
+        </BarText>
+        <BarText label="scanSite" color={ink}>
+          {siteName}
+        </BarText>
+      </Pressable>
+      <BarPill fit={bar.pill} />
+    </View>
+  );
+}
+
 function Sheet({
   docked = false,
   children,
@@ -324,11 +351,8 @@ function Sheet({
   children: React.ReactNode;
 }) {
   const { colors } = useShell();
-  const insets = useSafeAreaInsets();
-  const body = [
-    styles.sheetBody,
-    { paddingBottom: insets.bottom + spacing.lg },
-  ];
+  const bottomInset = useBottomInset();
+  const body = [styles.sheetBody, { paddingBottom: bottomInset + spacing.lg }];
   // Docked above the keyboard, the whole sheet scrolls so a short window keeps the input, matches and action reachable.
   if (docked)
     return (
@@ -392,7 +416,13 @@ function ResultSheet({
       return (
         <Sheet>
           {text(r.unknownCode, r.unknownCodeBody)}
-          <HumText type="meta" color={colors.textMuted} mono numberOfLines={2}>
+          <HumText
+            type="meta"
+            color={colors.textMuted}
+            mono
+            // DESIGN.md 55-22: the raw payload truncates at every size.
+            lines={{ normal: 2, large: 2 }}
+          >
             {outcome.text}
           </HumText>
           <PrimaryButton label={r.scanAgain} onPress={onAgain} />
@@ -471,8 +501,8 @@ function TypeCode({
   onClose: () => void;
 }) {
   const { colors, platform } = useShell();
-  const insets = useSafeAreaInsets();
-  const header = insets.top + spacing.sm + touchTarget[platform].size;
+  const topInset = useTopInset();
+  const header = topInset + spacing.sm + touchTarget[platform].size;
   // Android's modal window resizes for the keyboard itself (adjustResize); padding too would lift the sheet twice.
   return (
     <KeyboardAvoidingView
@@ -521,7 +551,7 @@ function TypeCode({
                 <HumText
                   type="body"
                   color={colors.textPrimary}
-                  numberOfLines={1}
+                  lines={{ normal: 1, large: "wrap" }}
                 >
                   {m.record.name}
                 </HumText>
