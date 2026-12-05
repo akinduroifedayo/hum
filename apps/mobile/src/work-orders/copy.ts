@@ -13,7 +13,8 @@ export type RefusalReasonText =
   | "role"
   | "invalid"
   | "gone"
-  | "media";
+  | "media"
+  | "priority";
 
 export const workOrderCopy = {
   workOrders: "Work orders",
@@ -63,6 +64,8 @@ export const workOrderCopy = {
   refusedTitle: "Your change wasn’t applied",
   refusedMove: (code: string, to: WorkOrderStatus, time: string, why: string) =>
     `You moved ${code} to ${workOrderStatusLabels[to]} on this phone at ${time}. ${why} Nothing else changed.`,
+  refusedPriority: (code: string, to: number, time: string, why: string) =>
+    `You changed ${code} to Priority ${to} on this phone at ${time}. ${why} Nothing else changed.`,
   refusedEdit: (code: string, time: string, why: string) =>
     `You changed ${code} on this phone at ${time}. ${why} Nothing else changed.`,
   discard: "Discard",
@@ -75,6 +78,7 @@ export const workOrderCopy = {
     invalid: "Hum couldn’t take one of the values.",
     gone: "It isn’t at this site any more.",
     media: "Hum hadn’t verified every photo and recording on it yet.",
+    priority: "Someone had already changed its priority.",
   } satisfies Record<RefusalReasonText, string>,
 
   moveTitle: "Change status",
@@ -151,6 +155,26 @@ export const workOrderCopy = {
   hoursLabel: "Estimated duration (hours)",
   hoursHelp: "For example 2.5",
   problemOptional: "Problem (optional)",
+  urgency: "Urgency",
+  pickUrgency: "Choose how urgent it is.",
+  priority: (n: number) => `Priority ${n}`,
+  priorityLevel: "Priority",
+  finishWithin: (target: string) => `Finish within ${target}`,
+  finishByMeta: (n: number, when: string) =>
+    `Priority ${n} · Finish by ${when}`,
+  priorityChanged: (from: number, to: number) =>
+    `Priority changed from ${from} to ${to}`,
+  usePriority: (n: number) => `Use Priority ${n}`,
+  overrideNote: "The reason goes in Activity with the priority Hum gave.",
+  moreActions: "More actions",
+  changePriorityAction: "Change priority…",
+  changePriorityTitle: (code: string) => `Change priority of ${code}?`,
+  changePriority: "Change priority",
+  keepPriority: (n: number) => `Keep Priority ${n}`,
+  finishByLine: (when: string, target: string) =>
+    `Finish by ${when} · ${target} from when it was created.`,
+  alreadyPast: "That’s already past.",
+  priorityToast: (code: string, n: number) => `${code} is Priority ${n}.`,
   formFooter:
     "Starts as Approved, open in the planner’s queue. Saved on this phone first, then synced.",
   editFooter: "Saved on this phone first, then synced. Changes go in Activity.",

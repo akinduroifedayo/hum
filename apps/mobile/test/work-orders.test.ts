@@ -6,24 +6,31 @@ import { after, describe, it } from "node:test";
 import {
   type Action,
   can,
+  defaultPrioritySetting,
   emptyDraft,
   moveFrom,
   type Role,
   sampleSession,
+  workOrderLists,
 } from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { localEditsFor } from "../src/audit/local.ts";
 import { sheetLayout } from "../src/shell/layout.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import {
   barCodeOf,
+  changePriorityOf,
   codeOf,
   mayReopen,
   moveRows,
+  newPriorityOf,
   newWorkOrderOf,
   noWorkOrdersOf,
+  pageActions,
   placeOf,
+  priorityMeta,
   reasonScreenOf,
   refusalWhy,
   refusedCardOf,
@@ -40,6 +47,7 @@ import {
   editWorkOrder,
   eventsOf,
   moveWorkOrder,
+  overridePriority,
   subTypesOf,
   workOrdersOf,
 } from "../src/work-orders/store.ts";
@@ -632,5 +640,264 @@ describe("the work order page on the phone (144-20 to 144-32)", () => {
     for (const word of place.split(" "))
       assert.ok(!word.includes("-"), `${word} has a breaking hyphen`);
     store.close();
+  });
+});
+
+describe("priority on the phone (#156)", () => {
+  const CHICAGO = "America/Chicago";
+  const critA = { safety: 5, production: 2, quality: 1, repairCost: 1 };
+  const may =
+    (...actions: Action[]) =>
+    (a: Action) =>
+      actions.includes(a);
+
+  it("shows the priority Hum will give a new work order, from the criticality and the urgency picked", () => {
+    const setting = defaultPrioritySetting;
+    assert.equal(newPriorityOf(setting, critA, null, null), null);
+    const normal = newPriorityOf(setting, critA, "normal", null);
+    assert.equal(normal?.given, 2);
+    assert.deepEqual(normal?.card, {
+      priority: 2,
+      title: "Priority 2",
+      within: "Finish within 24 hours",
+      rule: "Crit A with Normal urgency gives Priority 2.",
+      changed: null,
+      use: null,
+    });
+    assert.equal(
+      newPriorityOf(setting, null, "low", null)?.card.rule,
+      "Crit C with Low urgency gives Priority 4.",
+    );
+  });
+
+  it("reads the site's own table and targets", () => {
+    const setting = {
+      ...defaultPrioritySetting,
+      priority_table: {
+        ...defaultPrioritySetting.priority_table,
+        normal: { A: 1, B: 3, C: 3, D: 4 },
+      },
+      targets: { ...defaultPrioritySetting.targets, 1: 6 * 60 },
+      version: 2,
+    } as const;
+    const card = newPriorityOf(setting, critA, "normal", null)?.card;
+    assert.equal(card?.title, "Priority 1");
+    assert.equal(card?.within, "Finish within 6 hours");
+  });
+
+  it("names a Planner's override of a new work order and offers Hum's level back", () => {
+    const picked = newPriorityOf(defaultPrioritySetting, critA, "normal", 3);
+    assert.equal(picked?.given, 2);
+    assert.equal(picked?.card.title, "Priority 3");
+    assert.equal(picked?.card.within, "Finish within 7 days");
+    assert.equal(picked?.card.changed, "Priority changed from 2 to 3");
+    assert.deepEqual(picked?.card.use, {
+      priority: 2,
+      label: "Use Priority 2",
+    });
+  });
+
+  it("queues a new work order with an override after it, both made offline", () => {
+    const store = phone();
+    const made = createWorkOrder(
+      store,
+      SITE,
+      { ...input, urgency: "low" },
+      { from: 4, to: 2, reason: "  Line 3 restarts Monday " },
+    );
+    assert.ok(made.ok);
+    const { orders, pending } = workOrdersOf(store, SITE, ME);
+    const order = orders.find((w) => w.id === made.id);
+    assert.equal(order?.priority, 2);
+    assert.equal(order?.priority_overridden, true);
+    assert.equal(
+      new Date(order?.finish_by ?? 0).getTime() -
+        new Date(order?.target_from ?? 0).getTime(),
+      24 * 3_600_000,
+    );
+    const events = eventsOf(store, made.id, pending);
+    assert.deepEqual(
+      events.map((e) => [e.kind, e.to_priority, e.reason, e.made_offline]),
+      [
+        ["created", 4, null, true],
+        ["priority_changed", 2, "Line 3 restarts Monday", true],
+      ],
+    );
+    store.close();
+  });
+
+  it("asks for a reason before an override, and queues nothing without one", () => {
+    const store = phone();
+    const made = createWorkOrder(store, SITE, input, {
+      from: 3,
+      to: 1,
+      reason: "  ",
+    });
+    assert.deepEqual(made, { ok: false, field: "reason", problem: "blank" });
+    assert.equal(store.outbox().length, 0);
+    store.close();
+  });
+
+  it("changes an existing work order's priority with no signal: the line and Finish by move at once, from when it was created", () => {
+    const store = phone();
+    const before = workOrdersOf(store, SITE, ME).orders.find(
+      (w) => w.id === PULLED,
+    );
+    assert.ok(before);
+    assert.equal(
+      priorityMeta(before, CHICAGO),
+      "Priority 3 · Finish by Tue 8 Dec, 02:00",
+    );
+    assert.ok(
+      overridePriority(store, PULLED, {
+        kind: "priority",
+        from: 3,
+        to: 1,
+        reason: "Fan is overheating",
+      }).ok,
+    );
+    const { orders, pending } = workOrdersOf(store, SITE, ME);
+    const after = orders.find((w) => w.id === PULLED);
+    assert.ok(after);
+    assert.equal(after.sync, "saved_on_device");
+    assert.equal(
+      priorityMeta(after, CHICAGO),
+      "Priority 1 · Finish by Tue 1 Dec, 06:00",
+    );
+    const last = eventsOf(store, PULLED, pending).at(-1);
+    assert.deepEqual(
+      [last?.kind, last?.from_priority, last?.to_priority, last?.made_offline],
+      ["priority_changed", 3, 1, true],
+    );
+    store.close();
+  });
+
+  it("shows a queued priority change in Activity until Hum has it", () => {
+    const store = phone();
+    overridePriority(store, PULLED, {
+      kind: "priority",
+      from: 3,
+      to: 1,
+      reason: " Fan is overheating ",
+    });
+    const edits = localEditsFor(
+      store.outbox(),
+      { table: "work_order", id: PULLED, siteId: SITE },
+      { nameOf: () => null, refusal: () => "" },
+    );
+    assert.deepEqual(
+      edits.map((e) => [e.title, e.state, e.fields]),
+      [
+        [
+          "Priority changed",
+          "saved_on_device",
+          [
+            { label: "Priority", now: "Priority 1" },
+            { label: "Reason", now: "Fan is overheating" },
+          ],
+        ],
+      ],
+    );
+    store.close();
+  });
+
+  it("lists open work by priority, most urgent first", () => {
+    const store = phone();
+    const low = createWorkOrder(store, SITE, { ...input, urgency: "low" });
+    const now = createWorkOrder(store, SITE, {
+      ...input,
+      urgency: "emergency",
+    });
+    assert.ok(low.ok && now.ok);
+    const { open } = workOrderLists(workOrdersOf(store, SITE, ME).orders);
+    assert.deepEqual(
+      open.map((w) => w.id),
+      [now.id, PULLED, low.id],
+    );
+    store.close();
+  });
+
+  it("builds the Change priority screen: Hum's own level to go back to, Finish by from the start, and a note once it's past", () => {
+    const store = phone();
+    const { orders, pending } = workOrdersOf(store, SITE, ME);
+    const order = orders.find((w) => w.id === PULLED);
+    assert.ok(order);
+    const events = eventsOf(store, PULLED, pending);
+    const targets = defaultPrioritySetting.targets;
+    const early = new Date("2026-12-01T09:00:00.000Z");
+    const same = changePriorityOf(order, events, targets, 3, early, CHICAGO);
+    assert.equal(same.title, "Change priority of WO-0041?");
+    assert.equal(same.keep, "Keep Priority 3");
+    assert.equal(same.card.changed, null);
+    assert.equal(same.card.use, null);
+    const up = changePriorityOf(order, events, targets, 2, early, CHICAGO);
+    assert.equal(up.card.changed, "Priority changed from 3 to 2");
+    assert.deepEqual(up.card.use, { priority: 3, label: "Use Priority 3" });
+    assert.equal(
+      up.finish,
+      "Finish by Wed 2 Dec, 02:00 · 24 hours from when it was created.",
+    );
+    assert.equal(up.past, null);
+    const late = new Date("2026-12-05T09:00:00.000Z");
+    assert.equal(
+      changePriorityOf(order, events, targets, 2, late, CHICAGO).past,
+      "That’s already past.",
+    );
+  });
+
+  it("offers Hum's level back even after an earlier override", () => {
+    const store = phone();
+    overridePriority(store, PULLED, {
+      kind: "priority",
+      from: 3,
+      to: 1,
+      reason: "Fan is overheating",
+    });
+    const { orders, pending } = workOrdersOf(store, SITE, ME);
+    const order = orders.find((w) => w.id === PULLED);
+    assert.ok(order);
+    const text = changePriorityOf(
+      order,
+      eventsOf(store, PULLED, pending),
+      defaultPrioritySetting.targets,
+      2,
+      new Date("2026-12-01T09:00:00.000Z"),
+      CHICAGO,
+    );
+    assert.equal(text.keep, "Keep Priority 1");
+    assert.equal(text.card.changed, "Priority changed from 1 to 2");
+    assert.equal(text.card.use?.label, "Use Priority 3");
+    store.close();
+  });
+
+  it("puts Change priority in the page's ⋯ for a Planner only, and nothing on locked work", () => {
+    const planner = may("editWorkOrders", "overridePriority");
+    assert.deepEqual(
+      pageActions("scheduled", planner).map((a) => a.label),
+      ["Edit", "Change priority…"],
+    );
+    assert.deepEqual(pageActions("scheduled", may("readSiteRecords")), []);
+    assert.deepEqual(pageActions("closed", planner), []);
+    assert.deepEqual(pageActions("cancelled", planner), []);
+  });
+
+  it("says a refused priority change met one someone had already changed", () => {
+    const refusal = {
+      change_id: "c1",
+      reason: "invalid" as const,
+      detail: "work_order_priority_changed",
+      move: null,
+      priority: {
+        kind: "priority" as const,
+        from: 3 as const,
+        to: 1 as const,
+        reason: "Fan is overheating",
+      },
+      made_at: "2026-12-03T10:52:00.000Z",
+    };
+    assert.equal(
+      refusedCardOf({ code: "WO-0041", refusal }, [], null, CHICAGO).card?.body,
+      "You changed WO-0041 to Priority 1 on this phone at 04:52. Someone had already changed its priority. Nothing else changed.",
+    );
   });
 });

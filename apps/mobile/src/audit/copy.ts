@@ -175,6 +175,7 @@ export const local = {
   moved: "Moved",
   retired: "Retired",
   restored: "Restored",
+  priority: "Priority changed",
   fields: {
     name: "Name",
     code: "Code",
@@ -189,6 +190,7 @@ export const local = {
     state: "Asset state",
     criticality: "Criticality",
     reason: "Reason",
+    priority: "Priority",
   } as Record<string, string>,
   changedValues: "Changed",
 };

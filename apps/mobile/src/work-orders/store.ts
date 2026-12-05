@@ -84,7 +84,11 @@ export function workOrdersOf(
   store: DeviceStore,
   siteId: string,
   actor: WorkOrderActor & { id: string },
-): { orders: WorkOrderNode[]; pending: WorkOrderEvent[] } {
+): {
+  orders: WorkOrderNode[];
+  pending: WorkOrderEvent[];
+  setting: PrioritySetting;
+} {
   const setting = prioritySettingOf(store, siteId);
   const made = new Map<string, string>();
   for (const { change } of store.outbox())
@@ -188,6 +192,7 @@ export function workOrdersOf(
   return {
     orders: shown.orders,
     pending: [...pending, ...shown.events],
+    setting,
   };
 }
 
