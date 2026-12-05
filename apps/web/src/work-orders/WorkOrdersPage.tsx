@@ -1281,7 +1281,6 @@ function WorkOrderRail({
   onTab,
 }: {
   order: WorkOrder;
-  /** The priority Hum gave, for `Hum gave Priority N` under an override. */
   given: Priority | null;
   subTypes: readonly WorkSubType[];
   tab: "details" | "activity";

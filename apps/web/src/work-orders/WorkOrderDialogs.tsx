@@ -94,7 +94,6 @@ export function WorkOrderDialogs({
   subTypes: readonly WorkSubType[];
   assets: readonly WorkAsset[];
   places: readonly WorkPlace[];
-  /** The site's priority table and targets, from the list. */
   setting: PrioritySetting | null;
   mayOverride: boolean;
   timeZone: string;
@@ -535,6 +534,7 @@ function PriorityFields({
 }) {
   const name = useId();
   const line = overrideOf(from, picked, given);
+  const useGiven = line?.useGiven ?? null;
   return (
     <div className="wo-priority">
       <PriorityTile card={card} />
@@ -560,14 +560,14 @@ function PriorityFields({
         <>
           <div className="wo-override">
             <span className="wo-override-head">{line.heading}</span>
-            {line.useGiven !== null ? (
+            {useGiven !== null ? (
               <button
                 type="button"
                 className="audit-link"
                 disabled={busy}
-                onClick={() => onPick(line.useGiven as Priority)}
+                onClick={() => onPick(useGiven)}
               >
-                {words.usePriority(line.useGiven)}
+                {words.usePriority(useGiven)}
               </button>
             ) : null}
           </div>
