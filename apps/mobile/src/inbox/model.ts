@@ -113,7 +113,13 @@ function recordRef(
     table,
     id,
     code: typeof record.data.code === "string" ? record.data.code : null,
-    name: typeof record.data.name === "string" ? record.data.name : "",
+    // A work order is named by its title.
+    name:
+      typeof record.data.name === "string"
+        ? record.data.name
+        : typeof record.data.title === "string"
+          ? record.data.title
+          : "",
   };
 }
 
@@ -280,8 +286,13 @@ function lateItems(
       entry,
       record: recordRef(store, entry.table_name, entry.record_id),
       now: {
+        // An asset's state, or a work order's status: what accept rules read.
         state:
-          typeof target?.data.state === "string" ? target.data.state : null,
+          typeof target?.data.state === "string"
+            ? target.data.state
+            : typeof target?.data.status === "string"
+              ? target.data.status
+              : null,
         version: target?.version ?? 0,
         ...(target ? { fields: target.data } : {}),
       },

@@ -650,3 +650,110 @@ export function eventKindOf(
   const back = stepperStatuses.indexOf(to) < stepperStatuses.indexOf(from);
   return back ? "moved_back" : "moved";
 }
+
+/** The New and Edit work order form as a person types it, on web and phone alike. */
+export interface WorkOrderDraft {
+  on: "asset" | "location";
+  asset_id: string | null;
+  location_id: string | null;
+  work_type: WorkType;
+  sub_type_id: string | null;
+  /** The estimate as typed, in hours. */
+  hours: string;
+  title: string;
+  description: string;
+}
+
+export function emptyDraft(
+  start: Partial<WorkOrderDraft> = {},
+): WorkOrderDraft {
+  return {
+    on: "asset",
+    asset_id: null,
+    location_id: null,
+    work_type: "corrective",
+    sub_type_id: null,
+    hours: "",
+    title: "",
+    description: "",
+    ...start,
+  };
+}
+
+export function draftOf(order: WorkOrder): WorkOrderDraft {
+  return {
+    on: order.asset_id ? "asset" : "location",
+    asset_id: order.asset_id,
+    location_id: order.location_id,
+    work_type: order.work_type,
+    sub_type_id: order.sub_type_id,
+    hours: order.estimated_hours === null ? "" : String(order.estimated_hours),
+    title: order.title,
+    description: order.description ?? "",
+  };
+}
+
+export type DraftProblems = Partial<{
+  place: "missing";
+  title: WorkOrderProblem;
+  hours: WorkOrderProblem;
+  description: WorkOrderProblem;
+}>;
+
+/** What a draft would be refused for, in the order a person reads the form. */
+export function draftProblems(
+  draft: WorkOrderDraft,
+  editing: boolean,
+): DraftProblems {
+  const problems: DraftProblems = {};
+  if (!editing && (draft.on === "asset" ? !draft.asset_id : !draft.location_id))
+    problems.place = "missing";
+  const title = titleProblem(draft.title);
+  if (title) problems.title = title;
+  const hours = estimateProblem(draft.hours);
+  if (hours) problems.hours = hours;
+  const description = descriptionProblem(draft.description);
+  if (description) problems.description = description;
+  return problems;
+}
+
+/** A draft with another work type; its sub-type stays only while it sits under that type. */
+export function withWorkType(
+  draft: WorkOrderDraft,
+  workType: WorkType,
+  subTypes: readonly { id: string; work_type: WorkType }[],
+): WorkOrderDraft {
+  const keeps = subTypes.some(
+    (s) => s.id === draft.sub_type_id && s.work_type === workType,
+  );
+  return {
+    ...draft,
+    work_type: workType,
+    sub_type_id: keeps ? draft.sub_type_id : null,
+  };
+}
+
+/** The fields a draft sets, as Hum stores them. */
+export function draftFields(
+  draft: WorkOrderDraft,
+): Pick<NewWorkOrder, EditableWorkOrderField> {
+  return {
+    title: draft.title.trim(),
+    work_type: draft.work_type,
+    sub_type_id: draft.sub_type_id,
+    description: optionalText(draft.description),
+    estimated_hours: estimateValue(draft.hours),
+  };
+}
+
+/** Only the fields the person changed, so an edit never writes what it didn't touch. */
+export function draftChanges(
+  draft: WorkOrderDraft,
+  order: WorkOrder,
+): WorkOrderChanges {
+  return Object.fromEntries(
+    Object.entries(draftFields(draft)).filter(
+      ([field, value]) => order[field as keyof WorkOrder] !== value,
+    ),
+  ) as WorkOrderChanges;
+}

@@ -20,7 +20,7 @@ describe("tabs", () => {
     assert.deepEqual(
       tabs.map((t) => [t.label, t.built]),
       [
-        ["Today", false],
+        ["Today", true],
         ["Assets", true],
         ["Parts", false],
         ["Inbox", true],
@@ -31,10 +31,14 @@ describe("tabs", () => {
 
   it("says when unbuilt tabs are coming", () => {
     const messages = tabs.flatMap((t) => (t.built ? [] : [t.message]));
-    assert.deepEqual(messages, [
-      "Work orders are coming in a later version.",
-      "Parts are coming in a later version.",
-    ]);
+    assert.deepEqual(messages, ["Parts are coming in a later version."]);
+  });
+
+  it("shows + on Today only to a Planner, who makes work orders (#155)", () => {
+    assert.deepEqual(
+      roles.filter((r) => mayAdd("today", [r])),
+      ["Planner"],
+    );
   });
 
   it("shows + on Assets only to roles that may add assets and locations", () => {
@@ -49,6 +53,7 @@ describe("tabs", () => {
     assert.equal(mayAdd("inbox", ["Admin"]), false);
     assert.equal(hasAddButton(["Admin"]), true);
     assert.equal(hasAddButton(["Technician"]), false);
+    assert.equal(hasAddButton(["Viewer"]), false);
     assert.equal(hasAddButton(["Viewer", "Planner"]), true, "roles combine");
   });
 });

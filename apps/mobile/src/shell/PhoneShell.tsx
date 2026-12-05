@@ -36,6 +36,15 @@ import { type InboxActions, InboxTab } from "../inbox/InboxTab";
 import type { Inbox } from "../inbox/model.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { BackButton } from "../people/ui";
+import { workOrderCopy } from "../work-orders/copy.ts";
+import { assetWorkOf } from "../work-orders/store.ts";
+import {
+  AssetWorkSection,
+  type PhoneWorkOrders,
+  type WorkOrderOpen,
+  WorkOrderScreens,
+  WorkOrdersList,
+} from "../work-orders/WorkOrdersScreen";
 import { header, syncError, toast } from "./copy.ts";
 import { Icon, type IconName } from "./icons";
 import {
@@ -708,6 +717,8 @@ export interface PhoneShellProps {
   flags?: PhoneFlags;
   /** Photos Hum keeps on an asset from flags, which every reader sees (#98). */
   keptPhotos?: Pick<AssetFlagsSource, "keptOf" | "remotePhoto" | "photoOf">;
+  /** Work orders at the open site (#155): the Today tab and an asset's work. */
+  workOrders?: PhoneWorkOrders;
 }
 
 export function PhoneShell(props: PhoneShellProps) {
@@ -738,6 +749,7 @@ function Frame({
   sheetFooter,
   flags,
   keptPhotos,
+  workOrders,
 }: PhoneShellProps) {
   const { colors, scheme, platform, fontScale } = useShell();
   const insets = useSafeAreaInsets();
@@ -773,9 +785,14 @@ function Frame({
   /** Whether the Assets list has scrolled from its top (the Android flag FAB condenses). */
   const [listScrolled, setListScrolled] = useState(false);
   const [tip, setTip] = useState<"waiting" | "showing" | "done">("waiting");
+  const [workOrderOpen, setWorkOrderOpen] = useState<WorkOrderOpen | null>(
+    null,
+  );
 
   const site = currentSite(session);
   const assets = useAssets(locations, site);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a site switch closes an open work order.
+  useEffect(() => setWorkOrderOpen(null), [site.id]);
   useEffect(() => {
     if (!auditPlace) return;
     if (auditPlace.table === "asset") assets.openAsset(auditPlace.id);
@@ -787,37 +804,43 @@ function Frame({
   const held = session.rolesAt[session.currentSiteCode] ?? [];
   const mayEdit = mayAdd("assets", held) && locations.edit !== null;
   const add =
-    tab === "assets" &&
-    mayEdit &&
-    assets.query === null &&
-    assets.asset?.state !== "retired" &&
-    (!assets.asset || assets.level !== null)
+    tab === "today" && workOrders && mayAdd("today", held)
       ? {
-          label: assets.addLabel,
-          onPress: assets.add,
+          label: workOrderCopy.newWorkOrder,
+          onPress: () => setWorkOrderOpen({ kind: "new" }),
           icon: "plus" as const,
         }
       : tab === "assets" &&
-          flags?.mayFlag &&
-          primaryAction("assets", held) === "flag" &&
-          assets.query === null
+          mayEdit &&
+          assets.query === null &&
+          assets.asset?.state !== "retired" &&
+          (!assets.asset || assets.level !== null)
         ? {
-            // The flag owns the slot only while it is the main action here.
-            label: assets.asset
-              ? flagCopy.flagNotInHum
-              : flagCopy.flagEquipment,
-            onPress: () =>
-              setFlagsOpen({
-                kind: "raise",
-                start: {
-                  location_id: assets.asset?.location_id ?? assets.level,
-                  near_asset_id: assets.asset?.id ?? null,
-                  name: "",
-                },
-              }),
-            icon: "flag" as const,
+            label: assets.addLabel,
+            onPress: assets.add,
+            icon: "plus" as const,
           }
-        : null;
+        : tab === "assets" &&
+            flags?.mayFlag &&
+            primaryAction("assets", held) === "flag" &&
+            assets.query === null
+          ? {
+              // The flag owns the slot only while it is the main action here.
+              label: assets.asset
+                ? flagCopy.flagNotInHum
+                : flagCopy.flagEquipment,
+              onPress: () =>
+                setFlagsOpen({
+                  kind: "raise",
+                  start: {
+                    location_id: assets.asset?.location_id ?? assets.level,
+                    near_asset_id: assets.asset?.id ?? null,
+                    name: "",
+                  },
+                }),
+              icon: "flag" as const,
+            }
+          : null;
   const centreBar = flags ? !hasPrimarySlot(held) : !hasAddButton(held);
   const ios = platform === "ios";
   const dark = scheme === "dark";
@@ -859,7 +882,11 @@ function Frame({
   const onAssetPage = tab === "assets" && assets.asset !== undefined;
   const slotIsFlag = add?.icon === "flag";
   const covered =
-    sheetOpen || !!screen || accessibilityHidden || flagsOpen !== null;
+    sheetOpen ||
+    !!screen ||
+    accessibilityHidden ||
+    flagsOpen !== null ||
+    workOrderOpen !== null;
   const tipAnchored = flagTipShows({
     onAssetPage,
     slotIsFlag,
@@ -938,7 +965,7 @@ function Frame({
     <Header
       session={session}
       status={status}
-      title={tabById(tab).label}
+      title={tab === "today" ? workOrderCopy.workOrders : tabById(tab).label}
       onOpenSheet={() => setSheetOpen(true)}
       onScan={locations.labels?.scan}
     />
@@ -986,22 +1013,34 @@ function Frame({
             selectTab("inbox");
           }}
           assetFlags={
-            keptPhotos || flags
+            keptPhotos || flags || workOrders
               ? (assetId) => (
-                  <AssetFlags
-                    assetId={assetId}
-                    source={{
-                      flags: flags?.flags ?? [],
-                      photoOf:
-                        keptPhotos?.photoOf ?? flags?.photoOf ?? (() => null),
-                      keptOf: keptPhotos?.keptOf,
-                      remotePhoto: keptPhotos?.remotePhoto,
-                      timeZone: site.time_zone,
-                      onOpenFlag: flags
-                        ? (id) => setFlagsOpen({ kind: "detail", id })
-                        : undefined,
-                    }}
-                  />
+                  <>
+                    {workOrders ? (
+                      <AssetWorkSection
+                        {...assetWorkOf(
+                          workOrders.orders,
+                          assetId,
+                          workOrders.assets,
+                        )}
+                        onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
+                      />
+                    ) : null}
+                    <AssetFlags
+                      assetId={assetId}
+                      source={{
+                        flags: flags?.flags ?? [],
+                        photoOf:
+                          keptPhotos?.photoOf ?? flags?.photoOf ?? (() => null),
+                        keptOf: keptPhotos?.keptOf,
+                        remotePhoto: keptPhotos?.remotePhoto,
+                        timeZone: site.time_zone,
+                        onOpenFlag: flags
+                          ? (id) => setFlagsOpen({ kind: "detail", id })
+                          : undefined,
+                      }}
+                    />
+                  </>
                 )
               : undefined
           }
@@ -1059,28 +1098,39 @@ function Frame({
               },
             ]}
           >
-            <InboxTab
-              inbox={inbox.data}
-              openId={inboxDetail ? inboxId : null}
-              onOpen={setInboxId}
-              deviceId={inbox.deviceId}
-              timeZone={site.time_zone}
-              locationTree={assets.tree}
-              siteName={site.name}
-              nameOf={inbox.nameOf}
-              actions={{
-                ...inbox.actions,
-                openRecord: (record) => {
-                  if (record.table === "equipment_flag") {
-                    setFlagsOpen({ kind: "detail", id: record.id });
-                    return;
-                  }
-                  if (record.table === "asset") assets.openAsset(record.id);
-                  else assets.open(record.id);
-                  selectTab("assets");
-                },
-              }}
-            />
+            {tab === "today" && workOrders ? (
+              <WorkOrdersList
+                data={workOrders}
+                onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
+              />
+            ) : (
+              <InboxTab
+                inbox={inbox.data}
+                openId={inboxDetail ? inboxId : null}
+                onOpen={setInboxId}
+                deviceId={inbox.deviceId}
+                timeZone={site.time_zone}
+                locationTree={assets.tree}
+                siteName={site.name}
+                nameOf={inbox.nameOf}
+                actions={{
+                  ...inbox.actions,
+                  openRecord: (record) => {
+                    if (record.table === "equipment_flag") {
+                      setFlagsOpen({ kind: "detail", id: record.id });
+                      return;
+                    }
+                    if (record.table === "work_order") {
+                      setWorkOrderOpen({ kind: "page", id: record.id });
+                      return;
+                    }
+                    if (record.table === "asset") assets.openAsset(record.id);
+                    else assets.open(record.id);
+                    selectTab("assets");
+                  },
+                }}
+              />
+            )}
           </ScrollView>
         </>
       )}
@@ -1222,6 +1272,21 @@ function Frame({
         </>
       )}
 
+      {workOrders && workOrderOpen ? (
+        <WorkOrderScreens
+          key={site.id}
+          data={workOrders}
+          open={workOrderOpen}
+          onOpen={setWorkOrderOpen}
+          onClose={() => setWorkOrderOpen(null)}
+          onMessage={(text) => setLater({ text })}
+          onSettle={(itemId) => {
+            setWorkOrderOpen(null);
+            setInboxId(itemId);
+            selectTab("inbox");
+          }}
+        />
+      ) : null}
       {flags && flagsOpen ? (
         <FlagsScreen
           key={flagsKey}

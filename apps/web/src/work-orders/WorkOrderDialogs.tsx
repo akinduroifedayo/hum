@@ -1,10 +1,14 @@
 import {
   type CriticalityAnswers,
+  draftChanges,
+  draftOf,
+  emptyDraft,
   subTypesFor,
   type WorkOrder,
   type WorkOrderMove,
   type WorkSubType,
   type WorkType,
+  withWorkType,
   workTypeLabels,
   workTypes,
 } from "@hum/session";
@@ -21,18 +25,14 @@ import { Icon } from "../shell/Icon.tsx";
 import type { WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
-  changesOf,
   codeOf,
   createInput,
-  emptyForm,
-  formOf,
   formProblems,
   type MoveOption,
   reasonError,
   refusalText,
   type WorkOrderDialog,
   type WorkOrderForm,
-  withWorkType,
 } from "../work-orders-model.ts";
 import type { WorkOrders } from "./useWorkOrders.ts";
 
@@ -165,7 +165,7 @@ function FormDialog({
 }) {
   const editing = order !== null;
   const [form, setForm] = useState<WorkOrderForm>(() =>
-    order ? formOf(order) : emptyForm(),
+    order ? draftOf(order) : emptyDraft(),
   );
   const [tried, setTried] = useState(false);
   const [id] = useState(() => crypto.randomUUID());
@@ -183,7 +183,7 @@ function FormDialog({
     if (!shared.online) return;
     if (Object.keys(formProblems(form, editing)).length > 0) return;
     if (order) {
-      const changes = changesOf(form, order);
+      const changes = draftChanges(form, order);
       if (Object.keys(changes).length === 0) {
         shared.onClose();
         return;

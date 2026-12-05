@@ -14,11 +14,12 @@ export type Tab =
     };
 
 export const tabs: readonly Tab[] = [
+  // Work orders (#155): the list lives under Today; a Planner's + makes one.
   {
     id: "today",
     label: tabLabels.today,
-    built: false,
-    message: comingLater.today,
+    built: true,
+    add: { needs: "planWorkOrders" },
   },
   {
     id: "assets",
