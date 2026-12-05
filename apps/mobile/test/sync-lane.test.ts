@@ -523,6 +523,78 @@ describe("phone sync lane", () => {
     );
   });
 
+  it("when Hum answers the push and the pull times out, the header and the record both show Uploading until a pull lands, then Synced (#263)", async () => {
+    const store = openStore();
+    const server = hum();
+    let hall = "";
+    const { lane, seen, watched, last } = start(store, server, {
+      watch: () => hall && store.recordSyncState("location", hall),
+    });
+    lane.sync();
+    await settle();
+    const shell = (status: LaneStatus | undefined) =>
+      liveStatus({ ...(status as LaneStatus), syncedAt: 0, now: 1 });
+
+    server.delay = { "/api/sync/pull": 60_000 };
+    hall = add(store, "Packaging Hall");
+    const from = seen.length;
+    lane.sync();
+    await settle();
+    assert.equal(server.requests.at(-1)?.path, "/api/sync/pull");
+    assert.deepEqual(shell(last()).sync, {
+      kind: "uploading",
+      done: 1,
+      total: 1,
+    });
+
+    await wait(REQUEST_MS);
+    assert.equal(store.recordSyncState("location", hall), "uploading");
+    assert.deepEqual(
+      shell(last()),
+      {
+        sync: { kind: "uploading", done: 1, total: 1 },
+        connection: "offline",
+        syncError: null,
+      },
+      "the pull timed out: still Uploading, with No connection",
+    );
+
+    const pulls = () =>
+      server.requests.filter((r) => r.path === "/api/sync/pull").length;
+    const tried = pulls();
+    await wait(RETRY_MS + REQUEST_MS);
+    assert.equal(pulls(), tried + 1, "the lane tries the pull again");
+    assert.equal(shell(last()).sync.kind, "uploading");
+    assert.equal(server.pushes().length, 1, "the change is not sent again");
+
+    server.delay = {};
+    await wait(RETRY_MS);
+    assert.equal(store.recordSyncState("location", hall), "synced");
+    assert.deepEqual(shell(last()), {
+      sync: { kind: "synced", ago: "just-now" },
+      connection: "online",
+      syncError: null,
+    });
+
+    const kinds: Record<string, string> = {
+      "saved-on-device": "saved_on_device",
+      uploading: "uploading",
+      synced: "synced",
+    };
+    const shown = seen.slice(from).map((status, i) => ({
+      header: kinds[shell(status).sync.kind],
+      record: watched[from + i],
+    }));
+    for (const step of shown)
+      assert.equal(step.record, step.header, "the record reads the header");
+    assert.deepEqual(
+      shown
+        .map((s) => s.header)
+        .filter((state, i, all) => state !== all[i - 1]),
+      ["saved_on_device", "uploading", "synced"],
+    );
+  });
+
   it("a save made online stays Saved on device until Hum answers, then shows Uploading and Synced", async () => {
     const store = openStore();
     const server = hum();
