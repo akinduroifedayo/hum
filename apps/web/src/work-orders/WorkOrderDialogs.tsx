@@ -1,0 +1,629 @@
+import {
+  type CriticalityAnswers,
+  subTypesFor,
+  type WorkOrder,
+  type WorkOrderMove,
+  type WorkSubType,
+  type WorkType,
+  workTypeLabels,
+  workTypes,
+} from "@hum/session";
+import {
+  type FormEvent,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
+import { critChip } from "../criticality-model.ts";
+import { Icon } from "../shell/Icon.tsx";
+import type { WorkOrdersResult } from "../work-orders-api.ts";
+import { workOrdersCopy as words } from "../work-orders-copy.ts";
+import {
+  changesOf,
+  codeOf,
+  createInput,
+  emptyForm,
+  formOf,
+  formProblems,
+  type MoveOption,
+  reasonError,
+  refusalText,
+  type WorkOrderDialog,
+  type WorkOrderForm,
+  withWorkType,
+} from "../work-orders-model.ts";
+import type { WorkOrders } from "./useWorkOrders.ts";
+
+/** A place the New work order form offers. */
+export interface WorkPlace {
+  id: string;
+  name: string;
+  code: string | null;
+  path: string;
+}
+
+/** An asset the New work order form offers. */
+export interface WorkAsset {
+  id: string;
+  name: string;
+  code: string | null;
+  location_id: string;
+  state: string;
+  criticality: CriticalityAnswers | null;
+}
+
+interface Shared {
+  works: WorkOrders;
+  online: boolean;
+  notify: (text: string, done?: boolean) => void;
+  onClose: () => void;
+  /** After a refusal that means someone acted first or a role changed. */
+  onRefused: () => void;
+}
+
+/** The dialog the page holds open, if any. */
+export function WorkOrderDialogs({
+  dialog,
+  order,
+  subTypes,
+  assets,
+  places,
+  onCreated,
+  ...shared
+}: Shared & {
+  dialog: WorkOrderDialog | null;
+  order: WorkOrder | null;
+  subTypes: readonly WorkSubType[];
+  assets: readonly WorkAsset[];
+  places: readonly WorkPlace[];
+  onCreated: (id: string) => void;
+}) {
+  if (!dialog) return null;
+  if (dialog.kind === "new")
+    return (
+      <FormDialog
+        {...shared}
+        order={null}
+        subTypes={subTypes}
+        assets={assets}
+        places={places}
+        onCreated={onCreated}
+      />
+    );
+  if (!order || order.id !== dialog.id) return null;
+  if (dialog.kind === "edit")
+    return (
+      <FormDialog
+        {...shared}
+        order={order}
+        subTypes={subTypes}
+        assets={assets}
+        places={places}
+        onCreated={onCreated}
+      />
+    );
+  if (dialog.kind === "close") return <CloseDialog {...shared} order={order} />;
+  return (
+    <ReasonDialog {...shared} order={order} kind={dialog.kind} to={dialog.to} />
+  );
+}
+
+/** Sends one change at a time; a refusal stays in the dialog as words. */
+function useSend(shared: Shared, order: WorkOrder | null) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const sending = useRef(false);
+  const send = async (
+    call: () => Promise<WorkOrdersResult<{ work_order: WorkOrder }>>,
+    done: (order: WorkOrder) => string,
+  ): Promise<WorkOrder | null> => {
+    if (sending.current) return null;
+    sending.current = true;
+    setBusy(true);
+    setProblem(null);
+    const result = await call();
+    sending.current = false;
+    setBusy(false);
+    if (result.ok) {
+      shared.onClose();
+      shared.notify(done(result.value.work_order), true);
+      return result.value.work_order;
+    }
+    setProblem(
+      refusalText(
+        result.error,
+        order ? codeOf(order) : words.thisWorkOrder,
+        null,
+      ),
+    );
+    if (
+      result.error.error === "work_order_status_changed" ||
+      result.error.error === "work_order_locked" ||
+      result.error.error === "role_refused"
+    )
+      shared.onRefused();
+    return null;
+  };
+  return { busy, problem, send };
+}
+
+function FormDialog({
+  order,
+  subTypes,
+  assets,
+  places,
+  onCreated,
+  ...shared
+}: Shared & {
+  order: WorkOrder | null;
+  subTypes: readonly WorkSubType[];
+  assets: readonly WorkAsset[];
+  places: readonly WorkPlace[];
+  onCreated: (id: string) => void;
+}) {
+  const editing = order !== null;
+  const [form, setForm] = useState<WorkOrderForm>(() =>
+    order ? formOf(order) : emptyForm(),
+  );
+  const [tried, setTried] = useState(false);
+  const [id] = useState(() => crypto.randomUUID());
+  const { busy, problem, send } = useSend(shared, order);
+  const problems = tried ? formProblems(form, editing) : {};
+  const set = (patch: Partial<WorkOrderForm>) =>
+    setForm((was) => ({ ...was, ...patch }));
+  const live = assets.filter((a) => a.state !== "retired");
+  const chosenAsset = assets.find((a) => a.id === form.asset_id);
+  const subs = subTypesFor(subTypes, form.work_type);
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    if (!shared.online) return;
+    if (Object.keys(formProblems(form, editing)).length > 0) return;
+    if (order) {
+      const changes = changesOf(form, order);
+      if (Object.keys(changes).length === 0) {
+        shared.onClose();
+        return;
+      }
+      void send(
+        () => shared.works.update(order.id, changes),
+        (saved) => words.saved(codeOf(saved)),
+      );
+    } else
+      void send(
+        () => shared.works.create(createInput(form, id)),
+        (made) => words.createdToast(codeOf(made)),
+      ).then((made) => {
+        if (made) onCreated(made.id);
+      });
+  };
+
+  return (
+    <Modal
+      width={640}
+      title={order ? words.editTitle(codeOf(order)) : words.newTitle}
+      intro={order ? words.editIntro : words.newIntro}
+      busy={busy}
+      onClose={shared.onClose}
+      onSubmit={onSubmit}
+      body={
+        <>
+          {editing ? null : (
+            <>
+              <fieldset className="wo-fieldset">
+                <legend className="at-label">{words.workIsOn}</legend>
+                <div className="hum-segmented wo-on">
+                  {(["asset", "location"] as const).map((on) => (
+                    <label key={on}>
+                      <input
+                        type="radio"
+                        name="wo-on"
+                        checked={form.on === on}
+                        disabled={busy}
+                        onChange={() => set({ on })}
+                      />
+                      {on === "asset" ? words.anAsset : words.aLocation}
+                    </label>
+                  ))}
+                </div>
+                {form.on === "location" ? (
+                  <p className="at-help">{words.locationNote}</p>
+                ) : null}
+              </fieldset>
+              {form.on === "asset" ? (
+                <Row label={words.asset} error={problems.place}>
+                  {(control) => (
+                    <div className="wo-pick">
+                      <select
+                        {...control}
+                        className="hum-input"
+                        value={form.asset_id ?? ""}
+                        disabled={busy}
+                        onChange={(e) =>
+                          set({ asset_id: e.target.value || null })
+                        }
+                      >
+                        <option value="">{words.chooseAsset}</option>
+                        {live.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {[a.code, a.name].filter(Boolean).join(" · ")}
+                          </option>
+                        ))}
+                      </select>
+                      {chosenAsset ? (
+                        <span className="wo-crit">
+                          {critChip(chosenAsset.criticality).text}
+                        </span>
+                      ) : null}
+                    </div>
+                  )}
+                </Row>
+              ) : (
+                <Row label={words.location} error={problems.place}>
+                  {(control) => (
+                    <select
+                      {...control}
+                      className="hum-input"
+                      value={form.location_id ?? ""}
+                      disabled={busy}
+                      onChange={(e) =>
+                        set({ location_id: e.target.value || null })
+                      }
+                    >
+                      <option value="">{words.chooseLocation}</option>
+                      {places.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {[p.code, p.path || p.name]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Row>
+              )}
+            </>
+          )}
+          <div className="wo-two">
+            <Row label={words.workType}>
+              {(control) => (
+                <select
+                  {...control}
+                  className="hum-input"
+                  value={form.work_type}
+                  disabled={busy}
+                  onChange={(e) =>
+                    setForm((was) =>
+                      withWorkType(was, e.target.value as WorkType, subTypes),
+                    )
+                  }
+                >
+                  {workTypes.map((t) => (
+                    <option key={t} value={t}>
+                      {workTypeLabels[t]}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Row>
+            <Row label={words.subType}>
+              {(control) => (
+                <select
+                  {...control}
+                  className="hum-input"
+                  value={form.sub_type_id ?? ""}
+                  disabled={busy || subs.length === 0}
+                  onChange={(e) => set({ sub_type_id: e.target.value || null })}
+                >
+                  <option value="">{words.noSubType}</option>
+                  {subs.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Row>
+          </div>
+          <Row
+            label={words.estimatedDuration}
+            help={words.hoursHelp}
+            error={problems.hours}
+          >
+            {(control) => (
+              <div className="wo-hours">
+                <input
+                  {...control}
+                  className="hum-input"
+                  inputMode="decimal"
+                  value={form.hours}
+                  disabled={busy}
+                  onChange={(e) => set({ hours: e.target.value })}
+                />
+                <span>{words.hours}</span>
+              </div>
+            )}
+          </Row>
+          <Row label={words.title} error={problems.title}>
+            {(control) => (
+              <input
+                {...control}
+                className="hum-input"
+                value={form.title}
+                disabled={busy}
+                onChange={(e) => set({ title: e.target.value })}
+              />
+            )}
+          </Row>
+          <Row label={words.problemOptional} error={problems.description}>
+            {(control) => (
+              <textarea
+                {...control}
+                className="hum-input at-input wo-problem"
+                value={form.description}
+                disabled={busy}
+                onChange={(e) => set({ description: e.target.value })}
+              />
+            )}
+          </Row>
+        </>
+      }
+      note={
+        problem ??
+        (shared.online
+          ? editing
+            ? words.editIntro
+            : words.startsApproved
+          : words.noConnectionNote)
+      }
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            onClick={shared.onClose}
+          >
+            {words.cancel}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            disabled={busy || !shared.online}
+          >
+            {busy
+              ? words.saving
+              : editing
+                ? words.saveChanges
+                : words.createWorkOrder}
+          </button>
+        </>
+      }
+    />
+  );
+}
+
+function ReasonDialog({
+  order,
+  kind,
+  to,
+  ...shared
+}: Shared & {
+  order: WorkOrder;
+  kind: "back" | "cancel" | "reopen";
+  to: WorkOrder["status"];
+}) {
+  const { busy, problem, send } = useSend(shared, order);
+  const [reason, setReason] = useState("");
+  const [tried, setTried] = useState(false);
+  const code = codeOf(order);
+  const blank = reasonError(reason);
+  const error = tried
+    ? blank === words.reasonBlank && kind === "cancel"
+      ? words.cancelReasonBlank(code)
+      : blank
+    : null;
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    if (blank || !shared.online) return;
+    const move = { kind, from: order.status, reason } as WorkOrderMove;
+    void send(
+      () => shared.works.move(order.id, move),
+      (moved) =>
+        kind === "cancel"
+          ? words.cancelled(codeOf(moved))
+          : kind === "reopen"
+            ? words.reopened(codeOf(moved))
+            : words.moved(codeOf(moved), moved.status),
+    );
+  };
+  const text = {
+    back: {
+      title: words.backTitle(code, to),
+      intro: words.backIntro,
+      label: words.reason,
+      keep: words.cancel,
+      act: words.moveBack,
+    },
+    cancel: {
+      title: words.cancelTitle(code),
+      intro: words.cancelIntro,
+      label: words.cancelReason,
+      keep: words.keepWorkOrder,
+      act: words.cancelWorkOrder,
+    },
+    reopen: {
+      title: words.reopenTitle(code),
+      intro: words.reopenIntro,
+      label: words.reason,
+      keep: words.keepClosed,
+      act: words.reopenWorkOrder,
+    },
+  }[kind];
+  return (
+    <Modal
+      width={480}
+      title={text.title}
+      intro={text.intro}
+      busy={busy}
+      onClose={shared.onClose}
+      onSubmit={onSubmit}
+      body={
+        <Row label={text.label} error={error}>
+          {(control) => (
+            <textarea
+              {...control}
+              className="hum-input at-input asset-reason"
+              value={reason}
+              required
+              disabled={busy}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          )}
+        </Row>
+      }
+      note={problem ?? (shared.online ? "" : words.noConnectionNote)}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            onClick={shared.onClose}
+          >
+            {text.keep}
+          </button>
+          <button
+            type="submit"
+            className={`hum-btn ${kind === "cancel" ? "is-destructive" : "hum-btn--primary"}`}
+            disabled={busy || !shared.online}
+          >
+            {busy ? words.saving : text.act}
+          </button>
+        </>
+      }
+    />
+  );
+}
+
+function CloseDialog({ order, ...shared }: Shared & { order: WorkOrder }) {
+  const { busy, problem, send } = useSend(shared, order);
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!shared.online) return;
+    void send(
+      () => shared.works.move(order.id, { kind: "close", from: order.status }),
+      (moved) => words.closed(codeOf(moved)),
+    );
+  };
+  return (
+    <Modal
+      width={480}
+      title={words.closeTitle(codeOf(order))}
+      intro={words.closeIntro}
+      busy={busy}
+      onClose={shared.onClose}
+      onSubmit={onSubmit}
+      body={null}
+      note={problem ?? (shared.online ? "" : words.noConnectionNote)}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            onClick={shared.onClose}
+          >
+            {words.cancel}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            disabled={busy || !shared.online}
+          >
+            {busy ? words.saving : words.closeWorkOrder}
+          </button>
+        </>
+      }
+    />
+  );
+}
+
+/**
+ * Change status (`144-05`): a popover under the button listing only the
+ * moves this person may make. A forward step applies at once; a move that
+ * needs a reason or a confirmation opens its dialog.
+ */
+export function StatusPopover({
+  order,
+  options,
+  anchor,
+  busy,
+  onPick,
+  onClose,
+}: {
+  order: WorkOrder;
+  options: readonly MoveOption[];
+  anchor: RefObject<HTMLElement | null>;
+  busy: boolean;
+  onPick: (option: MoveOption) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (!ref.current?.contains(target) && !anchor.current?.contains(target))
+        onClose();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      onClose();
+      anchor.current?.focus();
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [anchor, onClose]);
+  return (
+    <div
+      ref={ref}
+      className="wo-popover"
+      role="menu"
+      aria-label={words.moveHeader(codeOf(order), order.status)}
+    >
+      <p className="wo-popover-head">
+        {words.moveHeader(codeOf(order), order.status)}
+      </p>
+      {options.map((option) => (
+        <button
+          key={option.kind}
+          type="button"
+          role="menuitem"
+          className={`wo-popover-item${option.kind === "cancel" ? " is-cancel" : ""}`}
+          disabled={busy}
+          onClick={() => onPick(option)}
+        >
+          <span className="wo-popover-label">
+            {option.kind === "close" || option.kind === "cancel" ? null : (
+              <Icon
+                id={option.kind === "back" ? "arrow-up" : "chevron-right"}
+                size={14}
+              />
+            )}
+            {option.label}
+          </span>
+          <span className="wo-popover-effect">{option.effect}</span>
+        </button>
+      ))}
+    </div>
+  );
+}

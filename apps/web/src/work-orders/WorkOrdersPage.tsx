@@ -1,0 +1,1164 @@
+import {
+  type Action,
+  currentSite,
+  eventTime,
+  historyOf,
+  hoursText,
+  isLocked,
+  latestEvent,
+  mayHere,
+  type Session,
+  stepperOf,
+  type WorkOrder,
+  type WorkOrderDetail,
+  type WorkOrderStatus,
+  type WorkSubType,
+  workOrderStatusLabels,
+  workTypeLine,
+} from "@hum/session";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
+import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
+import { Icon } from "../shell/Icon.tsx";
+import type { Layout } from "../shell-model.ts";
+import type { WorkOrdersApi } from "../work-orders-api.ts";
+import { workOrdersCopy as words } from "../work-orders-copy.ts";
+import {
+  clockTime,
+  codeOf,
+  dayTime,
+  type MoveOption,
+  mayEdit,
+  mayReopen,
+  moveOptions,
+  queueOf,
+  refusalReloads,
+  refusalText,
+  shownDetail,
+  statusTone,
+  stepTime,
+  type WorkOrderDialog,
+  type WorkOrderView,
+} from "../work-orders-model.ts";
+import { useWorkOrders } from "./useWorkOrders.ts";
+import {
+  StatusPopover,
+  type WorkAsset,
+  WorkOrderDialogs,
+  type WorkPlace,
+} from "./WorkOrderDialogs.tsx";
+
+const focusable =
+  'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+
+export interface WorkOrdersPageProps {
+  session: Session;
+  api: WorkOrdersApi;
+  assets: readonly WorkAsset[];
+  places: readonly WorkPlace[];
+  online: boolean;
+  layout: Layout;
+  filterRef: RefObject<HTMLInputElement | null>;
+  drawer: { open: boolean; onOpen: () => void; onClose: () => void };
+  notify: (text: string, done?: boolean) => void;
+  /** Hum refused because a role changed: the shell asks for the session again. */
+  onRefused: () => void;
+  /** A work order to open, when another screen asked for one. */
+  opening: string | null;
+  onOpened: () => void;
+  onOpenAsset: (id: string) => void;
+}
+
+/**
+ * Work orders (#155, DESIGN #144). With none open, the list (`144-36`);
+ * with one open, the Workbench (`144-01`): the queue tray, the work sheet
+ * with its status block and stepper, and the rail's Details and Activity.
+ */
+export function WorkOrdersPage({
+  session,
+  api,
+  assets,
+  places,
+  online,
+  layout,
+  filterRef,
+  drawer,
+  notify,
+  onRefused,
+  opening,
+  onOpened,
+  onOpenAsset,
+}: WorkOrdersPageProps) {
+  const site = currentSite(session);
+  const compact = layout === "compact";
+  const works = useWorkOrders({ api, siteId: site.id, online, active: true });
+  const { list, details, loadDetail, reload } = works;
+  const view = list.kind === "loading" ? null : list.view;
+  const orders = view?.work_orders ?? [];
+  const subTypes = view?.sub_types ?? [];
+  const may = useCallback((a: Action) => mayHere(session, a), [session]);
+
+  const [shown, setShown] = useState<WorkOrderView>("open");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<string | null>(opening);
+  const [dialog, setDialog] = useState<WorkOrderDialog | null>(null);
+  const [popover, setPopover] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [moveProblem, setMoveProblem] = useState<string | null>(null);
+  const [railTab, setRailTab] = useState<"details" | "activity">("details");
+  const statusRef = useRef<HTMLButtonElement>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  const drawerId = useId();
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a site switch closes the open work order.
+  useEffect(() => {
+    setSelected(null);
+    setDialog(null);
+  }, [site.id]);
+
+  useEffect(() => {
+    if (opening === null) return;
+    setSelected(opening);
+    onOpened();
+  }, [opening, onOpened]);
+
+  useEffect(() => {
+    setPopover(false);
+    setMoveProblem(null);
+    if (selected !== null) loadDetail(selected);
+  }, [selected, loadDetail]);
+
+  const queue = queueOf(orders, shown, query);
+  const row = orders.find((w) => w.id === selected);
+  const state = selected === null ? undefined : details[selected];
+  const detail = shownDetail(state, row);
+  const order = detail?.work_order ?? null;
+
+  const assetById = useMemo(
+    () => new Map(assets.map((a) => [a.id, a])),
+    [assets],
+  );
+  const placeById = useMemo(
+    () => new Map(places.map((p) => [p.id, p])),
+    [places],
+  );
+  const placeText = (w: WorkOrder) => {
+    const asset = w.asset_id ? assetById.get(w.asset_id) : undefined;
+    if (asset) return [asset.code, asset.name].filter(Boolean).join(" · ");
+    return placeById.get(w.location_id)?.name ?? words.none;
+  };
+
+  const open = (id: string) => {
+    setSelected(id);
+    if (compact) closeQueue();
+  };
+  const openDialog = (next: WorkOrderDialog) => {
+    returnTo.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setPopover(false);
+    setDialog(next);
+  };
+  const closeDialog = useCallback(() => {
+    setDialog(null);
+    returnTo.current?.focus();
+  }, []);
+  const refused = useCallback(() => {
+    reload();
+    if (selected !== null) loadDetail(selected);
+    onRefused();
+  }, [reload, loadDetail, selected, onRefused]);
+
+  const pick = async (option: MoveOption) => {
+    if (!order) return;
+    if (option.asks) {
+      openDialog({
+        kind: option.kind as "back" | "cancel" | "close" | "reopen",
+        id: order.id,
+        from: order.status,
+        to: option.to,
+      });
+      return;
+    }
+    setPopover(false);
+    setMoving(true);
+    setMoveProblem(null);
+    const result = await works.move(order.id, {
+      kind: option.kind as "plan" | "schedule" | "start" | "complete",
+      from: order.status,
+    });
+    setMoving(false);
+    if (result.ok) {
+      notify(
+        words.moved(
+          codeOf(result.value.work_order),
+          result.value.work_order.status,
+        ),
+        true,
+      );
+      return;
+    }
+    setMoveProblem(refusalText(result.error, codeOf(order), null));
+    if (refusalReloads(result.error)) refused();
+  };
+
+  const closeQueue = () => {
+    drawer.onClose();
+    triggerRef.current?.focus();
+  };
+  const onDrawerKey = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeQueue();
+      return;
+    }
+    if (e.key !== "Tab" || !drawerRef.current) return;
+    const items = [
+      ...drawerRef.current.querySelectorAll<HTMLElement>(focusable),
+    ];
+    const first = items[0];
+    const last = items.at(-1);
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last?.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first?.focus();
+    }
+  };
+
+  const mayCreate = may("planWorkOrders");
+  const dialogs = (
+    <WorkOrderDialogs
+      dialog={dialog}
+      order={order}
+      subTypes={subTypes}
+      assets={assets}
+      places={places}
+      works={works}
+      online={online}
+      notify={notify}
+      onClose={closeDialog}
+      onRefused={refused}
+      onCreated={(id) => {
+        setShown("open");
+        setQuery("");
+        setSelected(id);
+      }}
+    />
+  );
+
+  if (selected === null)
+    return (
+      <>
+        <WorkOrderList
+          siteName={site.name}
+          list={list}
+          rows={queue.rows}
+          counts={queue}
+          shown={shown}
+          query={query}
+          subTypes={subTypes}
+          online={online}
+          filterRef={filterRef}
+          placeText={placeText}
+          mayCreate={mayCreate}
+          onShow={setShown}
+          onQuery={setQuery}
+          onOpen={open}
+          onNew={() => openDialog({ kind: "new" })}
+          onRetry={reload}
+        />
+        {dialogs}
+      </>
+    );
+
+  const tray = (
+    <Queue
+      siteName={site.name}
+      rows={queue.rows}
+      counts={queue}
+      shown={shown}
+      query={query}
+      selected={selected}
+      filterRef={filterRef}
+      placeText={placeText}
+      onShow={setShown}
+      onQuery={setQuery}
+      onOpen={open}
+      onClose={compact ? closeQueue : undefined}
+    />
+  );
+  const options = order ? moveOptions(order.status, may) : [];
+  const reopenable = order ? mayReopen(order.status, may) : false;
+  const rail = order ? (
+    <WorkOrderRail
+      order={order}
+      subTypes={subTypes}
+      tab={railTab}
+      timeZone={site.time_zone}
+      placeText={placeText(order)}
+      onTab={setRailTab}
+      compact={compact}
+    />
+  ) : null;
+
+  return (
+    <>
+      {compact ? (
+        <>
+          <div
+            className={`tray-scrim${drawer.open ? " is-open" : ""}`}
+            aria-hidden="true"
+            onClick={closeQueue}
+          />
+          <aside
+            ref={drawerRef}
+            id={drawerId}
+            className={`shell-tray wo-tray is-drawer${drawer.open ? " is-open" : ""}`}
+            role="dialog"
+            aria-modal="true"
+            aria-label={words.queueLabel(site.name)}
+            inert={!drawer.open}
+            onKeyDown={onDrawerKey}
+          >
+            {tray}
+          </aside>
+        </>
+      ) : (
+        <aside
+          className="shell-tray wo-tray"
+          aria-label={words.queueLabel(site.name)}
+        >
+          {tray}
+        </aside>
+      )}
+      <main className="shell-sheet wo-sheet">
+        <header className="sheet-head wo-head">
+          {compact ? (
+            <button
+              ref={triggerRef}
+              type="button"
+              className="hum-btn hum-btn--secondary sheet-tray-button"
+              aria-label={words.openQueue}
+              aria-expanded={drawer.open}
+              aria-controls={drawerId}
+              onClick={drawer.onOpen}
+            >
+              <Icon id="doc" size={14} />
+              {words.queueButton(queue.open)}
+            </button>
+          ) : null}
+          <nav aria-label={words.breadcrumb} className="at-crumbs-nav">
+            <ol className="sheet-crumbs is-chevron at-crumbs wo-crumbs">
+              <li>
+                <button
+                  type="button"
+                  className="at-crumb"
+                  onClick={() => setSelected(null)}
+                >
+                  {words.workOrders}
+                </button>
+              </li>
+              {order ? (
+                <li aria-current="page">
+                  <span className="at-crumb" title={placeText(order)}>
+                    {placeText(order)}
+                  </span>
+                </li>
+              ) : null}
+            </ol>
+          </nav>
+          {order ? (
+            <div className="wo-actions">
+              {mayEdit(order, may) ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  disabled={!online}
+                  onClick={() => openDialog({ kind: "edit", id: order.id })}
+                >
+                  <Icon id="pencil" size={14} />
+                  {words.edit}
+                </button>
+              ) : null}
+              {order.status === "closed" && reopenable ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  disabled={!online}
+                  onClick={() =>
+                    openDialog({
+                      kind: "reopen",
+                      id: order.id,
+                      from: "closed",
+                      to: "in_progress",
+                    })
+                  }
+                >
+                  <Icon id="history" size={14} />
+                  {words.reopenAction}
+                </button>
+              ) : options.length > 0 ? (
+                <div className="wo-status-anchor">
+                  <button
+                    ref={statusRef}
+                    type="button"
+                    className="hum-btn hum-btn--primary"
+                    aria-haspopup="menu"
+                    aria-expanded={popover}
+                    aria-busy={moving ? true : undefined}
+                    disabled={!online}
+                    onClick={() => setPopover((was) => !was)}
+                  >
+                    {words.changeStatus}
+                    <Icon id="chevron-down" size={14} />
+                  </button>
+                  {popover ? (
+                    <StatusPopover
+                      order={order}
+                      options={options}
+                      anchor={statusRef}
+                      busy={moving}
+                      onPick={(o) => void pick(o)}
+                      onClose={() => setPopover(false)}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </header>
+        <div className="wo-body">
+          {!online && order && !isLocked(order.status) ? (
+            <div className="wo-note" role="status">
+              <Icon id="wifi-off" size={16} />
+              <p>{words.noConnectionBanner}</p>
+            </div>
+          ) : null}
+          {state?.kind === "stale" && order ? (
+            <div className="wo-note" role="status">
+              <Icon id="alert" size={16} />
+              <div>
+                <p className="wo-note-title">
+                  {words.refreshTitle(codeOf(order))}
+                </p>
+                <p>{words.refreshBody(clockTime(state.at, site.time_zone))}</p>
+              </div>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => loadDetail(order.id)}
+              >
+                {words.tryAgain}
+              </button>
+            </div>
+          ) : null}
+          {moveProblem ? (
+            <div className="wo-note is-redline" role="alert">
+              <Icon id="alert" size={16} />
+              <p>{moveProblem}</p>
+            </div>
+          ) : null}
+          {order ? (
+            <WorkOrderSheet
+              detail={detail as WorkOrderDetail}
+              loading={state === undefined || state.kind === "loading"}
+              subTypes={subTypes}
+              timeZone={site.time_zone}
+              placeText={placeText(order)}
+              onOpenAsset={
+                order.asset_id && assetById.has(order.asset_id)
+                  ? () => onOpenAsset(order.asset_id as string)
+                  : undefined
+              }
+              onActivity={() => setRailTab("activity")}
+            />
+          ) : state?.kind === "failed" ? (
+            <OpenFailed
+              notHere={state.failure.error === "not_found"}
+              tried={clockTime(state.tried, site.time_zone, true)}
+              onBack={() => setSelected(null)}
+              onRetry={() => selected !== null && loadDetail(selected)}
+            />
+          ) : (
+            <SheetSkeleton />
+          )}
+          {compact ? rail : null}
+        </div>
+      </main>
+      {compact ? null : (
+        <aside
+          className="shell-rail wo-rail"
+          aria-label={order ? words.railLabel(codeOf(order)) : words.loading}
+        >
+          {rail}
+        </aside>
+      )}
+      {dialogs}
+    </>
+  );
+}
+
+function StatusPill({ status }: { status: WorkOrderStatus }) {
+  const tone = statusTone(status);
+  return (
+    <span className={`wo-pill is-${tone}`}>
+      {tone === "check" ? <Icon id="check" size={12} /> : null}
+      {tone === "lock" ? <Icon id="lock" size={12} /> : null}
+      {workOrderStatusLabels[status]}
+    </span>
+  );
+}
+
+function Views({
+  counts,
+  shown,
+  onShow,
+}: {
+  counts: { open: number; closed: number };
+  shown: WorkOrderView;
+  onShow: (view: WorkOrderView) => void;
+}) {
+  return (
+    <fieldset className="hum-segmented wo-views">
+      <legend className="sr-only">{words.views}</legend>
+      {(["open", "closed"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={shown === v}
+          onClick={() => onShow(v)}
+        >
+          {v === "open" ? words.open : words.closedAndCancelled}
+          <span className="wo-view-count">
+            {v === "open" ? counts.open : counts.closed}
+          </span>
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+function Search({
+  query,
+  filterRef,
+  onQuery,
+}: {
+  query: string;
+  filterRef: RefObject<HTMLInputElement | null>;
+  onQuery: (q: string) => void;
+}) {
+  return (
+    <label className="tray-filter wo-search">
+      <Icon id="search" size={14} />
+      <span className="sr-only">{words.searchLabel}</span>
+      <input
+        ref={filterRef}
+        type="search"
+        className="hum-input"
+        placeholder={words.search}
+        value={query}
+        onChange={(e) => onQuery(e.target.value)}
+      />
+    </label>
+  );
+}
+
+function WorkOrderList({
+  siteName,
+  list,
+  rows,
+  counts,
+  shown,
+  query,
+  subTypes,
+  online,
+  filterRef,
+  placeText,
+  mayCreate,
+  onShow,
+  onQuery,
+  onOpen,
+  onNew,
+  onRetry,
+}: {
+  siteName: string;
+  list: ReturnType<typeof useWorkOrders>["list"];
+  rows: readonly WorkOrder[];
+  counts: { total: number; open: number; closed: number };
+  shown: WorkOrderView;
+  query: string;
+  subTypes: readonly WorkSubType[];
+  online: boolean;
+  filterRef: RefObject<HTMLInputElement | null>;
+  placeText: (w: WorkOrder) => string;
+  mayCreate: boolean;
+  onShow: (view: WorkOrderView) => void;
+  onQuery: (q: string) => void;
+  onOpen: (id: string) => void;
+  onNew: () => void;
+  onRetry: () => void;
+}) {
+  const filtered = query.trim() !== "";
+  return (
+    <main className="shell-sheet wo-list-sheet">
+      <header className="wo-list-head">
+        <div>
+          <h1 className="hum-type-title-page">{words.workOrders}</h1>
+          <p className="wo-list-count">
+            {shown === "open"
+              ? filtered
+                ? words.filteredCount(rows.length, counts.total)
+                : words.openCount(counts.open)
+              : filtered
+                ? words.filteredCount(rows.length, counts.total)
+                : String(counts.closed)}
+          </p>
+        </div>
+        {mayCreate ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--primary"
+            disabled={!online}
+            onClick={onNew}
+          >
+            <Icon id="plus" size={14} />
+            {words.newWorkOrder}
+          </button>
+        ) : null}
+      </header>
+      <div className="wo-list-tools">
+        <Views counts={counts} shown={shown} onShow={onShow} />
+        <Search query={query} filterRef={filterRef} onQuery={onQuery} />
+      </div>
+      {list.kind === "failed" && list.view === null ? (
+        <div className="wo-empty" role="alert">
+          <Icon id="wifi-off" size={20} />
+          <h2 className="hum-type-title-section">{words.loadFailedTitle}</h2>
+          <p className="hum-type-body">{words.loadFailedBody}</p>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={onRetry}
+          >
+            {words.tryAgain}
+          </button>
+        </div>
+      ) : list.kind === "loading" ? (
+        <div className="wo-table-skeleton" role="status" aria-busy="true">
+          <span className="sr-only">{words.loading}</span>
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <span key={i} className="skeleton" />
+          ))}
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="wo-empty">
+          <Icon id="check-circle" size={24} />
+          <h2 className="hum-type-title-section">
+            {filtered
+              ? words.noMatches(query.trim())
+              : shown === "open"
+                ? words.emptyOpenTitle
+                : words.emptyClosedTitle}
+          </h2>
+          {filtered ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={() => onQuery("")}
+            >
+              {words.clearSearch}
+            </button>
+          ) : (
+            <>
+              <p className="hum-type-body">
+                {shown === "open"
+                  ? words.emptyOpenBody(siteName)
+                  : words.emptyClosedBody}
+              </p>
+              {mayCreate && shown === "open" ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--primary"
+                  disabled={!online}
+                  onClick={onNew}
+                >
+                  <Icon id="plus" size={14} />
+                  {words.newWorkOrder}
+                </button>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="wo-table-wrap">
+          {list.kind === "failed" ? (
+            <div className="wo-note" role="status">
+              <Icon id="alert" size={16} />
+              <p>{words.loadFailedTitle}</p>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={onRetry}
+              >
+                {words.tryAgain}
+              </button>
+            </div>
+          ) : null}
+          <table className="wo-table">
+            <thead>
+              <tr>
+                <th scope="col">{words.columns.id}</th>
+                <th scope="col">{words.columns.workOrder}</th>
+                <th scope="col">{words.columns.status}</th>
+                <th scope="col">{words.columns.type}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((w) => (
+                <tr key={w.id}>
+                  <td className="wo-code">{codeOf(w)}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="wo-row-open"
+                      onClick={() => onOpen(w.id)}
+                    >
+                      <span className="wo-row-title">{w.title}</span>
+                      <span className="wo-row-meta">{placeText(w)}</span>
+                    </button>
+                    <ReviewBadge table="work_order" id={w.id} />
+                  </td>
+                  <td>
+                    <StatusPill status={w.status} />
+                  </td>
+                  <td className="wo-row-type">{workTypeLine(w, subTypes)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="wo-list-foot">
+            {words.listFooter(rows.length, counts.total, shown === "open")}
+          </p>
+        </div>
+      )}
+    </main>
+  );
+}
+
+function Queue({
+  siteName,
+  rows,
+  counts,
+  shown,
+  query,
+  selected,
+  filterRef,
+  placeText,
+  onShow,
+  onQuery,
+  onOpen,
+  onClose,
+}: {
+  siteName: string;
+  rows: readonly WorkOrder[];
+  counts: { total: number; open: number; closed: number };
+  shown: WorkOrderView;
+  query: string;
+  selected: string;
+  filterRef: RefObject<HTMLInputElement | null>;
+  placeText: (w: WorkOrder) => string;
+  onShow: (view: WorkOrderView) => void;
+  onQuery: (q: string) => void;
+  onOpen: (id: string) => void;
+  onClose?: () => void;
+}) {
+  return (
+    <>
+      <div className="tray-head">
+        <h2 className="tray-title">
+          <span>
+            {words.workOrders}
+            <span className="tray-count">{counts.open}</span>
+          </span>
+          {onClose ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary tray-close"
+              aria-label={words.closeQueue}
+              onClick={onClose}
+            >
+              <Icon id="close" size={16} />
+            </button>
+          ) : null}
+        </h2>
+        <Search query={query} filterRef={filterRef} onQuery={onQuery} />
+        <Views counts={counts} shown={shown} onShow={onShow} />
+      </div>
+      <ul className="wo-queue" aria-label={words.queueLabel(siteName)}>
+        {rows.map((w) => (
+          <li key={w.id}>
+            <button
+              type="button"
+              className={`wo-card${w.id === selected ? " is-selected" : ""}`}
+              aria-current={w.id === selected ? "true" : undefined}
+              onClick={() => onOpen(w.id)}
+            >
+              <span className="wo-card-line">
+                <span className="wo-code">{codeOf(w)}</span>
+                <StatusPill status={w.status} />
+              </span>
+              <span className="wo-card-title">{w.title}</span>
+              <span className="wo-card-meta">{placeText(w)}</span>
+            </button>
+          </li>
+        ))}
+        {rows.length === 0 ? (
+          <li className="tray-empty-hint">
+            {query.trim()
+              ? words.noMatches(query.trim())
+              : words.emptyOpenTitle}
+          </li>
+        ) : null}
+      </ul>
+      <p className="wo-queue-foot">{words.openCount(counts.open)}</p>
+    </>
+  );
+}
+
+function WorkOrderSheet({
+  detail,
+  loading,
+  subTypes,
+  timeZone,
+  placeText,
+  onOpenAsset,
+  onActivity,
+}: {
+  detail: WorkOrderDetail;
+  loading: boolean;
+  subTypes: readonly WorkSubType[];
+  timeZone: string;
+  placeText: string;
+  onOpenAsset?: () => void;
+  onActivity: () => void;
+}) {
+  const order = detail.work_order;
+  const mark = (field: string) => (
+    <FieldMark
+      table="work_order"
+      id={order.id}
+      field={field}
+      onOpen={onActivity}
+    />
+  );
+  return (
+    <article className="wo-page">
+      <div className="wo-title-block">
+        <p className="wo-meta">
+          <span className="wo-code">{codeOf(order)}</span>
+          <span>{workTypeLine(order, subTypes)}</span>
+          {mark("work_type")}
+          {mark("sub_type_id")}
+        </p>
+        <h1 className="wo-title">{order.title}</h1>
+        {mark("title")}
+      </div>
+      <ReviewBanner table="work_order" id={order.id} />
+      {order.status === "cancelled" ? (
+        <CancelledBlock detail={detail} timeZone={timeZone} />
+      ) : (
+        <StatusBlock detail={detail} loading={loading} timeZone={timeZone} />
+      )}
+      <section className="wo-plan" aria-labelledby={`wo-plan-${order.id}`}>
+        <h2 id={`wo-plan-${order.id}`} className="hum-type-title-section">
+          {words.plan}
+        </h2>
+        <dl className="wo-plan-rows">
+          <div>
+            <dt>{order.asset_id ? words.asset : words.location}</dt>
+            <dd>
+              {onOpenAsset ? (
+                <button type="button" className="wo-link" onClick={onOpenAsset}>
+                  {placeText}
+                </button>
+              ) : (
+                placeText
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>{words.estimatedDuration}</dt>
+            <dd className="wo-mono">
+              {order.estimated_hours === null
+                ? words.none
+                : hoursText(order.estimated_hours)}
+              {mark("estimated_hours")}
+            </dd>
+          </div>
+          <div className="wo-plan-wide">
+            <dt>{words.problem}</dt>
+            <dd className="wo-problem-text">
+              {order.description ?? words.none}
+              {mark("description")}
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </article>
+  );
+}
+
+function StatusBlock({
+  detail,
+  loading,
+  timeZone,
+}: {
+  detail: WorkOrderDetail;
+  loading: boolean;
+  timeZone: string;
+}) {
+  const order = detail.work_order;
+  const steps = stepperOf(order.status, detail.events);
+  return (
+    <section className="wo-status" aria-label={words.status}>
+      <div className="wo-status-row">
+        <span className="wo-status-label">{words.status}</span>
+        <StatusPill status={order.status} />
+        <span className="wo-since">
+          {words.since(dayTime(order.status_since, timeZone))}
+          {order.status === "closed" ? ` · ${words.locked}` : null}
+        </span>
+      </div>
+      <ol className="wo-stepper" aria-label={words.stepper}>
+        {steps.map((step) => (
+          <li
+            key={step.status}
+            className={`wo-step is-${step.state}`}
+            aria-current={step.state === "current" ? "step" : undefined}
+          >
+            <span className="wo-step-dot" aria-hidden="true" />
+            <span className="wo-step-name">
+              {workOrderStatusLabels[step.status]}
+            </span>
+            <span className="wo-step-at">
+              {loading && step.state !== "future"
+                ? ""
+                : step.at
+                  ? stepTime(step.at, timeZone)
+                  : words.notReached}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function CancelledBlock({
+  detail,
+  timeZone,
+}: {
+  detail: WorkOrderDetail;
+  timeZone: string;
+}) {
+  const last = latestEvent(detail.events);
+  const cancel = last?.kind === "cancelled" ? last : null;
+  const who = cancel
+    ? [cancel.actor_name, cancel.role].filter(Boolean).join(", ")
+    : "";
+  return (
+    <section className="wo-cancelled" aria-label={words.status}>
+      <div className="wo-status-row">
+        <span className="wo-pill is-lock">
+          <Icon id="lock" size={12} />
+          {workOrderStatusLabels.cancelled}
+        </span>
+        {cancel ? (
+          <span className="wo-since">
+            {words.cancelledBy(dayTime(eventTime(cancel), timeZone), who)}
+          </span>
+        ) : null}
+      </div>
+      {cancel?.reason ? (
+        <p className="wo-reason">{words.quoted(cancel.reason)}</p>
+      ) : null}
+      <p className="wo-cancelled-note">{words.cancelledNote}</p>
+      <p className="wo-history-line">
+        <span className="sr-only">{words.historyLine}: </span>
+        {historyOf(detail.events)
+          .map(
+            (e) =>
+              `${workOrderStatusLabels[e.to_status]} ${stepTime(eventTime(e), timeZone)}`,
+          )
+          .join(" · ")}
+      </p>
+    </section>
+  );
+}
+
+function WorkOrderRail({
+  order,
+  subTypes,
+  tab,
+  timeZone,
+  placeText,
+  compact,
+  onTab,
+}: {
+  order: WorkOrder;
+  subTypes: readonly WorkSubType[];
+  tab: "details" | "activity";
+  timeZone: string;
+  placeText: string;
+  compact: boolean;
+  onTab: (tab: "details" | "activity") => void;
+}) {
+  const record = useRecordActivity(
+    "work_order",
+    order.id,
+    `${codeOf(order)} ${order.title}`,
+    true,
+    order.version,
+  );
+  const sub = subTypes.find((s) => s.id === order.sub_type_id);
+  const body: ReactNode =
+    tab === "activity" ? (
+      <>
+        <OpenClashes table="work_order" id={order.id} />
+        {record ? <RecordActivity activity={record} /> : null}
+      </>
+    ) : (
+      <dl className="asset-rail-items">
+        <RailValue label={words.status}>
+          <StatusPill status={order.status} />
+        </RailValue>
+        <RailValue label={words.workType}>
+          {workTypeLine({ work_type: order.work_type, sub_type_id: null }, [])}
+        </RailValue>
+        <RailValue label={words.subType}>{sub?.name ?? words.none}</RailValue>
+        <RailValue label={order.asset_id ? words.asset : words.location}>
+          {placeText}
+        </RailValue>
+        <RailValue label={words.estimatedDuration}>
+          {order.estimated_hours === null
+            ? words.none
+            : hoursText(order.estimated_hours)}
+        </RailValue>
+        <RailValue label={words.created}>
+          {dayTime(order.created_at, timeZone)}
+        </RailValue>
+      </dl>
+    );
+  return (
+    <div className={compact ? "wo-rail-in-sheet" : "wo-rail-inner"}>
+      <div className="rail-head">
+        <fieldset className="hum-segmented rail-tabs">
+          <legend className="sr-only">{words.railTabs}</legend>
+          {(["details", "activity"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={tab === t}
+              onClick={() => onTab(t)}
+            >
+              {t === "details"
+                ? words.details
+                : words.activityCount(record ? record.total : null)}
+            </button>
+          ))}
+        </fieldset>
+      </div>
+      <div className="rail-body">{body}</div>
+    </div>
+  );
+}
+
+function RailValue({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+function OpenFailed({
+  notHere,
+  tried,
+  onBack,
+  onRetry,
+}: {
+  notHere: boolean;
+  tried: string;
+  onBack: () => void;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="wo-empty" role="alert">
+      <Icon id="wifi-off" size={20} />
+      <h2 className="hum-type-title-section">
+        {notHere ? words.gone : words.openFailedTitle(words.thisWorkOrder)}
+      </h2>
+      {notHere ? null : (
+        <>
+          <p className="hum-type-body">
+            {words.openFailedBody(words.thisWorkOrder)}
+          </p>
+          <p className="wo-mono">{words.lastTried(tried)}</p>
+        </>
+      )}
+      <div className="sheet-actions">
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={onBack}
+        >
+          {words.backToList}
+        </button>
+        {notHere ? null : (
+          <button
+            type="button"
+            className="hum-btn hum-btn--primary"
+            onClick={onRetry}
+          >
+            {words.tryAgain}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SheetSkeleton() {
+  return (
+    <div className="wo-page" role="status" aria-busy="true">
+      <span className="sr-only">{words.loading}</span>
+      <span className="skeleton wo-skel-meta" />
+      <span className="skeleton wo-skel-title" />
+      <span className="skeleton wo-skel-block" />
+      <span className="skeleton wo-skel-block" />
+    </div>
+  );
+}

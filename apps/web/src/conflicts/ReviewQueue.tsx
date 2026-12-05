@@ -63,6 +63,8 @@ export function ReviewRows({
             <option value="any">{copy.anyReason}</option>
             <option value="retired">{copy.afterRetired}</option>
             <option value="access_ended">{copy.afterAccessEnded}</option>
+            <option value="closed">{copy.afterClosed}</option>
+            <option value="cancelled">{copy.afterCancelled}</option>
           </select>
         </label>
         <label className="hum-field">
@@ -75,6 +77,7 @@ export function ReviewRows({
             <option value="any">{copy.anyRecord}</option>
             <option value="asset">{copy.assets}</option>
             <option value="location">{copy.locations}</option>
+            <option value="work_order">{copy.workOrders}</option>
           </select>
         </label>
       </div>
@@ -173,7 +176,11 @@ export function ReviewTimeline({
           ? retirement
             ? copy.byRetirer(retirement.actor, recordName(item))
             : copy.assetWasRetired(recordName(item))
-          : copy.authorAccessEnded(name),
+          : entry.late_reason === "closed"
+            ? copy.workOrderWas(recordName(item), "Closed")
+            : entry.late_reason === "cancelled"
+              ? copy.workOrderWas(recordName(item), "Cancelled")
+              : copy.authorAccessEnded(name),
       detail: retirement?.reason ? `“${retirement.reason}”` : null,
     },
     {
@@ -354,7 +361,11 @@ export function ReviewSheet({
       <h2 id={`late-${entry.id}`} className="inbox-sheet-title">
         {entry.late_reason === "retired"
           ? copy.lateTitleRetired(copy.noun(entry.table_name))
-          : copy.lateTitleAccess(name)}
+          : entry.late_reason === "closed"
+            ? copy.lateTitleLocked("Closed")
+            : entry.late_reason === "cancelled"
+              ? copy.lateTitleLocked("Cancelled")
+              : copy.lateTitleAccess(name)}
       </h2>
       <p className="inbox-who-line">
         {picked
