@@ -519,7 +519,9 @@ test("a phone with no signal makes a work order and overrides it; Hum counts fro
     ],
   });
   assert.deepEqual(
-    stale.receipts.map((r) => [r.outcome, r.reason, r.detail]),
+    stale.receipts.map((r) =>
+      r.outcome === "refused" ? [r.outcome, r.reason, r.detail] : [r.outcome],
+    ),
     [["refused", "invalid", "work_order_priority_changed"]],
   );
 
@@ -535,7 +537,9 @@ test("a phone with no signal makes a work order and overrides it; Hum counts fro
     ],
   });
   assert.deepEqual(
-    refused.receipts.map((r) => [r.outcome, r.reason]),
+    refused.receipts.map((r) =>
+      r.outcome === "refused" ? [r.outcome, r.reason] : [r.outcome],
+    ),
     [["refused", "not_allowed"]],
   );
   const direct = await tech.transport.push({
