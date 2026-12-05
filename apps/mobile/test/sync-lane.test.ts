@@ -192,7 +192,7 @@ describe("phone sync lane", () => {
     await settle();
     assert.deepEqual(last(), {
       pending: 1,
-      saved: 0,
+      saved: 1,
       uploading: null,
       connection: "offline",
       failureId: null,
@@ -357,6 +357,20 @@ describe("phone sync lane", () => {
     assert.equal(store.recordSyncState("location", line), "synced");
   });
 
+  it("a save whose unanswered upload outlasts Saved on device shows Queued once the try ends", async () => {
+    const store = openStore();
+    const server = hum();
+    server.mode = "hang";
+    const { lane } = start(store, server);
+    const hall = add(store, "Packaging Hall");
+    lane.sync();
+    await wait(SAVED_MS);
+    assert.equal(store.recordSyncState("location", hall), "uploading");
+    await wait(REQUEST_MS - SAVED_MS);
+    assert.deepEqual(server.aborted, ["/api/sync/push"]);
+    assert.equal(store.recordSyncState("location", hall), "queued");
+  });
+
   it("with a connection, uploads a new change at once instead of holding it", async () => {
     const store = openStore();
     const server = hum();
@@ -481,7 +495,7 @@ describe("phone sync lane", () => {
     assert.equal(server.maxInFlight, 1);
     assert.deepEqual(
       server.requests.map((r) => r.path),
-      ["/api/sync/push", "/api/sync/pull", "/api/sync/push", "/api/sync/pull"],
+      ["/api/sync/push", "/api/sync/push", "/api/sync/pull", "/api/sync/pull"],
     );
     assert.equal(events.synced, 2);
     assert.equal(store.pendingCount(), 0);

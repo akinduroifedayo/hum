@@ -235,6 +235,8 @@ describe("device store: the five sync states", () => {
       pull: () => Promise.reject(new Error("offline")),
     };
     assert.equal(await new SyncEngine(store, offline).push(), false);
+    assert.equal(store.recordSyncState("site", SITE), "saved_on_device");
+    store.queueSaved();
     assert.equal(store.recordSyncState("site", SITE), "queued");
 
     let release: () => void = () => {};

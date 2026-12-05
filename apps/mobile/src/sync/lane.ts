@@ -76,6 +76,7 @@ export function syncLane(options: {
   let lastError: unknown;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let savedTimer: ReturnType<typeof setTimeout> | undefined;
+  let savedDue = false;
   let cancelRequest: (() => void) | undefined;
 
   const emit = () => {
@@ -154,6 +155,7 @@ export function syncLane(options: {
     savedTimer = setTimeout(() => {
       savedTimer = undefined;
       if (signal.aborted) return;
+      savedDue = running;
       store.queueSaved();
       emit();
     }, SAVED_MS);
@@ -161,13 +163,11 @@ export function syncLane(options: {
 
   const run = async (trigger: Trigger) => {
     clearTimeout(retryTimer);
+    queueSavedSoon();
     if (!linkUp || !active) {
-      queueSavedSoon();
       emit();
       return;
     }
-    clearTimeout(savedTimer);
-    savedTimer = undefined;
     running = true;
     lastError = undefined;
     let outcome: Outcome;
@@ -183,6 +183,11 @@ export function syncLane(options: {
     }
     running = false;
     if (signal.aborted) return;
+    if (savedDue) {
+      savedDue = false;
+      store.queueSaved();
+    }
+    queueSavedSoon();
     uploading = null;
     if (outcome.kind === "synced") {
       answered = "online";
