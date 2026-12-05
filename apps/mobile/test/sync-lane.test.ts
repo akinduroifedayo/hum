@@ -154,9 +154,10 @@ function hum() {
 function start(
   store: DeviceStore,
   server: ReturnType<typeof hum>,
-  options: { token?: string; linkUp?: boolean } = {},
+  options: { token?: string; linkUp?: boolean; watch?: () => unknown } = {},
 ) {
   const seen: LaneStatus[] = [];
+  const watched: unknown[] = [];
   const events = { synced: 0, lost: [] as string[] };
   const lane = syncLane({
     store,
@@ -167,12 +168,15 @@ function start(
     }),
     linkUp: options.linkUp ?? true,
     active: true,
-    onStatus: (status) => seen.push(status),
+    onStatus: (status) => {
+      seen.push(status);
+      if (options.watch) watched.push(options.watch());
+    },
     onSynced: () => events.synced++,
     onLost: (error) => events.lost.push(error),
   });
   lanes.push(lane);
-  return { lane, seen, events, last: () => seen.at(-1) };
+  return { lane, seen, watched, events, last: () => seen.at(-1) };
 }
 
 const add = (store: DeviceStore, name: string) => {
@@ -369,6 +373,102 @@ describe("phone sync lane", () => {
     await wait(REQUEST_MS - SAVED_MS);
     assert.deepEqual(server.aborted, ["/api/sync/push"]);
     assert.equal(store.recordSyncState("location", hall), "queued");
+  });
+
+  it("a save made as Hum stops answering stays Saved on device until Hum answers, and only moves forward (#263)", async () => {
+    const store = openStore();
+    const server = hum();
+    let hall = "";
+    const { lane, seen, watched, last } = start(store, server, {
+      watch: () => hall && store.recordSyncState("location", hall),
+    });
+    lane.sync();
+    await settle();
+    assert.equal(last()?.connection, "online");
+    const from = seen.length;
+    const header = (status: LaneStatus | undefined) =>
+      liveStatus({ ...(status as LaneStatus), syncedAt: 0, now: 1 }).sync.kind;
+
+    server.mode = "hang";
+    hall = add(store, "Packaging Hall");
+    lane.sync();
+    await settle();
+    assert.equal(server.pushes().length, 1, "tried Hum at once");
+    assert.equal(header(last()), "saved-on-device");
+    assert.equal(store.recordSyncState("location", hall), "saved_on_device");
+
+    await wait(SAVED_MS);
+    assert.deepEqual(server.aborted, [], "the first try is still out");
+    assert.equal(header(last()), "queued");
+    assert.equal(store.recordSyncState("location", hall), "queued");
+    await wait(REQUEST_MS - SAVED_MS);
+    assert.deepEqual(server.aborted, ["/api/sync/push"]);
+    assert.equal(last()?.connection, "offline");
+
+    server.mode = "down";
+    const tries = server.pushes().length;
+    await wait(RETRY_MS * 2);
+    assert.ok(server.pushes().length >= tries + 2, "kept trying");
+    assert.equal(header(last()), "queued");
+
+    server.mode = "up";
+    server.hold = true;
+    await wait(RETRY_MS);
+    assert.equal(server.pushes().length, tries + 3);
+    assert.equal(header(last()), "queued", "no answer has begun");
+    assert.equal(store.recordSyncState("location", hall), "queued");
+
+    server.hold = false;
+    server.release();
+    await settle();
+    assert.equal(header(last()), "synced");
+    assert.equal(store.recordSyncState("location", hall), "synced");
+
+    const steps = (states: unknown[]) =>
+      states.filter((state, i) => state !== states[i - 1]);
+    assert.deepEqual(steps(seen.slice(from).map(header)), [
+      "saved-on-device",
+      "queued",
+      "uploading",
+      "synced",
+    ]);
+    assert.deepEqual(steps(watched.slice(from)), [
+      "",
+      "saved_on_device",
+      "queued",
+      "synced",
+    ]);
+  });
+
+  it("a save made online stays Saved on device until Hum answers, then shows Uploading and Synced", async () => {
+    const store = openStore();
+    const server = hum();
+    const { lane, seen, last } = start(store, server);
+    lane.sync();
+    await settle();
+    const from = seen.length;
+    const header = (status: LaneStatus | undefined) =>
+      liveStatus({ ...(status as LaneStatus), syncedAt: 0, now: 1 }).sync.kind;
+
+    server.hold = true;
+    const hall = add(store, "Packaging Hall");
+    lane.sync();
+    await settle();
+    assert.equal(server.pushes().length, 1, "sent at once");
+    assert.equal(header(last()), "saved-on-device");
+    assert.equal(store.recordSyncState("location", hall), "saved_on_device");
+
+    server.hold = false;
+    server.release();
+    await settle();
+    assert.equal(store.recordSyncState("location", hall), "synced");
+    assert.deepEqual(
+      seen
+        .slice(from)
+        .map(header)
+        .filter((state, i, all) => state !== all[i - 1]),
+      ["saved-on-device", "uploading", "synced"],
+    );
   });
 
   it("with a connection, uploads a new change at once instead of holding it", async () => {
