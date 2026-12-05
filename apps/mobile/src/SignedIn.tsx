@@ -833,6 +833,8 @@ export function SignedIn({
     now: Date.now(),
   });
   const shellStatus = preview?.status ?? live;
+  const visibleManageScreen =
+    lostScreen || (screen === "audit" && !recordAudit) ? null : screen;
 
   return (
     <View style={styles.fill}>
@@ -849,7 +851,10 @@ export function SignedIn({
             : undefined
         }
         onSiteChange={openSite}
-        screen={screen}
+        screen={visibleManageScreen}
+        accessibilityHidden={
+          visibleManageScreen !== null || labelScreen !== null
+        }
         onOpenScreen={(next) => {
           setAuditRecord(null);
           setScreen(next);
@@ -949,7 +954,7 @@ export function SignedIn({
           ) : null
         }
       />
-      {!lostScreen && screen === "asset-types" ? (
+      {visibleManageScreen === "asset-types" ? (
         <ShellProvider platform={platform}>
           <AssetTypesScreen
             view={profile.view}
@@ -979,7 +984,7 @@ export function SignedIn({
           />
         </ShellProvider>
       ) : null}
-      {!lostScreen && screen === "sites" ? (
+      {visibleManageScreen === "sites" ? (
         <ShellProvider platform={platform}>
           <SitesScreen
             view={profile.view}
@@ -1008,7 +1013,7 @@ export function SignedIn({
           />
         </ShellProvider>
       ) : null}
-      {!lostScreen && screen === "people" ? (
+      {visibleManageScreen === "people" ? (
         <ShellProvider platform={platform}>
           <PeopleScreen
             view={profile.view}
@@ -1028,7 +1033,7 @@ export function SignedIn({
           />
         </ShellProvider>
       ) : null}
-      {!lostScreen && screen === "audit" && recordAudit ? (
+      {visibleManageScreen === "audit" && recordAudit ? (
         <ShellProvider platform={platform}>
           <AuditTrailScreen
             key={`${recordAudit.scope.siteId}|${auditFrom?.record.id ?? ""}`}

@@ -31,6 +31,7 @@ import {
   fabSize,
   headerGap,
   headerLayout,
+  largeTextScale,
   messageLayout,
   messagePad,
   screenMargin,
@@ -392,6 +393,7 @@ export interface PhoneShellProps {
   openingMessage?: string;
   onSiteChange: (siteCode: string) => boolean;
   screen?: ManageOverlay | null;
+  accessibilityHidden: boolean;
   onOpenScreen: (id: ManageOverlay) => void;
   auditPlace?: RecordPick | null;
   onAuditPlaceOpened?: () => void;
@@ -427,6 +429,7 @@ function Frame({
   openingMessage,
   onSiteChange,
   screen,
+  accessibilityHidden,
   onOpenScreen,
   auditPlace,
   onAuditPlaceOpened,
@@ -439,7 +442,7 @@ function Frame({
   inbox,
   sheetFooter,
 }: PhoneShellProps) {
-  const { colors, scheme, platform } = useShell();
+  const { colors, scheme, platform, fontScale } = useShell();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<TabId>(defaultTab);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -523,6 +526,7 @@ function Frame({
   const messagesBottom = ios
     ? barHeight + bottomInset + spacing.md
     : fabBottom + (add ? fabSize + spacing.lg : 0);
+  const contentInset = fontScale >= largeTextScale ? messagesBottom : 0;
   useEffect(() => {
     if (!ios) onExportNoticeBottom?.(messagesBottom);
   }, [ios, messagesBottom, onExportNoticeBottom]);
@@ -545,10 +549,15 @@ function Frame({
 
   return (
     <View
+      accessibilityElementsHidden={accessibilityHidden}
+      importantForAccessibility={
+        accessibilityHidden ? "no-hide-descendants" : "auto"
+      }
       style={[
         styles.fill,
         {
           backgroundColor: pageColor,
+          paddingBottom: contentInset,
         },
       ]}
     >
@@ -560,7 +569,7 @@ function Frame({
           mayEdit={mayEdit}
           rootHeader={rootHeader}
           top={insets.top + spacing.sm}
-          bottom={assetsBottom}
+          bottom={assetsBottom - contentInset}
           onMessage={showMessage}
           onSettle={(itemId) => {
             setInboxId(itemId);
@@ -597,7 +606,7 @@ function Frame({
             style={styles.fill}
             contentContainerStyle={[
               styles.body,
-              { paddingBottom: messagesBottom + spacing["3xl"] },
+              { paddingBottom: messagesBottom - contentInset + spacing["3xl"] },
             ]}
           >
             <InboxTab
