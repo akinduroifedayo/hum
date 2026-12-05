@@ -37,10 +37,11 @@ import type { Inbox } from "../inbox/model.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { BackButton } from "../people/ui";
 import { workOrderCopy } from "../work-orders/copy.ts";
-import { cancelReasonOf } from "../work-orders/model.ts";
+import { cancelReasonOf, noWorkOrdersOf } from "../work-orders/model.ts";
 import { assetWorkOf } from "../work-orders/store.ts";
 import {
   AssetWorkSection,
+  NoWorkOrders,
   type PhoneWorkOrders,
   type WorkOrderOpen,
   WorkOrderScreens,
@@ -986,6 +987,7 @@ function Frame({
     !ios && assets.asset && add
       ? barHeight + androidAssetClearance
       : messagesBottom + spacing["3xl"];
+  const noRead = noWorkOrdersOf(session);
   const headerProps: HeaderProps = {
     session,
     status,
@@ -1133,11 +1135,15 @@ function Frame({
                 <HeaderTitle {...headerProps} />
               </View>
             )}
-            {tab === "today" && workOrders ? (
-              <WorkOrdersList
-                data={workOrders}
-                onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
-              />
+            {tab === "today" ? (
+              workOrders ? (
+                <WorkOrdersList
+                  data={workOrders}
+                  onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
+                />
+              ) : noRead ? (
+                <NoWorkOrders icon="today" {...noRead} />
+              ) : null
             ) : (
               <InboxTab
                 inbox={inbox.data}

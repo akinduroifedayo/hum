@@ -29,6 +29,9 @@ export const workOrderCopy = {
   noClosedTitle: "Nothing closed or cancelled yet",
   noClosedBody: "Closed and cancelled work orders are kept here for good.",
   noMatches: (query: string) => `No work orders match “${query}”.`,
+  noReadTitle: "No work orders to show",
+  noReadBody: (site: string) =>
+    `Your role at ${site} doesn’t include work orders.`,
   newWorkOrder: "New work order",
 
   status: "Status",

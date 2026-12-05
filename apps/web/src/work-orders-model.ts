@@ -1,9 +1,12 @@
 import {
   type Action,
   allowedMoves,
+  currentSite,
   draftFields,
   draftProblems,
   isLocked,
+  mayHere,
+  type Session,
   searchWorkOrders,
   siteClock,
   type WorkOrder,
@@ -18,6 +21,17 @@ import type { CreateWorkOrder, WorkOrdersFailure } from "./work-orders-api.ts";
 import { workOrdersCopy as words } from "./work-orders-copy.ts";
 
 export type WorkOrderView = "open" | "closed";
+
+/** The page for a role that can't read work orders (a Requester): a plain note, and no request for the list. */
+export function noReadOf(
+  session: Session,
+): { title: string; body: string } | null {
+  if (mayHere(session, "readSiteRecords")) return null;
+  return {
+    title: words.noReadTitle,
+    body: words.noReadBody(currentSite(session).name),
+  };
+}
 
 export function queueOf<W extends WorkOrder>(
   orders: readonly W[],

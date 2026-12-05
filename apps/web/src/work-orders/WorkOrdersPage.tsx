@@ -44,6 +44,7 @@ import {
   mayEdit,
   mayReopen,
   moveOptions,
+  noReadOf,
   queueOf,
   refusalReloads,
   refusalText,
@@ -96,7 +97,8 @@ export function WorkOrdersPage({
 }: WorkOrdersPageProps) {
   const site = currentSite(session);
   const compact = layout === "compact";
-  const reads = mayHere(session, "readSiteRecords");
+  const noRead = noReadOf(session);
+  const reads = noRead === null;
   const works = useWorkOrders({ api, siteId: site.id, online, active: reads });
   const { list, details, loadDetail, reload } = works;
   const view = list.kind === "loading" ? null : list.view;
@@ -251,7 +253,7 @@ export function WorkOrdersPage({
     />
   );
 
-  if (!reads)
+  if (noRead)
     return (
       <main className="shell-sheet wo-list-sheet">
         <header className="wo-list-head">
@@ -259,8 +261,8 @@ export function WorkOrdersPage({
         </header>
         <div className="wo-empty">
           <Icon id="doc" size={24} />
-          <h2 className="hum-type-title-section">{words.noReadTitle}</h2>
-          <p className="hum-type-body">{words.noReadBody(site.name)}</p>
+          <h2 className="hum-type-title-section">{noRead.title}</h2>
+          <p className="hum-type-body">{noRead.body}</p>
         </div>
       </main>
     );

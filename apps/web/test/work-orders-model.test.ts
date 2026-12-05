@@ -7,6 +7,7 @@ import {
   draftOf,
   emptyDraft,
   type Role,
+  sampleSession,
   siteDayTime,
   siteStepTime,
   type WorkOrder,
@@ -20,6 +21,7 @@ import {
   mayEdit,
   mayReopen,
   moveOptions,
+  noReadOf,
   queueOf,
   refusalText,
   statusTone,
@@ -125,6 +127,18 @@ describe("the list and queue (144-13, 144-36)", () => {
       siteStepTime("2026-12-01T15:12:00.000Z", "America/Chicago"),
       "1 Dec 09:12",
     );
+  });
+});
+
+describe("a role that can't read work orders", () => {
+  it("shows a Requester a plain note naming the site, not a load error", () => {
+    const as = (role: Role) => ({ ...sampleSession, rolesAt: { D02: [role] } });
+    assert.deepEqual(noReadOf(as("Requester")), {
+      title: "No work orders to show",
+      body: "Your role at Dallas Plant 02 doesn’t include work orders.",
+    });
+    for (const role of ["Viewer", "Technician", "Planner"] as const)
+      assert.equal(noReadOf(as(role)), null, role);
   });
 });
 

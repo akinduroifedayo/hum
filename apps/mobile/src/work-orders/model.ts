@@ -1,11 +1,14 @@
 import {
   type Action,
   allowedMoves,
+  currentSite,
   draftFields,
   historyOf,
   latestEvent,
+  mayHere,
   type NewWorkOrder,
   nextStatus,
+  type Session,
   type StepperStep,
   shownAt,
   siteClock,
@@ -53,6 +56,17 @@ export function moveRows(
             ? words.cancelEffect
             : (words.forward[m.to] ?? ""),
     }));
+}
+
+/** Today for a role that can't read work orders (a Requester): a plain note, never a load error. */
+export function noWorkOrdersOf(
+  session: Session,
+): { title: string; body: string } | null {
+  if (mayHere(session, "readSiteRecords")) return null;
+  return {
+    title: words.noReadTitle,
+    body: words.noReadBody(currentSite(session).name),
+  };
 }
 
 export function mayReopen(

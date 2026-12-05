@@ -9,6 +9,7 @@ import {
   emptyDraft,
   moveFrom,
   type Role,
+  sampleSession,
 } from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
@@ -21,6 +22,7 @@ import {
   mayReopen,
   moveRows,
   newWorkOrderOf,
+  noWorkOrdersOf,
   placeOf,
   reasonScreenOf,
   refusalWhy,
@@ -332,6 +334,18 @@ describe("work orders on the phone (#155)", () => {
     ]);
     assert.deepEqual(work.history, []);
     store.close();
+  });
+});
+
+describe("Today for a role that can't read work orders", () => {
+  it("shows a Requester a plain note naming the site, not a load error", () => {
+    const as = (role: Role) => ({ ...sampleSession, rolesAt: { D02: [role] } });
+    assert.deepEqual(noWorkOrdersOf(as("Requester")), {
+      title: "No work orders to show",
+      body: "Your role at Dallas Plant 02 doesn’t include work orders.",
+    });
+    for (const role of ["Viewer", "Technician", "Planner"] as const)
+      assert.equal(noWorkOrdersOf(as(role)), null, role);
   });
 });
 

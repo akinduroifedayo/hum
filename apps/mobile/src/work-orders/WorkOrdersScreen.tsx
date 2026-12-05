@@ -48,7 +48,7 @@ import { PrimaryButton, TextButton } from "../auth/ui";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import { RowPill } from "../locations/LocationRow";
 import { recordPill, stateTag } from "../locations/view.ts";
-import { Icon } from "../shell/icons";
+import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, screenMargin, sheetLayout } from "../shell/layout.ts";
 import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -215,23 +215,23 @@ export function WorkOrdersList({
         ))}
       </View>
       {rows.length === 0 ? (
-        <View style={styles.empty}>
-          <Icon name="check" size={24} color={colors.textMuted} />
-          <HumText type="body-large" color={colors.textPrimary}>
-            {query.trim()
+        <NoWorkOrders
+          icon="check"
+          title={
+            query.trim()
               ? words.noMatches(query.trim())
               : view === "open"
                 ? words.noOpenTitle
-                : words.noClosedTitle}
-          </HumText>
-          {query.trim() ? null : (
-            <HumText type="body" color={colors.textSecondary}>
-              {view === "open"
+                : words.noClosedTitle
+          }
+          body={
+            query.trim()
+              ? null
+              : view === "open"
                 ? words.noOpenBody(data.siteName)
-                : words.noClosedBody}
-            </HumText>
-          )}
-        </View>
+                : words.noClosedBody
+          }
+        />
       ) : (
         <Group>
           {rows.map((w) => (
@@ -260,6 +260,31 @@ export function WorkOrdersList({
           ))}
         </Group>
       )}
+    </View>
+  );
+}
+
+export function NoWorkOrders({
+  icon,
+  title,
+  body,
+}: {
+  icon: IconName;
+  title: string;
+  body: string | null;
+}) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.empty}>
+      <Icon name={icon} size={24} color={colors.textMuted} />
+      <HumText type="body-large" color={colors.textPrimary}>
+        {title}
+      </HumText>
+      {body ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {body}
+        </HumText>
+      ) : null}
     </View>
   );
 }
