@@ -1204,7 +1204,10 @@ function LevelBar({
   );
 }
 
-/** A level's large title, meta line and deep path; it scrolls with the rows. */
+/**
+ * A level's large title, meta line, No connection on its own line (so a
+ * longer state word never moves it) and deep path; it scrolls with the rows.
+ */
 function LevelTitle({
   title,
   back,
@@ -1265,8 +1268,8 @@ function LevelTitle({
             }
           />
         ) : null}
-        {status.connection === "offline" ? <NoConnection /> : null}
       </View>
+      {status.connection === "offline" ? <NoConnection /> : null}
       {path ? (
         <Press
           label={full ? path.full : path.short}
