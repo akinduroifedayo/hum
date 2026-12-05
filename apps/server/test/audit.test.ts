@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, type Site, updateRecord, withActor } from "@hum/db";
 import type {
+  AssetTypeDetail,
   AuditEntryView,
   AuditExport,
   AuditPage,
@@ -410,6 +411,55 @@ describe("audit trail (#74, Foundation rule 13)", () => {
     const there = await newLocation(otherSiteManager, "Not Yours", other);
     const leak = await trail(viewer, { table: "location", record: there.id });
     assert.equal(leak.status, 404);
+  });
+
+  it("counts a saved extra field in its type's Activity at once, with that field's entry newest (#247)", async () => {
+    const created = await call(admin, `/api/sites/${home.id}/asset-types`, {
+      method: "POST",
+      body: JSON.stringify({ name: "Sample actuator", drawing: null }),
+    });
+    assert.equal(created.status, 201);
+    const type = ((await created.json()) as AssetTypeDetail).type;
+    const before = await trail(admin, {
+      table: "asset_type",
+      record: type.id,
+    });
+    assert.equal(before.status, 200);
+    const saved = await call(
+      admin,
+      `/api/sites/${home.id}/asset-types/${type.id}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          version: type.version,
+          command: {
+            kind: "add-field",
+            field: { name: "Stroke length", kind: "text", required: false },
+          },
+        }),
+      },
+    );
+    assert.equal(saved.status, 200);
+    const now = ((await saved.json()) as AssetTypeDetail).type;
+    assert.ok(now.version > type.version);
+    assert.ok(now.fields.some((f) => f.name === "Stroke length"));
+    // What the open detail asks for its new version, with no reopen.
+    const after = await trail(admin, {
+      table: "asset_type",
+      record: type.id,
+    });
+    assert.equal(after.body.total, before.body.total + 1);
+    const newest = after.body.entries[0];
+    assert.equal(newest?.recordId, type.id);
+    assert.equal(newest?.actorId, h.admin);
+    assert.ok(
+      newest?.fields.some((f) => f.after?.includes("Stroke length")),
+      JSON.stringify(newest?.fields),
+    );
+    assert.ok(
+      !before.body.entries.some((e) => e.id === newest?.id),
+      "the newest entry is the save, not an older one",
+    );
   });
 
   it("pages 50 at a time, newest first, and searches by code or name", async () => {

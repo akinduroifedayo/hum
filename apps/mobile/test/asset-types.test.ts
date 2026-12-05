@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   type AssetType,
@@ -700,5 +701,18 @@ describe("Asset types in the site & account sheet", () => {
       ["Asset types"],
       "Company-level Manager and Admin can create and change asset types.",
     ]);
+  });
+});
+
+describe("the type page's Activity (#247)", () => {
+  it("loads again for the saved version, so a saved field counts at once", () => {
+    const source = readFileSync(
+      new URL("../src/asset-types/TypeScreen.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(
+      source,
+      /useRecordActivity\(\s*audit,\s*"asset_type",\s*id,\s*0,\s*saved\?\.value\.type\.version,?\s*\)/,
+    );
   });
 });

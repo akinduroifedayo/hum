@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { labelLink, type Session } from "@hum/session";
 import { DeviceStore, type LocalRecord } from "@hum/sync/device";
@@ -354,5 +355,18 @@ describe("a refused record a label may have been printed for", () => {
       /A QR label may have been printed for it\. That label opens nothing\./,
     );
     assert.doesNotMatch(pillFor(node(false))?.reason ?? "", /QR label/);
+  });
+});
+
+describe("QR actions on Assets and a location (#245)", () => {
+  it("sit at the search field's screen inset, wrapped rows included", () => {
+    const source = readFileSync(
+      new URL("../src/labels/LabelActions.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(source, /<View style=\{\[styles\.row, styles\.actions\]\}>/);
+    assert.match(source, /actions: \{ marginHorizontal: screenMargin \}/);
+    // A label longer than the row wraps inside its button, not past the inset.
+    assert.match(source, /maxWidth: "100%"/);
   });
 });

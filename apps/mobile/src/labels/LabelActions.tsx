@@ -2,7 +2,7 @@ import type { LabelRecord } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../shell/icons";
-import { touchTarget } from "../shell/layout.ts";
+import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { labelCopy as words } from "./copy.ts";
 import { type OpenedLabel as Opened, openedLine } from "./lookup.ts";
@@ -45,13 +45,13 @@ export function LabelActions({
       ]}
     >
       <Icon name={icon} color={colors.focus} />
-      <HumText type="body" color={colors.focus}>
+      <HumText type="body" color={colors.focus} style={styles.shrink}>
         {label}
       </HumText>
     </Press>
   );
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, styles.actions]}>
       {scan ? button(words.scan, "scan", labels.scan) : null}
       {mayEditCode && editCode && record && record.code !== null
         ? button(words.editCode, "pencil", () => editCode(record))
@@ -102,6 +102,8 @@ export function OpenedLabel({
 const styles = StyleSheet.create({
   banner: { borderRadius: radius.md, padding: spacing.md, gap: spacing.sm },
   row: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  // The search field's inset (#245), so every wrapped row keeps both edges.
+  actions: { marginHorizontal: screenMargin },
   button: {
     flexDirection: "row",
     alignItems: "center",
@@ -109,5 +111,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     borderWidth: 1,
     borderRadius: radius.md,
+    maxWidth: "100%",
   },
+  shrink: { flexShrink: 1 },
 });
