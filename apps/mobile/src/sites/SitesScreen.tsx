@@ -11,6 +11,7 @@ import {
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { phoneDefaults, timeZoneLabel } from "../auth/first-run.ts";
+import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
 import type { Connection, ShellStatus } from "../shell/sync.ts";
@@ -33,7 +34,6 @@ import {
   NoConnectionBanner,
   ScreenBar,
   Snackbar,
-  useBack,
 } from "./ui";
 
 export function SitesScreen({
@@ -105,7 +105,7 @@ export function SitesScreen({
     const timer = setInterval(load, RETRY_MS);
     return () => clearInterval(timer);
   }, [load, reach]);
-  useBack(onClose, form === null);
+  useBack(onClose);
 
   const changed = (saved: SiteDetails | null) => {
     setForm(null);

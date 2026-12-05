@@ -15,19 +15,13 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { AuditAccess } from "../audit/ui";
+import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
 import type { Connection, ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
-import {
-  Banner,
-  BarButton,
-  BarIcon,
-  ScreenBar,
-  Snackbar,
-  useBack,
-} from "../sites/ui";
+import { Banner, BarButton, BarIcon, ScreenBar, Snackbar } from "../sites/ui";
 import { assetTypesApi } from "./api.ts";
 import type { Saved } from "./cache.ts";
 import { emptyTypes, loadError, noConnection, typesScreen } from "./copy.ts";
@@ -179,7 +173,6 @@ function SiteAssetTypes({
       if (browsing === "archived") setBrowsing("live");
       else onClose();
     }, [browsing, onClose]),
-    openId === null,
   );
 
   /** A write or a page load answered: keep the list in step with it. */

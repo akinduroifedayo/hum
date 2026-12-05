@@ -12,7 +12,6 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Animated,
-  BackHandler,
   Easing,
   ScrollView,
   StyleSheet,
@@ -45,6 +44,7 @@ import {
   WorkOrderScreens,
   WorkOrdersList,
 } from "../work-orders/WorkOrdersScreen";
+import { useBack } from "./back-handler.ts";
 import { header, syncError, toast } from "./copy.ts";
 import { Icon, type IconName } from "./icons";
 import {
@@ -926,14 +926,7 @@ function Frame({
   const inboxBack = inbox.data.review.some((item) => item.id === inboxId)
     ? inboxCopy.reviewQueue
     : tabById("inbox").label;
-  useEffect(() => {
-    if (!inboxDetail || sheetOpen || screen) return;
-    const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      setInboxId(null);
-      return true;
-    });
-    return () => back.remove();
-  }, [inboxDetail, screen, sheetOpen]);
+  useBack(() => setInboxId(null), inboxDetail);
 
   const error = shownSyncError(status, dismissedError);
 

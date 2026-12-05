@@ -25,11 +25,12 @@ import {
   useRecordActivity,
 } from "../audit/ui";
 import { Note } from "../auth/ui";
+import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Banner, BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
+import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import type { TypesSite } from "./AssetTypesScreen";
 import type { AssetTypesApi } from "./api.ts";
 import { CriticalitySheet } from "./CriticalitySheet";

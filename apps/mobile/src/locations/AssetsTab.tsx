@@ -23,7 +23,6 @@ import {
 import {
   AccessibilityInfo,
   Animated,
-  BackHandler,
   FlatList,
   StyleSheet,
   TextInput,
@@ -66,6 +65,7 @@ import {
   OpenedLabel,
   type PhoneLabels,
 } from "../labels/LabelActions";
+import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import {
   chevronOnly,
@@ -425,15 +425,10 @@ export function AssetsTab({
     else assets.open(levelId === null ? null : parentOf(tree, levelId));
   };
 
-  useEffect(() => {
-    if (!searching && levelId === null && !asset) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (searching) assets.search(null);
-      else goUp();
-      return true;
-    });
-    return () => sub.remove();
-  });
+  useBack(
+    () => (searching ? assets.search(null) : goUp()),
+    searching || levelId !== null || !!asset,
+  );
 
   const openMenu = (id: string, top: number | null) =>
     assets.show({ kind: "menu", id, top });

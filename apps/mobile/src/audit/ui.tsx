@@ -12,12 +12,13 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { OptionSheet } from "../asset-types/ui";
 import { stateTag } from "../locations/view.ts";
+import { useBack } from "../shell/back-handler.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { toneColors } from "../shell/parts";
 import type { Tone } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Banner, BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
+import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import type { AuditApi } from "./api.ts";
 import { activity as activityCopy, entry as entryCopy, trail } from "./copy.ts";
 import type { LocalEdit } from "./local.ts";

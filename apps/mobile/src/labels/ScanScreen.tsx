@@ -17,12 +17,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { PrimaryButton, TextButton } from "../auth/ui";
+import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import { iconBarLayout, screenMargin, touchTarget } from "../shell/layout.ts";
 import { SyncPill } from "../shell/parts";
 import { type ShellStatus, syncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { useBack } from "../sites/ui";
 import { labelCopy as words } from "./copy.ts";
 import type { LabelVia, PhoneLabelOutcome } from "./lookup.ts";
 

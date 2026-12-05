@@ -47,10 +47,11 @@ import {
 } from "../audit/ui";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
+import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { BarButton, useBack } from "../sites/ui";
+import { BarButton } from "../sites/ui";
 import { workOrderCopy as words } from "./copy.ts";
 import {
   clockTime,

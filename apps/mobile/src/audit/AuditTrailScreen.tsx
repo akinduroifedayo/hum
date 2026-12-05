@@ -1,5 +1,5 @@
 import { nativeTextStyle, radius, spacing } from "@hum/tokens";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   FlatList,
@@ -11,11 +11,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { OptionSheet } from "../asset-types/ui";
 import { timeZoneLabel } from "../auth/first-run.ts";
+import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale } from "../shell/layout.ts";
 import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Banner, BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
+import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { type AwayExport, JOB_POLL_MS } from "./away.ts";
 import {
   exporting,
@@ -135,11 +136,7 @@ export function AuditTrailScreen({
 
   const exports = useExport(access, mayExport, filter, offline, onAway);
 
-  const back = useCallback(() => {
-    if (open) setOpen(null);
-    else onClose();
-  }, [open, onClose]);
-  useBack(back, !open);
+  useBack(onClose);
 
   const clearFilters = () => {
     setTyped("");
@@ -362,9 +359,13 @@ export function AuditTrailScreen({
         title={ios ? null : words.title}
         leading={
           ios ? (
-            <BarButton label={words.back} icon="chevron-left" onPress={back} />
+            <BarButton
+              label={words.back}
+              icon="chevron-left"
+              onPress={onClose}
+            />
           ) : (
-            <BarIcon label={words.back} icon="arrow-left" onPress={back} />
+            <BarIcon label={words.back} icon="arrow-left" onPress={onClose} />
           )
         }
         action={

@@ -14,9 +14,10 @@ import { useMemo, useState } from "react";
 import { Modal, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PrimaryButton } from "../auth/ui";
+import { useBack } from "../shell/back-handler.ts";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { BarButton, ScreenBar, Snackbar, useBack } from "../sites/ui";
+import { BarButton, ScreenBar, Snackbar } from "../sites/ui";
 import { labelCopy as words } from "./copy.ts";
 import { PhoneLabel } from "./PhoneLabel";
 import {
