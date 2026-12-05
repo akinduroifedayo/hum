@@ -173,6 +173,28 @@ test("a Planner makes a work order on an asset or a location; it starts Approved
   );
 });
 
+test("a location work order creation replays only for the same location", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const input = {
+    id: randomUUID(),
+    asset_id: null,
+    location_id: s.hall.id,
+  };
+  assert.equal((await s.create("Planner", input)).status, 201);
+
+  const replay = await s.create("Planner", input);
+  assert.equal(replay.status, 200);
+  assert.equal(replay.body.work_order.location_id, s.hall.id);
+
+  const changed = await s.create("Planner", {
+    ...input,
+    location_id: s.line.id,
+  });
+  assert.equal(changed.status, 409);
+  assert.equal(changed.body.error, "id_taken");
+});
+
 test("only a Planner creates and edits; everyone who reads the site reads work orders", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());

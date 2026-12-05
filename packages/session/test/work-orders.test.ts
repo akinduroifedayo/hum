@@ -21,6 +21,7 @@ import {
   estimateProblem,
   estimateValue,
   eventKindOf,
+  hoursProblem,
   hoursText,
   stepperOf,
   titleProblem,
@@ -207,6 +208,16 @@ describe("work order fields", () => {
       assert.equal(estimateProblem(bad), "not_hours", bad);
     assert.equal(hoursText(2.5), "2.5 h");
     assert.equal(hoursText(3), "3 h");
+  });
+
+  it("accepts numeric estimates within the form's precision and range", () => {
+    for (const value of [0.01, 1.1, 2.3, 4.35, 9999]) {
+      assert.equal(estimateProblem(String(value)), null, String(value));
+      assert.equal(hoursProblem(value), null, String(value));
+    }
+    assert.equal(hoursProblem(null), null);
+    for (const invalid of [0, -1, 2.555, 10000, Infinity, NaN])
+      assert.equal(hoursProblem(invalid), "not_hours", String(invalid));
   });
 
   it("reads a work order from a sync row and an API answer alike", () => {
