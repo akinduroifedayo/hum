@@ -1,0 +1,9 @@
+Receiving app on site before revocation: 2026-12-05T10:44:33.012+00:00
+Open synthetic receiving sessions before revocation: 2
+End access request started: 2026-12-05T10:44:33.882+00:00
+End access response received: 2026-12-05T10:44:33.889+00:00 HTTP 200
+Open synthetic receiving sessions after revocation: 0
+2026-12-05T10:44:34.079+00:00 Sign in heading visible: false
+2026-12-05T10:44:34.705+00:00 Sign in heading visible: false
+2026-12-05T10:44:35.344+00:00 Sign in heading visible: false
+2026-12-05T10:44:35.974+00:00 Sign in heading visible: true

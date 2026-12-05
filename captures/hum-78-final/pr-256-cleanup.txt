@@ -1,0 +1,26 @@
+85ee778909f1ceb27213f47b47eb807862e92fa7
+724M	/Volumes/Expansion/Development/Build/hf78a
+04942b2238fa9b14d1d1fd8f91f6dbf3f5e16198
+621M	/Volumes/Expansion/Development/Build/hf255v
+be4801dad28b9601b8071542c783dae8bf2ceedb
+621M	/Volumes/Expansion/Development/Build/hf256v
+85ee778909f1ceb27213f47b47eb807862e92fa7
+621M	/Volumes/Expansion/Development/Build/hf256vr
+aad1639329bb26f9de0bc6f206c216950dc587a5
+671M	/Volumes/Expansion/Development/Build/hf78pw
+Retired clean checkout /Volumes/Expansion/Development/Build/hf78a
+Retired clean checkout /Volumes/Expansion/Development/Build/hf255v
+Retired clean checkout /Volumes/Expansion/Development/Build/hf256v
+Retired clean checkout /Volumes/Expansion/Development/Build/hf256vr
+Retired clean checkout /Volumes/Expansion/Development/Build/hf78pw
+/Volumes/Expansion/Development/Build/hum-78-ca8fd67/source ca8fd67 [main]
+/Volumes/Expansion/Development/Build/hf78                  aad1639 (detached HEAD)
+/Volumes/Expansion/Development/Build/hf78e                 8aa0ac1 (detached HEAD)
+/Volumes/Expansion/Development/Build/hf78h                 aad1639 (detached HEAD)
+/Volumes/Expansion/Development/Build/hf78m                 932912b (detached HEAD)
+/Volumes/Expansion/Development/Build/hf78mh                932912b (detached HEAD)
+/Volumes/Expansion/Development/Build/hf78w                 aad1639 (detached HEAD)
+/Volumes/Expansion/Development/Build/hfbase                ca8fd67 (detached HEAD)
+Filesystem        Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s1s1   228Gi    13Gi    11Gi    53%    484k  119M    0%   /
+/dev/disk7s1     931Gi   761Gi   171Gi    82%     27M  1.8G    2%   /Volumes/Expansion

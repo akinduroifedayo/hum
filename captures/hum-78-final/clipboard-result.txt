@@ -1,0 +1,2 @@
+PASS: Clipboard host, port, reset path and token hash match this fixture’s current reset link. No token or digest printed.
+PASS: Local API redeemed the copied reset once for the synthetic receiving account.
