@@ -1,5 +1,10 @@
 import { updateRecord, withActor } from "@hum/db";
-import { UNDO_GRACE_MS, UNDO_HOLD_MS, UNDO_MS } from "@hum/session";
+import {
+  parseReviewRow,
+  UNDO_GRACE_MS,
+  UNDO_HOLD_MS,
+  UNDO_MS,
+} from "@hum/session";
 import type { Pool } from "pg";
 import { type HeldRoles, mayDo, rolesAt } from "./access.ts";
 import type { Identity } from "./auth.ts";
@@ -62,6 +67,11 @@ export function conflictVisibility(
 ): "everyone" | "own" | "marker" {
   if (mayDo(held, "settleAnyConflict")) return "everyone";
   return mayDo(held, "settleOwnConflict") ? "own" : "marker";
+}
+
+function entryFields(row: Record<string, unknown>): string[] {
+  const entry = parseReviewRow(row);
+  return entry?.detail ? Object.keys(entry.fields) : [];
 }
 
 /** A conflict row as `hum_conflict_view` projects it, with the record as it is now. */
@@ -330,7 +340,7 @@ export function createConflictsService({
                 ? record.location_id
                 : null,
             current_fields: Object.fromEntries(
-              Object.keys((row.entry_fields ?? {}) as Record<string, unknown>)
+              entryFields(row)
                 .filter((field) => Object.hasOwn(record, field))
                 .map((field) => [field, record[field]]),
             ),

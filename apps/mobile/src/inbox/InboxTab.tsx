@@ -289,8 +289,12 @@ function LateRow({
   const { colors, platform } = useShell();
   const { entry } = item;
   const comparison = wasNowOf(entry);
-  const field =
-    comparison.length === 1 ? comparison[0]?.field : copy.editedFields;
+  const first = comparison.length === 1 ? comparison[0]?.field : undefined;
+  const field = !first
+    ? copy.editedFields
+    : entry.op === "choice"
+      ? copy.valuePicked(first)
+      : first;
   const what =
     entry.late_reason === "retired"
       ? copy.editToRetired
@@ -494,6 +498,12 @@ function LateSheet({
   const rows = wasNowOf(entry);
   const field = Object.keys(entry.fields)[0];
   const current = item.now.fields;
+  const showCurrent =
+    entry.op === "choice" &&
+    entry.status === "open" &&
+    !!field &&
+    !!current &&
+    Object.hasOwn(current, field);
   const unchanged =
     rows.length === 1 &&
     rows[0] &&
@@ -559,9 +569,11 @@ function LateSheet({
       </View>
       <View style={[styles.card, { borderColor: colors.hairline }]}>
         {rows.map((row) => {
+          const was =
+            showCurrent && field && current ? current[field] : row.was;
           const mono =
             /serial|code/i.test(row.field) ||
-            typeof row.was === "number" ||
+            typeof was === "number" ||
             typeof row.now === "number";
           return (
             <View key={row.field} style={styles.lateComparison}>
@@ -569,13 +581,13 @@ function LateSheet({
                 {row.field}
               </HumText>
               <HumText type="meta" color={colors.textMuted}>
-                {copy.wasLabel}
+                {showCurrent ? copy.currentLabel : copy.wasLabel}
               </HumText>
               <HumText type="body" mono={mono} color={colors.textSecondary}>
-                {row.was === undefined ? copy.newRecord : show(row.was)}
+                {was === undefined ? copy.newRecord : show(was)}
               </HumText>
               <HumText type="meta" color={colors.textMuted}>
-                {copy.nowLabel}
+                {entry.op === "choice" ? copy.pickedLabel : copy.nowLabel}
               </HumText>
               <HumText type="body" mono={mono} color={colors.textPrimary}>
                 {show(row.now)}

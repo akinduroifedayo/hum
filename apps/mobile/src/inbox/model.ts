@@ -135,10 +135,6 @@ export function rememberChoice(
   recent.set(changeId, new Date(now).toISOString());
 }
 
-/**
- * Each conflict's latest choice on this phone, unless it was undone or
- * refused, and the choices an undo waiting on this phone takes back.
- */
 function choices(store: InboxStore): {
   chosen: Map<string, Choice>;
   undone: Set<string>;
@@ -147,7 +143,7 @@ function choices(store: InboxStore): {
   const undone = new Set<string>();
   for (const { change, state, receipt } of store.outbox()) {
     if (change.table !== "sync_conflict" || change.op !== "command") continue;
-    if (receipt?.outcome === "refused") continue;
+    if (receipt?.outcome === "refused" || receipt?.outcome === "late") continue;
     const command = parseConflictCommand(change.fields);
     if (command?.kind === "settle")
       latest.set(change.record_id, {

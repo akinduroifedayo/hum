@@ -135,6 +135,29 @@ describe("the web review queue (#77)", () => {
     );
   });
 
+  it("lists a late clash choice as the value picked, accepted over the record version seen (#240)", () => {
+    const choice = detail("r5", {
+      late_reason: "access_ended",
+      late_was: { model: "Changed meanwhile" },
+      op: "choice",
+      fields: { model: "Device model" },
+      choice: { field: "model", keep: "device" },
+    });
+    const pump = { ...retiredPump, state: "in_service", version: 9 };
+    const [item] = reviewQueueOf(
+      view([{ entry: choice, record: pump }], true),
+    ).items;
+    assert.ok(item);
+    assert.equal(acceptLabel(item), "Accept");
+    assert.deepEqual(wasNowOf(item.entry), [
+      { field: "Model", was: "Changed meanwhile", now: "Device model" },
+    ]);
+    assert.deepEqual(decisionChange(item, { kind: "accept" }).fields, {
+      kind: "accept",
+      seen: 9,
+    });
+  });
+
   it("sends an accept over the version seen, and a trimmed reject reason", () => {
     const [onAsset] = reviewQueueOf(queue).items;
     assert.ok(onAsset);

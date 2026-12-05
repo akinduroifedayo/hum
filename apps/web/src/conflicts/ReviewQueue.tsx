@@ -127,6 +127,7 @@ function edited(item: ReviewItem): string {
   const rows = wasNowOf(item.entry);
   if (item.entry.op === "create") return copy.newRecord;
   const first = rows[0];
+  if (item.entry.op === "choice" && first) return copy.valuePicked(first.field);
   return rows.length === 1 && first
     ? copy.fieldEdited(first.field)
     : copy.fieldsEdited(rows.length);
@@ -236,6 +237,12 @@ export function ReviewSheet({
   const noun = copy.noun(entry.table_name);
   const field = Object.keys(entry.fields)[0];
   const current = item.record?.current_fields;
+  const showCurrent =
+    entry.op === "choice" &&
+    entry.status === "open" &&
+    !!field &&
+    !!current &&
+    Object.hasOwn(current, field);
   const unchanged =
     rows.length === 1 &&
     rows[0] &&
@@ -309,21 +316,25 @@ export function ReviewSheet({
       </p>
       <section className="review-wasnow" aria-label={copy.sent}>
         {rows.map((row) => {
+          const was =
+            showCurrent && field && current ? current[field] : row.was;
           const mono =
             /serial|code/i.test(row.field) ||
-            typeof row.was === "number" ||
+            typeof was === "number" ||
             typeof row.now === "number";
           return (
             <div key={row.field} className="review-wasnow-field">
               <strong>{row.field}</strong>
               <div className="review-wasnow-row">
-                <span>{copy.wasLabel}</span>
+                <span>{showCurrent ? copy.currentLabel : copy.wasLabel}</span>
                 <span className={mono ? "review-value-mono" : undefined}>
-                  {row.was === undefined ? copy.newRecord : show(row.was)}
+                  {was === undefined ? copy.newRecord : show(was)}
                 </span>
               </div>
               <div className="review-wasnow-row">
-                <span>{copy.nowLabel}</span>
+                <span>
+                  {entry.op === "choice" ? copy.pickedLabel : copy.nowLabel}
+                </span>
                 <strong className={mono ? "review-value-mono" : undefined}>
                   {show(row.now)}
                 </strong>
