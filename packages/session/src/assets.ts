@@ -25,6 +25,11 @@ import {
   type LocationTree,
   type TreeLocation,
 } from "./locations.ts";
+import {
+  type NameplateInput,
+  type NameplateLedger,
+  parseNameplateLedger,
+} from "./nameplate.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
 
 export const assetStates = [
@@ -131,6 +136,8 @@ export interface AssetDetail extends AssetRow, Nameplate, AssetCriticality {
   may_retire: boolean;
   /** Score its criticality now (their roles, and not Retired). */
   may_score: boolean;
+  /** Which fields Hum drafted from a nameplate photo, and what became of each; null for any other add. */
+  nameplate_ai?: NameplateLedger | null;
 }
 
 /**
@@ -145,6 +152,14 @@ export interface NewAsset extends Nameplate {
   asset_type_id: string | null;
   state?: AssetState;
   field_values: AssetValues;
+}
+
+/**
+ * The create body the API takes: a `NewAsset`, and the nameplate reading its
+ * values were checked against (#178). Phone sync sends a plain `NewAsset`.
+ */
+export interface NewAssetRequest extends NewAsset {
+  nameplate?: NameplateInput;
 }
 
 /**
@@ -425,6 +440,7 @@ export function parseAssetDetail(body: unknown, path = "asset"): AssetDetail {
     may_move: bool(body.may_move, `${path}.may_move`),
     may_retire: bool(body.may_retire, `${path}.may_retire`),
     may_score: bool(body.may_score, `${path}.may_score`),
+    nameplate_ai: parseNameplateLedger(body.nameplate_ai),
   };
 }
 

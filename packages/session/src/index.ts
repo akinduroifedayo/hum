@@ -13,6 +13,7 @@ export * from "./labels.ts";
 export * from "./locations.ts";
 export * from "./manage.ts";
 export * from "./media.ts";
+export * from "./nameplate.ts";
 export * from "./people.ts";
 export * from "./region-currency.ts";
 export * from "./review.ts";
