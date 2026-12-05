@@ -1,0 +1,94 @@
+# Hum brand and landing page: brief
+
+**Status:** Approved to start by Ife on 2026-12-05. Written by the product lead. Owner: the design lead. Images: the media lead. Benchmark: the researcher. Build: the builder, once the design is approved.
+
+## Problem
+
+Hum's product is deliberately quiet: black, white and four signal colours (`DESIGN.md`, Quiet Flow). Ife's view: "the product is too bland". Hum has no brand yet: no logo, no colour of its own, no voice, and no public page. The CMMS category's landing pages look alike: stock photos of workers in hard hats, generic dashboards and long feature grids. Ife wants Hum's brand and landing page to be "100x better than any landing page ever for CMMS", provably and not by taste, and nothing that looks like AI slop.
+
+## Who it's for
+
+- **The page:** people who choose and pay for a CMMS: maintenance managers, reliability leads, plant and operations managers. Technicians and IT are the second audience: they judge whether it really works on the floor and whether it can be self-hosted.
+- **The brand:** everyone who touches Hum: the page, the apps, the repo, docs and app store listings.
+
+## Decisions
+
+| Decision | By | Date |
+|---|---|---|
+| Commit to the name Hum. The brand builds on it despite the Dec 2 name check's high-risk rating. | Ife | 2026-12-05 |
+| The page is a classic CMMS landing page that sells Hum as a paid platform (Cloud) and leads with features. Open source and self-hosting are one strong feature, not the headline. | Ife | 2026-12-05 |
+| Brand now, product later. The product stays as it is until the build or pilot is done. The brand then gets applied across the apps in one design pass (the "colour splash"). | Ife | 2026-12-05 |
+| Primary call to action: "Get started" (Cloud). Secondary: "Book a demo". The self-host link goes to the repo. Final wording comes with pricing. | Product lead | 2026-12-05 |
+| Plans are shown as Standard and Enterprise with what each includes, and no prices until pricing is decided (`hum-v1.md`, "Free and paid"). | Product lead | 2026-12-05 |
+
+## Scope
+
+**1. Brand system** (the design lead; `BRAND.md` in the repo, plus the source design files)
+
+- Strategy: positioning in one line, brand promise, personality, and what Hum is not. Start from "the hum of a healthy plant" and the spec's five reasons Hum is better.
+- Voice: tone, words we use and avoid, and headline examples. Plain and confident, no hype.
+- Logo: wordmark, a mark that works at app-icon and favicon size, lockups, clear space, and misuse.
+- Colour: a brand palette that gives Hum its own colour, plus rules for how it will later join the product without clashing with the signal colours (Cobalt, Emerald, Amber, Crimson keep their meanings).
+- Type: a display face for the brand, working with Geist and JetBrains Mono from `DESIGN.md`.
+- Motif and imagery: a signature graphic idea (for example the sound and waveform of a running plant, CAD line drawings, telemetry). Art direction for generated or made images. Iconography, and motion principles.
+- Product application plan, applied later and not now: how the brand will change the apps in the colour-splash pass, shown on 3 to 5 key screens as a target.
+
+**2. Landing page** (the design lead designs it, the builder builds it)
+
+- Desktop and mobile, a complete page:
+  - hero;
+  - the four moments (closing work at the machine, planning the week, PMs worth doing, parts);
+  - never loses a record (offline and sync);
+  - AI with a human sign-off;
+  - every role, on web and phone;
+  - integrations;
+  - open source and self-host;
+  - security and data ownership;
+  - plans;
+  - FAQ;
+  - closing call to action.
+- Product visuals are Hum's real screens, with invented sample data and the brand applied. At launch, every screenshot must match the shipped product.
+- Built in the Hum repo. Previews stay private. Nothing goes on a public domain until Ife approves it.
+
+## Out of scope
+
+- Changing the product's screens or `DESIGN.md` tokens now. That happens in the colour-splash pass after the build or pilot.
+- Publishing, a domain, ads, social posts, launch plans or outreach. Those need Ife's approval.
+- Pricing numbers.
+
+## Acceptance criteria
+
+1. **Benchmark first.** The researcher scores at least 8 CMMS landing pages (including MaintainX, UpKeep, Limble, Fiix, eMaint and Atlas) on a written rubric covering:
+   - the 5-second test: what it is, who it's for, why it's better;
+   - clarity of the call to action;
+   - product proof;
+   - credibility;
+   - visual craft;
+   - distinctiveness;
+   - mobile;
+   - speed.
+
+   The researcher also names the top 3. The rubric is fixed before any Hum design is scored.
+2. **Hum wins blind.** A blind panel of at least 5 independent reviewers (different models or people, none who worked on it) scores the Hum page against the top 3 on that rubric. Hum's median beats each of the three on every criterion. A loss on any criterion means another round.
+3. **5-second test.** At least 4 of 5 fresh reviewers can say what Hum is, who it's for and one reason it's better after 5 seconds on the hero.
+4. **No slop.** The page has none of the following:
+   - stock photos of people;
+   - generic gradient blobs;
+   - fake logos, testimonials, ratings or metrics;
+   - floating AI sparkles;
+   - an image that wasn't art-directed.
+
+   impeccable's anti-pattern audit passes clean, and the design lead signs off every generated image.
+5. **Honest claims.** Every claim on the page maps to a spec rule or a shipped feature. Nothing the spec lists as "not established" is claimed.
+6. **Quality bar.** Mobile Lighthouse scores at least 95 in every category. Largest Contentful Paint (how fast the main content shows) is under 2.0 s on mobile. The page meets WCAG 2.2 AA (the accessibility standard) and works at 200% zoom. It respects reduced motion.
+7. **Brand works small and large.** The mark is legible at 16 px and as an app icon, works in one colour and in dark mode, and the palette passes AA contrast for text.
+8. **Ife approves** the brand direction (from 2 to 3 real options) before the full system, and the final page before it is built.
+
+## Order
+
+1. Benchmark (researcher) and brand strategy (design lead) start in parallel.
+2. Two to three brand directions, each shown on the hero and one product screen. Ife picks one.
+3. The full brand system, the landing page design and generated imagery are built out.
+4. Blind panel and 5-second test. Iterate until the criteria pass.
+5. Ife approves. The builder builds the page; the builder's normal gates apply.
+6. Later, after the build or pilot: the colour-splash pass on the product (its own spec).

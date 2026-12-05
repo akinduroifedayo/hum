@@ -537,6 +537,24 @@ describe("audit trail (#74, Foundation rule 13)", () => {
         ),
       );
 
+    const edited = await call(manager, `/api/locations/${location.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name: h.admin }),
+    });
+    assert.equal(edited.status, 200);
+    for (const response of [
+      await trail(admin),
+      await trail(admin, { table: "location", record: location.id }),
+    ]) {
+      const edit = response.body.entries.find(
+        (entry) => entry.recordId === location.id && entry.action === "Edited",
+      );
+      assert.deepEqual(
+        edit?.fields.find((field) => field.name === "Name"),
+        { name: "Name", before: managerId, after: h.admin },
+      );
+    }
+
     // A stored reopening can have a different actor from the prior resolver.
     await withActor(h.pool, h.admin, (tx) =>
       updateRecord(tx, "sync_conflict", conflict.id, {

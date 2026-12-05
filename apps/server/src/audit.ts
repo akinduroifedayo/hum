@@ -559,6 +559,14 @@ type AuditName = {
 };
 
 const CLASH_REFERENCE_FIELDS = ["parent_id", "location_id", "asset_type_id"];
+const AUDIT_REFERENCE_FIELDS = new Set([
+  ...CLASH_REFERENCE_FIELDS,
+  "access_ended_by",
+  "person_id",
+  "asset_id",
+  "near_asset_id",
+  "sub_type_id",
+]);
 
 async function readNames(
   db: Db,
@@ -570,16 +578,7 @@ async function readNames(
   const uuid = new RegExp(UUID_RE, "i");
   for (const row of rows)
     for (const value of [row.before_value, row.after_value])
-      for (const key of [
-        "location_id",
-        "parent_id",
-        "asset_type_id",
-        "access_ended_by",
-        "person_id",
-        "asset_id",
-        "near_asset_id",
-        "sub_type_id",
-      ]) {
+      for (const key of AUDIT_REFERENCE_FIELDS) {
         const id = value?.[key];
         if (typeof id === "string" && uuid.test(id)) ids.add(id);
       }
@@ -805,7 +804,9 @@ function display(
     return answers ? criticalityText(answers) : null;
   }
   if (typeof value === "string") {
-    const record = names.get(value);
+    const record = AUDIT_REFERENCE_FIELDS.has(key)
+      ? names.get(value)
+      : undefined;
     return record
       ? [record.code, record.name].filter(Boolean).join(" ")
       : value;
@@ -1011,14 +1012,13 @@ function fieldsOf(
           : (resolvers.get(value) ?? "Unknown person");
       if (key === "resolved_at" && Number.isFinite(Date.parse(value)))
         return siteClock(value, timeZone);
-      if (
-        key === "resolved_value" &&
-        correctionFor(
-          String(row.after_value.table_name),
-          String(row.after_value.field),
-        ) === "text"
-      )
-        return value;
+      if (key === "resolved_value") {
+        const field = String(row.after_value.field);
+        if (correctionFor(String(row.after_value.table_name), field) === "text")
+          return value;
+        if (CLASH_REFERENCE_FIELDS.includes(field))
+          return display(field, value, names, emails);
+      }
       if (key === "status") {
         if (value === "open") return "Open";
         if (value === "resolved") return "Settled";
