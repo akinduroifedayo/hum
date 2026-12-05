@@ -18,7 +18,7 @@ import { MovePicker } from "../locations/MovePicker";
 import type { Tree } from "../locations/view.ts";
 import { buttonLook } from "../primitives.ts";
 import { Icon } from "../shell/icons";
-import { screenMargin, touchTarget } from "../shell/layout.ts";
+import { largeTextScale, screenMargin, touchTarget } from "../shell/layout.ts";
 import { EmptyState } from "../shell/parts";
 import { HumText, Press, useShell } from "../shell/ui";
 import {
@@ -1168,11 +1168,12 @@ function RecordLine({
   record: RecordRef | null;
   actions: InboxActions;
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale } = useShell();
   if (!record) return null;
+  const stacked = fontScale >= largeTextScale;
   return (
-    <View style={styles.recordLine}>
-      <View style={styles.fill}>
+    <View style={[styles.recordLine, stacked && styles.recordLineStacked]}>
+      <View style={stacked ? undefined : styles.fill}>
         {record.code ? (
           <HumText type="meta" mono color={colors.textMuted}>
             {record.code}
@@ -1487,6 +1488,7 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   recordLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  recordLineStacked: { flexDirection: "column", alignItems: "stretch" },
   footer: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
   choiceCard: { gap: spacing.sm },
   fill: { flex: 1 },
