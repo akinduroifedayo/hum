@@ -706,7 +706,11 @@ function FlagDetail({
           </HumText>
         </View>
       ) : null}
-      <Group title={words.whatYouSent}>
+      <Group
+        title={
+          mine ? words.whatYouSent : words.whatRaiserSent(flag.raised_by_name)
+        }
+      >
         <Fact
           label={words.location}
           value={place?.name ?? ""}

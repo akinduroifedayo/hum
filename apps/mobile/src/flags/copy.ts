@@ -78,6 +78,7 @@ export const flagCopy = {
 
   youFlagged: (date: string) => `You flagged this on ${date}.`,
   whatYouSent: "What you sent",
+  whatRaiserSent: (name: string) => `What ${name} sent`,
   whyDismissed: "Why it was dismissed",
   withdrawnBy: (name: string) => `Withdrawn by ${name}`,
   addedAs: (asset: string) => `Added as ${asset}`,
