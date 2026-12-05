@@ -1,10 +1,12 @@
 import {
+  type AcceptEffect,
   acceptEffect,
   type ConflictDetail,
   can,
   correctionFor,
   type FieldReview,
   fieldReviewsOf,
+  isNoteEffect,
   type Keep,
   parseConflictCommand,
   parseConflictRow,
@@ -113,7 +115,12 @@ function recordRef(
     table,
     id,
     code: typeof record.data.code === "string" ? record.data.code : null,
-    name: typeof record.data.name === "string" ? record.data.name : "",
+    name:
+      typeof record.data.name === "string"
+        ? record.data.name
+        : typeof record.data.title === "string"
+          ? record.data.title
+          : "",
   };
 }
 
@@ -281,7 +288,11 @@ function lateItems(
       record: recordRef(store, entry.table_name, entry.record_id),
       now: {
         state:
-          typeof target?.data.state === "string" ? target.data.state : null,
+          typeof target?.data.state === "string"
+            ? target.data.state
+            : typeof target?.data.status === "string"
+              ? target.data.status
+              : null,
         version: target?.version ?? 0,
         ...(target ? { fields: target.data } : {}),
       },
@@ -300,8 +311,12 @@ function lateItems(
   return { review: review.sort(oldest), sent: sent.sort(oldest) };
 }
 
+export function acceptEffectOf(item: LateItem): AcceptEffect {
+  return acceptEffect(item.entry, item.now.state);
+}
+
 export function acceptsAsNote(item: LateItem): boolean {
-  return acceptEffect(item.entry, item.now.state) === "note";
+  return isNoteEffect(acceptEffectOf(item));
 }
 
 /**

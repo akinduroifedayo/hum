@@ -233,6 +233,7 @@ const CORRECTIONS: Record<string, Record<string, Correction>> = {
     serial_number: "text",
     installed_on: "date",
   },
+  work_order: { title: "text", description: "text" },
 };
 
 export function correctionFor(table: string, field: string): Correction | null {
@@ -251,6 +252,14 @@ const FIELD_LABELS: Record<string, Record<string, string>> = {
     installed_on: "Installed",
     asset_type_id: "Asset type",
     field_values: "Type fields",
+  },
+  work_order: {
+    title: "Title",
+    work_type: "Work type",
+    sub_type_id: "Sub-type",
+    description: "Description",
+    estimated_hours: "Estimated duration",
+    status: "Status",
   },
 };
 
@@ -336,6 +345,7 @@ export function correctedValue(
       ? { value: trimmed === "" ? null : trimmed }
       : null;
   if (kind !== "text") return null;
-  if (field === "name") return trimmed === "" ? null : { value: trimmed };
+  if (field === "name" || field === "title")
+    return trimmed === "" ? null : { value: trimmed };
   return { value: trimmed === "" ? null : trimmed };
 }

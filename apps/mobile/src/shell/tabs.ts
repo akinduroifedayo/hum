@@ -17,8 +17,8 @@ export const tabs: readonly Tab[] = [
   {
     id: "today",
     label: tabLabels.today,
-    built: false,
-    message: comingLater.today,
+    built: true,
+    add: { needs: "planWorkOrders" },
   },
   {
     id: "assets",

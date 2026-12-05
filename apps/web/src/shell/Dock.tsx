@@ -201,6 +201,7 @@ function AccountMenu({
 }
 
 export type ShellPage =
+  | "work-orders"
   | "assets"
   | "sites"
   | "people"
@@ -235,7 +236,8 @@ export function Dock({
   const site = currentSite(session);
   const role = currentRole(session);
   const admin = managesSites(session);
-  const managing = page !== "assets" && page !== "conflicts";
+  const managing =
+    page !== "assets" && page !== "work-orders" && page !== "conflicts";
   const [tip, setTip] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -297,14 +299,15 @@ export function Dock({
               <DockButton
                 tooltip={moduleTooltip(m)}
                 label={m.label}
-                className={`dock-tile${m.built ? (page === "assets" ? " is-active" : "") : " is-unbuilt"}`}
-                current={m.built && page === "assets"}
+                className={`dock-tile${m.built ? (page === m.id ? " is-active" : "") : " is-unbuilt"}`}
+                current={m.built && page === m.id}
                 order={i + 2}
                 {...tipFor(m.id)}
                 onPress={() => {
                   const message = moduleMessage(m);
                   if (message) notify(message);
-                  else onPage("assets");
+                  else if (m.id === "work-orders" || m.id === "assets")
+                    onPage(m.id);
                 }}
               >
                 <Icon id={m.icon} size={20} />

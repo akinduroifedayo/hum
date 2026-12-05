@@ -102,7 +102,13 @@ export const conflictsCopy = {
   fieldsNeedReview: (n: number) => `${n} fields need review`,
   settleInInbox: "Settle in Conflict Inbox",
   noun: (table: string) =>
-    table === "location" ? "location" : table === "asset" ? "asset" : "record",
+    table === "location"
+      ? "location"
+      : table === "asset"
+        ? "asset"
+        : table === "work_order"
+          ? "work order"
+          : "record",
   reviewQueue: "Review queue",
   lateEntry: "Late entry",
   lateEntries: "Late entries",
@@ -114,9 +120,16 @@ export const conflictsCopy = {
   locations: "Locations",
   afterRetired: "After it was Retired",
   afterAccessEnded: "After access ended",
+  afterClosed: "After it was Closed",
+  afterCancelled: "After it was Cancelled",
+  workOrders: "Work orders",
   rowWhy: (why: string, name: string) => `${why} · ${name}`,
   lateTitleRetired: (noun: string) => `Arrived after this ${noun} was Retired`,
   lateTitleAccess: (name: string) => `Arrived after ${name}’s access ended`,
+  lateTitleLocked: (status: "Closed" | "Cancelled") =>
+    `Arrived after this work order was ${status}`,
+  workOrderWas: (name: string, status: "Closed" | "Cancelled") =>
+    `${name} was ${status}`,
   lateBody: (name: string, made: string, received: string) =>
     `${name} made this at ${made} and it reached Hum at ${received}. Nothing changes until someone decides.`,
   lateChoiceBody: (
@@ -135,6 +148,8 @@ export const conflictsCopy = {
   sent: "Sent",
   whyItsLate: "Why it’s late",
   keepAsNote: "Keep as note (fields unchanged)",
+  acceptAndReopen: "Accept & reopen",
+  acceptAndAttach: "Accept & attach (status unchanged)",
   accept: "Accept",
   reject: "Reject",
   rejectWithReason: "Reject with reason",

@@ -1,5 +1,4 @@
 export const comingLater = {
-  today: "Work orders are coming in a later version.",
   parts: "Parts are coming in a later version.",
   account: "Your account is coming in a later version.",
 };

@@ -12,6 +12,7 @@ import "./audit.css";
 import "./labels.css";
 import "./conflicts.css";
 import "./flags.css";
+import "./work-orders.css";
 import "./ai.css";
 import { can, type Role, sampleSession, withRole } from "@hum/session";
 import { StrictMode, useMemo, useState, useSyncExternalStore } from "react";

@@ -1,4 +1,10 @@
-import { acceptEffect, type LateReason, type ReviewDetail } from "@hum/session";
+import {
+  type AcceptEffect,
+  acceptEffect,
+  isNoteEffect,
+  type LateReason,
+  type ReviewDetail,
+} from "@hum/session";
 import type {
   ConflictsView,
   InboxChange,
@@ -41,18 +47,34 @@ export function reviewQueueOf(
   };
 }
 
+const WHY_LATE: Record<LateReason, string> = {
+  retired: copy.afterRetired,
+  access_ended: copy.afterAccessEnded,
+  closed: copy.afterClosed,
+  cancelled: copy.afterCancelled,
+};
+
 export function whyLate(reason: LateReason): string {
-  return reason === "retired" ? copy.afterRetired : copy.afterAccessEnded;
+  return WHY_LATE[reason];
+}
+
+const ACCEPT_LABELS: Record<AcceptEffect, string> = {
+  keep_as_note: copy.keepAsNote,
+  attach_as_note: copy.acceptAndAttach,
+  reopen_then_apply: copy.acceptAndReopen,
+  apply: copy.accept,
+};
+
+function effectOf(item: ReviewItem): AcceptEffect {
+  return acceptEffect(item.entry, item.record?.state ?? null);
 }
 
 export function acceptLabel(item: ReviewItem): string {
-  return acceptEffect(item.entry, item.record?.state ?? null) === "note"
-    ? copy.keepAsNote
-    : copy.accept;
+  return ACCEPT_LABELS[effectOf(item)];
 }
 
 export function acceptsAsNote(item: ReviewItem): boolean {
-  return acceptEffect(item.entry, item.record?.state ?? null) === "note";
+  return isNoteEffect(effectOf(item));
 }
 
 export function decisionChange(

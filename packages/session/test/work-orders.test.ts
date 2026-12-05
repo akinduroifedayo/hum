@@ -1,0 +1,441 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { acceptEffect, wasNowOf } from "../src/review.ts";
+import { can, type Role, roles } from "../src/roles.ts";
+import {
+  allowedMoves,
+  isLocked,
+  isOpen,
+  moveFrom,
+  moveReasonProblem,
+  nextStatus,
+  parseWorkOrderMove,
+  type WorkOrderMoveKind,
+  type WorkOrderStatus,
+  workOrderMoveAction,
+  workOrderStatuses,
+} from "../src/work-order-lifecycle.ts";
+import {
+  applyWorkOrderMoves,
+  assetWork,
+  estimateProblem,
+  estimateValue,
+  eventKindOf,
+  hoursText,
+  stepperOf,
+  titleProblem,
+  type WorkOrder,
+  type WorkOrderEvent,
+  workOrderLists,
+  workOrderOf,
+} from "../src/work-orders.ts";
+
+const may = (role: Role) => (action: Parameters<typeof can>[1]) =>
+  can(role, action);
+const kinds = (status: WorkOrderStatus, role: Role) =>
+  allowedMoves(status, may(role)).map((m) => `${m.kind}→${m.to}`);
+
+describe("work order moves (WO rules 1, 10, 12 and 24)", () => {
+  it("goes forward one step at a time from Approved to Closed", () => {
+    const path: Array<[WorkOrderStatus, WorkOrderMoveKind, WorkOrderStatus]> = [
+      ["approved", "plan", "planned"],
+      ["planned", "schedule", "scheduled"],
+      ["scheduled", "start", "in_progress"],
+      ["in_progress", "complete", "complete"],
+      ["complete", "close", "closed"],
+    ];
+    for (const [from, kind, to] of path)
+      assert.equal(nextStatus(from, kind)?.to, to, `${from} ${kind}`);
+    assert.equal(nextStatus("approved", "schedule"), null);
+    assert.equal(nextStatus("approved", "start"), null);
+    assert.equal(nextStatus("scheduled", "close"), null);
+  });
+
+  it("moves back one step only from Planned, Scheduled, In progress and Complete, with a reason", () => {
+    assert.deepEqual(
+      workOrderStatuses.flatMap((s) => {
+        const back = nextStatus(s, "back");
+        return back ? [`${s}→${back.to}:${back.reason}`] : [];
+      }),
+      [
+        "planned→approved:true",
+        "scheduled→planned:true",
+        "in_progress→scheduled:true",
+        "complete→in_progress:true",
+      ],
+    );
+  });
+
+  it("cancels only before Complete, with a reason, and never reopens a Cancelled one", () => {
+    for (const s of [
+      "approved",
+      "planned",
+      "scheduled",
+      "in_progress",
+    ] as const)
+      assert.deepEqual(nextStatus(s, "cancel"), {
+        to: "cancelled",
+        action: "moveBackOrCancelWorkOrders",
+        reason: true,
+      });
+    for (const s of ["complete", "closed", "cancelled"] as const)
+      assert.equal(nextStatus(s, "cancel"), null, s);
+    assert.equal(nextStatus("cancelled", "reopen"), null);
+  });
+
+  it("reopens a Closed one to In progress with a reason, and nothing else moves a locked one", () => {
+    assert.deepEqual(nextStatus("closed", "reopen"), {
+      to: "in_progress",
+      action: "closeWorkOrders",
+      reason: true,
+    });
+    for (const role of roles) {
+      assert.deepEqual(
+        kinds("cancelled", role),
+        [],
+        `${role} on a Cancelled one`,
+      );
+      assert.ok(
+        kinds("closed", role).every((k) => k === "reopen→in_progress"),
+        role,
+      );
+    }
+    assert.ok(isLocked("closed") && isLocked("cancelled"));
+    assert.ok(!isOpen("cancelled") && isOpen("complete"));
+  });
+
+  it("offers each role only the moves its row allows (product lead, 2026-12-05)", () => {
+    const table: Record<Role, Record<string, string[]>> = {
+      Requester: {},
+      Viewer: {},
+      Technician: {
+        scheduled: ["start→in_progress"],
+        in_progress: ["complete→complete"],
+      },
+      "Team lead": {
+        scheduled: ["start→in_progress"],
+        in_progress: ["complete→complete"],
+      },
+      Planner: {
+        approved: ["plan→planned", "cancel→cancelled"],
+        planned: ["schedule→scheduled", "back→approved", "cancel→cancelled"],
+        scheduled: ["start→in_progress", "back→planned", "cancel→cancelled"],
+        in_progress: [
+          "complete→complete",
+          "back→scheduled",
+          "cancel→cancelled",
+        ],
+        complete: ["back→in_progress"],
+      },
+      Storekeeper: {},
+      Supervisor: {
+        approved: ["cancel→cancelled"],
+        planned: ["back→approved", "cancel→cancelled"],
+        scheduled: ["start→in_progress", "back→planned", "cancel→cancelled"],
+        in_progress: [
+          "complete→complete",
+          "back→scheduled",
+          "cancel→cancelled",
+        ],
+        complete: ["close→closed", "back→in_progress"],
+        closed: ["reopen→in_progress"],
+      },
+      Manager: { complete: ["close→closed"], closed: ["reopen→in_progress"] },
+      Admin: { complete: ["close→closed"], closed: ["reopen→in_progress"] },
+    };
+    for (const role of roles)
+      for (const status of [
+        "approved",
+        "planned",
+        "scheduled",
+        "in_progress",
+        "complete",
+        "closed",
+        "cancelled",
+      ] as const)
+        assert.deepEqual(
+          kinds(status, role),
+          table[role][status] ?? [],
+          `${role} from ${status}`,
+        );
+  });
+
+  it("names one role table row per kind of move", () => {
+    assert.deepEqual(workOrderMoveAction, {
+      plan: "planWorkOrders",
+      schedule: "planWorkOrders",
+      start: "startAndCompleteWork",
+      complete: "startAndCompleteWork",
+      close: "closeWorkOrders",
+      back: "moveBackOrCancelWorkOrders",
+      cancel: "moveBackOrCancelWorkOrders",
+      reopen: "closeWorkOrders",
+    });
+  });
+
+  it("reads a move from the wire only when it is exactly one, with the reason its kind needs", () => {
+    assert.deepEqual(parseWorkOrderMove({ kind: "plan", from: "approved" }), {
+      kind: "plan",
+      from: "approved",
+    });
+    assert.deepEqual(
+      parseWorkOrderMove({ kind: "cancel", from: "planned", reason: "Dup" }),
+      { kind: "cancel", from: "planned", reason: "Dup" },
+    );
+    assert.equal(parseWorkOrderMove({ kind: "cancel", from: "planned" }), null);
+    assert.equal(
+      parseWorkOrderMove({ kind: "plan", from: "approved", reason: "x" }),
+      null,
+    );
+    assert.equal(parseWorkOrderMove({ kind: "plan", from: "done" }), null);
+    assert.equal(parseWorkOrderMove({ kind: "skip", from: "approved" }), null);
+    assert.equal(moveReasonProblem("   "), "blank");
+    assert.equal(moveReasonProblem("x".repeat(501)), "too_long");
+    assert.equal(moveReasonProblem(" Parts arrived damaged "), null);
+  });
+});
+
+describe("work order fields", () => {
+  it("needs a title and reads an estimate in hours", () => {
+    assert.equal(titleProblem("  "), "blank");
+    assert.equal(titleProblem("Replace drive belt"), null);
+    assert.equal(estimateProblem(""), null);
+    assert.equal(estimateProblem("2.5"), null);
+    assert.equal(estimateProblem("2,25"), null);
+    assert.equal(estimateValue("2,25"), 2.25);
+    for (const bad of ["0", "-1", "abc", "2.555", "10000"])
+      assert.equal(estimateProblem(bad), "not_hours", bad);
+    assert.equal(hoursText(2.5), "2.5 h");
+    assert.equal(hoursText(3), "3 h");
+  });
+
+  it("reads a work order from a sync row and an API answer alike", () => {
+    const row = order({ code: "", estimated_hours: "2.50" as never });
+    const read = workOrderOf(row);
+    assert.equal(read?.code, null);
+    assert.equal(read?.estimated_hours, 2.5);
+    assert.equal(workOrderOf({ ...row, status: "done" }), null);
+  });
+});
+
+const SITE = "00000000-0000-4000-8000-000000000d02";
+let n = 0;
+function order(over: Partial<WorkOrder> = {}): WorkOrder {
+  n++;
+  return {
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    site_id: SITE,
+    code: `WO-${String(n).padStart(4, "0")}`,
+    asset_id: null,
+    location_id: "00000000-0000-4000-8000-0000000000aa",
+    title: `Work ${n}`,
+    work_type: "corrective",
+    sub_type_id: null,
+    description: null,
+    estimated_hours: null,
+    status: "approved",
+    status_since: "2026-12-01T09:00:00.000Z",
+    created_by: "planner",
+    created_at: `2026-12-01T09:${String(n % 60).padStart(2, "0")}:00.000Z`,
+    version: 1,
+    ...over,
+  };
+}
+
+function event(
+  kind: WorkOrderEvent["kind"],
+  from: WorkOrderStatus | null,
+  to: WorkOrderStatus,
+  at: string,
+  over: Partial<WorkOrderEvent> = {},
+): WorkOrderEvent {
+  n++;
+  return {
+    id: `e${n}`,
+    site_id: SITE,
+    work_order_id: "w",
+    kind,
+    from_status: from,
+    to_status: to,
+    reason: null,
+    role: "Planner",
+    company_role: false,
+    actor_name: "Priya Nair",
+    made_at: null,
+    made_offline: false,
+    created_at: at,
+    ...over,
+  };
+}
+
+describe("status history", () => {
+  it("dates each step it reached, and a move back clears the steps after", () => {
+    const events = [
+      event("created", null, "approved", "2026-12-01T09:12:00Z"),
+      event("moved", "approved", "planned", "2026-12-01T10:00:00Z"),
+      event("moved", "planned", "scheduled", "2026-12-02T08:00:00Z"),
+      event("moved_back", "scheduled", "planned", "2026-12-02T09:00:00Z", {
+        reason: "Shift changed",
+      }),
+    ];
+    assert.deepEqual(
+      stepperOf("planned", events).map((s) => [s.status, s.state, s.at]),
+      [
+        ["approved", "done", "2026-12-01T09:12:00Z"],
+        ["planned", "current", "2026-12-02T09:00:00Z"],
+        ["scheduled", "future", null],
+        ["in_progress", "future", null],
+        ["complete", "future", null],
+        ["closed", "future", null],
+      ],
+    );
+  });
+
+  it("dates an offline step by when the device made it, unless the device clock was ahead", () => {
+    const events = [
+      event("created", null, "approved", "2026-12-01T09:00:00Z"),
+      event("moved", "approved", "planned", "2026-12-01T12:00:00Z", {
+        made_at: "2026-12-01T10:30:00Z",
+        made_offline: true,
+      }),
+      event("moved", "planned", "scheduled", "2026-12-01T13:00:00Z", {
+        made_at: "2026-12-01T15:00:00Z",
+      }),
+    ];
+    const steps = stepperOf("scheduled", events);
+    assert.equal(steps[1]?.at, "2026-12-01T10:30:00Z");
+    assert.equal(steps[2]?.at, "2026-12-01T13:00:00Z");
+  });
+
+  it("shows a Cancelled one where it was, with no current step", () => {
+    const events = [
+      event("created", null, "approved", "2026-12-01T09:00:00Z"),
+      event("moved", "approved", "planned", "2026-12-01T10:00:00Z"),
+      event("cancelled", "planned", "cancelled", "2026-12-01T11:00:00Z", {
+        reason: "Duplicate",
+      }),
+    ];
+    assert.deepEqual(
+      stepperOf("cancelled", events).map((s) => s.state),
+      ["done", "done", "future", "future", "future", "future"],
+    );
+  });
+
+  it("names each change's kind the way the database does", () => {
+    assert.equal(eventKindOf("approved", "planned"), "moved");
+    assert.equal(eventKindOf("scheduled", "planned"), "moved_back");
+    assert.equal(eventKindOf("complete", "in_progress"), "moved_back");
+    assert.equal(eventKindOf("closed", "in_progress"), "reopened");
+    assert.equal(eventKindOf("planned", "cancelled"), "cancelled");
+    assert.equal(eventKindOf("complete", "closed"), "closed");
+  });
+});
+
+describe("lists", () => {
+  it("keeps Closed and Cancelled out of open work", () => {
+    const a = order({ status: "in_progress" });
+    const b = order({ status: "approved" });
+    const c = order({
+      status: "closed",
+      status_since: "2026-12-03T00:00:00Z",
+    });
+    const d = order({
+      status: "cancelled",
+      status_since: "2026-12-04T00:00:00Z",
+    });
+    const lists = workOrderLists([b, c, a, d]);
+    assert.deepEqual(
+      lists.open.map((w) => w.id),
+      [a.id, b.id],
+    );
+    assert.deepEqual(
+      lists.closed.map((w) => w.id),
+      [d.id, c.id],
+    );
+  });
+
+  it("lists an asset's open work and history, its child assets included", () => {
+    const motor = "00000000-0000-4000-8000-0000000000b1";
+    const child = "00000000-0000-4000-8000-0000000000b2";
+    const open = order({ asset_id: motor });
+    const childWork = order({ asset_id: child, status: "scheduled" });
+    const done = order({ asset_id: motor, status: "closed" });
+    const elsewhere = order({ asset_id: null });
+    const work = assetWork(
+      [open, childWork, done, elsewhere],
+      new Set([motor, child]),
+    );
+    assert.deepEqual(
+      work.open.map((w) => w.id).sort(),
+      [open.id, childWork.id].sort(),
+    );
+    assert.deepEqual(
+      work.history.map((w) => w.id),
+      [done.id],
+    );
+  });
+});
+
+describe("a phone's queued moves", () => {
+  it("shows each move the way Hum will, dated on the device, and skips one that no longer fits", () => {
+    const w = order({ status: "approved" });
+    const shown = applyWorkOrderMoves(
+      [w],
+      [
+        {
+          work_order_id: w.id,
+          change_id: "c1",
+          move: moveFrom("approved", "plan"),
+          at: "2026-12-01T10:00:00.000Z",
+        },
+        {
+          work_order_id: w.id,
+          change_id: "c2",
+          move: moveFrom("approved", "plan"),
+          at: "2026-12-01T10:01:00.000Z",
+        },
+        {
+          work_order_id: w.id,
+          change_id: "c3",
+          move: moveFrom("planned", "cancel", " Not needed "),
+          at: "2026-12-01T10:02:00.000Z",
+        },
+      ],
+      { name: "Priya Nair", role: "Planner" },
+    );
+    assert.equal(shown.orders[0]?.status, "cancelled");
+    assert.deepEqual(
+      shown.events.map((e) => [e.id, e.kind, e.reason, e.made_offline]),
+      [
+        ["c1", "moved", null, true],
+        ["c3", "cancelled", "Not needed", true],
+      ],
+    );
+  });
+});
+
+describe("late entries on work orders (WO rule 18)", () => {
+  it("reopens a Closed one and attaches to a Cancelled one with its status unchanged", () => {
+    const closed = { late_reason: "closed", table_name: "work_order" } as const;
+    const cancelled = {
+      late_reason: "cancelled",
+      table_name: "work_order",
+    } as const;
+    assert.equal(acceptEffect(closed, "closed"), "reopen_then_apply");
+    assert.equal(acceptEffect(closed, "in_progress"), "apply");
+    assert.equal(acceptEffect(cancelled, "cancelled"), "attach_as_note");
+    assert.equal(acceptEffect(closed, "cancelled"), "attach_as_note");
+  });
+
+  it("shows a late status move as Was and Now", () => {
+    const entry = {
+      table_name: "work_order",
+      op: "command",
+      fields: { kind: "start", from: "scheduled" },
+      late_was: { status: "closed" },
+    } as unknown as Parameters<typeof wasNowOf>[0];
+    assert.deepEqual(wasNowOf(entry), [
+      { field: "Status", was: "Closed", now: "In progress" },
+    ]);
+  });
+});

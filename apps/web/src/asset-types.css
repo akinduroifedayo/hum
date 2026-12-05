@@ -851,6 +851,9 @@ button.at-crumb {
   background: var(--bg-elevated);
   border-radius: 0 0 var(--radius-sheet) var(--radius-sheet);
 }
+.at-dialog-head + .at-dialog-foot {
+  border-top: 0;
+}
 .at-dialog-foot .hum-btn {
   flex-shrink: 0;
   height: var(--height-btn-primary);

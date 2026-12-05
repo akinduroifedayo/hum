@@ -27,6 +27,7 @@ import { hashPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
+import { createWorkOrdersService } from "../src/work-orders.ts";
 
 export const PASSWORD = "sample password for tests";
 
@@ -34,7 +35,8 @@ export const WRITABLE_SITES: readonly SyncedTable[] = SYNC_REGISTRY.map(
   (t): SyncedTable =>
     t.table === "site"
       ? {
-          ...t,
+          table: t.table,
+          scope: "self",
           ops: ["update"],
           writable: ["name", "time_zone", "currency"],
           needs: "membership",
@@ -78,6 +80,7 @@ export function services(
     people: createPeopleService({ pool, auth }),
     labels: createLabelsService({ pool, fonts: nodeLabelFonts }),
     flags: createFlagsService({ pool }),
+    workOrders: createWorkOrdersService({ pool }),
   };
 }
 

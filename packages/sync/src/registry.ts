@@ -3,6 +3,7 @@ import {
   assetCommandAction,
   conflictCommandAction,
   flagCommandAction,
+  workOrderMoveAction,
 } from "@hum/session";
 import type { Op } from "./protocol.ts";
 
@@ -12,8 +13,8 @@ interface TableBase {
   scope: "self" | "site_id";
 }
 
-/** Devices only read it. `addOnly`: an add-only table, whose rows never change. */
-interface ReadOnlyTable extends TableBase {
+interface ReadOnlyTable extends Omit<TableBase, "scope"> {
+  scope: TableBase["scope"] | "organisation";
   ops: readonly [];
   writable: readonly [];
   addOnly?: true;
@@ -32,6 +33,7 @@ interface WritableTable extends TableBase {
    * change arrives. "membership": any member may write (test registries).
    */
   needs: Action | "membership";
+  creates?: Action;
   /**
    * With op `command`: each command kind a device may send, and the role
    * table row it needs (instead of `needs`).
@@ -127,4 +129,40 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     writable: [],
     addOnly: true,
   },
+  {
+    table: "work_sub_type",
+    scope: "organisation",
+    ops: [],
+    writable: [],
+  },
+  {
+    table: "work_order",
+    scope: "site_id",
+    ops: ["create", "update", "command"],
+    writable: [
+      "title",
+      "work_type",
+      "sub_type_id",
+      "description",
+      "estimated_hours",
+    ],
+    createOnly: ["asset_id", "location_id", "status"],
+    needs: "editWorkOrders",
+    creates: "planWorkOrders",
+    commands: workOrderMoveAction,
+  },
+  {
+    table: "work_order_event",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+    addOnly: true,
+  },
 ];
+
+export function needsFor(
+  entry: Extract<SyncedTable, { needs: unknown }>,
+  op: Op,
+): Action | "membership" {
+  return op === "create" && entry.creates ? entry.creates : entry.needs;
+}

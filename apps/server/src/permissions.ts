@@ -126,6 +126,46 @@ export const ROUTE_RULES = {
   // Its taker, a handler, or a reader of the asset it was kept on.
   "GET /api/flag-photos/:id": read,
   "GET /api/assets/:id/flags": read,
+  "GET /api/sites/:siteId/work-orders": read,
+  "POST /api/sites/:siteId/work-orders": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
+  "GET /api/work-orders/:id": read,
+  "PATCH /api/work-orders/:id": { kind: "action", action: "editWorkOrders" },
+  "POST /api/work-orders/:id/plan": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
+  "POST /api/work-orders/:id/schedule": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
+  "POST /api/work-orders/:id/start": {
+    kind: "action",
+    action: "startAndCompleteWork",
+  },
+  "POST /api/work-orders/:id/complete": {
+    kind: "action",
+    action: "startAndCompleteWork",
+  },
+  "POST /api/work-orders/:id/close": {
+    kind: "action",
+    action: "closeWorkOrders",
+  },
+  "POST /api/work-orders/:id/back": {
+    kind: "action",
+    action: "moveBackOrCancelWorkOrders",
+  },
+  "POST /api/work-orders/:id/cancel": {
+    kind: "action",
+    action: "moveBackOrCancelWorkOrders",
+  },
+  "POST /api/work-orders/:id/reopen": {
+    kind: "action",
+    action: "closeWorkOrders",
+  },
+  "GET /api/assets/:id/work-orders": read,
   "GET /api/sites/:siteId/ai": { kind: "action", action: "editSites" },
   "PATCH /api/sites/:siteId/ai/features": {
     kind: "action",

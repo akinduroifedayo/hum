@@ -101,6 +101,7 @@ export function WorkSheet({
   rail,
   labels,
   onFlag,
+  assetWork,
 }: {
   siteName: string;
   siteCode: string;
@@ -130,6 +131,7 @@ export function WorkSheet({
     location_id: string | null;
     near_asset_id: string | null;
   }) => void;
+  assetWork?: (asset: AssetRow) => ReactNode;
 }) {
   const { state, dispatch, editable, startAdd } = locations;
   const { load, selected, edit, notice } = state;
@@ -464,6 +466,7 @@ export function WorkSheet({
             asset={asset}
             assets={assets}
             labelSelection={labels?.selection}
+            work={assetWork?.(asset)}
           />
         ) : load.kind === "loading" ? (
           <SheetSkeleton />

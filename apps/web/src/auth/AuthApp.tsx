@@ -56,6 +56,7 @@ import { mayManagePeople } from "../people-model.ts";
 import { Shell, type ShellPeople, type ShellSites } from "../shell/Shell.tsx";
 import { type SiteChoices, siteChoices, usableLocale } from "../site-fields.ts";
 import { createSitesApi } from "../sites-api.ts";
+import { createWorkOrdersApi } from "../work-orders-api.ts";
 import { AuthFrame } from "./AuthFrame.tsx";
 import { ChooseSiteSheet } from "./ChooseSiteSheet.tsx";
 import { FirstRunSheet } from "./FirstRunSheet.tsx";
@@ -146,6 +147,7 @@ export function AuthApp() {
   const labelsApi = useMemo(() => createLabelsApi(), []);
   const conflicts = useMemo(() => ({ api: createConflictsApi() }), []);
   const flags = useMemo(() => ({ api: createFlagsApi() }), []);
+  const workOrders = useMemo(() => ({ api: createWorkOrdersApi() }), []);
   const ai = useMemo(() => ({ api: createAiApi() }), []);
   const store = useMemo(browserStore, []);
   const [state, dispatch] = useReducer(authReducer, store, (s) =>
@@ -427,6 +429,7 @@ export function AuthApp() {
           labels={{ api: labelsApi, units: screen.view.organisation.units }}
           conflicts={conflicts}
           flags={flags}
+          workOrders={workOrders}
           ai={ai}
           email={screen.view.person.email}
           sync={{ kind: "synced" }}

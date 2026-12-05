@@ -101,7 +101,7 @@ describe("audit page parsing", () => {
 
   it("refuses an unknown kind or source rather than guessing", () => {
     assert.throws(() =>
-      parseAuditPage({ ...page, entries: [{ ...entry, kind: "Work orders" }] }),
+      parseAuditPage({ ...page, entries: [{ ...entry, kind: "PMs" }] }),
     );
     assert.throws(() =>
       parseAuditPage({ ...page, entries: [{ ...entry, source: "Robot" }] }),

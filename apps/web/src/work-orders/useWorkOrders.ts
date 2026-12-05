@@ -1,0 +1,140 @@
+import type {
+  WorkOrderChanges,
+  WorkOrderDetail,
+  WorkOrderMove,
+  WorkOrdersView,
+} from "@hum/session";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  CreateWorkOrder,
+  WorkOrdersApi,
+  WorkOrdersFailure,
+  WorkOrdersResult,
+} from "../work-orders-api.ts";
+import {
+  type DetailState,
+  detailAfter,
+  withOrder,
+} from "../work-orders-model.ts";
+
+export type ListState =
+  | { kind: "loading" }
+  | { kind: "loaded"; view: WorkOrdersView; at: string }
+  | {
+      kind: "failed";
+      failure: WorkOrdersFailure;
+      view: WorkOrdersView | null;
+      at: string | null;
+    };
+
+export interface WorkOrders {
+  list: ListState;
+  details: Readonly<Record<string, DetailState>>;
+  reload: () => void;
+  loadDetail: (id: string) => void;
+  create: (
+    input: CreateWorkOrder,
+  ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+  update: (
+    id: string,
+    changes: WorkOrderChanges,
+  ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+  move: (
+    id: string,
+    move: WorkOrderMove,
+  ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+}
+
+export function useWorkOrders({
+  api,
+  siteId,
+  online,
+  active,
+}: {
+  api: WorkOrdersApi;
+  siteId: string;
+  online: boolean;
+  active: boolean;
+}): WorkOrders {
+  const [list, setList] = useState<ListState>({ kind: "loading" });
+  const [details, setDetails] = useState<Record<string, DetailState>>({});
+  const site = useRef(siteId);
+  site.current = siteId;
+
+  const reload = useCallback(() => {
+    const asked = siteId;
+    void api.list(asked).then((result) => {
+      if (site.current !== asked) return;
+      const now = new Date().toISOString();
+      setList((was) =>
+        result.ok
+          ? { kind: "loaded", view: result.value, at: now }
+          : {
+              kind: "failed",
+              failure: result.error,
+              view: was.kind === "loading" ? null : was.view,
+              at: was.kind === "loading" ? null : was.at,
+            },
+      );
+    });
+  }, [api, siteId]);
+
+  useEffect(() => {
+    void online;
+    if (active) reload();
+  }, [active, online, reload]);
+
+  const settle = useCallback(
+    (id: string, result: WorkOrdersResult<WorkOrderDetail>, asked: string) => {
+      if (site.current !== asked) return;
+      const now = new Date().toISOString();
+      setDetails((was) => ({
+        ...was,
+        [id]: detailAfter(was[id], result, now),
+      }));
+      if (result.ok)
+        setList((was) =>
+          was.kind === "loaded"
+            ? { ...was, view: withOrder(was.view, result.value.work_order) }
+            : was,
+        );
+    },
+    [],
+  );
+
+  const loadDetail = useCallback(
+    (id: string) => {
+      const asked = siteId;
+      setDetails((was) =>
+        was[id] ? was : { ...was, [id]: { kind: "loading" } },
+      );
+      void api.detail(id).then((result) => settle(id, result, asked));
+    },
+    [api, siteId, settle],
+  );
+
+  const answer = useCallback(
+    async (
+      id: string | null,
+      call: Promise<WorkOrdersResult<WorkOrderDetail>>,
+    ) => {
+      const asked = siteId;
+      const result = await call;
+      if (result.ok) settle(result.value.work_order.id, result, asked);
+      else if (id && result.error.error === "not_found")
+        settle(id, result, asked);
+      return result;
+    },
+    [siteId, settle],
+  );
+
+  return {
+    list,
+    details,
+    reload,
+    loadDetail,
+    create: (input) => answer(null, api.create(siteId, input)),
+    update: (id, changes) => answer(id, api.update(id, changes)),
+    move: (id, move) => answer(id, api.move(id, move)),
+  };
+}

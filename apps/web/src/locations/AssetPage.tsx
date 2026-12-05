@@ -222,10 +222,12 @@ export function AssetPage({
   asset,
   assets,
   labelSelection,
+  work,
 }: {
   asset: AssetRow;
   assets: Assets;
   labelSelection?: LabelSelection;
+  work?: ReactNode;
 }) {
   const [page, setPage] = useState(0);
   const detail = assets.activeDetail;
@@ -442,6 +444,7 @@ export function AssetPage({
           <p className="asset-empty">{words.noChildAssets}</p>
         )}
       </section>
+      {work}
       <MovedOut place={{ kind: "asset", id: row.id }} assets={assets} />
     </div>
   );

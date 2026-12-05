@@ -68,7 +68,7 @@ export interface ShellModule {
 }
 
 export const modules: readonly ShellModule[] = [
-  { id: "work-orders", label: "Work orders", icon: "doc", built: false },
+  { id: "work-orders", label: "Work orders", icon: "doc", built: true },
   { id: "pms", label: "PMs", icon: "calendar", built: false },
   { id: "assets", label: "Assets", icon: "motor", built: true },
   { id: "parts", label: "Parts", icon: "cube", built: false },
