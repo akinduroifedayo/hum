@@ -37,6 +37,9 @@ export const workOrdersCopy = {
   emptyClosedTitle: "Nothing closed or cancelled yet",
   emptyClosedBody: "Closed and cancelled work orders are kept here for good.",
   loading: "Loading work orders",
+  noReadTitle: "No work orders to show",
+  noReadBody: (site: string) =>
+    `Your role at ${site} doesn’t include work orders.`,
   loadFailedTitle: "Couldn’t load work orders",
   loadFailedBody:
     "Hum didn’t answer. Work orders you’ve opened before still open.",

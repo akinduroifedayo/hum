@@ -96,7 +96,8 @@ export function WorkOrdersPage({
 }: WorkOrdersPageProps) {
   const site = currentSite(session);
   const compact = layout === "compact";
-  const works = useWorkOrders({ api, siteId: site.id, online, active: true });
+  const reads = mayHere(session, "readSiteRecords");
+  const works = useWorkOrders({ api, siteId: site.id, online, active: reads });
   const { list, details, loadDetail, reload } = works;
   const view = list.kind === "loading" ? null : list.view;
   const orders = view?.work_orders ?? [];
@@ -249,6 +250,20 @@ export function WorkOrdersPage({
       }}
     />
   );
+
+  if (!reads)
+    return (
+      <main className="shell-sheet wo-list-sheet">
+        <header className="wo-list-head">
+          <h1 className="hum-type-title-page">{words.workOrders}</h1>
+        </header>
+        <div className="wo-empty">
+          <Icon id="doc" size={24} />
+          <h2 className="hum-type-title-section">{words.noReadTitle}</h2>
+          <p className="hum-type-body">{words.noReadBody(site.name)}</p>
+        </div>
+      </main>
+    );
 
   if (selected === null)
     return (
