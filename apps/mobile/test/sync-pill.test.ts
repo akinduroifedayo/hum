@@ -3,11 +3,11 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { nativeType } from "@hum/tokens";
 import {
+  barMaxScale,
   barShowsTitle,
   chevronOnly,
   headerLayout,
   iconBarLayout,
-  pill,
   screenBarPillLayout,
 } from "../src/shell/layout.ts";
 import { type SyncState, syncPill } from "../src/shell/sync.ts";
@@ -49,8 +49,8 @@ describe("the sync pill at every text size (#263)", () => {
   });
 
   it("grows its label to 15pt mono on iOS and 1.3× on Android, then holds", () => {
-    assert.equal(pill.maxScale.ios * nativeType.ios.meta.size, 15);
-    assert.equal(pill.maxScale.android, 1.3);
+    assert.equal(barMaxScale("ios", "pill") * nativeType.ios.meta.size, 15);
+    assert.equal(barMaxScale("android", "pill"), 1.3);
     const bar = (fontScale: number, windowWidth: number) =>
       iconBarLayout({
         platform: "ios",
@@ -62,7 +62,7 @@ describe("the sync pill at every text size (#263)", () => {
     assert.equal(bar(ios.ax1, 375), "full");
     assert.equal(bar(ios.ax5, 375), "full", "the label holds at 15pt");
     const parts = source("../src/shell/parts.tsx");
-    assert.match(parts, /maxScale=\{pill\.maxScale\[platform\]\}/);
+    assert.match(parts, /<BarText label="pill"/);
   });
 
   it("drops the suffix only where the full label doesn't fit", () => {
@@ -79,17 +79,26 @@ describe("the sync pill at every text size (#263)", () => {
       "full",
     );
 
-    const shell = (fontScale: number, pillLabel = uploading) =>
+    const shell = (
+      fontScale: number,
+      pillLabel = uploading,
+      windowWidth = 375,
+    ) =>
       headerLayout({
         platform: "ios",
         fontScale,
-        windowWidth: 390,
+        windowWidth,
         siteCode: "D02",
         pillLabel,
       }).pill;
     assert.equal(shell(ios.large), "full");
     assert.equal(shell(ios.ax5), "word");
     assert.equal(shell(ios.ax1, "Queued · 2"), "full");
+    assert.equal(
+      shell(ios.ax5, uploading, 390),
+      "full",
+      "the site chip holds at its cap, leaving the pill room",
+    );
 
     const screen = {
       platform: "android",

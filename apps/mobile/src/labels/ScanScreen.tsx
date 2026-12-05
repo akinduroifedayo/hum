@@ -8,6 +8,7 @@ import {
   KeyboardAvoidingView,
   Linking,
   Modal,
+  Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -17,9 +18,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { PrimaryButton, TextButton } from "../auth/ui";
+import { showFullLabel } from "../shell/full-label";
 import { Icon } from "../shell/icons";
 import { iconBarLayout, screenMargin, touchTarget } from "../shell/layout.ts";
-import { SyncPill } from "../shell/parts";
+import { BarText, SyncPill } from "../shell/parts";
 import { type ShellStatus, syncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { useBack } from "../sites/ui";
@@ -66,7 +68,9 @@ export function ScanScreen({
   const { colors, platform, fontScale } = useShell();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const ios = platform === "ios";
   const target = touchTarget[platform].size;
+  const title = `${words.scan} · ${siteName}`;
   const bar = iconBarLayout({
     platform,
     fontScale,
@@ -212,26 +216,36 @@ export function ScanScreen({
           >
             <Icon name="close" color={ink} />
           </Press>
-          <View style={styles.title}>
-            <HumText type="body" color={ink}>
+          <Pressable
+            accessible
+            accessibilityRole="header"
+            accessibilityLabel={title}
+            accessibilityShowsLargeContentViewer={ios}
+            accessibilityLargeContentTitle={ios ? title : undefined}
+            onLongPress={showFullLabel?.bind(null, title)}
+            style={styles.title}
+          >
+            <BarText label="scanTitle" color={ink}>
               {words.scan}
-            </HumText>
-            <HumText type="meta" color={ink}>
+            </BarText>
+            <BarText label="scanSite" color={ink}>
               {siteName}
-            </HumText>
-          </View>
+            </BarText>
+          </Pressable>
           <SyncPill status={status} fit={bar.pill} />
         </View>
         <View style={[styles.fill, styles.centre]} pointerEvents="none">
-          <Svg width={236} height={236} viewBox="0 0 236 236">
-            <Path
-              d="M30 2H10a8 8 0 0 0-8 8v20M206 2h20a8 8 0 0 1 8 8v20M2 206v20a8 8 0 0 0 8 8h20M234 206v20a8 8 0 0 1-8 8h-20"
-              fill="none"
-              stroke={reticle}
-              strokeWidth={3}
-              strokeLinecap="round"
-            />
-          </Svg>
+          <View style={styles.reticle}>
+            <Svg width="100%" height="100%" viewBox="0 0 236 236">
+              <Path
+                d="M30 2H10a8 8 0 0 0-8 8v20M206 2h20a8 8 0 0 1 8 8v20M2 206v20a8 8 0 0 0 8 8h20M234 206v20a8 8 0 0 1-8 8h-20"
+                fill="none"
+                stroke={reticle}
+                strokeWidth={3}
+                strokeLinecap="round"
+              />
+            </Svg>
+          </View>
           <HumText type="body" color={ink}>
             {step.kind === "checking" ? words.opening : words.point}
           </HumText>
@@ -247,22 +261,30 @@ export function ScanScreen({
         <View
           style={[styles.bottom, { paddingBottom: insets.bottom + spacing.lg }]}
         >
-          <Press label={words.typeCode} onPress={typing} style={styles.thumb}>
+          <Press
+            label={words.typeCode}
+            onPress={typing}
+            onLongPress={showFullLabel?.bind(null, words.typeCode)}
+            largeContentTitle={ios ? words.typeCode : undefined}
+            style={styles.thumb}
+          >
             <Icon name="search" color={ink} />
-            <HumText type="meta" color={ink}>
+            <BarText label="scanTool" color={ink}>
               {words.typeCode}
-            </HumText>
+            </BarText>
           </Press>
           <Press
             label={words.torch}
             state={{ selected: torch }}
             onPress={() => setTorch((t) => !t)}
+            onLongPress={showFullLabel?.bind(null, words.torch)}
+            largeContentTitle={ios ? words.torch : undefined}
             style={[styles.thumb, torch ? { backgroundColor: ink } : null]}
           >
             <Icon name="eye" color={torch ? background : ink} />
-            <HumText type="meta" color={torch ? background : ink}>
+            <BarText label="scanTool" color={torch ? background : ink}>
               {words.torch}
-            </HumText>
+            </BarText>
           </Press>
         </View>
         {step.kind === "result" ? (
@@ -529,9 +551,11 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: screenMargin,
   },
+  reticle: { flexShrink: 1, height: 236, maxWidth: 236, aspectRatio: 1 },
   thumb: {
-    width: 72,
+    minWidth: 72,
     minHeight: 56,
+    paddingHorizontal: spacing.sm,
     alignItems: "center",
     justifyContent: "center",
     gap: 2,

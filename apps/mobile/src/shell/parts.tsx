@@ -1,9 +1,24 @@
 import { type HumColors, radius, shadows, spacing } from "@hum/tokens";
-import { Pressable, StyleSheet, View } from "react-native";
+import {
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  type TextStyle,
+  View,
+} from "react-native";
 import { header } from "./copy.ts";
 import { showFullLabel } from "./full-label";
 import { Icon, type IconName } from "./icons";
-import { type PillFit, pill, touchTarget } from "./layout.ts";
+import {
+  type BarLabel,
+  barLabelLines,
+  barLabels,
+  barMaxScale,
+  barScale,
+  type PillFit,
+  pill,
+  touchTarget,
+} from "./layout.ts";
 import { type ShellStatus, syncPill, type Tone } from "./sync.ts";
 import { HumText, Press, useShell } from "./ui";
 
@@ -24,6 +39,34 @@ export function toneColors(colors: HumColors, tone: Tone) {
   }
 }
 
+/** A bar or toolbar label: one line, grown to its cap and then held (#263). */
+export function BarText({
+  label,
+  color,
+  style,
+  children,
+}: {
+  label: BarLabel;
+  color: string;
+  style?: StyleProp<TextStyle>;
+  children: string;
+}) {
+  const { platform } = useShell();
+  const { type, mono } = barLabels[label];
+  return (
+    <HumText
+      type={type}
+      mono={mono}
+      color={color}
+      numberOfLines={barLabelLines}
+      maxScale={barMaxScale(platform, label)}
+      style={style}
+    >
+      {children}
+    </HumText>
+  );
+}
+
 /** The header's sync state. A long press shows the full label: the Large Content Viewer on iOS, a toast on Android. */
 export function SyncPill({
   status,
@@ -37,7 +80,7 @@ export function SyncPill({
   const p = syncPill(status.sync);
   const c = toneColors(colors, p.tone);
   const borderRadius = ios ? radius.pill : radius.md;
-  const scale = Math.min(fontScale, pill.maxScale[platform]);
+  const scale = barScale(platform, "pill", fontScale);
   return (
     <Pressable
       accessible
@@ -58,15 +101,9 @@ export function SyncPill({
         ]}
       />
       <View style={[styles.pillDot, { backgroundColor: c.dot }]} />
-      <HumText
-        type="meta"
-        mono
-        color={c.text}
-        numberOfLines={pill.lines}
-        maxScale={pill.maxScale[platform]}
-      >
+      <BarText label="pill" color={c.text}>
         {fit === "full" ? p.label : p.word}
-      </HumText>
+      </BarText>
     </Pressable>
   );
 }

@@ -29,18 +29,48 @@ export const chip = {
   chevron: { ios: 12, android: 16 },
 };
 /**
- * The sync pill keeps its one line and stays in its bar at every text size
- * (#263). Its label grows to `maxScale` and holds; only where the full label
- * still doesn't fit does it drop its suffix and keep the state word.
+ * Every bar and toolbar label keeps one line, so it never breaks mid-word,
+ * and grows with the text size to its cap, then holds (#263): on iOS a size
+ * in points, on Android 1.3×. A long press shows the full label.
+ */
+export const barLabels = {
+  pill: { type: "meta", mono: true, ios: 15 },
+  siteChip: { type: "telemetry", mono: true, ios: 15 },
+  scanTitle: { type: "body", mono: false, ios: 17 },
+  scanSite: { type: "meta", mono: false, ios: 13 },
+  scanTool: { type: "meta", mono: false, ios: 15 },
+} as const satisfies Record<
+  string,
+  { type: NativeTypeRole; mono: boolean; ios: number }
+>;
+export type BarLabel = keyof typeof barLabels;
+export const barLabelLines = 1;
+const androidBarMaxScale = 1.3;
+
+export function barMaxScale(platform: NativePlatform, label: BarLabel) {
+  const { type, ios } = barLabels[label];
+  return platform === "ios"
+    ? ios / nativeType.ios[type].size
+    : androidBarMaxScale;
+}
+
+export const barScale = (
+  platform: NativePlatform,
+  label: BarLabel,
+  fontScale: number,
+) => Math.min(fontScale, barMaxScale(platform, label));
+
+/**
+ * The sync pill stays in its bar at every text size (#263). Only where its
+ * full label doesn't fit at its cap does it drop its suffix and keep the
+ * state word.
  */
 export const pill = {
   height: 32,
   dot: 6,
   gap: 6,
   padX: 12,
-  lines: 1,
   shrink: 0,
-  maxScale: { ios: 15 / nativeType.ios.meta.size, android: 1.3 },
 };
 export const screenMargin = 16;
 export const headerGap = 8;
@@ -73,7 +103,7 @@ function syncPillWidth(
   fontScale: number,
   label: string,
 ) {
-  const scale = Math.min(fontScale, pill.maxScale[platform]);
+  const scale = barScale(platform, "pill", fontScale);
   return (
     pill.padX * 2 +
     pill.dot +
@@ -103,7 +133,11 @@ export function headerLayout(input: {
     chip.padStart +
     chip.avatar +
     chip.gap * 2 +
-    monoWidth(input.siteCode.length, type.telemetry.size, input.fontScale) +
+    monoWidth(
+      input.siteCode.length,
+      type.telemetry.size,
+      barScale(input.platform, "siteChip", input.fontScale),
+    ) +
     chip.chevron[input.platform] +
     chip.padEnd;
   const room =
