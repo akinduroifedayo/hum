@@ -1,5 +1,6 @@
 import {
   currentSite,
+  type Flag,
   type LabelRecord,
   mayHere,
   type Session,
@@ -41,6 +42,18 @@ import { useConflicts } from "../conflicts/useConflicts.ts";
 import type { ConflictsApi } from "../conflicts-api.ts";
 import { fieldReviews, queueOf, reviewOf } from "../conflicts-model.ts";
 import { deviceId, type KeyValueStore } from "../device.ts";
+import {
+  AssetFlagsCard,
+  FlagDialogs,
+  type FlagPlace,
+  FlagRail,
+  type FlagSite,
+  FlagsEntry,
+  FlagsSheet,
+} from "../flags/FlagsUI.tsx";
+import { useFlags } from "../flags/useFlags.ts";
+import type { FlagsApi } from "../flags-api.ts";
+import { flagsCopy } from "../flags-copy.ts";
 import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
 import { AssetRail } from "../locations/AssetPage.tsx";
@@ -110,6 +123,7 @@ export function Shell({
   labels,
   conflicts: conflictsProp,
   ai,
+  flags: flagsProp,
   email,
   sync,
   toast: announced = null,
@@ -131,6 +145,8 @@ export function Shell({
   conflicts?: { api: ConflictsApi };
   /** Settings › AI (#164) for an Admin at the open site. */
   ai?: { api: AiApi };
+  /** Equipment flags (#98): Flags to handle, Your flags and Flag equipment. */
+  flags?: { api: FlagsApi };
   /** The signed-in person's email; the development preview has none. */
   email?: string;
   sync: SyncState;
@@ -324,8 +340,85 @@ export function Shell({
     timeZone: site.time_zone,
     personName: session.person.name,
   });
+  const mayFlag = flagsProp !== undefined && mayHere(session, "flagEquipment");
+  const mayHandleFlags =
+    flagsProp !== undefined && mayHere(session, "handleEquipmentFlag");
+  const flags = useFlags({
+    api: mayFlag || mayHandleFlags ? flagsProp?.api : undefined,
+    assetsApi,
+    siteId: site.id,
+    online: sites.online,
+    active: settings === "assets",
+    onAssetsChanged: assets.reload,
+  });
+  // The flag list the work sheet shows instead of the tree's place, if any.
+  const [flagList, setFlagList] = useState<"handle" | "yours" | null>(null);
+  const openFlagList = (list: "handle" | "yours") => {
+    flags.dispatch({ type: "list", list });
+    setFlagList(list);
+    if (compact) closeTray();
+  };
+  const selectedPlace = locations.state.selected;
+  const activeAssetId = assets.activeAsset?.id;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: opening a place or an asset leaves the flag list.
+  useEffect(() => setFlagList(null), [selectedPlace, activeAssetId, site.id]);
+  const flagPlaces = useMemo<FlagPlace[]>(
+    () =>
+      load.kind === "loaded"
+        ? load.rows.map((row) => ({
+            id: row.id,
+            name: row.name,
+            code: row.code,
+            path: load.tree
+              .path(row.id)
+              .map((a) => a.name)
+              .join(" › "),
+          }))
+        : [],
+    [load],
+  );
+  const flagSite: FlagSite = {
+    siteName: site.name,
+    personId: assetTypes.identity.personId,
+    timeZone: site.time_zone,
+    online: sites.online,
+    places: flagPlaces,
+    assets: assets.rows,
+    notify,
+  };
+  const raiseFlag = (start: {
+    location_id: string | null;
+    near_asset_id: string | null;
+    name?: string;
+  }) =>
+    flags.dispatch({
+      type: "dialog",
+      dialog: {
+        kind: "raise",
+        start: {
+          location_id: start.location_id ?? flagPlaces[0]?.id ?? null,
+          near_asset_id: start.near_asset_id,
+          name: start.name ?? "",
+        },
+      },
+    });
+  const flagsApi = flagsProp?.api;
+  const loadAssetFlags = useCallback(
+    (assetId: string) => (onLoaded: (list: Flag[]) => void) => {
+      let live = true;
+      void flagsApi?.forAsset(assetId).then((result) => {
+        if (live && result.ok) onLoaded(result.value.flags);
+      });
+      return () => {
+        live = false;
+      };
+    },
+    [flagsApi],
+  );
   const railless =
-    Boolean(assets.form) || (load.kind === "loaded" && load.rows.length === 0);
+    flagList === null &&
+    (Boolean(assets.form) ||
+      (load.kind === "loaded" && load.rows.length === 0));
   const labelActions = useLabels({
     labels,
     session,
@@ -500,13 +593,54 @@ export function Shell({
       onClose={compact ? closeTray : undefined}
       onOpened={compact ? closeTray : undefined}
       labelSelection={labelActions.selection}
+      top={
+        flags.enabled ? (
+          <FlagsEntry flags={flags} open={flagList} onOpen={openFlagList} />
+        ) : null
+      }
+      noHits={
+        mayFlag
+          ? (query) => (
+              <div className="flg-offer">
+                <p className="hum-type-body tray-empty-hint">
+                  {roleMayEdit
+                    ? flagsCopy.noHitsOfferHandler
+                    : flagsCopy.noHitsOffer}
+                </p>
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={() =>
+                    raiseFlag({
+                      location_id: locations.state.selected,
+                      near_asset_id: null,
+                      name: query,
+                    })
+                  }
+                >
+                  {flagsCopy.flagQuery(query)}
+                </button>
+              </div>
+            )
+          : undefined
+      }
     />
   );
-  const rail = railless ? null : assets.activeAsset ? (
+  const rail = flagList ? (
+    <FlagRail flags={flags} site={flagSite} />
+  ) : railless ? null : assets.activeAsset ? (
     <AssetRail
       asset={assets.activeAsset}
       assets={assets}
       siteName={site.name}
+      flags={
+        flagsApi ? (
+          <AssetFlagsCard
+            key={assets.activeAsset.id}
+            load={loadAssetFlags(assets.activeAsset.id)}
+          />
+        ) : null
+      }
       qrCard={qrCard({
         kind: "asset",
         id: assets.activeAsset.id,
@@ -709,7 +843,13 @@ export function Shell({
               {tray}
             </aside>
           )}
-          {settings !== "assets" ? null : (
+          {settings !== "assets" ? null : flagList ? (
+            <FlagsSheet
+              flags={flags}
+              site={flagSite}
+              onClose={() => setFlagList(null)}
+            />
+          ) : (
             <WorkSheet
               siteName={site.name}
               siteCode={site.code}
@@ -732,6 +872,7 @@ export function Shell({
                 editCode: labelActions.editCode,
                 selection: labelActions.selection,
               }}
+              onFlag={mayFlag && !roleMayEdit ? raiseFlag : undefined}
             />
           )}
           {settings !== "assets" || compact ? null : rail}
@@ -761,7 +902,14 @@ export function Shell({
                     ? (record) => labelActions.print?.([record], "batch")
                     : undefined
                 }
+                onFlag={
+                  mayFlag
+                    ? (id) =>
+                        raiseFlag({ location_id: id, near_asset_id: null })
+                    : undefined
+                }
               />
+              <FlagDialogs flags={flags} site={flagSite} />
               <MoveDialog locations={locations} siteName={site.name} />
             </>
           )}

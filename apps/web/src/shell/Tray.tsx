@@ -1,4 +1,10 @@
-import { type RefObject, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { assetsCopy as assetWords } from "../assets-copy.ts";
 import { assetNavigation, searchAssets } from "../assets-model.ts";
 import type { LabelSelection } from "../labels/LabelChoice.tsx";
@@ -18,6 +24,8 @@ export function Tray({
   onClose,
   onOpened,
   labelSelection,
+  top,
+  noHits,
 }: {
   locations: Locations;
   assets: Assets;
@@ -27,6 +35,10 @@ export function Tray({
   /** A row was chosen with a click or Enter (the drawer closes on it). */
   onOpened?: () => void;
   labelSelection?: LabelSelection;
+  /** Entries above the tree: the flag lists (#98). */
+  top?: ReactNode;
+  /** More under a search that found nothing: the flag offer (#98). */
+  noHits?: (query: string) => ReactNode;
 }) {
   const { state, dispatch } = locations;
   const { query, search, load, expanded } = state;
@@ -169,6 +181,7 @@ export function Tray({
           <p className="tray-scope">{words.searching(siteName)}</p>
         ) : null}
       </div>
+      {top}
       <div className="tray-body loc-tray-body" ref={scrolling}>
         {search && count === 0 ? (
           <div className="tray-empty" role="status">
@@ -183,6 +196,7 @@ export function Tray({
             >
               {words.resetSearch}
             </button>
+            {noHits?.(search.query)}
           </div>
         ) : list && rows.length === 0 && assets.view?.ok ? (
           <p className="tray-empty tray-empty-title">{assetWords.noAssets}</p>

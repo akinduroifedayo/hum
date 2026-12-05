@@ -6,6 +6,7 @@ import {
 } from "../assets-copy.ts";
 import { FieldMark } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
+import { flagsCopy as flagWords } from "../flags-copy.ts";
 import { LabelChoice, type LabelSelection } from "../labels/LabelChoice.tsx";
 import { labelsCopy as labelWords } from "../labels-copy.ts";
 import { MovedOut } from "../locations/AssetActivity.tsx";
@@ -99,6 +100,7 @@ export function WorkSheet({
   drawer,
   rail,
   labels,
+  onFlag,
 }: {
   siteName: string;
   siteCode: string;
@@ -120,6 +122,14 @@ export function WorkSheet({
     selection?: LabelSelection;
     editCode?: (record: LabelRecord & { code: string }) => void;
   };
+  /**
+   * `Flag equipment` as the header's primary (#98): set only while flagging
+   * is the person's main action here (they may flag but not add assets).
+   */
+  onFlag?: (place: {
+    location_id: string | null;
+    near_asset_id: string | null;
+  }) => void;
 }) {
   const { state, dispatch, editable, startAdd } = locations;
   const { load, selected, edit, notice } = state;
@@ -168,6 +178,24 @@ export function WorkSheet({
       }
     />
   ) : null;
+  const flagButton = (place: {
+    location_id: string | null;
+    near_asset_id: string | null;
+  }) =>
+    onFlag ? (
+      <button
+        type="button"
+        className="hum-btn hum-btn--primary loc-compact-action"
+        aria-label={
+          place.near_asset_id ? flagWords.flagNotInHum : flagWords.flagEquipment
+        }
+        title={flagWords.flagEquipment}
+        onClick={() => onFlag(place)}
+      >
+        <Icon id="flag" size={14} />
+        <span className="loc-compact-label">{flagWords.flagEquipment}</span>
+      </button>
+    ) : null;
   const addLocation = () => {
     assets.openLocation(selected);
     startAdd(selected);
@@ -259,6 +287,10 @@ export function WorkSheet({
         ) : asset ? (
           <div key="asset-actions" className="loc-actions asset-header-actions">
             {printButton}
+            {flagButton({
+              location_id: asset.location_id,
+              near_asset_id: asset.id,
+            })}
             {asset.state === "retired" && assets.mayRetire ? (
               <button
                 type="button"
@@ -305,12 +337,14 @@ export function WorkSheet({
               </button>
             ) : null}
           </div>
-        ) : !emptySite && (editable || assets.editable || printButton) ? (
+        ) : !emptySite &&
+          (editable || assets.editable || printButton || onFlag) ? (
           <div
             key="location-actions"
             className={`loc-actions asset-header-actions${edit.kind === "adding" ? " is-quiet" : ""}`}
           >
             {printButton}
+            {flagButton({ location_id: selected, near_asset_id: null })}
             {editable ? (
               <button
                 type="button"

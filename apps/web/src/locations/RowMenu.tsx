@@ -1,6 +1,7 @@
 import type { LabelRecord } from "@hum/session";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef } from "react";
 import { assetsCopy } from "../assets-copy.ts";
+import { flagsCopy } from "../flags-copy.ts";
 import { labelsCopy } from "../labels-copy.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -23,6 +24,7 @@ export function RowMenu({
   onAssetForm,
   onEditCode,
   onPrint,
+  onFlag,
 }: {
   locations: Locations;
   assets: Assets;
@@ -30,6 +32,8 @@ export function RowMenu({
   onAssetForm?: () => void;
   onEditCode?: (record: LabelRecord & { code: string }) => void;
   onPrint?: (record: LabelRecord) => void;
+  /** `Flag equipment here` (#98): below the add items, above the rest. */
+  onFlag?: (locationId: string) => void;
 }) {
   const { menu, state, editable, closeMenu, startAdd, startRename, startMove } =
     locations;
@@ -82,6 +86,15 @@ export function RowMenu({
       run: () => {
         onAssetForm?.();
         assets.startCreate(target);
+      },
+    });
+  if (row && onFlag)
+    items.push({
+      label: flagsCopy.flagHere,
+      icon: "flag",
+      run: () => {
+        close();
+        onFlag(row.id);
       },
     });
   if (editable && row)

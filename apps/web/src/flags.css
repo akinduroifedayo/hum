@@ -1,0 +1,307 @@
+/* Equipment flags (#98, DESIGN.md Equipment Flags #97): the tray entries,
+   the Flags to handle sheet and rail, and the flag dialogs. Status pills are
+   neutral; colour stays reserved for sync. */
+
+.flg-entries {
+  display: grid;
+  gap: 2px;
+  padding: 0 var(--space-md) var(--space-sm);
+  border-bottom: var(--hairline-width) solid var(--border-hairline);
+}
+.flg-entry {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 32px;
+  padding: 0 var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.flg-entry > span:first-of-type {
+  flex: 1;
+}
+.flg-entry.is-selected {
+  background: var(--tree-selected-bg);
+  box-shadow: inset 0 0 0 1px var(--tree-ring);
+}
+.flg-entry:focus-visible {
+  outline: var(--focus-width) solid var(--signal-focus);
+}
+.flg-count {
+  margin-left: var(--space-sm);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.flg-count.is-skeleton {
+  display: inline-block;
+  width: 16px;
+  height: 10px;
+  border-radius: var(--radius-xs);
+  background: var(--border-hairline);
+}
+
+.flg-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 var(--space-sm);
+  border: var(--hairline-width) solid var(--border-hairline);
+  border-radius: var(--radius-pill);
+  background: var(--bg-tray);
+  color: var(--text-primary);
+  font-size: var(--helper-size);
+  white-space: nowrap;
+}
+
+.flg-sheet .sheet-head {
+  gap: var(--space-md);
+}
+.flg-title {
+  margin: 0;
+}
+.flg-body {
+  padding: var(--space-lg);
+  overflow: auto;
+}
+.flg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+.flg-chip-select select {
+  height: var(--height-btn-secondary);
+}
+.flg-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.flg-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.flg-table th,
+.flg-table td {
+  height: 32px;
+  padding: 0 var(--space-sm);
+  border-bottom: var(--hairline-width) solid var(--border-hairline);
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flg-table th {
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+  font-weight: 600;
+}
+.flg-table th:nth-child(2) {
+  width: 200px;
+}
+.flg-table th:nth-child(3) {
+  width: 120px;
+}
+.flg-table th:nth-child(4) {
+  width: 104px;
+}
+.flg-table th:last-child {
+  width: 96px;
+}
+.flg-table tr.is-selected td {
+  background: var(--tree-selected-bg);
+}
+.flg-row-name {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.flg-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-xs);
+  object-fit: cover;
+  vertical-align: middle;
+}
+.flg-thumb.is-large {
+  width: 120px;
+  height: 90px;
+}
+.flg-group {
+  margin: var(--space-lg) 0 var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+  font-weight: 600;
+}
+.flg-empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+  max-width: 480px;
+}
+.flg-empty p {
+  margin: 0;
+}
+.flg-empty-title {
+  font-weight: 600;
+}
+.flg-skeleton {
+  height: 160px;
+  border-radius: var(--radius-md);
+  background: var(--bg-tray);
+}
+
+.flg-rail-body {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  overflow: auto;
+}
+.flg-rail-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.flg-photo {
+  width: 100%;
+  max-height: 220px;
+  border-radius: var(--radius-md);
+  object-fit: cover;
+}
+.flg-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-sm) var(--space-md);
+  margin: 0;
+}
+.flg-facts dt {
+  color: var(--text-secondary);
+}
+.flg-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.flg-muted {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+}
+.flg-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  color: var(--signal-focus);
+}
+.flg-why,
+.flg-refused,
+.flg-refused-asset {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--bg-tray);
+}
+.flg-why h3,
+.flg-why p,
+.flg-refused p {
+  margin: 0;
+}
+.flg-refused {
+  border: var(--hairline-width) solid var(--signal-redline);
+  background: var(--bg-elevated);
+}
+.flg-refused-title {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+.flg-review {
+  color: var(--signal-redline-text);
+  font-size: var(--helper-size);
+}
+.flg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.flg-actions.is-stacked {
+  display: grid;
+}
+.flg-offer {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.flg-photo-pick,
+.flg-photo-take {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.flg-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.flg-choices {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.flg-choice {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 32px;
+}
+.flg-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.flg-choice-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flg-asset-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.flg-asset-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .flg-entry,
+  .flg-row-name {
+    transition: background var(--duration-press) var(--ease-out);
+  }
+}
