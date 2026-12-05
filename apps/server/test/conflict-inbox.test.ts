@@ -601,6 +601,23 @@ describe("Conflict Inbox on the server (#76)", () => {
       { name: "Installed", before: "2026-01-12", after: "2026-02-03" },
     ]);
 
+    const numbered = await asset("Serial Pump");
+    const originalSerial = "33061d95-6439-4fda-8083-54ff01fbf788";
+    const enteredSerial = "26095495-9845-4e7a-a787-4207b5d159e3";
+    await editAsset(ADA, numbered, { serial_number: originalSerial }, {});
+    await editAsset(
+      PIA,
+      numbered,
+      { serial_number: enteredSerial },
+      { serial_number: 0 },
+    );
+    const serialClash = (await trail(PIA, numbered, "asset")).find(
+      (entry) => entry.action === "Two values clashed",
+    );
+    assert.deepEqual(serialClash?.fields, [
+      { name: "Serial number", before: originalSerial, after: enteredSerial },
+    ]);
+
     const valued = await asset("Dosing Pump");
     await editAsset(
       ADA,

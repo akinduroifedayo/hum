@@ -504,12 +504,20 @@ async function readPeople(db: Db, viewer: Viewer) {
 }
 
 /** Names for ids an entry's values hold: places, parents, types and people. */
+type AuditName = {
+  name: string;
+  code: string | null;
+  typeField?: { order: number; choice: boolean };
+};
+
+const CLASH_REFERENCE_FIELDS = ["parent_id", "location_id", "asset_type_id"];
+
 async function readNames(
   db: Db,
   viewer: Viewer,
   rows: readonly Row[],
   forDisplay = false,
-): Promise<Map<string, { name: string; code: string | null; order?: number }>> {
+): Promise<Map<string, AuditName>> {
   const ids = new Set<string>();
   const uuid = new RegExp(UUID_RE, "i");
   for (const row of rows)
@@ -526,7 +534,10 @@ async function readNames(
       }
   // A clash's values: a parent or type id, or type values keyed by field id
   // holding option ids.
-  for (const row of forDisplay ? rows.filter(isClash) : [])
+  for (const row of forDisplay ? rows.filter(isClash) : []) {
+    const field = String(row.after_value.field);
+    if (field !== "field_values" && !CLASH_REFERENCE_FIELDS.includes(field))
+      continue;
     for (const value of [
       row.after_value.server_value,
       row.after_value.client_value,
@@ -538,21 +549,23 @@ async function readNames(
       for (const id of parts)
         if (typeof id === "string" && uuid.test(id)) ids.add(id);
     }
+  }
   if (ids.size === 0) return new Map();
   const res = await db.query<{
     id: string;
     code: string | null;
     name: string;
     ord: string | null;
+    choice: boolean | null;
   }>(
-    `SELECT id::text, code, name, NULL::bigint AS ord FROM asset WHERE id = ANY ($1::uuid[]) AND site_id = $2
-     UNION ALL SELECT id::text, code, name, NULL FROM location WHERE id = ANY ($1::uuid[]) AND site_id = $2
-     UNION ALL SELECT id::text, NULL, name, NULL FROM asset_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
-     UNION ALL SELECT id::text, NULL, name, NULL FROM person WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
-     UNION ALL SELECT f ->> 'id', NULL, f ->> 'name', f.ord
+    `SELECT id::text, code, name, NULL::bigint AS ord, NULL::boolean AS choice FROM asset WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, code, name, NULL, NULL FROM location WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM asset_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM person WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
+     UNION ALL SELECT f ->> 'id', NULL, f ->> 'name', f.ord, f ->> 'kind' = 'choice'
        FROM asset_type t, jsonb_array_elements(t.fields) WITH ORDINALITY AS f(f, ord)
        WHERE $4 AND t.organisation_id = $3 AND f ->> 'id' = ANY ($1::uuid[]::text[])
-     UNION ALL SELECT o ->> 'id', NULL, o ->> 'label', NULL
+     UNION ALL SELECT o ->> 'id', NULL, o ->> 'label', NULL, NULL
        FROM asset_type t, jsonb_array_elements(t.fields) f,
          jsonb_array_elements(CASE WHEN jsonb_typeof(f -> 'options') = 'array'
            THEN f -> 'options' ELSE '[]'::jsonb END) o
@@ -565,7 +578,9 @@ async function readNames(
       {
         name: r.name,
         code: r.code,
-        ...(r.ord === null ? {} : { order: Number(r.ord) }),
+        ...(r.ord === null
+          ? {}
+          : { typeField: { order: Number(r.ord), choice: r.choice === true } }),
       },
     ]),
   );
@@ -704,19 +719,20 @@ function isClash(row: Row): boolean {
  */
 function clashField(
   row: Row,
-  names: Map<string, { name: string; code: string | null; order?: number }>,
+  names: Map<string, AuditName>,
   emails: boolean,
 ): AuditField {
   const table = String(row.after_value.table_name);
   const field = String(row.after_value.field);
   const label = conflictFieldLabel(table, field);
-  const named = (value: unknown): string | null => {
+  const known = typeof label === "string" && label !== field;
+  const named = (value: unknown, reference: boolean): string | null => {
     if (value === null || value === undefined) return null;
     if (typeof value === "boolean") return value ? "Yes" : "No";
     if (typeof value === "number") return String(value);
     if (typeof value !== "string")
       return structuredValue(redact(value, emails));
-    if (!new RegExp(UUID_RE, "i").test(value)) return value;
+    if (!reference || !new RegExp(UUID_RE, "i").test(value)) return value;
     const record = names.get(value);
     return record
       ? [record.code, record.name].filter(Boolean).join(" ")
@@ -729,20 +745,20 @@ function clashField(
       value === null ||
       Array.isArray(value)
     )
-      return named(value);
-    const order = (id: string) => names.get(id)?.order ?? Number.MAX_VALUE;
+      return named(value, !known || CLASH_REFERENCE_FIELDS.includes(field));
+    const order = (id: string) =>
+      names.get(id)?.typeField?.order ?? Number.MAX_VALUE;
     const lines = Object.entries(value)
       .sort(([a], [b]) => order(a) - order(b))
       .flatMap(([id, entry]) => {
-        const text = named(entry);
-        return text === null
-          ? []
-          : [`${names.get(id)?.name ?? "Field"}: ${text}`];
+        const definition = names.get(id);
+        const text = named(entry, definition?.typeField?.choice ?? true);
+        return text === null ? [] : [`${definition?.name ?? "Field"}: ${text}`];
       });
     return lines.length ? lines.join("\n") : null;
   };
   return {
-    name: typeof label !== "string" || label === field ? "Field" : label,
+    name: known ? label : "Field",
     before: shown(row.after_value.server_value),
     after: shown(row.after_value.client_value),
   };
@@ -1048,7 +1064,7 @@ function actorName(row: Row): string {
 function toView(
   row: Row,
   viewer: Viewer,
-  names: Map<string, { name: string; code: string | null }>,
+  names: Map<string, AuditName>,
   forDisplay = false,
 ): AuditEntryView {
   const received = row.created_at;
