@@ -85,27 +85,55 @@ describe("an upload Hum doesn't answer", () => {
     );
   });
 
-  it("keeps an unanswered save in a partly answered push Saved on device", async () => {
+  it("shows a save Uploading once Hum answers part of its push, and Queued, never Saved on device, when the rest goes unanswered", async () => {
     const store = openStore();
     const hall = store.create("location", SITE, { name: "Packaging Hall" });
     const line = store.create("location", SITE, { name: "Line 3" });
-    const { transport } = hum(1);
+    const during: (string | undefined)[] = [];
+    const answered = hum(1);
+    const transport: Transport = {
+      push(request) {
+        during.push(store.recordSyncState("location", line.record_id));
+        return answered.transport.push(request);
+      },
+      pull: answered.transport.pull,
+    };
 
     assert.equal(await new SyncEngine(store, transport).push(), false);
 
-    assert.notEqual(
-      store.recordSyncState("location", hall.record_id),
-      "saved_on_device",
-    );
-    assert.equal(
-      store.recordSyncState("location", line.record_id),
-      "saved_on_device",
-    );
+    assert.deepEqual(during, ["saved_on_device", "uploading"]);
+    assert.equal(store.recordSyncState("location", hall.record_id), "synced");
+    assert.equal(store.recordSyncState("location", line.record_id), "queued");
   });
 
-  it("shows Uploading while the save is being sent", async () => {
+  it("keeps a save Saved on device while Hum hasn't answered, and Queued work beside it Uploading", async () => {
     const store = openStore();
     const hall = store.create("location", SITE, { name: "Packaging Hall" });
+    store.queueSaved();
+    const line = store.create("location", SITE, { name: "Line 3" });
+    let during: (string | undefined)[] = [];
+    const transport: Transport = {
+      async push() {
+        during = [
+          store.recordSyncState("location", hall.record_id),
+          store.recordSyncState("location", line.record_id),
+        ];
+        throw new TransportError("Network request failed");
+      },
+      async pull() {
+        throw new TransportError("Network request failed");
+      },
+    };
+
+    await new SyncEngine(store, transport).push();
+
+    assert.deepEqual(during, ["uploading", "saved_on_device"]);
+  });
+
+  it("keeps Queued work Queued during a try while Hum isn't answering", async () => {
+    const store = openStore();
+    const hall = store.create("location", SITE, { name: "Packaging Hall" });
+    store.queueSaved();
     let during: string | undefined;
     const transport: Transport = {
       async push() {
@@ -117,8 +145,30 @@ describe("an upload Hum doesn't answer", () => {
       },
     };
 
+    await new SyncEngine(store, transport).push(undefined, false);
+
+    assert.equal(during, "queued");
+    assert.equal(store.recordSyncState("location", hall.record_id), "queued");
+  });
+
+  it("won't take back a save on its way, though it still shows Saved on device", async () => {
+    const store = openStore();
+    const hall = store.create("location", SITE, { name: "Packaging Hall" });
+    let withdrawn: boolean | undefined;
+    const transport: Transport = {
+      async push() {
+        withdrawn = store.withdraw(hall.change_id);
+        throw new TransportError("Network request failed");
+      },
+      async pull() {
+        throw new TransportError("Network request failed");
+      },
+    };
+
     await new SyncEngine(store, transport).push();
 
-    assert.equal(during, "uploading");
+    assert.equal(withdrawn, false);
+    assert.equal(store.pendingCount("saved_on_device"), 1);
+    assert.equal(store.withdraw(hall.change_id), true);
   });
 });
