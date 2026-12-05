@@ -78,6 +78,7 @@ function item(
     acked: 0,
     refusal: null,
     failure: null,
+    missing: null,
     ...rest,
     data: {
       id: "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",

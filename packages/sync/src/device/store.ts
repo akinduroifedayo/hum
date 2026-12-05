@@ -1,3 +1,4 @@
+import { type MediaMissing, mediaMissingOf } from "@hum/session";
 import type {
   Change,
   Json,
@@ -88,6 +89,8 @@ export interface MediaItem {
   acked: number;
   refusal: RefusedChange | null;
   failure: string | null;
+  /** WO rule 20: a Supervisor, Manager or Admin marked it Missing; cleared when it arrives. */
+  missing: MediaMissing | null;
 }
 
 /** The field a media row names its record by, per record table. */
@@ -368,10 +371,20 @@ function withMedia(own: SyncState, media: readonly MediaItem[]): SyncState {
   ) as SyncState;
 }
 
+/**
+ * WO rule 20: an unverified file marked Missing counts no more, except on
+ * the phone still sending it, where it stays Uploading until it arrives.
+ */
 function mediaCounts(media: readonly MediaItem[]): RecordWithSync["media"] {
-  return media.length === 0
+  const counted = media.filter(
+    (m) => m.missing === null || m.sync !== "synced",
+  );
+  return counted.length === 0
     ? null
-    : { verified: media.filter((m) => m.verified).length, total: media.length };
+    : {
+        verified: counted.filter((m) => m.verified).length,
+        total: counted.length,
+      };
 }
 
 type MediaFileRow = Omit<MediaFile, "state"> & { state: MediaFileState };
@@ -390,6 +403,7 @@ function mediaItems(
     if (row.deleted_at || row.purged_at || file?.state === "gone") continue;
     const refused = entries.findLast((e) => e.receipt?.outcome === "refused");
     const verified = Boolean(row.verified_at) || file?.state === "verified";
+    const missing = verified ? null : mediaMissingOf(row);
     const own = syncStateOf(entries, false);
     items.push({
       id,
@@ -400,13 +414,14 @@ function mediaItems(
           ? "needs_review"
           : own !== "synced"
             ? own
-            : verified
+            : verified || (missing && file?.state !== "sending")
               ? "synced"
               : "uploading",
       path: file?.path ?? null,
       acked: file?.acked ?? 0,
       refusal: refused ? refusalOf(refused) : null,
       failure: file?.state === "failed" ? file.failure : null,
+      missing,
     });
   }
   return items;
