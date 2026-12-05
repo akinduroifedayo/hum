@@ -24,11 +24,17 @@ const pillTone: Record<Exclude<SyncState, "synced">, Pill["tone"]> = {
   needs_review: "redline",
 };
 
+/** A record's or change's sync state in the words and tone its header shows. */
+export function stateTag(
+  state: Exclude<SyncState, "synced">,
+): Pick<Pill, "label" | "tone"> {
+  return { label: rowPill[state], tone: pillTone[state] };
+}
+
 export function pillFor(node: LocationNode): Pill | null {
   if (node.sync === "synced") return null;
   return {
-    label: rowPill[node.sync],
-    tone: pillTone[node.sync],
+    ...stateTag(node.sync),
     reason:
       node.sync === "needs_review"
         ? withLabelNote(refusalText(node.refusal), node.refusal)

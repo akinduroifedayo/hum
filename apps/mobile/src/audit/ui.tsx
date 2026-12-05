@@ -11,9 +11,11 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { OptionSheet } from "../asset-types/ui";
+import { stateTag } from "../locations/view.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { toneColors } from "../shell/parts";
+import type { Tone } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
 import type { AuditApi } from "./api.ts";
@@ -452,7 +454,7 @@ export function EntrySkeleton({ rows = 3 }: { rows?: number }) {
   );
 }
 
-function Pill({ label, tone }: { label: string; tone: "amber" | "redline" }) {
+function Pill({ label, tone }: { label: string; tone: Tone }) {
   const { colors, platform } = useShell();
   const c = toneColors(colors, tone);
   return (
@@ -472,7 +474,7 @@ function Pill({ label, tone }: { label: string; tone: "amber" | "redline" }) {
   );
 }
 
-/** A change this phone made, before Hum has it: amber Queued, or crimson Needs review. */
+/** A change this phone made, before Hum has it, tagged with its sync state as the header words it. */
 export function LocalEditCard({
   edit,
   timeZone,
@@ -504,10 +506,7 @@ export function LocalEditCard({
         >
           {edit.title}
         </HumText>
-        <Pill
-          label={refused ? activityCopy.needsReview : activityCopy.queued}
-          tone={refused ? "redline" : "amber"}
-        />
+        <Pill {...stateTag(edit.state)} />
       </View>
       <HumText type="body" color={colors.textSecondary}>
         {time}

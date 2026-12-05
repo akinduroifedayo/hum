@@ -119,6 +119,8 @@ describe("locations on the phone's store", () => {
 
     const synced = await new SyncEngine(store, noSignal).push();
     assert.equal(synced, false);
+    assert.equal(byName(store, "Line 3").sync, "saved_on_device");
+    store.queueSaved();
     assert.equal(byName(store, "Line 3").sync, "queued");
     assert.equal(byName(store, "Packaging Hall").sync, "queued");
     assert.equal(store.pendingCount(), 2);

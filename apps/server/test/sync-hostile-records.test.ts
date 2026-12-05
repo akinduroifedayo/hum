@@ -842,9 +842,12 @@ describe("phones work with no signal on locations and assets (#75)", () => {
     const reopened = DeviceStore.open(nodeSqliteDriver(phone.dbPath));
     assert.deepEqual(
       reopened.outbox().map((e) => [e.change.change_id, e.state]),
-      queued.map((c) => [c.change_id, "queued"]),
+      queued.map((c) => [c.change_id, "saved_on_device"]),
     );
-    assert.equal(reopened.recordSyncState("location", room.id), "queued");
+    assert.equal(
+      reopened.recordSyncState("location", room.id),
+      "saved_on_device",
+    );
     const blocked = await call(
       "POST",
       "/api/auth/sign-in",

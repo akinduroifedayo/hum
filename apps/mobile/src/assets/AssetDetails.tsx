@@ -23,7 +23,7 @@ import { inboxCopy } from "../inbox/copy.ts";
 import { withLabelNote } from "../labels/refused.ts";
 import { locations, rowPill } from "../locations/copy.ts";
 import { RowPill } from "../locations/LocationRow";
-import type { Pill } from "../locations/view.ts";
+import { type Pill, stateTag } from "../locations/view.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -38,16 +38,12 @@ import type { AssetNode } from "./store.ts";
 
 export function assetPill(asset: AssetNode): Pill | null {
   if (asset.sync === "synced") return null;
-  if (asset.sync === "needs_review")
-    return {
-      label: rowPill.needs_review,
-      tone: "redline",
-      reason: withLabelNote(assetRefusal(asset.refusal), asset.refusal),
-    };
   return {
-    label: rowPill[asset.sync],
-    tone: asset.sync === "uploading" ? "focus" : "amber",
-    reason: null,
+    ...stateTag(asset.sync),
+    reason:
+      asset.sync === "needs_review"
+        ? withLabelNote(assetRefusal(asset.refusal), asset.refusal)
+        : null,
   };
 }
 

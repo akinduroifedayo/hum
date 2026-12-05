@@ -45,7 +45,7 @@ export function SyncPill({ status }: { status: ShellStatus }) {
         ]}
       />
       <View style={[styles.pillDot, { backgroundColor: c.dot }]} />
-      <HumText type="meta" mono color={c.text} style={styles.shrink}>
+      <HumText type="meta" mono color={c.text} numberOfLines={pill.lines}>
         {p.label}
       </HumText>
     </View>
@@ -152,12 +152,11 @@ export function EmptyState({
 }
 
 const styles = StyleSheet.create({
-  shrink: { flexShrink: 1 },
   center: { textAlign: "center" },
   pill: {
     flexDirection: "row",
     alignItems: "center",
-    flexShrink: 1,
+    flexShrink: pill.shrink,
     minHeight: pill.height,
     paddingHorizontal: pill.padX,
     paddingVertical: spacing.unit,

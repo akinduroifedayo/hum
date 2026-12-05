@@ -629,7 +629,7 @@ export class DeviceStore {
       const key = JSON.stringify([row.table_name, row.record_id]);
       const behind = pending.has(key);
       pending.add(key);
-      if (row.state !== "queued") continue;
+      if (row.state === "uploading") continue;
       const change = JSON.parse(row.change) as Change;
       if (behind) {
         if (change.op === "command") break;
@@ -641,24 +641,35 @@ export class DeviceStore {
     return batch;
   }
 
-  markUploading(changeIds: string[]): void {
-    this.db.transaction(() => {
-      for (const id of changeIds)
+  markUploading(changeIds: string[]): { wereSaved: string[] } {
+    return this.db.transaction(() => {
+      const saved: string[] = [];
+      for (const id of changeIds) {
+        if (
+          this.db.get(
+            "SELECT 1 FROM outbox WHERE change_id = ? AND state = 'saved_on_device'",
+            [id],
+          )
+        )
+          saved.push(id);
         this.db.run(
-          "UPDATE outbox SET state = 'uploading', attempts = attempts + 1 WHERE change_id = ? AND state = 'queued'",
+          "UPDATE outbox SET state = 'uploading', attempts = attempts + 1 WHERE change_id = ? AND state IN ('saved_on_device', 'queued')",
           [id],
         );
+      }
+      return { wereSaved: saved };
     });
   }
 
   markQueued(
     changeIds: string[],
     reason: "retry" | "offline-on-first-attempt" = "retry",
+    wereSaved: string[] = [],
   ): void {
     this.db.transaction(() => {
       for (const id of changeIds)
         this.db.run(
-          `UPDATE outbox SET state = 'queued',
+          `UPDATE outbox SET state = ?,
              change = CASE
                WHEN ? = 'offline-on-first-attempt' AND attempts = 1
                  AND json_type(change, '$.made_offline') = 'false'
@@ -666,7 +677,7 @@ export class DeviceStore {
                ELSE change
              END
            WHERE change_id = ? AND state = 'uploading'`,
-          [reason, id],
+          [wereSaved.includes(id) ? "saved_on_device" : "queued", reason, id],
         );
     });
   }

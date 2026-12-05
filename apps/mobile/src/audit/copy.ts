@@ -138,8 +138,6 @@ export const activity = {
   kinds: "Kind of change",
   onPhone: "On this phone, not sent yet",
   inHum: (time: string) => `In Hum · as of ${time}`,
-  queued: "Queued",
-  needsReview: "Needs review",
   queuedNote: "Goes into the audit trail when Hum receives it.",
   review: "Review in Conflict Inbox",
   reviewLater: "The Conflict Inbox is coming in a later version.",

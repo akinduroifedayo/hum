@@ -5,13 +5,13 @@ import {
   parseAssetCommand,
 } from "@hum/session";
 import type { Json, RefusalReason } from "@hum/sync";
-import type { OutboxEntry } from "@hum/sync/device";
+import type { OutboxEntry, SyncState } from "@hum/sync/device";
 import { local } from "./copy.ts";
 
 /** One change this phone made to a record that isn't in Hum's trail yet. */
 export interface LocalEdit {
   id: string;
-  state: "queued" | "needs_review";
+  state: Exclude<SyncState, "synced">;
   title: string;
   madeAt: string;
   fields: { label: string; now: string | null }[];
@@ -110,9 +110,10 @@ function describe(
 
 /**
  * This phone's changes to one record that Hum hasn't put in its trail:
- * unsent ones (Queued) and refused ones (Needs review), newest first. The
- * phone's store is one person's on one server (Foundation rule 8), so these
- * are only ever the person's own.
+ * unsent ones in their outbox state (Saved on device, Queued, Uploading),
+ * the same states the record's sync state reads, and refused ones (Needs
+ * review), newest first. The phone's store is one person's on one server
+ * (Foundation rule 8), so these are only ever the person's own.
  */
 export function localEditsFor(
   outbox: readonly OutboxEntry[],
@@ -129,11 +130,12 @@ export function localEditsFor(
       )
         return [];
       const refused = receipt?.outcome === "refused" ? receipt : null;
-      if (entry.state === "sent" && !refused) return [];
+      const state = refused ? "needs_review" : entry.state;
+      if (state === "sent") return [];
       return [
         {
           id: change.change_id,
-          state: refused ? "needs_review" : "queued",
+          state,
           madeAt: change.made_at,
           refusal: refused
             ? words.refusal(refused.reason, refused.detail ?? null)

@@ -111,7 +111,10 @@ test("a phone score queued when the API cannot be reached is audited as made off
           result.connection,
           failure === "application" ? "online" : "offline",
         );
-        assert.equal(store.recordSyncState("asset", asset.id), "queued");
+        assert.equal(
+          store.recordSyncState("asset", asset.id),
+          "saved_on_device",
+        );
         assert.equal((await sync()).pending, 0);
         assert.equal(pushes.length, 2);
         assert.equal(pushes[1]?.change_id, pushes[0]?.change_id);

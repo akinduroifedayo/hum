@@ -316,7 +316,10 @@ describe("sync endpoints", () => {
 
       assert.equal(await phone.engine.push(), false);
       assert.equal(faults?.stats.droppedReplies, 1);
-      assert.equal(phone.store.recordSyncState("site", site.id), "queued");
+      assert.equal(
+        phone.store.recordSyncState("site", site.id),
+        "saved_on_device",
+      );
       assert.equal((await siteRow(site.id)).name, "Dropped Plant A");
 
       faults?.setProfile({ dropReplyRate: 0 });
