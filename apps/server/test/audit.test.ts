@@ -443,7 +443,6 @@ describe("audit trail (#74, Foundation rule 13)", () => {
     const now = ((await saved.json()) as AssetTypeDetail).type;
     assert.ok(now.version > type.version);
     assert.ok(now.fields.some((f) => f.name === "Stroke length"));
-    // What the open detail asks for its new version, with no reopen.
     const after = await trail(admin, {
       table: "asset_type",
       record: type.id,

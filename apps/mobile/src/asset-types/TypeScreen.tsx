@@ -139,7 +139,6 @@ export function TypeScreen({
   );
   const [load, setLoad] = useState<Load>("asking");
   const [tab, setTab] = useState<"details" | "activity">("details");
-  // The saved version: a confirmed write loads Activity and its count again (#247).
   const activity = useRecordActivity(
     audit,
     "asset_type",

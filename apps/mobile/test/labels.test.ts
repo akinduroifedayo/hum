@@ -369,7 +369,6 @@ describe("QR actions on Assets and a location (#245)", () => {
       /<View style=\{\[styles\.row, scan && styles\.actions\]\}>/,
     );
     assert.match(source, /actions: \{ marginHorizontal: screenMargin \}/);
-    // A label longer than the row wraps inside its button, not past the inset.
     assert.match(source, /maxWidth: "100%"/);
   });
 });
