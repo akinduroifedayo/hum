@@ -1,6 +1,0 @@
-node_modules/
-.pgdata/
-.tmp/
-*.sqlite
-*.sqlite-wal
-*.sqlite-shm

@@ -1,7 +1,0 @@
-packages:
-  - "apps/*"
-  - "packages/*"
-  - "proofs/offline-sync"
-  - "proofs/pm-scheduling"
-publicHoistPattern:
-  - "@types/react"
