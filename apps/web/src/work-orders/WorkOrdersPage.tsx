@@ -7,11 +7,14 @@ import {
   latestEvent,
   mayHere,
   moveFrom,
+  type Priority,
+  priorities,
   type Session,
   shownAt,
   siteDayTime,
   siteStepTime,
   stepperOf,
+  urgencyLabels,
   type WorkOrder,
   type WorkOrderDetail,
   type WorkOrderStatus,
@@ -30,6 +33,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ChipMenu } from "../audit/AuditTrailPage.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
@@ -46,23 +50,30 @@ import type { Layout } from "../shell-model.ts";
 import { mediaContentPath, type WorkOrdersApi } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
+  activityNote,
   clockTime,
   codeOf,
+  humPriority,
   type MoveOption,
+  mayChangePriority,
   mayEdit,
   mayReopen,
   moveOptions,
   noReadOf,
+  priorityChipText,
+  priorityHeader,
   queueOf,
   refusalReloads,
   refusalText,
   shownDetail,
   statusTone,
+  togglePriority,
   type WorkOrderDialog,
   type WorkOrderView,
 } from "../work-orders-model.ts";
 import { useWorkOrders } from "./useWorkOrders.ts";
 import {
+  MoreMenu,
   StatusPopover,
   type WorkAsset,
   WorkOrderDialogs,
@@ -118,13 +129,16 @@ export function WorkOrdersPage({
 
   const [shown, setShown] = useState<WorkOrderView>("open");
   const [query, setQuery] = useState("");
+  const [chosen, setChosen] = useState<Priority[]>([]);
   const [selected, setSelected] = useState<string | null>(opening);
   const [dialog, setDialog] = useState<WorkOrderDialog | null>(null);
   const [popover, setPopover] = useState(false);
+  const [more, setMore] = useState(false);
   const [moving, setMoving] = useState(false);
   const [moveProblem, setMoveProblem] = useState<string | null>(null);
   const [railTab, setRailTab] = useState<"details" | "activity">("details");
   const statusRef = useRef<HTMLButtonElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
@@ -138,10 +152,12 @@ export function WorkOrdersPage({
 
   useEffect(() => {
     setPopover(false);
+    setMore(false);
     setMoveProblem(null);
     if (selected !== null) loadDetail(selected);
   }, [selected, loadDetail]);
 
+  const listed = queueOf(orders, shown, query, chosen);
   const queue = queueOf(orders, shown, query);
   const row = orders.find((w) => w.id === selected);
   const state = selected === null ? undefined : details[selected];
@@ -161,6 +177,11 @@ export function WorkOrdersPage({
     if (asset) return [asset.code, asset.name].filter(Boolean).join(" · ");
     return placeById.get(w.location_id)?.name ?? words.none;
   };
+  /** The queue card's line 3: the asset's code, or the place when there is none. */
+  const placeCode = (w: WorkOrder) => {
+    const asset = w.asset_id ? assetById.get(w.asset_id) : undefined;
+    return asset?.code ?? placeText(w);
+  };
 
   const open = (id: string) => {
     setSelected(id);
@@ -172,6 +193,7 @@ export function WorkOrdersPage({
         ? document.activeElement
         : null;
     setPopover(false);
+    setMore(false);
     setDialog(next);
   };
   const closeDialog = useCallback(() => {
@@ -246,10 +268,13 @@ export function WorkOrdersPage({
   const dialogs = (
     <WorkOrderDialogs
       dialog={dialog}
-      order={order}
+      detail={detail}
       subTypes={subTypes}
       assets={assets}
       places={places}
+      setting={view?.priority_setting ?? null}
+      mayOverride={may("overridePriority")}
+      timeZone={site.time_zone}
       works={works}
       online={online}
       notify={notify}
@@ -283,10 +308,12 @@ export function WorkOrdersPage({
         <WorkOrderList
           siteName={site.name}
           list={list}
-          rows={queue.rows}
-          counts={queue}
+          rows={listed.rows}
+          counts={listed}
           shown={shown}
           query={query}
+          chosen={chosen}
+          onChoose={setChosen}
           subTypes={subTypes}
           online={online}
           filterRef={filterRef}
@@ -311,7 +338,7 @@ export function WorkOrdersPage({
       query={query}
       selected={selected}
       filterRef={filterRef}
-      placeText={placeText}
+      placeCode={placeCode}
       onShow={setShown}
       onQuery={setQuery}
       onOpen={open}
@@ -326,6 +353,7 @@ export function WorkOrdersPage({
   const rail = order ? (
     <WorkOrderRail
       order={order}
+      given={detail ? humPriority(detail) : null}
       subTypes={subTypes}
       tab={railTab}
       timeZone={site.time_zone}
@@ -413,6 +441,30 @@ export function WorkOrdersPage({
                   <Icon id="pencil" size={14} />
                   {words.edit}
                 </button>
+              ) : null}
+              {mayChangePriority(order, may) ? (
+                <div className="wo-status-anchor">
+                  <button
+                    ref={moreRef}
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    aria-label={words.moreActions}
+                    aria-haspopup="menu"
+                    aria-expanded={more}
+                    onClick={() => setMore((was) => !was)}
+                  >
+                    <Icon id="more" size={14} />
+                  </button>
+                  {more ? (
+                    <MoreMenu
+                      anchor={moreRef}
+                      onChangePriority={() =>
+                        openDialog({ kind: "priority", id: order.id })
+                      }
+                      onClose={() => setMore(false)}
+                    />
+                  ) : null}
+                </div>
               ) : null}
               {order.status === "closed" && reopenable ? (
                 <button
@@ -612,6 +664,7 @@ function WorkOrderList({
   counts,
   shown,
   query,
+  chosen,
   subTypes,
   online,
   filterRef,
@@ -619,6 +672,7 @@ function WorkOrderList({
   mayCreate,
   onShow,
   onQuery,
+  onChoose,
   onOpen,
   onNew,
   onRetry,
@@ -626,9 +680,16 @@ function WorkOrderList({
   siteName: string;
   list: ReturnType<typeof useWorkOrders>["list"];
   rows: readonly WorkOrder[];
-  counts: { total: number; open: number; closed: number };
+  counts: {
+    total: number;
+    open: number;
+    closed: number;
+    byPriority: Record<Priority, number>;
+  };
   shown: WorkOrderView;
   query: string;
+  chosen: readonly Priority[];
+  onChoose: (chosen: Priority[]) => void;
   subTypes: readonly WorkSubType[];
   online: boolean;
   filterRef: RefObject<HTMLInputElement | null>;
@@ -640,7 +701,12 @@ function WorkOrderList({
   onNew: () => void;
   onRetry: () => void;
 }) {
-  const filtered = query.trim() !== "";
+  const searched = query.trim() !== "";
+  const filtered = searched || chosen.length > 0;
+  const clear = () => {
+    onQuery("");
+    onChoose([]);
+  };
   return (
     <main className="shell-sheet wo-list-sheet">
       <header className="wo-list-head">
@@ -671,6 +737,35 @@ function WorkOrderList({
       <div className="wo-list-tools">
         <Views counts={counts} shown={shown} onShow={onShow} />
         <Search query={query} filterRef={filterRef} onQuery={onQuery} />
+        <ChipMenu
+          label={priorityChipText(chosen)}
+          active={chosen.length > 0}
+          onClear={() => onChoose([])}
+        >
+          {() =>
+            priorities.map((p) => (
+              <button
+                key={p}
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={chosen.includes(p)}
+                className="audit-menu-row"
+                onClick={() => onChoose(togglePriority(chosen, p))}
+              >
+                <span className="audit-menu-box" aria-hidden="true">
+                  {chosen.includes(p) ? <Icon id="check" size={12} /> : null}
+                </span>
+                <span className="audit-menu-label">{words.priority(p)}</span>
+                <span className="audit-menu-count">{counts.byPriority[p]}</span>
+              </button>
+            ))
+          }
+        </ChipMenu>
+        {chosen.length > 0 ? (
+          <button type="button" className="audit-link" onClick={clear}>
+            {words.clearFilters}
+          </button>
+        ) : null}
       </div>
       {list.kind === "failed" && list.view === null ? (
         <div className="wo-empty" role="alert">
@@ -696,19 +791,21 @@ function WorkOrderList({
         <div className="wo-empty">
           <Icon id="check-circle" size={24} />
           <h2 className="hum-type-title-section">
-            {filtered
+            {searched
               ? words.noMatches(query.trim())
-              : shown === "open"
-                ? words.emptyOpenTitle
-                : words.emptyClosedTitle}
+              : filtered
+                ? words.noFilterMatches
+                : shown === "open"
+                  ? words.emptyOpenTitle
+                  : words.emptyClosedTitle}
           </h2>
           {filtered ? (
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
-              onClick={() => onQuery("")}
+              onClick={clear}
             >
-              {words.clearSearch}
+              {chosen.length > 0 ? words.clearFilters : words.clearSearch}
             </button>
           ) : (
             <>
@@ -752,6 +849,7 @@ function WorkOrderList({
                 <th scope="col">{words.columns.id}</th>
                 <th scope="col">{words.columns.workOrder}</th>
                 <th scope="col">{words.columns.status}</th>
+                <th scope="col">{words.columns.priority}</th>
                 <th scope="col">{words.columns.type}</th>
               </tr>
             </thead>
@@ -772,6 +870,9 @@ function WorkOrderList({
                   </td>
                   <td>
                     <StatusPill status={w.status} />
+                  </td>
+                  <td className="wo-row-priority">
+                    {words.priority(w.priority)}
                   </td>
                   <td className="wo-row-type">{workTypeLine(w, subTypes)}</td>
                 </tr>
@@ -795,7 +896,7 @@ function Queue({
   query,
   selected,
   filterRef,
-  placeText,
+  placeCode,
   onShow,
   onQuery,
   onOpen,
@@ -808,7 +909,7 @@ function Queue({
   query: string;
   selected: string;
   filterRef: RefObject<HTMLInputElement | null>;
-  placeText: (w: WorkOrder) => string;
+  placeCode: (w: WorkOrder) => string;
   onShow: (view: WorkOrderView) => void;
   onQuery: (q: string) => void;
   onOpen: (id: string) => void;
@@ -850,7 +951,9 @@ function Queue({
                 <StatusPill status={w.status} />
               </span>
               <span className="wo-card-title">{w.title}</span>
-              <span className="wo-card-meta">{placeText(w)}</span>
+              <span className="wo-card-meta">
+                {`${placeCode(w)} · ${words.priority(w.priority)}`}
+              </span>
             </button>
           </li>
         ))}
@@ -889,6 +992,7 @@ function WorkOrderSheet({
   onActivity: () => void;
 }) {
   const order = detail.work_order;
+  const header = priorityHeader(order, timeZone);
   const mark = (field: string) => (
     <FieldMark
       table="work_order"
@@ -905,6 +1009,8 @@ function WorkOrderSheet({
           <span>{workTypeLine(order, subTypes)}</span>
           {mark("work_type")}
           {mark("sub_type_id")}
+          <span className="wo-priority-chip">{header.chip}</span>
+          <span>{header.finish}</span>
         </p>
         <h1 className="wo-title">{order.title}</h1>
         {mark("title")}
@@ -1151,9 +1257,12 @@ function CancelledBlock({
       <p className="wo-history-line">
         <span className="sr-only">{words.historyLine}: </span>
         {historyOf(detail.events)
-          .map(
-            (e) =>
-              `${workOrderStatusLabels[e.to_status]} ${siteStepTime(shownAt(e), timeZone)}`,
+          .flatMap((e) =>
+            e.to_status
+              ? [
+                  `${workOrderStatusLabels[e.to_status]} ${siteStepTime(shownAt(e), timeZone)}`,
+                ]
+              : [],
           )
           .join(" · ")}
       </p>
@@ -1163,6 +1272,7 @@ function CancelledBlock({
 
 function WorkOrderRail({
   order,
+  given,
   subTypes,
   tab,
   timeZone,
@@ -1171,6 +1281,8 @@ function WorkOrderRail({
   onTab,
 }: {
   order: WorkOrder;
+  /** The priority Hum gave, for `Hum gave Priority N` under an override. */
+  given: Priority | null;
   subTypes: readonly WorkSubType[];
   tab: "details" | "activity";
   timeZone: string;
@@ -1190,7 +1302,12 @@ function WorkOrderRail({
     tab === "activity" ? (
       <>
         <OpenClashes table="work_order" id={order.id} />
-        {record ? <RecordActivity activity={record} /> : null}
+        {record ? (
+          <RecordActivity
+            activity={record}
+            noteOf={(entry) => activityNote(entry.action, given)}
+          />
+        ) : null}
       </>
     ) : (
       <dl className="asset-rail-items">
@@ -1201,6 +1318,9 @@ function WorkOrderRail({
           {workTypeLine({ work_type: order.work_type, sub_type_id: null }, [])}
         </RailValue>
         <RailValue label={words.subType}>{sub?.name ?? words.none}</RailValue>
+        <RailValue label={words.urgency}>
+          {urgencyLabels[order.urgency]}
+        </RailValue>
         <RailValue label={order.asset_id ? words.asset : words.location}>
           {placeText}
         </RailValue>

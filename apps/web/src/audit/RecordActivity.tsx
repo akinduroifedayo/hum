@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { AuditApi, AuditTable } from "../audit-api.ts";
+import type { AuditApi, AuditEntryView, AuditTable } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
 import {
   activityFilter,
@@ -213,8 +213,11 @@ function KindMenu({ activity }: { activity: RecordActivityState }) {
 /** `Details | Activity · N`'s Activity panel: the site trail's entry layout. */
 export function RecordActivity({
   activity,
+  noteOf,
 }: {
   activity: RecordActivityState;
+  /** A muted line the record adds under an entry, such as `Hum gave Priority 2`. */
+  noteOf?: (entry: AuditEntryView) => string | null;
 }) {
   const { state, kind, label } = activity;
   const now = new Date();
@@ -300,6 +303,7 @@ export function RecordActivity({
             entry={entry}
             timeZone={activity.timeZone}
             now={now}
+            note={noteOf?.(entry) ?? null}
           />
         ))}
       </ol>

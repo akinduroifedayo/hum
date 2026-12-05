@@ -4,8 +4,15 @@ import {
   draftOf,
   emptyDraft,
   moveFrom,
+  type Priority,
+  type PrioritySetting,
+  priorities,
   subTypesFor,
+  urgencies,
+  urgencyLabels,
+  urgencyLines,
   type WorkOrder,
+  type WorkOrderDetail,
   type WorkSubType,
   type WorkType,
   withWorkType,
@@ -14,8 +21,10 @@ import {
 } from "@hum/session";
 import {
   type FormEvent,
+  type ReactNode,
   type RefObject,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -28,9 +37,16 @@ import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
   codeOf,
   createInput,
+  finishLine,
   formProblems,
+  humPriority,
   type MoveOption,
+  newPriority,
+  overrideOf,
+  type PriorityCard,
+  priorityCard,
   reasonError,
+  refusalReloads,
   refusalText,
   type WorkOrderDialog,
   type WorkOrderForm,
@@ -63,21 +79,29 @@ interface Shared {
 
 export function WorkOrderDialogs({
   dialog,
-  order,
+  detail,
   subTypes,
   assets,
   places,
+  setting,
+  mayOverride,
+  timeZone,
   onCreated,
   ...shared
 }: Shared & {
   dialog: WorkOrderDialog | null;
-  order: WorkOrder | null;
+  detail: WorkOrderDetail | null;
   subTypes: readonly WorkSubType[];
   assets: readonly WorkAsset[];
   places: readonly WorkPlace[];
+  /** The site's priority table and targets, from the list. */
+  setting: PrioritySetting | null;
+  mayOverride: boolean;
+  timeZone: string;
   onCreated: (id: string) => void;
 }) {
   if (!dialog) return null;
+  const order = detail?.work_order ?? null;
   if (dialog.kind === "new")
     return (
       <FormDialog
@@ -86,10 +110,12 @@ export function WorkOrderDialogs({
         subTypes={subTypes}
         assets={assets}
         places={places}
+        setting={setting}
+        mayOverride={mayOverride}
         onCreated={onCreated}
       />
     );
-  if (!order || order.id !== dialog.id) return null;
+  if (!order || !detail || order.id !== dialog.id) return null;
   if (dialog.kind === "edit")
     return (
       <FormDialog
@@ -98,9 +124,20 @@ export function WorkOrderDialogs({
         subTypes={subTypes}
         assets={assets}
         places={places}
+        setting={setting}
+        mayOverride={false}
         onCreated={onCreated}
       />
     );
+  if (dialog.kind === "priority")
+    return setting ? (
+      <PriorityDialog
+        {...shared}
+        detail={detail}
+        setting={setting}
+        timeZone={timeZone}
+      />
+    ) : null;
   if (dialog.kind === "close") return <CloseDialog {...shared} order={order} />;
   if (dialog.kind === "deleteRecording")
     return (
@@ -138,13 +175,7 @@ function useSend(shared: Shared, order: WorkOrder | null) {
         null,
       ),
     );
-    if (
-      result.error.error === "work_order_status_changed" ||
-      result.error.error === "work_order_locked" ||
-      result.error.error === "work_order_media_uploading" ||
-      result.error.error === "role_refused"
-    )
-      shared.onRefused();
+    if (refusalReloads(result.error)) shared.onRefused();
     return null;
   };
   return { busy, problem, send };
@@ -155,6 +186,8 @@ function FormDialog({
   subTypes,
   assets,
   places,
+  setting,
+  mayOverride,
   onCreated,
   ...shared
 }: Shared & {
@@ -162,6 +195,8 @@ function FormDialog({
   subTypes: readonly WorkSubType[];
   assets: readonly WorkAsset[];
   places: readonly WorkPlace[];
+  setting: PrioritySetting | null;
+  mayOverride: boolean;
   onCreated: (id: string) => void;
 }) {
   const editing = order !== null;
@@ -170,8 +205,11 @@ function FormDialog({
   );
   const [tried, setTried] = useState(false);
   const [id] = useState(() => crypto.randomUUID());
+  const urgencyName = useId();
   const { busy, problem, send } = useSend(shared, order);
-  const problems = tried ? formProblems(form, editing) : {};
+  const made = !editing && setting ? newPriority(form, assets, setting) : null;
+  const given = made?.given ?? null;
+  const problems = tried ? formProblems(form, editing, given) : {};
   const set = (patch: Partial<WorkOrderForm>) =>
     setForm((was) => ({ ...was, ...patch }));
   const live = assets.filter((a) => a.state !== "retired");
@@ -182,7 +220,7 @@ function FormDialog({
     e.preventDefault();
     setTried(true);
     if (!shared.online) return;
-    if (Object.keys(formProblems(form, editing)).length > 0) return;
+    if (Object.keys(formProblems(form, editing, given)).length > 0) return;
     if (order) {
       const changes = draftChanges(form, order);
       if (Object.keys(changes).length === 0) {
@@ -195,7 +233,7 @@ function FormDialog({
       );
     } else
       void send(
-        () => shared.works.create(createInput(form, id)),
+        () => shared.works.create(createInput(form, id, given)),
         (made) => words.createdToast(codeOf(made)),
       ).then((made) => {
         if (made) onCreated(made.id);
@@ -359,6 +397,48 @@ function FormDialog({
               />
             )}
           </Row>
+          {editing ? null : (
+            <fieldset className="wo-fieldset">
+              <legend className="at-label">{words.urgency}</legend>
+              <div className="wo-urgency">
+                {urgencies.map((u) => (
+                  <label key={u} className="wo-urgency-row">
+                    <input
+                      type="radio"
+                      name={urgencyName}
+                      checked={form.urgency === u}
+                      disabled={busy}
+                      aria-invalid={problems.urgency ? true : undefined}
+                      onChange={() => set({ urgency: u })}
+                    />
+                    <span>
+                      <span className="wo-urgency-name">
+                        {urgencyLabels[u]}
+                      </span>
+                      <span className="at-help">{urgencyLines[u]}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {problems.urgency ? (
+                <p className="hum-field-error at-error">{problems.urgency}</p>
+              ) : null}
+            </fieldset>
+          )}
+          {made && given !== null ? (
+            <PriorityFields
+              card={made.card}
+              from={given}
+              given={given}
+              picked={form.priority ?? given}
+              picker={mayOverride}
+              reason={form.priority_reason}
+              error={problems.reason}
+              busy={busy}
+              onPick={(p) => set({ priority: p === given ? null : p })}
+              onReason={(text) => set({ priority_reason: text })}
+            />
+          ) : null}
           <Row label={words.problemOptional} error={problems.description}>
             {(control) => (
               <textarea
@@ -400,6 +480,209 @@ function FormDialog({
               : editing
                 ? words.saveChanges
                 : words.createWorkOrder}
+          </button>
+        </>
+      }
+    />
+  );
+}
+
+function PriorityTile({ card }: { card: PriorityCard }) {
+  return (
+    <div className="wo-priority-card">
+      <span className="wo-priority-tile" aria-hidden="true">
+        {card.priority}
+      </span>
+      <div className="wo-priority-text">
+        <span className="wo-priority-name">
+          {words.priority(card.priority)}
+        </span>
+        <span className="wo-priority-within">{card.within}</span>
+        {card.rule ? <span className="at-help">{card.rule}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The priority card, the `1 | 2 | 3 | 4` control under it and, once another
+ * level is picked, the override line, `Use Priority N` and the reason.
+ */
+function PriorityFields({
+  card,
+  from,
+  given,
+  picked,
+  picker,
+  reason,
+  error,
+  busy,
+  onPick,
+  onReason,
+  children,
+}: {
+  card: PriorityCard;
+  from: Priority;
+  given: Priority | null;
+  picked: Priority;
+  picker: boolean;
+  reason: string;
+  error: string | null | undefined;
+  busy: boolean;
+  onPick: (p: Priority) => void;
+  onReason: (text: string) => void;
+  children?: ReactNode;
+}) {
+  const name = useId();
+  const line = overrideOf(from, picked, given);
+  return (
+    <div className="wo-priority">
+      <PriorityTile card={card} />
+      {picker ? (
+        <fieldset className="hum-segmented wo-priority-pick">
+          <legend className="sr-only">{words.priorityLevels}</legend>
+          {priorities.map((p) => (
+            <label key={p}>
+              <input
+                type="radio"
+                name={name}
+                checked={picked === p}
+                disabled={busy}
+                aria-label={words.priority(p)}
+                onChange={() => onPick(p)}
+              />
+              {p}
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
+      {line ? (
+        <>
+          <div className="wo-override">
+            <span className="wo-override-head">{line.heading}</span>
+            {line.useGiven !== null ? (
+              <button
+                type="button"
+                className="audit-link"
+                disabled={busy}
+                onClick={() => onPick(line.useGiven as Priority)}
+              >
+                {words.usePriority(line.useGiven)}
+              </button>
+            ) : null}
+          </div>
+          <Row label={words.reason} help={words.overrideHelp} error={error}>
+            {(control) => (
+              <textarea
+                {...control}
+                className="hum-input at-input asset-reason"
+                value={reason}
+                required
+                disabled={busy}
+                onChange={(e) => onReason(e.target.value)}
+              />
+            )}
+          </Row>
+          {children}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function PriorityDialog({
+  detail,
+  setting,
+  timeZone,
+  ...shared
+}: Shared & {
+  detail: WorkOrderDetail;
+  setting: PrioritySetting;
+  timeZone: string;
+}) {
+  const order = detail.work_order;
+  const { busy, problem, send } = useSend(shared, order);
+  const [picked, setPicked] = useState<Priority>(order.priority);
+  const [reason, setReason] = useState("");
+  const [tried, setTried] = useState(false);
+  const code = codeOf(order);
+  const changed = picked !== order.priority;
+  const blank = changed ? reasonError(reason) : null;
+  const error =
+    tried && blank
+      ? blank === words.reasonBlank
+        ? words.cancelReasonBlank(code)
+        : blank
+      : null;
+  const finish = changed
+    ? finishLine(order, setting.targets, picked, timeZone, new Date())
+    : null;
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    if (!changed) {
+      shared.onClose();
+      return;
+    }
+    if (blank || !shared.online) return;
+    void send(
+      () =>
+        shared.works.changePriority(order.id, {
+          from: order.priority,
+          to: picked,
+          reason,
+        }),
+      (saved) => words.priorityChangedToast(codeOf(saved), saved.priority),
+    );
+  };
+  return (
+    <Modal
+      width={480}
+      title={words.changePriorityTitle(code)}
+      intro={words.changePriorityIntro}
+      busy={busy}
+      onClose={shared.onClose}
+      onSubmit={onSubmit}
+      body={
+        <PriorityFields
+          card={priorityCard(picked, setting.targets)}
+          from={order.priority}
+          given={humPriority(detail)}
+          picked={picked}
+          picker
+          reason={reason}
+          error={error}
+          busy={busy}
+          onPick={setPicked}
+          onReason={setReason}
+        >
+          {finish ? (
+            <p className="wo-finish-line">
+              {finish.text}
+              {finish.past ? (
+                <span className="wo-finish-past"> {words.alreadyPast}</span>
+              ) : null}
+            </p>
+          ) : null}
+        </PriorityFields>
+      }
+      note={problem ?? (shared.online ? "" : words.noConnectionNote)}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            onClick={shared.onClose}
+          >
+            {words.keepPriority(order.priority)}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            disabled={busy || !shared.online}
+          >
+            {busy ? words.saving : words.changePriority}
           </button>
         </>
       }
@@ -615,21 +898,11 @@ function DeleteRecordingDialog({
   );
 }
 
-export function StatusPopover({
-  order,
-  options,
-  anchor,
-  busy,
-  onPick,
-  onClose,
-}: {
-  order: WorkOrder;
-  options: readonly MoveOption[];
-  anchor: RefObject<HTMLElement | null>;
-  busy: boolean;
-  onPick: (option: MoveOption) => void;
-  onClose: () => void;
-}) {
+/** Focuses the first item; a click outside or Escape closes it. */
+function usePopover(
+  anchor: RefObject<HTMLElement | null>,
+  onClose: () => void,
+) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
@@ -650,6 +923,55 @@ export function StatusPopover({
       document.removeEventListener("keydown", onKey);
     };
   }, [anchor, onClose]);
+  return ref;
+}
+
+/** The header's `⋯`: actions that don't need a visible button. */
+export function MoreMenu({
+  anchor,
+  onChangePriority,
+  onClose,
+}: {
+  anchor: RefObject<HTMLElement | null>;
+  onChangePriority: () => void;
+  onClose: () => void;
+}) {
+  const ref = usePopover(anchor, onClose);
+  return (
+    <div
+      ref={ref}
+      className="wo-popover wo-more-menu"
+      role="menu"
+      aria-label={words.moreActions}
+    >
+      <button
+        type="button"
+        role="menuitem"
+        className="wo-popover-item"
+        onClick={onChangePriority}
+      >
+        <span className="wo-popover-label">{words.changePriorityAction}</span>
+      </button>
+    </div>
+  );
+}
+
+export function StatusPopover({
+  order,
+  options,
+  anchor,
+  busy,
+  onPick,
+  onClose,
+}: {
+  order: WorkOrder;
+  options: readonly MoveOption[];
+  anchor: RefObject<HTMLElement | null>;
+  busy: boolean;
+  onPick: (option: MoveOption) => void;
+  onClose: () => void;
+}) {
+  const ref = usePopover(anchor, onClose);
   return (
     <div
       ref={ref}

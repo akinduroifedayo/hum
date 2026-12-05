@@ -9,7 +9,7 @@ export type Result<T, E> =
 
 export type Request = (
   | { method: "GET" }
-  | { method: "POST" | "PATCH"; body?: unknown }
+  | { method: "POST" | "PATCH" | "PUT"; body?: unknown }
 ) & { signal?: AbortSignal };
 
 export function createCaller<E>(

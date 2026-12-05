@@ -159,6 +159,20 @@
   font-size: 12px;
   white-space: nowrap;
 }
+/* Priority is a number and a target, never coloured. */
+.wo-row-priority {
+  color: var(--text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.wo-priority-chip {
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-tray);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+}
 .wo-list-foot {
   margin: var(--space-md) 0 0;
   color: var(--text-muted);
@@ -782,7 +796,7 @@
 }
 .wo-asset-row {
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) auto;
+  grid-template-columns: 96px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-md);
   width: 100%;
@@ -805,4 +819,97 @@
 .wo-asset-rows li.is-muted .wo-row-title,
 .wo-asset-rows li.is-muted .wo-code {
   color: var(--text-muted);
+}
+
+.wo-more-menu {
+  width: 220px;
+}
+.wo-urgency {
+  display: grid;
+  gap: 2px;
+}
+.wo-urgency-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: 6px 0;
+  cursor: pointer;
+}
+.wo-urgency-row input {
+  margin: 2px 0 0;
+}
+.wo-urgency-row > span {
+  display: grid;
+  gap: 2px;
+}
+.wo-urgency-name {
+  font-size: 14px;
+  font-weight: 500;
+}
+.wo-priority {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+}
+.wo-priority-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+.wo-priority-tile {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--text-primary);
+  color: var(--bg-sheet);
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 600;
+}
+.wo-priority-text {
+  display: grid;
+  gap: 2px;
+}
+.wo-priority-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+.wo-priority-within {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.wo-priority-pick {
+  display: inline-grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.wo-priority-pick label {
+  display: grid;
+  place-items: center;
+  min-width: 48px;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0;
+  text-align: center;
+  font-family: var(--font-mono);
+}
+.wo-override {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  font-size: 13px;
+  font-weight: 600;
+}
+.wo-finish-line {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.wo-finish-past {
+  color: var(--text-secondary);
 }
