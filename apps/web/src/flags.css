@@ -287,9 +287,10 @@
   gap: var(--space-sm);
   margin-top: var(--space-sm);
 }
-.flg-offer .flg-offer-tonal {
-  --btn-bg: var(--bg-tray);
+.tray-empty .flg-offer .flg-offer-tonal {
+  --btn-bg: var(--tree-hover);
   --btn-border: transparent;
+  height: var(--height-btn-secondary);
 }
 
 .flg-photo-pick,
