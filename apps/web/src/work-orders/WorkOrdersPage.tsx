@@ -9,6 +9,8 @@ import {
   moveFrom,
   type Session,
   shownAt,
+  siteDayTime,
+  siteStepTime,
   stepperOf,
   type WorkOrder,
   type WorkOrderDetail,
@@ -38,7 +40,6 @@ import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
   clockTime,
   codeOf,
-  dayTime,
   type MoveOption,
   mayEdit,
   mayReopen,
@@ -48,7 +49,6 @@ import {
   refusalText,
   shownDetail,
   statusTone,
-  stepTime,
   type WorkOrderDialog,
   type WorkOrderView,
 } from "../work-orders-model.ts";
@@ -929,7 +929,7 @@ function StatusBlock({
         <span className="wo-status-label">{words.status}</span>
         <StatusPill status={order.status} />
         <span className="wo-since">
-          {words.since(dayTime(order.status_since, timeZone))}
+          {words.since(siteDayTime(order.status_since, timeZone))}
           {order.status === "closed" ? ` · ${words.locked}` : null}
         </span>
       </div>
@@ -948,7 +948,7 @@ function StatusBlock({
               {loading && step.state !== "future"
                 ? ""
                 : step.at
-                  ? stepTime(step.at, timeZone)
+                  ? siteStepTime(step.at, timeZone)
                   : words.notReached}
             </span>
           </li>
@@ -979,7 +979,7 @@ function CancelledBlock({
         </span>
         {cancel ? (
           <span className="wo-since">
-            {words.cancelledBy(dayTime(shownAt(cancel), timeZone), who)}
+            {words.cancelledBy(siteDayTime(shownAt(cancel), timeZone), who)}
           </span>
         ) : null}
       </div>
@@ -992,7 +992,7 @@ function CancelledBlock({
         {historyOf(detail.events)
           .map(
             (e) =>
-              `${workOrderStatusLabels[e.to_status]} ${stepTime(shownAt(e), timeZone)}`,
+              `${workOrderStatusLabels[e.to_status]} ${siteStepTime(shownAt(e), timeZone)}`,
           )
           .join(" · ")}
       </p>
@@ -1049,7 +1049,7 @@ function WorkOrderRail({
             : hoursText(order.estimated_hours)}
         </RailValue>
         <RailValue label={words.created}>
-          {dayTime(order.created_at, timeZone)}
+          {siteDayTime(order.created_at, timeZone)}
         </RailValue>
       </dl>
     );

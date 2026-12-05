@@ -7,13 +7,14 @@ import {
   draftOf,
   emptyDraft,
   type Role,
+  siteDayTime,
+  siteStepTime,
   type WorkOrder,
   withWorkType,
 } from "@hum/session";
 import { workOrdersCopy } from "../src/work-orders-copy.ts";
 import {
   createInput,
-  dayTime,
   detailAfter,
   formProblems,
   mayEdit,
@@ -22,7 +23,6 @@ import {
   queueOf,
   refusalText,
   statusTone,
-  stepTime,
 } from "../src/work-orders-model.ts";
 import { assertNoBannedTerms } from "./glossary.ts";
 
@@ -118,11 +118,11 @@ describe("the list and queue (144-13, 144-36)", () => {
 
   it("dates in the site's time zone, the way the page and stepper show them", () => {
     assert.equal(
-      dayTime("2026-12-03T15:12:00.000Z", "America/Chicago"),
+      siteDayTime("2026-12-03T15:12:00.000Z", "America/Chicago"),
       "Thu 3 Dec, 09:12",
     );
     assert.equal(
-      stepTime("2026-12-01T15:12:00.000Z", "America/Chicago"),
+      siteStepTime("2026-12-01T15:12:00.000Z", "America/Chicago"),
       "1 Dec 09:12",
     );
   });

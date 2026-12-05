@@ -156,6 +156,33 @@ export function siteClock(instant: string | Date, timeZone: string): string {
   }).format(new Date(instant));
 }
 
+/*
+ * Times are read with `format`, never `formatToParts`: Hermes on iOS leaves
+ * the hour and minute out of `formatToParts`, so the phone showed
+ * `undefined:undefined`.
+ */
+const siteDate = (
+  instant: string | Date,
+  timeZone: string,
+  weekday: boolean,
+): string =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    ...(weekday ? { weekday: "short" } : {}),
+    day: "numeric",
+    month: "short",
+  }).format(new Date(instant));
+
+/** `Sat 5 Dec, 07:51`: when a work order entered its status, at its site. */
+export function siteDayTime(instant: string | Date, timeZone: string): string {
+  return `${siteDate(instant, timeZone, true)}, ${siteClock(instant, timeZone)}`;
+}
+
+/** `5 Dec 07:51`: a dated step of a work order's history, at its site. */
+export function siteStepTime(instant: string | Date, timeZone: string): string {
+  return `${siteDate(instant, timeZone, false)} ${siteClock(instant, timeZone)}`;
+}
+
 /**
  * The calendar day of `instant` at a site, for lines like "Created today" or
  * "Created 2 Dec 2026". Days are the site's, never the viewer's.

@@ -5,6 +5,7 @@ import {
   draftProblems,
   isLocked,
   searchWorkOrders,
+  siteClock,
   type WorkOrder,
   type WorkOrderDetail,
   type WorkOrderDraft,
@@ -50,51 +51,19 @@ export function statusTone(status: WorkOrderStatus): StatusTone {
   }
 }
 
-const parts = (
-  iso: string,
-  timeZone: string,
-  options: Intl.DateTimeFormatOptions,
-): Record<string, string> =>
-  Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", { timeZone, hourCycle: "h23", ...options })
-      .formatToParts(new Date(iso))
-      .map((p) => [p.type, p.value]),
-  );
-
-export function dayTime(iso: string, timeZone: string): string {
-  const p = parts(iso, timeZone, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return `${p.weekday} ${p.day} ${p.month}, ${p.hour}:${p.minute}`;
-}
-
-export function stepTime(iso: string, timeZone: string): string {
-  const p = parts(iso, timeZone, {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return `${p.day} ${p.month} ${p.hour}:${p.minute}`;
-}
-
 export function clockTime(
   iso: string,
   timeZone: string,
   seconds = false,
 ): string {
-  const p = parts(iso, timeZone, {
+  if (!seconds) return siteClock(iso, timeZone);
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
     hour: "2-digit",
     minute: "2-digit",
-    ...(seconds ? { second: "2-digit" } : {}),
-  });
-  return seconds
-    ? `${p.hour}:${p.minute}:${p.second}`
-    : `${p.hour}:${p.minute}`;
+    second: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(iso));
 }
 
 export interface MoveOption {
