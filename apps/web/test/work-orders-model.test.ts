@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type Action, can, type Role, type WorkOrder } from "@hum/session";
+import {
+  type Action,
+  can,
+  draftChanges,
+  draftOf,
+  emptyDraft,
+  type Role,
+  type WorkOrder,
+  withWorkType,
+} from "@hum/session";
 import { workOrdersCopy } from "../src/work-orders-copy.ts";
 import {
-  changesOf,
   createInput,
   dayTime,
   detailAfter,
-  emptyForm,
-  formOf,
   formProblems,
   mayEdit,
   mayReopen,
@@ -17,7 +23,6 @@ import {
   refusalText,
   statusTone,
   stepTime,
-  withWorkType,
 } from "../src/work-orders-model.ts";
 import { assertNoBannedTerms } from "./glossary.ts";
 
@@ -185,13 +190,13 @@ describe("a failed refresh keeps the saved copy (144-39, 144-40)", () => {
 
 describe("New work order (144-04)", () => {
   it("asks for the asset or location, a title and hours it can read", () => {
-    assert.deepEqual(Object.keys(formProblems(emptyForm(), false)), [
+    assert.deepEqual(Object.keys(formProblems(emptyDraft(), false)), [
       "place",
       "title",
     ]);
     assert.deepEqual(
       formProblems(
-        emptyForm({
+        emptyDraft({
           on: "location",
           location_id: "l",
           title: "Roof",
@@ -203,7 +208,7 @@ describe("New work order (144-04)", () => {
     );
     assert.deepEqual(
       createInput(
-        emptyForm({
+        emptyDraft({
           on: "asset",
           asset_id: "a",
           location_id: "l",
@@ -231,16 +236,16 @@ describe("New work order (144-04)", () => {
       { id: "belts", work_type: "corrective" as const },
       { id: "guards", work_type: "safety" as const },
     ];
-    const form = emptyForm({ sub_type_id: "belts" });
+    const form = emptyDraft({ sub_type_id: "belts" });
     assert.equal(withWorkType(form, "safety", subs).sub_type_id, null);
     assert.equal(withWorkType(form, "corrective", subs).sub_type_id, "belts");
   });
 
   it("edits send only the fields the person changed", () => {
     const w = order({ title: "Replace belt", estimated_hours: 2 });
-    assert.deepEqual(changesOf(formOf(w), w), {});
+    assert.deepEqual(draftChanges(draftOf(w), w), {});
     assert.deepEqual(
-      changesOf({ ...formOf(w), hours: "3", title: "Replace belt" }, w),
+      draftChanges({ ...draftOf(w), hours: "3", title: "Replace belt" }, w),
       { estimated_hours: 3 },
     );
   });

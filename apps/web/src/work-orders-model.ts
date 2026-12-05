@@ -1,20 +1,16 @@
 import {
   type Action,
   allowedMoves,
-  descriptionProblem,
-  estimateProblem,
-  estimateValue,
+  draftFields,
+  draftProblems,
   isLocked,
-  optionalText,
   searchWorkOrders,
-  titleProblem,
   type WorkOrder,
-  type WorkOrderChanges,
   type WorkOrderDetail,
+  type WorkOrderDraft,
   type WorkOrderMoveKind,
   type WorkOrderStatus,
   type WorkOrdersView,
-  type WorkType,
   workOrderLists,
 } from "@hum/session";
 import type { CreateWorkOrder, WorkOrdersFailure } from "./work-orders-api.ts";
@@ -306,83 +302,27 @@ export function reasonError(text: string): string | null {
 }
 
 /** The New and Edit work order form, as typed. */
-export interface WorkOrderForm {
-  on: "asset" | "location";
-  asset_id: string | null;
-  location_id: string | null;
-  work_type: WorkType;
-  sub_type_id: string | null;
-  hours: string;
-  title: string;
-  description: string;
-}
-
-export function emptyForm(start: Partial<WorkOrderForm> = {}): WorkOrderForm {
-  return {
-    on: "asset",
-    asset_id: null,
-    location_id: null,
-    work_type: "corrective",
-    sub_type_id: null,
-    hours: "",
-    title: "",
-    description: "",
-    ...start,
-  };
-}
-
-export function formOf(order: WorkOrder): WorkOrderForm {
-  return {
-    on: order.asset_id ? "asset" : "location",
-    asset_id: order.asset_id,
-    location_id: order.location_id,
-    work_type: order.work_type,
-    sub_type_id: order.sub_type_id,
-    hours: order.estimated_hours === null ? "" : String(order.estimated_hours),
-    title: order.title,
-    description: order.description ?? "",
-  };
-}
+export type WorkOrderForm = WorkOrderDraft;
 
 export type FormProblems = Partial<
   Record<"place" | "title" | "hours" | "description", string>
 >;
 
-/** What the form would refuse, in the order a person reads it. */
+/** What the form would refuse, in words, in the order a person reads it. */
 export function formProblems(
   form: WorkOrderForm,
   editing: boolean,
 ): FormProblems {
+  const found = draftProblems(form, editing);
   const problems: FormProblems = {};
-  if (!editing) {
-    if (form.on === "asset" && !form.asset_id) problems.place = words.pickAsset;
-    if (form.on === "location" && !form.location_id)
-      problems.place = words.pickLocation;
-  }
-  const hours = estimateProblem(form.hours);
-  if (hours) problems.hours = words.hoursProblem;
-  const title = titleProblem(form.title);
-  if (title)
-    problems.title = title === "blank" ? words.titleBlank : words.titleLong;
-  if (descriptionProblem(form.description))
-    problems.description = words.problemLong;
+  if (found.place)
+    problems.place = form.on === "asset" ? words.pickAsset : words.pickLocation;
+  if (found.hours) problems.hours = words.hoursProblem;
+  if (found.title)
+    problems.title =
+      found.title === "blank" ? words.titleBlank : words.titleLong;
+  if (found.description) problems.description = words.problemLong;
   return problems;
-}
-
-/** A sub-type kept only while it sits under the chosen work type. */
-export function withWorkType(
-  form: WorkOrderForm,
-  workType: WorkType,
-  subTypes: readonly { id: string; work_type: WorkType }[],
-): WorkOrderForm {
-  const keeps = subTypes.some(
-    (s) => s.id === form.sub_type_id && s.work_type === workType,
-  );
-  return {
-    ...form,
-    work_type: workType,
-    sub_type_id: keeps ? form.sub_type_id : null,
-  };
 }
 
 export function createInput(form: WorkOrderForm, id: string): CreateWorkOrder {
@@ -390,31 +330,8 @@ export function createInput(form: WorkOrderForm, id: string): CreateWorkOrder {
     id,
     asset_id: form.on === "asset" ? form.asset_id : null,
     location_id: form.on === "location" ? form.location_id : null,
-    title: form.title.trim(),
-    work_type: form.work_type,
-    sub_type_id: form.sub_type_id,
-    description: optionalText(form.description),
-    estimated_hours: estimateValue(form.hours),
+    ...draftFields(form),
   };
-}
-
-/** Only the fields the person changed, so an edit never writes what it didn't touch. */
-export function changesOf(
-  form: WorkOrderForm,
-  order: WorkOrder,
-): WorkOrderChanges {
-  const next: WorkOrderChanges = {
-    title: form.title.trim(),
-    work_type: form.work_type,
-    sub_type_id: form.sub_type_id,
-    description: optionalText(form.description),
-    estimated_hours: estimateValue(form.hours),
-  };
-  return Object.fromEntries(
-    Object.entries(next).filter(
-      ([field, value]) => order[field as keyof WorkOrder] !== value,
-    ),
-  ) as WorkOrderChanges;
 }
 
 /** The ID a work order shows: its code, or that Hum gives it on upload. */

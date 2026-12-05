@@ -1,4 +1,5 @@
 import {
+  acceptKind,
   conflictFieldLabel,
   correctedValue,
   correctionFor,
@@ -295,10 +296,12 @@ function LateRow({
     : entry.op === "choice"
       ? copy.valuePicked(first)
       : first;
-  const what =
-    entry.late_reason === "retired"
-      ? copy.editToRetired
-      : copy.afterAccessEnded;
+  const what = {
+    retired: copy.editToRetired,
+    closed: copy.editToClosed,
+    cancelled: copy.editToCancelled,
+    access_ended: copy.afterAccessEnded,
+  }[entry.late_reason];
   const received = timeText(entry.client_received_at, new Date(), timeZone);
   const final = !entry.pending && entry.status === "resolved";
   const meta = reviewer
@@ -559,7 +562,11 @@ function LateSheet({
         >
           {entry.late_reason === "retired"
             ? copy.lateTitleRetired(noun(entry.table_name))
-            : copy.lateTitleAccess(name)}
+            : entry.late_reason === "closed"
+              ? copy.lateTitleLocked("Closed")
+              : entry.late_reason === "cancelled"
+                ? copy.lateTitleLocked("Cancelled")
+                : copy.lateTitleAccess(name)}
         </HumText>
         <HumText type="body" color={colors.textSecondary}>
           {picked
@@ -622,9 +629,12 @@ function LateSheet({
         />
         <InfoRow
           label={
-            entry.late_reason === "retired"
-              ? copy.retiredAt
-              : copy.accessEndedAt
+            {
+              retired: copy.retiredAt,
+              closed: copy.closedAt,
+              cancelled: copy.cancelledAt,
+              access_ended: copy.accessEndedAt,
+            }[entry.late_reason]
           }
           value={at(entry.late_at)}
         />
@@ -702,7 +712,14 @@ function LateSheet({
                   : copy.acceptHelp(name)}
             </HumText>
             <WideButton
-              label={note ? copy.keepAsNote : copy.accept}
+              label={
+                {
+                  accept_and_reopen: copy.acceptAndReopen,
+                  accept_and_attach: copy.acceptAndAttach,
+                  keep_as_note: copy.keepAsNote,
+                  accept: note ? copy.keepAsNote : copy.accept,
+                }[acceptKind(entry)]
+              }
               onPress={() => {
                 actions.decide(item, { kind: "accept" });
                 onDone();
