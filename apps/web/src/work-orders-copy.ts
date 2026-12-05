@@ -93,7 +93,8 @@ export const workOrdersCopy = {
     scheduled: "It’s scheduled. Next someone starts it.",
     in_progress: "Work starts now.",
     complete: "The work is done. A supervisor closes it next.",
-    closed: "Locks the work order. A supervisor can reopen it with a reason.",
+    closed:
+      "Locks the work order. A supervisor, manager or admin can reopen it with a reason.",
   } as Partial<Record<WorkOrderStatus, string>>,
   backTo: (status: WorkOrderStatus) =>
     `Back to ${workOrderStatusLabels[status]}…`,
