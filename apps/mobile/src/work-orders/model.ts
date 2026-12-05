@@ -99,6 +99,10 @@ export function unbroken(text: string): string {
 export const codeOf = (w: { code: string | null }) =>
   w.code ?? words.codeOnUpload;
 
+/** The code in a narrow slot, such as the Android bar title (#68). */
+export const barCodeOf = (w: { code: string | null }) =>
+  w.code ?? words.noCodeYet;
+
 export function placeOf(
   w: Pick<WorkOrderNode, "asset_id" | "location_id">,
   assets: readonly { id: string; name: string; code: string | null }[],

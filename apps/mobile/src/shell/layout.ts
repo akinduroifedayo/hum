@@ -212,10 +212,14 @@ export function scanBarLayout({
   return { pill: pillFit(platform, fontScale, pillLabel, room) };
 }
 
+/** A bar's text button (`Edit`, `Save`) grows like the sync pill, then holds. */
+export const barText = { maxScale: { ios: 1, android: pill.maxScale.android } };
+
 /**
  * A pushed screen's bar: leading button, title, sync pill, then a text
- * `action` or a `trailing` icon button. The title truncates before the
- * pill drops its suffix.
+ * `action` or a `trailing` icon button. The action keeps a fixed slot
+ * (`action` wide), the pill drops its suffix before it would crowd the
+ * action, and the title gets only `titleRoom`.
  */
 export function screenBarPillLayout({
   platform,
@@ -224,6 +228,7 @@ export function screenBarPillLayout({
   action,
   trailing,
   pillLabel,
+  pillWord = pillLabel,
 }: {
   platform: NativePlatform;
   fontScale: number;
@@ -231,25 +236,36 @@ export function screenBarPillLayout({
   action: string;
   trailing: boolean;
   pillLabel: string;
-}): { pill: PillFit; title: boolean } {
+  pillWord?: string;
+}): { pill: PillFit; title: boolean; action: number; titleRoom: number } {
   const ios = platform === "ios";
   const type = nativeType[platform];
   const leading = ios ? 72 + headerGap : touchTarget.android.size;
   const margins = ios ? screenMargin * 2 : screenMargin + headerGap * 2;
+  const actionWidth = action
+    ? Math.max(
+        touchTarget[platform].size,
+        textWidth(
+          action.length,
+          type["body-large"].size,
+          Math.min(fontScale, barText.maxScale[platform]),
+        ),
+      )
+    : 0;
   const end = action
-    ? textWidth(action.length, type["body-large"].size, ios ? 1 : fontScale) +
-      headerGap
+    ? actionWidth + headerGap
     : trailing
       ? touchTarget[platform].size + headerGap
       : 0;
+  const room = windowWidth - margins - leading - end;
+  const fit = pillFit(platform, fontScale, pillLabel, room);
   return {
-    pill: pillFit(
-      platform,
-      fontScale,
-      pillLabel,
-      windowWidth - margins - leading - end,
-    ),
+    pill: fit,
     title: barShowsTitle(platform, fontScale),
+    action: actionWidth,
+    titleRoom:
+      room -
+      syncPillWidth(platform, fontScale, fit === "full" ? pillLabel : pillWord),
   };
 }
 

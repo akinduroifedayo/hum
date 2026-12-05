@@ -22,6 +22,7 @@ export const workOrderCopy = {
   closedAndCancelled: (n: number) => `Closed and cancelled ${n}`,
   views: "Work order views",
   codeOnUpload: "Code given when it uploads",
+  noCodeYet: "No code yet",
   noOpenTitle: "All caught up",
   noOpenBody: (site: string) =>
     `No open work orders at ${site}. New work shows up here as Approved.`,

@@ -15,6 +15,7 @@ import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import {
+  barCodeOf,
   codeOf,
   mayReopen,
   moveRows,
@@ -548,6 +549,21 @@ describe("the work order page on the phone (144-20 to 144-32)", () => {
       reasonScreenOf("reopen", "WO-0041", "in_progress").tone,
       "primary",
     );
+  });
+
+  it("puts No code yet in a narrow bar until the code arrives, and the full words elsewhere (#68)", () => {
+    const store = phone();
+    const made = createWorkOrder(store, SITE, input);
+    assert.ok(made.ok);
+    const { orders } = workOrdersOf(store, SITE, ME);
+    const fresh = orders.find((w) => w.id === made.id);
+    assert.ok(fresh);
+    assert.equal(barCodeOf(fresh), "No code yet");
+    assert.equal(codeOf(fresh), "Code given when it uploads");
+    const coded = orders.find((w) => w.id === PULLED);
+    assert.ok(coded);
+    assert.equal(barCodeOf(coded), "WO-0041");
+    store.close();
   });
 
   it("keeps codes whole, so a line wraps only at a space", () => {

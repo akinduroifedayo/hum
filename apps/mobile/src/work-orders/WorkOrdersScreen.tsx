@@ -53,6 +53,7 @@ import { HumText, Press, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
 import { workOrderCopy as words } from "./copy.ts";
 import {
+  barCodeOf,
   cancelReasonOf,
   codeOf,
   historyLine,
@@ -390,7 +391,8 @@ function WorkOrderPage({
     >
       <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
         <ScreenBar
-          title={ios ? null : unbroken(code)}
+          title={ios ? null : unbroken(barCodeOf(order))}
+          placeholder={order.code === null ? code : undefined}
           leading={
             ios ? (
               <BarButton
