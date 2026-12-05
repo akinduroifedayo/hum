@@ -1,7 +1,7 @@
-import { DEFAULT_SITE_MEDIA } from "../src/media.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SessionViewError } from "../src/auth.ts";
+import { DEFAULT_SITE_MEDIA } from "../src/media.ts";
 import {
   normaliseSite,
   parseSiteDetails,
