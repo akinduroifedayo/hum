@@ -232,7 +232,7 @@ export function scanBarLayout({
 }
 
 /** A bar's text button (`Edit`, `Save`) grows like the sync pill, then holds. */
-export const barText = { maxScale: { ios: 1, android: pill.maxScale.android } };
+export const barText = { maxScale: { ios: 1, android: androidBarMaxScale } };
 
 /**
  * A pushed screen's bar: leading button, title, sync pill, then a text

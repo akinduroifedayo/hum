@@ -48,6 +48,7 @@ import {
   WorkOrdersList,
 } from "../work-orders/WorkOrdersScreen";
 import { header, syncError, toast } from "./copy.ts";
+import { showFullLabel } from "./full-label";
 import { Icon, type IconName } from "./icons";
 import {
   chip,
@@ -61,7 +62,6 @@ import {
   tabLabelMaxScale,
   touchTarget,
 } from "./layout.ts";
-import { showFullLabel } from "./full-label";
 import { BarText, NoConnection, SyncPill } from "./parts";
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
