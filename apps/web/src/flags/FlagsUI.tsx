@@ -1152,6 +1152,7 @@ function AddDialog({
   flag,
   onClose,
 }: DialogProps & { flag: Flag }) {
+  const [assetId] = useState(() => crypto.randomUUID());
   const [name, setName] = useState(flag.name);
   const [location, setLocation] = useState(flag.location_id);
   // Set once here and on a location the person picks, never by a refresh,
@@ -1196,6 +1197,7 @@ function AddDialog({
         const result = await flags.addFromFlag(
           flag,
           {
+            id: assetId,
             name: name.trim(),
             location_id: location,
             parent_id: parent?.id ?? null,

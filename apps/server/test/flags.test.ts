@@ -308,6 +308,22 @@ test("handlers add, attach or dismiss with a reason; the asset keeps its link", 
   assert.equal(added.body.flag.photo_on_asset, true);
   assert.equal(added.body.flag.handled_role, "Planner");
 
+  const replay = await s.call("Planner", "POST", `/api/flags/${flag.id}/add`, {
+    asset_id: assetId,
+    keep_photo: true,
+  });
+  assert.equal(replay.status, 200);
+  assert.deepEqual(replay.body.flag, added.body.flag);
+
+  const competing = await s.call(
+    "Supervisor",
+    "POST",
+    `/api/flags/${flag.id}/add`,
+    { asset_id: assetId, keep_photo: true },
+  );
+  assert.equal(competing.status, 409);
+  assert.equal(competing.body.error, "flag_handled");
+
   // The raiser and handlers see the flag behind the asset; anyone else who
   // reads the asset sees only the photo kept on it (rule 9).
   const onAsset = async (role: Role) =>

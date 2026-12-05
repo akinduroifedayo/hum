@@ -140,8 +140,13 @@ export async function applyFlagCommand(
     status: Flag["status"];
     withdrawn: boolean;
     photo_id: string | null;
+    asset_id: string | null;
+    added_new: boolean;
+    photo_on_asset: boolean;
+    handled_by: string | null;
   }>(
-    `SELECT f.site_id, f.created_by, f.status, f.withdrawn, f.photo_id
+    `SELECT f.site_id, f.created_by, f.status, f.withdrawn, f.photo_id,
+            f.asset_id, f.added_new, f.photo_on_asset, f.handled_by
      FROM equipment_flag f JOIN site s ON s.id = f.site_id
      WHERE f.id = $2::uuid AND ${siteVisibleTo("$1")}
      FOR UPDATE OF f`,
@@ -161,6 +166,17 @@ export async function applyFlagCommand(
     return { error: "flag_not_raiser" };
   const problem = flagCommandProblem(command);
   if (problem) return { error: "invalid", ...problem };
+
+  if (
+    command.kind === "add" &&
+    flag.status === "added" &&
+    flag.added_new &&
+    flag.asset_id === command.asset_id &&
+    flag.handled_by === personId &&
+    flag.photo_on_asset === (command.keep_photo && flag.photo_id !== null)
+  ) {
+    return { flag: await readFlag(tx.client, id) };
+  }
 
   if (command.kind === "attach" && command.from === "dismissed") {
     if (flag.withdrawn) return { error: "flag_withdrawn" };

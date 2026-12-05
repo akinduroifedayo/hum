@@ -171,14 +171,11 @@ export function useFlags({
   const addFromFlag = useCallback(
     async (
       flag: Flag,
-      input: Omit<NewAsset, "id">,
+      input: NewAsset,
       keepPhoto: boolean,
     ): Promise<FlagSend | { ok: false; asset: "refused"; detail: unknown }> => {
       const asked = scope.current;
-      const made = await assetsApi.create(siteId, {
-        ...input,
-        id: crypto.randomUUID(),
-      });
+      const made = await assetsApi.create(siteId, input);
       if (scope.current !== asked) return LEFT;
       if (!made.ok) return { ok: false, asset: "refused", detail: made.error };
       const asset: AssetDetail = made.value;
