@@ -27,7 +27,6 @@ import {
 import { Note } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
-import { SyncPill } from "../shell/parts";
 import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
@@ -943,12 +942,8 @@ function Frame({
             <BarIcon label={typePage.back} icon="arrow-left" onPress={onBack} />
           )
         }
-        trailing={
-          <View style={styles.inline}>
-            <SyncPill status={status} />
-            {menu ? <MoreButton onPress={menu} /> : null}
-          </View>
-        }
+        status={status}
+        trailing={menu ? <MoreButton onPress={menu} /> : undefined}
       />
       <ScrollView
         onScroll={onScroll}

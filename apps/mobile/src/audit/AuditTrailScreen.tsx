@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { OptionSheet } from "../asset-types/ui";
 import { timeZoneLabel } from "../auth/first-run.ts";
 import { Icon } from "../shell/icons";
-import { largeTextScale } from "../shell/layout.ts";
+import { barShowsTitle, largeTextScale } from "../shell/layout.ts";
 import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
@@ -294,7 +294,7 @@ export function AuditTrailScreen({
 
   const header = (
     <View style={styles.header}>
-      {ios ? (
+      {ios || !barShowsTitle(platform, fontScale) ? (
         <HumText
           type="large-title"
           color={colors.textPrimary}

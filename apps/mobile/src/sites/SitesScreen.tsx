@@ -12,7 +12,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { phoneDefaults, timeZoneLabel } from "../auth/first-run.ts";
 import { Icon } from "../shell/icons";
-import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
 import type { Connection, ShellStatus } from "../shell/sync.ts";
 import { codeTile, HumText, Press, useShell } from "../shell/ui";
 import { sitesApi } from "./api.ts";
@@ -59,7 +59,7 @@ export function SitesScreen({
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, fontScale } = useShell();
   const insets = useSafeAreaInsets();
   const ios = platform === "ios";
   const api = useMemo(() => sitesApi(server, token), [server, token]);
@@ -169,12 +169,12 @@ export function SitesScreen({
             { paddingBottom: insets.bottom + spacing["3xl"] * 2 },
           ]}
         >
-          {ios ? (
+          {ios || !barShowsTitle(platform, fontScale) ? (
             <HumText
               type="large-title"
               color={colors.textPrimary}
               accessibilityRole="header"
-              style={styles.largeTitle}
+              style={ios ? styles.largeTitle : styles.androidTitle}
             >
               {sitesScreen.title}
             </HumText>
@@ -398,6 +398,7 @@ const styles = StyleSheet.create({
   iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },
   androidBody: { paddingTop: spacing.sm, gap: spacing.lg },
   largeTitle: { paddingHorizontal: spacing.unit },
+  androidTitle: { marginHorizontal: spacing.lg },
   group: {
     borderRadius: radius.sheet,
     borderWidth: StyleSheet.hairlineWidth,

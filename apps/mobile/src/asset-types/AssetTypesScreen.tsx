@@ -16,8 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { AuditAccess } from "../audit/ui";
 import { Icon } from "../shell/icons";
-import { largeTextScale, touchTarget } from "../shell/layout.ts";
-import { SyncPill } from "../shell/parts";
+import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
 import type { Connection, ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
@@ -325,7 +324,7 @@ function ListFrame({
   onClose: () => void;
   sheet: React.ReactNode;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, fontScale } = useShell();
   const insets = useSafeAreaInsets();
   const ios = platform === "ios";
   const inArchive = browsing === "archived";
@@ -420,7 +419,7 @@ function ListFrame({
             <BarIcon label={backLabel} icon="arrow-left" onPress={back} />
           )
         }
-        trailing={<SyncPill status={status} />}
+        status={status}
       />
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -434,8 +433,8 @@ function ListFrame({
           },
         ]}
       >
-        {ios ? (
-          <View style={styles.titleBlock}>
+        {ios || !barShowsTitle(platform, fontScale) ? (
+          <View style={[styles.titleBlock, ios ? null : styles.margin]}>
             <HumText
               type="large-title"
               color={colors.textPrimary}
@@ -443,7 +442,7 @@ function ListFrame({
             >
               {title}
             </HumText>
-            {list && !inArchive ? (
+            {ios && list && !inArchive ? (
               <HumText type="body" color={colors.textSecondary}>
                 {list.summary}
               </HumText>

@@ -11,15 +11,16 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { Icon } from "../shell/icons";
-import { screenMargin, touchTarget } from "../shell/layout.ts";
+import { iconBarLayout, screenMargin, touchTarget } from "../shell/layout.ts";
 import { SyncPill } from "../shell/parts";
-import type { ShellStatus } from "../shell/sync.ts";
+import { type ShellStatus, syncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { useBack } from "../sites/ui";
 import { labelCopy as words } from "./copy.ts";
@@ -62,9 +63,17 @@ export function ScanScreen({
   onSwitch: (siteId: string, record: LabelRecord, via: LabelVia) => void;
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const target = touchTarget[platform].size;
+  const bar = iconBarLayout({
+    platform,
+    fontScale,
+    windowWidth: width - insets.left - insets.right,
+    actions: false,
+    pillLabel: syncPill(status.sync).label,
+  });
   const [permission, requestPermission] = useCameraPermissions();
   const [torch, setTorch] = useState(false);
   const [scanStep, setStep] = useState<Step>({ kind: "scanning" });
@@ -211,7 +220,7 @@ export function ScanScreen({
               {siteName}
             </HumText>
           </View>
-          <SyncPill status={status} />
+          <SyncPill status={status} fit={bar.pill} />
         </View>
         <View style={[styles.fill, styles.centre]} pointerEvents="none">
           <Svg width={236} height={236} viewBox="0 0 236 236">
