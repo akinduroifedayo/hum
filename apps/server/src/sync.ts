@@ -16,6 +16,7 @@ import {
   type LateReason,
   parseAssetCommand,
   parseConflictCommand,
+  parseLateChoice,
   UNDO_MS,
 } from "@hum/session";
 import {
@@ -259,7 +260,10 @@ type ConflictRecord = {
   undo_held_until: Date | null;
   route: "conflict_inbox" | "review_queue";
   late_reason: LateReason | null;
+  late_choice: Json;
   change_id: string;
+  version: number;
+  field_versions: Record<string, number>;
 };
 
 /** A decided late entry whose Undo time hasn't been made final (`0017_review_undo.sql`). */
@@ -601,6 +605,7 @@ export function createSyncService({
     tx: ActorTx,
     who: Identity,
     change: Change,
+    author: Author,
   ): Promise<Receipt> {
     const parsed = parseConflictCommand(change.fields);
     if (!parsed) return refuse(change, "invalid", "bad_request");
@@ -630,6 +635,11 @@ export function createSyncService({
       siteId: change.site_id,
       madeAt: deviceTime(change.made_at),
     });
+    if (
+      parsed.kind === "settle" &&
+      (await choiceIsLate(tx, who, change, author))
+    )
+      return routeLateChoice(tx, who, conflict, change, parsed);
 
     await tx.client.query("SAVEPOINT apply_change");
     try {
@@ -706,22 +716,132 @@ export function createSyncService({
         : command.keep === "server"
           ? (record[conflict.field] ?? null)
           : ((command.value ?? null) as Json);
-    if (!isDeepStrictEqual(kept, record[conflict.field] ?? null)) {
-      if (entry.needs !== "membership" && !mayDo(held, entry.needs))
-        return refuse(change, "not_allowed");
-      await updateRecord(tx, conflict.table_name, conflict.record_id, {
-        [conflict.field]: kept,
-      });
-    }
-    await updateRecord(tx, "sync_conflict", conflict.id, {
-      status: "resolved",
-      resolution: command.keep,
-      resolved_value: JSON.stringify(kept),
-      resolved_by: who.person_id,
-      resolved_at: new Date(now()),
-      resolved_change_id: change.change_id,
+    if (
+      !isDeepStrictEqual(kept, record[conflict.field] ?? null) &&
+      entry.needs !== "membership" &&
+      !mayDo(held, entry.needs)
+    )
+      return refuse(change, "not_allowed");
+    await settleWith(tx, conflict, record, {
+      keep: command.keep,
+      kept,
+      by: who.person_id,
+      changeId: change.change_id,
+      undoUntil: null,
     });
     return null;
+  }
+
+  async function settleWith(
+    tx: ActorTx,
+    conflict: ConflictRecord,
+    record: JsonRow,
+    settled: {
+      keep: "device" | "server" | "corrected";
+      kept: Json;
+      by: string;
+      changeId: string;
+      undoUntil: Date | null;
+    },
+  ): Promise<void> {
+    if (!isDeepStrictEqual(settled.kept, record[conflict.field] ?? null))
+      await updateRecord(tx, conflict.table_name, conflict.record_id, {
+        [conflict.field]: settled.kept,
+      });
+    const at = new Date(now());
+    await updateRecord(tx, "sync_conflict", conflict.id, {
+      status: "resolved",
+      resolution: settled.keep,
+      resolved_value: JSON.stringify(settled.kept),
+      resolved_by: settled.by,
+      resolved_at: at,
+      resolved_change_id: settled.changeId,
+      undo_until: settled.undoUntil,
+    });
+  }
+
+  async function choiceIsLate(
+    tx: ActorTx,
+    who: Identity,
+    change: Change,
+    author: Author,
+  ): Promise<boolean> {
+    if (change.access === undefined && who.client === "web") return false;
+    return queuedBeforeAccessEnded(tx, who, change, author);
+  }
+
+  async function routeLateChoice(
+    tx: ActorTx,
+    who: Identity,
+    conflict: ConflictRecord,
+    change: Change,
+    command: Extract<ConflictCommand, { kind: "settle" }>,
+  ): Promise<Receipt> {
+    if (conflict.status === "resolved") return refuse(change, "settled_first");
+    if (
+      command.keep === "corrected" &&
+      correctionFor(conflict.table_name, conflict.field) === null
+    )
+      return refuse(change, "invalid", "not_correctable");
+    const found = await tx.client.query<{ row: JsonRow }>(
+      `SELECT to_jsonb(t) AS row FROM ${ident(conflict.table_name)} t WHERE t.id = $1`,
+      [conflict.record_id],
+    );
+    const record = found.rows[0]?.row;
+    if (!record) return refuse(change, "unknown_record");
+    const value =
+      command.keep === "device"
+        ? conflict.client_value
+        : command.keep === "corrected"
+          ? ((command.value ?? null) as Json)
+          : await valueSeen(tx, conflict, record, command.seen);
+    if (value === undefined)
+      return refuse(change, "invalid", "conflict_changed");
+    const review = await createRecord<RecordFields>(tx, "sync_conflict", {
+      site_id: conflict.site_id,
+      table_name: conflict.table_name,
+      record_id: conflict.record_id,
+      client_person_id: who.person_id,
+      client_device_id: who.device_id,
+      change_id: change.change_id,
+      route: "review_queue",
+      late_reason: "access_ended",
+      late_at: await accessEndedAt(tx, who),
+      late_was: JSON.stringify({
+        [conflict.field]: record[conflict.field] ?? null,
+      }),
+      late_choice: JSON.stringify({
+        field: conflict.field,
+        keep: command.keep,
+        value,
+      }),
+    });
+    return {
+      change_id: change.change_id,
+      outcome: "late",
+      review_id: review.id,
+      record_version: conflict.version,
+      field_versions: conflict.field_versions,
+      conflicts: [],
+    };
+  }
+
+  async function valueSeen(
+    tx: ActorTx,
+    conflict: ConflictRecord,
+    record: JsonRow,
+    seen: number,
+  ): Promise<Json | undefined> {
+    if ((record.field_versions[conflict.field] ?? 0) === seen)
+      return record[conflict.field] ?? null;
+    const then = await history(
+      tx,
+      conflict.table_name,
+      conflict.record_id,
+      conflict.field,
+      [seen],
+    );
+    return then.get(seen)?.value;
   }
 
   /**
@@ -843,6 +963,10 @@ export function createSyncService({
       if (retiredAt) return { reason: "retired", at: retiredAt };
     }
     if (!(await queuedBeforeAccessEnded(tx, who, change, author))) return null;
+    return { reason: "access_ended", at: await accessEndedAt(tx, who) };
+  }
+
+  async function accessEndedAt(tx: ActorTx, who: Identity): Promise<Date> {
     const ended = await tx.client.query<{ at: Date | null }>(
       `SELECT (after_value ->> 'access_ended_at')::timestamptz AS at
        FROM audit_entry
@@ -852,10 +976,7 @@ export function createSyncService({
        ORDER BY id DESC LIMIT 1`,
       [who.person_id],
     );
-    return {
-      reason: "access_ended",
-      at: ended.rows[0]?.at ?? new Date(now()),
-    };
+    return ended.rows[0]?.at ?? new Date(now());
   }
 
   /**
@@ -936,9 +1057,10 @@ export function createSyncService({
     );
     const sent = original.rows[0]?.payload;
     if (!sent) return refuse(change, "unknown_record");
+    const choice = parseLateChoice(conflict.late_choice);
     let resolution: "accepted" | "noted" | "rejected" = "rejected";
     if (command.kind === "accept") {
-      if (entry.table === "asset") await lockAssets(tx, conflict.site_id);
+      await lockBeforeReviewRecord(tx, entry, conflict, sent);
       const found = await tx.client.query<{ row: JsonRow }>(
         `SELECT to_jsonb(t) AS row FROM ${ident(entry.table)} t
          WHERE t.id = $1 AND t.${scopeColumn(entry)} = $2 FOR NO KEY UPDATE`,
@@ -977,7 +1099,9 @@ export function createSyncService({
     await updateRecord(tx, "sync_conflict", conflict.id, {
       status: "resolved",
       resolution,
-      resolved_value: JSON.stringify(sent.fields),
+      resolved_value: JSON.stringify(
+        choice ? { [choice.field]: choice.value } : sent.fields,
+      ),
       resolved_by: who.person_id,
       resolved_at: new Date(at),
       resolved_change_id: change.change_id,
@@ -1010,6 +1134,20 @@ export function createSyncService({
       return refuse(change, "invalid", "undo_unavailable");
     await reopen(tx, conflict.id);
     return null;
+  }
+
+  async function lockBeforeReviewRecord(
+    tx: ActorTx,
+    entry: WritableTable,
+    conflict: ConflictRecord,
+    sent: Change,
+  ): Promise<void> {
+    if (parseLateChoice(conflict.late_choice))
+      await tx.client.query(
+        "SELECT 1 FROM sync_conflict WHERE id = $1 FOR UPDATE",
+        [sent.record_id],
+      );
+    else if (entry.table === "asset") await lockAssets(tx, conflict.site_id);
   }
 
   async function reopen(tx: ActorTx, id: string): Promise<void> {
@@ -1077,7 +1215,7 @@ export function createSyncService({
         siteId: conflict.site_id,
         madeAt: deviceTime(decision.made_at),
       });
-      if (entry.table === "asset") await lockAssets(tx, conflict.site_id);
+      await lockBeforeReviewRecord(tx, entry, conflict, sent);
       const found = await tx.client.query<{ row: JsonRow }>(
         `SELECT to_jsonb(t) AS row FROM ${ident(entry.table)} t
          WHERE t.id = $1 AND t.${scopeColumn(entry)} = $2 FOR NO KEY UPDATE`,
@@ -1184,6 +1322,13 @@ export function createSyncService({
   ): Promise<Receipt | null> {
     const author = conflict.client_person_id;
     const authorHeld = await rolesAt(tx.client, author, conflict.site_id);
+    const choice = parseLateChoice(conflict.late_choice);
+    if (choice)
+      return settleAsAuthor(tx, who, held, entry, conflict, choice, {
+        sent,
+        decision,
+        authorHeld,
+      });
     const parsed =
       sent.op === "command" && entry.table === "asset"
         ? parseAssetCommand(sent.fields)
@@ -1195,6 +1340,126 @@ export function createSyncService({
     if (!needs) return refuse(decision, "invalid", "bad_request");
     if (needs !== "membership" && !mayDo(authorHeld, needs))
       return refuse(decision, "not_allowed", "author_not_allowed");
+    return withAuthorAuditContext(
+      tx,
+      who,
+      held,
+      conflict,
+      { sent, decision },
+      async (authorTx, madeAt) => {
+        if (parsed) {
+          const result = await applyAssetCommand(
+            authorTx,
+            author,
+            sent.record_id,
+            parsed,
+            sent.site_id,
+            madeAt,
+          );
+          return "error" in result ? commandRefusal(decision, result) : null;
+        }
+        if (needs !== "membership")
+          await actAs(authorTx, authorHeld, needs, {
+            siteId: sent.site_id,
+            madeAt,
+          });
+        const receipt = await apply(
+          authorTx,
+          { ...who, person_id: author, device_id: conflict.client_device_id },
+          entry,
+          sent,
+        );
+        return receipt.outcome === "refused"
+          ? refuse(decision, receipt.reason, receipt.detail)
+          : null;
+      },
+    );
+  }
+
+  async function settleAsAuthor(
+    tx: ActorTx,
+    who: Identity,
+    held: HeldRoles,
+    entry: WritableTable,
+    conflict: ConflictRecord,
+    choice: NonNullable<ReturnType<typeof parseLateChoice>>,
+    {
+      sent,
+      decision,
+      authorHeld,
+    }: { sent: Change; decision: Change; authorHeld: HeldRoles },
+  ): Promise<Receipt | null> {
+    if (!mayDo(held, "settleAnyConflict"))
+      return refuse(decision, "not_allowed");
+    const author = conflict.client_person_id;
+    const found = await tx.client.query<ConflictRecord>(
+      "SELECT * FROM sync_conflict WHERE id = $1 FOR UPDATE",
+      [sent.record_id],
+    );
+    const clash = found.rows[0];
+    if (
+      clash?.route !== "conflict_inbox" ||
+      clash.site_id !== conflict.site_id ||
+      clash.table_name !== conflict.table_name ||
+      clash.record_id !== conflict.record_id ||
+      clash.field !== choice.field
+    )
+      return refuse(decision, "unknown_record");
+    if (clash.status === "resolved") return refuse(decision, "settled_first");
+    const locked = await tx.client.query<{ row: JsonRow }>(
+      `SELECT to_jsonb(t) AS row FROM ${ident(clash.table_name)} t
+       WHERE t.id = $1 FOR NO KEY UPDATE`,
+      [clash.record_id],
+    );
+    const record = locked.rows[0]?.row;
+    if (!record) return refuse(decision, "unknown_record");
+    const settles =
+      clash.client_person_id === author
+        ? "settleOwnConflict"
+        : "settleAnyConflict";
+    if (!mayDo(authorHeld, settles))
+      return refuse(decision, "not_allowed", "author_not_allowed");
+    const kept = (choice.value ?? null) as Json;
+    if (
+      !isDeepStrictEqual(kept, record[choice.field] ?? null) &&
+      entry.needs !== "membership"
+    ) {
+      if (!mayDo(authorHeld, entry.needs))
+        return refuse(decision, "not_allowed", "author_not_allowed");
+      if (!mayDo(held, entry.needs)) return refuse(decision, "not_allowed");
+    }
+    return withAuthorAuditContext(
+      tx,
+      who,
+      held,
+      conflict,
+      { sent, decision },
+      async (authorTx, madeAt) => {
+        await actAs(authorTx, authorHeld, settles, {
+          siteId: sent.site_id,
+          madeAt,
+        });
+        await settleWith(authorTx, clash, record, {
+          keep: choice.keep,
+          kept,
+          by: author,
+          changeId: sent.change_id,
+          undoUntil: new Date(now()),
+        });
+        return null;
+      },
+    );
+  }
+
+  async function withAuthorAuditContext(
+    tx: ActorTx,
+    who: Identity,
+    held: HeldRoles,
+    conflict: ConflictRecord,
+    { sent, decision }: { sent: Change; decision: Change },
+    write: (authorTx: ActorTx, madeAt: Date | null) => Promise<Receipt | null>,
+  ): Promise<Receipt | null> {
+    const author = conflict.client_person_id;
     const authorTx: ActorTx = { actor: author, client: tx.client };
     const madeAt = deviceTime(sent.made_at);
     const act = (actor: string) =>
@@ -1208,32 +1473,7 @@ export function createSyncService({
         madeOffline: sent.made_offline,
       },
     });
-    let refusal: Receipt | null = null;
-    if (parsed) {
-      const result = await applyAssetCommand(
-        authorTx,
-        author,
-        sent.record_id,
-        parsed,
-        sent.site_id,
-        madeAt,
-      );
-      if ("error" in result) refusal = commandRefusal(decision, result);
-    } else {
-      if (needs !== "membership")
-        await actAs(authorTx, authorHeld, needs, {
-          siteId: sent.site_id,
-          madeAt,
-        });
-      const receipt = await apply(
-        authorTx,
-        { ...who, person_id: author, device_id: conflict.client_device_id },
-        entry,
-        sent,
-      );
-      if (receipt.outcome === "refused")
-        refusal = refuse(decision, receipt.reason, receipt.detail);
-    }
+    const refusal = await write(authorTx, madeAt);
     await act(who.person_id);
     await setAuditContext(tx, {
       device: {
@@ -1274,7 +1514,7 @@ export function createSyncService({
       return refuse(change, "op_not_allowed");
     if (change.op === "command")
       return entry.table === "sync_conflict"
-        ? conflictCommand(tx, who, change)
+        ? conflictCommand(tx, who, change, author)
         : command(tx, who, entry, change, author);
     if (entry.needs !== "membership") {
       const held = await rolesAt(tx.client, who.person_id, change.site_id);

@@ -31,9 +31,14 @@ export interface ReviewDetail extends ReviewMarker {
   late_at: string;
   /** The record's values for the entry's fields when it arrived; null for a new record. */
   late_was: Record<string, unknown> | null;
-  /** The change as it was sent. */
-  op: "create" | "update" | "command";
+  /**
+   * The change as it was sent. A Conflict Inbox choice (#240) is `choice`,
+   * with `fields` the one field and the value its author picked.
+   */
+  op: "create" | "update" | "command" | "choice";
   fields: Record<string, unknown>;
+  /** For a choice: the clashed field and which side its author kept. */
+  choice?: LateChoice | null;
   change_id: string;
   client_person_id: string;
   client_name: string | null;
@@ -53,6 +58,30 @@ export interface ReviewDetail extends ReviewMarker {
    * the record until the Undo time is over (Foundation rule 14).
    */
   pending?: boolean;
+}
+
+export interface LateChoice {
+  field: string;
+  keep: "device" | "server" | "corrected";
+}
+
+/**
+ * A late choice as Hum keeps it (`sync_conflict.late_choice`): the field,
+ * the side kept and the value that side held for its author. Null for any
+ * other entry.
+ */
+export function parseLateChoice(
+  value: unknown,
+): (LateChoice & { value: unknown }) | null {
+  if (!isObject(value)) return null;
+  const { field, keep } = value;
+  if (
+    typeof field !== "string" ||
+    (keep !== "device" && keep !== "server" && keep !== "corrected") ||
+    !Object.hasOwn(value, "value")
+  )
+    return null;
+  return { field, keep, value: value.value };
 }
 
 export type ReviewRow =
@@ -88,10 +117,14 @@ export function parseReviewRow(row: unknown): ReviewRow | null {
     version,
   };
   if (row.detail !== true) return { detail: false, ...marker };
-  const op = row.entry_op;
+  const choice = parseLateChoice(row.late_choice);
+  const op = choice ? "choice" : row.entry_op;
   const reason = row.late_reason;
   if (
-    (op !== "create" && op !== "update" && op !== "command") ||
+    (op !== "create" &&
+      op !== "update" &&
+      op !== "command" &&
+      op !== "choice") ||
     (reason !== "retired" && reason !== "access_ended")
   )
     return null;
@@ -102,7 +135,12 @@ export function parseReviewRow(row: unknown): ReviewRow | null {
     late_at: text(row.late_at) ?? "",
     late_was: isObject(row.late_was) ? row.late_was : null,
     op,
-    fields: isObject(row.entry_fields) ? row.entry_fields : {},
+    fields: choice
+      ? { [choice.field]: choice.value }
+      : isObject(row.entry_fields)
+        ? row.entry_fields
+        : {},
+    choice: choice && { field: choice.field, keep: choice.keep },
     change_id: text(row.change_id) ?? "",
     client_person_id: text(row.client_person_id) ?? "",
     client_name: text(row.client_name),

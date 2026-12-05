@@ -289,8 +289,12 @@ function LateRow({
   const { colors, platform } = useShell();
   const { entry } = item;
   const comparison = wasNowOf(entry);
-  const field =
-    comparison.length === 1 ? comparison[0]?.field : copy.editedFields;
+  const first = comparison.length === 1 ? comparison[0]?.field : undefined;
+  const field = !first
+    ? copy.editedFields
+    : entry.op === "choice"
+      ? copy.valuePicked(first)
+      : first;
   const what =
     entry.late_reason === "retired"
       ? copy.editToRetired
@@ -492,8 +496,15 @@ function LateSheet({
         ? copy.keptAsNote
         : copy.accepted;
   const rows = wasNowOf(entry);
+  const picked = entry.op === "choice" ? rows[0] : undefined;
   const field = Object.keys(entry.fields)[0];
   const current = item.now.fields;
+  const showCurrent =
+    entry.op === "choice" &&
+    entry.status === "open" &&
+    !!field &&
+    !!current &&
+    Object.hasOwn(current, field);
   const unchanged =
     rows.length === 1 &&
     rows[0] &&
@@ -503,6 +514,8 @@ function LateSheet({
       ? copy.fieldStays(rows[0].field, show(current[field]))
       : null;
   const note = acceptsAsNote(item);
+  const waiting = outcome === null && !decision;
+  const rejectHelp = copy.rejectHelp(name, noun(entry.table_name));
   return (
     <View style={styles.sheet}>
       {!reviewer && outcome ? (
@@ -549,19 +562,29 @@ function LateSheet({
             : copy.lateTitleAccess(name)}
         </HumText>
         <HumText type="body" color={colors.textSecondary}>
-          {copy.lateBody(
-            name,
-            at(made),
-            at(entry.client_received_at),
-            outcome === null && !decision,
-          )}
+          {picked
+            ? copy.lateChoiceBody(
+                name,
+                show(picked.now),
+                at(made),
+                at(entry.client_received_at),
+                waiting,
+              )
+            : copy.lateBody(
+                name,
+                at(made),
+                at(entry.client_received_at),
+                waiting,
+              )}
         </HumText>
       </View>
       <View style={[styles.card, { borderColor: colors.hairline }]}>
         {rows.map((row) => {
+          const was =
+            showCurrent && field && current ? current[field] : row.was;
           const mono =
             /serial|code/i.test(row.field) ||
-            typeof row.was === "number" ||
+            typeof was === "number" ||
             typeof row.now === "number";
           return (
             <View key={row.field} style={styles.lateComparison}>
@@ -569,13 +592,13 @@ function LateSheet({
                 {row.field}
               </HumText>
               <HumText type="meta" color={colors.textMuted}>
-                {copy.wasLabel}
+                {showCurrent ? copy.currentLabel : copy.wasLabel}
               </HumText>
               <HumText type="body" mono={mono} color={colors.textSecondary}>
-                {row.was === undefined ? copy.newRecord : show(row.was)}
+                {was === undefined ? copy.newRecord : show(was)}
               </HumText>
               <HumText type="meta" color={colors.textMuted}>
-                {copy.nowLabel}
+                {entry.op === "choice" ? copy.pickedLabel(name) : copy.nowLabel}
               </HumText>
               <HumText type="body" mono={mono} color={colors.textPrimary}>
                 {show(row.now)}
@@ -587,9 +610,13 @@ function LateSheet({
       <Section title={copy.whyItsLate}>
         <InfoRow
           label={
-            entry.client_made_offline
-              ? copy.recordedOffline
-              : copy.recordedOnDevice
+            picked
+              ? entry.client_made_offline
+                ? copy.pickedOffline
+                : copy.pickedOnDevice
+              : entry.client_made_offline
+                ? copy.recordedOffline
+                : copy.recordedOnDevice
           }
           value={at(made)}
         />
@@ -602,7 +629,7 @@ function LateSheet({
           value={at(entry.late_at)}
         />
         <InfoRow
-          label={copy.receivedByHum}
+          label={picked ? copy.choiceReceived : copy.receivedByHum}
           value={at(entry.client_received_at)}
         />
       </Section>
@@ -670,7 +697,9 @@ function LateSheet({
                   ]
                     .filter(Boolean)
                     .join(" ")
-                : copy.acceptHelp(name)}
+                : picked
+                  ? copy.acceptChoiceHelp(name, picked.field, show(picked.now))
+                  : copy.acceptHelp(name)}
             </HumText>
             <WideButton
               label={note ? copy.keepAsNote : copy.accept}
@@ -682,7 +711,7 @@ function LateSheet({
           </View>
           <View style={styles.choiceCard}>
             <HumText type="meta" color={colors.textSecondary}>
-              {[unchanged, copy.rejectHelp(name, noun(entry.table_name))]
+              {[picked ? copy.rejectChoiceEffect : unchanged, rejectHelp]
                 .filter(Boolean)
                 .join(" ")}
             </HumText>

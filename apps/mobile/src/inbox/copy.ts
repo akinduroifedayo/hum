@@ -56,10 +56,23 @@ export const inboxCopy = {
   lateTitleAccess: (name: string) => `Arrived after ${name}’s access ended`,
   lateBody: (name: string, made: string, received: string, waiting: boolean) =>
     `${name} made this at ${made} and it reached Hum at ${received}.${waiting ? " Nothing changes until someone decides." : ""}`,
+  lateChoiceBody: (
+    name: string,
+    value: string,
+    made: string,
+    received: string,
+    waiting: boolean,
+  ) =>
+    `${name} picked ${value} in the Conflict Inbox at ${made}. It reached Hum at ${received}.${waiting ? " Nothing changes until someone decides." : ""}`,
   newRecord: "New record",
   wasLabel: "Was",
   nowLabel: "Now",
+  currentLabel: "Already in Hum",
+  pickedLabel: (name: string) => `${name} picked`,
   whyItsLate: "Why it’s late",
+  pickedOffline: "Value picked offline",
+  pickedOnDevice: "Value picked on the device",
+  choiceReceived: "Choice received by Hum",
   recordedOffline: "Recorded offline",
   recordedOnDevice: "Recorded on the device",
   retiredAt: "Retired",
@@ -69,6 +82,7 @@ export const inboxCopy = {
   accept: "Accept",
   rejectWithReason: "Reject with reason",
   editedFields: "Fields edited",
+  valuePicked: (field: string) => `${field} value picked in a clash`,
   editToRetired: "edit to a Retired asset",
   waitingSupervisor: "waiting for a supervisor",
   sentOutcome: (at: string) => `Sent ${at} · you see the outcome here`,
@@ -85,6 +99,9 @@ export const inboxCopy = {
     `${name}’s edit is kept on the asset as a note, with their name and time. The asset’s fields stay unchanged.`,
   acceptHelp: (name: string) =>
     `Hum applies it as ${name}’s change, with the usual checks.`,
+  acceptChoiceHelp: (name: string, field: string, value: string) =>
+    `Hum keeps ${value} for ${field} and settles the clash as ${name}’s choice.`,
+  rejectChoiceEffect: "An open clash stays in Needs review.",
   rejectHelp: (name: string, noun: string) =>
     `${name} sees your reason on the ${noun} and in the Inbox. The entry stays in the audit trail.`,
   rejectReason: (name: string) => `Reason · required, ${name} sees this`,

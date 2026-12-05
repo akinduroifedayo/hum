@@ -256,6 +256,88 @@ describe("the phone's Conflict Inbox (#76)", () => {
     assert.deepEqual([...recent.keys()], ["a-later-choice"]);
   });
 
+  it("shows a choice Hum sent to review as late as not chosen, and the late entry naming the value picked (#240)", () => {
+    const store = storeWith([
+      ["location", location],
+      ["sync_conflict", conflict(true)],
+    ]);
+    const id = store.command("sync_conflict", CONFLICT, {
+      kind: "settle",
+      keep: "device",
+      seen: 3,
+    });
+    store.queueSaved();
+    store.markUploading([id]);
+    const REVIEW = "facade00-1111-4222-8333-444455556666";
+    store.applyReceipts([
+      {
+        change_id: id,
+        outcome: "late",
+        review_id: REVIEW,
+        record_version: 1,
+        field_versions: {},
+        conflicts: [],
+      },
+    ]);
+    const waiting = inboxOf(store, SITE, ["Planner"], new Map(), ME);
+    assert.equal(waiting.needsReview, 1, "the clash still needs review");
+    assert.ok(waiting.items[0]?.kind === "clash");
+    assert.equal(waiting.items[0].choice, null, "never shown as settled");
+
+    const late: ServerRow = {
+      id: REVIEW,
+      site_id: SITE,
+      table_name: "location",
+      record_id: PUMP,
+      field: null,
+      route: "review_queue",
+      status: "open",
+      version: 1,
+      field_versions: {},
+      detail: true,
+      late_reason: "access_ended",
+      late_at: "2026-12-04T09:30:00.000Z",
+      late_was: { name: "Pump Room East" },
+      late_choice: { field: "name", keep: "device", value: "Pump Room West" },
+      entry_op: "command",
+      entry_fields: { kind: "settle", keep: "device", seen: 3 },
+      change_id: id,
+      client_person_id: ME,
+      client_name: "Pia Planner",
+      client_made_at: "2026-12-04T09:00:00.000Z",
+      client_made_offline: true,
+      client_received_at: "2026-12-04T10:00:00.000Z",
+      resolution: null,
+    };
+    store.applyPull({
+      sites: [SITE],
+      pages: [
+        {
+          site_id: SITE,
+          cursor: "c2",
+          rows: [{ table: "sync_conflict", row: late }],
+          more: false,
+        },
+      ],
+    });
+    assert.deepEqual(store.outbox(), [], "the pulled entry drops the choice");
+    const own = inboxOf(store, SITE, ["Planner"], new Map(), ME);
+    assert.equal(own.sent[0]?.entry.op, "choice");
+    assert.deepEqual(own.sent[0]?.entry.fields, { name: "Pump Room West" });
+    const reviewer = inboxOf(store, SITE, ["Supervisor"], new Map(), "someone");
+    assert.equal(reviewer.review.length, 1);
+    assert.deepEqual(reviewer.review[0]?.entry.choice, {
+      field: "name",
+      keep: "device",
+    });
+    assert.equal(reviewer.review[0]?.now?.fields?.name, "Pump Room East");
+    assert.equal(
+      reviewer.items.filter((i) => i.kind === "clash").length,
+      1,
+      "the clash and the late entry stay separate",
+    );
+  });
+
   it("keeps a choice someone settled first as a neutral item until OK", () => {
     const store = storeWith([
       ["location", location],

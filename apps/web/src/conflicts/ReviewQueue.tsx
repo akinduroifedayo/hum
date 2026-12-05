@@ -3,7 +3,7 @@ import {
   rejectReasonProblem,
   wasNowOf,
 } from "@hum/session";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import {
@@ -127,6 +127,7 @@ function edited(item: ReviewItem): string {
   const rows = wasNowOf(item.entry);
   if (item.entry.op === "create") return copy.newRecord;
   const first = rows[0];
+  if (item.entry.op === "choice" && first) return copy.valuePicked(first.field);
   return rows.length === 1 && first
     ? copy.fieldEdited(first.field)
     : copy.fieldsEdited(rows.length);
@@ -151,11 +152,16 @@ export function ReviewTimeline({
   const timeline = [
     {
       at: recorded,
-      title: (entry.client_device === "phone"
-        ? copy.editedOnPhone
-        : entry.client_device === "web"
-          ? copy.editedOnWeb
-          : copy.editedOnDevice)(name),
+      title:
+        entry.op === "choice"
+          ? (entry.client_device === "phone"
+              ? copy.pickedOnPhone
+              : copy.pickedOnDevice)(name)
+          : (entry.client_device === "phone"
+              ? copy.editedOnPhone
+              : entry.client_device === "web"
+                ? copy.editedOnWeb
+                : copy.editedOnDevice)(name),
       detail: [entry.client_made_offline ? copy.lateNoSignal : null, path]
         .filter(Boolean)
         .join(" · "),
@@ -172,7 +178,9 @@ export function ReviewTimeline({
     },
     {
       at: entry.client_received_at,
-      title: copy.editReceived(name),
+      title: (entry.op === "choice" ? copy.choiceReceived : copy.editReceived)(
+        name,
+      ),
       detail: copy.editHeld,
     },
   ];
@@ -231,11 +239,50 @@ export function ReviewSheet({
       : made;
   const at = (iso: string | null) => clock(iso, timeZone);
   const rows = wasNowOf(entry);
+  const isChoice = entry.op === "choice";
+  const picked = isChoice ? rows[0] : undefined;
+  const comparison = useRef<HTMLDivElement>(null);
+  const comparisonField = picked?.field;
+  useLayoutEffect(() => {
+    const field = comparison.current;
+    if (!comparisonField || !field) return;
+    const labels = [
+      ...field.querySelectorAll(".review-wasnow-row > span:first-child"),
+    ];
+    const fit = () => {
+      const gap = Number.parseFloat(getComputedStyle(field).columnGap);
+      const widest = Math.max(
+        ...labels.map((label) => label.getBoundingClientRect().width),
+      );
+      field.toggleAttribute(
+        "data-stacked",
+        widest + gap > field.clientWidth * 0.4,
+      );
+    };
+    let frame = 0;
+    const resize = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    });
+    resize.observe(field);
+    for (const label of labels) resize.observe(label);
+    fit();
+    return () => {
+      resize.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [comparisonField]);
   const note = acceptsAsNote(item);
   const record = recordName(item);
   const noun = copy.noun(entry.table_name);
   const field = Object.keys(entry.fields)[0];
   const current = item.record?.current_fields;
+  const showCurrent =
+    entry.op === "choice" &&
+    entry.status === "open" &&
+    !!field &&
+    !!current &&
+    Object.hasOwn(current, field);
   const unchanged =
     rows.length === 1 &&
     rows[0] &&
@@ -246,7 +293,12 @@ export function ReviewSheet({
       : "";
   const stays =
     item.record?.state === "retired" ? copy.stateRemains(record) : "";
-  const rejectHelp = copy.rejectHelp(name, noun);
+  const rejectHelp = [
+    picked ? copy.rejectChoiceEffect : null,
+    copy.rejectHelp(name, noun),
+  ]
+    .filter(Boolean)
+    .join(" ");
   const authorNote =
     typeof entry.fields.reason === "string" ? entry.fields.reason : null;
   return (
@@ -305,25 +357,47 @@ export function ReviewSheet({
           : copy.lateTitleAccess(name)}
       </h2>
       <p className="inbox-who-line">
-        {copy.lateBody(name, at(madeLater), at(entry.client_received_at))}
+        {picked
+          ? copy.lateChoiceBody(
+              name,
+              show(picked.now),
+              at(madeLater),
+              at(entry.client_received_at),
+              true,
+            )
+          : copy.lateBody(name, at(madeLater), at(entry.client_received_at))}
       </p>
-      <section className="review-wasnow" aria-label={copy.sent}>
+      <section
+        className="review-wasnow"
+        data-choice={isChoice ? "" : undefined}
+        aria-label={copy.sent}
+      >
         {rows.map((row) => {
+          const was =
+            showCurrent && field && current ? current[field] : row.was;
           const mono =
             /serial|code/i.test(row.field) ||
-            typeof row.was === "number" ||
+            typeof was === "number" ||
             typeof row.now === "number";
           return (
-            <div key={row.field} className="review-wasnow-field">
+            <div
+              key={row.field}
+              ref={isChoice ? comparison : undefined}
+              className="review-wasnow-field"
+            >
               <strong>{row.field}</strong>
               <div className="review-wasnow-row">
-                <span>{copy.wasLabel}</span>
+                <span>{showCurrent ? copy.currentLabel : copy.wasLabel}</span>
                 <span className={mono ? "review-value-mono" : undefined}>
-                  {row.was === undefined ? copy.newRecord : show(row.was)}
+                  {was === undefined ? copy.newRecord : show(was)}
                 </span>
               </div>
               <div className="review-wasnow-row">
-                <span>{copy.nowLabel}</span>
+                <span>
+                  {entry.op === "choice"
+                    ? copy.pickedLabel(name)
+                    : copy.nowLabel}
+                </span>
                 <strong className={mono ? "review-value-mono" : undefined}>
                   {show(row.now)}
                 </strong>
@@ -347,7 +421,13 @@ export function ReviewSheet({
                   ? [stays, unchanged, copy.noteHelp(name)]
                       .filter(Boolean)
                       .join(" ")
-                  : copy.acceptHelp(name)}
+                  : picked
+                    ? copy.acceptChoiceHelp(
+                        name,
+                        picked.field,
+                        show(picked.now),
+                      )
+                    : copy.acceptHelp(name)}
               </p>
             </div>
             <button type="button" className="hum-btn" onClick={onAccept}>
@@ -377,6 +457,7 @@ export function ReviewSheet({
         <RejectDialog
           name={name}
           record={record}
+          choice={!!picked}
           intro={[unchanged, rejectHelp].filter(Boolean).join(" ")}
           onClose={() => setRejecting(false)}
           onReject={onReject}
@@ -389,12 +470,14 @@ export function ReviewSheet({
 function RejectDialog({
   name,
   record,
+  choice,
   intro,
   onClose,
   onReject,
 }: {
   name: string;
   record: string;
+  choice: boolean;
   intro: string;
   onClose: () => void;
   onReject: (reason: string) => Promise<boolean>;
@@ -422,7 +505,7 @@ function RejectDialog({
   return (
     <Modal
       width={480}
-      title={copy.rejectTitle(name, record)}
+      title={(choice ? copy.rejectChoiceTitle : copy.rejectTitle)(name, record)}
       intro={intro}
       busy={busy}
       onClose={onClose}

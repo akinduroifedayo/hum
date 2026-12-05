@@ -4,8 +4,10 @@ import {
   acceptEffect,
   parseConflictCommand,
   parseConflictRow,
+  parseLateChoice,
   parseReviewRow,
   rejectReasonProblem,
+  wasNowOf,
 } from "../src/index.ts";
 
 const base = {
@@ -82,6 +84,43 @@ describe("late entries (#77)", () => {
       null,
       "a late entry is never read as a clash",
     );
+  });
+
+  it("reads a late Conflict Inbox choice as the one field and the value its author picked (#240)", () => {
+    const row = parseReviewRow({
+      ...base,
+      detail: true,
+      late_reason: "access_ended",
+      late_was: { model: "Server model" },
+      late_choice: { field: "model", keep: "server", value: "Seen model" },
+      entry_op: "command",
+      entry_fields: { kind: "settle", keep: "server", seen: 2 },
+    });
+    assert.deepEqual(row?.detail && [row.op, row.fields, row.choice], [
+      "choice",
+      { model: "Seen model" },
+      { field: "model", keep: "server" },
+    ]);
+    assert.deepEqual(row?.detail && wasNowOf(row), [
+      { field: "Model", was: "Server model", now: "Seen model" },
+    ]);
+    const plain = parseReviewRow({
+      ...base,
+      detail: true,
+      late_reason: "access_ended",
+      late_choice: null,
+      entry_op: "update",
+      entry_fields: { model: "New" },
+    });
+    assert.deepEqual(plain?.detail && [plain.op, plain.choice], [
+      "update",
+      null,
+    ]);
+    assert.equal(
+      parseLateChoice({ field: "model", keep: "mine", value: 1 }),
+      null,
+    );
+    assert.equal(parseLateChoice({ field: "model", keep: "device" }), null);
   });
 
   it("keeps an entry that arrived on a Retired asset as a note, even once restored; leaves every Retired asset unchanged", () => {
