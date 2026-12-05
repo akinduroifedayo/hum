@@ -15,10 +15,19 @@ import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import {
+  codeOf,
   mayReopen,
   moveRows,
   newWorkOrderOf,
+  placeOf,
+  reasonScreenOf,
   refusalWhy,
+  refusedCardOf,
+  statusLine,
+  stepDots,
+  stepName,
+  stepRows,
+  unbroken,
 } from "../src/work-orders/model.ts";
 import {
   assetWorkOf,
@@ -312,5 +321,131 @@ describe("Change status on the phone (144-21, 144-37)", () => {
           : Object.values(v).map(String),
     );
     assertNoBannedTerms(texts);
+  });
+});
+
+describe("the work order page on the phone (144-20 to 144-32)", () => {
+  const LONDON = "Europe/London";
+  const pulled = (store: DeviceStore) => {
+    const { orders, pending } = workOrdersOf(store, SITE, ME);
+    const order = orders.find((w) => w.id === PULLED);
+    assert.ok(order);
+    return { order, events: eventsOf(store, PULLED, pending) };
+  };
+
+  function refusedMove(store: DeviceStore) {
+    moveWorkOrder(store, PULLED, moveFrom("scheduled", "start"));
+    const [sent] = store.outbox();
+    assert.ok(sent);
+    store.markUploading([sent.change.change_id]);
+    store.applyReceipts([
+      {
+        change_id: sent.change.change_id,
+        outcome: "refused",
+        reason: "invalid",
+        detail: "work_order_locked",
+      },
+    ]);
+  }
+
+  it("dates the status and each step with the time, even where formatToParts drops it as Hermes on iOS does", () => {
+    const real = Intl.DateTimeFormat.prototype.formatToParts;
+    Intl.DateTimeFormat.prototype.formatToParts = function (date) {
+      return real
+        .call(this, date)
+        .filter((p) => p.type !== "hour" && p.type !== "minute");
+    };
+    const store = phone();
+    try {
+      const { order, events } = pulled(store);
+      assert.equal(statusLine(order, events, LONDON), "since Wed 2 Dec, 08:00");
+      assert.deepEqual(
+        stepRows(order.status, events, LONDON).map((s) => s.date),
+        ["1 Dec 08:00", "1 Dec 09:00", "2 Dec 08:00", "–", "–", "–"],
+      );
+    } finally {
+      Intl.DateTimeFormat.prototype.formatToParts = real;
+      store.close();
+    }
+  });
+
+  it("draws done steps as filled dots, the current one as a 2px ring and future ones hollow with a dash", () => {
+    const store = phone();
+    moveWorkOrder(store, PULLED, moveFrom("scheduled", "start"));
+    const { order, events } = pulled(store);
+    const rows = stepRows(order.status, events, LONDON);
+    assert.deepEqual(
+      rows.map((s) => [s.label, s.state, s.offline]),
+      [
+        ["Approved", "done", false],
+        ["Planned", "done", false],
+        ["Scheduled", "done", false],
+        ["In progress", "current", true],
+        ["Complete", "future", false],
+        ["Closed", "future", false],
+      ],
+    );
+    assert.deepEqual(stepDots.done, { size: 8, filled: true, ring: 0 });
+    assert.equal(stepDots.current.ring, 2);
+    assert.equal(stepDots.current.filled, false);
+    assert.equal(stepDots.future.filled, false);
+    assert.ok(stepDots.current.ring > stepDots.future.ring);
+    assert.equal(rows.at(-1)?.date, "–");
+    store.close();
+  });
+
+  it("keeps a step's name on one line, so it never breaks mid-word", () => {
+    assert.equal(stepName.lines, 1);
+  });
+
+  it("shows a refused change as one card with Discard and Settle in Conflict Inbox", () => {
+    const store = phone();
+    refusedMove(store);
+    const { order } = pulled(store);
+    const review = { fields: [], itemId: "item-1" };
+    const { card, banner } = refusedCardOf(order, review, LONDON);
+    assert.equal(banner, null, "no second card");
+    assert.equal(card?.title, "Your change wasn’t applied");
+    assert.match(
+      card?.body ?? "",
+      /^You moved WO-0041 to In progress on this phone at \d\d:\d\d\. It had already been closed or cancelled, and it’s locked\. Nothing else changed\.$/,
+    );
+    assert.deepEqual(
+      card?.actions.map((a) => a.label),
+      ["Discard", "Settle in Conflict Inbox"],
+    );
+    assert.equal(card?.settleId, "item-1");
+    const clash = { fields: ["title"], itemId: "item-2" };
+    assert.equal(refusedCardOf(order, clash, LONDON).banner, clash);
+    store.close();
+  });
+
+  it("makes Cancel work order the destructive action and Keep work order the plain one", () => {
+    const cancel = reasonScreenOf("cancel", "WO-0041", "cancelled");
+    assert.equal(cancel.act, "Cancel work order");
+    assert.equal(cancel.tone, "destructive");
+    assert.equal(cancel.keep, "Keep work order");
+    assert.equal(reasonScreenOf("back", "WO-0041", "planned").tone, "primary");
+    assert.equal(
+      reasonScreenOf("reopen", "WO-0041", "in_progress").tone,
+      "primary",
+    );
+  });
+
+  it("keeps codes whole, so a line wraps only at a space", () => {
+    const store = phone();
+    const { order } = pulled(store);
+    const place = unbroken(
+      placeOf(
+        order,
+        [{ id: FAN, name: "Cooling Fan F-304", code: "AST-0001" }],
+        [],
+      ),
+    );
+    assert.equal(place, "AST\u20110001 · Cooling Fan F\u2011304");
+    assert.equal(unbroken(codeOf(order)), "WO\u20110041");
+    for (const word of place.split(" "))
+      assert.ok(!word.includes("-"), `${word} has a breaking hyphen`);
+    store.close();
   });
 });

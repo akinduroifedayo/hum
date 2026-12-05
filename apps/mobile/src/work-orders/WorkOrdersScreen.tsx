@@ -4,16 +4,12 @@ import {
   draftOf,
   draftProblems,
   emptyDraft,
-  historyOf,
   hoursText,
   isLocked,
-  latestEvent,
   moveFrom,
   type NewWorkOrder,
-  nextStatus,
   searchWorkOrders,
-  shownAt,
-  stepperOf,
+  siteClock,
   subTypesFor,
   type WorkOrderChanges,
   type WorkOrderDraft,
@@ -39,6 +35,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Section, Segments } from "../asset-types/ui";
 import {
   ActivityPanel,
   type AuditAccess,
@@ -47,21 +44,31 @@ import {
 } from "../audit/ui";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
+import { RowPill } from "../locations/LocationRow";
+import { recordPill, stateTag } from "../locations/view.ts";
 import { Icon } from "../shell/icons";
-import { screenMargin } from "../shell/layout.ts";
+import { largeTextScale, screenMargin } from "../shell/layout.ts";
+import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { BarButton, useBack } from "../sites/ui";
+import { BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
 import { workOrderCopy as words } from "./copy.ts";
 import {
-  clockTime,
-  dayTime,
+  cancelReasonOf,
+  codeOf,
+  historyLine,
   type MoveRow,
   mayReopen,
   moveRows,
   newWorkOrderOf,
-  refusalWhy,
-  stepTime,
-  syncWord,
+  placeOf,
+  type RefusedCard as RefusedCardView,
+  reasonScreenOf,
+  refusedCardOf,
+  statusLine,
+  stepDots,
+  stepName,
+  stepRows,
+  unbroken,
 } from "./model.ts";
 import type { WorkOrderNode, WorkOrderResult } from "./store.ts";
 
@@ -103,15 +110,8 @@ export interface PhoneWorkOrders {
 
 export type WorkOrderOpen = { kind: "page"; id: string } | { kind: "new" };
 
-const codeOf = (w: { code: string | null }) => w.code ?? words.codeOnUpload;
-
-function placeOf(data: PhoneWorkOrders, w: WorkOrderNode): string {
-  const asset = w.asset_id
-    ? data.assets.find((a) => a.id === w.asset_id)
-    : undefined;
-  if (asset) return [asset.code, asset.name].filter(Boolean).join(" · ");
-  return data.places.find((p) => p.id === w.location_id)?.name ?? words.none;
-}
+const placeIn = (data: PhoneWorkOrders, w: WorkOrderNode) =>
+  placeOf(w, data.assets, data.places);
 
 function StatusChip({ status }: { status: WorkOrderStatus }) {
   const { colors } = useShell();
@@ -142,20 +142,9 @@ function StatusChip({ status }: { status: WorkOrderStatus }) {
   );
 }
 
-function SyncWord({ order }: { order: WorkOrderNode }) {
-  const { colors } = useShell();
-  const word = syncWord(order.sync);
-  if (!word) return null;
-  return (
-    <HumText
-      type="meta"
-      color={
-        order.sync === "needs_review" ? colors.redlineText : colors.amberText
-      }
-    >
-      {word}
-    </HumText>
-  );
+function SyncTag({ order }: { order: WorkOrderNode }) {
+  if (order.sync === "synced") return null;
+  return <RowPill pill={{ ...stateTag(order.sync), reason: null }} />;
 }
 
 export function WorkOrdersList({
@@ -165,7 +154,8 @@ export function WorkOrdersList({
   data: PhoneWorkOrders;
   onOpen: (id: string) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
   const [view, setView] = useState<"open" | "closed">("open");
   const [query, setQuery] = useState("");
   const lists = workOrderLists(data.orders);
@@ -246,22 +236,22 @@ export function WorkOrdersList({
               key={w.id}
               label={`${codeOf(w)}, ${w.title}, ${workOrderStatusLabels[w.status]}`}
               onPress={() => onOpen(w.id)}
-              style={styles.row}
+              style={[styles.row, large && styles.rowStacked]}
             >
-              <View style={styles.fill}>
+              <View style={large ? null : styles.fill}>
                 <HumText type="meta" mono color={colors.textSecondary}>
-                  {codeOf(w)}
+                  {unbroken(codeOf(w))}
                 </HumText>
                 <HumText type="body-large" color={colors.textPrimary}>
-                  {w.title}
+                  {unbroken(w.title)}
                 </HumText>
                 <HumText type="body" color={colors.textSecondary}>
-                  {placeOf(data, w)}
+                  {unbroken(placeIn(data, w))}
                 </HumText>
               </View>
-              <View style={styles.rowEnd}>
+              <View style={large ? styles.rowEndStacked : styles.rowEnd}>
                 <StatusChip status={w.status} />
-                <SyncWord order={w} />
+                <SyncTag order={w} />
               </View>
             </Press>
           ))}
@@ -273,6 +263,7 @@ export function WorkOrdersList({
 
 export function WorkOrderScreens({
   data,
+  status,
   open,
   onOpen,
   onClose,
@@ -280,6 +271,7 @@ export function WorkOrderScreens({
   onSettle,
 }: {
   data: PhoneWorkOrders;
+  status: ShellStatus;
   open: WorkOrderOpen;
   onOpen: (open: WorkOrderOpen | null) => void;
   onClose: () => void;
@@ -303,6 +295,7 @@ export function WorkOrderScreens({
   return (
     <WorkOrderPage
       data={data}
+      status={status}
       order={order}
       onClose={onClose}
       onMessage={onMessage}
@@ -320,12 +313,14 @@ type Step =
 
 function WorkOrderPage({
   data,
+  status,
   order,
   onClose,
   onMessage,
   onSettle,
 }: {
   data: PhoneWorkOrders;
+  status: ShellStatus;
   order: WorkOrderNode;
   onClose: () => void;
   onMessage: (text: string) => void;
@@ -344,7 +339,12 @@ function WorkOrderPage({
     order.status === "closed" && mayReopen(order.status, data.may);
   const editable = !isLocked(order.status) && data.may("editWorkOrders");
   const code = codeOf(order);
-  const metaLine = `${code} · ${workTypeLine(order, data.subTypes)}`;
+  const typeLine = ` · ${workTypeLine(order, data.subTypes)}`;
+  const refused = refusedCardOf(
+    order,
+    data.review("work_order", order.id),
+    data.timeZone,
+  );
   const activity = useRecordActivity(
     data.audit,
     "work_order",
@@ -387,43 +387,35 @@ function WorkOrderPage({
       presentationStyle="fullScreen"
       onRequestClose={back}
     >
-      <View
-        style={[
-          styles.fill,
-          { backgroundColor: colors.canvas, paddingTop: insets.top },
-        ]}
-      >
-        <View style={styles.nav}>
-          <Press
-            label={words.back}
-            onPress={step.kind === "activity" ? back : onClose}
-            style={styles.navButton}
-          >
-            <Icon
-              name={ios ? "chevron-left" : "arrow-left"}
-              size={22}
-              color={ios ? colors.focus : colors.textPrimary}
-            />
-            {ios ? (
-              <HumText type="body-large" color={colors.focus}>
-                {words.back}
-              </HumText>
+      <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
+        <ScreenBar
+          title={ios ? null : unbroken(code)}
+          leading={
+            ios ? (
+              <BarButton
+                label={words.back}
+                icon="chevron-left"
+                onPress={step.kind === "activity" ? back : onClose}
+              />
             ) : (
-              <HumText type="body-large" color={colors.textPrimary} mono>
-                {code}
-              </HumText>
-            )}
-          </Press>
-          <View style={styles.fill} />
-          <SyncWord order={order} />
-          {editable ? (
-            <BarButton
-              label={words.edit}
-              align="end"
-              onPress={() => setStep({ kind: "edit" })}
-            />
-          ) : null}
-        </View>
+              <BarIcon
+                label={words.back}
+                icon="arrow-left"
+                onPress={step.kind === "activity" ? back : onClose}
+              />
+            )
+          }
+          status={status}
+          action={
+            editable && step.kind !== "activity"
+              ? {
+                  label: words.edit,
+                  align: "end",
+                  onPress: () => setStep({ kind: "edit" }),
+                }
+              : undefined
+          }
+        />
         <ScrollView
           style={styles.fill}
           contentContainerStyle={[
@@ -441,19 +433,39 @@ function WorkOrderPage({
           ) : (
             <>
               <View style={styles.titleBlock}>
-                <HumText type="meta" mono color={colors.textSecondary}>
-                  {metaLine}
-                </HumText>
+                <View style={styles.metaRow}>
+                  <HumText type="meta" color={colors.textSecondary}>
+                    <HumText
+                      type="meta"
+                      mono={order.code !== null}
+                      color={
+                        order.code === null
+                          ? colors.textMuted
+                          : colors.textSecondary
+                      }
+                    >
+                      {unbroken(code)}
+                    </HumText>
+                    {typeLine}
+                  </HumText>
+                  <RowPill
+                    pill={recordPill(
+                      order.sync === "synced"
+                        ? null
+                        : { ...stateTag(order.sync), reason: null },
+                    )}
+                  />
+                </View>
                 <HumText
                   type="large-title"
                   color={colors.textPrimary}
                   accessibilityRole="header"
                   style={styles.title}
                 >
-                  {order.title}
+                  {unbroken(order.title)}
                 </HumText>
                 <HumText type="body" color={colors.textSecondary}>
-                  {placeOf(data, order)}
+                  {unbroken(placeIn(data, order))}
                 </HumText>
               </View>
               {order.sync === "saved_on_device" ? (
@@ -461,16 +473,16 @@ function WorkOrderPage({
                   {words.noSignal}
                 </HumText>
               ) : null}
-              {order.refusal ? (
+              {refused.card ? (
                 <RefusedCard
-                  order={order}
-                  timeZone={data.timeZone}
+                  card={refused.card}
                   onDiscard={() => data.discard(order)}
+                  onSettle={onSettle}
                 />
               ) : null}
               <ReviewBanner
                 table="work_order"
-                review={data.review("work_order", order.id)}
+                review={refused.banner}
                 late={data.late("work_order", order.id)}
                 onSettle={onSettle}
               />
@@ -482,7 +494,7 @@ function WorkOrderPage({
               <Group title={words.plan}>
                 <Fact
                   label={order.asset_id ? words.asset : words.location}
-                  value={placeOf(data, order)}
+                  value={placeIn(data, order)}
                 />
                 <Fact
                   label={words.estimatedDuration}
@@ -585,43 +597,48 @@ function WorkOrderPage({
 }
 
 function RefusedCard({
-  order,
-  timeZone,
+  card,
   onDiscard,
+  onSettle,
 }: {
-  order: WorkOrderNode;
-  timeZone: string;
+  card: RefusedCardView;
   onDiscard: () => void;
+  onSettle: (itemId: string) => void;
 }) {
   const { colors } = useShell();
-  const refusal = order.refusal;
-  if (!refusal) return null;
-  const why = words.why[refusalWhy(refusal)];
-  const time = clockTime(refusal.made_at, timeZone);
-  const to = refusal.move
-    ? (nextStatus(refusal.move.from, refusal.move.kind)?.to ?? null)
-    : null;
+  const { settleId } = card;
   return (
     <View
       accessibilityRole="alert"
-      style={[
-        styles.card,
-        { backgroundColor: colors.redlineBg, borderColor: colors.redline },
-      ]}
+      style={[styles.refused, { backgroundColor: colors.redlineBg }]}
     >
-      <HumText
-        type="body-large"
-        color={colors.redlineText}
-        style={styles.strong}
-      >
-        {words.refusedTitle}
-      </HumText>
+      <View style={styles.refusedTitle}>
+        <Icon name="alert" size={18} color={colors.redlineText} />
+        <HumText
+          type="body-large"
+          color={colors.redlineText}
+          style={[styles.fill, styles.strong]}
+        >
+          {card.title}
+        </HumText>
+      </View>
       <HumText type="body" color={colors.textPrimary}>
-        {to
-          ? words.refusedMove(codeOf(order), to, time, why)
-          : words.refusedEdit(codeOf(order), time, why)}
+        {card.body}
       </HumText>
-      <TextButton label={words.discard} align="start" onPress={onDiscard} />
+      <View style={styles.refusedActions}>
+        {card.actions.map((a) => (
+          <TextButton
+            key={a.kind}
+            label={a.label}
+            align="start"
+            onPress={
+              a.kind === "settle" && settleId
+                ? () => onSettle(settleId)
+                : onDiscard
+            }
+          />
+        ))}
+      </View>
     </View>
   );
 }
@@ -637,8 +654,7 @@ function StatusCard({
 }) {
   const { colors } = useShell();
   const cancelled = order.status === "cancelled";
-  const last = latestEvent(events);
-  const cancel = cancelled && last?.kind === "cancelled" ? last : null;
+  const reason = cancelled ? cancelReasonOf(events) : null;
   return (
     <View
       style={[
@@ -653,16 +669,11 @@ function StatusCard({
         <StatusChip status={order.status} />
       </View>
       <HumText type="body" color={colors.textSecondary}>
-        {cancel
-          ? words.cancelledBy(
-              dayTime(shownAt(cancel), timeZone),
-              [cancel.actor_name, cancel.role].filter(Boolean).join(", "),
-            )
-          : `${words.since(dayTime(order.status_since, timeZone))}${order.status === "closed" ? ` · ${words.locked}` : ""}`}
+        {statusLine(order, events, timeZone)}
       </HumText>
-      {cancel?.reason ? (
+      {reason ? (
         <HumText type="body-large" color={colors.textPrimary}>
-          {words.quoted(cancel.reason)}
+          {words.quoted(reason)}
         </HumText>
       ) : null}
       {cancelled ? (
@@ -671,54 +682,51 @@ function StatusCard({
             {words.cancelledNote}
           </HumText>
           <HumText type="meta" mono color={colors.textMuted}>
-            {historyOf(events)
-              .map(
-                (e) =>
-                  `${workOrderStatusLabels[e.to_status]} ${stepTime(shownAt(e), timeZone)}`,
-              )
-              .join(" · ")}
+            {historyLine(events, timeZone)}
           </HumText>
         </>
       ) : (
         <View accessibilityLabel={words.history} style={styles.history}>
-          {stepperOf(order.status, events).map((s) => {
-            const made = events.find(
-              (e) => e.to_status === s.status && e.made_offline,
-            );
+          {stepRows(order.status, events, timeZone).map((s) => {
+            const dot = stepDots[s.state];
+            const future = s.state === "future";
             return (
               <View key={s.status} style={styles.historyRow}>
-                <View
-                  style={[
-                    styles.dot,
-                    s.state === "done" && {
-                      backgroundColor: colors.textPrimary,
-                    },
-                    s.state === "current" && {
-                      borderColor: colors.focus,
-                      borderWidth: 2,
-                    },
-                    s.state !== "done" && {
-                      borderColor: colors.hairlineStrong,
-                    },
-                  ]}
-                />
+                <View style={styles.dotSlot}>
+                  <View
+                    style={{
+                      width: dot.size,
+                      height: dot.size,
+                      borderRadius: radius.pill,
+                      borderWidth: dot.ring,
+                      borderColor:
+                        s.state === "current"
+                          ? colors.focus
+                          : colors.hairlineStrong,
+                      backgroundColor: dot.filled
+                        ? colors.textPrimary
+                        : undefined,
+                    }}
+                  />
+                </View>
                 <HumText
                   type="body"
-                  color={
-                    s.state === "future" ? colors.textMuted : colors.textPrimary
-                  }
-                  style={[styles.fill, s.state !== "future" && styles.strong]}
+                  color={future ? colors.textMuted : colors.textPrimary}
+                  numberOfLines={stepName.lines}
+                  style={[styles.shrink, !future && styles.strong]}
                 >
-                  {workOrderStatusLabels[s.status]}
+                  {s.label}
                 </HumText>
-                {made && s.state !== "future" ? (
-                  <HumText type="meta" mono color={colors.textMuted}>
-                    {words.madeOffline}
+                <View style={styles.stepDetail}>
+                  {s.offline ? (
+                    <HumText type="meta" mono color={colors.textMuted}>
+                      {words.madeOffline}
+                    </HumText>
+                  ) : null}
+                  <HumText type="meta" mono color={colors.textSecondary}>
+                    {s.date}
                   </HumText>
-                ) : null}
-                <HumText type="meta" mono color={colors.textSecondary}>
-                  {s.at ? stepTime(s.at, timeZone) : words.notReached}
-                </HumText>
+                </View>
               </View>
             );
           })}
@@ -776,7 +784,7 @@ function MoveSheet({
             {words.moveMeta(
               code,
               order.status,
-              clockTime(order.status_since, timeZone),
+              siteClock(order.status_since, timeZone),
             )}
           </HumText>
         )}
@@ -839,29 +847,7 @@ function ReasonScreen({
   const insets = useSafeAreaInsets();
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  const text = {
-    back: {
-      title: words.backTitle(code, to),
-      intro: words.backIntro,
-      label: words.reason,
-      act: words.moveBack,
-      keep: words.cancel,
-    },
-    cancel: {
-      title: words.cancelTitle(code),
-      intro: `${words.cancelIntro} ${words.cancelledForGood}`,
-      label: words.cancelReason,
-      act: words.cancelWorkOrder,
-      keep: words.keepWorkOrder,
-    },
-    reopen: {
-      title: words.reopenTitle(code),
-      intro: words.reopenIntro,
-      label: words.reason,
-      act: words.reopenWorkOrder,
-      keep: words.keepClosed,
-    },
-  }[move];
+  const text = reasonScreenOf(move, code, to);
   const submit = () => {
     const result = onSubmit(reason);
     if (!result.ok)
@@ -922,7 +908,7 @@ function ReasonScreen({
             { paddingBottom: insets.bottom + spacing.md },
           ]}
         >
-          <PrimaryButton label={text.act} onPress={submit} />
+          <PrimaryButton label={text.act} tone={text.tone} onPress={submit} />
           <TextButton label={text.keep} tone="neutral" onPress={onCancel} />
         </View>
       </View>
@@ -1017,34 +1003,15 @@ function WorkOrderForm({
               <HumText type="body" color={colors.textSecondary}>
                 {words.workIsOn}
               </HumText>
-              <View style={styles.chips}>
-                {(["asset", "location"] as const).map((on) => (
-                  <Press
-                    key={on}
-                    label={on === "asset" ? words.anAsset : words.aLocation}
-                    state={{ selected: draft.on === on }}
-                    onPress={() => set({ on })}
-                    style={[
-                      styles.chip,
-                      {
-                        borderColor:
-                          draft.on === on ? colors.focus : colors.hairline,
-                        backgroundColor:
-                          draft.on === on ? colors.focusBg : colors.surface,
-                      },
-                    ]}
-                  >
-                    <HumText
-                      type="body"
-                      color={
-                        draft.on === on ? colors.focus : colors.textPrimary
-                      }
-                    >
-                      {on === "asset" ? words.anAsset : words.aLocation}
-                    </HumText>
-                  </Press>
-                ))}
-              </View>
+              <Segments
+                label={words.workIsOn}
+                value={draft.on}
+                onChange={(on) => set({ on })}
+                choices={[
+                  { value: "asset", label: words.anAsset },
+                  { value: "location", label: words.aLocation },
+                ]}
+              />
               {draft.on === "asset" ? (
                 <Choice
                   label={words.asset}
@@ -1143,61 +1110,70 @@ export function AssetWorkSection({
   open,
   history,
   childAssets,
+  reasonOf,
   onOpen,
 }: {
   open: readonly WorkOrderNode[];
   history: readonly WorkOrderNode[];
   childAssets: number;
+  /** A Cancelled work order's reason, shown in quotes (#144-14). */
+  reasonOf: (id: string) => string | null;
   onOpen: (id: string) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
   const rows = (list: readonly WorkOrderNode[]) =>
-    list.map((w) => (
-      <Press
-        key={w.id}
-        label={`${codeOf(w)}, ${w.title}`}
-        onPress={() => onOpen(w.id)}
-        style={styles.row}
-      >
-        <View style={styles.fill}>
-          <HumText
-            type="meta"
-            mono
-            color={
-              w.status === "cancelled" ? colors.textMuted : colors.textSecondary
-            }
-          >
-            {codeOf(w)}
-          </HumText>
-          <HumText
-            type="body-large"
-            color={
-              w.status === "cancelled" ? colors.textMuted : colors.textPrimary
-            }
-          >
-            {w.title}
-          </HumText>
-          <HumText type="body" color={colors.textSecondary}>
-            {workTypeLabels[w.work_type]}
-          </HumText>
-        </View>
-        <StatusChip status={w.status} />
-      </Press>
-    ));
-  const note = childAssets > 0 ? words.includesChildren(childAssets) : null;
+    list.map((w) => {
+      const cancelled = w.status === "cancelled";
+      const reason = cancelled ? reasonOf(w.id) : null;
+      return (
+        <Press
+          key={w.id}
+          label={[codeOf(w), w.title, reason].filter(Boolean).join(", ")}
+          onPress={() => onOpen(w.id)}
+          style={styles.row}
+        >
+          <View style={styles.fill}>
+            <HumText
+              type="meta"
+              mono
+              color={cancelled ? colors.textMuted : colors.textSecondary}
+            >
+              {unbroken(codeOf(w))}
+            </HumText>
+            <HumText
+              type="body-large"
+              color={cancelled ? colors.textMuted : colors.textPrimary}
+            >
+              {unbroken(w.title)}
+            </HumText>
+            <HumText type="body" color={colors.textSecondary}>
+              {workTypeLabels[w.work_type]}
+            </HumText>
+            {reason ? (
+              <HumText type="body" color={colors.textMuted}>
+                {words.quoted(reason)}
+              </HumText>
+            ) : null}
+          </View>
+          <StatusChip status={w.status} />
+        </Press>
+      );
+    });
+  const note =
+    childAssets > 0 ? words.includesChildren(childAssets) : undefined;
   return (
-    <>
-      <Group title={words.openWork(open.length)} note={note}>
+    <View style={[styles.assetWork, platform === "ios" && styles.inset]}>
+      <Section title={words.openWork} count={open.length} foot={note}>
         {open.length > 0 ? rows(open) : <Empty text={words.noOpenWork} />}
-      </Group>
-      <Group title={words.workHistory(history.length)} note={note}>
+      </Section>
+      <Section title={words.workHistory} count={history.length} foot={note}>
         {history.length > 0 ? (
           rows(history)
         ) : (
           <Empty text={words.noWorkHistory} />
         )}
-      </Group>
-    </>
+      </Section>
+    </View>
   );
 }
 
@@ -1431,6 +1407,7 @@ function Choice<T extends string | null>({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  shrink: { flexShrink: 1 },
   stack: { gap: spacing.md },
   strong: { fontWeight: "600" },
   centred: { textAlign: "center" },
@@ -1481,6 +1458,19 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   rowEnd: { alignItems: "flex-end", gap: spacing.unit },
+  rowStacked: { flexDirection: "column", alignItems: "stretch" },
+  rowEndStacked: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  metaRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
   pill: {
     flexDirection: "row",
     alignItems: "center",
@@ -1496,20 +1486,30 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  refused: { gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg },
+  refusedTitle: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  refusedActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: spacing.lg,
+  },
   statusRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   history: { gap: spacing.sm, marginTop: spacing.unit },
   historyRow: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
     flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: spacing.sm,
   },
-  dot: {
-    width: 10,
-    height: 10,
-    borderRadius: radius.pill,
-    borderWidth: 1.5,
+  dotSlot: { width: 10, alignItems: "center" },
+  stepDetail: {
+    flexGrow: 1,
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: spacing.sm,
   },
+  assetWork: { gap: spacing.md },
+  inset: { marginHorizontal: screenMargin },
   footer: {
     flexDirection: "row",
     alignItems: "center",

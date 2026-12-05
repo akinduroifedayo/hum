@@ -37,6 +37,7 @@ import type { Inbox } from "../inbox/model.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { BackButton } from "../people/ui";
 import { workOrderCopy } from "../work-orders/copy.ts";
+import { cancelReasonOf } from "../work-orders/model.ts";
 import { assetWorkOf } from "../work-orders/store.ts";
 import {
   AssetWorkSection,
@@ -1027,6 +1028,9 @@ function Frame({
                           assetId,
                           workOrders.assets,
                         )}
+                        reasonOf={(id) =>
+                          cancelReasonOf(workOrders.eventsOf(id))
+                        }
                         onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
                       />
                     ) : null}
@@ -1280,6 +1284,7 @@ function Frame({
         <WorkOrderScreens
           key={site.id}
           data={workOrders}
+          status={status}
           open={workOrderOpen}
           onOpen={setWorkOrderOpen}
           onClose={() => setWorkOrderOpen(null)}

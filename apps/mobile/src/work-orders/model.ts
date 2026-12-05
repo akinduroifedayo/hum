@@ -2,15 +2,25 @@ import {
   type Action,
   allowedMoves,
   draftFields,
+  historyOf,
+  latestEvent,
   type NewWorkOrder,
+  nextStatus,
+  type StepperStep,
+  shownAt,
+  siteClock,
+  siteDayTime,
+  siteStepTime,
+  stepperOf,
   type WorkOrderDraft,
+  type WorkOrderEvent,
   type WorkOrderMoveKind,
   type WorkOrderStatus,
   workOrderStatusLabels,
 } from "@hum/session";
-import type { SyncState } from "@hum/sync/device";
+import { settleInInbox } from "../inbox/copy.ts";
 import { type RefusalReasonText, workOrderCopy as words } from "./copy.ts";
-import type { WorkOrderRefusal } from "./store.ts";
+import type { WorkOrderNode, WorkOrderRefusal } from "./store.ts";
 
 export interface MoveRow {
   kind: WorkOrderMoveKind;
@@ -65,56 +75,186 @@ export function refusalWhy(refusal: WorkOrderRefusal): RefusalReasonText {
   return "invalid";
 }
 
-export function syncWord(sync: SyncState): string | null {
-  switch (sync) {
-    case "saved_on_device":
-      return words.savedOnDevice;
-    case "queued":
-      return words.queued;
-    case "uploading":
-      return words.uploading;
-    case "needs_review":
-      return words.needsReview;
-    default:
-      return null;
-  }
+/** Keeps `WO-0041` and `AST-0001` whole on screen: a line wraps at spaces only. */
+export function unbroken(text: string): string {
+  return text.replace(/-/g, "\u2011");
 }
 
-const parts = (
-  iso: string,
+export const codeOf = (w: { code: string | null }) =>
+  w.code ?? words.codeOnUpload;
+
+export function placeOf(
+  w: Pick<WorkOrderNode, "asset_id" | "location_id">,
+  assets: readonly { id: string; name: string; code: string | null }[],
+  places: readonly { id: string; name: string }[],
+): string {
+  const asset = w.asset_id
+    ? assets.find((a) => a.id === w.asset_id)
+    : undefined;
+  if (asset) return [asset.code, asset.name].filter(Boolean).join(" · ");
+  return places.find((p) => p.id === w.location_id)?.name ?? words.none;
+}
+
+/** The status card's line under the pill: `since Sat 5 Dec, 07:51`. */
+export function statusLine(
+  order: Pick<WorkOrderNode, "status" | "status_since">,
+  events: readonly WorkOrderEvent[],
   timeZone: string,
-  options: Intl.DateTimeFormatOptions,
-): Record<string, string> =>
-  Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", { timeZone, hourCycle: "h23", ...options })
-      .formatToParts(new Date(iso))
-      .map((p) => [p.type, p.value]),
-  );
-
-export function dayTime(iso: string, timeZone: string): string {
-  const p = parts(iso, timeZone, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return `${p.weekday} ${p.day} ${p.month}, ${p.hour}:${p.minute}`;
+): string {
+  const last = latestEvent(events);
+  if (order.status === "cancelled" && last?.kind === "cancelled")
+    return words.cancelledBy(
+      siteDayTime(shownAt(last), timeZone),
+      [last.actor_name, last.role].filter(Boolean).join(", "),
+    );
+  const since = words.since(siteDayTime(order.status_since, timeZone));
+  return order.status === "closed" ? `${since} · ${words.locked}` : since;
 }
 
-export function stepTime(iso: string, timeZone: string): string {
-  const p = parts(iso, timeZone, {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return `${p.day} ${p.month} ${p.hour}:${p.minute}`;
+export function cancelReasonOf(
+  events: readonly WorkOrderEvent[],
+): string | null {
+  const last = latestEvent(events);
+  return last?.kind === "cancelled" ? last.reason : null;
 }
 
-export function clockTime(iso: string, timeZone: string): string {
-  const p = parts(iso, timeZone, { hour: "2-digit", minute: "2-digit" });
-  return `${p.hour}:${p.minute}`;
+export function historyLine(
+  events: readonly WorkOrderEvent[],
+  timeZone: string,
+): string {
+  return historyOf(events)
+    .map(
+      (e) =>
+        `${workOrderStatusLabels[e.to_status]} ${siteStepTime(shownAt(e), timeZone)}`,
+    )
+    .join(" · ");
+}
+
+export interface StepRow {
+  status: WorkOrderStatus;
+  state: StepperStep["state"];
+  label: string;
+  offline: boolean;
+  /** `5 Dec 07:51`, or `–` for a step not reached. */
+  date: string;
+}
+
+export function stepRows(
+  status: WorkOrderStatus,
+  events: readonly WorkOrderEvent[],
+  timeZone: string,
+): StepRow[] {
+  return stepperOf(status, events).map((s) => ({
+    status: s.status,
+    state: s.state,
+    label: workOrderStatusLabels[s.status],
+    offline:
+      s.state !== "future" &&
+      events.some((e) => e.to_status === s.status && e.made_offline),
+    date: s.at ? siteStepTime(s.at, timeZone) : words.notReached,
+  }));
+}
+
+/** #144: done steps are filled 8pt dots, the current step a 2px ring, future steps hollow. */
+export const stepDots: Readonly<
+  Record<StepperStep["state"], { size: number; filled: boolean; ring: number }>
+> = {
+  done: { size: 8, filled: true, ring: 0 },
+  current: { size: 10, filled: false, ring: 2 },
+  future: { size: 10, filled: false, ring: 1 },
+};
+
+/** A step's name stays on one line: its date wraps under it first. */
+export const stepName = { lines: 1 } as const;
+
+export interface RefusedCard {
+  title: string;
+  body: string;
+  actions: { kind: "discard" | "settle"; label: string }[];
+  settleId: string | null;
+}
+
+/**
+ * One card for a refused change: what was refused, then Discard and
+ * Settle in Conflict Inbox. The record's review banner is left only for a
+ * field clash the card doesn't cover.
+ */
+export function refusedCardOf<
+  R extends { fields: string[]; itemId: string | null },
+>(
+  order: Pick<WorkOrderNode, "code" | "refusal">,
+  review: R | null,
+  timeZone: string,
+): { card: RefusedCard | null; banner: R | null } {
+  const refusal = order.refusal;
+  if (!refusal) return { card: null, banner: review };
+  const why = words.why[refusalWhy(refusal)];
+  const time = siteClock(refusal.made_at, timeZone);
+  const to = refusal.move
+    ? (nextStatus(refusal.move.from, refusal.move.kind)?.to ?? null)
+    : null;
+  const settleId = review?.itemId ?? null;
+  return {
+    card: {
+      title: words.refusedTitle,
+      body: to
+        ? words.refusedMove(codeOf(order), to, time, why)
+        : words.refusedEdit(codeOf(order), time, why),
+      actions: [
+        { kind: "discard", label: words.discard },
+        ...(settleId
+          ? [{ kind: "settle" as const, label: settleInInbox }]
+          : []),
+      ],
+      settleId,
+    },
+    banner: review && review.fields.length > 0 ? review : null,
+  };
+}
+
+export interface ReasonScreenText {
+  title: string;
+  intro: string;
+  label: string;
+  act: string;
+  tone: "primary" | "destructive";
+  keep: string;
+}
+
+export function reasonScreenOf(
+  move: "back" | "cancel" | "reopen",
+  code: string,
+  to: WorkOrderStatus,
+): ReasonScreenText {
+  switch (move) {
+    case "back":
+      return {
+        title: words.backTitle(code, to),
+        intro: words.backIntro,
+        label: words.reason,
+        act: words.moveBack,
+        tone: "primary",
+        keep: words.cancel,
+      };
+    case "cancel":
+      return {
+        title: words.cancelTitle(code),
+        intro: `${words.cancelIntro} ${words.cancelledForGood}`,
+        label: words.cancelReason,
+        act: words.cancelWorkOrder,
+        tone: "destructive",
+        keep: words.keepWorkOrder,
+      };
+    case "reopen":
+      return {
+        title: words.reopenTitle(code),
+        intro: words.reopenIntro,
+        label: words.reason,
+        act: words.reopenWorkOrder,
+        tone: "primary",
+        keep: words.keepClosed,
+      };
+  }
 }
 
 export function newWorkOrderOf(

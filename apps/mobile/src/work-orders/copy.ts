@@ -50,11 +50,6 @@ export const workOrderCopy = {
     "A cancelled work order is locked and kept with its history. It can’t be reopened. To do the work later, raise a new work order.",
   quoted: (text: string) => `“${text}”`,
 
-  savedOnDevice: "Saved on device",
-  queued: "Queued",
-  uploading: "Uploading",
-  synced: "Synced",
-  needsReview: "Needs review",
   noSignal:
     "No signal. Saved on this phone. It uploads when you’re back online.",
 
@@ -159,8 +154,8 @@ export const workOrderCopy = {
     reason_too_long: "Keep the reason to 500 characters.",
   } as Partial<Record<`${WorkOrderField}_${WorkOrderProblem}`, string>>,
 
-  openWork: (n: number) => `Open work ${n}`,
-  workHistory: (n: number) => `Work history ${n}`,
+  openWork: "Open work",
+  workHistory: "Work history",
   includesChildren: (n: number) =>
     `Includes its ${n} child ${n === 1 ? "asset" : "assets"}`,
   noOpenWork: "No open work on this asset.",
