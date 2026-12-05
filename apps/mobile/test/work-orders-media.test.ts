@@ -346,14 +346,14 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
     );
   });
 
-  it("reads Uploading · N of M verified on a work order whose files are on their way", () => {
+  it("reads Uploading · N of M files verified on a work order whose files are on their way", () => {
     assert.equal(
       workOrderPill("uploading", { verified: 1, total: 3 })?.label,
-      "Uploading · 1 of 3 verified",
+      "Uploading · 1 of 3 files verified",
     );
     assert.equal(
       workOrderPill("uploading", { verified: 0, total: 1 })?.label,
-      "Uploading · 0 of 1 verified",
+      "Uploading · 0 of 1 file verified",
     );
     assert.equal(workOrderPill("uploading", null)?.label, "Uploading");
     assert.equal(

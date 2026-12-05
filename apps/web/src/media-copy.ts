@@ -21,7 +21,7 @@ export const mediaCopy = {
     return `Uploading ${parts.join(" and ")}`;
   },
   verifiedCount: (verified: number, total: number) =>
-    `${verified} of ${total} verified`,
+    `${verified} of ${total} ${total === 1 ? "file" : "files"} verified`,
   closeWaits:
     "Close work order waits until every photo and recording is uploaded and verified.",
 

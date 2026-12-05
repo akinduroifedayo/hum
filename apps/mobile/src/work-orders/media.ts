@@ -225,7 +225,7 @@ export function mediaWaiting(
   return items.filter((m) => !m.verified && m.refusal === null).length;
 }
 
-/** A work order's sync tag: `Uploading · 1 of 3 verified` while its files are on their way. */
+/** A work order's sync tag: `Uploading · 1 of 3 files verified` while its files are on their way. */
 export function workOrderPill(
   sync: SyncState,
   media: { verified: number; total: number } | null,

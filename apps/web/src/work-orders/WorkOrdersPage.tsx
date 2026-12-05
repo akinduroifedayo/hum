@@ -1065,7 +1065,7 @@ function Recording({
       </div>
       {item.loads ? (
         // biome-ignore lint/a11y/useMediaCaption: a voice note has its transcript on the record, not a caption track.
-        <audio controls preload="none" src={mediaContentPath(item.id)} />
+        <audio controls preload="metadata" src={mediaContentPath(item.id)} />
       ) : null}
       {item.note ? <p className="wo-media-note">{item.note}</p> : null}
       <span className="wo-media-line">{item.line}</span>

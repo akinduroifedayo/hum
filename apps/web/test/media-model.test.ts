@@ -134,7 +134,7 @@ describe("Uploading and the Close gate (WO rule 20)", () => {
     const card = uploadCardOf(uploading, "complete");
     assert.deepEqual(card, {
       title: "Uploading 2 photos",
-      count: "1 of 3 verified",
+      count: "1 of 3 files verified",
       verified: 1,
       total: 3,
       waits:
@@ -149,7 +149,7 @@ describe("Uploading and the Close gate (WO rule 20)", () => {
         [media({ verified_at: null }), recording({ verified_at: null })],
         "complete",
       )?.count,
-      "0 of 2 verified",
+      "0 of 2 files verified",
     );
   });
 

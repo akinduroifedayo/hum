@@ -64,9 +64,12 @@ const sourceOf = (row: AttachmentRow, media: PhoneMedia): Source | null =>
 export function Attachments({
   media,
   order,
+  onReveal,
 }: {
   media: PhoneMedia;
   order: WorkOrderNode;
+  /** Brings a refusal or failure into view when it appears (its y and height in this section). */
+  onReveal?: (y: number, height: number) => void;
 }) {
   const { colors } = useShell();
   const view = attachmentsOf(
@@ -220,9 +223,16 @@ export function Attachments({
         </View>
       ) : null}
       {problem ? (
-        <HumText type="body" color={colors.redlineText}>
-          {problem}
-        </HumText>
+        <View
+          accessibilityLiveRegion="polite"
+          onLayout={(e) =>
+            onReveal?.(e.nativeEvent.layout.y, e.nativeEvent.layout.height)
+          }
+        >
+          <HumText type="body" color={colors.redlineText}>
+            {problem}
+          </HumText>
+        </View>
       ) : null}
       {photos.length > 0 ? (
         <View style={styles.thumbs}>

@@ -25,12 +25,19 @@ import {
   workTypes,
 } from "@hum/session";
 import { radius, shadows, spacing } from "@hum/tokens";
-import { Children, isValidElement, type ReactNode, useState } from "react";
+import {
+  Children,
+  isValidElement,
+  type ReactNode,
+  useRef,
+  useState,
+} from "react";
 import {
   Alert,
   KeyboardAvoidingView,
   Modal,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   TextInput,
   useWindowDimensions,
@@ -359,10 +366,22 @@ function WorkOrderPage({
   onMessage: (text: string) => void;
   onSettle: (itemId: string) => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, fontScale, reduceMotion } = useShell();
   const insets = useSafeAreaInsets();
   const ios = platform === "ios";
   const [step, setStep] = useState<Step>({ kind: "page" });
+  const scroll = useRef<ScrollViewInstance>(null);
+  const view = useRef({ height: 0, offset: 0, attachments: 0 });
+  /** Scrolls a message in the attachments section fully clear of the pinned bar. */
+  const reveal = (y: number, height: number) => {
+    const bottom = view.current.attachments + y + height + spacing.lg;
+    const visible = view.current.offset + view.current.height;
+    if (bottom > visible)
+      scroll.current?.scrollTo({
+        y: bottom - view.current.height,
+        animated: !reduceMotion,
+      });
+  };
   const back = () =>
     step.kind === "page" ? onClose() : setStep({ kind: "page" });
   useBack(back);
@@ -460,11 +479,19 @@ function WorkOrderPage({
           }
         />
         <ScrollView
+          ref={scroll}
           style={styles.fill}
           contentContainerStyle={[
             styles.body,
             { paddingBottom: spacing["3xl"] },
           ]}
+          scrollEventThrottle={64}
+          onLayout={(e) => {
+            view.current.height = e.nativeEvent.layout.height;
+          }}
+          onScroll={(e) => {
+            view.current.offset = e.nativeEvent.contentOffset.y;
+          }}
         >
           {step.kind === "activity" && data.audit ? (
             <ActivityPanel
@@ -549,7 +576,17 @@ function WorkOrderPage({
                 />
               </Group>
               {data.media ? (
-                <Attachments media={data.media} order={order} />
+                <View
+                  onLayout={(e) => {
+                    view.current.attachments = e.nativeEvent.layout.y;
+                  }}
+                >
+                  <Attachments
+                    media={data.media}
+                    order={order}
+                    onReveal={reveal}
+                  />
+                </View>
               ) : null}
             </>
           )}
