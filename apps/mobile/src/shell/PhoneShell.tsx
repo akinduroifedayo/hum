@@ -31,6 +31,7 @@ import {
   fabSize,
   headerGap,
   headerLayout,
+  largeTextScale,
   messageLayout,
   messagePad,
   screenMargin,
@@ -62,6 +63,9 @@ const tabIcons: Record<TabId, IconName> = {
 };
 
 const messageDuration = 4000;
+
+/** The Material 3 active indicator behind the selected tab's icon. */
+const androidIndicator = { width: 64, height: 32 };
 
 function Header({
   session,
@@ -216,12 +220,25 @@ function TabItems({
               !tab.built && { opacity: disabledOpacity },
             ]}
           >
-            <View
-              style={[
-                !ios && styles.androidIndicator,
-                !ios && selected && { backgroundColor: indicator },
-              ]}
-            >
+            <View style={!ios && styles.androidIndicator}>
+              {!ios && selected ? (
+                // An SVG pill, not a View background: a live light/dark
+                // switch redrew the mounted native background square (#62).
+                <Svg
+                  pointerEvents="none"
+                  style={StyleSheet.absoluteFill}
+                  accessible={false}
+                  importantForAccessibility="no-hide-descendants"
+                >
+                  <Rect
+                    width="100%"
+                    height="100%"
+                    rx={androidIndicator.height / 2}
+                    ry={androidIndicator.height / 2}
+                    fill={indicator}
+                  />
+                </Svg>
+              ) : null}
               <Icon name={tabIcons[tab.id]} color={color} />
               {badges[tab.id] ? (
                 <View
@@ -376,6 +393,7 @@ export interface PhoneShellProps {
   openingMessage?: string;
   onSiteChange: (siteCode: string) => boolean;
   screen?: ManageOverlay | null;
+  accessibilityHidden: boolean;
   onOpenScreen: (id: ManageOverlay) => void;
   auditPlace?: RecordPick | null;
   onAuditPlaceOpened?: () => void;
@@ -411,6 +429,7 @@ function Frame({
   openingMessage,
   onSiteChange,
   screen,
+  accessibilityHidden,
   onOpenScreen,
   auditPlace,
   onAuditPlaceOpened,
@@ -423,7 +442,7 @@ function Frame({
   inbox,
   sheetFooter,
 }: PhoneShellProps) {
-  const { colors, scheme, platform } = useShell();
+  const { colors, scheme, platform, fontScale } = useShell();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<TabId>(defaultTab);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -513,6 +532,14 @@ function Frame({
 
   // #53: leave a 16dp gap above and below the 56dp Android child-asset button.
   const androidAssetClearance = fabSize + 2 * spacing.lg;
+  const large = fontScale >= largeTextScale;
+  const scrollEndInset = large
+    ? ios
+      ? messagesBottom
+      : add
+        ? androidAssetClearance
+        : 0
+    : 0;
   const assetsBottom =
     !ios && assets.asset && add
       ? barHeight + androidAssetClearance
@@ -529,6 +556,10 @@ function Frame({
 
   return (
     <View
+      accessibilityElementsHidden={accessibilityHidden}
+      importantForAccessibility={
+        accessibilityHidden ? "no-hide-descendants" : "auto"
+      }
       style={[
         styles.fill,
         {
@@ -544,7 +575,8 @@ function Frame({
           mayEdit={mayEdit}
           rootHeader={rootHeader}
           top={insets.top + spacing.sm}
-          bottom={assetsBottom}
+          bottom={assetsBottom - scrollEndInset}
+          scrollEndInset={scrollEndInset}
           onMessage={showMessage}
           onSettle={(itemId) => {
             setInboxId(itemId);
@@ -578,10 +610,12 @@ function Frame({
           </View>
           <ScrollView
             key={inboxDetail ? inboxId : site.id}
-            style={styles.fill}
+            style={[styles.fill, { marginBottom: scrollEndInset }]}
             contentContainerStyle={[
               styles.body,
-              { paddingBottom: messagesBottom + spacing["3xl"] },
+              {
+                paddingBottom: messagesBottom - scrollEndInset + spacing["3xl"],
+              },
             ]}
           >
             <InboxTab
@@ -606,7 +640,7 @@ function Frame({
         </>
       )}
 
-      {tab === "assets" && (ios || (assets.asset && add)) ? (
+      {tab === "assets" && !large && (ios || (assets.asset && add)) ? (
         <View
           pointerEvents="none"
           accessible={false}
@@ -820,9 +854,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.unit,
   },
   androidIndicator: {
-    width: 64,
-    height: 32,
-    borderRadius: radius.pill,
+    ...androidIndicator,
     alignItems: "center",
     justifyContent: "center",
   },

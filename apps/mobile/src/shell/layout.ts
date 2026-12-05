@@ -40,6 +40,19 @@ export interface HeaderLayout {
   pill: "top-row" | "own-row";
 }
 
+function syncPillWidth(
+  platform: NativePlatform,
+  fontScale: number,
+  label: string,
+) {
+  return (
+    pill.padX * 2 +
+    pill.dot +
+    pill.gap * fontScale +
+    monoWidth(label.length, nativeType[platform].meta.size, fontScale)
+  );
+}
+
 export function headerLayout(input: {
   platform: NativePlatform;
   fontScale: number;
@@ -56,11 +69,11 @@ export function headerLayout(input: {
     monoWidth(input.siteCode.length, type.telemetry.size, input.fontScale) +
     chip.chevron[input.platform] +
     chip.padEnd;
-  const pillWidth =
-    pill.padX * 2 +
-    pill.dot +
-    pill.gap * input.fontScale +
-    monoWidth(input.pillLabel.length, type.meta.size, input.fontScale);
+  const pillWidth = syncPillWidth(
+    input.platform,
+    input.fontScale,
+    input.pillLabel,
+  );
   const needed =
     screenMargin * 2 +
     chipWidth +
@@ -74,6 +87,43 @@ export const messagePad = { start: 16, end: 4, action: 8 };
 const textGlyphWidthRatio = 0.5;
 const textWidth = (chars: number, size: number, scale: number) =>
   chars * size * textGlyphWidthRatio * scale;
+
+export function screenBarPillLayout({
+  platform,
+  fontScale,
+  windowWidth,
+  title,
+  action,
+  pillLabel,
+}: {
+  platform: NativePlatform;
+  fontScale: number;
+  windowWidth: number;
+  title: string;
+  action: string;
+  pillLabel: string;
+}): HeaderLayout["pill"] {
+  if (fontScale >= largeTextScale) return "own-row";
+  const ios = platform === "ios";
+  const type = nativeType[platform];
+  const leading = ios ? 72 + headerGap : touchTarget.android.size;
+  const margins = ios ? screenMargin * 2 : screenMargin + headerGap * 2;
+  const titleWidth = title
+    ? textWidth(title.length, type["title-page"].size, fontScale) +
+      headerGap * 2
+    : 0;
+  const actionWidth = action
+    ? textWidth(action.length, type["body-large"].size, ios ? 1 : fontScale) +
+      headerGap
+    : 0;
+  const needed =
+    margins +
+    leading +
+    titleWidth +
+    syncPillWidth(platform, fontScale, pillLabel) +
+    actionWidth;
+  return needed > windowWidth ? "own-row" : "top-row";
+}
 
 export interface MessageLayout {
   action: "inline" | "own-row";

@@ -250,6 +250,7 @@ export function AssetsTab({
   rootHeader,
   top,
   bottom,
+  scrollEndInset,
   onMessage,
   onSettle,
 }: {
@@ -263,6 +264,7 @@ export function AssetsTab({
   rootHeader: ReactNode;
   top: number;
   bottom: number;
+  scrollEndInset: number;
   onMessage: (text: string) => void;
 }) {
   const { platform, colors, reduceMotion } = useShell();
@@ -618,7 +620,7 @@ export function AssetsTab({
       <FlatList
         ref={listRef}
         key={searching ? "search" : (asset?.id ?? levelId ?? site.id)}
-        style={styles.fill}
+        style={[styles.fill, { marginBottom: scrollEndInset }]}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={12}
         maxToRenderPerBatch={12}

@@ -8,6 +8,7 @@ export const notOnDevice = {
 export const sitesScreen = {
   title: "Sites",
   back: "Back",
+  manage: "Manage",
   newSite: "New site",
   current: "Current",
   /** `Central Time (Chicago) · USD`; a site saved before #65 may have no currency yet. */
