@@ -1,4 +1,4 @@
-import { currentSite, type Session } from "@hum/session";
+import { currentSite, flagsScope, type Session } from "@hum/session";
 import {
   disabledOpacity,
   humTheme,
@@ -749,7 +749,27 @@ function Frame({
   const [dismissedError, setDismissedError] = useState<number | null>(null);
   const [barHeight, setBarHeight] = useState(0);
   const [inboxId, setInboxId] = useState<string | null>(null);
-  const [flagsOpen, setFlagsOpen] = useState<FlagsOpen | null>(null);
+  // The flag screens belong to the flags scope they opened in: a site switch
+  // or a role change closes them, history and all (#98).
+  const flagsKey = flags
+    ? flagsScope(flags.personId, flags.siteId, {
+        flag: flags.mayFlag,
+        handle: flags.mayHandle,
+      })
+    : null;
+  const [flagsOpenIn, setFlagsOpenIn] = useState<{
+    open: FlagsOpen;
+    scope: string;
+  } | null>(null);
+  const flagsOpen =
+    flagsOpenIn !== null && flagsOpenIn.scope === flagsKey
+      ? flagsOpenIn.open
+      : null;
+  const setFlagsOpen = (open: FlagsOpen | null) =>
+    setFlagsOpenIn(open && flagsKey ? { open, scope: flagsKey } : null);
+  useEffect(() => {
+    setFlagsOpenIn((was) => (was && was.scope !== flagsKey ? null : was));
+  }, [flagsKey]);
   /** Whether the Assets list has scrolled from its top (the Android flag FAB condenses). */
   const [listScrolled, setListScrolled] = useState(false);
   const [tip, setTip] = useState<"waiting" | "showing" | "done">("waiting");
@@ -1202,6 +1222,7 @@ function Frame({
 
       {flags && flagsOpen ? (
         <FlagsScreen
+          key={flagsKey}
           data={{ ...flags, onSaved: flagSaved }}
           open={flagsOpen}
           status={status}

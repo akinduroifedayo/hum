@@ -70,6 +70,10 @@
   padding: var(--space-lg);
   overflow: auto;
 }
+.is-compact .flg-body {
+  flex: 1 0 auto;
+  overflow: visible;
+}
 .flg-chips {
   display: flex;
   flex-wrap: wrap;

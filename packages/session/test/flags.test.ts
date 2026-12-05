@@ -12,11 +12,14 @@ import {
   flagOf,
   flagPhotoProblem,
   flagReasonProblem,
+  flagsHeld,
   flagsOnAsset,
+  flagsScope,
   flagsToHandle,
   keptPhotosOn,
   MAX_FLAG_PHOTO_LENGTH,
   mayChangeFlag,
+  mayOpenFlag,
   OPENING_FLAG_FILTER,
   parseAssetFlagsView,
   parseFlagCommand,
@@ -313,6 +316,33 @@ describe("flag lists", () => {
     assert.equal(mayChangeFlag(flag(F1), TECH), true);
     assert.equal(mayChangeFlag(flag(F1), PLANNER), false);
     assert.equal(mayChangeFlag(flag(F1, { status: "added" }), TECH), false);
+  });
+
+  it("holds only the raiser's own flags once handling is taken away, before any pull", () => {
+    const handler = { personId: TECH, siteId: SITE };
+    const elsewhere = flag(A3, { site_id: L2 });
+    assert.deepEqual(
+      flagsHeld([...all, elsewhere], {
+        ...handler,
+        may: { flag: true, handle: true },
+      }).map((f) => f.id),
+      [F1, F2, F3],
+    );
+    const demoted = { ...handler, may: { flag: true, handle: false } };
+    assert.deepEqual(
+      flagsHeld(all, demoted).map((f) => f.id),
+      [F1, F2],
+    );
+    assert.equal(mayOpenFlag(all[2] as Flag, demoted), false);
+    assert.equal(mayOpenFlag(elsewhere, demoted), false);
+    assert.deepEqual(
+      flagsHeld(all, { ...handler, may: { flag: false, handle: false } }),
+      [],
+    );
+    assert.notEqual(
+      flagsScope(TECH, SITE, demoted.may),
+      flagsScope(TECH, SITE, { flag: true, handle: true }),
+    );
   });
 });
 

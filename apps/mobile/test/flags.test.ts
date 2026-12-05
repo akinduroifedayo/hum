@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
-import { flagsOnAsset, keptPhotosOn, roles } from "@hum/session";
+import { flagsHeld, flagsOnAsset, keptPhotosOn, roles } from "@hum/session";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { assetFlagsOf, flagPhotoSource } from "../src/flags/api.ts";
@@ -133,6 +133,55 @@ describe("flags on the phone", () => {
       problem: "flag_handled",
     });
     assert.equal(flagsOf(store, SITE, ME)[0]?.name, "Booster pump");
+  });
+
+  it("hides another raiser's flag at once when handling is taken away, before the site downloads again", () => {
+    const store = storeWithLine();
+    const theirs = "7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d";
+    store.applyPull({
+      sites: [SITE],
+      pages: [
+        {
+          site_id: SITE,
+          cursor: "c2",
+          more: false,
+          rows: [
+            {
+              table: "equipment_flag",
+              row: {
+                id: theirs,
+                site_id: SITE,
+                name: "Leaking valve",
+                location_id: LINE,
+                status: "waiting",
+                created_by: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+                raised_by_name: "Dana Ortiz",
+                created_at: "2026-12-01T09:00:00.000Z",
+                deleted_at: null,
+                version: 1,
+                field_versions: {},
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const mine = raiseFlag(store, SITE, {
+      name: "Small pump",
+      location_id: LINE,
+      near_asset_id: null,
+      note: null,
+      photo: null,
+    });
+    assert.ok(mine.ok);
+    const held = (handle: boolean) =>
+      flagsHeld(flagsOf(store, SITE, ME), {
+        personId: ME.id,
+        siteId: SITE,
+        may: { flag: true, handle },
+      }).map((f) => f.id);
+    assert.deepEqual(held(true).sort(), [mine.id, theirs].sort());
+    assert.deepEqual(held(false), [mine.id]);
   });
 
   it("refuses a flag without a name or in a place this phone doesn't hold", () => {

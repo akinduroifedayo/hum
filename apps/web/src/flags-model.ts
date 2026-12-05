@@ -1,11 +1,16 @@
 import {
+  type AssetFlagsView,
   type Flag,
   type FlagListFilter,
+  type FlagsScope,
   type FlagsView,
+  flagsHeld,
   flagsToHandle,
   OPENING_FLAG_FILTER,
   yourFlags,
 } from "@hum/session";
+
+export { flagsScope } from "@hum/session";
 
 /**
  * The web's equipment flags (#98): one reducer for the list, its filter, the
@@ -16,15 +21,6 @@ import {
  * belongs to one scope (`flagsScope`): opening another starts it over, and
  * an answer asked for in another scope is dropped.
  */
-
-/** Who is looking, where, and what they may do with flags there. */
-export function flagsScope(
-  personId: string,
-  siteId: string,
-  may: { flag: boolean; handle: boolean },
-): string {
-  return `${personId}/${siteId}/${may.flag ? "flag" : ""}+${may.handle ? "handle" : ""}`;
-}
 
 export type FlagsLoad =
   | { kind: "loading" }
@@ -82,8 +78,18 @@ export type FlagsAction =
   | { type: "list"; list: "handle" | "yours" }
   | { type: "filter"; filter: Partial<FlagListFilter> }
   | { type: "select"; id: string | null }
-  /** Opens one flag from its asset's page, in the list it belongs to here. */
-  | { type: "show"; flag: Flag; personId: string }
+  /**
+   * Opens one flag from its asset's page, in the list it belongs to here.
+   * `flag` is Hum's fresh copy: it replaces any listed one, and seeds the
+   * list with only itself when the list hasn't loaded.
+   */
+  | {
+      type: "show";
+      key: string;
+      flag: Flag;
+      personId: string;
+      may: { flag: boolean; handle: boolean };
+    }
   | { type: "dialog"; dialog: FlagDialog }
   | { type: "refusal_done" };
 
@@ -147,8 +153,18 @@ export function flagsReducer(
       return { ...state, selected: action.id, refusal: null };
     case "show": {
       const list = flagListFor(action.flag, action.personId);
+      const view: FlagsView =
+        state.load.kind === "loaded"
+          ? state.load.view
+          : {
+              flags: [],
+              waiting_count: 0,
+              may_flag: action.may.flag,
+              may_handle: action.may.handle,
+            };
       return {
         ...state,
+        load: { kind: "loaded", view: withFlag(view, action.flag) },
         list,
         // Handler lists open on waiting flags; an added one needs the rest.
         filter:
@@ -207,6 +223,36 @@ export function shownFlags(
   return state.list === "handle"
     ? { flat: flagsToHandle(flags, state.filter) }
     : yourFlags(flags, personId);
+}
+
+/**
+ * An asset page's flags card: the flags behind it only while this person
+ * holds them (raiser or handler at the open site), the kept photos for every
+ * reader of the asset.
+ */
+export function assetFlagsFor(
+  view: AssetFlagsView,
+  scope: FlagsScope,
+): AssetFlagsView {
+  return { flags: flagsHeld(view.flags, scope), kept_photos: view.kept_photos };
+}
+
+/**
+ * Whether the parent chosen in `Add asset from this flag` still takes a new
+ * child asset there: live, in that location and not Retired. A refresh may
+ * have removed, moved or retired it since it was chosen.
+ */
+export function parentFits(
+  parentId: string,
+  locationId: string,
+  assets: readonly { id: string; location_id: string; state: string }[],
+): boolean {
+  return assets.some(
+    (a) =>
+      a.id === parentId &&
+      a.location_id === locationId &&
+      a.state !== "retired",
+  );
 }
 
 export function selectedFlag(state: FlagsState): Flag | null {

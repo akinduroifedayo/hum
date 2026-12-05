@@ -23,6 +23,7 @@ import {
   type FormEvent,
   type ReactNode,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
@@ -31,6 +32,7 @@ import { flagPhotoUrl } from "../flags-api.ts";
 import { flagErrorText, flagsCopy as words } from "../flags-copy.ts";
 import {
   type FlagStart,
+  parentFits,
   photoFromDataUrl,
   photoScale,
   selectedFlag,
@@ -148,12 +150,24 @@ export function FlagsSheet({
   flags,
   site,
   onClose,
+  rail,
 }: {
   flags: Flags;
   site: FlagSite;
   onClose: () => void;
+  /** The open flag's rail, under the list on a compact screen; null beside it. */
+  rail?: ReactNode;
 }) {
   const { state, dispatch } = flags;
+  const sheetRef = useRef<HTMLElement>(null);
+  const inline = rail !== undefined && rail !== null;
+  // On a compact screen the detail sits under the list: bring it into view.
+  useEffect(() => {
+    if (!inline || state.selected === null) return;
+    sheetRef.current?.querySelector(".flg-rail")?.scrollIntoView({
+      block: "start",
+    });
+  }, [inline, state.selected]);
   const view = state.load.kind === "loaded" ? state.load.view : null;
   const shown = shownFlags(state, site.personId);
   const select = (flag: Flag) => dispatch({ type: "select", id: flag.id });
@@ -212,7 +226,7 @@ export function FlagsSheet({
   );
 
   return (
-    <main className="shell-sheet flg-sheet">
+    <main ref={sheetRef} className="shell-sheet flg-sheet">
       <header className="sheet-head">
         <button
           type="button"
@@ -321,6 +335,7 @@ export function FlagsSheet({
           </>
         )}
       </div>
+      {rail}
     </main>
   );
 }
@@ -1113,6 +1128,24 @@ function AttachDialog({
   );
 }
 
+/** A chosen parent, with the words it showed when chosen. */
+interface ParentChoice {
+  id: string;
+  label: string;
+}
+
+function assetLabel(asset: Pick<AssetRow, "code" | "name">): string {
+  return [asset.code, asset.name].filter(Boolean).join(" ");
+}
+
+function parentChoice(
+  assets: readonly AssetRow[],
+  id: string | null,
+): ParentChoice | null {
+  const asset = assets.find((a) => a.id === id);
+  return asset ? { id: asset.id, label: assetLabel(asset) } : null;
+}
+
 function AddDialog({
   flags,
   site,
@@ -1121,8 +1154,13 @@ function AddDialog({
 }: DialogProps & { flag: Flag }) {
   const [name, setName] = useState(flag.name);
   const [location, setLocation] = useState(flag.location_id);
-  const [parent, setParent] = useState<string | null>(() =>
-    suggestedParent(flag, flag.location_id, site.assets),
+  // Set once here and on a location the person picks, never by a refresh,
+  // so a reconnect can't replace their choice.
+  const [parent, setParent] = useState<ParentChoice | null>(() =>
+    parentChoice(
+      site.assets,
+      suggestedParent(flag, flag.location_id, site.assets),
+    ),
   );
   const [keepPhoto, setKeepPhoto] = useState(flag.photo_id !== null);
   const [typeId, setTypeId] = useState("");
@@ -1131,13 +1169,13 @@ function AddDialog({
   const [tried, setTried] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const types = flagAddTypes(site.catalog ?? []);
-  useEffect(() => {
-    setParent(suggestedParent(flag, location, site.assets));
-  }, [flag, location, site.assets]);
   const nameProblem = flagNameProblem(name);
   const parents = site.assets.filter(
     (a) => a.location_id === location && a.state !== "retired",
   );
+  // The chosen parent was removed, moved or retired since it was chosen.
+  const parentGone =
+    parent !== null && !parentFits(parent.id, location, site.assets);
   return (
     <Modal
       width={560}
@@ -1152,7 +1190,7 @@ function AddDialog({
       onSubmit={async (e) => {
         e.preventDefault();
         setTried(true);
-        if (nameProblem || busy) return;
+        if (nameProblem || parentGone || busy) return;
         setBusy(true);
         setProblem(null);
         const result = await flags.addFromFlag(
@@ -1160,7 +1198,7 @@ function AddDialog({
           {
             name: name.trim(),
             location_id: location,
-            parent_id: parent,
+            parent_id: parent?.id ?? null,
             asset_type_id: typeId || null,
             state,
             make: null,
@@ -1260,7 +1298,15 @@ function AddDialog({
                 {...control}
                 className="hum-input"
                 value={location}
-                onChange={(e) => setLocation(e.target.value)}
+                onChange={(e) => {
+                  setLocation(e.target.value);
+                  setParent(
+                    parentChoice(
+                      site.assets,
+                      suggestedParent(flag, e.target.value, site.assets),
+                    ),
+                  );
+                }}
               >
                 {site.places.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -1273,18 +1319,24 @@ function AddDialog({
           <Row
             label={words.parent}
             help={parent ? words.parentFromFlag : undefined}
+            error={tried && parentGone ? assetsCopy.parentGone : null}
           >
             {(control) => (
               <select
                 {...control}
                 className="hum-input"
-                value={parent ?? ""}
-                onChange={(e) => setParent(e.target.value || null)}
+                value={parent?.id ?? ""}
+                onChange={(e) =>
+                  setParent(parentChoice(parents, e.target.value || null))
+                }
               >
                 <option value="">{words.parentNone}</option>
+                {parent && parentGone ? (
+                  <option value={parent.id}>{parent.label}</option>
+                ) : null}
                 {parents.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {[a.code, a.name].filter(Boolean).join(" ")}
+                    {assetLabel(a)}
                   </option>
                 ))}
               </select>

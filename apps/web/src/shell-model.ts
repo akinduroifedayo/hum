@@ -164,6 +164,14 @@ export function layoutFor(width: number): Layout {
   return width >= 1280 ? "wide" : "compact";
 }
 
+/**
+ * Where the rail goes: beside the sheet when wide; inside whichever sheet is
+ * open when compact (the work sheet or a flag list), under its rows.
+ */
+export function railSlot(layout: Layout): "beside" | "in-sheet" {
+  return layout === "compact" ? "in-sheet" : "beside";
+}
+
 export function roleFromSearch(search: string, isDev: boolean): Role | null {
   if (!isDev) return null;
   const value = new URLSearchParams(search).get("role");

@@ -55,7 +55,7 @@ import {
 import { useFlags } from "../flags/useFlags.ts";
 import type { FlagsApi } from "../flags-api.ts";
 import { flagsCopy } from "../flags-copy.ts";
-import { flagListFor } from "../flags-model.ts";
+import { assetFlagsFor, flagListFor } from "../flags-model.ts";
 import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
 import { AssetRail } from "../locations/AssetPage.tsx";
@@ -72,6 +72,7 @@ import {
   isFilterShortcut,
   type Layout,
   layoutFor,
+  railSlot,
   type SyncState,
 } from "../shell-model.ts";
 import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
@@ -399,9 +400,8 @@ export function Shell({
   };
   /** An asset's flag, opened in the list it belongs to for this person. */
   const openFlag = (flag: Flag) => {
-    const personId = assetTypes.identity.personId;
-    flags.dispatch({ type: "show", flag, personId });
-    setFlagList(flagListFor(flag, personId));
+    if (!flags.show(flag)) return;
+    setFlagList(flagListFor(flag, assetTypes.identity.personId));
     if (compact) closeTray();
   };
   const raiseFlag = (start: {
@@ -421,21 +421,29 @@ export function Shell({
       },
     });
   const flagsApi = flagsProp?.api;
-  // One loader per asset, so a re-render doesn't ask again.
+  const flagPersonId = assetTypes.identity.personId;
+  // One loader per asset and flags scope, so a re-render doesn't ask again
+  // and a site switch or role change asks again in the new scope.
   const loadAssetFlags = useMemo(
     () =>
       activeAssetId
         ? (onLoaded: (view: AssetFlagsView) => void) => {
             let live = true;
+            const scope = {
+              personId: flagPersonId,
+              siteId: site.id,
+              may: { flag: mayFlag, handle: mayHandleFlags },
+            };
             void flagsApi?.forAsset(activeAssetId).then((result) => {
-              if (live && result.ok) onLoaded(result.value);
+              if (live && result.ok)
+                onLoaded(assetFlagsFor(result.value, scope));
             });
             return () => {
               live = false;
             };
           }
         : null,
-    [flagsApi, activeAssetId],
+    [flagsApi, activeAssetId, flagPersonId, site.id, mayFlag, mayHandleFlags],
   );
   const railless =
     flagList === null &&
@@ -555,6 +563,7 @@ export function Shell({
   };
 
   const compact = layout === "compact";
+  const inSheet = railSlot(layout) === "in-sheet";
   const drawerOpen = compact && trayOpen;
 
   const closeTray = useCallback(() => {
@@ -658,7 +667,7 @@ export function Shell({
       flags={
         flagsApi && loadAssetFlags ? (
           <AssetFlagsCard
-            key={assets.activeAsset.id}
+            key={`${flags.scope}/${assets.activeAsset.id}`}
             load={loadAssetFlags}
             timeZone={site.time_zone}
             onOpenFlag={openFlag}
@@ -872,6 +881,7 @@ export function Shell({
               flags={flags}
               site={flagSite}
               onClose={() => setFlagList(null)}
+              rail={inSheet ? rail : null}
             />
           ) : (
             <WorkSheet
@@ -890,7 +900,7 @@ export function Shell({
                     }
                   : undefined
               }
-              rail={compact ? rail : null}
+              rail={inSheet ? rail : null}
               labels={{
                 print: labelActions.print,
                 editCode: labelActions.editCode,
@@ -899,7 +909,7 @@ export function Shell({
               onFlag={mayFlag && !roleMayEdit ? raiseFlag : undefined}
             />
           )}
-          {settings !== "assets" || compact ? null : rail}
+          {settings !== "assets" || inSheet ? null : rail}
           <StatusBar
             sync={
               reviewCount > 0

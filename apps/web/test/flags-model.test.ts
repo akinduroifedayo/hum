@@ -4,10 +4,12 @@ import type { Flag, FlagsView } from "@hum/session";
 import { createFlagsApi, parseFlagError } from "../src/flags-api.ts";
 import { flagErrorText, flagsCopy } from "../src/flags-copy.ts";
 import {
+  assetFlagsFor,
   flagListFor,
   flagsReducer,
   flagsScope,
   openFlags,
+  parentFits,
   photoFromDataUrl,
   photoScale,
   selectedFlag,
@@ -18,7 +20,8 @@ import { assertNoBannedTerms, designMd } from "./glossary.ts";
 const SITE = "00000000-0000-4000-8000-0000000000a1";
 const LINE = "00000000-0000-4000-8000-000000000001";
 const ME = "00000000-0000-4000-8000-0000000000c1";
-const KEY = flagsScope(ME, SITE, { flag: true, handle: true });
+const HANDLER = { flag: true, handle: true };
+const KEY = flagsScope(ME, SITE, HANDLER);
 const initialFlags = openFlags(KEY);
 
 function flag(n: number, over: Partial<Flag> = {}): Flag {
@@ -149,8 +152,10 @@ describe("the flags panel", () => {
     });
     const shown = flagsReducer(loaded, {
       type: "show",
+      key: KEY,
       flag: added,
       personId: ME,
+      may: HANDLER,
     });
     assert.equal(shown.list, "handle");
     assert.equal(shown.filter.status, "all");
@@ -162,12 +167,168 @@ describe("the flags panel", () => {
     );
     const own = flagsReducer(loaded, {
       type: "show",
+      key: KEY,
       flag: mine,
       personId: ME,
+      may: HANDLER,
     });
     assert.equal(own.list, "yours");
     assert.equal(own.filter.status, "waiting");
     assert.equal(selectedFlag(own)?.id, mine.id);
+  });
+
+  it("opens a fresh flag from its asset with no list loaded, and keeps it when the list lands", () => {
+    const OTHER = "00000000-0000-4000-8000-0000000000c9";
+    const theirs = flag(1, {
+      status: "added",
+      asset_id: LINE,
+      raised_by: OTHER,
+      raised_by_name: "Dana Ortiz",
+    });
+    for (const before of [
+      initialFlags,
+      flagsReducer(initialFlags, { type: "failed", key: KEY }),
+    ]) {
+      const shown = flagsReducer(before, {
+        type: "show",
+        key: KEY,
+        flag: theirs,
+        personId: ME,
+        may: HANDLER,
+      });
+      assert.equal(selectedFlag(shown)?.name, "Pump 1");
+      assert.equal(shown.list, "handle");
+      assert.deepEqual(
+        shown.load.kind === "loaded" && {
+          ids: shown.load.view.flags.map((f) => f.id),
+          may_handle: shown.load.view.may_handle,
+          may_flag: shown.load.view.may_flag,
+        },
+        { ids: [theirs.id], may_handle: true, may_flag: true },
+        "seeded with only the flag Hum sent, and this person's flag roles",
+      );
+      // The list asked for on the link lands: the selection and list stay.
+      const landed = flagsReducer(shown, {
+        type: "loaded",
+        key: KEY,
+        view: view([flag(2), theirs], true),
+      });
+      assert.equal(selectedFlag(landed)?.id, theirs.id);
+      assert.equal(landed.list, "handle");
+      assert.equal(landed.filter.status, "all");
+    }
+  });
+
+  it("replaces a stale listed copy with the asset page's fresh flag", () => {
+    const stale = flag(1, { name: "Old name", status: "waiting" });
+    const loaded = flagsReducer(initialFlags, {
+      type: "loaded",
+      key: KEY,
+      view: view([stale, flag(2)], true),
+    });
+    const fresh = flag(1, {
+      name: "Booster pump",
+      status: "added",
+      asset_id: LINE,
+      version: 3,
+    });
+    const shown = flagsReducer(loaded, {
+      type: "show",
+      key: KEY,
+      flag: fresh,
+      personId: ME,
+      may: HANDLER,
+    });
+    assert.equal(selectedFlag(shown)?.name, "Booster pump");
+    assert.equal(selectedFlag(shown)?.status, "added");
+    assert.equal(shown.list, "yours", "the raiser's own flag opens in Yours");
+    assert.equal(
+      shown.load.kind === "loaded" && shown.load.view.waiting_count,
+      1,
+    );
+  });
+
+  it("ignores a flag opened in another scope, the same site with fewer roles included", () => {
+    const OTHER = "00000000-0000-4000-8000-0000000000c9";
+    const theirs = flag(1, { raised_by: OTHER, raised_by_name: "Dana Ortiz" });
+    const loaded = flagsReducer(initialFlags, {
+      type: "loaded",
+      key: KEY,
+      view: view([flag(2)], true),
+    });
+    const demoted = flagsScope(ME, SITE, { flag: true, handle: false });
+    const now = flagsReducer(loaded, { type: "opened", key: demoted });
+    const late = flagsReducer(now, {
+      type: "show",
+      key: KEY,
+      flag: theirs,
+      personId: ME,
+      may: HANDLER,
+    });
+    assert.equal(late, now);
+    assert.equal(selectedFlag(late), null);
+    assert.equal(late.load.kind, "loading");
+  });
+
+  it("lists an asset's flags only while this person holds them, kept photos for every reader", () => {
+    const OTHER = "00000000-0000-4000-8000-0000000000c9";
+    const theirs = flag(1, {
+      status: "added",
+      asset_id: LINE,
+      raised_by: OTHER,
+      photo_id: "00000000-0000-4000-8000-0000000000d1",
+      photo_on_asset: true,
+    });
+    const mine = flag(2, { status: "added", asset_id: LINE });
+    const fromHum = {
+      flags: [theirs, mine],
+      kept_photos: ["00000000-0000-4000-8000-0000000000d1"],
+    };
+    const scope = (may: { flag: boolean; handle: boolean }, siteId = SITE) => ({
+      personId: ME,
+      siteId,
+      may,
+    });
+    assert.deepEqual(assetFlagsFor(fromHum, scope(HANDLER)), fromHum);
+    assert.deepEqual(
+      assetFlagsFor(fromHum, scope({ flag: true, handle: false })),
+      { flags: [mine], kept_photos: fromHum.kept_photos },
+    );
+    assert.deepEqual(
+      assetFlagsFor(fromHum, scope({ flag: false, handle: false })),
+      { flags: [], kept_photos: fromHum.kept_photos },
+    );
+    assert.deepEqual(
+      assetFlagsFor(
+        fromHum,
+        scope(HANDLER, "00000000-0000-4000-8000-0000000000a2"),
+      ).flags,
+      [],
+      "another site's answer opens nothing here",
+    );
+  });
+
+  it("keeps a chosen parent only while it still takes a child in that location", () => {
+    const OTHER_LINE = "00000000-0000-4000-8000-000000000002";
+    const parent = "00000000-0000-4000-8000-0000000000b1";
+    const row = (over: { location_id?: string; state?: string } = {}) => ({
+      id: parent,
+      location_id: LINE,
+      state: "in_service",
+      ...over,
+    });
+    assert.equal(parentFits(parent, LINE, [row()]), true);
+    assert.equal(parentFits(parent, LINE, []), false, "removed");
+    assert.equal(
+      parentFits(parent, LINE, [row({ location_id: OTHER_LINE })]),
+      false,
+      "moved",
+    );
+    assert.equal(
+      parentFits(parent, LINE, [row({ state: "retired" })]),
+      false,
+      "retired",
+    );
   });
 
   it("drops answers asked at another site or with other flag roles", () => {

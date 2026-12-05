@@ -6,6 +6,7 @@ import {
   CODE_MESSAGES,
   currentRole,
   currentSite,
+  flagsHeld,
   type LabelRecord,
   labelRecordsUnder,
   mayHere,
@@ -419,13 +420,31 @@ export function SignedIn({
     name: me.name,
     role: session ? currentRole(session) : null,
   };
+  const mayFlag = session !== null && mayHere(session, "flagEquipment");
+  const mayHandleFlags =
+    session !== null && mayHere(session, "handleEquipmentFlag");
+  // Only the flags this person holds now: a role change shows at once, before
+  // the pull that downloads the site again in the new view (#98).
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
   const flagNodes = useMemo(
     (): FlagNode[] =>
       ready && mayReadRecords && siteId && store.current
-        ? flagsOf(store.current, siteId, flagActor)
+        ? flagsHeld(flagsOf(store.current, siteId, flagActor), {
+            personId: me.id,
+            siteId,
+            may: { flag: mayFlag, handle: mayHandleFlags },
+          })
         : [],
-    [ready, mayReadRecords, siteId, revision, me.id, me.name],
+    [
+      ready,
+      mayReadRecords,
+      siteId,
+      revision,
+      me.id,
+      me.name,
+      mayFlag,
+      mayHandleFlags,
+    ],
   );
   const flagTip = useMemo(
     () => phoneFlagTip(server, personId),
@@ -871,8 +890,6 @@ export function SignedIn({
     clashes: (table, id) => (opened ? clashesOf(opened, inbox, table, id) : []),
     late: (table, id) => (opened ? lateOf(opened, inbox, table, id) : null),
   };
-  const mayFlag = mayHere(session, "flagEquipment");
-  const mayHandleFlags = mayHere(session, "handleEquipmentFlag");
   const flagged = (result: { ok: boolean }) => {
     if (result.ok) onLocalWrite();
     return result;

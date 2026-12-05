@@ -1,4 +1,10 @@
-import type { AssetDetail, Flag, FlagCommand, NewAsset } from "@hum/session";
+import {
+  type AssetDetail,
+  type Flag,
+  type FlagCommand,
+  mayOpenFlag,
+  type NewAsset,
+} from "@hum/session";
 import {
   useCallback,
   useEffect,
@@ -70,6 +76,23 @@ export function useFlags({
         : { type: "failed", key },
     );
   }, [api, siteId, key]);
+
+  /**
+   * Opens a flag Hum just sent from an asset's page, and asks for the list
+   * again at once: a list asked for earlier is dropped when it lands, so it
+   * can't put back an older copy of this flag. False when it isn't one this
+   * person holds here now.
+   */
+  const show = useCallback(
+    (flag: Flag): boolean => {
+      const held = { flag: may.flag, handle: may.handle };
+      if (!mayOpenFlag(flag, { personId, siteId, may: held })) return false;
+      dispatch({ type: "show", key, flag, personId, may: held });
+      void reload();
+      return true;
+    },
+    [key, personId, siteId, may.flag, may.handle, reload],
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a site change or coming back online loads again.
   useEffect(() => {
@@ -177,9 +200,12 @@ export function useFlags({
   );
 
   return {
+    /** The scope this render belongs to (`flagsScope`). */
+    scope: key,
     state,
     dispatch,
     reload,
+    show,
     raise,
     command,
     addFromFlag,

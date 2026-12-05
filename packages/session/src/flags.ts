@@ -458,6 +458,49 @@ export function applyFlagCommands(
 const newestFirst = (a: Flag, b: Flag) =>
   b.raised_at.localeCompare(a.raised_at) || a.id.localeCompare(b.id);
 
+/** Who is looking, where, and what they may do with flags there. */
+export interface FlagsScope {
+  personId: string;
+  siteId: string;
+  may: { flag: boolean; handle: boolean };
+}
+
+/**
+ * One key per scope. The web and phone shells stay open across a site switch
+ * or a role change, so state held for flags belongs to the key it was made
+ * under: another key starts it over.
+ */
+export function flagsScope(
+  personId: string,
+  siteId: string,
+  may: { flag: boolean; handle: boolean },
+): string {
+  return `${personId}/${siteId}/${may.flag ? "flag" : ""}+${may.handle ? "handle" : ""}`;
+}
+
+/**
+ * Whether a flag's details may show here now: at the open site, to its raiser
+ * or anyone who may handle flags (rule 9). A copy read before a role was
+ * taken away is judged again, before Hum or a pull says so.
+ */
+export function mayOpenFlag(
+  flag: Pick<Flag, "site_id" | "raised_by">,
+  scope: FlagsScope,
+): boolean {
+  return (
+    flag.site_id === scope.siteId &&
+    (scope.may.handle || (scope.may.flag && flag.raised_by === scope.personId))
+  );
+}
+
+/** The flags a person holds now, out of what this device last read. */
+export function flagsHeld<F extends Pick<Flag, "site_id" | "raised_by">>(
+  flags: readonly F[],
+  scope: FlagsScope,
+): F[] {
+  return flags.filter((f) => mayOpenFlag(f, scope));
+}
+
 /** Your flags (the raiser): waiting first, then added and dismissed, newest first in each. */
 export function yourFlags(
   flags: readonly Flag[],
