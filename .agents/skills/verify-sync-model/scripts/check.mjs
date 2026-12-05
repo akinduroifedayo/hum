@@ -174,11 +174,14 @@ function run(jar, out, instance, mutant, witness) {
     path.join(dir, `${spec}.cfg`),
     config(instance, mutant, witness),
   );
+  mkdirSync(path.join(dir, "tmp"), { recursive: true });
   const started = Date.now();
   const tlc = spawnSync(
     process.env.JAVA || "java",
     [
       "-XX:+UseParallelGC",
+      // TLC unpacks its standard modules into the temp dir; a shared one breaks parallel runs.
+      `-Djava.io.tmpdir=${path.join(dir, "tmp")}`,
       "-cp",
       jar,
       "tlc2.TLC",
