@@ -10,6 +10,8 @@ import { SYNC_REGISTRY, type SyncedTable } from "@hum/sync";
 import {
   DeviceStore,
   httpTransport,
+  type MediaTransport,
+  type ReadPart,
   SyncEngine,
   type Transport,
 } from "@hum/sync/device";
@@ -194,7 +196,7 @@ export async function startSyncHarness(
       });
     },
 
-    httpTransport(token: string): Transport {
+    httpTransport(token: string): Transport & MediaTransport {
       return httpTransport({
         baseUrl: "http://hum.test",
         token: () => token,
@@ -202,19 +204,27 @@ export async function startSyncHarness(
       });
     },
 
-    /** Signs `person` in on a new device with its own store. */
+    /**
+     * Signs `person` in on a new device with its own store. With `readPart`
+     * its engine also uploads media files, through `wrap`'s transport.
+     */
     async device(
       person: string,
       name: string,
-      wrap: (t: Transport) => Transport = (t) => t,
+      wrap: (t: Transport & MediaTransport) => Transport = (t) => t,
+      readPart?: ReadPart,
     ): Promise<Device> {
       const session = await harness.signIn(person);
       const dbPath = path.join(tmp, `${name}.sqlite`);
       const transport = wrap(harness.httpTransport(session.token));
+      const media = readPart && {
+        transport: transport as Transport & MediaTransport,
+        readPart,
+      };
       const open = () => {
         const store = DeviceStore.open(nodeSqliteDriver(dbPath));
         stores.push(store);
-        return { store, engine: new SyncEngine(store, transport) };
+        return { store, engine: new SyncEngine(store, transport, 50, media) };
       };
       const device: Device = {
         id: session.device_id,
