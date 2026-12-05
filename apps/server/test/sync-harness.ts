@@ -20,6 +20,7 @@ import { createAssetsService } from "../src/assets.ts";
 import { createAuditService } from "../src/audit.ts";
 import { createAuthService } from "../src/auth.ts";
 import { createConflictsService } from "../src/conflicts.ts";
+import { createFlagsService } from "../src/flags.ts";
 import { createLabelsService } from "../src/labels.ts";
 import { createLocationsService } from "../src/locations.ts";
 import { hashPassword } from "../src/passwords.ts";
@@ -76,6 +77,7 @@ export function services(
     audit: createAuditService({ pool }),
     people: createPeopleService({ pool, auth }),
     labels: createLabelsService({ pool, fonts: nodeLabelFonts }),
+    flags: createFlagsService({ pool }),
   };
 }
 

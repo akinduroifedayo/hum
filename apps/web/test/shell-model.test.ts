@@ -10,6 +10,7 @@ import {
   moduleMessage,
   modules,
   moduleTooltip,
+  railSlot,
   roleFromSearch,
   type SyncState,
   syncPill,
@@ -156,6 +157,9 @@ describe("layout", () => {
     assert.equal(layoutFor(1280), "wide");
     assert.equal(layoutFor(1279), "compact");
     assert.equal(layoutFor(768), "compact");
+    // Compact: the rail goes inside whichever sheet is open, the flag list included.
+    assert.equal(railSlot("compact"), "in-sheet");
+    assert.equal(railSlot("wide"), "beside");
   });
 });
 

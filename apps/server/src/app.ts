@@ -11,6 +11,10 @@ import {
   type AuthError,
   assetCommandKinds,
   type Client,
+  FLAG_REFUSALS,
+  type FlagError,
+  type FlagRefusal,
+  flagCommandKinds,
   isAiFeature,
   isAiMode,
   isClient,
@@ -25,6 +29,7 @@ import {
   parseAddPersonRequest,
   parseAssetCommand,
   parseAuditFilter,
+  parseFlagCommand,
   parseLabelPrintRequest,
   parseLabelToken,
   parseRoleChange,
@@ -65,6 +70,7 @@ import {
 import type { AuditService } from "./audit.ts";
 import type { AuthService, Identity } from "./auth.ts";
 import type { ConflictsService } from "./conflicts.ts";
+import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import type { LabelsService } from "./labels.ts";
 import type { LocationsService } from "./locations.ts";
@@ -173,6 +179,19 @@ const ASSET_STATUS = {
   not_found: 404,
   id_taken: 409,
 } as const satisfies Record<AssetError["error"], ContentfulStatusCode>;
+
+const FLAG_STATUS = {
+  ...(Object.fromEntries(FLAG_REFUSALS.map((r) => [r, 409])) as Record<
+    FlagRefusal,
+    409
+  >),
+  flag_not_raiser: 403,
+  id_taken: 409,
+  invalid: 400,
+  bad_request: 400,
+  role_refused: 403,
+  not_found: 404,
+} as const satisfies Record<FlagError["error"], ContentfulStatusCode>;
 
 const LABEL_STATUS = {
   bad_request: 400,
@@ -423,6 +442,8 @@ export function createApp({
     conflicts?: ConflictsService;
     /** Without it, the AI settings routes don't exist. */
     ai?: AiService;
+    /** Without it, the equipment flag routes don't exist. */
+    flags?: FlagsService;
   };
 }) {
   const app = new Hono();
@@ -447,6 +468,7 @@ export function createApp({
     labels,
     conflicts,
     ai,
+    flags,
   } = services;
 
   app.use("/api/*", csrf());
@@ -890,6 +912,76 @@ export function createApp({
         id: req.id,
       });
       return "error" in result ? assetError(c, result) : c.json(result);
+    });
+  }
+
+  if (flags) {
+    const flagError = (c: Context, error: FlagError) =>
+      c.json(error, FLAG_STATUS[error.error]);
+
+    const flagRequest = async (c: Context, param: "siteId" | "id") => {
+      const who = await identify(c);
+      if (!who.ok) return { answer: deny(c, who.error, 401) };
+      const id = c.req.param(param) ?? "";
+      if (!UUID.test(id))
+        return { answer: flagError(c, { error: "not_found" }) };
+      return { personId: who.identity.person_id, id: id.toLowerCase() };
+    };
+
+    app.get("/api/sites/:siteId/flags", async (c) => {
+      const req = await flagRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const result = await flags.list(req.personId, req.id);
+      return "error" in result ? flagError(c, result) : c.json(result);
+    });
+
+    app.post("/api/sites/:siteId/flags", async (c) => {
+      const req = await flagRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const input = readNewFlag(await readBody(c));
+      if ("error" in input) return flagError(c, input);
+      const result = await flags.create(req.personId, req.id, input);
+      if ("error" in result) return flagError(c, result);
+      return c.json({ flag: result.flag }, result.created ? 201 : 200);
+    });
+
+    // One route per command, so each has its role table row. An edit may
+    // carry a new photo as base64 JPEG beside the command.
+    for (const kind of flagCommandKinds)
+      app.post(`/api/flags/:id/${kind}`, async (c) => {
+        const req = await flagRequest(c, "id");
+        if ("answer" in req) return req.answer;
+        const body = await readBody(c);
+        if (body === null || typeof body !== "object" || Array.isArray(body))
+          return flagError(c, { error: "bad_request" });
+        const { photo, ...rest } = body as Record<string, unknown>;
+        const command = parseFlagCommand({ ...rest, kind });
+        if (!command || (photo !== undefined && typeof photo !== "string"))
+          return flagError(c, { error: "bad_request" });
+        const result = await flags.command(
+          req.personId,
+          req.id,
+          command,
+          photo ?? null,
+        );
+        return "error" in result ? flagError(c, result) : c.json(result);
+      });
+
+    app.get("/api/flag-photos/:id", async (c) => {
+      const req = await flagRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await flags.photo(req.personId, req.id);
+      if ("error" in result) return flagError(c, result);
+      c.header("Content-Type", "image/jpeg");
+      c.header("Cache-Control", "private, max-age=86400, immutable");
+      return c.body(new Uint8Array(result.jpeg));
+    });
+
+    app.get("/api/assets/:id/flags", async (c) => {
+      const req = await flagRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await flags.forAsset(req.personId, req.id);
+      return "error" in result ? flagError(c, result) : c.json(result);
     });
   }
 

@@ -13,9 +13,11 @@ import {
   acceptEffect,
   type ConflictCommand,
   correctionFor,
+  type FlagCommand,
   type LateReason,
   parseAssetCommand,
   parseConflictCommand,
+  parseFlagCommand,
   parseLateChoice,
   UNDO_MS,
 } from "@hum/session";
@@ -52,6 +54,7 @@ import {
   undoLeft,
   undoWindow,
 } from "./conflicts.ts";
+import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
 
 /**
  * The person's access ended while their push was on its way: a session
@@ -145,6 +148,14 @@ interface Cursor {
 
 const START: Cursor = { txidFloor: 0n, after: null, nextTxidFloor: null };
 
+/**
+ * Flag photos are up to about 1 MB of base64 each (#98), so one pull carries
+ * at most six, about 8.4 MB, whatever its page size; the rest come on the
+ * pulls after it.
+ */
+export const PHOTO_PAGE_LIMIT = 6;
+const PHOTO_TABLE = "equipment_flag_photo";
+
 function encodeCursor(epoch: string, c: Cursor): string {
   return `${epoch}:${c.txidFloor}.${c.after ?? ""}.${c.nextTxidFloor ?? ""}`;
 }
@@ -176,13 +187,17 @@ function decodeCursor(
   };
 }
 
-// Refresh every cached conflict when its payload shape or access changes.
+// Refresh every cached conflict when its payload shape or access changes,
+// and every flag when the person starts or stops handling flags (#98).
 function viewEpoch(
   epoch: string,
   visibility: ReturnType<typeof conflictVisibility>,
+  handlesFlags: boolean,
 ): string {
   const hex = createHash("sha256")
-    .update(`${epoch}:conflicts-v2:${visibility}`)
+    .update(
+      `${epoch}:conflicts-v2:${visibility}${handlesFlags ? ":flags-all" : ""}`,
+    )
     .digest("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
@@ -212,6 +227,22 @@ function commandRefusal(change: Change, result: AssetCommandError): Receipt {
         "invalid",
         "field" in result ? `${result.field}_invalid` : "invalid",
       );
+    default:
+      return refuse(change, "invalid", result.error);
+  }
+}
+
+function flagRefusal(change: Change, result: FlagCommandError): Receipt {
+  switch (result.error) {
+    case "not_found":
+      return refuse(change, "unknown_record");
+    case "wrong_site":
+      return refuse(change, "wrong_site");
+    case "role_refused":
+    case "flag_not_raiser":
+      return refuse(change, "not_allowed", result.error);
+    case "invalid":
+      return refuse(change, "invalid", `${result.field}_${result.problem}`);
     default:
       return refuse(change, "invalid", result.error);
   }
@@ -322,11 +353,14 @@ export function createSyncService({
   pool,
   registry = SYNC_REGISTRY,
   pageSize = 500,
+  photoPageLimit = PHOTO_PAGE_LIMIT,
   now = Date.now,
 }: {
   pool: Pool;
   registry?: readonly SyncedTable[];
   pageSize?: number;
+  /** The most flag photos one pull carries, across every site's page. */
+  photoPageLimit?: number;
   /** The server's clock, for the Undo time. */
   now?: () => number;
 }): SyncService {
@@ -473,9 +507,9 @@ export function createSyncService({
   }
 
   /**
-   * A command change: one asset command, applied whole or refused whole.
-   * Its receipt carries the asset's version after it, so the phone drops it
-   * once a pull shows that version.
+   * A command change: one asset or flag command, applied whole or refused
+   * whole. Its receipt carries the record's version after it, so the phone
+   * drops it once a pull shows that version.
    */
   async function command(
     tx: ActorTx,
@@ -484,6 +518,7 @@ export function createSyncService({
     change: Change,
     author: Author,
   ): Promise<Receipt> {
+    if (entry.table === "equipment_flag") return flagCommand(tx, who, change);
     const parsed =
       entry.table === "asset" ? parseAssetCommand(change.fields) : null;
     const needs =
@@ -519,6 +554,49 @@ export function createSyncService({
         outcome: "applied",
         record_version: result.row.version,
         field_versions: result.row.field_versions,
+        conflicts: [],
+      };
+    } catch (err) {
+      if (!isDataError(err)) throw err;
+      await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
+      return refuse(change, "invalid", err.message);
+    }
+  }
+
+  /**
+   * A flag command (#98), judged by `applyFlagCommand`. Flags never arrive
+   * late: a flag is a report of what someone saw, applied on arrival like a
+   * label print, and the row lock lets the first handler's action stand.
+   */
+  async function flagCommand(
+    tx: ActorTx,
+    who: Identity,
+    change: Change,
+  ): Promise<Receipt> {
+    const parsed: FlagCommand | null = parseFlagCommand(change.fields);
+    if (!parsed) return refuse(change, "invalid", "bad_request");
+    await tx.client.query("SAVEPOINT apply_change");
+    try {
+      const result = await applyFlagCommand(
+        tx,
+        who.person_id,
+        change.record_id,
+        parsed,
+        change.site_id,
+        deviceTime(change.made_at),
+      );
+      if ("error" in result) {
+        await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
+        return flagRefusal(change, result);
+      }
+      await tx.client.query("RELEASE SAVEPOINT apply_change");
+      return {
+        change_id: change.change_id,
+        outcome: "applied",
+        record_version: result.flag.version,
+        field_versions: (
+          await versionOf(tx, "equipment_flag", change.record_id)
+        ).field_versions,
         conflicts: [],
       };
     } catch (err) {
@@ -1606,29 +1684,62 @@ export function createSyncService({
   }
 
   const projectsConflicts = tables.has("sync_conflict");
+  // Flags and their photos show to their raiser and to handlers (#98).
+  const FLAG_TABLES = new Set(["equipment_flag", "equipment_flag_photo"]);
+  const projectsFlags = registry.some((t) => FLAG_TABLES.has(t.table));
+  const projectsPhotos = tables.has(PHOTO_TABLE);
+  const params = (() => {
+    let n = 4;
+    const person = projectsConflicts || projectsFlags ? `$${++n}` : "";
+    const seesAll = projectsConflicts ? `$${++n}` : "";
+    const seesDetails = projectsConflicts ? `$${++n}` : "";
+    const handles = projectsFlags ? `$${++n}` : "";
+    const photos = projectsPhotos ? `$${++n}` : "";
+    return { person, seesAll, seesDetails, handles, photos };
+  })();
   const pageSql = (() => {
-    const parts = registry.map(
-      (t) =>
-        `SELECT '${t.table}' AS table_name, x.sync_seq,
+    const where = (t: SyncedTable) =>
+      `WHERE x.${scopeColumn(t)} = $1 AND x.sync_txid >= $2::xid8
+           AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)${
+             FLAG_TABLES.has(t.table)
+               ? `\n           AND (${params.handles}::boolean OR x.created_by = ${params.person}::text)`
+               : ""
+           }`;
+    const parts = registry.map((t) =>
+      t.table === PHOTO_TABLE
+        ? // Photos are large: only the pull's photo allowance, plus one more
+          // with no bytes as the sentinel that ends the page before it.
+          `(SELECT '${t.table}' AS table_name, p.sync_seq,
+                CASE WHEN p.n <= ${params.photos}::int
+                     THEN to_jsonb(p.x) - 'sync_txid' END AS row
+         FROM (SELECT x, x.sync_seq, row_number() OVER (ORDER BY x.sync_seq) AS n
+               FROM ${ident(t.table)} x
+               ${where(t)}
+               ORDER BY x.sync_seq LIMIT ${params.photos}::int + 1) p)`
+        : `SELECT '${t.table}' AS table_name, x.sync_seq,
                 ${
                   t.table === "sync_conflict"
-                    ? "hum_conflict_view(x, CASE WHEN $7 OR x.route = 'review_queue' THEN $5 ELSE '' END, $6)"
+                    ? `hum_conflict_view(x, CASE WHEN ${params.seesDetails} OR x.route = 'review_queue' THEN ${params.person} ELSE '' END, ${params.seesAll})`
                     : `${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}(to_jsonb(x) - 'sync_txid')`
                 } AS row
          FROM ${ident(t.table)} x
-         WHERE x.${scopeColumn(t)} = $1 AND x.sync_txid >= $2::xid8
-           AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)`,
+         ${where(t)}`,
     );
     if (projectsConflicts)
       parts.push(`SELECT 'sync_refusal_ack' AS table_name, ch.sync_seq,
         jsonb_build_object('id', hum_refusal_target(ch), 'version', 1, 'field_versions', '{}'::jsonb) AS row
         FROM sync_change ch
-        WHERE ch.site_id = $1 AND ch.person_id = $5 AND ch.sync_txid >= $2::xid8
+        WHERE ch.site_id = $1 AND ch.person_id = ${params.person} AND ch.sync_txid >= $2::xid8
           AND ($3::bigint IS NULL OR ch.sync_seq > $3::bigint)
           AND hum_refusal_target(ch) IS NOT NULL`);
     return `${parts.join("\nUNION ALL\n")}\nORDER BY sync_seq LIMIT $4`;
   })();
 
+  /**
+   * One site's next page. `photos` is how many flag photos this pull may
+   * still carry; a page stops before the first photo past it and says there
+   * is more, so one pull never carries more than `photoPageLimit` photos.
+   */
   async function readPage(
     db: PoolClient,
     epoch: string,
@@ -1638,42 +1749,55 @@ export function createSyncService({
     viewer: {
       personId: string;
       visibility: ReturnType<typeof conflictVisibility>;
+      handlesFlags: boolean;
     },
-  ): Promise<PullPage> {
+    photos: number,
+  ): Promise<{ page: PullPage; photos: number }> {
     const res = await db.query<{
       table_name: string;
       sync_seq: string;
-      row: ServerRow;
+      row: ServerRow | null;
     }>(pageSql, [
       siteId,
       String(cursor.txidFloor),
       cursor.after,
       pageSize + 1,
+      ...(projectsConflicts || projectsFlags ? [viewer.personId] : []),
       ...(projectsConflicts
-        ? [
-            viewer.personId,
-            viewer.visibility === "everyone",
-            viewer.visibility !== "marker",
-          ]
+        ? [viewer.visibility === "everyone", viewer.visibility !== "marker"]
         : []),
+      ...(projectsFlags ? [viewer.handlesFlags] : []),
+      ...(projectsPhotos ? [photos] : []),
     ]);
-    const more = res.rows.length > pageSize;
-    const rows = res.rows.slice(0, pageSize);
+    const sentinel = res.rows.findIndex(
+      (r) => r.table_name === PHOTO_TABLE && r.row === null,
+    );
+    const more = sentinel !== -1 || res.rows.length > pageSize;
+    const rows = res.rows.slice(
+      0,
+      sentinel === -1 ? pageSize : Math.min(sentinel, pageSize),
+    ) as { table_name: string; sync_seq: string; row: ServerRow }[];
     const nextTxidFloor =
       cursor.nextTxidFloor === null || xmin < cursor.nextTxidFloor
         ? xmin
         : cursor.nextTxidFloor;
     const last = rows.at(-1)?.sync_seq ?? cursor.after;
     return {
-      site_id: siteId,
-      cursor: encodeCursor(
-        epoch,
-        more
-          ? { txidFloor: cursor.txidFloor, after: last, nextTxidFloor }
-          : { txidFloor: nextTxidFloor, after: null, nextTxidFloor: null },
-      ),
-      rows: rows.map((r) => ({ table: r.table_name, row: r.row })),
-      more,
+      page: {
+        site_id: siteId,
+        cursor: encodeCursor(
+          epoch,
+          !more
+            ? { txidFloor: nextTxidFloor, after: null, nextTxidFloor: null }
+            : last === null
+              ? // Nothing fit before the sentinel: start this site again later.
+                cursor
+              : { txidFloor: cursor.txidFloor, after: last, nextTxidFloor },
+        ),
+        rows: rows.map((r) => ({ table: r.table_name, row: r.row })),
+        more,
+      },
+      photos: photos - rows.filter((r) => r.table_name === PHOTO_TABLE).length,
     };
   }
 
@@ -1750,8 +1874,12 @@ export function createSyncService({
         const roles = await personRoles(client, who.person_id);
         const visibility = (site: string) =>
           conflictVisibility(heldAt(roles, site));
+        const handlesFlags = (site: string) =>
+          mayDo(heldAt(roles, site), "handleEquipmentFlag");
+        const siteEpoch = (site: string) =>
+          viewEpoch(epoch, visibility(site), handlesFlags(site));
         const foreign = [...cursors]
-          .filter(([site, c]) => c.epoch !== viewEpoch(epoch, visibility(site)))
+          .filter(([site, c]) => c.epoch !== siteEpoch(site))
           .map(([site]) => site);
         if (foreign.length > 0) throw new CursorRefused(foreign);
         const snapshot = await client.query<{ xmin: string }>(
@@ -1767,17 +1895,24 @@ export function createSyncService({
           .map(({ site_id }) => site_id)
           .filter((site) => mayDo(heldAt(roles, site), "readSiteRecords"));
         const pages: PullPage[] = [];
-        for (const site of sites)
-          pages.push(
-            await readPage(
-              client,
-              viewEpoch(epoch, visibility(site)),
-              site,
-              cursors.get(site)?.cursor ?? START,
-              xmin,
-              { personId: who.person_id, visibility: visibility(site) },
-            ),
+        let photos = photoPageLimit;
+        for (const site of sites) {
+          const read = await readPage(
+            client,
+            siteEpoch(site),
+            site,
+            cursors.get(site)?.cursor ?? START,
+            xmin,
+            {
+              personId: who.person_id,
+              visibility: visibility(site),
+              handlesFlags: handlesFlags(site),
+            },
+            photos,
           );
+          pages.push(read.page);
+          photos = read.photos;
+        }
         const access = await client.query<Author>(
           "SELECT access_generation FROM person WHERE id = $1",
           [who.person_id],

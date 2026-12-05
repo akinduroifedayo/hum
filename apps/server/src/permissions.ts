@@ -33,6 +33,9 @@ const masterData = {
   action: "editAssetsAndLocations",
 } as const;
 
+const flag = { kind: "action", action: "flagEquipment" } as const;
+const handleFlag = { kind: "action", action: "handleEquipmentFlag" } as const;
+
 const exportAudit = { kind: "action", action: "exportAuditTrail" } as const;
 
 export const ROUTE_RULES = {
@@ -111,6 +114,18 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "settleOwnConflict",
   },
+  // Flags show to their raiser and to anyone who may handle them (rule 9).
+  "GET /api/sites/:siteId/flags": read,
+  "POST /api/sites/:siteId/flags": flag,
+  // Only the raiser edits or withdraws, inside the flag row.
+  "POST /api/flags/:id/edit": flag,
+  "POST /api/flags/:id/withdraw": flag,
+  "POST /api/flags/:id/add": handleFlag,
+  "POST /api/flags/:id/attach": handleFlag,
+  "POST /api/flags/:id/dismiss": handleFlag,
+  // Its taker, a handler, or a reader of the asset it was kept on.
+  "GET /api/flag-photos/:id": read,
+  "GET /api/assets/:id/flags": read,
   "GET /api/sites/:siteId/ai": { kind: "action", action: "editSites" },
   "PATCH /api/sites/:siteId/ai/features": {
     kind: "action",

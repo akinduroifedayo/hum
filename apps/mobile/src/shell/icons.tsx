@@ -232,6 +232,10 @@ const glyphs = {
       },
     ],
   },
+  flag: {
+    strokeWidth: 1.8,
+    shapes: [{ d: "M6 21V4M6 4h11l-2 4 2 4H6" }],
+  },
   ban: {
     shapes: [{ circle: [12, 12, 9] }, { d: "M5.6 5.6l12.8 12.8" }],
   },

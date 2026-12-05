@@ -2,6 +2,7 @@ import {
   type Action,
   assetCommandAction,
   conflictCommandAction,
+  flagCommandAction,
 } from "@hum/session";
 import type { Op } from "./protocol.ts";
 
@@ -97,6 +98,26 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
       "entries",
     ],
     needs: "printQrLabels",
+  },
+  // A flag's photo, made before the flag that names it (#98). Never changes.
+  // Pull shows it, like its flag, to its taker and to handlers.
+  {
+    table: "equipment_flag_photo",
+    scope: "site_id",
+    ops: ["create"],
+    writable: ["data"],
+    needs: "flagEquipment",
+  },
+  // Equipment flags (#98, Foundation rule 9): raised as a create; edit,
+  // withdraw, add, attach and dismiss come only as whole commands. Pull shows
+  // each flag to its raiser and to anyone who may handle flags at the site.
+  {
+    table: "equipment_flag",
+    scope: "site_id",
+    ops: ["create", "command"],
+    writable: ["name", "location_id", "near_asset_id", "note", "photo_id"],
+    needs: "flagEquipment",
+    commands: flagCommandAction,
   },
   // What each command did to each asset, for Activity and Moved out (#71).
   {

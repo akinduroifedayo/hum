@@ -12,7 +12,33 @@ describe("sync registry", () => {
       ["location", "editAssetsAndLocations"],
       ["asset", "editAssetsAndLocations"],
       ["label_print", "printQrLabels"],
+      ["equipment_flag_photo", "flagEquipment"],
+      ["equipment_flag", "flagEquipment"],
     ]);
+  });
+
+  it("a flag is raised as a create, and changes after only as whole commands (#98)", () => {
+    const flag = SYNC_REGISTRY.find((t) => t.table === "equipment_flag");
+    assert.ok(flag && "needs" in flag);
+    assert.deepEqual(flag.ops, ["create", "command"]);
+    for (const owned of [
+      "status",
+      "asset_id",
+      "reason",
+      "withdrawn",
+      "site_id",
+    ])
+      assert.ok(!flag.writable.includes(owned), owned);
+    assert.deepEqual(flag.commands, {
+      edit: "flagEquipment",
+      withdraw: "flagEquipment",
+      add: "handleEquipmentFlag",
+      attach: "handleEquipmentFlag",
+      dismiss: "handleEquipmentFlag",
+    });
+    const photo = SYNC_REGISTRY.find((t) => t.table === "equipment_flag_photo");
+    assert.ok(photo && "needs" in photo);
+    assert.deepEqual(photo.ops, ["create"]);
   });
 
   it("a device only adds a label print, never changes one (#73)", () => {

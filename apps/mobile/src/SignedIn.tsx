@@ -6,6 +6,7 @@ import {
   CODE_MESSAGES,
   currentRole,
   currentSite,
+  flagsHeld,
   type LabelRecord,
   labelRecordsUnder,
   mayHere,
@@ -58,6 +59,20 @@ import {
 } from "./auth/session-check.ts";
 import { deviceId as loadDeviceId } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
+import { assetFlagsOf, flagPhotoSource } from "./flags/api.ts";
+import type { PhoneFlags } from "./flags/FlagsScreen";
+import {
+  addAssetFromFlag,
+  attachAfterRefusal,
+  commandFlag,
+  editFlag,
+  type FlagNode,
+  flagPhotoOf,
+  flagsOf,
+  leaveRefusal,
+  raiseFlag,
+} from "./flags/store.ts";
+import { phoneFlagTip } from "./flags/tip-storage.ts";
 import {
   clashesOf,
   decisionFields,
@@ -400,6 +415,58 @@ export function SignedIn({
         })
       : [];
   }, [ready, mayReadRecords, siteId, revision, types, me.id, me.name]);
+  const flagActor = {
+    id: me.id,
+    name: me.name,
+    role: session ? currentRole(session) : null,
+  };
+  const mayFlag = session !== null && mayHere(session, "flagEquipment");
+  const mayHandleFlags =
+    session !== null && mayHere(session, "handleEquipmentFlag");
+  // Only the flags this person holds now: a role change shows at once, before
+  // the pull that downloads the site again in the new view (#98).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
+  const flagNodes = useMemo(
+    (): FlagNode[] =>
+      ready && mayReadRecords && siteId && store.current
+        ? flagsHeld(flagsOf(store.current, siteId, flagActor), {
+            personId: me.id,
+            siteId,
+            may: { flag: mayFlag, handle: mayHandleFlags },
+          })
+        : [],
+    [
+      ready,
+      mayReadRecords,
+      siteId,
+      revision,
+      me.id,
+      me.name,
+      mayFlag,
+      mayHandleFlags,
+    ],
+  );
+  const flagTip = useMemo(
+    () => phoneFlagTip(server, personId),
+    [server, personId],
+  );
+  // Photos kept on an asset are the asset's, for every reader (#98): the open
+  // asset page asks Hum for them, so pulls never carry a photo to a reader.
+  const keptOnline = connection === "online";
+  const keptOf = useMemo(
+    () =>
+      keptOnline
+        ? async (assetId: string) => {
+            const answer = await assetFlagsOf(server, token, assetId);
+            return answer.kind === "ok" ? answer.value.kept_photos : null;
+          }
+        : undefined,
+    [server, token, keptOnline],
+  );
+  const flagTree = useMemo(
+    () => buildAssetTree(nodes, assetNodes),
+    [nodes, assetNodes],
+  );
   const scannedRecord =
     pendingScan?.siteId === siteId && mayReadRecords
       ? pendingScan.record.kind === "asset"
@@ -823,12 +890,123 @@ export function SignedIn({
     clashes: (table, id) => (opened ? clashesOf(opened, inbox, table, id) : []),
     late: (table, id) => (opened ? lateOf(opened, inbox, table, id) : null),
   };
+  const flagged = (result: { ok: boolean }) => {
+    if (result.ok) onLocalWrite();
+    return result;
+  };
+  const flags: PhoneFlags | undefined =
+    opened && (mayFlag || mayHandleFlags)
+      ? {
+          flags: flagNodes,
+          mayFlag,
+          mayHandle: mayHandleFlags,
+          personId: me.id,
+          siteId: currentSite(session).id,
+          siteName: currentSite(session).name,
+          timeZone: currentSite(session).time_zone,
+          online: connection === "online",
+          places: nodes.map((node) => ({
+            id: node.id,
+            name: node.name,
+            code: node.code,
+            path: flagTree.locations
+              .path(node.id)
+              .map((l) => l.name)
+              .join(" › "),
+          })),
+          assets: assetNodes,
+          photoOf: (id) => flagPhotoOf(opened, id),
+          raise: (draft) =>
+            flagged(
+              raiseFlag(opened, currentSite(session).id, draft),
+            ) as ReturnType<typeof raiseFlag>,
+          edit: (id, changes, photo) =>
+            flagged(
+              editFlag(opened, currentSite(session).id, id, changes, photo),
+            ) as ReturnType<typeof editFlag>,
+          withdraw: (id) =>
+            flagged(
+              commandFlag(
+                opened,
+                currentSite(session).id,
+                id,
+                { kind: "withdraw" },
+                flagActor,
+              ),
+            ) as ReturnType<typeof commandFlag>,
+          dismiss: (id, reason) =>
+            flagged(
+              commandFlag(
+                opened,
+                currentSite(session).id,
+                id,
+                { kind: "dismiss", reason },
+                flagActor,
+              ),
+            ) as ReturnType<typeof commandFlag>,
+          attach: (id, assetId) =>
+            flagged(
+              commandFlag(
+                opened,
+                currentSite(session).id,
+                id,
+                { kind: "attach", asset_id: assetId, from: "waiting" },
+                flagActor,
+              ),
+            ) as ReturnType<typeof commandFlag>,
+          addAsset: (id, asset, keepPhoto) =>
+            flagged(
+              addAssetFromFlag(
+                opened,
+                currentSite(session).id,
+                id,
+                asset,
+                keepPhoto,
+                flagActor,
+              ),
+            ) as ReturnType<typeof addAssetFromFlag>,
+          attachAfterRefusal: (flag, assetId) =>
+            flagged(
+              attachAfterRefusal(
+                opened,
+                currentSite(session).id,
+                flag,
+                assetId,
+              ),
+            ) as ReturnType<typeof attachAfterRefusal>,
+          leave: (flag) => {
+            leaveRefusal(opened, flag);
+            onLocalWrite();
+          },
+          // The flag form can only use a location this phone holds, so it never asks Hum.
+          scanLabel: (text) =>
+            scanOnPhone({
+              text,
+              server,
+              session,
+              store: opened,
+              openSiteId: currentSite(session).id,
+              online: false,
+            }),
+          savedLabels: (query) =>
+            savedMatches({
+              query,
+              session,
+              store: opened,
+              openSiteId: currentSite(session).id,
+            }),
+          tip: flagTip,
+          // The shell shows the save on its message card.
+          onSaved: () => {},
+        }
+      : undefined;
   const live = liveStatus({
     ...syncStatus,
     pending: storeStatus.status === "ready" ? storeStatus.pending : 0,
     needsReview:
       nodes.filter((n) => n.sync === "needs_review").length +
-      assetNodes.filter((a) => a.sync === "needs_review").length,
+      assetNodes.filter((a) => a.sync === "needs_review").length +
+      flagNodes.filter((f) => f.sync === "needs_review").length,
     syncedAt: profile.syncedAt,
     now: Date.now(),
   });
@@ -870,6 +1048,18 @@ export function SignedIn({
         onSignOut={confirmSignOut}
         onRetrySync={() => lane.current?.sync("try-again")}
         locations={locations}
+        flags={flags}
+        keptPhotos={
+          opened
+            ? {
+                photoOf: (id) => flagPhotoOf(opened, id),
+                keptOf,
+                remotePhoto: keptOnline
+                  ? (id) => flagPhotoSource(server, token, id, devBuild)
+                  : undefined,
+              }
+            : undefined
+        }
         onAssetsVisible={setAssetsVisible}
         inbox={{
           data: inbox,

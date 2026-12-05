@@ -1,0 +1,1820 @@
+import {
+  type AssetState,
+  type AssetType,
+  assetStateLabels,
+  attachChoices,
+  creatableAssetStates,
+  type FlagEdit,
+  type FlagStatus,
+  flagAddTypes,
+  flagNameProblem,
+  flagReasonProblem,
+  type LabelRecord,
+  mayChangeFlag,
+  mayHandleFlag,
+  type NewAsset,
+  suggestedParent,
+  yourFlags,
+} from "@hum/session";
+import { radius, spacing } from "@hum/tokens";
+import { CameraView, useCameraPermissions } from "expo-camera";
+import { NotificationFeedbackType, notificationAsync } from "expo-haptics";
+import { Children, type ReactNode, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  Alert,
+  FlatList,
+  Image,
+  Keyboard,
+  KeyboardAvoidingView,
+  Linking,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  TextInput,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { assetCopy } from "../assets/copy.ts";
+import { PrimaryButton, TextButton } from "../auth/ui";
+import type { PhoneLabelOutcome, PhoneScan } from "../labels/lookup.ts";
+import { ScanScreen } from "../labels/ScanScreen";
+import { locations as locationWords } from "../locations/copy.ts";
+import { Icon, type IconName } from "../shell/icons";
+import { screenMargin } from "../shell/layout.ts";
+import type { ShellStatus } from "../shell/sync.ts";
+import { HumText, Press, useShell } from "../shell/ui";
+import { BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
+import { flagProblemText, flagCopy as words } from "./copy.ts";
+import { pictureSizeFor, usablePhoto } from "./photo.ts";
+import { locationFromScan, locationMatches } from "./scan.ts";
+import type { FlagDraft, FlagNode, FlagResult } from "./store.ts";
+import type { TipMemory } from "./tip.ts";
+
+/** A place a flag can sit in, as the phone holds it. */
+export interface FlagPlace {
+  id: string;
+  name: string;
+  code: string | null;
+  path: string;
+}
+
+export interface FlagAssetRef {
+  id: string;
+  name: string;
+  code: string | null;
+  location_id: string;
+  state: string;
+}
+
+/** What the flag screens read and write; everything goes through the phone store. */
+export interface PhoneFlags {
+  flags: readonly FlagNode[];
+  mayFlag: boolean;
+  mayHandle: boolean;
+  personId: string;
+  siteId: string;
+  siteName: string;
+  timeZone: string;
+  places: readonly FlagPlace[];
+  assets: readonly FlagAssetRef[];
+  photoOf: (photoId: string) => string | null;
+  online: boolean;
+  raise: (draft: FlagDraft) => FlagResult;
+  edit: (
+    id: string,
+    changes: Omit<FlagEdit, "photo_id">,
+    photo?: string | null,
+  ) => FlagResult;
+  withdraw: (id: string) => FlagResult;
+  dismiss: (id: string, reason: string) => FlagResult;
+  attach: (id: string, assetId: string) => FlagResult;
+  addAsset: (
+    id: string,
+    asset: Omit<NewAsset, "id">,
+    keepPhoto: boolean,
+  ) => { ok: true; id: string } | { ok: false; problem: string };
+  attachAfterRefusal: (flag: FlagNode, assetId: string) => FlagResult;
+  leave: (flag: FlagNode) => void;
+  /** Reads a scanned code from this phone's saved records, with the open site as the form's site. */
+  scanLabel: (text: string) => PhoneScan;
+  /** Saved records for the scanner's `Type code`. */
+  savedLabels: (query: string) => readonly SavedLabel[];
+  /** Whether this person has seen the one-time flag tip on an asset page. */
+  tip: TipMemory;
+  /** Says the save happened on this phone (the shell's message card, with `View`). */
+  onSaved: (saved: FlagSaved) => void;
+}
+
+export interface SavedLabel {
+  site_id: string;
+  record: LabelRecord;
+}
+
+/** A raised or edited flag, for the save message. */
+export interface FlagSaved {
+  id: string;
+  title: string;
+  offlineBody: string | null;
+}
+
+/** Where a new flag starts. */
+export interface FlagStart {
+  location_id: string | null;
+  near_asset_id: string | null;
+  name: string;
+}
+
+export type FlagsOpen =
+  | { kind: "list"; list: "handle" | "yours" }
+  /** `from: "yours"` opens it inside Your flags, so Back goes to the list. */
+  | { kind: "detail"; id: string; from?: "yours" }
+  | { kind: "raise"; start: FlagStart };
+
+type Step =
+  | { kind: "list"; list: "handle" | "yours"; all: boolean }
+  | { kind: "detail"; id: string }
+  | { kind: "form"; editing: FlagNode | null; start: FlagStart }
+  | { kind: "add"; id: string }
+  | { kind: "attach"; id: string }
+  | { kind: "dismiss"; id: string };
+
+const STATUS_ICON: Record<FlagStatus, IconName> = {
+  waiting: "clock",
+  added: "check",
+  dismissed: "ban",
+};
+
+function when(at: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(at));
+}
+
+function initial(open: FlagsOpen): Step[] {
+  switch (open.kind) {
+    case "list":
+      return [{ kind: "list", list: open.list, all: false }];
+    case "detail":
+      return open.from === "yours"
+        ? [
+            { kind: "list", list: "yours", all: false },
+            { kind: "detail", id: open.id },
+          ]
+        : [{ kind: "detail", id: open.id }];
+    case "raise":
+      return [{ kind: "form", editing: null, start: open.start }];
+  }
+}
+
+/** Your flags, Flags to handle, a flag's detail and every flag form, full screen. */
+export function FlagsScreen({
+  data,
+  open,
+  status,
+  types,
+  onOpenAsset,
+  onClose,
+}: {
+  data: PhoneFlags;
+  open: FlagsOpen;
+  /** The shell's sync status, for the scanner's pill. */
+  status: ShellStatus;
+  /** The organisation's asset types on this phone, or null while unknown. */
+  types: readonly AssetType[] | null;
+  /** Leaves the flag screens for an asset's page (an added flag's link). */
+  onOpenAsset: (id: string) => void;
+  onClose: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const insets = useSafeAreaInsets();
+  const [history, setHistory] = useState<Step[]>(() => initial(open));
+  const step = history.at(-1) as Step;
+  const go = (next: Step) => setHistory([...history, next]);
+  const back = () =>
+    history.length > 1 ? setHistory(history.slice(0, -1)) : onClose();
+  const replace = (next: Step) => setHistory([...history.slice(0, -1), next]);
+  useBack(back);
+  const flagById = (id: string) => data.flags.find((f) => f.id === id);
+
+  const form = step.kind === "form" ? step : null;
+  // Keep the prior page mounted under Edit so it keeps its own presentation.
+  const page = form ? history.at(-2) : step;
+  const title =
+    page?.kind === "list"
+      ? page.list === "handle"
+        ? words.toHandle
+        : words.yours
+      : page?.kind === "add"
+        ? words.addFromFlag
+        : page?.kind === "attach"
+          ? words.attach
+          : page?.kind === "dismiss"
+            ? words.dismissTitle
+            : page?.kind === "detail"
+              ? (flagById(page.id)?.name ?? "")
+              : "";
+
+  let body: ReactNode = null;
+  switch (page?.kind) {
+    case "list":
+      body = (
+        <FlagList
+          data={data}
+          list={page.list}
+          all={page.all}
+          onToggleAll={() => replace({ ...page, all: !page.all })}
+          onOpen={(id) => go({ kind: "detail", id })}
+          onOpenAsset={onOpenAsset}
+        />
+      );
+      break;
+    case "detail": {
+      const flag = flagById(page.id);
+      body = flag ? (
+        <FlagDetail
+          data={data}
+          flag={flag}
+          onEdit={() =>
+            go({
+              kind: "form",
+              editing: flag,
+              start: {
+                location_id: flag.location_id,
+                near_asset_id: flag.near_asset_id,
+                name: flag.name,
+              },
+            })
+          }
+          onAdd={() => go({ kind: "add", id: flag.id })}
+          onOpenAsset={onOpenAsset}
+          onAttach={() => go({ kind: "attach", id: flag.id })}
+          onDismiss={() => go({ kind: "dismiss", id: flag.id })}
+        />
+      ) : null;
+      break;
+    }
+    case "add": {
+      const flag = flagById(page.id);
+      body = flag ? (
+        <AddForm data={data} flag={flag} types={types} onDone={back} />
+      ) : null;
+      break;
+    }
+    case "attach": {
+      const flag = flagById(page.id);
+      body = flag ? <AttachForm data={data} flag={flag} onDone={back} /> : null;
+      break;
+    }
+    case "dismiss": {
+      const flag = flagById(page.id);
+      body = flag ? (
+        <DismissForm data={data} flag={flag} onDone={back} />
+      ) : null;
+      break;
+    }
+  }
+
+  const formSheet = form ? (
+    <FlagForm
+      data={data}
+      editing={form.editing}
+      start={form.start}
+      status={status}
+      onCancel={back}
+      onDone={(saved) => {
+        onClose();
+        data.onSaved(saved);
+      }}
+    />
+  ) : null;
+  if (!page) return formSheet;
+  return (
+    <Modal
+      animationType="slide"
+      presentationStyle={platform === "ios" ? "pageSheet" : "fullScreen"}
+      onRequestClose={back}
+    >
+      <View
+        style={[
+          styles.fill,
+          {
+            backgroundColor: colors.canvas,
+            paddingTop: platform === "ios" ? spacing.md : insets.top,
+          },
+        ]}
+      >
+        <View style={styles.nav}>
+          <Press
+            label={history.length > 1 ? words.back : words.close}
+            onPress={back}
+            style={styles.navButton}
+          >
+            <Icon
+              name={history.length > 1 ? "chevron-left" : "close"}
+              size={22}
+              color={colors.focus}
+            />
+          </Press>
+          <HumText
+            type="body-large"
+            color={colors.textPrimary}
+            style={styles.navTitle}
+            accessibilityRole="header"
+          >
+            {title}
+          </HumText>
+        </View>
+        <ScrollView
+          style={styles.fill}
+          contentContainerStyle={[
+            styles.body,
+            { paddingBottom: insets.bottom + spacing["3xl"] },
+          ]}
+          keyboardShouldPersistTaps="handled"
+        >
+          {body}
+        </ScrollView>
+        {formSheet}
+      </View>
+    </Modal>
+  );
+}
+
+function StatusPill({ status }: { status: FlagStatus }) {
+  const { colors } = useShell();
+  return (
+    <View
+      style={[
+        styles.pill,
+        { backgroundColor: colors.surfaceSubtle, borderColor: colors.hairline },
+      ]}
+    >
+      <Icon name={STATUS_ICON[status]} size={12} color={colors.textPrimary} />
+      <HumText type="body" color={colors.textPrimary}>
+        {words.status[status]}
+      </HumText>
+    </View>
+  );
+}
+
+function SyncNote({ flag }: { flag: FlagNode }) {
+  const { colors } = useShell();
+  if (flag.sync === "synced") return null;
+  const text =
+    flag.sync === "needs_review"
+      ? "Needs review"
+      : flag.sync === "saved_on_device"
+        ? "Saved on device"
+        : flag.sync === "uploading"
+          ? "Uploading"
+          : "Queued";
+  const color =
+    flag.sync === "needs_review" ? colors.redlineText : colors.amberText;
+  return (
+    <HumText type="body" color={color}>
+      {text}
+    </HumText>
+  );
+}
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  const { colors } = useShell();
+  const rows = Children.toArray(children);
+  return (
+    <View style={styles.group}>
+      <HumText type="body" color={colors.textSecondary}>
+        {title}
+      </HumText>
+      {rows.length > 0 ? (
+        <View
+          style={[
+            styles.groupBox,
+            { backgroundColor: colors.surface, borderColor: colors.hairline },
+          ]}
+        >
+          {withDividers(rows)}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function InsetDivider() {
+  const { colors } = useShell();
+  return (
+    <View style={[styles.divider, { backgroundColor: colors.hairline }]} />
+  );
+}
+
+function withDividers(children: ReactNode) {
+  return Children.map(children, (child, index) => (
+    <>
+      {index > 0 ? <InsetDivider /> : null}
+      {child}
+    </>
+  ));
+}
+
+function FlagList({
+  data,
+  list,
+  all,
+  onToggleAll,
+  onOpen,
+  onOpenAsset,
+}: {
+  data: PhoneFlags;
+  list: "handle" | "yours";
+  all: boolean;
+  onToggleAll: () => void;
+  onOpen: (id: string) => void;
+  onOpenAsset: (id: string) => void;
+}) {
+  const { colors } = useShell();
+  const place = (id: string) =>
+    data.places.find((p) => p.id === id)?.name ?? "";
+  const row = (flag: FlagNode) => {
+    const linked =
+      list === "yours" && flag.status === "added"
+        ? data.assets.find((asset) => asset.id === flag.asset_id)
+        : undefined;
+    return (
+      <View key={flag.id}>
+        <Press
+          label={flag.name}
+          onPress={() => onOpen(flag.id)}
+          style={styles.row}
+        >
+          <View style={styles.fill}>
+            <HumText type="body-large" color={colors.textPrimary}>
+              {flag.name}
+            </HumText>
+            <HumText type="body" color={colors.textSecondary}>
+              {list === "handle"
+                ? words.handlerLine(
+                    place(flag.location_id),
+                    flag.raised_by_name,
+                    when(flag.raised_at, data.timeZone),
+                  )
+                : words.rowLine(
+                    place(flag.location_id),
+                    when(flag.raised_at, data.timeZone),
+                  )}
+            </HumText>
+            {flag.status === "dismissed" ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {flag.withdrawn
+                  ? words.withdrawnBy(flag.handled_by_name ?? "")
+                  : `“${flag.reason ?? ""}”`}
+              </HumText>
+            ) : null}
+            <SyncNote flag={flag} />
+          </View>
+          <StatusPill status={flag.status} />
+        </Press>
+        {linked ? (
+          <AddedAssetLink asset={linked} onOpen={onOpenAsset} inList />
+        ) : null}
+      </View>
+    );
+  };
+  if (list === "yours") {
+    const { waiting, handled } = yourFlags(data.flags, data.personId);
+    if (waiting.length + handled.length === 0)
+      return (
+        <HumText type="body" color={colors.textSecondary}>
+          {words.emptyYours}
+        </HumText>
+      );
+    return (
+      <>
+        <Group title={words.waitingGroup(waiting.length)}>
+          {(waiting as FlagNode[]).map(row)}
+        </Group>
+        <Group title={words.handledGroup(handled.length)}>
+          {(handled as FlagNode[]).map(row)}
+        </Group>
+      </>
+    );
+  }
+  const ordered = [...data.flags].sort((a, b) =>
+    b.raised_at.localeCompare(a.raised_at),
+  );
+  const waiting = ordered.filter((flag) => flag.status === "waiting");
+  const handled = all
+    ? ordered.filter((flag) => flag.status !== "waiting")
+    : [];
+  return (
+    <>
+      {waiting.length + handled.length === 0 ? (
+        <View style={styles.group}>
+          <HumText type="body-large" color={colors.textPrimary}>
+            {words.emptyTitle}
+          </HumText>
+          <HumText type="body" color={colors.textSecondary}>
+            {words.emptyBody}
+          </HumText>
+        </View>
+      ) : (
+        <>
+          <Group title={words.waitingGroup(waiting.length)}>
+            {waiting.map(row)}
+          </Group>
+          {all ? (
+            <Group title={words.handledGroup(handled.length)}>
+              {handled.map(row)}
+            </Group>
+          ) : null}
+        </>
+      )}
+      <TextButton
+        label={all ? words.showWaiting : words.showHandled}
+        onPress={onToggleAll}
+        align="start"
+      />
+    </>
+  );
+}
+
+function AddedAssetLink({
+  asset,
+  onOpen,
+  inList = false,
+}: {
+  asset: FlagAssetRef;
+  onOpen: (id: string) => void;
+  inList?: boolean;
+}) {
+  const { colors } = useShell();
+  const label = words.addedAs(
+    [asset.code, asset.name].filter(Boolean).join(" "),
+  );
+  return (
+    <Press
+      label={label}
+      role="link"
+      onPress={() => onOpen(asset.id)}
+      style={[styles.link, inList && styles.rowAssetLink]}
+    >
+      <HumText type="body-large" color={colors.focus} style={styles.fill}>
+        {label}
+      </HumText>
+      <Icon name="chevron-right" size={14} color={colors.focus} />
+    </Press>
+  );
+}
+
+function FlagDetail({
+  data,
+  flag,
+  onEdit,
+  onAdd,
+  onAttach,
+  onDismiss,
+  onOpenAsset,
+}: {
+  data: PhoneFlags;
+  flag: FlagNode;
+  onEdit: () => void;
+  onAdd: () => void;
+  onOpenAsset: (id: string) => void;
+  onAttach: () => void;
+  onDismiss: () => void;
+}) {
+  const { colors } = useShell();
+  const place = data.places.find((p) => p.id === flag.location_id);
+  const near = data.assets.find((a) => a.id === flag.near_asset_id);
+  const linked = data.assets.find((a) => a.id === flag.asset_id);
+  const photo = flag.photo_id ? data.photoOf(flag.photo_id) : null;
+  const mine = flag.raised_by === data.personId;
+  const photoPreview = photo ? (
+    <Image
+      source={{ uri: `data:image/jpeg;base64,${photo}` }}
+      style={styles.photo}
+      accessibilityLabel={words.photoAlt(flag.name)}
+    />
+  ) : null;
+  const refusal = flag.refusal;
+  const refusedAsset =
+    refusal?.command?.kind === "add"
+      ? data.assets.find(
+          (a) =>
+            refusal.command?.kind === "add" &&
+            a.id === refusal.command.asset_id,
+        )
+      : undefined;
+  const withdraw = () =>
+    Alert.alert(words.withdrawTitle, words.withdrawBody, [
+      { text: words.cancel, style: "cancel" },
+      {
+        text: words.withdraw,
+        onPress: () => {
+          const result = data.withdraw(flag.id);
+          if (!result.ok) Alert.alert(flagProblemText(result.problem));
+        },
+      },
+    ]);
+  return (
+    <View style={styles.stack}>
+      {refusal ? (
+        <View
+          style={[
+            styles.card,
+            { borderColor: colors.redline, backgroundColor: colors.surface },
+          ]}
+          accessibilityRole="alert"
+        >
+          <HumText type="body" color={colors.redlineText}>
+            {words.needsReview}
+          </HumText>
+          <HumText type="body-large" color={colors.textPrimary}>
+            {words.refusedTitle}
+          </HumText>
+          <HumText type="body" color={colors.textSecondary}>
+            {refusal.reason === "not_allowed"
+              ? words.refusedNotAllowed
+              : words.refusedBody(
+                  flag.handled_by_name ?? "",
+                  words.refusedWhat(flag.status),
+                  flag.handled_at ? when(flag.handled_at, data.timeZone) : "",
+                )}
+          </HumText>
+          {refusedAsset ? (
+            <View
+              style={[styles.card, { backgroundColor: colors.surfaceSubtle }]}
+            >
+              <HumText type="body" color={colors.textPrimary}>
+                {[refusedAsset.code, refusedAsset.name]
+                  .filter(Boolean)
+                  .join(" ")}
+              </HumText>
+              <HumText type="body" color={colors.textSecondary}>
+                {words.refusedAssetStays}
+              </HumText>
+            </View>
+          ) : null}
+          {refusedAsset && flag.status === "dismissed" && !flag.withdrawn ? (
+            <PrimaryButton
+              label={words.attachThis(refusedAsset.code)}
+              onPress={() => data.attachAfterRefusal(flag, refusedAsset.id)}
+            />
+          ) : null}
+          <TextButton label={words.leaveIt} onPress={() => data.leave(flag)} />
+        </View>
+      ) : null}
+      {mine ? null : photoPreview}
+      <View style={styles.inline}>
+        <StatusPill status={flag.status} />
+        <SyncNote flag={flag} />
+      </View>
+      <HumText type="title-section" color={colors.textPrimary}>
+        {flag.name}
+      </HumText>
+      {mine ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {words.youFlagged(when(flag.raised_at, data.timeZone))}
+        </HumText>
+      ) : (
+        <HumText type="body" color={colors.textSecondary}>
+          {words.handlerLine(
+            place?.name ?? "",
+            flag.raised_by_name,
+            when(flag.raised_at, data.timeZone),
+          )}
+        </HumText>
+      )}
+      {flag.status === "added" && linked ? (
+        <AddedAssetLink asset={linked} onOpen={onOpenAsset} />
+      ) : null}
+      {flag.status === "dismissed" ? (
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.hairline },
+          ]}
+        >
+          <HumText type="body" color={colors.textSecondary}>
+            {words.whyDismissed}
+          </HumText>
+          <HumText type="body-large" color={colors.textPrimary}>
+            {flag.withdrawn
+              ? words.withdrawnBy(flag.handled_by_name ?? "")
+              : `“${flag.reason ?? ""}”`}
+          </HumText>
+          <HumText type="body" color={colors.textSecondary}>
+            {[
+              flag.handled_by_name,
+              flag.handled_role,
+              flag.handled_at ? when(flag.handled_at, data.timeZone) : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </HumText>
+        </View>
+      ) : null}
+      <Group
+        title={
+          mine ? words.whatYouSent : words.whatRaiserSent(flag.raised_by_name)
+        }
+      >
+        <Fact
+          label={words.location}
+          value={place?.name ?? ""}
+          sub={place?.path}
+        />
+        {near ? (
+          <Fact
+            label={words.nearDetail}
+            value={[near.code, near.name].filter(Boolean).join(" ")}
+          />
+        ) : null}
+        {mine ? photoPreview : null}
+        {flag.note ? <Fact label={words.noteDetail} value={flag.note} /> : null}
+      </Group>
+      {flag.status === "dismissed" ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {words.kept}
+        </HumText>
+      ) : null}
+      {data.mayHandle && mayHandleFlag(flag) && !refusal ? (
+        <View style={styles.stack}>
+          <PrimaryButton label={words.addFromFlag} onPress={onAdd} />
+          <TextButton label={words.attach} onPress={onAttach} />
+          <TextButton label={words.dismissWithReason} onPress={onDismiss} />
+        </View>
+      ) : null}
+      {mayChangeFlag(flag, data.personId) ? (
+        <Group title={words.changeHint}>
+          <Press label={words.editFlag} onPress={onEdit} style={styles.row}>
+            <Icon name="pencil" size={18} color={colors.focus} />
+            <HumText type="body-large" color={colors.focus}>
+              {words.editFlag}
+            </HumText>
+          </Press>
+          <Press
+            label={words.withdrawFlag}
+            onPress={withdraw}
+            style={styles.row}
+          >
+            <Icon name="history" size={18} color={colors.focus} />
+            <HumText type="body-large" color={colors.focus}>
+              {words.withdrawFlag}
+            </HumText>
+          </Press>
+        </Group>
+      ) : null}
+    </View>
+  );
+}
+
+function Fact({
+  label,
+  value,
+  sub,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+}) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.row}>
+      <View style={styles.fill}>
+        <HumText type="body" color={colors.textSecondary}>
+          {label}
+        </HumText>
+        <HumText type="body-large" color={colors.textPrimary}>
+          {value}
+        </HumText>
+        {sub ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {sub}
+          </HumText>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function Input({
+  label,
+  help,
+  error,
+  value,
+  onChange,
+  multiline,
+  placeholder,
+}: {
+  label: string;
+  help?: string;
+  error?: string | null;
+  value: string;
+  onChange: (text: string) => void;
+  multiline?: boolean;
+  placeholder?: string;
+}) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.field}>
+      <HumText type="body" color={colors.textSecondary}>
+        {label}
+      </HumText>
+      <TextInput
+        accessibilityLabel={label}
+        value={value}
+        onChangeText={onChange}
+        multiline={multiline}
+        placeholder={placeholder}
+        placeholderTextColor={colors.textMuted}
+        selectionColor={colors.focus}
+        style={[
+          styles.input,
+          multiline && styles.multiline,
+          {
+            color: colors.textPrimary,
+            backgroundColor: colors.surface,
+            borderColor: error ? colors.redline : colors.hairline,
+          },
+        ]}
+      />
+      {error ? (
+        <HumText type="body" color={colors.redlineText}>
+          {error}
+        </HumText>
+      ) : help ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {help}
+        </HumText>
+      ) : null}
+    </View>
+  );
+}
+
+function Choice<T extends string | null>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string; sub?: string }[];
+  onChange: (value: T) => void;
+}) {
+  const { colors } = useShell();
+  const [open, setOpen] = useState(false);
+  const chosen = options.find((o) => o.value === value);
+  return (
+    <View style={styles.field}>
+      <HumText type="body" color={colors.textSecondary}>
+        {label}
+      </HumText>
+      <Press
+        label={`${label}: ${chosen?.label ?? ""}`}
+        onPress={() => setOpen(!open)}
+        style={[
+          styles.input,
+          styles.inline,
+          { backgroundColor: colors.surface, borderColor: colors.hairline },
+        ]}
+      >
+        <View style={styles.fill}>
+          <HumText type="body-large" color={colors.textPrimary}>
+            {chosen?.label ?? ""}
+          </HumText>
+          {chosen?.sub ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {chosen.sub}
+            </HumText>
+          ) : null}
+        </View>
+        <Icon name="chevron-up-down" size={18} color={colors.textSecondary} />
+      </Press>
+      {open ? (
+        <View
+          style={[
+            styles.groupBox,
+            { backgroundColor: colors.surface, borderColor: colors.hairline },
+          ]}
+        >
+          {withDividers(
+            options.map((o) => (
+              <Press
+                key={o.value ?? "none"}
+                label={o.label}
+                state={{ selected: o.value === value }}
+                onPress={() => {
+                  onChange(o.value);
+                  setOpen(false);
+                }}
+                style={styles.row}
+              >
+                <View style={styles.fill}>
+                  <HumText type="body-large" color={colors.textPrimary}>
+                    {o.label}
+                  </HumText>
+                  {o.sub ? (
+                    <HumText type="body" color={colors.textSecondary}>
+                      {o.sub}
+                    </HumText>
+                  ) : null}
+                </View>
+                {o.value === value ? (
+                  <Icon name="check" size={16} color={colors.focus} />
+                ) : null}
+              </Press>
+            )),
+          )}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function Camera({
+  onTaken,
+  onClose,
+}: {
+  onTaken: (jpeg: string) => void;
+  onClose: () => void;
+}) {
+  const { colors } = useShell();
+  const insets = useSafeAreaInsets();
+  const [permission, requestPermission] = useCameraPermissions();
+  const [size, setSize] = useState<string | undefined>(undefined);
+  const [problem, setProblem] = useState(false);
+  const camera = useRef<CameraView>(null);
+  const take = async () => {
+    const picture = await camera.current
+      ?.takePictureAsync({ base64: true, quality: 0.5, exif: false })
+      .catch(() => undefined);
+    const jpeg = usablePhoto(picture?.base64);
+    if (jpeg) onTaken(jpeg);
+    else setProblem(true);
+  };
+  return (
+    <Modal
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={onClose}
+    >
+      <View
+        style={[
+          styles.fill,
+          { backgroundColor: colors.canvas, paddingTop: insets.top },
+        ]}
+      >
+        {permission?.granted ? (
+          <CameraView
+            ref={camera}
+            style={styles.fill}
+            facing="back"
+            pictureSize={size}
+            onCameraReady={async () => {
+              const sizes = await camera.current
+                ?.getAvailablePictureSizesAsync()
+                .catch(() => []);
+              setSize(pictureSizeFor(sizes ?? []));
+            }}
+          />
+        ) : (
+          <View style={[styles.fill, styles.body]}>
+            <HumText type="body" color={colors.textSecondary}>
+              {words.cameraDenied}
+            </HumText>
+            <PrimaryButton
+              label={
+                permission?.canAskAgain === false
+                  ? words.openSettings
+                  : words.takePhoto
+              }
+              onPress={() =>
+                permission?.canAskAgain === false
+                  ? void Linking.openSettings()
+                  : void requestPermission()
+              }
+            />
+          </View>
+        )}
+        <View
+          style={[styles.body, { paddingBottom: insets.bottom + spacing.lg }]}
+        >
+          {problem ? (
+            <HumText type="body" color={colors.redlineText}>
+              {flagProblemText("photo_too_long")}
+            </HumText>
+          ) : null}
+          {permission?.granted ? (
+            <PrimaryButton label={words.shoot} onPress={() => void take()} />
+          ) : null}
+          <TextButton label={words.cancel} onPress={onClose} />
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function FlagForm({
+  data,
+  editing,
+  start,
+  status,
+  onCancel,
+  onDone,
+}: {
+  data: PhoneFlags;
+  editing: FlagNode | null;
+  start: FlagStart;
+  status: ShellStatus;
+  onCancel: () => void;
+  onDone: (saved: FlagSaved) => void;
+}) {
+  const { colors, platform, scheme } = useShell();
+  const insets = useSafeAreaInsets();
+  const ios = platform === "ios";
+  const [name, setName] = useState(editing?.name ?? start.name);
+  const [location, setLocation] = useState(
+    editing?.location_id ?? start.location_id ?? data.places[0]?.id ?? "",
+  );
+  const [near, setNear] = useState(
+    editing?.near_asset_id ?? start.near_asset_id,
+  );
+  const [note, setNote] = useState(editing?.note ?? "");
+  // A new photo, null to remove it, undefined to keep the flag's own.
+  const [photo, setPhoto] = useState<string | null | undefined>(undefined);
+  const [camera, setCamera] = useState(false);
+  const [pickingLocation, setPickingLocation] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanNote, setScanNote] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const nameProblem = flagNameProblem(name);
+  const place = data.places.find((entry) => entry.id === location);
+  const shownPhoto =
+    photo === undefined
+      ? editing?.photo_id
+        ? data.photoOf(editing.photo_id)
+        : null
+      : photo;
+  const nearAsset = data.assets.find(
+    (a) => a.id === (start.near_asset_id ?? editing?.near_asset_id),
+  );
+  const chooseLocation = (id: string) => {
+    setLocation(id);
+    if (near && data.assets.find((a) => a.id === near)?.location_id !== id)
+      setNear(null);
+  };
+  const scanMissed = () => {
+    const text = words.scanNotLocation(data.siteName);
+    setScanning(false);
+    setScanNote(text);
+    AccessibilityInfo.announceForAccessibility(text);
+  };
+  const resolveScan = (text: string): Promise<PhoneLabelOutcome> => {
+    const scan = data.scanLabel(text);
+    if (
+      scan.outcome === "open" &&
+      locationFromScan(scan, data.places).kind === "fill"
+    )
+      return Promise.resolve(scan);
+    // The scanner closes now, so its own result sheets never show here:
+    // anything but this site's location label is one plain message.
+    scanMissed();
+    return new Promise<PhoneLabelOutcome>(() => {});
+  };
+  const save = () => {
+    setTried(true);
+    if (nameProblem || !location) return;
+    const draft = {
+      name,
+      location_id: location,
+      near_asset_id: near,
+      note: note.trim() === "" ? null : note,
+    };
+    const result = editing
+      ? data.edit(editing.id, draft, photo)
+      : data.raise({ ...draft, photo: photo ?? null });
+    if (!result.ok) {
+      setProblem(flagProblemText(result.problem));
+      return;
+    }
+    void notificationAsync(NotificationFeedbackType.Success).catch(() => {});
+    onDone({
+      id: result.id,
+      title: editing ? words.edited : words.savedTitle,
+      offlineBody: editing ? null : words.savedOffline,
+    });
+  };
+  const fields = (
+    <>
+      <HumText type="body" color={colors.textSecondary}>
+        {editing ? words.editIntro : words.formIntro(data.siteName)}
+      </HumText>
+      <Input
+        label={words.name}
+        help={words.nameHelp}
+        error={
+          tried && nameProblem ? flagProblemText(`name_${nameProblem}`) : null
+        }
+        value={name}
+        onChange={setName}
+      />
+      <View style={styles.field}>
+        <HumText type="body" color={colors.textSecondary}>
+          {words.location}
+        </HumText>
+        <Press
+          label={
+            place
+              ? `${words.location}: ${placeLabel(place, data.siteName)}`
+              : words.location
+          }
+          onPress={() => {
+            Keyboard.dismiss();
+            setPickingLocation(true);
+          }}
+          style={[
+            styles.input,
+            styles.inline,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.hairline,
+            },
+          ]}
+        >
+          {place ? (
+            <PlaceDetails place={place} siteName={data.siteName} />
+          ) : (
+            <HumText
+              type="body-large"
+              color={colors.textPrimary}
+              style={styles.fill}
+            >
+              {words.whereIsIt}
+            </HumText>
+          )}
+          <Icon name="chevron-right" size={18} color={colors.textSecondary} />
+        </Press>
+      </View>
+      <TextButton
+        label={words.scanLocation}
+        onPress={() => {
+          setScanNote(null);
+          setScanning(true);
+        }}
+        align="start"
+      />
+      {scanNote ? (
+        <HumText
+          type="body"
+          color={colors.textPrimary}
+          accessibilityLiveRegion="polite"
+        >
+          {scanNote}
+        </HumText>
+      ) : null}
+      {nearAsset ? (
+        <>
+          <Choice
+            label={words.near}
+            value={near}
+            options={[
+              { value: null, label: words.nearNone },
+              {
+                value: nearAsset.id,
+                label: [nearAsset.code, nearAsset.name]
+                  .filter(Boolean)
+                  .join(" "),
+              },
+            ]}
+            onChange={setNear}
+          />
+          <HumText type="body" color={colors.textSecondary}>
+            {words.nearFooter(nearAsset.name)}
+          </HumText>
+        </>
+      ) : null}
+      <View style={styles.field}>
+        <HumText type="body" color={colors.textSecondary}>
+          {words.photo}
+        </HumText>
+        {shownPhoto ? (
+          <View style={styles.inline}>
+            <Image
+              source={{ uri: `data:image/jpeg;base64,${shownPhoto}` }}
+              style={styles.thumb}
+              accessibilityLabel={words.photoAlt(name)}
+            />
+            <TextButton label={words.retake} onPress={() => setCamera(true)} />
+            <TextButton
+              label={words.removePhoto}
+              onPress={() => setPhoto(null)}
+            />
+          </View>
+        ) : (
+          <TextButton
+            label={words.takePhoto}
+            onPress={() => setCamera(true)}
+            align="start"
+          />
+        )}
+      </View>
+      <Input label={words.note} value={note} onChange={setNote} multiline />
+      {problem ? (
+        <HumText type="body" color={colors.redlineText}>
+          {problem}
+        </HumText>
+      ) : null}
+      <HumText type="body" color={colors.textSecondary}>
+        {words.footnote}
+      </HumText>
+    </>
+  );
+  const overlays = (
+    <>
+      {pickingLocation ? (
+        <FlagLocationPicker
+          places={data.places}
+          siteName={data.siteName}
+          location={location}
+          onCancel={() => setPickingLocation(false)}
+          onChoose={(id) => {
+            setPickingLocation(false);
+            setScanNote(null);
+            chooseLocation(id);
+          }}
+        />
+      ) : null}
+      {camera ? (
+        <Camera
+          onTaken={(jpeg) => {
+            setPhoto(jpeg);
+            setCamera(false);
+          }}
+          onClose={() => setCamera(false)}
+        />
+      ) : null}
+      {scanning ? (
+        <ScanScreen
+          siteName={data.siteName}
+          status={status}
+          resolve={resolveScan}
+          matches={(query) =>
+            locationMatches(data.savedLabels(query), data.siteId, data.places)
+          }
+          decide={(found) => ({ outcome: "open", record: found.record })}
+          nameOfSite={() => data.siteName}
+          opening={null}
+          onClearOpening={() => {}}
+          onOpen={(record) => {
+            if (
+              locationFromScan({ outcome: "open", record }, data.places)
+                .kind !== "fill"
+            ) {
+              scanMissed();
+              return;
+            }
+            chooseLocation(record.id);
+            setScanning(false);
+          }}
+          onSwitch={scanMissed}
+          onClose={() => setScanning(false)}
+        />
+      ) : null}
+    </>
+  );
+  return (
+    <Modal
+      animationType="slide"
+      presentationStyle={ios ? "formSheet" : "fullScreen"}
+      onRequestClose={onCancel}
+    >
+      <KeyboardAvoidingView
+        accessibilityViewIsModal
+        behavior={ios ? "padding" : undefined}
+        style={[
+          styles.fill,
+          {
+            backgroundColor:
+              ios && scheme === "dark" ? colors.surface : colors.canvas,
+          },
+        ]}
+      >
+        <ScreenBar
+          title={editing ? words.editTitle : words.formTitle}
+          leading={
+            ios ? (
+              <BarButton label={words.cancel} onPress={onCancel} />
+            ) : (
+              <BarIcon label={words.close} icon="close" onPress={onCancel} />
+            )
+          }
+        />
+        <ScrollView
+          style={styles.fill}
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+        >
+          {fields}
+        </ScrollView>
+        <View
+          style={[
+            styles.footer,
+            { paddingBottom: Math.max(insets.bottom, spacing.md) },
+          ]}
+        >
+          <PrimaryButton
+            label={editing ? words.saveChanges : words.submit}
+            onPress={save}
+          />
+        </View>
+        {overlays}
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+function placeLabel(place: FlagPlace, siteName: string) {
+  return [place.name, place.path || siteName, place.code]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function PlaceDetails({
+  place,
+  siteName,
+}: {
+  place: FlagPlace;
+  siteName: string;
+}) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.fill}>
+      <HumText type="body-large" color={colors.textPrimary}>
+        {place.name}
+      </HumText>
+      <HumText type="body" color={colors.textSecondary}>
+        {place.path || siteName}
+      </HumText>
+      {place.code ? (
+        <HumText type="meta" color={colors.textSecondary} mono>
+          {place.code}
+        </HumText>
+      ) : null}
+    </View>
+  );
+}
+
+function FlagLocationPicker({
+  places,
+  siteName,
+  location,
+  onCancel,
+  onChoose,
+}: {
+  places: readonly FlagPlace[];
+  siteName: string;
+  location: string;
+  onCancel: () => void;
+  onChoose: (id: string) => void;
+}) {
+  const { colors, platform, scheme } = useShell();
+  const insets = useSafeAreaInsets();
+  const ios = platform === "ios";
+  const [selected, setSelected] = useState(location);
+  const picked = places.find((place) => place.id === selected);
+  return (
+    <Modal
+      animationType="slide"
+      presentationStyle={ios ? "formSheet" : "fullScreen"}
+      onRequestClose={onCancel}
+    >
+      <View
+        accessibilityViewIsModal
+        style={[
+          styles.fill,
+          {
+            backgroundColor:
+              ios && scheme === "dark" ? colors.surface : colors.canvas,
+          },
+        ]}
+      >
+        <ScreenBar
+          title={words.whereIsIt}
+          leading={
+            ios ? (
+              <BarButton label={words.cancel} onPress={onCancel} />
+            ) : (
+              <BarIcon label={words.close} icon="close" onPress={onCancel} />
+            )
+          }
+        />
+        <FlatList
+          style={styles.fill}
+          contentContainerStyle={styles.pickerList}
+          data={places}
+          keyExtractor={(place) => place.id}
+          ItemSeparatorComponent={InsetDivider}
+          renderItem={({ item: place }) => (
+            <Press
+              label={placeLabel(place, siteName)}
+              role="radio"
+              state={{ checked: place.id === selected }}
+              onPress={() => setSelected(place.id)}
+              style={[styles.row, { backgroundColor: colors.surface }]}
+            >
+              <PlaceDetails place={place} siteName={siteName} />
+              {place.id === selected ? (
+                <Icon name="check" size={18} color={colors.focus} />
+              ) : null}
+            </Press>
+          )}
+        />
+        <View
+          style={[
+            styles.footer,
+            { paddingBottom: Math.max(insets.bottom, spacing.md) },
+          ]}
+        >
+          <PrimaryButton
+            label={words.useLocation(picked?.name)}
+            disabled={!picked}
+            onPress={() => {
+              if (picked) onChoose(picked.id);
+            }}
+          />
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function AddForm({
+  data,
+  flag,
+  types,
+  onDone,
+}: {
+  data: PhoneFlags;
+  flag: FlagNode;
+  types: readonly AssetType[] | null;
+  onDone: () => void;
+}) {
+  const { colors } = useShell();
+  const [name, setName] = useState(flag.name);
+  const [typeId, setTypeId] = useState<string | null>(null);
+  const [state, setState] = useState<AssetState>("in_service");
+  const [location, setLocation] = useState(flag.location_id);
+  const [parent, setParent] = useState<string | null>(
+    suggestedParent(flag, flag.location_id, data.assets),
+  );
+  const [keepPhoto, setKeepPhoto] = useState(flag.photo_id !== null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const photo = flag.photo_id ? data.photoOf(flag.photo_id) : null;
+  const parents = data.assets.filter(
+    (a) => a.location_id === location && a.state !== "retired",
+  );
+  const add = () => {
+    if (flagNameProblem(name)) {
+      setProblem(flagProblemText("name_blank"));
+      return;
+    }
+    const result = data.addAsset(
+      flag.id,
+      {
+        name: name.trim(),
+        location_id: location,
+        parent_id: parent,
+        asset_type_id: typeId,
+        state,
+        make: null,
+        model: null,
+        serial_number: null,
+        installed_on: null,
+        field_values: {},
+      },
+      keepPhoto,
+    );
+    if (result.ok) onDone();
+    else setProblem(flagProblemText(result.problem as never));
+  };
+  return (
+    <View style={styles.stack}>
+      {photo ? (
+        <Image
+          source={{ uri: `data:image/jpeg;base64,${photo}` }}
+          style={styles.photo}
+          accessibilityLabel={words.photoAlt(flag.name)}
+        />
+      ) : null}
+      <HumText type="body" color={colors.textSecondary}>
+        {words.addSummary(
+          flag.note,
+          flag.raised_by_name,
+          when(flag.raised_at, data.timeZone),
+        )}
+      </HumText>
+      <Input label={words.name} value={name} onChange={setName} />
+      <View style={styles.field}>
+        <HumText type="body" color={colors.textSecondary}>
+          {assetCopy.code}
+        </HumText>
+        <HumText type="body-large" color={colors.textPrimary}>
+          {locationWords.codeLater}
+        </HumText>
+        <HumText type="body" color={colors.textSecondary}>
+          {words.codeNext}
+        </HumText>
+      </View>
+      {types ? (
+        <Choice
+          label={assetCopy.type}
+          value={typeId}
+          options={[
+            { value: null, label: assetCopy.none },
+            ...flagAddTypes(types).map((t) => ({
+              value: t.id as string | null,
+              label: t.name,
+            })),
+          ]}
+          onChange={setTypeId}
+        />
+      ) : null}
+      <Choice
+        label={assetCopy.state}
+        value={state}
+        options={creatableAssetStates.map((id) => ({
+          value: id,
+          label: assetStateLabels[id],
+        }))}
+        onChange={setState}
+      />
+      <Choice
+        label={words.location}
+        value={location}
+        options={data.places.map((p) => ({
+          value: p.id,
+          label: [p.code, p.name].filter(Boolean).join(" "),
+          sub: p.path,
+        }))}
+        onChange={(id) => {
+          setLocation(id);
+          setParent(suggestedParent(flag, id, data.assets));
+        }}
+      />
+      <HumText type="body" color={colors.textSecondary}>
+        {words.wherePut(flag.raised_by_name)}
+      </HumText>
+      <Choice
+        label={words.parent}
+        value={parent}
+        options={[
+          { value: null, label: words.parentNone },
+          ...parents.map((a) => ({
+            value: a.id as string | null,
+            label: [a.code, a.name].filter(Boolean).join(" "),
+          })),
+        ]}
+        onChange={setParent}
+      />
+      {parent ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {words.parentFromFlag}
+        </HumText>
+      ) : null}
+      {flag.photo_id ? (
+        <View style={styles.inline}>
+          <HumText
+            type="body-large"
+            color={colors.textPrimary}
+            style={styles.fill}
+          >
+            {words.keepPhoto}
+          </HumText>
+          <Switch
+            value={keepPhoto}
+            onValueChange={setKeepPhoto}
+            accessibilityLabel={words.keepPhoto}
+          />
+        </View>
+      ) : null}
+      <HumText type="body" color={colors.textSecondary}>
+        {words.addNote}
+      </HumText>
+      {problem ? (
+        <HumText type="body" color={colors.redlineText}>
+          {problem}
+        </HumText>
+      ) : null}
+      <PrimaryButton label={words.addAsset} onPress={add} />
+      <HumText type="body" color={colors.textSecondary}>
+        {words.addFooter(flag.raised_by_name)}
+      </HumText>
+    </View>
+  );
+}
+
+function AttachForm({
+  data,
+  flag,
+  onDone,
+}: {
+  data: PhoneFlags;
+  flag: FlagNode;
+  onDone: () => void;
+}) {
+  const { colors } = useShell();
+  const [query, setQuery] = useState("");
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const place = data.places.find((p) => p.id === flag.location_id);
+  const { here, elsewhere } = attachChoices(
+    data.assets,
+    flag.location_id,
+    query,
+  );
+  const picked = data.assets.find((a) => a.id === chosen);
+  const row = (a: FlagAssetRef, sub?: string) => (
+    <Press
+      key={a.id}
+      label={a.name}
+      state={{ selected: chosen === a.id }}
+      onPress={() => setChosen(a.id)}
+      style={styles.row}
+    >
+      <View style={styles.fill}>
+        <HumText type="body-large" color={colors.textPrimary}>
+          {[a.code, a.name].filter(Boolean).join(" ")}
+        </HumText>
+        {sub ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {sub}
+          </HumText>
+        ) : null}
+      </View>
+      {chosen === a.id ? (
+        <Icon name="check" size={16} color={colors.focus} />
+      ) : null}
+    </Press>
+  );
+  return (
+    <View style={styles.stack}>
+      <Input
+        label={words.attachSearch(data.siteName)}
+        value={query}
+        onChange={setQuery}
+      />
+      <Group
+        title={words.attachHere(
+          place?.name ?? "",
+          flag.raised_by_name,
+          here.length,
+        )}
+      >
+        {here.map((a) => row(a))}
+      </Group>
+      {query.trim() !== "" ? (
+        <Group title={words.attachElsewhere(data.siteName, elsewhere.length)}>
+          {elsewhere.map((a) =>
+            row(a, data.places.find((p) => p.id === a.location_id)?.name),
+          )}
+        </Group>
+      ) : null}
+      <HumText type="body" color={colors.textSecondary}>
+        {words.attachNote}
+      </HumText>
+      {problem ? (
+        <HumText type="body" color={colors.redlineText}>
+          {problem}
+        </HumText>
+      ) : null}
+      <PrimaryButton
+        label={words.attachTo(picked?.code ?? null)}
+        disabled={!chosen}
+        onPress={() => {
+          if (!chosen) return;
+          const result = data.attach(flag.id, chosen);
+          if (result.ok) onDone();
+          else setProblem(flagProblemText(result.problem));
+        }}
+      />
+    </View>
+  );
+}
+
+function DismissForm({
+  data,
+  flag,
+  onDone,
+}: {
+  data: PhoneFlags;
+  flag: FlagNode;
+  onDone: () => void;
+}) {
+  const { colors } = useShell();
+  const [reason, setReason] = useState("");
+  const [tried, setTried] = useState(false);
+  const reasonProblem = flagReasonProblem(reason);
+  return (
+    <View style={styles.stack}>
+      <HumText type="body" color={colors.textSecondary}>
+        {words.dismissBody(flag.raised_by_name)}
+      </HumText>
+      <Input
+        label={words.reason}
+        value={reason}
+        onChange={setReason}
+        multiline
+        placeholder={words.reasonPlaceholder}
+        error={
+          tried && reasonProblem
+            ? flagProblemText(`reason_${reasonProblem}`, flag.raised_by_name)
+            : null
+        }
+      />
+      <PrimaryButton
+        label={words.dismissFlag}
+        onPress={() => {
+          setTried(true);
+          if (reasonProblem) return;
+          const result = data.dismiss(flag.id, reason);
+          if (result.ok) onDone();
+        }}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  nav: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: screenMargin,
+    paddingBottom: spacing.sm,
+  },
+  navButton: { minWidth: 44, minHeight: 44, justifyContent: "center" },
+  navTitle: { flex: 1 },
+  body: { padding: screenMargin, gap: spacing.lg },
+  stack: { gap: spacing.md },
+  inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  link: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: 44,
+  },
+  group: { gap: spacing.sm },
+  groupBox: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    overflow: "hidden",
+  },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.md },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minHeight: 52,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  rowAssetLink: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    height: 24,
+    paddingHorizontal: spacing.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.pill,
+  },
+  card: {
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "transparent",
+  },
+  photo: { width: "100%", height: 200, borderRadius: radius.md },
+  thumb: { width: 72, height: 54, borderRadius: radius.sm },
+  field: { gap: spacing.unit },
+  input: {
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    fontSize: 17,
+  },
+  multiline: { minHeight: 88, textAlignVertical: "top" },
+  footer: { paddingHorizontal: screenMargin, paddingTop: spacing.md },
+  pickerList: { paddingHorizontal: screenMargin, paddingVertical: spacing.sm },
+});

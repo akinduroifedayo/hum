@@ -1,24 +1,36 @@
-import { currentSite, type Session } from "@hum/session";
+import { currentSite, flagsScope, type Session } from "@hum/session";
 import {
   disabledOpacity,
   humTheme,
+  motion as motionTokens,
   type NativePlatform,
   radius,
   shadows,
   spacing,
 } from "@hum/tokens";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
+  Animated,
   BackHandler,
+  Easing,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import type { RecordPick } from "../audit/model.ts";
+import { AssetFlags, type AssetFlagsSource } from "../flags/AssetFlags";
+import { flagCopy } from "../flags/copy.ts";
+import {
+  type FlagSaved,
+  type FlagsOpen,
+  FlagsScreen,
+  type PhoneFlags,
+} from "../flags/FlagsScreen";
+import { flagTipShows } from "../flags/tip.ts";
 import { inboxCopy } from "../inbox/copy.ts";
 import { type InboxActions, InboxTab } from "../inbox/InboxTab";
 import type { Inbox } from "../inbox/model.ts";
@@ -46,7 +58,9 @@ import { type ShellStatus, shownSyncError, syncPill } from "./sync.ts";
 import {
   defaultTab,
   hasAddButton,
+  hasPrimarySlot,
   mayAdd,
+  primaryAction,
   type TabId,
   tabById,
   tabs,
@@ -63,6 +77,31 @@ const tabIcons: Record<TabId, IconName> = {
 };
 
 const messageDuration = 4000;
+
+/** `--ease-out` from the motion tokens, as an RN easing. */
+const easeOut = Easing.bezier(
+  ...((motionTokens.easeOut.match(/[\d.]+/g) ?? []).map(Number) as [
+    number,
+    number,
+    number,
+    number,
+  ]),
+);
+
+/**
+ * Material 3 extended FAB: 16dp before the 24dp icon, 12dp to the label,
+ * 20dp after it. Collapsed, the icon sits centred in the 56dp FAB.
+ */
+const extendedFab = { padStart: 16, icon: 24, gap: 12, padEnd: 20 };
+const extendedLabelStart =
+  extendedFab.padStart + extendedFab.icon + extendedFab.gap;
+
+/** The flag tip's widest card and its caret (iOS popover only). */
+const tipMaxWidth = 320;
+const tipCaret = { width: 16, height: 8 };
+const tipClose = 24;
+/** Room the extended FAB's label measures itself in (it never wraps). */
+const fabLabelRoom = 320;
 
 /** The Material 3 active indicator behind the selected tab's icon. */
 const androidIndicator = { width: 64, height: 32 };
@@ -270,7 +309,15 @@ function TabItems({
   );
 }
 
-function Fab({ label, onPress }: { label: string; onPress: () => void }) {
+function Fab({
+  label,
+  onPress,
+  icon = "plus",
+}: {
+  label: string;
+  onPress: () => void;
+  icon?: IconName;
+}) {
   const { colors, scheme, platform } = useShell();
   const fill = inverse(colors, scheme);
   const dark = scheme === "dark";
@@ -287,13 +334,250 @@ function Fab({ label, onPress }: { label: string; onPress: () => void }) {
         },
       ]}
     >
-      <Icon name="plus" size={28} strokeWidth={2} color={fill.fg} />
+      <Icon
+        name={icon}
+        size={icon === "plus" ? 28 : 24}
+        strokeWidth={2}
+        color={fill.fg}
+      />
     </Press>
   );
 }
 
+/**
+ * The Android flag FAB: a Material 3 extended FAB `Flag equipment` while the
+ * list is at its top, condensed to the icon once it scrolls (and extended
+ * again back at the top). Width and label fade follow the segment motion;
+ * under Reduce Motion it changes at once.
+ */
+function ExtendedFab({
+  label,
+  text,
+  icon,
+  extended,
+  onPress,
+}: {
+  label: string;
+  text: string;
+  icon: IconName;
+  extended: boolean;
+  onPress: () => void;
+}) {
+  const { colors, scheme, motion } = useShell();
+  const fill = inverse(colors, scheme);
+  const dark = scheme === "dark";
+  const [textWidth, setTextWidth] = useState<number | null>(null);
+  const open = useRef(new Animated.Value(extended ? 1 : 0)).current;
+  useEffect(() => {
+    const run = Animated.timing(open, {
+      toValue: extended ? 1 : 0,
+      duration: motion.segmentDuration,
+      easing: easeOut,
+      useNativeDriver: false,
+    });
+    run.start();
+    return () => run.stop();
+  }, [extended, motion.segmentDuration, open]);
+  const full =
+    textWidth === null
+      ? fabSize
+      : Math.max(fabSize, extendedLabelStart + textWidth + extendedFab.padEnd);
+  return (
+    <Animated.View
+      style={[
+        styles.extendedFab,
+        {
+          width: open.interpolate({
+            inputRange: [0, 1],
+            outputRange: [fabSize, full],
+          }),
+          backgroundColor: fill.bg,
+          boxShadow: dark ? undefined : shadows.light.float,
+        },
+      ]}
+    >
+      <View style={styles.extendedFabClip}>
+        <Press label={label} onPress={onPress} style={styles.extendedFabPress}>
+          <Icon
+            name={icon}
+            size={extendedFab.icon}
+            strokeWidth={2}
+            color={fill.fg}
+          />
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.extendedFabLabel, { opacity: open }]}
+          >
+            <HumText
+              type="body"
+              color={fill.fg}
+              numberOfLines={1}
+              maxScale={tabLabelMaxScale.android}
+              style={styles.fabText}
+              onLayout={(e) =>
+                setTextWidth(Math.ceil(e.nativeEvent.layout.width))
+              }
+            >
+              {text}
+            </HumText>
+          </Animated.View>
+        </Press>
+      </View>
+    </Animated.View>
+  );
+}
+
+/**
+ * The one-time flag tip on an asset page (DESIGN.md `53-24`, `53-33`),
+ * anchored above the flag FAB: an iOS popover with a caret pointing at the
+ * FAB, an Android rich tooltip card. It fades in (and rises 8pt unless
+ * Reduce Motion is on).
+ */
+function FlagTip({
+  title,
+  body,
+  bottom,
+  onClose,
+}: {
+  title: string;
+  body: string;
+  bottom: number;
+  onClose: () => void;
+}) {
+  const { colors, scheme, platform, reduceMotion, motion } = useShell();
+  const ios = platform === "ios";
+  const dark = scheme === "dark";
+  const bg = ios
+    ? colors.surface
+    : dark
+      ? colors.surfaceElevated
+      : colors.surfaceSubtle;
+  const shown = useRef(new Animated.Value(0)).current;
+  const fade = motion.fadeDuration;
+  const popover = motion.popoverDuration;
+  useEffect(() => {
+    const run = Animated.timing(shown, {
+      toValue: 1,
+      duration: reduceMotion ? fade : popover,
+      easing: easeOut,
+      useNativeDriver: true,
+    });
+    run.start();
+    AccessibilityInfo.announceForAccessibility(`${title}. ${body}`);
+    return () => run.stop();
+  }, [shown, reduceMotion, fade, popover, title, body]);
+  return (
+    <Animated.View
+      pointerEvents="box-none"
+      style={[
+        styles.tip,
+        {
+          bottom,
+          opacity: shown,
+          transform: reduceMotion
+            ? []
+            : [
+                {
+                  translateY: shown.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [spacing.sm, 0],
+                  }),
+                },
+              ],
+        },
+      ]}
+    >
+      <View
+        accessibilityLiveRegion="polite"
+        style={[
+          styles.tipCard,
+          {
+            backgroundColor: bg,
+            borderRadius: ios ? radius.lg : radius.md,
+            borderColor: dark ? colors.hairlineStrong : colors.hairline,
+            boxShadow: dark ? undefined : shadows.light.float,
+          },
+        ]}
+      >
+        <View style={styles.tipText}>
+          <HumText type="title-section" color={colors.textPrimary}>
+            {title}
+          </HumText>
+          <HumText type="body" color={colors.textSecondary}>
+            {body}
+          </HumText>
+        </View>
+        <Press
+          label={flagCopy.close}
+          onPress={onClose}
+          hitSlop={(touchTarget[platform].size - tipClose) / 2}
+          style={styles.tipClose}
+        >
+          <Icon name="close" size={16} color={colors.textSecondary} />
+        </Press>
+      </View>
+      {ios ? (
+        <Svg
+          width={tipCaret.width}
+          height={tipCaret.height}
+          style={styles.tipCaret}
+          accessible={false}
+        >
+          <Path
+            d={`M0 0L${tipCaret.width / 2} ${tipCaret.height}L${tipCaret.width} 0Z`}
+            fill={bg}
+          />
+        </Svg>
+      ) : null}
+    </Animated.View>
+  );
+}
+
+/** Your flags and Flags to handle with its waiting count, under the Assets header. */
+function FlagEntries({
+  flags,
+  onOpen,
+}: {
+  flags: PhoneFlags;
+  onOpen: (open: FlagsOpen) => void;
+}) {
+  const { colors } = useShell();
+  const waiting = flags.flags.filter((f) => f.status === "waiting").length;
+  const entry = (label: string, list: "handle" | "yours", count?: number) => (
+    <Press
+      label={count === undefined ? label : `${label}, ${count}`}
+      onPress={() => onOpen({ kind: "list", list })}
+      style={[styles.flagEntry, { borderColor: colors.hairline }]}
+    >
+      <Icon name="flag" size={18} color={colors.textPrimary} />
+      <HumText type="body-large" color={colors.textPrimary} style={styles.fill}>
+        {label}
+      </HumText>
+      {count === undefined ? null : (
+        <HumText type="body" mono color={colors.textSecondary}>
+          {String(count)}
+        </HumText>
+      )}
+      <Icon name="chevron-right" size={16} color={colors.textMuted} />
+    </Press>
+  );
+  return (
+    <View style={styles.flagEntries}>
+      {flags.mayHandle ? entry(flagCopy.toHandle, "handle", waiting) : null}
+      {flags.mayFlag ? entry(flagCopy.yours, "yours") : null}
+    </View>
+  );
+}
+
+/** A message card's text, optional second line and action (default `OK`, which closes it). */
+interface Later {
+  text: string;
+  offlineBody?: string | null;
+  action?: { label: string; onPress: () => void };
+}
+
 type Message =
-  | { kind: "later"; text: string }
+  | ({ kind: "later"; body: string | null } & Later)
   | { kind: "sync-error"; queued: number };
 
 function MessageCard({
@@ -321,16 +605,23 @@ function MessageCard({
         body: snack.textSecondary,
         action: snack.focus,
       };
-  const action = message.kind === "later" ? toast.ok : syncError.action;
+  const action =
+    message.kind === "later"
+      ? (message.action?.label ?? toast.ok)
+      : syncError.action;
+  const title = message.kind === "later" ? message.text : syncError.title;
+  const body =
+    message.kind === "later"
+      ? (message.body ?? null)
+      : syncError.body(message.queued);
   const target = touchTarget[platform].size;
   const bodyRole = ios ? "body" : "meta";
   const layout = messageLayout({
     platform,
     fontScale,
     windowWidth: width,
-    text:
-      message.kind === "later" ? message.text : syncError.body(message.queued),
-    textRole: message.kind === "later" ? "body" : bodyRole,
+    text: body ?? title,
+    textRole: body === null ? "body" : bodyRole,
     action,
   });
   const stacked = layout.action === "own-row";
@@ -349,21 +640,21 @@ function MessageCard({
       ]}
     >
       <View style={[styles.messageText, !stacked && styles.fill]}>
-        {message.kind === "later" ? (
+        {body === null ? (
           <HumText type="body" color={look.text}>
-            {message.text}
+            {title}
           </HumText>
         ) : (
           <>
             <HumText type="body" color={look.text} style={styles.selectedLabel}>
-              {syncError.title}
+              {title}
             </HumText>
             <HumText
               type={bodyRole}
               color={look.body}
               style={!ios && styles.regular}
             >
-              {syncError.body(message.queued)}
+              {body}
             </HumText>
           </>
         )}
@@ -413,6 +704,10 @@ export interface PhoneShellProps {
     actions: Omit<InboxActions, "openRecord">;
   };
   sheetFooter?: ReactNode;
+  /** Equipment flags at the open site (#98); left out where the person may neither flag nor handle. */
+  flags?: PhoneFlags;
+  /** Photos Hum keeps on an asset from flags, which every reader sees (#98). */
+  keptPhotos?: Pick<AssetFlagsSource, "keptOf" | "remotePhoto" | "photoOf">;
 }
 
 export function PhoneShell(props: PhoneShellProps) {
@@ -441,17 +736,43 @@ function Frame({
   onAssetsVisible,
   inbox,
   sheetFooter,
+  flags,
+  keptPhotos,
 }: PhoneShellProps) {
   const { colors, scheme, platform, fontScale } = useShell();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<TabId>(defaultTab);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [later, setLater] = useState<{ text: string } | null>(
+  const [later, setLater] = useState<Later | null>(
     openingMessage ? { text: openingMessage } : null,
   );
   const [dismissedError, setDismissedError] = useState<number | null>(null);
   const [barHeight, setBarHeight] = useState(0);
   const [inboxId, setInboxId] = useState<string | null>(null);
+  // The flag screens belong to the flags scope they opened in: a site switch
+  // or a role change closes them, history and all (#98).
+  const flagsKey = flags
+    ? flagsScope(flags.personId, flags.siteId, {
+        flag: flags.mayFlag,
+        handle: flags.mayHandle,
+      })
+    : null;
+  const [flagsOpenIn, setFlagsOpenIn] = useState<{
+    open: FlagsOpen;
+    scope: string;
+  } | null>(null);
+  const flagsOpen =
+    flagsOpenIn !== null && flagsOpenIn.scope === flagsKey
+      ? flagsOpenIn.open
+      : null;
+  const setFlagsOpen = (open: FlagsOpen | null) =>
+    setFlagsOpenIn(open && flagsKey ? { open, scope: flagsKey } : null);
+  useEffect(() => {
+    setFlagsOpenIn((was) => (was && was.scope !== flagsKey ? null : was));
+  }, [flagsKey]);
+  /** Whether the Assets list has scrolled from its top (the Android flag FAB condenses). */
+  const [listScrolled, setListScrolled] = useState(false);
+  const [tip, setTip] = useState<"waiting" | "showing" | "done">("waiting");
 
   const site = currentSite(session);
   const assets = useAssets(locations, site);
@@ -474,24 +795,93 @@ function Frame({
       ? {
           label: assets.addLabel,
           onPress: assets.add,
+          icon: "plus" as const,
         }
-      : null;
-  const centreBar = !hasAddButton(held);
+      : tab === "assets" &&
+          flags?.mayFlag &&
+          primaryAction("assets", held) === "flag" &&
+          assets.query === null
+        ? {
+            // The flag owns the slot only while it is the main action here.
+            label: assets.asset
+              ? flagCopy.flagNotInHum
+              : flagCopy.flagEquipment,
+            onPress: () =>
+              setFlagsOpen({
+                kind: "raise",
+                start: {
+                  location_id: assets.asset?.location_id ?? assets.level,
+                  near_asset_id: assets.asset?.id ?? null,
+                  name: "",
+                },
+              }),
+            icon: "flag" as const,
+          }
+        : null;
+  const centreBar = flags ? !hasPrimarySlot(held) : !hasAddButton(held);
   const ios = platform === "ios";
   const dark = scheme === "dark";
   const pageColor = ios || dark ? colors.canvas : colors.surfaceElevated;
 
+  const laterBody =
+    status.connection === "offline" ? (later?.offlineBody ?? null) : null;
   useEffect(() => {
     if (!later) return;
-    AccessibilityInfo.announceForAccessibility(later.text);
+    AccessibilityInfo.announceForAccessibility(
+      laterBody ? `${later.text}. ${laterBody}` : later.text,
+    );
     const timer = setTimeout(() => setLater(null), messageDuration);
     return () => clearTimeout(timer);
-  }, [later]);
+  }, [later, laterBody]);
 
   const showMessage = (text: string) => {
     setSheetOpen(false);
     setLater({ text });
   };
+  /** A raised or edited flag: the sheet has closed; `View` opens it in Your flags. */
+  const flagSaved = (saved: FlagSaved) => {
+    setSheetOpen(false);
+    setLater({
+      text: saved.title,
+      offlineBody: saved.offlineBody,
+      action: {
+        label: flagCopy.view,
+        onPress: () => {
+          setLater(null);
+          setFlagsOpen({ kind: "detail", id: saved.id, from: "yours" });
+        },
+      },
+    });
+  };
+
+  // The one-time flag tip, anchored to the flag FAB on an asset page.
+  const tipMemory = flags?.tip;
+  const onAssetPage = tab === "assets" && assets.asset !== undefined;
+  const slotIsFlag = add?.icon === "flag";
+  const covered =
+    sheetOpen || !!screen || accessibilityHidden || flagsOpen !== null;
+  const tipAnchored = flagTipShows({
+    onAssetPage,
+    slotIsFlag,
+    covered,
+    seen: false,
+  });
+  useEffect(() => {
+    if (tip === "showing" && !tipAnchored) setTip("done");
+    if (tip !== "waiting" || !tipMemory) return;
+    if (
+      flagTipShows({
+        onAssetPage,
+        slotIsFlag,
+        covered,
+        seen: tipMemory.seen(),
+      })
+    ) {
+      // Seen once shown: it never shows again for this person.
+      tipMemory.markSeen();
+      setTip("showing");
+    }
+  }, [tip, tipAnchored, tipMemory, onAssetPage, slotIsFlag, covered]);
   useEffect(() => onAssetsVisible(tab === "assets"), [onAssetsVisible, tab]);
   const selectTab = (id: TabId) => {
     if (id !== "inbox") setInboxId(null);
@@ -544,7 +934,7 @@ function Frame({
     !ios && assets.asset && add
       ? barHeight + androidAssetClearance
       : messagesBottom + spacing["3xl"];
-  const rootHeader = (
+  const header = (
     <Header
       session={session}
       status={status}
@@ -552,6 +942,18 @@ function Frame({
       onOpenSheet={() => setSheetOpen(true)}
       onScan={locations.labels?.scan}
     />
+  );
+  const flagEntries =
+    tab === "assets" && flags && (flags.mayFlag || flags.mayHandle) ? (
+      <FlagEntries flags={flags} onOpen={setFlagsOpen} />
+    ) : null;
+  const rootHeader = flagEntries ? (
+    <>
+      {header}
+      {flagEntries}
+    </>
+  ) : (
+    header
   );
 
   return (
@@ -577,11 +979,50 @@ function Frame({
           top={insets.top + spacing.sm}
           bottom={assetsBottom - scrollEndInset}
           scrollEndInset={scrollEndInset}
+          onScrolled={setListScrolled}
           onMessage={showMessage}
           onSettle={(itemId) => {
             setInboxId(itemId);
             selectTab("inbox");
           }}
+          assetFlags={
+            keptPhotos || flags
+              ? (assetId) => (
+                  <AssetFlags
+                    assetId={assetId}
+                    source={{
+                      flags: flags?.flags ?? [],
+                      photoOf:
+                        keptPhotos?.photoOf ?? flags?.photoOf ?? (() => null),
+                      keptOf: keptPhotos?.keptOf,
+                      remotePhoto: keptPhotos?.remotePhoto,
+                      timeZone: site.time_zone,
+                      onOpenFlag: flags
+                        ? (id) => setFlagsOpen({ kind: "detail", id })
+                        : undefined,
+                    }}
+                  />
+                )
+              : undefined
+          }
+          onFlagQuery={
+            flags?.mayFlag
+              ? {
+                  offer: mayEdit
+                    ? flagCopy.noHitsOfferHandler
+                    : flagCopy.noHitsOffer,
+                  flag: (query) =>
+                    setFlagsOpen({
+                      kind: "raise",
+                      start: {
+                        location_id: assets.level,
+                        near_asset_id: null,
+                        name: query,
+                      },
+                    }),
+                }
+              : undefined
+          }
         />
       ) : (
         <>
@@ -605,7 +1046,7 @@ function Frame({
                 <SyncPill status={status} />
               </View>
             ) : (
-              rootHeader
+              header
             )}
           </View>
           <ScrollView
@@ -630,6 +1071,10 @@ function Frame({
               actions={{
                 ...inbox.actions,
                 openRecord: (record) => {
+                  if (record.table === "equipment_flag") {
+                    setFlagsOpen({ kind: "detail", id: record.id });
+                    return;
+                  }
                   if (record.table === "asset") assets.openAsset(record.id);
                   else assets.open(record.id);
                   selectTab("assets");
@@ -688,11 +1133,26 @@ function Frame({
         ) : null}
         {later ? (
           <MessageCard
-            message={{ kind: "later", text: later.text }}
-            onAction={() => setLater(null)}
+            message={{ kind: "later", ...later, body: laterBody }}
+            onAction={later.action?.onPress ?? (() => setLater(null))}
           />
         ) : null}
       </View>
+      {tip === "showing" && tipAnchored && assets.asset ? (
+        <FlagTip
+          title={flagCopy.flagNotInHum}
+          body={flagCopy.tipBody(
+            assets.asset.name,
+            locations.nameOf(assets.asset.location_id),
+          )}
+          bottom={
+            ios
+              ? bottomInset + (barHeight + fabSize) / 2 + spacing.unit
+              : fabBottom + fabSize + spacing.sm
+          }
+          onClose={() => setTip("done")}
+        />
+      ) : null}
 
       {ios ? (
         <View
@@ -719,7 +1179,9 @@ function Frame({
           </View>
           {centreBar ? null : (
             <View style={styles.fabSlot}>
-              {add ? <Fab label={add.label} onPress={add.onPress} /> : null}
+              {add ? (
+                <Fab label={add.label} onPress={add.onPress} icon={add.icon} />
+              ) : null}
             </View>
           )}
         </View>
@@ -727,7 +1189,17 @@ function Frame({
         <>
           {add ? (
             <View style={[styles.androidFab, { bottom: fabBottom }]}>
-              <Fab label={add.label} onPress={add.onPress} />
+              {add.icon === "flag" ? (
+                <ExtendedFab
+                  label={add.label}
+                  text={flagCopy.flagEquipment}
+                  icon={add.icon}
+                  extended={!listScrolled}
+                  onPress={add.onPress}
+                />
+              ) : (
+                <Fab label={add.label} onPress={add.onPress} icon={add.icon} />
+              )}
             </View>
           ) : null}
           <View
@@ -750,6 +1222,21 @@ function Frame({
         </>
       )}
 
+      {flags && flagsOpen ? (
+        <FlagsScreen
+          key={flagsKey}
+          data={{ ...flags, onSaved: flagSaved }}
+          open={flagsOpen}
+          status={status}
+          types={locations.types}
+          onOpenAsset={(id) => {
+            setFlagsOpen(null);
+            assets.openAsset(id);
+            selectTab("assets");
+          }}
+          onClose={() => setFlagsOpen(null)}
+        />
+      ) : null}
       <SiteSheet
         visible={sheetOpen && !screen}
         session={session}
@@ -885,6 +1372,14 @@ const styles = StyleSheet.create({
   },
   iosBarCentred: { marginHorizontal: (fabSize + spacing.md) / 2 },
   fabSlot: { width: fabSize, height: fabSize },
+  flagEntries: { paddingHorizontal: screenMargin, paddingTop: spacing.sm },
+  flagEntry: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minHeight: 44,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   fab: {
     width: fabSize,
     height: fabSize,
@@ -892,6 +1387,47 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   androidFab: { position: "absolute", right: screenMargin },
+  extendedFab: { height: fabSize, borderRadius: 16 },
+  extendedFabClip: { flex: 1, borderRadius: 16, overflow: "hidden" },
+  extendedFabPress: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingLeft: extendedFab.padStart,
+  },
+  extendedFabLabel: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: extendedLabelStart,
+    width: fabLabelRoom,
+    justifyContent: "center",
+    alignItems: "flex-start",
+  },
+  fabText: { fontWeight: "500" },
+  tip: {
+    position: "absolute",
+    left: screenMargin,
+    right: screenMargin,
+    alignItems: "flex-end",
+  },
+  tipCard: {
+    width: "100%",
+    maxWidth: tipMaxWidth,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  tipText: { flex: 1, gap: spacing.unit },
+  tipClose: {
+    width: tipClose,
+    height: tipClose,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tipCaret: { marginRight: (fabSize - tipCaret.width) / 2, marginTop: -1 },
   androidBar: { paddingTop: spacing.md, paddingHorizontal: spacing.sm },
   messages: {
     position: "absolute",

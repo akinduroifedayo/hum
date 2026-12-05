@@ -491,11 +491,14 @@ export function AssetRail({
   asset,
   assets,
   qrCard,
+  flags,
 }: {
   siteName: string;
   asset: AssetRow;
   assets: Assets;
   qrCard?: ReactNode;
+  /** The flags added as or attached to this asset (#98), below the QR card. */
+  flags?: ReactNode;
 }) {
   const detail = assets.activeDetail?.ok ? assets.activeDetail.value : null;
   const parents = assets.tree.parents(asset.id);
@@ -658,6 +661,7 @@ export function AssetRail({
           </dl>
         )}
         {assets.railTab === "activity" ? null : qrCard}
+        {assets.railTab === "activity" ? null : flags}
       </div>
     </aside>
   );

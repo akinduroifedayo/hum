@@ -143,10 +143,12 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
   WHEN 'site_ai_setting' THEN 'Settings'
   WHEN 'sync_conflict' THEN 'Conflicts and review'
-  WHEN 'sync_change' THEN 'Conflicts and review' ELSE 'People and roles' END`;
+  WHEN 'sync_change' THEN 'Conflicts and review'
+  WHEN 'equipment_flag' THEN 'Flags' ELSE 'People and roles' END`;
 
 /** The Activity kind of an entry; `changed` is its changed columns. */
 const ACTIVITY_SQL = `CASE
+  WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
   WHEN e.table_name = 'location' AND e.action = 'update' AND cardinality(e.changed) > 0
@@ -247,6 +249,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   const uuid = sql.add(UUID_RE);
   const me = sql.add(viewer.personId);
   const seesAll = sql.add(mayDo(viewer.held, "settleAnyConflict"));
+  const handles = sql.add(mayDo(viewer.held, "handleEquipmentFlag"));
   return `
   raw AS (
     SELECT e.*,
@@ -278,7 +281,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     FROM audit_entry e
     WHERE e.organisation_id = ${org}::uuid
       AND ((e.site_id = ${site}::uuid
-            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'label_print'))
+            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'label_print', 'equipment_flag'))
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person'))
         OR (${people}::boolean AND e.site_id IS NULL
@@ -303,7 +306,10 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   ),
   visible AS (
     SELECT e.* FROM subjects e
-    WHERE (e.table_name NOT IN ('person', 'login', 'sign_in_failure', 'sync_conflict', 'sync_change')
+    WHERE (e.table_name NOT IN ('person', 'login', 'sign_in_failure', 'sync_conflict', 'sync_change', 'equipment_flag')
+           -- Flags: their raiser, and anyone who may handle flags here (rule 9).
+           OR (e.table_name = 'equipment_flag'
+               AND (${handles}::boolean OR e.after_value ->> 'created_by' = ${me}))
            -- Clashes and refused changes: their author, and anyone who may
            -- settle anyone's conflict here (Foundation rule 14).
            OR (e.table_name IN ('sync_conflict', 'sync_change')
@@ -321,7 +327,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       e.table_name IN ('asset_type', 'organisation') AS company_wide,
       coalesce(a.code, l.code, s.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
-        ELSE coalesce(a.name, l.name, s.name, t.name, o.name, p.name) END AS label
+        ELSE coalesce(a.name, l.name, s.name, t.name, o.name, p.name, f.name) END AS label
     FROM visible e
     LEFT JOIN asset a ON e.subject_table = 'asset' AND a.id = e.subject_uuid AND a.site_id = ${site}::uuid
     LEFT JOIN location l ON e.subject_table = 'location' AND l.id = e.subject_uuid AND l.site_id = ${site}::uuid
@@ -329,6 +335,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     LEFT JOIN asset_type t ON e.subject_table = 'asset_type' AND t.id = e.subject_uuid AND t.organisation_id = ${org}::uuid
     LEFT JOIN organisation o ON e.subject_table = 'organisation' AND o.id = e.subject_uuid AND o.id = ${org}::uuid
     LEFT JOIN person p ON e.subject_table = 'person' AND p.id = e.subject_uuid AND p.organisation_id = ${org}::uuid
+    LEFT JOIN equipment_flag f ON e.subject_table = 'equipment_flag' AND f.id = e.subject_uuid AND f.site_id = ${site}::uuid
   )`;
 }
 
@@ -354,7 +361,16 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
         ${
           filter.table === "location"
             ? `OR (e.table_name = 'asset' AND e.action = 'update' AND 'location_id' = ANY (e.changed)
+                   AND ${record} IN (e.before_value ->> 'location_id', e.after_value ->> 'location_id'))
+               OR (e.table_name = 'equipment_flag'
                    AND ${record} IN (e.before_value ->> 'location_id', e.after_value ->> 'location_id'))`
+            : ""
+        }
+        ${
+          filter.table === "asset"
+            ? `OR (e.table_name = 'equipment_flag'
+                   AND ${record} IN (e.after_value ->> 'asset_id', e.after_value ->> 'near_asset_id',
+                                     e.before_value ->> 'asset_id'))`
             : ""
         })`;
     } else
@@ -528,6 +544,8 @@ async function readNames(
         "asset_type_id",
         "access_ended_by",
         "person_id",
+        "asset_id",
+        "near_asset_id",
       ]) {
         const id = value?.[key];
         if (typeof id === "string" && uuid.test(id)) ids.add(id);
@@ -794,6 +812,7 @@ function fieldsOf(
       });
     return fields;
   }
+  if (row.table_name === "equipment_flag") return flagFields(row, names);
   if (row.table_name === "login" && action !== "Email changed") return [];
   if (action === "Access ended" || action === "Access restored") {
     const ended = action === "Access ended";
@@ -898,6 +917,68 @@ function fieldsOf(
   return fields;
 }
 
+const FLAG_STATUS_NAMES: Record<string, string> = {
+  waiting: "Waiting",
+  added: "Added",
+  dismissed: "Dismissed",
+};
+
+/** A flag's entry: what was sent, and how it was handled. A photo shows as words, never bytes. */
+function flagFields(
+  row: Row,
+  names: Map<string, { name: string; code: string | null }>,
+): AuditField[] {
+  const before = row.action === "create" ? {} : (row.before_value ?? {});
+  const after = row.after_value;
+  const changed = new Set(
+    row.action === "create" ? Object.keys(after) : row.changed,
+  );
+  const named = (v: unknown) => display("location_id", v, names, false);
+  const text = (v: unknown) => (typeof v === "string" ? v : null);
+  const fields: AuditField[] = [];
+  const add = (name: string, was: string | null, now: string | null) => {
+    if (was !== now) fields.push({ name, before: was, after: now });
+  };
+  if (changed.has("name")) add("Name", text(before.name), text(after.name));
+  if (changed.has("location_id"))
+    add("Location", named(before.location_id), named(after.location_id));
+  if (changed.has("near_asset_id"))
+    add(
+      "Found on or near",
+      named(before.near_asset_id),
+      named(after.near_asset_id),
+    );
+  if (changed.has("note")) add("Note", text(before.note), text(after.note));
+  if (changed.has("photo_id") && before.photo_id !== after.photo_id)
+    fields.push({
+      name: "Photo",
+      before: null,
+      after: !after.photo_id
+        ? "Removed"
+        : before.photo_id
+          ? "Replaced"
+          : "Added",
+    });
+  if (row.action !== "create" && changed.has("status")) {
+    add(
+      "Status",
+      FLAG_STATUS_NAMES[String(before.status)] ?? null,
+      FLAG_STATUS_NAMES[String(after.status)] ?? null,
+    );
+    if (after.asset_id) add("Asset", null, named(after.asset_id));
+    if (after.withdrawn)
+      add(
+        "Reason",
+        null,
+        `Withdrawn by ${text(after.handled_by_name) ?? ""}`.trim(),
+      );
+    else if (after.reason || before.reason)
+      add("Reason", text(before.reason), text(after.reason));
+    if (after.photo_on_asset) add("Photo kept on the asset", null, "Yes");
+  }
+  return fields;
+}
+
 const onOff = (value: unknown) => (value === false ? "Off" : "On");
 
 function aiFields(row: Row): AuditField[] {
@@ -958,6 +1039,14 @@ function actionOf(row: Row, viewer: Viewer): string {
   const changed = new Set(row.changed);
   if (row.event_kind) return EVENT_ACTIONS[row.event_kind] ?? "Edited";
   switch (row.table_name) {
+    case "equipment_flag":
+      if (row.action === "create") return "Flag raised";
+      if (changed.has("status")) {
+        if (after.status === "added")
+          return after.added_new ? "Asset added from flag" : "Flag attached";
+        return after.withdrawn ? "Flag withdrawn" : "Flag dismissed";
+      }
+      return "Flag edited";
     case "label_print":
       if (after.handoff === "download") return "Downloaded QR label PDF";
       if (after.handoff === "share") return "Opened QR labels to share";

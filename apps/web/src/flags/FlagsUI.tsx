@@ -1,0 +1,1515 @@
+import {
+  type AssetFlagsView,
+  type AssetRow,
+  type AssetState,
+  type AssetType,
+  assetStateLabels,
+  attachChoices,
+  creatableAssetStates,
+  type Flag,
+  type FlagStatus,
+  flagAddTypes,
+  flagNameProblem,
+  flagNoteProblem,
+  flagReasonProblem,
+  isAssetState,
+  MAX_FLAG_PHOTO_LENGTH,
+  mayChangeFlag,
+  mayHandleFlag,
+  suggestedParent,
+} from "@hum/session";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
+import { assetsCopy } from "../assets-copy.ts";
+import { flagPhotoUrl, type RaiseFlag } from "../flags-api.ts";
+import { flagErrorText, flagsCopy as words } from "../flags-copy.ts";
+import {
+  type FlagStart,
+  parentFits,
+  photoFromDataUrl,
+  photoScale,
+  selectedFlag,
+  shownFlags,
+} from "../flags-model.ts";
+import { Icon } from "../shell/Icon.tsx";
+import type { IconId } from "../shell-model.ts";
+import type { Flags } from "./useFlags.ts";
+
+/** A place a flag can sit in: a location with its path. */
+export interface FlagPlace {
+  id: string;
+  name: string;
+  path: string;
+  code: string | null;
+}
+
+/** What the flag views read from the open site. */
+export interface FlagSite {
+  siteName: string;
+  personId: string;
+  timeZone: string;
+  online: boolean;
+  places: readonly FlagPlace[];
+  assets: readonly AssetRow[];
+  /** The organisation's asset types, or null while they load. */
+  catalog: readonly AssetType[] | null;
+  notify: (text: string, done?: boolean) => void;
+  /** Opens an asset's page (an added flag's `Added as` link). */
+  onOpenAsset: (id: string) => void;
+}
+
+const STATUS_ICON: Record<FlagStatus, IconId> = {
+  waiting: "clock",
+  added: "check",
+  dismissed: "ban",
+};
+
+function when(at: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(at));
+}
+
+function placeOf(site: FlagSite, id: string | null): FlagPlace | undefined {
+  return site.places.find((p) => p.id === id);
+}
+
+function assetOf(site: FlagSite, id: string | null): AssetRow | undefined {
+  return site.assets.find((a) => a.id === id);
+}
+
+export function FlagStatusPill({ status }: { status: FlagStatus }) {
+  return (
+    <span className={`flg-pill is-${status}`}>
+      <Icon id={STATUS_ICON[status]} size={12} />
+      {words.status[status]}
+    </span>
+  );
+}
+
+/** The tray's entries above the tree: Flags to handle with its count, and Your flags. */
+export function FlagsEntry({
+  flags,
+  open,
+  onOpen,
+}: {
+  flags: Flags;
+  open: "handle" | "yours" | null;
+  onOpen: (list: "handle" | "yours") => void;
+}) {
+  const { load } = flags.state;
+  if (load.kind === "failed") return null;
+  const view = load.kind === "loaded" ? load.view : null;
+  if (view && !view.may_handle && !view.may_flag) return null;
+  return (
+    <nav className="flg-entries" aria-label={words.toHandle}>
+      {view === null || view.may_handle ? (
+        <button
+          type="button"
+          className={`flg-entry${open === "handle" ? " is-selected" : ""}`}
+          aria-current={open === "handle" ? "page" : undefined}
+          onClick={() => onOpen("handle")}
+        >
+          <Icon id="flag" size={14} />
+          <span>{words.toHandle}</span>
+          {view ? (
+            <span className="flg-count">{view.waiting_count}</span>
+          ) : (
+            <span className="flg-count is-skeleton" aria-hidden="true" />
+          )}
+        </button>
+      ) : null}
+      {view?.may_flag ? (
+        <button
+          type="button"
+          className={`flg-entry${open === "yours" ? " is-selected" : ""}`}
+          aria-current={open === "yours" ? "page" : undefined}
+          onClick={() => onOpen("yours")}
+        >
+          <Icon id="person" size={14} />
+          <span>{words.yours}</span>
+        </button>
+      ) : null}
+    </nav>
+  );
+}
+
+/** The work sheet while a flag list is open. */
+export function FlagsSheet({
+  flags,
+  site,
+  onClose,
+  rail,
+}: {
+  flags: Flags;
+  site: FlagSite;
+  onClose: () => void;
+  /** The open flag's rail, under the list on a compact screen; null beside it. */
+  rail?: ReactNode;
+}) {
+  const { state, dispatch } = flags;
+  const sheetRef = useRef<HTMLElement>(null);
+  const inline = rail !== undefined && rail !== null;
+  // On a compact screen the detail sits under the list: bring it into view.
+  useEffect(() => {
+    if (!inline || state.selected === null) return;
+    sheetRef.current?.querySelector(".flg-rail")?.scrollIntoView({
+      block: "start",
+    });
+  }, [inline, state.selected]);
+  const view = state.load.kind === "loaded" ? state.load.view : null;
+  const shown = shownFlags(state, site.personId);
+  const select = (flag: Flag) => dispatch({ type: "select", id: flag.id });
+  const title = state.list === "handle" ? words.toHandle : words.yours;
+  const row = (flag: Flag) => {
+    const own = state.list === "yours";
+    const linked = own ? assetOf(site, flag.asset_id) : null;
+    return (
+      <tr
+        key={flag.id}
+        className={state.selected === flag.id ? "is-selected" : undefined}
+      >
+        <td>
+          <button
+            type="button"
+            className="flg-row-name"
+            onClick={() => select(flag)}
+          >
+            {flag.name}
+          </button>
+          {linked ? (
+            <button
+              type="button"
+              className="flg-link flg-row-outcome"
+              onClick={() => site.onOpenAsset(linked.id)}
+            >
+              {words.addedAs(linked.code, linked.name)}
+            </button>
+          ) : own && flag.status === "dismissed" ? (
+            <p className="flg-muted flg-row-outcome">{dismissedReason(flag)}</p>
+          ) : null}
+        </td>
+        <td>{placeOf(site, flag.location_id)?.name ?? ""}</td>
+        {state.list === "handle" ? <td>{flag.raised_by_name}</td> : null}
+        <td>{when(flag.raised_at, site.timeZone)}</td>
+        <td>
+          {state.list === "handle" ? (
+            flag.photo_id ? (
+              <img
+                className="flg-thumb"
+                src={flagPhotoUrl(flag.photo_id)}
+                alt={words.photoAlt(flag.name)}
+              />
+            ) : null
+          ) : (
+            <FlagStatusPill status={flag.status} />
+          )}
+        </td>
+      </tr>
+    );
+  };
+  const table = (rows: Flag[]) => (
+    <table className="flg-table">
+      <thead>
+        <tr>
+          <th scope="col">{words.columns.name}</th>
+          <th scope="col">{words.columns.location}</th>
+          {state.list === "handle" ? (
+            <th scope="col">{words.columns.by}</th>
+          ) : null}
+          <th scope="col">{words.columns.when}</th>
+          <th scope="col">
+            {state.list === "handle"
+              ? words.columns.photo
+              : words.columns.status}
+          </th>
+        </tr>
+      </thead>
+      <tbody>{rows.map(row)}</tbody>
+    </table>
+  );
+
+  return (
+    <main ref={sheetRef} className="shell-sheet flg-sheet">
+      <header className="sheet-head">
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={onClose}
+        >
+          <Icon id="tree" size={14} />
+          <span>{site.siteName}</span>
+        </button>
+        <h2 className="hum-type-title-section flg-title">
+          {title}
+          {state.list === "handle" && view ? (
+            <span className="flg-count">{view.waiting_count}</span>
+          ) : null}
+        </h2>
+      </header>
+      <div className="flg-body">
+        {state.list === "handle" ? (
+          <div className="flg-chips">
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary flg-chip"
+              aria-pressed={state.filter.status === "waiting"}
+              onClick={() =>
+                dispatch({
+                  type: "filter",
+                  filter: {
+                    status:
+                      state.filter.status === "waiting" ? "all" : "waiting",
+                  },
+                })
+              }
+            >
+              <Icon id="filter" size={12} />
+              {words.statusChip(state.filter.status)}
+            </button>
+            <label className="flg-chip-select">
+              <span className="flg-visually-hidden">
+                {words.columns.location}
+              </span>
+              <select
+                className="hum-input"
+                value={state.filter.location ?? ""}
+                onChange={(e) =>
+                  dispatch({
+                    type: "filter",
+                    filter: { location: e.target.value || null },
+                  })
+                }
+              >
+                <option value="">{words.locationChip(null)}</option>
+                {site.places.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {words.locationChip(p.name)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        ) : null}
+        {state.load.kind === "loading" ? (
+          <div className="flg-skeleton" aria-busy="true" />
+        ) : state.load.kind === "failed" ? (
+          <div className="loc-failed" role="alert">
+            <p>{words.loadFailed}</p>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={() => void flags.reload()}
+            >
+              {words.tryAgain}
+            </button>
+          </div>
+        ) : "flat" in shown ? (
+          shown.flat.length === 0 ? (
+            <div className="flg-empty" role="status">
+              <p className="flg-empty-title">{words.emptyTitle}</p>
+              <p>{words.emptyBody}</p>
+              {state.filter.status === "waiting" ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={() =>
+                    dispatch({ type: "filter", filter: { status: "all" } })
+                  }
+                >
+                  {words.showHandled}
+                </button>
+              ) : null}
+            </div>
+          ) : (
+            table(shown.flat)
+          )
+        ) : shown.waiting.length + shown.handled.length === 0 ? (
+          <p className="flg-empty">{words.emptyYours}</p>
+        ) : (
+          <>
+            <h3 className="flg-group">
+              {words.waitingGroup(shown.waiting.length)}
+            </h3>
+            {shown.waiting.length > 0 ? table(shown.waiting) : null}
+            <h3 className="flg-group">
+              {words.handledGroup(shown.handled.length)}
+            </h3>
+            {shown.handled.length > 0 ? table(shown.handled) : null}
+          </>
+        )}
+      </div>
+      {rail}
+    </main>
+  );
+}
+
+function dismissedReason(flag: Flag): string {
+  return flag.withdrawn
+    ? words.withdrawnBy(flag.handled_by_name ?? "")
+    : `“${flag.reason ?? ""}”`;
+}
+
+/** The right rail: the open flag, and what this person may do with it. */
+export function FlagRail({ flags, site }: { flags: Flags; site: FlagSite }) {
+  const { state, dispatch } = flags;
+  const flag = selectedFlag(state);
+  const view = state.load.kind === "loaded" ? state.load.view : null;
+  if (!flag || !view)
+    return (
+      <aside className="shell-rail flg-rail" aria-label={words.toHandle} />
+    );
+  const place = placeOf(site, flag.location_id);
+  const near = assetOf(site, flag.near_asset_id);
+  const linked = assetOf(site, flag.asset_id);
+  const mine = flag.raised_by === site.personId;
+  const own = state.list === "yours" && mine;
+  const raisedAt = when(flag.raised_at, site.timeZone);
+  const photo = flag.photo_id ? (
+    <img
+      className="flg-photo"
+      src={flagPhotoUrl(flag.photo_id)}
+      alt={words.photoAlt(flag.name)}
+    />
+  ) : null;
+  const submittedFacts = (
+    <>
+      <dt>{words.location}</dt>
+      <dd>
+        {place?.name ?? ""}
+        {place?.path ? (
+          <span className="flg-muted"> · {place.path}</span>
+        ) : null}
+      </dd>
+      {near ? (
+        <>
+          <dt>{words.near}</dt>
+          <dd>{[near.code, near.name].filter(Boolean).join(" ")}</dd>
+        </>
+      ) : null}
+      {flag.note ? (
+        <>
+          <dt>{words.noteDetail}</dt>
+          <dd>{flag.note}</dd>
+        </>
+      ) : null}
+    </>
+  );
+  const open = (dialog: Parameters<typeof dispatch>[0]) => dispatch(dialog);
+  const refusal = state.refusal?.flag_id === flag.id ? state.refusal : null;
+
+  return (
+    <aside className="shell-rail flg-rail" aria-label={flag.name}>
+      <div className="flg-rail-body">
+        {refusal ? (
+          <section className="flg-refused" role="alert">
+            <p className="flg-refused-title">
+              <span className="flg-review">{words.needsReview}</span>
+              {words.refusedTitle}
+            </p>
+            <p>
+              {words.refusedBody(
+                flag.handled_by_name ?? "",
+                flag.status === "added"
+                  ? words.refusedWhat.added
+                  : words.refusedWhat.dismissed,
+                flag.handled_at ? when(flag.handled_at, site.timeZone) : "",
+              )}
+            </p>
+            {refusal.asset ? (
+              <div className="flg-refused-asset">
+                <p>
+                  {words.refusedAsset(
+                    [refusal.asset.code, refusal.asset.name]
+                      .filter(Boolean)
+                      .join(" "),
+                  )}
+                </p>
+                <p>{words.refusedAssetStays}</p>
+              </div>
+            ) : null}
+            <div className="flg-actions">
+              {refusal.asset &&
+              flag.status === "dismissed" &&
+              !flag.withdrawn ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--primary"
+                  onClick={async () => {
+                    const asset = refusal.asset;
+                    if (!asset) return;
+                    const result = await flags.command(flag, {
+                      kind: "attach",
+                      asset_id: asset.id,
+                      from: "dismissed",
+                    });
+                    if ("left" in result) return;
+                    if (result.ok) {
+                      dispatch({ type: "refusal_done" });
+                      site.notify(words.attached, true);
+                    } else site.notify(flagErrorText(result.error));
+                  }}
+                >
+                  {words.attachThis(refusal.asset.code)}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => dispatch({ type: "refusal_done" })}
+              >
+                {words.leaveIt}
+              </button>
+            </div>
+          </section>
+        ) : null}
+        {own ? null : photo}
+        <FlagStatusPill status={flag.status} />
+        <h2 className="hum-type-title-section flg-rail-title">{flag.name}</h2>
+        {own ? (
+          <p className="flg-muted">{words.youFlagged(raisedAt)}</p>
+        ) : (
+          <dl className="flg-facts">
+            <dt>{words.columns.by}</dt>
+            <dd>{mine ? words.you : flag.raised_by_name}</dd>
+            <dt>{words.columns.when}</dt>
+            <dd>{raisedAt}</dd>
+            {submittedFacts}
+          </dl>
+        )}
+        {flag.status === "added" && flag.asset_id ? (
+          linked ? (
+            <button
+              type="button"
+              className="flg-link"
+              onClick={() => site.onOpenAsset(linked.id)}
+            >
+              <Icon id="link" size={14} />
+              {words.addedAs(linked.code, linked.name)}
+            </button>
+          ) : (
+            <p className="flg-link">
+              <Icon id="link" size={14} />
+              {words.addedAs(null, "")}
+            </p>
+          )
+        ) : null}
+        {flag.status === "dismissed" ? (
+          <section className="flg-why">
+            <h3>{words.whyDismissed}</h3>
+            <p>{dismissedReason(flag)}</p>
+            <p className="flg-muted">
+              {words.handledLine(
+                flag.handled_by_name ?? "",
+                flag.handled_role,
+                flag.handled_at ? when(flag.handled_at, site.timeZone) : "",
+              )}
+            </p>
+            <p className="flg-muted">{words.kept}</p>
+          </section>
+        ) : null}
+        {own ? (
+          <section className="flg-submitted">
+            <h3>{words.whatYouSent}</h3>
+            <dl className="flg-facts">{submittedFacts}</dl>
+            {photo}
+          </section>
+        ) : null}
+        {view.may_handle && mayHandleFlag(flag) ? (
+          <div className="flg-actions is-stacked">
+            <button
+              type="button"
+              className="hum-btn hum-btn--primary"
+              disabled={!site.online}
+              onClick={() =>
+                open({ type: "dialog", dialog: { kind: "add", flag } })
+              }
+            >
+              {words.addFromFlag}
+            </button>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={!site.online}
+              onClick={() =>
+                open({ type: "dialog", dialog: { kind: "attach", flag } })
+              }
+            >
+              {words.attach}
+            </button>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={!site.online}
+              onClick={() =>
+                open({ type: "dialog", dialog: { kind: "dismiss", flag } })
+              }
+            >
+              {words.dismissWithReason}
+            </button>
+          </div>
+        ) : null}
+        {mayChangeFlag(flag, site.personId) ? (
+          <div className="flg-edit-options">
+            <button
+              type="button"
+              className="flg-link"
+              disabled={!site.online}
+              onClick={() =>
+                open({ type: "dialog", dialog: { kind: "edit", flag } })
+              }
+            >
+              <Icon id="pencil" size={14} />
+              {words.editFlag}
+            </button>
+            <button
+              type="button"
+              className="flg-link"
+              disabled={!site.online}
+              onClick={() =>
+                open({ type: "dialog", dialog: { kind: "withdraw", flag } })
+              }
+            >
+              <Icon id="history" size={14} />
+              {words.withdrawFlag}
+            </button>
+            <p className="flg-muted">{words.changeHint}</p>
+          </div>
+        ) : null}
+      </div>
+    </aside>
+  );
+}
+
+/** Every flag dialog, over whatever the shell shows. */
+export function FlagDialogs({ flags, site }: { flags: Flags; site: FlagSite }) {
+  const { dialog } = flags.state;
+  const close = () =>
+    flags.dispatch({ type: "dialog", dialog: { kind: "none" } });
+  switch (dialog.kind) {
+    case "none":
+      return null;
+    case "raise":
+      return (
+        <FlagForm
+          flags={flags}
+          site={site}
+          start={dialog.start}
+          onClose={close}
+        />
+      );
+    case "edit":
+      return (
+        <FlagForm
+          flags={flags}
+          site={site}
+          editing={dialog.flag}
+          onClose={close}
+        />
+      );
+    case "withdraw":
+      return (
+        <WithdrawDialog
+          flags={flags}
+          site={site}
+          flag={dialog.flag}
+          onClose={close}
+        />
+      );
+    case "dismiss":
+      return (
+        <DismissDialog
+          flags={flags}
+          site={site}
+          flag={dialog.flag}
+          onClose={close}
+        />
+      );
+    case "attach":
+      return (
+        <AttachDialog
+          flags={flags}
+          site={site}
+          flag={dialog.flag}
+          onClose={close}
+        />
+      );
+    case "add":
+      return (
+        <AddDialog
+          flags={flags}
+          site={site}
+          flag={dialog.flag}
+          onClose={close}
+        />
+      );
+  }
+}
+
+interface DialogProps {
+  flags: Flags;
+  site: FlagSite;
+  onClose: () => void;
+}
+
+/** Reads a picked photo, shrinks it to 1600 px and returns base64 JPEG. */
+async function readPhoto(file: File): Promise<string | null> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = photoScale(image.naturalWidth, image.naturalHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(image.naturalWidth * scale);
+    canvas.height = Math.round(image.naturalHeight * scale);
+    canvas
+      .getContext("2d")
+      ?.drawImage(image, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.8, 0.6, 0.4]) {
+      const jpeg = photoFromDataUrl(canvas.toDataURL("image/jpeg", quality));
+      if (jpeg && jpeg.length <= MAX_FLAG_PHOTO_LENGTH) return jpeg;
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function FlagForm({
+  flags,
+  site,
+  start,
+  editing,
+  onClose,
+}: DialogProps & { start?: FlagStart; editing?: Flag }) {
+  const [flagId] = useState(() => crypto.randomUUID());
+  const [retry, setRetry] = useState<RaiseFlag | null>(null);
+  const [name, setName] = useState(editing?.name ?? start?.name ?? "");
+  const [location, setLocation] = useState(
+    editing?.location_id ?? start?.location_id ?? site.places[0]?.id ?? "",
+  );
+  const [near, setNear] = useState(
+    editing?.near_asset_id ?? start?.near_asset_id ?? null,
+  );
+  const [note, setNote] = useState(editing?.note ?? "");
+  // A new photo, or null to remove; undefined keeps the flag's own.
+  const [photo, setPhoto] = useState<string | null | undefined>(undefined);
+  const [photoProblem, setPhotoProblem] = useState(false);
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const nameProblem = flagNameProblem(name);
+  const noteProblem = flagNoteProblem(note);
+  const nameError = tried
+    ? nameProblem === "blank"
+      ? words.nameBlank
+      : nameProblem
+        ? words.nameLong
+        : null
+    : null;
+  const hasPhoto =
+    photo === undefined ? Boolean(editing?.photo_id) : photo !== null;
+  const preview = photo
+    ? `data:image/jpeg;base64,${photo}`
+    : photo === undefined && editing?.photo_id
+      ? flagPhotoUrl(editing.photo_id)
+      : null;
+
+  const pick = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const jpeg = await readPhoto(file);
+    setPhotoProblem(jpeg === null);
+    if (jpeg) setPhoto(jpeg);
+  };
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    if (busy || (!retry && (nameProblem || noteProblem || !location))) return;
+    setBusy(true);
+    setProblem(null);
+    const raise = retry ?? {
+      id: flagId,
+      name,
+      location_id: location,
+      near_asset_id: near,
+      note: note.trim() === "" ? null : note,
+      photo: photo ?? null,
+    };
+    const result = editing
+      ? await flags.command(
+          editing,
+          {
+            kind: "edit",
+            changes: {
+              name,
+              location_id: location,
+              near_asset_id: near,
+              note: note.trim() === "" ? null : note,
+              ...(photo === null ? { photo_id: null } : {}),
+            },
+          },
+          photo ?? undefined,
+        )
+      : await flags.raise(raise);
+    setBusy(false);
+    if ("left" in result) return;
+    if (result.ok) {
+      site.notify(editing ? words.edited : words.raised, true);
+      onClose();
+    } else {
+      const mayHaveSaved =
+        result.error.error === "no_connection" ||
+        (result.error.error === "server_error" &&
+          (result.error.status < 300 || result.error.status >= 500));
+      // Replay the same request until Hum confirms whether it saved the flag.
+      setRetry(!editing && (retry !== null || mayHaveSaved) ? raise : null);
+      setProblem(flagErrorText(result.error));
+    }
+  };
+
+  const nearChoices = site.assets.filter(
+    (a) => a.location_id === location && a.state !== "retired",
+  );
+  return (
+    <Modal
+      width={560}
+      title={editing ? words.editTitle : words.formTitle}
+      intro={editing ? words.editIntro : words.formIntro(site.siteName)}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={onSubmit}
+      body={
+        <fieldset
+          className="flg-form-fields at-dialog-stack"
+          disabled={busy || retry !== null}
+        >
+          <Row label={words.name} help={words.nameHelp} error={nameError}>
+            {(control) => (
+              <input
+                {...control}
+                className="hum-input"
+                value={name}
+                // biome-ignore lint/a11y/noAutofocus: the dialog opens to write the name.
+                autoFocus
+                onChange={(e) => setName(e.target.value)}
+              />
+            )}
+          </Row>
+          <Row label={words.location}>
+            {(control) => (
+              <select
+                {...control}
+                className="hum-input"
+                value={location}
+                onChange={(e) => {
+                  setLocation(e.target.value);
+                  setNear(null);
+                }}
+              >
+                {site.places.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {[p.code, p.name].filter(Boolean).join(" ")}
+                    {p.path ? ` · ${p.path}` : ""}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Row>
+          {near !== null || start?.near_asset_id || editing?.near_asset_id ? (
+            <Row label={words.near}>
+              {(control) => (
+                <select
+                  {...control}
+                  className="hum-input"
+                  value={near ?? ""}
+                  onChange={(e) => setNear(e.target.value || null)}
+                >
+                  <option value="">{words.nearNone}</option>
+                  {nearChoices.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {[a.code, a.name].filter(Boolean).join(" ")}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Row>
+          ) : null}
+          <div className="at-row-field">
+            <span className="at-label">{words.photo}</span>
+            {preview ? (
+              <div className="flg-photo-pick">
+                <img className="flg-thumb is-large" src={preview} alt="" />
+                <label className="hum-btn hum-btn--secondary">
+                  {words.retake}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    hidden
+                    onChange={pick}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={() => setPhoto(null)}
+                >
+                  {words.removePhoto}
+                </button>
+              </div>
+            ) : (
+              <label className="hum-btn hum-btn--secondary flg-photo-take">
+                <Icon id="plus" size={14} />
+                {hasPhoto ? words.retake : words.takePhoto}
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  hidden
+                  onChange={pick}
+                />
+              </label>
+            )}
+            {photoProblem ? (
+              <p className="hum-field-error at-error">{words.photoBad}</p>
+            ) : null}
+          </div>
+          <Row
+            label={words.note}
+            error={tried && noteProblem ? words.noteLong : null}
+          >
+            {(control) => (
+              <textarea
+                {...control}
+                className="hum-input at-input"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            )}
+          </Row>
+        </fieldset>
+      }
+      note={problem}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={onClose}
+            disabled={busy}
+          >
+            {words.cancel}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            disabled={busy || !site.online}
+          >
+            {busy
+              ? words.saving
+              : retry
+                ? words.tryAgain
+                : editing
+                  ? words.saveChanges
+                  : words.submit}
+          </button>
+        </>
+      }
+    />
+  );
+}
+
+function WithdrawDialog({
+  flags,
+  site,
+  flag,
+  onClose,
+}: DialogProps & { flag: Flag }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <Modal
+      width={480}
+      title={words.withdrawTitle}
+      intro={words.withdrawBody}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        const result = await flags.command(flag, { kind: "withdraw" });
+        setBusy(false);
+        if ("left" in result) return;
+        if (result.ok) {
+          site.notify(words.withdrawn, true);
+          onClose();
+        } else setProblem(flagErrorText(result.error));
+      }}
+      body={null}
+      note={problem}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={onClose}
+            disabled={busy}
+          >
+            {words.cancel}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            disabled={busy || !site.online}
+          >
+            {words.withdraw}
+          </button>
+        </>
+      }
+    />
+  );
+}
+
+function DismissDialog({
+  flags,
+  site,
+  flag,
+  onClose,
+}: DialogProps & { flag: Flag }) {
+  const [reason, setReason] = useState("");
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const reasonProblem = flagReasonProblem(reason);
+  const error = !tried
+    ? null
+    : reasonProblem === "blank"
+      ? words.reasonBlank(flag.raised_by_name)
+      : reasonProblem
+        ? words.reasonLong
+        : null;
+  return (
+    <Modal
+      width={480}
+      title={words.dismissTitle}
+      intro={words.dismissBody(flag.raised_by_name)}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setTried(true);
+        if (reasonProblem) return;
+        setBusy(true);
+        const result = await flags.command(flag, { kind: "dismiss", reason });
+        setBusy(false);
+        if ("left" in result) return;
+        if (result.ok) {
+          site.notify(words.dismissed, true);
+          onClose();
+        } else if (result.error.error === "flag_handled") onClose();
+        else setProblem(flagErrorText(result.error, flag.raised_by_name));
+      }}
+      body={
+        <Row label={words.reason} error={error}>
+          {(control) => (
+            <textarea
+              {...control}
+              className="hum-input at-input"
+              placeholder={words.reasonPlaceholder}
+              value={reason}
+              // biome-ignore lint/a11y/noAutofocus: the dialog opens to write the reason.
+              autoFocus
+              onChange={(e) => setReason(e.target.value)}
+            />
+          )}
+        </Row>
+      }
+      note={problem}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={onClose}
+            disabled={busy}
+          >
+            {words.cancel}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            disabled={busy || !site.online}
+          >
+            {words.dismissFlag}
+          </button>
+        </>
+      }
+    />
+  );
+}
+
+function AttachDialog({
+  flags,
+  site,
+  flag,
+  onClose,
+}: DialogProps & { flag: Flag }) {
+  const [query, setQuery] = useState("");
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const place = placeOf(site, flag.location_id);
+  const { here, elsewhere } = attachChoices(
+    site.assets,
+    flag.location_id,
+    query,
+  );
+  const picked = assetOf(site, chosen);
+  const origins = new Map<string, Flag>();
+  if (flags.state.load.kind === "loaded") {
+    for (const origin of flags.state.load.view.flags) {
+      if (origin.added_new && origin.asset_id)
+        origins.set(origin.asset_id, origin);
+    }
+  }
+  const types = new Map(site.catalog?.map((type) => [type.id, type.name]));
+  const radio = (a: AssetRow, path?: string) => {
+    const origin = origins.get(a.id);
+    const detail = [
+      a.asset_type_id && types.get(a.asset_type_id),
+      origin?.handled_at &&
+        words.attachedAssetOrigin(
+          origin.raised_by_name,
+          when(origin.handled_at, site.timeZone),
+        ),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return (
+      <li key={a.id}>
+        <label className="flg-choice">
+          <input
+            type="radio"
+            name="flag-attach"
+            checked={chosen === a.id}
+            onChange={() => setChosen(a.id)}
+          />
+          <span className="flg-mono">{a.code}</span>
+          <span className="flg-choice-name">
+            <span>{a.name}</span>
+            {detail ? <span className="flg-muted">{detail}</span> : null}
+          </span>
+          {path ? <span className="flg-muted">{path}</span> : null}
+        </label>
+      </li>
+    );
+  };
+  return (
+    <Modal
+      width={520}
+      title={words.attachTitle}
+      intro={words.attachNote}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!chosen) return;
+        setBusy(true);
+        const result = await flags.command(flag, {
+          kind: "attach",
+          asset_id: chosen,
+          from: "waiting",
+        });
+        setBusy(false);
+        if ("left" in result) return;
+        if (result.ok) {
+          site.notify(words.attached, true);
+          onClose();
+        } else if (result.error.error === "flag_handled") onClose();
+        else setProblem(flagErrorText(result.error));
+      }}
+      body={
+        <>
+          <input
+            type="search"
+            className="hum-input"
+            aria-label={words.attachSearch(site.siteName)}
+            placeholder={words.attachSearch(site.siteName)}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <h3 className="flg-group">
+            {words.attachHere(
+              place?.name ?? "",
+              flag.raised_by_name,
+              here.length,
+            )}
+          </h3>
+          <ul className="flg-choices">{here.map((a) => radio(a))}</ul>
+          {query.trim() !== "" ? (
+            <>
+              <h3 className="flg-group">
+                {words.attachElsewhere(site.siteName, elsewhere.length)}
+              </h3>
+              <ul className="flg-choices">
+                {elsewhere.map((a) =>
+                  radio(a, placeOf(site, a.location_id)?.name),
+                )}
+              </ul>
+            </>
+          ) : null}
+          {here.length + elsewhere.length === 0 ? (
+            <p className="flg-muted">{words.attachNone}</p>
+          ) : null}
+        </>
+      }
+      note={problem}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={onClose}
+            disabled={busy}
+          >
+            {words.cancel}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            disabled={busy || !chosen || !site.online}
+          >
+            {words.attachTo(picked?.code ?? null)}
+          </button>
+        </>
+      }
+    />
+  );
+}
+
+/** A chosen parent, with the words it showed when chosen. */
+interface ParentChoice {
+  id: string;
+  label: string;
+}
+
+function assetLabel(asset: Pick<AssetRow, "code" | "name">): string {
+  return [asset.code, asset.name].filter(Boolean).join(" ");
+}
+
+function parentChoice(
+  assets: readonly AssetRow[],
+  id: string | null,
+): ParentChoice | null {
+  const asset = assets.find((a) => a.id === id);
+  return asset ? { id: asset.id, label: assetLabel(asset) } : null;
+}
+
+function AddDialog({
+  flags,
+  site,
+  flag,
+  onClose,
+}: DialogProps & { flag: Flag }) {
+  const [assetId] = useState(() => crypto.randomUUID());
+  const [name, setName] = useState(flag.name);
+  const [location, setLocation] = useState(flag.location_id);
+  // Set once here and on a location the person picks, never by a refresh,
+  // so a reconnect can't replace their choice.
+  const [parent, setParent] = useState<ParentChoice | null>(() =>
+    parentChoice(
+      site.assets,
+      suggestedParent(flag, flag.location_id, site.assets),
+    ),
+  );
+  const [keepPhoto, setKeepPhoto] = useState(flag.photo_id !== null);
+  const [typeId, setTypeId] = useState("");
+  const [state, setState] = useState<AssetState>("in_service");
+  const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const types = flagAddTypes(site.catalog ?? []);
+  const nameProblem = flagNameProblem(name);
+  const parents = site.assets.filter(
+    (a) => a.location_id === location && a.state !== "retired",
+  );
+  // The chosen parent was removed, moved or retired since it was chosen.
+  const parentGone =
+    parent !== null && !parentFits(parent.id, location, site.assets);
+  return (
+    <Modal
+      width={560}
+      title={words.addTitle}
+      intro={words.addSummary(
+        flag.note,
+        flag.raised_by_name,
+        when(flag.raised_at, site.timeZone),
+      )}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setTried(true);
+        if (nameProblem || parentGone || busy) return;
+        setBusy(true);
+        setProblem(null);
+        const result = await flags.addFromFlag(
+          flag,
+          {
+            id: assetId,
+            name: name.trim(),
+            location_id: location,
+            parent_id: parent?.id ?? null,
+            asset_type_id: typeId || null,
+            state,
+            make: null,
+            model: null,
+            serial_number: null,
+            installed_on: null,
+            field_values: {},
+          },
+          keepPhoto,
+        );
+        setBusy(false);
+        if ("left" in result) return;
+        if (result.ok) {
+          site.notify(words.added, true);
+          onClose();
+        } else if ("asset" in result)
+          setProblem(flagErrorText({ error: "server_error" }));
+        else if (result.error.error === "flag_handled") onClose();
+        else setProblem(flagErrorText(result.error));
+      }}
+      body={
+        <>
+          {flag.photo_id ? (
+            <img
+              className="flg-thumb is-large"
+              src={flagPhotoUrl(flag.photo_id)}
+              alt={words.photoAlt(flag.name)}
+            />
+          ) : null}
+          <Row
+            label={words.name}
+            error={tried && nameProblem ? words.nameBlank : null}
+          >
+            {(control) => (
+              <input
+                {...control}
+                className="hum-input"
+                value={name}
+                // biome-ignore lint/a11y/noAutofocus: the handler tidies the flag's words first.
+                autoFocus
+                onChange={(e) => setName(e.target.value)}
+              />
+            )}
+          </Row>
+          <Row label={assetsCopy.code}>
+            {(control) => (
+              <input
+                {...control}
+                className="hum-input loc-code"
+                readOnly
+                value={assetsCopy.codeGiven}
+              />
+            )}
+          </Row>
+          <Row label={assetsCopy.type} help={assetsCopy.typeHelp}>
+            {(control) => (
+              <select
+                {...control}
+                className="hum-input"
+                disabled={!site.catalog}
+                value={typeId}
+                onChange={(e) => setTypeId(e.target.value)}
+              >
+                <option value="">{assetsCopy.noType}</option>
+                {types.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Row>
+          <Row label={assetsCopy.state}>
+            {(control) => (
+              <select
+                {...control}
+                className="hum-input"
+                value={state}
+                onChange={(e) => {
+                  if (isAssetState(e.target.value)) setState(e.target.value);
+                }}
+              >
+                {creatableAssetStates.map((s) => (
+                  <option key={s} value={s}>
+                    {assetStateLabels[s]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Row>
+          <Row
+            label={words.location}
+            help={words.wherePut(flag.raised_by_name)}
+          >
+            {(control) => (
+              <select
+                {...control}
+                className="hum-input"
+                value={location}
+                onChange={(e) => {
+                  setLocation(e.target.value);
+                  setParent(
+                    parentChoice(
+                      site.assets,
+                      suggestedParent(flag, e.target.value, site.assets),
+                    ),
+                  );
+                }}
+              >
+                {site.places.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {[p.code, p.name].filter(Boolean).join(" ")}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Row>
+          <Row
+            label={words.parent}
+            help={parent ? words.parentFromFlag : undefined}
+            error={tried && parentGone ? assetsCopy.parentGone : null}
+          >
+            {(control) => (
+              <select
+                {...control}
+                className="hum-input"
+                value={parent?.id ?? ""}
+                onChange={(e) =>
+                  setParent(parentChoice(parents, e.target.value || null))
+                }
+              >
+                <option value="">{words.parentNone}</option>
+                {parent && parentGone ? (
+                  <option value={parent.id}>{parent.label}</option>
+                ) : null}
+                {parents.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {assetLabel(a)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Row>
+          {flag.photo_id ? (
+            <label className="flg-check">
+              <input
+                type="checkbox"
+                checked={keepPhoto}
+                onChange={(e) => setKeepPhoto(e.target.checked)}
+              />
+              {words.keepPhoto}
+            </label>
+          ) : null}
+          <p className="flg-muted">{words.addNote}</p>
+        </>
+      }
+      note={problem ?? words.addFooter(flag.raised_by_name)}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={onClose}
+            disabled={busy}
+          >
+            {words.cancel}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            disabled={busy || !site.online}
+          >
+            {words.addAsset}
+          </button>
+        </>
+      }
+    />
+  );
+}
+
+const NO_ASSET_FLAGS: AssetFlagsView = { flags: [], kept_photos: [] };
+
+/**
+ * An asset's flags in its rail: the photo kept on it, for every reader, and
+ * who flagged it, for its raiser and handlers (rule 9).
+ */
+export function AssetFlagsCard({
+  load,
+  timeZone,
+  onOpenFlag,
+}: {
+  load: (onLoaded: (view: AssetFlagsView) => void) => () => void;
+  timeZone: string;
+  /** Opens a flag's detail; each listed flag is one this person may see. */
+  onOpenFlag: (flag: Flag) => void;
+}): ReactNode {
+  const [view, setView] = useState<AssetFlagsView>(NO_ASSET_FLAGS);
+  useEffect(() => load(setView), [load]);
+  const { flags, kept_photos } = view;
+  if (flags.length === 0 && kept_photos.length === 0) return null;
+  return (
+    <section className="lbl-card flg-asset-card" aria-label={words.assetFlags}>
+      <header className="lbl-card-head">
+        <h3>{words.assetFlags}</h3>
+      </header>
+      {kept_photos.map((kept) => (
+        <img
+          key={kept}
+          className="flg-photo"
+          src={flagPhotoUrl(kept)}
+          alt={words.keptPhotoAlt}
+        />
+      ))}
+      <ul className="flg-asset-list">
+        {flags.map((f) => (
+          <li key={f.id}>
+            <button
+              type="button"
+              className="flg-link"
+              onClick={() => onOpenFlag(f)}
+            >
+              <Icon id="flag" size={12} />
+              {words.assetFlagLine(f.raised_by_name, f.added_new)}
+              {f.handled_at ? (
+                <span className="flg-muted">
+                  {" "}
+                  · {when(f.handled_at, timeZone)}
+                </span>
+              ) : null}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
