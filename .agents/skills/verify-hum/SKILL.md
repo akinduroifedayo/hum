@@ -9,6 +9,22 @@ Hum is a pnpm monorepo: a Hono + PostgreSQL server, a React (Vite) web app and a
 
 Paths below are relative to this skill's folder unless they start with `<checkout>`.
 
+```mermaid
+flowchart TD
+    A["0. Scratch checkout<br/>clone, detach at the revision"] --> B["1. Launch<br/>hum-verify.mjs start"]
+    B -->|"HUM_VERIFY_READY &lt;evidence&gt;/run.json"| C["2. Doctor<br/>read-only, exit 0"]
+    B -->|"preflight or readiness fails"| F["Read logs/, fix, start again at 0<br/>with a new evidence directory"]
+    C -->|"exit 1"| R["Resolve the reported issue"]
+    R --> C
+    C --> D{"3. Drive one surface at a time"}
+    D --> W["Web<br/>embedded browser"]
+    D --> I["iPhone 17 Simulator<br/>references/ios.md"]
+    D --> P["Pixel 7 Emulator<br/>references/android.md"]
+    W & I & P --> E["4. Evidence<br/>screenshots, server and audit readbacks"]
+    E --> G["5. Cleanup<br/>SIGINT the launcher, stop owned devices, check ports"]
+    G --> H["run.json state: stopped or failed<br/>cleanup.txt kept"]
+```
+
 ## 0. Scratch checkout
 
 Never verify in someone's working tree or a previous run's checkout. Set `HUM_VERIFY_PARENT` to an existing scratch parent on a disk with room. Run these commands from the source Hum checkout. Set `HUM_VERIFY_REVISION` if you need a revision other than its current HEAD. Keep the host's pnpm store and caches where they already live.

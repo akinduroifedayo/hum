@@ -2,6 +2,20 @@
 
 The foreground launcher writes and updates this receipt. Doctor reads it to confirm the same checkout and live run. The database URL uses the synthetic loopback cluster’s trust login. The fixture password stays in `scripts/dev-fixture.mjs`. Process IDs describe the run for diagnosis.
 
+The launcher moves `state` like this:
+
+```mermaid
+stateDiagram-v2
+    [*] --> starting: preflight passed, receipt written
+    starting --> ready: health, setup and fixture checks pass
+    starting --> stopping: error or stop signal
+    ready --> stopping: Ctrl+C, SIGTERM, dev exited or error
+    stopping --> stopped: teardown confirmed, no error
+    stopping --> failed: any error, or teardown not confirmed
+    stopped --> [*]
+    failed --> [*]
+```
+
 | Field | Meaning |
 | --- | --- |
 | `schema` | `hum-verify-run/1` |
