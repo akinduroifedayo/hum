@@ -33,12 +33,14 @@ export interface MoveRow {
   asks: boolean;
 }
 
+/** With `waiting` photos or recordings Hum hasn't verified, Close isn't offered (WO rule 20). */
 export function moveRows(
   status: WorkOrderStatus,
   may: (action: Action) => boolean,
+  waiting = 0,
 ): MoveRow[] {
   return allowedMoves(status, may)
-    .filter((m) => m.kind !== "reopen")
+    .filter((m) => m.kind !== "reopen" && !(m.kind === "close" && waiting > 0))
     .map((m) => ({
       kind: m.kind,
       to: m.to,
@@ -67,6 +69,18 @@ export function noWorkOrdersOf(
     title: words.noReadTitle,
     body: words.noReadBody(currentSite(session).name),
   };
+}
+
+/** The line Change status shows in place of Close while files are on their way. */
+export function closeWaitsNote(
+  status: WorkOrderStatus,
+  may: (action: Action) => boolean,
+  waiting: number,
+): string | null {
+  return waiting > 0 &&
+    allowedMoves(status, may).some((m) => m.kind === "close")
+    ? words.closeWaits
+    : null;
 }
 
 export function mayReopen(
@@ -102,6 +116,7 @@ export function refusalWhy(
     refusal.detail === "work_order_move_invalid"
   )
     return "moved";
+  if (refusal.detail === "work_order_media_uploading") return "media";
   return "invalid";
 }
 

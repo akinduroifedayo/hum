@@ -12,7 +12,8 @@ export type RefusalReasonText =
   | "moved"
   | "role"
   | "invalid"
-  | "gone";
+  | "gone"
+  | "media";
 
 export const workOrderCopy = {
   workOrders: "Work orders",
@@ -73,6 +74,7 @@ export const workOrderCopy = {
     role: "Your role doesn’t allow that change.",
     invalid: "Hum couldn’t take one of the values.",
     gone: "It isn’t at this site any more.",
+    media: "Hum hadn’t verified every photo and recording on it yet.",
   } satisfies Record<RefusalReasonText, string>,
 
   moveTitle: "Change status",
@@ -169,4 +171,39 @@ export const workOrderCopy = {
     `Includes its ${n} child ${n === 1 ? "asset" : "assets"}`,
   noOpenWork: "No open work on this asset.",
   noWorkHistory: "No closed or cancelled work yet.",
+
+  // Photos and recordings (#160, DESIGN.md #145).
+  photosAndRecordings: "Photos and recordings",
+  photo: "Photo",
+  voiceNote: "Voice note",
+  stopRecording: "Stop recording",
+  recordingNow: "Recording",
+  stoppedAfter: (seconds: number) =>
+    `Stopped, ${seconds} ${Number(seconds) === 1 ? "second" : "seconds"}`,
+  voiceNoteRow: (length: string) => `Voice note, ${length}`,
+  playVoiceNote: (length: string) => `Play voice note, ${length}`,
+  pauseVoiceNote: "Pause voice note",
+  uploadingVerified: (verified: number, total: number) =>
+    `Uploading · ${verified} of ${total} verified`,
+  closeWaits:
+    "Close work order waits until every photo and recording is uploaded and verified.",
+  tooLarge: (what: string, size: string, site: string, max: string) =>
+    `This ${what} is ${size}. ${site} takes files up to ${max}.`,
+  notSaved: (what: string) => `The ${what} didn’t save. Try again.`,
+  aPhoto: "photo",
+  aVoiceNote: "voice note",
+  takePhoto: "Take photo",
+  cameraDenied:
+    "Hum can’t use the camera. Allow it in Settings to add a photo.",
+  microphoneDenied:
+    "Hum can’t use the microphone. Allow it in Settings to record a voice note.",
+  allowCamera: "Allow camera",
+  openSettings: "Open Settings",
+  fileNotWhole: "The file didn’t arrive whole at Hum.",
+  fileMissing: "The file is no longer on this phone.",
+  fileChanged: "The file changed on this phone after it was saved.",
+  fileLimit: (site: string, max: string) => `${site} takes files up to ${max}.`,
+  fileRole: "Your role doesn’t allow adding it.",
+  fileLocked: "The work order was already locked.",
+  fileRefused: "Hum couldn’t take this file.",
 } as const;

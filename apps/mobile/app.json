@@ -23,7 +23,14 @@
         }
       ],
       "./plugins/android-dialog-theme.cjs",
-      "./plugins/android-back-compat.cjs"
+      "./plugins/android-back-compat.cjs",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Hum uses the microphone to record a voice note on a work order.",
+          "enableBackgroundPlayback": false
+        }
+      ]
     ]
   }
 }

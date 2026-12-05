@@ -19,6 +19,11 @@ export function storeFileName(server: string, personId: string): string {
   return `hum-sync-${shortHash(server)}-${personId.replace(/[^A-Za-z0-9-]/g, "")}.db`;
 }
 
+/** The folder a person's photos and recordings wait in until Hum verifies them, by the same rule (#160). */
+export function mediaFolderName(server: string, personId: string): string {
+  return `hum-media-${shortHash(server)}-${personId.replace(/[^A-Za-z0-9-]/g, "")}`;
+}
+
 /**
  * Tells the app when the server refuses the token. A 401 `session_ended`
  * means the session ended; any other 401 means signed out. A dropped
@@ -28,21 +33,26 @@ export function watchSession(
   transport: Transport,
   onLost: (error: "signed_out" | "session_ended") => void,
 ): Transport {
-  const watch =
-    <A, R>(call: (request: A) => Promise<R>) =>
-    async (request: A): Promise<R> => {
-      try {
-        return await call(request);
-      } catch (err) {
-        if (err instanceof TransportError && err.status === 401)
-          onLost(
-            err.error === "session_ended" ? "session_ended" : "signed_out",
-          );
-        throw err;
-      }
-    };
+  const watch = <A, R>(call: (request: A) => Promise<R>) =>
+    watchCall(call, onLost);
   return {
     push: watch((r) => transport.push(r)),
     pull: watch((r) => transport.pull(r)),
+  };
+}
+
+/** One call watched the way `watchSession` watches push and pull (the media routes, #160). */
+export function watchCall<A, R>(
+  call: (request: A) => Promise<R>,
+  onLost: (error: "signed_out" | "session_ended") => void,
+): (request: A) => Promise<R> {
+  return async (request) => {
+    try {
+      return await call(request);
+    } catch (err) {
+      if (err instanceof TransportError && err.status === 401)
+        onLost(err.error === "session_ended" ? "session_ended" : "signed_out");
+      throw err;
+    }
   };
 }

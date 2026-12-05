@@ -246,6 +246,27 @@ const glyphs = {
     strokeWidth: 2,
     shapes: [{ d: "M5 10v4M8.5 7v10M12 4v16M15.5 8v8M19 10.5v3" }],
   },
+  camera: {
+    strokeWidth: 1.8,
+    shapes: [
+      { d: "M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10H4z" },
+      { circle: [12, 12.5, 3.5] },
+    ],
+  },
+  mic: {
+    strokeWidth: 1.8,
+    shapes: [
+      { rect: [9, 3, 6, 11, 3] },
+      { d: "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" },
+    ],
+  },
+  play: { shapes: [{ d: "M8 5.5v13l10.5-6.5z", fill: true }] },
+  pause: {
+    shapes: [
+      { rect: [7, 5, 3.5, 14, 1], fill: true },
+      { rect: [13.5, 5, 3.5, 14, 1], fill: true },
+    ],
+  },
 } satisfies Record<string, Glyph>;
 
 export type IconName = keyof typeof glyphs;

@@ -47,16 +47,19 @@ import {
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import { RowPill } from "../locations/LocationRow";
-import { recordPill, stateTag } from "../locations/view.ts";
+import { recordPill } from "../locations/view.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, screenMargin, sheetLayout } from "../shell/layout.ts";
 import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
+import { Attachments, type PhoneMedia } from "./Attachments";
 import { workOrderCopy as words } from "./copy.ts";
+import { mediaWaiting, workOrderPill } from "./media.ts";
 import {
   barCodeOf,
   cancelReasonOf,
+  closeWaitsNote,
   codeOf,
   historyLine,
   type MoveRow,
@@ -108,6 +111,8 @@ export interface PhoneWorkOrders {
   ) => { fields: string[]; itemId: string | null } | null;
   late: (table: string, id: string) => LateOnRecord | null;
   audit: AuditAccess | null;
+  /** Photos and recordings (#160); absent where the phone can't keep them. */
+  media?: PhoneMedia;
   revision: number;
 }
 
@@ -146,8 +151,8 @@ function StatusChip({ status }: { status: WorkOrderStatus }) {
 }
 
 function SyncTag({ order }: { order: WorkOrderNode }) {
-  if (order.sync === "synced") return null;
-  return <RowPill pill={{ ...stateTag(order.sync), reason: null }} />;
+  const pill = workOrderPill(order.sync, order.media);
+  return pill ? <RowPill pill={pill} /> : null;
 }
 
 export function WorkOrdersList({
@@ -362,7 +367,10 @@ function WorkOrderPage({
     step.kind === "page" ? onClose() : setStep({ kind: "page" });
   useBack(back);
   const events = data.eventsOf(order.id);
-  const rows = moveRows(order.status, data.may);
+  // WO rule 20: Close waits for every photo and recording Hum hasn't verified.
+  const waiting = data.media ? mediaWaiting(data.media.itemsOf(order.id)) : 0;
+  const rows = moveRows(order.status, data.may, waiting);
+  const closeNote = closeWaitsNote(order.status, data.may, waiting);
   const reopenable =
     order.status === "closed" && mayReopen(order.status, data.may);
   const editable = !isLocked(order.status) && data.may("editWorkOrders");
@@ -484,11 +492,7 @@ function WorkOrderPage({
                     {typeLine}
                   </HumText>
                   <RowPill
-                    pill={recordPill(
-                      order.sync === "synced"
-                        ? null
-                        : { ...stateTag(order.sync), reason: null },
-                    )}
+                    pill={recordPill(workOrderPill(order.sync, order.media))}
                   />
                 </View>
                 <HumText
@@ -544,6 +548,9 @@ function WorkOrderPage({
                   value={order.description ?? words.none}
                 />
               </Group>
+              {data.media ? (
+                <Attachments media={data.media} order={order} />
+              ) : null}
             </>
           )}
         </ScrollView>
@@ -578,7 +585,7 @@ function WorkOrderPage({
                   }
                 />
               </View>
-            ) : rows.length > 0 ? (
+            ) : rows.length > 0 || closeNote ? (
               <View style={styles.fill}>
                 <PrimaryButton
                   label={words.changeStatus}
@@ -593,6 +600,7 @@ function WorkOrderPage({
         <MoveSheet
           order={order}
           rows={rows}
+          note={closeNote}
           timeZone={data.timeZone}
           onPick={pick}
           onClose={back}
@@ -779,12 +787,15 @@ function StatusCard({
 function MoveSheet({
   order,
   rows,
+  note,
   timeZone,
   onPick,
   onClose,
 }: {
   order: WorkOrderNode;
   rows: readonly MoveRow[];
+  /** Why Close isn't offered yet (WO rule 20). */
+  note: string | null;
   timeZone: string;
   onPick: (row: MoveRow) => void;
   onClose: () => void;
@@ -877,6 +888,11 @@ function MoveSheet({
               </Press>
             ))}
           </Group>
+          {note ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {note}
+            </HumText>
+          ) : null}
           {ios ? null : (
             <HumText type="body" color={colors.textSecondary}>
               {words.sheetFooter}

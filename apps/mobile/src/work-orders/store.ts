@@ -35,6 +35,8 @@ export interface WorkOrderRefusal {
 export interface WorkOrderNode extends WorkOrder {
   sync: SyncState;
   refusal: WorkOrderRefusal | null;
+  /** Its photos and recordings, and how many Hum has verified (#160). */
+  media: { verified: number; total: number } | null;
 }
 
 export function workOrdersOf(
@@ -48,7 +50,7 @@ export function workOrdersOf(
       made.set(change.record_id, change.made_at);
   const nodes: WorkOrderNode[] = [];
   const pending: WorkOrderEvent[] = [];
-  for (const { record, sync, refusal } of store.recordsWithSync(TABLE)) {
+  for (const { record, sync, refusal, media } of store.recordsWithSync(TABLE)) {
     if (record.site_id !== siteId) continue;
     const at = made.get(record.id) ?? new Date(0).toISOString();
     const unsent =
@@ -86,6 +88,7 @@ export function workOrdersOf(
     nodes.push({
       ...order,
       sync,
+      media,
       refusal: refusal
         ? {
             change_id: refusal.change.change_id,
