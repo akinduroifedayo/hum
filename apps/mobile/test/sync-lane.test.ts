@@ -630,7 +630,11 @@ describe("phone sync lane", () => {
     store.queueSaved();
     const server = hum();
     server.hold = true;
-    const { lane, seen, last } = start(store, server);
+    const { lane, seen, watched, last } = start(store, server, {
+      watch: () =>
+        store.outbox().filter((e) => e.state !== "sent" || e.awaitingCopy)
+          .length,
+    });
     lane.sync();
     await settle();
     assert.deepEqual(last(), {
@@ -660,8 +664,8 @@ describe("phone sync lane", () => {
       failureId: null,
     });
     assert.ok(
-      seen.every((s) => s.uploading === null || s.pending > 0),
-      "never Uploading with nothing queued",
+      seen.every((s, i) => s.uploading === null || Number(watched[i]) > 0),
+      "never Uploading with nothing queued or waiting for Hum's copy",
     );
   });
 

@@ -325,6 +325,8 @@ describe("sync endpoints", () => {
       faults?.setProfile({ dropReplyRate: 0 });
       assert.equal(await phone.engine.push(), true);
       assert.equal(phone.store.outbox()[0]?.receipt?.replayed, true);
+      assert.equal(phone.store.recordSyncState("site", site.id), "uploading");
+      assert.equal(await phone.engine.pull(), true);
       assert.equal(phone.store.recordSyncState("site", site.id), "synced");
       assert.equal((await siteRow(site.id)).version, 2);
     });

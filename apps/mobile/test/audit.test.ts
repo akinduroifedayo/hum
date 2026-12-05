@@ -430,11 +430,13 @@ describe("this phone's own changes in Activity", () => {
     over: Partial<OutboxEntry["change"]>,
     state: OutboxEntry["state"] = "queued",
     receipt: OutboxEntry["receipt"] = null,
+    awaitingCopy = false,
   ): OutboxEntry => ({
     seq: ++seq,
     state,
     receipt,
     attempts: 0,
+    awaitingCopy,
     change: {
       change_id: `c${seq}`,
       table: "asset",
@@ -448,7 +450,7 @@ describe("this phone's own changes in Activity", () => {
     },
   });
 
-  it("shows unsent and refused changes for this record only, newest first", () => {
+  it("shows unsent, applied but not yet pulled, and refused changes for this record only, newest first", () => {
     const entries = [
       out({ fields: { name: "Drive Motor M-304" } }),
       out({ record_id: "a2" }),
@@ -467,11 +469,24 @@ describe("this phone's own changes in Activity", () => {
         reason: "invalid",
         detail: "asset_retired",
       }),
+      out(
+        { fields: { model: "M-7" } },
+        "sent",
+        {
+          change_id: "z",
+          outcome: "applied",
+          record_version: 3,
+          field_versions: {},
+          conflicts: [],
+        },
+        true,
+      ),
     ];
     const edits = localEditsFor(entries, record, words);
     assert.deepEqual(
       edits.map((e) => [e.state, e.title, e.fields, e.refusal]),
       [
+        ["uploading", local.edited, [{ label: "Model", now: "M-7" }], null],
         [
           "needs_review",
           local.edited,

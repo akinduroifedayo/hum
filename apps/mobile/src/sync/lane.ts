@@ -147,10 +147,12 @@ export function syncLane(options: {
           uploading.done + response.receipts.length,
         ),
       };
-      emit();
       return response;
     },
-    pull: (request) => guarded.pull(request),
+    pull(request) {
+      emit();
+      return guarded.pull(request);
+    },
   });
 
   const queueSavedSoon = () => {
