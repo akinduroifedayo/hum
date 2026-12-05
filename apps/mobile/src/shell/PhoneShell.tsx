@@ -1170,7 +1170,7 @@ function Frame({
         </>
       )}
 
-      {tab === "assets" && !large && (ios || (assets.asset && add)) ? (
+      {!large && (ios || (tab === "assets" && assets.asset && add)) ? (
         <View
           pointerEvents="none"
           accessible={false}
