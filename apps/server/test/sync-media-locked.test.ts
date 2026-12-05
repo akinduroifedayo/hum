@@ -55,6 +55,10 @@ test("a photo taken offline on a work order closed meanwhile is refused and kept
         location_id: hall.id,
         title: "Gripper air leak",
         work_type: "breakdown",
+        urgency: "normal",
+        priority: 3,
+        target_from: new Date(),
+        finish_by: new Date(Date.now() + 7 * 24 * 3600 * 1000),
       })
     ).id as string;
   });

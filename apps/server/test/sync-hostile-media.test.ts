@@ -90,6 +90,10 @@ test("phones attach photos and recordings offline, then sync through 503s, lost 
             location_id: hall.id,
             title,
             work_type: "breakdown",
+            urgency: "normal",
+            priority: 3,
+            target_from: new Date(),
+            finish_by: new Date(Date.now() + 7 * 24 * 3600 * 1000),
           })
         ).id,
       );
