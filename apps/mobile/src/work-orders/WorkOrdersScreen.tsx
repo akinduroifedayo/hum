@@ -28,10 +28,12 @@ import { radius, shadows, spacing } from "@hum/tokens";
 import { Children, isValidElement, type ReactNode, useState } from "react";
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
   ScrollView,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -47,7 +49,7 @@ import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import { RowPill } from "../locations/LocationRow";
 import { recordPill, stateTag } from "../locations/view.ts";
 import { Icon } from "../shell/icons";
-import { largeTextScale, screenMargin } from "../shell/layout.ts";
+import { largeTextScale, screenMargin, sheetLayout } from "../shell/layout.ts";
 import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
@@ -389,7 +391,12 @@ function WorkOrderPage({
       presentationStyle="fullScreen"
       onRequestClose={back}
     >
-      <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
+      <View
+        importantForAccessibility={
+          step.kind === "reason" ? "no-hide-descendants" : "auto"
+        }
+        style={[styles.fill, { backgroundColor: colors.canvas }]}
+      >
         <ScreenBar
           title={ios ? null : unbroken(barCodeOf(order))}
           placeholder={order.code === null ? code : undefined}
@@ -569,6 +576,11 @@ function WorkOrderPage({
       {step.kind === "reason" ? (
         <ReasonScreen
           code={code}
+          meta={words.moveMeta(
+            code,
+            order.status,
+            siteClock(order.status_since, data.timeZone),
+          )}
           move={step.move}
           to={step.to}
           onCancel={back}
@@ -752,9 +764,12 @@ function MoveSheet({
   onPick: (row: MoveRow) => void;
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const ios = platform === "ios";
+  const fit = sheetLayout(platform, fontScale);
+  const tallest = height - insets.top - spacing.sm;
   const code = codeOf(order);
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose}>
@@ -767,7 +782,9 @@ function MoveSheet({
           {
             backgroundColor: ios ? colors.canvas : colors.surface,
             paddingBottom: insets.bottom + spacing.md,
+            maxHeight: tallest,
           },
+          fit.detent === "large" && { height: tallest },
         ]}
       >
         {ios ? null : (
@@ -775,72 +792,95 @@ function MoveSheet({
             style={[styles.handle, { backgroundColor: colors.hairlineStrong }]}
           />
         )}
+        {fit.cancel === "top" ? (
+          <View style={styles.sheetBar}>
+            <BarButton label={words.cancel} onPress={onClose} />
+          </View>
+        ) : null}
         <HumText
-          type="body-large"
+          type={ios && fit.detent === "large" ? "title-page" : "body-large"}
           color={colors.textPrimary}
+          accessibilityRole="header"
           style={styles.strong}
         >
           {ios ? words.moveHeader(code, order.status) : words.moveTitle}
         </HumText>
-        {ios ? null : (
-          <HumText type="meta" mono color={colors.textSecondary}>
-            {words.moveMeta(
-              code,
-              order.status,
-              siteClock(order.status_since, timeZone),
-            )}
-          </HumText>
-        )}
-        <Group>
-          {rows.map((row) => (
-            <Press
-              key={row.kind}
-              label={`${row.label}. ${row.effect}`}
-              onPress={() => onPick(row)}
-              style={styles.row}
-            >
-              <View style={styles.fill}>
-                <HumText
-                  type="body-large"
-                  color={
-                    row.kind === "cancel"
-                      ? colors.redlineText
-                      : colors.textPrimary
-                  }
-                  style={styles.strong}
-                >
-                  {row.label}
-                </HumText>
-                <HumText type="body" color={colors.textSecondary}>
-                  {row.effect}
-                </HumText>
-              </View>
-              {row.kind === "cancel" ? null : (
-                <Icon name="chevron-right" size={16} color={colors.textMuted} />
+        <ScrollView
+          style={styles.sheetRows}
+          contentContainerStyle={styles.stack}
+        >
+          {ios ? null : (
+            <HumText type="meta" mono color={colors.textSecondary}>
+              {words.moveMeta(
+                code,
+                order.status,
+                siteClock(order.status_since, timeZone),
               )}
-            </Press>
-          ))}
-        </Group>
-        {ios ? (
+            </HumText>
+          )}
+          <Group>
+            {rows.map((row) => (
+              <Press
+                key={row.kind}
+                label={`${row.label}. ${row.effect}`}
+                onPress={() => onPick(row)}
+                style={styles.row}
+              >
+                <View style={styles.fill}>
+                  <HumText
+                    type="body-large"
+                    color={
+                      row.kind === "cancel"
+                        ? colors.redlineText
+                        : colors.textPrimary
+                    }
+                    style={styles.strong}
+                  >
+                    {row.label}
+                  </HumText>
+                  <HumText type="body" color={colors.textSecondary}>
+                    {row.effect}
+                  </HumText>
+                </View>
+                {row.kind === "cancel" ? null : (
+                  <Icon
+                    name="chevron-right"
+                    size={16}
+                    color={colors.textMuted}
+                  />
+                )}
+              </Press>
+            ))}
+          </Group>
+          {ios ? null : (
+            <HumText type="body" color={colors.textSecondary}>
+              {words.sheetFooter}
+            </HumText>
+          )}
+        </ScrollView>
+        {fit.cancel === "bottom" ? (
           <TextButton label={words.cancel} onPress={onClose} />
-        ) : (
-          <HumText type="body" color={colors.textSecondary}>
-            {words.sheetFooter}
-          </HumText>
-        )}
+        ) : null}
       </View>
     </Modal>
   );
 }
 
+/**
+ * A move that needs a reason: an iOS form sheet, or on Android a Material
+ * full-screen dialog (144-29) drawn in the work order's own window, so it
+ * never opens behind the Change status sheet as that sheet slides away.
+ */
 function ReasonScreen({
   code,
+  meta,
   move,
   to,
   onCancel,
   onSubmit,
 }: {
   code: string;
+  meta: string;
   move: "back" | "cancel" | "reopen";
   to: WorkOrderStatus;
   onCancel: () => void;
@@ -848,6 +888,7 @@ function ReasonScreen({
 }) {
   const { colors, platform } = useShell();
   const insets = useSafeAreaInsets();
+  const ios = platform === "ios";
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const text = reasonScreenOf(move, code, to);
@@ -862,59 +903,69 @@ function ReasonScreen({
             : words.reasonBlank,
       );
   };
+  const dialog = (
+    <KeyboardAvoidingView
+      behavior="padding"
+      style={[
+        styles.fill,
+        {
+          backgroundColor: colors.canvas,
+          paddingTop: ios ? spacing.md : insets.top,
+        },
+      ]}
+    >
+      <View style={styles.nav}>
+        <Press label={text.keep} onPress={onCancel} style={styles.navButton}>
+          <Icon name="close" size={22} color={colors.textPrimary} />
+        </Press>
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          accessibilityRole="header"
+          style={[styles.fill, styles.strong]}
+        >
+          {text.title}
+        </HumText>
+      </View>
+      <ScrollView
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+      >
+        {ios ? null : (
+          <HumText type="meta" mono color={colors.textSecondary}>
+            {meta}
+          </HumText>
+        )}
+        <HumText type="body" color={colors.textSecondary}>
+          {text.intro}
+        </HumText>
+        <Input
+          label={text.label}
+          value={reason}
+          onChange={setReason}
+          multiline
+          error={problem}
+        />
+      </ScrollView>
+      <View
+        style={[
+          styles.formFooter,
+          { paddingBottom: insets.bottom + spacing.md },
+        ]}
+      >
+        <PrimaryButton label={text.act} tone={text.tone} onPress={submit} />
+        <TextButton label={text.keep} tone="neutral" onPress={onCancel} />
+      </View>
+    </KeyboardAvoidingView>
+  );
+  if (!ios) return <View style={StyleSheet.absoluteFill}>{dialog}</View>;
   return (
     <Modal
       animationType="slide"
-      presentationStyle={platform === "ios" ? "formSheet" : "fullScreen"}
+      presentationStyle="formSheet"
       onRequestClose={onCancel}
     >
-      <View
-        style={[
-          styles.fill,
-          {
-            backgroundColor: colors.canvas,
-            paddingTop: platform === "ios" ? spacing.md : insets.top,
-          },
-        ]}
-      >
-        <View style={styles.nav}>
-          <Press label={text.keep} onPress={onCancel} style={styles.navButton}>
-            <Icon name="close" size={22} color={colors.textPrimary} />
-          </Press>
-          <HumText
-            type="body-large"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-            style={[styles.fill, styles.strong]}
-          >
-            {text.title}
-          </HumText>
-        </View>
-        <ScrollView
-          contentContainerStyle={styles.body}
-          keyboardShouldPersistTaps="handled"
-        >
-          <HumText type="body" color={colors.textSecondary}>
-            {text.intro}
-          </HumText>
-          <Input
-            label={text.label}
-            value={reason}
-            onChange={setReason}
-            multiline
-            error={problem}
-          />
-        </ScrollView>
-        <View
-          style={[
-            styles.formFooter,
-            { paddingBottom: insets.bottom + spacing.md },
-          ]}
-        >
-          <PrimaryButton label={text.act} tone={text.tone} onPress={submit} />
-          <TextButton label={text.keep} tone="neutral" onPress={onCancel} />
-        </View>
-      </View>
+      {dialog}
     </Modal>
   );
 }
@@ -963,7 +1014,8 @@ function WorkOrderForm({
       presentationStyle={ios ? "formSheet" : "fullScreen"}
       onRequestClose={onCancel}
     >
-      <View
+      <KeyboardAvoidingView
+        behavior="padding"
         style={[
           styles.fill,
           {
@@ -1104,7 +1156,7 @@ function WorkOrderForm({
             {editing ? words.editFooter : words.formFooter}
           </HumText>
         </ScrollView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -1530,6 +1582,8 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
   },
+  sheetBar: { flexDirection: "row", minHeight: 44 },
+  sheetRows: { flexGrow: 1, flexShrink: 1 },
   handle: {
     alignSelf: "center",
     width: 32,

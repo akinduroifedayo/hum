@@ -13,6 +13,7 @@ import {
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { sheetLayout } from "../src/shell/layout.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import {
   barCodeOf,
@@ -360,6 +361,29 @@ describe("Change status on the phone (144-21, 144-37)", () => {
     assert.ok(mayReopen("closed", as("Supervisor")));
     assert.ok(!mayReopen("closed", as("Planner")));
     assert.deepEqual(moveRows("approved", as("Viewer")), []);
+  });
+
+  it("opens Change status tall at accessibility sizes, with Cancel in the iOS top bar", () => {
+    assert.deepEqual(sheetLayout("ios", 1), {
+      detent: "fit",
+      cancel: "bottom",
+    });
+    assert.deepEqual(sheetLayout("ios", 1.786), {
+      detent: "large",
+      cancel: "top",
+    });
+    assert.deepEqual(sheetLayout("ios", 3.571), {
+      detent: "large",
+      cancel: "top",
+    });
+    assert.deepEqual(sheetLayout("android", 1.3), {
+      detent: "fit",
+      cancel: null,
+    });
+    assert.deepEqual(sheetLayout("android", 2), {
+      detent: "large",
+      cancel: null,
+    });
   });
 
   it("names who closes after Complete", () => {

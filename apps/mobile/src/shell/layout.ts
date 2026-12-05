@@ -93,6 +93,25 @@ export function barShowsTitle(platform: NativePlatform, fontScale: number) {
   return fontScale < barTitleHiddenFrom[platform];
 }
 
+/**
+ * A bottom sheet of choices. It never grows past the safe area, and its rows
+ * scroll. At accessibility sizes it opens at the large detent, and on iOS
+ * its Cancel moves to the top bar so it stays in reach.
+ */
+export function sheetLayout(
+  platform: NativePlatform,
+  fontScale: number,
+): { detent: "fit" | "large"; cancel: "top" | "bottom" | null } {
+  if (platform === "android")
+    return {
+      detent: fontScale >= largeTextScale ? "large" : "fit",
+      cancel: null,
+    };
+  return fontScale >= iosAX1
+    ? { detent: "large", cancel: "top" }
+    : { detent: "fit", cancel: "bottom" };
+}
+
 const monoGlyphWidthRatio = 0.6;
 const monoWidth = (chars: number, size: number, scale: number) =>
   chars * size * monoGlyphWidthRatio * scale;
