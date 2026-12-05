@@ -250,7 +250,9 @@ if (process.argv.includes("--touches")) {
   process.exit(0);
 }
 
-const out = arg("--out") ?? mkdtempSync(path.join(tmpdir(), "hum-sync-model-"));
+const out = arg("--out")
+  ? path.resolve(arg("--out"))
+  : mkdtempSync(path.join(tmpdir(), "hum-sync-model-"));
 mkdirSync(out, { recursive: true });
 const jar = await tlcJar();
 let failed = false;
