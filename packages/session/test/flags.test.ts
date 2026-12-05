@@ -5,13 +5,16 @@ import {
   attachChoices,
   can,
   type Flag,
+  flagAddTypes,
   flagCommandAction,
   flagCommandProblem,
   flagNameProblem,
   flagOf,
   flagPhotoProblem,
   flagReasonProblem,
+  flagsOnAsset,
   flagsToHandle,
+  keptPhotosOn,
   MAX_FLAG_PHOTO_LENGTH,
   mayChangeFlag,
   OPENING_FLAG_FILTER,
@@ -359,5 +362,56 @@ describe("attaching and adding from a flag", () => {
     assert.equal(suggestedParent({ near_asset_id: A1 }, L2, assets), null);
     assert.equal(suggestedParent({ near_asset_id: A3 }, L1, assets), null);
     assert.equal(suggestedParent({ near_asset_id: null }, L1, assets), null);
+  });
+});
+
+describe("an added flag and its asset", () => {
+  const P1 = "00000000-0000-4000-8000-0000000000d1";
+  const P2 = "00000000-0000-4000-8000-0000000000d2";
+  const added = (id: string, over: Partial<Flag>) =>
+    flag(id, {
+      status: "added",
+      asset_id: A1,
+      handled_by: PLANNER,
+      handled_by_name: "Priya Nair",
+      ...over,
+    });
+
+  it("lists the flags added as or attached to the asset, oldest first", () => {
+    const flags = [
+      added(F2, { handled_at: "2026-12-02T10:00:00.000Z" }),
+      added(F1, { handled_at: "2026-12-01T10:00:00.000Z", added_new: true }),
+      added(F3, { asset_id: A2, handled_at: "2026-12-01T09:00:00.000Z" }),
+      flag("00000000-0000-4000-8000-0000000000f4"),
+    ];
+    assert.deepEqual(
+      flagsOnAsset(flags, A1).map((f) => f.id),
+      [F1, F2],
+    );
+    assert.deepEqual(flagsOnAsset(flags, A3), []);
+  });
+
+  it("keeps a photo on the asset only where the handler chose to, each once", () => {
+    const flags = [
+      added(F1, { photo_id: P1, photo_on_asset: true }),
+      added(F2, { photo_id: P2, photo_on_asset: false }),
+    ];
+    assert.deepEqual(keptPhotosOn(flags, A1), [P1]);
+    assert.deepEqual(keptPhotosOn(flags, A1, [P1]), [P1]);
+    // A reader who holds no flag still sees what Hum named for the asset.
+    assert.deepEqual(keptPhotosOn([], A1, [P2]), [P2]);
+  });
+
+  it("offers live types that need no value up front", () => {
+    const types = [
+      { id: "pump", archivedAt: null, fields: [{ required: false }] },
+      { id: "old", archivedAt: "2026-11-01T00:00:00.000Z", fields: [] },
+      { id: "strict", archivedAt: null, fields: [{ required: true }] },
+      { id: "bare", archivedAt: null, fields: [] },
+    ];
+    assert.deepEqual(
+      flagAddTypes(types).map((t) => t.id),
+      ["pump", "bare"],
+    );
   });
 });

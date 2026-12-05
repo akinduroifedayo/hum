@@ -94,6 +94,10 @@ export const flagCopy = {
   wherePut: (name: string) => `Where ${name} said it is.`,
   parent: "Parent asset",
   parentNone: "No parent",
+  parentFromFlag: "Found on or near it, from the flag.",
+  codeNext: "Next free code.",
+  addSummary: (note: string | null, name: string, when: string) =>
+    [note ? `“${note}”` : null, name, when].filter(Boolean).join(" · "),
   keepPhoto: "Keep the flag’s photo on the asset",
   addNote:
     "You can fill in the type’s fields and score criticality on the asset page once it’s added.",
@@ -133,6 +137,11 @@ export const flagCopy = {
   attachThis: (code: string | null) => `Attach this flag to ${code ?? "it"}`,
   leaveIt: "Leave it",
   photoAlt: (name: string) => `Photo flagged as ${name}`,
+
+  assetFlags: "From flags",
+  assetFlagLine: (name: string, addedNew: boolean) =>
+    addedNew ? `Added from ${name}’s flag` : `${name}’s flag attached`,
+  keptPhotoAlt: "Photo kept on this asset from a flag",
 };
 
 /** What a person reads when the phone can't queue their change. */

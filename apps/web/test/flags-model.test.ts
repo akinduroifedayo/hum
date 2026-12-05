@@ -4,6 +4,7 @@ import type { Flag, FlagsView } from "@hum/session";
 import { createFlagsApi, parseFlagError } from "../src/flags-api.ts";
 import { flagErrorText, flagsCopy } from "../src/flags-copy.ts";
 import {
+  flagListFor,
   flagsReducer,
   flagsScope,
   openFlags,
@@ -128,6 +129,45 @@ describe("the flags panel", () => {
     assert.equal(refused.refusal?.asset?.code, "AST-0492");
     assert.equal(selectedFlag(refused)?.status, "dismissed");
     assert.equal(flagsReducer(refused, { type: "refusal_done" }).refusal, null);
+  });
+
+  it("opens an asset's flag in the list it belongs to, added flags shown", () => {
+    const OTHER = "00000000-0000-4000-8000-0000000000c9";
+    const added = flag(1, {
+      status: "added",
+      asset_id: LINE,
+      raised_by: OTHER,
+      raised_by_name: "Dana Ortiz",
+    });
+    const mine = flag(2, { status: "added", asset_id: LINE });
+    assert.equal(flagListFor(added, ME), "handle");
+    assert.equal(flagListFor(mine, ME), "yours");
+    const loaded = flagsReducer(initialFlags, {
+      type: "loaded",
+      key: KEY,
+      view: view([added, mine], true),
+    });
+    const shown = flagsReducer(loaded, {
+      type: "show",
+      flag: added,
+      personId: ME,
+    });
+    assert.equal(shown.list, "handle");
+    assert.equal(shown.filter.status, "all");
+    assert.equal(selectedFlag(shown)?.id, added.id);
+    assert.ok(
+      (shownFlags(shown, ME) as { flat: Flag[] }).flat.some(
+        (f) => f.id === added.id,
+      ),
+    );
+    const own = flagsReducer(loaded, {
+      type: "show",
+      flag: mine,
+      personId: ME,
+    });
+    assert.equal(own.list, "yours");
+    assert.equal(own.filter.status, "waiting");
+    assert.equal(selectedFlag(own)?.id, mine.id);
   });
 
   it("drops answers asked at another site or with other flag roles", () => {

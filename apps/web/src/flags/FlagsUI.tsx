@@ -1,12 +1,18 @@
 import {
   type AssetFlagsView,
   type AssetRow,
+  type AssetState,
+  type AssetType,
+  assetStateLabels,
   attachChoices,
+  creatableAssetStates,
   type Flag,
   type FlagStatus,
+  flagAddTypes,
   flagNameProblem,
   flagNoteProblem,
   flagReasonProblem,
+  isAssetState,
   MAX_FLAG_PHOTO_LENGTH,
   mayChangeFlag,
   mayHandleFlag,
@@ -20,6 +26,7 @@ import {
   useState,
 } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
+import { assetsCopy } from "../assets-copy.ts";
 import { flagPhotoUrl } from "../flags-api.ts";
 import { flagErrorText, flagsCopy as words } from "../flags-copy.ts";
 import {
@@ -49,7 +56,11 @@ export interface FlagSite {
   online: boolean;
   places: readonly FlagPlace[];
   assets: readonly AssetRow[];
+  /** The organisation's asset types, or null while they load. */
+  catalog: readonly AssetType[] | null;
   notify: (text: string, done?: boolean) => void;
+  /** Opens an asset's page (an added flag's `Added as` link). */
+  onOpenAsset: (id: string) => void;
 }
 
 const STATUS_ICON: Record<FlagStatus, IconId> = {
@@ -434,11 +445,22 @@ export function FlagRail({ flags, site }: { flags: Flags; site: FlagSite }) {
             </>
           ) : null}
         </dl>
-        {flag.status === "added" ? (
-          <p className="flg-link">
-            <Icon id="link" size={14} />
-            {words.addedAs(linked?.code ?? null, linked?.name ?? "")}
-          </p>
+        {flag.status === "added" && flag.asset_id ? (
+          linked ? (
+            <button
+              type="button"
+              className="flg-link"
+              onClick={() => site.onOpenAsset(linked.id)}
+            >
+              <Icon id="link" size={14} />
+              {words.addedAs(linked.code, linked.name)}
+            </button>
+          ) : (
+            <p className="flg-link">
+              <Icon id="link" size={14} />
+              {words.addedAs(null, "")}
+            </p>
+          )
         ) : null}
         {flag.status === "dismissed" ? (
           <section className="flg-why">
@@ -1103,9 +1125,12 @@ function AddDialog({
     suggestedParent(flag, flag.location_id, site.assets),
   );
   const [keepPhoto, setKeepPhoto] = useState(flag.photo_id !== null);
+  const [typeId, setTypeId] = useState("");
+  const [state, setState] = useState<AssetState>("in_service");
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const types = flagAddTypes(site.catalog ?? []);
   useEffect(() => {
     setParent(suggestedParent(flag, location, site.assets));
   }, [flag, location, site.assets]);
@@ -1117,7 +1142,11 @@ function AddDialog({
     <Modal
       width={560}
       title={words.addTitle}
-      intro={`${flag.name} · ${flag.raised_by_name}`}
+      intro={words.addSummary(
+        flag.note,
+        flag.raised_by_name,
+        when(flag.raised_at, site.timeZone),
+      )}
       busy={busy}
       onClose={onClose}
       onSubmit={async (e) => {
@@ -1132,8 +1161,8 @@ function AddDialog({
             name: name.trim(),
             location_id: location,
             parent_id: parent,
-            asset_type_id: null,
-            state: "in_service",
+            asset_type_id: typeId || null,
+            state,
             make: null,
             model: null,
             serial_number: null,
@@ -1176,6 +1205,52 @@ function AddDialog({
               />
             )}
           </Row>
+          <Row label={assetsCopy.code} help={words.codeNext}>
+            {(control) => (
+              <input
+                {...control}
+                className="hum-input loc-code"
+                readOnly
+                value={assetsCopy.codeGiven}
+              />
+            )}
+          </Row>
+          <Row label={assetsCopy.type} help={assetsCopy.typeHelp}>
+            {(control) => (
+              <select
+                {...control}
+                className="hum-input"
+                disabled={!site.catalog}
+                value={typeId}
+                onChange={(e) => setTypeId(e.target.value)}
+              >
+                <option value="">{assetsCopy.noType}</option>
+                {types.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Row>
+          <Row label={assetsCopy.state}>
+            {(control) => (
+              <select
+                {...control}
+                className="hum-input"
+                value={state}
+                onChange={(e) => {
+                  if (isAssetState(e.target.value)) setState(e.target.value);
+                }}
+              >
+                {creatableAssetStates.map((s) => (
+                  <option key={s} value={s}>
+                    {assetStateLabels[s]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Row>
           <Row
             label={words.location}
             help={words.wherePut(flag.raised_by_name)}
@@ -1195,7 +1270,10 @@ function AddDialog({
               </select>
             )}
           </Row>
-          <Row label={words.parent}>
+          <Row
+            label={words.parent}
+            help={parent ? words.parentFromFlag : undefined}
+          >
             {(control) => (
               <select
                 {...control}
@@ -1257,31 +1335,48 @@ const NO_ASSET_FLAGS: AssetFlagsView = { flags: [], kept_photos: [] };
  */
 export function AssetFlagsCard({
   load,
+  timeZone,
+  onOpenFlag,
 }: {
   load: (onLoaded: (view: AssetFlagsView) => void) => () => void;
+  timeZone: string;
+  /** Opens a flag's detail; each listed flag is one this person may see. */
+  onOpenFlag: (flag: Flag) => void;
 }): ReactNode {
   const [view, setView] = useState<AssetFlagsView>(NO_ASSET_FLAGS);
   useEffect(() => load(setView), [load]);
   const { flags, kept_photos } = view;
   if (flags.length === 0 && kept_photos.length === 0) return null;
-  const kept = kept_photos[0];
   return (
     <section className="lbl-card flg-asset-card" aria-label={words.assetFlags}>
       <header className="lbl-card-head">
         <h3>{words.assetFlags}</h3>
       </header>
-      {kept ? (
+      {kept_photos.map((kept) => (
         <img
+          key={kept}
           className="flg-photo"
           src={flagPhotoUrl(kept)}
           alt={words.keptPhotoAlt}
         />
-      ) : null}
+      ))}
       <ul className="flg-asset-list">
         {flags.map((f) => (
           <li key={f.id}>
-            <Icon id="flag" size={12} />
-            {words.assetFlagLine(f.raised_by_name, f.added_new)}
+            <button
+              type="button"
+              className="flg-link"
+              onClick={() => onOpenFlag(f)}
+            >
+              <Icon id="flag" size={12} />
+              {words.assetFlagLine(f.raised_by_name, f.added_new)}
+              {f.handled_at ? (
+                <span className="flg-muted">
+                  {" "}
+                  · {when(f.handled_at, timeZone)}
+                </span>
+              ) : null}
+            </button>
           </li>
         ))}
       </ul>

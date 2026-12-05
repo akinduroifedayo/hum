@@ -97,6 +97,10 @@ export const flagsCopy = {
   wherePut: (name: string) => `Where ${name} said it is.`,
   parent: "Parent asset",
   parentNone: "No parent",
+  parentFromFlag: "Found on or near it, from the flag.",
+  codeNext: "Next free code.",
+  addSummary: (note: string | null, name: string, when: string) =>
+    [note ? `“${note}”` : null, name, when].filter(Boolean).join(" · "),
   keepPhoto: "Keep the flag’s photo on the asset",
   addNote:
     "You can fill in the type’s fields and score criticality on the asset page once it’s added.",

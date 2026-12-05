@@ -208,7 +208,20 @@
   align-items: center;
   gap: var(--space-sm);
   margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--signal-focus);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.flg-link:hover {
+  text-decoration: underline;
+}
+.flg-link:focus-visible {
+  outline: 2px solid var(--signal-focus);
+  outline-offset: 2px;
 }
 .flg-why,
 .flg-refused,

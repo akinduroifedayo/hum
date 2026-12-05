@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createRecord, withActor } from "@hum/db";
-import { type Flag, type Role, roles } from "@hum/session";
+import { type Flag, flagAddTypes, type Role, roles } from "@hum/session";
 import { count, startSyncHarness } from "./sync-harness.ts";
 
 // The smallest JPEG Hum accepts: the start-of-image marker, in base64.
@@ -481,5 +481,61 @@ test("the same raise sent at once converges on one flag, one photo and matching 
   assert.equal(
     await count(s.h.pool, "SELECT count(*) AS n FROM equipment_flag_photo"),
     3,
+  );
+});
+
+test("adding from a flag keeps the chosen type and state, and Hum gives the next free code", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const flag = (await s.raise("Technician")).body.flag as Flag;
+  // A starter type, read the way the add form's catalog lists it.
+  const rows = await s.h.pool.query<{
+    id: string;
+    archived: Date | null;
+    fields: { required: boolean }[];
+  }>("SELECT id, deleted_at AS archived, fields FROM asset_type ORDER BY name");
+  const [type] = flagAddTypes(
+    rows.rows.map((r) => ({
+      ...r,
+      archivedAt: r.archived?.toISOString() ?? null,
+    })),
+  );
+  assert.ok(type, "a starter type needs no value up front");
+  const assetId = randomUUID();
+  const made = await s.call(
+    "Planner",
+    "POST",
+    `/api/sites/${s.site.id}/assets`,
+    {
+      id: assetId,
+      name: flag.name,
+      location_id: flag.location_id,
+      parent_id: null,
+      asset_type_id: type.id,
+      state: "in_storage",
+      field_values: {},
+    },
+  );
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const { asset } = made.body as unknown as {
+    asset: { code: string; state: string; asset_type_id: string };
+  };
+  assert.match(asset.code, /^AST-\d{4}$/);
+  assert.equal(asset.state, "in_storage");
+  assert.equal(asset.asset_type_id, type.id);
+  const added = await s.call("Planner", "POST", `/api/flags/${flag.id}/add`, {
+    asset_id: assetId,
+    keep_photo: false,
+  });
+  assert.equal(added.body.flag.asset_id, assetId);
+  // The raiser's flag links to the asset, and the asset to the flag.
+  const mine = await s.call(
+    "Technician",
+    "GET",
+    `/api/assets/${assetId}/flags`,
+  );
+  assert.deepEqual(
+    mine.body.flags.map((f) => f.id),
+    [flag.id],
   );
 });

@@ -18,7 +18,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Hum uses the camera to scan QR labels on assets and locations.",
+          "cameraPermission": "Hum uses the camera to scan QR labels on assets and locations, and to take a photo of equipment you flag.",
           "recordAudioAndroid": false
         }
       ],

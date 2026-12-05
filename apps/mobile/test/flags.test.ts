@@ -3,13 +3,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
-import { roles } from "@hum/session";
+import { flagsOnAsset, keptPhotosOn, roles } from "@hum/session";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { assetFlagsOf, flagPhotoSource } from "../src/flags/api.ts";
 import { flagCopy, flagProblemText } from "../src/flags/copy.ts";
 import { pictureSizeFor, usablePhoto } from "../src/flags/photo.ts";
 import { locationFromScan, locationMatches } from "../src/flags/scan.ts";
 import {
+  addAssetFromFlag,
   commandFlag,
   editFlag,
   flagsOf,
@@ -151,6 +153,118 @@ describe("flags on the phone", () => {
       problem: "flag_place_missing",
     });
     assert.equal(store.outbox().length, 0);
+  });
+});
+
+describe("adding an asset from a flag on the phone", () => {
+  const TYPE = "7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d";
+  const PLANNER = { id: ME.id, name: "Priya Nair", role: "Planner" as const };
+
+  it("queues the asset with the chosen type and state, then the add naming it, and links both ways", () => {
+    const store = storeWithLine();
+    const raised = raiseFlag(store, SITE, {
+      name: "Booster pump",
+      location_id: LINE,
+      near_asset_id: null,
+      note: "By the drain",
+      photo: "/9j/4AAQSkZJRg==",
+    });
+    assert.ok(raised.ok);
+    const added = addAssetFromFlag(
+      store,
+      SITE,
+      raised.id,
+      {
+        name: "Booster Pump BP-2",
+        location_id: LINE,
+        parent_id: null,
+        asset_type_id: TYPE,
+        state: "in_storage",
+        make: null,
+        model: null,
+        serial_number: null,
+        installed_on: null,
+        field_values: {},
+      },
+      true,
+      PLANNER,
+    );
+    assert.ok(added.ok);
+    const create = store
+      .outbox()
+      .map((e) => e.change)
+      .find((c) => c.table === "asset");
+    assert.equal(create?.op, "create");
+    assert.equal(create?.fields.asset_type_id, TYPE);
+    assert.equal(create?.fields.state, "in_storage");
+    // The asset goes up before the add that names it, so a refused add leaves it.
+    assert.deepEqual(
+      store.outbox().map((e) => e.change.table),
+      ["equipment_flag_photo", "equipment_flag", "asset", "equipment_flag"],
+    );
+    const flags = flagsOf(store, SITE, PLANNER);
+    assert.equal(flags[0]?.status, "added");
+    assert.equal(flags[0]?.asset_id, added.id);
+    // The asset page lists the flag and the photo kept on it.
+    assert.deepEqual(
+      flagsOnAsset(flags, added.id).map((f) => f.id),
+      [raised.id],
+    );
+    assert.deepEqual(keptPhotosOn(flags, added.id), [flags[0]?.photo_id]);
+  });
+});
+
+describe("photos kept on an asset, from Hum", () => {
+  const ASSET = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
+  const PHOTO = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b";
+
+  it("asks for the open asset's kept photos with the session token", async () => {
+    const seen: { url: string; auth: string | undefined }[] = [];
+    const answer = await assetFlagsOf(
+      "https://hum.example.test",
+      "t0ken",
+      ASSET,
+      {
+        fetch: async (url, init) => {
+          seen.push({
+            url,
+            auth: (init.headers as Record<string, string>).authorization,
+          });
+          return new Response(
+            JSON.stringify({ flags: [], kept_photos: [PHOTO] }),
+            { status: 200 },
+          );
+        },
+      },
+    );
+    assert.deepEqual(answer, {
+      kind: "ok",
+      value: { flags: [], kept_photos: [PHOTO] },
+    });
+    assert.deepEqual(seen, [
+      {
+        url: `https://hum.example.test/api/assets/${ASSET}/flags`,
+        auth: "Bearer t0ken",
+      },
+    ]);
+    const garbled = await assetFlagsOf("https://hum.example.test", "t", ASSET, {
+      fetch: async () => new Response("{}", { status: 200 }),
+    });
+    assert.equal(garbled.kind, "unreachable");
+  });
+
+  it("reads a kept photo through Hum's checked route, never with a token over plain http", () => {
+    assert.deepEqual(
+      flagPhotoSource("https://hum.example.test", "t0ken", PHOTO, false),
+      {
+        uri: `https://hum.example.test/api/flag-photos/${PHOTO}`,
+        headers: { authorization: "Bearer t0ken" },
+      },
+    );
+    assert.equal(
+      flagPhotoSource("http://hum.example.test", "t0ken", PHOTO, false),
+      null,
+    );
   });
 });
 

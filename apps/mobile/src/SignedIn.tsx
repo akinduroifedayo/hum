@@ -58,6 +58,7 @@ import {
 } from "./auth/session-check.ts";
 import { deviceId as loadDeviceId } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
+import { assetFlagsOf, flagPhotoSource } from "./flags/api.ts";
 import type { PhoneFlags } from "./flags/FlagsScreen";
 import {
   addAssetFromFlag,
@@ -429,6 +430,19 @@ export function SignedIn({
   const flagTip = useMemo(
     () => phoneFlagTip(server, personId),
     [server, personId],
+  );
+  // Photos kept on an asset are the asset's, for every reader (#98): the open
+  // asset page asks Hum for them, so pulls never carry a photo to a reader.
+  const keptOnline = connection === "online";
+  const keptOf = useMemo(
+    () =>
+      keptOnline
+        ? async (assetId: string) => {
+            const answer = await assetFlagsOf(server, token, assetId);
+            return answer.kind === "ok" ? answer.value.kept_photos : null;
+          }
+        : undefined,
+    [server, token, keptOnline],
   );
   const flagTree = useMemo(
     () => buildAssetTree(nodes, assetNodes),
@@ -1018,6 +1032,17 @@ export function SignedIn({
         onRetrySync={() => lane.current?.sync("try-again")}
         locations={locations}
         flags={flags}
+        keptPhotos={
+          opened
+            ? {
+                photoOf: (id) => flagPhotoOf(opened, id),
+                keptOf,
+                remotePhoto: keptOnline
+                  ? (id) => flagPhotoSource(server, token, id, devBuild)
+                  : undefined,
+              }
+            : undefined
+        }
         onAssetsVisible={setAssetsVisible}
         inbox={{
           data: inbox,

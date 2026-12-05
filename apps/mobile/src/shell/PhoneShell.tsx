@@ -22,6 +22,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import type { RecordPick } from "../audit/model.ts";
+import { AssetFlags, type AssetFlagsSource } from "../flags/AssetFlags";
 import { flagCopy } from "../flags/copy.ts";
 import {
   type FlagSaved,
@@ -705,6 +706,8 @@ export interface PhoneShellProps {
   sheetFooter?: ReactNode;
   /** Equipment flags at the open site (#98); left out where the person may neither flag nor handle. */
   flags?: PhoneFlags;
+  /** Photos Hum keeps on an asset from flags, which every reader sees (#98). */
+  keptPhotos?: Pick<AssetFlagsSource, "keptOf" | "remotePhoto" | "photoOf">;
 }
 
 export function PhoneShell(props: PhoneShellProps) {
@@ -734,6 +737,7 @@ function Frame({
   inbox,
   sheetFooter,
   flags,
+  keptPhotos,
 }: PhoneShellProps) {
   const { colors, scheme, platform, fontScale } = useShell();
   const insets = useSafeAreaInsets();
@@ -959,6 +963,26 @@ function Frame({
             setInboxId(itemId);
             selectTab("inbox");
           }}
+          assetFlags={
+            keptPhotos || flags
+              ? (assetId) => (
+                  <AssetFlags
+                    assetId={assetId}
+                    source={{
+                      flags: flags?.flags ?? [],
+                      photoOf:
+                        keptPhotos?.photoOf ?? flags?.photoOf ?? (() => null),
+                      keptOf: keptPhotos?.keptOf,
+                      remotePhoto: keptPhotos?.remotePhoto,
+                      timeZone: site.time_zone,
+                      onOpenFlag: flags
+                        ? (id) => setFlagsOpen({ kind: "detail", id })
+                        : undefined,
+                    }}
+                  />
+                )
+              : undefined
+          }
           onFlagQuery={
             flags?.mayFlag
               ? {
@@ -1181,6 +1205,12 @@ function Frame({
           data={{ ...flags, onSaved: flagSaved }}
           open={flagsOpen}
           status={status}
+          types={locations.types}
+          onOpenAsset={(id) => {
+            setFlagsOpen(null);
+            assets.openAsset(id);
+            selectTab("assets");
+          }}
           onClose={() => setFlagsOpen(null)}
         />
       ) : null}

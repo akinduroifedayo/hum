@@ -1,6 +1,7 @@
 import {
   type AssetFlagsView,
   currentSite,
+  type Flag,
   type LabelRecord,
   mayHere,
   type Session,
@@ -54,6 +55,7 @@ import {
 import { useFlags } from "../flags/useFlags.ts";
 import type { FlagsApi } from "../flags-api.ts";
 import { flagsCopy } from "../flags-copy.ts";
+import { flagListFor } from "../flags-model.ts";
 import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
 import { AssetRail } from "../locations/AssetPage.tsx";
@@ -386,7 +388,21 @@ export function Shell({
     online: sites.online,
     places: flagPlaces,
     assets: assets.rows,
+    catalog: assets.catalog,
     notify,
+    onOpenAsset: (id) => {
+      const row = assets.tree.get(id);
+      if (!row) return;
+      setFlagList(null);
+      assets.openAsset(row);
+    },
+  };
+  /** An asset's flag, opened in the list it belongs to for this person. */
+  const openFlag = (flag: Flag) => {
+    const personId = assetTypes.identity.personId;
+    flags.dispatch({ type: "show", flag, personId });
+    setFlagList(flagListFor(flag, personId));
+    if (compact) closeTray();
   };
   const raiseFlag = (start: {
     location_id: string | null;
@@ -641,7 +657,12 @@ export function Shell({
       siteName={site.name}
       flags={
         flagsApi && loadAssetFlags ? (
-          <AssetFlagsCard key={assets.activeAsset.id} load={loadAssetFlags} />
+          <AssetFlagsCard
+            key={assets.activeAsset.id}
+            load={loadAssetFlags}
+            timeZone={site.time_zone}
+            onOpenFlag={openFlag}
+          />
         ) : null
       }
       qrCard={qrCard({

@@ -82,6 +82,8 @@ export type FlagsAction =
   | { type: "list"; list: "handle" | "yours" }
   | { type: "filter"; filter: Partial<FlagListFilter> }
   | { type: "select"; id: string | null }
+  /** Opens one flag from its asset's page, in the list it belongs to here. */
+  | { type: "show"; flag: Flag; personId: string }
   | { type: "dialog"; dialog: FlagDialog }
   | { type: "refusal_done" };
 
@@ -143,6 +145,20 @@ export function flagsReducer(
       return { ...state, filter: { ...state.filter, ...action.filter } };
     case "select":
       return { ...state, selected: action.id, refusal: null };
+    case "show": {
+      const list = flagListFor(action.flag, action.personId);
+      return {
+        ...state,
+        list,
+        // Handler lists open on waiting flags; an added one needs the rest.
+        filter:
+          list === "handle" && action.flag.status !== "waiting"
+            ? { ...state.filter, status: "all" }
+            : state.filter,
+        selected: action.flag.id,
+        refusal: null,
+      };
+    }
     case "dialog":
       return { ...state, dialog: action.dialog };
     case "saved":
@@ -171,6 +187,14 @@ export function flagsReducer(
     case "refusal_done":
       return { ...state, refusal: null };
   }
+}
+
+/** Where a flag opens: Your flags for its raiser, else Flags to handle. */
+export function flagListFor(
+  flag: Pick<Flag, "raised_by">,
+  personId: string,
+): "handle" | "yours" {
+  return flag.raised_by === personId ? "yours" : "handle";
 }
 
 /** The rows the panel lists now. */

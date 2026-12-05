@@ -1,7 +1,12 @@
 import {
+  type AssetState,
+  type AssetType,
+  assetStateLabels,
   attachChoices,
+  creatableAssetStates,
   type FlagEdit,
   type FlagStatus,
+  flagAddTypes,
   flagNameProblem,
   flagReasonProblem,
   type LabelRecord,
@@ -28,9 +33,11 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { assetCopy } from "../assets/copy.ts";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import type { PhoneLabelOutcome, PhoneScan } from "../labels/lookup.ts";
 import { ScanScreen } from "../labels/ScanScreen";
+import { locations as locationWords } from "../locations/copy.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import type { ShellStatus } from "../shell/sync.ts";
@@ -167,12 +174,18 @@ export function FlagsScreen({
   data,
   open,
   status,
+  types,
+  onOpenAsset,
   onClose,
 }: {
   data: PhoneFlags;
   open: FlagsOpen;
   /** The shell's sync status, for the scanner's pill. */
   status: ShellStatus;
+  /** The organisation's asset types on this phone, or null while unknown. */
+  types: readonly AssetType[] | null;
+  /** Leaves the flag screens for an asset's page (an added flag's link). */
+  onOpenAsset: (id: string) => void;
   onClose: () => void;
 }) {
   const { colors, platform } = useShell();
@@ -234,6 +247,7 @@ export function FlagsScreen({
             })
           }
           onAdd={() => go({ kind: "add", id: flag.id })}
+          onOpenAsset={onOpenAsset}
           onAttach={() => go({ kind: "attach", id: flag.id })}
           onDismiss={() => go({ kind: "dismiss", id: flag.id })}
         />
@@ -257,7 +271,9 @@ export function FlagsScreen({
       break;
     case "add": {
       const flag = flagById(step.id);
-      body = flag ? <AddForm data={data} flag={flag} onDone={back} /> : null;
+      body = flag ? (
+        <AddForm data={data} flag={flag} types={types} onDone={back} />
+      ) : null;
       break;
     }
     case "attach": {
@@ -485,11 +501,13 @@ function FlagDetail({
   onAdd,
   onAttach,
   onDismiss,
+  onOpenAsset,
 }: {
   data: PhoneFlags;
   flag: FlagNode;
   onEdit: () => void;
   onAdd: () => void;
+  onOpenAsset: (id: string) => void;
   onAttach: () => void;
   onDismiss: () => void;
 }) {
@@ -594,12 +612,22 @@ function FlagDetail({
           )}
         </HumText>
       )}
-      {flag.status === "added" ? (
-        <HumText type="body" color={colors.focus}>
-          {words.addedAs(
-            [linked?.code, linked?.name].filter(Boolean).join(" "),
+      {flag.status === "added" && linked ? (
+        <Press
+          label={words.addedAs(
+            [linked.code, linked.name].filter(Boolean).join(" "),
           )}
-        </HumText>
+          role="link"
+          onPress={() => onOpenAsset(linked.id)}
+          style={styles.link}
+        >
+          <HumText type="body-large" color={colors.focus} style={styles.fill}>
+            {words.addedAs(
+              [linked.code, linked.name].filter(Boolean).join(" "),
+            )}
+          </HumText>
+          <Icon name="chevron-right" size={14} color={colors.focus} />
+        </Press>
       ) : null}
       {flag.status === "dismissed" ? (
         <View style={[styles.card, { backgroundColor: colors.surfaceSubtle }]}>
@@ -1148,14 +1176,18 @@ function FlagForm({
 function AddForm({
   data,
   flag,
+  types,
   onDone,
 }: {
   data: PhoneFlags;
   flag: FlagNode;
+  types: readonly AssetType[] | null;
   onDone: () => void;
 }) {
   const { colors } = useShell();
   const [name, setName] = useState(flag.name);
+  const [typeId, setTypeId] = useState<string | null>(null);
+  const [state, setState] = useState<AssetState>("in_service");
   const [location, setLocation] = useState(flag.location_id);
   const [parent, setParent] = useState<string | null>(
     suggestedParent(flag, flag.location_id, data.assets),
@@ -1177,8 +1209,8 @@ function AddForm({
         name: name.trim(),
         location_id: location,
         parent_id: parent,
-        asset_type_id: null,
-        state: "in_service",
+        asset_type_id: typeId,
+        state,
         make: null,
         model: null,
         serial_number: null,
@@ -1199,7 +1231,48 @@ function AddForm({
           accessibilityLabel={words.photoAlt(flag.name)}
         />
       ) : null}
+      <HumText type="body" color={colors.textSecondary}>
+        {words.addSummary(
+          flag.note,
+          flag.raised_by_name,
+          when(flag.raised_at, data.timeZone),
+        )}
+      </HumText>
       <Input label={words.name} value={name} onChange={setName} />
+      <View style={styles.field}>
+        <HumText type="body" color={colors.textSecondary}>
+          {assetCopy.code}
+        </HumText>
+        <HumText type="body-large" color={colors.textPrimary}>
+          {locationWords.codeLater}
+        </HumText>
+        <HumText type="body" color={colors.textSecondary}>
+          {words.codeNext}
+        </HumText>
+      </View>
+      {types ? (
+        <Choice
+          label={assetCopy.type}
+          value={typeId}
+          options={[
+            { value: null, label: assetCopy.none },
+            ...flagAddTypes(types).map((t) => ({
+              value: t.id as string | null,
+              label: t.name,
+            })),
+          ]}
+          onChange={setTypeId}
+        />
+      ) : null}
+      <Choice
+        label={assetCopy.state}
+        value={state}
+        options={creatableAssetStates.map((id) => ({
+          value: id,
+          label: assetStateLabels[id],
+        }))}
+        onChange={setState}
+      />
       <Choice
         label={words.location}
         value={location}
@@ -1228,6 +1301,11 @@ function AddForm({
         ]}
         onChange={setParent}
       />
+      {parent ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {words.parentFromFlag}
+        </HumText>
+      ) : null}
       {flag.photo_id ? (
         <View style={styles.inline}>
           <HumText
@@ -1405,6 +1483,12 @@ const styles = StyleSheet.create({
   body: { padding: screenMargin, gap: spacing.lg },
   stack: { gap: spacing.md },
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  link: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: 44,
+  },
   group: { gap: spacing.sm },
   groupBox: {
     borderWidth: StyleSheet.hairlineWidth,

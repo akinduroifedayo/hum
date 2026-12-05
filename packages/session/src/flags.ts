@@ -564,3 +564,53 @@ export function suggestedParent(
     ? near.id
     : null;
 }
+
+/**
+ * The types `Add asset from this flag` offers: live ones that ask for no
+ * value up front. The form has no type fields; they're filled in on the
+ * asset page once it's added, so a type that requires one can't be picked
+ * here.
+ */
+export function flagAddTypes<
+  T extends {
+    archivedAt: string | null;
+    fields: readonly { required: boolean }[];
+  },
+>(types: readonly T[]): T[] {
+  return types.filter(
+    (type) => type.archivedAt === null && !type.fields.some((f) => f.required),
+  );
+}
+
+/**
+ * The flags an asset page lists (rule 9): the ones added as or attached to
+ * it that this person already holds, so a flag's details reach only its
+ * raiser and handlers. Oldest first, as Hum lists them.
+ */
+export function flagsOnAsset<F extends Flag>(
+  flags: readonly F[],
+  assetId: string,
+): F[] {
+  return flags
+    .filter((f) => f.status === "added" && f.asset_id === assetId)
+    .sort(
+      (a, b) =>
+        (a.handled_at ?? "").localeCompare(b.handled_at ?? "") ||
+        a.id.localeCompare(b.id),
+    );
+}
+
+/**
+ * The photos kept on an asset: those Hum named for it, then any a flag this
+ * person holds kept there, each once.
+ */
+export function keptPhotosOn(
+  flags: readonly Flag[],
+  assetId: string,
+  fromHum: readonly string[] = [],
+): string[] {
+  const local = flagsOnAsset(flags, assetId)
+    .filter((f) => f.photo_on_asset && f.photo_id !== null)
+    .map((f) => f.photo_id as string);
+  return [...new Set([...fromHum, ...local])];
+}

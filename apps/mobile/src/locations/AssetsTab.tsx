@@ -257,6 +257,7 @@ export function AssetsTab({
   onMessage,
   onSettle,
   onFlagQuery,
+  assetFlags,
 }: {
   assets: Assets;
   data: AssetsData;
@@ -274,6 +275,8 @@ export function AssetsTab({
   onMessage: (text: string) => void;
   /** The flag offer under a search that found nothing (#98). */
   onFlagQuery?: { offer: string; flag: (query: string) => void };
+  /** An asset's `From flags` section (#98): kept photos and the flags behind it. */
+  assetFlags?: (assetId: string) => ReactNode;
 }) {
   const { platform, colors, reduceMotion } = useShell();
   const {
@@ -789,6 +792,7 @@ export function AssetsTab({
                       }
                     />
                   )}
+                  {showActivity ? null : assetFlags?.(asset.id)}
                   {showActivity ? null : (
                     <LabelActions
                       labels={data.labels}
