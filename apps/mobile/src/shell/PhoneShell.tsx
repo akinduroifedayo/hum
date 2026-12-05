@@ -526,13 +526,20 @@ function Frame({
   const messagesBottom = ios
     ? barHeight + bottomInset + spacing.md
     : fabBottom + (add ? fabSize + spacing.lg : 0);
-  const contentInset = fontScale >= largeTextScale ? messagesBottom : 0;
   useEffect(() => {
     if (!ios) onExportNoticeBottom?.(messagesBottom);
   }, [ios, messagesBottom, onExportNoticeBottom]);
 
   // #53: leave a 16dp gap above and below the 56dp Android child-asset button.
   const androidAssetClearance = fabSize + 2 * spacing.lg;
+  const large = fontScale >= largeTextScale;
+  const scrollEndInset = large
+    ? ios
+      ? messagesBottom
+      : add
+        ? androidAssetClearance
+        : 0
+    : 0;
   const assetsBottom =
     !ios && assets.asset && add
       ? barHeight + androidAssetClearance
@@ -557,7 +564,6 @@ function Frame({
         styles.fill,
         {
           backgroundColor: pageColor,
-          paddingBottom: contentInset,
         },
       ]}
     >
@@ -569,7 +575,8 @@ function Frame({
           mayEdit={mayEdit}
           rootHeader={rootHeader}
           top={insets.top + spacing.sm}
-          bottom={assetsBottom - contentInset}
+          bottom={assetsBottom - scrollEndInset}
+          scrollEndInset={scrollEndInset}
           onMessage={showMessage}
           onSettle={(itemId) => {
             setInboxId(itemId);
@@ -603,10 +610,12 @@ function Frame({
           </View>
           <ScrollView
             key={inboxDetail ? inboxId : site.id}
-            style={styles.fill}
+            style={[styles.fill, { marginBottom: scrollEndInset }]}
             contentContainerStyle={[
               styles.body,
-              { paddingBottom: messagesBottom - contentInset + spacing["3xl"] },
+              {
+                paddingBottom: messagesBottom - scrollEndInset + spacing["3xl"],
+              },
             ]}
           >
             <InboxTab
@@ -631,7 +640,7 @@ function Frame({
         </>
       )}
 
-      {tab === "assets" && (ios || (assets.asset && add)) ? (
+      {tab === "assets" && !large && (ios || (assets.asset && add)) ? (
         <View
           pointerEvents="none"
           accessible={false}
