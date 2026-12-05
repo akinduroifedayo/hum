@@ -25,10 +25,15 @@ import {
   criticalityOf,
   criticalityText,
   fieldKindLabels,
+  hoursText,
   isFieldKind,
   isRole,
+  isWorkOrderStatus,
+  isWorkType,
   roles,
   siteClock,
+  workOrderStatusLabels,
+  workTypeLabels,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -129,6 +134,7 @@ const INTERNAL = [
   "access_generation",
   "criticality_source",
   "criticality_by",
+  "status_since",
   "slot_mode",
   "profile_id",
   "secret",
@@ -148,17 +154,19 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'site_ai_setting' THEN 'Settings'
   WHEN 'sync_conflict' THEN 'Conflicts and review'
   WHEN 'sync_change' THEN 'Conflicts and review'
-  WHEN 'equipment_flag' THEN 'Flags' ELSE 'People and roles' END`;
+  WHEN 'equipment_flag' THEN 'Flags'
+  WHEN 'work_order' THEN 'Work orders' ELSE 'People and roles' END`;
 
 /** The Activity kind of an entry; `changed` is its changed columns. */
 const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
+  WHEN e.table_name = 'work_order' THEN 'Work'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
   WHEN e.table_name = 'location' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['parent_id'] THEN 'State and moves'
   WHEN e.table_name IN ('sync_conflict', 'sync_change')
-       AND e.subject_table IN ('asset', 'location') THEN 'Conflicts'
+       AND e.subject_table IN ('asset', 'location', 'work_order') THEN 'Conflicts'
   WHEN e.table_name = 'asset_type' AND e.action IN ('remove', 'restore') THEN 'Archive'
   WHEN e.table_name = 'asset_type' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['defaults', 'drawing'] THEN 'Defaults and drawing'
@@ -285,7 +293,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     FROM audit_entry e
     WHERE e.organisation_id = ${org}::uuid
       AND ((e.site_id = ${site}::uuid
-            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'label_print', 'equipment_flag'))
+            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'label_print', 'equipment_flag', 'work_order'))
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person'))
         OR (${people}::boolean AND e.site_id IS NULL
@@ -329,9 +337,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   entries AS (
     SELECT e.*, ${KIND_SQL} AS kind, ${ACTIVITY_SQL} AS activity, ${SOURCE_SQL} AS source_label,
       e.table_name IN ('asset_type', 'organisation') AS company_wide,
-      coalesce(a.code, l.code, s.code) AS code,
+      coalesce(a.code, l.code, s.code, w.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
-        ELSE coalesce(a.name, l.name, s.name, t.name, o.name, p.name, f.name) END AS label
+        ELSE coalesce(a.name, l.name, s.name, t.name, o.name, p.name, f.name, w.title) END AS label
     FROM visible e
     LEFT JOIN asset a ON e.subject_table = 'asset' AND a.id = e.subject_uuid AND a.site_id = ${site}::uuid
     LEFT JOIN location l ON e.subject_table = 'location' AND l.id = e.subject_uuid AND l.site_id = ${site}::uuid
@@ -340,6 +348,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     LEFT JOIN organisation o ON e.subject_table = 'organisation' AND o.id = e.subject_uuid AND o.id = ${org}::uuid
     LEFT JOIN person p ON e.subject_table = 'person' AND p.id = e.subject_uuid AND p.organisation_id = ${org}::uuid
     LEFT JOIN equipment_flag f ON e.subject_table = 'equipment_flag' AND f.id = e.subject_uuid AND f.site_id = ${site}::uuid
+    LEFT JOIN work_order w ON e.subject_table = 'work_order' AND w.id = e.subject_uuid AND w.site_id = ${site}::uuid
   )`;
 }
 
@@ -367,14 +376,16 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
             ? `OR (e.table_name = 'asset' AND e.action = 'update' AND 'location_id' = ANY (e.changed)
                    AND ${record} IN (e.before_value ->> 'location_id', e.after_value ->> 'location_id'))
                OR (e.table_name = 'equipment_flag'
-                   AND ${record} IN (e.before_value ->> 'location_id', e.after_value ->> 'location_id'))`
+                   AND ${record} IN (e.before_value ->> 'location_id', e.after_value ->> 'location_id'))
+               OR (e.table_name = 'work_order' AND ${record} = e.after_value ->> 'location_id')`
             : ""
         }
         ${
           filter.table === "asset"
             ? `OR (e.table_name = 'equipment_flag'
                    AND ${record} IN (e.after_value ->> 'asset_id', e.after_value ->> 'near_asset_id',
-                                     e.before_value ->> 'asset_id'))`
+                                     e.before_value ->> 'asset_id'))
+               OR (e.table_name = 'work_order' AND ${record} = e.after_value ->> 'asset_id')`
             : ""
         })`;
     } else
@@ -408,8 +419,11 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
   e.subject_table, e.subject_id, e.changed, e.kind, e.activity,
   e.source_label AS source, e.code, e.label, e.actor_name, e.actor_role,
   e.actor_company_role, e.company_wide,
-  ev.kind AS event_kind, ev.reason AS event_reason, ev.role AS event_role,
-  ev.company_role AS event_company_role, ev.actor_name AS event_actor_name,
+  coalesce(ev.kind, wev.kind) AS event_kind,
+  coalesce(ev.reason, wev.reason) AS event_reason,
+  coalesce(ev.role, wev.role) AS event_role,
+  coalesce(ev.company_role, wev.company_role) AS event_company_role,
+  coalesce(ev.actor_name, wev.actor_name) AS event_actor_name,
   ap.name AS current_name`;
 
 async function readRows(
@@ -439,6 +453,14 @@ async function readRows(
        SELECT x.kind, x.reason, x.role, x.company_role, x.actor_name FROM asset_event x
        WHERE e.table_name = 'asset' AND x.asset_id = e.record_id AND x.sync_txid = e.sync_txid
        LIMIT 1) ev ON true
+     LEFT JOIN LATERAL (
+       -- The status event this entry wrote, when it changed the status.
+       SELECT x.kind, x.reason, x.role, x.company_role, x.actor_name FROM work_order_event x
+       WHERE e.table_name = 'work_order' AND x.work_order_id = e.record_id
+         AND x.sync_txid = e.sync_txid AND x.to_status = e.after_value ->> 'status'
+         AND (x.kind = 'created') = (e.action = 'create')
+         AND (e.action = 'create' OR e.before_value ->> 'status' IS DISTINCT FROM e.after_value ->> 'status')
+       ORDER BY x.created_at DESC LIMIT 1) wev ON true
      LEFT JOIN person ap
        ON ap.id = CASE WHEN e.created_by ~ ${sql.add(UUID_RE)} THEN e.created_by::uuid END
        AND ap.organisation_id = ${sql.add(viewer.organisationId)}::uuid
@@ -550,6 +572,7 @@ async function readNames(
         "person_id",
         "asset_id",
         "near_asset_id",
+        "sub_type_id",
       ]) {
         const id = value?.[key];
         if (typeof id === "string" && uuid.test(id)) ids.add(id);
@@ -584,6 +607,7 @@ async function readNames(
      UNION ALL SELECT id::text, code, name, NULL, NULL FROM location WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM asset_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM person WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM work_sub_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT f ->> 'id', NULL, f ->> 'name', f.ord, f ->> 'kind' = 'choice'
        FROM asset_type t, jsonb_array_elements(t.fields) WITH ORDINALITY AS f(f, ord)
        WHERE $4 AND t.organisation_id = $3 AND f ->> 'id' = ANY ($1::uuid[]::text[])
@@ -702,6 +726,9 @@ const FIELD_NAMES: Record<string, string> = {
   base_value: "Was",
   late_reason: "Why late",
   reject_reason: "Reason",
+  sub_type_id: "Sub-type",
+  estimated_hours: "Estimated duration",
+  asset_id: "Asset",
 };
 
 function fieldName(table: string, key: string): string {
@@ -717,6 +744,8 @@ function fieldName(table: string, key: string): string {
 const LATE_REASONS: Record<string, string> = {
   retired: "After it was Retired",
   access_ended: "After access ended",
+  closed: "After it was Closed",
+  cancelled: "After it was Cancelled",
 };
 
 const STATE_NAMES: Record<string, string> = {
@@ -760,6 +789,11 @@ function display(
     return STATE_NAMES[value] ?? value;
   if (key === "late_reason" && typeof value === "string")
     return LATE_REASONS[value] ?? value;
+  if (key === "work_type" && isWorkType(value)) return workTypeLabels[value];
+  if (key === "status" && isWorkOrderStatus(value))
+    return workOrderStatusLabels[value];
+  if (key === "estimated_hours" && value !== null)
+    return hoursText(Number(value));
   if (key === "criticality") {
     const answers = criticalityOf(value);
     return answers ? criticalityText(answers) : null;
@@ -1114,6 +1148,12 @@ function aiFields(row: Row): AuditField[] {
 }
 
 const EVENT_ACTIONS: Record<string, string> = {
+  created: "Work order created",
+  moved: "Status changed",
+  moved_back: "Moved back one status",
+  cancelled: "Work order cancelled",
+  closed: "Work order closed",
+  reopened: "Work order reopened",
   state: "State changed",
   move: "Moved",
   retire: "Retired",
@@ -1361,6 +1401,7 @@ async function recordProblem(
   switch (table) {
     case "asset":
     case "location":
+    case "work_order":
       return one(`SELECT 1 FROM ${table} WHERE id = $1 AND site_id = $2`, [
         id,
         viewer.siteId,

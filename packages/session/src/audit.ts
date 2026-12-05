@@ -6,7 +6,7 @@ import type { Role } from "./roles.ts";
  * client never sees a raw row.
  */
 
-/** The `Change` filter's kinds in the foundation. */
+/** The `Change` filter's kinds: the foundation's, and Work orders (#155). */
 export const auditKinds = [
   "Assets",
   "Locations",
@@ -14,6 +14,7 @@ export const auditKinds = [
   "Sites",
   "People and roles",
   "Flags",
+  "Work orders",
   "Conflicts and review",
   "Settings",
 ] as const;
@@ -37,22 +38,25 @@ export const auditTables = [
   "site",
   "person",
   "equipment_flag",
+  "work_order",
   "organisation",
 ] as const;
 export type AuditTable = (typeof auditTables)[number];
 
 /**
  * A record's Activity kinds (DESIGN.md, Kind filter on record Activity). A
- * site or the organisation has one kind, and so does a flag.
+ * site or the organisation has one kind, and so does a flag. Work orders
+ * add `Work` to assets and locations (Foundation rule 13).
  */
 export const auditActivityKinds = {
-  asset: ["Field edits", "State and moves", "Flags", "Conflicts"],
-  location: ["Field edits", "State and moves", "Flags", "Conflicts"],
+  asset: ["Field edits", "State and moves", "Flags", "Work", "Conflicts"],
+  location: ["Field edits", "State and moves", "Flags", "Work", "Conflicts"],
   asset_type: ["Fields", "Defaults and drawing", "Archive"],
   person: ["Roles and access", "Details"],
   site: ["Field edits"],
   organisation: ["Field edits"],
   equipment_flag: ["Flags"],
+  work_order: ["Work", "Conflicts"],
 } as const satisfies Record<AuditTable, readonly string[]>;
 
 export interface AuditFilter {
