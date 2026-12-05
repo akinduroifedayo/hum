@@ -24,6 +24,8 @@ export interface OutboxEntry {
   state: OutboxState;
   receipt: Receipt | null;
   attempts: number;
+  /** Hum applied it, but the pulled copy doesn't hold its version yet: it still shows Uploading. */
+  awaitingCopy: boolean;
 }
 
 /** A record as the person sees it: the server's copy with their unsent changes on top. */
@@ -107,6 +109,7 @@ type OutboxRow = {
   state: OutboxState;
   receipt: string | null;
   attempts: number;
+  held: number | null;
 };
 type ServerRecordRow = { site_id: string; version: number; row: string };
 type ServerRecord = { site_id: string; version: number; row: ServerRow };
@@ -115,13 +118,23 @@ function requeueInterruptedUploads(db: SqlDriver): void {
   db.run("UPDATE outbox SET state = 'queued' WHERE state = 'uploading'");
 }
 
+/** Outbox rows with the version of the record's pulled copy (`held`). */
+const OUTBOX = `SELECT outbox.*, server_record.version AS held FROM outbox
+  LEFT JOIN server_record ON server_record.table_name = outbox.table_name
+    AND server_record.id = outbox.record_id`;
+
 function toEntry(row: OutboxRow): OutboxEntry {
+  const receipt =
+    row.receipt === null ? null : (JSON.parse(row.receipt) as Receipt);
   return {
     seq: row.seq,
     change: JSON.parse(row.change) as Change,
     state: row.state,
-    receipt: row.receipt === null ? null : (JSON.parse(row.receipt) as Receipt),
+    receipt,
     attempts: row.attempts,
+    awaitingCopy:
+      receipt?.outcome === "applied" &&
+      receipt.record_version > (row.held ?? 0),
   };
 }
 
@@ -260,7 +273,7 @@ function syncStateOf(entries: OutboxEntry[], openConflict: boolean): SyncState {
     return "needs_review";
   for (const state of PENDING_STATES_MOST_BEHIND_FIRST)
     if (entries.some((e) => e.state === state)) return state;
-  return "synced";
+  return entries.some((e) => e.awaitingCopy) ? "uploading" : "synced";
 }
 
 function refusalOf({ change, receipt }: OutboxEntry): RefusedChange | null {
@@ -295,6 +308,8 @@ const CLASH_ROW = "json_extract(row, '$.route') IS NOT 'review_queue'";
 export class DeviceStore {
   private readonly db: SqlDriver;
   private readonly isOffline: (() => boolean) | undefined;
+  /** Changes out in a try Hum hasn't answered; a restart forgets them. */
+  private readonly sending = new Set<string>();
   private closed = false;
 
   private constructor(db: SqlDriver, isOffline?: () => boolean) {
@@ -362,32 +377,18 @@ export class DeviceStore {
 
   /**
    * The commands on a table that the server's copy doesn't show yet, oldest
-   * first: unsent ones, and accepted ones until a pull brings their version.
+   * first: unsent ones, and applied ones until a pull brings their version.
    * Refused ones are left out; their record shows Needs review instead.
    */
   commandsShown(table: string): Change[] {
-    const versions = new Map(
-      this.db
-        .all<{ id: string; version: number }>(
-          "SELECT id, version FROM server_record WHERE table_name = ?",
-          [table],
-        )
-        .map((r) => [r.id, r.version]),
-    );
     return this.db
       .all<OutboxRow>(
-        `SELECT * FROM outbox WHERE table_name = ?
+        `${OUTBOX} WHERE outbox.table_name = ?
            AND json_extract(change, '$.op') = 'command' ORDER BY seq`,
         [table],
       )
       .map(toEntry)
-      .filter(({ change, state, receipt }) =>
-        state !== "sent"
-          ? true
-          : receipt !== null &&
-            receipt.outcome !== "refused" &&
-            receipt.record_version > (versions.get(change.record_id) ?? 0),
-      )
+      .filter(({ state, awaitingCopy }) => state !== "sent" || awaitingCopy)
       .map((entry) => entry.change);
   }
 
@@ -406,13 +407,15 @@ export class DeviceStore {
    */
   withdraw(changeId: string): boolean {
     return this.db.transaction(() => {
-      const waiting = this.db.get(
-        "SELECT 1 FROM outbox WHERE change_id = ? AND state IN ('saved_on_device', 'queued')",
-        [changeId],
-      );
+      const waiting =
+        !this.sending.has(changeId) &&
+        this.db.get(
+          "SELECT 1 FROM outbox WHERE change_id = ? AND state IN ('saved_on_device', 'queued')",
+          [changeId],
+        ) !== undefined;
       if (waiting)
         this.db.run("DELETE FROM outbox WHERE change_id = ?", [changeId]);
-      return waiting !== undefined;
+      return waiting;
     });
   }
 
@@ -523,7 +526,7 @@ export class DeviceStore {
     );
     const entries = new Map<string, OutboxEntry[]>();
     for (const row of this.db.all<OutboxRow & { record_id: string }>(
-      "SELECT * FROM outbox WHERE table_name = ? ORDER BY seq",
+      `${OUTBOX} WHERE outbox.table_name = ? ORDER BY seq`,
       [table],
     )) {
       const group = entries.get(row.record_id);
@@ -586,9 +589,7 @@ export class DeviceStore {
   }
 
   outbox(): OutboxEntry[] {
-    return this.db
-      .all<OutboxRow>("SELECT * FROM outbox ORDER BY seq")
-      .map(toEntry);
+    return this.db.all<OutboxRow>(`${OUTBOX} ORDER BY seq`).map(toEntry);
   }
 
   pendingCount(state?: Exclude<OutboxState, "sent">): number {
@@ -618,18 +619,18 @@ export class DeviceStore {
     const batch: Change[] = [];
     const pending = new Set<string>();
     for (const row of this.db.all<{
+      change_id: string;
       table_name: string;
       record_id: string;
       change: string;
-      state: OutboxState;
     }>(
-      `SELECT table_name, record_id, change, state FROM outbox
+      `SELECT change_id, table_name, record_id, change FROM outbox
        WHERE state <> 'sent' ORDER BY seq`,
     )) {
       const key = JSON.stringify([row.table_name, row.record_id]);
       const behind = pending.has(key);
       pending.add(key);
-      if (row.state === "uploading") continue;
+      if (this.sending.has(row.change_id)) continue;
       const change = JSON.parse(row.change) as Change;
       if (behind) {
         if (change.op === "command") break;
@@ -641,44 +642,53 @@ export class DeviceStore {
     return batch;
   }
 
-  markUploading(changeIds: string[]): { wereSaved: string[] } {
-    return this.db.transaction(() => {
-      const saved: string[] = [];
+  /**
+   * Starts a try for these changes: they stay out of the next batch and
+   * can't be withdrawn until `markQueued`. Only rows in `shown` move to
+   * Uploading; the rest keep their state, so a save stays Saved on device
+   * until Hum answers (#263).
+   */
+  markUploading(
+    changeIds: string[],
+    shown: readonly ("saved_on_device" | "queued")[] = ["queued"],
+  ): void {
+    this.db.transaction(() => {
       for (const id of changeIds) {
-        if (
-          this.db.get(
-            "SELECT 1 FROM outbox WHERE change_id = ? AND state = 'saved_on_device'",
-            [id],
-          )
-        )
-          saved.push(id);
-        this.db.run(
-          "UPDATE outbox SET state = 'uploading', attempts = attempts + 1 WHERE change_id = ? AND state IN ('saved_on_device', 'queued')",
+        const state = this.db.get<{ state: "saved_on_device" | "queued" }>(
+          "SELECT state FROM outbox WHERE change_id = ? AND state IN ('saved_on_device', 'queued')",
           [id],
+        )?.state;
+        if (!state) continue;
+        this.sending.add(id);
+        this.db.run(
+          "UPDATE outbox SET state = ?, attempts = attempts + 1 WHERE change_id = ?",
+          [shown.includes(state) ? "uploading" : state, id],
         );
       }
-      return { wereSaved: saved };
     });
   }
 
+  /** Ends a try: rows still Uploading go back to Queued. */
   markQueued(
     changeIds: string[],
     reason: "retry" | "offline-on-first-attempt" = "retry",
-    wereSaved: string[] = [],
   ): void {
     this.db.transaction(() => {
-      for (const id of changeIds)
+      for (const id of changeIds) {
+        this.sending.delete(id);
         this.db.run(
-          `UPDATE outbox SET state = ?,
+          `UPDATE outbox SET
+             state = CASE state WHEN 'uploading' THEN 'queued' ELSE state END,
              change = CASE
                WHEN ? = 'offline-on-first-attempt' AND attempts = 1
                  AND json_type(change, '$.made_offline') = 'false'
                THEN json_set(change, '$.made_offline', json('true'))
                ELSE change
              END
-           WHERE change_id = ? AND state = 'uploading'`,
-          [wereSaved.includes(id) ? "saved_on_device" : "queued", reason, id],
+           WHERE change_id = ? AND state <> 'sent'`,
+          [reason, id],
         );
+      }
     });
   }
 
@@ -686,7 +696,7 @@ export class DeviceStore {
     this.db.transaction(() => {
       for (const receipt of receipts) {
         const row = this.db.get<OutboxRow>(
-          "SELECT * FROM outbox WHERE change_id = ? AND state <> 'sent'",
+          `${OUTBOX} WHERE change_id = ? AND state <> 'sent'`,
           [receipt.change_id],
         );
         if (!row) continue;
@@ -943,7 +953,7 @@ export class DeviceStore {
     return withoutSettledRefusals(
       this.db
         .all<OutboxRow>(
-          "SELECT * FROM outbox WHERE table_name = ? AND record_id = ? ORDER BY seq",
+          `${OUTBOX} WHERE outbox.table_name = ? AND record_id = ? ORDER BY seq`,
           [table, id],
         )
         .map(toEntry),
@@ -965,7 +975,7 @@ export class DeviceStore {
 
   private refusedEntry(changeId: string): OutboxEntry {
     const row = this.db.get<OutboxRow>(
-      "SELECT * FROM outbox WHERE change_id = ? AND state = 'sent'",
+      `${OUTBOX} WHERE change_id = ? AND state = 'sent'`,
       [changeId],
     );
     const entry = row && toEntry(row);

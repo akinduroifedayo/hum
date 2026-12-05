@@ -904,22 +904,22 @@ describe("live shell status", () => {
     assert.equal(status(null).syncError, null);
   });
 
-  it("shows Uploading without the offline note when a reconnect sends queued work", () => {
-    assert.deepEqual(
+  it("shows Uploading with the lane's connection: No connection only when Hum stopped answering", () => {
+    const status = (connection: "online" | "offline") =>
       liveStatus({
-        pending: 3,
+        pending: 2,
         uploading: { done: 1, total: 3 },
-        connection: "offline",
+        connection,
         syncedAt: 0,
         failureId: null,
         now: 1,
-      }),
-      {
-        sync: { kind: "uploading", done: 1, total: 3 },
-        connection: "online",
-        syncError: null,
-      },
-    );
+      });
+    assert.deepEqual(status("online"), {
+      sync: { kind: "uploading", done: 1, total: 3 },
+      connection: "online",
+      syncError: null,
+    });
+    assert.equal(status("offline").connection, "offline");
   });
 
   it("shows work still on the phone first, then Needs review, and never Synced over a refused change", () => {

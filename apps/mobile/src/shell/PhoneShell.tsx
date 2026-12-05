@@ -37,6 +37,7 @@ import type { Inbox } from "../inbox/model.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { BackButton } from "../people/ui";
 import { header, syncError, toast } from "./copy.ts";
+import { showFullLabel } from "./full-label";
 import { Icon, type IconName } from "./icons";
 import {
   chip,
@@ -50,7 +51,7 @@ import {
   tabLabelMaxScale,
   touchTarget,
 } from "./layout.ts";
-import { NoConnection, SyncPill } from "./parts";
+import { BarText, NoConnection, SyncPill } from "./parts";
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import type { ManageOverlay } from "./sheet.ts";
@@ -138,6 +139,8 @@ function Header({
         <Press
           label={header.siteChip(site.name)}
           onPress={onOpenSheet}
+          onLongPress={showFullLabel?.bind(null, site.code)}
+          largeContentTitle={platform === "ios" ? site.code : undefined}
           hitSlop={(target.size - chip.height) / 2}
           style={[
             styles.chip,
@@ -154,13 +157,13 @@ function Header({
               {session.person.initials}
             </HumText>
           </View>
-          <HumText
-            type="telemetry"
+          <BarText
+            label="siteChip"
             color={colors.textPrimary}
             style={styles.chipCode}
           >
             {site.code}
-          </HumText>
+          </BarText>
           <Icon
             name="chevron-down"
             size={chip.chevron[platform]}
@@ -168,7 +171,7 @@ function Header({
           />
         </Press>
         <View style={styles.topRowEnd}>
-          {layout.pill === "top-row" ? <SyncPill status={status} /> : null}
+          <SyncPill status={status} fit={layout.pill} />
           {onScan ? (
             <Press
               label={header.scan}
@@ -196,11 +199,6 @@ function Header({
       >
         {title}
       </HumText>
-      {layout.pill === "own-row" ? (
-        <View style={styles.ownRow}>
-          <SyncPill status={status} />
-        </View>
-      ) : null}
       <View style={styles.subtitleRow}>
         <HumText type="body" color={colors.textSecondary}>
           {subtitle}
@@ -1304,7 +1302,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: radius.pill,
   },
-  ownRow: { flexDirection: "row", marginVertical: spacing.sm },
   subtitleRow: {
     flexDirection: "row",
     flexWrap: "wrap",

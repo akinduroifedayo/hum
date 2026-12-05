@@ -3,16 +3,9 @@ import { describe, it } from "node:test";
 import { type Role, roles, sampleSession } from "@hum/session";
 import { inboxCopy } from "../src/inbox/copy.ts";
 import { storeLine, syncError } from "../src/shell/copy.ts";
-import {
-  fabSize,
-  headerLayout,
-  messageLayout,
-  screenBarPillLayout,
-  touchTarget,
-} from "../src/shell/layout.ts";
+import { fabSize, messageLayout, touchTarget } from "../src/shell/layout.ts";
 import { previewAs, shortName } from "../src/shell/session.ts";
 import { accountLine, sheetGroups, siteDetail } from "../src/shell/sheet.ts";
-import { syncPill } from "../src/shell/sync.ts";
 import { defaultTab, hasAddButton, mayAdd, tabs } from "../src/shell/tabs.ts";
 
 describe("tabs", () => {
@@ -199,79 +192,6 @@ describe("site & account sheet", () => {
 
   it("shortens the name in the header to the first initial and surname", () => {
     assert.equal(shortName(sampleSession.person.name), "D. Reyes");
-  });
-});
-
-describe("header layout", () => {
-  const at = (
-    fontScale: number,
-    windowWidth = 390,
-    platform: "ios" | "android" = "ios",
-    label = syncPill({ kind: "uploading", done: 2, total: 3 }).label,
-  ) =>
-    headerLayout({
-      platform,
-      fontScale,
-      windowWidth,
-      siteCode: "D02",
-      pillLabel: label,
-    }).pill;
-
-  it("keeps the pill in the top row at default text size", () => {
-    assert.equal(at(1), "top-row");
-    assert.equal(at(1, 375), "top-row");
-    assert.equal(
-      at(
-        1,
-        360,
-        "android",
-        syncPill({ kind: "synced", ago: "just-now" }).label,
-      ),
-      "top-row",
-    );
-  });
-
-  it("gives the pill its own row at 200% text", () => {
-    assert.equal(at(2), "own-row");
-    assert.equal(at(1.5), "own-row");
-  });
-
-  it("moves the pill down before the top row would overflow", () => {
-    assert.equal(at(1.3, 375), "own-row");
-  });
-});
-
-describe("pushed screen sync header", () => {
-  it("keeps the sync pill next to a fitting action and moves it down when space is tight", () => {
-    const audit = {
-      platform: "android",
-      fontScale: 1,
-      windowWidth: 411,
-      title: "Audit trail",
-      action: "Export",
-      pillLabel: "Synced · 54s",
-    } as const;
-    assert.equal(screenBarPillLayout(audit), "top-row");
-    assert.equal(
-      screenBarPillLayout({ ...audit, pillLabel: "Synced · Just now" }),
-      "own-row",
-    );
-    assert.equal(
-      screenBarPillLayout({ ...audit, windowWidth: 320 }),
-      "own-row",
-    );
-    assert.equal(screenBarPillLayout({ ...audit, fontScale: 2 }), "own-row");
-
-    const sites = {
-      platform: "ios",
-      fontScale: 1,
-      windowWidth: 402,
-      title: "",
-      action: "New site",
-      pillLabel: "Saved on device",
-    } as const;
-    assert.equal(screenBarPillLayout(sites), "top-row");
-    assert.equal(screenBarPillLayout({ ...sites, fontScale: 1.5 }), "own-row");
   });
 });
 

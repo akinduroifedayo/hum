@@ -111,7 +111,8 @@ function describe(
 /**
  * This phone's changes to one record that Hum hasn't put in its trail:
  * unsent ones in their outbox state (Saved on device, Queued, Uploading),
- * the same states the record's sync state reads, and refused ones (Needs
+ * applied ones until Hum's copy arrives (Uploading), the same states the
+ * record's sync state reads, and refused ones (Needs
  * review), newest first. The phone's store is one person's on one server
  * (Foundation rule 8), so these are only ever the person's own.
  */
@@ -130,7 +131,11 @@ export function localEditsFor(
       )
         return [];
       const refused = receipt?.outcome === "refused" ? receipt : null;
-      const state = refused ? "needs_review" : entry.state;
+      const state = refused
+        ? "needs_review"
+        : entry.awaitingCopy
+          ? "uploading"
+          : entry.state;
       if (state === "sent") return [];
       return [
         {

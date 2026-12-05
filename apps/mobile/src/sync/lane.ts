@@ -71,21 +71,32 @@ export function syncLane(options: {
   let again: Trigger | null = null;
   let answered: Connection = "online";
   let uploading: LaneStatus["uploading"] = null;
+  let heard = false;
   let failure: { id: number; cause: string } | null = null;
   let failures = 0;
   let lastError: unknown;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let savedTimer: ReturnType<typeof setTimeout> | undefined;
-  let savedDue = false;
   let cancelRequest: (() => void) | undefined;
+
+  // Their records read Uploading until a pull brings Hum's copy (#263).
+  const awaitingCopy = () =>
+    store.outbox().filter((e) => e.awaitingCopy).length;
 
   const emit = () => {
     if (signal.aborted) return;
+    const waiting = awaitingCopy();
+    const pending = store.pendingCount();
     options.onStatus({
-      pending: store.pendingCount(),
+      pending,
       saved: store.pendingCount("saved_on_device"),
-      uploading: linkUp ? uploading : null,
-      connection: linkUp ? answered : "offline",
+      uploading:
+        linkUp && uploading && (heard || store.pendingCount("uploading") > 0)
+          ? uploading
+          : waiting > 0
+            ? { done: waiting, total: waiting + pending }
+            : null,
+      connection: !linkUp ? "offline" : heard ? "online" : answered,
       failureId: failure?.id ?? null,
     });
   };
@@ -131,11 +142,12 @@ export function syncLane(options: {
   );
   const engine = new SyncEngine(store, {
     async push(request) {
-      const done = uploading?.done ?? 0;
+      const done = uploading?.done ?? awaitingCopy();
       uploading = { done, total: done + store.pendingCount() };
       emit();
       const response = await guarded.push(request);
       if (signal.aborted) return response;
+      heard = true;
       uploading = {
         total: uploading.total,
         done: Math.min(
@@ -143,10 +155,12 @@ export function syncLane(options: {
           uploading.done + response.receipts.length,
         ),
       };
-      emit();
       return response;
     },
-    pull: (request) => guarded.pull(request),
+    pull(request) {
+      emit();
+      return guarded.pull(request);
+    },
   });
 
   const queueSavedSoon = () => {
@@ -155,7 +169,6 @@ export function syncLane(options: {
     savedTimer = setTimeout(() => {
       savedTimer = undefined;
       if (signal.aborted) return;
-      savedDue = running;
       store.queueSaved();
       emit();
     }, SAVED_MS);
@@ -172,7 +185,9 @@ export function syncLane(options: {
     lastError = undefined;
     let outcome: Outcome;
     try {
-      const pulled = (await engine.push(signal)) && (await engine.pull(signal));
+      const pulled =
+        (await engine.push(signal, answered === "online")) &&
+        (await engine.pull(signal));
       outcome = pulled
         ? { kind: "synced" }
         : lastError
@@ -183,12 +198,9 @@ export function syncLane(options: {
     }
     running = false;
     if (signal.aborted) return;
-    if (savedDue) {
-      savedDue = false;
-      store.queueSaved();
-    }
     queueSavedSoon();
     uploading = null;
+    heard = false;
     if (outcome.kind === "synced") {
       answered = "online";
       failure = null;

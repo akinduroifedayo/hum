@@ -46,6 +46,7 @@ test("a phone score queued when the API cannot be reached is audited as made off
       const pushes: PushRequest["changes"][number][] = [];
       const answered: PushResponse["receipts"][number][] = [];
       let notify: (status: LaneStatus) => void;
+      let requests = 0;
       const lane = syncLane({
         store,
         linkUp: true,
@@ -57,6 +58,7 @@ test("a phone score queued when the API cannot be reached is audited as made off
           baseUrl: "http://hum.test",
           token: () => token,
           fetch: async (url, init) => {
+            requests++;
             if (!url.endsWith("/sync/push")) return h.app.request(url, init);
             const change = (JSON.parse(String(init.body)) as PushRequest)
               .changes[0];
@@ -87,8 +89,9 @@ test("a phone score queued when the API cannot be reached is audited as made off
       });
       const sync = () =>
         new Promise<LaneStatus>((resolve) => {
+          const before = requests;
           notify = (status) => {
-            if (status.uploading === null) resolve(status);
+            if (status.uploading === null && requests > before) resolve(status);
           };
           lane.sync();
         });

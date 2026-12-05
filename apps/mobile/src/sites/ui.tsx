@@ -15,14 +15,14 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../shell/icons";
 import {
-  largeTextScale,
+  chevronOnly,
   screenBarPillLayout,
   touchTarget,
 } from "../shell/layout.ts";
 import { SyncPill } from "../shell/parts";
 import { type ShellStatus, syncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { noConnection } from "./copy.ts";
+import { bar, noConnection } from "./copy.ts";
 
 export function useBack(onBack: () => void, enabled = true) {
   useEffect(() => {
@@ -50,10 +50,11 @@ export function BarButton({
   align?: "start" | "end";
   onPress: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, fontScale } = useShell();
+  const back = icon === "chevron-left" && chevronOnly(platform, fontScale);
   return (
     <Press
-      label={label}
+      label={back ? bar.backTo(label) : label}
       state={{ disabled }}
       onPress={disabled ? undefined : onPress}
       style={[
@@ -66,14 +67,16 @@ export function BarButton({
       ]}
     >
       {icon ? <Icon name={icon} size={22} color={colors.focus} /> : null}
-      <HumText
-        type="body-large"
-        color={colors.focus}
-        maxScale={platform === "ios" ? 1 : undefined}
-        style={strong && styles.strong}
-      >
-        {label}
-      </HumText>
+      {back ? null : (
+        <HumText
+          type="body-large"
+          color={colors.focus}
+          maxScale={platform === "ios" ? 1 : undefined}
+          style={strong && styles.strong}
+        >
+          {label}
+        </HumText>
+      )}
     </Press>
   );
 }
@@ -112,58 +115,51 @@ export function ScreenBar({
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const ios = platform === "ios";
-  const ownRow =
+  const layout =
     status &&
     screenBarPillLayout({
       platform,
       fontScale,
       windowWidth: width - insets.left - insets.right,
-      title: title ?? "",
       action: action?.label ?? "",
+      trailing: trailing !== undefined,
       pillLabel: syncPill(status.sync).label,
-    }) === "own-row";
+    });
   const end = action ? <BarButton {...action} /> : trailing;
   return (
-    <>
+    <View
+      style={[
+        ios ? styles.iosBar : styles.androidBar,
+        { paddingTop: insets.top + (ios ? 0 : spacing.sm) },
+      ]}
+    >
+      <View style={ios ? styles.iosSide : null}>{leading}</View>
+      {title && (!layout || layout.title) ? (
+        <HumText
+          type={ios ? "title-section" : "title-page"}
+          color={colors.textPrimary}
+          accessibilityRole="header"
+          numberOfLines={1}
+          maxScale={ios ? 1 : undefined}
+          style={[styles.fill, ios ? styles.centre : styles.androidTitle]}
+        >
+          {title}
+        </HumText>
+      ) : (
+        <View style={styles.fill} />
+      )}
       <View
         style={[
-          ios ? styles.iosBar : styles.androidBar,
-          { paddingTop: insets.top + (ios ? 0 : spacing.sm) },
+          ios ? [styles.iosSide, styles.end] : styles.androidEnd,
+          layout && styles.inlineStatus,
         ]}
       >
-        <View style={ios ? styles.iosSide : null}>{leading}</View>
-        {title ? (
-          <HumText
-            type={ios ? "title-section" : "title-page"}
-            color={colors.textPrimary}
-            accessibilityRole="header"
-            numberOfLines={
-              status && fontScale >= largeTextScale ? undefined : 1
-            }
-            maxScale={ios ? 1 : undefined}
-            style={[styles.fill, ios ? styles.centre : styles.androidTitle]}
-          >
-            {title}
-          </HumText>
-        ) : (
-          <View style={styles.fill} />
-        )}
-        <View
-          style={[
-            ios ? [styles.iosSide, styles.end] : styles.androidEnd,
-            status && !ownRow && styles.inlineStatus,
-          ]}
-        >
-          {status && !ownRow ? <SyncPill status={status} /> : null}
-          {end}
-        </View>
+        {status && layout ? (
+          <SyncPill status={status} fit={layout.pill} />
+        ) : null}
+        {end}
       </View>
-      {ownRow && status ? (
-        <View style={styles.statusRow}>
-          <SyncPill status={status} />
-        </View>
-      ) : null}
-    </>
+    </View>
   );
 }
 
@@ -313,11 +309,6 @@ const styles = StyleSheet.create({
   end: { alignItems: "flex-end" },
   androidEnd: { paddingRight: spacing.md },
   inlineStatus: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  statusRow: {
-    alignItems: "flex-start",
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
-  },
   barButton: {
     flexDirection: "row",
     alignItems: "center",

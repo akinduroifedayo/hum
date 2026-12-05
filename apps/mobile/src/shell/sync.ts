@@ -9,6 +9,8 @@ export type Tone = "amber" | "focus" | "clear" | "redline";
 
 export interface SyncPill {
   label: string;
+  /** The label without its suffix, for a bar too narrow for `label` (#263). */
+  word: string;
   tone: Tone;
   spokenLabel: string;
 }
@@ -32,31 +34,40 @@ function agoSpoken(seconds: number): string {
 }
 
 export function syncPill(state: SyncState): SyncPill {
-  const pill = (label: string, tone: Tone, spoken: string): SyncPill => ({
-    label,
-    tone,
-    spokenLabel: `Sync state: ${spoken}`,
-  });
+  const pill = (
+    label: string,
+    word: string,
+    tone: Tone,
+    spoken: string,
+  ): SyncPill => ({ label, word, tone, spokenLabel: `Sync: ${spoken}` });
   switch (state.kind) {
     case "saved-on-device":
-      return pill("Saved on device", "amber", "Saved on device");
+      return pill(
+        "Saved on device",
+        "Saved on device",
+        "amber",
+        "Saved on device",
+      );
     case "queued":
       return pill(
         `Queued · ${state.count}`,
+        "Queued",
         "amber",
         `Queued, ${changes(state.count)}`,
       );
     case "uploading":
       return pill(
         `Uploading · ${state.done} of ${state.total}`,
+        "Uploading",
         "focus",
-        `Uploading, ${state.done} of ${changes(state.total)}`,
+        `Uploading, ${state.done} of ${changes(state.total)} sent`,
       );
     case "synced":
       return state.ago === "just-now"
-        ? pill("Synced · Just now", "clear", "Synced, just now")
+        ? pill("Synced · Just now", "Synced", "clear", "Synced, just now")
         : pill(
             `Synced · ${agoShort(state.ago.seconds)}`,
+            "Synced",
             "clear",
             `Synced, ${agoSpoken(state.ago.seconds)}`,
           );
@@ -64,6 +75,7 @@ export function syncPill(state: SyncState): SyncPill {
       const verb = state.count === 1 ? "needs" : "need";
       return pill(
         `${state.count} ${verb} review`,
+        "Needs review",
         "redline",
         `${state.count} record${state.count === 1 ? "" : "s"} ${verb} review`,
       );
@@ -113,7 +125,7 @@ export function liveStatus(input: {
             : input.syncedAt === null
               ? { kind: "saved-on-device" }
               : { kind: "synced", ago: seconds < 5 ? "just-now" : { seconds } },
-    connection: input.uploading ? "online" : input.connection,
+    connection: input.connection,
     syncError:
       input.failureId === null || input.connection === "offline"
         ? null

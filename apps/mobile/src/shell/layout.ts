@@ -2,6 +2,7 @@ import {
   type NativePlatform,
   type NativeTypeRole,
   nativeType,
+  spacing,
 } from "@hum/tokens";
 
 export const touchTarget: Readonly<
@@ -28,37 +29,98 @@ export const chip = {
   gap: 8,
   chevron: { ios: 12, android: 16 },
 };
-/** The sync pill keeps its one line; what sits beside it gives way first. */
+/**
+ * Every bar and toolbar label keeps one line, so it never breaks mid-word,
+ * and grows with the text size to its cap, then holds (#263): on iOS a size
+ * in points, on Android 1.3×. A long press shows the full label.
+ */
+export const barLabels = {
+  pill: { type: "meta", mono: true, ios: 15 },
+  siteChip: { type: "telemetry", mono: true, ios: 15 },
+  scanTitle: { type: "body", mono: false, ios: 17 },
+  scanSite: { type: "meta", mono: false, ios: 13 },
+  scanTool: { type: "meta", mono: false, ios: 15 },
+} as const satisfies Record<
+  string,
+  { type: NativeTypeRole; mono: boolean; ios: number }
+>;
+export type BarLabel = keyof typeof barLabels;
+export const barLabelLines = 1;
+const androidBarMaxScale = 1.3;
+
+export function barMaxScale(platform: NativePlatform, label: BarLabel) {
+  const { type, ios } = barLabels[label];
+  return platform === "ios"
+    ? ios / nativeType.ios[type].size
+    : androidBarMaxScale;
+}
+
+export const barScale = (
+  platform: NativePlatform,
+  label: BarLabel,
+  fontScale: number,
+) => Math.min(fontScale, barMaxScale(platform, label));
+
+/**
+ * The sync pill stays in its bar at every text size (#263). Only where its
+ * full label doesn't fit at its cap does it drop its suffix and keep the
+ * state word.
+ */
 export const pill = {
   height: 32,
   dot: 6,
   gap: 6,
   padX: 12,
-  lines: 1,
   shrink: 0,
 };
 export const screenMargin = 16;
 export const headerGap = 8;
+export const scanHeaderGap = spacing.md;
+
+/** React Native's iOS font scale at Accessibility Medium (AX1). */
+const iosAX1 = 1.786;
+const barTitleHiddenFrom: Readonly<Record<NativePlatform, number>> = {
+  ios: iosAX1,
+  android: 1.5,
+};
+
+/** An iOS back button shows the chevron alone from AX1, to leave the pill room. */
+export function chevronOnly(platform: NativePlatform, fontScale: number) {
+  return platform === "ios" && fontScale >= iosAX1;
+}
+
+export function barShowsTitle(platform: NativePlatform, fontScale: number) {
+  return fontScale < barTitleHiddenFrom[platform];
+}
 
 const monoGlyphWidthRatio = 0.6;
 const monoWidth = (chars: number, size: number, scale: number) =>
   chars * size * monoGlyphWidthRatio * scale;
 
-export interface HeaderLayout {
-  pill: "top-row" | "own-row";
-}
+/** `word` shows the pill's state word alone: `Uploading` for `Uploading · 0 of 2`. */
+export type PillFit = "full" | "word";
 
 function syncPillWidth(
   platform: NativePlatform,
   fontScale: number,
   label: string,
 ) {
+  const scale = barScale(platform, "pill", fontScale);
   return (
     pill.padX * 2 +
     pill.dot +
-    pill.gap * fontScale +
-    monoWidth(label.length, nativeType[platform].meta.size, fontScale)
+    pill.gap * scale +
+    monoWidth(label.length, nativeType[platform].meta.size, scale)
   );
+}
+
+function pillFit(
+  platform: NativePlatform,
+  fontScale: number,
+  label: string,
+  room: number,
+): PillFit {
+  return syncPillWidth(platform, fontScale, label) > room ? "word" : "full";
 }
 
 export function headerLayout(input: {
@@ -67,28 +129,52 @@ export function headerLayout(input: {
   windowWidth: number;
   siteCode: string;
   pillLabel: string;
-}): HeaderLayout {
-  if (input.fontScale >= largeTextScale) return { pill: "own-row" };
+}): { pill: PillFit } {
   const type = nativeType[input.platform];
   const chipWidth =
     chip.padStart +
     chip.avatar +
     chip.gap * 2 +
-    monoWidth(input.siteCode.length, type.telemetry.size, input.fontScale) +
+    monoWidth(
+      input.siteCode.length,
+      type.telemetry.size,
+      barScale(input.platform, "siteChip", input.fontScale),
+    ) +
     chip.chevron[input.platform] +
     chip.padEnd;
-  const pillWidth = syncPillWidth(
-    input.platform,
-    input.fontScale,
-    input.pillLabel,
-  );
-  const needed =
-    screenMargin * 2 +
-    chipWidth +
-    headerGap * 2 +
-    pillWidth +
+  const room =
+    input.windowWidth -
+    screenMargin * 2 -
+    chipWidth -
+    headerGap * 2 -
     touchTarget[input.platform].size;
-  return { pill: needed > input.windowWidth ? "own-row" : "top-row" };
+  return {
+    pill: pillFit(input.platform, input.fontScale, input.pillLabel, room),
+  };
+}
+
+/**
+ * A bar of icon buttons around the sync pill: one leading (back, close) and,
+ * with `actions`, ⋯ at the end. Text beside them (a back label, a title)
+ * gives way first.
+ */
+export function iconBarLayout(input: {
+  platform: NativePlatform;
+  fontScale: number;
+  windowWidth: number;
+  actions: boolean;
+  pillLabel: string;
+}): { pill: PillFit } {
+  const target = touchTarget[input.platform].size;
+  const room =
+    input.windowWidth -
+    screenMargin * 2 -
+    headerGap * 2 -
+    target -
+    (input.actions ? target : 0);
+  return {
+    pill: pillFit(input.platform, input.fontScale, input.pillLabel, room),
+  };
 }
 
 export const messagePad = { start: 16, end: 4, action: 8 };
@@ -96,41 +182,75 @@ const textGlyphWidthRatio = 0.5;
 const textWidth = (chars: number, size: number, scale: number) =>
   chars * size * textGlyphWidthRatio * scale;
 
-export function screenBarPillLayout({
+/** The scanner reserves room for its title before fitting the sync suffix. */
+export function scanBarLayout({
   platform,
   fontScale,
   windowWidth,
   title,
-  action,
   pillLabel,
 }: {
   platform: NativePlatform;
   fontScale: number;
   windowWidth: number;
   title: string;
-  action: string;
   pillLabel: string;
-}): HeaderLayout["pill"] {
-  if (fontScale >= largeTextScale) return "own-row";
+}): { pill: PillFit } {
+  const titleWidth = Math.ceil(
+    textWidth(
+      title.length,
+      nativeType[platform][barLabels.scanTitle.type].size,
+      barScale(platform, "scanTitle", fontScale),
+    ),
+  );
+  const room =
+    windowWidth -
+    screenMargin * 2 -
+    scanHeaderGap * 2 -
+    touchTarget[platform].size -
+    titleWidth;
+  return { pill: pillFit(platform, fontScale, pillLabel, room) };
+}
+
+/**
+ * A pushed screen's bar: leading button, title, sync pill, then a text
+ * `action` or a `trailing` icon button. The title truncates before the
+ * pill drops its suffix.
+ */
+export function screenBarPillLayout({
+  platform,
+  fontScale,
+  windowWidth,
+  action,
+  trailing,
+  pillLabel,
+}: {
+  platform: NativePlatform;
+  fontScale: number;
+  windowWidth: number;
+  action: string;
+  trailing: boolean;
+  pillLabel: string;
+}): { pill: PillFit; title: boolean } {
   const ios = platform === "ios";
   const type = nativeType[platform];
   const leading = ios ? 72 + headerGap : touchTarget.android.size;
   const margins = ios ? screenMargin * 2 : screenMargin + headerGap * 2;
-  const titleWidth = title
-    ? textWidth(title.length, type["title-page"].size, fontScale) +
-      headerGap * 2
-    : 0;
-  const actionWidth = action
+  const end = action
     ? textWidth(action.length, type["body-large"].size, ios ? 1 : fontScale) +
       headerGap
-    : 0;
-  const needed =
-    margins +
-    leading +
-    titleWidth +
-    syncPillWidth(platform, fontScale, pillLabel) +
-    actionWidth;
-  return needed > windowWidth ? "own-row" : "top-row";
+    : trailing
+      ? touchTarget[platform].size + headerGap
+      : 0;
+  return {
+    pill: pillFit(
+      platform,
+      fontScale,
+      pillLabel,
+      windowWidth - margins - leading - end,
+    ),
+    title: barShowsTitle(platform, fontScale),
+  };
 }
 
 export interface MessageLayout {
