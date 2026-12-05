@@ -21,6 +21,7 @@ import {
   auditKinds,
   auditSources,
   conflictFieldLabel,
+  correctionFor,
   criticalityOf,
   criticalityText,
   fieldKindLabels,
@@ -546,7 +547,6 @@ async function readNames(
         "parent_id",
         "asset_type_id",
         "access_ended_by",
-        "resolved_by",
         "person_id",
         "asset_id",
         "near_asset_id",
@@ -606,6 +606,54 @@ async function readNames(
       },
     ]),
   );
+}
+
+type AuditNames = {
+  values: Map<string, AuditName>;
+  resolvers: Map<string, string>;
+};
+
+/** Resolver references never participate in lookups for ordinary field values. */
+async function readResolverNames(db: Db, viewer: Viewer, rows: readonly Row[]) {
+  const ids = new Set<string>();
+  const uuid = new RegExp(UUID_RE, "i");
+  for (const row of rows) {
+    if (
+      row.table_name !== "sync_conflict" ||
+      !row.changed.includes("resolved_by")
+    )
+      continue;
+    for (const value of [
+      row.before_value?.resolved_by,
+      row.after_value.resolved_by,
+    ]) {
+      if (
+        typeof value === "string" &&
+        value !== row.created_by &&
+        uuid.test(value)
+      )
+        ids.add(value);
+    }
+  }
+  if (ids.size === 0) return new Map<string, string>();
+  const res = await db.query<{ id: string; name: string }>(
+    "SELECT id::text, name FROM person WHERE organisation_id = $1 AND id = ANY ($2::uuid[])",
+    [viewer.organisationId, [...ids]],
+  );
+  return new Map(res.rows.map((row) => [row.id, row.name]));
+}
+
+async function readAuditNames(
+  db: Db,
+  viewer: Viewer,
+  rows: readonly Row[],
+  forDisplay = false,
+): Promise<AuditNames> {
+  const [values, resolvers] = await Promise.all([
+    readNames(db, viewer, rows, forDisplay),
+    readResolverNames(db, viewer, rows),
+  ]);
+  return { values, resolvers };
 }
 
 /** A value with secrets and, for someone who may not see them, emails taken out at any depth. */
@@ -796,7 +844,7 @@ function clashField(
 function fieldsOf(
   row: Row,
   action: string,
-  names: Map<string, AuditName>,
+  { values: names, resolvers }: AuditNames,
   viewer: Viewer,
 ) {
   const { people: emails, timeZone } = viewer;
@@ -919,9 +967,17 @@ function fieldsOf(
       if (key === "resolved_by")
         return value === row.created_by
           ? actorName(row)
-          : (names.get(value)?.name ?? "Unknown person");
+          : (resolvers.get(value) ?? "Unknown person");
       if (key === "resolved_at" && Number.isFinite(Date.parse(value)))
         return siteClock(value, timeZone);
+      if (
+        key === "resolved_value" &&
+        correctionFor(
+          String(row.after_value.table_name),
+          String(row.after_value.field),
+        ) === "text"
+      )
+        return value;
       if (key === "status") {
         if (value === "open") return "Open";
         if (value === "resolved") return "Settled";
@@ -1187,7 +1243,7 @@ function actorName(row: Row): string {
 function toView(
   row: Row,
   viewer: Viewer,
-  names: Map<string, AuditName>,
+  names: AuditNames,
   forDisplay = false,
 ): AuditEntryView {
   const received = row.created_at;
@@ -1214,7 +1270,8 @@ function toView(
     : row.table_name;
   const created = row.action === "create" && row.table_name === subjectTable;
   const place = row.after_value.location_id;
-  const location = typeof place === "string" ? names.get(place)?.name : null;
+  const location =
+    typeof place === "string" ? names.values.get(place)?.name : null;
   const clash = forDisplay && isClash(row);
   const action = clash
     ? CLASHED
@@ -1237,7 +1294,7 @@ function toView(
     created,
     ...(clash ? { clash: true as const } : {}),
     fields: clash
-      ? [clashField(row, names, viewer.people)]
+      ? [clashField(row, names.values, viewer.people)]
       : fieldsOf(row, action, names, viewer),
     actorId: row.created_by,
     actorName: actorName(row),
@@ -1485,7 +1542,7 @@ export function createAuditService({
     filter: AuditFilter,
   ): Promise<AuditEntryView[]> {
     const rows = await readRows(db, viewer, filter, null);
-    const names = await readNames(db, viewer, rows);
+    const names = await readAuditNames(db, viewer, rows);
     return rows.map((r) => toView(r, viewer, names));
   }
 
@@ -1613,7 +1670,7 @@ export function createAuditService({
       }
       const more = rows.length > PAGE_SIZE;
       const shown = rows.slice(0, PAGE_SIZE);
-      const names = await readNames(pool, viewer, shown, true);
+      const names = await readAuditNames(pool, viewer, shown, true);
       const counts = await readCounts(pool, viewer, filter);
       const last = shown.at(-1);
       const keys: readonly string[] = activityTab

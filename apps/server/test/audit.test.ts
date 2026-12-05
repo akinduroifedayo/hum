@@ -489,8 +489,9 @@ describe("audit trail (#74, Foundation rule 13)", () => {
       op: "command",
       fields: {
         kind: "settle",
-        keep: "server",
+        keep: "corrected",
         seen: saved.field_versions.name ?? 0,
+        value: managerId,
       },
     });
     assert.equal(settled?.outcome, "applied");
@@ -501,11 +502,11 @@ describe("audit trail (#74, Foundation rule 13)", () => {
     const at = result.rows[0]?.resolved_at;
     assert.ok(at);
     const expected = [
-      { name: "Resolution", before: null, after: "Kept the value in Hum" },
+      { name: "Resolution", before: null, after: "Kept a corrected value" },
       { name: "Settled", before: null, after: siteClock(at, home.time_zone) },
       { name: "Settled by", before: null, after: "Mina Manager" },
       { name: "Status", before: "Open", after: "Settled" },
-      { name: "Kept", before: null, after: "server" },
+      { name: "Kept", before: null, after: managerId },
     ];
     for (const response of [
       await trail(admin),
@@ -534,6 +535,42 @@ describe("audit trail (#74, Foundation rule 13)", () => {
           `"Conflict settled","${field.name}","${field.before ?? ""}","${field.after}"`,
         ),
       );
+
+    // A stored reopening can have a different actor from the prior resolver.
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "sync_conflict", conflict.id, {
+        status: "open",
+        resolution: null,
+        resolved_value: null,
+        resolved_by: null,
+        resolved_at: null,
+        resolved_change_id: null,
+      }),
+    );
+    const reopened = await trail(admin, {
+      table: "location",
+      record: location.id,
+    });
+    const undo = reopened.body.entries.find(
+      (e) => e.action === "Choice undone",
+    );
+    assert.equal(undo?.actorId, h.admin);
+    assert.deepEqual(
+      undo?.fields.find((f) => f.name === "Settled by"),
+      {
+        name: "Settled by",
+        before: "Mina Manager",
+        after: null,
+      },
+    );
+    assert.deepEqual(
+      undo?.fields.find((f) => f.name === "Kept"),
+      {
+        name: "Kept",
+        before: managerId,
+        after: null,
+      },
+    );
   });
 
   it("pages 50 at a time, newest first, and searches by code or name", async () => {
