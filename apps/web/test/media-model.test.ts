@@ -33,6 +33,8 @@ function media(over: Partial<Media> = {}): Media {
     purged_at: null,
     purge_reason: null,
     deleted_at: null,
+    missing: null,
+    arrived_after_missing: false,
     created_by: DANA,
     created_at: "2026-12-03T16:52:00.000Z",
     ...over,

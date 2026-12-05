@@ -4,9 +4,11 @@ import {
   DEFAULT_SITE_MEDIA,
   durationText,
   fileSizeText,
+  isAwaitedMedia,
   type Media,
   mayAttachMedia,
   mayDeleteRecording,
+  mayMarkMediaMissing,
   mayPlayRecording,
   mediaOf,
   mediaProgress,
@@ -18,7 +20,7 @@ import {
 } from "../src/media.ts";
 import { type Role, roles } from "../src/roles.ts";
 
-const row = (over: Partial<Media> = {}) => ({
+const row = (over: Record<string, unknown> = {}) => ({
   id: "11111111-1111-4111-8111-111111111111",
   site_id: "22222222-2222-4222-8222-222222222222",
   work_order_id: "33333333-3333-4333-8333-333333333333",
@@ -62,7 +64,20 @@ describe("who may attach, play and delete (#160, AI rule 9)", () => {
     const deleters = roles.filter((r: Role) => mayDeleteRecording([r]));
     assert.deepEqual(deleters, ["Admin"]);
   });
+
+  it("marks a file Missing only for a Supervisor, Manager or Admin (WO rule 20)", () => {
+    const markers = roles.filter((r: Role) => mayMarkMediaMissing([r]));
+    assert.deepEqual(markers, ["Supervisor", "Manager", "Admin"]);
+    assert.equal(mayMarkMediaMissing(["Technician", "Manager"]), true);
+  });
 });
+
+const MARKED = {
+  missing_at: "2026-12-05T09:00:00Z",
+  missing_by: "sam",
+  missing_by_name: "Sam Kim",
+  missing_reason: "Phone dropped in the mixer",
+};
 
 describe("media rows and progress", () => {
   it("reads a synced row, with bigint sizes as text", () => {
@@ -81,6 +96,39 @@ describe("media rows and progress", () => {
     ].map((r) => mediaOf(r) as Media);
     assert.deepEqual(mediaProgress(media), { verified: 1, total: 2 });
     assert.equal(mediaProgress([]), null);
+  });
+
+  it("reads a Missing mark only when it is whole", () => {
+    assert.deepEqual(mediaOf(row(MARKED))?.missing, {
+      at: "2026-12-05T09:00:00.000Z",
+      by: "sam",
+      name: "Sam Kim",
+      reason: "Phone dropped in the mixer",
+    });
+    assert.equal(mediaOf(row())?.missing, null);
+    assert.equal(
+      mediaOf(row({ ...MARKED, missing_reason: null }))?.missing,
+      null,
+    );
+  });
+
+  it("leaves an unverified file marked Missing out of progress and the Close wait (WO rule 20)", () => {
+    const verified = mediaOf(row({ verified_at: "2026-12-03T11:30:00Z" }));
+    const missing = mediaOf(row(MARKED));
+    const waiting = mediaOf(row());
+    assert.ok(verified && missing && waiting);
+    assert.deepEqual(mediaProgress([verified, missing]), {
+      verified: 1,
+      total: 1,
+    });
+    assert.equal(mediaProgress([missing]), null);
+    assert.deepEqual(mediaProgress([verified, missing, waiting]), {
+      verified: 1,
+      total: 2,
+    });
+    assert.equal(isAwaitedMedia(missing), false);
+    assert.equal(isAwaitedMedia(waiting), true);
+    assert.equal(isAwaitedMedia(verified), false);
   });
 
   it("splits a file into parts, the last one the remainder", () => {
