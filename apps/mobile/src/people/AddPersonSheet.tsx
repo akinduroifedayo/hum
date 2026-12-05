@@ -183,6 +183,7 @@ export function AddPersonSheet({
         />
       ) : null}
       <ScreenBar
+        kind="sheet"
         title={addPerson.title}
         leading={
           ios ? (

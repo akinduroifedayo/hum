@@ -52,6 +52,7 @@ import {
   fabSize,
   headerGap,
   headerLayout,
+  iconBarLayout,
   largeTextScale,
   messageLayout,
   messagePad,
@@ -59,11 +60,11 @@ import {
   tabLabelMaxScale,
   touchTarget,
 } from "./layout.ts";
-import { NoConnection, SyncPill } from "./parts";
+import { BarPill, NoConnection } from "./parts";
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import type { ManageOverlay } from "./sheet.ts";
-import { type ShellStatus, shownSyncError, syncPill } from "./sync.ts";
+import { shownSyncError, syncPill } from "./sync.ts";
 import {
   defaultTab,
   hasAddButton,
@@ -74,9 +75,14 @@ import {
   tabById,
   tabs,
 } from "./tabs.ts";
-import { HumText, inverse, Press, ShellProvider, useShell } from "./ui";
-
-export { SyncPill } from "./parts";
+import {
+  HumText,
+  inverse,
+  Press,
+  ShellProvider,
+  useShell,
+  useShellStatus,
+} from "./ui";
 
 const tabIcons: Record<TabId, IconName> = {
   today: "today",
@@ -115,20 +121,55 @@ const fabLabelRoom = 320;
 /** The Material 3 active indicator behind the selected tab's icon. */
 const androidIndicator = { width: 64, height: 32 };
 
+/** An Inbox item's bar: back to the list, its title and the sync pill. */
+function InboxBar({
+  back,
+  background,
+  onBack,
+}: {
+  back: string;
+  background: string;
+  onBack: () => void;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const status = useShellStatus();
+  const { width } = useWindowDimensions();
+  const layout = iconBarLayout({
+    platform,
+    fontScale,
+    windowWidth: width,
+    actions: false,
+    pillLabel: syncPill(status.sync).label,
+  });
+  return (
+    <View style={[styles.inboxNavigation, { backgroundColor: background }]}>
+      <BackButton label={inboxCopy.backTo(back)} onPress={onBack} />
+      <HumText
+        type="body-large"
+        color={colors.textPrimary}
+        style={styles.fill}
+        accessibilityRole="header"
+      >
+        {back}
+      </HumText>
+      <BarPill fit={layout.pill} />
+    </View>
+  );
+}
+
 function Header({
   session,
-  status,
   title,
   onOpenSheet,
   onScan,
 }: {
   session: Session;
-  status: ShellStatus;
   title: string;
   onOpenSheet: () => void;
   onScan: (() => void) | undefined;
 }) {
   const { colors, scheme, platform, fontScale } = useShell();
+  const status = useShellStatus();
   const { width } = useWindowDimensions();
   const site = currentSite(session);
   const layout = headerLayout({
@@ -177,7 +218,7 @@ function Header({
           />
         </Press>
         <View style={styles.topRowEnd}>
-          <SyncPill status={status} fit={layout.pill} />
+          <BarPill fit={layout.pill} />
           {onScan ? (
             <Press
               label={header.scan}
@@ -683,7 +724,6 @@ function MessageCard({
 export interface PhoneShellProps {
   platform: NativePlatform;
   session: Session;
-  status: ShellStatus;
   /** A message shown once when the shell opens, such as first run's done toast. */
   openingMessage?: string;
   onSiteChange: (siteCode: string) => boolean;
@@ -725,7 +765,6 @@ export function PhoneShell(props: PhoneShellProps) {
 
 function Frame({
   session,
-  status,
   openingMessage,
   onSiteChange,
   screen,
@@ -746,6 +785,7 @@ function Frame({
   workOrders,
 }: PhoneShellProps) {
   const { colors, scheme, platform, fontScale } = useShell();
+  const status = useShellStatus();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<TabId>(defaultTab);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -958,7 +998,6 @@ function Frame({
   const header = (
     <Header
       session={session}
-      status={status}
       title={tab === "today" ? workOrderCopy.workOrders : tabById(tab).label}
       onOpenSheet={() => setSheetOpen(true)}
       onScan={locations.labels?.scan}
@@ -994,7 +1033,6 @@ function Frame({
         <AssetsTab
           assets={assets}
           data={locations}
-          status={status}
           mayEdit={mayEdit}
           rootHeader={rootHeader}
           top={insets.top + spacing.sm}
@@ -1061,23 +1099,11 @@ function Frame({
         <>
           <View style={{ paddingTop: insets.top + spacing.sm }}>
             {inboxDetail ? (
-              <View
-                style={[styles.inboxNavigation, { backgroundColor: pageColor }]}
-              >
-                <BackButton
-                  label={inboxCopy.backTo(inboxBack)}
-                  onPress={() => setInboxId(null)}
-                />
-                <HumText
-                  type="body-large"
-                  color={colors.textPrimary}
-                  style={styles.fill}
-                  accessibilityRole="header"
-                >
-                  {inboxBack}
-                </HumText>
-                <SyncPill status={status} />
-              </View>
+              <InboxBar
+                back={inboxBack}
+                background={pageColor}
+                onBack={() => setInboxId(null)}
+              />
             ) : (
               header
             )}
@@ -1286,7 +1312,6 @@ function Frame({
           key={flagsKey}
           data={{ ...flags, onSaved: flagSaved }}
           open={flagsOpen}
-          status={status}
           types={locations.types}
           onOpenAsset={(id) => {
             setFlagsOpen(null);

@@ -1103,11 +1103,13 @@ export function EntryScreen({
     <Modal
       visible
       animationType="slide"
+      // sync-pill-exception: the audit entry detail has no pill; the design lead decides (expires 2027-01-05, approval: PENDING Ife)
       presentationStyle="fullScreen"
       onRequestClose={onBack}
     >
       <View style={[styles.fill, { backgroundColor: background }]}>
         <ScreenBar
+          kind="sheet"
           title={entryCopy.title}
           leading={
             ios ? (

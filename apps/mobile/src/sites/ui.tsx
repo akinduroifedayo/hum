@@ -13,9 +13,9 @@ import {
   screenBarPillLayout,
   touchTarget,
 } from "../shell/layout.ts";
-import { SyncPill } from "../shell/parts";
-import { type ShellStatus, syncPill } from "../shell/sync.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { BarPill } from "../shell/parts";
+import { syncPill } from "../shell/sync.ts";
+import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
 import { bar, noConnection } from "./copy.ts";
 
 export function BarButton({
@@ -81,33 +81,54 @@ export function BarIcon({
   );
 }
 
-export function ScreenBar({
-  title,
-  leading,
-  trailing,
-  status,
-  action,
-}: {
+/**
+ * The bar of a screen or a sheet. A `screen` (anything full screen) always
+ * shows the sync pill beside its end action; a `sheet` never does.
+ */
+export function ScreenBar(props: ScreenBarProps) {
+  return props.kind === "screen" ? (
+    <PillBar {...props} />
+  ) : (
+    <Bar {...props} layout={null} />
+  );
+}
+
+interface ScreenBarProps {
+  kind: "screen" | "sheet";
   title: string | null;
   leading: React.ReactNode;
   trailing?: React.ReactNode;
-  status?: ShellStatus;
   action?: Parameters<typeof BarButton>[0];
-}) {
-  const { colors, platform, fontScale } = useShell();
+}
+
+function PillBar(props: ScreenBarProps) {
+  const { platform, fontScale } = useShell();
+  const status = useShellStatus();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const layout = screenBarPillLayout({
+    platform,
+    fontScale,
+    windowWidth: width - insets.left - insets.right,
+    action: props.action?.label ?? "",
+    trailing: props.trailing !== undefined,
+    pillLabel: syncPill(status.sync).label,
+  });
+  return <Bar {...props} layout={layout} />;
+}
+
+function Bar({
+  title,
+  leading,
+  trailing,
+  action,
+  layout,
+}: ScreenBarProps & {
+  layout: ReturnType<typeof screenBarPillLayout> | null;
+}) {
+  const { colors, platform } = useShell();
+  const insets = useSafeAreaInsets();
   const ios = platform === "ios";
-  const layout =
-    status &&
-    screenBarPillLayout({
-      platform,
-      fontScale,
-      windowWidth: width - insets.left - insets.right,
-      action: action?.label ?? "",
-      trailing: trailing !== undefined,
-      pillLabel: syncPill(status.sync).label,
-    });
   const end = action ? <BarButton {...action} /> : trailing;
   return (
     <View
@@ -137,9 +158,7 @@ export function ScreenBar({
           layout && styles.inlineStatus,
         ]}
       >
-        {status && layout ? (
-          <SyncPill status={status} fit={layout.pill} />
-        ) : null}
+        {layout ? <BarPill fit={layout.pill} /> : null}
         {end}
       </View>
     </View>

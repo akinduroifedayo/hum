@@ -73,6 +73,7 @@ export function LocationForm({
           style={[styles.fill, { backgroundColor: background }]}
         >
           <ScreenBar
+            kind="sheet"
             title={locationForm.title}
             leading={
               ios ? (

@@ -112,6 +112,7 @@ export function PrintScreen({
         ]}
       >
         <ScreenBar
+          kind="screen"
           title={words.printTitle}
           leading={
             <BarButton label={words.back} icon="close" onPress={onClose} />

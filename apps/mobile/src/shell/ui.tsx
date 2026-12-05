@@ -20,6 +20,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { type HumAppearance, useHumAppearance } from "../appearance";
+import type { ShellStatus } from "./sync.ts";
 import { TextScaleOverride } from "./textScale.ts";
 
 export interface Shell extends HumAppearance {
@@ -52,6 +53,32 @@ export function useShell(): Shell {
   const shell = useContext(ShellContext);
   if (!shell) throw new Error("useShell outside ShellProvider");
   return shell;
+}
+
+const ShellStatusContext = createContext<ShellStatus | null>(null);
+
+/**
+ * The one sync status for the shell and every screen over it. SignedIn
+ * supplies it once; bars read it, so no screen is handed a status to forget.
+ */
+export function ShellStatusProvider({
+  status,
+  children,
+}: {
+  status: ShellStatus;
+  children: ReactNode;
+}) {
+  return (
+    <ShellStatusContext.Provider value={status}>
+      {children}
+    </ShellStatusContext.Provider>
+  );
+}
+
+export function useShellStatus(): ShellStatus {
+  const status = useContext(ShellStatusContext);
+  if (!status) throw new Error("useShellStatus outside ShellStatusProvider");
+  return status;
 }
 
 export function inverse(colors: HumColors, scheme: Scheme) {

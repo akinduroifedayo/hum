@@ -35,7 +35,6 @@ import {
 } from "../audit/ui";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
-import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
 import { Banner, Snackbar } from "../sites/ui";
 import type { PeopleAnswer, PeopleApi } from "./api.ts";
@@ -89,7 +88,6 @@ export function PersonScreen({
   organisation,
   api,
   live,
-  status,
   memory,
   onRefused,
   onUnreachable,
@@ -109,7 +107,6 @@ export function PersonScreen({
   api: PeopleApi;
   /** The list has the latest answer: changes may be offered. */
   live: boolean;
-  status: ShellStatus;
   memory: PeopleMemory;
   onRefused: (action: string) => void;
   onUnreachable: () => void;
@@ -313,7 +310,6 @@ export function PersonScreen({
       <PeopleHeader
         title={ios ? null : personScreen.title}
         backLabel={personScreen.back}
-        status={status}
         onBack={onBack}
       />
       <ScrollView

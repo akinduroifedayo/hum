@@ -20,9 +20,9 @@ import { PrimaryButton, TextButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import { iconBarLayout, screenMargin, touchTarget } from "../shell/layout.ts";
-import { SyncPill } from "../shell/parts";
-import { type ShellStatus, syncPill } from "../shell/sync.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { BarPill } from "../shell/parts";
+import { syncPill } from "../shell/sync.ts";
+import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
 import { labelCopy as words } from "./copy.ts";
 import type { LabelVia, PhoneLabelOutcome } from "./lookup.ts";
 
@@ -40,7 +40,6 @@ type Step =
 
 export function ScanScreen({
   siteName,
-  status,
   resolve,
   matches,
   decide,
@@ -52,7 +51,6 @@ export function ScanScreen({
   onClose,
 }: {
   siteName: string;
-  status: ShellStatus;
   resolve: (text: string) => Promise<PhoneLabelOutcome>;
   matches: (query: string) => Found[];
   decide: (found: Found) => LabelScanOutcome;
@@ -64,6 +62,7 @@ export function ScanScreen({
   onClose: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
+  const status = useShellStatus();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const target = touchTarget[platform].size;
@@ -139,6 +138,7 @@ export function ScanScreen({
     return (
       <Modal
         animationType="slide"
+        // sync-pill-exception: Camera off has no bar; the design lead decides (expires 2027-01-05, approval: PENDING Ife)
         presentationStyle="fullScreen"
         onRequestClose={close}
       >
@@ -220,7 +220,7 @@ export function ScanScreen({
               {siteName}
             </HumText>
           </View>
-          <SyncPill status={status} fit={bar.pill} />
+          <BarPill fit={bar.pill} />
         </View>
         <View style={[styles.fill, styles.centre]} pointerEvents="none">
           <Svg width={236} height={236} viewBox="0 0 236 236">

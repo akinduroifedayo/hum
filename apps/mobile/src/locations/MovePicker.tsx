@@ -85,6 +85,7 @@ export function MovePicker({
         style={[styles.fill, { backgroundColor: background }]}
       >
         <ScreenBar
+          kind="sheet"
           title={movePicker.title(name)}
           leading={
             ios ? (

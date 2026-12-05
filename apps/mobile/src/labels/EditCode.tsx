@@ -37,6 +37,7 @@ export function EditCode({
   return (
     <Modal
       animationType="slide"
+      // sync-pill-exception: Edit code is a full-screen form with no pill; the design lead decides (expires 2027-01-05, approval: PENDING Ife)
       presentationStyle="fullScreen"
       onRequestClose={onClose}
     >
@@ -47,6 +48,7 @@ export function EditCode({
         ]}
       >
         <ScreenBar
+          kind="sheet"
           title={words.editCode}
           leading={
             <BarButton label={words.back} icon="close" onPress={onClose} />
