@@ -1,0 +1,14 @@
+Source: 96c164c60c5f4ce62dde615bb5db4f99a23a0940
+Tracked diff and non-ignored untracked files: clean
+TCP 5891 closed
+TCP 4891 closed
+TCP 54891 closed
+TCP 8891 closed
+TCP 8892 closed
+TCP 5576 closed
+TCP 5577 closed
+TCP 5694 closed
+metro stopped
+proxy stopped
+emulator stopped
+Browser tab closed; iPhone and Pixel deleted; evidence intact

@@ -1,0 +1,9 @@
+{
+  "schema": "hum-verify-run/1",
+  "source": {
+    "revision": "96c164c60c5f4ce62dde615bb5db4f99a23a0940",
+    "tracked_changes": false,
+    "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "state": "stopped"
+}
