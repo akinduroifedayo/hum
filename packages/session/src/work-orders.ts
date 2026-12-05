@@ -106,6 +106,7 @@ export interface WorkOrderEvent {
 export const WORK_ORDER_REFUSALS = [
   "work_order_status_changed",
   "work_order_locked",
+  "work_order_media_uploading",
   "work_order_move_invalid",
   "work_order_reason_required",
   "work_order_start_status",
