@@ -66,6 +66,55 @@ const row = (
   row: { version: 1, field_versions: {}, deleted_at: null, ...data },
 });
 
+const PULLED_ORDER = {
+  id: PULLED,
+  site_id: SITE,
+  code: "WO-0041",
+  asset_id: FAN,
+  location_id: LINE,
+  title: "Fan bearing noise",
+  work_type: "corrective",
+  sub_type_id: null,
+  description: null,
+  estimated_hours: 1.5,
+  status: "scheduled",
+  status_since: "2026-12-02T08:00:00.000Z",
+  created_by: "someone",
+  created_at: "2026-12-01T08:00:00.000Z",
+};
+
+/** A later pull: the work order at `version` with `changes`, and any new events. */
+function pullAgain(
+  store: DeviceStore,
+  version: number,
+  changes: Record<string, Json>,
+  events: SyncedRow[] = [],
+) {
+  store.applyPull({
+    sites: [SITE],
+    pages: [
+      {
+        site_id: SITE,
+        cursor: `c${version}`,
+        more: false,
+        rows: [
+          {
+            table: "work_order",
+            row: {
+              field_versions: {},
+              deleted_at: null,
+              ...PULLED_ORDER,
+              ...changes,
+              version,
+            },
+          },
+          ...events,
+        ],
+      },
+    ],
+  });
+}
+
 function phone(): DeviceStore {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-work-"));
   dirs.push(dir);
@@ -87,22 +136,7 @@ function phone(): DeviceStore {
             work_type: "corrective",
             name: "Belts and drives",
           }),
-          row("work_order", {
-            id: PULLED,
-            site_id: SITE,
-            code: "WO-0041",
-            asset_id: FAN,
-            location_id: LINE,
-            title: "Fan bearing noise",
-            work_type: "corrective",
-            sub_type_id: null,
-            description: null,
-            estimated_hours: 1.5,
-            status: "scheduled",
-            status_since: "2026-12-02T08:00:00.000Z",
-            created_by: "someone",
-            created_at: "2026-12-01T08:00:00.000Z",
-          }),
+          row("work_order", PULLED_ORDER),
           ...(
             [
               ["created", null, "approved", "2026-12-01T08:00:00.000Z"],
@@ -186,6 +220,36 @@ describe("work orders on the phone (#155)", () => {
         ["complete", true],
       ],
     );
+    store.close();
+  });
+
+  it("reads Uploading once Hum applies a move, and Synced only when the pulled copy holds it (#263)", () => {
+    const store = phone();
+    moveWorkOrder(store, PULLED, moveFrom("scheduled", "start"));
+    const shown = () => {
+      const order = workOrdersOf(store, SITE, ME).orders.find(
+        (w) => w.id === PULLED,
+      );
+      return [order?.sync, order?.status];
+    };
+    const [sent] = store.outbox();
+    assert.ok(sent);
+    store.markUploading([sent.change.change_id]);
+    store.applyReceipts([
+      {
+        change_id: sent.change.change_id,
+        outcome: "applied",
+        record_version: 2,
+        field_versions: { status: 2 },
+        conflicts: [],
+      },
+    ]);
+    assert.deepEqual(shown(), ["uploading", "in_progress"]);
+    pullAgain(store, 2, {
+      status: "in_progress",
+      status_since: "2026-12-03T08:00:00.000Z",
+    });
+    assert.deepEqual(shown(), ["synced", "in_progress"]);
     store.close();
   });
 
