@@ -196,37 +196,42 @@ function Value({
 
 /**
  * The Was/Now block: `Was` muted and regular, `Now` at 600, never red and
- * green. At large text the labels sit above their values.
+ * green. At large text the labels sit above their values. A clash names its
+ * field over `Already in Hum` / `Entered`, stacked, at equal weight.
  */
 export function WasNow({
   field,
   label,
   full = false,
   showWas = true,
+  clash = false,
 }: {
   field: Pick<AuditField, "name" | "before" | "after">;
   /** The field's name over the block, when an entry changed several. */
   label?: boolean;
   full?: boolean;
   showWas?: boolean;
+  clash?: boolean;
 }) {
   const { colors, fontScale } = useShell();
-  const large = fontScale >= largeTextScale;
+  const large = clash || fontScale >= largeTextScale;
   const rowStyle = large ? styles.stacked : styles.wasRow;
   const labelWidth = { width: large ? undefined : fontScale > 1.3 ? 36 : 32 };
+  const was = clash ? entryCopy.alreadyInHum : entryCopy.was;
+  const now = clash ? entryCopy.entered : entryCopy.now;
   return (
     <View
       accessible
       accessibilityLabel={[
-        label ? field.name : null,
-        showWas ? `${entryCopy.was} ${field.before ?? entryCopy.empty}` : null,
-        `${entryCopy.now} ${field.after ?? entryCopy.empty}`,
+        label || clash ? field.name : null,
+        showWas ? `${was} ${field.before ?? entryCopy.empty}` : null,
+        `${now} ${field.after ?? entryCopy.empty}`,
       ]
         .filter(Boolean)
         .join(", ")}
       style={styles.wasNow}
     >
-      {label ? (
+      {label || clash ? (
         <HumText type="meta" color={colors.textSecondary} style={styles.strong}>
           {field.name}
         </HumText>
@@ -234,19 +239,19 @@ export function WasNow({
       {showWas ? (
         <View style={rowStyle}>
           <HumText type="meta" color={colors.textMuted} style={labelWidth}>
-            {entryCopy.was}
+            {was}
           </HumText>
           <Value
             name={field.name}
             value={field.before}
-            strong={false}
+            strong={clash}
             full={full}
           />
         </View>
       ) : null}
       <View style={rowStyle}>
         <HumText type="meta" color={colors.textMuted} style={labelWidth}>
-          {entryCopy.now}
+          {now}
         </HumText>
         <Value name={field.name} value={field.after} strong full={full} />
       </View>
@@ -351,7 +356,7 @@ export function EntryRow({
         meta,
         ...fields.map(
           (f) =>
-            `${f.name}: ${entryCopy.was} ${f.before ?? entryCopy.empty}, ${entryCopy.now} ${f.after ?? entryCopy.empty}`,
+            `${f.name}: ${entry.clash ? entryCopy.alreadyInHum : entryCopy.was} ${f.before ?? entryCopy.empty}, ${entry.clash ? entryCopy.entered : entryCopy.now} ${f.after ?? entryCopy.empty}`,
         ),
         entry.reason ? quoted : null,
       ]
@@ -391,7 +396,12 @@ export function EntryRow({
           {meta}
         </HumText>
         {shown.map((field) => (
-          <WasNow key={field.name} field={field} label={several} />
+          <WasNow
+            key={field.name}
+            field={field}
+            label={several}
+            clash={entry.clash}
+          />
         ))}
         {more ? (
           <HumText type="meta" color={colors.textSecondary}>
@@ -1192,7 +1202,7 @@ export function EntryScreen({
           {auditDisplayFields(entry).length > 0 ? (
             <View style={styles.detailBlock}>
               {auditDisplayFields(entry).map((f) => (
-                <WasNow key={f.name} field={f} label full />
+                <WasNow key={f.name} field={f} label full clash={entry.clash} />
               ))}
             </View>
           ) : null}

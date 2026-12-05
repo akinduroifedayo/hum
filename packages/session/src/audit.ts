@@ -91,6 +91,11 @@ export interface AuditEntryView {
   activityKind: string;
   action: string;
   created?: boolean;
+  /**
+   * Two values clashed (#238): the one field holds both side by side,
+   * `before` already in Hum and `after` entered. Neither replaced the other.
+   */
+  clash?: true;
   fields: AuditField[];
   actorId: string;
   actorName: string;

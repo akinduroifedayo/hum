@@ -121,6 +121,8 @@ export const entry = {
   lock: "Entries can’t be edited or deleted. Every entry is in the export.",
   was: "Was",
   now: "Now",
+  alreadyInHum: "Already in Hum",
+  entered: "Entered",
   empty: "Empty",
   showFull: "Show full value",
   moreFields: (n: number, first: string) =>
