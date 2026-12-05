@@ -6,28 +6,33 @@ describe("sync pill", () => {
   it("labels and tones the five states as DESIGN.md SIG-05", () => {
     assert.deepEqual(syncPill({ kind: "saved-on-device" }), {
       label: "Saved on device",
+      word: "Saved on device",
       tone: "amber",
-      spokenLabel: "Sync state: Saved on device",
+      spokenLabel: "Sync: Saved on device",
     });
     assert.deepEqual(syncPill({ kind: "queued", count: 3 }), {
       label: "Queued · 3",
+      word: "Queued",
       tone: "amber",
-      spokenLabel: "Sync state: Queued, 3 changes",
+      spokenLabel: "Sync: Queued, 3 changes",
     });
     assert.deepEqual(syncPill({ kind: "uploading", done: 2, total: 3 }), {
       label: "Uploading · 2 of 3",
+      word: "Uploading",
       tone: "focus",
-      spokenLabel: "Sync state: Uploading, 2 of 3 changes",
+      spokenLabel: "Sync: Uploading, 2 of 3 changes sent",
     });
     assert.deepEqual(syncPill({ kind: "synced", ago: "just-now" }), {
       label: "Synced · Just now",
+      word: "Synced",
       tone: "clear",
-      spokenLabel: "Sync state: Synced, just now",
+      spokenLabel: "Sync: Synced, just now",
     });
     assert.deepEqual(syncPill({ kind: "needs-review", count: 1 }), {
       label: "1 needs review",
+      word: "Needs review",
       tone: "redline",
-      spokenLabel: "Sync state: 1 record needs review",
+      spokenLabel: "Sync: 1 record needs review",
     });
   });
 
@@ -38,7 +43,7 @@ describe("sync pill", () => {
     );
     assert.equal(
       syncPill({ kind: "synced", ago: { seconds: 2 } }).spokenLabel,
-      "Sync state: Synced, 2 seconds ago",
+      "Sync: Synced, 2 seconds ago",
     );
     assert.equal(
       syncPill({ kind: "synced", ago: { seconds: 125 } }).label,
@@ -46,14 +51,14 @@ describe("sync pill", () => {
     );
     assert.equal(
       syncPill({ kind: "synced", ago: { seconds: 3600 } }).spokenLabel,
-      "Sync state: Synced, 1 hour ago",
+      "Sync: Synced, 1 hour ago",
     );
   });
 
   it("speaks singular and plural counts", () => {
     assert.equal(
       syncPill({ kind: "queued", count: 1 }).spokenLabel,
-      "Sync state: Queued, 1 change",
+      "Sync: Queued, 1 change",
     );
     assert.equal(
       syncPill({ kind: "needs-review", count: 4 }).label,
@@ -61,7 +66,7 @@ describe("sync pill", () => {
     );
     assert.equal(
       syncPill({ kind: "needs-review", count: 4 }).spokenLabel,
-      "Sync state: 4 records need review",
+      "Sync: 4 records need review",
     );
   });
 });
