@@ -184,7 +184,7 @@ describe("person page words", () => {
       mayNot.includes("Settle anyone’s conflict; work the review queue"),
     );
     assert.ok(mayNot.includes("Add people and give roles"));
-    assert.equal(may.length + mayNot.length, 15);
+    assert.equal(may.length + mayNot.length, 19);
     assert.ok(![...may, ...mayNot].some((l) => l.includes("document")));
   });
 

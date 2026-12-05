@@ -1,4 +1,9 @@
-import { acceptEffect, type LateReason, type ReviewDetail } from "@hum/session";
+import {
+  acceptEffect,
+  acceptKind,
+  type LateReason,
+  type ReviewDetail,
+} from "@hum/session";
 import type {
   ConflictsView,
   InboxChange,
@@ -41,14 +46,27 @@ export function reviewQueueOf(
   };
 }
 
+const WHY_LATE: Record<LateReason, string> = {
+  retired: copy.afterRetired,
+  access_ended: copy.afterAccessEnded,
+  closed: copy.afterClosed,
+  cancelled: copy.afterCancelled,
+};
+
 export function whyLate(reason: LateReason): string {
-  return reason === "retired" ? copy.afterRetired : copy.afterAccessEnded;
+  return WHY_LATE[reason];
 }
 
+/** What Accept says it does (Foundation rule 14). */
 export function acceptLabel(item: ReviewItem): string {
-  return acceptEffect(item.entry, item.record?.state ?? null) === "note"
-    ? copy.keepAsNote
-    : copy.accept;
+  switch (acceptKind(item.entry)) {
+    case "accept_and_reopen":
+      return copy.acceptAndReopen;
+    case "accept_and_attach":
+      return copy.acceptAndAttach;
+    default:
+      return acceptsAsNote(item) ? copy.keepAsNote : copy.accept;
+  }
 }
 
 export function acceptsAsNote(item: ReviewItem): boolean {
