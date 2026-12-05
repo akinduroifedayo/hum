@@ -57,7 +57,6 @@ export function chevronOnly(platform: NativePlatform, fontScale: number) {
   return platform === "ios" && fontScale >= iosAX1;
 }
 
-/** A bar beside the pill shows its title below these sizes; above, the title is in the content. */
 export function barShowsTitle(platform: NativePlatform, fontScale: number) {
   return fontScale < barTitleHiddenFrom[platform];
 }
@@ -92,7 +91,6 @@ function pillFit(
   return syncPillWidth(platform, fontScale, label) > room ? "word" : "full";
 }
 
-/** The phone shell's top row: site chip, sync pill, Scan. */
 export function headerLayout(input: {
   platform: NativePlatform;
   fontScale: number;
