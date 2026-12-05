@@ -347,6 +347,34 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
     );
   });
 
+  it("shows a file marked Missing with who marked it and why, and its own state on the phone still sending it (WO rule 20)", () => {
+    const mark = {
+      at: "2026-12-05T09:00:00.000Z",
+      by: SAM,
+      name: "Sam Kim",
+      reason: "Phone lost on the line",
+    };
+    const row = (patch: Partial<MediaItem>) =>
+      attachmentsOf([item(patch)], who("Viewer"), "closed", DALLAS).rows[0];
+    const elsewhere = row({ sync: "synced", missing: mark });
+    assert.deepEqual(elsewhere?.pill, {
+      label: "Missing",
+      tone: "amber",
+      reason: "Marked missing by Sam Kim · Phone lost on the line",
+    });
+    assert.equal(
+      elsewhere?.missing,
+      "Marked missing by Sam Kim · Phone lost on the line",
+    );
+    const sending = row({ sync: "uploading", missing: mark, path: "/f.m4a" });
+    assert.equal(sending?.pill.label, "Uploading");
+    assert.equal(
+      sending?.label,
+      "Voice note, 0:42, Uploading, Marked missing by Sam Kim · Phone lost on the line",
+    );
+    assert.equal(row({ sync: "synced", verified: true })?.missing, null);
+  });
+
   it("reads Uploading · N of M files verified on a work order whose files are on their way", () => {
     assert.equal(
       workOrderPill("uploading", { verified: 1, total: 3 })?.label,
@@ -396,6 +424,17 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
       }),
     ]);
     assert.equal(refusedOnly, 0, "a file Hum refused never holds Close");
+    const markedOnly = mediaWaiting([
+      item({
+        missing: {
+          at: "2026-12-05T09:00:00.000Z",
+          by: SAM,
+          name: "Sam Kim",
+          reason: "Phone lost on the line",
+        },
+      }),
+    ]);
+    assert.equal(markedOnly, 0, "a file marked Missing never holds Close");
   });
 
   it("says a queued close was refused because a file wasn't verified yet", () => {
@@ -442,6 +481,8 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
       words.fileRefused,
       words.uploadingVerified(1, 3),
       words.tooLarge("photo", "142 MB", "Dallas Plant 02", "100 MB"),
+      words.missing,
+      words.markedBy("Sam Kim", "Phone lost on the line"),
     ]);
   });
 });

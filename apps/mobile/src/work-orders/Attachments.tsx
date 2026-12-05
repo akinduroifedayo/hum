@@ -265,6 +265,16 @@ export function Attachments({
                   </View>
                 )}
                 <RowPill pill={row.pill} onPress={showReason(row)} />
+                {row.missing ? (
+                  <HumText
+                    type="meta"
+                    color={colors.textSecondary}
+                    numberOfLines={3}
+                    style={styles.missingUnderThumb}
+                  >
+                    {row.missing}
+                  </HumText>
+                ) : null}
               </View>
             );
           })}
@@ -322,6 +332,11 @@ export function Attachments({
                   <HumText type="meta" mono color={colors.textSecondary}>
                     {row.length}
                   </HumText>
+                  {row.missing ? (
+                    <HumText type="meta" color={colors.textSecondary}>
+                      {row.missing}
+                    </HumText>
+                  ) : null}
                 </View>
                 <RowPill pill={row.pill} onPress={showReason(row)} />
               </View>
@@ -450,6 +465,7 @@ const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: radius.pill },
   thumbs: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   thumbSlot: { gap: spacing.unit, alignItems: "flex-start" },
+  missingUnderThumb: { width: 88 },
   thumb: {
     width: 88,
     height: 88,

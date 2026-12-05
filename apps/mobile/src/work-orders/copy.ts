@@ -206,4 +206,7 @@ export const workOrderCopy = {
   fileRole: "Your role doesn’t allow adding it.",
   fileLocked: "The work order was already locked.",
   fileRefused: "Hum couldn’t take this file.",
+  missing: "Missing",
+  markedBy: (name: string, reason: string) =>
+    `Marked missing by ${name} · ${reason}`,
 } as const;

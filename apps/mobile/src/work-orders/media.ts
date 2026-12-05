@@ -163,6 +163,8 @@ export interface AttachmentRow {
   /** AI rule 9: the speaker and the site's Supervisors, Managers and Admins. */
   mayPlay: boolean;
   pill: Pill;
+  /** WO rule 20: `Marked missing by Sam Kim · Phone lost`, while the mark stands. */
+  missing: string | null;
   label: string;
 }
 
@@ -183,11 +185,17 @@ export function attachmentsOf(
     if (!media) return [];
     const recording = media.kind === "recording";
     const length = recording ? durationText(media.duration_ms ?? 0) : null;
-    const pill = recordPill(
-      item.sync === "synced"
-        ? null
-        : { ...stateTag(item.sync), reason: mediaReason(item, site) },
-    );
+    const missing = item.missing
+      ? words.markedBy(item.missing.name, item.missing.reason)
+      : null;
+    const pill =
+      missing && item.sync === "synced"
+        ? { label: words.missing, tone: "amber" as const, reason: missing }
+        : recordPill(
+            item.sync === "synced"
+              ? null
+              : { ...stateTag(item.sync), reason: mediaReason(item, site) },
+          );
     // A row with no author yet is this person's own, not yet sent.
     const speaker = media.created_by || who.personId;
     return [
@@ -202,10 +210,11 @@ export function attachmentsOf(
           (item.path !== null || item.verified) &&
           mayPlayRecording(who.roles, speaker, who.personId),
         pill,
+        missing,
         label: [
           length ? words.voiceNoteRow(length) : words.photo,
           pill.label,
-          pill.reason,
+          pill.reason ?? missing,
         ]
           .filter(Boolean)
           .join(", "),
@@ -217,12 +226,15 @@ export function attachmentsOf(
 
 /**
  * WO rule 20: a work order's photos and recordings that Hum hasn't
- * verified. A refused one never reached Hum, so it doesn't hold Close.
+ * verified. A refused one never reached Hum, and a Supervisor, Manager or
+ * Admin may mark one that can't arrive Missing; neither holds Close.
  */
 export function mediaWaiting(
-  items: readonly Pick<MediaItem, "verified" | "refusal">[],
+  items: readonly Pick<MediaItem, "verified" | "refusal" | "missing">[],
 ): number {
-  return items.filter((m) => !m.verified && m.refusal === null).length;
+  return items.filter(
+    (m) => !m.verified && m.refusal === null && m.missing === null,
+  ).length;
 }
 
 /** A work order's sync tag: `Uploading · 1 of 3 files verified` while its files are on their way. */
