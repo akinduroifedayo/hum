@@ -396,14 +396,25 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
 export interface AssetWorkView {
   work_orders: WorkOrder[];
   child_assets: number;
+  /** A Cancelled work order's reason, by work order id (DESIGN `144-14`). */
+  cancel_reasons: Record<string, string>;
 }
 
 export function parseAssetWorkView(body: unknown): AssetWorkView | null {
-  if (!isObject(body) || typeof body.child_assets !== "number") return null;
+  if (
+    !isObject(body) ||
+    typeof body.child_assets !== "number" ||
+    !isObject(body.cancel_reasons)
+  )
+    return null;
   const orders = listOf(body.work_orders, workOrderOf);
-  return orders
-    ? { work_orders: orders, child_assets: body.child_assets }
-    : null;
+  const reasons = Object.entries(body.cancel_reasons);
+  if (!orders || reasons.some(([, r]) => typeof r !== "string")) return null;
+  return {
+    work_orders: orders,
+    child_assets: body.child_assets,
+    cancel_reasons: Object.fromEntries(reasons) as Record<string, string>,
+  };
 }
 
 /** Open work first by where it is in its life, then the newest. */

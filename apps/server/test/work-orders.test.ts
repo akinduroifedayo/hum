@@ -20,6 +20,7 @@ interface Answer {
   work_orders: WorkOrder[];
   sub_types: Array<{ id: string; name: string; work_type: string }>;
   child_assets: number;
+  cancel_reasons: Record<string, string>;
   entries?: Array<{
     action: string;
     kind: string;
@@ -436,6 +437,7 @@ test("the asset page lists open work and work history, its child assets included
     await s.call("Technician", "GET", `/api/assets/${s.motor.id}/work-orders`)
   ).body;
   assert.equal(work.child_assets, 1);
+  assert.deepEqual(work.cancel_reasons, { [cancelled.id]: "Raised twice" });
   assert.deepEqual(
     work.work_orders.map((w) => w.id).sort(),
     [open.id, onChild.id, cancelled.id].sort(),
