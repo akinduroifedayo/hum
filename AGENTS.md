@@ -152,7 +152,6 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 - Prefer `node:test` with behavior assertions. Tests live in each app's `test/` folder.
 - Server and `@hum/db` tests use `DATABASE_URL` when set (CI does this) and otherwise start a throwaway cluster through `scripts/postgres.mjs`. This needs `initdb` and `pg_ctl` installed locally. `freshDatabase()` from `@hum/db/testing` creates and drops a database per test file, with `pool` (setup) and `appPool` (a throwaway non-superuser role from `ensureAppLogin()`, the way the app runs), so the test role needs `CREATEDB` and `CREATEROLE`.
 - Server sync tests go through `apps/server/test/sync-harness.ts`: it sets up the organisation through first run, adds people with logins, and each device signs in and syncs with its own token.
-- Before a PR: `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` all pass. CI (`.github/workflows/ci.yml`) runs exactly these on Ubuntu with a Postgres 16 service.
 
 ## Deploy
 
@@ -164,9 +163,16 @@ Nothing deploys yet. CI is the only pipeline, with one Ubuntu job on GitHub's fr
 - Don't add a LICENSE file yet. That waits for the pre-launch gate.
 - Expo dependency versions follow SDK 58. Move them only as a deliberate SDK upgrade, never one package at a time (steps in `README.md`, "On your own phone, with Expo Go"). `pnpm-workspace.yaml` publicly hoists `@types/react` because React Native libraries import `react` in their type definitions without declaring it; keep it.
 - Ask before adding a new runtime dependency to an app.
-- No PR merges while CI fails. Server-side branch protection isn't available for a private repo on GitHub Free, so this rule is enforced by people and not by GitHub.
-- Merge authority: Granted by Ife on 2026-12-02 ("You have authority to merge. Please run the rest of the build autonomously"). Patch may merge verified PRs into `main` autonomously once ticket acceptance checks pass and pstack's independent verifier seat posts `PASS` or `PASS+NOTES`. Still pause and ask Ife for force-push to shared branches, data deletion, destructive migrations, production secrets, or public/customer messages.
-- Re-check before merge: any commit on the branch or on `main` after the verifier's pass, docs included, means bringing `main` in, re-running the full gate and a new verifier pass. Merge only the exact head it passed, with `main` unchanged since.
+- Merge authority: Granted by Ife on 2026-12-02 ("You have authority to merge. Please run the rest of the build autonomously"). Patch may merge PRs into `main` autonomously once ticket acceptance and the [rules below](#rules-and-what-enforces-them) pass. Still pause and ask Ife for force-push to shared branches, data deletion, destructive migrations, production secrets, or public/customer messages.
+
+## Rules and what enforces them
+
+| Rule | Enforced by | Past mistakes |
+| --- | --- | --- |
+| CI must pass on every PR. | The landing writer checks [CI](.github/workflows/ci.yml), which runs `pnpm lint`, `pnpm typecheck`, `pnpm build` and `pnpm test` with PostgreSQL 16. | — |
+| Every PR except docs-only changes gets independent verification of the affected features. | The verifier uses [verify-hum](.agents/skills/verify-hum/SKILL.md) and posts `PASS` or `PASS+NOTES` on the exact head. If either the PR or `main` advances after the verdict, bring in `main`, rerun the full gate and obtain a fresh verdict. | — |
+| The design lead reviews PRs that change screens. The QA lead runs milestone and release checks only. | The landing writer checks the design verdict on screen changes. The milestone and release checklists require QA's verdict. | — |
+| Run pstack `maintain-verification-skill` before each milestone check. | Milestone QA starts after the builder records the maintenance result. | — |
 
 ## Keeping this file true
 
