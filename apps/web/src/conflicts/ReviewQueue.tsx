@@ -259,11 +259,18 @@ export function ReviewSheet({
         widest + gap > field.clientWidth * 0.4,
       );
     };
-    const resize = new ResizeObserver(fit);
+    let frame = 0;
+    const resize = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    });
     resize.observe(field);
     for (const label of labels) resize.observe(label);
     fit();
-    return () => resize.disconnect();
+    return () => {
+      resize.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, [comparisonField]);
   const note = acceptsAsNote(item);
   const record = recordName(item);
