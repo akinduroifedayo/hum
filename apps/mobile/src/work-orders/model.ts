@@ -12,21 +12,14 @@ import type { SyncState } from "@hum/sync/device";
 import { type RefusalReasonText, workOrderCopy as words } from "./copy.ts";
 import type { WorkOrderRefusal } from "./store.ts";
 
-/** One row of the Change status sheet (`144-21`, `144-37`). */
 export interface MoveRow {
   kind: WorkOrderMoveKind;
   to: WorkOrderStatus;
   label: string;
   effect: string;
-  /** Asks for a reason or a confirmation before it is queued. */
   asks: boolean;
 }
 
-/**
- * The moves a person sees on the phone: only those their roles allow here,
- * forward first, then back and cancel. Reopen has its own button on a Closed
- * work order.
- */
 export function moveRows(
   status: WorkOrderStatus,
   may: (action: Action) => boolean,
@@ -59,7 +52,6 @@ export function mayReopen(
   return allowedMoves(status, may).some((m) => m.kind === "reopen");
 }
 
-/** The plain reason a refused change card gives (WO rule 21, `144-30`). */
 export function refusalWhy(refusal: WorkOrderRefusal): RefusalReasonText {
   if (refusal.reason === "not_allowed") return "role";
   if (refusal.reason === "unknown_record" || refusal.reason === "wrong_site")
@@ -73,7 +65,6 @@ export function refusalWhy(refusal: WorkOrderRefusal): RefusalReasonText {
   return "invalid";
 }
 
-/** The sync word a row or page shows; Synced shows nothing on a row. */
 export function syncWord(sync: SyncState): string | null {
   switch (sync) {
     case "saved_on_device":
@@ -100,7 +91,6 @@ const parts = (
       .map((p) => [p.type, p.value]),
   );
 
-/** `Thu 3 Dec, 09:12`, in the site's time zone. */
 export function dayTime(iso: string, timeZone: string): string {
   const p = parts(iso, timeZone, {
     weekday: "short",
@@ -112,7 +102,6 @@ export function dayTime(iso: string, timeZone: string): string {
   return `${p.weekday} ${p.day} ${p.month}, ${p.hour}:${p.minute}`;
 }
 
-/** `1 Dec 09:12`, the dated history's mono date. */
 export function stepTime(iso: string, timeZone: string): string {
   const p = parts(iso, timeZone, {
     day: "numeric",
@@ -123,16 +112,11 @@ export function stepTime(iso: string, timeZone: string): string {
   return `${p.day} ${p.month} ${p.hour}:${p.minute}`;
 }
 
-/** `09:52`. */
 export function clockTime(iso: string, timeZone: string): string {
   const p = parts(iso, timeZone, { hour: "2-digit", minute: "2-digit" });
   return `${p.hour}:${p.minute}`;
 }
 
-/**
- * A draft as the work order the phone makes: on an asset, it sits in that
- * asset's location; null while the asset or location isn't chosen.
- */
 export function newWorkOrderOf(
   draft: WorkOrderDraft,
   assets: readonly { id: string; location_id: string }[],

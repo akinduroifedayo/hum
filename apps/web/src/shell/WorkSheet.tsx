@@ -131,7 +131,6 @@ export function WorkSheet({
     location_id: string | null;
     near_asset_id: string | null;
   }) => void;
-  /** An asset page's open work and work history (#155). */
   assetWork?: (asset: AssetRow) => ReactNode;
 }) {
   const { state, dispatch, editable, startAdd } = locations;

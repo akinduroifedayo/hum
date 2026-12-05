@@ -1,11 +1,4 @@
--- Work orders (#155, WO rules 1, 5, 10, 12, 18, 19, 21 and 24). A work order
--- sits on an asset or on a location with no asset, carries one of the six
--- work types and an optional company sub-type, and moves through its
--- statuses one step at a time. Every status change keeps its own date,
--- author and reason in work_order_event. Closed and Cancelled are locked:
--- nothing changes on them except reopening a Closed one.
 
--- A company's sub-types, each beneath one work type (WO rule 5).
 CREATE TABLE work_sub_type (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   organisation_id uuid NOT NULL REFERENCES organisation (id),
@@ -34,10 +27,8 @@ SELECT hum_attach_record_table('work_sub_type');
 CREATE TABLE work_order (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   site_id uuid NOT NULL REFERENCES site (id),
-  -- Given by Hum when the work order reaches it; whatever a writer sends is replaced.
   code text NOT NULL DEFAULT '',
   asset_id uuid REFERENCES asset (id),
-  -- The asset's location, or the location chosen for work with no asset.
   location_id uuid NOT NULL REFERENCES location (id),
   title text NOT NULL CHECK (
     title = btrim(title,
@@ -56,7 +47,6 @@ CREATE TABLE work_order (
   status text NOT NULL DEFAULT 'approved' CHECK (status IN ('requested',
     'approved', 'planned', 'scheduled', 'in_progress', 'on_hold', 'complete',
     'closed', 'cancelled')),
-  -- When it entered its status, by Hum's clock. Stamped by the rules trigger.
   status_since timestamptz NOT NULL DEFAULT now(),
   version integer NOT NULL DEFAULT 1,
   field_versions jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -73,10 +63,6 @@ CREATE INDEX work_order_site_sync_idx ON work_order (site_id, sync_seq);
 CREATE INDEX work_order_asset_idx ON work_order (asset_id);
 CREATE INDEX work_order_location_idx ON work_order (location_id);
 
--- The moves a status may make (WO rules 1, 12 and 24): forward one step,
--- back one step, cancel before Complete, close a Complete one, reopen a
--- Closed one. `packages/session/src/work-order-lifecycle.ts` holds the same
--- table with who may make each move; this one guards every writer.
 CREATE FUNCTION hum_work_order_move_allowed(from_status text, to_status text) RETURNS boolean
 LANGUAGE sql IMMUTABLE AS $$
   SELECT (from_status, to_status) IN (
@@ -98,8 +84,6 @@ DECLARE
   n numeric;
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    -- A new work order starts at Approved (WO rule 24). Requests (#147) and
-    -- on-the-spot work (WO rule 4) bring the other starting points.
     IF NEW.status <> 'approved' THEN
       RAISE EXCEPTION 'work_order_start_status';
     END IF;
@@ -166,11 +150,6 @@ CREATE TRIGGER hum_a_work_order_rules BEFORE INSERT OR UPDATE ON work_order
 
 SELECT hum_attach_record_table('work_order');
 
--- Each status a work order entered, kept for good: the stepper's dates, the
--- dated history and the status entries in Activity read it. Written by the
--- trigger below, so every writer (the API, sync, a review decision) leaves
--- one. The reason comes from `hum.reason`, which the writer sets for the
--- moves that need one.
 CREATE TABLE work_order_event (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   site_id uuid NOT NULL REFERENCES site (id),
@@ -189,14 +168,10 @@ CREATE TABLE work_order_event (
     AND length(reason) BETWEEN 1 AND 500
   ),
   CHECK ((reason IS NOT NULL) = (kind IN ('moved_back', 'cancelled', 'reopened'))),
-  -- The role the person acted in, whether it was their company role, and
-  -- their name then, so a phone shows who without a people list.
   role text,
   company_role boolean,
   CHECK ((role IS NULL) = (company_role IS NULL)),
   actor_name text NOT NULL,
-  -- When the person's device made the move (null when made on the web), and
-  -- whether it was made with no signal. created_at is when Hum received it.
   made_at timestamptz,
   made_offline boolean NOT NULL DEFAULT false,
   sync_seq bigint NOT NULL DEFAULT nextval('hum_sync_seq'),
@@ -254,8 +229,6 @@ $$;
 CREATE TRIGGER hum_work_order_event AFTER INSERT OR UPDATE OF status ON work_order
   FOR EACH ROW EXECUTE FUNCTION hum_work_order_event();
 
--- A late entry on a work order arrives after it was Closed or Cancelled
--- (WO rule 18), beside a Retired asset and ended access.
 ALTER TABLE sync_conflict DROP CONSTRAINT sync_conflict_late_reason_check;
 ALTER TABLE sync_conflict ADD CONSTRAINT sync_conflict_late_reason_check
   CHECK (late_reason IN ('retired', 'access_ended', 'closed', 'cancelled'));

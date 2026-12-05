@@ -101,7 +101,6 @@ test("a phone makes a work order and moves it with no signal; each uploads once,
   t.after(() => s.h.close());
   const phone = await s.h.device(s.planner, "planner-phone");
   await phone.engine.syncUntilDrained();
-  // The company's sub-types reach the phone through sync.
   assert.deepEqual(
     phone.store.records("work_sub_type").map((r) => r.data.name),
     ["Belts and drives"],
@@ -121,7 +120,6 @@ test("a phone makes a work order and moves it with no signal; each uploads once,
   const sent = phone.store.outbox().map((e) => e.change);
   phone.restart();
   await phone.engine.syncUntilDrained();
-  // A lost reply: the same changes sent again apply once.
   const { receipts: replay } = await phone.transport.push({ changes: sent });
   assert.ok(replay.length > 0 && replay.every((r) => r.replayed));
 
@@ -203,8 +201,6 @@ test("a clash on the same field goes to the Conflict Inbox, and a status move re
   );
   await phone.engine.syncUntilDrained();
 
-  // Offline, the phone edits the title and starts a move; meanwhile the web
-  // changes the title and a supervisor cancels the work order.
   phone.store.update("work_order", id, { title: "Replace belt and pulley" });
   await s.web("planner", "PATCH", `/api/work-orders/${id}`, {
     title: "Replace belt, check alignment",

@@ -120,7 +120,6 @@ export interface ReviewEntry {
   record: {
     code: string | null;
     name: string | null;
-    /** An asset's state, or a work order's status. */
     state: string | null;
     location_id: string | null;
     current_fields: Record<string, unknown>;
@@ -160,8 +159,6 @@ export interface ConflictsService {
   ): Promise<{ left_ms: number; held: boolean } | UndoHoldError>;
 }
 
-// A work order is named by its title, and its status is the lifecycle the
-// review queue's accept rules read as `state`.
 const RECORD_SQL = `CASE c.table_name
   WHEN 'asset' THEN (SELECT to_jsonb(a) FROM asset a WHERE a.id = c.record_id AND a.site_id = c.site_id)
   WHEN 'location' THEN (SELECT to_jsonb(l) FROM location l WHERE l.id = c.record_id AND l.site_id = c.site_id)

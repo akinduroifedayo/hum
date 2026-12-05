@@ -65,7 +65,6 @@ import {
 } from "./model.ts";
 import type { WorkOrderNode, WorkOrderResult } from "./store.ts";
 
-/** An asset the New work order form offers, as the phone holds it. */
 export interface WorkAssetRef {
   id: string;
   name: string;
@@ -75,7 +74,6 @@ export interface WorkAssetRef {
   state: string;
 }
 
-/** What the phone's work order screens read and do, wired to its store. */
 export interface PhoneWorkOrders {
   orders: readonly WorkOrderNode[];
   subTypes: readonly WorkSubType[];
@@ -100,7 +98,6 @@ export interface PhoneWorkOrders {
   ) => { fields: string[]; itemId: string | null } | null;
   late: (table: string, id: string) => LateOnRecord | null;
   audit: AuditAccess | null;
-  /** Changes with every write and sync, so Activity reads the phone's own edits again. */
   revision: number;
 }
 
@@ -161,7 +158,6 @@ function SyncWord({ order }: { order: WorkOrderNode }) {
   );
 }
 
-/** The Today tab's work order list (`144-24`): open work, then Closed and cancelled. */
 export function WorkOrdersList({
   data,
   onOpen,
@@ -275,7 +271,6 @@ export function WorkOrdersList({
   );
 }
 
-/** The work order screens a phone opens over the shell: a page, or the New form. */
 export function WorkOrderScreens({
   data,
   open,
@@ -733,10 +728,6 @@ function StatusCard({
   );
 }
 
-/**
- * Change status (`144-21` iOS, `144-37` Android): one row per move this
- * person may make, with what it does. Moves a role may not make are hidden.
- */
 function MoveSheet({
   order,
   rows,
@@ -831,7 +822,6 @@ function MoveSheet({
   );
 }
 
-/** Move back, Cancel (`144-29`, full screen on Android) and Reopen: each asks a reason. */
 function ReasonScreen({
   code,
   move,
@@ -940,7 +930,6 @@ function ReasonScreen({
   );
 }
 
-/** New work order (`144-22` iOS formSheet, `144-38` Android full screen) and Edit. */
 function WorkOrderForm({
   data,
   order,
@@ -1150,7 +1139,6 @@ function WorkOrderForm({
   );
 }
 
-/** An asset page's `Open work N` and `Work history N` (`144-14`), from the phone's store. */
 export function AssetWorkSection({
   open,
   history,

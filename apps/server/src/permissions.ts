@@ -126,7 +126,6 @@ export const ROUTE_RULES = {
   // Its taker, a handler, or a reader of the asset it was kept on.
   "GET /api/flag-photos/:id": read,
   "GET /api/assets/:id/flags": read,
-  // Work orders (#155): everyone who reads the site reads them.
   "GET /api/sites/:siteId/work-orders": read,
   "POST /api/sites/:siteId/work-orders": {
     kind: "action",

@@ -6,10 +6,6 @@ import {
   workOrderStatusLabels,
 } from "./work-order-lifecycle.ts";
 
-/**
- * Why an entry is late (WO rule 18): its asset was Retired, its author's
- * access had ended, or its work order was Closed or Cancelled.
- */
 export type LateReason = "retired" | "access_ended" | "closed" | "cancelled";
 
 const LATE_REASONS: readonly LateReason[] = [
@@ -43,7 +39,7 @@ export interface ReviewMarker {
 
 export interface ReviewDetail extends ReviewMarker {
   late_reason: LateReason;
-  /** When the asset was Retired, the access ended or the work order was locked, by Hum's clock. */
+  /** When the asset was Retired or the access ended, by Hum's clock. */
   late_at: string;
   /** The record's values for the entry's fields when it arrived; null for a new record. */
   late_was: Record<string, unknown> | null;
@@ -181,12 +177,9 @@ export function parseReviewRow(row: unknown): ReviewRow | null {
 }
 
 /**
- * What accepting does (Foundation rules 5 and 14, WO rule 18): an entry
- * that arrived on a Retired asset stays a note even if the asset was
- * restored since, and a review decision never changes a Retired asset. An
- * entry on a Cancelled work order is attached as a note and the status never
- * changes. Anything else is applied; on a work order that is Closed, Hum
- * reopens it first with the reason "Late offline entry".
+ * What accepting does (Foundation rules 5 and 14): an entry that arrived on
+ * a Retired asset stays a note even if the asset was restored since, and
+ * a review decision never changes a Retired asset; anything else is applied.
  */
 export function acceptEffect(
   entry: Pick<ReviewDetail, "late_reason" | "table_name">,
@@ -200,14 +193,8 @@ export function acceptEffect(
     : "apply";
 }
 
-/** The reason a reopen for an accepted late entry keeps (WO rule 18). */
 export const LATE_ENTRY_REOPEN_REASON = "Late offline entry";
 
-/**
- * What the Accept button says it does (Foundation rule 14): keep it as a
- * note on a Retired asset, reopen a Closed work order, attach it to a
- * Cancelled one with the status unchanged, or simply accept.
- */
 export function acceptKind(
   entry: Pick<ReviewDetail, "late_reason">,
 ): "keep_as_note" | "accept_and_reopen" | "accept_and_attach" | "accept" {

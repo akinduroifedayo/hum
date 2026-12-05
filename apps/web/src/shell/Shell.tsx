@@ -154,7 +154,6 @@ export function Shell({
   ai?: { api: AiApi };
   /** Equipment flags (#98): Flags to handle, Your flags and Flag equipment. */
   flags?: { api: FlagsApi };
-  /** Work orders (#155): the dock destination and an asset's open work and history. */
   workOrders?: { api: WorkOrdersApi };
   /** The signed-in person's email; the development preview has none. */
   email?: string;

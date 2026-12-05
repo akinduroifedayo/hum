@@ -33,13 +33,6 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 
-/**
- * Work orders (#155). The work orders API for the web, and
- * `applyWorkOrderCommand`, the one authority for every status move, which
- * sync uses too. Everyone who reads a site reads its work orders. The
- * database checks every writer again: places, sub-types, the move table
- * and the locks on Closed and Cancelled.
- */
 export interface WorkOrdersService {
   list(
     personId: string,
@@ -49,7 +42,6 @@ export interface WorkOrdersService {
     personId: string,
     id: string,
   ): Promise<WorkOrderDetail | WorkOrderError>;
-  /** `created` is false when a retried request found its own work order. */
   create(
     personId: string,
     siteId: string,
@@ -65,14 +57,12 @@ export interface WorkOrdersService {
     id: string,
     move: WorkOrderMove,
   ): Promise<WorkOrderDetail | WorkOrderError>;
-  /** The work on an asset and on its child assets. */
   forAsset(
     personId: string,
     assetId: string,
   ): Promise<AssetWorkView | WorkOrderError>;
 }
 
-/** What the web sends to make a work order. With an asset, its location is the asset's. */
 export interface WorkOrderInput extends Omit<NewWorkOrder, "location_id"> {
   id?: string;
   location_id: string | null;
@@ -80,7 +70,6 @@ export interface WorkOrderInput extends Omit<NewWorkOrder, "location_id"> {
 
 export type WorkOrderCommandError = WorkOrderError | { error: "wrong_site" };
 
-/** A work order with the sync fields a receipt carries. */
 export type WorkOrderRow = WorkOrder & {
   field_versions: Record<string, number>;
 };
@@ -136,7 +125,6 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
   };
 }
 
-/** The rule the database refused, when that is what `err` is. */
 function refusal(err: unknown): WorkOrderError | null {
   if (!(err instanceof pg.DatabaseError) || err.code !== "P0001") return null;
   return isWorkOrderRefusal(err.message) ? { error: err.message } : null;
@@ -148,7 +136,6 @@ function isIdTaken(err: unknown): boolean {
   );
 }
 
-/** The person's roles at a site they may read, or null. */
 async function readableSite(
   db: Db,
   personId: string,
@@ -167,15 +154,6 @@ async function setReason(tx: ActorTx, reason: string): Promise<void> {
   await tx.client.query("SELECT set_config('hum.reason', $1, true)", [reason]);
 }
 
-/**
- * The one authority for a `WorkOrderMove`, inside the caller's transaction:
- * the API's own, or a sync push's (with `siteId`, the site the phone named).
- * The work order's row lock orders moves, so a move made from a status the
- * work order has left is refused `work_order_status_changed`, and a move on
- * a Closed or Cancelled one `work_order_locked` (WO rule 21 shows it as
- * Needs review). The status event is written by the database, with the
- * reason set here. A refusal comes back before anything is written.
- */
 export async function applyWorkOrderCommand(
   tx: ActorTx,
   personId: string,
@@ -236,7 +214,6 @@ function fieldsOf(input: WorkOrderInput): WorkOrderChanges {
   };
 }
 
-/** The fields as stored: text trimmed, blank text as none. */
 function stored(changes: WorkOrderChanges): Record<string, unknown> {
   const out: Record<string, unknown> = { ...changes };
   if (changes.title !== undefined) out.title = changes.title.trim();
@@ -263,10 +240,6 @@ export function createWorkOrdersService({
     }
   }
 
-  /**
-   * A create sent again with the same id: the work order this person made
-   * at this site with these fields, as Hum holds it now, or id_taken.
-   */
   async function earlierCreate(
     personId: string,
     siteId: string,
@@ -387,7 +360,6 @@ export function createWorkOrdersService({
           };
         });
       } catch (err) {
-        // The same create raced in twice: the loser answers with the winner.
         if (input.id && isIdTaken(err))
           return earlierCreate(personId, siteId, input);
         throw err;
@@ -501,7 +473,6 @@ const CREATE_KEYS = [
   ...editableWorkOrderFields,
 ];
 
-/** A work order the web makes, or bad_request. */
 export function readNewWorkOrder(
   body: unknown,
 ): WorkOrderInput | WorkOrderError {
@@ -536,7 +507,6 @@ export function readNewWorkOrder(
   };
 }
 
-/** The fields a Planner changes, or bad_request. */
 export function readWorkOrderChanges(
   body: unknown,
 ): WorkOrderChanges | WorkOrderError {

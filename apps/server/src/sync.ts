@@ -119,7 +119,6 @@ function scopeColumn(entry: SyncedTable): string {
   return entry.scope === "self" ? "id" : "site_id";
 }
 
-/** A pull's condition that a row belongs to the site `site` names. */
 function inSite(entry: SyncedTable, site: string): string {
   return entry.scope === "organisation"
     ? `x.organisation_id = (SELECT organisation_id FROM site WHERE id = ${site})`
@@ -315,7 +314,6 @@ type ConflictRecord = {
 };
 
 /** A decided late entry whose Undo time hasn't been made final (`0017_review_undo.sql`). */
-/** A record's lifecycle value the accept rules read: an asset's state, a work order's status. */
 function lifecycleOf(record: JsonRow | undefined): string | null {
   const value = record?.state ?? record?.status;
   return typeof value === "string" ? value : null;
@@ -336,11 +334,6 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
   "work_order",
 ]);
 
-/**
- * One whole command on a record (#71, #155), read from a change's fields
- * by its table's authority, or null when it isn't one. `apply` runs it
- * inside the caller's transaction.
- */
 interface RecordCommand {
   kind: string;
   apply(
@@ -383,7 +376,6 @@ function recordCommand(
   return null;
 }
 
-/** The fields a late command's entry shows as they were when it arrived. */
 const COMMAND_SHOWS: Record<string, readonly string[]> = {
   asset: ["state", "location_id", "parent_id", "criticality"],
   work_order: ["status"],
@@ -587,9 +579,9 @@ export function createSyncService({
   }
 
   /**
-   * A command change: one asset, work order or flag command, applied whole
-   * or refused whole. Its receipt carries the record's version after it, so
-   * the phone drops it once a pull shows that version.
+   * A command change: one asset or flag command, applied whole or refused
+   * whole. Its receipt carries the record's version after it, so the phone
+   * drops it once a pull shows that version.
    */
   async function command(
     tx: ActorTx,
@@ -1089,11 +1081,9 @@ export function createSyncService({
 
   /**
    * Why a change is late (WO rule 18), judged when it reached Hum: its asset
-   * is Retired (restoring one is the only change a Retired asset takes), an
-   * edit's work order is Closed or Cancelled, or it was queued before the
-   * author's access ended. The record's row lock orders this against a
-   * retire, a close or a cancel. A status move on a locked work order is
-   * not late: it is refused, and shows as Needs review (WO rule 21).
+   * is Retired (restoring one is the only change a Retired asset takes), or
+   * it was queued before the author's access ended. The asset's row lock
+   * orders this against a retire.
    */
   async function lateness(
     tx: ActorTx,
@@ -1548,11 +1538,6 @@ export function createSyncService({
     );
   }
 
-  /**
-   * Accepting a late entry on a Closed work order reopens it first, as the
-   * reviewer, with the reason "Late offline entry" (WO rule 18). One already
-   * reopened since is left as it is. A refusal, or null.
-   */
   async function reopenForLateEntry(
     tx: ActorTx,
     who: Identity,

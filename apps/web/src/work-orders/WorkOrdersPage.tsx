@@ -73,19 +73,12 @@ export interface WorkOrdersPageProps {
   filterRef: RefObject<HTMLInputElement | null>;
   drawer: { open: boolean; onOpen: () => void; onClose: () => void };
   notify: (text: string, done?: boolean) => void;
-  /** Hum refused because a role changed: the shell asks for the session again. */
   onRefused: () => void;
-  /** A work order to open, when another screen asked for one. */
   opening: string | null;
   onOpened: () => void;
   onOpenAsset: (id: string) => void;
 }
 
-/**
- * Work orders (#155, DESIGN #144). With none open, the list (`144-36`);
- * with one open, the Workbench (`144-01`): the queue tray, the work sheet
- * with its status block and stepper, and the rail's Details and Activity.
- */
 export function WorkOrdersPage({
   session,
   api,

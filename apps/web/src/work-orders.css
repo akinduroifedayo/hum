@@ -1,6 +1,3 @@
-/* Work orders (#155, DESIGN.md "Work Order Page & Lifecycle (#144)"). */
-
-/* The list is a full page: no queue tray and no rail beside it. */
 .shell:not(.is-compact):has(> .wo-list-sheet) {
   grid-template-columns: var(--dock-width) minmax(0, 1fr);
 }
@@ -9,8 +6,6 @@
   width: 640px;
 }
 
-/* Status pills: neutral outline for planning statuses, cobalt for In progress,
-   amber for On hold, a check on Complete, a lock on Cancelled. */
 .wo-pill {
   display: inline-flex;
   align-items: center;
@@ -60,7 +55,6 @@
   font-feature-settings: var(--type-telemetry-features);
 }
 
-/* The list (144-13, 144-36) */
 .wo-list-sheet {
   overflow: auto;
 }
@@ -197,7 +191,6 @@
   color: var(--text-secondary);
 }
 
-/* The queue tray (144-01) */
 .wo-tray {
   display: flex;
   flex-direction: column;
@@ -280,7 +273,6 @@
   font-size: 11px;
 }
 
-/* The work sheet */
 .wo-head {
   justify-content: space-between;
 }
@@ -367,7 +359,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Status block: status, since, and the stepper under it */
 .wo-status,
 .wo-cancelled {
   display: grid;
@@ -547,7 +538,6 @@
   height: 44px;
 }
 
-/* Change status (144-05) */
 .wo-popover {
   position: absolute;
   top: calc(100% + 6px);
@@ -617,7 +607,6 @@
   color: var(--signal-redline-text);
 }
 
-/* New and Edit work order (144-04) */
 .wo-fieldset {
   display: grid;
   gap: 6px;
@@ -668,7 +657,6 @@
   min-height: 72px;
 }
 
-/* An asset's open work and work history (144-14) */
 .wo-asset-rows {
   margin: 0;
   padding: 0;

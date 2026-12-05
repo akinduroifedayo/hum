@@ -305,12 +305,6 @@ function hasReviewNotYetPulled(
 
 const CLASH_ROW = "json_extract(row, '$.route') IS NOT 'review_queue'";
 
-/**
- * Company-wide rows (an organisation's, not a site's, such as work order
- * sub-types) come with every site's pull. They are kept under this mark,
- * apart from any site, so dropping or downloading a site again never
- * takes them away.
- */
 const COMPANY_WIDE = "";
 
 function isCompanyWide(table: string, row: ServerRow): boolean {

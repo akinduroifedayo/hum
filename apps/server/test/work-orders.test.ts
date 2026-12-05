@@ -10,7 +10,6 @@ import {
 } from "@hum/session";
 import { startSyncHarness } from "./sync-harness.ts";
 
-/** What the work order routes answer, read loosely: each test checks its own part. */
 interface Answer {
   error?: string;
   field?: string;
@@ -155,7 +154,6 @@ test("a Planner makes a work order on an asset or a location; it starts Approved
   assert.equal(onPlace.body.work_order.code, "WO-0002");
   assert.equal(onPlace.body.work_order.asset_id, null);
 
-  // A sub-type sits beneath one work type (WO rule 5).
   const wrongSub = await s.create("Planner", { sub_type_id: s.guards.id });
   assert.equal(wrongSub.status, 409);
   assert.equal(wrongSub.body.error, "work_order_sub_type_invalid");
@@ -164,7 +162,6 @@ test("a Planner makes a work order on an asset or a location; it starts Approved
     "title",
   );
 
-  // A retried create with its id answers the one work order.
   const id = randomUUID();
   assert.equal((await s.create("Planner", { id })).status, 201);
   const again = await s.create("Planner", { id });
@@ -256,7 +253,6 @@ test("each move is made by the roles its row names, one step at a time, each wit
   );
   assert.equal(new Set(detail.events.map((e) => e.created_at)).size, 6);
 
-  // Never a skip, and never a move made from a status it has left.
   const fresh = (await s.create("Planner")).body.work_order;
   assert.equal(
     (await s.move("Planner", fresh.id, "schedule", "approved")).body.error,
@@ -371,7 +367,6 @@ test("a Planner or Supervisor moves back one step or cancels with a reason; Canc
     ).body.error,
     "work_order_locked",
   );
-  // Complete work can't be cancelled.
   const done = (await s.create("Planner")).body.work_order;
   await s.move("Planner", done.id, "plan", "approved");
   await s.move("Planner", done.id, "schedule", "planned");

@@ -57,7 +57,6 @@ export function whyLate(reason: LateReason): string {
   return WHY_LATE[reason];
 }
 
-/** What Accept says it does (Foundation rule 14). */
 export function acceptLabel(item: ReviewItem): string {
   switch (acceptKind(item.entry)) {
     case "accept_and_reopen":

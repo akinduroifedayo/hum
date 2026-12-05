@@ -16,15 +16,8 @@ import {
 import type { CreateWorkOrder, WorkOrdersFailure } from "./work-orders-api.ts";
 import { workOrdersCopy as words } from "./work-orders-copy.ts";
 
-/**
- * The web's work order screens (#155, DESIGN #144) as plain logic: the
- * queue and list, the status pill and the moves a person sees, the saved
- * copy kept while Hum doesn't answer, and the New work order form.
- */
-
 export type WorkOrderView = "open" | "closed";
 
-/** The rows a list or queue shows, with the counts its views and header carry. */
 export function queueOf<W extends WorkOrder>(
   orders: readonly W[],
   view: WorkOrderView,
@@ -40,7 +33,6 @@ export function queueOf<W extends WorkOrder>(
   };
 }
 
-/** The status pill's look (DESIGN #144): neutral outline, cobalt, amber, a check, or a lock. */
 export type StatusTone = "outline" | "cobalt" | "amber" | "check" | "lock";
 
 export function statusTone(status: WorkOrderStatus): StatusTone {
@@ -69,7 +61,6 @@ const parts = (
       .map((p) => [p.type, p.value]),
   );
 
-/** `Thu 3 Dec, 09:12`, in the site's time zone. */
 export function dayTime(iso: string, timeZone: string): string {
   const p = parts(iso, timeZone, {
     weekday: "short",
@@ -81,7 +72,6 @@ export function dayTime(iso: string, timeZone: string): string {
   return `${p.weekday} ${p.day} ${p.month}, ${p.hour}:${p.minute}`;
 }
 
-/** `1 Dec 09:12`, the stepper's and history line's mono date. */
 export function stepTime(iso: string, timeZone: string): string {
   const p = parts(iso, timeZone, {
     day: "numeric",
@@ -92,7 +82,6 @@ export function stepTime(iso: string, timeZone: string): string {
   return `${p.day} ${p.month} ${p.hour}:${p.minute}`;
 }
 
-/** `08:12`, or `08:12:06` with seconds. */
 export function clockTime(
   iso: string,
   timeZone: string,
@@ -111,7 +100,6 @@ export function clockTime(
 export interface MoveOption {
   kind: WorkOrderMoveKind;
   to: WorkOrderStatus;
-  /** A move that asks a reason or a confirmation opens a dialog. */
   asks: boolean;
   label: string;
   effect: string;
@@ -124,11 +112,6 @@ const ASKS: ReadonlySet<WorkOrderMoveKind> = new Set([
   "reopen",
 ]);
 
-/**
- * The Change status rows a person sees (`144-05`): only the moves their
- * roles allow here, forward first, then back and cancel. A role that may
- * not move it sees none (hide, never grey out).
- */
 export function moveOptions(
   status: WorkOrderStatus,
   may: (action: Action) => boolean,
@@ -154,7 +137,6 @@ export function moveOptions(
     }));
 }
 
-/** Whether a Closed work order shows `Reopen…` to this person instead of Change status. */
 export function mayReopen(
   status: WorkOrderStatus,
   may: (action: Action) => boolean,
@@ -176,7 +158,6 @@ function statusLabel(status: WorkOrderStatus): string | undefined {
   }[status];
 }
 
-/** A dialog the page holds open. */
 export type WorkOrderDialog =
   | { kind: "new" }
   | { kind: "edit"; id: string }
@@ -187,11 +168,6 @@ export type WorkOrderDialog =
       to: WorkOrderStatus;
     };
 
-/**
- * One work order's page as Hum last answered it. A failed refresh keeps the
- * copy it had and says how old it is (`144-39`); with nothing yet, the page
- * says it couldn't open it (`144-40`).
- */
 export type DetailState =
   | { kind: "loading" }
   | { kind: "loaded"; detail: WorkOrderDetail; at: string }
@@ -223,7 +199,6 @@ export function detailAfter(
   return { kind: "failed", failure: result.error, tried: now };
 }
 
-/** The detail a page shows: Hum's last answer, or the queue's row until one comes. */
 export function shownDetail(
   state: DetailState | undefined,
   row: WorkOrder | undefined,
@@ -232,7 +207,6 @@ export function shownDetail(
   return row ? { work_order: row, events: [] } : null;
 }
 
-/** The list with one work order as Hum answered it now. */
 export function withOrder(
   view: WorkOrdersView,
   order: WorkOrder,
@@ -241,7 +215,6 @@ export function withOrder(
   return { ...view, work_orders: [order, ...others] };
 }
 
-/** The words for a move or edit Hum refused, said where the person acted. */
 export function refusalText(
   failure: WorkOrdersFailure,
   code: string,
@@ -284,7 +257,6 @@ export function refusalText(
   }
 }
 
-/** Whether a refusal means the page should ask Hum again (someone acted first, or a role changed). */
 export function refusalReloads(failure: WorkOrdersFailure): boolean {
   return (
     failure.error === "work_order_status_changed" ||
@@ -294,21 +266,18 @@ export function refusalReloads(failure: WorkOrdersFailure): boolean {
   );
 }
 
-/** The reason a move asks for, as the dialog judges it before sending. */
 export function reasonError(text: string): string | null {
   const trimmed = text.trim();
   if (trimmed === "") return words.reasonBlank;
   return [...trimmed].length > 500 ? words.reasonLong : null;
 }
 
-/** The New and Edit work order form, as typed. */
 export type WorkOrderForm = WorkOrderDraft;
 
 export type FormProblems = Partial<
   Record<"place" | "title" | "hours" | "description", string>
 >;
 
-/** What the form would refuse, in words, in the order a person reads it. */
 export function formProblems(
   form: WorkOrderForm,
   editing: boolean,
@@ -334,12 +303,10 @@ export function createInput(form: WorkOrderForm, id: string): CreateWorkOrder {
   };
 }
 
-/** The ID a work order shows: its code, or that Hum gives it on upload. */
 export function codeOf(order: Pick<WorkOrder, "code">): string {
   return order.code ?? words.codeOnUpload;
 }
 
-/** Whether a page offers editing: a Planner, on a work order that isn't locked. */
 export function mayEdit(
   order: WorkOrder,
   may: (action: Action) => boolean,

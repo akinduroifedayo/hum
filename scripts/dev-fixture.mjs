@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// Invented sample data for trying Hum locally: an organisation and site if
-// the database is fresh, a Planner, Supervisor, Technician and Storekeeper
-// with passwords, a few locations and assets, and work order sub-types
-// beneath the six work types (WO rule 5). Run it while `pnpm dev` is up.
-// Running it again adds only what is missing.
 
 import { randomUUID } from "node:crypto";
 import pg from "pg";

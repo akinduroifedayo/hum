@@ -11,11 +11,6 @@ import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import { codeOf, statusTone } from "../work-orders-model.ts";
 
-/**
- * An asset page's `Open work N` and `Work history N` (Scope row "Assets",
- * DESIGN `144-14`): the work on the asset and its child assets, Closed and
- * Cancelled ones with a lock, a Cancelled one muted with its reason.
- */
 export function AssetWork({
   api,
   assetId,
@@ -24,7 +19,6 @@ export function AssetWork({
 }: {
   api: WorkOrdersApi;
   assetId: string;
-  /** The asset's version: a change to it asks again. */
   version: number;
   onOpen: (id: string) => void;
 }) {
