@@ -33,7 +33,7 @@ export class SyncEngine {
       const batch = firstDeferred < 0 ? queued : queued.slice(0, firstDeferred);
       if (batch.length === 0) return true;
       const ids = batch.map((c) => c.change_id);
-      const saved = this.store.markUploading(ids);
+      const { wereSaved } = this.store.markUploading(ids);
       let receipts: Awaited<ReturnType<Transport["push"]>>["receipts"];
       try {
         ({ receipts } = await this.transport.push({ changes: batch }, signal));
@@ -43,13 +43,13 @@ export class SyncEngine {
             err instanceof TransportError && err.status === undefined
               ? "offline-on-first-attempt"
               : "retry";
-          this.store.markQueued(ids, reason, saved);
+          this.store.markQueued(ids, reason, wereSaved);
         }
         return false;
       }
       if (signal?.aborted) return false;
       this.store.applyReceipts(receipts);
-      this.store.markQueued(ids, "retry", saved);
+      this.store.markQueued(ids, "retry", wereSaved);
       const answered = new Set(receipts.map((r) => r.change_id));
       if (!ids.some((id) => answered.has(id))) return false;
     }

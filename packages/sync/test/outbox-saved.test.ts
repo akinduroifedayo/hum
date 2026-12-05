@@ -25,11 +25,11 @@ function openStore(): DeviceStore {
   return DeviceStore.open(nodeSqliteDriver(path.join(dir, "device.sqlite")));
 }
 
-function hum(...answers: number[]) {
+function hum(...answeredPerPush: number[]) {
   const pushes: string[][] = [];
   const transport: Transport = {
     async push(request: PushRequest) {
-      const answer = answers[pushes.length];
+      const answer = answeredPerPush[pushes.length];
       pushes.push(request.changes.map((c) => c.change_id));
       if (answer === undefined)
         throw new TransportError("Network request failed");

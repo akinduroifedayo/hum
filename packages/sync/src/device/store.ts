@@ -641,7 +641,7 @@ export class DeviceStore {
     return batch;
   }
 
-  markUploading(changeIds: string[]): string[] {
+  markUploading(changeIds: string[]): { wereSaved: string[] } {
     return this.db.transaction(() => {
       const saved: string[] = [];
       for (const id of changeIds) {
@@ -657,14 +657,14 @@ export class DeviceStore {
           [id],
         );
       }
-      return saved;
+      return { wereSaved: saved };
     });
   }
 
   markQueued(
     changeIds: string[],
     reason: "retry" | "offline-on-first-attempt" = "retry",
-    saved: string[] = [],
+    wereSaved: string[] = [],
   ): void {
     this.db.transaction(() => {
       for (const id of changeIds)
@@ -677,7 +677,7 @@ export class DeviceStore {
                ELSE change
              END
            WHERE change_id = ? AND state = 'uploading'`,
-          [saved.includes(id) ? "saved_on_device" : "queued", reason, id],
+          [wereSaved.includes(id) ? "saved_on_device" : "queued", reason, id],
         );
     });
   }
