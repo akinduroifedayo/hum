@@ -25,7 +25,6 @@ function openStore(): DeviceStore {
   return DeviceStore.open(nodeSqliteDriver(path.join(dir, "device.sqlite")));
 }
 
-/** Hum answering the first `answers[n]` changes of push n, then refusing the connection. */
 function hum(...answers: number[]) {
   const pushes: string[][] = [];
   const transport: Transport = {

@@ -641,7 +641,6 @@ export class DeviceStore {
     return batch;
   }
 
-  /** Returns the changes that were Saved on device, for `markQueued` to put back. */
   markUploading(changeIds: string[]): string[] {
     return this.db.transaction(() => {
       const saved: string[] = [];
@@ -662,7 +661,6 @@ export class DeviceStore {
     });
   }
 
-  /** Changes Hum didn't answer go back to waiting: `saved` ones to Saved on device, the rest to Queued. */
   markQueued(
     changeIds: string[],
     reason: "retry" | "offline-on-first-attempt" = "retry",
