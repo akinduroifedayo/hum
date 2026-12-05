@@ -63,6 +63,9 @@ const tabIcons: Record<TabId, IconName> = {
 
 const messageDuration = 4000;
 
+/** The Material 3 active indicator behind the selected tab's icon. */
+const androidIndicator = { width: 64, height: 32 };
+
 function Header({
   session,
   status,
@@ -216,12 +219,25 @@ function TabItems({
               !tab.built && { opacity: disabledOpacity },
             ]}
           >
-            <View
-              style={[
-                !ios && styles.androidIndicator,
-                !ios && selected && { backgroundColor: indicator },
-              ]}
-            >
+            <View style={!ios && styles.androidIndicator}>
+              {!ios && selected ? (
+                // An SVG pill, not a View background: a live light/dark
+                // switch redrew the mounted native background square (#62).
+                <Svg
+                  pointerEvents="none"
+                  style={StyleSheet.absoluteFill}
+                  accessible={false}
+                  importantForAccessibility="no-hide-descendants"
+                >
+                  <Rect
+                    width="100%"
+                    height="100%"
+                    rx={androidIndicator.height / 2}
+                    ry={androidIndicator.height / 2}
+                    fill={indicator}
+                  />
+                </Svg>
+              ) : null}
               <Icon name={tabIcons[tab.id]} color={color} />
               {badges[tab.id] ? (
                 <View
@@ -820,9 +836,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.unit,
   },
   androidIndicator: {
-    width: 64,
-    height: 32,
-    borderRadius: radius.pill,
+    ...androidIndicator,
     alignItems: "center",
     justifyContent: "center",
   },

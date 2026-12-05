@@ -990,6 +990,7 @@ export function SignedIn({
             server={server}
             token={token}
             connection={connection}
+            status={shellStatus}
             onChanged={(saved) => {
               if (saved)
                 onProfile((p) => {

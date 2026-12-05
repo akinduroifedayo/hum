@@ -13,7 +13,6 @@ import { OptionSheet } from "../asset-types/ui";
 import { timeZoneLabel } from "../auth/first-run.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
-import { SyncPill } from "../shell/parts";
 import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
@@ -368,20 +367,18 @@ export function AuditTrailScreen({
             <BarIcon label={words.back} icon="arrow-left" onPress={back} />
           )
         }
-        trailing={
-          showExport ? (
-            <BarButton
-              label={exporting.action}
-              strong
-              align="end"
-              onPress={() =>
-                t && exports.start(t.total, exportFilters, maySeeEmails)
+        action={
+          showExport
+            ? {
+                label: exporting.action,
+                strong: true,
+                align: "end",
+                onPress: () =>
+                  t && exports.start(t.total, exportFilters, maySeeEmails),
               }
-            />
-          ) : (
-            <SyncPill status={status} />
-          )
+            : undefined
         }
+        status={status}
       />
       <FlatList
         data={rows}

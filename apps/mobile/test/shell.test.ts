@@ -7,6 +7,7 @@ import {
   fabSize,
   headerLayout,
   messageLayout,
+  screenBarPillLayout,
   touchTarget,
 } from "../src/shell/layout.ts";
 import { previewAs, shortName } from "../src/shell/session.ts";
@@ -237,6 +238,40 @@ describe("header layout", () => {
 
   it("moves the pill down before the top row would overflow", () => {
     assert.equal(at(1.3, 375), "own-row");
+  });
+});
+
+describe("pushed screen sync header", () => {
+  it("keeps the sync pill next to a fitting action and moves it down when space is tight", () => {
+    const audit = {
+      platform: "android",
+      fontScale: 1,
+      windowWidth: 411,
+      title: "Audit trail",
+      action: "Export",
+      pillLabel: "Synced · 54s",
+    } as const;
+    assert.equal(screenBarPillLayout(audit), "top-row");
+    assert.equal(
+      screenBarPillLayout({ ...audit, pillLabel: "Synced · Just now" }),
+      "own-row",
+    );
+    assert.equal(
+      screenBarPillLayout({ ...audit, windowWidth: 320 }),
+      "own-row",
+    );
+    assert.equal(screenBarPillLayout({ ...audit, fontScale: 2 }), "own-row");
+
+    const sites = {
+      platform: "ios",
+      fontScale: 1,
+      windowWidth: 402,
+      title: "",
+      action: "New site",
+      pillLabel: "Saved on device",
+    } as const;
+    assert.equal(screenBarPillLayout(sites), "top-row");
+    assert.equal(screenBarPillLayout({ ...sites, fontScale: 1.5 }), "own-row");
   });
 });
 

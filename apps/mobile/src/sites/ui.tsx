@@ -6,10 +6,21 @@ import {
   spacing,
 } from "@hum/tokens";
 import { useEffect } from "react";
-import { BackHandler, StyleSheet, View } from "react-native";
+import {
+  BackHandler,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../shell/icons";
-import { touchTarget } from "../shell/layout.ts";
+import {
+  largeTextScale,
+  screenBarPillLayout,
+  touchTarget,
+} from "../shell/layout.ts";
+import { SyncPill } from "../shell/parts";
+import { type ShellStatus, syncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { noConnection } from "./copy.ts";
 
@@ -88,40 +99,71 @@ export function ScreenBar({
   title,
   leading,
   trailing,
+  status,
+  action,
 }: {
   title: string | null;
   leading: React.ReactNode;
   trailing?: React.ReactNode;
+  status?: ShellStatus;
+  action?: Parameters<typeof BarButton>[0];
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, fontScale } = useShell();
+  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const ios = platform === "ios";
+  const ownRow =
+    status &&
+    screenBarPillLayout({
+      platform,
+      fontScale,
+      windowWidth: width - insets.left - insets.right,
+      title: title ?? "",
+      action: action?.label ?? "",
+      pillLabel: syncPill(status.sync).label,
+    }) === "own-row";
+  const end = action ? <BarButton {...action} /> : trailing;
   return (
-    <View
-      style={[
-        ios ? styles.iosBar : styles.androidBar,
-        { paddingTop: insets.top + (ios ? 0 : spacing.sm) },
-      ]}
-    >
-      <View style={ios ? styles.iosSide : null}>{leading}</View>
-      {title ? (
-        <HumText
-          type={ios ? "title-section" : "title-page"}
-          color={colors.textPrimary}
-          accessibilityRole="header"
-          numberOfLines={1}
-          maxScale={ios ? 1 : undefined}
-          style={[styles.fill, ios ? styles.centre : styles.androidTitle]}
+    <>
+      <View
+        style={[
+          ios ? styles.iosBar : styles.androidBar,
+          { paddingTop: insets.top + (ios ? 0 : spacing.sm) },
+        ]}
+      >
+        <View style={ios ? styles.iosSide : null}>{leading}</View>
+        {title ? (
+          <HumText
+            type={ios ? "title-section" : "title-page"}
+            color={colors.textPrimary}
+            accessibilityRole="header"
+            numberOfLines={
+              status && fontScale >= largeTextScale ? undefined : 1
+            }
+            maxScale={ios ? 1 : undefined}
+            style={[styles.fill, ios ? styles.centre : styles.androidTitle]}
+          >
+            {title}
+          </HumText>
+        ) : (
+          <View style={styles.fill} />
+        )}
+        <View
+          style={[
+            ios ? [styles.iosSide, styles.end] : styles.androidEnd,
+            status && !ownRow && styles.inlineStatus,
+          ]}
         >
-          {title}
-        </HumText>
-      ) : (
-        <View style={styles.fill} />
-      )}
-      <View style={ios ? [styles.iosSide, styles.end] : styles.androidEnd}>
-        {trailing}
+          {status && !ownRow ? <SyncPill status={status} /> : null}
+          {end}
+        </View>
       </View>
-    </View>
+      {ownRow && status ? (
+        <View style={styles.statusRow}>
+          <SyncPill status={status} />
+        </View>
+      ) : null}
+    </>
   );
 }
 
@@ -270,6 +312,12 @@ const styles = StyleSheet.create({
   toEnd: { alignSelf: "flex-end" },
   end: { alignItems: "flex-end" },
   androidEnd: { paddingRight: spacing.md },
+  inlineStatus: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  statusRow: {
+    alignItems: "flex-start",
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+  },
   barButton: {
     flexDirection: "row",
     alignItems: "center",

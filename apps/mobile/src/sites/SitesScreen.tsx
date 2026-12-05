@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { phoneDefaults, timeZoneLabel } from "../auth/first-run.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
-import type { Connection } from "../shell/sync.ts";
+import type { Connection, ShellStatus } from "../shell/sync.ts";
 import { codeTile, HumText, Press, useShell } from "../shell/ui";
 import { sitesApi } from "./api.ts";
 import { loadError, sitesScreen } from "./copy.ts";
@@ -43,6 +43,7 @@ export function SitesScreen({
   server,
   token,
   connection,
+  status,
   onChanged,
   onLost,
   onClose,
@@ -53,6 +54,7 @@ export function SitesScreen({
   server: string;
   token: string;
   connection: Connection;
+  status: ShellStatus;
   onChanged: (saved: SiteDetails | null) => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
@@ -136,7 +138,7 @@ export function SitesScreen({
           leading={
             ios ? (
               <BarButton
-                label={sitesScreen.back}
+                label={sitesScreen.manage}
                 icon="chevron-left"
                 onPress={onClose}
               />
@@ -148,16 +150,17 @@ export function SitesScreen({
               />
             )
           }
-          trailing={
-            ios && list.mayCreate ? (
-              <BarButton
-                label={sitesScreen.newSite}
-                align="end"
-                disabled={!list.createEnabled}
-                onPress={openNew}
-              />
-            ) : null
+          action={
+            ios && list.mayCreate
+              ? {
+                  label: sitesScreen.newSite,
+                  align: "end",
+                  disabled: !list.createEnabled,
+                  onPress: openNew,
+                }
+              : undefined
           }
+          status={status}
         />
         {!ios && notice === "no-connection" ? <NoConnectionBanner /> : null}
         <ScrollView
