@@ -75,6 +75,8 @@ export const auditCopy = {
   companyWide: "Company-wide",
   was: "Was",
   now: "Now",
+  alreadyInHum: "Already in Hum",
+  entered: "Entered",
   noChangeValues: "—",
   empty: "Empty",
   showFull: "Show full value",

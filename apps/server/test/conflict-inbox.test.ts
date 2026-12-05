@@ -174,9 +174,9 @@ describe("Conflict Inbox on the server (#76)", () => {
     };
   }
 
-  async function trail(person: string, record: string) {
+  async function trail(person: string, record: string, table = "location") {
     const res = await h.app.request(
-      `/api/sites/${site.id}/audit?record=${record}&table=location`,
+      `/api/sites/${site.id}/audit?record=${record}&table=${table}`,
       { headers: h.bearer(token(person)) },
     );
     assert.equal(res.status, 200);
@@ -184,6 +184,8 @@ describe("Conflict Inbox on the server (#76)", () => {
       entries: Array<{
         action: string;
         actorName: string;
+        offline: boolean;
+        clash?: true;
         fields: Array<{
           name: string;
           before: string | null;
@@ -328,7 +330,7 @@ describe("Conflict Inbox on the server (#76)", () => {
     );
 
     const actions = (await trail(SAM, id)).map((e) => e.action);
-    assert.ok(actions.includes("Conflict opened"));
+    assert.ok(actions.includes("Two values clashed"));
     assert.ok(actions.includes("Conflict settled"));
     assert.ok(actions.includes("Choice not applied, settled first"));
     const settled = (await trail(SAM, id)).find(
@@ -442,11 +444,229 @@ describe("Conflict Inbox on the server (#76)", () => {
     const names = new Map(settled?.fields.map((f) => [f.name, f.after]));
     assert.equal(names.get("Kept"), "Lab 1A");
     const opened = (await trail(PIA, id)).find(
-      (e) => e.action === "Conflict opened",
+      (e) => e.action === "Two values clashed",
     );
-    const values = new Map(opened?.fields.map((f) => [f.name, f.after]));
-    assert.equal(values.get("Device value"), "Lab 2");
-    assert.equal(values.get("Value in Hum"), "Lab 1");
+    assert.equal(opened?.clash, true);
+    assert.equal(opened?.actorName, "Pia Planner");
+    assert.deepEqual(opened?.fields, [
+      { name: "Name", before: "Lab 1", after: "Lab 2" },
+    ]);
+    const exported = await h.app.request(
+      `/api/sites/${site.id}/audit/exports`,
+      {
+        method: "POST",
+        headers: {
+          ...h.bearer(token(ADA)),
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({}),
+      },
+    );
+    assert.equal(exported.status, 200);
+    const csv = await exported.text();
+    assert.match(csv, /"Conflict opened","Value in Hum","","Lab 1"/);
+    assert.match(csv, /"Conflict opened","Device value","","Lab 2"/);
+  });
+
+  it("shows each historical clash as its field and both values in the record's words, with no ids or keys (#238)", async () => {
+    const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-/i;
+    const opened = async (record: string, table = "location") => {
+      const entries = (await trail(PIA, record, table)).filter(
+        (e) => e.action === "Two values clashed",
+      );
+      assert.equal(entries.length, 1);
+      const [entry] = entries;
+      assert.ok(entry);
+      assert.equal(entry.clash, true);
+      assert.doesNotMatch(JSON.stringify(entry.fields), uuid);
+      assert.doesNotMatch(
+        JSON.stringify(entry.fields),
+        /_id|_value|conflict_inbox|serial_number|field_values/,
+      );
+      return entry.fields;
+    };
+
+    // A location's parent: both places by code and name.
+    const north = await newLocation("North Hall");
+    const south = await newLocation("South Hall");
+    const bay = await newLocation("Wash Bay");
+    assert.equal(
+      (await edit(ADA, bay, { parent_id: north }, { parent_id: 0 })).outcome,
+      "applied",
+    );
+    assert.equal(
+      (await edit(PIA, bay, { parent_id: south }, { parent_id: 0 })).outcome,
+      "conflict",
+    );
+    const code = async (id: string) =>
+      (
+        await h.pool.query<{ code: string }>(
+          "SELECT code FROM location WHERE id = $1",
+          [id],
+        )
+      ).rows[0]?.code;
+    assert.deepEqual(await opened(bay), [
+      {
+        name: "Inside",
+        before: `${await code(north)} North Hall`,
+        after: `${await code(south)} South Hall`,
+      },
+    ]);
+
+    // An asset's type, install date and type values: names, never ids.
+    const types = new Map(
+      (
+        await h.pool.query<{
+          id: string;
+          name: string;
+          fields: Array<{
+            id: string;
+            name: string;
+            options?: Array<{ id: string; label: string }>;
+          }>;
+        }>("SELECT id::text, name, fields FROM asset_type")
+      ).rows.map((t) => [t.name, t]),
+    );
+    const pump = types.get("Pump");
+    const seal = pump?.fields.find((f) => f.name === "Seal type");
+    const fluid = pump?.fields.find((f) => f.name === "Fluid");
+    const option = (label: string) =>
+      seal?.options?.find((o) => o.label === label)?.id ?? "";
+    assert.ok(pump && seal && fluid);
+    const asset = async (name: string) => {
+      const id = randomUUID();
+      const r = await push(ADA, {
+        table: "asset",
+        record_id: id,
+        site_id: site.id,
+        op: "create",
+        fields: {
+          name,
+          location_id: north,
+          parent_id: null,
+          state: "in_service",
+          make: null,
+          model: null,
+          serial_number: null,
+          installed_on: null,
+          asset_type_id: pump.id,
+          field_values: {},
+        },
+        base: {},
+      });
+      assert.equal(r.outcome, "applied");
+      return id;
+    };
+    const editAsset = (
+      person: string,
+      id: string,
+      fields: Record<string, Json>,
+      base: Record<string, number>,
+    ) =>
+      push(person, {
+        table: "asset",
+        record_id: id,
+        site_id: site.id,
+        op: "update",
+        fields,
+        base,
+      });
+
+    const typed = await asset("Feed Pump");
+    for (const [person, type] of [
+      [ADA, "Valve"],
+      [PIA, "Motor"],
+    ] as const)
+      await editAsset(
+        person,
+        typed,
+        { asset_type_id: types.get(type)?.id ?? "" },
+        { asset_type_id: 0 },
+      );
+    assert.deepEqual(await opened(typed, "asset"), [
+      { name: "Asset type", before: "Valve", after: "Motor" },
+    ]);
+
+    const dated = await asset("Return Pump");
+    await editAsset(ADA, dated, { installed_on: "2026-01-12" }, {});
+    await editAsset(
+      PIA,
+      dated,
+      { installed_on: "2026-02-03" },
+      {
+        installed_on: 0,
+      },
+    );
+    assert.deepEqual(await opened(dated, "asset"), [
+      { name: "Installed", before: "2026-01-12", after: "2026-02-03" },
+    ]);
+
+    const numbered = await asset("Serial Pump");
+    const originalSerial = "33061d95-6439-4fda-8083-54ff01fbf788";
+    const enteredSerial = "26095495-9845-4e7a-a787-4207b5d159e3";
+    await editAsset(ADA, numbered, { serial_number: originalSerial }, {});
+    await editAsset(
+      PIA,
+      numbered,
+      { serial_number: enteredSerial },
+      { serial_number: 0 },
+    );
+    const serialClash = (await trail(PIA, numbered, "asset")).find(
+      (entry) => entry.action === "Two values clashed",
+    );
+    assert.deepEqual(serialClash?.fields, [
+      { name: "Serial number", before: originalSerial, after: enteredSerial },
+    ]);
+
+    const valued = await asset("Dosing Pump");
+    await editAsset(
+      ADA,
+      valued,
+      { field_values: { [seal.id]: option("Mechanical") } },
+      {},
+    );
+    await editAsset(
+      PIA,
+      valued,
+      { field_values: { [seal.id]: option("Packing"), [fluid.id]: "Brine" } },
+      { field_values: 0 },
+    );
+    assert.deepEqual(await opened(valued, "asset"), [
+      {
+        name: "Type fields",
+        before: "Seal type: Mechanical",
+        after: "Seal type: Packing\nFluid: Brine",
+      },
+    ]);
+
+    // A key Hum has no label for, and a reference it can't name.
+    const [{ change_id } = { change_id: "" }] = (
+      await h.pool.query<{ change_id: string }>(
+        "SELECT change_id FROM sync_conflict WHERE record_id = $1",
+        [bay],
+      )
+    ).rows;
+    const odd = await newLocation("Odd Room");
+    await withActor(h.pool, PIA, (tx) =>
+      createRecord(tx, "sync_conflict", {
+        site_id: site.id,
+        table_name: "location",
+        record_id: odd,
+        field: "mystery_reading",
+        base_value: JSON.stringify(null),
+        server_value: JSON.stringify(randomUUID()),
+        client_value: JSON.stringify("Blue"),
+        base_field_version: 0,
+        server_field_version: 1,
+        server_updated_by: ADA,
+        client_person_id: PIA,
+        client_device_id: "device-odd",
+        change_id,
+      }),
+    );
+    assert.deepEqual(await opened(odd), [
+      { name: "Field", before: "Not available", after: "Blue" },
+    ]);
   });
 
   it("undoes the chooser's own choice while nothing changed since, and opens the conflict again", async () => {

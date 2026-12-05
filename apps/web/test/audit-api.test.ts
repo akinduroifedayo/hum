@@ -108,6 +108,15 @@ describe("audit page parsing", () => {
     );
   });
 
+  it("keeps a clash's two values as a clash, and nothing else as one (#238)", () => {
+    const parsed = parseAuditPage({
+      ...page,
+      entries: [{ ...entry, action: "Two values clashed", clash: true }, entry],
+    });
+    assert.equal(parsed.entries[0]?.clash, true);
+    assert.equal(parsed.entries[1]?.clash, undefined);
+  });
+
   it("drops an unknown role to none instead of showing it", () => {
     const parsed = parseAuditPage({
       ...page,

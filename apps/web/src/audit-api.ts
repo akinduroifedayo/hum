@@ -121,6 +121,7 @@ export function parseAuditEntry(value: unknown): AuditEntryView {
     action: text(e.action, "action"),
     fields: e.fields.map(parseField),
     ...(e.created === true ? { created: true } : {}),
+    ...(e.clash === true ? { clash: true } : {}),
     actorId: text(e.actorId, "actorId"),
     actorName: text(e.actorName, "actorName"),
     actorRole: typeof role === "string" && isRole(role) ? role : null,
