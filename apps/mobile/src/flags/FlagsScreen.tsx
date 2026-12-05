@@ -4,6 +4,7 @@ import {
   type FlagStatus,
   flagNameProblem,
   flagReasonProblem,
+  type LabelRecord,
   mayChangeFlag,
   mayHandleFlag,
   type NewAsset,
@@ -15,6 +16,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { NotificationFeedbackType, notificationAsync } from "expo-haptics";
 import { type ReactNode, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   Alert,
   Image,
   Linking,
@@ -27,13 +29,18 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PrimaryButton, TextButton } from "../auth/ui";
+import type { PhoneLabelOutcome, PhoneScan } from "../labels/lookup.ts";
+import { ScanScreen } from "../labels/ScanScreen";
 import { Icon, type IconName } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
+import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { useBack } from "../sites/ui";
 import { flagProblemText, flagCopy as words } from "./copy.ts";
 import { pictureSizeFor, usablePhoto } from "./photo.ts";
+import { locationFromScan, locationMatches } from "./scan.ts";
 import type { FlagDraft, FlagNode, FlagResult } from "./store.ts";
+import type { TipMemory } from "./tip.ts";
 
 /** A place a flag can sit in, as the phone holds it. */
 export interface FlagPlace {
@@ -57,6 +64,7 @@ export interface PhoneFlags {
   mayFlag: boolean;
   mayHandle: boolean;
   personId: string;
+  siteId: string;
   siteName: string;
   timeZone: string;
   places: readonly FlagPlace[];
@@ -79,8 +87,26 @@ export interface PhoneFlags {
   ) => { ok: true; id: string } | { ok: false; problem: string };
   attachAfterRefusal: (flag: FlagNode, assetId: string) => FlagResult;
   leave: (flag: FlagNode) => void;
-  /** Says the save happened on this phone (the shell's message card). */
-  onSaved: (text: string) => void;
+  /** Reads a scanned code from this phone's saved records, with the open site as the form's site. */
+  scanLabel: (text: string) => PhoneScan;
+  /** Saved records for the scanner's `Type code`. */
+  savedLabels: (query: string) => readonly SavedLabel[];
+  /** Whether this person has seen the one-time flag tip on an asset page. */
+  tip: TipMemory;
+  /** Says the save happened on this phone (the shell's message card, with `View`). */
+  onSaved: (saved: FlagSaved) => void;
+}
+
+export interface SavedLabel {
+  site_id: string;
+  record: LabelRecord;
+}
+
+/** A raised or edited flag, for the save message. */
+export interface FlagSaved {
+  id: string;
+  title: string;
+  body: string | null;
 }
 
 /** Where a new flag starts. */
@@ -92,7 +118,8 @@ export interface FlagStart {
 
 export type FlagsOpen =
   | { kind: "list"; list: "handle" | "yours" }
-  | { kind: "detail"; id: string }
+  /** `from: "yours"` opens it inside Your flags, so Back goes to the list. */
+  | { kind: "detail"; id: string; from?: "yours" }
   | { kind: "raise"; start: FlagStart };
 
 type Step =
@@ -119,14 +146,19 @@ function when(at: string, timeZone: string): string {
   }).format(new Date(at));
 }
 
-function initial(open: FlagsOpen): Step {
+function initial(open: FlagsOpen): Step[] {
   switch (open.kind) {
     case "list":
-      return { kind: "list", list: open.list, all: false };
+      return [{ kind: "list", list: open.list, all: false }];
     case "detail":
-      return { kind: "detail", id: open.id };
+      return open.from === "yours"
+        ? [
+            { kind: "list", list: "yours", all: false },
+            { kind: "detail", id: open.id },
+          ]
+        : [{ kind: "detail", id: open.id }];
     case "raise":
-      return { kind: "form", editing: null, start: open.start };
+      return [{ kind: "form", editing: null, start: open.start }];
   }
 }
 
@@ -134,15 +166,18 @@ function initial(open: FlagsOpen): Step {
 export function FlagsScreen({
   data,
   open,
+  status,
   onClose,
 }: {
   data: PhoneFlags;
   open: FlagsOpen;
+  /** The shell's sync status, for the scanner's pill. */
+  status: ShellStatus;
   onClose: () => void;
 }) {
   const { colors, platform } = useShell();
   const insets = useSafeAreaInsets();
-  const [history, setHistory] = useState<Step[]>([initial(open)]);
+  const [history, setHistory] = useState<Step[]>(() => initial(open));
   const step = history.at(-1) as Step;
   const go = (next: Step) => setHistory([...history, next]);
   const back = () =>
@@ -211,10 +246,11 @@ export function FlagsScreen({
           data={data}
           editing={step.editing}
           start={step.start}
-          onDone={(id, text) => {
-            data.onSaved(text);
-            if (history.length > 1) back();
-            else replace({ kind: "detail", id });
+          status={status}
+          onDone={(saved) => {
+            // The sheet closes; the shell's message says so, with `View`.
+            onClose();
+            data.onSaved(saved);
           }}
         />
       );
@@ -885,12 +921,14 @@ function FlagForm({
   data,
   editing,
   start,
+  status,
   onDone,
 }: {
   data: PhoneFlags;
   editing: FlagNode | null;
   start: FlagStart;
-  onDone: (id: string, text: string) => void;
+  status: ShellStatus;
+  onDone: (saved: FlagSaved) => void;
 }) {
   const { colors } = useShell();
   const [name, setName] = useState(editing?.name ?? start.name);
@@ -904,6 +942,8 @@ function FlagForm({
   // A new photo, null to remove it, undefined to keep the flag's own.
   const [photo, setPhoto] = useState<string | null | undefined>(undefined);
   const [camera, setCamera] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanNote, setScanNote] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const nameProblem = flagNameProblem(name);
@@ -916,6 +956,29 @@ function FlagForm({
   const nearAsset = data.assets.find(
     (a) => a.id === (start.near_asset_id ?? editing?.near_asset_id),
   );
+  const chooseLocation = (id: string) => {
+    setLocation(id);
+    if (near && data.assets.find((a) => a.id === near)?.location_id !== id)
+      setNear(null);
+  };
+  const scanMissed = () => {
+    const text = words.scanNotLocation(data.siteName);
+    setScanning(false);
+    setScanNote(text);
+    AccessibilityInfo.announceForAccessibility(text);
+  };
+  const resolveScan = (text: string): Promise<PhoneLabelOutcome> => {
+    const scan = data.scanLabel(text);
+    if (
+      scan.outcome === "open" &&
+      locationFromScan(scan, data.places).kind === "fill"
+    )
+      return Promise.resolve(scan);
+    // The scanner closes now, so its own result sheets never show here:
+    // anything but this site's location label is one plain message.
+    scanMissed();
+    return new Promise<PhoneLabelOutcome>(() => {});
+  };
   const save = () => {
     setTried(true);
     if (nameProblem || !location) return;
@@ -933,14 +996,11 @@ function FlagForm({
       return;
     }
     void notificationAsync(NotificationFeedbackType.Success).catch(() => {});
-    onDone(
-      result.id,
-      editing
-        ? words.edited
-        : data.online
-          ? words.savedTitle
-          : `${words.savedTitle}. ${words.savedOffline}`,
-    );
+    onDone({
+      id: result.id,
+      title: editing ? words.edited : words.savedTitle,
+      body: editing || data.online ? null : words.savedOffline,
+    });
   };
   return (
     <View style={styles.stack}>
@@ -965,14 +1025,27 @@ function FlagForm({
           sub: p.path,
         }))}
         onChange={(id) => {
-          setLocation(id);
-          if (
-            near &&
-            data.assets.find((a) => a.id === near)?.location_id !== id
-          )
-            setNear(null);
+          setScanNote(null);
+          chooseLocation(id);
         }}
       />
+      <TextButton
+        label={words.scanLocation}
+        onPress={() => {
+          setScanNote(null);
+          setScanning(true);
+        }}
+        align="start"
+      />
+      {scanNote ? (
+        <HumText
+          type="body"
+          color={colors.textPrimary}
+          accessibilityLiveRegion="polite"
+        >
+          {scanNote}
+        </HumText>
+      ) : null}
       {nearAsset ? (
         <>
           <Choice
@@ -1039,6 +1112,33 @@ function FlagForm({
             setCamera(false);
           }}
           onClose={() => setCamera(false)}
+        />
+      ) : null}
+      {scanning ? (
+        <ScanScreen
+          siteName={data.siteName}
+          status={status}
+          resolve={resolveScan}
+          matches={(query) =>
+            locationMatches(data.savedLabels(query), data.siteId, data.places)
+          }
+          decide={(found) => ({ outcome: "open", record: found.record })}
+          nameOfSite={() => data.siteName}
+          opening={null}
+          onClearOpening={() => {}}
+          onOpen={(record) => {
+            if (
+              locationFromScan({ outcome: "open", record }, data.places)
+                .kind !== "fill"
+            ) {
+              scanMissed();
+              return;
+            }
+            chooseLocation(record.id);
+            setScanning(false);
+          }}
+          onSwitch={scanMissed}
+          onClose={() => setScanning(false)}
         />
       ) : null}
     </View>

@@ -8,12 +8,19 @@ import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { flagCopy, flagProblemText } from "../src/flags/copy.ts";
 import { pictureSizeFor, usablePhoto } from "../src/flags/photo.ts";
+import { locationFromScan, locationMatches } from "../src/flags/scan.ts";
 import {
   commandFlag,
   editFlag,
   flagsOf,
   raiseFlag,
 } from "../src/flags/store.ts";
+import {
+  flagTipMemory,
+  flagTipShows,
+  type KeyValue,
+  tipFileName,
+} from "../src/flags/tip.ts";
 import { hasPrimarySlot, primaryAction } from "../src/shell/tabs.ts";
 import { assertNoBannedTerms, designMd } from "./glossary.ts";
 
@@ -204,5 +211,147 @@ describe("flag copy", () => {
       assert.doesNotMatch(line, /['"]/, line);
       assert.doesNotMatch(line, /draft asset|pending asset|asset request/i);
     }
+  });
+});
+
+describe("Scan a location label in the flag form", () => {
+  const places = [{ id: LINE }];
+  const line = {
+    kind: "location" as const,
+    id: LINE,
+    name: "Line 2",
+    code: "LOC-0001",
+  };
+
+  it("fills Location only from a location label at the form's site that the form offers", () => {
+    assert.deepEqual(
+      locationFromScan({ outcome: "open", record: line }, places),
+      { kind: "fill", locationId: LINE },
+    );
+  });
+
+  it("leaves the location unchanged with one message for anything else", () => {
+    const other = "2a3b4c5d-6e7f-4809-91a2-b3c4d5e6f708";
+    for (const scan of [
+      // An asset label at this site.
+      {
+        outcome: "open" as const,
+        record: { ...line, kind: "asset" as const },
+      },
+      // A location this form can't offer (removed or not on this phone).
+      { outcome: "open" as const, record: { ...line, id: other } },
+      // A location label from another site.
+      { outcome: "switch" as const, site_id: other, record: line },
+      { outcome: "no_access" as const },
+      { outcome: "unknown" as const },
+      { outcome: "offline_miss" as const },
+      { outcome: "needs_review" as const },
+      { outcome: "not_hum" as const, text: "https://example.com/x" },
+      {
+        outcome: "ask_server" as const,
+        ref: { kind: "location" as const, id: LINE },
+      },
+    ])
+      assert.deepEqual(locationFromScan(scan, places), { kind: "message" });
+  });
+
+  it("offers only this site's locations under Type code", () => {
+    const other = "2a3b4c5d-6e7f-4809-91a2-b3c4d5e6f708";
+    const found = [
+      { site_id: SITE, record: line },
+      { site_id: SITE, record: { ...line, kind: "asset" as const } },
+      { site_id: other, record: line },
+      { site_id: SITE, record: { ...line, id: other } },
+    ];
+    assert.deepEqual(locationMatches(found, SITE, places), [found[0]]);
+  });
+
+  it("says so plainly, naming the site", () => {
+    assert.equal(
+      flagCopy.scanNotLocation("Home Plant"),
+      "That isn’t a location label at Home Plant. The location didn’t change.",
+    );
+    assert.equal(flagCopy.scanLocation, "Scan a location label");
+  });
+});
+
+describe("the one-time flag tip on an asset page", () => {
+  const server = "https://hum.example.com";
+  const kv = (): KeyValue & { data: Map<string, string> } => {
+    const data = new Map<string, string>();
+    return {
+      data,
+      get: (key) => data.get(key) ?? null,
+      set: (key, value) => {
+        data.set(key, value);
+      },
+    };
+  };
+  const anchor = { onAssetPage: true, slotIsFlag: true, covered: false };
+
+  it("shows the first time a person sees the flag FAB on an asset page, then never again", () => {
+    const file = kv();
+    const memory = flagTipMemory(file, { server, personId: ME.id });
+    assert.equal(flagTipShows({ ...anchor, seen: memory.seen() }), true);
+    memory.markSeen();
+    assert.equal(flagTipShows({ ...anchor, seen: memory.seen() }), false);
+    // Read again, as on the next launch.
+    assert.equal(flagTipMemory(file, { server, personId: ME.id }).seen(), true);
+  });
+
+  it("is kept per person and server", () => {
+    const file = kv();
+    flagTipMemory(file, { server, personId: ME.id }).markSeen();
+    assert.equal(
+      flagTipMemory(file, {
+        server,
+        personId: "7e6d5c4b-3a29-4180-9f7e-6d5c4b3a2918",
+      }).seen(),
+      false,
+    );
+    assert.equal(
+      flagTipMemory(file, {
+        server: "https://other.example.com",
+        personId: ME.id,
+      }).seen(),
+      false,
+    );
+    assert.notEqual(
+      tipFileName(server, ME.id),
+      tipFileName(server, "7e6d5c4b-3a29-4180-9f7e-6d5c4b3a2918"),
+    );
+    assert.match(tipFileName(server, ME.id), /^hum-tips-[0-9a-f]{8}-/);
+  });
+
+  it("shows only on an asset page whose primary slot is the flag, with nothing over it", () => {
+    for (const change of [
+      { onAssetPage: false },
+      { slotIsFlag: false },
+      { covered: true },
+    ])
+      assert.equal(flagTipShows({ ...anchor, ...change, seen: false }), false);
+  });
+
+  it("an unreadable entry counts as not seen", () => {
+    const file = kv();
+    file.set("flag-tip", "{not json");
+    assert.equal(
+      flagTipMemory(file, { server, personId: ME.id }).seen(),
+      false,
+    );
+  });
+
+  it("reads the approved tip copy", () => {
+    assert.equal(flagCopy.flagNotInHum, "Flag equipment that isn’t in Hum");
+    assert.equal(
+      flagCopy.tipBody("Filler F-3", "Line 2"),
+      "For example, a part of Filler F-3 that isn’t listed. The flag opens with Filler F-3 and Line 2 filled in.",
+    );
+    assert.ok(
+      designMd.includes(
+        "`For example, a part of <asset> that isn't listed. The flag opens with <asset> and <location> filled in.`",
+      ),
+    );
+    assert.equal(flagCopy.view, "View");
   });
 });

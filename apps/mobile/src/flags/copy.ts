@@ -45,6 +45,9 @@ export const flagCopy = {
   nameHelp: "In your own words: what it is, or what’s written on it.",
   location: "Location",
   whereIsIt: "Where is it?",
+  scanLocation: "Scan a location label",
+  scanNotLocation: (site: string) =>
+    `That isn’t a location label at ${site}. The location didn’t change.`,
   near: "Found on or near (optional)",
   nearNone: "None",
   nearFooter: (asset: string) =>
@@ -65,6 +68,10 @@ export const flagCopy = {
   savedTitle: "Flag saved on this phone",
   savedOffline: "No signal. It uploads when you’re back online.",
   edited: "Flag changed",
+  view: "View",
+
+  tipBody: (asset: string, location: string) =>
+    `For example, a part of ${asset} that isn’t listed. The flag opens with ${asset} and ${location} filled in.`,
 
   youFlagged: (date: string) => `You flagged this on ${date}.`,
   whatYouSent: "What you sent",

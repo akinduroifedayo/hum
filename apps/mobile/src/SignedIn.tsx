@@ -70,6 +70,7 @@ import {
   leaveRefusal,
   raiseFlag,
 } from "./flags/store.ts";
+import { phoneFlagTip } from "./flags/tip-storage.ts";
 import {
   clashesOf,
   decisionFields,
@@ -424,6 +425,10 @@ export function SignedIn({
         ? flagsOf(store.current, siteId, flagActor)
         : [],
     [ready, mayReadRecords, siteId, revision, me.id, me.name],
+  );
+  const flagTip = useMemo(
+    () => phoneFlagTip(server, personId),
+    [server, personId],
   );
   const flagTree = useMemo(
     () => buildAssetTree(nodes, assetNodes),
@@ -865,6 +870,7 @@ export function SignedIn({
           mayFlag,
           mayHandle: mayHandleFlags,
           personId: me.id,
+          siteId: currentSite(session).id,
           siteName: currentSite(session).name,
           timeZone: currentSite(session).time_zone,
           online: connection === "online",
@@ -941,6 +947,24 @@ export function SignedIn({
             leaveRefusal(opened, flag);
             onLocalWrite();
           },
+          // The flag form can only use a location this phone holds, so it never asks Hum.
+          scanLabel: (text) =>
+            scanOnPhone({
+              text,
+              server,
+              session,
+              store: opened,
+              openSiteId: currentSite(session).id,
+              online: false,
+            }),
+          savedLabels: (query) =>
+            savedMatches({
+              query,
+              session,
+              store: opened,
+              openSiteId: currentSite(session).id,
+            }),
+          tip: flagTip,
           // The shell shows the save on its message card.
           onSaved: () => {},
         }

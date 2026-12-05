@@ -253,6 +253,7 @@ export function AssetsTab({
   top,
   bottom,
   scrollEndInset,
+  onScrolled,
   onMessage,
   onSettle,
   onFlagQuery,
@@ -268,6 +269,8 @@ export function AssetsTab({
   top: number;
   bottom: number;
   scrollEndInset: number;
+  /** Whether the list has left its top, said once per change (the Android flag FAB condenses). */
+  onScrolled?: (scrolled: boolean) => void;
   onMessage: (text: string) => void;
   /** The flag offer under a search that found nothing (#98). */
   onFlagQuery?: { offer: string; flag: (query: string) => void };
@@ -342,6 +345,17 @@ export function AssetsTab({
   const [clashTarget, setClashTarget] = useState<string | null>(null);
   const listRef = useRef<FlatList<ListRow>>(null);
   const scrollY = useRef(0);
+  const listKey = searching ? "search" : (asset?.id ?? levelId ?? site.id);
+  // A new list opens at its top.
+  const reported = useRef<{ key: string | null; scrolled: boolean }>({
+    key: null,
+    scrolled: false,
+  });
+  useEffect(() => {
+    if (reported.current.key === listKey) return;
+    reported.current = { key: listKey, scrolled: false };
+    onScrolled?.(false);
+  }, [listKey, onScrolled]);
   const openClash = (conflictId: string) => {
     if (asset && maySeeActivity) setTab({ id: asset.id, tab: "activity" });
     setClashTarget(conflictId);
@@ -635,7 +649,7 @@ export function AssetsTab({
       </View>
       <FlatList
         ref={listRef}
-        key={searching ? "search" : (asset?.id ?? levelId ?? site.id)}
+        key={listKey}
         style={[styles.fill, { marginBottom: scrollEndInset }]}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={12}
@@ -644,6 +658,11 @@ export function AssetsTab({
         data={list}
         onScroll={(e) => {
           scrollY.current = e.nativeEvent.contentOffset.y;
+          const scrolled = scrollY.current > spacing.sm;
+          if (scrolled !== reported.current.scrolled) {
+            reported.current.scrolled = scrolled;
+            onScrolled?.(scrolled);
+          }
           if (showActivity || (maySeeActivity && placeRef?.kind === "location"))
             activity.onScroll(e);
         }}
