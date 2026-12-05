@@ -538,6 +538,7 @@ export function PersonPage({
   onFailure,
   onChanged,
   onRolesChanged,
+  onActivityChanged,
 }: {
   id: string;
   /** A link just issued for this person by the add form, shown once. */
@@ -551,6 +552,7 @@ export function PersonPage({
   onChanged: (person: PersonDetail) => void;
   /** A role change stood; null when the person is now out of sight. */
   onRolesChanged: (person: PersonDetail | null) => void;
+  onActivityChanged: () => void;
 }) {
   const [page, dispatch] = useReducer(personPageReducer, null, () =>
     openPersonPage(id, issued),
@@ -584,6 +586,7 @@ export function PersonPage({
       if (result.ok) {
         detailRequest.current++;
         const value = result.value;
+        onActivityChanged();
         if (action === "roles" && "person" in value && !("link" in value)) {
           if (value.person)
             notify(peopleCopy.rolesChanged(firstName(value.person.name)));
@@ -606,7 +609,7 @@ export function PersonPage({
         if (result.error.error !== "no_connection") load();
       }
     },
-    [load, notify, onChanged, onFailure, onRolesChanged],
+    [load, notify, onChanged, onFailure, onRolesChanged, onActivityChanged],
   );
 
   const run = (action: Exclude<PersonAction, "roles">) => {

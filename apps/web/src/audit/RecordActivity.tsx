@@ -342,13 +342,15 @@ export function ActivityPanel({
   recordId,
   label,
   rail,
+  version,
 }: {
   table: AuditTable;
   recordId: string;
   label: string;
   rail: boolean;
+  version?: number;
 }) {
-  const activity = useRecordActivity(table, recordId, label);
+  const activity = useRecordActivity(table, recordId, label, true, version);
   if (!activity) return null;
   const title =
     activity.total === null

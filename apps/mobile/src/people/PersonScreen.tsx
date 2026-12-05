@@ -124,7 +124,13 @@ export function PersonScreen({
 }) {
   const { colors, platform, scheme } = useShell();
   const [activityGeneration, setActivityGeneration] = useState(0);
-  const activity = useRecordActivity(audit, "person", id, 0, activityGeneration);
+  const activity = useRecordActivity(
+    audit,
+    "person",
+    id,
+    0,
+    activityGeneration,
+  );
   const insets = useSafeAreaInsets();
   const ios = platform === "ios";
   const [detail, setDetail] = useState<PersonDetail | null>(
