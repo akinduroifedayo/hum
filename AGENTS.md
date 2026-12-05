@@ -94,7 +94,6 @@ Tests run `.ts` files directly through Node's type stripping, so Node must be 22
 ## Conventions
 
 - Keep route handlers pure: pass I/O in (copy `createApp({ checkDatabase })` in `apps/server/src/app.ts`) so tests use `app.request()` without a network.
-- Apps reach Hum only through `humFetch`: web `apps/web/src/api-call.ts` (usually via `createCaller`), phone `apps/mobile/src/auth/server.ts` (usually via `apiCaller`). Every write Hum answers moves its write signal (`writeSignal`, `humWrites`), and every record's Activity loads again from it, so a screen passes no version to `useRecordActivity`. Biome's `noRestrictedGlobals` refuses the global `fetch` anywhere else in `apps/web/src` and `apps/mobile/src`; `test/write-signal.test.ts` in each app checks the signal.
 - Put logic a UI needs in a plain `.ts` module and test that (copy `apps/web/src/health.ts`), rather than adding a browser test harness.
 - Biome owns formatting and lint for code and JSON. It skips `proofs/`, Markdown and the generated `packages/tokens/tokens.css`.
 - Phone text is `HumText` (`apps/mobile/src/shell/ui.tsx`). A clamp is `lines={{ normal, large }}` (`Lines` in `shell/layout.ts`), each a count or `"wrap"`, with `large` applying from `largeTextScale`: names wrap there; a count, code, chip or bar item that keeps its line says why on the line above.
@@ -173,12 +172,16 @@ Nothing deploys yet. CI is the only pipeline, with one Ubuntu job on GitHub's fr
 
 ## Rules and what enforces them
 
-| Rule | Enforced by |
-| --- | --- |
-| Every full phone screen shows the sync pill in its bar; no screen places or hides it by hand | `ScreenBar`'s required `kind` and no `status` prop (`pnpm typecheck`); `apps/mobile/test/sync-pill.test.ts` checks every screen `SignedIn` lays over the shell, every `presentationStyle="fullScreen"` Modal and every `BarPill` (`pnpm test`) |
-| Phone insets come only from `apps/mobile/src/shell/frame.tsx` | `pnpm lint` (`noRestrictedImports` in `biome.json`) |
-| The top inset never sits in a ScrollView's `contentContainerStyle` (#234) | `pnpm test` (`apps/mobile/test/safe-area.test.ts`) |
-| Phone text is `HumText`, and a clamp says what it does at large text sizes (#242) | `pnpm lint` (no raw `Text`), `pnpm typecheck` (`numberOfLines` refused, `lines` needs `normal` and `large`) |
+The only table of Hum's check rules: each rule and what fails when it is broken. When a correction repeats, fix it at the highest level that works (architecture, then types, then a lint whose error names the fix, then a test) and add its row here. A rule that nothing enforces is a repeat. Drop a row once its mistake can't happen. An exception goes on the offending line with a reason, an expiry date and Ife's approval.
+
+| Rule | Enforced by | Past mistakes |
+| --- | --- | --- |
+| A record's Activity loads again after every write Hum answers; a screen passes no version or counter | Apps reach Hum only through `humFetch` (web `apps/web/src/api-call.ts`, phone `apps/mobile/src/auth/server.ts`), which moves the write signal `useRecordActivity` reads; it takes no version. `pnpm lint` (`noRestrictedGlobals` refuses `fetch` elsewhere); `pnpm test` (`test/write-signal.test.ts` in web and mobile) | #232, #247, #254 |
+| An audit entry shows words, never a stored value (an id, enum word, ISO time or `true`/`false`) | `AUDIT_COLUMNS` (`apps/server/src/audit-columns.ts`) is the one way a value becomes text. `pnpm test` (`apps/server/test/audit-columns.test.ts` fails on any stored column or allowed value without an entry; `audit.test.ts` scans the trail and CSV for raw values) | #238, #256 |
+| Android Back goes to the screen on top and never leaves Hum from a sub-screen | `useBack()` (`apps/mobile/src/shell/back-handler.ts`) owns the one `BackHandler` listener, ordered by first render. `pnpm lint` (`noRestrictedImports` refuses `BackHandler` elsewhere); `pnpm test` (`apps/mobile/test/back.test.ts`, and `config.test.ts` for the native callback) | #192, #246, #248 |
+| Every full phone screen shows the sync pill in its bar; no screen places or hides it by hand | `ScreenBar`'s required `kind` and no `status` prop (`pnpm typecheck`); `pnpm test` (`apps/mobile/test/sync-pill.test.ts` checks every screen `SignedIn` lays over the shell, every full-screen Modal and every `BarPill`) | #241, #263, and #261's work order page |
+| Phone insets come only from `apps/mobile/src/shell/frame.tsx`, and the top inset never sits in a ScrollView's `contentContainerStyle` | `pnpm lint` (`noRestrictedImports`); `pnpm test` (`apps/mobile/test/safe-area.test.ts`) | #234 |
+| Phone text is `HumText`, and every clamp says what it does at large text sizes | `pnpm lint` (no raw `Text`); `pnpm typecheck` (`numberOfLines` refused, `lines` needs `normal` and `large`) | #242, #257 |
 
 ## Keeping this file true
 
