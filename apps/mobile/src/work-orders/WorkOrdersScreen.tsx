@@ -1400,7 +1400,8 @@ function Choice<T extends string | null>({
   options: readonly { value: T; label: string; sub?: string }[];
   onChange: (value: T) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
+  const ios = platform === "ios";
   const [open, setOpen] = useState(false);
   const chosen = options.find((o) => o.value === value);
   return (
@@ -1414,9 +1415,14 @@ function Choice<T extends string | null>({
         style={[
           styles.input,
           styles.inline,
+          !ios && styles.outlined,
           {
             backgroundColor: colors.surface,
-            borderColor: error ? colors.redline : colors.hairline,
+            borderColor: error
+              ? colors.redline
+              : ios
+                ? colors.hairline
+                : colors.hairlineStrong,
           },
         ]}
       >
@@ -1433,7 +1439,11 @@ function Choice<T extends string | null>({
             </HumText>
           ) : null}
         </View>
-        <Icon name="chevron-up-down" size={18} color={colors.textSecondary} />
+        <Icon
+          name={ios ? "chevron-up-down" : "chevron-down"}
+          size={18}
+          color={colors.textSecondary}
+        />
       </Press>
       {error ? (
         <HumText type="body" color={colors.redlineText}>
@@ -1628,4 +1638,5 @@ const styles = StyleSheet.create({
     fontSize: 17,
   },
   multiline: { minHeight: 88, textAlignVertical: "top" },
+  outlined: { minHeight: 56, borderWidth: 1 },
 });
