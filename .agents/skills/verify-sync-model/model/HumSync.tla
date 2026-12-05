@@ -45,7 +45,7 @@ VARIABLES
   applied,    \* how many times Hum wrote the change into its record
   appliedAs,  \* the actor of that write: "P" (the author) or "S" (the reviewer)
   review,     \* review queue entry: "none", "open", "accept"/"reject" (Undo time), "accepted", "rejected"
-  reqs,       \* push requests Hum received: device, batch, next index, "working"/"done"/"lost"
+  reqs,       \* push requests Hum received: device, batch, next index, "working"/"done"/"lost"/"failed"
   pushes,     \* requests started so far (the bound)
   signedIn,   \* the phone holds a session and its store is open
   meta,       \* sync_meta access: the generation the phone last pulled
@@ -87,7 +87,9 @@ Init ==
 \* pushOne: the person row FOR SHARE, then the session row (sync.ts AccessEnded).
 AccessGone(d) == (ended \/ session[d] # "live") /\ Mutant # "no_access_check"
 \* pushOne: storedChange answers a change_id it already holds with its receipt.
-Seen(c) == stored[c] # "none" /\ Mutant # "no_dedupe"
+Seen(c) == stored[c] # "none" /\ Mutant \notin {"no_dedupe", "no_dedupe_or_key"}
+\* pushOne inserts sync_change, whose change_id is its primary key, in the same transaction.
+KeyFree(c) == stored[c] = "none" \/ Mutant = "no_dedupe_or_key"
 \* lateness / choiceIsLate: queuedBeforeAccessEnded compares Change.access.
 Late(c) == stamp[c] # gen /\ Mutant # "ignore_stamp"
 \* conflictCommand: SELECT ... FOR UPDATE, then settle refuses a resolved clash.
@@ -104,6 +106,8 @@ Store(r, outcome) ==
   /\ storedBy' = [storedBy EXCEPT ![Cur(r)] = Dev(r)]
   /\ storedWhileEnded' = (storedWhileEnded \/ ended \/ session[Dev(r)] # "live")
   /\ Advance(r)
+\* The transaction gets as far as deciding the change.
+Decides(r) == Working(r) /\ ~AccessGone(Dev(r)) /\ ~Seen(Cur(r)) /\ KeyFree(Cur(r))
 Write(c) ==
   /\ applied' = [applied EXCEPT ![c] = @ + 1]
   /\ appliedAs' = [appliedAs EXCEPT ![c] = "P"]
@@ -118,9 +122,15 @@ HumReplaysReceipt == \E r \in 1..Len(reqs) :
   /\ Advance(r)
   /\ UNCHANGED <<hum, rec, pushes, phone>>
 
+\* Without the receipt check, a second copy fails the insert: the whole transaction rolls back and the push answers 500.
+HumRollsBackDuplicate == \E r \in 1..Len(reqs) :
+  /\ Working(r) /\ ~AccessGone(Dev(r)) /\ ~Seen(Cur(r)) /\ ~KeyFree(Cur(r))
+  /\ reqs' = [reqs EXCEPT ![r].st = "failed"]
+  /\ UNCHANGED <<hum, rec, pushes, phone>>
+
 HumAppliesEdit == \E r \in 1..Len(reqs) :
   LET c == Cur(r) IN
-  /\ Working(r) /\ ~AccessGone(Dev(r)) /\ ~Seen(c)
+  /\ Decides(r)
   /\ c \in Edits /\ role = "edit" /\ ~Late(c)
   /\ Store(r, "applied") /\ Write(c)
   /\ UNCHANGED <<hum, review, pushes, phone>>
@@ -128,7 +138,7 @@ HumAppliesEdit == \E r \in 1..Len(reqs) :
 \* decide: the role check comes before lateness.
 HumRefusesEdit == \E r \in 1..Len(reqs) :
   LET c == Cur(r) IN
-  /\ Working(r) /\ ~AccessGone(Dev(r)) /\ ~Seen(c)
+  /\ Decides(r)
   /\ c \in Edits /\ role = "none"
   /\ Store(r, "refused")
   /\ UNCHANGED <<hum, applied, appliedAs, review, pushes, phone>>
@@ -136,7 +146,7 @@ HumRefusesEdit == \E r \in 1..Len(reqs) :
 \* routeToReview / routeLateChoice: one late entry, written nowhere else.
 HumQueuesLateEntry == \E r \in 1..Len(reqs) :
   LET c == Cur(r) IN
-  /\ Working(r) /\ ~AccessGone(Dev(r)) /\ ~Seen(c) /\ Late(c)
+  /\ Decides(r) /\ Late(c)
   /\ \/ c \in Edits /\ role = "edit"
      \/ c \in Choices /\ ClashOpen
   /\ Store(r, "late")
@@ -146,7 +156,7 @@ HumQueuesLateEntry == \E r \in 1..Len(reqs) :
 
 HumSettlesClash == \E r \in 1..Len(reqs) :
   LET c == Cur(r) IN
-  /\ Working(r) /\ ~AccessGone(Dev(r)) /\ ~Seen(c)
+  /\ Decides(r)
   /\ c \in Choices /\ ~Late(c) /\ ClashOpen
   /\ Store(r, "applied") /\ Write(c)
   /\ resolvedBy' = c
@@ -154,7 +164,7 @@ HumSettlesClash == \E r \in 1..Len(reqs) :
 
 HumRefusesSettledFirst == \E r \in 1..Len(reqs) :
   LET c == Cur(r) IN
-  /\ Working(r) /\ ~AccessGone(Dev(r)) /\ ~Seen(c)
+  /\ Decides(r)
   /\ c \in Choices /\ ~ClashOpen
   /\ Store(r, "refused")
   /\ UNCHANGED <<hum, applied, appliedAs, review, pushes, phone>>
@@ -362,7 +372,7 @@ Next ==
   \/ YouSave \/ SavedTimerFires \/ LaneStarts \/ LaneSendsBatch \/ LaneEndsPush
   \/ PushAnswered \/ PushSignedOut \/ PushGetsNoAnswer
   \/ LanePulls \/ PullSignedOut \/ PullGetsNoAnswer \/ AppRestarts \/ YouSignIn
-  \/ HumSignsOutPush \/ HumReplaysReceipt \/ HumAppliesEdit \/ HumRefusesEdit
+  \/ HumSignsOutPush \/ HumReplaysReceipt \/ HumRollsBackDuplicate \/ HumAppliesEdit \/ HumRefusesEdit
   \/ HumQueuesLateEntry \/ HumSettlesClash \/ HumRefusesSettledFirst \/ HumAnswersPush
   \/ ReviewerAccepts \/ ReviewerRejects \/ ReviewerUndoes
   \/ HumFinalizesAccept \/ HumReopensEntry \/ HumFinalizesReject

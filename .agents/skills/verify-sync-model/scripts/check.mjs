@@ -39,7 +39,7 @@ const DEFAULT_INSTANCES = ["phones", "access", "clash"];
 
 // Each broken variant of the code, the slice that shows it, and the rule it must break.
 const MUTANTS = {
-  no_dedupe: { instance: "phones", breaks: ["AppliedOnce"] },
+  no_dedupe_or_key: { instance: "phones", breaks: ["AppliedOnce"] },
   no_access_check: { instance: "access", breaks: ["EndedUploadsNothing"] },
   ignore_stamp: { instance: "access", breaks: ["QueuedBeforeEndIsReviewed"] },
   no_clash_lock: {
@@ -174,7 +174,10 @@ function run(jar, out, instance, mutant, witness) {
     (/Temporal properties were violated/.test(output)
       ? "a temporal property"
       : null);
-  const states = output.match(/([\d,]+) distinct states found/)?.[1] ?? "?";
+  const states =
+    output.match(
+      /states generated, ([\d,]+) distinct states found, 0 states left/,
+    )?.[1] ?? "?";
   const passed = /Model checking completed\. No error has been found\./.test(
     output,
   );
