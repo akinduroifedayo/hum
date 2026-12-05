@@ -9,6 +9,7 @@ import type {
 import { createPreviewAssetTypesApi } from "../src/asset-types/preview-api.ts";
 import {
   activityLine,
+  activityVersion,
   catalogReachable,
   fieldDraft,
   fieldInput,
@@ -212,6 +213,80 @@ describe("asset types answers never cross scope or go back in time", () => {
       assert.equal(state.list.view.types.length, 1);
       assert.deepEqual(state.list.refreshFailed, { error: "no_connection" });
     }
+  });
+});
+
+describe("Activity follows the saved type (#247)", () => {
+  const key = scopeKey(dana, DALLAS);
+  const row = (state: TypesState) =>
+    state.list.kind === "loaded"
+      ? (state.list.view.types[0] as AssetType)
+      : type();
+
+  it("loads for the tray row's version until a detail is shown", () => {
+    const state = loaded(key, type({ version: 4 }));
+    assert.equal(activityVersion(row(state), state.details["t-conveyor"]), 4);
+  });
+
+  it("a saved field raises it, and a stale detail answer never lowers it", () => {
+    let state = loaded(key, type({ version: 4 }));
+    state = typesReducer(state, {
+      type: "detail_requested",
+      key,
+      id: "t-conveyor",
+      seq: 2,
+    });
+    state = typesReducer(state, {
+      type: "confirmed",
+      key,
+      seq: 3,
+      detail: detail(
+        type({ version: 5, fields: [field(), field({ id: "f-stroke" })] }),
+      ),
+    });
+    assert.equal(activityVersion(row(state), state.details["t-conveyor"]), 5);
+    state = typesReducer(state, {
+      type: "detail_answered",
+      key,
+      id: "t-conveyor",
+      seq: 2,
+      result: { ok: true, value: detail(type({ version: 4 })) },
+    });
+    assert.equal(activityVersion(row(state), state.details["t-conveyor"]), 5);
+  });
+
+  it("keeps the saved copy's version while a refresh is asked or fails", () => {
+    let state = loaded(key, type({ version: 4 }));
+    state = typesReducer(state, {
+      type: "confirmed",
+      key,
+      seq: 2,
+      detail: detail(type({ version: 6 })),
+    });
+    state = typesReducer(state, {
+      type: "detail_requested",
+      key,
+      id: "t-conveyor",
+      seq: 3,
+    });
+    assert.equal(activityVersion(row(state), state.details["t-conveyor"]), 6);
+    state = typesReducer(state, {
+      type: "detail_answered",
+      key,
+      id: "t-conveyor",
+      seq: 3,
+      result: { ok: false, error: { error: "no_connection" } },
+    });
+    assert.equal(activityVersion(row(state), state.details["t-conveyor"]), 6);
+  });
+
+  it("ignores another type's detail", () => {
+    const other = {
+      kind: "loaded",
+      detail: detail(type({ id: "t-pump", version: 9 })),
+      saved: false,
+    } as const;
+    assert.equal(activityVersion(type({ version: 4 }), other), 4);
   });
 });
 

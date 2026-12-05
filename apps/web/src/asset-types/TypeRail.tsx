@@ -4,11 +4,13 @@ import { assetTypesCopy as words } from "../asset-types-copy.ts";
 import {
   activityLine,
   activityPeople,
+  activityVersion,
   type DetailState,
   drawingName,
   formatDay,
   formatMoment,
   levelSummary,
+  shownDetail,
 } from "../asset-types-model.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { Drawing } from "./Drawing.tsx";
@@ -40,9 +42,14 @@ export function TypeRail({
   const [tab, setTab] = useState<"details" | "activity">("details");
   const panelId = useId();
   // The audit trail's Activity when the shell has it; else the type's own list.
-  const record = useRecordActivity("asset_type", type.id, type.name);
-  const shown =
-    detail?.kind === "loaded" ? detail.detail : (detail?.saved ?? null);
+  const record = useRecordActivity(
+    "asset_type",
+    type.id,
+    type.name,
+    true,
+    activityVersion(type, detail),
+  );
+  const shown = shownDetail(detail);
   const activity = shown?.type.id === type.id ? shown.activity : null;
   const people = activityPeople(activity ?? []);
   const archived = type.archivedAt !== null;
