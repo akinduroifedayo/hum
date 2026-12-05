@@ -20,7 +20,12 @@ import Svg, { Path } from "react-native-svg";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { showFullLabel } from "../shell/full-label";
 import { Icon } from "../shell/icons";
-import { iconBarLayout, screenMargin, touchTarget } from "../shell/layout.ts";
+import {
+  scanBarLayout,
+  scanHeaderGap,
+  screenMargin,
+  touchTarget,
+} from "../shell/layout.ts";
 import { BarText, SyncPill } from "../shell/parts";
 import { type ShellStatus, syncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -71,11 +76,11 @@ export function ScanScreen({
   const ios = platform === "ios";
   const target = touchTarget[platform].size;
   const title = `${words.scan} · ${siteName}`;
-  const bar = iconBarLayout({
+  const bar = scanBarLayout({
     platform,
     fontScale,
     windowWidth: width - insets.left - insets.right,
-    actions: false,
+    title: words.scan,
     pillLabel: syncPill(status.sync).label,
   });
   const [permission, requestPermission] = useCameraPermissions();
@@ -536,7 +541,7 @@ const styles = StyleSheet.create({
   top: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
+    gap: scanHeaderGap,
     paddingHorizontal: screenMargin,
   },
   title: { flex: 1 },

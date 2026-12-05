@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { nativeType } from "@hum/tokens";
+import { labelCopy } from "../src/labels/copy.ts";
 import {
   barMaxScale,
   barShowsTitle,
   chevronOnly,
   headerLayout,
   iconBarLayout,
+  scanBarLayout,
   screenBarPillLayout,
 } from "../src/shell/layout.ts";
 import { type SyncState, syncPill } from "../src/shell/sync.ts";
@@ -112,6 +114,44 @@ describe("the sync pill at every text size (#263)", () => {
     assert.equal(
       screenBarPillLayout({ ...screen, windowWidth: 280 }).pill,
       "word",
+    );
+  });
+
+  it("keeps the scanner title visible before fitting the sync suffix", () => {
+    const fresh = syncPill({ kind: "synced", ago: "just-now" });
+    const stale = syncPill({ kind: "synced", ago: { seconds: 8 } });
+    const scanner = {
+      platform: "android",
+      windowWidth: 411,
+      title: labelCopy.scan,
+      pillLabel: fresh.label,
+    } as const;
+    for (const fontScale of [1.3, 2]) {
+      assert.equal(scanBarLayout({ ...scanner, fontScale }).pill, "word");
+      assert.equal(
+        scanBarLayout({ ...scanner, fontScale, windowWidth: 415 }).pill,
+        "word",
+        "the scanner's wider gaps also need room",
+      );
+      assert.equal(
+        scanBarLayout({ ...scanner, fontScale, pillLabel: stale.label }).pill,
+        "full",
+      );
+      assert.equal(
+        scanBarLayout({ ...scanner, fontScale, windowWidth: 440 }).pill,
+        "full",
+      );
+    }
+    assert.equal(scanBarLayout({ ...scanner, fontScale: 1 }).pill, "full");
+    assert.equal(
+      scanBarLayout({
+        ...scanner,
+        platform: "ios",
+        fontScale: ios.ax5,
+        windowWidth: 375,
+        pillLabel: stale.label,
+      }).pill,
+      "full",
     );
   });
 

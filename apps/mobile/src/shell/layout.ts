@@ -2,6 +2,7 @@ import {
   type NativePlatform,
   type NativeTypeRole,
   nativeType,
+  spacing,
 } from "@hum/tokens";
 
 export const touchTarget: Readonly<
@@ -74,6 +75,7 @@ export const pill = {
 };
 export const screenMargin = 16;
 export const headerGap = 8;
+export const scanHeaderGap = spacing.md;
 
 /** React Native's iOS font scale at Accessibility Medium (AX1). */
 const iosAX1 = 1.786;
@@ -179,6 +181,36 @@ export const messagePad = { start: 16, end: 4, action: 8 };
 const textGlyphWidthRatio = 0.5;
 const textWidth = (chars: number, size: number, scale: number) =>
   chars * size * textGlyphWidthRatio * scale;
+
+/** The scanner reserves room for its title before fitting the sync suffix. */
+export function scanBarLayout({
+  platform,
+  fontScale,
+  windowWidth,
+  title,
+  pillLabel,
+}: {
+  platform: NativePlatform;
+  fontScale: number;
+  windowWidth: number;
+  title: string;
+  pillLabel: string;
+}): { pill: PillFit } {
+  const titleWidth = Math.ceil(
+    textWidth(
+      title.length,
+      nativeType[platform][barLabels.scanTitle.type].size,
+      barScale(platform, "scanTitle", fontScale),
+    ),
+  );
+  const room =
+    windowWidth -
+    screenMargin * 2 -
+    scanHeaderGap * 2 -
+    touchTarget[platform].size -
+    titleWidth;
+  return { pill: pillFit(platform, fontScale, pillLabel, room) };
+}
 
 /**
  * A pushed screen's bar: leading button, title, sync pill, then a text
