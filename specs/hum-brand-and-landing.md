@@ -19,6 +19,10 @@ Hum's product is deliberately quiet: black, white and four signal colours (`DESI
 | The page is a classic CMMS landing page that sells Hum as a paid platform (Cloud) and leads with features. Open source and self-hosting are one strong feature, not the headline. | Ife | 2026-12-05 |
 | Brand now, product later. The product stays as it is until the build or pilot is done. The brand then gets applied across the apps in one design pass (the "colour splash"). | Ife | 2026-12-05 |
 | Generated images of people and of the product in use are allowed. Product shots can be placeholders until the screens ship, then swapped for real ones. | Ife | 2026-12-05 |
+| Direction: an A+B mix. A's catalogue is the page structure: each feature is an entry with a product screen beside a numbered table, plus side tabs. B supplies the mark, the colour, the numbered callouts and the notes block. The drawing language is a light accent, not the whole page. | Ife | 2026-12-05 |
+| Colour: petrol leads, but the palette isn't flat. It has supporting accents (for example a purple) used here and there, and none of them clash with the app's status colours. | Ife | 2026-12-05 |
+| Hero: a large branded web app screen (the planner's week) with the phone in front and the pump drawing as a faint line layer behind. Product shots and generated images must look real and well made, never blatantly fake. | Ife | 2026-12-05 |
+| People photos: one strong "at the machine" moment partway down the page, not in the hero. | Product lead | 2026-12-05 |
 | Primary call to action: "Get started" (Cloud). Secondary: "Book a demo". The self-host link goes to the repo. Final wording comes with pricing. | Product lead | 2026-12-05 |
 | Plans are shown as Standard and Enterprise with what each includes, and no prices until pricing is decided (`hum-v1.md`, "Free and paid"). | Product lead | 2026-12-05 |
 
