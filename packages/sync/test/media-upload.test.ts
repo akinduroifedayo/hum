@@ -1,0 +1,341 @@
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, it } from "node:test";
+import {
+  DeviceStore,
+  type MediaParts,
+  type MediaTransport,
+  SyncEngine,
+  type Transport,
+  TransportError,
+} from "../src/device/index.ts";
+import { nodeSqliteDriver } from "../src/device/node-sqlite.ts";
+import type {
+  Change,
+  PullResponse,
+  Receipt,
+  ServerRow,
+} from "../src/protocol.ts";
+import { mediaDigest, sha256 } from "../src/sha256.ts";
+
+const SITE = "11111111-1111-4111-8111-111111111111";
+const ORDER = "22222222-2222-4222-8222-222222222222";
+const PART = 64 * 1024;
+
+/** Hum as far as a phone's media sees it: details by sync, bytes by part, verified by digest. */
+class FakeHum implements Transport, MediaTransport {
+  readonly media = new Map<string, Change>();
+  readonly parts = new Map<string, Map<number, string>>();
+  readonly verified = new Map<string, string>();
+  readonly gone = new Set<string>();
+  readonly sent: Array<[string, number]> = [];
+  refuseCreates = false;
+  offline = false;
+  loseNextPartReply = false;
+
+  async push({ changes }: { changes: Change[] }) {
+    if (this.offline) throw new TransportError("offline");
+    const receipts: Receipt[] = changes.map((c) => {
+      if (this.refuseCreates)
+        return {
+          change_id: c.change_id,
+          outcome: "refused",
+          reason: "invalid",
+          detail: "file_too_large",
+        };
+      this.media.set(c.record_id, c);
+      return {
+        change_id: c.change_id,
+        outcome: "applied",
+        record_version: 1,
+        field_versions: {},
+        conflicts: [],
+      };
+    });
+    return { receipts };
+  }
+
+  async pull(): Promise<PullResponse> {
+    if (this.offline) throw new TransportError("offline");
+    const rows = [...this.media.values()].map((c) => ({
+      table: "media",
+      row: {
+        ...c.fields,
+        id: c.record_id,
+        site_id: c.site_id,
+        version: this.verified.has(c.record_id) ? 2 : 1,
+        field_versions: {},
+        verified_at: this.verified.get(c.record_id) ?? null,
+        purged_at: null,
+        deleted_at: this.gone.has(c.record_id) ? "2026-12-04T00:00:00Z" : null,
+      } as ServerRow,
+    }));
+    return {
+      sites: [SITE],
+      pages: [
+        {
+          site_id: SITE,
+          cursor: "c",
+          rows: [...orderRow(), ...rows],
+          more: false,
+        },
+      ],
+    };
+  }
+
+  private answer(id: string): MediaParts {
+    return {
+      received: [...(this.parts.get(id)?.keys() ?? [])].sort((a, b) => a - b),
+      verified_at: this.verified.get(id) ?? null,
+    };
+  }
+
+  async mediaParts(id: string): Promise<MediaParts> {
+    if (this.offline) throw new TransportError("offline");
+    if (this.gone.has(id)) throw new TransportError("gone", 410, "media_gone");
+    if (!this.media.has(id))
+      throw new TransportError("unknown", 409, "media_unknown");
+    return this.answer(id);
+  }
+
+  async putMediaPart(
+    id: string,
+    index: number,
+    bytes: Uint8Array,
+    hash: string,
+  ) {
+    if (this.offline) throw new TransportError("offline");
+    const change = this.media.get(id);
+    if (!change) throw new TransportError("unknown", 409, "media_unknown");
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), hash);
+    this.sent.push([id, index]);
+    const held = this.parts.get(id) ?? new Map<number, string>();
+    this.parts.set(id, held);
+    held.set(index, hash);
+    if (held.size === change.fields.part_count && !this.verified.has(id)) {
+      const digest = mediaDigest(
+        [...held.entries()]
+          .sort(([a], [b]) => a - b)
+          .map(([, h]) => Buffer.from(h, "hex")),
+      );
+      if (digest !== change.fields.digest)
+        throw new TransportError("digest", 422, "media_digest_mismatch");
+      this.verified.set(id, "2026-12-03T11:30:00.000Z");
+    }
+    if (this.loseNextPartReply) {
+      this.loseNextPartReply = false;
+      throw new TransportError("reply lost");
+    }
+    return this.answer(id);
+  }
+}
+
+function orderRow() {
+  return [
+    {
+      table: "work_order",
+      row: {
+        id: ORDER,
+        site_id: SITE,
+        version: 1,
+        field_versions: {},
+        title: "Air leak at manifold",
+        status: "in_progress",
+      } as ServerRow,
+    },
+  ];
+}
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0))
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function phone(hum: FakeHum) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-media-"));
+  dirs.push(dir);
+  const dbPath = path.join(dir, "phone.sqlite");
+  const readPart = async (file: string, offset: number, length: number) => {
+    const handle = await fs.promises.open(file, "r");
+    try {
+      const out = new Uint8Array(length);
+      const { bytesRead } = await handle.read(out, 0, length, offset);
+      return out.subarray(0, bytesRead);
+    } finally {
+      await handle.close();
+    }
+  };
+  const open = () => {
+    const store = DeviceStore.open(nodeSqliteDriver(dbPath));
+    return {
+      store,
+      engine: new SyncEngine(store, hum, 50, { transport: hum, readPart }),
+    };
+  };
+  const device = { ...open(), dir };
+  return {
+    device,
+    restart() {
+      device.store.close();
+      Object.assign(device, open());
+    },
+    /** Takes a file of `size` bytes and attaches it to the work order. */
+    take(size: number, digest?: string) {
+      const bytes = randomBytes(size);
+      const file = path.join(dir, `${randomBytes(6).toString("hex")}.jpg`);
+      fs.writeFileSync(file, bytes);
+      const parts: Uint8Array[] = [];
+      for (let at = 0; at < size; at += PART)
+        parts.push(bytes.subarray(at, at + PART));
+      return device.store.attachMedia({
+        siteId: SITE,
+        recordTable: "work_order",
+        recordId: ORDER,
+        path: file,
+        fields: {
+          kind: "photo",
+          mime_type: "image/jpeg",
+          byte_size: size,
+          part_size: PART,
+          part_count: parts.length,
+          duration_ms: null,
+          digest: digest ?? mediaDigest(parts.map((p) => sha256(p))),
+        },
+      }).media_id;
+    },
+  };
+}
+
+const orderView = (store: DeviceStore) =>
+  store.recordsWithSync("work_order").find((v) => v.record.id === ORDER);
+
+describe("a phone's photos and recordings (#160, WO rule 20)", () => {
+  it("shows the work order Uploading with its counts until Hum verifies every file, even with its fields synced", async () => {
+    const hum = new FakeHum();
+    const { device, take } = phone(hum);
+    await device.engine.pull();
+    assert.equal(orderView(device.store)?.sync, "synced");
+
+    take(PART * 2 + 7);
+    take(1000);
+    assert.equal(orderView(device.store)?.sync, "saved_on_device");
+    assert.deepEqual(orderView(device.store)?.media, { verified: 0, total: 2 });
+    assert.equal(device.store.mediaInFlight(), 2);
+
+    await device.engine.push();
+    assert.equal(
+      device.store.recordSyncState("work_order", ORDER),
+      "uploading",
+    );
+    await device.engine.pull();
+    assert.equal(orderView(device.store)?.sync, "uploading");
+
+    await device.engine.uploadMedia();
+    assert.equal(device.store.mediaInFlight(), 0);
+    assert.deepEqual(orderView(device.store)?.media, { verified: 2, total: 2 });
+    assert.equal(orderView(device.store)?.sync, "synced");
+    await device.engine.pull();
+    assert.equal(orderView(device.store)?.sync, "synced");
+    assert.equal(hum.verified.size, 2);
+  });
+
+  it("resumes after a restart from the parts Hum holds, sending each part once more at most", async () => {
+    const hum = new FakeHum();
+    const p = phone(hum);
+    const id = p.take(PART * 4);
+    await p.device.engine.push();
+    hum.loseNextPartReply = true;
+    const realPut = hum.putMediaPart.bind(hum);
+    let puts = 0;
+    hum.putMediaPart = async (...args) => {
+      if (++puts === 3) {
+        hum.offline = true;
+        throw new TransportError("app killed mid-part");
+      }
+      return realPut(...args);
+    };
+    assert.equal(await p.device.engine.uploadMedia(), false);
+    p.restart();
+    hum.offline = false;
+    hum.putMediaPart = realPut;
+    await p.device.engine.syncUntilDrained();
+    assert.equal(hum.verified.has(id), true);
+    assert.deepEqual(
+      hum.sent.map(([, i]) => i),
+      [0, 1, 2, 3],
+      "the lost reply's part isn't sent again, and the cut one is",
+    );
+  });
+
+  it("asks Hum to check a file again when every part is in but the reply that verified it was lost", async () => {
+    const hum = new FakeHum();
+    const p = phone(hum);
+    const id = p.take(1000);
+    await p.device.engine.push();
+    hum.loseNextPartReply = true;
+    assert.equal(await p.device.engine.uploadMedia(), false);
+    assert.equal(p.device.store.mediaInFlight(), 1);
+    await p.device.engine.uploadMedia();
+    assert.equal(p.device.store.mediaInFlight(), 0);
+    assert.equal(hum.sent.length, 1);
+    assert.ok(hum.verified.has(id));
+  });
+
+  it("shows Needs review when the parts don't make the file it described, or Hum refused its details", async () => {
+    const hum = new FakeHum();
+    const p = phone(hum);
+    await p.device.engine.pull();
+    p.take(1000, "0".repeat(64));
+    await p.device.engine.push();
+    await p.device.engine.uploadMedia();
+    const [item] = p.device.store.mediaOn("work_order", ORDER);
+    assert.equal(item?.sync, "needs_review");
+    assert.equal(item?.failure, "media_digest_mismatch");
+    assert.equal(orderView(p.device.store)?.sync, "needs_review");
+    assert.equal(p.device.store.mediaInFlight(), 0);
+
+    const refused = phone(new FakeHum());
+    refused.device.engine = new SyncEngine(
+      refused.device.store,
+      Object.assign(new FakeHum(), { refuseCreates: true }),
+    );
+    await refused.device.engine.pull().catch(() => {});
+    refused.take(10);
+    await refused.device.engine.push();
+    const [held] = refused.device.store.mediaOn("work_order", ORDER);
+    assert.equal(held?.sync, "needs_review");
+    assert.equal(held?.refusal?.detail, "file_too_large");
+    assert.equal(refused.device.store.mediaToUpload().length, 0);
+    assert.equal(refused.device.store.mediaInFlight(), 0);
+  });
+
+  it("stops counting a file Hum no longer keeps", async () => {
+    const hum = new FakeHum();
+    const p = phone(hum);
+    await p.device.engine.pull();
+    const id = p.take(1000);
+    await p.device.engine.push();
+    hum.gone.add(id);
+    assert.equal(await p.device.engine.uploadMedia(), true);
+    assert.equal(p.device.store.mediaInFlight(), 0);
+    assert.equal(p.device.store.mediaOn("work_order", ORDER).length, 0);
+    assert.equal(orderView(p.device.store)?.media, null);
+  });
+
+  it("waits with no connection, keeping the file for the next round", async () => {
+    const hum = new FakeHum();
+    const p = phone(hum);
+    p.take(1000);
+    await p.device.engine.push();
+    hum.offline = true;
+    assert.equal(await p.device.engine.uploadMedia(), false);
+    assert.equal(p.device.store.mediaInFlight(), 1);
+    hum.offline = false;
+    await p.device.engine.syncUntilDrained();
+    assert.equal(p.device.store.mediaInFlight(), 0);
+  });
+});

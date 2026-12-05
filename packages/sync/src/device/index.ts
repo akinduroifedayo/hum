@@ -1,10 +1,21 @@
 export type { SqlDriver, SqlValue } from "./driver.ts";
 export { SyncEngine } from "./engine.ts";
 export {
+  type MediaParts,
+  type MediaTransport,
+  type ReadPart,
+  uploadMedia,
+} from "./media.ts";
+export {
   DeviceStore,
   type LocalRecord,
+  type MediaFile,
+  type MediaFileState,
+  type MediaItem,
+  type NewMedia,
   type OutboxEntry,
   type OutboxState,
+  type RecordWithSync,
   type RefusedChange,
   type SyncState,
 } from "./store.ts";
