@@ -98,9 +98,13 @@ export function mayCreateSite(held: HeldRoles): boolean {
   return held.company !== null && can(held.company, "editSites");
 }
 
-/** Whether any role the person holds at the site allows `action`. */
-export function mayDo(held: HeldRoles, action: Action): boolean {
-  return heldList(held).some((role) => can(role, action));
+/** Whether any role the person holds at the site allows `action`, or any one of a list. */
+export function mayDo(
+  held: HeldRoles,
+  action: Action | readonly Action[],
+): boolean {
+  const actions = typeof action === "string" ? [action] : action;
+  return heldList(held).some((role) => actions.some((a) => can(role, a)));
 }
 
 export function mayEditSite(held: HeldRoles): boolean {
@@ -209,18 +213,27 @@ async function heldWhenMade(
   };
 }
 
-/** Stamps the role used for audit display. Callers authorize with current roles. */
+/**
+ * Stamps the role used for audit display. Callers authorize with current
+ * roles. With a list, the first row the roles allow.
+ */
 export async function actAs(
   tx: ActorTx,
   held: HeldRoles,
-  action: Action,
+  action: Action | readonly Action[],
   device?: { siteId: string; madeAt: Date | null },
 ): Promise<void> {
   const earlier =
     device?.madeAt && device.madeAt.getTime() <= Date.now()
       ? await heldWhenMade(tx, device.siteId, device.madeAt)
       : null;
-  const role =
-    (earlier && actingRole(earlier, action)) ?? actingRole(held, action);
+  const acting = (roles: HeldRoles) => {
+    for (const a of typeof action === "string" ? [action] : action) {
+      const role = actingRole(roles, a);
+      if (role) return role;
+    }
+    return null;
+  };
+  const role = (earlier && acting(earlier)) ?? acting(held);
   if (role) await setAuditContext(tx, { role });
 }

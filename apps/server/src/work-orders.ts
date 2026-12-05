@@ -150,6 +150,16 @@ async function readableSite(
   return mayDo(held, "readSiteRecords") ? held : null;
 }
 
+/** WO rule 20: a live photo or recording on it that Hum hasn't verified yet. */
+async function mediaUploading(db: Db, id: string): Promise<boolean> {
+  const res = await db.query(
+    `SELECT 1 FROM media WHERE work_order_id = $1 AND deleted_at IS NULL
+       AND purged_at IS NULL AND verified_at IS NULL LIMIT 1`,
+    [id],
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
 async function setReason(tx: ActorTx, reason: string): Promise<void> {
   await tx.client.query("SELECT set_config('hum.reason', $1, true)", [reason]);
 }
@@ -196,6 +206,9 @@ export async function applyWorkOrderCommand(
         ? "work_order_locked"
         : "work_order_move_invalid",
     };
+
+  if (step.to === "closed" && (await mediaUploading(tx.client, id)))
+    return { error: "work_order_media_uploading" };
 
   await actAs(tx, held, action, { siteId: current.site_id, madeAt });
   if ("reason" in move) await setReason(tx, move.reason.trim());

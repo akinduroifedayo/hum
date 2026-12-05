@@ -16,6 +16,7 @@ import {
 import { createFlagsService } from "./flags.ts";
 import { createLabelsService } from "./labels.ts";
 import { createLocationsService } from "./locations.ts";
+import { createMediaService } from "./media.ts";
 import { createPeopleService } from "./people.ts";
 import { createSitesService } from "./sites.ts";
 import { createSyncService } from "./sync.ts";
@@ -83,6 +84,7 @@ const services = databaseUrl
       ai: createAiService({ pool, config: aiConfig }),
       flags: createFlagsService({ pool }),
       workOrders: createWorkOrdersService({ pool }),
+      media: createMediaService({ pool }),
       people: createPeopleService({ pool, auth }),
       labels: createLabelsService({ pool, fonts: labelFonts }),
     }
@@ -108,6 +110,17 @@ const reviewFinalizer = services
   ? setInterval(finalizeDecisions, 1000).unref()
   : undefined;
 
+// Recordings past the time their site keeps them lose their bytes (AI
+// rule 9): once at start, then hourly.
+const sweepRecordings = () =>
+  services?.media
+    .sweep()
+    .catch((err) => console.error("could not clear expired recordings:", err));
+const retentionSweep = services
+  ? setInterval(sweepRecordings, 60 * 60 * 1000).unref()
+  : undefined;
+void sweepRecordings();
+
 const server = serve(
   {
     fetch: createApp({ checkDatabase, services, publicUrl }).fetch,
@@ -124,6 +137,7 @@ function shutdown() {
   shuttingDown = true;
   clearInterval(auditCleanup);
   clearInterval(reviewFinalizer);
+  clearInterval(retentionSweep);
   server.close(() => {
     pool.end().finally(() => process.exit(0));
   });

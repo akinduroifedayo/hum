@@ -15,6 +15,16 @@ describe("sync registry", () => {
       ["equipment_flag_photo", "flagEquipment"],
       ["equipment_flag", "flagEquipment"],
       ["work_order", "editWorkOrders"],
+      [
+        "media",
+        [
+          "startAndCompleteWork",
+          "editWorkOrders",
+          "planWorkOrders",
+          "closeWorkOrders",
+          "moveBackOrCancelWorkOrders",
+        ],
+      ],
     ]);
   });
 

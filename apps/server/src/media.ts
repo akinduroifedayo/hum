@@ -1,0 +1,285 @@
+import { createHash } from "node:crypto";
+import {
+  type ActorTx,
+  type RecordFields,
+  removeRecord,
+  setAuditContext,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import {
+  isMediaRefusal,
+  type MediaError,
+  type MediaKind,
+  type MediaParts,
+  mayDeleteRecording,
+  mayPlayRecording,
+  partLengthOf,
+} from "@hum/session";
+import pg, { type Pool, type PoolClient } from "pg";
+import { heldList, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
+
+/** The actor that clears recordings the site no longer keeps (AI rule 9). */
+export const RETENTION_ACTOR = "system:retention";
+
+/** Most bytes one content answer carries; a longer range is answered in part. */
+export const MAX_RANGE_BYTES = 8 * 1024 * 1024;
+
+export interface MediaFile {
+  id: string;
+  kind: MediaKind;
+  mime_type: string;
+  byte_size: number;
+  digest: string;
+  verified_at: string;
+}
+
+export interface MediaService {
+  /** The parts Hum holds of a file, for its author or anyone who may read it. */
+  parts(personId: string, id: string): Promise<MediaParts | MediaError>;
+  /**
+   * Stores one part from the file's author. The same part again is a no-op;
+   * the last missing one verifies the whole file in the same transaction.
+   */
+  putPart(
+    personId: string,
+    id: string,
+    index: number,
+    bytes: Uint8Array,
+    sha256: string,
+  ): Promise<MediaParts | MediaError>;
+  /** A verified file someone may open: a photo for its site's readers, a recording for AI rule 9's few. */
+  content(personId: string, id: string): Promise<MediaFile | MediaError>;
+  /** Bytes `start` to `end` inclusive of a file `content` answered. */
+  read(id: string, start: number, end: number): Promise<Uint8Array>;
+  /** An Admin deletes a recording: its bytes go, the delete stays in the audit trail. */
+  remove(personId: string, id: string): Promise<{ ok: true } | MediaError>;
+  /** Clears recordings past the time their site keeps them; answers how many. */
+  sweep(): Promise<number>;
+}
+
+interface MediaRow {
+  id: string;
+  site_id: string;
+  kind: MediaKind;
+  mime_type: string;
+  byte_size: string;
+  part_size: number;
+  part_count: number;
+  digest: string;
+  verified_at: Date | null;
+  purged_at: Date | null;
+  deleted_at: Date | null;
+  created_by: string;
+}
+
+type Db = Pool | PoolClient;
+
+const SWEEP_BATCH = 100;
+
+function refusal(err: unknown): MediaError | null {
+  if (!(err instanceof pg.DatabaseError) || err.code !== "P0001") return null;
+  return isMediaRefusal(err.message) ? { error: err.message } : null;
+}
+
+/** The file, if the person may see its site's records. */
+async function visible(
+  db: Db,
+  personId: string,
+  id: string,
+  lock = "",
+): Promise<{ row: MediaRow; roles: ReturnType<typeof heldList> } | null> {
+  const found = await db.query<MediaRow>(
+    `SELECT m.id, m.site_id, m.kind, m.mime_type, m.byte_size, m.part_size,
+            m.part_count, m.digest, m.verified_at, m.purged_at, m.deleted_at, m.created_by
+     FROM media m JOIN site s ON s.id = m.site_id
+     WHERE m.id = $2::uuid AND ${siteVisibleTo("$1")} ${lock}`,
+    [personId, id],
+  );
+  const row = found.rows[0];
+  if (!row) return null;
+  const held = await rolesAt(db, personId, row.site_id);
+  return mayDo(held, "readSiteRecords") ? { row, roles: heldList(held) } : null;
+}
+
+async function received(db: Db, id: string): Promise<number[]> {
+  const res = await db.query<{ part_index: number }>(
+    "SELECT part_index FROM media_part WHERE media_id = $1 AND data IS NOT NULL ORDER BY part_index",
+    [id],
+  );
+  return res.rows.map((r) => r.part_index);
+}
+
+async function partsOf(db: Db, row: MediaRow): Promise<MediaParts> {
+  return {
+    received: await received(db, row.id),
+    verified_at: row.verified_at?.toISOString() ?? null,
+  };
+}
+
+/** Clears a file's part bytes; quiet, so the file's own entry is the record. */
+async function clearBytes(tx: ActorTx, id: string): Promise<void> {
+  await tx.client.query(
+    "UPDATE media_part SET data = NULL WHERE media_id = $1 AND data IS NOT NULL",
+    [id],
+  );
+}
+
+export function createMediaService({
+  pool,
+  now = () => new Date(),
+}: {
+  pool: Pool;
+  /** The server's clock, for retention. */
+  now?: () => Date;
+}): MediaService {
+  return {
+    async parts(personId, id) {
+      const found = await visible(pool, personId, id);
+      if (!found) return { error: "not_found" };
+      if (found.row.deleted_at || found.row.purged_at)
+        return { error: "media_gone" };
+      return partsOf(pool, found.row);
+    },
+
+    async putPart(personId, id, index, bytes, sha256) {
+      try {
+        return await withActor(pool, personId, async (tx) => {
+          // One part at a time per file, so the last one always sees the rest.
+          const found = await visible(
+            tx.client,
+            personId,
+            id,
+            "FOR UPDATE OF m",
+          );
+          if (!found || found.row.created_by !== personId)
+            return { error: "media_unknown" } as const;
+          const { row } = found;
+          if (row.deleted_at || row.purged_at)
+            return { error: "media_gone" } as const;
+          if (
+            !Number.isSafeInteger(index) ||
+            index < 0 ||
+            index >= row.part_count
+          )
+            return { error: "part_out_of_range" } as const;
+          if (
+            bytes.length !==
+            partLengthOf(index, Number(row.byte_size), row.part_size)
+          )
+            return { error: "part_size_wrong" } as const;
+          if (createHash("sha256").update(bytes).digest("hex") !== sha256)
+            return { error: "part_hash_wrong" } as const;
+          const stored = await tx.client.query<{ sha256: string }>(
+            "SELECT sha256 FROM media_part WHERE media_id = $1 AND part_index = $2",
+            [id, index],
+          );
+          const held = stored.rows[0];
+          if (held && held.sha256 !== sha256)
+            return { error: "part_mismatch" } as const;
+          if (!held && !row.verified_at)
+            await tx.client.query(
+              `INSERT INTO media_part (site_id, media_id, part_index, byte_size, sha256, data)
+               VALUES ($1, $2, $3, $4, $5, $6)`,
+              [row.site_id, id, index, bytes.length, sha256, bytes],
+            );
+          const parts = await partsOf(tx.client, row);
+          if (row.verified_at || parts.received.length < row.part_count)
+            return parts;
+          const verified = await updateRecord<
+            RecordFields & { verified_at: Date }
+          >(tx, "media", id, { verified_at: new Date() });
+          return { ...parts, verified_at: verified.verified_at.toISOString() };
+        });
+      } catch (err) {
+        const refused = refusal(err);
+        if (refused) return refused;
+        throw err;
+      }
+    },
+
+    async content(personId, id) {
+      const found = await visible(pool, personId, id);
+      if (!found) return { error: "not_found" };
+      const { row, roles } = found;
+      if (
+        row.kind === "recording" &&
+        !mayPlayRecording(roles, row.created_by, personId)
+      )
+        return { error: "not_allowed" };
+      if (row.deleted_at || row.purged_at) return { error: "media_gone" };
+      if (!row.verified_at) return { error: "media_not_verified" };
+      return {
+        id: row.id,
+        kind: row.kind,
+        mime_type: row.mime_type,
+        byte_size: Number(row.byte_size),
+        digest: row.digest,
+        verified_at: row.verified_at.toISOString(),
+      };
+    },
+
+    async read(id, start, end) {
+      const res = await pool.query<{ part_index: number; chunk: Buffer }>(
+        `SELECT p.part_index,
+                substring(p.data
+                  FROM (greatest($2::bigint - p.part_index::bigint * m.part_size, 0) + 1)::int
+                  FOR ($3::bigint - greatest($2::bigint, p.part_index::bigint * m.part_size) + 1)::int) AS chunk
+         FROM media_part p JOIN media m ON m.id = p.media_id
+         WHERE p.media_id = $1 AND p.data IS NOT NULL
+           AND p.part_index BETWEEN $2::bigint / m.part_size AND $3::bigint / m.part_size
+         ORDER BY p.part_index`,
+        [id, start, end],
+      );
+      return Buffer.concat(res.rows.map((r) => r.chunk));
+    },
+
+    async remove(personId, id) {
+      return withActor(pool, personId, async (tx) => {
+        const found = await visible(tx.client, personId, id, "FOR UPDATE OF m");
+        if (!found) return { error: "not_found" } as const;
+        const { row, roles } = found;
+        if (row.kind !== "recording" || !mayDeleteRecording(roles))
+          return { error: "not_allowed" } as const;
+        if (row.deleted_at) return { ok: true } as const;
+        const held = await rolesAt(tx.client, personId, row.site_id);
+        await setAuditContext(tx, {
+          role: { role: "Admin", company: !held.site.includes("Admin") },
+        });
+        await clearBytes(tx, id);
+        await removeRecord(
+          tx,
+          "media",
+          id,
+          row.purged_at
+            ? {}
+            : { purged_at: new Date(), purge_reason: "deleted" },
+        );
+        return { ok: true } as const;
+      });
+    },
+
+    async sweep() {
+      return withActor(pool, RETENTION_ACTOR, async (tx) => {
+        const due = await tx.client.query<{ id: string }>(
+          `SELECT m.id FROM media m JOIN site s ON s.id = m.site_id
+           WHERE m.kind = 'recording' AND m.verified_at IS NOT NULL
+             AND m.purged_at IS NULL AND m.deleted_at IS NULL
+             AND hum_recording_purge_at(s.recording_keep, s.recording_keep_days,
+                                        m.created_at, NULL) <= $1
+           ORDER BY m.created_at LIMIT ${SWEEP_BATCH}
+           FOR UPDATE OF m SKIP LOCKED`,
+          [now()],
+        );
+        for (const { id } of due.rows) {
+          await clearBytes(tx, id);
+          await updateRecord(tx, "media", id, {
+            purged_at: now(),
+            purge_reason: "retention",
+          });
+        }
+        return due.rows.length;
+      });
+    },
+  };
+}

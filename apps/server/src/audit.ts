@@ -24,7 +24,9 @@ import {
   correctionFor,
   criticalityOf,
   criticalityText,
+  durationText,
   fieldKindLabels,
+  fileSizeText,
   hoursText,
   isFieldKind,
   isRole,
@@ -155,12 +157,13 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'sync_conflict' THEN 'Conflicts and review'
   WHEN 'sync_change' THEN 'Conflicts and review'
   WHEN 'equipment_flag' THEN 'Flags'
-  WHEN 'work_order' THEN 'Work orders' ELSE 'People and roles' END`;
+  WHEN 'work_order' THEN 'Work orders' WHEN 'media' THEN 'Work orders'
+  ELSE 'People and roles' END`;
 
 /** The Activity kind of an entry; `changed` is its changed columns. */
 const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
-  WHEN e.table_name = 'work_order' THEN 'Work'
+  WHEN e.table_name IN ('work_order', 'media') THEN 'Work'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
   WHEN e.table_name = 'location' AND e.action = 'update' AND cardinality(e.changed) > 0
@@ -270,6 +273,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN 'person'
            WHEN e.table_name = 'site_ai_setting' THEN 'site'
+           WHEN e.table_name = 'media' THEN 'work_order'
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'table_name'
            WHEN e.table_name = 'sync_change' THEN coalesce(
              (SELECT x.table_name FROM sync_conflict x
@@ -279,6 +283,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN e.after_value ->> 'person_id'
            WHEN e.table_name = 'site_ai_setting' THEN e.after_value ->> 'site_id'
+           WHEN e.table_name = 'media' THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'record_id'
            WHEN e.table_name = 'sync_change' THEN coalesce(
              (SELECT x.record_id::text FROM sync_conflict x
@@ -293,7 +298,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     FROM audit_entry e
     WHERE e.organisation_id = ${org}::uuid
       AND ((e.site_id = ${site}::uuid
-            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'label_print', 'equipment_flag', 'work_order'))
+            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'label_print', 'equipment_flag', 'work_order', 'media'))
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person'))
         OR (${people}::boolean AND e.site_id IS NULL
@@ -908,6 +913,7 @@ function fieldsOf(
     return fields;
   }
   if (row.table_name === "equipment_flag") return flagFields(row, names);
+  if (row.table_name === "media") return mediaFields(row);
   if (row.table_name === "login" && action !== "Email changed") return [];
   if (action === "Access ended" || action === "Access restored") {
     const ended = action === "Access ended";
@@ -1148,6 +1154,26 @@ function aiFields(row: Row): AuditField[] {
   return fields;
 }
 
+/** A photo or recording's create shows its size and length; later entries say it all in their title. */
+function mediaFields(row: Row): AuditField[] {
+  if (row.action !== "create") return [];
+  const values = row.after_value;
+  const fields: AuditField[] = [
+    {
+      name: "Size",
+      before: null,
+      after: fileSizeText(Number(values.byte_size)),
+    },
+  ];
+  if (typeof values.duration_ms === "number")
+    fields.push({
+      name: "Length",
+      before: null,
+      after: durationText(values.duration_ms),
+    });
+  return fields;
+}
+
 const EVENT_ACTIONS: Record<string, string> = {
   created: "Work order created",
   moved: "Status changed",
@@ -1178,6 +1204,14 @@ function actionOf(row: Row, viewer: Viewer): string {
         return after.withdrawn ? "Flag withdrawn" : "Flag dismissed";
       }
       return "Flag edited";
+    case "media": {
+      const what = after.kind === "recording" ? "Recording" : "Photo";
+      if (row.action === "create") return `${what} added`;
+      if (row.action === "remove") return `${what} deleted`;
+      if (changed.has("purged_at"))
+        return `${what} cleared after the time the site keeps it`;
+      return `${what} uploaded and verified`;
+    }
     case "label_print":
       if (after.handoff === "download") return "Downloaded QR label PDF";
       if (after.handoff === "share") return "Opened QR labels to share";
