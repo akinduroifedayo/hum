@@ -1,0 +1,7 @@
+iOS headers: 12 candidate states, one sync node each; covered shell removed.
+Pixel filtered tree: one sync node on Sites/Audit at 200%, primary controls restored on Back.
+android-final-theme-Assets-light-0: inline Add bottom 1256, FAB top 1864, FAB to tab target 74, tab bottom 2244.
+android-next-cta-scrolled-200: inline Add bottom 1283, FAB top 1842, FAB to tab target 74, tab bottom 2244.
+Pixel shape: all ten foreground samples have rounded corners in the same running process.
+iPhone accessibility-medium: inline Add bottom 689.7, chrome starts 789.7, form opened, Inbox viewport captured.
+iPhone accessibility-large: inline Add bottom 718.7, chrome starts 789.7, form opened, Inbox viewport captured.

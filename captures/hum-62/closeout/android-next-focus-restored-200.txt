@@ -1,0 +1,21 @@
+204 220 Button Closeout QA Site, site and account
+91 219 TextView QS
+211 220 TextView Q62
+976 220 Button Scan QR label
+540 390 View Assets
+305 541 ViewGroup Sync state: Synced, 1 minute ago
+328 540 TextView Synced · 1m
+483 671 TextView Closeout QA Site · Q. Sample
+540 1148 View No locations or assets yet
+540 1421 TextView Tap + to add the first location for Closeout QA Site. It works without signal.
+540 1668 Button Add location
+576 1668 TextView Add location
+964 1915 Button Add location to Closeout QA Site
+151 2153 View Today
+150 2200 TextView Today
+410 2153 View Assets
+410 2200 TextView Assets
+670 2153 View Parts
+669 2200 TextView Parts
+929 2153 View Inbox
+929 2200 TextView Inbox

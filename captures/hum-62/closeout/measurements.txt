@@ -1,0 +1,25 @@
+iOS light: heading frame height 40.67, ink 310×73 px, width 100.0%, height 100.0%
+iOS accessibility-medium: heading frame height 72.67, ink 547×130 px, width 176.5%, height 178.1%
+iOS accessibility-large: heading frame height 87.00, ink 654×156 px, width 211.0%, height 213.7%
+Pixel light: heading frame height 100.00, ink 224×53 px, width 100.0%, height 100.0%
+Pixel 200: heading frame height 131.00, ink 297×71 px, width 132.6%, height 134.0%
+iOS Closeout QA Site, site and account: 97.3×38.0 pt
+iOS Scan QR label: 44.0×44.0 pt
+iOS Add location: 321.3×44.0 pt
+iOS Today: 73.3×52.3 pt
+iOS Assets: 73.3×52.3 pt
+iOS Parts: 73.3×52.3 pt
+iOS Inbox: 73.3×52.3 pt
+iOS Add location to Closeout QA Site: 56.0×56.0 pt
+Pixel Closeout QA Site, site and account: 101.7×38.1 dp
+Pixel Scan QR label: 48.0×48.0 dp
+Pixel Add location: 330.7×48.0 dp
+Pixel Add location to Closeout QA Site: 56.0×56.0 dp
+Pixel Today: 99.0×60.6 dp
+Pixel Assets: 98.7×60.6 dp
+Pixel Parts: 99.0×60.6 dp
+Pixel Inbox: 98.7×60.6 dp
+ios light canvas: #F2F2F7
+ios dark canvas: #0B0D11
+android light canvas: #F7F8FA
+android dark canvas: #0B0D11

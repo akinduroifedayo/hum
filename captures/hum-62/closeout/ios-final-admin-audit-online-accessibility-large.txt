@@ -1,0 +1,22 @@
+ 59  84 Button          Manage
+360  84 Button          Export
+123 133 GenericElement  Sync state: Synced, 5 seconds ago
+201 204 Heading         Audit trail
+201 204 Heading         Audit trail
+201 351 StaticText      Every change at Closeout QA Site: who, when, and the value before and after. Entries are kept for good and can’t be edited.
+201 351 StaticText      Every change at Closeout QA Site: who, when, and the value before and after. Entries are kept for good and can’t be edited.
+201 474 StaticText      42 entries
+201 474 StaticText      42 entries
+214 522 TextField       Find by code or name
+ 72 573 Button          Date
+207 573 Button          Person
+ 89 621 Button          Record
+248 621 Button          Change
+114 670 Button          Source: All
+201 722 Heading         Today · Fri 4 Dec
+201 722 Heading         Today · Fri 4 Dec
+201 893 Button          Added to the site, Taylor Sample, Quinn Sample · 19:34, Roles: Was Empty, Now Supervisor
+384 486 Slider          Vertical scroll bar, 9 pages
+201 856 Slider          Horizontal scroll bar, 1 page
+384 486 Slider          Vertical scroll bar, 9 pages
+201 856 Slider          Horizontal scroll bar, 1 page
