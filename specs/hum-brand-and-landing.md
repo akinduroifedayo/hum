@@ -18,6 +18,7 @@ Hum's product is deliberately quiet: black, white and four signal colours (`DESI
 | Commit to the name Hum. The brand builds on it despite the Dec 2 name check's high-risk rating. | Ife | 2026-12-05 |
 | The page is a classic CMMS landing page that sells Hum as a paid platform (Cloud) and leads with features. Open source and self-hosting are one strong feature, not the headline. | Ife | 2026-12-05 |
 | Brand now, product later. The product stays as it is until the build or pilot is done. The brand then gets applied across the apps in one design pass (the "colour splash"). | Ife | 2026-12-05 |
+| Generated images of people and of the product in use are allowed. Product shots can be placeholders until the screens ship, then swapped for real ones. | Ife | 2026-12-05 |
 | Primary call to action: "Get started" (Cloud). Secondary: "Book a demo". The self-host link goes to the repo. Final wording comes with pricing. | Product lead | 2026-12-05 |
 | Plans are shown as Standard and Enterprise with what each includes, and no prices until pricing is decided (`hum-v1.md`, "Free and paid"). | Product lead | 2026-12-05 |
 
@@ -47,7 +48,8 @@ Hum's product is deliberately quiet: black, white and four signal colours (`DESI
   - plans;
   - FAQ;
   - closing call to action.
-- Product visuals are Hum's real screens, with invented sample data and the brand applied. At launch, every screenshot must match the shipped product.
+- Product visuals are Hum's screens, with invented sample data and the brand applied. Until the product is finished, the page can use designed or generated product shots as placeholders that frame what the product will look like, and they get swapped for real screenshots as screens ship. At launch, every screenshot must match the shipped product.
+- Images: generated imagery is encouraged wherever it helps, including people at work (technicians at the machine, planners, storerooms) and the product in use (phones and screens in a real plant). It must be art-directed, specific to maintenance work, and signed off by the design lead (Ife, 2026-12-05).
 - Built in the Hum repo. Previews stay private. Nothing goes on a public domain until Ife approves it.
 
 ## Out of scope
@@ -72,7 +74,8 @@ Hum's product is deliberately quiet: black, white and four signal colours (`DESI
 2. **Hum wins blind.** A blind panel of at least 5 independent reviewers (different models or people, none who worked on it) scores the Hum page against the top 3 on that rubric. Hum's median beats each of the three on every criterion. A loss on any criterion means another round.
 3. **5-second test.** At least 4 of 5 fresh reviewers can say what Hum is, who it's for and one reason it's better after 5 seconds on the hero.
 4. **No slop.** The page has none of the following:
-   - stock photos of people;
+   - stock photos;
+   - generated people who look generic or are passed off as real customers (no names, quotes or company attached);
    - generic gradient blobs;
    - fake logos, testimonials, ratings or metrics;
    - floating AI sparkles;
