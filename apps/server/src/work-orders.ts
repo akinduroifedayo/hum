@@ -6,6 +6,8 @@ import {
   isLocked,
   isWorkOrderRefusal,
   isWorkType,
+  type Media,
+  mediaOf,
   moveReasonProblem,
   type NewWorkOrder,
   nextStatus,
@@ -119,9 +121,15 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
      WHERE e.work_order_id = $1 ORDER BY e.created_at, e.id`,
     [id],
   );
+  const media = await db.query(
+    `SELECT m.* FROM media m WHERE m.work_order_id = $1 AND m.deleted_at IS NULL
+     ORDER BY m.created_at, m.id`,
+    [id],
+  );
   return {
     work_order: toOrder(await readRow(db, id)),
     events: events.rows.map(toEvent),
+    media: media.rows.map(mediaOf).filter((m): m is Media => m !== null),
   };
 }
 

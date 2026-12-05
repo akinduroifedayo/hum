@@ -1,3 +1,4 @@
+import { type Media, mediaOf } from "./media.ts";
 import { isObject } from "./parse.ts";
 import { isRole, type Role } from "./roles.ts";
 import {
@@ -351,13 +352,16 @@ export function parseWorkOrdersView(body: unknown): WorkOrdersView | null {
 export interface WorkOrderDetail {
   work_order: WorkOrder;
   events: WorkOrderEvent[];
+  /** Its photos and recordings that aren't deleted, oldest first (#160). */
+  media: Media[];
 }
 
 export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
   if (!isObject(body)) return null;
   const order = workOrderOf(body.work_order);
   const events = listOf(body.events, workOrderEventOf);
-  return order && events ? { work_order: order, events } : null;
+  const media = listOf(body.media ?? [], mediaOf);
+  return order && events && media ? { work_order: order, events, media } : null;
 }
 
 export interface AssetWorkView {
