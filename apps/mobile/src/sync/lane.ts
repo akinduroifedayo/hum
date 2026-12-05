@@ -76,7 +76,6 @@ export function syncLane(options: {
   let lastError: unknown;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let savedTimer: ReturnType<typeof setTimeout> | undefined;
-  let savedDue = false;
   let cancelRequest: (() => void) | undefined;
 
   const emit = () => {
@@ -84,7 +83,12 @@ export function syncLane(options: {
     options.onStatus({
       pending: store.pendingCount(),
       saved: store.pendingCount("saved_on_device"),
-      uploading: linkUp ? uploading : null,
+      uploading:
+        linkUp &&
+        uploading &&
+        (uploading.done > 0 || store.pendingCount("uploading") > 0)
+          ? uploading
+          : null,
       connection: linkUp ? answered : "offline",
       failureId: failure?.id ?? null,
     });
@@ -155,7 +159,6 @@ export function syncLane(options: {
     savedTimer = setTimeout(() => {
       savedTimer = undefined;
       if (signal.aborted) return;
-      savedDue = running;
       store.queueSaved();
       emit();
     }, SAVED_MS);
@@ -172,7 +175,9 @@ export function syncLane(options: {
     lastError = undefined;
     let outcome: Outcome;
     try {
-      const pulled = (await engine.push(signal)) && (await engine.pull(signal));
+      const pulled =
+        (await engine.push(signal, answered === "online")) &&
+        (await engine.pull(signal));
       outcome = pulled
         ? { kind: "synced" }
         : lastError
@@ -183,10 +188,6 @@ export function syncLane(options: {
     }
     running = false;
     if (signal.aborted) return;
-    if (savedDue) {
-      savedDue = false;
-      store.queueSaved();
-    }
     queueSavedSoon();
     uploading = null;
     if (outcome.kind === "synced") {

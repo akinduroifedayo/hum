@@ -19,9 +19,15 @@ export class SyncEngine {
     this.batchSize = batchSize;
   }
 
-  /** Sends the outbox in order. False when the connection failed; the rest waits. */
-  async push(signal?: AbortSignal): Promise<boolean> {
+  /**
+   * Sends the outbox in order. False when the connection failed; the rest
+   * waits. Queued work shows Uploading during a try while `answering` (Hum
+   * answered the last one); a save shows it only once Hum answers in this
+   * push, so nothing steps back to Saved on device (#263).
+   */
+  async push(signal?: AbortSignal, answering = true): Promise<boolean> {
     if (signal?.aborted) return false;
+    let shown: ("saved_on_device" | "queued")[] = answering ? ["queued"] : [];
     for (;;) {
       const queued = this.store.oldestQueuedPerRecord(this.batchSize);
       let photos = 0;
@@ -33,7 +39,7 @@ export class SyncEngine {
       const batch = firstDeferred < 0 ? queued : queued.slice(0, firstDeferred);
       if (batch.length === 0) return true;
       const ids = batch.map((c) => c.change_id);
-      const { wereSaved } = this.store.markUploading(ids);
+      this.store.markUploading(ids, shown);
       let receipts: Awaited<ReturnType<Transport["push"]>>["receipts"];
       try {
         ({ receipts } = await this.transport.push({ changes: batch }, signal));
@@ -43,13 +49,14 @@ export class SyncEngine {
             err instanceof TransportError && err.status === undefined
               ? "offline-on-first-attempt"
               : "retry";
-          this.store.markQueued(ids, reason, wereSaved);
+          this.store.markQueued(ids, reason);
         }
         return false;
       }
       if (signal?.aborted) return false;
+      shown = ["saved_on_device", "queued"];
       this.store.applyReceipts(receipts);
-      this.store.markQueued(ids, "retry", wereSaved);
+      this.store.markQueued(ids, "retry");
       const answered = new Set(receipts.map((r) => r.change_id));
       if (!ids.some((id) => answered.has(id))) return false;
     }

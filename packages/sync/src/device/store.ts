@@ -295,6 +295,8 @@ const CLASH_ROW = "json_extract(row, '$.route') IS NOT 'review_queue'";
 export class DeviceStore {
   private readonly db: SqlDriver;
   private readonly isOffline: (() => boolean) | undefined;
+  /** Changes out in a try Hum hasn't answered; a restart forgets them. */
+  private readonly sending = new Set<string>();
   private closed = false;
 
   private constructor(db: SqlDriver, isOffline?: () => boolean) {
@@ -406,13 +408,15 @@ export class DeviceStore {
    */
   withdraw(changeId: string): boolean {
     return this.db.transaction(() => {
-      const waiting = this.db.get(
-        "SELECT 1 FROM outbox WHERE change_id = ? AND state IN ('saved_on_device', 'queued')",
-        [changeId],
-      );
+      const waiting =
+        !this.sending.has(changeId) &&
+        this.db.get(
+          "SELECT 1 FROM outbox WHERE change_id = ? AND state IN ('saved_on_device', 'queued')",
+          [changeId],
+        ) !== undefined;
       if (waiting)
         this.db.run("DELETE FROM outbox WHERE change_id = ?", [changeId]);
-      return waiting !== undefined;
+      return waiting;
     });
   }
 
@@ -618,18 +622,18 @@ export class DeviceStore {
     const batch: Change[] = [];
     const pending = new Set<string>();
     for (const row of this.db.all<{
+      change_id: string;
       table_name: string;
       record_id: string;
       change: string;
-      state: OutboxState;
     }>(
-      `SELECT table_name, record_id, change, state FROM outbox
+      `SELECT change_id, table_name, record_id, change FROM outbox
        WHERE state <> 'sent' ORDER BY seq`,
     )) {
       const key = JSON.stringify([row.table_name, row.record_id]);
       const behind = pending.has(key);
       pending.add(key);
-      if (row.state === "uploading") continue;
+      if (this.sending.has(row.change_id)) continue;
       const change = JSON.parse(row.change) as Change;
       if (behind) {
         if (change.op === "command") break;
@@ -641,44 +645,53 @@ export class DeviceStore {
     return batch;
   }
 
-  markUploading(changeIds: string[]): { wereSaved: string[] } {
-    return this.db.transaction(() => {
-      const saved: string[] = [];
+  /**
+   * Starts a try for these changes: they stay out of the next batch and
+   * can't be withdrawn until `markQueued`. Only rows in `shown` move to
+   * Uploading; the rest keep their state, so a save stays Saved on device
+   * until Hum answers (#263).
+   */
+  markUploading(
+    changeIds: string[],
+    shown: readonly ("saved_on_device" | "queued")[] = ["queued"],
+  ): void {
+    this.db.transaction(() => {
       for (const id of changeIds) {
-        if (
-          this.db.get(
-            "SELECT 1 FROM outbox WHERE change_id = ? AND state = 'saved_on_device'",
-            [id],
-          )
-        )
-          saved.push(id);
-        this.db.run(
-          "UPDATE outbox SET state = 'uploading', attempts = attempts + 1 WHERE change_id = ? AND state IN ('saved_on_device', 'queued')",
+        const state = this.db.get<{ state: "saved_on_device" | "queued" }>(
+          "SELECT state FROM outbox WHERE change_id = ? AND state IN ('saved_on_device', 'queued')",
           [id],
+        )?.state;
+        if (!state) continue;
+        this.sending.add(id);
+        this.db.run(
+          "UPDATE outbox SET state = ?, attempts = attempts + 1 WHERE change_id = ?",
+          [shown.includes(state) ? "uploading" : state, id],
         );
       }
-      return { wereSaved: saved };
     });
   }
 
+  /** Ends a try: rows still Uploading go back to Queued. */
   markQueued(
     changeIds: string[],
     reason: "retry" | "offline-on-first-attempt" = "retry",
-    wereSaved: string[] = [],
   ): void {
     this.db.transaction(() => {
-      for (const id of changeIds)
+      for (const id of changeIds) {
+        this.sending.delete(id);
         this.db.run(
-          `UPDATE outbox SET state = ?,
+          `UPDATE outbox SET
+             state = CASE state WHEN 'uploading' THEN 'queued' ELSE state END,
              change = CASE
                WHEN ? = 'offline-on-first-attempt' AND attempts = 1
                  AND json_type(change, '$.made_offline') = 'false'
                THEN json_set(change, '$.made_offline', json('true'))
                ELSE change
              END
-           WHERE change_id = ? AND state = 'uploading'`,
-          [wereSaved.includes(id) ? "saved_on_device" : "queued", reason, id],
+           WHERE change_id = ? AND state <> 'sent'`,
+          [reason, id],
         );
+      }
     });
   }
 
