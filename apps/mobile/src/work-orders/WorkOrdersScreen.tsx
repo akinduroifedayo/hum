@@ -1210,7 +1210,7 @@ export function AssetWorkSection({
           key={w.id}
           label={[codeOf(w), w.title, reason].filter(Boolean).join(", ")}
           onPress={() => onOpen(w.id)}
-          style={styles.row}
+          style={[styles.row, styles.assetRow]}
         >
           <View style={styles.fill}>
             <HumText
@@ -1260,7 +1260,7 @@ export function AssetWorkSection({
 function Empty({ text }: { text: string }) {
   const { colors } = useShell();
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, styles.assetRow]}>
       <HumText type="body" color={colors.textSecondary}>
         {text}
       </HumText>
@@ -1537,6 +1537,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
+  assetRow: { paddingHorizontal: spacing.lg },
   rowEnd: { alignItems: "flex-end", gap: spacing.unit },
   rowStacked: { flexDirection: "column", alignItems: "stretch" },
   rowEndStacked: {
