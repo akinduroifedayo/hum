@@ -47,7 +47,6 @@ import {
   WorkOrdersList,
 } from "../work-orders/WorkOrdersScreen";
 import { header, syncError, toast } from "./copy.ts";
-import { showFullLabel } from "./full-label";
 import { Icon, type IconName } from "./icons";
 import {
   chip,
@@ -61,6 +60,7 @@ import {
   tabLabelMaxScale,
   touchTarget,
 } from "./layout.ts";
+import { showFullLabel } from "./full-label";
 import { BarText, NoConnection, SyncPill } from "./parts";
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
@@ -117,19 +117,30 @@ const fabLabelRoom = 320;
 /** The Material 3 active indicator behind the selected tab's icon. */
 const androidIndicator = { width: 64, height: 32 };
 
-function Header({
-  session,
-  status,
-  title,
-  onOpenSheet,
-  onScan,
-}: {
+interface HeaderProps {
   session: Session;
   status: ShellStatus;
   title: string;
   onOpenSheet: () => void;
   onScan: (() => void) | undefined;
-}) {
+}
+
+function Header(props: HeaderProps) {
+  return (
+    <View style={styles.header}>
+      <HeaderBar {...props} />
+      <HeaderTitle {...props} />
+    </View>
+  );
+}
+
+/** The site chip, the sync pill and Scan: the row that stays pinned. */
+function HeaderBar({
+  session,
+  status,
+  onOpenSheet,
+  onScan,
+}: Omit<HeaderProps, "title">) {
   const { colors, scheme, platform, fontScale } = useShell();
   const { width } = useWindowDimensions();
   const site = currentSite(session);
@@ -142,66 +153,75 @@ function Header({
   });
   const target = touchTarget[platform];
   const dark = scheme === "dark";
+  return (
+    <View style={styles.topRow}>
+      <Press
+        label={header.siteChip(site.name)}
+        onPress={onOpenSheet}
+        onLongPress={showFullLabel?.bind(null, site.code)}
+        largeContentTitle={platform === "ios" ? site.code : undefined}
+        hitSlop={(target.size - chip.height) / 2}
+        style={[
+          styles.chip,
+          {
+            backgroundColor: dark ? colors.canvas : colors.surface,
+            borderColor: dark ? colors.hairlineStrong : colors.hairline,
+          },
+        ]}
+      >
+        <View style={[styles.avatar, { backgroundColor: colors.ctaPrimaryBg }]}>
+          <HumText type="meta" color={colors.ctaPrimaryFg} maxScale={1}>
+            {session.person.initials}
+          </HumText>
+        </View>
+        <BarText
+          label="siteChip"
+          color={colors.textPrimary}
+          style={styles.chipCode}
+        >
+          {site.code}
+        </BarText>
+        <Icon
+          name="chevron-down"
+          size={chip.chevron[platform]}
+          color={colors.textSecondary}
+        />
+      </Press>
+      <View style={styles.topRowEnd}>
+        <SyncPill status={status} fit={layout.pill} />
+        {onScan ? (
+          <Press
+            label={header.scan}
+            onPress={onScan}
+            style={[
+              styles.scan,
+              { width: target.size, height: target.size },
+              platform === "ios" && {
+                backgroundColor: colors.surface,
+                borderColor: dark ? colors.hairlineStrong : colors.hairline,
+                borderWidth: StyleSheet.hairlineWidth,
+                boxShadow: dark ? undefined : shadows.light.sheet,
+              },
+            ]}
+          >
+            <Icon name="scan" color={colors.textPrimary} />
+          </Press>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function HeaderTitle({
+  session,
+  status,
+  title,
+}: Pick<HeaderProps, "session" | "status" | "title">) {
+  const { colors } = useShell();
+  const site = currentSite(session);
   const subtitle = `${site.name} · ${shortName(session.person.name)}`;
   return (
-    <View style={styles.header}>
-      <View style={styles.topRow}>
-        <Press
-          label={header.siteChip(site.name)}
-          onPress={onOpenSheet}
-          onLongPress={showFullLabel?.bind(null, site.code)}
-          largeContentTitle={platform === "ios" ? site.code : undefined}
-          hitSlop={(target.size - chip.height) / 2}
-          style={[
-            styles.chip,
-            {
-              backgroundColor: dark ? colors.canvas : colors.surface,
-              borderColor: dark ? colors.hairlineStrong : colors.hairline,
-            },
-          ]}
-        >
-          <View
-            style={[styles.avatar, { backgroundColor: colors.ctaPrimaryBg }]}
-          >
-            <HumText type="meta" color={colors.ctaPrimaryFg} maxScale={1}>
-              {session.person.initials}
-            </HumText>
-          </View>
-          <BarText
-            label="siteChip"
-            color={colors.textPrimary}
-            style={styles.chipCode}
-          >
-            {site.code}
-          </BarText>
-          <Icon
-            name="chevron-down"
-            size={chip.chevron[platform]}
-            color={colors.textSecondary}
-          />
-        </Press>
-        <View style={styles.topRowEnd}>
-          <SyncPill status={status} fit={layout.pill} />
-          {onScan ? (
-            <Press
-              label={header.scan}
-              onPress={onScan}
-              style={[
-                styles.scan,
-                { width: target.size, height: target.size },
-                platform === "ios" && {
-                  backgroundColor: colors.surface,
-                  borderColor: dark ? colors.hairlineStrong : colors.hairline,
-                  borderWidth: StyleSheet.hairlineWidth,
-                  boxShadow: dark ? undefined : shadows.light.sheet,
-                },
-              ]}
-            >
-              <Icon name="scan" color={colors.textPrimary} />
-            </Press>
-          ) : null}
-        </View>
-      </View>
+    <View style={styles.headerTitle}>
       <HumText
         type="large-title"
         color={colors.textPrimary}
@@ -966,15 +986,14 @@ function Frame({
     !ios && assets.asset && add
       ? barHeight + androidAssetClearance
       : messagesBottom + spacing["3xl"];
-  const header = (
-    <Header
-      session={session}
-      status={status}
-      title={tab === "today" ? workOrderCopy.workOrders : tabById(tab).label}
-      onOpenSheet={() => setSheetOpen(true)}
-      onScan={locations.labels?.scan}
-    />
-  );
+  const headerProps: HeaderProps = {
+    session,
+    status,
+    title: tab === "today" ? workOrderCopy.workOrders : tabById(tab).label,
+    onOpenSheet: () => setSheetOpen(true),
+    onScan: locations.labels?.scan,
+  };
+  const header = <Header {...headerProps} />;
   const flagEntries =
     tab === "assets" && flags && (flags.mayFlag || flags.mayHandle) ? (
       <FlagEntries flags={flags} onOpen={setFlagsOpen} />
@@ -1093,7 +1112,9 @@ function Frame({
                 <SyncPill status={status} />
               </View>
             ) : (
-              header
+              <View style={styles.header}>
+                <HeaderBar {...headerProps} />
+              </View>
             )}
           </View>
           <ScrollView
@@ -1102,10 +1123,16 @@ function Frame({
             contentContainerStyle={[
               styles.body,
               {
+                paddingTop: inboxDetail ? spacing.lg : 0,
                 paddingBottom: messagesBottom - scrollEndInset + spacing["3xl"],
               },
             ]}
           >
+            {inboxDetail ? null : (
+              <View style={styles.scrolledTitle}>
+                <HeaderTitle {...headerProps} />
+              </View>
+            )}
             {tab === "today" && workOrders ? (
               <WorkOrdersList
                 data={workOrders}
@@ -1378,6 +1405,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: radius.pill,
   },
+  headerTitle: { gap: spacing.unit },
+  scrolledTitle: { marginBottom: spacing.lg },
   subtitleRow: {
     flexDirection: "row",
     flexWrap: "wrap",
