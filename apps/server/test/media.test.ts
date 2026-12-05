@@ -454,7 +454,9 @@ describe("opening a file (AI rule 9)", () => {
       `/api/media/${recording}/content`,
     );
     assert.equal(whole.headers.get("content-type"), "audio/mp4");
-    assert.equal(whole.headers.get("cache-control"), "private, max-age=86400");
+    assert.equal(whole.headers.get("cache-control"), "no-store");
+    const shot = await call(speakerToken, "GET", `/api/media/${photo}/content`);
+    assert.equal(shot.headers.get("cache-control"), "private, no-cache");
     assert.deepEqual(whole.bytes, new Uint8Array(recordingFile.bytes));
     const range = async (value: string) =>
       call(speakerToken, "GET", `/api/media/${recording}/content`, undefined, {

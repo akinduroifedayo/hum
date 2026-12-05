@@ -1222,7 +1222,12 @@ export function createApp({
       const file = await media.content(req.personId, req.id);
       if ("error" in file) return mediaError(c, file);
       c.header("Content-Type", file.mime_type);
-      c.header("Cache-Control", "private, max-age=86400");
+      // A browser may never reuse a recording without the play check (AI rule 9);
+      // a photo revalidates so a sign-out or ended access takes effect.
+      c.header(
+        "Cache-Control",
+        file.kind === "recording" ? "no-store" : "private, no-cache",
+      );
       c.header("Accept-Ranges", "bytes");
       c.header("ETag", `"${file.digest}"`);
       const range = rangeOf(c.req.header("range"), file.byte_size);
