@@ -109,8 +109,8 @@ const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.target_from, w.finish_by, w.created_by, w.created_at, w.version, w.field_versions`;
 
 const EVENT_COLUMNS = `e.id, e.site_id, e.work_order_id, e.kind, e.from_status,
-  e.to_status, e.from_priority, e.to_priority, e.reason, e.role, e.company_role, e.actor_name, e.made_at,
-  e.made_offline, e.created_at`;
+  e.to_status, e.from_priority, e.to_priority, e.reason, e.role, e.company_role,
+  e.actor_name, e.made_at, e.made_offline, e.created_at`;
 
 function toRow(row: Record<string, unknown>): WorkOrderRow {
   const order = workOrderOf(row);
