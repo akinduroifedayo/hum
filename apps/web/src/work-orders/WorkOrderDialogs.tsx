@@ -3,9 +3,9 @@ import {
   draftChanges,
   draftOf,
   emptyDraft,
+  moveFrom,
   subTypesFor,
   type WorkOrder,
-  type WorkOrderMove,
   type WorkSubType,
   type WorkType,
   withWorkType,
@@ -430,9 +430,8 @@ function ReasonDialog({
     e.preventDefault();
     setTried(true);
     if (blank || !shared.online) return;
-    const move = { kind, from: order.status, reason } as WorkOrderMove;
     void send(
-      () => shared.works.move(order.id, move),
+      () => shared.works.move(order.id, moveFrom(order.status, kind, reason)),
       (moved) =>
         kind === "cancel"
           ? words.cancelled(codeOf(moved))

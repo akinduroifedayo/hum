@@ -7,6 +7,7 @@ import {
   isLocked,
   latestEvent,
   mayHere,
+  moveFrom,
   type Session,
   stepperOf,
   type WorkOrder,
@@ -197,10 +198,10 @@ export function WorkOrdersPage({
     setPopover(false);
     setMoving(true);
     setMoveProblem(null);
-    const result = await works.move(order.id, {
-      kind: option.kind as "plan" | "schedule" | "start" | "complete",
-      from: order.status,
-    });
+    const result = await works.move(
+      order.id,
+      moveFrom(order.status, option.kind),
+    );
     setMoving(false);
     if (result.ok) {
       notify(
@@ -474,9 +475,9 @@ export function WorkOrdersPage({
               <p>{moveProblem}</p>
             </div>
           ) : null}
-          {order ? (
+          {detail && order ? (
             <WorkOrderSheet
-              detail={detail as WorkOrderDetail}
+              detail={detail}
               loading={state === undefined || state.kind === "loading"}
               subTypes={subTypes}
               timeZone={site.time_zone}
