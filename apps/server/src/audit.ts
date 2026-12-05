@@ -21,10 +21,14 @@ import {
   auditKinds,
   auditSources,
   conflictFieldLabel,
+  correctionFor,
   criticalityOf,
   criticalityText,
+  fieldKindLabels,
+  isFieldKind,
   isRole,
   roles,
+  siteClock,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -604,6 +608,54 @@ async function readNames(
   );
 }
 
+type AuditNames = {
+  values: Map<string, AuditName>;
+  resolvers: Map<string, string>;
+};
+
+/** Resolver references never participate in lookups for ordinary field values. */
+async function readResolverNames(db: Db, viewer: Viewer, rows: readonly Row[]) {
+  const ids = new Set<string>();
+  const uuid = new RegExp(UUID_RE, "i");
+  for (const row of rows) {
+    if (
+      row.table_name !== "sync_conflict" ||
+      !row.changed.includes("resolved_by")
+    )
+      continue;
+    for (const value of [
+      row.before_value?.resolved_by,
+      row.after_value.resolved_by,
+    ]) {
+      if (
+        typeof value === "string" &&
+        value !== row.created_by &&
+        uuid.test(value)
+      )
+        ids.add(value);
+    }
+  }
+  if (ids.size === 0) return new Map<string, string>();
+  const res = await db.query<{ id: string; name: string }>(
+    "SELECT id::text, name FROM person WHERE organisation_id = $1 AND id = ANY ($2::uuid[])",
+    [viewer.organisationId, [...ids]],
+  );
+  return new Map(res.rows.map((row) => [row.id, row.name]));
+}
+
+async function readAuditNames(
+  db: Db,
+  viewer: Viewer,
+  rows: readonly Row[],
+  forDisplay = false,
+): Promise<AuditNames> {
+  const [values, resolvers] = await Promise.all([
+    readNames(db, viewer, rows, forDisplay),
+    readResolverNames(db, viewer, rows),
+  ]);
+  return { values, resolvers };
+}
+
 /** A value with secrets and, for someone who may not see them, emails taken out at any depth. */
 export function redact(value: unknown, emails: boolean): unknown {
   if (Array.isArray(value)) return value.map((v) => redact(v, emails));
@@ -655,6 +707,7 @@ const FIELD_NAMES: Record<string, string> = {
 function fieldName(table: string, key: string): string {
   if (key === "parent_id")
     return table === "location" ? "Parent location" : "Parent asset";
+  if (table === "asset_type" && key === "fields") return "Extra fields";
   const known = FIELD_NAMES[key];
   if (known) return known;
   const words = key.replace(/_/g, " ");
@@ -673,16 +726,22 @@ const STATE_NAMES: Record<string, string> = {
   retired: "Retired",
 };
 
-function structuredValue(value: unknown): string | null {
+function structuredValue(value: unknown, extraFields = false): string | null {
   if (value === null || value === undefined) return null;
   if (Array.isArray(value)) {
-    const items = value.map(structuredValue).filter((item) => item !== null);
+    const items = value
+      .map((item) => structuredValue(item, extraFields))
+      .filter((item) => item !== null);
     return items.length ? items.join("\n") : null;
   }
+  if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value !== "object") return String(value);
   const items = Object.entries(value).flatMap(([key, entry]) => {
     if (key === "id" || key === "sync_txid") return [];
-    const text = structuredValue(entry);
+    const text =
+      extraFields && key === "kind" && isFieldKind(entry)
+        ? fieldKindLabels[entry]
+        : structuredValue(entry, extraFields);
     if (text === null) return [];
     const label = /^[0-9a-f-]{36}$/i.test(key) ? "Field" : fieldName("", key);
     return [`${label}: ${text}`];
@@ -714,7 +773,7 @@ function display(
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "number") return String(value);
   if (Array.isArray(value) && value.every((v) => typeof v === "string"))
-    return value.join(", ");
+    return value.length ? value.join(", ") : null;
   return structuredValue(redact(value, emails));
 }
 
@@ -785,9 +844,10 @@ function clashField(
 function fieldsOf(
   row: Row,
   action: string,
-  names: Map<string, { name: string; code: string | null }>,
-  emails: boolean,
+  { values: names, resolvers }: AuditNames,
+  viewer: Viewer,
 ) {
+  const { people: emails, timeZone } = viewer;
   if (row.table_name === "sign_in_failure") return [];
   if (row.table_name === "label_print") {
     const values = row.after_value;
@@ -900,6 +960,36 @@ function fieldsOf(
       "resends",
     ])
       hidden.add(key);
+  const show = (key: string, value: unknown): string | null => {
+    if (row.table_name === "asset_type" && key === "fields")
+      return structuredValue(redact(value, emails), true);
+    if (row.table_name === "sync_conflict" && typeof value === "string") {
+      if (key === "resolved_by")
+        return value === row.created_by
+          ? actorName(row)
+          : (resolvers.get(value) ?? "Unknown person");
+      if (key === "resolved_at" && Number.isFinite(Date.parse(value)))
+        return siteClock(value, timeZone);
+      if (
+        key === "resolved_value" &&
+        correctionFor(
+          String(row.after_value.table_name),
+          String(row.after_value.field),
+        ) === "text"
+      )
+        return value;
+      if (key === "status") {
+        if (value === "open") return "Open";
+        if (value === "resolved") return "Settled";
+      }
+      if (key === "resolution") {
+        if (value === "server") return "Kept the value in Hum";
+        if (value === "device") return "Kept the value from the device";
+        if (value === "corrected") return "Kept a corrected value";
+      }
+    }
+    return display(key, value, names, emails);
+  };
   for (const key of row.changed) {
     if (row.table_name === "login" && key !== "email") continue;
     if (
@@ -909,8 +999,8 @@ function fieldsOf(
       continue;
     if (hidden.has(key) || SECRET_KEYS.has(key)) continue;
     if (!emails && /email/i.test(key)) continue;
-    const before = display(key, row.before_value?.[key], names, emails);
-    const after = display(key, row.after_value[key], names, emails);
+    const before = show(key, row.before_value?.[key]);
+    const after = show(key, row.after_value[key]);
     if (row.action === "create" && after === null) continue;
     fields.push({ name: fieldName(row.table_name, key), before, after });
   }
@@ -1153,7 +1243,7 @@ function actorName(row: Row): string {
 function toView(
   row: Row,
   viewer: Viewer,
-  names: Map<string, AuditName>,
+  names: AuditNames,
   forDisplay = false,
 ): AuditEntryView {
   const received = row.created_at;
@@ -1180,7 +1270,8 @@ function toView(
     : row.table_name;
   const created = row.action === "create" && row.table_name === subjectTable;
   const place = row.after_value.location_id;
-  const location = typeof place === "string" ? names.get(place)?.name : null;
+  const location =
+    typeof place === "string" ? names.values.get(place)?.name : null;
   const clash = forDisplay && isClash(row);
   const action = clash
     ? CLASHED
@@ -1203,8 +1294,8 @@ function toView(
     created,
     ...(clash ? { clash: true as const } : {}),
     fields: clash
-      ? [clashField(row, names, viewer.people)]
-      : fieldsOf(row, action, names, viewer.people),
+      ? [clashField(row, names.values, viewer.people)]
+      : fieldsOf(row, action, names, viewer),
     actorId: row.created_by,
     actorName: actorName(row),
     actorRole: role && isRole(role) ? role : null,
@@ -1451,7 +1542,7 @@ export function createAuditService({
     filter: AuditFilter,
   ): Promise<AuditEntryView[]> {
     const rows = await readRows(db, viewer, filter, null);
-    const names = await readNames(db, viewer, rows);
+    const names = await readAuditNames(db, viewer, rows);
     return rows.map((r) => toView(r, viewer, names));
   }
 
@@ -1579,7 +1670,7 @@ export function createAuditService({
       }
       const more = rows.length > PAGE_SIZE;
       const shown = rows.slice(0, PAGE_SIZE);
-      const names = await readNames(pool, viewer, shown, true);
+      const names = await readAuditNames(pool, viewer, shown, true);
       const counts = await readCounts(pool, viewer, filter);
       const last = shown.at(-1);
       const keys: readonly string[] = activityTab
