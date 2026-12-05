@@ -10,10 +10,12 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  type AcceptEffect,
   acceptEffect,
   type ConflictCommand,
   correctionFor,
   type FlagCommand,
+  isNoteEffect,
   LATE_ENTRY_REOPEN_REASON,
   type LateReason,
   parseAssetCommand,
@@ -1241,7 +1243,7 @@ export function createSyncService({
         (record?.version ?? 0) !== command.seen
       )
         return refuse(change, "invalid", "review_changed");
-      if (effect === "note") resolution = "noted";
+      if (isNoteEffect(effect)) resolution = "noted";
       else {
         // Checked now so the reviewer hears at once, written only when the
         // Undo time is over (`finalize`): an undone accept changed nothing.
@@ -1250,6 +1252,7 @@ export function createSyncService({
           // Over the version the reviewer saw: nothing clashes, every field is written.
           sent: { ...sent, base: record?.field_versions ?? {} },
           decision: change,
+          effect,
         });
         await tx.client.query("ROLLBACK TO SAVEPOINT review_check");
         if (refusal) return refusal;
@@ -1384,18 +1387,20 @@ export function createSyncService({
       );
       const record = found.rows[0]?.row;
       const state = lifecycleOf(record);
+      const effect = acceptEffect(
+        {
+          late_reason: conflict.late_reason ?? "retired",
+          table_name: conflict.table_name,
+        },
+        state,
+      );
       const applies =
         (record?.version ?? 0) === command.seen &&
-        acceptEffect(
-          {
-            late_reason: conflict.late_reason ?? "retired",
-            table_name: conflict.table_name,
-          },
-          state,
-        ) === "apply" &&
+        !isNoteEffect(effect) &&
         (await applyAsAuthor(tx, who, held, entry, conflict, {
           sent: { ...sent, base: record?.field_versions ?? {} },
           decision,
+          effect,
         })) === null;
       if (!applies) {
         await tx.client.query("ROLLBACK TO SAVEPOINT apply_decision");
@@ -1479,7 +1484,15 @@ export function createSyncService({
     held: HeldRoles,
     entry: WritableTable,
     conflict: ConflictRecord,
-    { sent, decision }: { sent: Change; decision: Change },
+    {
+      sent,
+      decision,
+      effect,
+    }: {
+      sent: Change;
+      decision: Change;
+      effect: Exclude<AcceptEffect, "keep_as_note" | "attach_as_note">;
+    },
   ): Promise<Receipt | null> {
     const author = conflict.client_person_id;
     const authorHeld = await rolesAt(tx.client, author, conflict.site_id);
@@ -1499,7 +1512,7 @@ export function createSyncService({
     if (!needs) return refuse(decision, "invalid", "bad_request");
     if (needs !== "membership" && !mayDo(authorHeld, needs))
       return refuse(decision, "not_allowed", "author_not_allowed");
-    if (entry.table === "work_order" && conflict.late_reason === "closed") {
+    if (effect === "reopen_then_apply") {
       const reopened = await reopenForLateEntry(tx, who, conflict, decision);
       if (reopened) return reopened;
     }
@@ -1544,11 +1557,6 @@ export function createSyncService({
     conflict: ConflictRecord,
     decision: Change,
   ): Promise<Receipt | null> {
-    const found = await tx.client.query<{ status: string }>(
-      "SELECT status FROM work_order WHERE id = $1",
-      [conflict.record_id],
-    );
-    if (found.rows[0]?.status !== "closed") return null;
     const reopened = await applyWorkOrderCommand(
       tx,
       who.person_id,

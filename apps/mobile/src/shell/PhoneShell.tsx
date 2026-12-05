@@ -782,14 +782,22 @@ function Frame({
   /** Whether the Assets list has scrolled from its top (the Android flag FAB condenses). */
   const [listScrolled, setListScrolled] = useState(false);
   const [tip, setTip] = useState<"waiting" | "showing" | "done">("waiting");
-  const [workOrderOpen, setWorkOrderOpen] = useState<WorkOrderOpen | null>(
-    null,
-  );
+  const [workOrderOpenIn, setWorkOrderOpenIn] = useState<{
+    open: WorkOrderOpen;
+    siteId: string;
+  } | null>(null);
 
   const site = currentSite(session);
   const assets = useAssets(locations, site);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a site switch closes an open work order.
-  useEffect(() => setWorkOrderOpen(null), [site.id]);
+  const workOrderOpen =
+    workOrderOpenIn !== null && workOrderOpenIn.siteId === site.id
+      ? workOrderOpenIn.open
+      : null;
+  const setWorkOrderOpen = (open: WorkOrderOpen | null) =>
+    setWorkOrderOpenIn(open ? { open, siteId: site.id } : null);
+  useEffect(() => {
+    setWorkOrderOpenIn((was) => (was && was.siteId !== site.id ? null : was));
+  }, [site.id]);
   useEffect(() => {
     if (!auditPlace) return;
     if (auditPlace.table === "asset") assets.openAsset(auditPlace.id);

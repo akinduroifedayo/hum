@@ -426,6 +426,14 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
   coalesce(ev.actor_name, wev.actor_name) AS event_actor_name,
   ap.name AS current_name`;
 
+const JOIN_WORK_ORDER_EVENT_OF_STATUS_CHANGE = `LEFT JOIN LATERAL (
+       SELECT x.kind, x.reason, x.role, x.company_role, x.actor_name FROM work_order_event x
+       WHERE e.table_name = 'work_order' AND x.work_order_id = e.record_id
+         AND x.sync_txid = e.sync_txid AND x.to_status = e.after_value ->> 'status'
+         AND (x.kind = 'created') = (e.action = 'create')
+         AND (e.action = 'create' OR e.before_value ->> 'status' IS DISTINCT FROM e.after_value ->> 'status')
+       ORDER BY x.created_at DESC LIMIT 1) wev ON true`;
+
 async function readRows(
   db: Db,
   viewer: Viewer,
@@ -453,13 +461,7 @@ async function readRows(
        SELECT x.kind, x.reason, x.role, x.company_role, x.actor_name FROM asset_event x
        WHERE e.table_name = 'asset' AND x.asset_id = e.record_id AND x.sync_txid = e.sync_txid
        LIMIT 1) ev ON true
-     LEFT JOIN LATERAL (
-       SELECT x.kind, x.reason, x.role, x.company_role, x.actor_name FROM work_order_event x
-       WHERE e.table_name = 'work_order' AND x.work_order_id = e.record_id
-         AND x.sync_txid = e.sync_txid AND x.to_status = e.after_value ->> 'status'
-         AND (x.kind = 'created') = (e.action = 'create')
-         AND (e.action = 'create' OR e.before_value ->> 'status' IS DISTINCT FROM e.after_value ->> 'status')
-       ORDER BY x.created_at DESC LIMIT 1) wev ON true
+     ${JOIN_WORK_ORDER_EVENT_OF_STATUS_CHANGE}
      LEFT JOIN person ap
        ON ap.id = CASE WHEN e.created_by ~ ${sql.add(UUID_RE)} THEN e.created_by::uuid END
        AND ap.organisation_id = ${sql.add(viewer.organisationId)}::uuid

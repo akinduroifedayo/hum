@@ -77,30 +77,86 @@ const BEFORE_COMPLETE: readonly WorkOrderStatus[] = [
 ];
 
 const TRANSITIONS: readonly Transition[] = [
-  t("approved", "plan", "planned", "planWorkOrders", false),
-  t("planned", "schedule", "scheduled", "planWorkOrders", false),
-  t("scheduled", "start", "in_progress", "startAndCompleteWork", false),
-  t("in_progress", "complete", "complete", "startAndCompleteWork", false),
-  t("complete", "close", "closed", "closeWorkOrders", false),
-  t("planned", "back", "approved", "moveBackOrCancelWorkOrders", true),
-  t("scheduled", "back", "planned", "moveBackOrCancelWorkOrders", true),
-  t("in_progress", "back", "scheduled", "moveBackOrCancelWorkOrders", true),
-  t("complete", "back", "in_progress", "moveBackOrCancelWorkOrders", true),
-  ...BEFORE_COMPLETE.map((from) =>
-    t(from, "cancel", "cancelled", "moveBackOrCancelWorkOrders", true),
+  {
+    from: "approved",
+    kind: "plan",
+    to: "planned",
+    action: "planWorkOrders",
+    reason: false,
+  },
+  {
+    from: "planned",
+    kind: "schedule",
+    to: "scheduled",
+    action: "planWorkOrders",
+    reason: false,
+  },
+  {
+    from: "scheduled",
+    kind: "start",
+    to: "in_progress",
+    action: "startAndCompleteWork",
+    reason: false,
+  },
+  {
+    from: "in_progress",
+    kind: "complete",
+    to: "complete",
+    action: "startAndCompleteWork",
+    reason: false,
+  },
+  {
+    from: "complete",
+    kind: "close",
+    to: "closed",
+    action: "closeWorkOrders",
+    reason: false,
+  },
+  {
+    from: "planned",
+    kind: "back",
+    to: "approved",
+    action: "moveBackOrCancelWorkOrders",
+    reason: true,
+  },
+  {
+    from: "scheduled",
+    kind: "back",
+    to: "planned",
+    action: "moveBackOrCancelWorkOrders",
+    reason: true,
+  },
+  {
+    from: "in_progress",
+    kind: "back",
+    to: "scheduled",
+    action: "moveBackOrCancelWorkOrders",
+    reason: true,
+  },
+  {
+    from: "complete",
+    kind: "back",
+    to: "in_progress",
+    action: "moveBackOrCancelWorkOrders",
+    reason: true,
+  },
+  ...BEFORE_COMPLETE.map(
+    (from): Transition => ({
+      from,
+      kind: "cancel",
+      to: "cancelled",
+      action: "moveBackOrCancelWorkOrders",
+      reason: true,
+    }),
   ),
-  t("closed", "reopen", "in_progress", "closeWorkOrders", true),
+  {
+    from: "closed",
+    kind: "reopen",
+    to: "in_progress",
+    action: "closeWorkOrders",
+    reason: true,
+  },
 ];
-
-function t(
-  from: WorkOrderStatus,
-  kind: WorkOrderMoveKind,
-  to: WorkOrderStatus,
-  action: Action,
-  reason: boolean,
-): Transition {
-  return { from, kind, to, action, reason };
-}
 
 export const workOrderMoveAction = Object.fromEntries(
   TRANSITIONS.map((tr) => [tr.kind, tr.action]),

@@ -425,11 +425,11 @@ export function SignedIn({
         })
       : [];
   }, [ready, mayReadRecords, siteId, revision, types, me.id, me.name]);
-  const flagActor = {
-    id: me.id,
-    name: me.name,
-    role: session ? currentRole(session) : null,
-  };
+  const actorRole = session ? currentRole(session) : null;
+  const flagActor = useMemo(
+    () => ({ id: me.id, name: me.name, role: actorRole }),
+    [me.id, me.name, actorRole],
+  );
   const mayFlag = session !== null && mayHere(session, "flagEquipment");
   const mayHandleFlags =
     session !== null && mayHere(session, "handleEquipmentFlag");
@@ -456,19 +456,16 @@ export function SignedIn({
       mayHandleFlags,
     ],
   );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
-  const workOrderData = useMemo(
-    () =>
-      ready && mayReadRecords && siteId && store.current
-        ? workOrdersOf(store.current, siteId, flagActor)
-        : { orders: [], pending: [] },
-    [ready, mayReadRecords, siteId, revision, me.id, me.name, flagActor.role],
-  );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
-  const subTypes = useMemo(
-    () => (ready && store.current ? subTypesOf(store.current) : []),
-    [ready, revision],
-  );
+  const workOrderData = useMemo(() => {
+    void revision;
+    return ready && mayReadRecords && siteId && store.current
+      ? workOrdersOf(store.current, siteId, flagActor)
+      : { orders: [], pending: [] };
+  }, [ready, mayReadRecords, siteId, revision, flagActor]);
+  const subTypes = useMemo(() => {
+    void revision;
+    return ready && store.current ? subTypesOf(store.current) : [];
+  }, [ready, revision]);
   const flagTip = useMemo(
     () => phoneFlagTip(server, personId),
     [server, personId],

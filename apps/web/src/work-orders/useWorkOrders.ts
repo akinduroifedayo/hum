@@ -61,12 +61,6 @@ export function useWorkOrders({
   const site = useRef(siteId);
   site.current = siteId;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new site starts over.
-  useEffect(() => {
-    setList({ kind: "loading" });
-    setDetails({});
-  }, [siteId]);
-
   const reload = useCallback(() => {
     const asked = siteId;
     void api.list(asked).then((result) => {
@@ -85,8 +79,8 @@ export function useWorkOrders({
     });
   }, [api, siteId]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: coming back online loads again.
   useEffect(() => {
+    void online;
     if (active) reload();
   }, [active, online, reload]);
 

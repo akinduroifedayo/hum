@@ -4,7 +4,6 @@ import {
   draftOf,
   draftProblems,
   emptyDraft,
-  eventTime,
   historyOf,
   hoursText,
   isLocked,
@@ -13,6 +12,7 @@ import {
   type NewWorkOrder,
   nextStatus,
   searchWorkOrders,
+  shownAt,
   stepperOf,
   subTypesFor,
   type WorkOrderChanges,
@@ -29,7 +29,7 @@ import {
   workTypes,
 } from "@hum/session";
 import { radius, shadows, spacing } from "@hum/tokens";
-import { type ReactNode, useState } from "react";
+import { Children, isValidElement, type ReactNode, useState } from "react";
 import {
   Alert,
   Modal,
@@ -655,7 +655,7 @@ function StatusCard({
       <HumText type="body" color={colors.textSecondary}>
         {cancel
           ? words.cancelledBy(
-              dayTime(eventTime(cancel), timeZone),
+              dayTime(shownAt(cancel), timeZone),
               [cancel.actor_name, cancel.role].filter(Boolean).join(", "),
             )
           : `${words.since(dayTime(order.status_since, timeZone))}${order.status === "closed" ? ` · ${words.locked}` : ""}`}
@@ -674,7 +674,7 @@ function StatusCard({
             {historyOf(events)
               .map(
                 (e) =>
-                  `${workOrderStatusLabels[e.to_status]} ${stepTime(eventTime(e), timeZone)}`,
+                  `${workOrderStatusLabels[e.to_status]} ${stepTime(shownAt(e), timeZone)}`,
               )
               .join(" · ")}
           </HumText>
@@ -1222,7 +1222,7 @@ function Group({
   children: ReactNode;
 }) {
   const { colors } = useShell();
-  const items = Array.isArray(children) ? children.flat() : [children];
+  const items = Children.toArray(children).filter(isValidElement);
   return (
     <View style={styles.group}>
       {title ? (
@@ -1246,8 +1246,7 @@ function Group({
         ]}
       >
         {items.map((child, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: rows keep their order
-          <View key={i}>
+          <View key={child.key}>
             {i > 0 ? (
               <View
                 style={[styles.divider, { backgroundColor: colors.hairline }]}
