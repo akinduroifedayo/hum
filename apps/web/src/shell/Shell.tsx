@@ -360,6 +360,7 @@ export function Shell({
   const [flagList, setFlagList] = useState<"handle" | "yours" | null>(null);
   const openFlagList = (list: "handle" | "yours") => {
     flags.dispatch({ type: "list", list });
+    if (sites.online) void flags.reload();
     setFlagList(list);
     if (compact) closeTray();
   };
