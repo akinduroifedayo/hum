@@ -27,5 +27,22 @@
         "organizeImports": "on"
       }
     }
+  },
+  "linter": {
+    "rules": {
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "patterns": [
+              {
+                "group": ["**/proofs/**", "hum-proof-*", "hum-proof-*/**"],
+                "message": "Proofs run independently. Put shared implementation in a workspace package outside proofs/."
+              }
+            ]
+          }
+        }
+      }
+    }
   }
 }

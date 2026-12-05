@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   type AssetType,
@@ -74,6 +75,45 @@ test("the highest single answer sets the level, never a sum", () => {
   assert.equal(criticalitySetBy({ ...answers, production: 4 }), "production");
   assert.equal(criticalityLevel(null), null);
   assert.equal(criticalityLevel({ ...answers, safety: 6 }), null);
+});
+
+test("criticality levels follow the starter asset type spec", () => {
+  const spec = readFileSync(
+    new URL("../../../specs/starter-asset-types.md", import.meta.url),
+    "utf8",
+  );
+  const rule = spec
+    .split("\n")
+    .find((line) => line.startsWith("- **Default criticality answers**"));
+  assert.ok(rule, "Starter asset types must specify default criticality");
+  const levels = new Map<number, string>();
+  for (const [, first, last, level] of rule.matchAll(
+    /`(\d)(?:–(\d))? = ([A-D])`/g,
+  )) {
+    assert.ok(first && level);
+    for (let score = Number(first); score <= Number(last ?? first); score++) {
+      levels.set(score, level);
+    }
+  }
+  const scores = [1, 2, 3, 4, 5];
+  assert.deepEqual(
+    [...levels.keys()].sort(),
+    scores,
+    "The spec must cover each score",
+  );
+  for (const score of scores) {
+    const answers = {
+      safety: score,
+      production: score,
+      quality: score,
+      repairCost: score,
+    };
+    assert.equal(
+      criticalityLevel(answers),
+      levels.get(score),
+      `Score ${score}`,
+    );
+  }
 });
 
 test("drawing ids are the 34 starter rows", () => {
