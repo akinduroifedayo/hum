@@ -125,7 +125,7 @@ export function liveStatus(input: {
             : input.syncedAt === null
               ? { kind: "saved-on-device" }
               : { kind: "synced", ago: seconds < 5 ? "just-now" : { seconds } },
-    connection: input.uploading ? "online" : input.connection,
+    connection: input.connection,
     syncError:
       input.failureId === null || input.connection === "offline"
         ? null

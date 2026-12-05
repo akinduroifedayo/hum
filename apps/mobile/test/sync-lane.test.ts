@@ -492,6 +492,11 @@ describe("phone sync lane", () => {
       "Hum answered the push; the pull is out",
     );
     assert.equal(header(last()), "uploading");
+    assert.equal(
+      last()?.connection,
+      "online",
+      "no offline note once Hum answers",
+    );
     assert.deepEqual(record(), { record: "uploading", card: "uploading" });
     assert.deepEqual(watched.at(-1), record(), "shown with the header");
 

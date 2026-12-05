@@ -71,6 +71,7 @@ export function syncLane(options: {
   let again: Trigger | null = null;
   let answered: Connection = "online";
   let uploading: LaneStatus["uploading"] = null;
+  let heard = false;
   let failure: { id: number; cause: string } | null = null;
   let failures = 0;
   let lastError: unknown;
@@ -78,18 +79,24 @@ export function syncLane(options: {
   let savedTimer: ReturnType<typeof setTimeout> | undefined;
   let cancelRequest: (() => void) | undefined;
 
+  // Their records read Uploading until a pull brings Hum's copy (#263).
+  const awaitingCopy = () =>
+    store.outbox().filter((e) => e.awaitingCopy).length;
+
   const emit = () => {
     if (signal.aborted) return;
+    const waiting = awaitingCopy();
+    const pending = store.pendingCount();
     options.onStatus({
-      pending: store.pendingCount(),
+      pending,
       saved: store.pendingCount("saved_on_device"),
       uploading:
-        linkUp &&
-        uploading &&
-        (uploading.done > 0 || store.pendingCount("uploading") > 0)
+        linkUp && uploading && (heard || store.pendingCount("uploading") > 0)
           ? uploading
-          : null,
-      connection: linkUp ? answered : "offline",
+          : waiting > 0
+            ? { done: waiting, total: waiting + pending }
+            : null,
+      connection: !linkUp ? "offline" : heard ? "online" : answered,
       failureId: failure?.id ?? null,
     });
   };
@@ -135,11 +142,12 @@ export function syncLane(options: {
   );
   const engine = new SyncEngine(store, {
     async push(request) {
-      const done = uploading?.done ?? 0;
+      const done = uploading?.done ?? awaitingCopy();
       uploading = { done, total: done + store.pendingCount() };
       emit();
       const response = await guarded.push(request);
       if (signal.aborted) return response;
+      heard = true;
       uploading = {
         total: uploading.total,
         done: Math.min(
@@ -192,6 +200,7 @@ export function syncLane(options: {
     if (signal.aborted) return;
     queueSavedSoon();
     uploading = null;
+    heard = false;
     if (outcome.kind === "synced") {
       answered = "online";
       failure = null;
