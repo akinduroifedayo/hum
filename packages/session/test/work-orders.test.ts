@@ -15,8 +15,9 @@ import {
   workOrderMoveAction,
   workOrderStatuses,
 } from "../src/work-order-lifecycle.ts";
+import { defaultTargets } from "../src/work-order-priority.ts";
 import {
-  applyWorkOrderMoves,
+  applyWorkOrderCommands,
   assetWork,
   estimateProblem,
   estimateValue,
@@ -246,6 +247,11 @@ function order(over: Partial<WorkOrder> = {}): WorkOrder {
     estimated_hours: null,
     status: "approved",
     status_since: "2026-12-01T09:00:00.000Z",
+    urgency: "normal",
+    priority: 3,
+    priority_overridden: false,
+    target_from: "2026-12-01T09:00:00.000Z",
+    finish_by: "2026-12-08T09:00:00.000Z",
     created_by: "planner",
     created_at: `2026-12-01T09:${String(n % 60).padStart(2, "0")}:00.000Z`,
     version: 1,
@@ -268,6 +274,8 @@ function event(
     kind,
     from_status: from,
     to_status: to,
+    from_priority: null,
+    to_priority: null,
     reason: null,
     role: "Planner",
     company_role: false,
@@ -343,9 +351,10 @@ describe("status history", () => {
 });
 
 describe("lists", () => {
-  it("keeps Closed and Cancelled out of open work", () => {
-    const a = order({ status: "in_progress" });
-    const b = order({ status: "approved" });
+  it("keeps Closed and Cancelled out of open work, sorted by priority, then newest", () => {
+    const a = order({ status: "approved", priority: 1 });
+    const b = order({ status: "in_progress", priority: 3 });
+    const e = order({ status: "approved", priority: 3 });
     const c = order({
       status: "closed",
       status_since: "2026-12-03T00:00:00Z",
@@ -354,10 +363,10 @@ describe("lists", () => {
       status: "cancelled",
       status_since: "2026-12-04T00:00:00Z",
     });
-    const lists = workOrderLists([b, c, a, d]);
+    const lists = workOrderLists([b, c, e, a, d]);
     assert.deepEqual(
       lists.open.map((w) => w.id),
-      [a.id, b.id],
+      [a.id, e.id, b.id],
     );
     assert.deepEqual(
       lists.closed.map((w) => w.id),
@@ -387,32 +396,33 @@ describe("lists", () => {
   });
 });
 
-describe("a phone's queued moves", () => {
+describe("a phone's queued commands", () => {
   it("shows each move the way Hum will, dated on the device, and skips one that no longer fits", () => {
     const w = order({ status: "approved" });
-    const shown = applyWorkOrderMoves(
+    const shown = applyWorkOrderCommands(
       [w],
       [
         {
           work_order_id: w.id,
           change_id: "c1",
-          move: moveFrom("approved", "plan"),
+          command: moveFrom("approved", "plan"),
           at: "2026-12-01T10:00:00.000Z",
         },
         {
           work_order_id: w.id,
           change_id: "c2",
-          move: moveFrom("approved", "plan"),
+          command: moveFrom("approved", "plan"),
           at: "2026-12-01T10:01:00.000Z",
         },
         {
           work_order_id: w.id,
           change_id: "c3",
-          move: moveFrom("planned", "cancel", " Not needed "),
+          command: moveFrom("planned", "cancel", " Not needed "),
           at: "2026-12-01T10:02:00.000Z",
         },
       ],
       { name: "Priya Nair", role: "Planner" },
+      defaultTargets,
     );
     assert.equal(shown.orders[0]?.status, "cancelled");
     assert.deepEqual(
@@ -421,6 +431,52 @@ describe("a phone's queued moves", () => {
         ["c1", "moved", null, true],
         ["c3", "cancelled", "Not needed", true],
       ],
+    );
+  });
+
+  it("shows a priority change with its new finish by, from the same start, and skips a stale or locked one", () => {
+    const w = order({ priority: 2, target_from: "2026-12-01T09:00:00.000Z" });
+    const closed = order({ priority: 2, status: "closed" });
+    const shown = applyWorkOrderCommands(
+      [w, closed],
+      [
+        {
+          work_order_id: w.id,
+          change_id: "p1",
+          command: { kind: "priority", from: 2, to: 1, reason: " Line down " },
+          at: "2026-12-01T11:00:00.000Z",
+        },
+        {
+          work_order_id: w.id,
+          change_id: "p2",
+          command: { kind: "priority", from: 2, to: 4, reason: "Stale" },
+          at: "2026-12-01T11:01:00.000Z",
+        },
+        {
+          work_order_id: closed.id,
+          change_id: "p3",
+          command: { kind: "priority", from: 2, to: 1, reason: "Locked" },
+          at: "2026-12-01T11:02:00.000Z",
+        },
+      ],
+      { name: "Priya Nair", role: "Planner" },
+      { ...defaultTargets, 1: 6 * 60 },
+    );
+    const [changed, untouched] = shown.orders;
+    assert.equal(changed?.priority, 1);
+    assert.equal(changed?.priority_overridden, true);
+    assert.equal(changed?.finish_by, "2026-12-01T15:00:00.000Z");
+    assert.equal(untouched?.priority, 2);
+    assert.deepEqual(
+      shown.events.map((e) => [
+        e.id,
+        e.kind,
+        e.from_priority,
+        e.to_priority,
+        e.to_status,
+        e.reason,
+      ]),
+      [["p1", "priority_changed", 2, 1, null, "Line down"]],
     );
   });
 });
@@ -447,6 +503,18 @@ describe("late entries on work orders (WO rule 18)", () => {
     } as unknown as Parameters<typeof wasNowOf>[0];
     assert.deepEqual(wasNowOf(entry), [
       { field: "Status", was: "Closed", now: "In progress" },
+    ]);
+  });
+
+  it("shows a late priority change as Was and Now", () => {
+    const entry = {
+      table_name: "work_order",
+      op: "command",
+      fields: { kind: "priority", from: 3, to: 1, reason: "Line down" },
+      late_was: { status: "scheduled", priority: 3 },
+    } as unknown as Parameters<typeof wasNowOf>[0];
+    assert.deepEqual(wasNowOf(entry), [
+      { field: "Priority", was: "Priority 3", now: "Priority 1" },
     ]);
   });
 });

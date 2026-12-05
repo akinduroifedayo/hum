@@ -5,6 +5,7 @@ import {
   parseWorkOrderMove,
   workOrderStatusLabels,
 } from "./work-order-lifecycle.ts";
+import { isPriority, parsePriorityChange } from "./work-order-priority.ts";
 
 export type LateReason = "retired" | "access_ended" | "closed" | "cancelled";
 
@@ -266,6 +267,17 @@ function commandValue(fields: Record<string, unknown>, path: string): unknown {
 export function wasNowOf(entry: ReviewDetail): WasNow[] {
   const was = entry.late_was;
   if (entry.op === "command" && entry.table_name === "work_order") {
+    const change = parsePriorityChange(entry.fields);
+    if (change) {
+      const priority = (p: unknown) => (isPriority(p) ? `Priority ${p}` : null);
+      return [
+        {
+          field: "Priority",
+          was: priority(was?.priority),
+          now: priority(change.to),
+        },
+      ];
+    }
     const move = parseWorkOrderMove(entry.fields);
     const to = move && nextStatus(move.from, move.kind)?.to;
     const label = (status: unknown) =>

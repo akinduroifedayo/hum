@@ -4,11 +4,22 @@ import { isRole, type Role } from "./roles.ts";
 import {
   isLocked,
   isWorkOrderStatus,
+  moveReasonProblem,
   nextStatus,
+  type ReasonProblem,
   stepperStatuses,
   type WorkOrderMove,
   type WorkOrderStatus,
 } from "./work-order-lifecycle.ts";
+import {
+  finishBy,
+  isPriority,
+  isUrgency,
+  type Priority,
+  type PriorityChange,
+  type TargetFinish,
+  type Urgency,
+} from "./work-order-priority.ts";
 
 export const workTypes = [
   "breakdown",
@@ -53,6 +64,12 @@ export interface WorkOrder {
   estimated_hours: number | null;
   status: WorkOrderStatus;
   status_since: string;
+  urgency: Urgency;
+  priority: Priority;
+  priority_overridden: boolean;
+  /** When the target counts from: Hum's creation time, or when it was made offline. */
+  target_from: string;
+  finish_by: string;
   created_by: string;
   created_at: string;
   version: number;
@@ -66,6 +83,7 @@ export interface NewWorkOrder {
   sub_type_id: string | null;
   description: string | null;
   estimated_hours: number | null;
+  urgency: Urgency;
 }
 
 export const editableWorkOrderFields = [
@@ -86,15 +104,22 @@ export type WorkOrderEventKind =
   | "moved_back"
   | "cancelled"
   | "closed"
-  | "reopened";
+  | "reopened"
+  | "priority_changed";
 
+/**
+ * A status entered, or a priority changed (`priority_changed`, with no
+ * status). `created` carries the priority Hum gave.
+ */
 export interface WorkOrderEvent {
   id: string;
   site_id: string;
   work_order_id: string;
   kind: WorkOrderEventKind;
   from_status: WorkOrderStatus | null;
-  to_status: WorkOrderStatus;
+  to_status: WorkOrderStatus | null;
+  from_priority: Priority | null;
+  to_priority: Priority | null;
   reason: string | null;
   role: Role | null;
   company_role: boolean | null;
@@ -106,6 +131,7 @@ export interface WorkOrderEvent {
 
 export const WORK_ORDER_REFUSALS = [
   "work_order_status_changed",
+  "work_order_priority_changed",
   "work_order_locked",
   "work_order_media_uploading",
   "work_order_move_invalid",
@@ -238,6 +264,8 @@ export function workOrderOf(row: unknown): WorkOrder | null {
   const createdBy = text(row.created_by);
   const createdAt = time(row.created_at);
   const since = time(row.status_since);
+  const from = time(row.target_from);
+  const finish = time(row.finish_by);
   if (
     !orderId ||
     !site ||
@@ -245,6 +273,10 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     title === null ||
     !isWorkType(row.work_type) ||
     !isWorkOrderStatus(row.status) ||
+    !isUrgency(row.urgency) ||
+    !isPriority(row.priority) ||
+    !from ||
+    !finish ||
     !createdBy ||
     !createdAt ||
     !since
@@ -264,6 +296,11 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     estimated_hours: hours(row.estimated_hours),
     status: row.status,
     status_since: since,
+    urgency: row.urgency,
+    priority: row.priority,
+    priority_overridden: row.priority_overridden === true,
+    target_from: from,
+    finish_by: finish,
     created_by: createdBy,
     created_at: createdAt,
     version: typeof row.version === "number" ? row.version : 0,
@@ -277,6 +314,7 @@ const EVENT_KINDS: readonly WorkOrderEventKind[] = [
   "cancelled",
   "closed",
   "reopened",
+  "priority_changed",
 ];
 
 export function workOrderEventOf(row: unknown): WorkOrderEvent | null {
@@ -287,6 +325,7 @@ export function workOrderEventOf(row: unknown): WorkOrderEvent | null {
   const order = id(row.work_order_id);
   const actor = text(row.actor_name);
   const at = time(row.created_at);
+  const priority = kind === "priority_changed";
   if (
     !kind ||
     !eventId ||
@@ -294,7 +333,9 @@ export function workOrderEventOf(row: unknown): WorkOrderEvent | null {
     !order ||
     actor === null ||
     !at ||
-    !isWorkOrderStatus(row.to_status)
+    (priority
+      ? !isPriority(row.from_priority) || !isPriority(row.to_priority)
+      : !isWorkOrderStatus(row.to_status))
   )
     return null;
   const role = text(row.role);
@@ -304,7 +345,9 @@ export function workOrderEventOf(row: unknown): WorkOrderEvent | null {
     work_order_id: order,
     kind,
     from_status: isWorkOrderStatus(row.from_status) ? row.from_status : null,
-    to_status: row.to_status,
+    to_status: isWorkOrderStatus(row.to_status) ? row.to_status : null,
+    from_priority: isPriority(row.from_priority) ? row.from_priority : null,
+    to_priority: isPriority(row.to_priority) ? row.to_priority : null,
     reason: text(row.reason),
     role: role !== null && isRole(role) ? role : null,
     company_role:
@@ -387,16 +430,6 @@ export function parseAssetWorkView(body: unknown): AssetWorkView | null {
   };
 }
 
-const OPEN_ORDER: readonly WorkOrderStatus[] = [
-  "in_progress",
-  "scheduled",
-  "planned",
-  "approved",
-  "requested",
-  "on_hold",
-  "complete",
-];
-
 const byCodeNewest = (a: WorkOrder, b: WorkOrder) =>
   (b.code ?? "￿").length - (a.code ?? "￿").length ||
   (b.code ?? "￿").localeCompare(a.code ?? "￿") ||
@@ -405,11 +438,10 @@ const byCodeNewest = (a: WorkOrder, b: WorkOrder) =>
 export function workOrderLists<W extends WorkOrder>(
   orders: readonly W[],
 ): { open: W[]; closed: W[] } {
-  const rank = (w: W) => OPEN_ORDER.indexOf(w.status);
   return {
     open: orders
       .filter((w) => !isLocked(w.status))
-      .sort((a, b) => rank(a) - rank(b) || byCodeNewest(a, b)),
+      .sort((a, b) => a.priority - b.priority || byCodeNewest(a, b)),
     closed: orders
       .filter((w) => isLocked(w.status))
       .sort(
@@ -534,37 +566,67 @@ export interface WorkOrderActor {
   role: Role | null;
 }
 
-export function applyWorkOrderMoves<W extends WorkOrder>(
+/** A queued command as a phone shows it before Hum answers. */
+export interface QueuedWorkOrderCommand {
+  work_order_id: string;
+  change_id: string;
+  command: WorkOrderMove | PriorityChange;
+  at: string;
+}
+
+/**
+ * A phone's queued moves and priority changes, shown the way Hum will apply
+ * them; one that no longer fits what the phone shows is skipped.
+ */
+export function applyWorkOrderCommands<W extends WorkOrder>(
   orders: readonly W[],
-  moves: readonly {
-    work_order_id: string;
-    change_id: string;
-    move: WorkOrderMove;
-    at: string;
-  }[],
+  commands: readonly QueuedWorkOrderCommand[],
   actor: WorkOrderActor,
+  targets: TargetFinish,
 ): { orders: W[]; events: WorkOrderEvent[] } {
   const byId = new Map(orders.map((w) => [w.id, { ...w }]));
   const events: WorkOrderEvent[] = [];
-  for (const { work_order_id, change_id, move, at } of moves) {
+  for (const { work_order_id, change_id, command, at } of commands) {
     const order = byId.get(work_order_id);
-    if (!order || order.status !== move.from) continue;
-    const to = nextStatus(order.status, move.kind)?.to;
-    if (!to) continue;
-    events.push({
+    if (!order) continue;
+    const event = {
       id: change_id,
       site_id: order.site_id,
       work_order_id,
-      kind: eventKindOf(order.status, to),
-      from_status: order.status,
-      to_status: to,
-      reason: "reason" in move ? move.reason.trim() : null,
       role: actor.role,
       company_role: actor.role === null ? null : false,
       actor_name: actor.name,
       made_at: at,
       made_offline: true,
       created_at: at,
+    };
+    if (command.kind === "priority") {
+      if (isLocked(order.status) || order.priority !== command.from) continue;
+      events.push({
+        ...event,
+        kind: "priority_changed",
+        from_status: null,
+        to_status: null,
+        from_priority: command.from,
+        to_priority: command.to,
+        reason: command.reason.trim(),
+      });
+      order.priority = command.to;
+      order.priority_overridden = true;
+      order.finish_by = finishBy(order.target_from, targets, command.to);
+      continue;
+    }
+    if (order.status !== command.from) continue;
+    const to = nextStatus(order.status, command.kind)?.to;
+    if (!to) continue;
+    events.push({
+      ...event,
+      kind: eventKindOf(order.status, to),
+      from_status: order.status,
+      to_status: to,
+      from_priority: null,
+      to_priority: null,
+      reason: "reason" in command ? command.reason.trim() : null,
     });
     order.status = to;
     order.status_since = at;
@@ -595,6 +657,11 @@ export interface WorkOrderDraft {
   hours: string;
   title: string;
   description: string;
+  /** Picked by a person; a new work order starts with none (WO rule 6). */
+  urgency: Urgency | null;
+  /** A Planner's override of the priority Hum gives; null keeps Hum's. */
+  priority: Priority | null;
+  priority_reason: string;
 }
 
 export function emptyDraft(
@@ -609,6 +676,9 @@ export function emptyDraft(
     hours: "",
     title: "",
     description: "",
+    urgency: null,
+    priority: null,
+    priority_reason: "",
     ...start,
   };
 }
@@ -623,11 +693,16 @@ export function draftOf(order: WorkOrder): WorkOrderDraft {
     hours: order.estimated_hours === null ? "" : String(order.estimated_hours),
     title: order.title,
     description: order.description ?? "",
+    urgency: order.urgency,
+    priority: null,
+    priority_reason: "",
   };
 }
 
 export type DraftProblems = Partial<{
   place: "missing";
+  urgency: "missing";
+  priority_reason: ReasonProblem;
   title: WorkOrderProblem;
   hours: WorkOrderProblem;
   description: WorkOrderProblem;
@@ -636,10 +711,15 @@ export type DraftProblems = Partial<{
 export function draftProblems(
   draft: WorkOrderDraft,
   editing: boolean,
+  given: Priority | null = null,
 ): DraftProblems {
   const problems: DraftProblems = {};
   if (!editing && (draft.on === "asset" ? !draft.asset_id : !draft.location_id))
     problems.place = "missing";
+  if (!editing && draft.urgency === null) problems.urgency = "missing";
+  const override = editing ? null : draftOverride(draft, given);
+  const reason = override && moveReasonProblem(override.reason);
+  if (reason) problems.priority_reason = reason;
   const title = titleProblem(draft.title);
   if (title) problems.title = title;
   const hours = estimateProblem(draft.hours);
@@ -685,4 +765,14 @@ export function draftChanges(
       ([field, value]) => order[field as keyof WorkOrder] !== value,
     ),
   ) as WorkOrderChanges;
+}
+
+/** The override a new work order's draft carries: none when it keeps Hum's. */
+export function draftOverride(
+  draft: WorkOrderDraft,
+  given: Priority | null,
+): { priority: Priority; reason: string } | null {
+  return draft.priority === null || draft.priority === given
+    ? null
+    : { priority: draft.priority, reason: draft.priority_reason };
 }
