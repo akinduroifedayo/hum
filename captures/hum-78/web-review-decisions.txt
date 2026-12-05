@@ -1,0 +1,15 @@
+   code   |          name          |     route      |  status  | resolution |   state    | make |      model       |  decided_by   |               reject_reason                
+----------+------------------------+----------------+----------+------------+------------+------+------------------+---------------+--------------------------------------------
+ AST-0001 | Mixer conflict 01      | conflict_inbox | resolved | device     | in_service |      | Device Model D6  | Foundation QA | 
+ AST-0002 | Mixer conflict 02      | conflict_inbox | resolved | server     | in_service |      | Server Model S8  | Foundation QA | 
+ AST-0003 | Mixer conflict 03      | conflict_inbox | resolved | corrected  | in_service |      | Aligned Model M7 | Foundation QA | 
+ AST-0004 | Retired Review Pump 01 | review_queue   | resolved | noted      | retired    |      |                  | Foundation QA | 
+ AST-0005 | Retired Review Pump 02 | review_queue   | resolved | rejected   | retired    |      |                  | Foundation QA | Retired fixture, synthetic witness reason.
+(5 rows)
+
+ action | count 
+--------+-------
+ create |     5
+ update |     5
+(2 rows)
+

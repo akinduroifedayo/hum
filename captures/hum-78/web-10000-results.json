@@ -1,0 +1,11 @@
+{
+  "head": "aad1639329bb26f9de0bc6f206c216950dc587a5",
+  "viewport": [1920, 965],
+  "first_after_reload": {"location_ms": 130, "asset_ms": 72},
+  "warm_location_ms": [71, 74, 67, 83, 80],
+  "warm_asset_ms": [58, 57, 56, 55, 83],
+  "asset_count": 10000,
+  "child_count": 9000,
+  "location_first_row": "Fixture Pump 0001 (AST-0001)",
+  "asset_first_child": "Component 1 (AST-1001)"
+}

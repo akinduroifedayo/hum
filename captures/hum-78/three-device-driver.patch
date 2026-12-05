@@ -1,0 +1,100 @@
+diff --git a/apps/server/test/sync-hostile-records.test.ts b/apps/server/test/sync-hostile-records.test.ts
+index 92be92d..9e8eb85 100644
+--- a/apps/server/test/sync-hostile-records.test.ts
++++ b/apps/server/test/sync-hostile-records.test.ts
+@@ -38,11 +38,11 @@ import {
+   startSyncHarness,
+ } from "./sync-harness.ts";
+ 
+-const TREES_PER_PHONE = 5;
++const TREES_PER_PHONE = 9;
+ const SECOND_EDITS = 21;
+ const SHARED = 10;
+ const RETIRED = 5;
+-const TECH_ROUNDS = 20;
++const TECH_ROUNDS = 17;
+ const NEW_PASSWORD = "copper gasket ring nine";
+ 
+ interface HostileDevice {
+@@ -188,21 +188,20 @@ describe("phones work with no signal on locations and assets (#75)", () => {
+     return hd;
+   }
+ 
+-  it("500 offline actions on both trees from three phones and a Technician's lose nothing, show every clash and refusal, and meet the web's changes", async () => {
++  it("500 offline actions on both trees from exactly three phones lose nothing, show every clash and refusal, and meet the web's changes", async () => {
+     const started = Date.now();
+     const phones = [
+       await hostileDevice(PIA, "pia-phone-1", 111),
+-      await hostileDevice(PIA, "pia-phone-2", 222),
+       await hostileDevice(SAM, "sam-phone", 333),
+       await hostileDevice(TOM, "tom-phone", 444),
+     ];
+-    const [a, b, c, tech] = phones as [
+-      HostileDevice,
++    const [a, b, tech] = phones as [
+       HostileDevice,
+       HostileDevice,
+       HostileDevice,
+     ];
+-    const editors = [a, b, c];
++    assert.equal(new Set(phones.map((phone) => phone.device.id)).size, 3);
++    const editors = [a, b];
+     for (const p of phones) assert.equal(await p.device.engine.pull(), true);
+     for (const p of phones) p.faults.setProfile({ offline: true });
+ 
+@@ -397,8 +396,7 @@ describe("phones work with no signal on locations and assets (#75)", () => {
+     );
+     const personOf = new Map([
+       [a, PIA],
+-      [b, PIA],
+-      [c, SAM],
++      [b, SAM],
+       [tech, TOM],
+     ]);
+     for (const { change_id, phone } of made) {
+@@ -506,7 +504,7 @@ describe("phones work with no signal on locations and assets (#75)", () => {
+     const techActions = TECH_ROUNDS * 4;
+     assert.deepEqual(outcomes, {
+       applied: creates + ownEdits + SHARED * 2,
+-      conflict: SHARED * 2 * 2,
++      conflict: SHARED * 2 * (editors.length - 1),
+       late: editors.length * RETIRED,
+       refused: techActions,
+     });
+@@ -527,9 +525,15 @@ describe("phones work with no signal on locations and assets (#75)", () => {
+       phoneAudit.length,
+     );
+ 
+-    assert.equal(conflicts.rows.length, SHARED * 2 * 2);
++    assert.equal(conflicts.rows.length, SHARED * 2 * (editors.length - 1));
+     const allClashes = conflicts.rows.map((row) => row.id).sort();
+-    assert.deepEqual(conflictsHeld(c.device.store).detailed, allClashes);
++    const supervisor = conflictsHeld(b.device.store);
++    assert.deepEqual(supervisor.detailed, allClashes);
++    assert.deepEqual(
++      [...supervisor.late].sort(),
++      late.rows.map((row) => row.id).sort(),
++      "the Supervisor's Review queue holds every late entry",
++    );
+     const inbox = await call("GET", `/api/sites/${site.id}/conflicts`, web);
+     assert.equal(inbox.status, 200);
+     const { open } = (await inbox.json()) as {
+@@ -546,7 +550,7 @@ describe("phones work with no signal on locations and assets (#75)", () => {
+       assert.equal(
+         conflicts.rows.filter((r) => r.record_id === id && r.field === "name")
+           .length,
+-        2,
++        editors.length - 1,
+       );
+     for (const r of conflicts.rows) {
+       assert.equal(r.status, "open");
+@@ -762,7 +766,8 @@ describe("phones work with no signal on locations and assets (#75)", () => {
+           stored_in_sync_change: changes.rows.length,
+           lost,
+           outcomes,
+-          conflicts: conflicts.rows.length,
++          conflicts_visible_to_supervisor_and_web: allClashes.length,
++          late_visible_in_supervisor_review_queue: supervisor.late.length,
+           refusals,
+           audit_entries_by_phone_authors: phoneAudit.length,
+           on_web: { locations: webPlaces.length, assets: webAssets.length },
