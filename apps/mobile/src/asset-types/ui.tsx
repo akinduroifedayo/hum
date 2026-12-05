@@ -17,10 +17,10 @@ import {
 } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { segmentedLook } from "../primitives.ts";
+import { useBack } from "../shell/back-handler.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { useBack } from "../sites/ui";
 import { fieldForm, typePage, typesScreen } from "./copy.ts";
 
 /**

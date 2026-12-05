@@ -29,13 +29,14 @@ import { Alert, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Segments } from "../asset-types/ui";
 import type { AuditAccess } from "../audit/ui";
+import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import { fabSize, largeTextScale } from "../shell/layout.ts";
 import type { Connection, ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { refused } from "../sites/copy.ts";
 import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
-import { Banner, BarIcon, Snackbar, useBack } from "../sites/ui";
+import { Banner, BarIcon, Snackbar } from "../sites/ui";
 import { AddPersonSheet } from "./AddPersonSheet";
 import { peopleApi } from "./api.ts";
 import {

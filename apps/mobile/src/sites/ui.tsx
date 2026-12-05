@@ -5,13 +5,7 @@ import {
   shadows,
   spacing,
 } from "@hum/tokens";
-import { useEffect } from "react";
-import {
-  BackHandler,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../shell/icons";
 import {
@@ -24,17 +18,6 @@ import { SyncPill } from "../shell/parts";
 import { type ShellStatus, syncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { bar, noConnection } from "./copy.ts";
-
-export function useBack(onBack: () => void, enabled = true) {
-  useEffect(() => {
-    if (!enabled) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      onBack();
-      return true;
-    });
-    return () => sub.remove();
-  }, [enabled, onBack]);
-}
 
 export function BarButton({
   label,

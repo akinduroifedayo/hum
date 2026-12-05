@@ -79,6 +79,33 @@
           }
         }
       }
+    },
+    {
+      "includes": ["apps/mobile/src/shell/back-handler.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": "off"
+          }
+        }
+      }
     }
-  ]
+  ],
+  "linter": {
+    "rules": {
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "react-native": {
+                "importNames": ["BackHandler"],
+                "message": "Use useBack() from apps/mobile/src/shell/back-handler.ts; only that file owns BackHandler, so the screen on top gets Android Back (#192, #246, #248)."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 }

@@ -31,6 +31,7 @@ import {
   Note,
   useBackground,
 } from "../auth/ui";
+import { useBack } from "../shell/back-handler.ts";
 import { useShell } from "../shell/ui";
 import type { SitesApi } from "./api.ts";
 import { showDiscardSheet } from "./ask-discard";
@@ -42,13 +43,7 @@ import {
   type SiteFormState,
   saveRequest,
 } from "./form.ts";
-import {
-  BarButton,
-  BarIcon,
-  NoConnectionBanner,
-  ScreenBar,
-  useBack,
-} from "./ui";
+import { BarButton, BarIcon, NoConnectionBanner, ScreenBar } from "./ui";
 
 export function SiteForm({
   start,
