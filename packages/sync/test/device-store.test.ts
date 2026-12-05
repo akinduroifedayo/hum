@@ -145,6 +145,40 @@ function runAndKill(dbPath: string, mode: "edit" | "upload") {
   assert.equal(child.signal, "SIGKILL", child.stderr);
 }
 
+describe("device sync sends equipment flag photos", () => {
+  it("drains queued photos in small batches without advancing later changes", async () => {
+    const store = seededStore();
+    try {
+      const changes = Array.from({ length: 5 }, (_, index) => [
+        store.create("equipment_flag_photo", SITE, { data: "/9j/AA==" }),
+        store.create("equipment_flag", SITE, { name: `Flag ${index + 1}` }),
+      ]).flat();
+      const server = new ScriptedServer();
+      server.answer = ({ changes }) =>
+        changes.map((change) => applied(change, 1, {}));
+
+      assert.equal(await new SyncEngine(store, server).push(), true);
+      assert.deepEqual(
+        server.pushes.map(
+          ({ changes }) =>
+            changes.filter(({ table }) => table === "equipment_flag_photo")
+              .length,
+        ),
+        [2, 2, 1],
+      );
+      assert.deepEqual(
+        server.pushes.flatMap(({ changes }) =>
+          changes.map(({ change_id }) => change_id),
+        ),
+        changes.map(({ change_id }) => change_id),
+      );
+      assert.equal(store.pendingCount(), 0);
+    } finally {
+      store.close();
+    }
+  });
+});
+
 describe("device store: saved on the device first", () => {
   it("a change survives the app being killed before it is sent", async () => {
     const dbPath = tempDbPath();

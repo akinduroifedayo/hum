@@ -1,6 +1,8 @@
 import type { DeviceStore } from "./store.ts";
 import { type Transport, TransportError } from "./transport.ts";
 
+const MAX_FLAG_PHOTOS_PER_PUSH = 2;
+
 /**
  * Moves changes between the device store and the server. Every step is safe
  * to cut off at any point: an unanswered change stays in the outbox and is
@@ -22,7 +24,14 @@ export class SyncEngine {
     if (signal?.aborted) return false;
     this.store.queueSaved();
     for (;;) {
-      const batch = this.store.oldestQueuedPerRecord(this.batchSize);
+      const queued = this.store.oldestQueuedPerRecord(this.batchSize);
+      let photos = 0;
+      const firstDeferred = queued.findIndex(
+        (change) =>
+          change.table === "equipment_flag_photo" &&
+          ++photos > MAX_FLAG_PHOTOS_PER_PUSH,
+      );
+      const batch = firstDeferred < 0 ? queued : queued.slice(0, firstDeferred);
       if (batch.length === 0) return true;
       const ids = batch.map((c) => c.change_id);
       this.store.markUploading(ids);
