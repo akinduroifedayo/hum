@@ -14,7 +14,34 @@ describe("sync registry", () => {
       ["label_print", "printQrLabels"],
       ["equipment_flag_photo", "flagEquipment"],
       ["equipment_flag", "flagEquipment"],
+      ["work_order", "editWorkOrders"],
     ]);
+  });
+
+  it("a Planner makes a work order; its status and place are set once, and every move is a whole command with its role row (#155)", () => {
+    const order = SYNC_REGISTRY.find((t) => t.table === "work_order");
+    assert.ok(order && "needs" in order);
+    assert.deepEqual(order.ops, ["create", "update", "command"]);
+    assert.equal(order.creates, "planWorkOrders");
+    assert.deepEqual(order.createOnly, ["asset_id", "location_id", "status"]);
+    for (const owned of ["status", "code", "site_id", "status_since"])
+      assert.ok(!order.writable.includes(owned), owned);
+    assert.deepEqual(order.commands, {
+      plan: "planWorkOrders",
+      schedule: "planWorkOrders",
+      start: "startAndCompleteWork",
+      complete: "startAndCompleteWork",
+      close: "closeWorkOrders",
+      back: "moveBackOrCancelWorkOrders",
+      cancel: "moveBackOrCancelWorkOrders",
+      reopen: "closeWorkOrders",
+    });
+    for (const table of ["work_order_event", "work_sub_type"])
+      assert.deepEqual(
+        SYNC_REGISTRY.find((t) => t.table === table)?.ops,
+        [],
+        table,
+      );
   });
 
   it("a flag is raised as a create, and changes after only as whole commands (#98)", () => {

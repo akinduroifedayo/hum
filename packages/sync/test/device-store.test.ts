@@ -581,6 +581,42 @@ describe("device store: receipts and pulls", () => {
     store.close();
   });
 
+  it("keeps company-wide rows, such as work order sub-types, when the site that brought them is left or downloaded again", () => {
+    const store = seededStore();
+    const subType = {
+      table: "work_sub_type",
+      row: {
+        id: "5b1e0c2d-3f4a-4b5c-8d6e-7f8091a2b3c4",
+        organisation_id: ORG,
+        work_type: "corrective",
+        name: "Belts and drives",
+        deleted_at: null,
+        version: 1,
+        field_versions: {},
+      },
+    };
+    store.applyPull(
+      pullOf(
+        [SITE, [siteRow(SITE, 1, { name: "North Plant" })]],
+        [
+          OTHER_SITE,
+          [siteRow(OTHER_SITE, 1, { name: "South Plant" }), subType],
+        ],
+      ),
+    );
+    store.applyPull(pullOf([SITE, []]));
+    assert.deepEqual(
+      store.records("work_sub_type").map((r) => r.data.name),
+      ["Belts and drives"],
+    );
+    store.startRedownload(SITE);
+    store.applyPull(
+      pullOf([SITE, [siteRow(SITE, 2, { name: "North Plant" })]]),
+    );
+    assert.equal(store.records("work_sub_type").length, 1);
+    store.close();
+  });
+
   it("a created record shows at once and gives way to the server's copy", async () => {
     const store = seededStore();
     const { record_id } = store.create("site", SITE, { name: "New one" });

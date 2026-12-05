@@ -3,6 +3,7 @@ import {
   assetCommandAction,
   conflictCommandAction,
   flagCommandAction,
+  workOrderMoveAction,
 } from "@hum/session";
 import type { Op } from "./protocol.ts";
 
@@ -12,8 +13,13 @@ interface TableBase {
   scope: "self" | "site_id";
 }
 
-/** Devices only read it. `addOnly`: an add-only table, whose rows never change. */
-interface ReadOnlyTable extends TableBase {
+/**
+ * Devices only read it. `addOnly`: an add-only table, whose rows never
+ * change. A company-wide table (scope "organisation") reaches every site's
+ * pull from its organisation, and the device keeps it apart from any site.
+ */
+interface ReadOnlyTable extends Omit<TableBase, "scope"> {
+  scope: TableBase["scope"] | "organisation";
   ops: readonly [];
   writable: readonly [];
   addOnly?: true;
@@ -32,6 +38,8 @@ interface WritableTable extends TableBase {
    * change arrives. "membership": any member may write (test registries).
    */
   needs: Action | "membership";
+  /** The role table row a create needs, when it isn't `needs`. */
+  creates?: Action;
   /**
    * With op `command`: each command kind a device may send, and the role
    * table row it needs (instead of `needs`).
@@ -127,4 +135,45 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     writable: [],
     addOnly: true,
   },
+  // The company's work order sub-types (WO rule 5). Changed online only.
+  {
+    table: "work_sub_type",
+    scope: "organisation",
+    ops: [],
+    writable: [],
+  },
+  // Work orders (#155): made by a Planner, fields edited by field (WO rule
+  // 19), and every status move only as a whole command with its role row.
+  {
+    table: "work_order",
+    scope: "site_id",
+    ops: ["create", "update", "command"],
+    writable: [
+      "title",
+      "work_type",
+      "sub_type_id",
+      "description",
+      "estimated_hours",
+    ],
+    createOnly: ["asset_id", "location_id", "status"],
+    needs: "editWorkOrders",
+    creates: "planWorkOrders",
+    commands: workOrderMoveAction,
+  },
+  // Each status a work order entered, with its date, author and reason.
+  {
+    table: "work_order_event",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+    addOnly: true,
+  },
 ];
+
+/** The role table row a change needs on a writable table, before any command's own. */
+export function needsFor(
+  entry: Extract<SyncedTable, { needs: unknown }>,
+  op: Op,
+): Action | "membership" {
+  return op === "create" && entry.creates ? entry.creates : entry.needs;
+}

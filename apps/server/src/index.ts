@@ -19,6 +19,7 @@ import { createLocationsService } from "./locations.ts";
 import { createPeopleService } from "./people.ts";
 import { createSitesService } from "./sites.ts";
 import { createSyncService } from "./sync.ts";
+import { createWorkOrdersService } from "./work-orders.ts";
 
 const port = Number(process.env.PORT ?? 4000);
 const hostname = process.env.HOST ?? "127.0.0.1";
@@ -81,6 +82,7 @@ const services = databaseUrl
       conflicts: createConflictsService({ pool }),
       ai: createAiService({ pool, config: aiConfig }),
       flags: createFlagsService({ pool }),
+      workOrders: createWorkOrdersService({ pool }),
       people: createPeopleService({ pool, auth }),
       labels: createLabelsService({ pool, fonts: labelFonts }),
     }
