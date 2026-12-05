@@ -1,5 +1,7 @@
 # Hum
 
+The only table of Hum's check rules: each rule and what fails when it is broken. When a correction repeats, fix it at the highest level that works (architecture, then types, then a lint whose error names the fix, then a test) and add its row here. A rule that nothing enforces is a repeat. Drop a row once its mistake can't happen. An exception goes on the offending line with a reason, an expiry date and Ife's approval.
+
 ## Rules and what enforces them
 
 | Rule | Enforced by |
@@ -20,7 +22,6 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 ## Conventions
 
 - Keep route handlers pure: pass I/O in (copy `createApp({ checkDatabase })` in `apps/server/src/app.ts`) so tests use `app.request()` without a network.
-- Apps reach Hum only through `humFetch`: web `apps/web/src/api-call.ts` (usually via `createCaller`), phone `apps/mobile/src/auth/server.ts` (usually via `apiCaller`). Every write Hum answers moves its write signal (`writeSignal`, `humWrites`), and every record's Activity loads again from it, so a screen passes no version to `useRecordActivity`. Biome's `noRestrictedGlobals` refuses the global `fetch` anywhere else in `apps/web/src` and `apps/mobile/src`; `test/write-signal.test.ts` in each app checks the signal.
 - Put logic a UI needs in a plain `.ts` module and test that (copy `apps/web/src/health.ts`), rather than adding a browser test harness.
 - Biome owns formatting and lint for code and JSON. It skips `proofs/`, Markdown and the generated `packages/tokens/tokens.css`.
 - Phone text is `HumText` (`apps/mobile/src/shell/ui.tsx`). A clamp is `lines={{ normal, large }}` (`Lines` in `shell/layout.ts`), each a count or `"wrap"`, with `large` applying from `largeTextScale`: names wrap there; a count, code, chip or bar item that keeps its line says why on the line above.
