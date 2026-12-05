@@ -341,8 +341,13 @@ describe("audit entries", () => {
         ["Field edits", 4],
         ["State and moves", 0],
         ["Flags", 0],
+        ["Work", 0],
         ["Conflicts", 1],
       ],
+    );
+    assert.deepEqual(
+      kindChips("work_order", {}, 3).map((c) => c.label),
+      ["All", "Work", "Conflicts"],
     );
     assert.deepEqual(
       kindChips("person", {}, 2).map((c) => c.label),

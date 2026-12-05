@@ -23,6 +23,7 @@ function servedRoutes(): string[] {
       conflicts: unused,
       ai: unused,
       flags: unused,
+      workOrders: unused,
     },
   });
   return [

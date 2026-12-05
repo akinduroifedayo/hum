@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../shell/icons";
 import {
+  barText,
   chevronOnly,
   screenBarPillLayout,
   touchTarget,
@@ -71,7 +72,7 @@ export function BarButton({
         <HumText
           type="body-large"
           color={colors.focus}
-          maxScale={platform === "ios" ? 1 : undefined}
+          maxScale={barText.maxScale[platform]}
           style={strong && styles.strong}
         >
           {label}
@@ -98,14 +99,20 @@ export function BarIcon({
   );
 }
 
+/**
+ * `placeholder`: the title stands in for a code not given yet, so it is
+ * muted and screen readers hear `placeholder` instead.
+ */
 export function ScreenBar({
   title,
+  placeholder,
   leading,
   trailing,
   status,
   action,
 }: {
   title: string | null;
+  placeholder?: string;
   leading: React.ReactNode;
   trailing?: React.ReactNode;
   status?: ShellStatus;
@@ -115,17 +122,25 @@ export function ScreenBar({
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const ios = platform === "ios";
+  const pill = status && syncPill(status.sync);
   const layout =
-    status &&
+    pill &&
     screenBarPillLayout({
       platform,
       fontScale,
       windowWidth: width - insets.left - insets.right,
       action: action?.label ?? "",
       trailing: trailing !== undefined,
-      pillLabel: syncPill(status.sync).label,
+      pillLabel: pill.label,
+      pillWord: pill.word,
     });
-  const end = action ? <BarButton {...action} /> : trailing;
+  const end = action ? (
+    <View style={[styles.actionSlot, layout && { minWidth: layout.action }]}>
+      <BarButton {...action} />
+    </View>
+  ) : (
+    trailing
+  );
   return (
     <View
       style={[
@@ -137,8 +152,9 @@ export function ScreenBar({
       {title && (!layout || layout.title) ? (
         <HumText
           type={ios ? "title-section" : "title-page"}
-          color={colors.textPrimary}
+          color={placeholder ? colors.textMuted : colors.textPrimary}
           accessibilityRole="header"
+          accessibilityLabel={placeholder}
           numberOfLines={1}
           maxScale={ios ? 1 : undefined}
           style={[styles.fill, ios ? styles.centre : styles.androidTitle]}
@@ -308,6 +324,7 @@ const styles = StyleSheet.create({
   toEnd: { alignSelf: "flex-end" },
   end: { alignItems: "flex-end" },
   androidEnd: { paddingRight: spacing.md },
+  actionSlot: { flexShrink: 0, alignItems: "flex-end" },
   inlineStatus: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   barButton: {
     flexDirection: "row",

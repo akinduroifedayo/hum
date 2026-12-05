@@ -116,6 +116,16 @@ import { mayOpenSite, withSavedSite } from "./sites/open.ts";
 import { SitesScreen } from "./sites/SitesScreen";
 import { openPhoneStore } from "./sync";
 import { type LaneStatus, type SyncLane, syncLane } from "./sync/lane.ts";
+import {
+  createWorkOrder,
+  discardRefusal,
+  editWorkOrder,
+  eventsOf,
+  moveWorkOrder,
+  subTypesOf,
+  workOrdersOf,
+} from "./work-orders/store.ts";
+import type { PhoneWorkOrders } from "./work-orders/WorkOrdersScreen";
 
 const next = <T,>(items: readonly T[], item: T) =>
   items[(items.indexOf(item) + 1) % items.length] as T;
@@ -415,11 +425,11 @@ export function SignedIn({
         })
       : [];
   }, [ready, mayReadRecords, siteId, revision, types, me.id, me.name]);
-  const flagActor = {
-    id: me.id,
-    name: me.name,
-    role: session ? currentRole(session) : null,
-  };
+  const actorRole = session ? currentRole(session) : null;
+  const flagActor = useMemo(
+    () => ({ id: me.id, name: me.name, role: actorRole }),
+    [me.id, me.name, actorRole],
+  );
   const mayFlag = session !== null && mayHere(session, "flagEquipment");
   const mayHandleFlags =
     session !== null && mayHere(session, "handleEquipmentFlag");
@@ -446,6 +456,16 @@ export function SignedIn({
       mayHandleFlags,
     ],
   );
+  const workOrderData = useMemo(() => {
+    void revision;
+    return ready && mayReadRecords && siteId && store.current
+      ? workOrdersOf(store.current, siteId, flagActor)
+      : { orders: [], pending: [] };
+  }, [ready, mayReadRecords, siteId, revision, flagActor]);
+  const subTypes = useMemo(() => {
+    void revision;
+    return ready && store.current ? subTypesOf(store.current) : [];
+  }, [ready, revision]);
   const flagTip = useMemo(
     () => phoneFlagTip(server, personId),
     [server, personId],
@@ -1000,13 +1020,52 @@ export function SignedIn({
           onSaved: () => {},
         }
       : undefined;
+  const written = <R extends { ok: boolean }>(result: R): R => {
+    if (result.ok) onLocalWrite();
+    return result;
+  };
+  const workOrders: PhoneWorkOrders | undefined =
+    opened && mayReadRecords
+      ? {
+          orders: workOrderData.orders,
+          subTypes,
+          eventsOf: (id) => eventsOf(opened, id, workOrderData.pending),
+          assets: assetNodes,
+          places: nodes.map((node) => ({
+            id: node.id,
+            name: node.name,
+            code: node.code,
+            path: flagTree.locations
+              .path(node.id)
+              .map((l) => l.name)
+              .join(" › "),
+          })),
+          siteName: currentSite(session).name,
+          timeZone: currentSite(session).time_zone,
+          may: (action) => mayHere(shown, action),
+          create: (input) =>
+            written(createWorkOrder(opened, currentSite(session).id, input)),
+          edit: (id, changes) => written(editWorkOrder(opened, id, changes)),
+          move: (id, move) => written(moveWorkOrder(opened, id, move)),
+          discard: (order) => {
+            if (!order.refusal) return;
+            discardRefusal(opened, order.refusal);
+            onLocalWrite();
+          },
+          review: (table, id) => reviewOf(opened, inbox, table, id),
+          late: (table, id) => lateOf(opened, inbox, table, id),
+          audit: recordAudit,
+          revision,
+        }
+      : undefined;
   const live = liveStatus({
     ...syncStatus,
     pending: storeStatus.status === "ready" ? storeStatus.pending : 0,
     needsReview:
       nodes.filter((n) => n.sync === "needs_review").length +
       assetNodes.filter((a) => a.sync === "needs_review").length +
-      flagNodes.filter((f) => f.sync === "needs_review").length,
+      flagNodes.filter((f) => f.sync === "needs_review").length +
+      workOrderData.orders.filter((w) => w.sync === "needs_review").length,
     syncedAt: profile.syncedAt,
     now: Date.now(),
   });
@@ -1049,6 +1108,7 @@ export function SignedIn({
         onRetrySync={() => lane.current?.sync("try-again")}
         locations={locations}
         flags={flags}
+        workOrders={workOrders}
         keptPhotos={
           opened
             ? {

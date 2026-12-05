@@ -10,15 +10,19 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  type AcceptEffect,
   acceptEffect,
   type ConflictCommand,
   correctionFor,
   type FlagCommand,
+  isNoteEffect,
+  LATE_ENTRY_REOPEN_REASON,
   type LateReason,
   parseAssetCommand,
   parseConflictCommand,
   parseFlagCommand,
   parseLateChoice,
+  parseWorkOrderMove,
   UNDO_MS,
 } from "@hum/session";
 import {
@@ -26,6 +30,7 @@ import {
   type ConflictRef,
   CursorRefused,
   type Json,
+  needsFor,
   type PullPage,
   type PullRequest,
   type PullResponse,
@@ -55,6 +60,10 @@ import {
   undoWindow,
 } from "./conflicts.ts";
 import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
+import {
+  applyWorkOrderCommand,
+  type WorkOrderCommandError,
+} from "./work-orders.ts";
 
 /**
  * The person's access ended while their push was on its way: a session
@@ -110,6 +119,12 @@ function ident(name: string): string {
 
 function scopeColumn(entry: SyncedTable): string {
   return entry.scope === "self" ? "id" : "site_id";
+}
+
+function inSite(entry: SyncedTable, site: string): string {
+  return entry.scope === "organisation"
+    ? `x.organisation_id = (SELECT organisation_id FROM site WHERE id = ${site})`
+    : `x.${scopeColumn(entry)} = ${site}`;
 }
 
 function isDataError(err: unknown): err is pg.DatabaseError {
@@ -213,7 +228,10 @@ function changedSinceSeenAndDiffers(
   );
 }
 
-function commandRefusal(change: Change, result: AssetCommandError): Receipt {
+function commandRefusal(
+  change: Change,
+  result: AssetCommandError | WorkOrderCommandError,
+): Receipt {
   switch (result.error) {
     case "not_found":
       return refuse(change, "unknown_record");
@@ -298,6 +316,11 @@ type ConflictRecord = {
 };
 
 /** A decided late entry whose Undo time hasn't been made final (`0017_review_undo.sql`). */
+function lifecycleOf(record: JsonRow | undefined): string | null {
+  const value = record?.state ?? record?.status;
+  return typeof value === "string" ? value : null;
+}
+
 function pendingDecision(c: ConflictRecord): boolean {
   return (
     c.route === "review_queue" &&
@@ -307,7 +330,58 @@ function pendingDecision(c: ConflictRecord): boolean {
 }
 
 /** Tables whose changes can arrive late (#77). A label print is a physical fact: it applies on arrival (WO rule 18). */
-const LATE_TABLES: ReadonlySet<string> = new Set(["asset", "location"]);
+const LATE_TABLES: ReadonlySet<string> = new Set([
+  "asset",
+  "location",
+  "work_order",
+]);
+
+interface RecordCommand {
+  kind: string;
+  apply(
+    tx: ActorTx,
+    personId: string,
+    recordId: string,
+    siteId: string,
+    madeAt: Date | null,
+  ): Promise<
+    | { row: Pick<RecordFields, "version" | "field_versions"> }
+    | AssetCommandError
+    | WorkOrderCommandError
+  >;
+}
+
+function recordCommand(
+  table: string,
+  fields: Record<string, Json>,
+): RecordCommand | null {
+  if (table === "asset") {
+    const command = parseAssetCommand(fields);
+    return (
+      command && {
+        kind: command.kind,
+        apply: (tx, person, id, site, at) =>
+          applyAssetCommand(tx, person, id, command, site, at),
+      }
+    );
+  }
+  if (table === "work_order") {
+    const move = parseWorkOrderMove(fields);
+    return (
+      move && {
+        kind: move.kind,
+        apply: (tx, person, id, site, at) =>
+          applyWorkOrderCommand(tx, person, id, move, site, at),
+      }
+    );
+  }
+  return null;
+}
+
+const COMMAND_SHOWS: Record<string, readonly string[]> = {
+  asset: ["state", "location_id", "parent_id", "criticality"],
+  work_order: ["status"],
+};
 
 /** Why a change is late, and since when by Hum's clock; null when it isn't. */
 type Lateness = { reason: LateReason; at: Date } | null;
@@ -519,8 +593,7 @@ export function createSyncService({
     author: Author,
   ): Promise<Receipt> {
     if (entry.table === "equipment_flag") return flagCommand(tx, who, change);
-    const parsed =
-      entry.table === "asset" ? parseAssetCommand(change.fields) : null;
+    const parsed = recordCommand(entry.table, change.fields);
     const needs =
       parsed && "commands" in entry ? entry.commands?.[parsed.kind] : undefined;
     if (!parsed || !needs) return refuse(change, "invalid", "bad_request");
@@ -536,11 +609,10 @@ export function createSyncService({
     }
     await tx.client.query("SAVEPOINT apply_change");
     try {
-      const result = await applyAssetCommand(
+      const result = await parsed.apply(
         tx,
         who.person_id,
         change.record_id,
-        parsed,
         change.site_id,
         deviceTime(change.made_at),
       );
@@ -1040,6 +1112,19 @@ export function createSyncService({
       const retiredAt = asset.rows[0]?.retired_at;
       if (retiredAt) return { reason: "retired", at: retiredAt };
     }
+    if (entry.table === "work_order" && change.op === "update") {
+      const order = await tx.client.query<{
+        status: string;
+        status_since: Date;
+      }>(
+        `SELECT status, status_since FROM work_order
+         WHERE id = $1 AND site_id = $2 FOR NO KEY UPDATE`,
+        [change.record_id, change.site_id],
+      );
+      const locked = order.rows[0];
+      if (locked?.status === "closed" || locked?.status === "cancelled")
+        return { reason: locked.status, at: locked.status_since };
+    }
     if (!(await queuedBeforeAccessEnded(tx, who, change, author))) return null;
     return { reason: "access_ended", at: await accessEndedAt(tx, who) };
   }
@@ -1082,7 +1167,7 @@ export function createSyncService({
     const current = record?.row;
     const shown =
       change.op === "command"
-        ? ["state", "location_id", "parent_id", "criticality"]
+        ? (COMMAND_SHOWS[entry.table] ?? [])
         : Object.keys(change.fields);
     const was =
       current && Object.fromEntries(shown.map((f) => [f, current[f] ?? null]));
@@ -1145,7 +1230,7 @@ export function createSyncService({
         [conflict.record_id, conflict.site_id],
       );
       const record = found.rows[0]?.row;
-      const state = typeof record?.state === "string" ? record.state : null;
+      const state = lifecycleOf(record);
       const effect = acceptEffect(
         {
           late_reason: conflict.late_reason ?? "retired",
@@ -1158,7 +1243,7 @@ export function createSyncService({
         (record?.version ?? 0) !== command.seen
       )
         return refuse(change, "invalid", "review_changed");
-      if (effect === "note") resolution = "noted";
+      if (isNoteEffect(effect)) resolution = "noted";
       else {
         // Checked now so the reviewer hears at once, written only when the
         // Undo time is over (`finalize`): an undone accept changed nothing.
@@ -1167,6 +1252,7 @@ export function createSyncService({
           // Over the version the reviewer saw: nothing clashes, every field is written.
           sent: { ...sent, base: record?.field_versions ?? {} },
           decision: change,
+          effect,
         });
         await tx.client.query("ROLLBACK TO SAVEPOINT review_check");
         if (refusal) return refusal;
@@ -1300,19 +1386,21 @@ export function createSyncService({
         [conflict.record_id, conflict.site_id],
       );
       const record = found.rows[0]?.row;
-      const state = typeof record?.state === "string" ? record.state : null;
+      const state = lifecycleOf(record);
+      const effect = acceptEffect(
+        {
+          late_reason: conflict.late_reason ?? "retired",
+          table_name: conflict.table_name,
+        },
+        state,
+      );
       const applies =
         (record?.version ?? 0) === command.seen &&
-        acceptEffect(
-          {
-            late_reason: conflict.late_reason ?? "retired",
-            table_name: conflict.table_name,
-          },
-          state,
-        ) === "apply" &&
+        !isNoteEffect(effect) &&
         (await applyAsAuthor(tx, who, held, entry, conflict, {
           sent: { ...sent, base: record?.field_versions ?? {} },
           decision,
+          effect,
         })) === null;
       if (!applies) {
         await tx.client.query("ROLLBACK TO SAVEPOINT apply_decision");
@@ -1396,7 +1484,15 @@ export function createSyncService({
     held: HeldRoles,
     entry: WritableTable,
     conflict: ConflictRecord,
-    { sent, decision }: { sent: Change; decision: Change },
+    {
+      sent,
+      decision,
+      effect,
+    }: {
+      sent: Change;
+      decision: Change;
+      effect: Exclude<AcceptEffect, "keep_as_note" | "attach_as_note">;
+    },
   ): Promise<Receipt | null> {
     const author = conflict.client_person_id;
     const authorHeld = await rolesAt(tx.client, author, conflict.site_id);
@@ -1408,16 +1504,18 @@ export function createSyncService({
         authorHeld,
       });
     const parsed =
-      sent.op === "command" && entry.table === "asset"
-        ? parseAssetCommand(sent.fields)
-        : null;
+      sent.op === "command" ? recordCommand(entry.table, sent.fields) : null;
     const needs =
       sent.op === "command"
         ? parsed && entry.commands?.[parsed.kind]
-        : entry.needs;
+        : needsFor(entry, sent.op);
     if (!needs) return refuse(decision, "invalid", "bad_request");
     if (needs !== "membership" && !mayDo(authorHeld, needs))
       return refuse(decision, "not_allowed", "author_not_allowed");
+    if (effect === "reopen_then_apply") {
+      const reopened = await reopenForLateEntry(tx, who, conflict, decision);
+      if (reopened) return reopened;
+    }
     return withAuthorAuditContext(
       tx,
       who,
@@ -1426,11 +1524,10 @@ export function createSyncService({
       { sent, decision },
       async (authorTx, madeAt) => {
         if (parsed) {
-          const result = await applyAssetCommand(
+          const result = await parsed.apply(
             authorTx,
             author,
             sent.record_id,
-            parsed,
             sent.site_id,
             madeAt,
           );
@@ -1452,6 +1549,23 @@ export function createSyncService({
           : null;
       },
     );
+  }
+
+  async function reopenForLateEntry(
+    tx: ActorTx,
+    who: Identity,
+    conflict: ConflictRecord,
+    decision: Change,
+  ): Promise<Receipt | null> {
+    const reopened = await applyWorkOrderCommand(
+      tx,
+      who.person_id,
+      conflict.record_id,
+      { kind: "reopen", from: "closed", reason: LATE_ENTRY_REOPEN_REASON },
+      conflict.site_id,
+      deviceTime(decision.made_at),
+    );
+    return "error" in reopened ? commandRefusal(decision, reopened) : null;
   }
 
   async function settleAsAuthor(
@@ -1594,10 +1708,11 @@ export function createSyncService({
       return entry.table === "sync_conflict"
         ? conflictCommand(tx, who, change, author)
         : command(tx, who, entry, change, author);
-    if (entry.needs !== "membership") {
+    const needs = needsFor(entry, change.op);
+    if (needs !== "membership") {
       const held = await rolesAt(tx.client, who.person_id, change.site_id);
-      if (!mayDo(held, entry.needs)) return refuse(change, "not_allowed");
-      await actAs(tx, held, entry.needs, {
+      if (!mayDo(held, needs)) return refuse(change, "not_allowed");
+      await actAs(tx, held, needs, {
         siteId: change.site_id,
         madeAt: deviceTime(change.made_at),
       });
@@ -1699,7 +1814,7 @@ export function createSyncService({
   })();
   const pageSql = (() => {
     const where = (t: SyncedTable) =>
-      `WHERE x.${scopeColumn(t)} = $1 AND x.sync_txid >= $2::xid8
+      `WHERE ${inSite(t, "$1")} AND x.sync_txid >= $2::xid8
            AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)${
              FLAG_TABLES.has(t.table)
                ? `\n           AND (${params.handles}::boolean OR x.created_by = ${params.person}::text)`

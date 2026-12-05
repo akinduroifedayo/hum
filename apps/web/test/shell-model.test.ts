@@ -47,11 +47,11 @@ function onScreenStrings(): string[] {
 }
 
 describe("dock modules", () => {
-  it("keeps the design's order with only Assets built", () => {
+  it("keeps the design's order with Work orders and Assets built", () => {
     assert.deepEqual(
       modules.map((m) => [m.label, m.built]),
       [
-        ["Work orders", false],
+        ["Work orders", true],
         ["PMs", false],
         ["Assets", true],
         ["Parts", false],
@@ -61,17 +61,14 @@ describe("dock modules", () => {
   });
 
   it("tells a person an unbuilt module comes later, in the design's words", () => {
-    const workOrders = modules[0];
-    assert.ok(workOrders);
-    assert.deepEqual(moduleTooltip(workOrders), {
-      title: "Work orders",
+    const pms = modules[1];
+    assert.ok(pms);
+    assert.deepEqual(moduleTooltip(pms), {
+      title: "PMs",
       badge: "Coming later",
-      body: "Work orders will be added in a later version. Sites, locations, assets, and people are ready now.",
+      body: "PMs will be added in a later version. Sites, locations, assets, and people are ready now.",
     });
-    assert.equal(
-      moduleMessage(workOrders),
-      "Work orders will be added in a later version.",
-    );
+    assert.equal(moduleMessage(pms), "PMs will be added in a later version.");
   });
 
   it("names a built module without a badge and shows no message", () => {

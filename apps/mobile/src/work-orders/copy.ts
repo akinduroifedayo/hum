@@ -1,0 +1,172 @@
+import {
+  type WorkOrderField,
+  type WorkOrderProblem,
+  type WorkOrderStatus,
+  workOrderStatusLabels,
+} from "@hum/session";
+
+export type RefusalReasonText =
+  | "cancelled"
+  | "closed"
+  | "locked"
+  | "moved"
+  | "role"
+  | "invalid"
+  | "gone";
+
+export const workOrderCopy = {
+  workOrders: "Work orders",
+  back: "Work orders",
+  search: "Find a work order",
+  open: (n: number) => `Open ${n}`,
+  closedAndCancelled: (n: number) => `Closed and cancelled ${n}`,
+  views: "Work order views",
+  codeOnUpload: "Code given when it uploads",
+  noCodeYet: "No code yet",
+  noOpenTitle: "All caught up",
+  noOpenBody: (site: string) =>
+    `No open work orders at ${site}. New work shows up here as Approved.`,
+  noClosedTitle: "Nothing closed or cancelled yet",
+  noClosedBody: "Closed and cancelled work orders are kept here for good.",
+  noMatches: (query: string) => `No work orders match “${query}”.`,
+  noReadTitle: "No work orders to show",
+  noReadBody: (site: string) =>
+    `Your role at ${site} doesn’t include work orders.`,
+  newWorkOrder: "New work order",
+
+  status: "Status",
+  since: (when: string) => `since ${when}`,
+  locked: "locked",
+  history: "Status history",
+  notReached: "–",
+  plan: "Plan",
+  asset: "Asset",
+  location: "Location",
+  estimatedDuration: "Estimated duration",
+  problem: "Problem",
+  none: "—",
+  changeStatus: "Change status",
+  reopenAction: "Reopen…",
+  edit: "Edit",
+  activity: "Activity",
+  madeOffline: "Made offline",
+  cancelledBy: (when: string, who: string) => `${when} by ${who}`,
+  cancelledNote: "Locked and kept. It doesn’t count as open work.",
+  cancelledForGood:
+    "A cancelled work order is locked and kept with its history. It can’t be reopened. To do the work later, raise a new work order.",
+  quoted: (text: string) => `“${text}”`,
+
+  noSignal:
+    "No signal. Saved on this phone. It uploads when you’re back online.",
+
+  refusedTitle: "Your change wasn’t applied",
+  refusedMove: (code: string, to: WorkOrderStatus, time: string, why: string) =>
+    `You moved ${code} to ${workOrderStatusLabels[to]} on this phone at ${time}. ${why} Nothing else changed.`,
+  refusedEdit: (code: string, time: string, why: string) =>
+    `You changed ${code} on this phone at ${time}. ${why} Nothing else changed.`,
+  discard: "Discard",
+  why: {
+    cancelled: "It had already been cancelled, and it’s locked.",
+    closed: "It had already been closed, and it’s locked.",
+    locked: "It was already locked when it reached Hum.",
+    moved: "Someone had already moved it, so the move no longer fits.",
+    role: "Your role doesn’t allow that change.",
+    invalid: "Hum couldn’t take one of the values.",
+    gone: "It isn’t at this site any more.",
+  } satisfies Record<RefusalReasonText, string>,
+
+  moveTitle: "Change status",
+  moveHeader: (code: string, from: WorkOrderStatus) =>
+    `Move ${code} from ${workOrderStatusLabels[from]} to`,
+  moveMeta: (code: string, from: WorkOrderStatus, since: string) =>
+    `${code} · ${workOrderStatusLabels[from]} since ${since}`,
+  forward: {
+    planned: "The work is planned. Next it is scheduled.",
+    scheduled: "It’s scheduled. Next someone starts it.",
+    in_progress: "Work starts now.",
+    complete:
+      "The work is done. A supervisor, manager or admin closes it next.",
+    closed:
+      "Locks the work order. A supervisor, manager or admin can reopen it with a reason.",
+  } as Partial<Record<WorkOrderStatus, string>>,
+  backTo: (status: WorkOrderStatus) =>
+    `Back to ${workOrderStatusLabels[status]}…`,
+  requiresReason: "Asks for a reason",
+  cancelAction: "Cancel work order…",
+  cancelEffect: "Cancelled and locked, kept with its history.",
+  sheetFooter: "Each move keeps its own date in the status history.",
+  cancel: "Cancel",
+  moved: (code: string, status: WorkOrderStatus) =>
+    `${code} moved to ${workOrderStatusLabels[status]}.`,
+
+  backTitle: (code: string, status: WorkOrderStatus) =>
+    `Move ${code} back to ${workOrderStatusLabels[status]}?`,
+  backIntro: "The reason stays in Activity.",
+  reason: "Reason",
+  reasonPlaceholder: "Why is it moving back?",
+  moveBack: "Move back",
+  cancelTitle: (code: string) => `Cancel ${code}?`,
+  cancelIntro:
+    "It becomes Cancelled and locked. It stays in Hum with its history and no longer counts as open work. Nothing is deleted.",
+  cancelReason: "Why is this work order cancelled?",
+  cancelReasonBlank: (code: string) =>
+    `Give a reason. People who open ${code} later will see it.`,
+  keepWorkOrder: "Keep work order",
+  cancelWorkOrder: "Cancel work order",
+  cancelled: (code: string) => `${code} cancelled.`,
+  closeTitle: (code: string) => `Close ${code}?`,
+  closeBody:
+    "Closing locks the work order. If something comes up later, a supervisor, manager or admin can reopen it with a reason.",
+  closeWorkOrder: "Close work order",
+  closed: (code: string) => `${code} closed.`,
+  reopenTitle: (code: string) => `Reopen ${code}?`,
+  reopenIntro:
+    "Closed work orders are locked. Reopening unlocks it and moves it back to In progress. The reason stays in its history for good.",
+  keepClosed: "Keep closed",
+  reopenWorkOrder: "Reopen work order",
+  reopened: (code: string) => `${code} reopened. It’s In progress.`,
+  reasonBlank: "Give a reason. It stays in Activity.",
+  reasonLong: "Keep the reason to 500 characters.",
+
+  newTitle: "New work order",
+  editTitle: (code: string) => `Edit ${code}`,
+  create: "Create",
+  save: "Save",
+  close: "Close",
+  workIsOn: "Work is on",
+  anAsset: "An asset",
+  aLocation: "A location",
+  locationNote:
+    "Work on a location with no asset is treated as Crit C when Hum sets priority.",
+  chooseAsset: "Choose an asset",
+  chooseLocation: "Choose a location",
+  pickAsset: "Choose the asset the work is on.",
+  pickLocation: "Choose the location the work is on.",
+  workType: "Work type",
+  subType: "Sub-type",
+  noSubType: "None",
+  title: "Title",
+  hoursLabel: "Estimated duration (hours)",
+  hoursHelp: "For example 2.5",
+  problemOptional: "Problem (optional)",
+  formFooter:
+    "Starts as Approved, open in the planner’s queue. Saved on this phone first, then synced.",
+  editFooter: "Saved on this phone first, then synced. Changes go in Activity.",
+  createdToast: "Work order saved. It gets its code when it uploads.",
+  savedToast: (code: string) => `${code} saved.`,
+  problems: {
+    title_blank: "Give the work order a title so people can find it.",
+    title_too_long: "Keep the title to 200 characters.",
+    description_too_long: "Keep the problem to 4,000 characters.",
+    estimated_hours_not_hours: "Give the hours as a number above 0, like 2.5.",
+    reason_blank: "Give a reason. It stays in Activity.",
+    reason_too_long: "Keep the reason to 500 characters.",
+  } as Partial<Record<`${WorkOrderField}_${WorkOrderProblem}`, string>>,
+
+  openWork: "Open work",
+  workHistory: "Work history",
+  includesChildren: (n: number) =>
+    `Includes its ${n} child ${n === 1 ? "asset" : "assets"}`,
+  noOpenWork: "No open work on this asset.",
+  noWorkHistory: "No closed or cancelled work yet.",
+} as const;

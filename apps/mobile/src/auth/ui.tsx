@@ -89,17 +89,23 @@ export function PrimaryButton({
   loadingLabel,
   loading = false,
   disabled = false,
+  tone = "primary",
   onPress,
 }: {
   label: string;
   loadingLabel?: string;
   loading?: boolean;
   disabled?: boolean;
+  /** `destructive` is the redline fill for an action that ends something. */
+  tone?: "primary" | "destructive";
   onPress: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, scheme } = useShell();
   const ios = platform === "ios";
   const shown = loading && loadingLabel ? loadingLabel : label;
+  const destructive = tone === "destructive";
+  const fg =
+    destructive && scheme === "dark" ? colors.dock : colors.ctaPrimaryFg;
   return (
     <Press
       label={shown}
@@ -110,19 +116,13 @@ export function PrimaryButton({
         {
           minHeight: look[platform].primary,
           borderRadius: ios ? radius.lg : radius.pill,
-          backgroundColor: colors.ctaPrimaryBg,
+          backgroundColor: destructive ? colors.redline : colors.ctaPrimaryBg,
           opacity: disabled ? disabledOpacity : 1,
         },
       ]}
     >
-      {loading ? (
-        <ActivityIndicator size="small" color={colors.ctaPrimaryFg} />
-      ) : null}
-      <HumText
-        type="body-large"
-        color={colors.ctaPrimaryFg}
-        style={styles.strong}
-      >
+      {loading ? <ActivityIndicator size="small" color={fg} /> : null}
+      <HumText type="body-large" color={fg} style={styles.strong}>
         {shown}
       </HumText>
     </Press>

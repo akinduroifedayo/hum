@@ -406,11 +406,15 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Invite a contractor guest (assets rule 8) | no | no | no | no | yes | no | yes | yes | yes |
 | Create and edit sites | no | no | no | no | no | no | no | no | yes |
 | Create, assign and schedule work orders (technicians still create on-the-spot work, WO rule 4) | no | no | no | no | yes | no | no | no | no |
+| Edit a work order's title, work type, sub-type, description and estimate | no | no | no | no | yes | no | no | no | no |
+| Start a work order and mark it Complete (until assignment narrows it to assignees and leads, WO rule 8) | no | no | yes | yes | yes | no | yes | no | no |
+| Close a work order, and reopen a Closed one with a reason (WO rule 12) | no | no | no | no | no | no | yes | yes | yes |
+| Move a work order back one status, or cancel it, with a reason (WO rule 24) | no | no | no | no | yes | no | yes | no | no |
 | Triage requests and pick their urgency | no | no | no | no | yes | no | no | no | no |
 | Build checklists and save checklist templates | no | no | no | no | yes | no | no | no | no |
 | Confirm a close-out for a technician who cannot (WO rule 11) | no | no | no | no | yes | no | yes | yes | yes |
 
-The four work order rows are Ife's picks of 2026-12-03 (Q8: "Planner owns it"; close-out: "Also Planner"). Inviting a contractor guest is Ife's pick of 2026-12-03 ("Also Planner", beside Supervisor, Manager and Admin). Other work order rows (readiness checks, downtime, locking the week) and the PM, parts and purchasing rows come with their tickets.
+The four work order rows are Ife's picks of 2026-12-03 (Q8: "Planner owns it"; close-out: "Also Planner"). The work order rows from editing to cancelling are the product lead's call of 2026-12-05 (comment on #155): creating and planning a work order also covers Approved to Planned to Scheduled, and until assignment exists any Technician, Team lead, Planner or Supervisor at the site can start and complete work; the assignment ticket narrows that to assignees and leads. Manager and Admin get no other work order actions. Inviting a contractor guest is Ife's pick of 2026-12-03 ("Also Planner", beside Supervisor, Manager and Admin). Other work order rows (readiness checks, downtime, locking the week) and the PM, parts and purchasing rows come with their tickets.
 
 ## Documents and work instructions rules
 

@@ -6,11 +6,13 @@ import { labelCopy } from "../src/labels/copy.ts";
 import {
   barMaxScale,
   barShowsTitle,
+  barText,
   chevronOnly,
   headerLayout,
   iconBarLayout,
   scanBarLayout,
   screenBarPillLayout,
+  touchTarget,
 } from "../src/shell/layout.ts";
 import { type SyncState, syncPill } from "../src/shell/sync.ts";
 
@@ -202,5 +204,84 @@ describe("the sync pill at every text size (#263)", () => {
       title.indexOf("function SearchBox("),
     );
     assert.doesNotMatch(levelTitle, /SyncPill/);
+  });
+
+  it("scrolls Today's and Inbox's large title and site line away, and pins only the bar with the pill", () => {
+    const shell = source("../src/shell/PhoneShell.tsx");
+    const scroll = shell.slice(
+      shell.indexOf("<ScrollView"),
+      shell.indexOf("</ScrollView>"),
+    );
+    const pinned = shell.slice(0, shell.indexOf("<ScrollView"));
+    assert.match(scroll, /<HeaderTitle \{\.\.\.headerProps\} \/>/);
+    assert.doesNotMatch(scroll, /<HeaderBar/);
+    assert.match(pinned, /<HeaderBar \{\.\.\.headerProps\} \/>/);
+    const bar = shell.slice(
+      shell.indexOf("function HeaderBar("),
+      shell.indexOf("function HeaderTitle("),
+    );
+    assert.match(bar, /<SyncPill /);
+    const title = shell.slice(
+      shell.indexOf("function HeaderTitle("),
+      shell.indexOf("function TabItems("),
+    );
+    assert.match(title, /type="large-title"/);
+    assert.match(title, /subtitle/);
+    assert.doesNotMatch(title, /SyncPill/);
+  });
+
+  it("keeps a bar's Edit whole beside the pill at every phone width and text size, iOS and Android", () => {
+    const states: SyncState[] = [
+      { kind: "synced", ago: "just-now" },
+      { kind: "synced", ago: { seconds: 3599 } },
+      { kind: "saved-on-device" },
+      { kind: "queued", count: 12 },
+      { kind: "uploading", done: 10, total: 12 },
+      { kind: "needs-review", count: 3 },
+    ];
+    const phones = {
+      ios: {
+        widths: [375, 390, 402, 430, 440],
+        scales: Object.values(ios),
+      },
+      android: { widths: [360, 393, 412], scales: [1, 1.3, 1.5, 2] },
+    } as const;
+    for (const platform of ["ios", "android"] as const)
+      for (const windowWidth of phones[platform].widths)
+        for (const fontScale of phones[platform].scales)
+          for (const state of states) {
+            const p = syncPill(state);
+            const bar = screenBarPillLayout({
+              platform,
+              fontScale,
+              windowWidth,
+              action: "Edit",
+              trailing: false,
+              pillLabel: p.label,
+              pillWord: p.word,
+            });
+            const at = `${platform} ${windowWidth} at ${fontScale}× with ${p.label}`;
+            assert.ok(bar.titleRoom >= 0, `Edit crowded: ${at}`);
+            assert.ok(bar.action >= touchTarget[platform].size, at);
+            assert.equal(bar.title, barShowsTitle(platform, fontScale), at);
+          }
+  });
+
+  it("lets a bar's text button grow to 1.3× on Android and hold, like the pill", () => {
+    assert.equal(barText.maxScale.android, barMaxScale("android", "pill"));
+    const edit = (fontScale: number) =>
+      screenBarPillLayout({
+        platform: "android",
+        fontScale,
+        windowWidth: 393,
+        action: "Save changes",
+        trailing: false,
+        pillLabel: "Saved on device",
+      }).action;
+    assert.ok(edit(1.3) > edit(1));
+    assert.equal(edit(2), edit(1.3));
+    const sites = source("../src/sites/ui.tsx");
+    assert.match(sites, /maxScale=\{barText\.maxScale\[platform\]\}/);
+    assert.match(sites, /minWidth: layout\.action/);
   });
 });

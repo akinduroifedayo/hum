@@ -77,6 +77,9 @@ import {
 } from "../shell-model.ts";
 import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
 import { managesSites } from "../sites-model.ts";
+import { AssetWork } from "../work-orders/AssetWork.tsx";
+import { WorkOrdersPage } from "../work-orders/WorkOrdersPage.tsx";
+import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { Dock, type ShellPage } from "./Dock.tsx";
 import { Rail } from "./Rail.tsx";
 import { StatusBar } from "./StatusBar.tsx";
@@ -127,6 +130,7 @@ export function Shell({
   conflicts: conflictsProp,
   ai,
   flags: flagsProp,
+  workOrders,
   email,
   sync,
   toast: announced = null,
@@ -150,6 +154,7 @@ export function Shell({
   ai?: { api: AiApi };
   /** Equipment flags (#98): Flags to handle, Your flags and Flag equipment. */
   flags?: { api: FlagsApi };
+  workOrders?: { api: WorkOrdersApi };
   /** The signed-in person's email; the development preview has none. */
   email?: string;
   sync: SyncState;
@@ -169,7 +174,7 @@ export function Shell({
     roleMayEdit,
     online: sites.online,
     onSessionChanged: sites.onSitesChanged,
-    active: page === "assets",
+    active: page === "assets" || page === "work-orders",
   });
   const { load } = locations.state;
 
@@ -318,18 +323,32 @@ export function Shell({
     }
     aiSiteWas.current = site.id;
   }, [lostAi, notify, session, site.id, site.name, setPage]);
+  const [workOrderOpening, setWorkOrderOpening] = useState<string | null>(null);
+  const openWorkOrder = useCallback(
+    (id: string) => {
+      setWorkOrderOpening(id);
+      setPage("work-orders");
+    },
+    [setPage],
+  );
+  const clearWorkOrderOpening = useCallback(
+    () => setWorkOrderOpening(null),
+    [],
+  );
   const settings =
-    page === "people" && !mayPeople
-      ? "sites"
-      : page === "audit" && !mayTrail
-        ? "assets"
-        : page === "conflicts" && !mayInbox
+    page === "work-orders" && !workOrders
+      ? "assets"
+      : page === "people" && !mayPeople
+        ? "sites"
+        : page === "audit" && !mayTrail
           ? "assets"
-          : page === "ai" && !mayAi
-            ? managesSites(session)
-              ? "sites"
-              : "assets"
-            : page;
+          : page === "conflicts" && !mayInbox
+            ? "assets"
+            : page === "ai" && !mayAi
+              ? managesSites(session)
+                ? "sites"
+                : "assets"
+              : page;
 
   const assets = useAssets({
     api: assetsApi,
@@ -339,7 +358,7 @@ export function Shell({
     roleMayEdit,
     online: sites.online,
     onSessionChanged: sites.onSitesChanged,
-    active: settings === "assets",
+    active: settings === "assets" || settings === "work-orders",
     timeZone: site.time_zone,
     personName: session.person.name,
   });
@@ -558,6 +577,8 @@ export function Shell({
           : undefined;
       case "site":
         return managesSites(session) ? () => setPage("sites") : undefined;
+      case "work_order":
+        return workOrders ? () => openWorkOrder(entry.recordId) : undefined;
       default:
         return undefined;
     }
@@ -707,6 +728,10 @@ export function Shell({
   );
 
   const openConflictRecord = (table: string, id: string) => {
+    if (table === "work_order") {
+      openWorkOrder(id);
+      return;
+    }
     setPage("assets");
     if (table === "asset") {
       const row = assets.tree.get(id);
@@ -731,7 +756,33 @@ export function Shell({
             onSignOut={onSignOut}
             inbox={mayInbox ? { count: reviewCount } : undefined}
           />
-          {settings === "conflicts" ? (
+          {settings === "work-orders" && workOrders ? (
+            <WorkOrdersPage
+              key={site.id}
+              session={session}
+              api={workOrders.api}
+              assets={assets.rows}
+              places={flagPlaces}
+              online={sites.online}
+              layout={layout}
+              filterRef={filterRef}
+              drawer={{
+                open: drawerOpen,
+                onOpen: () => setTrayOpen(true),
+                onClose: () => setTrayOpen(false),
+              }}
+              notify={notify}
+              onRefused={sites.onSitesChanged}
+              opening={workOrderOpening}
+              onOpened={clearWorkOrderOpening}
+              onOpenAsset={(id) => {
+                const row = assets.tree.get(id);
+                if (!row) return;
+                setPage("assets");
+                assets.openAsset(row);
+              }}
+            />
+          ) : settings === "conflicts" ? (
             <ConflictInboxPage
               key={site.id}
               conflicts={conflicts}
@@ -908,6 +959,18 @@ export function Shell({
                 selection: labelActions.selection,
               }}
               onFlag={mayFlag && !roleMayEdit ? raiseFlag : undefined}
+              assetWork={
+                workOrders
+                  ? (asset) => (
+                      <AssetWork
+                        api={workOrders.api}
+                        assetId={asset.id}
+                        version={asset.version}
+                        onOpen={openWorkOrder}
+                      />
+                    )
+                  : undefined
+              }
             />
           )}
           {settings !== "assets" || inSheet ? null : rail}

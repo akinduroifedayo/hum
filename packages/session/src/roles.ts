@@ -119,6 +119,27 @@ export const permissions = {
     specRule: "WO rule 4",
     specNote: "technicians still create on-the-spot work",
   },
+  editWorkOrders: {
+    specLabel:
+      "Edit a work order's title, work type, sub-type, description and estimate",
+    allowed: ["Planner"],
+  },
+  startAndCompleteWork: {
+    specLabel: "Start a work order and mark it Complete",
+    allowed: ["Technician", "Team lead", "Planner", "Supervisor"],
+    specRule: "WO rule 8",
+    specNote: "until assignment narrows it to assignees and leads",
+  },
+  closeWorkOrders: {
+    specLabel: "Close a work order, and reopen a Closed one with a reason",
+    allowed: ["Supervisor", "Manager", "Admin"],
+    specRule: "WO rule 12",
+  },
+  moveBackOrCancelWorkOrders: {
+    specLabel: "Move a work order back one status, or cancel it, with a reason",
+    allowed: ["Planner", "Supervisor"],
+    specRule: "WO rule 24",
+  },
   triageRequests: {
     specLabel: "Triage requests and pick their urgency",
     allowed: ["Planner"],

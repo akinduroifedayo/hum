@@ -162,6 +162,9 @@ export interface ConflictsService {
 const RECORD_SQL = `CASE c.table_name
   WHEN 'asset' THEN (SELECT to_jsonb(a) FROM asset a WHERE a.id = c.record_id AND a.site_id = c.site_id)
   WHEN 'location' THEN (SELECT to_jsonb(l) FROM location l WHERE l.id = c.record_id AND l.site_id = c.site_id)
+  WHEN 'work_order' THEN (
+    SELECT to_jsonb(w) || jsonb_build_object('name', w.title, 'state', w.status)
+    FROM work_order w WHERE w.id = c.record_id AND w.site_id = c.site_id)
 END`;
 
 const REFUSAL_RECORD_SQL = `CASE ch.table_name

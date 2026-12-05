@@ -33,6 +33,7 @@ import {
   parseLabelPrintRequest,
   parseLabelToken,
   parseRoleChange,
+  parseWorkOrderMove,
   SESSION_STATUS_PATH,
   type SessionView,
   type SetupField,
@@ -42,6 +43,10 @@ import {
   type SiteDetails,
   type SiteError,
   type SiteInput,
+  WORK_ORDER_REFUSALS,
+  type WorkOrderError,
+  type WorkOrderRefusal,
+  workOrderMoveKinds,
 } from "@hum/session";
 import {
   CursorRefused,
@@ -78,6 +83,11 @@ import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
 import type { PeopleService } from "./people.ts";
 import type { SitesService } from "./sites.ts";
 import { AccessEnded, type SyncService } from "./sync.ts";
+import {
+  readNewWorkOrder,
+  readWorkOrderChanges,
+  type WorkOrdersService,
+} from "./work-orders.ts";
 
 export const SESSION_COOKIE = "hum_session";
 // Browsers cap cookie lifetimes near 400 days; the server ends idle sessions
@@ -192,6 +202,18 @@ const FLAG_STATUS = {
   role_refused: 403,
   not_found: 404,
 } as const satisfies Record<FlagError["error"], ContentfulStatusCode>;
+
+const WORK_ORDER_STATUS = {
+  ...(Object.fromEntries(WORK_ORDER_REFUSALS.map((r) => [r, 409])) as Record<
+    WorkOrderRefusal,
+    409
+  >),
+  id_taken: 409,
+  invalid: 400,
+  bad_request: 400,
+  role_refused: 403,
+  not_found: 404,
+} as const satisfies Record<WorkOrderError["error"], ContentfulStatusCode>;
 
 const LABEL_STATUS = {
   bad_request: 400,
@@ -444,6 +466,7 @@ export function createApp({
     ai?: AiService;
     /** Without it, the equipment flag routes don't exist. */
     flags?: FlagsService;
+    workOrders?: WorkOrdersService;
   };
 }) {
   const app = new Hono();
@@ -469,6 +492,7 @@ export function createApp({
     conflicts,
     ai,
     flags,
+    workOrders,
   } = services;
 
   app.use("/api/*", csrf());
@@ -982,6 +1006,75 @@ export function createApp({
       if ("answer" in req) return req.answer;
       const result = await flags.forAsset(req.personId, req.id);
       return "error" in result ? flagError(c, result) : c.json(result);
+    });
+  }
+
+  if (workOrders) {
+    const workOrderError = (c: Context, error: WorkOrderError) =>
+      c.json(error, WORK_ORDER_STATUS[error.error]);
+
+    const workOrderRequest = async (c: Context, param: "siteId" | "id") => {
+      const who = await identify(c);
+      if (!who.ok) return { answer: deny(c, who.error, 401) };
+      const id = c.req.param(param) ?? "";
+      if (!UUID.test(id))
+        return { answer: workOrderError(c, { error: "not_found" }) };
+      return { personId: who.identity.person_id, id: id.toLowerCase() };
+    };
+
+    app.get("/api/sites/:siteId/work-orders", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.list(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    app.post("/api/sites/:siteId/work-orders", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const input = readNewWorkOrder(await readBody(c));
+      if ("error" in input) return workOrderError(c, input);
+      const result = await workOrders.create(req.personId, req.id, input);
+      if ("error" in result) return workOrderError(c, result);
+      return c.json(result.detail, result.created ? 201 : 200);
+    });
+
+    app.get("/api/work-orders/:id", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.detail(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    app.patch("/api/work-orders/:id", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const changes = readWorkOrderChanges(await readBody(c));
+      if ("error" in changes) return workOrderError(c, changes);
+      const result = await workOrders.update(req.personId, req.id, changes);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    for (const kind of workOrderMoveKinds)
+      app.post(`/api/work-orders/:id/${kind}`, async (c) => {
+        const req = await workOrderRequest(c, "id");
+        if ("answer" in req) return req.answer;
+        const body = await readBody(c);
+        const move = parseWorkOrderMove(
+          body !== null && typeof body === "object" && !Array.isArray(body)
+            ? { ...body, kind }
+            : null,
+        );
+        if (!move) return workOrderError(c, { error: "bad_request" });
+        const result = await workOrders.command(req.personId, req.id, move);
+        return "error" in result ? workOrderError(c, result) : c.json(result);
+      });
+
+    app.get("/api/assets/:id/work-orders", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.forAsset(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
     });
   }
 

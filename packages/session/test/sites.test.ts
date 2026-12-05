@@ -10,7 +10,9 @@ import {
   type SitesView,
   siteClock,
   siteDay,
+  siteDayTime,
   siteProblem,
+  siteStepTime,
 } from "../src/sites.ts";
 
 const site: SiteDetails = {
@@ -197,5 +199,34 @@ describe("siteClock", () => {
     assert.equal(siteClock("2026-12-03T15:42:00Z", "America/Chicago"), "09:42");
     assert.equal(siteClock("2026-12-03T22:05:00Z", "America/Chicago"), "16:05");
     assert.equal(siteClock("2026-12-03T00:07:00Z", "UTC"), "00:07");
+  });
+});
+
+describe("siteDayTime and siteStepTime", () => {
+  // A work order event's time as the server sends it; London is on UTC in December.
+  const at = "2026-12-05T07:51:23.456Z";
+
+  it("read a status's start and a step's date the way the work order page shows them", () => {
+    assert.equal(siteDayTime(at, "Europe/London"), "Sat 5 Dec, 07:51");
+    assert.equal(siteStepTime(at, "Europe/London"), "5 Dec 07:51");
+    assert.equal(
+      siteDayTime("2026-12-03T15:12:00.000Z", "America/Chicago"),
+      "Thu 3 Dec, 09:12",
+    );
+  });
+
+  it("keep the time where formatToParts leaves out the hour and minute, as Hermes on iOS does", () => {
+    const real = Intl.DateTimeFormat.prototype.formatToParts;
+    Intl.DateTimeFormat.prototype.formatToParts = function (date) {
+      return real
+        .call(this, date)
+        .filter((p) => p.type !== "hour" && p.type !== "minute");
+    };
+    try {
+      assert.equal(siteDayTime(at, "Europe/London"), "Sat 5 Dec, 07:51");
+      assert.equal(siteStepTime(at, "Europe/London"), "5 Dec 07:51");
+    } finally {
+      Intl.DateTimeFormat.prototype.formatToParts = real;
+    }
   });
 });

@@ -52,6 +52,10 @@ export const inboxCopy = {
   lateEntry: "Late entry",
   afterRetired: "After it was Retired",
   afterAccessEnded: "After access ended",
+  afterClosed: "After it was Closed",
+  afterCancelled: "After it was Cancelled",
+  lateTitleLocked: (status: "Closed" | "Cancelled") =>
+    `Arrived after this work order was ${status}`,
   lateTitleRetired: (noun: string) => `Arrived after this ${noun} was Retired`,
   lateTitleAccess: (name: string) => `Arrived after ${name}’s access ended`,
   lateBody: (name: string, made: string, received: string, waiting: boolean) =>
@@ -77,13 +81,19 @@ export const inboxCopy = {
   recordedOnDevice: "Recorded on the device",
   retiredAt: "Retired",
   accessEndedAt: "Access ended",
+  closedAt: "Closed",
+  cancelledAt: "Cancelled",
   receivedByHum: "Received by Hum",
   keepAsNote: "Keep as note (fields unchanged)",
+  acceptAndReopen: "Accept & reopen",
+  acceptAndAttach: "Accept & attach (status unchanged)",
   accept: "Accept",
   rejectWithReason: "Reject with reason",
   editedFields: "Fields edited",
   valuePicked: (field: string) => `${field} value picked in a clash`,
   editToRetired: "edit to a Retired asset",
+  editToClosed: "edit to a Closed work order",
+  editToCancelled: "edit to a Cancelled work order",
   waitingSupervisor: "waiting for a supervisor",
   sentOutcome: (at: string) => `Sent ${at} · you see the outcome here`,
   outcomeHere: (at: string) => `Sent ${at} · decision available`,
@@ -129,7 +139,11 @@ export const inboxCopy = {
     `Your late entry was rejected: ${reason}`,
 } as const;
 
-const NOUNS: Record<string, string> = { location: "location", asset: "asset" };
+const NOUNS: Record<string, string> = {
+  location: "location",
+  asset: "asset",
+  work_order: "work order",
+};
 
 export const noun = (table: string) => NOUNS[table] ?? "record";
 

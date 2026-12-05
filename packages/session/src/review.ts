@@ -1,7 +1,19 @@
 import { conflictFieldLabel } from "./conflicts.ts";
 import { isObject } from "./parse.ts";
+import {
+  nextStatus,
+  parseWorkOrderMove,
+  workOrderStatusLabels,
+} from "./work-order-lifecycle.ts";
 
-export type LateReason = "retired" | "access_ended";
+export type LateReason = "retired" | "access_ended" | "closed" | "cancelled";
+
+const LATE_REASONS: readonly LateReason[] = [
+  "retired",
+  "access_ended",
+  "closed",
+  "cancelled",
+];
 
 export type ReviewResolution = "accepted" | "noted" | "rejected";
 
@@ -125,13 +137,13 @@ export function parseReviewRow(row: unknown): ReviewRow | null {
       op !== "update" &&
       op !== "command" &&
       op !== "choice") ||
-    (reason !== "retired" && reason !== "access_ended")
+    !LATE_REASONS.includes(reason as LateReason)
   )
     return null;
   return {
     detail: true,
     ...marker,
-    late_reason: reason,
+    late_reason: reason as LateReason,
     late_at: text(row.late_at) ?? "",
     late_was: isObject(row.late_was) ? row.late_was : null,
     op,
@@ -167,17 +179,44 @@ export function parseReviewRow(row: unknown): ReviewRow | null {
 /**
  * What accepting does (Foundation rules 5 and 14): an entry that arrived on
  * a Retired asset stays a note even if the asset was restored since, and
- * a review decision never changes a Retired asset; anything else is applied.
+ * a review decision never changes a Retired asset.
  */
+export type AcceptEffect =
+  | "keep_as_note"
+  | "attach_as_note"
+  | "reopen_then_apply"
+  | "apply";
+
 export function acceptEffect(
   entry: Pick<ReviewDetail, "late_reason" | "table_name">,
   recordState: string | null,
-): "note" | "apply" {
-  return entry.late_reason === "retired" ||
+): AcceptEffect {
+  if (
+    entry.late_reason === "cancelled" ||
+    (entry.table_name === "work_order" && recordState === "cancelled")
+  )
+    return "attach_as_note";
+  if (
+    entry.late_reason === "retired" ||
     (entry.table_name === "asset" && recordState === "retired")
-    ? "note"
-    : "apply";
+  )
+    return "keep_as_note";
+  if (
+    entry.table_name === "work_order" &&
+    entry.late_reason === "closed" &&
+    recordState === "closed"
+  )
+    return "reopen_then_apply";
+  return "apply";
 }
+
+export function isNoteEffect(
+  effect: AcceptEffect,
+): effect is "keep_as_note" | "attach_as_note" {
+  return effect === "keep_as_note" || effect === "attach_as_note";
+}
+
+export const LATE_ENTRY_REOPEN_REASON = "Late offline entry";
 
 export function lateEntriesOf<T extends ReviewMarker>(
   rows: Iterable<T>,
@@ -226,6 +265,15 @@ function commandValue(fields: Record<string, unknown>, path: string): unknown {
 
 export function wasNowOf(entry: ReviewDetail): WasNow[] {
   const was = entry.late_was;
+  if (entry.op === "command" && entry.table_name === "work_order") {
+    const move = parseWorkOrderMove(entry.fields);
+    const to = move && nextStatus(move.from, move.kind)?.to;
+    const label = (status: unknown) =>
+      typeof status === "string" && status in workOrderStatusLabels
+        ? workOrderStatusLabels[status as keyof typeof workOrderStatusLabels]
+        : null;
+    return [{ field: "Status", was: label(was?.status), now: label(to) }];
+  }
   if (entry.op === "command") {
     const kind = typeof entry.fields.kind === "string" ? entry.fields.kind : "";
     return (COMMAND_FIELDS[kind] ?? []).map(([field, path]) => ({

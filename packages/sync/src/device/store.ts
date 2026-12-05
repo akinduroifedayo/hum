@@ -305,6 +305,16 @@ function hasReviewNotYetPulled(
 
 const CLASH_ROW = "json_extract(row, '$.route') IS NOT 'review_queue'";
 
+const COMPANY_WIDE = "";
+
+function isCompanyWide(table: string, row: ServerRow): boolean {
+  return (
+    table !== "site" &&
+    typeof row.organisation_id === "string" &&
+    row.site_id === undefined
+  );
+}
+
 export class DeviceStore {
   private readonly db: SqlDriver;
   private readonly isOffline: (() => boolean) | undefined;
@@ -765,13 +775,21 @@ export class DeviceStore {
             );
             continue;
           }
+          const companyWide = isCompanyWide(table, row);
+          const target = companyWide ? "server_record" : into;
           this.db.run(
-            `INSERT INTO ${into} (table_name, id, site_id, version, row)
+            `INSERT INTO ${target} (table_name, id, site_id, version, row)
              VALUES (?, ?, ?, ?, ?)
              ON CONFLICT (table_name, id) DO UPDATE
                SET site_id = excluded.site_id, version = excluded.version, row = excluded.row
-               WHERE excluded.version > ${into}.version`,
-            [table, row.id, page.site_id, row.version, JSON.stringify(row)],
+               WHERE excluded.version > ${target}.version`,
+            [
+              table,
+              row.id,
+              companyWide ? COMPANY_WIDE : page.site_id,
+              row.version,
+              JSON.stringify(row),
+            ],
           );
         }
         this.db.run(
@@ -871,7 +889,7 @@ export class DeviceStore {
        UNION SELECT site_id FROM sync_redownload`,
     );
     for (const { site_id } of held) {
-      if (member.has(site_id)) continue;
+      if (member.has(site_id) || site_id === COMPANY_WIDE) continue;
       this.db.run("DELETE FROM server_record WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [site_id]);

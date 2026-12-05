@@ -1,0 +1,1642 @@
+import {
+  type Action,
+  draftChanges,
+  draftOf,
+  draftProblems,
+  emptyDraft,
+  hoursText,
+  isLocked,
+  moveFrom,
+  type NewWorkOrder,
+  searchWorkOrders,
+  siteClock,
+  subTypesFor,
+  type WorkOrderChanges,
+  type WorkOrderDraft,
+  type WorkOrderEvent,
+  type WorkOrderMove,
+  type WorkOrderStatus,
+  type WorkSubType,
+  withWorkType,
+  workOrderLists,
+  workOrderStatusLabels,
+  workTypeLabels,
+  workTypeLine,
+  workTypes,
+} from "@hum/session";
+import { radius, shadows, spacing } from "@hum/tokens";
+import { Children, isValidElement, type ReactNode, useState } from "react";
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Section, Segments } from "../asset-types/ui";
+import {
+  ActivityPanel,
+  type AuditAccess,
+  activityTabLabel,
+  useRecordActivity,
+} from "../audit/ui";
+import { PrimaryButton, TextButton } from "../auth/ui";
+import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
+import { RowPill } from "../locations/LocationRow";
+import { recordPill, stateTag } from "../locations/view.ts";
+import { Icon, type IconName } from "../shell/icons";
+import { largeTextScale, screenMargin, sheetLayout } from "../shell/layout.ts";
+import type { ShellStatus } from "../shell/sync.ts";
+import { HumText, Press, useShell } from "../shell/ui";
+import { BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
+import { workOrderCopy as words } from "./copy.ts";
+import {
+  barCodeOf,
+  cancelReasonOf,
+  codeOf,
+  historyLine,
+  type MoveRow,
+  mayReopen,
+  moveRows,
+  newWorkOrderOf,
+  placeOf,
+  type RefusedCard as RefusedCardView,
+  reasonScreenOf,
+  refusedCardOf,
+  statusLine,
+  stepDots,
+  stepName,
+  stepRows,
+  unbroken,
+} from "./model.ts";
+import type { WorkOrderNode, WorkOrderResult } from "./store.ts";
+
+export interface WorkAssetRef {
+  id: string;
+  name: string;
+  code: string | null;
+  location_id: string;
+  parent_id: string | null;
+  state: string;
+}
+
+export interface PhoneWorkOrders {
+  orders: readonly WorkOrderNode[];
+  subTypes: readonly WorkSubType[];
+  eventsOf: (id: string) => WorkOrderEvent[];
+  assets: readonly WorkAssetRef[];
+  places: readonly {
+    id: string;
+    name: string;
+    code: string | null;
+    path: string;
+  }[];
+  siteName: string;
+  timeZone: string;
+  may: (action: Action) => boolean;
+  create: (input: NewWorkOrder) => WorkOrderResult;
+  edit: (id: string, changes: WorkOrderChanges) => WorkOrderResult;
+  move: (id: string, move: WorkOrderMove) => WorkOrderResult;
+  discard: (order: WorkOrderNode) => void;
+  review: (
+    table: string,
+    id: string,
+  ) => { fields: string[]; itemId: string | null } | null;
+  late: (table: string, id: string) => LateOnRecord | null;
+  audit: AuditAccess | null;
+  revision: number;
+}
+
+export type WorkOrderOpen = { kind: "page"; id: string } | { kind: "new" };
+
+const placeIn = (data: PhoneWorkOrders, w: WorkOrderNode) =>
+  placeOf(w, data.assets, data.places);
+
+function StatusChip({ status }: { status: WorkOrderStatus }) {
+  const { colors } = useShell();
+  const cobalt = status === "in_progress";
+  const lock = status === "cancelled" || status === "closed";
+  return (
+    <View
+      style={[
+        styles.pill,
+        cobalt
+          ? { backgroundColor: colors.focusBg, borderColor: "transparent" }
+          : { borderColor: colors.hairlineStrong },
+      ]}
+    >
+      {status === "complete" ? (
+        <Icon name="check" size={12} color={colors.textPrimary} />
+      ) : lock ? (
+        <Icon name="lock" size={12} color={colors.textSecondary} />
+      ) : null}
+      <HumText
+        type="meta"
+        color={cobalt ? colors.focus : colors.textPrimary}
+        style={styles.strong}
+      >
+        {workOrderStatusLabels[status]}
+      </HumText>
+    </View>
+  );
+}
+
+function SyncTag({ order }: { order: WorkOrderNode }) {
+  if (order.sync === "synced") return null;
+  return <RowPill pill={{ ...stateTag(order.sync), reason: null }} />;
+}
+
+export function WorkOrdersList({
+  data,
+  onOpen,
+}: {
+  data: PhoneWorkOrders;
+  onOpen: (id: string) => void;
+}) {
+  const { colors, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
+  const [view, setView] = useState<"open" | "closed">("open");
+  const [query, setQuery] = useState("");
+  const lists = workOrderLists(data.orders);
+  const rows = searchWorkOrders(
+    view === "open" ? lists.open : lists.closed,
+    query,
+  );
+  return (
+    <View style={styles.stack}>
+      <TextInput
+        accessibilityLabel={words.search}
+        placeholder={words.search}
+        placeholderTextColor={colors.textMuted}
+        value={query}
+        onChangeText={setQuery}
+        selectionColor={colors.focus}
+        style={[
+          styles.input,
+          {
+            color: colors.textPrimary,
+            backgroundColor: colors.surface,
+            borderColor: colors.hairline,
+          },
+        ]}
+      />
+      <View style={styles.chips} accessibilityLabel={words.views}>
+        {(["open", "closed"] as const).map((v) => (
+          <Press
+            key={v}
+            label={
+              v === "open"
+                ? words.open(lists.open.length)
+                : words.closedAndCancelled(lists.closed.length)
+            }
+            state={{ selected: view === v }}
+            onPress={() => setView(v)}
+            style={[
+              styles.chip,
+              {
+                borderColor: view === v ? colors.focus : colors.hairline,
+                backgroundColor: view === v ? colors.focusBg : colors.surface,
+              },
+            ]}
+          >
+            <HumText
+              type="body"
+              color={view === v ? colors.focus : colors.textPrimary}
+            >
+              {v === "open"
+                ? words.open(lists.open.length)
+                : words.closedAndCancelled(lists.closed.length)}
+            </HumText>
+          </Press>
+        ))}
+      </View>
+      {rows.length === 0 ? (
+        <NoWorkOrders
+          icon="check"
+          title={
+            query.trim()
+              ? words.noMatches(query.trim())
+              : view === "open"
+                ? words.noOpenTitle
+                : words.noClosedTitle
+          }
+          body={
+            query.trim()
+              ? null
+              : view === "open"
+                ? words.noOpenBody(data.siteName)
+                : words.noClosedBody
+          }
+        />
+      ) : (
+        <Group>
+          {rows.map((w) => (
+            <Press
+              key={w.id}
+              label={`${codeOf(w)}, ${w.title}, ${workOrderStatusLabels[w.status]}`}
+              onPress={() => onOpen(w.id)}
+              style={[styles.row, large && styles.rowStacked]}
+            >
+              <View style={large ? null : styles.fill}>
+                <HumText type="meta" mono color={colors.textSecondary}>
+                  {unbroken(codeOf(w))}
+                </HumText>
+                <HumText type="body-large" color={colors.textPrimary}>
+                  {unbroken(w.title)}
+                </HumText>
+                <HumText type="body" color={colors.textSecondary}>
+                  {unbroken(placeIn(data, w))}
+                </HumText>
+              </View>
+              <View style={large ? styles.rowEndStacked : styles.rowEnd}>
+                <StatusChip status={w.status} />
+                <SyncTag order={w} />
+              </View>
+            </Press>
+          ))}
+        </Group>
+      )}
+    </View>
+  );
+}
+
+export function NoWorkOrders({
+  icon,
+  title,
+  body,
+}: {
+  icon: IconName;
+  title: string;
+  body: string | null;
+}) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.empty}>
+      <Icon name={icon} size={24} color={colors.textMuted} />
+      <HumText type="body-large" color={colors.textPrimary}>
+        {title}
+      </HumText>
+      {body ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {body}
+        </HumText>
+      ) : null}
+    </View>
+  );
+}
+
+export function WorkOrderScreens({
+  data,
+  status,
+  open,
+  onOpen,
+  onClose,
+  onMessage,
+  onSettle,
+}: {
+  data: PhoneWorkOrders;
+  status: ShellStatus;
+  open: WorkOrderOpen;
+  onOpen: (open: WorkOrderOpen | null) => void;
+  onClose: () => void;
+  onMessage: (text: string) => void;
+  onSettle: (itemId: string) => void;
+}) {
+  if (open.kind === "new")
+    return (
+      <WorkOrderForm
+        data={data}
+        order={null}
+        onCancel={onClose}
+        onSaved={(id) => {
+          onMessage(words.createdToast);
+          onOpen({ kind: "page", id });
+        }}
+      />
+    );
+  const order = data.orders.find((w) => w.id === open.id);
+  if (!order) return null;
+  return (
+    <WorkOrderPage
+      data={data}
+      status={status}
+      order={order}
+      onClose={onClose}
+      onMessage={onMessage}
+      onSettle={onSettle}
+    />
+  );
+}
+
+type Step =
+  | { kind: "page" }
+  | { kind: "sheet" }
+  | { kind: "reason"; move: "back" | "cancel" | "reopen"; to: WorkOrderStatus }
+  | { kind: "edit" }
+  | { kind: "activity" };
+
+function WorkOrderPage({
+  data,
+  status,
+  order,
+  onClose,
+  onMessage,
+  onSettle,
+}: {
+  data: PhoneWorkOrders;
+  status: ShellStatus;
+  order: WorkOrderNode;
+  onClose: () => void;
+  onMessage: (text: string) => void;
+  onSettle: (itemId: string) => void;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const insets = useSafeAreaInsets();
+  const ios = platform === "ios";
+  const [step, setStep] = useState<Step>({ kind: "page" });
+  const back = () =>
+    step.kind === "page" ? onClose() : setStep({ kind: "page" });
+  useBack(back);
+  const events = data.eventsOf(order.id);
+  const rows = moveRows(order.status, data.may);
+  const reopenable =
+    order.status === "closed" && mayReopen(order.status, data.may);
+  const editable = !isLocked(order.status) && data.may("editWorkOrders");
+  const code = codeOf(order);
+  const typeLine = ` · ${workTypeLine(order, data.subTypes)}`;
+  const refused = refusedCardOf(
+    order,
+    events,
+    data.review("work_order", order.id),
+    data.timeZone,
+  );
+  const activity = useRecordActivity(
+    data.audit,
+    "work_order",
+    order.version > 0 ? order.id : "",
+    data.revision,
+    order.version,
+  );
+
+  const queue = (move: WorkOrderMove, done: string) => {
+    const result = data.move(order.id, move);
+    if (result.ok) {
+      setStep({ kind: "page" });
+      onMessage(done);
+    }
+    return result;
+  };
+  const pick = (row: MoveRow) => {
+    if (row.kind === "close") {
+      setStep({ kind: "page" });
+      Alert.alert(words.closeTitle(code), words.closeBody, [
+        { text: words.cancel, style: "cancel" },
+        {
+          text: words.closeWorkOrder,
+          onPress: () =>
+            queue(moveFrom(order.status, "close"), words.closed(code)),
+        },
+      ]);
+      return;
+    }
+    if (row.kind === "back" || row.kind === "cancel") {
+      setStep({ kind: "reason", move: row.kind, to: row.to });
+      return;
+    }
+    queue(moveFrom(order.status, row.kind), words.moved(code, row.to));
+  };
+
+  return (
+    <Modal
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={back}
+    >
+      <View
+        importantForAccessibility={
+          step.kind === "reason" ? "no-hide-descendants" : "auto"
+        }
+        style={[styles.fill, { backgroundColor: colors.canvas }]}
+      >
+        <ScreenBar
+          title={ios ? null : unbroken(barCodeOf(order))}
+          placeholder={order.code === null ? code : undefined}
+          leading={
+            ios ? (
+              <BarButton
+                label={words.back}
+                icon="chevron-left"
+                onPress={step.kind === "activity" ? back : onClose}
+              />
+            ) : (
+              <BarIcon
+                label={words.back}
+                icon="arrow-left"
+                onPress={step.kind === "activity" ? back : onClose}
+              />
+            )
+          }
+          status={status}
+          action={
+            editable && step.kind !== "activity"
+              ? {
+                  label: words.edit,
+                  align: "end",
+                  onPress: () => setStep({ kind: "edit" }),
+                }
+              : undefined
+          }
+        />
+        <ScrollView
+          style={styles.fill}
+          contentContainerStyle={[
+            styles.body,
+            { paddingBottom: spacing["3xl"] },
+          ]}
+        >
+          {step.kind === "activity" && data.audit ? (
+            <ActivityPanel
+              activity={activity}
+              access={data.audit}
+              name={order.title}
+              code={order.code}
+            />
+          ) : (
+            <>
+              <View style={styles.titleBlock}>
+                <View style={styles.metaRow}>
+                  <HumText type="meta" color={colors.textSecondary}>
+                    <HumText
+                      type="meta"
+                      mono={order.code !== null}
+                      color={
+                        order.code === null
+                          ? colors.textMuted
+                          : colors.textSecondary
+                      }
+                    >
+                      {unbroken(code)}
+                    </HumText>
+                    {typeLine}
+                  </HumText>
+                  <RowPill
+                    pill={recordPill(
+                      order.sync === "synced"
+                        ? null
+                        : { ...stateTag(order.sync), reason: null },
+                    )}
+                  />
+                </View>
+                <HumText
+                  type="large-title"
+                  color={colors.textPrimary}
+                  accessibilityRole="header"
+                  style={styles.title}
+                >
+                  {unbroken(order.title)}
+                </HumText>
+                <HumText type="body" color={colors.textSecondary}>
+                  {unbroken(placeIn(data, order))}
+                </HumText>
+              </View>
+              {order.sync === "saved_on_device" ? (
+                <HumText type="body" color={colors.amberText}>
+                  {words.noSignal}
+                </HumText>
+              ) : null}
+              {refused.card ? (
+                <RefusedCard
+                  card={refused.card}
+                  onDiscard={() => data.discard(order)}
+                  onSettle={onSettle}
+                />
+              ) : null}
+              <ReviewBanner
+                table="work_order"
+                review={refused.banner}
+                late={data.late("work_order", order.id)}
+                onSettle={onSettle}
+              />
+              <StatusCard
+                order={order}
+                events={events}
+                timeZone={data.timeZone}
+              />
+              <Group title={words.plan}>
+                <Fact
+                  label={order.asset_id ? words.asset : words.location}
+                  value={placeIn(data, order)}
+                />
+                <Fact
+                  label={words.estimatedDuration}
+                  value={
+                    order.estimated_hours === null
+                      ? words.none
+                      : hoursText(order.estimated_hours)
+                  }
+                />
+                <Fact
+                  label={words.problem}
+                  value={order.description ?? words.none}
+                />
+              </Group>
+            </>
+          )}
+        </ScrollView>
+        {step.kind === "activity" ? null : (
+          <View
+            style={[
+              styles.footer,
+              fontScale >= 1.5 && styles.footerStacked,
+              {
+                paddingBottom: insets.bottom + spacing.md,
+                borderTopColor: colors.hairline,
+                backgroundColor: colors.canvas,
+              },
+            ]}
+          >
+            {data.audit && order.version > 0 ? (
+              <TextButton
+                label={activityTabLabel(activity)}
+                onPress={() => setStep({ kind: "activity" })}
+              />
+            ) : null}
+            {reopenable ? (
+              <View style={styles.fill}>
+                <PrimaryButton
+                  label={words.reopenAction}
+                  onPress={() =>
+                    setStep({
+                      kind: "reason",
+                      move: "reopen",
+                      to: "in_progress",
+                    })
+                  }
+                />
+              </View>
+            ) : rows.length > 0 ? (
+              <View style={styles.fill}>
+                <PrimaryButton
+                  label={words.changeStatus}
+                  onPress={() => setStep({ kind: "sheet" })}
+                />
+              </View>
+            ) : null}
+          </View>
+        )}
+      </View>
+      {step.kind === "sheet" ? (
+        <MoveSheet
+          order={order}
+          rows={rows}
+          timeZone={data.timeZone}
+          onPick={pick}
+          onClose={back}
+        />
+      ) : null}
+      {step.kind === "reason" ? (
+        <ReasonScreen
+          code={code}
+          meta={words.moveMeta(
+            code,
+            order.status,
+            siteClock(order.status_since, data.timeZone),
+          )}
+          move={step.move}
+          to={step.to}
+          onCancel={back}
+          onSubmit={(reason) =>
+            queue(
+              moveFrom(order.status, step.move, reason),
+              step.move === "cancel"
+                ? words.cancelled(code)
+                : step.move === "reopen"
+                  ? words.reopened(code)
+                  : words.moved(code, step.to),
+            )
+          }
+        />
+      ) : null}
+      {step.kind === "edit" ? (
+        <WorkOrderForm
+          data={data}
+          order={order}
+          onCancel={back}
+          onSaved={() => {
+            setStep({ kind: "page" });
+            onMessage(words.savedToast(code));
+          }}
+        />
+      ) : null}
+    </Modal>
+  );
+}
+
+function RefusedCard({
+  card,
+  onDiscard,
+  onSettle,
+}: {
+  card: RefusedCardView;
+  onDiscard: () => void;
+  onSettle: (itemId: string) => void;
+}) {
+  const { colors } = useShell();
+  const { settleId } = card;
+  return (
+    <View
+      accessibilityRole="alert"
+      style={[styles.refused, { backgroundColor: colors.redlineBg }]}
+    >
+      <View style={styles.refusedTitle}>
+        <Icon name="alert" size={18} color={colors.redlineText} />
+        <HumText
+          type="body-large"
+          color={colors.redlineText}
+          style={[styles.fill, styles.strong]}
+        >
+          {card.title}
+        </HumText>
+      </View>
+      <HumText type="body" color={colors.textPrimary}>
+        {card.body}
+      </HumText>
+      <View style={styles.refusedActions}>
+        {card.actions.map((a) => (
+          <TextButton
+            key={a.kind}
+            label={a.label}
+            align="start"
+            onPress={
+              a.kind === "settle" && settleId
+                ? () => onSettle(settleId)
+                : onDiscard
+            }
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function StatusCard({
+  order,
+  events,
+  timeZone,
+}: {
+  order: WorkOrderNode;
+  events: readonly WorkOrderEvent[];
+  timeZone: string;
+}) {
+  const { colors } = useShell();
+  const cancelled = order.status === "cancelled";
+  const reason = cancelled ? cancelReasonOf(events) : null;
+  return (
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
+      ]}
+    >
+      <View style={styles.statusRow}>
+        <HumText type="meta" color={colors.textSecondary}>
+          {words.status}
+        </HumText>
+        <StatusChip status={order.status} />
+      </View>
+      <HumText type="body" color={colors.textSecondary}>
+        {statusLine(order, events, timeZone)}
+      </HumText>
+      {reason ? (
+        <HumText type="body-large" color={colors.textPrimary}>
+          {words.quoted(reason)}
+        </HumText>
+      ) : null}
+      {cancelled ? (
+        <>
+          <HumText type="body" color={colors.textSecondary}>
+            {words.cancelledNote}
+          </HumText>
+          <HumText type="meta" mono color={colors.textMuted}>
+            {historyLine(events, timeZone)}
+          </HumText>
+        </>
+      ) : (
+        <View accessibilityLabel={words.history} style={styles.history}>
+          {stepRows(order.status, events, timeZone).map((s) => {
+            const dot = stepDots[s.state];
+            const future = s.state === "future";
+            return (
+              <View key={s.status} style={styles.historyRow}>
+                <View style={styles.dotSlot}>
+                  <View
+                    style={{
+                      width: dot.size,
+                      height: dot.size,
+                      borderRadius: radius.pill,
+                      borderWidth: dot.ring,
+                      borderColor:
+                        s.state === "current"
+                          ? colors.focus
+                          : colors.hairlineStrong,
+                      backgroundColor: dot.filled
+                        ? colors.textPrimary
+                        : undefined,
+                    }}
+                  />
+                </View>
+                <HumText
+                  type="body"
+                  color={future ? colors.textMuted : colors.textPrimary}
+                  numberOfLines={stepName.lines}
+                  style={[styles.shrink, !future && styles.strong]}
+                >
+                  {s.label}
+                </HumText>
+                <View style={styles.stepDetail}>
+                  {s.offline ? (
+                    <HumText type="meta" mono color={colors.textMuted}>
+                      {words.madeOffline}
+                    </HumText>
+                  ) : null}
+                  <HumText type="meta" mono color={colors.textSecondary}>
+                    {s.date}
+                  </HumText>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function MoveSheet({
+  order,
+  rows,
+  timeZone,
+  onPick,
+  onClose,
+}: {
+  order: WorkOrderNode;
+  rows: readonly MoveRow[];
+  timeZone: string;
+  onPick: (row: MoveRow) => void;
+  onClose: () => void;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const ios = platform === "ios";
+  const fit = sheetLayout(platform, fontScale);
+  const tallest = height - insets.top - spacing.sm;
+  const code = codeOf(order);
+  return (
+    <Modal transparent animationType="slide" onRequestClose={onClose}>
+      <Press label={words.cancel} onPress={onClose} style={styles.scrim}>
+        <View />
+      </Press>
+      <View
+        style={[
+          styles.sheet,
+          {
+            backgroundColor: ios ? colors.canvas : colors.surface,
+            paddingBottom: insets.bottom + spacing.md,
+            maxHeight: tallest,
+          },
+          fit.detent === "large" && { height: tallest },
+        ]}
+      >
+        {ios ? null : (
+          <View
+            style={[styles.handle, { backgroundColor: colors.hairlineStrong }]}
+          />
+        )}
+        {fit.cancel === "top" ? (
+          <View style={styles.sheetBar}>
+            <BarButton label={words.cancel} onPress={onClose} />
+          </View>
+        ) : null}
+        <HumText
+          type={ios && fit.detent === "large" ? "title-page" : "body-large"}
+          color={colors.textPrimary}
+          accessibilityRole="header"
+          style={styles.strong}
+        >
+          {ios ? words.moveHeader(code, order.status) : words.moveTitle}
+        </HumText>
+        <ScrollView
+          style={styles.sheetRows}
+          contentContainerStyle={styles.stack}
+        >
+          {ios ? null : (
+            <HumText type="meta" mono color={colors.textSecondary}>
+              {words.moveMeta(
+                code,
+                order.status,
+                siteClock(order.status_since, timeZone),
+              )}
+            </HumText>
+          )}
+          <Group>
+            {rows.map((row) => (
+              <Press
+                key={row.kind}
+                label={`${row.label}. ${row.effect}`}
+                onPress={() => onPick(row)}
+                style={styles.row}
+              >
+                <View style={styles.fill}>
+                  <HumText
+                    type="body-large"
+                    color={
+                      row.kind === "cancel"
+                        ? colors.redlineText
+                        : colors.textPrimary
+                    }
+                    style={styles.strong}
+                  >
+                    {row.label}
+                  </HumText>
+                  <HumText type="body" color={colors.textSecondary}>
+                    {row.effect}
+                  </HumText>
+                </View>
+                {row.kind === "cancel" ? null : (
+                  <Icon
+                    name="chevron-right"
+                    size={16}
+                    color={colors.textMuted}
+                  />
+                )}
+              </Press>
+            ))}
+          </Group>
+          {ios ? null : (
+            <HumText type="body" color={colors.textSecondary}>
+              {words.sheetFooter}
+            </HumText>
+          )}
+        </ScrollView>
+        {fit.cancel === "bottom" ? (
+          <TextButton label={words.cancel} onPress={onClose} />
+        ) : null}
+      </View>
+    </Modal>
+  );
+}
+
+/**
+ * A move that needs a reason: an iOS form sheet, or on Android a Material
+ * full-screen dialog (144-29) drawn in the work order's own window, so it
+ * never opens behind the Change status sheet as that sheet slides away.
+ */
+function ReasonScreen({
+  code,
+  meta,
+  move,
+  to,
+  onCancel,
+  onSubmit,
+}: {
+  code: string;
+  meta: string;
+  move: "back" | "cancel" | "reopen";
+  to: WorkOrderStatus;
+  onCancel: () => void;
+  onSubmit: (reason: string) => WorkOrderResult;
+}) {
+  const { colors, platform } = useShell();
+  const insets = useSafeAreaInsets();
+  const ios = platform === "ios";
+  const [reason, setReason] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const text = reasonScreenOf(move, code, to);
+  const submit = () => {
+    const result = onSubmit(reason);
+    if (!result.ok)
+      setProblem(
+        result.problem === "too_long"
+          ? words.reasonLong
+          : move === "cancel"
+            ? words.cancelReasonBlank(code)
+            : words.reasonBlank,
+      );
+  };
+  const dialog = (
+    <KeyboardAvoidingView
+      behavior="padding"
+      style={[
+        styles.fill,
+        {
+          backgroundColor: colors.canvas,
+          paddingTop: ios ? spacing.md : insets.top,
+        },
+      ]}
+    >
+      <View style={styles.nav}>
+        <Press label={text.keep} onPress={onCancel} style={styles.navButton}>
+          <Icon name="close" size={22} color={colors.textPrimary} />
+        </Press>
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          accessibilityRole="header"
+          style={[styles.fill, styles.strong]}
+        >
+          {text.title}
+        </HumText>
+      </View>
+      <ScrollView
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+      >
+        {ios ? null : (
+          <HumText type="meta" mono color={colors.textSecondary}>
+            {meta}
+          </HumText>
+        )}
+        <HumText type="body" color={colors.textSecondary}>
+          {text.intro}
+        </HumText>
+        <Input
+          label={text.label}
+          value={reason}
+          onChange={setReason}
+          multiline
+          error={problem}
+        />
+      </ScrollView>
+      <View
+        style={[
+          styles.formFooter,
+          { paddingBottom: insets.bottom + spacing.md },
+        ]}
+      >
+        <PrimaryButton label={text.act} tone={text.tone} onPress={submit} />
+        <TextButton label={text.keep} tone="neutral" onPress={onCancel} />
+      </View>
+    </KeyboardAvoidingView>
+  );
+  if (!ios) return <View style={StyleSheet.absoluteFill}>{dialog}</View>;
+  return (
+    <Modal
+      animationType="slide"
+      presentationStyle="formSheet"
+      onRequestClose={onCancel}
+    >
+      {dialog}
+    </Modal>
+  );
+}
+
+function WorkOrderForm({
+  data,
+  order,
+  onCancel,
+  onSaved,
+}: {
+  data: PhoneWorkOrders;
+  order: WorkOrderNode | null;
+  onCancel: () => void;
+  onSaved: (id: string) => void;
+}) {
+  const { colors, platform } = useShell();
+  const insets = useSafeAreaInsets();
+  const ios = platform === "ios";
+  const editing = order !== null;
+  const [draft, setDraft] = useState<WorkOrderDraft>(() =>
+    order ? draftOf(order) : emptyDraft(),
+  );
+  const [tried, setTried] = useState(false);
+  const set = (patch: Partial<WorkOrderDraft>) =>
+    setDraft((was) => ({ ...was, ...patch }));
+  const problems = tried ? draftProblems(draft, editing) : {};
+  const subs = subTypesFor(data.subTypes, draft.work_type);
+  const save = () => {
+    setTried(true);
+    if (Object.keys(draftProblems(draft, editing)).length > 0) return;
+    if (order) {
+      const result = data.edit(order.id, draftChanges(draft, order));
+      if (result.ok) onSaved(order.id);
+      return;
+    }
+    const input = newWorkOrderOf(draft, data.assets);
+    if (!input) return;
+    const result = data.create(input);
+    if (result.ok) onSaved(result.id);
+  };
+  const title = order ? words.editTitle(codeOf(order)) : words.newTitle;
+  const act = editing ? words.save : words.create;
+  return (
+    <Modal
+      animationType="slide"
+      presentationStyle={ios ? "formSheet" : "fullScreen"}
+      onRequestClose={onCancel}
+    >
+      <KeyboardAvoidingView
+        behavior="padding"
+        style={[
+          styles.fill,
+          {
+            backgroundColor: colors.canvas,
+            paddingTop: ios ? spacing.md : insets.top,
+          },
+        ]}
+      >
+        <View style={styles.nav}>
+          {ios ? (
+            <BarButton label={words.cancel} onPress={onCancel} />
+          ) : (
+            <Press
+              label={words.close}
+              onPress={onCancel}
+              style={styles.navButton}
+            >
+              <Icon name="close" size={22} color={colors.textPrimary} />
+            </Press>
+          )}
+          <HumText
+            type="body-large"
+            color={colors.textPrimary}
+            accessibilityRole="header"
+            style={[styles.fill, styles.strong, ios && styles.centred]}
+          >
+            {title}
+          </HumText>
+          <BarButton label={act} strong align="end" onPress={save} />
+        </View>
+        <ScrollView
+          contentContainerStyle={[
+            styles.body,
+            { paddingBottom: insets.bottom + spacing["3xl"] },
+          ]}
+          keyboardShouldPersistTaps="handled"
+        >
+          {editing ? null : (
+            <>
+              <HumText type="body" color={colors.textSecondary}>
+                {words.workIsOn}
+              </HumText>
+              <Segments
+                label={words.workIsOn}
+                value={draft.on}
+                onChange={(on) => set({ on })}
+                choices={[
+                  { value: "asset", label: words.anAsset },
+                  { value: "location", label: words.aLocation },
+                ]}
+              />
+              {draft.on === "asset" ? (
+                <Choice
+                  label={words.asset}
+                  value={draft.asset_id}
+                  placeholder={words.chooseAsset}
+                  error={problems.place ? words.pickAsset : null}
+                  options={data.assets
+                    .filter((a) => a.state !== "retired")
+                    .map((a) => ({
+                      value: a.id,
+                      label: a.name,
+                      sub: a.code ?? undefined,
+                    }))}
+                  onChange={(asset_id) => set({ asset_id })}
+                />
+              ) : (
+                <>
+                  <HumText type="body" color={colors.textSecondary}>
+                    {words.locationNote}
+                  </HumText>
+                  <Choice
+                    label={words.location}
+                    value={draft.location_id}
+                    placeholder={words.chooseLocation}
+                    error={problems.place ? words.pickLocation : null}
+                    options={data.places.map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                      sub: p.path || undefined,
+                    }))}
+                    onChange={(location_id) => set({ location_id })}
+                  />
+                </>
+              )}
+            </>
+          )}
+          <Choice
+            label={words.workType}
+            value={draft.work_type}
+            options={workTypes.map((t) => ({
+              value: t,
+              label: workTypeLabels[t],
+            }))}
+            onChange={(t) =>
+              setDraft((was) => withWorkType(was, t, data.subTypes))
+            }
+          />
+          {subs.length > 0 ? (
+            <Choice
+              label={words.subType}
+              value={draft.sub_type_id}
+              options={[
+                { value: null, label: words.noSubType },
+                ...subs.map((s) => ({ value: s.id, label: s.name })),
+              ]}
+              onChange={(sub_type_id) => set({ sub_type_id })}
+            />
+          ) : null}
+          <Input
+            label={words.title}
+            value={draft.title}
+            onChange={(title) => set({ title })}
+            error={
+              problems.title ? words.problems[`title_${problems.title}`] : null
+            }
+          />
+          <Input
+            label={words.hoursLabel}
+            help={words.hoursHelp}
+            value={draft.hours}
+            keyboard="decimal-pad"
+            onChange={(hours) => set({ hours })}
+            error={
+              problems.hours ? words.problems.estimated_hours_not_hours : null
+            }
+          />
+          <Input
+            label={words.problemOptional}
+            value={draft.description}
+            multiline
+            onChange={(description) => set({ description })}
+            error={
+              problems.description ? words.problems.description_too_long : null
+            }
+          />
+          <HumText type="body" color={colors.textSecondary}>
+            {editing ? words.editFooter : words.formFooter}
+          </HumText>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+export function AssetWorkSection({
+  open,
+  history,
+  childAssets,
+  reasonOf,
+  onOpen,
+}: {
+  open: readonly WorkOrderNode[];
+  history: readonly WorkOrderNode[];
+  childAssets: number;
+  /** A Cancelled work order's reason, shown in quotes (#144-14). */
+  reasonOf: (id: string) => string | null;
+  onOpen: (id: string) => void;
+}) {
+  const { colors, platform } = useShell();
+  const rows = (list: readonly WorkOrderNode[]) =>
+    list.map((w) => {
+      const cancelled = w.status === "cancelled";
+      const reason = cancelled ? reasonOf(w.id) : null;
+      return (
+        <Press
+          key={w.id}
+          label={[codeOf(w), w.title, reason].filter(Boolean).join(", ")}
+          onPress={() => onOpen(w.id)}
+          style={[styles.row, styles.assetRow]}
+        >
+          <View style={styles.fill}>
+            <HumText
+              type="meta"
+              mono
+              color={cancelled ? colors.textMuted : colors.textSecondary}
+            >
+              {unbroken(codeOf(w))}
+            </HumText>
+            <HumText
+              type="body-large"
+              color={cancelled ? colors.textMuted : colors.textPrimary}
+            >
+              {unbroken(w.title)}
+            </HumText>
+            <HumText type="body" color={colors.textSecondary}>
+              {workTypeLabels[w.work_type]}
+            </HumText>
+            {reason ? (
+              <HumText type="body" color={colors.textMuted}>
+                {words.quoted(reason)}
+              </HumText>
+            ) : null}
+          </View>
+          <StatusChip status={w.status} />
+        </Press>
+      );
+    });
+  const note =
+    childAssets > 0 ? words.includesChildren(childAssets) : undefined;
+  return (
+    <View style={[styles.assetWork, platform === "ios" && styles.inset]}>
+      <Section title={words.openWork} count={open.length} foot={note}>
+        {open.length > 0 ? rows(open) : <Empty text={words.noOpenWork} />}
+      </Section>
+      <Section title={words.workHistory} count={history.length} foot={note}>
+        {history.length > 0 ? (
+          rows(history)
+        ) : (
+          <Empty text={words.noWorkHistory} />
+        )}
+      </Section>
+    </View>
+  );
+}
+
+function Empty({ text }: { text: string }) {
+  const { colors } = useShell();
+  return (
+    <View style={[styles.row, styles.assetRow]}>
+      <HumText type="body" color={colors.textSecondary}>
+        {text}
+      </HumText>
+    </View>
+  );
+}
+
+function Group({
+  title,
+  note,
+  children,
+}: {
+  title?: string;
+  note?: string | null;
+  children: ReactNode;
+}) {
+  const { colors } = useShell();
+  const items = Children.toArray(children).filter(isValidElement);
+  return (
+    <View style={styles.group}>
+      {title ? (
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          accessibilityRole="header"
+        >
+          {title}
+        </HumText>
+      ) : null}
+      {note ? (
+        <HumText type="meta" color={colors.textMuted}>
+          {note}
+        </HumText>
+      ) : null}
+      <View
+        style={[
+          styles.groupBox,
+          { backgroundColor: colors.surface, borderColor: colors.hairline },
+        ]}
+      >
+        {items.map((child, i) => (
+          <View key={child.key}>
+            {i > 0 ? (
+              <View
+                style={[styles.divider, { backgroundColor: colors.hairline }]}
+              />
+            ) : null}
+            {child}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.row}>
+      <View style={styles.fill}>
+        <HumText type="body" color={colors.textSecondary}>
+          {label}
+        </HumText>
+        <HumText type="body-large" color={colors.textPrimary}>
+          {value}
+        </HumText>
+      </View>
+    </View>
+  );
+}
+
+function Input({
+  label,
+  help,
+  error,
+  value,
+  onChange,
+  multiline,
+  keyboard,
+}: {
+  label: string;
+  help?: string;
+  error?: string | null;
+  value: string;
+  onChange: (text: string) => void;
+  multiline?: boolean;
+  keyboard?: "decimal-pad";
+}) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.field}>
+      <HumText type="body" color={colors.textSecondary}>
+        {label}
+      </HumText>
+      <TextInput
+        accessibilityLabel={label}
+        value={value}
+        onChangeText={onChange}
+        multiline={multiline}
+        keyboardType={keyboard}
+        selectionColor={colors.focus}
+        style={[
+          styles.input,
+          multiline && styles.multiline,
+          {
+            color: colors.textPrimary,
+            backgroundColor: colors.surface,
+            borderColor: error ? colors.redline : colors.hairline,
+          },
+        ]}
+      />
+      {error ? (
+        <HumText type="body" color={colors.redlineText}>
+          {error}
+        </HumText>
+      ) : help ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {help}
+        </HumText>
+      ) : null}
+    </View>
+  );
+}
+
+function Choice<T extends string | null>({
+  label,
+  value,
+  placeholder,
+  error,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  placeholder?: string;
+  error?: string | null;
+  options: readonly { value: T; label: string; sub?: string }[];
+  onChange: (value: T) => void;
+}) {
+  const { colors, platform } = useShell();
+  const ios = platform === "ios";
+  const [open, setOpen] = useState(false);
+  const chosen = options.find((o) => o.value === value);
+  return (
+    <View style={styles.field}>
+      <HumText type="body" color={colors.textSecondary}>
+        {label}
+      </HumText>
+      <Press
+        label={`${label}: ${chosen?.label ?? placeholder ?? ""}`}
+        onPress={() => setOpen(!open)}
+        style={[
+          styles.input,
+          styles.inline,
+          !ios && styles.outlined,
+          {
+            backgroundColor: colors.surface,
+            borderColor: error
+              ? colors.redline
+              : ios
+                ? colors.hairline
+                : colors.hairlineStrong,
+          },
+        ]}
+      >
+        <View style={styles.fill}>
+          <HumText
+            type="body-large"
+            color={chosen ? colors.textPrimary : colors.textMuted}
+          >
+            {chosen?.label ?? placeholder ?? ""}
+          </HumText>
+          {chosen?.sub ? (
+            <HumText type="meta" mono color={colors.textSecondary}>
+              {chosen.sub}
+            </HumText>
+          ) : null}
+        </View>
+        <Icon
+          name={ios ? "chevron-up-down" : "chevron-down"}
+          size={18}
+          color={colors.textSecondary}
+        />
+      </Press>
+      {error ? (
+        <HumText type="body" color={colors.redlineText}>
+          {error}
+        </HumText>
+      ) : null}
+      {open ? (
+        <View
+          style={[
+            styles.groupBox,
+            { backgroundColor: colors.surface, borderColor: colors.hairline },
+          ]}
+        >
+          {options.map((o, i) => (
+            <View key={o.value ?? "none"}>
+              {i > 0 ? (
+                <View
+                  style={[styles.divider, { backgroundColor: colors.hairline }]}
+                />
+              ) : null}
+              <Press
+                label={o.label}
+                state={{ selected: o.value === value }}
+                onPress={() => {
+                  onChange(o.value);
+                  setOpen(false);
+                }}
+                style={styles.row}
+              >
+                <View style={styles.fill}>
+                  <HumText type="body-large" color={colors.textPrimary}>
+                    {o.label}
+                  </HumText>
+                  {o.sub ? (
+                    <HumText type="meta" mono color={colors.textSecondary}>
+                      {o.sub}
+                    </HumText>
+                  ) : null}
+                </View>
+                {o.value === value ? (
+                  <Icon name="check" size={16} color={colors.focus} />
+                ) : null}
+              </Press>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  shrink: { flexShrink: 1 },
+  stack: { gap: spacing.md },
+  strong: { fontWeight: "600" },
+  centred: { textAlign: "center" },
+  nav: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: 48,
+    paddingHorizontal: screenMargin,
+    paddingBottom: spacing.sm,
+  },
+  navButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+    minWidth: 44,
+    minHeight: 44,
+  },
+  body: { padding: screenMargin, gap: spacing.lg },
+  titleBlock: { gap: spacing.unit },
+  title: { fontWeight: "700" },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  chip: {
+    minHeight: 36,
+    paddingHorizontal: spacing.md,
+    justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+  },
+  empty: {
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingVertical: spacing["3xl"],
+  },
+  group: { gap: spacing.sm },
+  groupBox: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    overflow: "hidden",
+  },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.md },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minHeight: 56,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  assetRow: { paddingHorizontal: spacing.lg },
+  rowEnd: { alignItems: "flex-end", gap: spacing.unit },
+  rowStacked: { flexDirection: "column", alignItems: "stretch" },
+  rowEndStacked: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  metaRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    minHeight: 24,
+    paddingHorizontal: spacing.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.pill,
+  },
+  card: {
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  refused: { gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg },
+  refusedTitle: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  refusedActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: spacing.lg,
+  },
+  statusRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  history: { gap: spacing.sm, marginTop: spacing.unit },
+  historyRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: spacing.sm,
+  },
+  dotSlot: { width: 10, alignItems: "center" },
+  stepDetail: {
+    flexGrow: 1,
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: spacing.sm,
+  },
+  assetWork: { gap: spacing.md },
+  inset: { marginHorizontal: screenMargin },
+  footer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: screenMargin,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  footerStacked: { flexDirection: "column-reverse", alignItems: "stretch" },
+  scrim: { flex: 1, backgroundColor: shadows.scrim },
+  sheet: {
+    gap: spacing.md,
+    paddingHorizontal: screenMargin,
+    paddingTop: spacing.md,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+  },
+  sheetBar: { flexDirection: "row", minHeight: 44 },
+  sheetRows: { flexGrow: 1, flexShrink: 1 },
+  handle: {
+    alignSelf: "center",
+    width: 32,
+    height: 4,
+    borderRadius: radius.pill,
+  },
+  formFooter: { paddingHorizontal: screenMargin, gap: spacing.sm },
+  field: { gap: spacing.unit },
+  inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  input: {
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    fontSize: 17,
+  },
+  multiline: { minHeight: 88, textAlignVertical: "top" },
+  outlined: { minHeight: 56, borderWidth: 1 },
+});
