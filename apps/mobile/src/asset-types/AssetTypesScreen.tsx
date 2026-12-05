@@ -174,6 +174,7 @@ function SiteAssetTypes({
       if (browsing === "archived") setBrowsing("live");
       else onClose();
     }, [browsing, onClose]),
+    openId === null,
   );
 
   /** A write or a page load answered: keep the list in step with it. */
@@ -189,79 +190,88 @@ function SiteAssetTypes({
     setAnswered((was) => (was ? { ...was, mayEdit: detail.mayEdit } : was));
   };
 
-  if (openId) {
-    const from = types?.types.find((t) => t.id === openId) ?? null;
-    return (
-      <TypeScreen
-        key={openId}
-        id={openId}
-        from={from}
-        all={types?.types ?? []}
-        api={api}
-        cache={cache}
-        view={view}
-        site={site}
-        mayEdit={mayEdit}
-        connected={connected}
-        status={status}
-        onChanged={typeChanged}
-        onGone={() => {
-          setOpenId(null);
-          load();
-        }}
-        onUnreachable={unreachable}
-        onLost={onLost}
-        onBack={() => setOpenId(null)}
-        audit={audit}
-      />
-    );
-  }
+  const detail = openId ? (
+    <TypeScreen
+      key={openId}
+      id={openId}
+      from={types?.types.find((t) => t.id === openId) ?? null}
+      all={types?.types ?? []}
+      api={api}
+      cache={cache}
+      view={view}
+      site={site}
+      mayEdit={mayEdit}
+      connected={connected}
+      status={status}
+      onChanged={typeChanged}
+      onGone={() => {
+        setOpenId(null);
+        load();
+      }}
+      onUnreachable={unreachable}
+      onLost={onLost}
+      onBack={() => setOpenId(null)}
+      audit={audit}
+    />
+  ) : null;
 
   return (
-    <ListFrame
-      types={types}
-      list={list}
-      archived={types ? archivedList(types) : []}
-      browsing={browsing}
-      filter={filter}
-      query={query}
-      notice={notice}
-      loading={!types && reach === "asking"}
-      editable={editable}
-      mayEdit={mayEdit}
-      status={status}
-      onFilter={setFilter}
-      onQuery={setQuery}
-      onBrowse={setBrowsing}
-      onOpen={setOpenId}
-      onNew={(name) => setCreating(name)}
-      onRetry={load}
-      onClose={onClose}
-      sheet={
-        creating !== null && types ? (
-          <NewTypeSheet
-            api={api}
-            types={types.types}
-            organisation={view.organisation.name}
-            startName={creating}
-            connected={connected}
-            onUnreachable={() => {
-              setCreating(null);
-              unreachable();
-            }}
-            onLost={onLost}
-            onDone={(detail) => {
-              setCreating(null);
-              cache.saveDetail(detail, Date.now());
-              typeChanged(detail);
-              setQuery("");
-              setOpenId(detail.type.id);
-            }}
-            onClose={() => setCreating(null)}
-          />
-        ) : null
-      }
-    />
+    <>
+      <View
+        pointerEvents={detail === null ? "auto" : "none"}
+        accessibilityElementsHidden={detail !== null}
+        importantForAccessibility={
+          detail !== null ? "no-hide-descendants" : "auto"
+        }
+        style={StyleSheet.absoluteFill}
+      >
+        <ListFrame
+          types={types}
+          list={list}
+          archived={types ? archivedList(types) : []}
+          browsing={browsing}
+          filter={filter}
+          query={query}
+          notice={notice}
+          loading={!types && reach === "asking"}
+          editable={editable}
+          mayEdit={mayEdit}
+          status={status}
+          onFilter={setFilter}
+          onQuery={setQuery}
+          onBrowse={setBrowsing}
+          onOpen={setOpenId}
+          onNew={(name) => setCreating(name)}
+          onRetry={load}
+          onClose={onClose}
+          sheet={
+            creating !== null && types ? (
+              <NewTypeSheet
+                api={api}
+                types={types.types}
+                organisation={view.organisation.name}
+                startName={creating}
+                connected={connected}
+                onUnreachable={() => {
+                  setCreating(null);
+                  unreachable();
+                }}
+                onLost={onLost}
+                onDone={(detail) => {
+                  setCreating(null);
+                  cache.saveDetail(detail, Date.now());
+                  typeChanged(detail);
+                  setQuery("");
+                  setOpenId(detail.type.id);
+                }}
+                onClose={() => setCreating(null)}
+              />
+            ) : null
+          }
+        />
+      </View>
+      {detail}
+    </>
   );
 }
 
