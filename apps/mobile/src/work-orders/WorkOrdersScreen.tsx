@@ -38,7 +38,6 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ActivityPanel,
   type AuditAccess,
@@ -48,6 +47,7 @@ import {
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import { useBack } from "../shell/back-handler.ts";
+import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -333,7 +333,8 @@ function WorkOrderPage({
   onSettle: (itemId: string) => void;
 }) {
   const { colors, platform, fontScale } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const [step, setStep] = useState<Step>({ kind: "page" });
   const back = () =>
@@ -389,7 +390,7 @@ function WorkOrderPage({
       <View
         style={[
           styles.fill,
-          { backgroundColor: colors.canvas, paddingTop: insets.top },
+          { backgroundColor: colors.canvas, paddingTop: topInset },
         ]}
       >
         <View style={styles.nav}>
@@ -505,7 +506,7 @@ function WorkOrderPage({
               styles.footer,
               fontScale >= 1.5 && styles.footerStacked,
               {
-                paddingBottom: insets.bottom + spacing.md,
+                paddingBottom: bottomInset + spacing.md,
                 borderTopColor: colors.hairline,
                 backgroundColor: colors.canvas,
               },
@@ -741,7 +742,8 @@ function MoveSheet({
   onClose: () => void;
 }) {
   const { colors, platform } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const code = codeOf(order);
   return (
@@ -754,7 +756,7 @@ function MoveSheet({
           styles.sheet,
           {
             backgroundColor: ios ? colors.canvas : colors.surface,
-            paddingBottom: insets.bottom + spacing.md,
+            paddingBottom: bottomInset + spacing.md,
           },
         ]}
       >
@@ -835,7 +837,8 @@ function ReasonScreen({
   onSubmit: (reason: string) => WorkOrderResult;
 }) {
   const { colors, platform } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const text = {
@@ -883,7 +886,7 @@ function ReasonScreen({
           styles.fill,
           {
             backgroundColor: colors.canvas,
-            paddingTop: platform === "ios" ? spacing.md : insets.top,
+            paddingTop: platform === "ios" ? spacing.md : topInset,
           },
         ]}
       >
@@ -918,7 +921,7 @@ function ReasonScreen({
         <View
           style={[
             styles.formFooter,
-            { paddingBottom: insets.bottom + spacing.md },
+            { paddingBottom: bottomInset + spacing.md },
           ]}
         >
           <PrimaryButton label={text.act} onPress={submit} />
@@ -941,7 +944,8 @@ function WorkOrderForm({
   onSaved: (id: string) => void;
 }) {
   const { colors, platform } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const editing = order !== null;
   const [draft, setDraft] = useState<WorkOrderDraft>(() =>
@@ -978,7 +982,7 @@ function WorkOrderForm({
           styles.fill,
           {
             backgroundColor: colors.canvas,
-            paddingTop: ios ? spacing.md : insets.top,
+            paddingTop: ios ? spacing.md : topInset,
           },
         ]}
       >
@@ -1007,7 +1011,7 @@ function WorkOrderForm({
         <ScrollView
           contentContainerStyle={[
             styles.body,
-            { paddingBottom: insets.bottom + spacing["3xl"] },
+            { paddingBottom: bottomInset + spacing["3xl"] },
           ]}
           keyboardShouldPersistTaps="handled"
         >

@@ -28,8 +28,8 @@ import {
   type TextInputProps,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { segmentedLook } from "../primitives.ts";
+import { Screen, useBottomInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { TextScaleOverride } from "../shell/textScale.ts";
@@ -190,7 +190,7 @@ export function AuthFrame({
   busy?: boolean;
 }) {
   const { colors, platform, fontScale } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const background = useBackground();
   const size = look[platform];
   const large = fontScale >= largeTextScale;
@@ -201,70 +201,68 @@ export function AuthFrame({
   );
   return (
     <FormBusy.Provider value={busy}>
-      <KeyboardAvoidingView
-        behavior="padding"
-        style={[
-          styles.fill,
-          { backgroundColor: background, paddingTop: insets.top },
-        ]}
-      >
-        <ScrollView
-          style={styles.fill}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[
-            styles.scroll,
-            {
-              paddingTop: showMark ? markTop : size.headerTop,
-              paddingHorizontal: size.margin,
-            },
-          ]}
-        >
-          {header ? (
-            <View style={{ marginBottom: size.afterHeader }}>{header}</View>
-          ) : null}
-          {showMark ? <Mark /> : null}
-          <View style={[styles.titleBlock, { marginBottom: size.afterTitle }]}>
-            <HumText
-              type="large-title"
-              color={colors.textPrimary}
-              accessibilityRole="header"
-              maxScale={largeTextScale}
-              style={{
-                fontSize: size.title * titleScale,
-                lineHeight: size.titleLine * titleScale,
-                fontWeight: size.titleWeight,
-              }}
-            >
-              {title}
-            </HumText>
-            {help ? (
-              <HumText
-                type={platform === "ios" ? "body" : "body-large"}
-                color={colors.textSecondary}
-              >
-                {help}
-              </HumText>
+      <Screen style={[styles.fill, { backgroundColor: background }]}>
+        <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+          <ScrollView
+            style={styles.fill}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[
+              styles.scroll,
+              {
+                paddingTop: showMark ? markTop : size.headerTop,
+                paddingHorizontal: size.margin,
+              },
+            ]}
+          >
+            {header ? (
+              <View style={{ marginBottom: size.afterHeader }}>{header}</View>
             ) : null}
+            {showMark ? <Mark /> : null}
+            <View
+              style={[styles.titleBlock, { marginBottom: size.afterTitle }]}
+            >
+              <HumText
+                type="large-title"
+                color={colors.textPrimary}
+                accessibilityRole="header"
+                maxScale={largeTextScale}
+                style={{
+                  fontSize: size.title * titleScale,
+                  lineHeight: size.titleLine * titleScale,
+                  fontWeight: size.titleWeight,
+                }}
+              >
+                {title}
+              </HumText>
+              {help ? (
+                <HumText
+                  type={platform === "ios" ? "body" : "body-large"}
+                  color={colors.textSecondary}
+                >
+                  {help}
+                </HumText>
+              ) : null}
+            </View>
+            {children}
+            {large ? footnote : null}
+          </ScrollView>
+          <View
+            style={[
+              styles.bar,
+              {
+                paddingHorizontal: size.margin,
+                paddingBottom: bottomInset + spacing.sm,
+                backgroundColor: background,
+                borderTopColor: colors.hairline,
+              },
+            ]}
+          >
+            {primary}
+            {below}
+            {large ? null : footnote}
           </View>
-          {children}
-          {large ? footnote : null}
-        </ScrollView>
-        <View
-          style={[
-            styles.bar,
-            {
-              paddingHorizontal: size.margin,
-              paddingBottom: insets.bottom + spacing.sm,
-              backgroundColor: background,
-              borderTopColor: colors.hairline,
-            },
-          ]}
-        >
-          {primary}
-          {below}
-          {large ? null : footnote}
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </Screen>
     </FormBusy.Provider>
   );
 }

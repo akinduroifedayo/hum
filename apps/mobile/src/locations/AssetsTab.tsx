@@ -1171,7 +1171,8 @@ function LevelBar({
               <HumText
                 type="body-large"
                 color={colors.focus}
-                numberOfLines={1}
+                // A bar item keeps its line; at AX1 and up only the chevron shows.
+                lines={{ normal: 1, large: 1 }}
                 style={styles.shrink}
               >
                 {back}
@@ -1279,7 +1280,8 @@ function LevelTitle({
           <HumText
             type="body"
             color={colors.textSecondary}
-            numberOfLines={full ? undefined : 2}
+            // A deep path truncates at every size; pressing it shows the full path.
+            lines={full ? undefined : { normal: 2, large: 2 }}
             style={styles.shrink}
           >
             {full ? path.full : path.short}

@@ -6,10 +6,7 @@ import {
 } from "@hum/session";
 import { nativeSheet, radius, spacing } from "@hum/tokens";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
-import {
-  SafeAreaInsetsContext,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { SheetInsets, useBottomInset } from "../shell/frame";
 import { HumText, ShellProvider, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { RoleList } from "./AddPersonSheet";
@@ -38,7 +35,7 @@ export function RolesSheet({
   onClose: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const background =
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
@@ -103,7 +100,7 @@ export function RolesSheet({
       <ScrollView
         contentContainerStyle={[
           styles.body,
-          { paddingBottom: insets.bottom + spacing["2xl"] },
+          { paddingBottom: bottomInset + spacing["2xl"] },
         ]}
       >
         {edit.scope === "company" ? (
@@ -176,9 +173,7 @@ export function RolesSheet({
       onRequestClose={onClose}
     >
       <ShellProvider platform={platform}>
-        <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
-          {page}
-        </SafeAreaInsetsContext.Provider>
+        <SheetInsets top={0}>{page}</SheetInsets>
       </ShellProvider>
     </Modal>
   );

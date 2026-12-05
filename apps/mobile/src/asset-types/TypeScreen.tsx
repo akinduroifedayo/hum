@@ -17,7 +17,6 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ActivityPanel,
   type AuditAccess,
@@ -26,6 +25,7 @@ import {
 } from "../audit/ui";
 import { Note } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
+import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -128,7 +128,7 @@ export function TypeScreen({
   audit?: AuditAccess | null;
 }) {
   const { colors, platform, fontScale } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const [saved, setSaved] = useState<Saved<AssetTypeDetail> | null>(() =>
@@ -797,7 +797,7 @@ export function TypeScreen({
             </PinnedBar>
           ) : (
             <View
-              style={[styles.fabSlot, { bottom: insets.bottom + spacing.lg }]}
+              style={[styles.fabSlot, { bottom: bottomInset + spacing.lg }]}
             >
               <Fab
                 label={typePage.bringBack}
@@ -912,7 +912,7 @@ function Frame({
   children: React.ReactNode;
 }) {
   const { colors, platform, scheme } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const background =
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
@@ -939,7 +939,7 @@ function Frame({
         scrollEventThrottle={100}
         contentContainerStyle={[
           ios ? styles.iosBody : styles.androidBody,
-          { paddingBottom: insets.bottom + spacing["3xl"] + bottomPad },
+          { paddingBottom: bottomInset + spacing["3xl"] + bottomPad },
         ]}
       >
         {children}

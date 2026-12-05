@@ -1,8 +1,8 @@
 import { radius, spacing } from "@hum/tokens";
 import { useMemo, useState } from "react";
 import { FlatList, Modal, StyleSheet, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sheet } from "../shell/copy.ts";
+import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
@@ -53,7 +53,8 @@ function Body({
   onClose,
 }: PickerProps) {
   const { colors, platform } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const [query, setQuery] = useState("");
   const labelled = useMemo(
     () =>
@@ -93,7 +94,7 @@ function Body({
         styles.fill,
         {
           backgroundColor: colors.canvas,
-          paddingTop: platform === "ios" ? spacing.md : insets.top,
+          paddingTop: platform === "ios" ? spacing.md : topInset,
         },
       ]}
     >
@@ -155,7 +156,7 @@ function Body({
           ) : undefined
         }
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: insets.bottom + spacing.lg }}
+        contentContainerStyle={{ paddingBottom: bottomInset + spacing.lg }}
         renderItem={({ item }) => {
           const current = item.value === selected;
           return (

@@ -35,13 +35,13 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { assetCopy } from "../assets/copy.ts";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import type { PhoneLabelOutcome, PhoneScan } from "../labels/lookup.ts";
 import { ScanScreen } from "../labels/ScanScreen";
 import { locations as locationWords } from "../locations/copy.ts";
 import { useBack } from "../shell/back-handler.ts";
+import { Screen, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -189,7 +189,8 @@ export function FlagsScreen({
   onClose: () => void;
 }) {
   const { colors, platform } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const [history, setHistory] = useState<Step[]>(() => initial(open));
   const step = history.at(-1) as Step;
   const go = (next: Step) => setHistory([...history, next]);
@@ -301,7 +302,7 @@ export function FlagsScreen({
           styles.fill,
           {
             backgroundColor: colors.canvas,
-            paddingTop: platform === "ios" ? spacing.md : insets.top,
+            paddingTop: platform === "ios" ? spacing.md : topInset,
           },
         ]}
       >
@@ -330,7 +331,7 @@ export function FlagsScreen({
           style={styles.fill}
           contentContainerStyle={[
             styles.body,
-            { paddingBottom: insets.bottom + spacing["3xl"] },
+            { paddingBottom: bottomInset + spacing["3xl"] },
           ]}
           keyboardShouldPersistTaps="handled"
         >
@@ -941,7 +942,7 @@ function Camera({
   onClose: () => void;
 }) {
   const { colors } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const [permission, requestPermission] = useCameraPermissions();
   const [size, setSize] = useState<string | undefined>(undefined);
   const [problem, setProblem] = useState(false);
@@ -961,12 +962,7 @@ function Camera({
       presentationStyle="fullScreen"
       onRequestClose={onClose}
     >
-      <View
-        style={[
-          styles.fill,
-          { backgroundColor: colors.canvas, paddingTop: insets.top },
-        ]}
-      >
+      <Screen style={[styles.fill, { backgroundColor: colors.canvas }]}>
         {permission?.granted ? (
           <CameraView
             ref={camera}
@@ -1000,7 +996,7 @@ function Camera({
           </View>
         )}
         <View
-          style={[styles.body, { paddingBottom: insets.bottom + spacing.lg }]}
+          style={[styles.body, { paddingBottom: bottomInset + spacing.lg }]}
         >
           {problem ? (
             <HumText type="body" color={colors.redlineText}>
@@ -1012,7 +1008,7 @@ function Camera({
           ) : null}
           <TextButton label={words.cancel} onPress={onClose} />
         </View>
-      </View>
+      </Screen>
     </Modal>
   );
 }
@@ -1031,7 +1027,7 @@ function FlagForm({
   onDone: (saved: FlagSaved) => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const [name, setName] = useState(editing?.name ?? start.name);
   const [location, setLocation] = useState(
@@ -1321,7 +1317,7 @@ function FlagForm({
         <View
           style={[
             styles.footer,
-            { paddingBottom: Math.max(insets.bottom, spacing.md) },
+            { paddingBottom: Math.max(bottomInset, spacing.md) },
           ]}
         >
           <PrimaryButton
@@ -1380,7 +1376,7 @@ function FlagLocationPicker({
   onChoose: (id: string) => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const [selected, setSelected] = useState(location);
   const picked = places.find((place) => place.id === selected);
@@ -1435,7 +1431,7 @@ function FlagLocationPicker({
         <View
           style={[
             styles.footer,
-            { paddingBottom: Math.max(insets.bottom, spacing.md) },
+            { paddingBottom: Math.max(bottomInset, spacing.md) },
           ]}
         >
           <PrimaryButton

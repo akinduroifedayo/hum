@@ -1,7 +1,7 @@
 import { radius, spacing } from "@hum/tokens";
 import { Fragment, useContext } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Screen, useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { TextScaleOverride } from "../shell/textScale.ts";
@@ -22,7 +22,7 @@ export function ChooseSiteScreen({
   onSignOut: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const background = useBackground();
   const size = look[platform];
   const ios = platform === "ios";
@@ -32,13 +32,13 @@ export function ChooseSiteScreen({
     largeTextScale,
   );
   return (
-    <View style={[styles.fill, { backgroundColor: background }]}>
+    <Screen style={[styles.fill, { backgroundColor: background }]}>
       <ScrollView
         style={styles.fill}
         contentContainerStyle={[
           styles.scroll,
           {
-            paddingTop: insets.top + size.headerTop,
+            paddingTop: size.headerTop,
             paddingHorizontal: size.margin,
           },
         ]}
@@ -93,21 +93,20 @@ export function ChooseSiteScreen({
         </View>
       </ScrollView>
       <View
-        style={[styles.footer, { paddingBottom: insets.bottom + spacing.sm }]}
+        style={[styles.footer, { paddingBottom: bottomInset + spacing.sm }]}
       >
         <HumText type="body" color={colors.textMuted} style={styles.centre}>
           {chooseSite.signedInAs(profile.view.person.email)}
         </HumText>
         <TextButton label={chooseSite.signOut} onPress={onSignOut} />
       </View>
-    </View>
+    </Screen>
   );
 }
 
 function Row({ choice, onPress }: { choice: SiteChoice; onPress: () => void }) {
-  const { colors, platform, scheme, fontScale } = useShell();
+  const { colors, platform, scheme } = useShell();
   const ios = platform === "ios";
-  const large = fontScale >= largeTextScale;
   const tile = codeTile(colors, scheme, choice.lastOpened);
   const meta = choice.lastOpened
     ? `${choice.role} · ${chooseSite.lastOpened}`
@@ -135,7 +134,7 @@ function Row({ choice, onPress }: { choice: SiteChoice; onPress: () => void }) {
         <HumText
           type="body-large"
           color={colors.textPrimary}
-          numberOfLines={large ? undefined : 2}
+          lines={{ normal: 2, large: "wrap" }}
           style={choice.lastOpened && styles.strong}
         >
           {choice.name}

@@ -63,7 +63,7 @@ export function BarPill({ fit }: { fit: PillFit }) {
         type="meta"
         mono
         color={c.text}
-        numberOfLines={pill.lines}
+        lines={{ normal: pill.lines, large: pill.lines }}
         maxScale={pill.maxScale[platform]}
       >
         {fit === "full" ? p.label : p.word}

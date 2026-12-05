@@ -5,8 +5,8 @@ import {
   shadows,
   spacing,
 } from "@hum/tokens";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
+import { useSafeWidth, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import {
   chevronOnly,
@@ -104,12 +104,11 @@ interface ScreenBarProps {
 function PillBar(props: ScreenBarProps) {
   const { platform, fontScale } = useShell();
   const status = useShellStatus();
-  const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const safeWidth = useSafeWidth();
   const layout = screenBarPillLayout({
     platform,
     fontScale,
-    windowWidth: width - insets.left - insets.right,
+    windowWidth: safeWidth,
     action: props.action?.label ?? "",
     trailing: props.trailing !== undefined,
     pillLabel: syncPill(status.sync).label,
@@ -127,14 +126,14 @@ function Bar({
   layout: ReturnType<typeof screenBarPillLayout> | null;
 }) {
   const { colors, platform } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
   const ios = platform === "ios";
   const end = action ? <BarButton {...action} /> : trailing;
   return (
     <View
       style={[
         ios ? styles.iosBar : styles.androidBar,
-        { paddingTop: insets.top + (ios ? 0 : spacing.sm) },
+        { paddingTop: topInset + (ios ? 0 : spacing.sm) },
       ]}
     >
       <View style={ios ? styles.iosSide : null}>{leading}</View>
@@ -143,7 +142,8 @@ function Bar({
           type={ios ? "title-section" : "title-page"}
           color={colors.textPrimary}
           accessibilityRole="header"
-          numberOfLines={1}
+          // A bar title keeps its line; at large text it hides (screenBarPillLayout).
+          lines={{ normal: 1, large: 1 }}
           maxScale={ios ? 1 : undefined}
           style={[styles.fill, ios ? styles.centre : styles.androidTitle]}
         >

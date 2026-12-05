@@ -11,13 +11,12 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
+import { useBottomInset, useSafeWidth, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { iconBarLayout, screenMargin, touchTarget } from "../shell/layout.ts";
 import { BarPill } from "../shell/parts";
@@ -63,13 +62,14 @@ export function ScanScreen({
 }) {
   const { colors, platform, fontScale } = useShell();
   const status = useShellStatus();
-  const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
+  const safeWidth = useSafeWidth();
   const target = touchTarget[platform].size;
   const bar = iconBarLayout({
     platform,
     fontScale,
-    windowWidth: width - insets.left - insets.right,
+    windowWidth: safeWidth,
     actions: false,
     pillLabel: syncPill(status.sync).label,
   });
@@ -204,7 +204,7 @@ export function ScanScreen({
             onBarcodeScanned={step.kind === "scanning" ? onScanned : undefined}
           />
         ) : null}
-        <View style={[styles.top, { paddingTop: insets.top + spacing.sm }]}>
+        <View style={[styles.top, { paddingTop: topInset + spacing.sm }]}>
           <Press
             label={words.close}
             onPress={close}
@@ -245,7 +245,7 @@ export function ScanScreen({
           </View>
         ) : null}
         <View
-          style={[styles.bottom, { paddingBottom: insets.bottom + spacing.lg }]}
+          style={[styles.bottom, { paddingBottom: bottomInset + spacing.lg }]}
         >
           <Press label={words.typeCode} onPress={typing} style={styles.thumb}>
             <Icon name="search" color={ink} />
@@ -297,11 +297,8 @@ function Sheet({
   children: React.ReactNode;
 }) {
   const { colors } = useShell();
-  const insets = useSafeAreaInsets();
-  const body = [
-    styles.sheetBody,
-    { paddingBottom: insets.bottom + spacing.lg },
-  ];
+  const bottomInset = useBottomInset();
+  const body = [styles.sheetBody, { paddingBottom: bottomInset + spacing.lg }];
   // Docked above the keyboard, the whole sheet scrolls so a short window keeps the input, matches and action reachable.
   if (docked)
     return (
@@ -365,7 +362,13 @@ function ResultSheet({
       return (
         <Sheet>
           {text(r.unknownCode, r.unknownCodeBody)}
-          <HumText type="meta" color={colors.textMuted} mono numberOfLines={2}>
+          <HumText
+            type="meta"
+            color={colors.textMuted}
+            mono
+            // DESIGN.md 55-22: the raw payload truncates at every size.
+            lines={{ normal: 2, large: 2 }}
+          >
             {outcome.text}
           </HumText>
           <PrimaryButton label={r.scanAgain} onPress={onAgain} />
@@ -444,8 +447,8 @@ function TypeCode({
   onClose: () => void;
 }) {
   const { colors, platform } = useShell();
-  const insets = useSafeAreaInsets();
-  const header = insets.top + spacing.sm + touchTarget[platform].size;
+  const topInset = useTopInset();
+  const header = topInset + spacing.sm + touchTarget[platform].size;
   // Android's modal window resizes for the keyboard itself (adjustResize); padding too would lift the sheet twice.
   return (
     <KeyboardAvoidingView
@@ -494,7 +497,7 @@ function TypeCode({
                 <HumText
                   type="body"
                   color={colors.textPrimary}
-                  numberOfLines={1}
+                  lines={{ normal: 1, large: "wrap" }}
                 >
                   {m.record.name}
                 </HumText>

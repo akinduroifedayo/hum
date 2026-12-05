@@ -7,9 +7,9 @@ import {
 import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { Modal, StyleSheet, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PrimaryButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
+import { Screen } from "../shell/frame";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
 import { BarButton, ScreenBar } from "../sites/ui";
@@ -25,7 +25,6 @@ export function EditCode({
   onSave: (code: string) => string | null;
 }) {
   const { colors } = useShell();
-  const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState(record.code ?? "");
   const [error, setError] = useState<string | null>(null);
   useBack(onClose);
@@ -41,12 +40,7 @@ export function EditCode({
       presentationStyle="fullScreen"
       onRequestClose={onClose}
     >
-      <View
-        style={[
-          styles.screen,
-          { backgroundColor: colors.canvas, paddingTop: insets.top },
-        ]}
-      >
+      <Screen style={[styles.screen, { backgroundColor: colors.canvas }]}>
         <ScreenBar
           kind="sheet"
           title={words.editCode}
@@ -83,7 +77,7 @@ export function EditCode({
           ) : null}
           <PrimaryButton label={words.saveCode} onPress={save} />
         </View>
-      </View>
+      </Screen>
     </Modal>
   );
 }

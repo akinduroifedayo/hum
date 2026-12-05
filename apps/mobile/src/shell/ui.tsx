@@ -20,6 +20,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { type HumAppearance, useHumAppearance } from "../appearance";
+import { type Lines, linesAt } from "./layout.ts";
 import type { ShellStatus } from "./sync.ts";
 import { TextScaleOverride } from "./textScale.ts";
 
@@ -120,6 +121,7 @@ export function HumText({
   color,
   mono = false,
   maxScale,
+  lines,
   style,
   children,
   ...rest
@@ -128,10 +130,16 @@ export function HumText({
   color: string;
   mono?: boolean;
   maxScale?: number;
+  /** Omitted, the text wraps at every size. */
+  lines?: Lines;
   style?: StyleProp<TextStyle>;
   children: ReactNode;
-} & Omit<React.ComponentProps<typeof Text>, "style" | "children">) {
-  const { platform } = useShell();
+  numberOfLines?: "Use lines={{ normal, large }}: say what the clamp does at large text sizes (Lines in shell/layout.ts)";
+} & Omit<
+  React.ComponentProps<typeof Text>,
+  "style" | "children" | "numberOfLines"
+>) {
+  const { platform, fontScale } = useShell();
   const override = useContext(TextScaleOverride);
   const base = nativeTextStyle(platform, type);
   const scale =
@@ -150,6 +158,7 @@ export function HumText({
         style,
       ]}
       {...rest}
+      numberOfLines={linesAt(lines, fontScale)}
     >
       {children}
     </Text>

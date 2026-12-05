@@ -23,10 +23,6 @@ import {
   type TextInputInstance,
   View,
 } from "react-native";
-import {
-  SafeAreaInsetsContext,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
 import { Picker } from "../auth/Picker";
 import {
   BusyForm,
@@ -36,6 +32,7 @@ import {
   Note,
   useBackground,
 } from "../auth/ui";
+import { SheetInsets, useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
@@ -82,7 +79,7 @@ export function AddPersonSheet({
   onClose: () => void;
 }) {
   const { colors, platform } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const background = useBackground();
   const ios = platform === "ios";
   const [state, dispatch] = useReducer(reduceAddForm, undefined, () =>
@@ -148,13 +145,13 @@ export function AddPersonSheet({
         helper={addPerson.taken.restoreHelp(firstName(taken.name))}
         label={addPerson.taken.restore(firstName(taken.name))}
         busy={status.kind === "restoring"}
-        bottom={insets.bottom + spacing.sm}
+        bottom={bottomInset + spacing.sm}
         onPress={() => dispatch({ type: "restore" })}
       />
     ) : (
       <PinnedPrimary
         label={addPerson.taken.open(firstName(taken.name))}
-        bottom={insets.bottom + spacing.sm}
+        bottom={bottomInset + spacing.sm}
         onPress={() => onOpenPerson(taken.id)}
       />
     )
@@ -163,7 +160,7 @@ export function AddPersonSheet({
       helper={addPerson.helper(first)}
       label={addPerson.title}
       busy={status.kind === "saving"}
-      bottom={insets.bottom + spacing.sm}
+      bottom={bottomInset + spacing.sm}
       onPress={() => dispatch({ type: "save" })}
     />
   );
@@ -206,7 +203,7 @@ export function AddPersonSheet({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[
               styles.body,
-              { paddingBottom: insets.bottom + spacing["2xl"] },
+              { paddingBottom: bottomInset + spacing["2xl"] },
             ]}
           >
             {status.kind === "failed" ? (
@@ -376,9 +373,7 @@ export function AddPersonSheet({
       onRequestClose={onClose}
     >
       <ShellProvider platform={platform}>
-        <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
-          {page}
-        </SafeAreaInsetsContext.Provider>
+        <SheetInsets top={0}>{page}</SheetInsets>
       </ShellProvider>
     </Modal>
   );

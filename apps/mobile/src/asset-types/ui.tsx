@@ -10,14 +10,11 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import {
-  SafeAreaProvider,
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { segmentedLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
+import { Screen, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -649,13 +646,13 @@ export function WideButton({
 /** A bar of the bottom of a screen holding one wide button over the home indicator. */
 export function PinnedBar({ children }: { children: ReactNode }) {
   const { colors } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   return (
     <View
       style={[
         styles.pinned,
         {
-          paddingBottom: Math.max(insets.bottom, spacing.lg),
+          paddingBottom: Math.max(bottomInset, spacing.lg),
           backgroundColor: colors.canvas,
           borderTopColor: colors.hairline,
         },
@@ -691,11 +688,11 @@ export function OptionSheet({
   onClose: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const list = (
     <ScrollView
-      contentContainerStyle={{ paddingBottom: insets.bottom + spacing.lg }}
+      contentContainerStyle={{ paddingBottom: bottomInset + spacing.lg }}
     >
       {options.map((option, i) => (
         <Press
@@ -847,7 +844,8 @@ function SheetBar({
           type="title-section"
           color={colors.textPrimary}
           accessibilityRole="header"
-          numberOfLines={1}
+          // A bar title stays at native size on one line.
+          lines={{ normal: 1, large: 1 }}
           maxScale={1}
           style={[styles.fill, styles.centre]}
         >
@@ -913,10 +911,11 @@ export function FormSheet({
   children: ReactNode;
 }) {
   const { colors, platform, scheme } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const androidBottom = !ios && bottom;
-  const bodyInset = androidBottom ? 0 : insets.bottom;
+  const bodyInset = androidBottom ? 0 : bottomInset;
   useBack(onClose);
   const body = (
     <KeyboardAvoidingView
@@ -970,7 +969,7 @@ export function FormSheet({
             {
               backgroundColor:
                 scheme === "dark" ? colors.surface : colors.canvas,
-              paddingTop: fullScreenOnIOS ? insets.top : 0,
+              paddingTop: fullScreenOnIOS ? topInset : 0,
             },
           ]}
         >
@@ -1028,12 +1027,11 @@ export function FormSheet({
       statusBarTranslucent={!scrollBody}
       onRequestClose={onClose}
     >
-      <View
+      <Screen
         accessibilityViewIsModal
         style={[
           styles.fill,
           {
-            paddingTop: insets.top,
             backgroundColor:
               scheme === "dark" ? colors.canvas : colors.surfaceElevated,
           },
@@ -1051,7 +1049,7 @@ export function FormSheet({
             type="title-page"
             color={colors.textPrimary}
             accessibilityRole="header"
-            numberOfLines={2}
+            lines={{ normal: 2, large: "wrap" }}
             style={[styles.fill, styles.androidTitle]}
           >
             {title}
@@ -1089,7 +1087,7 @@ export function FormSheet({
           ) : null}
         </View>
         {body}
-      </View>
+      </Screen>
     </Modal>
   );
 }

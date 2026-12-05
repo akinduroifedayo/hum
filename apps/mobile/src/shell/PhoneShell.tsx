@@ -18,7 +18,6 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import type { RecordPick } from "../audit/model.ts";
 import { AssetFlags, type AssetFlagsSource } from "../flags/AssetFlags";
@@ -46,6 +45,7 @@ import {
 } from "../work-orders/WorkOrdersScreen";
 import { useBack } from "./back-handler.ts";
 import { header, syncError, toast } from "./copy.ts";
+import { useBottomInset, useTopInset } from "./frame";
 import { Icon, type IconName } from "./icons";
 import {
   chip,
@@ -456,7 +456,8 @@ function ExtendedFab({
             <HumText
               type="body"
               color={fill.fg}
-              numberOfLines={1}
+              // The extended FAB measures its one-line label to size itself.
+              lines={{ normal: 1, large: 1 }}
               maxScale={tabLabelMaxScale.android}
               style={styles.fabText}
               onLayout={(e) =>
@@ -786,7 +787,8 @@ function Frame({
 }: PhoneShellProps) {
   const { colors, scheme, platform, fontScale } = useShell();
   const status = useShellStatus();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const safeBottom = useBottomInset();
   const [tab, setTab] = useState<TabId>(defaultTab);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [later, setLater] = useState<Later | null>(
@@ -971,8 +973,8 @@ function Frame({
   const error = shownSyncError(status, dismissedError);
 
   const bottomInset = ios
-    ? Math.max(insets.bottom - spacing.sm, spacing.lg)
-    : insets.bottom;
+    ? Math.max(safeBottom - spacing.sm, spacing.lg)
+    : safeBottom;
   const fabBottom = ios ? bottomInset : barHeight + spacing.lg;
   const messagesBottom = ios
     ? barHeight + bottomInset + spacing.md
@@ -1035,7 +1037,7 @@ function Frame({
           data={locations}
           mayEdit={mayEdit}
           rootHeader={rootHeader}
-          top={insets.top + spacing.sm}
+          top={topInset + spacing.sm}
           bottom={assetsBottom - scrollEndInset}
           scrollEndInset={scrollEndInset}
           onScrolled={setListScrolled}
@@ -1097,7 +1099,7 @@ function Frame({
         />
       ) : (
         <>
-          <View style={{ paddingTop: insets.top + spacing.sm }}>
+          <View style={{ paddingTop: topInset + spacing.sm }}>
             {inboxDetail ? (
               <InboxBar
                 back={inboxBack}
@@ -1276,7 +1278,7 @@ function Frame({
             style={[
               styles.androidBar,
               {
-                paddingBottom: insets.bottom + spacing.md,
+                paddingBottom: safeBottom + spacing.md,
                 backgroundColor: dark ? colors.surface : colors.surfaceSubtle,
               },
             ]}
