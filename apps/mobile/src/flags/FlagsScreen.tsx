@@ -19,11 +19,14 @@ import {
 import { radius, spacing } from "@hum/tokens";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { NotificationFeedbackType, notificationAsync } from "expo-haptics";
-import { type ReactNode, useRef, useState } from "react";
+import { Children, type ReactNode, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
+  FlatList,
   Image,
+  Keyboard,
+  KeyboardAvoidingView,
   Linking,
   Modal,
   ScrollView,
@@ -42,7 +45,7 @@ import { Icon, type IconName } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { useBack } from "../sites/ui";
+import { BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
 import { flagProblemText, flagCopy as words } from "./copy.ts";
 import { pictureSizeFor, usablePhoto } from "./photo.ts";
 import { locationFromScan, locationMatches } from "./scan.ts";
@@ -113,7 +116,7 @@ export interface SavedLabel {
 export interface FlagSaved {
   id: string;
   title: string;
-  body: string | null;
+  offlineBody: string | null;
 }
 
 /** Where a new flag starts. */
@@ -199,39 +202,40 @@ export function FlagsScreen({
   useBack(back);
   const flagById = (id: string) => data.flags.find((f) => f.id === id);
 
+  const form = step.kind === "form" ? step : null;
+  // Keep the prior page mounted under Edit so it keeps its own presentation.
+  const page = form ? history.at(-2) : step;
   const title =
-    step.kind === "list"
-      ? step.list === "handle"
+    page?.kind === "list"
+      ? page.list === "handle"
         ? words.toHandle
         : words.yours
-      : step.kind === "form"
-        ? step.editing
-          ? words.editTitle
-          : words.formTitle
-        : step.kind === "add"
-          ? words.addFromFlag
-          : step.kind === "attach"
-            ? words.attach
-            : step.kind === "dismiss"
-              ? words.dismissTitle
-              : (flagById(step.id)?.name ?? "");
+      : page?.kind === "add"
+        ? words.addFromFlag
+        : page?.kind === "attach"
+          ? words.attach
+          : page?.kind === "dismiss"
+            ? words.dismissTitle
+            : page?.kind === "detail"
+              ? (flagById(page.id)?.name ?? "")
+              : "";
 
-  let body: ReactNode;
-  switch (step.kind) {
+  let body: ReactNode = null;
+  switch (page?.kind) {
     case "list":
       body = (
         <FlagList
           data={data}
-          list={step.list}
-          all={step.all}
-          onToggleAll={() => replace({ ...step, all: !step.all })}
+          list={page.list}
+          all={page.all}
+          onToggleAll={() => replace({ ...page, all: !page.all })}
           onOpen={(id) => go({ kind: "detail", id })}
           onOpenAsset={onOpenAsset}
         />
       );
       break;
     case "detail": {
-      const flag = flagById(step.id);
+      const flag = flagById(page.id);
       body = flag ? (
         <FlagDetail
           data={data}
@@ -255,35 +259,20 @@ export function FlagsScreen({
       ) : null;
       break;
     }
-    case "form":
-      body = (
-        <FlagForm
-          data={data}
-          editing={step.editing}
-          start={step.start}
-          status={status}
-          onDone={(saved) => {
-            // The sheet closes; the shell's message says so, with `View`.
-            onClose();
-            data.onSaved(saved);
-          }}
-        />
-      );
-      break;
     case "add": {
-      const flag = flagById(step.id);
+      const flag = flagById(page.id);
       body = flag ? (
         <AddForm data={data} flag={flag} types={types} onDone={back} />
       ) : null;
       break;
     }
     case "attach": {
-      const flag = flagById(step.id);
+      const flag = flagById(page.id);
       body = flag ? <AttachForm data={data} flag={flag} onDone={back} /> : null;
       break;
     }
     case "dismiss": {
-      const flag = flagById(step.id);
+      const flag = flagById(page.id);
       body = flag ? (
         <DismissForm data={data} flag={flag} onDone={back} />
       ) : null;
@@ -291,6 +280,20 @@ export function FlagsScreen({
     }
   }
 
+  const formSheet = form ? (
+    <FlagForm
+      data={data}
+      editing={form.editing}
+      start={form.start}
+      status={status}
+      onCancel={back}
+      onDone={(saved) => {
+        onClose();
+        data.onSaved(saved);
+      }}
+    />
+  ) : null;
+  if (!page) return formSheet;
   return (
     <Modal
       animationType="slide"
@@ -337,6 +340,7 @@ export function FlagsScreen({
         >
           {body}
         </ScrollView>
+        {formSheet}
       </View>
     </Modal>
   );
@@ -381,21 +385,40 @@ function SyncNote({ flag }: { flag: FlagNode }) {
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   const { colors } = useShell();
+  const rows = Children.toArray(children);
   return (
     <View style={styles.group}>
       <HumText type="body" color={colors.textSecondary}>
         {title}
       </HumText>
-      <View
-        style={[
-          styles.groupBox,
-          { backgroundColor: colors.surface, borderColor: colors.hairline },
-        ]}
-      >
-        {children}
-      </View>
+      {rows.length > 0 ? (
+        <View
+          style={[
+            styles.groupBox,
+            { backgroundColor: colors.surface, borderColor: colors.hairline },
+          ]}
+        >
+          {withDividers(rows)}
+        </View>
+      ) : null}
     </View>
   );
+}
+
+function InsetDivider() {
+  const { colors } = useShell();
+  return (
+    <View style={[styles.divider, { backgroundColor: colors.hairline }]} />
+  );
+}
+
+function withDividers(children: ReactNode) {
+  return Children.map(children, (child, index) => (
+    <>
+      {index > 0 ? <InsetDivider /> : null}
+      {child}
+    </>
+  ));
 }
 
 function FlagList({
@@ -422,14 +445,11 @@ function FlagList({
         ? data.assets.find((asset) => asset.id === flag.asset_id)
         : undefined;
     return (
-      <View
-        key={flag.id}
-        style={[styles.rowDivider, { borderColor: colors.hairline }]}
-      >
+      <View key={flag.id}>
         <Press
           label={flag.name}
           onPress={() => onOpen(flag.id)}
-          style={[styles.row, styles.rowWithoutDivider]}
+          style={styles.row}
         >
           <View style={styles.fill}>
             <HumText type="body-large" color={colors.textPrimary}>
@@ -561,6 +581,13 @@ function FlagDetail({
   const linked = data.assets.find((a) => a.id === flag.asset_id);
   const photo = flag.photo_id ? data.photoOf(flag.photo_id) : null;
   const mine = flag.raised_by === data.personId;
+  const photoPreview = photo ? (
+    <Image
+      source={{ uri: `data:image/jpeg;base64,${photo}` }}
+      style={styles.photo}
+      accessibilityLabel={words.photoAlt(flag.name)}
+    />
+  ) : null;
   const refusal = flag.refusal;
   const refusedAsset =
     refusal?.command?.kind === "add"
@@ -629,13 +656,7 @@ function FlagDetail({
           <TextButton label={words.leaveIt} onPress={() => data.leave(flag)} />
         </View>
       ) : null}
-      {photo ? (
-        <Image
-          source={{ uri: `data:image/jpeg;base64,${photo}` }}
-          style={styles.photo}
-          accessibilityLabel={words.photoAlt(flag.name)}
-        />
-      ) : null}
+      {mine ? null : photoPreview}
       <View style={styles.inline}>
         <StatusPill status={flag.status} />
         <SyncNote flag={flag} />
@@ -660,7 +681,12 @@ function FlagDetail({
         <AddedAssetLink asset={linked} onOpen={onOpenAsset} />
       ) : null}
       {flag.status === "dismissed" ? (
-        <View style={[styles.card, { backgroundColor: colors.surfaceSubtle }]}>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.hairline },
+          ]}
+        >
           <HumText type="body" color={colors.textSecondary}>
             {words.whyDismissed}
           </HumText>
@@ -688,11 +714,12 @@ function FlagDetail({
         />
         {near ? (
           <Fact
-            label={words.near}
+            label={words.nearDetail}
             value={[near.code, near.name].filter(Boolean).join(" ")}
           />
         ) : null}
-        {flag.note ? <Fact label={words.note} value={flag.note} /> : null}
+        {mine ? photoPreview : null}
+        {flag.note ? <Fact label={words.noteDetail} value={flag.note} /> : null}
       </Group>
       {flag.status === "dismissed" ? (
         <HumText type="body" color={colors.textSecondary}>
@@ -860,32 +887,34 @@ function Choice<T extends string | null>({
             { backgroundColor: colors.surface, borderColor: colors.hairline },
           ]}
         >
-          {options.map((o) => (
-            <Press
-              key={o.value ?? "none"}
-              label={o.label}
-              state={{ selected: o.value === value }}
-              onPress={() => {
-                onChange(o.value);
-                setOpen(false);
-              }}
-              style={styles.row}
-            >
-              <View style={styles.fill}>
-                <HumText type="body-large" color={colors.textPrimary}>
-                  {o.label}
-                </HumText>
-                {o.sub ? (
-                  <HumText type="body" color={colors.textSecondary}>
-                    {o.sub}
+          {withDividers(
+            options.map((o) => (
+              <Press
+                key={o.value ?? "none"}
+                label={o.label}
+                state={{ selected: o.value === value }}
+                onPress={() => {
+                  onChange(o.value);
+                  setOpen(false);
+                }}
+                style={styles.row}
+              >
+                <View style={styles.fill}>
+                  <HumText type="body-large" color={colors.textPrimary}>
+                    {o.label}
                   </HumText>
+                  {o.sub ? (
+                    <HumText type="body" color={colors.textSecondary}>
+                      {o.sub}
+                    </HumText>
+                  ) : null}
+                </View>
+                {o.value === value ? (
+                  <Icon name="check" size={16} color={colors.focus} />
                 ) : null}
-              </View>
-              {o.value === value ? (
-                <Icon name="check" size={16} color={colors.focus} />
-              ) : null}
-            </Press>
-          ))}
+              </Press>
+            )),
+          )}
         </View>
       ) : null}
     </View>
@@ -980,15 +1009,19 @@ function FlagForm({
   editing,
   start,
   status,
+  onCancel,
   onDone,
 }: {
   data: PhoneFlags;
   editing: FlagNode | null;
   start: FlagStart;
   status: ShellStatus;
+  onCancel: () => void;
   onDone: (saved: FlagSaved) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform, scheme } = useShell();
+  const insets = useSafeAreaInsets();
+  const ios = platform === "ios";
   const [name, setName] = useState(editing?.name ?? start.name);
   const [location, setLocation] = useState(
     editing?.location_id ?? start.location_id ?? data.places[0]?.id ?? "",
@@ -1000,11 +1033,13 @@ function FlagForm({
   // A new photo, null to remove it, undefined to keep the flag's own.
   const [photo, setPhoto] = useState<string | null | undefined>(undefined);
   const [camera, setCamera] = useState(false);
+  const [pickingLocation, setPickingLocation] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanNote, setScanNote] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const nameProblem = flagNameProblem(name);
+  const place = data.places.find((entry) => entry.id === location);
   const shownPhoto =
     photo === undefined
       ? editing?.photo_id
@@ -1057,11 +1092,11 @@ function FlagForm({
     onDone({
       id: result.id,
       title: editing ? words.edited : words.savedTitle,
-      body: editing || data.online ? null : words.savedOffline,
+      offlineBody: editing ? null : words.savedOffline,
     });
   };
-  return (
-    <View style={styles.stack}>
+  const fields = (
+    <>
       <HumText type="body" color={colors.textSecondary}>
         {editing ? words.editIntro : words.formIntro(data.siteName)}
       </HumText>
@@ -1074,19 +1109,43 @@ function FlagForm({
         value={name}
         onChange={setName}
       />
-      <Choice
-        label={words.location}
-        value={location}
-        options={data.places.map((p) => ({
-          value: p.id,
-          label: [p.code, p.name].filter(Boolean).join(" "),
-          sub: p.path,
-        }))}
-        onChange={(id) => {
-          setScanNote(null);
-          chooseLocation(id);
-        }}
-      />
+      <View style={styles.field}>
+        <HumText type="body" color={colors.textSecondary}>
+          {words.location}
+        </HumText>
+        <Press
+          label={
+            place
+              ? `${words.location}: ${placeLabel(place, data.siteName)}`
+              : words.location
+          }
+          onPress={() => {
+            Keyboard.dismiss();
+            setPickingLocation(true);
+          }}
+          style={[
+            styles.input,
+            styles.inline,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.hairline,
+            },
+          ]}
+        >
+          {place ? (
+            <PlaceDetails place={place} siteName={data.siteName} />
+          ) : (
+            <HumText
+              type="body-large"
+              color={colors.textPrimary}
+              style={styles.fill}
+            >
+              {words.whereIsIt}
+            </HumText>
+          )}
+          <Icon name="chevron-right" size={18} color={colors.textSecondary} />
+        </Press>
+      </View>
       <TextButton
         label={words.scanLocation}
         onPress={() => {
@@ -1156,13 +1215,26 @@ function FlagForm({
           {problem}
         </HumText>
       ) : null}
-      <PrimaryButton
-        label={editing ? words.saveChanges : words.submit}
-        onPress={save}
-      />
       <HumText type="body" color={colors.textSecondary}>
         {words.footnote}
       </HumText>
+    </>
+  );
+  const overlays = (
+    <>
+      {pickingLocation ? (
+        <FlagLocationPicker
+          places={data.places}
+          siteName={data.siteName}
+          location={location}
+          onCancel={() => setPickingLocation(false)}
+          onChoose={(id) => {
+            setPickingLocation(false);
+            setScanNote(null);
+            chooseLocation(id);
+          }}
+        />
+      ) : null}
       {camera ? (
         <Camera
           onTaken={(jpeg) => {
@@ -1199,7 +1271,171 @@ function FlagForm({
           onClose={() => setScanning(false)}
         />
       ) : null}
+    </>
+  );
+  return (
+    <Modal
+      animationType="slide"
+      presentationStyle={ios ? "formSheet" : "fullScreen"}
+      onRequestClose={onCancel}
+    >
+      <KeyboardAvoidingView
+        accessibilityViewIsModal
+        behavior={ios ? "padding" : undefined}
+        style={[
+          styles.fill,
+          {
+            backgroundColor:
+              ios && scheme === "dark" ? colors.surface : colors.canvas,
+          },
+        ]}
+      >
+        <ScreenBar
+          title={editing ? words.editTitle : words.formTitle}
+          leading={
+            ios ? (
+              <BarButton label={words.cancel} onPress={onCancel} />
+            ) : (
+              <BarIcon label={words.close} icon="close" onPress={onCancel} />
+            )
+          }
+        />
+        <ScrollView
+          style={styles.fill}
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+        >
+          {fields}
+        </ScrollView>
+        <View
+          style={[
+            styles.footer,
+            { paddingBottom: Math.max(insets.bottom, spacing.md) },
+          ]}
+        >
+          <PrimaryButton
+            label={editing ? words.saveChanges : words.submit}
+            onPress={save}
+          />
+        </View>
+        {overlays}
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+function placeLabel(place: FlagPlace, siteName: string) {
+  return [place.name, place.path || siteName, place.code]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function PlaceDetails({
+  place,
+  siteName,
+}: {
+  place: FlagPlace;
+  siteName: string;
+}) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.fill}>
+      <HumText type="body-large" color={colors.textPrimary}>
+        {place.name}
+      </HumText>
+      <HumText type="body" color={colors.textSecondary}>
+        {place.path || siteName}
+      </HumText>
+      {place.code ? (
+        <HumText type="meta" color={colors.textSecondary} mono>
+          {place.code}
+        </HumText>
+      ) : null}
     </View>
+  );
+}
+
+function FlagLocationPicker({
+  places,
+  siteName,
+  location,
+  onCancel,
+  onChoose,
+}: {
+  places: readonly FlagPlace[];
+  siteName: string;
+  location: string;
+  onCancel: () => void;
+  onChoose: (id: string) => void;
+}) {
+  const { colors, platform, scheme } = useShell();
+  const insets = useSafeAreaInsets();
+  const ios = platform === "ios";
+  const [selected, setSelected] = useState(location);
+  const picked = places.find((place) => place.id === selected);
+  return (
+    <Modal
+      animationType="slide"
+      presentationStyle={ios ? "formSheet" : "fullScreen"}
+      onRequestClose={onCancel}
+    >
+      <View
+        accessibilityViewIsModal
+        style={[
+          styles.fill,
+          {
+            backgroundColor:
+              ios && scheme === "dark" ? colors.surface : colors.canvas,
+          },
+        ]}
+      >
+        <ScreenBar
+          title={words.whereIsIt}
+          leading={
+            ios ? (
+              <BarButton label={words.cancel} onPress={onCancel} />
+            ) : (
+              <BarIcon label={words.close} icon="close" onPress={onCancel} />
+            )
+          }
+        />
+        <FlatList
+          style={styles.fill}
+          contentContainerStyle={styles.pickerList}
+          data={places}
+          keyExtractor={(place) => place.id}
+          ItemSeparatorComponent={InsetDivider}
+          renderItem={({ item: place }) => (
+            <Press
+              label={placeLabel(place, siteName)}
+              role="radio"
+              state={{ checked: place.id === selected }}
+              onPress={() => setSelected(place.id)}
+              style={[styles.row, { backgroundColor: colors.surface }]}
+            >
+              <PlaceDetails place={place} siteName={siteName} />
+              {place.id === selected ? (
+                <Icon name="check" size={18} color={colors.focus} />
+              ) : null}
+            </Press>
+          )}
+        />
+        <View
+          style={[
+            styles.footer,
+            { paddingBottom: Math.max(insets.bottom, spacing.md) },
+          ]}
+        >
+          <PrimaryButton
+            label={words.useLocation(picked?.name)}
+            disabled={!picked}
+            onPress={() => {
+              if (picked) onChoose(picked.id);
+            }}
+          />
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -1525,6 +1761,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     overflow: "hidden",
   },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.md },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -1532,10 +1769,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth },
-  rowWithoutDivider: { borderBottomWidth: 0 },
   rowAssetLink: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
   pill: {
     flexDirection: "row",
@@ -1565,4 +1799,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
   },
   multiline: { minHeight: 88, textAlignVertical: "top" },
+  footer: { paddingHorizontal: screenMargin, paddingTop: spacing.md },
+  pickerList: { paddingHorizontal: screenMargin, paddingVertical: spacing.sm },
 });

@@ -45,10 +45,12 @@ export const flagCopy = {
   nameHelp: "In your own words: what it is, or what’s written on it.",
   location: "Location",
   whereIsIt: "Where is it?",
+  useLocation: (name?: string) => (name ? `Use ${name}` : "Use location"),
   scanLocation: "Scan a location label",
   scanNotLocation: (site: string) =>
     `That isn’t a location label at ${site}. The location didn’t change.`,
   near: "Found on or near (optional)",
+  nearDetail: "Found on or near",
   nearNone: "None",
   nearFooter: (asset: string) =>
     `Filled in because you flagged from its page. Clear it if it isn’t on or near ${asset}.`,
@@ -61,6 +63,7 @@ export const flagCopy = {
     "Hum can’t use the camera. Allow it in Settings to add a photo.",
   openSettings: "Open Settings",
   note: "Note (optional)",
+  noteDetail: "Note",
   submit: "Flag equipment",
   saveChanges: "Save changes",
   cancel: "Cancel",

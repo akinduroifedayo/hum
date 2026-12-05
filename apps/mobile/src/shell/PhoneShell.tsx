@@ -572,12 +572,12 @@ function FlagEntries({
 /** A message card's text, optional second line and action (default `OK`, which closes it). */
 interface Later {
   text: string;
-  body?: string | null;
+  offlineBody?: string | null;
   action?: { label: string; onPress: () => void };
 }
 
 type Message =
-  | ({ kind: "later" } & Later)
+  | ({ kind: "later"; body: string | null } & Later)
   | { kind: "sync-error"; queued: number };
 
 function MessageCard({
@@ -823,14 +823,16 @@ function Frame({
   const dark = scheme === "dark";
   const pageColor = ios || dark ? colors.canvas : colors.surfaceElevated;
 
+  const laterBody =
+    status.connection === "offline" ? (later?.offlineBody ?? null) : null;
   useEffect(() => {
     if (!later) return;
     AccessibilityInfo.announceForAccessibility(
-      later.body ? `${later.text}. ${later.body}` : later.text,
+      laterBody ? `${later.text}. ${laterBody}` : later.text,
     );
     const timer = setTimeout(() => setLater(null), messageDuration);
     return () => clearTimeout(timer);
-  }, [later]);
+  }, [later, laterBody]);
 
   const showMessage = (text: string) => {
     setSheetOpen(false);
@@ -841,7 +843,7 @@ function Frame({
     setSheetOpen(false);
     setLater({
       text: saved.title,
-      body: saved.body,
+      offlineBody: saved.offlineBody,
       action: {
         label: flagCopy.view,
         onPress: () => {
@@ -1131,7 +1133,7 @@ function Frame({
         ) : null}
         {later ? (
           <MessageCard
-            message={{ kind: "later", ...later }}
+            message={{ kind: "later", ...later, body: laterBody }}
             onAction={later.action?.onPress ?? (() => setLater(null))}
           />
         ) : null}
