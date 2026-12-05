@@ -461,9 +461,20 @@ export function createWorkOrdersService({
          ORDER BY w.created_at DESC, w.id`,
         [site, ids],
       );
+      const reasons = await pool.query<{ id: string; reason: string }>(
+        `SELECT DISTINCT ON (e.work_order_id) e.work_order_id AS id, e.reason
+         FROM work_order_event e JOIN work_order w ON w.id = e.work_order_id
+         WHERE w.site_id = $1 AND w.asset_id = ANY($2::uuid[])
+           AND w.status = 'cancelled' AND e.kind = 'cancelled'
+         ORDER BY e.work_order_id, e.created_at DESC`,
+        [site, ids],
+      );
       return {
         work_orders: orders.rows.map((r) => toOrder(toRow(r))),
         child_assets: below.rows.length,
+        cancel_reasons: Object.fromEntries(
+          reasons.rows.map((r) => [r.id, r.reason]),
+        ),
       };
     },
   };
