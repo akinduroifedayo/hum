@@ -37,6 +37,7 @@ export function LabelActions({
       onPress={onPress}
       style={[
         styles.button,
+        scan && styles.fit,
         {
           minHeight: touchTarget[platform].size,
           borderColor: colors.hairline,
@@ -45,13 +46,13 @@ export function LabelActions({
       ]}
     >
       <Icon name={icon} color={colors.focus} />
-      <HumText type="body" color={colors.focus} style={styles.shrink}>
+      <HumText type="body" color={colors.focus} style={scan && styles.shrink}>
         {label}
       </HumText>
     </Press>
   );
   return (
-    <View style={[styles.row, styles.actions]}>
+    <View style={[styles.row, scan && styles.actions]}>
       {scan ? button(words.scan, "scan", labels.scan) : null}
       {mayEditCode && editCode && record && record.code !== null
         ? button(words.editCode, "pencil", () => editCode(record))
@@ -102,7 +103,6 @@ export function OpenedLabel({
 const styles = StyleSheet.create({
   banner: { borderRadius: radius.md, padding: spacing.md, gap: spacing.sm },
   row: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  // The search field's inset (#245), so every wrapped row keeps both edges.
   actions: { marginHorizontal: screenMargin },
   button: {
     flexDirection: "row",
@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     borderWidth: 1,
     borderRadius: radius.md,
-    maxWidth: "100%",
   },
+  fit: { maxWidth: "100%" },
   shrink: { flexShrink: 1 },
 });

@@ -364,7 +364,10 @@ describe("QR actions on Assets and a location (#245)", () => {
       new URL("../src/labels/LabelActions.tsx", import.meta.url),
       "utf8",
     );
-    assert.match(source, /<View style=\{\[styles\.row, styles\.actions\]\}>/);
+    assert.match(
+      source,
+      /<View style=\{\[styles\.row, scan && styles\.actions\]\}>/,
+    );
     assert.match(source, /actions: \{ marginHorizontal: screenMargin \}/);
     // A label longer than the row wraps inside its button, not past the inset.
     assert.match(source, /maxWidth: "100%"/);
