@@ -3,7 +3,7 @@ import {
   rejectReasonProblem,
   wasNowOf,
 } from "@hum/session";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import {
@@ -239,7 +239,32 @@ export function ReviewSheet({
       : made;
   const at = (iso: string | null) => clock(iso, timeZone);
   const rows = wasNowOf(entry);
-  const picked = entry.op === "choice" ? rows[0] : undefined;
+  const isChoice = entry.op === "choice";
+  const picked = isChoice ? rows[0] : undefined;
+  const comparison = useRef<HTMLDivElement>(null);
+  const comparisonField = picked?.field;
+  useLayoutEffect(() => {
+    const field = comparison.current;
+    if (!comparisonField || !field) return;
+    const labels = [
+      ...field.querySelectorAll(".review-wasnow-row > span:first-child"),
+    ];
+    const fit = () => {
+      const gap = Number.parseFloat(getComputedStyle(field).columnGap);
+      const widest = Math.max(
+        ...labels.map((label) => label.getBoundingClientRect().width),
+      );
+      field.toggleAttribute(
+        "data-stacked",
+        widest + gap > field.clientWidth * 0.4,
+      );
+    };
+    const resize = new ResizeObserver(fit);
+    resize.observe(field);
+    for (const label of labels) resize.observe(label);
+    fit();
+    return () => resize.disconnect();
+  }, [comparisonField]);
   const note = acceptsAsNote(item);
   const record = recordName(item);
   const noun = copy.noun(entry.table_name);
@@ -337,7 +362,7 @@ export function ReviewSheet({
       </p>
       <section
         className="review-wasnow"
-        data-choice={entry.op === "choice" ? "" : undefined}
+        data-choice={isChoice ? "" : undefined}
         aria-label={copy.sent}
       >
         {rows.map((row) => {
@@ -348,7 +373,11 @@ export function ReviewSheet({
             typeof was === "number" ||
             typeof row.now === "number";
           return (
-            <div key={row.field} className="review-wasnow-field">
+            <div
+              key={row.field}
+              ref={isChoice ? comparison : undefined}
+              className="review-wasnow-field"
+            >
               <strong>{row.field}</strong>
               <div className="review-wasnow-row">
                 <span>{showCurrent ? copy.currentLabel : copy.wasLabel}</span>

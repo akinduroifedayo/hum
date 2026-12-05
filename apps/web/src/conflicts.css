@@ -539,6 +539,7 @@ kbd {
   gap: var(--space-unit);
 }
 .review-wasnow-field > strong {
+  grid-column: 1 / -1;
   color: var(--text-secondary);
   font-size: 13px;
 }
@@ -556,18 +557,21 @@ kbd {
   font-size: 12px;
   font-weight: 400;
 }
-[data-choice] .review-wasnow-row {
-  display: flex;
-  flex-wrap: wrap;
+.review-wasnow[data-choice] .review-wasnow-field {
+  grid-template-columns: max-content minmax(0, 1fr);
+  min-inline-size: 0;
+  column-gap: var(--space-sm);
   align-items: baseline;
 }
-[data-choice] .review-wasnow-row > :first-child {
-  flex: 0 0 auto;
-  max-inline-size: 100%;
+.review-wasnow[data-choice] .review-wasnow-field[data-stacked] {
+  grid-template-columns: minmax(0, 1fr);
 }
-[data-choice] .review-wasnow-row > :last-child {
-  flex: 1 1 60%;
-  min-inline-size: 0;
+.review-wasnow[data-choice] .review-wasnow-row {
+  display: contents;
+}
+.review-wasnow[data-choice] .review-wasnow-row > :first-child {
+  inline-size: max-content;
+  max-inline-size: 100%;
 }
 .review-value-mono,
 .review-reason-count {
