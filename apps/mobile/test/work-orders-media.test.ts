@@ -403,6 +403,7 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
       reason: "invalid" as const,
       detail: "work_order_media_uploading",
       move: { from: "complete" as const, kind: "close" as const },
+      priority: null,
       made_at: "2026-12-03T10:52:00.000Z",
     };
     assert.equal(refusalWhy(refusal, []), "media");

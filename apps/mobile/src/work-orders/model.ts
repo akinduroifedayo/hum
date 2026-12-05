@@ -172,9 +172,12 @@ export function historyLine(
   timeZone: string,
 ): string {
   return historyOf(events)
-    .map(
-      (e) =>
-        `${workOrderStatusLabels[e.to_status]} ${siteStepTime(shownAt(e), timeZone)}`,
+    .flatMap((e) =>
+      e.to_status
+        ? [
+            `${workOrderStatusLabels[e.to_status]} ${siteStepTime(shownAt(e), timeZone)}`,
+          ]
+        : [],
     )
     .join(" · ");
 }
@@ -315,10 +318,11 @@ export function newWorkOrderOf(
     draft.on === "asset"
       ? assets.find((a) => a.id === draft.asset_id)?.location_id
       : draft.location_id;
-  if (!location) return null;
+  if (!location || !draft.urgency) return null;
   return {
     asset_id: draft.on === "asset" ? draft.asset_id : null,
     location_id: location,
+    urgency: draft.urgency,
     ...draftFields(draft),
   };
 }

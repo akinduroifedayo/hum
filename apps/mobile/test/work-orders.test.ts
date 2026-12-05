@@ -83,6 +83,11 @@ const PULLED_ORDER = {
   estimated_hours: 1.5,
   status: "scheduled",
   status_since: "2026-12-02T08:00:00.000Z",
+  urgency: "normal",
+  priority: 3,
+  priority_overridden: false,
+  target_from: "2026-12-01T08:00:00.000Z",
+  finish_by: "2026-12-08T08:00:00.000Z",
   created_by: "someone",
   created_at: "2026-12-01T08:00:00.000Z",
 };
@@ -155,6 +160,8 @@ function phone(): DeviceStore {
               kind,
               from_status: from,
               to_status: to,
+              from_priority: null,
+              to_priority: kind === "created" ? 3 : null,
               reason: null,
               role: "Planner",
               company_role: false,
@@ -179,6 +186,7 @@ const input = {
   sub_type_id: null,
   description: "  ",
   estimated_hours: 2.5,
+  urgency: "normal" as const,
 };
 
 describe("work orders on the phone (#155)", () => {
@@ -418,7 +426,12 @@ describe("Change status on the phone (144-21, 144-37)", () => {
     const assets = [{ id: MOTOR, location_id: LINE }];
     assert.equal(
       newWorkOrderOf(
-        emptyDraft({ on: "asset", asset_id: MOTOR, title: "x" }),
+        emptyDraft({
+          on: "asset",
+          asset_id: MOTOR,
+          title: "x",
+          urgency: "normal",
+        }),
         assets,
       )?.location_id,
       LINE,
