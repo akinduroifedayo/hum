@@ -1,0 +1,18 @@
+BEGIN
+        set_config
+---------------------------
+ system:foundation-fixture
+(1 row)
+
+ set_config
+------------
+ hum
+(1 row)
+
+DO
+ live_assets | distinct_codes | parents | children
+-------------+----------------+---------+----------
+       10000 |          10000 |    1000 |     9000
+(1 row)
+
+COMMIT
