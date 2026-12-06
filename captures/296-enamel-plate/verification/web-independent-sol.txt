@@ -1,0 +1,2 @@
+Clean d22aa75242acfe69e6a801511593fcae45574e9e; local web at 5972.
+I drove Assets > List > Drive Motor M-304 AST-0001 in OpenBot’s embedded browser, and confirmed Criticality not scored. After document.fonts.ready the browser reported loaded Barlow Semi Condensed 700, Geist 100–900 and JetBrains Mono 100–800. Dark ground computed #100D16 and the dark primary hover token computed rgba(255, 255, 255, 0.08). I drove Work orders > Enamel verification sample > Activity and confirmed Work order created. This tab inherited the browser’s synthetic Ada sign-in.

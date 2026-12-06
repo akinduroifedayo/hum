@@ -1,0 +1,4 @@
+d22aa75242acfe69e6a801511593fcae45574e9e
+Release shell; embedded JS built from this clean checkout.
+82e32ab6a09db75ecd1f4c5d890175a498b35c6c4288d47a7e776fe60428f501  /Volumes/Expansion/Development/Build/Hum-DerivedData/hum-verify.cxfcMX/Build/Products/Release-iphonesimulator/Hum.app/main.jsbundle
+82e32ab6a09db75ecd1f4c5d890175a498b35c6c4288d47a7e776fe60428f501  /Volumes/Expansion/Development/Build/hum-296-tokens-scratch/after-d22aa75/hum-verify.cxfcMX/ios-device-set/C9F26F2F-64A7-48C4-91F0-8F74DEAC8505/data/Containers/Bundle/Application/4E4CD2C7-7E8E-4EFE-A825-2D2146C3C782/Hum.app/main.jsbundle

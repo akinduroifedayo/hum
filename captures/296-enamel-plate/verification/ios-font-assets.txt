@@ -1,0 +1,6 @@
+BarlowSemiCondensed_700Bold.ttf: 1067f010d4b950954139c3b480a0a401429f81ede4d3715280a60d8d09782885 (assets/__node_modules/.pnpm/@expo-google-fonts+barlow-semi-condensed@0.4.1/node_modules/@expo-google-fonts/barlow-semi-condensed/700Bold/BarlowSemiCondensed_700Bold.ttf)
+Geist_400Regular.ttf: cf1737280af17d036786e06d0eb49b2ce83fc303169a0a438c3f4b2f80ee8e06 (assets/__node_modules/.pnpm/@expo-google-fonts+geist@0.4.2/node_modules/@expo-google-fonts/geist/400Regular/Geist_400Regular.ttf)
+Geist_500Medium.ttf: c9a02ce9f88729623f91fec9c3bb57b26ca02fa115116d25b44dd98921bba192 (assets/__node_modules/.pnpm/@expo-google-fonts+geist@0.4.2/node_modules/@expo-google-fonts/geist/500Medium/Geist_500Medium.ttf)
+Geist_600SemiBold.ttf: dabe7a1eb584ae744d2d284228c5065e28b0381ef11185f6e7a406e08f85fa0f (assets/__node_modules/.pnpm/@expo-google-fonts+geist@0.4.2/node_modules/@expo-google-fonts/geist/600SemiBold/Geist_600SemiBold.ttf)
+Geist_700Bold.ttf: 1c768ac51cc75a93fefcf3e54031e510192f3c55a9e22b4e2536b66a35ed9fed (assets/__node_modules/.pnpm/@expo-google-fonts+geist@0.4.2/node_modules/@expo-google-fonts/geist/700Bold/Geist_700Bold.ttf)
+Matched 5 of 5 font assets by SHA-256.
