@@ -14,7 +14,7 @@ import {
   updateRecord,
   withActor,
 } from "../src/records.ts";
-import { freshDatabase } from "../src/testing.ts";
+import { dropDatabase, freshDatabase } from "../src/testing.ts";
 
 const PLANNER = "person:pat-planner";
 const PRIORITY_MIGRATION = "0023_work_order_priority.sql";
@@ -163,7 +163,7 @@ describe("work order priority in the database (#156)", () => {
     } finally {
       await old.end();
       fs.rmSync(dir, { recursive: true, force: true });
-      await pool.query(`DROP DATABASE ${name} WITH (FORCE)`);
+      await dropDatabase(pool, name);
     }
   });
 
