@@ -3,6 +3,12 @@ import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type AssetWorkView,
   applyReadiness,
+  type CloseOut,
+  type CloseOutChanges,
+  type CloseOutCommand,
+  type CloseOutSetting,
+  type CloseOutSettingError,
+  type CloseOutSettingInput,
   criticalityOf,
   defaultPrioritySetting,
   editableWorkOrderFields,
@@ -76,6 +82,16 @@ import {
 } from "./access.ts";
 import { createDowntimeService } from "./asset-downtime.ts";
 import {
+  applyCloseOutCommand,
+  applyCloseOutEdit,
+  type CloseOutError,
+  closeOutStateOf,
+  partSuggestionsAt,
+  readCloseOut,
+  readCloseOutSetting,
+  saveCloseOutSetting,
+} from "./close-out.ts";
+import {
   createScheduleService,
   crewsOf,
   peopleOf,
@@ -138,6 +154,37 @@ export interface WorkOrdersService extends ScheduleService {
     | { error: "hold_reasons_changed" }
     | WorkOrderError
   >;
+  /** Close-out fields typed by hand (#162). */
+  editCloseOut(
+    personId: string,
+    id: string,
+    changes: CloseOutChanges,
+  ): Promise<{ closeout: CloseOut; detail: WorkOrderDetail } | WorkOrderError>;
+  /** Confirming the close-out, by the technician or in their place (Q8). */
+  confirmCloseOut(
+    personId: string,
+    id: string,
+    command: CloseOutCommand,
+  ): Promise<{ closeout: CloseOut; detail: WorkOrderDetail } | WorkOrderError>;
+  closeOutSetting(
+    personId: string,
+    siteId: string,
+  ): Promise<CloseOutSetting | WorkOrderError>;
+  saveCloseOutSetting(
+    personId: string,
+    siteId: string,
+    input: CloseOutSettingInput,
+  ): Promise<
+    | CloseOutSetting
+    | CloseOutSettingError
+    | { error: "closeout_setting_changed" }
+    | WorkOrderError
+  >;
+  partSuggestions(
+    personId: string,
+    siteId: string,
+    typed: string,
+  ): Promise<{ suggestions: string[] } | WorkOrderError>;
   prioritySetting(
     personId: string,
     siteId: string,
@@ -231,6 +278,7 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
     holds: await holdsOf(db, id),
     time: await timeOf(db, id),
     late_time: await lateTimeOf(db, id),
+    closeout: await readCloseOut(db, id),
   };
 }
 
@@ -402,13 +450,14 @@ export async function applyWorkOrderCommand(
     site_id: string;
     status: WorkOrder["status"];
     readiness: unknown;
+    work_type: WorkOrder["work_type"];
     lead_id: string | null;
     assignee_ids: string[];
     crew_id: string | null;
     scheduled_day: string | null;
     scheduled_shift_id: string | null;
   }>(
-    `SELECT w.site_id, w.status, w.readiness, w.lead_id, w.assignee_ids, w.crew_id,
+    `SELECT w.site_id, w.status, w.readiness, w.work_type, w.lead_id, w.assignee_ids, w.crew_id,
        w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id
      FROM work_order w JOIN site s ON s.id = w.site_id
      WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
@@ -446,6 +495,14 @@ export async function applyWorkOrderCommand(
     return { error: "work_order_needs_schedule" };
   if (step.to === "closed" && (await mediaUploading(tx.client, id)))
     return { error: "work_order_media_uploading" };
+  // WO rules 10 and 11: Complete and Close wait for the close-out.
+  if (step.to === "complete" || step.to === "closed") {
+    const closeOut = await closeOutStateOf(tx.client, id, current);
+    if (closeOut.missing.length > 0)
+      return { error: "work_order_closeout_incomplete" };
+    if (closeOut.unconfirmed)
+      return { error: "work_order_closeout_unconfirmed" };
+  }
   if (
     (move.kind === "start" || move.kind === "complete") &&
     !mayWorkOn(
@@ -972,6 +1029,59 @@ export function createWorkOrdersService({
             | WorkOrderError);
     },
 
+    async editCloseOut(personId, id, changes) {
+      const result = await write(personId, async (tx) => {
+        const edited = await applyCloseOutEdit(tx, personId, id, changes);
+        return "error" in edited
+          ? edited
+          : { ...edited, detail: await readDetail(tx.client, id) };
+      });
+      return closeOutAnswer(result);
+    },
+
+    async confirmCloseOut(personId, id, command) {
+      const result = await write(personId, async (tx) => {
+        const confirmed = await applyCloseOutCommand(tx, personId, id, command);
+        return "error" in confirmed
+          ? confirmed
+          : { ...confirmed, detail: await readDetail(tx.client, id) };
+      });
+      return closeOutAnswer(result);
+    },
+
+    async closeOutSetting(personId, siteId) {
+      if (!(await readableSite(pool, personId, siteId)))
+        return { error: "not_found" };
+      return readCloseOutSetting(pool, siteId);
+    },
+
+    async saveCloseOutSetting(personId, siteId, input) {
+      const held = await readableSite(pool, personId, siteId);
+      if (!held) return { error: "not_found" };
+      if (!mayDo(held, "editSites")) return { error: "role_refused" };
+      try {
+        return await withActor(pool, personId, (tx) =>
+          saveCloseOutSetting(tx, held, siteId, input),
+        );
+      } catch (err) {
+        if (
+          err instanceof pg.DatabaseError &&
+          (err.constraint === "site_closeout_setting_once" ||
+            err.message === "closeout_entry_kept")
+        )
+          return err.message === "closeout_entry_kept"
+            ? { error: "closeout_entry_kept" }
+            : { error: "closeout_setting_changed" };
+        throw err;
+      }
+    },
+
+    async partSuggestions(personId, siteId, typed) {
+      if (!(await readableSite(pool, personId, siteId)))
+        return { error: "not_found" };
+      return { suggestions: await partSuggestionsAt(pool, siteId, typed) };
+    },
+
     async holdReasons(personId, siteId) {
       if (!(await readableSite(pool, personId, siteId)))
         return { error: "not_found" };
@@ -1057,6 +1167,15 @@ export function createWorkOrdersService({
       };
     },
   };
+}
+
+function closeOutAnswer<T>(result: T | CloseOutError): T | WorkOrderError {
+  return typeof result === "object" &&
+    result !== null &&
+    "error" in result &&
+    result.error === "wrong_site"
+    ? { error: "not_found" }
+    : (result as T | WorkOrderError);
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

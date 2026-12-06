@@ -2,6 +2,7 @@ import {
   AI_MODE_LABELS,
   assetTypeDrawings,
   commandFields,
+  confirmReasonLabels,
   criticalityOf,
   criticalityText,
   cycleSummary,
@@ -191,6 +192,35 @@ const composed = (name: string): Shown => ({ name, show: () => UNSHOWN });
 
 const hidden = (...columns: string[]): Record<string, "hidden"> =>
   Object.fromEntries(columns.map((c) => [c, "hidden"]));
+
+/** A pick from a Problem, Cause or Remedy list: its name as given, or Other with its words (#162). */
+const pick = (name: string): Shown => ({
+  name,
+  show: (v) => {
+    if (typeof v !== "object" || v === null) return UNSHOWN;
+    const { key, text } = v as Record<string, unknown>;
+    if (typeof key !== "string" || typeof text !== "string") return UNSHOWN;
+    return key === "other" ? `Other: ${text}` : text;
+  },
+});
+
+/** Parts typed with a quantity, as typed; none is "No parts used" (Q11). */
+const partsUsed: Shown = {
+  name: "Parts used",
+  show: (v) => {
+    if (!Array.isArray(v)) return UNSHOWN;
+    if (v.length === 0) return "No parts used";
+    const named = v.map((p) =>
+      typeof p === "object" &&
+      p !== null &&
+      typeof p.name === "string" &&
+      typeof p.quantity === "number"
+        ? `${p.name} × ${p.quantity}`
+        : null,
+    );
+    return named.every((n) => n !== null) ? named.join(", ") : UNSHOWN;
+  },
+};
 
 /** Sync and audit fields every record table carries. */
 const RECORD = hidden(
@@ -535,6 +565,13 @@ export const AUDIT_COLUMNS = {
     ...hidden("site_id"),
     reasons: composed("Hold reasons"),
   },
+  /** Each work type's fields and lists are worded by `closeOutSettingFields` in `audit.ts` (#162). */
+  site_closeout_setting: {
+    ...RECORD,
+    ...hidden("site_id"),
+    rules: composed("Close-out fields"),
+    lists: composed("Problem, cause and remedy lists"),
+  },
   site_member: {
     ...RECORD,
     ...hidden("site_id", "person_id"),
@@ -718,6 +755,20 @@ export const AUDIT_COLUMNS = {
     stopped_at: siteTime("Stopped"),
     restarted_at: siteTime("Restarted"),
     correction_reason: literal("Why it was corrected"),
+  },
+  work_order_closeout: {
+    ...RECORD,
+    ...hidden("site_id", "confirmed_by_name", "confirmed_for_name"),
+    problem: pick("Problem"),
+    cause: pick("Cause"),
+    remedy: pick("Remedy"),
+    parts_used: partsUsed,
+    note: literal("Note"),
+    confirmed_at: siteTime("Confirmed"),
+    confirmed_by: person("Confirmed by"),
+    confirmed_for: person("Confirmed for"),
+    confirm_reason: oneOf("Why they couldn't", confirmReasonLabels),
+    confirm_note: literal("Reason"),
   },
   work_order_time: {
     ...RECORD,

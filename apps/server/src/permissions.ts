@@ -214,6 +214,27 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "startAndCompleteWork",
   },
+  // Close-out by hand (#162): typed and confirmed by those who start and
+  // complete the work (WO rule 8 checked by `checkCloseOutEdit`); confirmed
+  // in a technician's place by Q8's row.
+  "PATCH /api/work-orders/:id/close-out": {
+    kind: "action",
+    action: "startAndCompleteWork",
+  },
+  "POST /api/work-orders/:id/close-out/confirm": {
+    kind: "action",
+    action: "startAndCompleteWork",
+  },
+  "POST /api/work-orders/:id/close-out/confirm-for": {
+    kind: "action",
+    action: "confirmCloseOutForTechnician",
+  },
+  "GET /api/sites/:siteId/close-out-settings": read,
+  "PUT /api/sites/:siteId/close-out-settings": {
+    kind: "action",
+    action: "editSites",
+  },
+  "GET /api/sites/:siteId/part-suggestions": read,
   "GET /api/sites/:siteId/hold-reasons": read,
   "PUT /api/sites/:siteId/hold-reasons": {
     kind: "action",

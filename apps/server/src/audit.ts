@@ -19,10 +19,13 @@ import {
   auditActivityKinds,
   auditKinds,
   auditSources,
+  type CloseOutRule,
+  closeOutFieldLabels,
   commandFields,
   conflictFieldLabel,
   criticalityLevels,
   DEFAULT_HOLD_REASONS,
+  defaultCloseOutSetting,
   defaultPrioritySetting,
   firstNameOf,
   type HoldReason,
@@ -32,9 +35,12 @@ import {
   nameplateAiSummary,
   nameplateFieldId,
   nameplateWasRead,
+  type PickEntry,
+  parseCloseOutSetting,
   parseHoldReasons,
   parseNameplateLedger,
   parsePrioritySetting,
+  pickLists,
   priorities,
   readinessCheckLabels,
   readinessChecks,
@@ -44,6 +50,8 @@ import {
   targetText,
   urgencies,
   urgencyLabels,
+  workTypeLabels,
+  workTypes,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -129,7 +137,7 @@ const DOCUMENT_OWNER_SQL = `hum_document_owner(CASE WHEN e.table_name = 'documen
 
 /** A site's settings: their entries are about the site, kind Settings. */
 const SITE_SETTING_SQL =
-  "('site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_shift', 'site_crew')";
+  "('site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew')";
 
 const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
@@ -139,6 +147,7 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "site_priority_setting",
   // A decided request's entry belongs to its work order's Activity (#168).
   "request",
+  "site_closeout_setting",
   "site_shift",
   "site_crew",
   ...DOCUMENT_TABLES,
@@ -186,12 +195,14 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
   WHEN 'site_ai_setting' THEN 'Settings'
   WHEN 'site_priority_setting' THEN 'Settings' WHEN 'site_hold_reasons' THEN 'Settings'
+  WHEN 'site_closeout_setting' THEN 'Settings'
   WHEN 'site_shift' THEN 'Settings' WHEN 'site_crew' THEN 'Settings'
   WHEN 'sync_conflict' THEN 'Conflicts and review'
   WHEN 'sync_change' THEN 'Conflicts and review'
   WHEN 'equipment_flag' THEN 'Flags'
   WHEN 'work_order' THEN 'Work orders' WHEN 'media' THEN 'Work orders'
-  WHEN 'work_order_time' THEN 'Work orders' WHEN 'asset_downtime' THEN 'Assets'
+  WHEN 'work_order_time' THEN 'Work orders' WHEN 'work_order_closeout' THEN 'Work orders'
+  WHEN 'asset_downtime' THEN 'Assets'
   WHEN 'request' THEN 'Work orders'
   WHEN 'document' THEN 'Documents' WHEN 'document_version' THEN 'Documents'
   WHEN 'document_note' THEN 'Documents'
@@ -200,7 +211,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
 /** The Activity kind of an entry; `changed` is its changed columns. */
 const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
-  WHEN e.table_name IN ('work_order', 'media', 'work_order_time', 'asset_downtime', 'request') THEN 'Work'
+  WHEN e.table_name IN ('work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request') THEN 'Work'
   WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN 'Documents'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
@@ -335,7 +346,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN 'person'
            WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
-           WHEN e.table_name IN ('media', 'work_order_time') THEN 'work_order'
+           WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout') THEN 'work_order'
            WHEN e.table_name = 'asset_downtime' THEN 'asset'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
@@ -372,7 +383,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
         OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean
                 ELSE ${editsSiteDocuments}::boolean END)
       AND ((e.site_id = ${site}::uuid
-            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_shift', 'site_crew', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time',
+            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'asset_downtime', 'document', 'document_version', 'document_note')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state'))
@@ -905,6 +916,8 @@ function fieldsOf(
   if (row.table_name === "site_ai_setting") return aiFields(row, show);
   if (row.table_name === "site_priority_setting") return priorityFields(row);
   if (row.table_name === "site_hold_reasons") return holdReasonFields(row);
+  if (row.table_name === "site_closeout_setting")
+    return closeOutSettingFields(row);
   if (row.table_name === "site_member")
     return [
       {
@@ -1071,6 +1084,51 @@ function priorityFields(row: Row): AuditField[] {
         before: targetText(was.targets[p]),
         after: targetText(now.targets[p]),
       });
+  return fields;
+}
+
+/**
+ * Each work type's required fields and Close automatically that changed,
+ * and each list entry added, renamed, retired or restored, from the
+ * defaults when it is the site's first save (#162).
+ */
+function closeOutSettingFields(row: Row): AuditField[] {
+  const read = (value: Record<string, unknown> | null) =>
+    parseCloseOutSetting({ ...value, version: 0 }) ?? defaultCloseOutSetting;
+  const was = read(row.before_value);
+  const now = read(row.after_value);
+  const fields: AuditField[] = [];
+  const ruleText = (rule: CloseOutRule) =>
+    [
+      rule.required.length === 0
+        ? "Nothing required"
+        : rule.required.map((f) => closeOutFieldLabels[f]).join(", "),
+      ...(rule.close_automatically ? ["Close automatically"] : []),
+    ].join(" · ");
+  const state = (e: PickEntry) =>
+    e.retired_at === null ? e.name : `${e.name} (retired)`;
+  for (const type of workTypes) {
+    const before = ruleText(was.rules[type]);
+    const after = ruleText(now.rules[type]);
+    if (before !== after)
+      fields.push({
+        name: `${workTypeLabels[type]} close-out`,
+        before,
+        after,
+      });
+    for (const which of pickLists) {
+      const old = new Map(was.lists[type][which].map((e) => [e.key, e]));
+      for (const e of now.lists[type][which]) {
+        const prior = old.get(e.key);
+        if (!prior || state(prior) !== state(e))
+          fields.push({
+            name: `${workTypeLabels[type]} ${closeOutFieldLabels[which].toLowerCase()}`,
+            before: prior ? state(prior) : null,
+            after: state(e),
+          });
+      }
+    }
+  }
   return fields;
 }
 
@@ -1308,6 +1366,15 @@ function actionOf(row: Row, viewer: Viewer): string {
       )
         return "Downtime corrected";
       return "Asset restarted";
+    case "site_closeout_setting":
+      return "Close-out settings changed";
+    case "work_order_closeout":
+      // Q8: "Confirmed by Sam Kim for Dana Reyes" in Activity and the trail.
+      if (after.confirmed_at && changed.has("confirmed_at"))
+        return typeof after.confirmed_for_name === "string"
+          ? `Close-out confirmed for ${after.confirmed_for_name}`
+          : "Close-out confirmed";
+      return "Close-out edited";
     case "work_order_time": {
       const onHold = row.while_on_hold ? " · logged while on hold" : "";
       if (after.kind === "start") return `Timer started${onHold}`;

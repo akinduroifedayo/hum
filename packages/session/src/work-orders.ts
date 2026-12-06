@@ -1,3 +1,4 @@
+import { type CloseOut, closeOutOf } from "./close-out.ts";
 import { type Media, mediaOf } from "./media.ts";
 import { isObject } from "./parse.ts";
 import { isRole, type Role } from "./roles.ts";
@@ -212,6 +213,14 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_time_invalid",
   "work_order_time_kept",
   "work_order_time_not_own",
+  // Close-out by hand (#162).
+  "work_order_closeout_incomplete",
+  "work_order_closeout_unconfirmed",
+  "work_order_closeout_changed",
+  "work_order_closeout_entry_invalid",
+  "work_order_closeout_confirm_for_invalid",
+  "work_order_closeout_invalid",
+  "work_order_closeout_kept",
 ] as const;
 export type WorkOrderRefusal = (typeof WORK_ORDER_REFUSALS)[number];
 
@@ -224,8 +233,18 @@ export type WorkOrderField =
   | "description"
   | "estimated_hours"
   | "reason"
-  | "note";
-export type WorkOrderProblem = "blank" | "too_long" | "not_hours";
+  | "note"
+  | "problem"
+  | "cause"
+  | "remedy"
+  | "parts_used";
+export type WorkOrderProblem =
+  | "blank"
+  | "too_long"
+  | "not_hours"
+  | "part_name_blank"
+  | "quantity"
+  | "too_many_parts";
 
 export type WorkOrderError =
   | { error: "not_found" }
@@ -496,6 +515,8 @@ export interface WorkOrderDetail {
   time: WorkOrderTime[];
   /** Time that arrived late, kept and shown until a Supervisor decides it. */
   late_time: LateTime[];
+  /** Its close-out, or null before anyone typed or confirmed one (#162). */
+  closeout: CloseOut | null;
 }
 
 export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
@@ -506,8 +527,21 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
   const holds = listOf(body.holds ?? [], workOrderHoldOf);
   const time = listOf(body.time ?? [], workOrderTimeOf);
   const lateTime = listOf(body.late_time ?? [], lateTimeOf);
+  const closeout =
+    body.closeout === undefined || body.closeout === null
+      ? null
+      : closeOutOf(body.closeout);
+  if (body.closeout && !closeout) return null;
   return order && events && media && holds && time && lateTime
-    ? { work_order: order, events, media, holds, time, late_time: lateTime }
+    ? {
+        work_order: order,
+        events,
+        media,
+        holds,
+        time,
+        late_time: lateTime,
+        closeout,
+      }
     : null;
 }
 
