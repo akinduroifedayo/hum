@@ -30,8 +30,9 @@
 .req-pill {
   padding: 2px var(--space-sm);
   border-radius: var(--radius-pill);
-  background: var(--signal-clear-bg);
-  color: var(--signal-clear-text);
+  background: var(--bg-sheet);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-hairline);
   font-size: var(--helper-size);
   font-weight: 500;
 }
@@ -48,6 +49,11 @@
 /* Context column: the drawing and three steps beside the form at 1280 and up. */
 .req-context {
   display: none;
+}
+.req-context.req-status-follow {
+  display: grid;
+  gap: var(--space-lg);
+  order: 2;
 }
 .req-drawing {
   display: grid;
@@ -75,6 +81,7 @@
   .req-page.is-wide .req-context {
     display: grid;
     gap: var(--space-lg);
+    order: 0;
     position: sticky;
     top: var(--space-lg);
   }
@@ -556,4 +563,29 @@
   from {
     opacity: 0;
   }
+}
+
+.req-context .req-follow {
+  padding: var(--space-lg);
+  border-radius: var(--radius-lg);
+  background: var(--bg-sheet);
+  border: 1px solid var(--border-hairline);
+}
+.req-links-sheet .sheet-head nav {
+  flex: 1;
+  min-width: 0;
+}
+.req-links-sheet .sheet-crumbs {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.req-links-sheet .sheet-crumbs li {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.req-links-sheet .sheet-crumbs li:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 1;
 }

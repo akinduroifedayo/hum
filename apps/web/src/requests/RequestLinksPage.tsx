@@ -260,7 +260,7 @@ export function RequestLinksPage({
           {tray}
         </aside>
       )}
-      <main className="shell-sheet sites-sheet ai-sheet">
+      <main className="shell-sheet sites-sheet ai-sheet req-links-sheet">
         <header className="sheet-head">
           {compact ? (
             <button
@@ -277,7 +277,11 @@ export function RequestLinksPage({
           ) : null}
           <nav aria-label={copy.breadcrumb}>
             <ol className="sheet-crumbs is-chevron">
-              <li>{site.name}</li>
+              {compact && showCodes ? (
+                <li aria-label={site.name}>…</li>
+              ) : (
+                <li>{site.name}</li>
+              )}
               {showCodes ? (
                 <>
                   <li>

@@ -101,7 +101,7 @@ function Status({ status, token }: { status: RequestStatus; token: string }) {
   const stamp = (iso: string) => stampText(iso, locale(), zone);
   return (
     <Frame site={site.name} wide>
-      <aside className="req-context">
+      <aside className="req-context req-status-follow">
         <div className="req-follow">
           <p className="req-label">{words.keepLink}</p>
           <span className="req-link">{shownLink(url)}</span>
