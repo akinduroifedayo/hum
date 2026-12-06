@@ -305,9 +305,9 @@ export function CrewsShiftsPage({
             <div className="ai-section">
               <SheetNote
                 tone="neutral"
-                icon="wifi-off"
+                icon={online ? "alert" : "wifi-off"}
                 title={words.loadFailed}
-                body={online ? words.problems.other : words.offlineBody}
+                body={online ? words.loadFailedBody : words.offlineBody}
               />
               <button
                 type="button"
@@ -681,6 +681,22 @@ interface DialogShared {
   onClose: () => void;
 }
 
+function dialogNote(
+  note: { text: string; refusal: boolean } | null,
+  online: boolean,
+) {
+  if (note?.refusal) {
+    return (
+      <span className="hum-field-error at-error-icon" role="alert">
+        <Icon id="alert" size={14} />
+        <span>{note.text}</span>
+      </span>
+    );
+  }
+  if (note) return note.text;
+  return online ? "" : words.problems.noConnection;
+}
+
 function ShiftDialog({
   api,
   siteId,
@@ -700,7 +716,7 @@ function ShiftDialog({
   const [busy, setBusy] = useState(false);
   const [server, setServer] = useState<{
     errors: ShiftErrors;
-    note: string | null;
+    note: { text: string; refusal: boolean } | null;
   }>({ errors: {}, note: null });
   const local = shiftErrors(draft);
   const errors = { ...(tried ? local : {}), ...server.errors };
@@ -724,7 +740,10 @@ function ShiftDialog({
       setServer(
         field
           ? { errors: { [field]: text }, note: null }
-          : { errors: {}, note: text },
+          : {
+              errors: {},
+              note: { text, refusal: result.error.error !== "no_connection" },
+            },
       );
       onRefused(result.error);
       return;
@@ -881,7 +900,7 @@ function ShiftDialog({
           </Row>
         </div>
       }
-      note={server.note ?? (online ? "" : words.problems.noConnection)}
+      note={dialogNote(server.note, online)}
       actions={
         <>
           <button
@@ -923,7 +942,7 @@ function CrewDialog({
   const [busy, setBusy] = useState(false);
   const [server, setServer] = useState<{
     errors: ShiftErrors;
-    note: string | null;
+    note: { text: string; refusal: boolean } | null;
   }>({ errors: {}, note: null });
   const local = crewErrors(draft);
   const errors = { ...(tried ? local : {}), ...server.errors };
@@ -948,7 +967,10 @@ function CrewDialog({
       setServer(
         field
           ? { errors: { [field]: text }, note: null }
-          : { errors: {}, note: text },
+          : {
+              errors: {},
+              note: { text, refusal: result.error.error !== "no_connection" },
+            },
       );
       onRefused(result.error);
       return;
@@ -1018,7 +1040,7 @@ function CrewDialog({
           </fieldset>
         </div>
       }
-      note={server.note ?? (online ? "" : words.problems.noConnection)}
+      note={dialogNote(server.note, online)}
       actions={
         <>
           <button

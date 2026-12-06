@@ -89,6 +89,7 @@ export const scheduleCopy = {
 
   loading: "Loading crews and shifts",
   loadFailed: "Couldn’t load crews and shifts",
+  loadFailedBody: "Hum couldn’t load crews and shifts. Try again.",
   tryAgain: "Try again",
   noConnection: "No connection",
   offlineBody:
