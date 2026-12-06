@@ -71,11 +71,6 @@ export function documentList(answer: AssetDocuments | OwnerDocuments) {
   };
 }
 
-export function viewerOf(mime: string, platform: "ios" | "android") {
-  const view = documentViewOf(mime);
-  return view === "pdf" ? (platform === "ios" ? "native-pdf" : "pdfjs") : view;
-}
-
 export function fileIcon(file: { mime_type: string; file_name: string }) {
   if (documentViewOf(file.mime_type) === "image") return "image";
   return /\.(xlsx?|csv|ods)$/i.test(file.file_name) ? "table" : "file";

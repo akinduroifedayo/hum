@@ -1,4 +1,4 @@
-import type { DocumentFile } from "@hum/session";
+import { type DocumentFile, documentViewOf } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { Asset } from "expo-asset";
 import { Directory, File, Paths } from "expo-file-system";
@@ -9,7 +9,7 @@ import { WebView } from "react-native-webview";
 import { newDeviceId } from "../auth/device-id.ts";
 import { HumText, useShell } from "../shell/ui";
 import type { DocumentsApi } from "./api.ts";
-import { documentCopy as copy, viewerOf } from "./model.ts";
+import { documentCopy as copy } from "./model.ts";
 import {
   DocumentAction,
   DocumentMeta,
@@ -50,7 +50,7 @@ export function DocumentViewer({
   online: boolean;
 }) {
   const { colors, platform } = useShell();
-  const view = viewerOf(file.mime_type, platform);
+  const view = documentViewOf(file.mime_type);
   const web = useRef<WebView<object>>(null);
   const [preview, setPreview] = useState<{ uri: string; root: string } | null>(
     null,
@@ -83,7 +83,7 @@ export function DocumentViewer({
       const data = new File(directory, filename);
       await fetchFile(source, data, file.byte_size, abort.signal);
       let uri = data.uri;
-      if (view === "pdfjs") {
+      if (view === "pdf") {
         const asset = await Asset.fromModule(pdfAsset).downloadAsync();
         if (!asset.localUri) throw new Error("PDF renderer unavailable");
         const html = new File(directory, "preview.html");
@@ -169,9 +169,9 @@ export function DocumentViewer({
   }
 
   function zoom(amount: number) {
-    if (view === "pdfjs") {
+    if (view === "pdf") {
       web.current?.injectJavaScript(`window.humZoom(${amount});true;`);
-    } else if (amount === 0 || view === "native-pdf") {
+    } else if (amount === 0) {
       setReset((value) => value + 1);
     } else {
       web.current?.injectJavaScript(
@@ -193,20 +193,16 @@ export function DocumentViewer({
       <View style={documentStyles.actions}>
         {view !== "download" ? (
           <>
-            {view !== "native-pdf" ? (
-              <>
-                <DocumentAction
-                  label="Zoom out"
-                  onPress={() => zoom(-0.5)}
-                  disabled={!loaded || error}
-                />
-                <DocumentAction
-                  label="Zoom in"
-                  onPress={() => zoom(0.5)}
-                  disabled={!loaded || error}
-                />
-              </>
-            ) : null}
+            <DocumentAction
+              label="Zoom out"
+              onPress={() => zoom(-0.5)}
+              disabled={!loaded || error}
+            />
+            <DocumentAction
+              label="Zoom in"
+              onPress={() => zoom(0.5)}
+              disabled={!loaded || error}
+            />
             <DocumentAction
               label="Fit"
               onPress={() => zoom(0)}
@@ -251,17 +247,13 @@ export function DocumentViewer({
                 request.url === preview.uri
               }
               allowFileAccess={platform === "android"}
-              allowFileAccessFromFileURLs={view === "pdfjs"}
+              allowFileAccessFromFileURLs={view === "pdf"}
               allowUniversalAccessFromFileURLs={false}
               allowingReadAccessToURL={preview.root}
               setBuiltInZoomControls
               setDisplayZoomControls={false}
               nestedScrollEnabled
-              javaScriptEnabled={view !== "native-pdf"}
               onError={() => setError(true)}
-              onLoad={() => {
-                if (view === "native-pdf") setLoaded(true);
-              }}
               onMessage={({ nativeEvent }) => {
                 try {
                   const state = JSON.parse(nativeEvent.data);

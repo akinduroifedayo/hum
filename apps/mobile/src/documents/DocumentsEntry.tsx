@@ -4,6 +4,7 @@ import {
   documentFileLine,
   documentPowersIn,
   documentProvenance,
+  documentViewOf,
   mayHere,
   type Session,
 } from "@hum/session";
@@ -37,7 +38,6 @@ import {
   documentList,
   fileIcon,
   groupTitles,
-  viewerOf,
 } from "./model.ts";
 import {
   DocumentAction,
@@ -304,7 +304,7 @@ function RecordDocuments({
                   icon={fileIcon(row.newest)}
                   trailing={
                     online &&
-                    viewerOf(row.newest.mime_type, platform) === "download"
+                    documentViewOf(row.newest.mime_type) === "download"
                       ? copy.download
                       : undefined
                   }
@@ -552,6 +552,7 @@ function RecordDocuments({
               <HumText
                 accessibilityRole="header"
                 type="title-page"
+                maxScale={2}
                 color={colors.textPrimary}
               >
                 {titleForRoute()}

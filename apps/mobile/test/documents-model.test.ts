@@ -8,7 +8,6 @@ import {
   planParts,
   prepareDocument,
   uploadDocument,
-  viewerOf,
 } from "../src/documents/model.ts";
 
 const owner = { kind: "asset", id: "asset", name: "Drive motor" } as const;
@@ -59,11 +58,7 @@ test("owner lists show their own documents", () => {
   );
 });
 
-test("PDF, image and download choose the right path and icon", () => {
-  assert.equal(viewerOf("application/pdf", "ios"), "native-pdf");
-  assert.equal(viewerOf("APPLICATION/PDF", "android"), "pdfjs");
-  assert.equal(viewerOf("image/jpeg", "android"), "image");
-  assert.equal(viewerOf("image/svg+xml", "ios"), "download");
+test("XLSX downloads use the table icon", () => {
   assert.equal(
     fileIcon({
       mime_type: "application/octet-stream",
