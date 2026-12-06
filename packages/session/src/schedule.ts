@@ -197,6 +197,47 @@ export function shiftPreviewDays(
   });
 }
 
+const RUN_SEARCH_DAYS = 28;
+
+/** `Wed 9`, with the month only when it isn't `day`'s: `Mon 30 Nov`. */
+function dayNear(of: string, day: string): string {
+  const label = dayLabel(of);
+  return of.slice(0, 7) === day.slice(0, 7)
+    ? label.split(" ").slice(0, 2).join(" ")
+    : label;
+}
+
+/**
+ * The run of days the shift works just before `day` and just after it, each
+ * whole: `Wed 9 – Sat 12`, `Thu 17 – Sun 20`. A side with no working day
+ * within four weeks is left out.
+ */
+export function workingRunsAround(shift: Rotation, day: string): string[] {
+  const runs: string[] = [];
+  for (const step of [-1, 1]) {
+    let near = addDays(day, step);
+    let tries = 1;
+    while (!isShiftWorkingOn(shift, near) && tries < RUN_SEARCH_DAYS) {
+      near = addDays(near, step);
+      tries++;
+    }
+    if (!isShiftWorkingOn(shift, near)) continue;
+    let far = near;
+    for (let n = 1; n < RUN_SEARCH_DAYS; n++) {
+      const next = addDays(far, step);
+      if (!isShiftWorkingOn(shift, next)) break;
+      far = next;
+    }
+    const [from, to] = step < 0 ? [far, near] : [near, far];
+    runs.push(
+      from === to
+        ? dayNear(from, day)
+        : `${dayNear(from, day)} – ${dayNear(to, day)}`,
+    );
+  }
+  return runs;
+}
+
 function weekdayRuns(days: readonly number[]): string {
   if (days.length === 7) return "Every day";
   const runs: number[][] = [];

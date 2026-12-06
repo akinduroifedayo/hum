@@ -26,6 +26,7 @@ import {
   shiftsWorkingOn,
   shiftTimeLine,
   siteCrewOf,
+  workingRunsAround,
   sitePersonOf,
   siteShiftOf,
   siteToday,
@@ -88,6 +89,25 @@ describe("shift rotations (#157, Sites rule 10)", () => {
     assert.equal(isShiftWorkingOn(nightShift, "2027-12-01"), false);
     assert.equal(isShiftWorkingOn(nightShift, "2027-11-28"), true);
     assert.equal(isShiftWorkingOn(nightShift, "2026-11-30"), false);
+  });
+
+  it("names the whole runs a shift works either side of a day it's off", () => {
+    assert.deepEqual(workingRunsAround(nightShift, "2026-12-14"), [
+      "Wed 9 – Sat 12",
+      "Thu 17 – Sun 20",
+    ]);
+    assert.deepEqual(workingRunsAround(dayShift, "2026-12-05"), [
+      "Mon 30 Nov – Fri 4",
+      "Mon 7 – Fri 11",
+    ]);
+    // Before it takes effect there is no run behind.
+    assert.deepEqual(workingRunsAround(nightShift, "2026-11-29"), [
+      "Tue 1 Dec – Fri 4 Dec",
+    ]);
+    assert.deepEqual(
+      workingRunsAround({ ...dayShift, days_of_week: [3] }, "2026-12-07"),
+      ["Wed 2", "Wed 9"],
+    );
   });
 
   it("marks Mondays as the repeat of a weekly shift", () => {
