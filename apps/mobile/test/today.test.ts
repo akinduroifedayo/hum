@@ -7,7 +7,12 @@ import { type Role, siteToday } from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
-import { logTime, putOnHold, workOrdersOf } from "../src/work-orders/store.ts";
+import {
+  logTime,
+  moveWorkOrder,
+  putOnHold,
+  workOrdersOf,
+} from "../src/work-orders/store.ts";
 import {
   startFromToday,
   type TodayInput,
@@ -33,6 +38,12 @@ const BEARING = "0d000000-0000-4000-8000-000000001042";
 const FILTER = "0d000000-0000-4000-8000-000000001039";
 const MARCOS = "0d000000-0000-4000-8000-000000001060";
 const TOMORROW = "0d000000-0000-4000-8000-000000001061";
+const MONDAY = "0d000000-0000-4000-8000-000000001062";
+const NIGHT_WO = "0d000000-0000-4000-8000-000000001063";
+const CLOSED_TODAY = "0d000000-0000-4000-8000-000000001064";
+const CLOSED_YESTERDAY = "0d000000-0000-4000-8000-000000001065";
+const NIGHT = "5f000000-0000-4000-8000-0000000000e1";
+let events = 0;
 
 const dirs: string[] = [];
 after(() => {
@@ -87,7 +98,33 @@ function order(
   });
 }
 
-function phone(): DeviceStore {
+/** A status history row as Hum sends it. */
+function event(
+  workOrderId: string,
+  to: string,
+  by: string,
+  at: string,
+): SyncedRow {
+  events += 1;
+  return row("work_order_event", {
+    id: `e0000000-0000-4000-8000-${String(events).padStart(12, "0")}`,
+    site_id: SITE,
+    work_order_id: workOrderId,
+    kind: to === "closed" ? "closed" : "moved",
+    from_status: to === "closed" ? "complete" : "in_progress",
+    to_status: to,
+    reason: null,
+    role: "Technician",
+    company_role: false,
+    actor_name: "Someone",
+    made_at: null,
+    made_offline: false,
+    created_at: at,
+    created_by: by,
+  });
+}
+
+function phone(extra: SyncedRow[] = []): DeviceStore {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-today-"));
   dirs.push(dir);
   const store = DeviceStore.open(
@@ -140,6 +177,7 @@ function phone(): DeviceStore {
             created_by: DANA,
             created_at: ago(30),
           }),
+          ...extra,
         ],
       },
     ],
@@ -236,6 +274,7 @@ describe("each row's sync and timer state, from the device store (#161, story 12
     assert.equal(stopped.state, "stopped");
     assert.ok(
       stopped.state === "stopped" &&
+        stopped.reason === "stopped_by_me" &&
         Math.abs(stopped.total_ms - 20 * 60_000) < 1000,
     );
 
@@ -276,7 +315,11 @@ describe("start work from today's list, with no signal (#161, story 12)", () => 
     assert.equal(started.start, null);
 
     const paused = rowOf(store, SEAL_JAW);
-    assert.equal(paused.timer.state, "stopped");
+    assert.equal(
+      paused.timer.state === "stopped" && paused.timer.reason,
+      "switched",
+      "paused by switching, not stopped by me",
+    );
     assert.equal(paused.sync, "saved_on_device");
 
     const queued = store.outbox().slice(before);
@@ -292,6 +335,10 @@ describe("start work from today's list, with no signal (#161, story 12)", () => 
       kind: "start",
       from: "scheduled",
     });
+    assert.deepEqual(
+      queued.map((e) => e.change.fields.stop_reason ?? null),
+      [null, "switched", null],
+    );
   });
 
   it("starts only my timer on work already In progress", () => {
@@ -324,5 +371,74 @@ describe("start work from today's list, with no signal (#161, story 12)", () => 
       { ok: false, problem: "not_startable" },
     );
     assert.equal(store.outbox().length, before);
+  });
+});
+
+describe("the product lead's calls on today's list (#161)", () => {
+  it("carries unstarted work from a past day to the top of Up next, with its own day", () => {
+    const store = phone([
+      order(MONDAY, "WO-1062", { scheduled_day: "2026-11-30", priority: 4 }),
+    ]);
+    const list = todayOf(store, input());
+    assert.deepEqual(
+      list.sections.up_next.map((r) => [r.order.code, r.carried_from]),
+      [
+        ["WO-1062", "2026-11-30"],
+        ["WO-1042", null],
+      ],
+    );
+    assert.equal(rowOf(store, MONDAY).start, "start_work");
+  });
+
+  it("keeps night shift work from yesterday in Up next until the shift ends", () => {
+    const store = phone([
+      row("site_shift", {
+        id: NIGHT,
+        site_id: SITE,
+        name: "Night shift",
+        start_time: "18:00",
+        end_time: "06:00",
+        rotation_kind: "weekly",
+        days_of_week: [1, 2, 3, 4, 5, 6, 7],
+        cycle_pattern: null,
+        effective_on: "2026-01-01",
+        archived_at: null,
+      }),
+      order(NIGHT_WO, "WO-1063", {
+        scheduled_day: "2026-12-02",
+        scheduled_shift_id: NIGHT,
+      }),
+    ]);
+    // 02:00 and 07:00 on Thu 3 Dec in Dallas.
+    const at2 = rowOf(store, NIGHT_WO, {
+      now: new Date("2026-12-03T08:00:00.000Z"),
+    });
+    assert.equal(at2.section, "up_next");
+    assert.equal(at2.carried_from, null);
+    const at7 = rowOf(store, NIGHT_WO, {
+      now: new Date("2026-12-03T13:00:00.000Z"),
+    });
+    assert.equal(at7.carried_from, "2026-12-02");
+  });
+
+  it("shows as done what I marked Complete today, even once Closed, from the status history", () => {
+    const store = phone([
+      order(CLOSED_TODAY, "WO-1064", { status: "closed", lead_id: MARCO }),
+      order(CLOSED_YESTERDAY, "WO-1065", { status: "closed" }),
+      event(CLOSED_TODAY, "complete", DANA, ago(60)),
+      event(CLOSED_TODAY, "closed", MARCO, ago(30)),
+      event(CLOSED_YESTERDAY, "complete", DANA, ago(26 * 60)),
+      event(CLOSED_YESTERDAY, "closed", MARCO, ago(1)),
+    ]);
+    const moved = moveWorkOrder(store, GRIPPER, {
+      kind: "complete",
+      from: "in_progress",
+    });
+    assert.ok(moved.ok);
+    const list = todayOf(store, input());
+    assert.deepEqual(
+      list.sections.done.map((r) => r.order.code),
+      ["WO-1048", "WO-1064"],
+    );
   });
 });

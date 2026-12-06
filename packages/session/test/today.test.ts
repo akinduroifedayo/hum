@@ -1,21 +1,35 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type TodayOrder, todayLists, todaySection } from "../src/today.ts";
+import {
+  completionsOf,
+  type TodayContext,
+  type TodayOrder,
+  todayLists,
+  todaySection,
+} from "../src/today.ts";
 
 // The technician's list for today (#161, story 10; DESIGN.md #145 Day
-// list A). Sample day: Thu 3 Dec at Dallas Plant 02 (America/Chicago),
-// Dana Reyes leading, on Crew A.
+// list A; the product lead's calls on #161). Sample day: Thu 3 Dec at
+// Dallas Plant 02 (America/Chicago), 08:05, Dana Reyes leading, on Crew A.
 
 const DANA = "00000000-0000-4000-8000-00000000da0a";
 const MARCO = "00000000-0000-4000-8000-00000000a1c0";
 const CREW_A = "00000000-0000-4000-8000-0000000c4e0a";
 const CREW_B = "00000000-0000-4000-8000-0000000c4e0b";
+const DAY_SHIFT = "00000000-0000-4000-8000-0000000000d1";
+const NIGHT_SHIFT = "00000000-0000-4000-8000-0000000000e1";
 const TODAY = "2026-12-03";
 const TZ = "America/Chicago";
+/** 08:05 on Thu 3 Dec in Dallas. */
+const NOW = new Date("2026-12-03T14:05:00.000Z");
 
 const crews = [
   { id: CREW_A, member_ids: [DANA, MARCO] },
   { id: CREW_B, member_ids: [MARCO] },
+];
+const shifts = [
+  { id: DAY_SHIFT, start_time: "06:00", end_time: "14:00" },
+  { id: NIGHT_SHIFT, start_time: "18:00", end_time: "06:00" },
 ];
 
 let n = 0;
@@ -32,16 +46,19 @@ function wo(over: Partial<TodayOrder> = {}): TodayOrder {
     assignee_ids: [],
     crew_id: null,
     scheduled_day: TODAY,
+    scheduled_shift_id: DAY_SHIFT,
     ...over,
   };
 }
 
-const ctx = {
+const ctx: TodayContext = {
   personId: DANA,
   crews,
-  today: TODAY,
+  shifts,
+  now: NOW,
   timeZone: TZ,
   worked: new Set<string>(),
+  completions: new Map(),
 };
 
 describe("which work orders are mine today (#161)", () => {
@@ -78,9 +95,8 @@ describe("which work orders are mine today (#161)", () => {
     );
   });
 
-  it("leaves out work scheduled for another day unless it is In progress or On hold", () => {
+  it("leaves out work for a later day, and work with no day that isn't started", () => {
     assert.equal(todaySection(wo({ scheduled_day: "2026-12-04" }), ctx), null);
-    assert.equal(todaySection(wo({ scheduled_day: "2026-12-02" }), ctx), null);
     assert.equal(
       todaySection(wo({ status: "planned", scheduled_day: null }), ctx),
       null,
@@ -105,36 +121,131 @@ describe("which work orders are mine today (#161)", () => {
     );
     assert.equal(todaySection(wo({ status: "on_hold" }), ctx), "up_next");
   });
+});
 
-  it("shows work I finished today in the site's time zone as done, and never Cancelled work", () => {
+describe("today follows the shift (#161, product lead)", () => {
+  const night = wo({
+    scheduled_day: "2026-12-02",
+    scheduled_shift_id: NIGHT_SHIFT,
+  });
+  const at = (iso: string) => ({ ...ctx, now: new Date(iso) });
+
+  it("keeps work on a night shift that started yesterday in Up next, not carried over, until the shift ends", () => {
+    // 02:00 and 05:59 on 3 Dec in Dallas.
+    for (const now of [
+      "2026-12-03T08:00:00.000Z",
+      "2026-12-03T11:59:00.000Z",
+    ]) {
+      const c = at(now);
+      assert.equal(todaySection(night, c), "up_next", now);
+      assert.deepEqual(
+        todayLists([night], c).carried_from.get(night.id),
+        undefined,
+      );
+    }
+  });
+
+  it("carries it over once the shift has ended", () => {
+    const c = at("2026-12-03T12:00:00.000Z");
+    assert.equal(todaySection(night, c), "up_next");
+    assert.equal(
+      todayLists([night], c).carried_from.get(night.id),
+      "2026-12-02",
+    );
+  });
+
+  it("doesn't stretch yesterday's day shift past midnight", () => {
+    const day = wo({ scheduled_day: "2026-12-02" });
+    const c = at("2026-12-03T08:00:00.000Z");
+    assert.equal(todayLists([day], c).carried_from.get(day.id), "2026-12-02");
+  });
+});
+
+describe("unstarted work from a past day carries over (#161, product lead)", () => {
+  it("puts it at the top of Up next with its own day, never dropped", () => {
+    const today1 = wo({ priority: 1 });
+    const monday = wo({ scheduled_day: "2026-11-30", priority: 4 });
+    const planned = wo({
+      status: "planned",
+      scheduled_day: "2026-12-01",
+      priority: 3,
+    });
+    const lists = todayLists([today1, monday, planned], ctx);
+    assert.deepEqual(
+      lists.up_next.map((w) => w.id),
+      [planned.id, monday.id, today1.id],
+    );
+    assert.equal(lists.carried_from.get(monday.id), "2026-11-30");
+    assert.equal(lists.carried_from.get(planned.id), "2026-12-01");
+    assert.equal(lists.carried_from.get(today1.id), undefined);
+  });
+});
+
+describe("done today is what I marked Complete today (#161, product lead)", () => {
+  const event = (
+    work_order_id: string,
+    to_status: string,
+    created_by: string,
+    at: string,
+  ) => ({
+    work_order_id,
+    to_status,
+    created_by,
+    made_at: null,
+    created_at: at,
+  });
+
+  it("keys on the last move into Complete: who made it and when, by the site's day", () => {
+    const a = wo().id;
+    const b = wo().id;
+    const map = completionsOf([
+      event(a, "complete", MARCO, "2026-12-02T16:00:00.000Z"),
+      event(a, "in_progress", DANA, "2026-12-02T17:00:00.000Z"),
+      event(a, "complete", DANA, "2026-12-03T15:00:00.000Z"),
+      event(a, "closed", MARCO, "2026-12-03T16:00:00.000Z"),
+      event(b, "scheduled", DANA, "2026-12-03T15:00:00.000Z"),
+      {
+        ...event(b, "complete", DANA, "2026-12-03T16:00:00.000Z"),
+        made_at: "2026-12-03T15:30:00.000Z",
+      },
+    ]);
+    assert.deepEqual(map.get(a), { by: DANA, at: "2026-12-03T15:00:00.000Z" });
+    assert.deepEqual(map.get(b), {
+      by: DANA,
+      at: "2026-12-03T15:30:00.000Z",
+    });
+  });
+
+  it("shows work I completed today, Closed since or not, and not what someone else completed or what I completed yesterday", () => {
+    const mine = wo({ status: "complete" });
+    const closed = wo({ status: "closed", lead_id: MARCO });
+    const marcos = wo({ status: "complete" });
+    const yesterday = wo({ status: "closed" });
+    const reopened = wo({ status: "in_progress" });
     // 23:30 on 3 Dec in Dallas is 05:30 on 4 Dec in UTC.
+    const late = wo({ status: "complete" });
+    const c: TodayContext = {
+      ...ctx,
+      now: new Date("2026-12-04T05:45:00.000Z"),
+      completions: new Map([
+        [mine.id, { by: DANA, at: "2026-12-03T16:52:00.000Z" }],
+        [closed.id, { by: DANA, at: "2026-12-03T18:10:00.000Z" }],
+        [marcos.id, { by: MARCO, at: "2026-12-03T16:00:00.000Z" }],
+        [yesterday.id, { by: DANA, at: "2026-12-02T20:00:00.000Z" }],
+        [reopened.id, { by: DANA, at: "2026-12-03T15:00:00.000Z" }],
+        [late.id, { by: DANA, at: "2026-12-04T05:30:00.000Z" }],
+      ]),
+    };
+    assert.equal(todaySection(mine, c), "done");
+    assert.equal(todaySection(closed, c), "done", "closed since, still done");
+    assert.equal(todaySection(marcos, c), null);
+    assert.equal(todaySection(yesterday, c), null);
+    assert.equal(todaySection(reopened, c), "active");
+    assert.equal(todaySection(late, c), "done");
     assert.equal(
-      todaySection(
-        wo({ status: "complete", status_since: "2026-12-04T05:30:00.000Z" }),
-        ctx,
-      ),
-      "done",
-    );
-    assert.equal(
-      todaySection(
-        wo({ status: "closed", status_since: "2026-12-03T17:00:00.000Z" }),
-        ctx,
-      ),
-      "done",
-    );
-    assert.equal(
-      todaySection(
-        wo({ status: "complete", status_since: "2026-12-03T05:30:00.000Z" }),
-        ctx,
-      ),
+      todaySection(wo({ status: "cancelled" }), c),
       null,
-    );
-    assert.equal(
-      todaySection(
-        wo({ status: "cancelled", status_since: "2026-12-03T17:00:00.000Z" }),
-        ctx,
-      ),
-      null,
+      "never Cancelled work",
     );
   });
 });
@@ -159,18 +270,18 @@ describe("the order of today's list (#161, story 10)", () => {
     const activeFirst = wo({ status: "in_progress", priority: 1 });
     const next = wo();
     const held = wo({ status: "on_hold", scheduled_day: "2026-12-01" });
-    const done = wo({
-      status: "complete",
-      status_since: "2026-12-03T16:52:00.000Z",
-    });
-    const doneLater = wo({
-      status: "complete",
-      status_since: "2026-12-03T18:10:00.000Z",
-    });
+    const done = wo({ status: "complete" });
+    const doneLater = wo({ status: "complete" });
     const other = wo({ lead_id: MARCO });
     const lists = todayLists(
       [done, held, next, other, active, doneLater, activeFirst],
-      ctx,
+      {
+        ...ctx,
+        completions: new Map([
+          [done.id, { by: DANA, at: "2026-12-03T13:52:00.000Z" }],
+          [doneLater.id, { by: DANA, at: "2026-12-03T14:00:00.000Z" }],
+        ]),
+      },
     );
     assert.deepEqual(
       {

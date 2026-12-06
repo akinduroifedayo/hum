@@ -1,15 +1,20 @@
 import {
+  addDays,
   isAssignedTo,
+  isOvernight,
   type SiteCrew,
+  type SiteShift,
   siteToday,
   type WorkOrderPlan,
 } from "./schedule.ts";
-import type { WorkOrder } from "./work-orders.ts";
+import { siteClock } from "./sites.ts";
+import { shownAt, type WorkOrder } from "./work-orders.ts";
 
 /**
  * The technician's list for today (#161, story 10; DESIGN.md #145 Day list
- * A): the work in progress on top, then what's up next by priority, then
- * what carried over from before today, then what they finished today.
+ * A; the product lead's calls on #161): the work in progress on top, then
+ * what's up next by priority (with unstarted work from a past day first),
+ * then what carried over on hold, then what they marked Complete today.
  */
 export const todaySections = [
   "active",
@@ -29,47 +34,110 @@ export type TodayOrder = Pick<
   | "finish_by"
   | "scheduled_day"
 > &
-  Pick<WorkOrderPlan, "lead_id" | "assignee_ids" | "crew_id">;
+  Pick<
+    WorkOrderPlan,
+    "lead_id" | "assignee_ids" | "crew_id" | "scheduled_shift_id"
+  >;
+
+/** Who last moved a work order into Complete, and when. */
+export interface Completion {
+  by: string;
+  at: string;
+}
 
 export interface TodayContext {
   personId: string;
   crews: readonly Pick<SiteCrew, "id" | "member_ids">[];
-  /** The site's calendar day now (`siteToday`). */
-  today: string;
+  shifts: readonly Pick<SiteShift, "id" | "start_time" | "end_time">[];
+  now: Date;
   timeZone: string;
   /** Work orders the person has logged time on, assigned to them or not. */
   worked: ReadonlySet<string>;
+  /** Each work order's last move into Complete (`completionsOf`). */
+  completions: ReadonlyMap<string, Completion>;
+}
+
+/** The status history rows `completionsOf` reads: a pulled event's columns. */
+export interface StatusEntry {
+  work_order_id: string;
+  to_status: string | null;
+  created_by: string;
+  made_at: string | null;
+  created_at: string;
+}
+
+/**
+ * Each work order's last move into Complete, from its status history: who
+ * made it and when they made it (the device time when it was made offline).
+ */
+export function completionsOf(
+  entries: readonly StatusEntry[],
+): Map<string, Completion> {
+  const out = new Map<string, Completion>();
+  for (const e of entries) {
+    if (e.to_status !== "complete") continue;
+    const at = shownAt(e);
+    const was = out.get(e.work_order_id);
+    if (!was || at >= was.at)
+      out.set(e.work_order_id, { by: e.created_by, at });
+  }
+  return out;
+}
+
+/**
+ * How a work order's scheduled day stands against the site's today, which
+ * follows the shift: work on a night shift that began on the previous day
+ * is today's until that shift ends.
+ */
+function dayStanding(
+  order: TodayOrder,
+  ctx: TodayContext,
+): "today" | "past" | "later" | null {
+  const day = order.scheduled_day;
+  if (day === null) return null;
+  const today = siteToday(ctx.now, ctx.timeZone);
+  if (day === today) return "today";
+  if (day > today) return "later";
+  const shift = ctx.shifts.find((s) => s.id === order.scheduled_shift_id);
+  if (
+    shift &&
+    isOvernight(shift) &&
+    day === addDays(today, -1) &&
+    siteClock(ctx.now, ctx.timeZone) < shift.end_time
+  )
+    return "today";
+  return "past";
 }
 
 /**
  * Where a work order sits on the person's list today, or null when it isn't
  * on it. Theirs is work they lead, are another technician on or their crew
  * holds (WO rule 8), or have logged time on (on-the-spot work has no
- * assignment, WO rule 4).
+ * assignment, WO rule 4). Done is what they marked Complete today, Closed
+ * since or not.
  */
 export function todaySection(
   order: TodayOrder,
   ctx: TodayContext,
 ): TodaySection | null {
+  if (order.status === "complete" || order.status === "closed") {
+    const done = ctx.completions.get(order.id);
+    return done?.by === ctx.personId &&
+      siteToday(new Date(done.at), ctx.timeZone) ===
+        siteToday(ctx.now, ctx.timeZone)
+      ? "done"
+      : null;
+  }
   if (
-    !isAssignedTo(order, ctx.personId, ctx.crews) &&
-    !ctx.worked.has(order.id)
+    order.status === "cancelled" ||
+    (!isAssignedTo(order, ctx.personId, ctx.crews) && !ctx.worked.has(order.id))
   )
     return null;
-  switch (order.status) {
-    case "in_progress":
-      return "active";
-    case "complete":
-    case "closed":
-      return siteToday(new Date(order.status_since), ctx.timeZone) === ctx.today
-        ? "done"
-        : null;
-    case "cancelled":
-      return null;
-    default:
-      if (order.scheduled_day === ctx.today) return "up_next";
-      return order.status === "on_hold" ? "carried_over" : null;
-  }
+  if (order.status === "in_progress") return "active";
+  const standing = dayStanding(order, ctx);
+  if (standing === "today") return "up_next";
+  if (order.status === "on_hold") return "carried_over";
+  return standing === "past" ? "up_next" : null;
 }
 
 const NO_CODE = "￿";
@@ -84,28 +152,40 @@ export function byTodayOrder(a: TodayOrder, b: TodayOrder): number {
   );
 }
 
-/** Done shows the latest finished first. */
-function byFinishedLatest(a: TodayOrder, b: TodayOrder): number {
-  return b.status_since.localeCompare(a.status_since) || byTodayOrder(a, b);
+export interface TodayLists<W> extends Record<TodaySection, W[]> {
+  /** Unstarted work from a past day at the top of Up next, by its own day. */
+  carried_from: Map<string, string>;
 }
 
 export function todayLists<W extends TodayOrder>(
   orders: readonly W[],
   ctx: TodayContext,
-): Record<TodaySection, W[]> {
-  const lists: Record<TodaySection, W[]> = {
+): TodayLists<W> {
+  const lists: TodayLists<W> = {
     active: [],
     up_next: [],
     carried_over: [],
     done: [],
+    carried_from: new Map(),
   };
   for (const order of orders) {
     const section = todaySection(order, ctx);
-    if (section) lists[section].push(order);
+    if (!section) continue;
+    lists[section].push(order);
+    if (
+      section === "up_next" &&
+      order.scheduled_day !== null &&
+      dayStanding(order, ctx) === "past"
+    )
+      lists.carried_from.set(order.id, order.scheduled_day);
   }
+  const carried = (w: W) => (lists.carried_from.has(w.id) ? 0 : 1);
   lists.active.sort(byTodayOrder);
-  lists.up_next.sort(byTodayOrder);
+  lists.up_next.sort((a, b) => carried(a) - carried(b) || byTodayOrder(a, b));
   lists.carried_over.sort(byTodayOrder);
-  lists.done.sort(byFinishedLatest);
+  const doneAt = (w: W) => ctx.completions.get(w.id)?.at ?? "";
+  lists.done.sort(
+    (a, b) => doneAt(b).localeCompare(doneAt(a)) || byTodayOrder(a, b),
+  );
   return lists;
 }

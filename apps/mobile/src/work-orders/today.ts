@@ -1,7 +1,11 @@
 import {
+  type Completion,
+  completionsOf,
   mayLogTime,
   moveFrom,
   type Role,
+  type StatusEntry,
+  type StopReason,
   siteToday,
   type TodaySection,
   type TreeAsset,
@@ -14,6 +18,7 @@ import {
   crewsOf,
   logTime,
   moveWorkOrder,
+  shiftsOf,
   timeSheetOf,
   type WorkOrderNode,
   workOrdersOf,
@@ -24,11 +29,20 @@ import {
 // store only, so the list, its sync and timer states and Start work all
 // work with no signal.
 
-/** The person's own timer on a work order (WO rule 8: each logs their own). */
+/**
+ * The person's own timer on a work order (WO rule 8: each logs their own).
+ * A stopped timer says why: they stopped it, they switched to another work
+ * order (`Your timer paused`, `145-41`), or Complete stopped it; a hold's
+ * stop is `held`.
+ */
 export type MyTimer =
   | { state: "none" }
   | { state: "running"; since: string; total_ms: number }
-  | { state: "stopped"; total_ms: number }
+  | {
+      state: "stopped";
+      reason: Exclude<StopReason, "hold">;
+      total_ms: number;
+    }
   | { state: "held"; at: string; hold_id: string; total_ms: number };
 
 /**
@@ -45,6 +59,8 @@ export interface TodayRow {
   sync: SyncState;
   timer: MyTimer;
   start: StartOffer;
+  /** Unstarted work from a past day, at the top of Up next: its own day. */
+  carried_from: string | null;
 }
 
 export interface TodayInput {
@@ -78,15 +94,19 @@ function mostBehind(states: readonly SyncState[]): SyncState {
 
 interface Gathered {
   today: string;
+  shifts: ReturnType<typeof shiftsOf>;
+  completions: Map<string, Completion>;
   orders: WorkOrderNode[];
   holds: WorkOrderHold[];
   timers: Map<string, MyTimer>;
+  /** Work orders the person has logged any time on, by hand included. */
+  worked: Set<string>;
   timeSync: Map<string, SyncState[]>;
   crews: ReturnType<typeof crewsOf>;
 }
 
 function gather(store: DeviceStore, input: TodayInput): Gathered {
-  const { orders, holds } = workOrdersOf(
+  const { orders, holds, pending } = workOrdersOf(
     store,
     input.siteId,
     input.actor,
@@ -106,7 +126,8 @@ function gather(store: DeviceStore, input: TodayInput): Gathered {
     const mine = timeSheetOf(store, id, holds, now).people.find(
       (p) => p.person_id === input.actor.id,
     );
-    if (!mine || mine.intervals.length === 0) continue;
+    const reason = mine?.intervals.filter((i) => !i.manual).at(-1)?.stop_reason;
+    if (!mine || reason === undefined) continue;
     timers.set(
       id,
       mine.running
@@ -118,14 +139,45 @@ function gather(store: DeviceStore, input: TodayInput): Gathered {
               hold_id: mine.stopped.hold_id,
               total_ms: mine.total_ms,
             }
-          : { state: "stopped", total_ms: mine.total_ms },
+          : {
+              state: "stopped",
+              reason:
+                reason === null || reason === "hold" ? "stopped_by_me" : reason,
+              total_ms: mine.total_ms,
+            },
     );
   }
+  // Status history as Hum sent it, then this phone's queued moves (made by
+  // the person signed in here).
+  const history: StatusEntry[] = [
+    ...store.records("work_order_event").flatMap((r) =>
+      r.site_id === input.siteId &&
+      typeof r.data.work_order_id === "string" &&
+      typeof r.data.created_by === "string" &&
+      typeof r.data.created_at === "string"
+        ? [
+            {
+              work_order_id: r.data.work_order_id,
+              to_status:
+                typeof r.data.to_status === "string" ? r.data.to_status : null,
+              created_by: r.data.created_by,
+              made_at:
+                typeof r.data.made_at === "string" ? r.data.made_at : null,
+              created_at: r.data.created_at,
+            },
+          ]
+        : [],
+    ),
+    ...pending.map((e) => ({ ...e, created_by: input.actor.id })),
+  ];
   return {
     today: siteToday(input.now, input.timeZone),
+    shifts: shiftsOf(store, input.siteId),
+    completions: completionsOf(history),
     orders,
     holds,
     timers,
+    worked,
     timeSync,
     crews: crewsOf(store, input.siteId),
   };
@@ -135,9 +187,11 @@ function rowsOf(g: Gathered, input: TodayInput): TodayList {
   const lists = todayLists(g.orders, {
     personId: input.actor.id,
     crews: g.crews,
-    today: g.today,
+    shifts: g.shifts,
+    now: input.now,
     timeZone: input.timeZone,
-    worked: new Set(g.timers.keys()),
+    worked: g.worked,
+    completions: g.completions,
   });
   const row =
     (section: TodaySection) =>
@@ -156,6 +210,7 @@ function rowsOf(g: Gathered, input: TodayInput): TodayList {
             : order.status === "in_progress" && timer.state !== "running"
               ? "start_timer"
               : null,
+        carried_from: lists.carried_from.get(order.id) ?? null,
       };
     };
   return {
@@ -190,7 +245,7 @@ export type StartResult =
  * offers. Scheduled work moves to In progress (WO rule 24: Start is the one
  * step from Scheduled) through the queued move command; then the person's
  * timer starts. Their timer runs on one work order at a time (`145-41`), so
- * one running elsewhere at the site stops at the same moment. Each step is
+ * one running elsewhere at the site stops at the same moment, as switched. Each step is
  * its own queued change: should the phone stop between them, the row still
  * offers Start my timer.
  */
@@ -220,6 +275,7 @@ export function startFromToday(
     logTime(store, { id, site_id: input.siteId }, input.actor.id, {
       kind: "stop",
       at,
+      reason: "switched",
     });
   logTime(store, { id: workOrderId, site_id: input.siteId }, input.actor.id, {
     kind: "start",
