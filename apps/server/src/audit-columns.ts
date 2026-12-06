@@ -730,6 +730,31 @@ export const AUDIT_COLUMNS = {
       completed: "Completed",
     }),
   },
+  // Triage decisions (#168); a request's create isn't in the trail.
+  request: {
+    ...RECORD,
+    ...hidden(
+      "site_id",
+      "asset_id",
+      "location_id",
+      "work_order_id",
+      "decided_at",
+      "decided_by",
+      "decided_by_name",
+      "decided_role",
+      "token_hash",
+      "device_hash",
+      "ip_hash",
+    ),
+    description: literal("Request"),
+    state: oneOf("Request state", {
+      sent: "Sent",
+      approved: "Approved",
+      merged: "Merged",
+      rejected: "Rejected",
+    }),
+    reject_reason: literal("Reason the requester sees"),
+  },
   work_order: {
     ...RECORD,
     ...hidden("site_id", "status_since", "priority_overridden", "target_from"),

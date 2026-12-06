@@ -34,6 +34,7 @@ import { type InboxActions, InboxTab } from "../inbox/InboxTab";
 import { hasInbox, type Inbox } from "../inbox/model.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { BackButton } from "../people/ui";
+import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import { cancelReasonOf, noWorkOrdersOf } from "../work-orders/model.ts";
 import { assetWorkOf } from "../work-orders/store.ts";
@@ -777,6 +778,8 @@ export interface PhoneShellProps {
     deviceId: string;
     nameOf: (id: string) => string | undefined;
     actions: Omit<InboxActions, "openRecord">;
+    /** The Requests section (#168): left out for anyone who doesn't triage. */
+    requests?: PhoneRequests | undefined;
   };
   sheetFooter?: ReactNode;
   /** Equipment flags at the open site (#98); left out where the person may neither flag nor handle. */
@@ -1001,9 +1004,14 @@ function Frame({
   const inboxDetail =
     tab === "inbox" &&
     inboxId !== null &&
-    [...inbox.data.items, ...inbox.data.review, ...inbox.data.sent].some(
-      (item) => item.id === inboxId,
-    );
+    [
+      ...inbox.data.items,
+      ...inbox.data.review,
+      ...inbox.data.sent,
+      ...(inbox.requests?.data.rows ?? []).map((r) => ({
+        id: requestItemId(r.request.id),
+      })),
+    ].some((item) => item.id === inboxId);
   const inboxBack = inbox.data.review.some((item) => item.id === inboxId)
     ? inboxCopy.reviewQueue
     : tabById("inbox").label;
@@ -1190,6 +1198,7 @@ function Frame({
                 locationTree={assets.tree}
                 siteName={site.name}
                 nameOf={inbox.nameOf}
+                requests={inbox.requests}
                 actions={{
                   ...inbox.actions,
                   openRecord: (record) => {

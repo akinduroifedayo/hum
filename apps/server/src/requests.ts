@@ -28,6 +28,7 @@ import {
   type RequestStatus,
   type SiteRequest,
   type SiteRequestSettings,
+  type TriageDecision,
   type WorkOrderStatus,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
@@ -41,6 +42,11 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import type { MediaFile, MediaService } from "./media.ts";
+import {
+  createTriageService,
+  type TriageRefused,
+  type TriageResult,
+} from "./triage.ts";
 
 /**
  * Requests by QR (#167). The public routes take a label token or a request
@@ -115,6 +121,12 @@ export interface RequestsService {
     ref: LabelRef,
     paused: boolean,
   ): Promise<RequestCode | RequestsError>;
+  /** A Planner approves, merges or rejects a waiting request (#168). */
+  decide(
+    personId: string,
+    requestId: string,
+    decision: TriageDecision,
+  ): Promise<TriageResult | TriageRefused>;
 }
 
 /** A fresh device id for a browser with no device cookie. */
@@ -349,13 +361,15 @@ interface RequestRow {
   work_order_id: string | null;
   reject_reason: string | null;
   decided_at: Date | null;
+  decided_by: string | null;
+  decided_by_name: string | null;
   created_at: Date;
   created_by: string;
 }
 
 const REQUEST_COLUMNS = `r.id::text, r.asset_id::text, r.location_id::text,
   r.description, r.state, r.work_order_id::text, r.reject_reason,
-  r.decided_at, r.created_at, r.created_by`;
+  r.decided_at, r.decided_by, r.decided_by_name, r.created_at, r.created_by`;
 
 export function createRequestsService({
   pool,
@@ -365,6 +379,7 @@ export function createRequestsService({
   /** Reads a photo's bytes once this service has checked the token. */
   media: Pick<MediaService, "read">;
 }): RequestsService {
+  const triage = createTriageService({ pool });
   /** The label's answer before any limit: who may send, and whether it is paused. */
   async function gate(
     db: Db,
@@ -756,6 +771,7 @@ export function createRequestsService({
       );
       return res.rows.map((r) => ({
         id: r.id,
+        site_id: siteId,
         asset_id: r.asset_id,
         location_id: r.location_id,
         description: r.description,
@@ -763,6 +779,9 @@ export function createRequestsService({
         work_order_id: r.work_order_id,
         reject_reason: r.reject_reason,
         decided_at: r.decided_at?.toISOString() ?? null,
+        // A Requester sees the state, not who decided (Q9).
+        decided_by: all ? r.decided_by : null,
+        decided_by_name: all ? r.decided_by_name : null,
         created_at: r.created_at.toISOString(),
         created_by: r.created_by.startsWith("request:") ? null : r.created_by,
         photos: r.photos.map((p) => ({
@@ -789,6 +808,9 @@ export function createRequestsService({
       );
       return res.rows;
     },
+
+    decide: (personId, requestId, decision) =>
+      triage.decide(personId, requestId, decision),
 
     async pause(personId, ref, paused) {
       return withActor(pool, personId, async (tx) => {

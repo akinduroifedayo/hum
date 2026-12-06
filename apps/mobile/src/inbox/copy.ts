@@ -5,6 +5,7 @@ import { refusalText } from "../locations/copy.ts";
 
 /** Every word the phone's Conflict Inbox shows (DESIGN.md "Conflict Inbox (#57)"). */
 export const inboxCopy = {
+  yourDecision: "Your decision",
   section: "Needs review",
   notAppliedYours: "Not applied · yours",
   needsReview: "Needs review",
@@ -166,6 +167,7 @@ export const clashTitle = (c: ConflictDetail) =>
 export function notAppliedTitle(refusal: RefusedChange): string {
   const { change } = refusal;
   if (change.table === "sync_conflict") return "Your choice wasn’t applied";
+  if (change.table === "request") return "Your decision wasn’t applied";
   if (change.op === "create") return `This ${noun(change.table)} wasn’t added`;
   const fields = Object.keys(change.fields);
   if (change.op === "update" && fields.length === 1 && fields[0])
@@ -173,8 +175,62 @@ export function notAppliedTitle(refusal: RefusedChange): string {
   return "Your change wasn’t applied";
 }
 
+const DECIDED_WORDS: Record<string, string> = {
+  approved: "approved it into a work order",
+  merged: "merged it into a work order",
+  rejected: "rejected it",
+};
+
+/**
+ * Why Hum didn't apply a triage decision (#168). `decided` is who decided
+ * first, from this phone's pulled copy; the first decision stands.
+ */
+export function requestRefusal(
+  refusal: RefusedChange,
+  decided?: { state: string; by: string | null } | null,
+): string {
+  switch (refusal.detail) {
+    case "request_decided": {
+      const who = decided?.by ?? "Someone";
+      const what = decided
+        ? (DECIDED_WORDS[decided.state] ?? "decided it")
+        : "decided it";
+      return `${who} ${what} before your decision reached Hum. The first decision stands.`;
+    }
+    case "request_work_order_locked":
+      return "That work order is Closed or Cancelled now. Decide again on the request.";
+    case "request_work_order_missing":
+      return "That work order isn’t at this site any more. Decide again on the request.";
+    case "work_order_asset_retired":
+      return "The asset is Retired, so it can’t take new work. Reject or merge instead.";
+    default:
+      return refusal.reason === "not_allowed"
+        ? "Your role doesn’t allow triaging requests."
+        : "Hum couldn’t apply this decision.";
+  }
+}
+
+/** A refused triage decision as the person made it. */
+export function decisionText(fields: Record<string, unknown>): string {
+  switch (fields.kind) {
+    case "approve":
+      return `Approve into a new work order: ${String(fields.title ?? "").trim()}`;
+    case "merge":
+      return "Merge into a work order";
+    case "reject":
+      return `Reject: ${String(fields.reason ?? "").trim()}`;
+    default:
+      return "";
+  }
+}
+
 /** Why Hum didn't apply it, in one plain sentence (WO rule 21). */
-export function notAppliedReason(refusal: RefusedChange): string {
+export function notAppliedReason(
+  refusal: RefusedChange,
+  decided?: { state: string; by: string | null } | null,
+): string {
+  if (refusal.change.table === "request")
+    return requestRefusal(refusal, decided);
   const shown = { reason: refusal.reason, detail: refusal.detail ?? null };
   if (refusal.change.table === "sync_conflict")
     switch (refusal.detail) {

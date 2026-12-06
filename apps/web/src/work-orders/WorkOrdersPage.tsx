@@ -58,8 +58,14 @@ import {
   readinessText,
   startPrompt,
 } from "../readiness-model.ts";
+import {
+  type Board,
+  BoardSwitch,
+  TriagePage,
+} from "../requests/TriagePage.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import type { Layout } from "../shell-model.ts";
+import type { TriageApi } from "../triage-api.ts";
 import { mediaContentPath, type WorkOrdersApi } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
@@ -107,6 +113,8 @@ export interface WorkOrdersPageProps {
   session: Session;
   personId: string;
   api: WorkOrdersApi;
+  /** Triage (#168): shown only to a person who triages requests here. */
+  triage?: TriageApi;
   assets: readonly WorkAsset[];
   places: readonly WorkPlace[];
   online: boolean;
@@ -126,6 +134,7 @@ export function WorkOrdersPage({
   session,
   personId,
   api,
+  triage,
   assets,
   places,
   online,
@@ -149,6 +158,9 @@ export function WorkOrdersPage({
   const orders = view?.work_orders ?? [];
   const subTypes = view?.sub_types ?? [];
   const may = useCallback((a: Action) => mayHere(session, a), [session]);
+  // Hidden, not greyed, for anyone who doesn't triage (`147`).
+  const triages = triage !== undefined && may("triageRequests");
+  const [board, setBoard] = useState<Board>("work_orders");
   const plan = useMemo<PlanContext>(
     () => ({
       shifts: view?.shifts ?? [],
@@ -374,10 +386,51 @@ export function WorkOrdersPage({
       </main>
     );
 
+  const boardSwitch = (waiting: number | null) =>
+    triages ? (
+      <BoardSwitch
+        board={board}
+        requests={waiting}
+        workOrders={orders.filter((w) => !isLocked(w.status)).length}
+        onBoard={setBoard}
+      />
+    ) : null;
+
+  if (triage && triages && board === "requests")
+    return (
+      <>
+        <TriagePage
+          api={triage}
+          siteId={site.id}
+          siteName={site.name}
+          timeZone={site.time_zone}
+          orders={orders}
+          setting={view?.priority_setting ?? null}
+          assets={assets}
+          places={places}
+          online={online}
+          layout={layout}
+          filterRef={filterRef}
+          drawer={drawer}
+          notify={notify}
+          onDecided={reload}
+          onOpenOrder={(id) => {
+            setBoard("work_orders");
+            const target = orders.find((w) => w.id === id);
+            setShown(target && isLocked(target.status) ? "closed" : "open");
+            setSelected(id);
+          }}
+          boardSwitch={boardSwitch}
+        />
+        {dialogs}
+      </>
+    );
+
   if (selected === null)
     return (
       <>
         <WorkOrderList
+          boardSwitch={boardSwitch(null)}
           siteName={site.name}
           list={list}
           rows={listed.rows}
@@ -405,6 +458,7 @@ export function WorkOrdersPage({
 
   const tray = (
     <Queue
+      boardSwitch={boardSwitch(null)}
       siteName={site.name}
       rows={queue.rows}
       counts={queue}
@@ -783,6 +837,7 @@ function Search({
 }
 
 function WorkOrderList({
+  boardSwitch,
   siteName,
   list,
   rows,
@@ -829,6 +884,7 @@ function WorkOrderList({
   onOpen: (id: string) => void;
   onNew: () => void;
   onRetry: () => void;
+  boardSwitch: ReactNode;
 }) {
   const searched = query.trim() !== "";
   const filtered = searched || chosen.length > 0;
@@ -863,6 +919,7 @@ function WorkOrderList({
           </button>
         ) : null}
       </header>
+      {boardSwitch}
       <div className="wo-list-tools">
         <Views counts={counts} shown={shown} onShow={onShow} />
         <Search query={query} filterRef={filterRef} onQuery={onQuery} />
@@ -1071,6 +1128,7 @@ function WorkOrderList({
 }
 
 function Queue({
+  boardSwitch,
   siteName,
   rows,
   counts,
@@ -1098,6 +1156,7 @@ function Queue({
   onQuery: (q: string) => void;
   onOpen: (id: string) => void;
   onClose?: () => void;
+  boardSwitch: ReactNode;
 }) {
   return (
     <>
@@ -1118,6 +1177,7 @@ function Queue({
             </button>
           ) : null}
         </h2>
+        {boardSwitch}
         <Search query={query} filterRef={filterRef} onQuery={onQuery} />
         <Views counts={counts} shown={shown} onShow={onShow} />
       </div>

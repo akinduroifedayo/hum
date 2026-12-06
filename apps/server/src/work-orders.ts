@@ -598,6 +598,52 @@ export async function applyWorkOrderOrPriority(
   return applyWorkOrderCommand(tx, personId, id, command, siteId, madeAt);
 }
 
+/**
+ * The one way a work order is made (WO rules 6 and 24), for `POST
+ * /api/sites/:id/work-orders` and a triage approve (#168): it starts
+ * Approved, with the priority Hum gives from the site's table, the asset's
+ * criticality now and the urgency picked (its target from `madeAt`, earlier
+ * for a phone's offline decision), and a Planner's override if any. It
+ * starts with no plan: assignment and scheduling (#157) are later edits.
+ * The caller has checked the fields and called `actAs`.
+ */
+export async function insertWorkOrder(
+  tx: ActorTx,
+  personId: string,
+  siteId: string,
+  input: WorkOrderInput & { location_id: string },
+  madeAt: Date | null = null,
+): Promise<{ id: string }> {
+  const given = await givenPriority(
+    tx.client,
+    siteId,
+    input.asset_id,
+    input.urgency,
+    madeAt,
+  );
+  const made = await createRecord(tx, "work_order", {
+    ...(input.id ? { id: input.id } : {}),
+    site_id: siteId,
+    asset_id: input.asset_id,
+    location_id: input.location_id,
+    status: "approved",
+    urgency: input.urgency,
+    ...given,
+    ...stored(fieldsOf(input)),
+  });
+  const override = input.override;
+  if (override && override.priority !== given.priority) {
+    const changed = await applyPriorityChange(tx, personId, made.id, {
+      kind: "priority",
+      from: given.priority,
+      to: override.priority,
+      reason: override.reason,
+    });
+    if ("error" in changed) throw new Error(changed.error);
+  }
+  return { id: made.id };
+}
+
 function fieldsOf(input: WorkOrderInput): WorkOrderChanges {
   return {
     title: input.title,
@@ -817,33 +863,10 @@ export function createWorkOrdersService({
       try {
         return await write(personId, async (tx) => {
           await actAs(tx, held, "planWorkOrders");
-          const given = await givenPriority(
-            tx.client,
-            siteId,
-            input.asset_id,
-            input.urgency,
-            null,
-          );
-          const made = await createRecord(tx, "work_order", {
-            ...(input.id ? { id: input.id } : {}),
-            site_id: siteId,
-            asset_id: input.asset_id,
+          const made = await insertWorkOrder(tx, personId, siteId, {
+            ...input,
             location_id: locationId,
-            status: "approved",
-            urgency: input.urgency,
-            ...given,
-            ...stored(fieldsOf(input)),
           });
-          const override = input.override;
-          if (override && override.priority !== given.priority) {
-            const changed = await applyPriorityChange(tx, personId, made.id, {
-              kind: "priority",
-              from: given.priority,
-              to: override.priority,
-              reason: override.reason,
-            });
-            if ("error" in changed) throw new Error(changed.error);
-          }
           return {
             detail: await readDetail(tx.client, made.id),
             created: true,

@@ -17,6 +17,7 @@ import {
 } from "@hum/session";
 import type { Json } from "@hum/sync";
 import type { DeviceStore, OutboxState, RefusedChange } from "@hum/sync/device";
+import { decidedFirst } from "../requests/model.ts";
 
 /** What the Inbox needs of the phone's sync store. */
 export type InboxStore = Pick<
@@ -57,6 +58,8 @@ export type InboxItem =
       id: string;
       refusal: RefusedChange;
       record: RecordRef | null;
+      /** A refused triage decision (#168): who decided the request first. */
+      decided?: { state: string; by: string | null } | null;
     }
   | {
       kind: "settled_first";
@@ -123,7 +126,9 @@ function recordRef(
         ? record.data.name
         : typeof record.data.title === "string"
           ? record.data.title
-          : "",
+          : table === "request" && typeof record.data.description === "string"
+            ? record.data.description
+            : "",
   };
 }
 
@@ -486,6 +491,9 @@ export function inboxOf(
       record: conflict
         ? recordRef(store, conflict.table_name, conflict.record_id)
         : recordRef(store, change.table, change.record_id),
+      ...(change.table === "request"
+        ? { decided: decidedFirst(store, refusal) }
+        : {}),
     });
   }
   if (!maySettle)

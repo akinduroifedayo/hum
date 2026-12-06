@@ -27,6 +27,7 @@ import {
   parsePriorityChange,
   parseReadinessCommand,
   parseTimeEntryInput,
+  parseTriageDecision,
   parseWorkOrderMove,
 } from "@hum/session";
 import {
@@ -64,6 +65,7 @@ import {
   undoWindow,
 } from "./conflicts.ts";
 import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
+import { applyTriageDecision, type TriageCommandError } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
 import { applyTimeEntry } from "./work-order-time.ts";
 import {
@@ -240,7 +242,7 @@ function changedSinceSeenAndDiffers(
 
 function commandRefusal(
   change: Change,
-  result: AssetCommandError | WorkOrderCommandError,
+  result: AssetCommandError | WorkOrderCommandError | TriageCommandError,
 ): Receipt {
   switch (result.error) {
     case "not_found":
@@ -343,6 +345,7 @@ function pendingDecision(c: ConflictRecord): boolean {
 const LATE_TABLES: ReadonlySet<string> = new Set([
   "asset",
   "location",
+  "request",
   "work_order",
   // Time is never refused for arriving late: it waits in review (#158).
   "work_order_time",
@@ -361,6 +364,7 @@ interface RecordCommand {
     | { row: Pick<RecordFields, "version" | "field_versions"> }
     | AssetCommandError
     | WorkOrderCommandError
+    | TriageCommandError
   >;
 }
 
@@ -375,6 +379,17 @@ function recordCommand(
         kind: command.kind,
         apply: (tx, person, id, site, at) =>
           applyAssetCommand(tx, person, id, command, site, at),
+      }
+    );
+  }
+  if (table === "request") {
+    // Triage (#168): the request's row lock lets the first decision stand.
+    const decision = parseTriageDecision(fields);
+    return (
+      decision && {
+        kind: decision.kind,
+        apply: (tx, person, id, site, at) =>
+          applyTriageDecision(tx, person, id, decision, site, at),
       }
     );
   }
@@ -397,6 +412,7 @@ function recordCommand(
 
 const COMMAND_SHOWS: Record<string, readonly string[]> = {
   asset: ["state", "location_id", "parent_id", "criticality"],
+  request: ["state"],
   work_order: ["status", "priority", "readiness"],
 };
 

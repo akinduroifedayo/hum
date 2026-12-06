@@ -1081,6 +1081,60 @@
   height: 36px;
 }
 
+/* Request triage (#168): the workbench reuses the work order tray, sheet
+   and rail; these place what has no work order equivalent. */
+.triage-board {
+  justify-self: start;
+}
+.wo-list-sheet > .triage-board {
+  margin-bottom: var(--space-md);
+}
+.triage-group {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-sm) var(--space-md) var(--space-unit);
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
+  font-weight: var(--type-meta-weight);
+  letter-spacing: var(--type-meta-tracking);
+}
+.triage-group-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.triage-body,
+.triage-panel {
+  grid-template-columns: minmax(0, 1fr);
+}
+.triage-panel {
+  display: grid;
+  gap: var(--space-md);
+  margin-top: var(--space-lg);
+  padding-top: var(--space-lg);
+  border-top: 1px solid var(--border-hairline);
+}
+.triage-actions,
+.triage-panel .sheet-actions {
+  flex-wrap: wrap;
+}
+.triage-panel .sheet-actions {
+  margin-top: 0;
+}
+.triage-panel .wo-fieldset {
+  min-inline-size: 0;
+}
+.triage-rail-list {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.triage-rail-item {
+  display: grid;
+}
+
 /* Plan block (#157; #144 Plan block): day and shift, estimate, lead, with. */
 .wo-plan-head {
   display: flex;
