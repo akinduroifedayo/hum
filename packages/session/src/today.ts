@@ -2,6 +2,8 @@ import {
   addDays,
   isAssignedTo,
   isOvernight,
+  isShiftWorkingOn,
+  MAX_CYCLE_DAYS,
   type SiteCrew,
   type SiteShift,
   siteToday,
@@ -47,8 +49,21 @@ export interface Completion {
 
 export interface TodayContext {
   personId: string;
-  crews: readonly Pick<SiteCrew, "id" | "member_ids">[];
-  shifts: readonly Pick<SiteShift, "id" | "start_time" | "end_time">[];
+  crews: readonly Pick<
+    SiteCrew,
+    "id" | "member_ids" | "shift_id" | "archived_at"
+  >[];
+  shifts: readonly Pick<
+    SiteShift,
+    | "id"
+    | "start_time"
+    | "end_time"
+    | "rotation_kind"
+    | "days_of_week"
+    | "cycle_pattern"
+    | "effective_on"
+    | "archived_at"
+  >[];
   now: Date;
   timeZone: string;
   /** Work orders the person has logged time on, assigned to them or not. */
@@ -109,12 +124,50 @@ function dayStanding(
   return "past";
 }
 
+/** An instant as the site reads it: `YYYY-MM-DD HH:MM`, which sorts. */
+function siteMoment(at: Date, timeZone: string): string {
+  return `${siteToday(at, timeZone)} ${siteClock(at, timeZone)}`;
+}
+
+/**
+ * When "today" began for Done (product lead, #161): the start of the
+ * person's current shift, or between shifts the most recent one, from the
+ * shifts of the live crews they belong to. With no shift, the site's
+ * calendar day.
+ */
+function doneSince(ctx: TodayContext): string {
+  const today = siteToday(ctx.now, ctx.timeZone);
+  const now = siteMoment(ctx.now, ctx.timeZone);
+  const theirs = new Set(
+    ctx.crews
+      .filter(
+        (c) =>
+          c.archived_at === null &&
+          c.shift_id !== null &&
+          c.member_ids.includes(ctx.personId),
+      )
+      .map((c) => c.shift_id),
+  );
+  let since: string | null = null;
+  for (const shift of ctx.shifts) {
+    if (!theirs.has(shift.id) || shift.archived_at !== null) continue;
+    for (let back = 0; back <= MAX_CYCLE_DAYS; back++) {
+      const day = addDays(today, -back);
+      const start = `${day} ${shift.start_time}`;
+      if (start > now || !isShiftWorkingOn(shift, day)) continue;
+      if (since === null || start > since) since = start;
+      break;
+    }
+  }
+  return since ?? `${today} 00:00`;
+}
+
 /**
  * Where a work order sits on the person's list today, or null when it isn't
  * on it. Theirs is work they lead, are another technician on or their crew
  * holds (WO rule 8), or have logged time on (on-the-spot work has no
- * assignment, WO rule 4). Done is what they marked Complete today, Closed
- * since or not.
+ * assignment, WO rule 4). Done is what they marked Complete since their
+ * shift began (`doneSince`), Closed since or not.
  */
 export function todaySection(
   order: TodayOrder,
@@ -123,8 +176,7 @@ export function todaySection(
   if (order.status === "complete" || order.status === "closed") {
     const done = ctx.completions.get(order.id);
     return done?.by === ctx.personId &&
-      siteToday(new Date(done.at), ctx.timeZone) ===
-        siteToday(ctx.now, ctx.timeZone)
+      siteMoment(new Date(done.at), ctx.timeZone) >= doneSince(ctx)
       ? "done"
       : null;
   }

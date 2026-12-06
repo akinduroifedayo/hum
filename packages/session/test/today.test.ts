@@ -24,12 +24,19 @@ const TZ = "America/Chicago";
 const NOW = new Date("2026-12-03T14:05:00.000Z");
 
 const crews = [
-  { id: CREW_A, member_ids: [DANA, MARCO] },
-  { id: CREW_B, member_ids: [MARCO] },
+  { id: CREW_A, member_ids: [DANA, MARCO], shift_id: null, archived_at: null },
+  { id: CREW_B, member_ids: [MARCO], shift_id: null, archived_at: null },
 ];
+const everyDay = {
+  rotation_kind: "weekly" as const,
+  days_of_week: [1, 2, 3, 4, 5, 6, 7],
+  cycle_pattern: null,
+  effective_on: "2026-01-01",
+  archived_at: null,
+};
 const shifts = [
-  { id: DAY_SHIFT, start_time: "06:00", end_time: "14:00" },
-  { id: NIGHT_SHIFT, start_time: "18:00", end_time: "06:00" },
+  { id: DAY_SHIFT, start_time: "06:00", end_time: "14:00", ...everyDay },
+  { id: NIGHT_SHIFT, start_time: "18:00", end_time: "06:00", ...everyDay },
 ];
 
 let n = 0;
@@ -297,5 +304,52 @@ describe("the order of today's list (#161, story 10)", () => {
         done: [doneLater.id, done.id],
       },
     );
+  });
+});
+
+describe("done follows the person's shift (#161, product lead)", () => {
+  const onShift = (shift: string, now: string): TodayContext => ({
+    ...ctx,
+    now: new Date(now),
+    crews: [
+      {
+        id: CREW_A,
+        member_ids: [DANA, MARCO],
+        shift_id: shift,
+        archived_at: null,
+      },
+    ],
+  });
+  const doneAt = (c: TodayContext, at: string) => {
+    const order = wo({ status: "complete" });
+    return todaySection(order, {
+      ...c,
+      completions: new Map([[order.id, { by: DANA, at }]]),
+    });
+  };
+
+  it("shows what I completed during my current shift, not before it started", () => {
+    // Day shift, 08:05 on Thu 3 Dec in Dallas.
+    const c = onShift(DAY_SHIFT, "2026-12-03T14:05:00.000Z");
+    assert.equal(doneAt(c, "2026-12-03T12:30:00.000Z"), "done", "06:30");
+    assert.equal(doneAt(c, "2026-12-03T11:00:00.000Z"), null, "05:00");
+    assert.equal(doneAt(c, "2026-12-02T19:00:00.000Z"), null, "yesterday");
+  });
+
+  it("keeps a night shift's work done before midnight while the shift runs", () => {
+    // Night shift, 02:00 on Thu 3 Dec in Dallas.
+    const c = onShift(NIGHT_SHIFT, "2026-12-03T08:00:00.000Z");
+    assert.equal(doneAt(c, "2026-12-03T04:00:00.000Z"), "done", "22:00 Wed");
+    assert.equal(doneAt(c, "2026-12-02T23:00:00.000Z"), null, "17:00 Wed");
+  });
+
+  it("between shifts, shows the most recent shift until the next one starts", () => {
+    // Day shift, 20:00 on Thu 3 Dec, then 05:30 on Fri 4 Dec in Dallas.
+    const evening = onShift(DAY_SHIFT, "2026-12-04T02:00:00.000Z");
+    assert.equal(doneAt(evening, "2026-12-03T19:00:00.000Z"), "done");
+    const dawn = onShift(DAY_SHIFT, "2026-12-04T11:30:00.000Z");
+    assert.equal(doneAt(dawn, "2026-12-03T19:00:00.000Z"), "done");
+    const next = onShift(DAY_SHIFT, "2026-12-04T12:30:00.000Z");
+    assert.equal(doneAt(next, "2026-12-03T19:00:00.000Z"), null);
   });
 });
