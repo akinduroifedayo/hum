@@ -10,7 +10,7 @@ import type {
 } from "@hum/session";
 import type { Json } from "@hum/sync";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
-import { startSyncHarness } from "./sync-harness.ts";
+import { noCloseOutRequired, startSyncHarness } from "./sync-harness.ts";
 
 // Crews, shifts, assignment and scheduling (#157): Sites rule 10, WO rules
 // 7, 8, 18 and 19, story 43. Sample: Northfield Foods, Dallas Plant 02.
@@ -77,6 +77,8 @@ async function setUp() {
   for (const role of ROLES) people.set(role, await h.person(names[role]));
   const ahmed = await h.person("Ahmed Siddiqui");
   const site = await h.createSite("Dallas Plant 02", [], ["Viewer"]);
+  // Not about close-out (#162): its work types require none.
+  await noCloseOutRequired(h.pool, site.id);
   const other = await h.createSite("Memphis Plant 01", [], ["Viewer"]);
   const made = await withActor(h.pool, h.admin, async (tx) => {
     for (const [role, person] of people)

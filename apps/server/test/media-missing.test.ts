@@ -11,6 +11,7 @@ import { type Role, roles } from "@hum/session";
 import { type Change, mediaDigest, type Receipt, sha256 } from "@hum/sync";
 import {
   count,
+  noCloseOutRequired,
   readyToSchedule,
   type SyncHarness,
   startSyncHarness,
@@ -89,6 +90,8 @@ const as = (role: Role) => tokens.get(role) ?? "";
 
 async function site(name: string) {
   const made = await h.createSite(name, [], ["Viewer"]);
+  // Not about close-out (#162): its work types require none.
+  await noCloseOutRequired(h.pool, made.id);
   const asset = await withActor(h.pool, h.admin, async (tx) => {
     for (const [role, person] of people)
       await createRecord(tx, "site_member", {

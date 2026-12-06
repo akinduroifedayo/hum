@@ -10,7 +10,11 @@ import {
   type WorkOrder,
   type WorkOrderEvent,
 } from "@hum/session";
-import { readyToSchedule, startSyncHarness } from "./sync-harness.ts";
+import {
+  noCloseOutRequired,
+  readyToSchedule,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 interface Answer {
   error?: string;
@@ -42,6 +46,8 @@ async function setUp() {
   const people = new Map<Role, string>();
   for (const role of roles) people.set(role, await h.person(`${role} Person`));
   const site = await h.createSite("Work Plant", [], ["Viewer"]);
+  // Not about close-out (#162): its work types require none.
+  await noCloseOutRequired(h.pool, site.id);
   const made = await withActor(h.pool, h.admin, async (tx) => {
     for (const [role, person] of people)
       await createRecord(tx, "site_member", {

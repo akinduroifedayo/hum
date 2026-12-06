@@ -4,7 +4,12 @@ import { createRecord, withActor } from "@hum/db";
 import { LATE_ENTRY_REOPEN_REASON, moveFrom } from "@hum/session";
 import type { Json } from "@hum/sync";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
-import { count, readyToSchedule, startSyncHarness } from "./sync-harness.ts";
+import {
+  count,
+  noCloseOutRequired,
+  readyToSchedule,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 async function setUp() {
   let skew = 0;
@@ -13,6 +18,8 @@ async function setUp() {
   const supervisor = await h.person("Sam Kim");
   const tech = await h.person("Dana Reyes");
   const site = await h.createSite("Dallas Plant 02", [], ["Viewer"]);
+  // Not about close-out (#162): its work types require none.
+  await noCloseOutRequired(h.pool, site.id);
   const made = await withActor(h.pool, h.admin, async (tx) => {
     const member = (person: string, roles: string[]) =>
       createRecord(tx, "site_member", {

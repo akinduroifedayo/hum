@@ -6,7 +6,11 @@ import { type TestContext, test } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import { mediaDigest, sha256 } from "@hum/sync";
 import { FaultInjectingTransport } from "@hum/sync/testing";
-import { readyToSchedule, startSyncHarness } from "./sync-harness.ts";
+import {
+  noCloseOutRequired,
+  readyToSchedule,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 async function readPart(file: string, offset: number, length: number) {
   const handle = await fs.promises.open(file, "r");
@@ -37,6 +41,8 @@ async function photoAfter(t: TestContext, ending: Ending) {
   const supervisor = await h.person("Sam Kim");
   const planner = await h.person("Priya Nair");
   const site = await h.createSite("Dallas Plant 02", [], ["Viewer"]);
+  // Not about close-out (#162): its work types require none.
+  await noCloseOutRequired(h.pool, site.id);
   const order = await withActor(h.pool, h.admin, async (tx) => {
     for (const [person, role] of [
       [tech, "Technician"],
