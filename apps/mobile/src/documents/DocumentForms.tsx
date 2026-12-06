@@ -1,0 +1,295 @@
+import {
+  type DocumentDetail,
+  type DocumentFile,
+  type DocumentOwner,
+  documentTextProblem,
+  fileSizeText,
+  MAX_DOCUMENT_NOTE,
+  MAX_DOCUMENT_TITLE,
+  titleFromFileName,
+} from "@hum/session";
+import * as DocumentPicker from "expo-document-picker";
+import { File } from "expo-file-system";
+import { useEffect, useRef, useState } from "react";
+import { View } from "react-native";
+import { newDeviceId } from "../auth/device-id.ts";
+import { HumText, useShell } from "../shell/ui";
+import { readPart } from "../work-orders/media-files.ts";
+import type { DocumentsApi } from "./api.ts";
+import {
+  documentCopy as copy,
+  type PickedDocument,
+  prepareDocument,
+  uploadDocument,
+} from "./model.ts";
+import {
+  DocumentAction,
+  DocumentField,
+  DocumentMeta,
+  DocumentProblem,
+  documentStyles,
+} from "./ui";
+
+type Target =
+  | { kind: "new"; owner: DocumentOwner }
+  | { kind: "version"; documentId: string };
+
+function deletePick(uri: string | undefined) {
+  if (!uri) return;
+  const file = new File(uri);
+  if (file.exists) file.delete();
+}
+
+export function UploadDocumentForm({
+  api,
+  target,
+  maxBytes,
+  online,
+  onBusy,
+  onSaved,
+}: {
+  api: DocumentsApi;
+  target: Target;
+  maxBytes: number;
+  online: boolean;
+  onBusy: (busy: boolean) => void;
+  onSaved: (id: string) => void;
+}) {
+  const { colors } = useShell();
+  const selected = useRef<PickedDocument | null>(null);
+  const prepared = useRef<Awaited<ReturnType<typeof prepareDocument>> | null>(
+    null,
+  );
+  const live = useRef(false);
+  const running = useRef(false);
+  const [file, setFile] = useState<PickedDocument | null>(null);
+  const [title, setTitle] = useState("");
+  const [limit, setLimit] = useState(maxBytes);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const tooLarge = file !== null && file.size > limit;
+  const sending = progress !== null;
+  const hasTitle =
+    target.kind === "version" ||
+    documentTextProblem(title, MAX_DOCUMENT_TITLE) === null;
+
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+      if (!running.current) deletePick(selected.current?.uri);
+    };
+  }, []);
+
+  async function pick() {
+    setPicking(true);
+    onBusy(true);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        copyToCacheDirectory: true,
+      });
+      const asset = result.assets?.[0];
+      if (!asset) return;
+      if (!live.current) {
+        deletePick(asset.uri);
+        return;
+      }
+      const tuple: PickedDocument = {
+        uri: asset.uri,
+        name: asset.name,
+        mime: asset.mimeType ?? "application/octet-stream",
+        size: asset.size ?? new File(asset.uri).size,
+        versionId: newDeviceId(),
+      };
+      deletePick(selected.current?.uri);
+      selected.current = tuple;
+      prepared.current = null;
+      setFile(tuple);
+      setTitle((value) => value || titleFromFileName(asset.name));
+      setError(tuple.size ? null : "Choose a file that contains data.");
+      setSubmitted(false);
+    } catch {
+      setError("Couldn’t choose a file.");
+    } finally {
+      if (live.current) {
+        onBusy(false);
+        setPicking(false);
+      }
+    }
+  }
+
+  async function upload() {
+    if (!file?.size || tooLarge || !hasTitle || !online || running.current)
+      return;
+    running.current = true;
+    onBusy(true);
+    setProgress(0);
+    setError(null);
+    try {
+      prepared.current ??= await prepareDocument(file, readPart);
+      setSubmitted(true);
+      const result = await uploadDocument(
+        file,
+        prepared.current,
+        target.kind === "new" ? { ...target, title: title.trim() } : target,
+        api,
+        readPart,
+        setProgress,
+      );
+      if (!live.current) return;
+      if (result.kind === "ok") {
+        onSaved(result.value.document_id);
+      } else if (
+        result.kind === "refused" &&
+        result.error.error === "file_too_large"
+      ) {
+        setLimit(result.error.max_file_bytes ?? limit);
+        setSubmitted(false);
+        if (
+          result.error.max_file_bytes === undefined ||
+          result.error.max_file_bytes >= file.size
+        )
+          setError(copy.tooLarge(result.error.max_file_bytes ?? limit));
+      } else {
+        setError(
+          result.kind === "refused" && result.error.error === "not_allowed"
+            ? "You no longer have permission to upload this document."
+            : copy.uploadError,
+        );
+      }
+    } catch {
+      if (live.current) setError(copy.uploadError);
+    } finally {
+      running.current = false;
+      if (live.current) {
+        onBusy(false);
+        setProgress(null);
+      } else {
+        deletePick(file.uri);
+      }
+    }
+  }
+
+  const canUpload =
+    !!file?.size && hasTitle && !sending && !picking && !tooLarge && online;
+  const percent =
+    file && progress !== null ? Math.floor((progress / file.size) * 100) : null;
+  return (
+    <View style={documentStyles.stack}>
+      <HumText type="body" color={colors.textSecondary}>
+        {copy.limit(limit)}
+      </HumText>
+      {file ? (
+        <View style={documentStyles.stack}>
+          <HumText type="title-section" color={colors.textPrimary}>
+            {file.name}
+          </HumText>
+          <DocumentMeta type="meta" color={colors.textSecondary}>
+            {fileSizeText(file.size)}
+          </DocumentMeta>
+        </View>
+      ) : null}
+      <DocumentAction
+        label={file ? "Change file" : "Choose file"}
+        onPress={pick}
+        disabled={sending || picking}
+      />
+      {target.kind === "new" ? (
+        <DocumentField
+          label="Title"
+          value={title}
+          setValue={setTitle}
+          maxLength={MAX_DOCUMENT_TITLE}
+          editable={!sending && !submitted}
+        />
+      ) : null}
+      {!online ? <DocumentProblem text={copy.connection} offline /> : null}
+      {tooLarge ? <DocumentProblem text={copy.tooLarge(limit)} /> : null}
+      {error ? (
+        <DocumentProblem text={error} retry={canUpload ? upload : undefined} />
+      ) : null}
+      {percent !== null ? (
+        <DocumentMeta
+          accessibilityRole="progressbar"
+          accessibilityValue={{ min: 0, max: 100, now: percent }}
+          type="telemetry"
+          mono
+          color={colors.textSecondary}
+        >
+          {percent === 0 ? "Preparing upload…" : `Uploading · ${percent}%`}
+        </DocumentMeta>
+      ) : !error || !canUpload ? (
+        <DocumentAction
+          label={copy.upload}
+          onPress={upload}
+          primary
+          disabled={!canUpload}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+export function DocumentNoteForm({
+  api,
+  document,
+  file,
+  online,
+  onBusy,
+  onSaved,
+  onBack,
+}: {
+  api: DocumentsApi;
+  document: DocumentDetail;
+  file: DocumentFile;
+  online: boolean;
+  onBusy: (busy: boolean) => void;
+  onSaved: (answer: DocumentDetail) => void;
+  onBack: () => void;
+}) {
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  async function submit() {
+    if (busy || !online || documentTextProblem(note, MAX_DOCUMENT_NOTE)) return;
+    setBusy(true);
+    onBusy(true);
+    setProblem(null);
+    const answer = await api.note(document.id, file.id, note.trim());
+    onBusy(false);
+    setBusy(false);
+    if (answer.kind === "ok") onSaved(answer.value);
+    else
+      setProblem(
+        answer.kind === "refused" && answer.error.error === "not_allowed"
+          ? "You no longer have permission to send this note."
+          : "Couldn’t send note. Your note is still here.",
+      );
+  }
+
+  return (
+    <View style={documentStyles.stack}>
+      <DocumentField
+        label="What needs to change?"
+        value={note}
+        setValue={setNote}
+        maxLength={MAX_DOCUMENT_NOTE}
+        multiline
+        editable={!busy}
+      />
+      {!online ? <DocumentProblem text={copy.connection} offline /> : null}
+      {problem ? <DocumentProblem text={problem} /> : null}
+      <View style={documentStyles.actions}>
+        <DocumentAction label="Cancel" onPress={onBack} disabled={busy} />
+        <DocumentAction
+          label={busy ? "Sending…" : "Send note"}
+          onPress={submit}
+          disabled={!online || busy || !note.trim()}
+          primary
+        />
+      </View>
+    </View>
+  );
+}

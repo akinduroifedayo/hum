@@ -72,6 +72,7 @@ import {
 } from "./auth/session-check.ts";
 import { deviceId as loadDeviceId } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
+import { DocumentsAccess } from "./documents/DocumentsEntry";
 import { assetFlagsOf, flagPhotoSource } from "./flags/api.ts";
 import type { PhoneFlags } from "./flags/FlagsScreen";
 import {
@@ -1136,7 +1137,7 @@ export function SignedIn({
   const visibleManageScreen =
     lostScreen || (screen === "audit" && !recordAudit) ? null : screen;
 
-  return (
+  const content = (
     <ShellProvider platform={platform}>
       <ShellStatusProvider status={shellStatus}>
         <View style={styles.fill}>
@@ -1418,6 +1419,16 @@ export function SignedIn({
         </View>
       </ShellStatusProvider>
     </ShellProvider>
+  );
+  return (
+    <DocumentsAccess
+      server={server}
+      token={token}
+      online={connection === "online"}
+      session={shown}
+    >
+      {content}
+    </DocumentsAccess>
   );
 }
 

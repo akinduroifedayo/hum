@@ -57,6 +57,7 @@ import {
   useRecordActivity,
 } from "../audit/ui";
 import { TextButton } from "../auth/ui";
+import { DocumentsEntry } from "../documents/DocumentsEntry";
 import { flagCopy } from "../flags/copy.ts";
 import { FieldMark, OpenClashes } from "../inbox/FieldReview";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
@@ -837,6 +838,15 @@ export function AssetsTab({
                       labels={data.labels}
                       kind="location"
                       id={level.location.id}
+                    />
+                  ) : null}
+                  {level.location ? (
+                    <DocumentsEntry
+                      owner={{
+                        kind: "location",
+                        id: level.location.id,
+                        name: level.location.name,
+                      }}
                     />
                   ) : null}
                   <LabelActions

@@ -19,6 +19,7 @@ import {
   TypeTile,
 } from "../asset-types/ui";
 import { Note } from "../auth/ui";
+import { DocumentsEntry } from "../documents/DocumentsEntry";
 import { inboxCopy } from "../inbox/copy.ts";
 import { withLabelNote } from "../labels/refused.ts";
 import { locations, rowPill } from "../locations/copy.ts";
@@ -180,6 +181,9 @@ export function AssetDetails({
         />
       ) : null}
       <Section bare>
+        <DocumentsEntry
+          owner={{ kind: "asset", id: asset.id, name: asset.name }}
+        />
         <InfoRow
           label={copy.state}
           onPress={onState}

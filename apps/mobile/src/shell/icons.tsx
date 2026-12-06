@@ -191,6 +191,22 @@ const glyphs = {
   lock: {
     shapes: [{ rect: [5, 11, 14, 10, 2] }, { d: "M8 11V7.5a4 4 0 0 1 8 0V11" }],
   },
+  "document-file": {
+    shapes: [{ d: "M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6" }],
+  },
+  "document-image": {
+    shapes: [
+      { rect: [3, 4, 18, 16, 2] },
+      { circle: [9, 9, 1.5] },
+      { d: "M3 17l5-4 4 3 4-5 5 5" },
+    ],
+  },
+  "document-table": {
+    shapes: [
+      { rect: [3, 4, 18, 16, 2] },
+      { d: "M3 9h18M3 14h18M9 9v11M15 9v11" },
+    ],
+  },
   upload: { shapes: [{ d: "M12 15.5V4M7.5 8.5 12 4l4.5 4.5M5 20h14" }] },
   alert: {
     shapes: [

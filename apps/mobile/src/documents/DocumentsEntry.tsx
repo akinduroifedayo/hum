@@ -1,0 +1,586 @@
+import {
+  type DocumentDetail,
+  type DocumentOwner,
+  documentFileLine,
+  documentPowersIn,
+  documentProvenance,
+  mayHere,
+  type Session,
+} from "@hum/session";
+import { radius, spacing } from "@hum/tokens";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Icon } from "../shell/icons";
+import { HumText, Press, useShell } from "../shell/ui";
+import { documentsApi } from "./api.ts";
+import { DocumentNoteForm, UploadDocumentForm } from "./DocumentForms";
+import { DocumentViewer } from "./DocumentViewer";
+import {
+  documentCopy as copy,
+  documentList,
+  fileIcon,
+  groupTitles,
+  viewerOf,
+} from "./model.ts";
+import {
+  DocumentAction,
+  DocumentMeta,
+  DocumentProblem,
+  DocumentRow,
+  documentStyles,
+} from "./ui";
+
+type DocumentsContext = {
+  api: ReturnType<typeof documentsApi>;
+  online: boolean;
+  session: Session;
+};
+
+const Access = createContext<DocumentsContext | null>(null);
+
+export function DocumentsAccess({
+  server,
+  token,
+  online,
+  session,
+  children,
+}: {
+  server: string;
+  token: string;
+  online: boolean;
+  session: Session;
+  children: React.ReactNode;
+}) {
+  const api = useMemo(() => documentsApi(server, token), [server, token]);
+  return (
+    <Access.Provider value={{ api, online, session }}>
+      {children}
+    </Access.Provider>
+  );
+}
+
+export function DocumentsEntry({ owner }: { owner: DocumentOwner }) {
+  const access = useContext(Access);
+  if (!access) return null;
+  const open =
+    owner.kind === "asset_type"
+      ? documentPowersIn(access.session, owner.kind).open
+      : mayHere(access.session, "readSiteRecords");
+  return open ? (
+    <RecordDocuments
+      key={`${owner.kind}:${owner.id}`}
+      owner={owner}
+      access={access}
+    />
+  ) : null;
+}
+
+type List = ReturnType<typeof documentList>;
+type Route =
+  | { kind: "list" }
+  | { kind: "add" }
+  | { kind: "document"; id: string; version?: string }
+  | { kind: "history"; id: string }
+  | { kind: "replace"; id: string }
+  | { kind: "note"; id: string; version: string };
+
+function RecordDocuments({
+  owner,
+  access: { api, online, session },
+}: {
+  owner: DocumentOwner;
+  access: DocumentsContext;
+}) {
+  const { colors, platform, reduceMotion } = useShell();
+  const [list, setList] = useState<List | null>(null);
+  const [listError, setListError] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [routes, setRoutes] = useState<Route[]>([]);
+  const [document, setDocument] = useState<DocumentDetail | null>(null);
+  const [documentError, setDocumentError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const listRequest = useRef(0);
+  const documentRequest = useRef(0);
+  const listScroll = useRef(0);
+  const route = routes.at(-1);
+  const documentId = route && "id" in route ? route.id : null;
+  const current = document?.id === documentId ? document : null;
+  const localPowers = documentPowersIn(session, owner.kind);
+  const openedPowers = documentPowersIn(
+    session,
+    current?.owner.kind ?? owner.kind,
+  );
+  const file =
+    current && route && "version" in route && route.version
+      ? current.versions.find((item) => item.id === route.version)
+      : current?.versions[0];
+  const canEdit =
+    !!current &&
+    !current.archived_at &&
+    current.powers.edit &&
+    openedPowers.edit;
+  const canNote =
+    !!current &&
+    !current.archived_at &&
+    current.powers.note &&
+    openedPowers.note;
+  const back = () => {
+    if (!busy) setRoutes((old) => old.slice(0, -1));
+  };
+  const push = (next: Route) => setRoutes((old) => [...old, next]);
+
+  const refresh = useCallback(async () => {
+    if (!online) return;
+    const sequence = ++listRequest.current;
+    setLoading(true);
+    setListError(false);
+    const answer =
+      owner.kind === "asset"
+        ? await api.asset(owner.id)
+        : await api.owner(owner.kind, owner.id);
+    if (sequence !== listRequest.current) return;
+    if (answer.kind === "ok") setList(documentList(answer.value));
+    else if (answer.kind === "refused" && answer.error.error === "not_found") {
+      setList(null);
+      setListError(true);
+    } else setListError(true);
+    setLoading(false);
+  }, [api, online, owner.id, owner.kind]);
+
+  const load = useCallback(
+    async (id: string) => {
+      if (!online) return;
+      const sequence = ++documentRequest.current;
+      setDocumentError(false);
+      const answer = await api.detail(id);
+      if (sequence !== documentRequest.current) return;
+      if (answer.kind === "ok") setDocument(answer.value);
+      else setDocumentError(true);
+    },
+    [api, online],
+  );
+
+  useEffect(() => {
+    void refresh();
+    return () => {
+      listRequest.current++;
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (documentId) void load(documentId);
+    return () => {
+      documentRequest.current++;
+    };
+  }, [documentId, load]);
+
+  function saved(id: string) {
+    setBusy(false);
+    if (route?.kind === "add")
+      setRoutes([{ kind: "list" }, { kind: "document", id }]);
+    else setRoutes((old) => [...old.slice(0, -2), { kind: "document", id }]);
+    void refresh();
+    void load(id);
+  }
+
+  function archive(id: string) {
+    Alert.alert(
+      "Archive document?",
+      "It will leave everyday views. Version history is retained.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: copy.archive,
+          style: "destructive",
+          onPress: async () => {
+            if (!online) return;
+            setBusy(true);
+            const result = await api.archive(id);
+            setBusy(false);
+            if (result.kind === "ok") {
+              setRoutes([{ kind: "list" }]);
+              setDocument(null);
+              void refresh();
+            } else {
+              Alert.alert(
+                "Couldn’t archive document.",
+                "Check your connection and try again.",
+              );
+            }
+          },
+        },
+      ],
+    );
+  }
+
+  function titleForRoute() {
+    switch (route?.kind) {
+      case "add":
+        return copy.add;
+      case "replace":
+        return copy.replace;
+      case "history":
+        return copy.history;
+      case "note":
+        return copy.needsUpdate;
+      case "document":
+        return current?.title ?? copy.technical;
+      default:
+        return owner.kind === "asset" ? copy.documents : copy.technical;
+    }
+  }
+
+  function content() {
+    if (route?.kind === "list") {
+      return (
+        <>
+          <HumText type="body" color={colors.textSecondary}>
+            {owner.name}
+          </HumText>
+          {!online ? <DocumentProblem text={copy.connection} offline /> : null}
+          {online && listError ? (
+            <DocumentProblem
+              text={
+                list
+                  ? "Couldn’t refresh documents. Showing the last list."
+                  : "Couldn’t load documents. Check your connection and try again."
+              }
+              retry={refresh}
+            />
+          ) : null}
+          {online && !list && !listError ? (
+            <View
+              accessibilityLabel="Loading documents"
+              accessibilityRole="progressbar"
+            >
+              {[0, 1, 2].map((key) => (
+                <View
+                  key={key}
+                  style={[
+                    styles.skeleton,
+                    { backgroundColor: colors.surfaceSubtle },
+                  ]}
+                />
+              ))}
+            </View>
+          ) : null}
+          {list && list.count === 0 ? (
+            <HumText type="title-section" color={colors.textPrimary}>
+              {copy.empty}
+            </HumText>
+          ) : null}
+          {list?.groups.map((group) => (
+            <View key={group.source}>
+              <HumText
+                accessibilityRole="header"
+                type="title-section"
+                color={colors.textPrimary}
+              >
+                {`${owner.kind === "asset" ? groupTitles[group.source] : copy.technical} · ${group.documents.length}`}
+              </HumText>
+              {group.documents.map((row) => (
+                <DocumentRow
+                  key={row.id}
+                  title={row.title}
+                  detail={documentProvenance(row, group.source)}
+                  icon={fileIcon(row.newest)}
+                  trailing={
+                    !online
+                      ? copy.connection
+                      : viewerOf(row.newest.mime_type, platform) === "download"
+                        ? copy.download
+                        : undefined
+                  }
+                  badge={
+                    (row.open_notes ?? 0) > 0 &&
+                    documentPowersIn(session, row.owner.kind).edit
+                      ? copy.needsUpdate
+                      : undefined
+                  }
+                  onPress={() => push({ kind: "document", id: row.id })}
+                />
+              ))}
+            </View>
+          ))}
+          {localPowers.edit && list?.powers.edit ? (
+            <DocumentAction
+              label={copy.add}
+              onPress={() => push({ kind: "add" })}
+              disabled={!online}
+              primary
+            />
+          ) : null}
+        </>
+      );
+    }
+    if (route?.kind === "add" && list && localPowers.edit && list.powers.edit)
+      return (
+        <UploadDocumentForm
+          api={api}
+          target={{ kind: "new", owner }}
+          maxBytes={list.max_file_bytes}
+          online={online}
+          onBusy={setBusy}
+          onSaved={saved}
+        />
+      );
+    if (!current || !file) {
+      return !online ? (
+        <DocumentProblem text={copy.connection} offline />
+      ) : documentError ? (
+        <DocumentProblem
+          text="Couldn’t load document."
+          retry={documentId ? () => load(documentId) : undefined}
+        />
+      ) : (
+        <ActivityIndicator
+          accessibilityLabel="Loading document"
+          color={colors.textSecondary}
+        />
+      );
+    }
+    if (route?.kind === "history") {
+      return (
+        <>
+          <HumText type="body" color={colors.textSecondary}>
+            {current.title}
+          </HumText>
+          {current.versions.map((version, index) => (
+            <DocumentRow
+              key={version.id}
+              title={`Version ${version.number}`}
+              detail={`${version.file_name} · ${version.created_by_name}`}
+              trailing={index === 0 ? "Newest" : undefined}
+              icon={fileIcon(version)}
+              onPress={() =>
+                push({ kind: "document", id: current.id, version: version.id })
+              }
+            />
+          ))}
+        </>
+      );
+    }
+    if (route?.kind === "replace" && canEdit)
+      return (
+        <UploadDocumentForm
+          api={api}
+          target={{ kind: "version", documentId: current.id }}
+          maxBytes={current.max_file_bytes}
+          online={online}
+          onBusy={setBusy}
+          onSaved={saved}
+        />
+      );
+    if (route?.kind === "note" && canNote)
+      return (
+        <>
+          <HumText
+            type="body"
+            color={colors.textSecondary}
+          >{`${current.title} · v${file.number}`}</HumText>
+          <DocumentNoteForm
+            api={api}
+            document={current}
+            file={file}
+            online={online}
+            onBusy={setBusy}
+            onBack={back}
+            onSaved={(answer) => {
+              setDocument(answer);
+              setRoutes((old) => old.slice(0, -1));
+              void refresh();
+              Alert.alert("Note sent");
+            }}
+          />
+        </>
+      );
+    return (
+      <>
+        <DocumentMeta type="telemetry" color={colors.textSecondary}>
+          {documentFileLine(file)}
+        </DocumentMeta>
+        {current.archived_at ? (
+          <HumText type="body" color={colors.textSecondary}>
+            Archived
+          </HumText>
+        ) : null}
+        {documentError ? (
+          <DocumentProblem
+            text="Couldn’t refresh document."
+            retry={() => load(current.id)}
+          />
+        ) : null}
+        <DocumentViewer key={file.id} api={api} online={online} file={file} />
+        <View style={documentStyles.actions}>
+          <DocumentAction
+            label={copy.history}
+            onPress={() => push({ kind: "history", id: current.id })}
+          />
+          {canNote ? (
+            <DocumentAction
+              label={copy.needsUpdate}
+              onPress={() =>
+                push({ kind: "note", id: current.id, version: file.id })
+              }
+              disabled={!online}
+            />
+          ) : null}
+        </View>
+        {canEdit ? (
+          <>
+            {current.notes.length ? (
+              <View style={documentStyles.stack}>
+                <HumText type="title-section" color={colors.amberText}>
+                  {copy.needsUpdate}
+                </HumText>
+                {current.notes.map((note) => (
+                  <View key={note.id} style={documentStyles.stack}>
+                    <HumText type="meta" mono color={colors.textSecondary}>
+                      {`${note.created_by_name} · v${note.version_number}`}
+                    </HumText>
+                    <HumText type="body" color={colors.textPrimary}>
+                      {note.note}
+                    </HumText>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            <View style={documentStyles.actions}>
+              <DocumentAction
+                label={copy.replace}
+                onPress={() => push({ kind: "replace", id: current.id })}
+                disabled={!online}
+              />
+              <DocumentAction
+                label={copy.archive}
+                onPress={() => archive(current.id)}
+                disabled={!online || busy}
+                destructive
+              />
+            </View>
+          </>
+        ) : null}
+      </>
+    );
+  }
+
+  const label = owner.kind === "asset" ? copy.documents : copy.technical;
+  const count = list?.count;
+  return (
+    <>
+      <DocumentRow
+        icon="file"
+        title={label}
+        detail={
+          count === undefined
+            ? !online
+              ? copy.connection
+              : undefined
+            : `${count} ${count === 1 ? "document" : "documents"}`
+        }
+        onPress={() => {
+          listScroll.current = 0;
+          setRoutes([{ kind: "list" }]);
+          void refresh();
+        }}
+      />
+      {route ? (
+        <Modal
+          visible
+          animationType={reduceMotion ? "none" : "slide"}
+          onRequestClose={back}
+          presentationStyle="fullScreen"
+        >
+          <SafeAreaView
+            style={[styles.screen, { backgroundColor: colors.canvas }]}
+          >
+            <View style={[styles.header, { borderColor: colors.hairline }]}>
+              <Press
+                label="Back"
+                onPress={busy ? undefined : back}
+                state={{ disabled: busy }}
+                style={styles.back}
+              >
+                <Icon
+                  name="chevron-left"
+                  size={22}
+                  color={colors.textPrimary}
+                />
+                <HumText type="body" color={colors.textPrimary}>
+                  Back
+                </HumText>
+              </Press>
+            </View>
+            <ScrollView
+              key={`${route.kind}:${documentId ?? ""}:${file?.id ?? ""}`}
+              contentContainerStyle={documentStyles.content}
+              contentOffset={
+                route.kind === "list"
+                  ? { x: 0, y: listScroll.current }
+                  : undefined
+              }
+              onScroll={
+                route.kind === "list"
+                  ? (event) => {
+                      listScroll.current = event.nativeEvent.contentOffset.y;
+                    }
+                  : undefined
+              }
+              keyboardShouldPersistTaps="handled"
+              refreshControl={
+                route.kind === "list" && online ? (
+                  <RefreshControl
+                    refreshing={loading && list !== null}
+                    onRefresh={refresh}
+                  />
+                ) : undefined
+              }
+            >
+              <HumText
+                accessibilityRole="header"
+                type="title-page"
+                color={colors.textPrimary}
+              >
+                {titleForRoute()}
+              </HumText>
+              {content()}
+            </ScrollView>
+          </SafeAreaView>
+        </Modal>
+      ) : null}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  header: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.lg,
+  },
+  back: {
+    minHeight: 50,
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: spacing.unit,
+  },
+  skeleton: { height: 50, marginBottom: spacing.unit, borderRadius: radius.md },
+});
