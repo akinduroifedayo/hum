@@ -226,10 +226,23 @@ const time = (v: unknown): string | null => {
     : null;
 };
 
-/** The Missing mark on a media row, or null. */
+/** The Missing mark on a media row (database columns or serialized `Media.missing`), or null. */
 export function mediaMissingOf(
   row: Record<string, unknown>,
 ): MediaMissing | null {
+  const nested = row.missing;
+  if (isObject(nested)) {
+    const at = time(nested.at);
+    const { by, name, role, reason } = nested;
+    return at &&
+      typeof by === "string" &&
+      typeof name === "string" &&
+      typeof role === "string" &&
+      isRole(role) &&
+      typeof reason === "string"
+      ? { at, by, name, role, reason }
+      : null;
+  }
   const at = time(row.missing_at);
   const {
     missing_by: by,

@@ -124,6 +124,20 @@ describe("media rows and progress", () => {
     );
   });
 
+  it("preserves the Missing mark across a serialized server API round-trip", () => {
+    const serverMedia = mediaOf(row(MARKED));
+    assert.ok(serverMedia);
+    const wire = JSON.parse(JSON.stringify(serverMedia));
+    const reparsed = mediaOf(wire);
+    assert.deepEqual(reparsed, serverMedia);
+    assert.ok(reparsed);
+    assert.equal(isAwaitedMedia(reparsed), false);
+    assert.equal(
+      mediaOf({ ...wire, missing: { ...wire.missing, reason: null } })?.missing,
+      null,
+    );
+  });
+
   it("leaves an unverified file marked Missing out of progress and the Close wait (WO rule 20)", () => {
     const verified = mediaOf(row({ verified_at: "2026-12-03T11:30:00Z" }));
     const missing = mediaOf(row(MARKED));
