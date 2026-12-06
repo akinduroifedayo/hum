@@ -1,4 +1,15 @@
 /* Settings › Crews & shifts (#157, #150 150-09 to 150-11). */
+:root {
+  --sch-plate-edge: transparent;
+}
+[data-theme="dark"] {
+  --sch-plate-edge: var(--border-hairline);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --sch-plate-edge: var(--border-hairline);
+  }
+}
 .sch-zone,
 .sch-muted {
   margin: var(--space-unit) 0 0;
@@ -25,12 +36,13 @@
   padding: 0;
   list-style: none;
 }
+/* A plate: 12px radius, 16px padding, no border in light. */
 .sch-row {
   display: grid;
   gap: var(--space-sm);
-  padding: var(--space-md);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
+  padding: var(--space-lg);
+  border: 1px solid var(--sch-plate-edge);
+  border-radius: calc(var(--radius-md) + var(--space-unit));
   background: var(--bg-elevated);
 }
 .sch-row.is-archived {
@@ -74,6 +86,9 @@
   font-size: var(--type-meta-size);
   overflow-wrap: break-word;
 }
+.sch-members {
+  font-size: var(--type-body-size);
+}
 .sch-mono {
   font-family: var(--font-mono);
 }
@@ -81,6 +96,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
+}
+@media (min-width: 768px) {
+  .sch-row-head > .sch-actions > .hum-btn {
+    min-height: 36px;
+  }
 }
 .sch-empty {
   padding: var(--space-md);
@@ -90,27 +110,33 @@
 .sch-preview {
   display: grid;
   grid-template-columns: repeat(14, minmax(0, 1fr));
-  gap: 2px;
+  gap: var(--space-unit);
   margin: 0;
   padding: 0;
   list-style: none;
 }
+/* Neutral on purpose: colour is for status. The word carries the state. */
 .sch-cell {
   display: grid;
   justify-items: center;
   gap: 1px;
-  padding: var(--space-unit) 0;
-  border-radius: var(--radius-xs);
-  background: var(--bg-sheet);
+  padding: var(--space-sm) 0;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--bg-tray);
   color: var(--text-muted);
-  font-size: var(--type-meta-size);
+  font-size: var(--helper-size);
 }
 .sch-cell.is-on {
-  background: var(--signal-focus-bg);
-  color: var(--signal-focus);
+  border-color: var(--border-strong);
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+  font-weight: 600;
 }
 .sch-cell-date {
   font-family: var(--font-mono);
+  font-size: var(--type-body-size);
   font-weight: 600;
 }
 /* Below 768px the strip shows one week at a time behind a pager. */
@@ -131,7 +157,8 @@
 }
 .sch-range {
   margin: 0;
-  font-size: var(--helper-size);
+  font-size: var(--type-body-size);
+  font-weight: 600;
   text-align: center;
 }
 .sch-week-cells {
@@ -141,13 +168,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-.sch-week-cells .sch-cell {
-  padding: var(--space-sm) 0;
-  font-size: var(--helper-size);
-}
-.sch-week-cells .sch-cell-date {
-  font-size: var(--type-body-size);
 }
 @media (max-width: 767px) {
   .sch-preview {

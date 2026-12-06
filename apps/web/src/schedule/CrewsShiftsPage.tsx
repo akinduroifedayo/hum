@@ -493,7 +493,7 @@ function ShiftStrip({ shift, today }: { shift: SiteShift; today: string }) {
           >
             ‹
           </button>
-          <p className="sch-range sch-mono" aria-live="polite">
+          <p className="sch-range" aria-live="polite">
             {week.range}
           </p>
           <button
