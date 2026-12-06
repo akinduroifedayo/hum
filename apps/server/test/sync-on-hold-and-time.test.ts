@@ -1,0 +1,609 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { createRecord, withActor } from "@hum/db";
+import {
+  timeSheet,
+  type WorkOrderHold,
+  type WorkOrderTime,
+  workOrderHoldOf,
+  workOrderTimeOf,
+} from "@hum/session";
+import type { Change, Json, Receipt } from "@hum/sync";
+import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
+import { readyToSchedule, startSyncHarness } from "./sync-harness.ts";
+
+// On hold and each person's time from phones (#158): holds, resumes, undos
+// and time entries sync like other work order changes; time is only ever
+// added and never goes to the Conflict Inbox or the review queue.
+
+async function setUp() {
+  let skew = 0;
+  const h = await startSyncHarness({ now: () => Date.now() + skew });
+  const supervisor = await h.person("Sam Kim");
+  const dana = await h.person("Dana Reyes");
+  const marco = await h.person("Marco Velez");
+  const ahmed = await h.person("Ahmed Siddiqui");
+  const planner = await h.person("Priya Nair");
+  const site = await h.createSite("Dallas Plant 02", []);
+  const wo = await withActor(h.pool, h.admin, async (tx) => {
+    for (const [person, role] of [
+      [dana, "Technician"],
+      [marco, "Team lead"],
+      [ahmed, "Technician"],
+      [planner, "Planner"],
+      [supervisor, "Supervisor"],
+    ] as const)
+      await createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: person,
+        roles: [role],
+      });
+    const roof = await createRecord(tx, "location", {
+      site_id: site.id,
+      name: "Roof",
+    });
+    return roof.id;
+  });
+  const order = await withActor(h.pool, planner, async (tx) => {
+    const made = await createRecord(tx, "work_order", {
+      site_id: site.id,
+      location_id: wo,
+      title: "Replace inlet filter on AC-02",
+      work_type: "corrective",
+      status: "approved",
+      urgency: "normal",
+      priority: 3,
+      target_from: new Date().toISOString(),
+      finish_by: new Date(Date.now() + 86_400_000).toISOString(),
+      lead_id: dana,
+      assignee_ids: JSON.stringify([marco]),
+    });
+    return made.id;
+  });
+  await withActor(h.pool, planner, async (tx) => {
+    await tx.client.query(
+      "UPDATE work_order SET status = 'planned' WHERE id = $1",
+      [order],
+    );
+  });
+  await readyToSchedule(h.pool, planner, order);
+  for (const status of ["scheduled", "in_progress"])
+    await withActor(h.pool, dana, async (tx) => {
+      await tx.client.query("UPDATE work_order SET status = $2 WHERE id = $1", [
+        order,
+        status,
+      ]);
+    });
+  const identity = async (person: string) => {
+    const session = await h.signIn(person);
+    return {
+      person_id: person,
+      device_id: session.device_id,
+      client: "phone" as const,
+    };
+  };
+  const send = async (
+    person: string,
+    change: Partial<Change> &
+      Pick<Change, "table" | "record_id" | "op" | "fields">,
+  ): Promise<Receipt> => {
+    const [receipt] = await h.sync.push(await identity(person), [
+      {
+        change_id: randomUUID(),
+        site_id: site.id,
+        base: {},
+        made_at: new Date().toISOString(),
+        ...change,
+      } as Change,
+    ]);
+    assert.ok(receipt);
+    return receipt;
+  };
+  const time = (
+    person: string,
+    fields: Record<string, Json>,
+    more: Partial<Change> = {},
+  ) =>
+    send(person, {
+      table: "work_order_time",
+      record_id: randomUUID(),
+      op: "create",
+      fields: { work_order_id: order, person_id: person, ...fields },
+      ...more,
+    });
+  const read = async () => {
+    const holds = await h.pool.query(
+      "SELECT * FROM work_order_hold WHERE work_order_id = $1 ORDER BY created_at",
+      [order],
+    );
+    const times = await h.pool.query(
+      "SELECT * FROM work_order_time WHERE work_order_id = $1",
+      [order],
+    );
+    const status = await h.pool.query<{ status: string }>(
+      "SELECT status FROM work_order WHERE id = $1",
+      [order],
+    );
+    return {
+      status: status.rows[0]?.status,
+      holds: holds.rows.map(workOrderHoldOf) as WorkOrderHold[],
+      time: times.rows.map(workOrderTimeOf) as WorkOrderTime[],
+    };
+  };
+  const pastUndo = () => {
+    skew += REVIEW_UNDO_GRACE_MS + 1;
+    return h.sync.finalizeDue();
+  };
+  /** Moves the work order on as `person`, with a reason where one is needed. */
+  const move = (person: string, status: string, reason = "") =>
+    withActor(h.pool, person, async (tx) => {
+      await tx.client.query("SELECT set_config('hum.reason', $1, true)", [
+        reason,
+      ]);
+      await tx.client.query("UPDATE work_order SET status = $2 WHERE id = $1", [
+        order,
+        status,
+      ]);
+    });
+  const supervisorToken = (await h.signIn(supervisor)).token;
+  const detail = async () => {
+    const res = await h.app.request(
+      `http://hum.test/api/work-orders/${order}`,
+      {
+        headers: h.bearer(supervisorToken),
+      },
+    );
+    return (await res.json()) as {
+      work_order: { status: string };
+      late_time: Array<{
+        review_id: string;
+        person_id: string;
+        kind: string;
+        late_reason: string;
+        status: string;
+      }>;
+    };
+  };
+  /** The work order's Activity titles, oldest first, as the Supervisor reads them. */
+  const activity = async () => {
+    const res = await h.app.request(
+      `http://hum.test/api/sites/${site.id}/audit?${new URLSearchParams({ table: "work_order", record: order })}`,
+      { headers: h.bearer(supervisorToken) },
+    );
+    const body = (await res.json()) as {
+      entries?: Array<{ table: string; action: string }>;
+    };
+    assert.equal(res.status, 200, JSON.stringify(body));
+    return (body.entries ?? [])
+      .filter((e) => e.table === "work_order_time")
+      .map((e) => e.action)
+      .reverse();
+  };
+  return {
+    h,
+    site,
+    order,
+    dana,
+    marco,
+    ahmed,
+    supervisor,
+    planner,
+    send,
+    time,
+    read,
+    pastUndo,
+    move,
+    detail,
+    activity,
+  };
+}
+
+/** The review queue entry a late receipt names. */
+const lateId = (receipt: Receipt): string =>
+  "review_id" in receipt ? String(receipt.review_id) : "";
+
+const ago = (minutes: number) =>
+  new Date(Date.now() - minutes * 60_000).toISOString();
+
+test("a phone's hold, made with no signal, stops every timer on Hum where it began; resume and Undo sync as commands", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  assert.equal(
+    (await s.time(s.dana, { kind: "start", started_at: ago(60) })).outcome,
+    "applied",
+  );
+  assert.equal(
+    (await s.time(s.marco, { kind: "start", started_at: ago(50) })).outcome,
+    "applied",
+  );
+  // Someone else's time is refused; so is time from someone not assigned.
+  const forMarco = await s.send(s.dana, {
+    table: "work_order_time",
+    record_id: randomUUID(),
+    op: "create",
+    fields: {
+      work_order_id: s.order,
+      person_id: s.marco,
+      kind: "stop",
+      ended_at: ago(1),
+    },
+  });
+  assert.equal(forMarco.outcome, "refused");
+  const ahmed = await s.time(s.ahmed, { kind: "start", started_at: ago(5) });
+  assert.equal(ahmed.outcome, "refused");
+  assert.equal(ahmed.detail, "work_order_not_assigned");
+
+  const holdId = randomUUID();
+  const sentAt = Date.now();
+  const held = await s.send(s.dana, {
+    table: "work_order",
+    record_id: s.order,
+    op: "command",
+    fields: {
+      kind: "hold",
+      from: "in_progress",
+      hold_id: holdId,
+      reason_key: "parts",
+      note: null,
+    },
+    made_at: ago(20),
+    made_offline: true,
+  });
+  assert.equal(held.outcome, "applied");
+  let now = await s.read();
+  assert.equal(now.status, "on_hold");
+  const hold = now.holds[0];
+  // Never before the status it left began, never after it reached Hum.
+  assert.ok(Date.parse(hold?.started_at ?? "") < sentAt);
+
+  const stops = now.time.filter((e) => e.kind === "stop");
+  assert.equal(stops.length, 2);
+  assert.ok(
+    stops.every((e) => e.hold_id === holdId && e.created_by === s.dana),
+  );
+
+  // Undo from a phone after its Undo time is refused; Resume brings it back.
+  const resumed = await s.send(s.marco, {
+    table: "work_order",
+    record_id: s.order,
+    op: "command",
+    fields: { kind: "resume", hold_id: holdId },
+  });
+  assert.equal(resumed.outcome, "applied");
+  now = await s.read();
+  assert.equal(now.status, "in_progress");
+  const sheet = timeSheet(now.time, now.holds, new Date().toISOString());
+  for (const p of sheet.people)
+    assert.equal(p.running, null, "resume starts no timer");
+
+  // Marco starts his own again, then a hold and its Undo: still running.
+  assert.equal(
+    (await s.time(s.marco, { kind: "start", started_at: ago(0) })).outcome,
+    "applied",
+  );
+
+  // A phone's Undo straight after its hold uploaded.
+  const second = randomUUID();
+  await s.send(s.marco, {
+    table: "work_order",
+    record_id: s.order,
+    op: "command",
+    fields: {
+      kind: "hold",
+      from: "in_progress",
+      hold_id: second,
+      reason_key: "vendor",
+      note: null,
+    },
+  });
+  const undone = await s.send(s.marco, {
+    table: "work_order",
+    record_id: s.order,
+    op: "command",
+    fields: { kind: "undo_hold", hold_id: second },
+  });
+  assert.equal(undone.outcome, "applied");
+  now = await s.read();
+  assert.equal(now.status, "in_progress");
+  assert.equal(now.holds.at(-1)?.end_kind, "undone");
+  const after = timeSheet(now.time, now.holds, new Date().toISOString());
+  assert.notEqual(
+    after.people.find((p) => p.person_id === s.marco)?.running,
+    null,
+  );
+  const conflicts = await s.h.pool.query("SELECT 1 FROM sync_conflict");
+  assert.equal(conflicts.rowCount, 0, "no Conflict Inbox, no review queue");
+});
+
+test("offline time that overlaps a hold is kept exactly as entered and reads as logged while on hold", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  await s.time(s.dana, { kind: "start", started_at: ago(90) });
+  const holdId = randomUUID();
+  await s.send(s.marco, {
+    table: "work_order",
+    record_id: s.order,
+    op: "command",
+    fields: {
+      kind: "hold",
+      from: "in_progress",
+      hold_id: holdId,
+      reason_key: "approval",
+      note: null,
+    },
+  });
+
+  // Dana's phone never saw the hold: she stopped her timer later.
+  const stop = await s.time(
+    s.dana,
+    { kind: "stop", ended_at: new Date(Date.now() + 1000).toISOString() },
+    { made_offline: true },
+  );
+  assert.equal(stop.outcome, "applied");
+  // Marco started his timer on a phone that hadn't seen the hold, before it.
+  const early = await s.time(
+    s.marco,
+    { kind: "start", started_at: ago(30) },
+    { made_offline: true },
+  );
+  assert.equal(early.outcome, "applied");
+  // Online, no timer starts while on hold.
+  const online = await s.time(s.marco, { kind: "start", started_at: ago(0) });
+  assert.equal(online.outcome, "refused");
+  assert.equal(online.detail, "work_order_on_hold");
+  // Time added by hand during the hold is kept.
+  const manual = await s.time(
+    s.marco,
+    { kind: "manual", started_at: ago(-0.05), ended_at: ago(-1) },
+    { made_offline: true },
+  );
+  assert.equal(manual.outcome, "applied");
+
+  const now = await s.read();
+  const sheet = timeSheet(
+    now.time,
+    now.holds,
+    new Date(Date.now() + 5000).toISOString(),
+  );
+  const dana = sheet.people.find((p) => p.person_id === s.dana);
+  assert.equal(dana?.running, null);
+  assert.equal(dana?.intervals.length, 1, "kept as entered, never trimmed");
+  assert.equal(dana?.intervals[0]?.while_on_hold, true);
+  const marco = sheet.people.find((p) => p.person_id === s.marco);
+  assert.equal(marco?.running, null, "the hold stopped his earlier start");
+  assert.equal(marco?.stopped?.hold_id, holdId);
+  assert.ok(marco?.intervals.some((i) => i.manual && i.while_on_hold));
+  assert.deepEqual(
+    now.time
+      .filter((e) => e.kind === "stop")
+      .map((e) => [e.person_id === s.dana ? "dana" : "marco", e.stop_reason])
+      .sort(),
+    [
+      ["dana", "hold"],
+      ["dana", "stopped_by_me"],
+      ["marco", "hold"],
+    ],
+    "a stop Hum writes for a hold says hold; the phone's own says by them",
+  );
+  // The Activity says so too, for the time that overlaps the hold.
+  assert.deepEqual(await s.activity(), [
+    "Timer started",
+    "Timer stopped by On hold",
+    "Timer stopped · logged while on hold",
+    "Timer started",
+    "Timer stopped by On hold",
+    "Time added · logged while on hold",
+  ]);
+  const conflicts = await s.h.pool.query("SELECT 1 FROM sync_conflict");
+  assert.equal(conflicts.rowCount, 0);
+});
+
+test("a delayed offline start is stopped at a historical hold after Resume and on Cancelled work after review", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const holdId = randomUUID();
+  const orderCommand = (fields: Record<string, Json>) =>
+    s.send(s.dana, {
+      table: "work_order",
+      record_id: s.order,
+      op: "command",
+      fields,
+    });
+  assert.equal(
+    (
+      await orderCommand({
+        kind: "hold",
+        from: "in_progress",
+        hold_id: holdId,
+        reason_key: "parts",
+        note: null,
+      })
+    ).outcome,
+    "applied",
+  );
+  assert.equal(
+    (await orderCommand({ kind: "resume", hold_id: holdId })).outcome,
+    "applied",
+  );
+  const startedAt = ago(30);
+  const delayed = (person: string) =>
+    s.time(
+      person,
+      { kind: "start", started_at: startedAt },
+      { made_offline: true },
+    );
+  assert.equal((await delayed(s.dana)).outcome, "applied");
+
+  await s.move(s.planner, "cancelled", "Unit replaced");
+  const late = await delayed(s.marco);
+  assert.equal(late.outcome, "late");
+  const decision = await s.send(s.supervisor, {
+    table: "sync_conflict",
+    record_id: lateId(late),
+    op: "command",
+    fields: { kind: "accept", seen: 0 },
+  });
+  assert.equal(decision.outcome, "applied");
+  await s.pastUndo();
+  const { status, time, holds } = await s.read();
+  assert.equal(status, "cancelled");
+  const sheet = timeSheet(time, holds, new Date().toISOString());
+  const stoppedAt = holds[0]?.started_at;
+  for (const person of [s.dana, s.marco]) {
+    const timer = sheet.people.find((p) => p.person_id === person);
+    assert.equal(timer?.running, null);
+    assert.deepEqual(timer?.stopped, { at: stoppedAt, hold_id: holdId });
+    assert.equal(timer?.intervals[0]?.started_at, startedAt);
+    assert.equal(timer?.intervals[0]?.ended_at, stoppedAt);
+  }
+});
+
+test("late offline time (after Close or Cancel, or after access ended) goes to the review queue whole, never refused; accepting files it as entered (WO rule 18)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const review = (receipt: Receipt) =>
+    s.h.pool.query<{
+      table_name: string;
+      route: string;
+      late_reason: string;
+      status: string;
+      resolution: string | null;
+    }>("SELECT * FROM sync_conflict WHERE id = $1", [lateId(receipt)]);
+  const decide = (review_id: string, fields: Record<string, Json>) =>
+    s.send(s.supervisor, {
+      table: "sync_conflict",
+      record_id: review_id,
+      op: "command",
+      fields,
+    });
+  const filed = async (id: string) =>
+    (
+      await s.h.pool.query(
+        "SELECT kind, started_at, ended_at, created_by FROM work_order_time WHERE id = $1",
+        [id],
+      )
+    ).rows[0];
+
+  // Queued before Dana's access ended, sent after it was restored.
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    tx.client.query(
+      "UPDATE person SET access_generation = access_generation + 1 WHERE id = $1",
+      [s.dana],
+    ),
+  );
+  const ended = await s.time(
+    s.dana,
+    { kind: "manual", started_at: ago(120), ended_at: ago(110) },
+    { made_offline: true, access: 0 },
+  );
+  assert.equal(ended.outcome, "late");
+  assert.equal((await review(ended)).rows[0]?.late_reason, "access_ended");
+
+  // After Close: kept, shown on the record, never applied silently.
+  await s.move(s.dana, "complete");
+  await s.move(s.supervisor, "closed");
+  const closedId = randomUUID();
+  const entered = { started_at: ago(100), ended_at: ago(90) };
+  const afterClose = await s.time(
+    s.dana,
+    { kind: "manual", ...entered },
+    { record_id: closedId, made_offline: true },
+  );
+  assert.equal(afterClose.outcome, "late");
+  const row = (await review(afterClose)).rows[0];
+  assert.equal(row?.route, "review_queue");
+  assert.equal(row?.table_name, "work_order_time");
+  assert.equal(row?.late_reason, "closed");
+  assert.equal(await filed(closedId), undefined);
+  const shown = await s.detail();
+  assert.deepEqual(
+    shown.late_time.map((l) => [l.kind, l.late_reason, l.status]).sort(),
+    [
+      ["manual", "access_ended", "open"],
+      ["manual", "closed", "open"],
+    ],
+  );
+
+  // Accepting files it as entered; on Closed work, as a reopen (WO rule 18).
+  assert.equal(
+    (await decide(lateId(afterClose), { kind: "accept", seen: 0 })).outcome,
+    "applied",
+  );
+  await s.pastUndo();
+  const kept = await filed(closedId);
+  assert.equal(kept?.created_by, s.dana);
+  assert.equal(new Date(kept?.started_at).toISOString(), entered.started_at);
+  assert.equal(new Date(kept?.ended_at).toISOString(), entered.ended_at);
+  assert.equal((await s.read()).status, "in_progress");
+  const reopened = await s.h.pool.query<{ reason: string }>(
+    "SELECT reason FROM work_order_event WHERE work_order_id = $1 AND kind = 'reopened'",
+    [s.order],
+  );
+  assert.equal(reopened.rows[0]?.reason, "Late offline entry");
+
+  // After Cancel: rejecting keeps the entry; accepting attaches the time and
+  // the status never changes.
+  await s.move(s.planner, "cancelled", "Unit replaced");
+  const rejectedId = randomUUID();
+  const toReject = await s.time(
+    s.dana,
+    { kind: "manual", started_at: ago(80), ended_at: ago(70) },
+    { record_id: rejectedId, made_offline: true },
+  );
+  assert.equal(toReject.outcome, "late");
+  assert.equal((await review(toReject)).rows[0]?.late_reason, "cancelled");
+  await decide(lateId(toReject), {
+    kind: "reject",
+    reason: "Not on this job",
+  });
+  await s.pastUndo();
+  assert.equal((await review(toReject)).rows[0]?.resolution, "rejected");
+  assert.equal(await filed(rejectedId), undefined);
+
+  const attachedId = randomUUID();
+  const toAttach = await s.time(
+    s.dana,
+    { kind: "manual", started_at: ago(60), ended_at: ago(50) },
+    { record_id: attachedId, made_offline: true },
+  );
+  await decide(lateId(toAttach), { kind: "accept", seen: 0 });
+  await s.pastUndo();
+  assert.equal((await review(toAttach)).rows[0]?.resolution, "accepted");
+  assert.equal((await filed(attachedId))?.kind, "manual");
+  assert.equal((await s.read()).status, "cancelled");
+
+  const inbox = await s.h.pool.query(
+    "SELECT 1 FROM sync_conflict WHERE route = 'conflict_inbox'",
+  );
+  assert.equal(inbox.rowCount, 0, "never the Conflict Inbox");
+});
+
+test("a phone's timer stop carries why it stopped; a phone can't claim a hold or Complete stopped it (#161)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  await s.time(s.dana, { kind: "start", started_at: ago(60) });
+  for (const stop_reason of ["hold", "completed", "lunch"]) {
+    const refused = await s.time(
+      s.dana,
+      { kind: "stop", ended_at: ago(40), stop_reason },
+      { made_offline: true },
+    );
+    assert.equal(refused.outcome, "refused", stop_reason);
+  }
+  const switched = await s.time(
+    s.dana,
+    { kind: "stop", ended_at: ago(30), stop_reason: "switched" },
+    { made_offline: true },
+  );
+  assert.equal(switched.outcome, "applied");
+  const now = await s.read();
+  assert.deepEqual(
+    now.time.filter((e) => e.kind === "stop").map((e) => e.stop_reason),
+    ["switched"],
+  );
+  assert.deepEqual(await s.activity(), [
+    "Timer started",
+    "Timer paused for another work order",
+  ]);
+});

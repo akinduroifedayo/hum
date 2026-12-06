@@ -42,6 +42,16 @@ import {
   readinessCommandProblem,
   readinessOf,
 } from "./work-order-readiness.ts";
+import {
+  type HoldCommand,
+  type HoldReason,
+  type LateTime,
+  lateTimeOf,
+  type WorkOrderHold,
+  type WorkOrderTime,
+  workOrderHoldOf,
+  workOrderTimeOf,
+} from "./work-order-time.ts";
 
 export const workTypes = [
   "breakdown",
@@ -131,7 +141,10 @@ export type WorkOrderEventKind =
   | "cancelled"
   | "closed"
   | "reopened"
-  | "priority_changed";
+  | "priority_changed"
+  | "held"
+  | "resumed"
+  | "hold_undone";
 
 /**
  * A status entered, or a priority changed (`priority_changed`, with no
@@ -186,6 +199,19 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_person_invalid",
   "work_order_lead_twice",
   "work_order_not_assigned",
+  "work_order_hold_invalid",
+  "work_order_hold_reason_invalid",
+  "work_order_hold_changed",
+  "work_order_hold_kept",
+  "work_order_hold_not_yours",
+  "work_order_undo_too_late",
+  "work_order_changed_since_hold",
+  "work_order_on_hold",
+  "work_order_timer_running",
+  "work_order_timer_not_running",
+  "work_order_time_invalid",
+  "work_order_time_kept",
+  "work_order_time_not_own",
 ] as const;
 export type WorkOrderRefusal = (typeof WORK_ORDER_REFUSALS)[number];
 
@@ -363,6 +389,9 @@ const EVENT_KINDS: readonly WorkOrderEventKind[] = [
   "closed",
   "reopened",
   "priority_changed",
+  "held",
+  "resumed",
+  "hold_undone",
 ];
 
 export function workOrderEventOf(row: unknown): WorkOrderEvent | null {
@@ -462,6 +491,11 @@ export interface WorkOrderDetail {
   events: WorkOrderEvent[];
   /** Its photos and recordings that aren't deleted, oldest first (#160). */
   media: Media[];
+  /** Every hold, oldest first, and everyone's time entries (#158). */
+  holds: WorkOrderHold[];
+  time: WorkOrderTime[];
+  /** Time that arrived late, kept and shown until a Supervisor decides it. */
+  late_time: LateTime[];
 }
 
 export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
@@ -469,7 +503,12 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
   const order = workOrderOf(body.work_order);
   const events = listOf(body.events, workOrderEventOf);
   const media = listOf(body.media ?? [], mediaOf);
-  return order && events && media ? { work_order: order, events, media } : null;
+  const holds = listOf(body.holds ?? [], workOrderHoldOf);
+  const time = listOf(body.time ?? [], workOrderTimeOf);
+  const lateTime = listOf(body.late_time ?? [], lateTimeOf);
+  return order && events && media && holds && time && lateTime
+    ? { work_order: order, events, media, holds, time, late_time: lateTime }
+    : null;
 }
 
 export interface AssetWorkView {
@@ -640,23 +679,52 @@ export interface WorkOrderActor {
 export interface QueuedWorkOrderCommand {
   work_order_id: string;
   change_id: string;
-  command: WorkOrderMove | PriorityChange | ReadinessCommand;
+  command: WorkOrderMove | PriorityChange | ReadinessCommand | HoldCommand;
   at: string;
 }
 
+/** What a phone holds to show queued hold commands (#158). */
+export interface QueuedHoldContext {
+  /** The site's hold reasons, to name a queued hold's reason as given. */
+  reasons: readonly HoldReason[];
+  /** The holds pulled from Hum. */
+  holds: readonly WorkOrderHold[];
+  /** Who is queuing them. */
+  personId: string;
+}
+
 /**
- * A phone's queued moves, priority changes and readiness changes, shown the
- * way Hum will apply them; one that no longer fits what the phone shows is
- * skipped, as is a start the permit or lockout check blocks (WO rule 24).
+ * A phone's queued moves, priority changes, readiness changes and holds,
+ * shown the way Hum will apply them; one that no longer fits what the phone
+ * shows is skipped, as is a start the permit or lockout check blocks (WO
+ * rule 24). `holds` is every hold as shown: the pulled ones, ended or added
+ * by the queue (a queued one is `pending`).
  */
 export function applyWorkOrderCommands<W extends WorkOrder>(
   orders: readonly W[],
   commands: readonly QueuedWorkOrderCommand[],
   actor: WorkOrderActor,
   targets: TargetFinish,
-): { orders: W[]; events: WorkOrderEvent[] } {
+  holdContext: QueuedHoldContext = { reasons: [], holds: [], personId: "" },
+): { orders: W[]; events: WorkOrderEvent[]; holds: WorkOrderHold[] } {
   const byId = new Map(orders.map((w) => [w.id, { ...w }]));
   const events: WorkOrderEvent[] = [];
+  const holds = holdContext.holds.map((h) => ({ ...h }));
+  const openHoldOf = (id: string) =>
+    holds.find((h) => h.work_order_id === id && h.ended_at === null);
+  const endHold = (
+    hold: WorkOrderHold,
+    kind: WorkOrderHold["end_kind"],
+    at: string,
+  ) => {
+    Object.assign(hold, {
+      ended_at: at < hold.started_at ? hold.started_at : at,
+      end_kind: kind,
+      ended_by: holdContext.personId,
+      ended_by_name: actor.name,
+      pending: true,
+    });
+  };
   for (const { work_order_id, change_id, command, at } of commands) {
     const order = byId.get(work_order_id);
     if (!order) continue;
@@ -670,6 +738,8 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
       made_at: at,
       made_offline: true,
       created_at: at,
+      from_priority: null,
+      to_priority: null,
     };
     if (
       command.kind === "readiness_applies" ||
@@ -701,6 +771,58 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
       order.finish_by = finishBy(order.target_from, targets, command.to);
       continue;
     }
+    if (command.kind === "hold") {
+      const reason = holdContext.reasons.find(
+        (r) => r.key === command.reason_key && r.retired_at === null,
+      );
+      if (order.status !== command.from || !reason || openHoldOf(order.id))
+        continue;
+      const note = command.note?.trim() ? command.note.trim() : null;
+      holds.push({
+        id: command.hold_id,
+        site_id: order.site_id,
+        work_order_id,
+        reason_key: reason.key,
+        reason: reason.name,
+        note,
+        from_status: command.from,
+        started_at: at,
+        held_by_name: actor.name,
+        ended_at: null,
+        end_kind: null,
+        ended_by: null,
+        ended_by_name: null,
+        created_by: holdContext.personId,
+        created_at: at,
+        version: 0,
+        pending: true,
+      });
+      events.push({
+        ...event,
+        kind: "held",
+        from_status: order.status,
+        to_status: "on_hold",
+        reason: reason.name,
+      });
+      order.status = "on_hold";
+      order.status_since = at;
+      continue;
+    }
+    if (command.kind === "resume" || command.kind === "undo_hold") {
+      const hold = openHoldOf(order.id);
+      if (order.status !== "on_hold" || hold?.id !== command.hold_id) continue;
+      endHold(hold, command.kind === "resume" ? "resumed" : "undone", at);
+      events.push({
+        ...event,
+        kind: command.kind === "resume" ? "resumed" : "hold_undone",
+        from_status: "on_hold",
+        to_status: hold.from_status,
+        reason: null,
+      });
+      order.status = hold.from_status;
+      order.status_since = at;
+      continue;
+    }
     if (order.status !== command.from) continue;
     const to = nextStatus(order.status, command.kind)?.to;
     if (!to) continue;
@@ -711,10 +833,10 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
       kind: eventKindOf(order.status, to),
       from_status: order.status,
       to_status: to,
-      from_priority: null,
-      to_priority: null,
       reason: "reason" in command ? command.reason.trim() : null,
     });
+    const held = to === "cancelled" ? openHoldOf(order.id) : undefined;
+    if (held) endHold(held, "cancelled", at);
     order.status = to;
     order.status_since = at;
     if (command.from === "scheduled" && to === "planned")
@@ -723,6 +845,7 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
   return {
     orders: orders.map((w) => byId.get(w.id) as W),
     events,
+    holds,
   };
 }
 
@@ -731,6 +854,8 @@ export function eventKindOf(
   to: WorkOrderStatus,
 ): WorkOrderEventKind {
   if (to === "cancelled") return "cancelled";
+  if (to === "on_hold") return "held";
+  if (from === "on_hold") return "resumed";
   if (to === "closed") return "closed";
   if (from === "closed") return "reopened";
   const back = stepperStatuses.indexOf(to) < stepperStatuses.indexOf(from);
