@@ -4,6 +4,7 @@ import {
   assetCommandAction,
   conflictCommandAction,
   flagCommandAction,
+  requestCommandAction,
   workOrderCommandAction,
 } from "@hum/session";
 import type { Op } from "./protocol.ts";
@@ -194,12 +195,16 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     needs: ATTACH_MEDIA_ACTIONS,
   },
   // A request from a label (#167): made on the public form, never by a
-  // device. Its link's hash and the sender's hashes stay on the server.
+  // device. Its link's hash and the sender's hashes stay on the server. A
+  // Planner's approve, merge or reject comes only as a whole command (#168),
+  // queued on a phone with no signal; the first to reach Hum stands.
   {
     table: "request",
     scope: "site_id",
-    ops: [],
+    ops: ["command"],
     writable: [],
+    needs: "triageRequests",
+    commands: requestCommandAction,
     hidden: ["token_hash", "device_hash", "ip_hash"],
   },
 ];
