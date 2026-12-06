@@ -17,7 +17,7 @@ import {
   updateRecord,
   withActor,
 } from "../src/records.ts";
-import { freshDatabase } from "../src/testing.ts";
+import { dropDatabase, freshDatabase } from "../src/testing.ts";
 
 // Invented sample data only.
 const MANAGER = "person:mo-manager";
@@ -375,7 +375,7 @@ describe("asset types: the starter library and the database's rules", () => {
     } finally {
       await old.end();
       fs.rmSync(dir, { recursive: true, force: true });
-      await pool.query(`DROP DATABASE ${name} WITH (FORCE)`);
+      await dropDatabase(pool, name);
     }
   });
 
