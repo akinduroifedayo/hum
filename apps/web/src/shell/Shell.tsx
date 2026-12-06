@@ -91,6 +91,7 @@ import {
 } from "../shell-model.ts";
 import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
 import { managesSites } from "../sites-model.ts";
+import type { TriageApi } from "../triage-api.ts";
 import { AssetWork } from "../work-orders/AssetWork.tsx";
 import { WorkOrdersPage } from "../work-orders/WorkOrdersPage.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
@@ -177,7 +178,11 @@ export function Shell({
   ai?: { api: AiApi };
   /** Equipment flags (#98): Flags to handle, Your flags and Flag equipment. */
   flags?: { api: FlagsApi };
-  workOrders?: { api: WorkOrdersApi; schedule?: ScheduleApi };
+  workOrders?: {
+    api: WorkOrdersApi;
+    triage?: TriageApi;
+    schedule?: ScheduleApi;
+  };
   /** Technical documents (#172): asset, location and asset-type manuals and drawings. */
   documents?: { api: DocumentsApi };
   /** The signed-in person's email; the development preview has none. */
@@ -856,6 +861,7 @@ export function Shell({
               session={session}
               personId={assetTypes.identity.personId}
               api={workOrders.api}
+              triage={workOrders.triage}
               assets={assets.rows}
               places={flagPlaces}
               online={sites.online}

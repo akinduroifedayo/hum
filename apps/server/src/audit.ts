@@ -133,6 +133,8 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "sync_conflict",
   "site_ai_setting",
   "site_priority_setting",
+  // A decided request's entry belongs to its work order's Activity (#168).
+  "request",
   "site_shift",
   "site_crew",
   ...DOCUMENT_TABLES,
@@ -185,6 +187,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'sync_change' THEN 'Conflicts and review'
   WHEN 'equipment_flag' THEN 'Flags'
   WHEN 'work_order' THEN 'Work orders' WHEN 'media' THEN 'Work orders'
+  WHEN 'request' THEN 'Work orders'
   WHEN 'document' THEN 'Documents' WHEN 'document_version' THEN 'Documents'
   WHEN 'document_note' THEN 'Documents'
   ELSE 'People and roles' END`;
@@ -192,7 +195,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
 /** The Activity kind of an entry; `changed` is its changed columns. */
 const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
-  WHEN e.table_name IN ('work_order', 'media') THEN 'Work'
+  WHEN e.table_name IN ('work_order', 'media', 'request') THEN 'Work'
   WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN 'Documents'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
@@ -311,6 +314,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
              THEN 'person'
            WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
            WHEN e.table_name = 'media' THEN 'work_order'
+           WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
+             THEN 'work_order'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).kind
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'table_name'
            WHEN e.table_name = 'sync_change' THEN coalesce(
@@ -323,6 +328,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ${SITE_SETTING_SQL}
              THEN e.after_value ->> 'site_id'
            WHEN e.table_name = 'media' THEN e.after_value ->> 'work_order_id'
+           WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
+             THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).id::text
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'record_id'
            WHEN e.table_name = 'sync_change' THEN coalesce(
@@ -342,7 +349,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                 ELSE ${editsSiteDocuments}::boolean END)
       AND ((e.site_id = ${site}::uuid
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_shift', 'site_crew', 'label_print', 'equipment_flag', 'work_order', 'media',
-                                 'document', 'document_version', 'document_note'))
+                                 'document', 'document_version', 'document_note')
+            OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
+                AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state'))
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person',
                                                    'document', 'document_version', 'document_note'))
@@ -390,7 +399,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
        OR (e.site_id IS NULL AND e.table_name IN ${DOCUMENT_TABLES_SQL})) AS company_wide,
       coalesce(a.code, l.code, s.code, w.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
-        ELSE coalesce(a.name, l.name, s.name, t.name, o.name, p.name, f.name, w.title) END AS label
+        ELSE coalesce(a.name, l.name, s.name, t.name, o.name, p.name, f.name, w.title,
+                      left(e.after_value ->> 'description', 80)) END AS label
     FROM visible e
     LEFT JOIN asset a ON e.subject_table = 'asset' AND a.id = e.subject_uuid AND a.site_id = ${site}::uuid
     LEFT JOIN location l ON e.subject_table = 'location' AND l.id = e.subject_uuid AND l.site_id = ${site}::uuid
@@ -1158,6 +1168,12 @@ function actionOf(row: Row, viewer: Viewer): string {
         return after.withdrawn ? "Flag withdrawn" : "Flag dismissed";
       }
       return "Flag edited";
+    case "request":
+      return after.state === "approved"
+        ? "Request approved into this work order"
+        : after.state === "merged"
+          ? "Request merged into this work order"
+          : "Request rejected";
     case "media": {
       const what = after.kind === "recording" ? "Recording" : "Photo";
       if (row.action === "create") return `${what} added`;
