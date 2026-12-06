@@ -100,6 +100,12 @@ node scripts/hum-lock.mjs status                           # who holds what, and
 node scripts/hum-lock.mjs release merge "hum#<pr> <task>"  # refused unless you are the holder
 ```
 
+Three rules hold for every task (Ife, 2026-12-06: "we're still following the full pstack playbook... even in each task... and then you also babysitting the PR before it merges"):
+
+- Each task runs the full pstack ship playbook itself (Opening a PR, Babysit, Shipping), end to end. Parallel tasks get no shortened path.
+- Each task babysits its own PR until it merges: it watches for verifier and design verdicts and review comments, fixes what they find, rebases when `main` moves, reruns the gate, gets a fresh verdict when the rows below require one, and resolves conflicts. It never stops at "PR open" or "waiting".
+- The queue changes only who merges and when. It never removes a check: every row in [the rules table](#rules-and-what-enforces-them) still applies to every PR.
+
 1. A PR is ready to land when it has its verdicts (rows below). Then take the `merge` lock with `wait`.
 2. Holding it, rebase on `origin/main`, run the local gate on that exact head and post it, merge with `--match-head-commit`, run the post-merge gate on `main` and post it. Release the lock. Hold it for nothing else: no verifier runs, no fixes.
 3. If `main` moved since the verdict, the rebase is the update: rerun the gate, and get the fresh verifier verdict the rows below require (with the sync model rerun when modelled code is touched). Release the lock while a verdict runs, then wait again.
