@@ -335,6 +335,8 @@ export async function applyTimeEntry(
     siteId?: string;
     madeAt?: Date | null;
     offline?: boolean;
+    /** An accepted late entry (WO rule 18): filed even on locked work. */
+    late?: boolean;
     now?: () => number;
   } = {},
 ): Promise<{ time: WorkOrderTime } | HoldCommandError> {
@@ -343,7 +345,8 @@ export async function applyTimeEntry(
   if ("error" in locked) return locked;
   const { order, held } = locked;
   if (!mayDo(held, "startAndCompleteWork")) return { error: "role_refused" };
-  if (isLocked(order.status)) return { error: "work_order_locked" };
+  if (isLocked(order.status) && !options.late)
+    return { error: "work_order_locked" };
   if (!(await logsTime(tx, order, held, personId)))
     return { error: "work_order_not_assigned" };
 

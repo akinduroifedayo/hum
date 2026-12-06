@@ -192,6 +192,10 @@ export function acceptEffect(
   entry: Pick<ReviewDetail, "late_reason" | "table_name">,
   recordState: string | null,
 ): AcceptEffect {
+  // Late time is judged by its work order's status: filed as entered,
+  // after a reopen when the work order is Closed (#158, WO rule 18).
+  if (entry.table_name === "work_order_time")
+    return recordState === "closed" ? "reopen_then_apply" : "apply";
   if (
     entry.late_reason === "cancelled" ||
     (entry.table_name === "work_order" && recordState === "cancelled")

@@ -275,6 +275,7 @@ describe("a failed refresh keeps the saved copy (144-39, 144-40)", () => {
       media: [],
       holds: [],
       time: [],
+      late_time: [],
     };
     const loaded = detailAfter(
       undefined,
@@ -509,6 +510,7 @@ describe("priority (WO rule 6, #156)", () => {
       media: [],
       holds: [],
       time: [],
+      late_time: [],
     };
     assert.equal(humPriority(detail), 2);
     assert.equal(overrideOf(3, 3, 2), null);
@@ -532,6 +534,7 @@ describe("priority (WO rule 6, #156)", () => {
         media: [],
         holds: [],
         time: [],
+        late_time: [],
       }),
       4,
     );

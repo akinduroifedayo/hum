@@ -343,6 +343,8 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
   "asset",
   "location",
   "work_order",
+  // Time is never refused for arriving late: it waits in review (#158).
+  "work_order_time",
 ]);
 
 interface RecordCommand {
@@ -395,6 +397,9 @@ const COMMAND_SHOWS: Record<string, readonly string[]> = {
   asset: ["state", "location_id", "parent_id", "criticality"],
   work_order: ["status", "priority"],
 };
+
+const UUID_TEXT =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Why a change is late, and since when by Hum's clock; null when it isn't. */
 type Lateness = { reason: LateReason; at: Date } | null;
@@ -568,9 +573,10 @@ export function createSyncService({
     who: Identity,
     entry: SyncedTable,
     change: Change,
+    { late = false }: { late?: boolean } = {},
   ): Promise<Receipt> {
     if (change.op === "create" && entry.table === "work_order_time")
-      return timeEntry(tx, who, change);
+      return timeEntry(tx, who, change, late);
     if (change.op === "create") {
       const given =
         entry.table === "work_order" ? await workOrderGiven(tx, change) : {};
@@ -618,13 +624,15 @@ export function createSyncService({
   /**
    * A person's own time from a device (#158): a timer start or stop at the
    * time the phone gives, or time added by hand. Kept as entered, never
-   * trimmed and never late: it applies or is refused, and a refusal shows
-   * on the phone as Needs review (WO rule 21).
+   * trimmed. Time that arrives late waits in the review queue (WO rule 18);
+   * `late` is an accepted one, filed even on a Closed or Cancelled work
+   * order. Otherwise a refusal shows on the phone as Needs review.
    */
   async function timeEntry(
     tx: ActorTx,
     who: Identity,
     change: Change,
+    late: boolean,
   ): Promise<Receipt> {
     const { work_order_id, person_id, kind, started_at, ended_at } =
       change.fields;
@@ -657,6 +665,7 @@ export function createSyncService({
         siteId: change.site_id,
         madeAt: deviceTime(change.made_at),
         offline: change.made_offline === true,
+        late,
         now,
       },
     );
@@ -1209,14 +1218,23 @@ export function createSyncService({
       const retiredAt = asset.rows[0]?.retired_at;
       if (retiredAt) return { reason: "retired", at: retiredAt };
     }
-    if (entry.table === "work_order" && change.op === "update") {
+    const orderId =
+      entry.table === "work_order" && change.op === "update"
+        ? change.record_id
+        : entry.table === "work_order_time" &&
+            change.op === "create" &&
+            typeof change.fields.work_order_id === "string" &&
+            UUID_TEXT.test(change.fields.work_order_id)
+          ? change.fields.work_order_id
+          : null;
+    if (orderId !== null) {
       const order = await tx.client.query<{
         status: string;
         status_since: Date;
       }>(
         `SELECT status, status_since FROM work_order
          WHERE id = $1 AND site_id = $2 FOR NO KEY UPDATE`,
-        [change.record_id, change.site_id],
+        [orderId, change.site_id],
       );
       const locked = order.rows[0];
       if (locked?.status === "closed" || locked?.status === "cancelled")
@@ -1327,7 +1345,7 @@ export function createSyncService({
         [conflict.record_id, conflict.site_id],
       );
       const record = found.rows[0]?.row;
-      const state = lifecycleOf(record);
+      const state = await reviewStateOf(tx, entry, sent, record);
       const effect = acceptEffect(
         {
           late_reason: conflict.late_reason ?? "retired",
@@ -1395,6 +1413,26 @@ export function createSyncService({
       return refuse(change, "invalid", "undo_unavailable");
     await reopen(tx, conflict.id);
     return null;
+  }
+
+  /**
+   * What an accept is judged on: the record's lifecycle, or for late time
+   * its work order's status (#158), locked so a move waits for the decision.
+   */
+  async function reviewStateOf(
+    tx: ActorTx,
+    entry: WritableTable,
+    sent: Change,
+    record: JsonRow | undefined,
+  ): Promise<string | null> {
+    if (entry.table !== "work_order_time") return lifecycleOf(record);
+    const orderId = sent.fields.work_order_id;
+    if (typeof orderId !== "string" || !UUID_TEXT.test(orderId)) return null;
+    const order = await tx.client.query<{ status: string }>(
+      "SELECT status FROM work_order WHERE id = $1 AND site_id = $2 FOR NO KEY UPDATE",
+      [orderId, sent.site_id],
+    );
+    return order.rows[0]?.status ?? null;
   }
 
   async function lockBeforeReviewRecord(
@@ -1483,7 +1521,7 @@ export function createSyncService({
         [conflict.record_id, conflict.site_id],
       );
       const record = found.rows[0]?.row;
-      const state = lifecycleOf(record);
+      const state = await reviewStateOf(tx, entry, sent, record);
       const effect = acceptEffect(
         {
           late_reason: conflict.late_reason ?? "retired",
@@ -1610,7 +1648,17 @@ export function createSyncService({
     if (needs !== "membership" && !mayDo(authorHeld, needs))
       return refuse(decision, "not_allowed", "author_not_allowed");
     if (effect === "reopen_then_apply") {
-      const reopened = await reopenForLateEntry(tx, who, conflict, decision);
+      const orderId =
+        entry.table === "work_order_time"
+          ? String(sent.fields.work_order_id)
+          : conflict.record_id;
+      const reopened = await reopenForLateEntry(
+        tx,
+        who,
+        conflict,
+        orderId,
+        decision,
+      );
       if (reopened) return reopened;
     }
     return withAuthorAuditContext(
@@ -1641,6 +1689,7 @@ export function createSyncService({
           { ...who, person_id: author, device_id: conflict.client_device_id },
           entry,
           sent,
+          { late: true },
         );
         return receipt.outcome === "refused"
           ? refuse(decision, receipt.reason, receipt.detail)
@@ -1653,12 +1702,13 @@ export function createSyncService({
     tx: ActorTx,
     who: Identity,
     conflict: ConflictRecord,
+    orderId: string,
     decision: Change,
   ): Promise<Receipt | null> {
     const reopened = await applyWorkOrderCommand(
       tx,
       who.person_id,
-      conflict.record_id,
+      orderId,
       { kind: "reopen", from: "closed", reason: LATE_ENTRY_REOPEN_REASON },
       conflict.site_id,
       deviceTime(decision.made_at),

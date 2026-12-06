@@ -422,6 +422,57 @@ export function workOrderTimeOf(row: unknown): WorkOrderTime | null {
   };
 }
 
+/**
+ * Time that reached Hum late (WO rule 18): after Close or Cancel, or after
+ * its author's access ended. Shown on the work order as late while a
+ * Supervisor decides it in the review queue; never filed until accepted.
+ */
+export interface LateTime {
+  review_id: string;
+  person_id: string;
+  kind: TimeKind;
+  started_at: string | null;
+  ended_at: string | null;
+  late_reason: string;
+  late_at: string;
+  status: "open" | "resolved";
+  resolution: "accepted" | "rejected" | null;
+}
+
+export function lateTimeOf(row: unknown): LateTime | null {
+  if (!isObject(row)) return null;
+  const review = id(row.review_id);
+  const person = id(row.person_id);
+  const kind = timeKinds.find((k) => k === row.kind);
+  const lateAt = time(row.late_at);
+  const status =
+    row.status === "open" || row.status === "resolved" ? row.status : null;
+  const resolution =
+    row.resolution === "accepted" || row.resolution === "rejected"
+      ? row.resolution
+      : null;
+  if (
+    !review ||
+    !person ||
+    !kind ||
+    !lateAt ||
+    !status ||
+    typeof row.late_reason !== "string"
+  )
+    return null;
+  return {
+    review_id: review,
+    person_id: person,
+    kind,
+    started_at: time(row.started_at),
+    ended_at: time(row.ended_at),
+    late_reason: row.late_reason,
+    late_at: lateAt,
+    status,
+    resolution,
+  };
+}
+
 /** The longest stretch one entry may add (the database checks it too). */
 export const MAX_TIME_ENTRY_MS = 24 * 60 * 60 * 1000;
 

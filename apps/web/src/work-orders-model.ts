@@ -403,7 +403,14 @@ export function shownDetail(
 ): WorkOrderDetail | null {
   if (state?.kind === "loaded" || state?.kind === "stale") return state.detail;
   return row
-    ? { work_order: row, events: [], media: [], holds: [], time: [] }
+    ? {
+        work_order: row,
+        events: [],
+        media: [],
+        holds: [],
+        time: [],
+        late_time: [],
+      }
     : null;
 }
 

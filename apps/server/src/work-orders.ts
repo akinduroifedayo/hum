@@ -15,6 +15,7 @@ import {
   isUrgency,
   isWorkOrderRefusal,
   isWorkType,
+  type LateTime,
   type Media,
   mayWorkOn,
   mediaOf,
@@ -27,6 +28,7 @@ import {
   type Priority,
   type PriorityChange,
   type PrioritySetting,
+  lateTimeOf as parseLateTime,
   parsePrioritySetting,
   planFields,
   planOf,
@@ -216,7 +218,33 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
     media: media.rows.map(mediaOf).filter((m): m is Media => m !== null),
     holds: await holdsOf(db, id),
     time: await timeOf(db, id),
+    late_time: await lateTimeOf(db, id),
   };
+}
+
+/** Its late time, open or decided, oldest first (WO rule 18, #158). */
+async function lateTimeOf(db: Db, id: string): Promise<LateTime[]> {
+  const late = await db.query(
+    `SELECT c.id AS review_id, c.client_person_id AS person_id,
+            ch.payload -> 'fields' ->> 'kind' AS kind,
+            ch.payload -> 'fields' ->> 'started_at' AS started_at,
+            ch.payload -> 'fields' ->> 'ended_at' AS ended_at,
+            c.late_reason, c.late_at, c.status, c.resolution
+     FROM sync_conflict c
+     JOIN sync_change ch ON ch.change_id = c.change_id
+     WHERE c.route = 'review_queue' AND c.table_name = 'work_order_time'
+       AND ch.payload -> 'fields' ->> 'work_order_id' = $1::text
+     ORDER BY c.created_at, c.id`,
+    [id],
+  );
+  return late.rows
+    .map((r) =>
+      parseLateTime({
+        ...r,
+        late_at: r.late_at instanceof Date ? r.late_at.toISOString() : null,
+      }),
+    )
+    .filter((l): l is LateTime => l !== null);
 }
 
 function refusal(err: unknown): WorkOrderError | null {

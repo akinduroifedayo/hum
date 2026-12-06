@@ -37,6 +37,8 @@ import {
 import {
   type HoldCommand,
   type HoldReason,
+  type LateTime,
+  lateTimeOf,
   type WorkOrderHold,
   type WorkOrderTime,
   workOrderHoldOf,
@@ -469,6 +471,8 @@ export interface WorkOrderDetail {
   /** Every hold, oldest first, and everyone's time entries (#158). */
   holds: WorkOrderHold[];
   time: WorkOrderTime[];
+  /** Time that arrived late, kept and shown until a Supervisor decides it. */
+  late_time: LateTime[];
 }
 
 export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
@@ -478,8 +482,9 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
   const media = listOf(body.media ?? [], mediaOf);
   const holds = listOf(body.holds ?? [], workOrderHoldOf);
   const time = listOf(body.time ?? [], workOrderTimeOf);
-  return order && events && media && holds && time
-    ? { work_order: order, events, media, holds, time }
+  const lateTime = listOf(body.late_time ?? [], lateTimeOf);
+  return order && events && media && holds && time && lateTime
+    ? { work_order: order, events, media, holds, time, late_time: lateTime }
     : null;
 }
 

@@ -276,7 +276,12 @@ BEGIN
   IF NOT FOUND OR w.site_id <> NEW.site_id THEN
     RAISE EXCEPTION 'work_order_time_invalid';
   END IF;
-  IF w.status IN ('closed', 'cancelled') THEN
+  -- Locked work takes only late time a reviewer accepted (WO rule 18).
+  IF w.status IN ('closed', 'cancelled') AND NOT EXISTS (
+    SELECT 1 FROM sync_conflict c
+    WHERE c.route = 'review_queue' AND c.table_name = 'work_order_time'
+      AND c.record_id = NEW.id AND c.client_person_id = NEW.person_id::text
+  ) THEN
     RAISE EXCEPTION 'work_order_locked';
   END IF;
   IF coalesce(NEW.ended_at, NEW.started_at) > clock_timestamp() + interval '5 minutes' THEN
