@@ -34,6 +34,11 @@
   background: var(--signal-amber-bg);
   color: var(--signal-amber-text);
 }
+.wo-pill.is-slate {
+  border-color: transparent;
+  background: var(--bg-tray);
+  color: var(--text-secondary);
+}
 .wo-pill.is-lock {
   border-color: var(--border-hairline);
   background: var(--bg-tray);
@@ -546,6 +551,10 @@
   color: var(--text-muted);
   overflow: hidden;
 }
+.wo-photo-tile.is-missing {
+  background: var(--bg-tray);
+  color: var(--text-secondary);
+}
 .wo-photo-tile img {
   width: 100%;
   height: 100%;
@@ -586,6 +595,13 @@
 }
 .wo-recording-delete {
   margin-left: auto;
+}
+.wo-photo .wo-pill {
+  justify-self: start;
+}
+.wo-media-mark {
+  justify-self: start;
+  font-size: var(--type-meta-size);
 }
 .wo-recording audio {
   width: 100%;

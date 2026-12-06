@@ -557,6 +557,10 @@ export const AUDIT_COLUMNS = {
       "digest",
       "verified_at",
       "purged_at",
+      "missing_at",
+      "missing_by",
+      "missing_by_name",
+      "missing_by_role",
     ),
     kind: oneOf("Kind", { photo: "Photo", recording: "Recording" }),
     byte_size: fileSize("Size"),
@@ -568,6 +572,7 @@ export const AUDIT_COLUMNS = {
       retention: "After the site's keep time",
       deleted: "Deleted",
     }),
+    missing_reason: literal("Missing reason"),
   },
   work_order: {
     ...RECORD,

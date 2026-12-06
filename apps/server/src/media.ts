@@ -9,11 +9,16 @@ import {
 } from "@hum/db";
 import {
   isMediaRefusal,
+  type Media,
   type MediaError,
   type MediaKind,
   type MediaParts,
+  markMissingRole,
   mayDeleteRecording,
+  mayMarkMediaMissing,
   mayPlayRecording,
+  mediaOf,
+  moveReasonProblem,
   partLengthOf,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
@@ -52,6 +57,16 @@ export interface MediaService {
   content(personId: string, id: string): Promise<MediaFile | MediaError>;
   /** Bytes `start` to `end` inclusive of a file `content` answered. */
   read(id: string, start: number, end: number): Promise<Uint8Array>;
+  /**
+   * WO rule 20: a Supervisor, Manager or Admin marks a file that can never
+   * arrive Missing, so Close is allowed. Nothing is deleted; the same mark
+   * again from the same person answers the file as it is.
+   */
+  markMissing(
+    personId: string,
+    id: string,
+    reason: string,
+  ): Promise<{ media: Media } | MediaError>;
   /** An Admin deletes a recording: its bytes go, the delete stays in the audit trail. */
   remove(personId: string, id: string): Promise<{ ok: true } | MediaError>;
   /** Clears recordings past the time their site keeps them; answers how many. */
@@ -70,6 +85,9 @@ interface MediaRow {
   verified_at: Date | null;
   purged_at: Date | null;
   deleted_at: Date | null;
+  missing_at: Date | null;
+  missing_by: string | null;
+  missing_reason: string | null;
   created_by: string;
 }
 
@@ -79,6 +97,7 @@ const SWEEP_BATCH = 100;
 
 function refusal(err: unknown): MediaError | null {
   if (!(err instanceof pg.DatabaseError) || err.code !== "P0001") return null;
+  if (err.message === "work_order_locked") return { error: err.message };
   return isMediaRefusal(err.message) ? { error: err.message } : null;
 }
 
@@ -91,7 +110,8 @@ async function visible(
 ): Promise<{ row: MediaRow; roles: ReturnType<typeof heldList> } | null> {
   const found = await db.query<MediaRow>(
     `SELECT m.id, m.site_id, m.kind, m.mime_type, m.byte_size, m.part_size,
-            m.part_count, m.digest, m.verified_at, m.purged_at, m.deleted_at, m.created_by
+            m.part_count, m.digest, m.verified_at, m.purged_at, m.deleted_at,
+            m.missing_at, m.missing_by, m.missing_reason, m.created_by
      FROM media m JOIN site s ON s.id = m.site_id
      WHERE m.id = $2::uuid AND ${siteVisibleTo("$1")} ${lock}`,
     [personId, id],
@@ -186,9 +206,19 @@ export function createMediaService({
           const parts = await partsOf(tx.client, row);
           if (row.verified_at || parts.received.length < row.part_count)
             return parts;
+          // A file marked Missing attaches all the same, and its mark clears.
           const verified = await updateRecord<
             RecordFields & { verified_at: Date }
-          >(tx, "media", id, { verified_at: new Date() });
+          >(tx, "media", id, {
+            verified_at: new Date(),
+            ...(row.missing_at && {
+              missing_at: null,
+              missing_by: null,
+              missing_by_name: null,
+              missing_by_role: null,
+              missing_reason: null,
+            }),
+          });
           return { ...parts, verified_at: verified.verified_at.toISOString() };
         });
       } catch (err) {
@@ -232,6 +262,56 @@ export function createMediaService({
         [id, start, end],
       );
       return Buffer.concat(res.rows.map((r) => r.chunk));
+    },
+
+    async markMissing(personId, id, reason) {
+      const problem = moveReasonProblem(reason);
+      if (problem) return { error: "invalid", field: "reason", problem };
+      const why = reason.trim();
+      try {
+        return await withActor(pool, personId, async (tx) => {
+          const found = await visible(
+            tx.client,
+            personId,
+            id,
+            "FOR UPDATE OF m",
+          );
+          if (!found) return { error: "not_found" } as const;
+          const { row, roles } = found;
+          if (!mayMarkMediaMissing(roles))
+            return { error: "not_allowed" } as const;
+          if (row.deleted_at || row.purged_at)
+            return { error: "media_gone" } as const;
+          if (row.verified_at) return { error: "media_verified" } as const;
+          if (row.missing_at) {
+            if (row.missing_by !== personId || row.missing_reason !== why)
+              return { error: "media_already_missing" } as const;
+          } else {
+            const held = await rolesAt(tx.client, personId, row.site_id);
+            const role = markMissingRole(heldList(held));
+            // The trigger stamps this role on the mark for its row line.
+            if (role)
+              await setAuditContext(tx, {
+                role: { role, company: !held.site.includes(role) },
+              });
+            await updateRecord(tx, "media", id, {
+              missing_at: new Date(),
+              missing_reason: why,
+            });
+          }
+          const now = await tx.client.query(
+            "SELECT * FROM media WHERE id = $1",
+            [id],
+          );
+          const media = mediaOf(now.rows[0]);
+          if (!media) throw new Error("media row does not read as media");
+          return { media };
+        });
+      } catch (err) {
+        const refused = refusal(err);
+        if (refused) return refused;
+        throw err;
+      }
     },
 
     async remove(personId, id) {

@@ -146,7 +146,12 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
     [id],
   );
   const media = await db.query(
-    `SELECT m.* FROM media m WHERE m.work_order_id = $1 AND m.deleted_at IS NULL
+    `SELECT m.*, EXISTS (
+       SELECT 1 FROM audit_entry e
+       WHERE e.table_name = 'media' AND e.record_id = m.id
+         AND e.before_value ->> 'missing_at' IS NOT NULL
+         AND e.after_value ->> 'missing_at' IS NULL) AS arrived_after_missing
+     FROM media m WHERE m.work_order_id = $1 AND m.deleted_at IS NULL
      ORDER BY m.created_at, m.id`,
     [id],
   );
@@ -182,11 +187,11 @@ async function readableSite(
   return mayDo(held, "readSiteRecords") ? held : null;
 }
 
-/** WO rule 20: a live photo or recording on it that Hum hasn't verified yet. */
+/** WO rule 20: a live photo or recording on it that Hum hasn't verified and no one marked Missing. */
 async function mediaUploading(db: Db, id: string): Promise<boolean> {
   const res = await db.query(
     `SELECT 1 FROM media WHERE work_order_id = $1 AND deleted_at IS NULL
-       AND purged_at IS NULL AND verified_at IS NULL LIMIT 1`,
+       AND purged_at IS NULL AND verified_at IS NULL AND missing_at IS NULL LIMIT 1`,
     [id],
   );
   return (res.rowCount ?? 0) > 0;

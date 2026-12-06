@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import { mediaDigest, sha256 } from "@hum/sync";
 import { FaultInjectingTransport } from "@hum/sync/testing";
@@ -19,10 +19,13 @@ async function readPart(file: string, offset: number, length: number) {
   }
 }
 
-// WO rule 18: an entry is never lost. Until #177 routes a late file to the
-// review queue, a photo refused because its work order closed while the
-// phone had no signal stays on that phone, file and all, as Needs review.
-test("a photo taken offline on a work order closed meanwhile is refused and kept on the phone, never discarded", async (t) => {
+type Ending = "close" | "cancel";
+
+/**
+ * Dana takes a photo on a work order with no signal; meanwhile it is closed
+ * or cancelled on the web; then the phone syncs several times over.
+ */
+async function photoAfter(t: TestContext, ending: Ending) {
   const h = await startSyncHarness();
   const files = fs.mkdtempSync(path.join(os.tmpdir(), "hum-media-locked-"));
   t.after(async () => {
@@ -75,7 +78,6 @@ test("a photo taken offline on a work order closed meanwhile is refused and kept
   );
   await phone.engine.pull();
 
-  // No signal: Dana takes a photo on the work order.
   faults?.setProfile({ offline: true });
   const content = new Uint8Array(5000).map((_, i) => i % 251);
   const file = path.join(files, "photo.jpg");
@@ -96,34 +98,78 @@ test("a photo taken offline on a work order closed meanwhile is refused and kept
     },
   });
 
-  // Meanwhile the work order is finished and closed on the web.
   const plannerToken = (await h.signIn(planner)).token;
   const supervisorToken = (await h.signIn(supervisor)).token;
-  for (const [kind, from, token] of [
-    ["plan", "approved", plannerToken],
-    ["schedule", "planned", plannerToken],
-    ["start", "scheduled", supervisorToken],
-    ["complete", "in_progress", supervisorToken],
-    ["close", "complete", supervisorToken],
-  ] as const) {
+  const moves =
+    ending === "close"
+      ? ([
+          ["plan", { from: "approved" }, plannerToken],
+          ["schedule", { from: "planned" }, plannerToken],
+          ["start", { from: "scheduled" }, supervisorToken],
+          ["complete", { from: "in_progress" }, supervisorToken],
+          ["close", { from: "complete" }, supervisorToken],
+        ] as const)
+      : ([
+          [
+            "cancel",
+            { from: "approved", reason: "Duplicate of another job" },
+            plannerToken,
+          ],
+        ] as const);
+  for (const [kind, body, token] of moves) {
     const res = await h.app.request(
       `http://hum.test/api/work-orders/${order}/${kind}`,
       {
         method: "POST",
         headers: { ...h.bearer(token), "content-type": "application/json" },
-        body: JSON.stringify({ from }),
+        body: JSON.stringify(body),
       },
     );
     assert.equal(res.status, 200, kind);
   }
 
-  // Signal returns; the phone syncs several times over.
   faults?.setProfile({ offline: false });
   for (let round = 0; round < 3; round++) {
     await phone.engine.syncUntilDrained();
     await phone.engine.uploadMedia();
   }
+  await phone.engine.syncUntilDrained();
 
+  const statusNow = async () =>
+    (
+      await h.pool.query<{ status: string }>(
+        "SELECT status FROM work_order WHERE id = $1",
+        [order],
+      )
+    ).rows[0]?.status;
+  return { h, phone, order, media_id, file, statusNow };
+}
+
+// WO rule 20 (#278): a file that reaches a Closed work order late attaches
+// and verifies; the work order stays Closed.
+test("a photo taken offline on a work order closed meanwhile attaches and verifies, and the work order stays Closed", async (t) => {
+  const { h, phone, order, media_id, statusNow } = await photoAfter(t, "close");
+  const [photo] = phone.store.mediaOn("work_order", order);
+  assert.equal(photo?.id, media_id);
+  assert.equal(photo?.verified, true);
+  assert.equal(photo?.sync, "synced");
+  assert.equal(phone.store.recordSyncState("work_order", order), "synced");
+  const held = await h.pool.query<{ verified: boolean }>(
+    "SELECT verified_at IS NOT NULL AS verified FROM media WHERE id = $1",
+    [media_id],
+  );
+  assert.equal(held.rows[0]?.verified, true);
+  assert.equal(await statusNow(), "closed");
+});
+
+// WO rule 18: an entry is never lost. Until #177 routes a late file to the
+// review queue, a photo refused because its work order was cancelled while
+// the phone had no signal stays on that phone, file and all, as Needs review.
+test("a photo taken offline on a work order cancelled meanwhile is refused and kept on the phone, never discarded", async (t) => {
+  const { h, phone, order, media_id, file, statusNow } = await photoAfter(
+    t,
+    "cancel",
+  );
   const kept = phone.store.mediaOn("work_order", order);
   assert.equal(kept.length, 1, "the photo still shows on the work order");
   const [photo] = kept;
@@ -144,23 +190,13 @@ test("a photo taken offline on a work order closed meanwhile is refused and kept
     "the refused create stays in the outbox for a later resend",
   );
 
-  // A restart keeps it too.
   phone.restart();
   assert.equal(phone.store.mediaOn("work_order", order).length, 1);
 
-  // Hum holds no file for it, and Close stood.
   assert.equal(
     (await h.pool.query("SELECT 1 FROM media WHERE id = $1", [media_id]))
       .rowCount,
     0,
   );
-  assert.equal(
-    (
-      await h.pool.query<{ status: string }>(
-        "SELECT status FROM work_order WHERE id = $1",
-        [order],
-      )
-    ).rows[0]?.status,
-    "closed",
-  );
+  assert.equal(await statusNow(), "cancelled");
 });

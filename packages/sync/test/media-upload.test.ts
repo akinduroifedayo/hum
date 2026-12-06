@@ -31,6 +31,8 @@ class FakeHum implements Transport, MediaTransport {
   readonly parts = new Map<string, Map<number, string>>();
   readonly verified = new Map<string, string>();
   readonly gone = new Set<string>();
+  /** WO rule 20: files a Supervisor marked Missing, cleared when they verify. */
+  readonly missing = new Set<string>();
   readonly sent: Array<[string, number]> = [];
   refuseCreates = false;
   offline = false;
@@ -71,6 +73,13 @@ class FakeHum implements Transport, MediaTransport {
         verified_at: this.verified.get(c.record_id) ?? null,
         purged_at: null,
         deleted_at: this.gone.has(c.record_id) ? "2026-12-04T00:00:00Z" : null,
+        ...(this.missing.has(c.record_id) && {
+          missing_at: "2026-12-05T09:00:00Z",
+          missing_by: "sam",
+          missing_by_name: "Sam Kim",
+          missing_by_role: "Supervisor",
+          missing_reason: "Phone lost on the line",
+        }),
       } as ServerRow,
     }));
     return {
@@ -124,6 +133,7 @@ class FakeHum implements Transport, MediaTransport {
       if (digest !== change.fields.digest)
         throw new TransportError("digest", 422, "media_digest_mismatch");
       this.verified.set(id, "2026-12-03T11:30:00.000Z");
+      this.missing.delete(id);
     }
     if (this.loseNextPartReply) {
       this.loseNextPartReply = false;
@@ -241,6 +251,67 @@ describe("a phone's photos and recordings (#160, WO rule 20)", () => {
     await device.engine.pull();
     assert.equal(orderView(device.store)?.sync, "synced");
     assert.equal(hum.verified.size, 2);
+  });
+
+  it("stops holding the work order for a file marked Missing, except on the phone still sending it (WO rule 20)", async () => {
+    const hum = new FakeHum();
+    const uploader = phone(hum);
+    const other = phone(hum);
+    uploader.take(1000);
+    await uploader.device.engine.push();
+    await uploader.device.engine.uploadMedia();
+    // The second file's details reach Hum; its bytes don't, yet.
+    const lost = uploader.take(PART + 10);
+    await uploader.device.engine.push();
+    hum.missing.add(lost);
+    await uploader.device.engine.pull();
+    await other.device.engine.pull();
+
+    const seen = other.device.store.mediaOn("work_order", ORDER);
+    const marked = seen.find((m) => m.id === lost);
+    assert.deepEqual(marked?.missing, {
+      at: "2026-12-05T09:00:00.000Z",
+      by: "sam",
+      name: "Sam Kim",
+      role: "Supervisor",
+      reason: "Phone lost on the line",
+    });
+    assert.equal(marked?.sync, "synced");
+    assert.equal(orderView(other.device.store)?.sync, "synced");
+    assert.deepEqual(orderView(other.device.store)?.media, {
+      verified: 1,
+      total: 1,
+    });
+
+    // The phone that took it keeps sending it, and shows it on its way.
+    const mine = uploader.device.store
+      .mediaOn("work_order", ORDER)
+      .find((m) => m.id === lost);
+    assert.equal(mine?.missing?.name, "Sam Kim");
+    assert.equal(mine?.sync, "uploading");
+    assert.equal(orderView(uploader.device.store)?.sync, "uploading");
+    assert.deepEqual(orderView(uploader.device.store)?.media, {
+      verified: 1,
+      total: 2,
+    });
+    assert.deepEqual(
+      uploader.device.store.mediaToUpload().map((f) => f.media_id),
+      [lost],
+    );
+
+    // It arrives: verified, the mark gone, on both phones.
+    await uploader.device.engine.uploadMedia();
+    await uploader.device.engine.pull();
+    await other.device.engine.pull();
+    for (const store of [uploader.device.store, other.device.store]) {
+      const arrived = store
+        .mediaOn("work_order", ORDER)
+        .find((m) => m.id === lost);
+      assert.equal(arrived?.verified, true);
+      assert.equal(arrived?.missing, null);
+      assert.deepEqual(orderView(store)?.media, { verified: 2, total: 2 });
+      assert.equal(orderView(store)?.sync, "synced");
+    }
   });
 
   it("resumes after a restart from the parts Hum holds, sending each part once more at most", async () => {

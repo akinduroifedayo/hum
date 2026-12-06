@@ -878,6 +878,14 @@ function aiFields(row: Row, show: Show): AuditField[] {
 
 /** A photo or recording's create shows its size and length; later entries say it all in their title. */
 function mediaFields(row: Row, show: Show): AuditField[] {
+  if (row.changed.includes("missing_reason"))
+    return [
+      {
+        name: columnName("media", "missing_reason"),
+        before: show("missing_reason", row.before_value?.missing_reason),
+        after: show("missing_reason", row.after_value.missing_reason),
+      },
+    ];
   if (row.action !== "create") return [];
   const values = row.after_value;
   return [
@@ -927,6 +935,8 @@ function actionOf(row: Row, viewer: Viewer): string {
       if (row.action === "remove") return `${what} deleted`;
       if (changed.has("purged_at"))
         return `${what} cleared after the time the site keeps it`;
+      if (changed.has("missing_at"))
+        return after.missing_at ? "Marked missing" : "Arrived, mark cleared";
       return `${what} uploaded and verified`;
     }
     case "label_print":

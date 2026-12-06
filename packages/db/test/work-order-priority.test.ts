@@ -17,7 +17,7 @@ import {
 import { freshDatabase } from "../src/testing.ts";
 
 const PLANNER = "person:pat-planner";
-const PRIORITY_MIGRATION = "0022_work_order_priority.sql";
+const PRIORITY_MIGRATION = "0023_work_order_priority.sql";
 
 interface WorkOrder extends RecordFields {
   status: string;

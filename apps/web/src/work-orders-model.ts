@@ -9,6 +9,7 @@ import {
   draftProblems,
   finishBy,
   isLocked,
+  type MediaKind,
   mayHere,
   type Priority,
   type PrioritySetting,
@@ -315,6 +316,7 @@ export type WorkOrderDialog =
   | { kind: "edit"; id: string }
   | { kind: "priority"; id: string }
   | { kind: "deleteRecording"; id: string; media: string }
+  | { kind: "markMissing"; id: string; media: string; mediaKind: MediaKind }
   | {
       kind: "back" | "cancel" | "close" | "reopen";
       id: string;

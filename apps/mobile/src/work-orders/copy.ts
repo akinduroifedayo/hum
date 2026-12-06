@@ -210,7 +210,7 @@ export const workOrderCopy = {
   uploadingVerified: (verified: number, total: number) =>
     `Uploading · ${verified} of ${total} ${total === 1 ? "file" : "files"} verified`,
   closeWaits:
-    "Close work order waits until every photo and recording is uploaded and verified.",
+    "Close work order waits until every photo and recording is uploaded and verified, or marked missing.",
   tooLarge: (what: string, size: string, site: string, max: string) =>
     `This ${what} is ${size}. ${site} takes files up to ${max}.`,
   notSaved: (what: string) => `The ${what} didn’t save. Try again.`,
@@ -230,4 +230,7 @@ export const workOrderCopy = {
   fileRole: "Your role doesn’t allow adding it.",
   fileLocked: "The work order was already locked.",
   fileRefused: "Hum couldn’t take this file.",
+  missing: "Missing",
+  markedBy: (name: string, role: string, time: string) =>
+    `Marked missing by ${name}, ${role} · ${time}`,
 } as const;

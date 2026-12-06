@@ -353,3 +353,241 @@ test("phones attach photos and recordings offline, then sync through 503s, lost 
     ].join("\n  "),
   );
 });
+
+// WO rule 20 (#278): the phone is lost partway through its uploads. A
+// Supervisor marks what never arrived Missing and closes the work order.
+// The phone turns up again, finishes through 503s, lost replies and
+// restarts: every file attaches, every mark clears, and the work order
+// stays Closed.
+test("a phone lost mid-upload: its files are marked Missing so Close goes through, then arrive later, attach and clear the marks with the work order still Closed", async (t) => {
+  const started = Date.now();
+  const random = seeded(278);
+  const h = await startSyncHarness();
+  const files = fs.mkdtempSync(path.join(os.tmpdir(), "hum-media-lost-"));
+  t.after(async () => {
+    fs.rmSync(files, { recursive: true, force: true });
+    await h.close();
+  });
+
+  const dana = await h.person("Dana Reyes");
+  const sam = await h.person("Sam Kim");
+  const site = await h.createSite("Dallas Plant 02", [], ["Viewer"]);
+  const order = await withActor(h.pool, h.admin, async (tx) => {
+    for (const [person, roles] of [
+      [dana, ["Technician"]],
+      [sam, ["Supervisor", "Planner"]],
+    ] as const)
+      await createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: person,
+        roles,
+      });
+    const hall = await createRecord(tx, "location", {
+      site_id: site.id,
+      name: "Packaging Hall",
+    });
+    return (
+      await createRecord(tx, "work_order", {
+        site_id: site.id,
+        location_id: hall.id,
+        title: "Seal jaw heater",
+        work_type: "breakdown",
+      })
+    ).id as string;
+  });
+  const samToken = (await h.signIn(sam)).token;
+  const post = (path: string, body: unknown) =>
+    h.app.request(`http://hum.test${path}`, {
+      method: "POST",
+      headers: { ...h.bearer(samToken), "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  for (const [kind, from] of [
+    ["plan", "approved"],
+    ["schedule", "planned"],
+    ["start", "scheduled"],
+    ["complete", "in_progress"],
+  ] as const)
+    assert.equal(
+      (await post(`/api/work-orders/${order}/${kind}`, { from })).status,
+      200,
+      kind,
+    );
+
+  // The phone dies after reading this many parts off its storage.
+  let partsRead = 0;
+  let lostAfter = Number.POSITIVE_INFINITY;
+  let faults: FaultInjectingTransport | undefined;
+  const phone = await h.device(
+    dana,
+    "Dana Reyes",
+    (inner) => {
+      faults = new FaultInjectingTransport(inner, {}, 278);
+      return faults;
+    },
+    async (file, offset, length) => {
+      partsRead += 1;
+      if (partsRead > lostAfter) faults?.setProfile({ offline: true });
+      return readPart(file, offset, length);
+    },
+  );
+  await phone.engine.pull();
+
+  // No signal: Dana takes photos and recordings on the work order.
+  faults?.setProfile({ offline: true });
+  const attached: string[] = [];
+  let parts = 0;
+  for (let i = 0; i < 6; i++) {
+    const recording = i % 3 === 2;
+    const size = PART * 2 + Math.floor(random() * PART * 3);
+    const content = new Uint8Array(size).map(() => Math.floor(random() * 256));
+    const file = path.join(files, `lost-${i}`);
+    fs.writeFileSync(file, content);
+    const hashes: Uint8Array[] = [];
+    for (let at = 0; at < size; at += PART)
+      hashes.push(sha256(content.subarray(at, at + PART)));
+    attached.push(
+      phone.store.attachMedia({
+        siteId: site.id,
+        recordTable: "work_order",
+        recordId: order,
+        path: file,
+        fields: {
+          kind: recording ? "recording" : "photo",
+          mime_type: recording ? "audio/mp4" : "image/jpeg",
+          byte_size: size,
+          part_size: PART,
+          part_count: hashes.length,
+          duration_ms: recording ? 30_000 : null,
+          digest: mediaDigest(hashes),
+        },
+      }).media_id,
+    );
+    parts += hashes.length;
+  }
+
+  // A little signal: the details go up, then part of the bytes, then the
+  // phone is gone.
+  faults?.setProfile({ offline: false });
+  while (phone.store.pendingCount() > 0) await phone.engine.push();
+  lostAfter = Math.floor(parts / 2);
+  await phone.engine.uploadMedia().catch(() => false);
+  const heldWhenLost = await count(
+    h.pool,
+    "SELECT count(*) AS n FROM media_part WHERE data IS NOT NULL",
+  );
+  const unarrived = (
+    await h.pool.query<{ id: string }>(
+      "SELECT id FROM media WHERE work_order_id = $1 AND verified_at IS NULL ORDER BY id",
+      [order],
+    )
+  ).rows.map((r) => r.id);
+  assert.ok(heldWhenLost > 0 && heldWhenLost < parts, `${heldWhenLost}`);
+  assert.ok(unarrived.length > 0);
+
+  // On the web: Close waits; Sam marks what never arrived, then closes.
+  const closeTry = () =>
+    post(`/api/work-orders/${order}/close`, { from: "complete" });
+  const early = await closeTry();
+  assert.equal(early.status, 409);
+  for (const [i, id] of unarrived.entries()) {
+    assert.equal(
+      (await closeTry()).status,
+      409,
+      "Close waits until the last file is marked",
+    );
+    const marked = await post(`/api/media/${id}/missing`, {
+      reason: `Dana's phone was lost on the line (${i + 1})`,
+    });
+    assert.equal(marked.status, 200);
+  }
+  assert.equal((await closeTry()).status, 200);
+
+  // The phone turns up and syncs through a bad connection.
+  faults?.setProfile({
+    offline: false,
+    serverErrorRate: 0.2,
+    dropReplyRate: 0.15,
+  });
+  lostAfter = Number.POSITIVE_INFINITY;
+  let rounds = 0;
+  let restarts = 0;
+  while (rounds < MAX_ROUNDS) {
+    rounds += 1;
+    const { engine } = phone;
+    if ((await engine.push()) && (await engine.uploadMedia()))
+      await engine.pull().catch(() => false);
+    if (random() < 0.25) {
+      phone.restart();
+      restarts += 1;
+    }
+    if (phone.store.pendingCount() + phone.store.mediaInFlight() === 0) break;
+  }
+  faults?.setProfile({ serverErrorRate: 0, dropReplyRate: 0 });
+  await phone.engine.syncUntilDrained();
+  await phone.engine.pull();
+
+  // Zero lost: every file whole and verified, every mark cleared and both
+  // in the audit trail, the work order still Closed.
+  const stored = await h.pool.query<{
+    id: string;
+    verified: boolean;
+    marked: boolean;
+    parts: string;
+    part_count: number;
+  }>(
+    `SELECT m.id, m.verified_at IS NOT NULL AS verified, m.missing_at IS NOT NULL AS marked,
+            m.part_count,
+            (SELECT count(*) FROM media_part p WHERE p.media_id = m.id AND p.data IS NOT NULL) AS parts
+     FROM media m ORDER BY m.id`,
+  );
+  assert.deepEqual(
+    stored.rows.map((r) => r.id),
+    [...attached].sort(),
+  );
+  for (const row of stored.rows) {
+    assert.ok(row.verified, row.id);
+    assert.equal(row.marked, false, row.id);
+    assert.equal(Number(row.parts), row.part_count, row.id);
+  }
+  const trail = await h.pool.query<{ marks: string; clears: string }>(
+    `SELECT count(*) FILTER (WHERE after_value ->> 'missing_at' IS NOT NULL
+                               AND before_value ->> 'missing_at' IS NULL) AS marks,
+            count(*) FILTER (WHERE before_value ->> 'missing_at' IS NOT NULL
+                               AND after_value ->> 'missing_at' IS NULL) AS clears
+     FROM audit_entry WHERE table_name = 'media'`,
+  );
+  const marks = Number(trail.rows[0]?.marks);
+  const clears = Number(trail.rows[0]?.clears);
+  assert.equal(marks, unarrived.length);
+  assert.equal(clears, unarrived.length);
+  const status = (
+    await h.pool.query<{ status: string }>(
+      "SELECT status FROM work_order WHERE id = $1",
+      [order],
+    )
+  ).rows[0]?.status;
+  assert.equal(status, "closed");
+  assert.equal(phone.store.mediaInFlight(), 0);
+  assert.equal(phone.store.recordSyncState("work_order", order), "synced");
+  assert.deepEqual(
+    phone.store.recordsWithSync("work_order").find((v) => v.record.id === order)
+      ?.media,
+    { verified: attached.length, total: attached.length },
+  );
+  assert.ok(
+    phone.store.mediaOn("work_order", order).every((m) => m.missing === null),
+  );
+
+  const stats = faults?.stats;
+  console.log(
+    [
+      "hostile media sync, a lost phone (#278):",
+      `1 phone, ${attached.length} files (${parts} parts) on 1 work order`,
+      `lost after ${heldWhenLost} of ${parts} parts; ${unarrived.length} files marked Missing, then Closed`,
+      `back: ${stats?.injected503s} injected 503s, ${stats?.droppedReplies} lost push replies, ${stats?.cutParts} parts cut off, ${stats?.lostPartReplies} lost part replies, ${restarts} restarts, ${rounds} rounds`,
+      `lost 0, verified ${stored.rows.filter((r) => r.verified).length}/${attached.length}, ${marks} marks and ${clears} clears in the audit trail, status ${status}`,
+      `${Date.now() - started} ms`,
+    ].join("\n  "),
+  );
+});

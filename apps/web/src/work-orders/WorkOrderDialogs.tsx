@@ -3,6 +3,7 @@ import {
   draftChanges,
   draftOf,
   emptyDraft,
+  type MediaKind,
   moveFrom,
   type Priority,
   type PrioritySetting,
@@ -31,6 +32,7 @@ import {
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { critChip } from "../criticality-model.ts";
 import { mediaCopy } from "../media-copy.ts";
+import { markProblem, markReasonError } from "../media-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
@@ -141,6 +143,15 @@ export function WorkOrderDialogs({
   if (dialog.kind === "deleteRecording")
     return (
       <DeleteRecordingDialog {...shared} order={order} media={dialog.media} />
+    );
+  if (dialog.kind === "markMissing")
+    return (
+      <MarkMissingDialog
+        {...shared}
+        order={order}
+        media={dialog.media}
+        kind={dialog.mediaKind}
+      />
     );
   return (
     <ReasonDialog {...shared} order={order} kind={dialog.kind} to={dialog.to} />
@@ -891,6 +902,85 @@ function DeleteRecordingDialog({
             disabled={busy || !shared.online}
           >
             {busy ? mediaCopy.deleting : mediaCopy.confirmDelete}
+          </button>
+        </>
+      }
+    />
+  );
+}
+
+function MarkMissingDialog({
+  order,
+  media,
+  kind,
+  ...shared
+}: Shared & { order: WorkOrder; media: string; kind: MediaKind }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const [tried, setTried] = useState(false);
+  const blank = markReasonError(reason, codeOf(order));
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    if (busy || blank || !shared.online) return;
+    setBusy(true);
+    setProblem(null);
+    const result = await shared.works.markMissing(media, reason);
+    setBusy(false);
+    if (result.ok || result.error.error === "not_found") {
+      shared.works.loadDetail(order.id);
+      shared.onClose();
+      if (result.ok) shared.notify(mediaCopy.marked, true);
+      return;
+    }
+    setProblem(markProblem(result.error.error));
+    if (result.error.error === "not_allowed") shared.onRefused();
+    else shared.works.loadDetail(order.id);
+  };
+  return (
+    <Modal
+      width={480}
+      title={mediaCopy.markTitle(kind)}
+      intro={mediaCopy.markIntro}
+      busy={busy}
+      onClose={shared.onClose}
+      onSubmit={(e) => void onSubmit(e)}
+      body={
+        <Row
+          label={mediaCopy.reason}
+          help={mediaCopy.markReasonHelp(codeOf(order))}
+          error={tried ? blank : null}
+        >
+          {(control) => (
+            <textarea
+              {...control}
+              className="hum-input at-input asset-reason"
+              value={reason}
+              required
+              disabled={busy}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          )}
+        </Row>
+      }
+      note={problem ?? (shared.online ? "" : mediaCopy.markNoConnection)}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            onClick={shared.onClose}
+          >
+            {mediaCopy.keepWaiting}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            disabled={busy || !shared.online}
+          >
+            {busy ? mediaCopy.marking : mediaCopy.confirmMark}
           </button>
         </>
       }
