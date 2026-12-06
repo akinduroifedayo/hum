@@ -67,6 +67,7 @@ export interface RequestLinksPageProps {
     onAssetTypes: () => void;
     onAudit?: () => void;
     onAi?: () => void;
+    onPriority?: () => void;
   };
   onSignedOut: () => void;
   /** The server refused: the person's roles changed; refresh the session. */
@@ -224,6 +225,7 @@ export function RequestLinksPage({
       onPeople={guarded(nav.onPeople)}
       onAudit={guarded(nav.onAudit)}
       onAi={guarded(nav.onAi)}
+      onPriority={guarded(nav.onPriority)}
       onClose={compact ? closeDrawer : undefined}
     />
   );

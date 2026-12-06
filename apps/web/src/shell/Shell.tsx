@@ -932,6 +932,7 @@ export function Shell({
                 onAssetTypes: () => setPage("asset-types"),
                 onAudit: mayTrail ? () => openTrail(null) : undefined,
                 onAi: mayAi ? () => setPage("ai") : undefined,
+                onPriority: mayPriority ? () => setPage("priority") : undefined,
               }}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
@@ -957,6 +958,9 @@ export function Shell({
                   ? () => guard(() => openTrail(null))
                   : undefined,
                 onAi: mayAi ? () => guard(() => setPage("ai")) : undefined,
+                onRequestLinks: onRequestLinks
+                  ? () => guard(onRequestLinks)
+                  : undefined,
               }}
               onDirty={setPriorityDirty}
               onRefused={sites.onSitesChanged}

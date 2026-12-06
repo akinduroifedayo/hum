@@ -18,11 +18,8 @@ import { assetTypesCopy } from "../asset-types-copy.ts";
 import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { auditCopy } from "../audit-copy.ts";
 import { peopleCopy } from "../people-copy.ts";
-<<<<<<< HEAD
 import { priorityCopy } from "../priority-copy.ts";
-=======
 import { requestLinksCopy } from "../request-links-copy.ts";
->>>>>>> 7d93a28 (feat(requests): public QR request form, status page and Admin request links (#167))
 import { Icon } from "../shell/Icon.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { type SiteChoices, timeZoneLabel } from "../site-fields.ts";

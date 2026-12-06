@@ -53,6 +53,7 @@ export interface PrioritySettingsPageProps {
     onAssetTypes: () => void;
     onAudit?: () => void;
     onAi?: () => void;
+    onRequestLinks?: () => void;
   };
   /** Unsaved changes: the shell asks before anything leaves the page. */
   onDirty: (dirty: boolean) => void;
@@ -231,6 +232,7 @@ export function PrioritySettingsPage({
       onPeople={navigate(nav.onPeople)}
       onAudit={navigate(nav.onAudit)}
       onAi={navigate(nav.onAi)}
+      onRequestLinks={navigate(nav.onRequestLinks)}
       onClose={compact ? closeDrawer : undefined}
     />
   );
