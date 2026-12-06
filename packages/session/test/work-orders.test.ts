@@ -410,6 +410,76 @@ describe("lists", () => {
 });
 
 describe("a phone's queued commands", () => {
+  it("shows a queued hold, resume and undo the way Hum will: back only to the status it left (#158)", () => {
+    const w = order({ status: "in_progress" });
+    const h1 = "00000000-0000-4000-8000-0000000000e1";
+    const h2 = "00000000-0000-4000-8000-0000000000e2";
+    const reasons = [
+      {
+        key: "parts",
+        name: "Waiting for parts",
+        retired_at: null,
+        retired_by: null,
+      },
+    ];
+    const hold = (hold_id: string) => ({
+      kind: "hold" as const,
+      from: "in_progress" as const,
+      hold_id,
+      reason_key: "parts",
+      note: " Filter on back order ",
+    });
+    const actor = { name: "Dana Reyes", role: "Technician" as const };
+    const at = (m: number) =>
+      `2026-12-09T09:${String(m).padStart(2, "0")}:00.000Z`;
+    const held = applyWorkOrderCommands(
+      [w],
+      [
+        { work_order_id: w.id, change_id: "c1", command: hold(h1), at: at(12) },
+        {
+          work_order_id: w.id,
+          change_id: "c2",
+          command: { kind: "resume", hold_id: h1 },
+          at: at(20),
+        },
+        { work_order_id: w.id, change_id: "c3", command: hold(h2), at: at(30) },
+        {
+          work_order_id: w.id,
+          change_id: "c4",
+          command: { kind: "undo_hold", hold_id: h2 },
+          at: at(31),
+        },
+        {
+          work_order_id: w.id,
+          change_id: "c5",
+          command: { kind: "resume", hold_id: h2 },
+          at: at(32),
+        },
+      ],
+      actor,
+      defaultTargets,
+      { reasons, holds: [], personId: "00000000-0000-4000-8000-00000000da0a" },
+    );
+    assert.equal(held.orders[0]?.status, "in_progress");
+    assert.deepEqual(
+      held.events.map((e) => [e.id, e.kind, e.to_status, e.reason]),
+      [
+        ["c1", "held", "on_hold", "Waiting for parts"],
+        ["c2", "resumed", "in_progress", null],
+        ["c3", "held", "on_hold", "Waiting for parts"],
+        ["c4", "hold_undone", "in_progress", null],
+      ],
+    );
+    assert.deepEqual(
+      held.holds.map((h) => [h.id, h.end_kind, h.note, h.pending]),
+      [
+        [h1, "resumed", "Filter on back order", true],
+        [h2, "undone", "Filter on back order", true],
+      ],
+    );
+    assert.equal(eventKindOf("in_progress", "on_hold"), "held");
+  });
+
   it("shows each move the way Hum will, dated on the device, and skips one that no longer fits", () => {
     const w = order({ status: "approved" });
     const shown = applyWorkOrderCommands(
