@@ -102,6 +102,8 @@ export function WorkSheet({
   labels,
   onFlag,
   assetWork,
+  assetDocuments,
+  locationDocuments,
 }: {
   siteName: string;
   siteCode: string;
@@ -132,6 +134,8 @@ export function WorkSheet({
     near_asset_id: string | null;
   }) => void;
   assetWork?: (asset: AssetRow) => ReactNode;
+  assetDocuments?: (asset: AssetRow) => ReactNode;
+  locationDocuments?: (locationId: string) => ReactNode;
 }) {
   const { state, dispatch, editable, startAdd } = locations;
   const { load, selected, edit, notice } = state;
@@ -466,6 +470,7 @@ export function WorkSheet({
             asset={asset}
             assets={assets}
             labelSelection={labels?.selection}
+            documents={assetDocuments?.(asset)}
             work={assetWork?.(asset)}
           />
         ) : load.kind === "loading" ? (
@@ -540,6 +545,9 @@ export function WorkSheet({
             siteName={siteName}
             siteCode={siteCode}
             labelSelection={labels?.selection}
+            documents={
+              selected !== null ? locationDocuments?.(selected) : undefined
+            }
           />
         ) : null}
       </div>
@@ -559,6 +567,7 @@ function Contents({
   siteName,
   siteCode,
   labelSelection,
+  documents,
 }: {
   locations: Locations;
   assets: Assets;
@@ -569,6 +578,7 @@ function Contents({
   siteName: string;
   siteCode: string;
   labelSelection?: LabelSelection;
+  documents?: ReactNode;
 }) {
   const { state, dispatch, editable, online, openMenu, submit } = locations;
   const { selected, edit } = state;
@@ -727,6 +737,7 @@ function Contents({
         </tbody>
       </table>
       <TablePager page={currentPage} count={count} onPage={setPage} />
+      {documents}
       {selected !== null ? (
         <MovedOut place={{ kind: "location", id: selected }} assets={assets} />
       ) : null}

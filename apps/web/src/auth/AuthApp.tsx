@@ -48,6 +48,7 @@ import {
   saveLastSite,
   saveRemembered,
 } from "../device.ts";
+import { createDocumentsApi } from "../documents-api.ts";
 import { createFlagsApi } from "../flags-api.ts";
 import { createLabelsApi } from "../labels-api.ts";
 import { createLinksApi, linkRoute } from "../links.ts";
@@ -149,6 +150,7 @@ export function AuthApp() {
   const conflicts = useMemo(() => ({ api: createConflictsApi() }), []);
   const flags = useMemo(() => ({ api: createFlagsApi() }), []);
   const workOrders = useMemo(() => ({ api: createWorkOrdersApi() }), []);
+  const documents = useMemo(() => ({ api: createDocumentsApi() }), []);
   const ai = useMemo(() => ({ api: createAiApi() }), []);
   const store = useMemo(browserStore, []);
   const [state, dispatch] = useReducer(authReducer, store, (s) =>
@@ -434,6 +436,7 @@ export function AuthApp() {
           conflicts={conflicts}
           flags={flags}
           workOrders={workOrders}
+          documents={documents}
           ai={ai}
           email={screen.view.person.email}
           sync={{ kind: "synced" }}

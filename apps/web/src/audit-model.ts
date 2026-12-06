@@ -767,9 +767,15 @@ export function exportStrip(
 // Record Activity (Foundation rule 13, "Busy records").
 
 const recordKinds: Partial<Record<string, readonly string[]>> = {
-  asset: ["Field edits", "State and moves", "Flags", "Conflicts"],
-  location: ["Field edits", "State and moves", "Flags", "Conflicts"],
-  asset_type: ["Fields", "Defaults and drawing", "Archive"],
+  asset: ["Field edits", "State and moves", "Flags", "Documents", "Conflicts"],
+  location: [
+    "Field edits",
+    "State and moves",
+    "Flags",
+    "Documents",
+    "Conflicts",
+  ],
+  asset_type: ["Fields", "Defaults and drawing", "Archive", "Documents"],
   person: ["Roles and access", "Details"],
 };
 

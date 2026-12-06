@@ -43,6 +43,10 @@ import { useConflicts } from "../conflicts/useConflicts.ts";
 import type { ConflictsApi } from "../conflicts-api.ts";
 import { fieldReviews, queueOf, reviewOf } from "../conflicts-model.ts";
 import { deviceId, type KeyValueStore } from "../device.ts";
+import { DocumentsSection } from "../documents/DocumentsSection.tsx";
+import type { DocumentsApi } from "../documents-api.ts";
+import { words as documentsCopy } from "../documents-copy.ts";
+import { ownerDocumentsList } from "../documents-model.ts";
 import {
   AssetFlagsCard,
   FlagDialogs,
@@ -141,6 +145,7 @@ export function Shell({
   ai,
   flags: flagsProp,
   workOrders,
+  documents,
   email,
   sync,
   toast: announced = null,
@@ -165,6 +170,8 @@ export function Shell({
   /** Equipment flags (#98): Flags to handle, Your flags and Flag equipment. */
   flags?: { api: FlagsApi };
   workOrders?: { api: WorkOrdersApi };
+  /** Technical documents (#172): asset, location and asset-type manuals and drawings. */
+  documents?: { api: DocumentsApi };
   /** The signed-in person's email; the development preview has none. */
   email?: string;
   sync: SyncState;
@@ -941,6 +948,28 @@ export function Shell({
               notify={notify}
               onSignedOut={sites.onSitesChanged}
               openType={openType}
+              documents={
+                documents
+                  ? (typeId) => (
+                      <DocumentsSection
+                        key={`asset_type:${typeId}`}
+                        api={documents.api}
+                        owner={{ kind: "asset_type", id: typeId }}
+                        heading={documentsCopy.technicalCount}
+                        load={async () => {
+                          const r = await documents.api.forOwner(
+                            "asset_type",
+                            typeId,
+                          );
+                          return r.ok
+                            ? { ok: true, value: ownerDocumentsList(r.value) }
+                            : r;
+                        }}
+                        notify={notify}
+                      />
+                    )
+                  : undefined
+              }
               onManage={
                 managesSites(session)
                   ? () => setPage("sites")
@@ -1017,6 +1046,44 @@ export function Shell({
                         version={asset.version}
                         onOpen={openWorkOrder}
                       />
+                    )
+                  : undefined
+              }
+              assetDocuments={
+                documents
+                  ? (asset) => (
+                      <DocumentsSection
+                        key={`asset:${asset.id}`}
+                        api={documents.api}
+                        owner={{ kind: "asset", id: asset.id }}
+                        heading={documentsCopy.documentsCount}
+                        load={() => documents.api.forAsset(asset.id)}
+                        notify={notify}
+                      />
+                    )
+                  : undefined
+              }
+              locationDocuments={
+                documents
+                  ? (locationId) => (
+                      <div className="doc-location-wrap">
+                        <DocumentsSection
+                          key={`location:${locationId}`}
+                          api={documents.api}
+                          owner={{ kind: "location", id: locationId }}
+                          heading={documentsCopy.technicalCount}
+                          load={async () => {
+                            const r = await documents.api.forOwner(
+                              "location",
+                              locationId,
+                            );
+                            return r.ok
+                              ? { ok: true, value: ownerDocumentsList(r.value) }
+                              : r;
+                          }}
+                          notify={notify}
+                        />
+                      </div>
                     )
                   : undefined
               }

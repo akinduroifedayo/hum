@@ -531,12 +531,21 @@ describe("record Activity", () => {
       "Field edits",
       "State and moves",
       "Flags",
+      "Documents",
+      "Conflicts",
+    ]);
+    assert.deepEqual(activityKinds("location"), [
+      "Field edits",
+      "State and moves",
+      "Flags",
+      "Documents",
       "Conflicts",
     ]);
     assert.deepEqual(activityKinds("asset_type"), [
       "Fields",
       "Defaults and drawing",
       "Archive",
+      "Documents",
     ]);
     assert.deepEqual(activityKinds("person"), ["Roles and access", "Details"]);
     assert.deepEqual(activityKinds("site"), []);
