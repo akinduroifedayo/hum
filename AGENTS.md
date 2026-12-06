@@ -88,39 +88,41 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 - Don't add a LICENSE file yet. That waits for the pre-launch gate.
 - Expo dependency versions follow SDK 58. Move them only as a deliberate SDK upgrade, never one package at a time (steps in `README.md`, "On your own phone, with Expo Go"). `pnpm-workspace.yaml` publicly hoists `@types/react` because React Native libraries import `react` in their type definitions without declaring it; keep it.
 - Ask before adding a new runtime dependency to an app.
-- Merge authority: Granted by Ife on 2026-12-02 ("You have authority to merge. Please run the rest of the build autonomously"). Patch may merge PRs into `main` autonomously once ticket acceptance and the [rules below](#rules-and-what-enforces-them) pass. Merge queue approved by Ife on 2026-12-06 ("Yes"): the task that opens a PR carries it to merged, with no hand-back in between: the design verdict when screens change, the verify-hum verdict, the exact-head local gate on a head rebased on `main`, `gh pr merge --squash --match-head-commit <sha>`, then the post-merge gate on `main`. Still pause and ask Ife for force-push to shared branches, data deletion, destructive migrations, production secrets, or public/customer messages.
 
-## Merge queue and shared locks
+## How work ships (pstack)
 
-`node scripts/hum-lock.mjs` holds two locks shared by every task on this Mac: atomic `mkdir` directories under `/Volumes/Expansion/Development/Build/.hum-locks/` (`HUM_LOCK_DIR` overrides it), each with a `holder.json` naming the task or PR, pid, host and time.
+Hum ships by pstack's **Shipping** and **Autopilot-full** playbooks (`poteto-mode/playbooks/shipping.md`, `autopilot-full.md`) with OpenBot's tool mapping (`/Users/ifedayoakinduro/OpenBot/Shared/pstack/OPENBOT.md`). Where this file and pstack differ, pstack wins, except for the machine limits and Ife-only actions below. Don't add rules here in response to an incident: apply what pstack already says.
 
-```sh
-node scripts/hum-lock.mjs wait merge "hum#<pr> <task>"     # waits its turn with backoff, then holds
-node scripts/hum-lock.mjs status                           # who holds what, and whether it is stale
-node scripts/hum-lock.mjs release merge "hum#<pr> <task>"  # refused unless you are the holder
-```
+**Merge authority.** Granted by Ife on 2026-12-02 ("You have authority to merge. Please run the rest of the build autonomously"). Patch merges PRs into `main` without asking. Ife alone approves force-push to shared branches, data deletion, destructive migrations, production secrets, and public or customer messages.
 
-Three rules hold for every task (Ife, 2026-12-06: "we're still following the full pstack playbook... even in each task... and then you also babysitting the PR before it merges"):
+### Every PR
 
-- Each task runs the full pstack ship playbook itself (Opening a PR, Babysit, Shipping), end to end. Parallel tasks get no shortened path.
-- Each task babysits its own PR until it merges: it watches for verifier and design verdicts and review comments, fixes what they find, rebases when `main` moves, reruns the gate, gets a fresh verdict when the rows below require one, and resolves conflicts. It never stops at "PR open" or "waiting".
-- The queue changes only who merges and when. It never removes a check: every row in [the rules table](#rules-and-what-enforces-them) still applies to every PR.
-- A PR that changes phone code (`apps/mobile/`, or a shared package the phone runs: `packages/labels`, `packages/session`, `packages/sync`, `packages/tokens`) merges only after both the iPhone Simulator and the Pixel steps pass on its exact head (Ife, 2026-12-06, after #300 merged with iPhone unverified). "Not verified", "tool missing" or "couldn't run" is a blocker, never a note: fix the tooling and rerun. If it can't be fixed, the task stops and flags it to the main thread or Ife before any merge. Every merge report names each platform that wasn't verified.
+1. **One owner** builds it, opens it (Opening a PR), babysits it (Babysit) and merges it. It doesn't hand back in between.
+2. **Tests pass on what lands.** GitHub Actions is billing-blocked, so the local gate is Hum's CI: `pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm build && pnpm test` against PostgreSQL 16, on the head that will land, posted on the PR with the SHA.
+3. **One independent verdict.** A fresh verifier that wrote none of the code runs the change the way a user would, on the surface it changes (web, or the server API), and posts `PASS`, `PASS+NOTES` or `FAIL` with the head SHA and the model that ran it. Green tests are not a verdict. Wording-only changes need no verifier.
+4. **The design lead reviews PRs that change screens.**
+5. **A verdict survives a rebase when `git patch-id` is unchanged** (Shipping step 3). A minor fix after the verdict gets one verifier at the new head, not a new full pass.
+6. **Merge** the verified PRs in order, one at a time (`gh pr merge --squash --match-head-commit <sha>`). Rebase first only when `main`'s new changes can affect the patch. Run the gate on `main` after merging, without holding up the next merge. A real failure on `main` stops merges until it's fixed.
 
-Machine load (Ife, 2026-12-06: "lets limit how much parallel builds/active processes are happening across all bots"; limits in [MACHINE-LOAD.md](</Users/ifedayoakinduro/OpenBot/Shared/Agent Operations/MACHINE-LOAD.md>)): every bot shares this Mac, so heavy and medium work takes a slot first.
+### Every major feature
 
-- The full gate and every iPhone or Pixel session run through `SLOT_WHAT="hum#<pr> <step>" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <cmd>`: one heavy job on the whole Mac at a time.
-- Installs, dev servers, headless captures and single test files run through `/Users/ifedayoakinduro/OpenBot/Shared/tools/slot run medium -- <cmd>`, with `SLOT_WHAT` set.
-- The iPhone Simulator and the Pixel emulator never run together.
-- Patch runs at most 2 build tasks at once.
-- Stop the gate's test database, dev servers and devices as soon as the step ends. Check `/Users/ifedayoakinduro/OpenBot/Shared/tools/slot status` before starting heavy work.
+A feature ticket that changes what people do on the phone (for example #157 crews and shifts, #158 on hold and time, #161 Today offline) gets **iPhone Simulator and Pixel passes on its final PR**, through [verify-hum](.agents/skills/verify-hum/SKILL.md)'s phone steps, before the ticket closes. Earlier PRs in that ticket are verified on web and the API.
 
-1. A PR is ready to land when it has its verdicts (rows below). Then take the `merge` lock with `wait`.
-2. Holding it, rebase on `origin/main`, run the local gate on that exact head (through `slot run heavy`) and post it, merge with `--match-head-commit`, run the post-merge gate on `main` and post it. Release the lock. Hold it for nothing else: no verifier runs, no fixes.
-3. If `main` moved since the verdict, the rebase is the update: rerun the gate, and get the fresh verifier verdict the rows below require (with the sync model rerun when modelled code is touched). Release the lock while a verdict runs, then wait again.
-4. iPhone Simulator and Pixel runs hold the `device` lock from creating the device to its cleanup ([verify-hum](.agents/skills/verify-hum/SKILL.md)).
-5. A lock is broken only when it is past its stale time (merge 90 minutes, device 60; `HUM_LOCK_STALE_MERGE_MIN`, `HUM_LOCK_STALE_DEVICE_MIN`) and its holder process is gone. Running `acquire` again with the same holder refreshes the time.
-6. A red `main` (a real failure, not billing) stops every merge until a fix lands. Only the fix PR may take the merge lock.
+### Every milestone
+
+At each milestone end, before the milestone check:
+- run pstack `maintain-verification-skill` and `maintain-formal-verification-skill`;
+- run the **full verify-hum pass** across the milestone's features on web, iPhone and Pixel, as a swarm;
+- run the **formal sync model** ([verify-sync-model](.agents/skills/verify-sync-model/SKILL.md)) in full, extending it for any new state machine;
+- the QA lead runs the milestone check against the spec's acceptance criteria.
+
+### Machine limits (Ife, 2026-12-06)
+
+One Mac runs every bot. Limits in [MACHINE-LOAD.md](</Users/ifedayoakinduro/OpenBot/Shared/Agent Operations/MACHINE-LOAD.md>):
+- at most 2 build lanes at once;
+- one heavy job on the whole Mac at a time: the full gate, or one phone session held from booting the device to shutting it down;
+- `SLOT_WHAT="hum#<pr> <step>" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <cmd>` for heavy work and `slot run medium` for installs, dev servers and captures;
+- `node scripts/hum-lock.mjs` keeps merges one at a time (`wait merge` / `release merge`); hold it only for rebase, gate and merge.
 
 ## Rules and what enforces them
 
@@ -128,17 +130,7 @@ The only table of Hum's check rules: each rule and what fails when it is broken.
 
 | Rule | Enforced by | Past mistakes |
 | --- | --- | --- |
-| The local CI gate must pass on every PR and on `main` after merge. | Permanent merge gate (Ife, 2026-12-06): the landing writer runs, as one `slot run heavy` job, `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build` and `pnpm test` against PostgreSQL 16 with `DATABASE_URL` locally on the PR's exact head rebased on `main`, posts the commands, head SHA and pass output on the PR before merge, and reruns and posts the same gate on `main`'s new head after merge. [GitHub CI](.github/workflows/ci.yml) runs on `push` to `main` only as a non-blocking clean-machine check; a real `main` failure (not billing) stops merges until `main` is fixed. | — |
-| Merges land one at a time, each by the task that opened the PR, rebased on the newest `main`. | The `merge` lock (`scripts/hum-lock.mjs`, [Merge queue](#merge-queue-and-shared-locks)) held for rebase, gate, `gh pr merge --squash --match-head-commit` and the post-merge gate; `--match-head-commit` refuses a head the gate didn't run on. `pnpm test` (`scripts/hum-lock.test.mjs`) checks the lock. | — |
-| One phone runs at a time across all tasks. | The `device` lock, taken and released by the verify-hum phone steps. | — |
-| Heavy work (the full gate, an iPhone or Pixel session) runs one job at a time on the whole Mac; medium work (installs, dev servers, captures, single test files) at most two. iPhone and Pixel never run together. Patch runs at most 2 build tasks. | `/Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy` or `run medium` with `SLOT_WHAT` set waits for a free slot and 25% free memory, and frees the slot when the command exits ([MACHINE-LOAD.md](</Users/ifedayoakinduro/OpenBot/Shared/Agent Operations/MACHINE-LOAD.md>)). | OpenBot crashes from parallel builds (2026-12-06) |
-| A PR that changes phone code (`apps/mobile/`, `packages/labels`, `packages/session`, `packages/sync`, `packages/tokens`) passes both the iPhone Simulator and Pixel steps on its exact head before merge. A missing device step is a blocker, never a note. | The verifier gives `FAIL`, not `PASS+NOTES`, when a required device step didn't run or didn't pass ([verify-hum](.agents/skills/verify-hum/SKILL.md#verdict)). The landing task merges only on `PASS` or `PASS+NOTES` and names any unverified platform in its merge report. | #300 (merged with iPhone unverified) |
-| Every PR except docs-only changes gets independent verification of the affected features. | The verifier uses [verify-hum](.agents/skills/verify-hum/SKILL.md) and posts `PASS` or `PASS+NOTES` on the exact head. If either the PR or `main` advances after the verdict, bring in `main`, rerun the full gate and obtain a fresh verdict. | — |
-| The design lead reviews PRs that change screens. The QA lead runs milestone and release checks only. | The landing writer checks the design verdict on screen changes. The milestone and release checklists require QA's verdict. | — |
 | Nothing outside `proofs/` imports from it. | `noRestrictedImports` in [biome.json](biome.json), run by `pnpm lint`. | — |
-| Run pstack `maintain-verification-skill` before each milestone check. | Milestone QA starts after the builder records the maintenance result. | — |
-| A PR that touches the modelled sync code, or carries the `formal-model` label, reruns the sync model in that PR. | The verifier runs [verify-sync-model](.agents/skills/verify-sync-model/SKILL.md) (`--touches origin/main`, then the rules, `--mutants` and `--witnesses`) and posts the results with its verdict. | — |
-| Run pstack `maintain-formal-verification-skill` at each milestone end, before the milestone check. A ticket that starts a new risky state machine (stock ledger, PM scheduler) extends the formal skill in that ticket. | Milestone QA starts after the builder records the maintenance result. | — |
 | A record's Activity reloads when Hum answers a record write. Screens pass no version or counter | Apps reach Hum only through `humFetch` (web `apps/web/src/api-call.ts`, phone `apps/mobile/src/auth/server.ts`), which moves the write signal `useRecordActivity` reads. Undo timer renewals leave the signal alone. `pnpm lint` (`noRestrictedGlobals` refuses `fetch` elsewhere); `pnpm test` (`test/write-signal.test.ts` in web and mobile) | #232, #247, #254 |
 | An audit entry shows words, never a stored value (an id, enum word, ISO time or `true`/`false`) | `AUDIT_COLUMNS` (`apps/server/src/audit-columns.ts`) is the one way a value becomes text. `pnpm test` (`apps/server/test/audit-columns.test.ts` fails on any stored column or allowed value without an entry; `audit.test.ts` scans the trail and CSV for raw values) | #238, #256 |
 | Android Back goes to the screen on top and never leaves Hum from a sub-screen | `useBack()` (`apps/mobile/src/shell/back-handler.ts`) owns the one `BackHandler` listener, ordered by first render. `pnpm lint` (`noRestrictedImports` refuses `BackHandler` elsewhere); `pnpm test` (`apps/mobile/test/back.test.ts`, and `config.test.ts` for the native callback) | #192, #246, #248 |
