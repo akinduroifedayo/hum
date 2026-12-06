@@ -124,6 +124,54 @@ describe("audit page parsing", () => {
     });
     assert.equal(parsed.entries[0]?.actorRole, null);
   });
+
+  it("keeps the nameplate AI line, ledger summary and field marks (#178)", () => {
+    const parsed = parseAuditPage({
+      ...page,
+      entries: [
+        {
+          ...entry,
+          created: true,
+          action: "Added from a nameplate photo",
+          ai: {
+            line: "Hum read 2 fields. Lena confirmed 1 as read and edited 1.",
+            summary: "Hum read 2 · confirmed 1 · edited 1",
+          },
+          fields: [
+            {
+              name: "Make",
+              before: null,
+              after: "Northwind",
+              nameplate: "confirmed",
+            },
+            {
+              name: "Speed",
+              before: "1785 RPM",
+              after: "1765 RPM",
+              nameplate: "edited",
+            },
+            {
+              name: "Serial number",
+              before: null,
+              after: "SN-1",
+              nameplate: "typed",
+            },
+            { name: "Name", before: null, after: "Pump 1", nameplate: "also" },
+            { name: "Other", before: null, after: "X", nameplate: "bogus" },
+          ],
+        },
+      ],
+    });
+    const parsedEntry = parsed.entries[0];
+    assert.deepEqual(parsedEntry?.ai, {
+      line: "Hum read 2 fields. Lena confirmed 1 as read and edited 1.",
+      summary: "Hum read 2 · confirmed 1 · edited 1",
+    });
+    assert.deepEqual(
+      parsedEntry?.fields.map((f) => f.nameplate),
+      ["confirmed", "edited", "typed", "also", undefined],
+    );
+  });
 });
 
 describe("audit api", () => {

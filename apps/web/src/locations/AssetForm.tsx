@@ -7,6 +7,7 @@ import {
   fieldDraftOf,
   formatAssetValue,
   isAssetState,
+  type NameplateKey,
   nameplateFields,
   pickableAssetTypes,
   startingCriticality,
@@ -14,9 +15,11 @@ import {
 import {
   type FormEvent,
   type ReactNode,
+  type SetStateAction,
   useEffect,
   useId,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -38,8 +41,25 @@ import {
 import { previewLine } from "../criticality-model.ts";
 import { locationsCopy } from "../locations-copy.ts";
 import { matches } from "../locations-model.ts";
+import { nameplateCopy as plateWords } from "../nameplate-copy.ts";
+import {
+  awaitsReading,
+  bannerOf,
+  boxesOf,
+  type FieldMark,
+  fieldMarkOf,
+  marksOf,
+  nameplateInputOf,
+  nameplateReducer,
+  openNameplateForm,
+  type PlatePhoto,
+  panelViewOf,
+  readValueText,
+} from "../nameplate-model.ts";
+import { platePhotoOf } from "../nameplate-photo.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { CritChip } from "./AssetPage.tsx";
+import { NameplatePanel } from "./NameplatePanel.tsx";
 import type { Assets } from "./useAssets.ts";
 
 export const formId = "asset-edit-form";
@@ -53,6 +73,8 @@ const failureMessage = (failure: AssetsFailure): string => {
       return words.retired;
     case "not_found":
       return words.assetGone;
+    case "nameplate_read_not_found":
+      return plateWords.readingUnavailable;
     case "asset_location_missing":
     case "asset_location_other_site":
       return words.placeGone;
@@ -78,6 +100,7 @@ export function AssetForm({
   onSaved,
   onSaving,
   onAddLocation,
+  onAiMarks,
 }: {
   target: AssetFormTarget;
   assets: Assets;
@@ -85,8 +108,23 @@ export function AssetForm({
   onSaved: (text: string) => void;
   onSaving: (busy: boolean) => void;
   onAddLocation?: () => void;
+  /** How many fields are still marked AI: the primary reads Confirm and add asset while any are. */
+  onAiMarks?: (marked: number) => void;
 }) {
-  const [draft, setDraft] = useState(() => openAssetDraft(target));
+  const [plate, dispatch] = useReducer(nameplateReducer, target, (t) =>
+    openNameplateForm(openAssetDraft(t)),
+  );
+  const { draft } = plate;
+  const setDraft = (update: SetStateAction<typeof draft>) =>
+    dispatch({
+      kind: "edit",
+      update: typeof update === "function" ? update : () => update,
+    });
+  const [reads, setReads] = useState<boolean | null>(null);
+  const [paired, setPaired] = useState<number | null>(null);
+  const readSeq = useRef(0);
+  const photoSeq = useRef(0);
+  const reader = useRef<AbortController | null>(null);
   const [parentQuery, setParentQuery] = useState("");
   const [problems, setProblems] = useState<AssetProblems>({});
   const [failure, setFailure] = useState<AssetsFailure | null>(null);
@@ -157,6 +195,21 @@ export function AssetForm({
     ),
   };
   const offline = !assets.online || failure?.error === "no_connection";
+  const withPhoto = creating && assets.mayEdit;
+  const marks = marksOf(plate);
+  const banner = bannerOf(plate);
+  const panel = panelViewOf(plate, {
+    reads: reads !== false,
+    online: assets.online,
+  });
+  const typeName = (id: string) => assets.assetTypes.get(id)?.name;
+  const plateKeys: NameplateKey[] = [
+    "asset_type",
+    "make",
+    "model",
+    "serial_number",
+    ...(type?.fields.map((f) => `field:${f.id}` as const) ?? []),
+  ];
 
   useEffect(() => {
     if (name.current) name.current.focus();
@@ -171,6 +224,100 @@ export function AssetForm({
     if (assets.online)
       setFailure((was) => (was?.error === "no_connection" ? null : was));
   }, [assets.online]);
+  const { nameplateAvailability } = assets;
+  useEffect(() => {
+    if (!withPhoto || !assets.online) return;
+    let live = true;
+    void nameplateAvailability().then((result) => {
+      if (live && result.ok) setReads(result.value.reading);
+    });
+    return () => {
+      live = false;
+    };
+  }, [withPhoto, assets.online, nameplateAvailability]);
+  useEffect(
+    () => () => {
+      photoSeq.current += 1;
+      reader.current?.abort();
+    },
+    [],
+  );
+  const photoUrl = plate.panel.kind === "photo" ? plate.panel.photo.url : null;
+  useEffect(
+    () => () => {
+      if (photoUrl) URL.revokeObjectURL(photoUrl);
+    },
+    [photoUrl],
+  );
+  useEffect(() => {
+    onAiMarks?.(marks.size);
+  }, [onAiMarks, marks.size]);
+
+  const read = (photo: PlatePhoto) => {
+    reader.current?.abort();
+    const seq = ++readSeq.current;
+    const controller = new AbortController();
+    reader.current = controller;
+    dispatch({ kind: "read_started", seq });
+    void assets
+      .readNameplate(photo.base64, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (result.ok) {
+          dispatch({
+            kind: "read_answered",
+            seq,
+            reading: result.value,
+            typeOf: (id) => availableTypes.find((item) => item.id === id),
+          });
+          return;
+        }
+        if (result.error.error === "ai_off") setReads(false);
+        dispatch({
+          kind: "read_failed",
+          seq,
+          offline:
+            result.error.error === "no_connection" ||
+            result.error.error === "ai_off",
+        });
+      });
+  };
+  const choosePhoto = async (file: File) => {
+    const seq = ++photoSeq.current;
+    reader.current?.abort();
+    const photo = await platePhotoOf(file);
+    if (seq !== photoSeq.current) {
+      if (photo) URL.revokeObjectURL(photo.url);
+      return;
+    }
+    reader.current?.abort();
+    if (!photo) {
+      dispatch({ kind: "undecodable" });
+      return;
+    }
+    dispatch({ kind: "photo", photo });
+    const lastRead = readSeq.current;
+    let canRead = reads;
+    if (canRead === null && assets.online) {
+      const avail = await assets.nameplateAvailability();
+      if (seq !== photoSeq.current) return;
+      if (avail.ok) {
+        canRead = avail.value.reading;
+        setReads(canRead);
+      }
+    }
+    if (canRead === true && assets.online && lastRead === readSeq.current)
+      read(photo);
+  };
+  const stopReading = () => {
+    reader.current?.abort();
+    dispatch({ kind: "stop" });
+  };
+  const removePhoto = () => {
+    photoSeq.current += 1;
+    reader.current?.abort();
+    dispatch({ kind: "remove" });
+  };
 
   const reportProblems = (next: AssetProblems) => {
     focusSummary.current = true;
@@ -188,6 +335,13 @@ export function AssetForm({
   const updateField = (id: string, value: string) => {
     setDraft((was) => ({ ...was, fields: { ...was.fields, [id]: value } }));
   };
+  const proposal = panel.kind === "proposal" ? plate.panel : null;
+  const alsoOnPlate =
+    proposal?.kind === "photo" &&
+    proposal.read.kind === "read" &&
+    !proposal.read.cleared
+      ? proposal.read.result.also_on_plate
+      : [];
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -205,8 +359,14 @@ export function AssetForm({
     setFailure(null);
     setSaving(true);
     onSaving(true);
+    const nameplate = nameplateInputOf(plate);
     try {
-      const result = await assets.save(target, write);
+      const result = await assets.save(
+        target,
+        write.kind === "create" && nameplate
+          ? { ...write, body: { ...write.body, nameplate } }
+          : write,
+      );
       if (!result) return;
       if (result.ok)
         onSaved(
@@ -234,34 +394,102 @@ export function AssetForm({
       className: string;
       "aria-invalid": boolean;
       "aria-describedby"?: string;
+      placeholder?: string;
+      onMouseEnter?: () => void;
+      onMouseLeave?: () => void;
+      onFocus?: () => void;
+      onBlur?: () => void;
     }) => ReactNode,
     help?: string,
     required = false,
+    plateKey?: NameplateKey,
   ) => {
     const id = fieldId(field);
     const problem = problems[field];
+    const mark = plateKey ? fieldMarkOf(plate, plateKey) : null;
+    const filled = plateKey !== undefined && mark?.kind !== "not_read" && mark;
+    const markNote = mark ? markHelp(mark, label, plateKey) : null;
+    const note = help || problem || markNote;
+    const pairHandlers = mark
+      ? {
+          onMouseEnter: () => setPaired(mark.n),
+          onMouseLeave: () => setPaired(null),
+          onFocus: () => setPaired(mark.n),
+          onBlur: () => setPaired(null),
+        }
+      : {};
     return (
-      <div className="hum-field asset-control" key={field}>
-        <label htmlFor={id}>
-          {label}
-          {required ? (
-            <span className="asset-field-note"> · {words.required}</span>
+      <div
+        className={`hum-field asset-control${mark && paired === mark.n ? " is-paired" : ""}`}
+        key={field}
+      >
+        <label htmlFor={id} className="plate-label">
+          <span>
+            {label}
+            {required ? (
+              <span className="asset-field-note"> · {words.required}</span>
+            ) : null}
+          </span>
+          {filled ? (
+            <span
+              className={`plate-chip${mark.kind === "ai" ? "" : " is-gone"}`}
+              aria-hidden={mark.kind !== "ai"}
+            >
+              <span aria-hidden="true">{plateWords.aiChip(mark.n)}</span>
+              <span className="sr-only">{plateWords.aiChipLabel(mark.n)}</span>
+            </span>
+          ) : mark?.kind === "not_read" ? (
+            <span className="plate-chip is-not-read">
+              {plateWords.notReadChip(mark.n)}
+            </span>
           ) : null}
         </label>
         {render({
           id,
-          className: "hum-input",
+          className: `hum-input${mark?.kind === "ai" ? " is-ai" : mark?.kind === "not_read" ? " is-not-read" : ""}${plateKey && awaitsReading(plate, plateKey) ? " is-awaiting" : ""}`,
           "aria-invalid": Boolean(problem),
-          "aria-describedby": help || problem ? `${id}-note` : undefined,
+          "aria-describedby": note ? `${id}-note` : undefined,
+          ...(mark?.kind === "not_read"
+            ? { placeholder: plateWords.notReadPlaceholder }
+            : {}),
+          ...pairHandlers,
         })}
-        {help || problem ? (
+        {note ? (
           <div id={`${id}-note`}>
             {problem ? <p className="hum-field-error">{problem}</p> : null}
+            {markNote ? <p className="asset-field-note">{markNote}</p> : null}
             {help ? <p className="asset-field-note">{help}</p> : null}
           </div>
         ) : null}
       </div>
     );
+  };
+
+  const markHelp = (
+    mark: FieldMark,
+    label: string,
+    key: NameplateKey | undefined,
+  ): string | null => {
+    if (mark.kind === "edited" && key)
+      return plateWords.editedHelp(
+        readValueText(key, mark.read, type, typeName),
+      );
+    if (mark.kind === "not_read")
+      return plateWords.notReadHelp(label.toLowerCase(), mark.reason);
+    return null;
+  };
+
+  /** A box on the photo was chosen: focus the field it pairs with. */
+  const focusMarked = (n: number) => {
+    const key = plateKeys.find((k) => fieldMarkOf(plate, k)?.n === n);
+    if (!key) return;
+    const control =
+      key === "asset_type"
+        ? "type"
+        : key.startsWith("field:")
+          ? key.slice("field:".length)
+          : key;
+    document.getElementById(fieldId(control))?.focus();
   };
 
   const extraControl = (field: AssetTypeField) => {
@@ -322,20 +550,24 @@ export function AssetForm({
       },
       removedChoice ? words.removedChoice : field.unit,
       field.required,
+      creating ? `field:${field.id}` : undefined,
     );
   };
 
-  return (
+  const formView = (
     <form id={formId} className="asset-form" onSubmit={submit} noValidate>
       <h1 className="hum-type-title-page loc-name" ref={title} tabIndex={-1}>
         {heading}
       </h1>
+      {panel.kind === "unreadable" ? (
+        <p className="plate-subtitle">{plateWords.nothingRead}</p>
+      ) : null}
       {offline ? (
         <div role="status" className="loc-offline">
           <Icon id="wifi-off" size={16} />
           <div>
             <p className="loc-offline-title">{words.offline}</p>
-            <p>{words.offlineDraft}</p>
+            <p>{withPhoto ? plateWords.offlineIntro : words.offlineDraft}</p>
           </div>
           {assets.online ? (
             <button
@@ -380,6 +612,39 @@ export function AssetForm({
             ))}
           </ul>
         </div>
+      ) : null}
+      {banner ? (
+        <section className="plate-banner" aria-live="polite">
+          <div>
+            <p className="plate-banner-title">
+              {plateWords.bannerTitle(banner.read)}
+            </p>
+            <p>
+              {banner.changed
+                ? plateWords.bannerMarked(banner.marked)
+                : plateWords.bannerBody}
+            </p>
+            {banner.marked > 0 ? (
+              <p className="plate-muted">
+                {plateWords.confirmNote(banner.marked)}
+              </p>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            className="plate-link plate-clear"
+            onClick={() => dispatch({ kind: "clear" })}
+          >
+            {plateWords.clear}
+          </button>
+        </section>
+      ) : panel.kind === "proposal" && panel.cleared ? (
+        <section className="plate-banner is-cleared" aria-live="polite">
+          <div>
+            <p className="plate-banner-title">{plateWords.clearedTitle}</p>
+            <p>{plateWords.clearedBody}</p>
+          </div>
+        </section>
       ) : null}
       {assets.catalogFailed ? (
         <div className="loc-failed" role="alert">
@@ -451,6 +716,8 @@ export function AssetForm({
                 </select>
               ),
               words.typeHelp,
+              false,
+              creating ? "asset_type" : undefined,
             )}
             {creating
               ? control("state", words.state, (props) => (
@@ -588,25 +855,39 @@ export function AssetForm({
           </div>
           <div className="asset-form-grid">
             {nameplateFields.map((field) =>
-              control(field, nameplateLabels[field], (props) => (
-                <input
-                  {...props}
-                  type={field === "installed_on" ? "date" : "text"}
-                  value={draft.nameplate[field]}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      nameplate: {
-                        ...draft.nameplate,
-                        [field]: event.target.value,
-                      },
-                    })
-                  }
-                />
-              )),
+              control(
+                field,
+                nameplateLabels[field],
+                (props) => (
+                  <input
+                    {...props}
+                    type={field === "installed_on" ? "date" : "text"}
+                    value={draft.nameplate[field]}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setDraft((was) => ({
+                        ...was,
+                        nameplate: { ...was.nameplate, [field]: value },
+                      }));
+                    }}
+                  />
+                ),
+                undefined,
+                false,
+                creating && field !== "installed_on" ? field : undefined,
+              ),
             )}
             {typeFields?.live.map(({ field }) => extraControl(field))}
           </div>
+          {alsoOnPlate.length > 0 ? (
+            <div className="plate-also">
+              <p className="plate-also-title">{plateWords.alsoTitle}</p>
+              <p className="plate-also-values">{alsoOnPlate.join(" · ")}</p>
+              <p className="plate-muted">
+                {plateWords.alsoBody(type?.name ?? null)}
+              </p>
+            </div>
+          ) : null}
         </section>
         {start ? (
           <section className="asset-form-section">
@@ -627,5 +908,26 @@ export function AssetForm({
         ) : null}
       </fieldset>
     </form>
+  );
+
+  if (!withPhoto) return formView;
+  return (
+    <div className="plate-layout">
+      <NameplatePanel
+        view={panel}
+        boxes={boxesOf(plate)}
+        active={paired}
+        siteName={siteName}
+        onActive={setPaired}
+        onBox={focusMarked}
+        onChoose={(file) => void choosePhoto(file)}
+        onRead={() => {
+          if (plate.panel.kind === "photo") read(plate.panel.photo);
+        }}
+        onStop={stopReading}
+        onRemove={removePhoto}
+      />
+      {formView}
+    </div>
   );
 }
