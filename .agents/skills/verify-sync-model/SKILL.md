@@ -1,6 +1,6 @@
 ---
 name: verify-sync-model
-description: "Model-check Hum's offline sync with TLA+ (TLC): each change applies once under its author, the first clash choice to reach Hum stands, a phone whose access ended uploads nothing, a restored person's queue goes to the Review queue, late entries are never dropped or applied silently, the phone's sync state only moves forward, and a work order's files with the Missing mark (WO rule 20). Use when a PR touches the covered sync code or carries the formal-model label, when a sync bug needs every interleaving checked, and at each milestone end."
+description: "Model-check Hum's offline sync with TLA+ (TLC): each change applies once under its author, the first clash choice to reach Hum stands, a phone whose access ended uploads nothing, a refused change's author can always discard it, a restored person's queue goes to the Review queue, late entries are never dropped or applied silently, the phone's sync state only moves forward, and a work order's files with the Missing mark (WO rule 20). Use when a PR touches the covered sync code or carries the formal-model label, when a sync bug needs every interleaving checked, and at each milestone end."
 ---
 
 # Verify the sync model
@@ -20,7 +20,7 @@ It lists the covered files the branch changed. Rerun the model when it lists any
 Needs Java 11 or later (`JAVA` to pick one). The script downloads TLC 1.7.4 once into `<repo>/.hum/tools/` and checks its SHA-256.
 
 ```sh
-node .agents/skills/verify-sync-model/scripts/check.mjs              # the rules on four slices, about 3 minutes
+node .agents/skills/verify-sync-model/scripts/check.mjs              # the rules on four slices, about 5 minutes
 node .agents/skills/verify-sync-model/scripts/check.mjs --mutants    # each broken variant must break its rule, under a minute
 node .agents/skills/verify-sync-model/scripts/check.mjs --witnesses  # the model reaches each case the rules guard, under a minute
 ```
@@ -30,7 +30,7 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | Slice | Changes | What moves | Bounds |
 | --- | --- | --- | --- |
 | `phones` | edits e1 on phone d1, e2 on phone d2 | saves, the 4-second Saved timer, batches, lost requests and answers, timeouts, app restarts, replays | 3 pushes, access and roles still |
-| `access` | edit e1 and clash choice k1 on d1 | the above, plus access ends once and is restored, roles change, sign-in again, review accept, reject, Undo, finalize | 3 pushes |
+| `access` | edit e1 and clash choice k1 on d1 | the above, plus access ends once and is restored, roles change, sign-in again, review accept, reject, Undo, finalize, the author discards a refused edit | 3 pushes |
 | `clash` | choice k1 on d1, choice k2 on d2, one clash | the above with two phones choosing | 2 pushes |
 | `media` (`HumMedia.tla`) | one file in 2 parts on one work order | parts sent, stored, lost and resumed, the phone lost for good, access ends and returns, Missing mark by a lead or a technician, Close, late arrival | none needed (138 states) |
 
@@ -46,6 +46,8 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | `QueuedBeforeEndIsReviewed` | A change queued before access ended never applies on arrival. | `ignore_stamp` |
 | `LateEntryKept` | A late entry stays in the review queue and applies only when accepted. | `late_dropped` |
 | `PhoneKeepsUntilStored` | The phone keeps a change until Hum stored it, with Hum's receipt. | `forget_unanswered` |
+| `RefusalDiscardable` | The author of a refused edit may discard it while they still have access, whatever their role now (#259). | `viewer_hides_refusal` |
+| `DiscardWritesNothing` | A discard writes nothing into the record. | `discard_applies_edit` |
 | `StatusOnlyForward` | Saved on device, Queued, Uploading, Synced, never back; Uploading to Queued only when a try gets no answer (#263). | `uploading_before_answer` |
 | `NoCloseWhileUploading` (media) | Close waits until every file is verified or marked Missing. | `close_while_uploading` |
 | `OnlyLeadsMark` (media) | Only a Supervisor, Manager or Admin marks a file Missing. | `any_role_marks` |
@@ -80,7 +82,7 @@ When a PR changes what a covered step does on purpose:
 
 ## Coverage
 
-Sync commit: `a5d24e68ea3d3c56200514621531b9beeec9adc6`. `HumSync.tla` was last confirmed to describe the code below at this commit. `--touches <sync commit>` lists what changed since.
+Sync commit: `1dd52fca8358dd8a1e840f3ab1489d588801a4c8`. `HumSync.tla` was last confirmed to describe the code below at this commit. `--touches <sync commit>` lists what changed since.
 
 | Model action | Code |
 | --- | --- |
@@ -96,6 +98,7 @@ Sync commit: `a5d24e68ea3d3c56200514621531b9beeec9adc6`. `HumSync.tla` was last 
 | `HumSignsOutPush` | `pushOne` in `apps/server/src/sync.ts`: person row `FOR SHARE`, session row, `AccessEnded` |
 | `HumReplaysReceipt` | `pushOne`: `lockChange`, `storedChange` |
 | `HumAppliesEdit`, `HumRefusesEdit` | `decide` (role check before `lateness`), `apply` |
+| `HumDiscardsRefusal` | `discard` and `waitingRefusal` in `sync.ts` (no role check); the author's own refusals in `list` (`apps/server/src/conflicts.ts`) and `inboxOf` (`apps/mobile/src/inbox/model.ts`, `discardOnly`) for any role |
 | `HumQueuesLateEntry` | `lateness`, `queuedBeforeAccessEnded`, `routeToReview`; `choiceIsLate`, `routeLateChoice` |
 | `HumSettlesClash`, `HumRefusesSettledFirst` | `conflictCommand` (`sync_conflict` `FOR UPDATE`), `settle`, `settleWith` |
 | `ReviewerAccepts`, `ReviewerRejects`, `ReviewerUndoes` | `review`, `undoReview` |
@@ -114,7 +117,7 @@ Sync commit: `a5d24e68ea3d3c56200514621531b9beeec9adc6`. `HumSync.tla` was last 
 
 ## Scope
 
-Verified: the rules above, for every order of the listed steps, within each slice's bounds. A run of `clash` at 3 pushes reached 28 million distinct states, and `full` 31 million, with no rule broken before they stopped. Neither finished. Left out, so a pass says nothing about them: the Undo of a clash choice and Undo holds, corrected resends and discards, `seen` field versions, field-level clash creation, the asset Retired and work order Closed or Cancelled late reasons, pulls by cursor and site redownloads, more than one record per change, the header pill (`liveStatus`; the model checks each change's own state), role rules on choices, and colliding change ids (they are random UUIDs). For files: one file per work order, Reopen, retention purges and Admin deletes. Liveness is not checked: the rules are safety rules.
+Verified: the rules above, for every order of the listed steps, within each slice's bounds. A run of `clash` at 3 pushes reached 28 million distinct states, and `full` 31 million, with no rule broken before they stopped. Neither finished. Left out, so a pass says nothing about them: the Undo of a clash choice and Undo holds, corrected resends, a discard lost or sent again (the model applies it as one step on Hum) and discards of choices, `seen` field versions, field-level clash creation, the asset Retired and work order Closed or Cancelled late reasons, pulls by cursor and site redownloads, more than one record per change, the header pill (`liveStatus`; the model checks each change's own state), role rules on choices, and colliding change ids (they are random UUIDs). For files: one file per work order, Reopen, retention purges and Admin deletes. Liveness is not checked: the rules are safety rules.
 
 Known behavior the rules allow: a change saved after a restore, before the phone's first pull, still carries the old access stamp and goes to the review queue.
 

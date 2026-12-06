@@ -315,7 +315,8 @@ export function createConflictsService({
                AND action.table_name = ch.table_name AND action.record_id = ch.record_id
                AND hum_refusal_target(action) = ch.change_id)
          ORDER BY ch.created_at, ch.change_id`,
-        [siteId, viewer],
+        // A Viewer still discards their own (WO rule 21).
+        [siteId, who.person_id],
       );
       return {
         open: open.rows.map(({ row, record, field }) => ({

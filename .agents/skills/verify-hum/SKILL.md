@@ -74,6 +74,17 @@ One surface at a time, and one phone at a time. Act through what a person sees: 
 
 **Phones.** [references/ios.md](references/ios.md) (iPhone 17 Simulator through `simctl` and an AX command-line driver) and [references/android.md](references/android.md) (Pixel 7 Emulator through `adb` and `uiautomator`). Both run headless, in device sets and SDK homes the run owns, against this run's server.
 
+Phones are shared across every task on this Mac, so a phone run holds the repo's device lock from before you create or boot the device until its cleanup is done. Run the lock from the source checkout (`$REPO`), which has `scripts/hum-lock.mjs` even when the revision under test predates it:
+
+```sh
+HOLDER="verify-hum <PR or ticket> $(basename "$ROOT")"
+node "$REPO/scripts/hum-lock.mjs" wait device "$HOLDER"      # waits its turn, then holds
+# ... create, boot, drive and clean up one phone (platform reference) ...
+node "$REPO/scripts/hum-lock.mjs" release device "$HOLDER"
+```
+
+`node "$REPO/scripts/hum-lock.mjs" status` shows who holds it. Running `acquire device "$HOLDER"` again refreshes the time on a long run, so the lock never looks stale (60 minutes with its holder process gone) while you still use it. Release it after each phone, so another task can take the next turn.
+
 **Shared example.** Follow [Assets](features/assets.md) for the same seeded asset on web, iPhone and Pixel. Use the record IDs and codes Hum actually returns.
 
 ## 4. Evidence
@@ -118,7 +129,7 @@ SQL
 
 Press Ctrl+C in the launcher terminal. In an agent harness, deliver SIGINT or SIGTERM to the original live launcher job. The launcher cancels any active install or seed command it spawned, signals its dev child and waits for the repo to stop the API, Vite and PostgreSQL. Read `cleanup.txt` and `run.json` for the result. A failed teardown records remaining resources and any listener checks it could not verify. If the launcher was forcibly terminated, inspect the run's logs and process ownership before taking action.
 
-Shut down and delete only the device and Metro resources you started, following the platform reference. Keep the evidence directory. Check the three chosen ports and confirm the receipt and cleanup log still exist.
+Shut down and delete only the device and Metro resources you started, following the platform reference. Then release the device lock if you still hold it. Keep the evidence directory. Check the three chosen ports and confirm the receipt and cleanup log still exist.
 
 ```sh
 for port in 5867 4867 54867; do

@@ -54,6 +54,11 @@ const MUTANTS = {
     breaks: ["AppliedThroughReceiptOrReview", "LateEntryKept"],
   },
   accept_as_reviewer: { instance: "access", breaks: ["AppliedUnderAuthor"] },
+  viewer_hides_refusal: { instance: "access", breaks: ["RefusalDiscardable"] },
+  discard_applies_edit: {
+    instance: "access",
+    breaks: ["DiscardWritesNothing", "AppliedThroughReceiptOrReview"],
+  },
   forget_unanswered: { instance: "phones", breaks: ["PhoneKeepsUntilStored"] },
   uploading_before_answer: {
     instance: "phones",
@@ -87,6 +92,7 @@ const WITNESSES = {
   NeverQueuedAtEnd: "access",
   NeverLateEntryAccepted: "access",
   NeverEditRefused: "access",
+  NeverDiscardedAsViewer: "access",
   NeverSettledFirst: "clash",
   NeverLateChoice: "clash",
   NeverClosedWhileMissing: "media",
@@ -98,6 +104,8 @@ const WITNESSES = {
 const COVERED = [
   "apps/server/src/sync.ts",
   "apps/server/src/people.ts",
+  "apps/server/src/conflicts.ts",
+  "apps/mobile/src/inbox/model.ts",
   "packages/sync/src/protocol.ts",
   "packages/sync/src/device/store.ts",
   "packages/sync/src/device/engine.ts",
