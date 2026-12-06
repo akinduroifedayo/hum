@@ -1,5 +1,36 @@
 # Hum #296 · Enamel plate shell and navigation
 
+## Exact-head round (83cca57 web + 439f897 Pixel 7)
+
+Web head [`83cca57`](https://github.com/akinduroifedayo/hum/commit/83cca5751ee8105b700bb0c4852a78b6856c0ed7) (merged with `main` `d8e022f` and with the `WorkOrdersPage.tsx` `lends-create` empty-state fix). Pixel 7 captures are from [`439f897`](https://github.com/akinduroifedayo/hum/commit/439f897a1bd7089c53feb065e69ae6b102be3a9d); `git diff 439f897..83cca57 -- apps/mobile` is empty.
+
+### Web shell across widths (83cca57)
+
+| Surface | Light | Dark |
+| --- | --- | --- |
+| Desktop 1440 × 900 (Assets) | ![Desktop 1440 light, 83cca57](after-83cca57/web-1440x900-light-assets-83cca57.png) | ![Desktop 1440 dark, 83cca57](after-83cca57/web-1440x900-dark-assets-83cca57.png) |
+| Compact 800 × 900 (Assets, all items fit without More) | ![Compact 800 light, 83cca57](after-83cca57/web-800x900-light-assets-83cca57.png) | ![Compact 800 dark, 83cca57](after-83cca57/web-800x900-dark-assets-83cca57.png) |
+| Narrow 390 × 844 (Assets + 36 px ground fade) | ![Narrow 390 light, 83cca57](after-83cca57/web-390x844-light-assets-83cca57.png) | ![Narrow 390 dark, 83cca57](after-83cca57/web-390x844-dark-assets-83cca57.png) |
+| Narrow 390 × 844 (More open, current module inside) | ![More open 390 light, 83cca57](after-83cca57/web-390x844-light-more-open-83cca57.png) | ![More open 390 dark, 83cca57](after-83cca57/web-390x844-dark-more-open-83cca57.png) |
+| Narrow 390 × 844 (Empty Work orders, `+` plate only) | ![Empty Work orders 390 light, 83cca57](after-83cca57/web-390x844-light-work-orders-empty-83cca57.png) | ![Empty Work orders 390 dark, 83cca57](after-83cca57/web-390x844-dark-work-orders-empty-83cca57.png) |
+
+### Additional Web frames (83cca57)
+
+| Frame | Capture |
+| --- | --- |
+| Narrow 390 × 844 empty Assets Plate scene | ![Empty Assets 390 light, 83cca57](after-83cca57/web-390x844-light-empty-assets-83cca57.png) |
+| Desktop 1440 × 900 empty Work orders | ![Empty Work orders 1440 light, 83cca57](after-83cca57/web-1440x900-light-work-orders-empty-83cca57.png) |
+| Sign-in 1440 × 900 | ![Sign-in 1440 light, 83cca57](after-83cca57/web-1440x900-light-signin-83cca57.png) |
+| Sign-in 390 × 844 | ![Sign-in 390 light, 83cca57](after-83cca57/web-390x844-light-signin-83cca57.png) |
+
+### Pixel 7 Emulator (439f897; `apps/mobile/` unchanged at 83cca57)
+
+| Frame | Light | Dark |
+| --- | --- | --- |
+| Assets shell (round raised scan button plate) | ![Pixel 7 light, 439f897](after-83cca57/pixel-light-assets-439f897.png) | ![Pixel 7 dark, 439f897](after-83cca57/pixel-dark-assets-439f897.png) |
+| Packaging Hall · Android Back · Site/Account sheet | ![Packaging Hall, 439f897](after-83cca57/pixel-light-assets-packaging-hall-439f897.png) | ![Site & Account sheet, 439f897](after-83cca57/pixel-light-site-account-439f897.png) |
+
+
 ## Web narrow per DESIGN.md › Layout › Web narrow (after 37cc6f1)
 
 Head [37cc6f1](https://github.com/akinduroifedayo/hum/commit/37cc6f13b86910ea9b1d0db65bd491b02a6cf014), stacked on #299 at [9a33863](https://github.com/akinduroifedayo/hum/commit/9a338630895fa498050910ec8b67897619dd1423), which carries Ink's spec commit [6c91e98](https://github.com/akinduroifedayo/hum/commit/6c91e9871c57c5cc6022e821a97a02e4e81c523d). Priya Nair at Dallas Plant 02 (not a site Admin here, so the gear row reads Manage). Reference: [R9 board 97 · Responsive shell](https://github.com/akinduroifedayo/hum/blob/9a338630895fa498050910ec8b67897619dd1423/docs/design/enamel-plate/boards/97-r9-states-longtext-responsive-200pct.jpg).
