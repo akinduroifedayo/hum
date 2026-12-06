@@ -133,7 +133,7 @@ export function SheetNote({
   action,
 }: {
   tone: "neutral" | "redline";
-  icon?: "lock" | "wifi-off";
+  icon?: "lock" | "wifi-off" | "alert";
   title: string;
   body: string;
   action?: ReactNode;

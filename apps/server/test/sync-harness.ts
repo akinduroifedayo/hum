@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createRecord, type Site, withActor } from "@hum/db";
+import { createRecord, type Site, updateRecord, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
 import { nodeLabelFonts } from "@hum/labels/node-fonts";
 import type { Role } from "@hum/session";
@@ -306,4 +306,43 @@ export async function count(
 ): Promise<number> {
   const res = await pool.query<{ n: string }>(sql, params);
   return Number(res.rows[0]?.n ?? 0);
+}
+
+/**
+ * Gives a work order a day and shift so it may move to Scheduled (WO rule 7):
+ * today on the site's "Every day" shift, made once per site.
+ */
+export async function readyToSchedule(
+  pool: pg.Pool,
+  actor: string,
+  workOrderId: string,
+): Promise<void> {
+  await withActor(pool, actor, async (tx) => {
+    const found = await tx.client.query<{ site_id: string }>(
+      "SELECT site_id FROM work_order WHERE id = $1",
+      [workOrderId],
+    );
+    const site = found.rows[0]?.site_id;
+    const existing = await tx.client.query<{ id: string }>(
+      "SELECT id FROM site_shift WHERE site_id = $1 AND name = 'Every day'",
+      [site],
+    );
+    const shift =
+      existing.rows[0]?.id ??
+      (
+        await createRecord(tx, "site_shift", {
+          site_id: site,
+          name: "Every day",
+          start_time: "06:00",
+          end_time: "14:00",
+          rotation_kind: "weekly",
+          days_of_week: [1, 2, 3, 4, 5, 6, 7],
+          effective_on: "2000-01-01",
+        })
+      ).id;
+    await updateRecord(tx, "work_order", workOrderId, {
+      scheduled_day: new Date().toISOString().slice(0, 10),
+      scheduled_shift_id: shift,
+    });
+  });
 }

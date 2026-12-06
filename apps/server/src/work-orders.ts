@@ -12,18 +12,26 @@ import {
   isWorkOrderRefusal,
   isWorkType,
   type Media,
+  mayWorkOn,
   mediaOf,
+  moveNeedsDayAndShift,
   moveReasonProblem,
   type NewWorkOrder,
   nextStatus,
   optionalText,
+  type PlanChanges,
   type Priority,
   type PriorityChange,
   type PrioritySetting,
   parsePrioritySetting,
+  planFields,
+  planOf,
+  planProblem,
   priorityLevel,
   priorityOf,
+  readPlanChanges,
   type Urgency,
+  unscheduled,
   type WorkOrder,
   type WorkOrderChanges,
   type WorkOrderDetail,
@@ -36,18 +44,27 @@ import {
   workOrderFieldsProblem,
   workOrderMoveAction,
   workOrderOf,
+  workOrderPlanOf,
   workSubTypeOf,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import {
   actAs,
   type HeldRoles,
+  heldList,
   mayDo,
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import {
+  createScheduleService,
+  crewsOf,
+  peopleOf,
+  type ScheduleService,
+  shiftsOf,
+} from "./schedule.ts";
 
-export interface WorkOrdersService {
+export interface WorkOrdersService extends ScheduleService {
   list(
     personId: string,
     siteId: string,
@@ -64,7 +81,7 @@ export interface WorkOrdersService {
   update(
     personId: string,
     id: string,
-    changes: WorkOrderChanges,
+    changes: WorkOrderChanges & PlanChanges,
   ): Promise<WorkOrderDetail | WorkOrderError>;
   command(
     personId: string,
@@ -106,7 +123,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.work_type, w.sub_type_id, w.description, w.estimated_hours::float8 AS estimated_hours,
   w.status, w.status_since, w.urgency, w.priority, w.priority_overridden,
-  w.target_from, w.finish_by, w.created_by, w.created_at, w.version, w.field_versions`;
+  w.target_from, w.finish_by, w.lead_id, w.assignee_ids, w.crew_id,
+  w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id, w.scheduled_start_time,
+  w.created_by, w.created_at, w.version, w.field_versions`;
 
 const EVENT_COLUMNS = `e.id, e.site_id, e.work_order_id, e.kind, e.from_status,
   e.to_status, e.from_priority, e.to_priority, e.reason, e.role, e.company_role,
@@ -304,8 +323,15 @@ export async function applyWorkOrderCommand(
   const found = await tx.client.query<{
     site_id: string;
     status: WorkOrder["status"];
+    lead_id: string | null;
+    assignee_ids: string[];
+    crew_id: string | null;
+    scheduled_day: string | null;
+    scheduled_shift_id: string | null;
   }>(
-    `SELECT w.site_id, w.status FROM work_order w JOIN site s ON s.id = w.site_id
+    `SELECT w.site_id, w.status, w.lead_id, w.assignee_ids, w.crew_id,
+       w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id
+     FROM work_order w JOIN site s ON s.id = w.site_id
      WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
     [personId, id],
@@ -336,12 +362,29 @@ export async function applyWorkOrderCommand(
         : "work_order_move_invalid",
     };
 
+  // WO rule 7: Scheduled needs a day and a shift; the person picks them first.
+  if (moveNeedsDayAndShift(current, step.to))
+    return { error: "work_order_needs_schedule" };
   if (step.to === "closed" && (await mediaUploading(tx.client, id)))
     return { error: "work_order_media_uploading" };
+  if (
+    (move.kind === "start" || move.kind === "complete") &&
+    !mayWorkOn(
+      workOrderPlanOf(current),
+      personId,
+      await crewsOf(tx.client, current.site_id),
+      heldList(held),
+    )
+  )
+    return { error: "work_order_not_assigned" };
 
   await actAs(tx, held, action, { siteId: current.site_id, madeAt });
   if ("reason" in move) await setReason(tx, move.reason.trim());
-  await updateRecord(tx, "work_order", id, { status: step.to });
+  // Back to Planned takes it off its day and shift (#144), in the same entry.
+  await updateRecord(tx, "work_order", id, {
+    status: step.to,
+    ...(move.from === "scheduled" && step.to === "planned" ? unscheduled : {}),
+  });
   await setReason(tx, "");
   return { row: await readRow(tx.client, id) };
 }
@@ -360,6 +403,52 @@ export function applyWorkOrderOrPriority(
     : applyWorkOrderCommand(tx, personId, id, command, siteId, madeAt);
 }
 
+/**
+ * The one way a work order is made (WO rules 6 and 24), for `POST
+ * /api/sites/:id/work-orders` and a triage approve (#168): it starts
+ * Approved, with the priority Hum gives from the site's table, the asset's
+ * criticality now and the urgency picked (its target from `madeAt`, earlier
+ * for a phone's offline decision), and a Planner's override if any. It
+ * starts with no plan: assignment and scheduling (#157) are later edits.
+ * The caller has checked the fields and called `actAs`.
+ */
+export async function insertWorkOrder(
+  tx: ActorTx,
+  personId: string,
+  siteId: string,
+  input: WorkOrderInput & { location_id: string },
+  madeAt: Date | null = null,
+): Promise<{ id: string }> {
+  const given = await givenPriority(
+    tx.client,
+    siteId,
+    input.asset_id,
+    input.urgency,
+    madeAt,
+  );
+  const made = await createRecord(tx, "work_order", {
+    ...(input.id ? { id: input.id } : {}),
+    site_id: siteId,
+    asset_id: input.asset_id,
+    location_id: input.location_id,
+    status: "approved",
+    urgency: input.urgency,
+    ...given,
+    ...stored(fieldsOf(input)),
+  });
+  const override = input.override;
+  if (override && override.priority !== given.priority) {
+    const changed = await applyPriorityChange(tx, personId, made.id, {
+      kind: "priority",
+      from: given.priority,
+      to: override.priority,
+      reason: override.reason,
+    });
+    if ("error" in changed) throw new Error(changed.error);
+  }
+  return { id: made.id };
+}
+
 function fieldsOf(input: WorkOrderInput): WorkOrderChanges {
   return {
     title: input.title,
@@ -370,13 +459,17 @@ function fieldsOf(input: WorkOrderInput): WorkOrderChanges {
   };
 }
 
-function stored(changes: WorkOrderChanges): Record<string, unknown> {
+function stored(
+  changes: WorkOrderChanges & PlanChanges,
+): Record<string, unknown> {
   const out: Record<string, unknown> = { ...changes };
   if (changes.title !== undefined) out.title = changes.title.trim();
   if (changes.description !== undefined)
     out.description = optionalText(changes.description);
   return out;
 }
+
+const PLAN_KEYS: readonly string[] = planFields;
 
 export function createWorkOrdersService({
   pool,
@@ -465,6 +558,8 @@ export function createWorkOrdersService({
   }
 
   return {
+    ...createScheduleService({ pool }),
+
     async list(personId, siteId) {
       if (!(await readableSite(pool, personId, siteId)))
         return { error: "not_found" };
@@ -485,6 +580,9 @@ export function createWorkOrdersService({
           .map(workSubTypeOf)
           .filter((t): t is WorkSubType => t !== null),
         priority_setting: await readSetting(pool, siteId),
+        shifts: await shiftsOf(pool, siteId),
+        crews: await crewsOf(pool, siteId),
+        people: await peopleOf(pool, siteId),
       };
     },
 
@@ -567,33 +665,10 @@ export function createWorkOrdersService({
       try {
         return await write(personId, async (tx) => {
           await actAs(tx, held, "planWorkOrders");
-          const given = await givenPriority(
-            tx.client,
-            siteId,
-            input.asset_id,
-            input.urgency,
-            null,
-          );
-          const made = await createRecord(tx, "work_order", {
-            ...(input.id ? { id: input.id } : {}),
-            site_id: siteId,
-            asset_id: input.asset_id,
+          const made = await insertWorkOrder(tx, personId, siteId, {
+            ...input,
             location_id: locationId,
-            status: "approved",
-            urgency: input.urgency,
-            ...given,
-            ...stored(fieldsOf(input)),
           });
-          const override = input.override;
-          if (override && override.priority !== given.priority) {
-            const changed = await applyPriorityChange(tx, personId, made.id, {
-              kind: "priority",
-              from: given.priority,
-              to: override.priority,
-              reason: override.reason,
-            });
-            if ("error" in changed) throw new Error(changed.error);
-          }
           return {
             detail: await readDetail(tx.client, made.id),
             created: true,
@@ -621,18 +696,41 @@ export function createWorkOrdersService({
         const held = await rolesAt(tx.client, personId, current.site_id);
         if (!mayDo(held, "readSiteRecords"))
           return { error: "not_found" as const };
-        if (!mayDo(held, "editWorkOrders"))
+        const plans = Object.keys(changes).some((k) => PLAN_KEYS.includes(k));
+        const edits = Object.keys(changes).some((k) => !PLAN_KEYS.includes(k));
+        if (
+          (edits && !mayDo(held, "editWorkOrders")) ||
+          (plans && !mayDo(held, "planWorkOrders"))
+        )
           return { error: "role_refused" as const };
         if (isLocked(current.status))
           return { error: "work_order_locked" as const };
+        if (plans) {
+          const plan = planProblem(
+            { ...planOf(current), ...changes },
+            current.status,
+          );
+          if (plan === "needs_schedule")
+            return { error: "work_order_needs_schedule" as const };
+          if (plan === "schedule_incomplete")
+            return { error: "work_order_schedule_incomplete" as const };
+          if (plan === "lead_twice")
+            return { error: "work_order_lead_twice" as const };
+          if (plan !== null) return { error: "bad_request" as const };
+        }
         const next = Object.fromEntries(
           Object.entries(stored(changes)).filter(
             ([field, value]) =>
-              current[field as keyof WorkOrder] !== (value ?? null),
+              !isDeepStrictEqual(
+                current[field as keyof WorkOrder],
+                value ?? null,
+              ),
           ),
         );
         if (Object.keys(next).length === 0) return readDetail(tx.client, id);
-        await actAs(tx, held, "editWorkOrders");
+        if ("assignee_ids" in next)
+          next.assignee_ids = JSON.stringify(next.assignee_ids);
+        await actAs(tx, held, edits ? "editWorkOrders" : "planWorkOrders");
         await updateRecord(tx, "work_order", id, next);
         return readDetail(tx.client, id);
       });
@@ -775,15 +873,17 @@ export function readNewWorkOrder(
 
 export function readWorkOrderChanges(
   body: unknown,
-): WorkOrderChanges | WorkOrderError {
-  const keys: readonly string[] = editableWorkOrderFields;
+): (WorkOrderChanges & PlanChanges) | WorkOrderError {
+  const keys: readonly string[] = [...editableWorkOrderFields, ...planFields];
   if (
     !isObject(body) ||
     Object.keys(body).length === 0 ||
     Object.keys(body).some((k) => !keys.includes(k))
   )
     return { error: "bad_request" };
-  const out: WorkOrderChanges = {};
+  const plan = readPlanChanges(body);
+  if (!plan) return { error: "bad_request" };
+  const out: WorkOrderChanges & PlanChanges = { ...plan };
   if ("title" in body) {
     if (!isText(body.title)) return { error: "bad_request" };
     out.title = body.title;

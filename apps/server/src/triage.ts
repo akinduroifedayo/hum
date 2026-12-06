@@ -1,6 +1,5 @@
 import {
   type ActorTx,
-  createRecord,
   type RecordFields,
   updateRecord,
   withActor,
@@ -17,7 +16,7 @@ import {
 } from "@hum/session";
 import pg, { type Pool } from "pg";
 import { actAs, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
-import { givenPriority } from "./work-orders.ts";
+import { insertWorkOrder } from "./work-orders.ts";
 
 /**
  * Triage (#168, WO rules 3 and 6): the one authority for a Planner's
@@ -166,26 +165,25 @@ export async function applyTriageDecision(
         [decision.work_order_id],
       );
       if ((taken.rowCount ?? 0) > 0) return { error: "id_taken" };
-      const given = await givenPriority(
-        tx.client,
+      // Through the same path as any new work order (`insertWorkOrder`).
+      await insertWorkOrder(
+        tx,
+        personId,
         row.site_id,
-        row.asset_id,
-        decision.urgency,
+        {
+          id: decision.work_order_id,
+          asset_id: row.asset_id,
+          location_id: row.location_id,
+          title: decision.title,
+          work_type: decision.work_type,
+          sub_type_id: null,
+          // The request's own words stay on the work order (`147-04`).
+          description: row.description,
+          estimated_hours: null,
+          urgency: decision.urgency,
+        },
         madeAt,
       );
-      await createRecord(tx, "work_order", {
-        id: decision.work_order_id,
-        site_id: row.site_id,
-        asset_id: row.asset_id,
-        location_id: row.location_id,
-        status: "approved",
-        urgency: decision.urgency,
-        ...given,
-        title: decision.title.trim(),
-        work_type: decision.work_type,
-        // The request's own words stay on the work order (`147-04`).
-        description: row.description,
-      });
       changes = { state: "approved", work_order_id: decision.work_order_id };
       break;
     }
@@ -208,9 +206,10 @@ export async function applyTriageDecision(
 /** A named refusal from a trigger, as the API answers it. */
 export function triageRefusal(err: unknown): TriageError | null {
   if (!(err instanceof pg.DatabaseError) || err.code !== "P0001") return null;
-  return isTriageRefusal(err.message) || isWorkOrderRefusal(err.message)
-    ? { error: err.message }
-    : null;
+  const name = err.message;
+  if (isTriageRefusal(name)) return { error: name };
+  if (isWorkOrderRefusal(name)) return { error: name };
+  return null;
 }
 
 export interface TriageService {

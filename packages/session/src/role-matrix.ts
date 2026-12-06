@@ -46,6 +46,7 @@ export const roleMatrixGroups = [
       "planWorkOrders",
       "editWorkOrders",
       "startAndCompleteWork",
+      "editCrewsAndShifts",
       "closeWorkOrders",
       "moveBackOrCancelWorkOrders",
       "overridePriority",

@@ -49,11 +49,9 @@ function parseRowLabel(raw: string): {
     return { label, level: "company", rule: rest.join("; ") || undefined };
   }
   if (qualifier === "assets rule 8") return { label, rule: qualifier };
-  const workOrderRule = /^(?:(.+), )?(WO rule \d+)$/.exec(qualifier);
-  assert.ok(
-    workOrderRule,
-    `spec row "${raw}": unknown qualifier "${qualifier}"`,
-  );
+  const workOrderRule = /^(?:(.+), )?(WO rule \d+(?:, #\d+)?)$/.exec(qualifier);
+  // A row with no rule keeps its whole qualifier as a note (#157's Crews & shifts row).
+  if (!workOrderRule) return { label, note: qualifier };
   return { label, note: workOrderRule[1], rule: workOrderRule[2] };
 }
 

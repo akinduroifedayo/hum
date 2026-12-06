@@ -3,6 +3,7 @@ import {
   isWorkOrderRefusal,
   type Media,
   mediaOf,
+  type PlanChanges,
   type Priority,
   type PrioritySetting,
   parseAssetWorkView,
@@ -53,7 +54,7 @@ export interface WorkOrdersApi {
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
   update(
     id: string,
-    changes: WorkOrderChanges,
+    changes: WorkOrderChanges & PlanChanges,
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
   move(
     id: string,

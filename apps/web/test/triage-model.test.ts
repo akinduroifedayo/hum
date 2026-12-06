@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   defaultPrioritySetting,
+  emptyPlan,
   rejectStarters,
   type SiteRequest,
   type WorkOrder,
@@ -66,6 +67,7 @@ function order(over: Partial<WorkOrder> = {}): WorkOrder {
     created_by: "planner",
     created_at: "2026-12-01T15:12:00.000Z",
     version: 1,
+    ...emptyPlan,
     ...over,
   };
 }

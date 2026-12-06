@@ -141,13 +141,18 @@ import {
   syncLane,
 } from "./sync/lane.ts";
 import { attachFile, readPart } from "./work-orders/media-files.ts";
+import { emptySchedule } from "./work-orders/model.ts";
 import {
   createWorkOrder,
+  crewsOf,
   discardRefusal,
   editWorkOrder,
   eventsOf,
   moveWorkOrder,
   overridePriority,
+  planWorkOrder,
+  shiftsOf,
+  sitePeopleOf,
   subTypesOf,
   workOrdersOf,
 } from "./work-orders/store.ts";
@@ -513,6 +518,17 @@ export function SignedIn({
     void revision;
     return ready && store.current ? subTypesOf(store.current) : [];
   }, [ready, revision]);
+  // The site's shifts, crews and people as last pulled, to plan offline (#157).
+  const schedule = useMemo(() => {
+    void revision;
+    return ready && mayReadRecords && siteId && store.current
+      ? {
+          shifts: shiftsOf(store.current, siteId),
+          crews: crewsOf(store.current, siteId),
+          people: sitePeopleOf(store.current, siteId),
+        }
+      : emptySchedule;
+  }, [ready, mayReadRecords, siteId, revision]);
   const flagTip = useMemo(
     () => phoneFlagTip(server, personId),
     [server, personId],
@@ -1109,6 +1125,14 @@ export function SignedIn({
           move: (id, move) => written(moveWorkOrder(opened, id, move)),
           overridePriority: (id, change) =>
             written(overridePriority(opened, id, change)),
+          schedule,
+          personId,
+          roles: [
+            ...(shown.rolesAt[shown.currentSiteCode] ?? []),
+            ...(shown.companyRole ? [shown.companyRole] : []),
+          ],
+          plan: (id, changes, status) =>
+            written(planWorkOrder(opened, id, changes, status)),
           discard: (order) => {
             if (!order.refusal) return;
             discardRefusal(opened, order.refusal);
@@ -1250,7 +1274,13 @@ export function SignedIn({
               data: inbox,
               requests,
               deviceId: thisDevice,
-              nameOf: (id) => placeNames.get(id),
+              nameOf: (id) =>
+                placeNames.get(id) ??
+                [
+                  ...schedule.shifts,
+                  ...schedule.crews,
+                  ...schedule.people,
+                ].find((x) => x.id === id)?.name,
               actions: {
                 settle: (item, keep, value) => {
                   if (!opened) return;

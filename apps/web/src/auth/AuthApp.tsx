@@ -55,6 +55,7 @@ import { createLinksApi, linkRoute } from "../links.ts";
 import { createLocationsApi } from "../locations-api.ts";
 import { createPeopleApi } from "../people-api.ts";
 import { mayManagePeople } from "../people-model.ts";
+import { createScheduleApi } from "../schedule-api.ts";
 import { Shell, type ShellPeople, type ShellSites } from "../shell/Shell.tsx";
 import { type SiteChoices, siteChoices, usableLocale } from "../site-fields.ts";
 import { createSitesApi } from "../sites-api.ts";
@@ -151,7 +152,11 @@ export function AuthApp() {
   const conflicts = useMemo(() => ({ api: createConflictsApi() }), []);
   const flags = useMemo(() => ({ api: createFlagsApi() }), []);
   const workOrders = useMemo(
-    () => ({ api: createWorkOrdersApi(), triage: createTriageApi() }),
+    () => ({
+      api: createWorkOrdersApi(),
+      triage: createTriageApi(),
+      schedule: createScheduleApi(),
+    }),
     [],
   );
   const documents = useMemo(() => ({ api: createDocumentsApi() }), []);

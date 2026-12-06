@@ -145,7 +145,11 @@ export const ROUTE_RULES = {
     action: "planWorkOrders",
   },
   "GET /api/work-orders/:id": read,
-  "PATCH /api/work-orders/:id": { kind: "action", action: "editWorkOrders" },
+  "PATCH /api/work-orders/:id": {
+    kind: "anyOf",
+    actions: ["editWorkOrders", "planWorkOrders"],
+    why: "its fields need editWorkOrders; its lead, others, crew, day and shift need planWorkOrders (#157)",
+  },
   "POST /api/work-orders/:id/plan": {
     kind: "action",
     action: "planWorkOrders",
@@ -189,6 +193,23 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/priority-setting": {
     kind: "action",
     action: "editSites",
+  },
+  "GET /api/sites/:siteId/schedule-setup": read,
+  "POST /api/sites/:siteId/shifts": {
+    kind: "action",
+    action: "editCrewsAndShifts",
+  },
+  "PATCH /api/sites/:siteId/shifts/:id": {
+    kind: "action",
+    action: "editCrewsAndShifts",
+  },
+  "POST /api/sites/:siteId/crews": {
+    kind: "action",
+    action: "editCrewsAndShifts",
+  },
+  "PATCH /api/sites/:siteId/crews/:id": {
+    kind: "action",
+    action: "editCrewsAndShifts",
   },
   "GET /api/assets/:id/work-orders": read,
   "GET /api/sites/:siteId/ai": { kind: "action", action: "editSites" },

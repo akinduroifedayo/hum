@@ -15,6 +15,7 @@ export type IconId =
   | "eye"
   | "chevron-down"
   | "alert"
+  | "warning"
   | "lock"
   | "wifi-off"
   | "check-circle"

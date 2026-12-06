@@ -5,7 +5,12 @@ import { createRecord, withActor } from "@hum/db";
 import { type Role, roles } from "@hum/session";
 import { type Change, mediaDigest, type Receipt, sha256 } from "@hum/sync";
 import { createMediaService } from "../src/media.ts";
-import { count, type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+import {
+  count,
+  readyToSchedule,
+  type SyncHarness,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 const PART = 64 * 1024;
 
@@ -118,6 +123,7 @@ async function workOrder(siteId: string, asset: string): Promise<string> {
 }
 
 async function toComplete(id: string): Promise<void> {
+  await readyToSchedule(h.pool, h.admin, id);
   const steps: Array<[Role, string, string]> = [
     ["Planner", "plan", "approved"],
     ["Planner", "schedule", "planned"],
