@@ -42,7 +42,7 @@ APP=$DD/Build/Products/Release-iphonesimulator/Hum.app
 
 ## Device
 
-Take the device lock first ([SKILL.md](../SKILL.md#3-drive)):
+Run this whole session, from the device lock to its release, as one script through `SLOT_WHAT="verify-hum <PR> iPhone" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <script>` ([SKILL.md](../SKILL.md#3-drive)). Take the device lock first:
 
 ```sh
 node "$REPO/scripts/hum-lock.mjs" wait device "$HOLDER"
