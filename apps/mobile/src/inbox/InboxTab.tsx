@@ -144,6 +144,7 @@ export function InboxTab({
         ) : item.kind === "not_applied" ? (
           <NotAppliedSheet
             item={item}
+            discardOnly={inbox.discardOnly}
             show={show}
             actions={actions}
             onDone={() => onOpen(null)}
@@ -174,7 +175,7 @@ export function InboxTab({
     <>
       {items.length > 0 ? (
         <Section
-          title={copy.section}
+          title={inbox.discardOnly ? copy.notAppliedYours : copy.section}
           count={
             inbox.needsReview - inbox.review.filter((i) => !i.decision).length
           }
@@ -1287,11 +1288,13 @@ function Footer({ text }: { text: string }) {
 
 function NotAppliedSheet({
   item,
+  discardOnly,
   show,
   actions,
   onDone,
 }: {
   item: Extract<InboxItem, { kind: "not_applied" }>;
+  discardOnly: boolean;
   show: (value: unknown) => string;
   actions: InboxActions;
   onDone: () => void;
@@ -1299,7 +1302,7 @@ function NotAppliedSheet({
   const { colors } = useShell();
   const { refusal } = item;
   const { change } = refusal;
-  const choices = notAppliedChoices(refusal);
+  const choices = notAppliedChoices(refusal, !discardOnly);
   const [correcting, setCorrecting] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>(() =>
     Object.fromEntries(
