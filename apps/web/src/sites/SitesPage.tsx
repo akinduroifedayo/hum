@@ -18,7 +18,11 @@ import { assetTypesCopy } from "../asset-types-copy.ts";
 import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { auditCopy } from "../audit-copy.ts";
 import { peopleCopy } from "../people-copy.ts";
+<<<<<<< HEAD
 import { priorityCopy } from "../priority-copy.ts";
+=======
+import { requestLinksCopy } from "../request-links-copy.ts";
+>>>>>>> 7d93a28 (feat(requests): public QR request form, status page and Admin request links (#167))
 import { Icon } from "../shell/Icon.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { type SiteChoices, timeZoneLabel } from "../site-fields.ts";
@@ -56,6 +60,8 @@ export interface SitesPageProps {
   onAi?: () => void;
   /** Opens Settings › Priority for the open site; absent when the person may not. */
   onPriority?: () => void;
+  /** Opens Settings › Request links for the open site; absent when the person may not. */
+  onRequestLinks?: () => void;
 }
 
 /** The Settings sections: the organisation's, the open site's, then yours. */
@@ -71,9 +77,10 @@ export function SettingsTray({
   onAudit,
   onAi,
   onPriority,
+  onRequestLinks,
   onClose,
 }: {
-  current: "sites" | "ai" | "priority";
+  current: "sites" | "ai" | "priority" | "request-links";
   organisation: string;
   siteName: string;
   count: number | null;
@@ -84,10 +91,12 @@ export function SettingsTray({
   onAudit?: () => void;
   onAi?: () => void;
   onPriority?: () => void;
+  /** Opens Settings › Request links (#167); absent when the person may not. */
+  onRequestLinks?: () => void;
   onClose?: () => void;
 }) {
   const item = (
-    page: "sites" | "ai" | "priority",
+    page: "sites" | "ai" | "priority" | "request-links",
     onOpen: (() => void) | undefined,
     content: ReactNode,
   ) =>
@@ -144,7 +153,7 @@ export function SettingsTray({
             {auditCopy.auditTrail}
           </button>
         ) : null}
-        {onAi || onPriority || current !== "sites" ? (
+        {onAi || onPriority || onRequestLinks || current !== "sites" ? (
           <p className="settings-group site-name">{siteName}</p>
         ) : null}
         {onAi || current === "ai"
@@ -169,6 +178,16 @@ export function SettingsTray({
                     {priorityCopy.trayHelp}
                   </span>
                 </span>
+              </>,
+            )
+          : null}
+        {onRequestLinks || current === "request-links"
+          ? item(
+              "request-links",
+              onRequestLinks,
+              <>
+                <Icon id="link" size={iconSize.small} />
+                {requestLinksCopy.requestLinks}
               </>,
             )
           : null}
@@ -315,6 +334,7 @@ export function SitesPage({
   onAudit,
   onAi,
   onPriority,
+  onRequestLinks,
 }: SitesPageProps) {
   const compact = layout === "compact";
   const [list, setList] = useState<SitesList>({ kind: "loading" });
@@ -406,6 +426,7 @@ export function SitesPage({
       onAudit={onAudit}
       onAi={onAi}
       onPriority={onPriority}
+      onRequestLinks={onRequestLinks}
       onClose={
         compact
           ? () => {

@@ -75,6 +75,9 @@ import {
   LeaveDialog,
   PrioritySettingsPage,
 } from "../priority/PrioritySettingsPage.tsx";
+import { createRequestLinksApi } from "../request-links-api.ts";
+import { requestLinksCopy } from "../request-links-copy.ts";
+import { RequestLinksPage } from "../requests/RequestLinksPage.tsx";
 import { lateOf } from "../review-model.ts";
 import {
   isFilterShortcut,
@@ -121,6 +124,7 @@ export type ShellSites = Omit<
   | "onAudit"
   | "onAi"
   | "onPriority"
+  | "onRequestLinks"
 > & {
   onSwitchSite: (siteId: string) => void;
 };
@@ -351,6 +355,22 @@ export function Shell({
     },
     [page, priorityDirty],
   );
+  // Request links (#167) are an Admin's, like AI settings.
+  const requestLinksApi = useMemo(() => createRequestLinksApi(), []);
+  const mayRequestLinks = mayHere(session, "editSites");
+  const lostRequestLinks = page === "request-links" && !mayRequestLinks;
+  const requestLinksSiteWas = useRef(site.id);
+  useEffect(() => {
+    if (lostRequestLinks) {
+      if (requestLinksSiteWas.current === site.id)
+        notify(requestLinksCopy.refusedBody(site.name));
+      setPage(managesSites(session) ? "sites" : "assets");
+    }
+    requestLinksSiteWas.current = site.id;
+  }, [lostRequestLinks, notify, session, site.id, site.name, setPage]);
+  const onRequestLinks = mayRequestLinks
+    ? () => setPage("request-links")
+    : undefined;
   const [workOrderOpening, setWorkOrderOpening] = useState<string | null>(null);
   const openWorkOrder = useCallback(
     (id: string) => {
@@ -372,7 +392,9 @@ export function Shell({
           ? "assets"
           : page === "conflicts" && !mayInbox
             ? "assets"
-            : (page === "ai" && !mayAi) || (page === "priority" && !mayPriority)
+            : (page === "ai" && !mayAi) ||
+                (page === "priority" && !mayPriority) ||
+                (page === "request-links" && !mayRequestLinks)
               ? managesSites(session)
                 ? "sites"
                 : "assets"
@@ -771,7 +793,11 @@ export function Shell({
     <AuditContext.Provider value={auditContext}>
       <ReviewContext.Provider value={reviewContext}>
         <div
+<<<<<<< HEAD
           className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+=======
+          className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "request-links" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+>>>>>>> 7d93a28 (feat(requests): public QR request form, status page and Admin request links (#167))
         >
           <Dock
             session={session}
@@ -875,6 +901,29 @@ export function Shell({
                 onAssetTypes: () => setPage("asset-types"),
                 onAudit: mayTrail ? () => openTrail(null) : undefined,
                 onPriority: mayPriority ? () => setPage("priority") : undefined,
+                onRequestLinks,
+              }}
+              onSignedOut={sites.onSitesChanged}
+              onRefused={sites.onSitesChanged}
+            />
+          ) : settings === "request-links" ? (
+            <RequestLinksPage
+              key={site.id}
+              session={session}
+              organisation={sites.organisation}
+              sitesApi={sites.api}
+              api={requestLinksApi}
+              online={sites.online}
+              layout={layout}
+              notify={notify}
+              nav={{
+                onSites: managesSites(session)
+                  ? () => setPage("sites")
+                  : undefined,
+                onPeople: mayPeople ? () => setPage("people") : undefined,
+                onAssetTypes: () => setPage("asset-types"),
+                onAudit: mayTrail ? () => openTrail(null) : undefined,
+                onAi: mayAi ? () => setPage("ai") : undefined,
               }}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
@@ -928,6 +977,7 @@ export function Shell({
               onAudit={mayTrail ? () => openTrail(null) : undefined}
               onAi={mayAi ? () => setPage("ai") : undefined}
               onPriority={mayPriority ? () => setPage("priority") : undefined}
+              onRequestLinks={onRequestLinks}
             />
           ) : settings === "asset-types" ? (
             <AssetTypesPage

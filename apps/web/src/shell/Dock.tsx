@@ -209,6 +209,7 @@ export type ShellPage =
   | "audit"
   | "ai"
   | "priority"
+  | "request-links"
   | "conflicts";
 
 export function Dock({
