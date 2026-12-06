@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import { UNDO_MS } from "@hum/session";
-import type { Receipt, ServerRow } from "@hum/sync";
+import type { Receipt, RefusalReason, ServerRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import {
@@ -400,6 +400,72 @@ describe("the phone's Conflict Inbox (#76)", () => {
       at: "2026-12-04T10:20:00Z",
       clockAhead: true,
     });
+  });
+});
+
+describe("a Viewer's own not applied changes on the phone (#259)", () => {
+  function refuse(store: DeviceStore, id: string, reason: RefusalReason) {
+    store.queueSaved();
+    store.markUploading([id]);
+    store.applyReceipts([{ change_id: id, outcome: "refused", reason }]);
+  }
+
+  it("lists only their own not applied changes, each with Discard only", () => {
+    const store = storeWith([
+      ["location", location],
+      ["sync_conflict", conflict(false)],
+    ]);
+    const rename = store.update("location", PUMP, { name: "Pump Room West" });
+    refuse(store, rename, "not_allowed");
+    const tooLong = store.update("location", PUMP, { name: "x".repeat(201) });
+    refuse(store, tooLong, "invalid");
+    const choice = store.command("sync_conflict", CONFLICT, {
+      kind: "settle",
+      keep: "device",
+      seen: 3,
+    });
+    refuse(store, choice, "settled_first");
+
+    const inbox = inboxOf(store, SITE, ["Viewer"], new Map(), ME);
+    assert.equal(inbox.discardOnly, true);
+    assert.deepEqual(
+      inbox.items.map((i) => [i.kind, i.id]),
+      [
+        ["not_applied", rename],
+        ["not_applied", tooLong],
+      ],
+    );
+    assert.equal(inbox.needsReview, 2);
+    assert.deepEqual(inbox.review, []);
+    assert.deepEqual(inbox.sent, []);
+    const invalid = inbox.items[1];
+    assert.ok(invalid?.kind === "not_applied");
+    assert.deepEqual(notAppliedChoices(invalid.refusal, false), {
+      correct: false,
+    });
+    assert.deepEqual(reviewOf(store, inbox, "location", PUMP), {
+      fields: ["name"],
+      itemId: rename,
+    });
+    assert.equal(inboxOf(store, SITE, ["Planner"]).discardOnly, false);
+  });
+
+  it("opens no item on someone else's clash, and empties once discarded", () => {
+    const store = storeWith([
+      ["location", location],
+      ["sync_conflict", conflict(false)],
+    ]);
+    assert.deepEqual(
+      reviewOf(store, inboxOf(store, SITE, ["Viewer"]), "location", PUMP),
+      { fields: ["name"], itemId: null },
+    );
+    const rename = store.update("location", PUMP, { name: "Pump Room West" });
+    refuse(store, rename, "not_allowed");
+    assert.equal(inboxOf(store, SITE, ["Viewer"]).items.length, 1);
+    store.discard(rename);
+    const after = inboxOf(store, SITE, ["Viewer"]);
+    assert.deepEqual(after.items, []);
+    assert.equal(after.needsReview, 0);
   });
 });
 
