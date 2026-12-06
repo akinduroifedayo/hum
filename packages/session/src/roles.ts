@@ -145,6 +145,31 @@ export const permissions = {
     allowed: ["Planner"],
     specRule: "WO rule 6",
   },
+  // Readiness (#159): product lead's calls of 2026-12-06. A person marks a
+  // check, never AI or an agent (AI rule 5).
+  chooseReadinessChecks: {
+    specLabel: "Choose which readiness checks a work order needs",
+    allowed: ["Planner", "Supervisor"],
+    specRule: "WO rule 2",
+  },
+  markMachineOrToolsCheck: {
+    specLabel:
+      "Mark the machine available or tools or contractor booked check met or not met",
+    allowed: ["Planner", "Supervisor"],
+    specRule: "WO rule 2",
+  },
+  markPermitOrLockoutCheck: {
+    specLabel: "Mark the permit or lockout check met or not met",
+    allowed: ["Technician", "Team lead", "Planner", "Supervisor"],
+    specRule: "WO rule 8",
+    specNote: "until assignment narrows it to the technician doing the job",
+  },
+  markPartsKittedCheck: {
+    specLabel: "Mark the parts kitted check met or not met",
+    allowed: ["Planner", "Storekeeper", "Supervisor"],
+    specRule: "WO rule 2",
+    specNote: "by hand until kitting ships",
+  },
   triageRequests: {
     specLabel: "Triage requests and pick their urgency",
     allowed: ["Planner"],

@@ -252,6 +252,7 @@ function order(over: Partial<WorkOrder> = {}): WorkOrder {
     priority_overridden: false,
     target_from: "2026-12-01T09:00:00.000Z",
     finish_by: "2026-12-08T09:00:00.000Z",
+    readiness: [],
     created_by: "planner",
     created_at: `2026-12-01T09:${String(n % 60).padStart(2, "0")}:00.000Z`,
     version: 1,

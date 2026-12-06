@@ -42,7 +42,7 @@ interface WritableTable extends TableBase {
    * With op `command`: each command kind a device may send, and the role
    * table row it needs (instead of `needs`).
    */
-  commands?: Readonly<Record<string, Action>>;
+  commands?: Readonly<Record<string, Action | readonly [Action, ...Action[]]>>;
 }
 
 export type Needs = Action | readonly [Action, ...Action[]] | "membership";
