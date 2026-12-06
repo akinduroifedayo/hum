@@ -214,6 +214,13 @@ export function Shell({
 
   const filterRef = useRef<HTMLInputElement>(null);
   const commandRef = useRef<HTMLButtonElement>(null);
+  const requestLinksLeaveGuard = useRef<((leave: () => void) => void) | null>(
+    null,
+  );
+  const leavePage = (leave: () => void) => {
+    if (requestLinksLeaveGuard.current) requestLinksLeaveGuard.current(leave);
+    else leave();
+  };
   const triggerRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const drawerId = useId();
@@ -793,11 +800,7 @@ export function Shell({
     <AuditContext.Provider value={auditContext}>
       <ReviewContext.Provider value={reviewContext}>
         <div
-<<<<<<< HEAD
-          className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
-=======
-          className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "request-links" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
->>>>>>> 7d93a28 (feat(requests): public QR request form, status page and Admin request links (#167))
+          className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "request-links" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -805,9 +808,13 @@ export function Shell({
             email={email}
             page={page}
             notify={notify}
-            onPage={(next) => guard(() => setPage(next))}
-            onSwitchSite={(id) => guard(() => sites.onSwitchSite(id))}
-            onSignOut={onSignOut}
+            onPage={(next) => {
+              if (next !== page) guard(() => leavePage(() => setPage(next)));
+            }}
+            onSwitchSite={(id) =>
+              guard(() => leavePage(() => sites.onSwitchSite(id)))
+            }
+            onSignOut={() => guard(() => leavePage(onSignOut))}
             inbox={mayInbox ? { count: reviewCount } : undefined}
           />
           {settings === "work-orders" && workOrders ? (
@@ -916,6 +923,7 @@ export function Shell({
               online={sites.online}
               layout={layout}
               notify={notify}
+              leaveGuard={requestLinksLeaveGuard}
               nav={{
                 onSites: managesSites(session)
                   ? () => setPage("sites")
@@ -1146,7 +1154,9 @@ export function Shell({
                 ? { kind: "needs_review", count: reviewCount }
                 : sync
             }
-            onReview={mayInbox ? () => openInbox(null) : undefined}
+            onReview={
+              mayInbox ? () => leavePage(() => openInbox(null)) : undefined
+            }
             online={sites.online}
             siteName={site.name}
             layout={layout}

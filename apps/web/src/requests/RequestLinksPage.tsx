@@ -7,9 +7,11 @@ import {
 } from "@hum/session";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -58,6 +60,7 @@ export interface RequestLinksPageProps {
   online: boolean;
   layout: Layout;
   notify: (message: string, done?: boolean) => void;
+  leaveGuard: RefObject<((leave: () => void) => void) | null>;
   nav: {
     onSites?: () => void;
     onPeople?: () => void;
@@ -82,6 +85,7 @@ export function RequestLinksPage({
   online,
   layout,
   notify,
+  leaveGuard,
   nav,
   onSignedOut,
   onRefused,
@@ -138,19 +142,29 @@ export function RequestLinksPage({
   const saved = load.kind === "loaded" ? load.saved : null;
   const dirty = saved !== null && draft !== null && isDirty(draft, saved);
 
-  // Leaving the page with unsaved changes asks first.
-  useEffect(() => {
+  const askToLeave = useCallback((leave: () => void) => {
+    setDrawerOpen(false);
+    setLeaving(() => leave);
+  }, []);
+  useLayoutEffect(() => {
     if (!dirty) return;
+    leaveGuard.current = askToLeave;
     const onLeave = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", onLeave);
-    return () => window.removeEventListener("beforeunload", onLeave);
-  }, [dirty]);
+    return () => {
+      leaveGuard.current = null;
+      window.removeEventListener("beforeunload", onLeave);
+    };
+  }, [askToLeave, dirty, leaveGuard]);
   const guarded = (open: (() => void) | undefined) =>
     open
       ? () => {
+          if (dirty) {
+            askToLeave(open);
+            return;
+          }
           setDrawerOpen(false);
-          if (dirty) setLeaving(() => open);
-          else open();
+          open();
         }
       : undefined;
 
