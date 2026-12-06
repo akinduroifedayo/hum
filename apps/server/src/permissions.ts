@@ -44,6 +44,13 @@ const masterData = {
   action: "editAssetsAndLocations",
 } as const;
 
+/** Hold, resume and undo follow whoever moves it forward from that status (product lead, #158). */
+const holdMove = {
+  kind: "anyOf",
+  actions: ["planWorkOrders", "startAndCompleteWork"],
+  why: "from Approved or Planned the planner's row, from Scheduled or In progress the Start/Complete row with WO rule 8 (#158)",
+} as const;
+
 const flag = { kind: "action", action: "flagEquipment" } as const;
 const handleFlag = { kind: "action", action: "handleEquipmentFlag" } as const;
 
@@ -186,6 +193,18 @@ export const ROUTE_RULES = {
   "POST /api/work-orders/:id/priority": {
     kind: "action",
     action: "overridePriority",
+  },
+  "POST /api/work-orders/:id/hold": holdMove,
+  "POST /api/work-orders/:id/resume": holdMove,
+  "POST /api/work-orders/:id/undo-hold": holdMove,
+  "POST /api/work-orders/:id/time": {
+    kind: "action",
+    action: "startAndCompleteWork",
+  },
+  "GET /api/sites/:siteId/hold-reasons": read,
+  "PUT /api/sites/:siteId/hold-reasons": {
+    kind: "action",
+    action: "editSites",
   },
   "PUT /api/work-orders/:id/readiness/:check": {
     kind: "action",

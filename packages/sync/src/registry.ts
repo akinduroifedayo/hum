@@ -172,6 +172,37 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     ops: [],
     writable: [],
   },
+  // A site's hold reasons (#158), so a phone offers the list offline.
+  // Admins change them on the web only.
+  {
+    table: "site_hold_reasons",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+  },
+  // Each hold (#158): made, ended and undone only by work order commands.
+  {
+    table: "work_order_hold",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+  },
+  // Each person's own time (#158, WO rule 8): only ever added, judged by
+  // `applyTimeEntry`, never sent to the Conflict Inbox or the review queue.
+  {
+    table: "work_order_time",
+    scope: "site_id",
+    ops: ["create"],
+    writable: [
+      "work_order_id",
+      "person_id",
+      "kind",
+      "started_at",
+      "ended_at",
+      "stop_reason",
+    ],
+    needs: "startAndCompleteWork",
+  },
   {
     table: "site_shift",
     scope: "site_id",

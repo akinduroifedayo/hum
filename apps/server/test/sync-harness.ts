@@ -87,7 +87,7 @@ export function services(
     people: createPeopleService({ pool, auth }),
     labels: createLabelsService({ pool, fonts: nodeLabelFonts }),
     flags: createFlagsService({ pool }),
-    workOrders: createWorkOrdersService({ pool }),
+    workOrders: createWorkOrdersService({ pool, now }),
     media,
     documents: createDocumentsService({ pool }),
     requests: createRequestsService({ pool, media }),

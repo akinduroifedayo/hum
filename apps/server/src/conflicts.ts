@@ -165,6 +165,13 @@ const RECORD_SQL = `CASE c.table_name
   WHEN 'work_order' THEN (
     SELECT to_jsonb(w) || jsonb_build_object('name', w.title, 'state', w.status)
     FROM work_order w WHERE w.id = c.record_id AND w.site_id = c.site_id)
+  WHEN 'work_order_time' THEN (
+    SELECT jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title,
+                              'state', w.status, 'version', 0,
+                              'field_versions', '{}'::jsonb)
+    FROM sync_change ch
+    JOIN work_order w ON w.id::text = ch.payload -> 'fields' ->> 'work_order_id'
+    WHERE ch.change_id = c.change_id AND w.site_id = c.site_id)
   WHEN 'request' THEN (
     SELECT jsonb_build_object('name', r.description, 'state', r.state,
                               'location_id', r.location_id, 'version', r.version)

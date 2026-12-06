@@ -79,8 +79,14 @@ describe("work order priority in the database (#156)", () => {
     const old = new pg.Pool({ connectionString: url.toString() });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
     try {
+      // The migrations before it: later ones build on what it adds (#158
+      // replaces the event constraints it names).
+      const later = fs
+        .readdirSync(migrationsDir)
+        .filter((f) => f.endsWith(".sql") && f > PRIORITY_MIGRATION)
+        .sort();
       for (const file of fs.readdirSync(migrationsDir))
-        if (file.endsWith(".sql") && file !== PRIORITY_MIGRATION)
+        if (file.endsWith(".sql") && file < PRIORITY_MIGRATION)
           fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
       await migrate(old, dir);
       const made = await withActor(old, PLANNER, async (tx) => {
@@ -126,7 +132,7 @@ describe("work order priority in the database (#156)", () => {
         return { onPress, unscored, onHall };
       });
 
-      assert.deepEqual(await migrate(old), [PRIORITY_MIGRATION]);
+      assert.deepEqual(await migrate(old), [PRIORITY_MIGRATION, ...later]);
       const read = async (id: string) =>
         (
           await old.query<WorkOrder>("SELECT * FROM work_order WHERE id = $1", [

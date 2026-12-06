@@ -22,14 +22,17 @@ import {
   commandFields,
   conflictFieldLabel,
   criticalityLevels,
+  DEFAULT_HOLD_REASONS,
   defaultPrioritySetting,
   firstNameOf,
+  type HoldReason,
   isRole,
   type NameplateLedgerField,
   nameplateAiLine,
   nameplateAiSummary,
   nameplateFieldId,
   nameplateWasRead,
+  parseHoldReasons,
   parseNameplateLedger,
   parsePrioritySetting,
   priorities,
@@ -126,7 +129,7 @@ const DOCUMENT_OWNER_SQL = `hum_document_owner(CASE WHEN e.table_name = 'documen
 
 /** A site's settings: their entries are about the site, kind Settings. */
 const SITE_SETTING_SQL =
-  "('site_ai_setting', 'site_priority_setting', 'site_shift', 'site_crew')";
+  "('site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_shift', 'site_crew')";
 
 const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
@@ -181,12 +184,13 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'location' THEN 'Locations' WHEN 'asset_type' THEN 'Asset types'
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
   WHEN 'site_ai_setting' THEN 'Settings'
-  WHEN 'site_priority_setting' THEN 'Settings'
+  WHEN 'site_priority_setting' THEN 'Settings' WHEN 'site_hold_reasons' THEN 'Settings'
   WHEN 'site_shift' THEN 'Settings' WHEN 'site_crew' THEN 'Settings'
   WHEN 'sync_conflict' THEN 'Conflicts and review'
   WHEN 'sync_change' THEN 'Conflicts and review'
   WHEN 'equipment_flag' THEN 'Flags'
   WHEN 'work_order' THEN 'Work orders' WHEN 'media' THEN 'Work orders'
+  WHEN 'work_order_time' THEN 'Work orders'
   WHEN 'request' THEN 'Work orders'
   WHEN 'document' THEN 'Documents' WHEN 'document_version' THEN 'Documents'
   WHEN 'document_note' THEN 'Documents'
@@ -195,7 +199,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
 /** The Activity kind of an entry; `changed` is its changed columns. */
 const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
-  WHEN e.table_name IN ('work_order', 'media', 'request') THEN 'Work'
+  WHEN e.table_name IN ('work_order', 'media', 'work_order_time', 'request') THEN 'Work'
   WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN 'Documents'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
@@ -227,6 +231,22 @@ interface Viewer {
 
 const mayReadCompanyDocumentNotes = ({ company }: HeldRoles) =>
   mayDo({ company, site: [] }, "editDocuments");
+
+/**
+ * Time a person logged inside a hold that wasn't undone (#158): time added
+ * by hand that overlaps it, or their own start or stop that falls in it.
+ */
+const WHILE_ON_HOLD_SQL = `(e.table_name = 'work_order_time'
+  AND e.action = 'create' AND e.after_value ->> 'hold_id' IS NULL
+  AND EXISTS (
+    SELECT 1 FROM work_order_hold h
+    WHERE h.work_order_id = e.subject_uuid
+      AND h.end_kind IS DISTINCT FROM 'undone'
+      AND h.started_at < coalesce((e.after_value ->> 'ended_at')::timestamptz,
+                                  (e.after_value ->> 'started_at')::timestamptz)
+      AND coalesce(h.ended_at, 'infinity'::timestamptz)
+          > coalesce((e.after_value ->> 'started_at')::timestamptz,
+                     (e.after_value ->> 'ended_at')::timestamptz)))`;
 
 interface Row {
   id: string;
@@ -261,6 +281,7 @@ interface Row {
   current_name: string | null;
   actor_email: string | null;
   company_wide: boolean;
+  while_on_hold: boolean | null;
 }
 
 /** SQL text with numbered parameters. */
@@ -313,7 +334,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN 'person'
            WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
-           WHEN e.table_name = 'media' THEN 'work_order'
+           WHEN e.table_name IN ('media', 'work_order_time') THEN 'work_order'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).kind
@@ -327,7 +348,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
              THEN e.after_value ->> 'person_id'
            WHEN e.table_name IN ${SITE_SETTING_SQL}
              THEN e.after_value ->> 'site_id'
-           WHEN e.table_name = 'media' THEN e.after_value ->> 'work_order_id'
+           WHEN e.table_name IN ('media', 'work_order_time') THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).id::text
@@ -348,7 +369,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
         OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean
                 ELSE ${editsSiteDocuments}::boolean END)
       AND ((e.site_id = ${site}::uuid
-            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_shift', 'site_crew', 'label_print', 'equipment_flag', 'work_order', 'media',
+            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_shift', 'site_crew', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time',
                                  'document', 'document_version', 'document_note')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state'))
@@ -479,7 +500,7 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
   to_char(e.sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at,
   e.subject_table, e.subject_id, e.changed, e.kind, e.activity,
   e.source_label AS source, e.code, e.label, e.actor_name, e.actor_role,
-  e.actor_company_role, e.company_wide,
+  e.actor_company_role, e.company_wide, ${WHILE_ON_HOLD_SQL} AS while_on_hold,
   coalesce(ev.kind, wev.kind) AS event_kind,
   coalesce(ev.reason, wev.reason) AS event_reason,
   coalesce(ev.role, wev.role) AS event_role,
@@ -875,6 +896,7 @@ function fieldsOf(
   }
   if (row.table_name === "site_ai_setting") return aiFields(row, show);
   if (row.table_name === "site_priority_setting") return priorityFields(row);
+  if (row.table_name === "site_hold_reasons") return holdReasonFields(row);
   if (row.table_name === "site_member")
     return [
       {
@@ -1044,6 +1066,27 @@ function priorityFields(row: Row): AuditField[] {
   return fields;
 }
 
+/** Each hold reason added, renamed, retired or restored, in words (#158). */
+function holdReasonFields(row: Row): AuditField[] {
+  const read = (value: Record<string, unknown> | null) =>
+    parseHoldReasons({ reasons: value?.reasons ?? DEFAULT_HOLD_REASONS })
+      ?.reasons ?? [...DEFAULT_HOLD_REASONS];
+  const was = new Map(read(row.before_value).map((r) => [r.key, r]));
+  const fields: AuditField[] = [];
+  const state = (r: HoldReason) =>
+    r.retired_at === null ? r.name : `${r.name} (retired)`;
+  for (const r of read(row.after_value)) {
+    const old = was.get(r.key);
+    if (!old || state(old) !== state(r))
+      fields.push({
+        name: "Hold reason",
+        before: old ? state(old) : null,
+        after: state(r),
+      });
+  }
+  return fields;
+}
+
 const onOff = (value: unknown) => (value === false ? "Off" : "On");
 
 function aiFields(row: Row, show: Show): AuditField[] {
@@ -1132,6 +1175,9 @@ const EVENT_ACTIONS: Record<string, string> = {
   closed: "Work order closed",
   reopened: "Work order reopened",
   priority_changed: "Priority changed",
+  held: "Put on hold",
+  resumed: "Resumed",
+  hold_undone: "Hold undone",
   state: "State changed",
   move: "Moved",
   retire: "Retired",
@@ -1242,6 +1288,19 @@ function actionOf(row: Row, viewer: Viewer): string {
       return "AI settings changed";
     case "site_priority_setting":
       return "Work priority changed";
+    case "site_hold_reasons":
+      return "Hold reasons changed";
+    case "work_order_time": {
+      const onHold = row.while_on_hold ? " · logged while on hold" : "";
+      if (after.kind === "start") return `Timer started${onHold}`;
+      if (after.kind === "manual") return `Time added${onHold}`;
+      if (after.stop_reason === "hold" || after.hold_id)
+        return "Timer stopped by On hold";
+      if (after.stop_reason === "switched")
+        return `Timer paused for another work order${onHold}`;
+      if (after.stop_reason === "completed") return "Timer stopped by Complete";
+      return `Timer stopped${onHold}`;
+    }
     case "site_shift":
     case "site_crew": {
       const thing = row.table_name === "site_shift" ? "Shift" : "Crew";

@@ -1,18 +1,27 @@
 import {
   applyWorkOrderCommands,
   assetWork,
+  defaultHoldReasons,
   defaultPrioritySetting,
   finishBy,
+  type HoldableStatus,
+  type HoldReasons,
+  holdNoteProblem,
+  isHoldable,
   isUrgency,
+  liveHoldReasons,
   moveNeedsDayAndShift,
   moveReasonProblem,
   type NewWorkOrder,
   nextStatus,
   optionalText,
+  type PersonStopReason,
   type PlanChanges,
   type PlanProblem,
   type PriorityChange,
   type PrioritySetting,
+  parseHoldCommand,
+  parseHoldReasons,
   parsePriorityChange,
   parsePrioritySetting,
   parseReadinessCommand,
@@ -21,6 +30,7 @@ import {
   priorityLevel,
   priorityOf,
   type ReadinessCommand,
+  type ReasonProblem,
   readinessNoteProblem,
   type SiteCrew,
   type SitePerson,
@@ -28,23 +38,30 @@ import {
   siteCrewOf,
   sitePersonOf,
   siteShiftOf,
+  type TimeSheet,
   type TreeAsset,
+  timeSheet,
   type WorkOrder,
   type WorkOrderActor,
   type WorkOrderChanges,
   type WorkOrderEvent,
   type WorkOrderField,
+  type WorkOrderHold,
   type WorkOrderMove,
   type WorkOrderProblem,
+  type WorkOrderTime,
   type WorkSubType,
   workOrderEventOf,
   workOrderFieldsProblem,
+  workOrderHoldOf,
   workOrderOf,
   workOrderPlanOf,
+  workOrderTimeOf,
   workSubTypeOf,
 } from "@hum/session";
 import type { Json, RefusalReason } from "@hum/sync";
 import type { DeviceStore, SyncState } from "@hum/sync/device";
+import { newDeviceId } from "../auth/device-id.ts";
 
 const TABLE = "work_order";
 
@@ -93,6 +110,8 @@ export function workOrdersOf(
   orders: WorkOrderNode[];
   pending: WorkOrderEvent[];
   setting: PrioritySetting;
+  /** Every hold at the site as shown, queued ones `pending` (#158). */
+  holds: WorkOrderHold[];
 } {
   const setting = prioritySettingOf(store, siteId);
   const made = new Map<string, string>();
@@ -185,7 +204,8 @@ export function workOrdersOf(
       change.site_id === siteId
         ? (parseWorkOrderMove(change.fields) ??
           parsePriorityChange(change.fields) ??
-          parseReadinessCommand(change.fields))
+          parseReadinessCommand(change.fields) ??
+          parseHoldCommand(change.fields))
         : null;
     return command
       ? [
@@ -198,11 +218,22 @@ export function workOrdersOf(
         ]
       : [];
   });
-  const shown = applyWorkOrderCommands(nodes, commands, actor, setting.targets);
+  const shown = applyWorkOrderCommands(
+    nodes,
+    commands,
+    actor,
+    setting.targets,
+    {
+      reasons: holdReasonsOf(store, siteId).reasons,
+      holds: pulledHolds(store).filter((h) => h.site_id === siteId),
+      personId: actor.id,
+    },
+  );
   return {
     orders: shown.orders,
     pending: [...pending, ...shown.events],
     setting,
+    holds: shown.holds,
   };
 }
 
@@ -423,4 +454,182 @@ export function planWorkOrder(
   if (Object.keys(changes).length > 0)
     store.update(TABLE, id, changes as Record<string, Json>);
   return { ok: true, id };
+}
+
+// On hold and each person's time on the phone (#158). Holds, resumes and
+// undos queue as whole work order commands; time entries queue as creates.
+// Both work with no signal.
+
+const HOLD_TABLE = "work_order_hold";
+const TIME_TABLE = "work_order_time";
+
+/** The site's hold reasons as the phone last pulled them, else WO rule 9's. */
+export function holdReasonsOf(store: DeviceStore, siteId: string): HoldReasons {
+  const row = store
+    .records("site_hold_reasons")
+    .find((r) => r.site_id === siteId && !r.data.deleted_at);
+  return (
+    (row && parseHoldReasons({ ...row.data, version: row.version })) ??
+    defaultHoldReasons
+  );
+}
+
+function pulledHolds(store: DeviceStore): WorkOrderHold[] {
+  return store
+    .records(HOLD_TABLE)
+    .map((r) => workOrderHoldOf(r.data))
+    .filter((h): h is WorkOrderHold => h !== null);
+}
+
+/** Everyone's time on a work order, queued entries included. */
+export function timeEntriesOf(
+  store: DeviceStore,
+  workOrderId: string,
+): WorkOrderTime[] {
+  const made = new Map<string, string>();
+  for (const { change } of store.outbox())
+    if (change.table === TIME_TABLE && change.op === "create")
+      made.set(change.record_id, change.made_at);
+  return store
+    .records(TIME_TABLE)
+    .filter((r) => r.data.work_order_id === workOrderId)
+    .map((r) =>
+      workOrderTimeOf({
+        ...r.data,
+        id: r.id,
+        site_id: r.site_id,
+        hold_id: r.data.hold_id ?? null,
+        created_by: r.data.created_by ?? r.data.person_id,
+        created_at: r.data.created_at ?? made.get(r.id),
+      }),
+    )
+    .filter((t): t is WorkOrderTime => t !== null);
+}
+
+/**
+ * A work order's time sheet as the phone shows it: pulled and queued time,
+ * with every hold as shown (`workOrdersOf().holds`), so a queued hold stops
+ * the timers that ran when it began.
+ */
+export function timeSheetOf(
+  store: DeviceStore,
+  workOrderId: string,
+  holds: readonly WorkOrderHold[],
+  now: string,
+): TimeSheet {
+  return timeSheet(
+    timeEntriesOf(store, workOrderId),
+    holds.filter((h) => h.work_order_id === workOrderId),
+    now,
+  );
+}
+
+export type HoldResult =
+  | { ok: true; hold_id: string; change_id: string }
+  | { ok: false; field: "note"; problem: ReasonProblem }
+  | { ok: false; problem: "reason_not_offered" | "not_holdable" };
+
+/** Queues putting a work order on hold with a reason from the site's list. */
+export function putOnHold(
+  store: DeviceStore,
+  order: { id: string; site_id: string; status: string },
+  reasonKey: string,
+  note: string | null,
+  newId: () => string = () => newDeviceId(),
+): HoldResult {
+  if (!isHoldable(order.status)) return { ok: false, problem: "not_holdable" };
+  const offered = liveHoldReasons(holdReasonsOf(store, order.site_id).reasons);
+  if (!offered.some((r) => r.key === reasonKey))
+    return { ok: false, problem: "reason_not_offered" };
+  const problem = holdNoteProblem(note);
+  if (problem) return { ok: false, field: "note", problem };
+  const holdId = newId();
+  const change_id = store.command(TABLE, order.id, {
+    kind: "hold",
+    from: order.status as HoldableStatus,
+    hold_id: holdId,
+    reason_key: reasonKey,
+    note: note?.trim() ? note.trim() : null,
+  });
+  return { ok: true, hold_id: holdId, change_id };
+}
+
+/** Queues resuming: back to the status the hold left (WO rule 24). */
+export function resumeWork(
+  store: DeviceStore,
+  workOrderId: string,
+  holdId: string,
+): string {
+  return store.command(TABLE, workOrderId, { kind: "resume", hold_id: holdId });
+}
+
+/**
+ * Undo after putting on hold (#158). While the hold hasn't started
+ * uploading and nothing was queued on the work order after it, it is taken
+ * back and nothing reaches Hum (`withdrawn`). Once it is on its way, Undo
+ * goes to Hum as a command, which Hum judges within its Undo time
+ * (`queued`). With something queued after it, Undo is refused and Resume
+ * is the way back (`refused`).
+ */
+export function undoHold(
+  store: DeviceStore,
+  hold: { change_id: string; work_order_id: string; hold_id: string },
+): "withdrawn" | "queued" | "refused" {
+  const outbox = store.outbox();
+  const mine = outbox.find((e) => e.change.change_id === hold.change_id);
+  const later = outbox.some(
+    (e) =>
+      mine !== undefined &&
+      e.seq > mine.seq &&
+      e.state !== "sent" &&
+      (e.change.record_id === hold.work_order_id ||
+        (e.change.table === TIME_TABLE &&
+          e.change.fields.work_order_id === hold.work_order_id &&
+          e.change.fields.kind !== "manual")),
+  );
+  if (later) return "refused";
+  if (store.withdraw(hold.change_id)) return "withdrawn";
+  store.command(TABLE, hold.work_order_id, {
+    kind: "undo_hold",
+    hold_id: hold.hold_id,
+  });
+  return "queued";
+}
+
+export type TimeResult =
+  | { ok: true; id: string }
+  | { ok: false; problem: "time_invalid" };
+
+/**
+ * Queues the person's own time: a timer start or stop at the phone's time,
+ * or a stretch added by hand (only ever added, never trimmed). A stop says
+ * why: by the person, unless they switched to another work order (#161).
+ */
+export function logTime(
+  store: DeviceStore,
+  order: { id: string; site_id: string },
+  personId: string,
+  entry:
+    | { kind: "start"; at: string }
+    | { kind: "stop"; at: string; reason?: PersonStopReason }
+    | { kind: "manual"; started_at: string; ended_at: string },
+): TimeResult {
+  const fields: Record<string, Json> =
+    entry.kind === "manual"
+      ? { started_at: entry.started_at, ended_at: entry.ended_at }
+      : entry.kind === "start"
+        ? { started_at: entry.at }
+        : { ended_at: entry.at, stop_reason: entry.reason ?? "stopped_by_me" };
+  if (entry.kind === "manual") {
+    const length = Date.parse(entry.ended_at) - Date.parse(entry.started_at);
+    if (!(length > 0 && length <= 24 * 60 * 60 * 1000))
+      return { ok: false, problem: "time_invalid" };
+  }
+  const { record_id } = store.create(TIME_TABLE, order.site_id, {
+    work_order_id: order.id,
+    person_id: personId,
+    kind: entry.kind,
+    ...fields,
+  });
+  return { ok: true, id: record_id };
 }
