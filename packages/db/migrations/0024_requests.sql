@@ -158,7 +158,7 @@ ALTER TABLE media
   ADD CONSTRAINT media_request_photo CHECK (request_id IS NULL OR kind = 'photo');
 CREATE INDEX media_request_idx ON media (request_id) WHERE request_id IS NOT NULL;
 
--- As 0021, plus requests: a request's photo comes from the request's own
+-- As 0022_media_missing, plus requests: a request's photo comes from the request's own
 -- sender while it is Sent, within the site's photo limit (Roles rule 7).
 CREATE OR REPLACE FUNCTION hum_media_rules() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -189,7 +189,7 @@ BEGIN
       IF NOT FOUND OR orders.deleted_at IS NOT NULL OR orders.site_id <> NEW.site_id THEN
         RAISE EXCEPTION 'media_work_order_missing';
       END IF;
-      IF orders.status IN ('closed', 'cancelled') THEN
+      IF orders.status = 'cancelled' THEN
         RAISE EXCEPTION 'work_order_locked';
       END IF;
     END IF;
@@ -201,6 +201,11 @@ BEGIN
     NEW.purged_at := NULL;
     NEW.purge_reason := NULL;
     NEW.deleted_at := NULL;
+    NEW.missing_at := NULL;
+    NEW.missing_by := NULL;
+    NEW.missing_by_name := NULL;
+    NEW.missing_by_role := NULL;
+    NEW.missing_reason := NULL;
     RETURN NEW;
   END IF;
 
@@ -215,6 +220,37 @@ BEGIN
          AND (NEW.purged_at, NEW.purge_reason) IS DISTINCT FROM (OLD.purged_at, OLD.purge_reason))
      OR (NEW.deleted_at IS NOT NULL AND NEW.purged_at IS NULL) THEN
     RAISE EXCEPTION 'media_fixed';
+  END IF;
+
+  IF OLD.missing_at IS NULL AND NEW.missing_at IS NOT NULL THEN
+    IF OLD.request_id IS NOT NULL THEN
+      RAISE EXCEPTION 'media_work_order_missing';
+    END IF;
+    IF OLD.deleted_at IS NOT NULL OR OLD.purged_at IS NOT NULL
+       OR NEW.deleted_at IS NOT NULL OR NEW.purged_at IS NOT NULL THEN
+      RAISE EXCEPTION 'media_gone';
+    END IF;
+    IF OLD.verified_at IS NOT NULL OR NEW.verified_at IS NOT NULL THEN
+      RAISE EXCEPTION 'media_verified';
+    END IF;
+    SELECT * INTO orders FROM work_order WHERE id = OLD.work_order_id FOR SHARE;
+    IF orders.status IN ('closed', 'cancelled') THEN
+      RAISE EXCEPTION 'work_order_locked';
+    END IF;
+    NEW.missing_at := now();
+    NEW.missing_by := actor;
+    NEW.missing_by_name := hum_actor_name(actor);
+    NEW.missing_by_role := nullif(current_setting('hum.actor_role', true), '');
+  ELSIF OLD.missing_at IS NOT NULL AND NEW.missing_at IS NULL THEN
+    IF OLD.verified_at IS NOT NULL OR NEW.verified_at IS NULL THEN
+      RAISE EXCEPTION 'media_fixed';
+    END IF;
+  ELSIF (NEW.missing_at, NEW.missing_by, NEW.missing_by_name, NEW.missing_by_role,
+         NEW.missing_reason)
+        IS DISTINCT FROM
+        (OLD.missing_at, OLD.missing_by, OLD.missing_by_name, OLD.missing_by_role,
+         OLD.missing_reason) THEN
+    RAISE EXCEPTION 'media_already_missing';
   END IF;
 
   IF OLD.verified_at IS NULL AND NEW.verified_at IS NOT NULL THEN
