@@ -156,7 +156,7 @@ export interface NewAsset extends Nameplate {
 
 /**
  * The create body the API takes: a `NewAsset`, and the nameplate reading its
- * values were checked against (#178). Phone sync sends a plain `NewAsset`.
+ * values were checked against (#178). Phone sync carries the same reference beside its record fields.
  */
 export interface NewAssetRequest extends NewAsset {
   nameplate?: NameplateInput;

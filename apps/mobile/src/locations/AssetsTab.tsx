@@ -33,6 +33,7 @@ import {
 import { OptionSheet, Tabs } from "../asset-types/ui";
 import { AssetDetails, AssetRow, assetPill } from "../assets/AssetDetails";
 import { AssetForm } from "../assets/AssetForm";
+import type { NameplateApi } from "../assets/nameplate-api.ts";
 import { assetCopy, criticalityCopy, lifecycleCopy } from "../assets/copy.ts";
 import {
   ArrivalNote,
@@ -105,6 +106,7 @@ export interface AssetsData {
   assets: readonly AssetNode[];
   /** Null until a type catalog has been fetched on this phone. */
   types: readonly AssetType[] | null;
+  nameplateReader?: NameplateApi;
   /** The site's first download is still running. */
   loading: boolean;
   edit: ((edit: LocationEdit) => EditResult) | null;
@@ -1125,7 +1127,8 @@ export function AssetsTab({
           locationId={formLocation.id}
           tree={assetTree}
           types={data.types}
-          offline={status.connection === "offline"}
+          nameplateReader={data.nameplateReader}
+          offline={status.connection !== "online"}
           onSave={data.editAsset}
           onClose={cancel}
           onSaved={assets.openAsset}

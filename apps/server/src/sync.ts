@@ -50,7 +50,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
-import { type AssetCommandError, applyAssetCommand } from "./assets.ts";
+import { type AssetCommandError, applyAssetCommand, assetCreateValues, insertAsset, readNewAsset } from "./assets.ts";
 import type { Identity } from "./auth.ts";
 import {
   conflictVisibility,
@@ -264,6 +264,14 @@ function flagRefusal(change: Change, result: FlagCommandError): Receipt {
     default:
       return refuse(change, "invalid", result.error);
   }
+}
+
+async function createReviewedAsset(tx: ActorTx, personId: string, change: Change) {
+  const input = readNewAsset(change.fields);
+  if ("error" in input) return input;
+  const stored = assetCreateValues(change.site_id, input);
+  if ("error" in stored) return stored;
+  return insertAsset(tx, personId, change.record_id, stored, change.nameplate);
 }
 
 /** A device's fields as pg sends them: a list as JSON (jsonb), never a Postgres array. */
@@ -541,11 +549,14 @@ export function createSyncService({
     change: Change,
   ): Promise<Receipt> {
     if (change.op === "create") {
-      const created = await createRecord(tx, entry.table, {
+      const created = change.nameplate
+        ? await createReviewedAsset(tx, who.person_id, change)
+        : await createRecord(tx, entry.table, {
         ...forDb(change.fields),
         id: change.record_id,
         ...(entry.scope === "site_id" ? { site_id: change.site_id } : {}),
       });
+      if ("error" in created) return refuse(change, "invalid", created.error);
       return {
         change_id: change.change_id,
         outcome: "applied",

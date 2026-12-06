@@ -79,7 +79,9 @@ function oneOf<T extends string>(
 
 function parseField(value: unknown, path: string): AuditField {
   const o = object(value, path);
+  const mark = o.nameplate;
   return {
+    ...(mark === "confirmed" || mark === "edited" || mark === "cleared" || mark === "typed" || mark === "also" ? { nameplate: mark } : {}),
     name: str(o, "name", path),
     before: strOrNull(o, "before", path),
     after: strOrNull(o, "after", path),
@@ -95,6 +97,7 @@ export function parseAuditEntry(
   if (!Array.isArray(fields)) throw new Error(`${path}.fields is not a list`);
   const role = o.actorRole;
   const email = o.actorEmail;
+  const ai = o.ai == null ? null : object(o.ai, `${path}.ai`);
   return {
     id: str(o, "id", path),
     table: str(o, "table", path),
@@ -122,6 +125,7 @@ export function parseAuditEntry(
     clockAhead: bool(o, "clockAhead"),
     source: oneOf(auditSources, o.source, `${path}.source`),
     reason: strOrNull(o, "reason", path),
+    ...(ai ? { ai: { line: str(ai, "line", `${path}.ai`), summary: str(ai, "summary", `${path}.ai`) } } : {}),
   };
 }
 

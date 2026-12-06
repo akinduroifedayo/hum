@@ -109,6 +109,20 @@ export interface NameplateInput {
   cleared: boolean;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function parseNameplateInput(value: unknown): NameplateInput | null {
+  if (
+    !isObject(value) ||
+    Object.keys(value).sort().join() !== "cleared,reading_id" ||
+    typeof value.reading_id !== "string" ||
+    !UUID.test(value.reading_id) ||
+    typeof value.cleared !== "boolean"
+  )
+    return null;
+  return { reading_id: value.reading_id.toLowerCase(), cleared: value.cleared };
+}
+
 /**
  * What became of one field Hum read or tried to: `confirmed` as read,
  * `edited`, `cleared` with Clear what Hum read, or, for a field Hum couldn't

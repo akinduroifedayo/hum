@@ -14,7 +14,7 @@ import {
   commandReason,
   isAssetState,
   type Nameplate,
-  type NewAsset,
+  type NewAssetRequest,
   parseAssetCommand,
   sameAnswers,
   scoredBy,
@@ -202,7 +202,7 @@ export function placeNamesOf(
 }
 
 export type AssetEdit =
-  | { kind: "add"; input: Omit<NewAsset, "id"> }
+  | { kind: "add"; input: Omit<NewAssetRequest, "id"> }
   | { kind: "edit"; id: string; changes: AssetChanges };
 
 export type AssetEditResult =
@@ -218,7 +218,7 @@ export function editAssets(
   edit: AssetEdit,
 ): AssetEditResult {
   if (edit.kind === "add") {
-    const input = edit.input;
+    const { nameplate, ...input } = edit.input;
     // The parent as the person sees it, queued moves included.
     const parent =
       input.parent_id === null
@@ -239,7 +239,7 @@ export function editAssets(
       ...input,
       location_id: location.id,
       state: input.state ?? "in_service",
-    });
+    }, nameplate);
     return { ok: true, id: record_id };
   }
   const current = store.record(TABLE, edit.id);

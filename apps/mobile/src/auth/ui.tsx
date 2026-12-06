@@ -97,7 +97,7 @@ export function PrimaryButton({
   loading?: boolean;
   disabled?: boolean;
   /** `destructive` is the redline fill for an action that ends something. */
-  tone?: "primary" | "destructive";
+  tone?: "primary" | "ai-confirm" | "destructive";
   onPress: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
@@ -116,7 +116,7 @@ export function PrimaryButton({
         {
           minHeight: look[platform].primary,
           borderRadius: ios ? radius.lg : radius.pill,
-          backgroundColor: destructive ? colors.redline : colors.ctaPrimaryBg,
+          backgroundColor: destructive ? colors.redline : tone === "ai-confirm" ? colors.aiConfirmBg : colors.ctaPrimaryBg,
           opacity: disabled ? disabledOpacity : 1,
         },
       ]}
