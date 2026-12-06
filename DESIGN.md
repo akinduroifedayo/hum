@@ -1543,6 +1543,53 @@ Round 1 review source. Made in Paper with the Design System and Mobbin Best Prac
 
 **Product reference captures (150-68).** MaintainX Workload supplies the crew/date capacity reading order and explicit non-working slots. UpKeep Schedule Risks shows how to name conflicts before a change. Limble Scheduling Suggestions shows asset grouping and the value of opening a proposal independently. Hum keeps its own shift-based schedule, status steps and explicit confirmation. [MaintainX Workload](https://help.getmaintainx.com/schedule-work-in-the-workload-view) · [UpKeep Scheduler](https://help.onupkeep.com/en/articles/11612702-how-to-use-the-scheduler-in-upkeep) · [Limble Resource Planning](https://help.limblecmms.com/en/articles/12082843-how-to-use-resource-planning).
 
+### Crews & Shifts, Plan Block and Scheduling (#157)
+
+The first build of crews, shifts, assignment and scheduling ([#157](https://github.com/akinduroifedayo/hum/issues/157), PR [#306](https://github.com/akinduroifedayo/hum/pull/306)). Source: the design review on PR #306 at `c58267f` ([verdict](https://github.com/akinduroifedayo/hum/pull/306#issuecomment-7459375436)), [WO rules 7–8](specs/hum-v1.md#work-order-rules), Sites rule 10 and the role row `Set up crews, shifts and rotations`. The planner week stays as #150 above. Until #299/#303 land, build on the current shell; the sizes, tokens and narrow rules below apply on either shell.
+
+- **Settings › Crews & shifts page.** Title, one help line (`Shifts and crews belong to <site>. Planners schedule work to a day and shift.`), and mono `Site time zone: <zone>`. Then two sections, `Shifts` then `Crews`, each with a secondary `Add shift` / `Add crew` (plus icon) on the right of its heading. Each shift or crew is a plate (radius `12px`, `16px` padding, `8px` gap between plates). No coloured edge, no border in light.
+  - **Shift plate:** name (`row-title`), then mono `06:00–14:00` or `18:00–06:00 next day` · pattern (`Mon–Fri` or `4 on / 4 off`) · `Takes effect <day date>`, then the shift strip.
+  - **Crew plate:** name, then `Default shift: <shift> · N members`, then members' names (`body`, `--text-secondary`), wrapping at spaces.
+  - **Actions:** secondary `Edit` + `Archive`, `36px` high, `8px` gap. On wide web they sit top-right. Below `768px` they move to one row under the meta, left-aligned, `44px` high, so the meta keeps the full plate width. Archive never deletes.
+  - **Read-only view:** roles outside Planner, Supervisor, Manager and Admin get the same page with no `Add`, `Edit` or `Archive`. One muted line under the time zone reads `Only a planner, supervisor, manager or admin changes crews and shifts.` They reach it from the Plan block's `Crews and shifts` link; only Admins have the Settings tray.
+- **Shift strip.** It shows the days the shift works, starting today, in the site time zone. Each cell is recess (`--bg-tray`), radius `6px`, `4px` gap, three centred lines: day name (Geist `12px`), date (mono `13px`) and `On` / `Off` (`12px`). An `On` cell is a white plate cell (`--bg-sheet` + `1px` `--border-strong`) with `--text-primary` at `600`. `Off` stays recess with `--text-muted`. The strip stays neutral because colour is reserved for status (Functional Signal Rule). The word always carries the state. No edge or side stripe on any cell, including the first day of a run.
+  - **Wide web (`≥768px`):** 14 days in one row, equal columns.
+  - **Narrow web (`<768px`) and phones: one week at a time.** A pager row above the strip: `‹` button, the range (`Mon 7 – Sun 13 Dec`, Geist `13px / 600`), `›` button. Buttons are `44px` targets with `aria-label` `Previous week` / `Next week`. Below it, 7 equal cells, min `38px` wide. It opens on the week holding today. The pager steps a week at a time with no animation (Reduce Motion is the same). The range is `aria-live="polite"`. Never squeeze 14 cells into a phone width: labels must not touch.
+- **Plan block on the work order page.** Heading `Plan`, with the trailing action `Assign and schedule…` (secondary) for roles that may plan. Others see the muted line `Only the planner changes it.` Fields, label (`meta`) over value (`body`):
+  - `Day and shift`: `Mon 7 Dec · Day shift`, then mono `06:00–14:00 · start time not set` or `· starts 07:30`. Values: `Not scheduled` (muted) or the amber marker.
+  - `Estimated duration`: mono `2.5 h`.
+  - `Lead`: the accountable technician, or `No lead yet` (muted).
+  - `With`: other technicians, then `Crew: <name>`, then the muted note `Each person logs their own time`, then the link `Crews and shifts`. Empty: `Nobody else yet`.
+  - Wide web: a 4-column grid. **Below `768px`: one column**, each label/value pair full width, in the order Day and shift, Lead, With, Estimated duration, `12px` between pairs. Values wrap at spaces only.
+- **Assign and schedule pick.** It opens from the Plan block action and whenever someone moves a work order to `Scheduled` without a day and shift. The status menu's `Scheduled` item says `Asks for a day and shift first.`
+  - **Layout:** web dialog `560px`; title `Schedule WO-0002`; help line `Scheduled work needs a day and a shift. Pick both, then it moves to Scheduled.`
+  - **Fields:** `Lead` (select), `Other technicians` (checkboxes, wrapping; the lead is never listed), `Crew` (select, `No crew` default), then `Day` + `Shift` side by side (stacked below `400px`), then `Start time` with `Optional`. Under `Shift`, once one is picked, a muted helper: `Day shift works Mon–Fri, 06:00–14:00`.
+  - **Footer:** `Cancel` + primary `Schedule`, pinned in a hairline-topped footer. Below `768px` the pick is a full-screen sheet with the same pinned footer.
+  - **Error states:** field errors in `--signal-redline-text` with the circle-bang icon, under the field. Focus moves to the first error on submit.
+    - Day without shift: `Pick a shift for this day.` (and the reverse, `Pick a day for this shift.`)
+    - Shift off that day: `Night shift is off on Mon 14 Dec. It works Wed 9 – Sat 12 and Thu 17 – Sat 19.`
+    - Archived shift or crew: `This shift was archived. Pick another.`
+    - Person no longer at the site: they stay listed and checked, with `No longer at this site`, so they can be removed.
+    - Server refusal or save failure: an inline note above the footer (`Hum couldn’t save this. Try again.`) that keeps every input.
+    - Version clash: `Someone changed this work order since you opened it. Close and try again.`
+- **Amber marker `Needs a day and shift`.** For existing `Scheduled` work with no day and shift (not rewritten; its next edit must set both). It is a 14px warning triangle + the words `Needs a day and shift` in `--signal-amber-text`, `6px` gap, Geist `13px / 600`. It never appears as colour or icon alone, and gets no pill border and no edge stripe. The same marker appears in the list's Day and shift slot, the Plan block's `Day and shift` value, the list card meta and the phone Plan group. Accessible name: `Needs a day and shift`.
+- **Work order list.**
+  - **Wide web:** columns `ID | Work order | Status | Priority | Type | Day and shift | Lead`. `Day and shift` reads `Mon 7 Dec · Day shift`, `Not scheduled` (muted) or the marker; `Lead` reads a name or `No lead yet` (muted).
+  - **Narrow web (`<768px`) and phones: two-line rows, never a table, never sideways scroll.**
+    - Line 1: the title (Geist `15px / 600`), wrapping at spaces only.
+    - Line 2: mono `WO-0003 · AST-0001`, then `·` and the day and shift, or the marker.
+    - Line 3 (muted `13px`): the lead or `No lead yet`.
+    - Trailing: the status pill in a fixed slot, top-aligned.
+    - Codes get `white-space: nowrap`, so `M-304`, `WO-0003` and `AST-0001` never break. Rows have a `56px` minimum height, `12px` vertical padding and a hairline between rows inside the plate.
+- **States.** Every surface above draws these:
+  - Empty: `No shifts yet` / `No crews yet` with a one-line hint and the `Add` button for editors; the hint only for read-only roles.
+  - Loading: geometry-matched skeletons (static under Reduce Motion).
+  - Load failed: `Couldn’t load crews and shifts` + `Try again`.
+  - Clash: `Another admin changed this since you opened it. Close and try again.`
+  - Long names: 40-character shift and crew names and 6+ members wrap at spaces; never `overflow-wrap: anywhere` on names.
+  - Archived items leave the list but stay readable on work orders that used them.
+  - Phones show the Plan group, the pick and the marker at default and large text.
+
 ### Late Entries & Refused Changes on Work Orders (#153)
 
 Revised for product review. Uses Quiet Flow, [Conflict Inbox (#57)](https://github.com/akinduroifedayo/hum/issues/57), and [Work Order Page & Lifecycle (#144)](https://github.com/akinduroifedayo/hum/issues/144). Authority: [WO rules 18–21 and Foundation rules 13–14](specs/hum-v1.md), [glossary](GLOSSARY.md), and [product review decisions for #153](https://github.com/akinduroifedayo/hum/issues/153#issuecomment-7392163032). Board names start with the platform, then the scenario and appearance. Stock counts and meter readings belong to their later milestones.
