@@ -1,6 +1,6 @@
 # Hum brand and landing page: brief
 
-**Status:** Approved to start by Ife on 2026-12-05. Written by the product lead. Owner: the design lead. Images: the media lead. Benchmark: the researcher. Build: the builder, once the design is approved.
+**Status:** Approved to start by Ife on 2026-12-05. Brand system locked on 2026-12-06. Written by the product lead. Owner: the design lead. Images: the media lead. Benchmark: the researcher. Build: the builder, once the design is approved.
 
 ## Problem
 
@@ -20,8 +20,14 @@ Hum's product is deliberately quiet: black, white and four signal colours (`DESI
 | Brand now, product later. The product stays as it is until the build or pilot is done. The brand then gets applied across the apps in one design pass (the "colour splash"). | Ife | 2026-12-05 |
 | Generated images of people and of the product in use are allowed. Product shots can be placeholders until the screens ship, then swapped for real ones. | Ife | 2026-12-05 |
 | Direction: an A+B mix. A's catalogue is the page structure: each feature is an entry with a product screen beside a numbered table, plus side tabs. B supplies the mark, the colour, the numbered callouts and the notes block. The drawing language is a light accent, not the whole page. | Ife | 2026-12-05 |
-| Colour: petrol leads, but the palette isn't flat. It has supporting accents (for example a purple) used here and there, and none of them clash with the app's status colours. | Ife | 2026-12-05 |
-| Hero: a large branded web app screen (the planner's week) with the phone in front and the pump drawing as a faint line layer behind. Product shots and generated images must look real and well made, never blatantly fake. | Ife | 2026-12-05 |
+| ~~Colour: petrol leads, but the palette isn't flat. It has supporting accents (for example a purple) used here and there, and none of them clash with the app's status colours.~~ Superseded by Violet Enamel (below). | Ife | 2026-12-05 |
+| Hero: a large branded web app screen (the planner's week) with the phone in front. Product shots and generated images must look real and well made, never blatantly fake. ~~The pump drawing as a faint line layer behind~~ is dropped (below). | Ife | 2026-12-05, amended 2026-12-06 |
+| **Brand palette: Violet Enamel.** Violet `#3D2594` carries the message, Lilac `#D7BEFF` the drawings and the reverse mark, Marigold `#F5BD54` the action, Porcelain `#F7F3EC` the daylight ground. Brand colours stay separate from the status colours, which keep their meanings. | Ife | 2026-12-05 |
+| **Logo: the Asset tag** with the Barlow wordmark is signed off as final, with its lockups, clear space, minimum sizes (including the 16 px cut), colour versions and misuse rules. | Ife | 2026-12-06 |
+| **App icon:** Violet ground with a Porcelain tag, so Marigold stays the action colour. | Ife | 2026-12-06 |
+| **Illustration: crew at the machine, in the Plate style.** Flat enamel shapes with ground-colour seams, real roles in correct safety gear, a mixed crew, and machines that rotate (pump, motor, conveyor, panel). No mascot. | Ife | 2026-12-06 |
+| **The pump line drawing and the steady trace are not part of the brand.** They were early explorations and are not to be used as a motif, a hero layer or the default machine. A wave appears only where the app charts a real sensor reading. | Ife | 2026-12-06 |
+| Type, icons, callouts and photos, motion and voice are locked on the design lead's recommendation, as shown in the final brand set ([Paper, R8 page](https://app.paper.design/file/01M948RD737MN62V8KMDMM05RJ/p-7-0)): Barlow Semi Condensed for display from 20 px, Geist for text and UI, JetBrains Mono for codes and readings; outline icons on a 24 grid with filled status icons kept separate; numbered callouts; one Marigold accent per view; status never animates. | Design lead (shown to Ife with the set, no change asked) | 2026-12-06 |
 | People photos: one strong "at the machine" moment partway down the page, not in the hero. | Product lead | 2026-12-05 |
 | Primary call to action: "Get started" (Cloud). Secondary: "Book a demo". The self-host link goes to the repo. Final wording comes with pricing. | Product lead | 2026-12-05 |
 | Plans are shown as Standard and Enterprise with what each includes, and no prices until pricing is decided (`hum-v1.md`, "Free and paid"). | Product lead | 2026-12-05 |
@@ -90,6 +96,14 @@ Hum's product is deliberately quiet: black, white and four signal colours (`DESI
 6. **Quality bar.** Mobile Lighthouse scores at least 95 in every category. Largest Contentful Paint (how fast the main content shows) is under 2.0 s on mobile. The page meets WCAG 2.2 AA (the accessibility standard) and works at 200% zoom. It respects reduced motion.
 7. **Brand works small and large.** The mark is legible at 16 px and as an app icon, works in one colour and in dark mode, and the palette passes AA contrast for text.
 8. **Ife approves** the brand direction (from 2 to 3 real options) before the full system, and the final page before it is built.
+
+## Where it stands (2026-12-06)
+
+- **Brand system: locked** (decisions above). Next, the design lead writes `BRAND.md` from the final set. `DESIGN.md` doesn't change until the colour-splash pass.
+- **Product application plan: in design.** Two app-wide design-system directions on 5 key screens (planner week, work order, asset, technician Today, QR request), light and dark, with motion. Ife picks one. It stays a target until the colour-splash pass.
+- **Parked:** the "Needs you" planner layout (an exceptions-first week view) is a separate product idea. It isn't part of this brief.
+- **Still open, not blocking the system:** trademark search on the mark, print proofs of the label and sticker, a QR scan from a physical print, and a read by plant-floor workers of safety gear and crew diversity before any illustrated scene ships.
+- **Landing page: not started.** The hero shows the branded planner week, so the page follows the product application pick (product lead's ordering call).
 
 ## Order
 
