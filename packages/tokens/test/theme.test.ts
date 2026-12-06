@@ -30,28 +30,48 @@ describe("humTheme", () => {
 });
 
 describe("nativeTextStyle", () => {
-  it("maps roles to the iOS and Android sizes DESIGN.md names", () => {
-    assert.deepEqual(nativeTextStyle("ios", "title-section"), {
-      fontSize: 17,
-      fontWeight: "600",
-    });
-    assert.deepEqual(nativeTextStyle("android", "title-page"), {
-      fontSize: 22,
-      fontWeight: "600",
-    });
-    assert.deepEqual(nativeTextStyle("android", "body"), {
-      fontSize: 14,
-      fontWeight: "400",
-    });
-    assert.deepEqual(nativeTextStyle("ios", "meta"), {
-      fontSize: 12,
-      fontWeight: "500",
-    });
+  it("gives iOS and Android the same brand scale DESIGN.md names", () => {
+    for (const platform of ["ios", "android"] as const) {
+      assert.deepEqual(nativeTextStyle(platform, "title-page"), {
+        fontSize: 25,
+        fontWeight: "700",
+        fontFamily: "Barlow Semi Condensed",
+      });
+      assert.deepEqual(nativeTextStyle(platform, "title-section"), {
+        fontSize: 20,
+        fontWeight: "700",
+        fontFamily: "Barlow Semi Condensed",
+      });
+      assert.deepEqual(nativeTextStyle(platform, "row-title"), {
+        fontSize: 16,
+        fontWeight: "600",
+        fontFamily: "Geist",
+      });
+      assert.deepEqual(nativeTextStyle(platform, "body"), {
+        fontSize: 16,
+        fontWeight: "400",
+        fontFamily: "Geist",
+      });
+      assert.deepEqual(nativeTextStyle(platform, "meta"), {
+        fontSize: 13,
+        fontWeight: "500",
+        fontFamily: "Geist",
+      });
+      assert.deepEqual(nativeTextStyle(platform, "pill"), {
+        fontSize: 16,
+        fontWeight: "600",
+        fontFamily: "Geist",
+      });
+    }
   });
 
   it("gives root screens a large title", () => {
-    assert.equal(nativeTextStyle("ios", "large-title").fontSize, 34);
-    assert.equal(nativeTextStyle("android", "large-title").fontSize, 28);
+    assert.deepEqual(nativeTextStyle("ios", "large-title"), {
+      fontSize: 39,
+      fontWeight: "700",
+      fontFamily: "Barlow Semi Condensed",
+    });
+    assert.equal(nativeTextStyle("android", "large-title").fontSize, 39);
   });
 
   it("renders telemetry in mono with tabular figures", () => {

@@ -56,7 +56,12 @@ export function buttonLook(
           : colors.surface;
   return {
     backgroundColor: fill,
-    color: variant === "secondary" ? colors.textPrimary : colors.ctaPrimaryFg,
+    color:
+      variant === "primary"
+        ? colors.ctaPrimaryFg
+        : variant === "ai-confirm"
+          ? colors.textOnHero
+          : colors.textPrimary,
     borderColor: variant === "secondary" ? colors.hairlineStrong : fill,
     borderWidth: 1,
     borderRadius: radius.md,

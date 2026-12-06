@@ -181,7 +181,7 @@ export function ScanScreen({
     );
 
   const ink = primitives.white;
-  const background = primitives["obsidian-950"];
+  const background = primitives["night-1000"];
   const reticle =
     step.kind !== "result" || step.outcome.outcome === "unknown"
       ? ink
@@ -311,7 +311,7 @@ function ScannerBar({
         styles.top,
         {
           paddingTop: topInset + spacing.sm,
-          backgroundColor: primitives["obsidian-950"],
+          backgroundColor: primitives["night-1000"],
         },
       ]}
     >
