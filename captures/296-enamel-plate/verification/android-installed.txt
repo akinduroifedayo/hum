@@ -1,0 +1,11 @@
+d22aa75242acfe69e6a801511593fcae45574e9e
+Pixel 7 API 35 arm64; Debug native shell built here; release-mode JavaScript served through dedicated proxy.
+Built APK SHA-256: 225ae0a680629f5da72b47595f4ecb6227091bb201dc76fc289f03b493f0e770
+Installed APK SHA-256: 225ae0a680629f5da72b47595f4ecb6227091bb201dc76fc289f03b493f0e770
+host-16 tcp:8081 tcp:8974
+host-16 tcp:4972 tcp:4972
+
+Phone-loaded JS SHA-256: d6fb11631ae4cf73f8320fc88f8edc86288e6e3dea87ebc48ece13ec8e2b8138
+d6fb11631ae4cf73f8320fc88f8edc86288e6e3dea87ebc48ece13ec8e2b8138  /Volumes/Expansion/Development/Build/hum-296-tokens-scratch/after-d22aa75/hum-verify.cxfcMX/evidence/android/bundles/d6fb11631ae4cf73f8320fc88f8edc86288e6e3dea87ebc48ece13ec8e2b8138.bundle
+release proxy on 127.0.0.1:8974 -> Metro 8972
+2026-12-06T13:20:35.437Z d6fb11631ae4cf73f8320fc88f8edc86288e6e3dea87ebc48ece13ec8e2b8138 /.expo/.virtual-metro-entry.bundle?platform=android&dev=false&lazy=false&minify=false&app=com.hum.app&modulesOnly=false&runModule=true&excludeSource=true&sourcePaths=url-server
