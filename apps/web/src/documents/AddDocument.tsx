@@ -49,8 +49,11 @@ export function AddDocument({
   const [titleProblem, setTitleProblem] = useState<string | null>(null);
   const [cap, setCap] = useState(maxBytes);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
-  // The same file keeps its version id, so Try again resumes that upload.
-  const prepared = useRef<{ file: File; value: PreparedFile } | null>(null);
+  const prepared = useRef<{
+    file: File;
+    title: string;
+    value: PreparedFile;
+  } | null>(null);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -82,11 +85,16 @@ export function AddDocument({
       : documentTextProblem(title, MAX_DOCUMENT_TITLE);
     if (problem) return setTitleProblem(words.problems[problem]("title"));
     setPhase({ kind: "sending", percent: 0 });
-    if (prepared.current?.file !== file) {
+    const uploadTitle = title.trim();
+    if (
+      prepared.current?.file !== file ||
+      prepared.current.title !== uploadTitle
+    ) {
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
         prepared.current = {
           file,
+          title: uploadTitle,
           value: await prepareFile(
             { name: file.name, type: file.type, size: file.size, bytes },
             crypto.randomUUID(),
@@ -98,11 +106,11 @@ export function AddDocument({
     }
     const result = await uploadFile(
       prepared.current.value,
-      ports(title.trim()),
+      ports(uploadTitle),
       (sent) =>
         setPhase({ kind: "sending", percent: percentOf(sent, file.size) }),
     );
-    if (result.ok) return onClose(version ? version.title : title.trim());
+    if (result.ok) return onClose(version ? version.title : uploadTitle);
     const { error } = result.error;
     if (error === "file_too_large") {
       const live = result.error.max_file_bytes;

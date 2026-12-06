@@ -34,10 +34,15 @@ import {
   type OwnerDocuments,
   partCountOf,
   partLengthOf,
-  type Role,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
-import { actAs, heldAt, heldList, personRoles } from "./access.ts";
+import {
+  actAs,
+  type HeldRoles,
+  heldAt,
+  heldList,
+  personRoles,
+} from "./access.ts";
 
 type Db = Pool | PoolClient;
 
@@ -223,9 +228,7 @@ interface Scope {
 /** What a person may do in a scope, and the roles behind it for the audit trail. */
 interface Access {
   powers: DocumentPowers;
-  company: Role | null;
-  /** The roles that count here: at the site, or at every site for an asset type. */
-  held: Role[];
+  held: HeldRoles;
 }
 
 const NO_POWERS: DocumentPowers = { open: false, edit: false, note: false };
@@ -244,23 +247,17 @@ async function accessIn(
   );
   const person = await personRoles(db, personId);
   if (!found.rows[0]?.ok || person.ended)
-    return { powers: NO_POWERS, company: null, held: [] };
+    return { powers: NO_POWERS, held: { company: null, site: [] } };
   const held =
     scope.site_id === null
-      ? [
-          ...new Set([
-            ...[...person.sites.values()].flat(),
-            ...(person.company ? [person.company] : []),
-          ]),
-        ]
-      : heldList(heldAt(person, scope.site_id));
+      ? { company: person.company, site: [...person.sites.values()].flat() }
+      : heldAt(person, scope.site_id);
   return {
     powers: documentPowers(
       scope.site_id === null ? "organisation" : "site",
-      held,
+      heldList(held),
       person.company,
     ),
-    company: person.company,
     held,
   };
 }
@@ -272,14 +269,17 @@ async function actIn(
   access: Access,
   action: Action,
 ): Promise<void> {
-  if (scope.site_id === null && action === "editDocuments" && access.company) {
+  if (
+    scope.site_id === null &&
+    action === "editDocuments" &&
+    access.held.company
+  ) {
     await setAuditContext(tx, {
-      role: { role: access.company, company: true },
+      role: { role: access.held.company, company: true },
     });
     return;
   }
-  const site = access.held.filter((r) => r !== access.company);
-  await actAs(tx, { company: access.company, site }, action);
+  await actAs(tx, access.held, action);
 }
 
 interface DocumentRow extends Scope {
@@ -504,22 +504,39 @@ const uploadOf = (row: {
 });
 
 /** The version already made with this id: the same request again, or someone else's id. */
-async function repeated(
+async function lockedUploadReceipt(
   db: Db,
   personId: string,
   file: DocumentFileInput,
-  documentId: string | null,
+  target: string | NewDocument,
 ): Promise<{ upload: DocumentUpload; created: false } | DocumentError | null> {
+  await db.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('document-upload:' || $1::text, 0))",
+    [file.version_id],
+  );
   const row = await versionRow(db, file.version_id);
   if (!row) return null;
   if (
     row.created_by !== personId ||
-    (documentId !== null && row.document_id !== documentId) ||
+    row.file_name !== file.file_name ||
+    row.mime_type !== file.mime_type ||
     row.digest !== file.digest ||
     Number(row.byte_size) !== file.byte_size ||
     row.part_size !== file.part_size
   )
     return { error: "version_taken" };
+  if (typeof target === "string") {
+    if (row.document_id !== target) return { error: "version_taken" };
+  } else {
+    const document = await documentRow(db, row.document_id);
+    if (
+      !document ||
+      document.owner_kind !== target.owner.kind ||
+      document.owner_id !== target.owner.id ||
+      document.title !== target.title.trim()
+    )
+      return { error: "version_taken" };
+  }
   return { upload: uploadOf(row), created: false };
 }
 
@@ -593,8 +610,7 @@ export function createDocumentsService({
            SELECT p.id, p.name, p.parent_id, 1 AS depth FROM asset a JOIN asset p ON p.id = a.parent_id
            WHERE a.id = $1
            UNION ALL
-           SELECT p.id, p.name, p.parent_id, up.depth + 1 FROM up JOIN asset p ON p.id = up.parent_id
-           WHERE up.depth < 64)
+           SELECT p.id, p.name, p.parent_id, up.depth + 1 FROM up JOIN asset p ON p.id = up.parent_id)
          SELECT json_build_object('id', a.id, 'name', a.name) AS asset,
                 coalesce((SELECT json_agg(json_build_object('id', up.id, 'name', up.name) ORDER BY up.depth)
                           FROM up), '[]') AS parents,
@@ -668,15 +684,20 @@ export function createDocumentsService({
       const access = await accessIn(pool, personId, scope);
       if (!access.powers.open) return { error: "not_found" };
       if (!access.powers.edit) return { error: "not_allowed" };
-      const again = await repeated(pool, personId, input.file, null);
-      if (again) return again;
       const problem = documentTextProblem(input.title, MAX_DOCUMENT_TITLE);
       if (problem) return { error: "invalid", field: "title", problem };
-      const max = await maxBytes(pool, scope);
-      if (input.file.byte_size > max)
-        return { error: "file_too_large", max_file_bytes: max };
       return refusing(() =>
         withActor(pool, personId, async (tx) => {
+          const again = await lockedUploadReceipt(
+            tx.client,
+            personId,
+            input.file,
+            input,
+          );
+          if (again) return again;
+          const max = await maxBytes(tx.client, scope);
+          if (input.file.byte_size > max)
+            return { error: "file_too_large", max_file_bytes: max } as const;
           await actIn(tx, scope, access, "editDocuments");
           const document = await createRecord(tx, "document", {
             id: randomUUID(),
@@ -697,14 +718,20 @@ export function createDocumentsService({
       const found = await opened(pool, personId, documentId);
       if (!found) return { error: "not_found" };
       if (!found.access.powers.edit) return { error: "not_allowed" };
-      const again = await repeated(pool, personId, file, documentId);
-      if (again) return again;
-      if (found.row.archived_at) return { error: "document_archived" };
-      const max = await maxBytes(pool, found.row);
-      if (file.byte_size > max)
-        return { error: "file_too_large", max_file_bytes: max };
       return refusing(() =>
         withActor(pool, personId, async (tx) => {
+          const again = await lockedUploadReceipt(
+            tx.client,
+            personId,
+            file,
+            documentId,
+          );
+          if (again) return again;
+          if (found.row.archived_at)
+            return { error: "document_archived" } as const;
+          const max = await maxBytes(tx.client, found.row);
+          if (file.byte_size > max)
+            return { error: "file_too_large", max_file_bytes: max } as const;
           await actIn(tx, found.row, found.access, "editDocuments");
           return {
             upload: await insertVersion(tx, found.row, documentId, file),

@@ -273,17 +273,40 @@ function Viewer({ file }: { file: DocumentFile }) {
   const view = documentViewOf(file.mime_type);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const [pdfReady, setPdfReady] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
   const [zoom, setZoom] = useState<number | "fit">("fit");
-  // A retry asks again past the failed answer.
-  const src = attempt
-    ? `${contentPath(file.id)}?try=${attempt}`
+  const src = retryCount
+    ? `${contentPath(file.id)}?try=${retryCount}`
     : contentPath(file.id);
   const retry = () => {
     setFailed(false);
     setLoaded(false);
-    setAttempt((n) => n + 1);
+    setPdfReady(false);
+    setRetryCount((n) => n + 1);
   };
+
+  useEffect(() => {
+    if (view !== "pdf") return;
+    const request = new AbortController();
+    void fetch(src, {
+      method: "HEAD",
+      headers: { range: "bytes=0-0" },
+      signal: request.signal,
+    })
+      .then((response) => {
+        if (
+          response.ok &&
+          response.headers.get("content-type") === "application/pdf"
+        )
+          setPdfReady(true);
+        else setFailed(true);
+      })
+      .catch(() => {
+        if (!request.signal.aborted) setFailed(true);
+      });
+    return () => request.abort();
+  }, [src, view]);
 
   if (view === "download")
     return (
@@ -305,15 +328,19 @@ function Viewer({ file }: { file: DocumentFile }) {
   if (view === "pdf")
     return (
       <div className="doc-viewer">
-        {loaded ? null : (
+        {failed ? <Retry text={words.viewerFailed} onRetry={retry} /> : null}
+        {loaded || failed ? null : (
           <div className="doc-viewer-skeleton" aria-hidden="true" />
         )}
-        <iframe
-          className="doc-pdf"
-          title={file.file_name}
-          src={`${src}#view=FitH`}
-          onLoad={() => setLoaded(true)}
-        />
+        {pdfReady && !failed ? (
+          <iframe
+            className="doc-pdf"
+            title={file.file_name}
+            src={`${src}#view=FitH`}
+            onLoad={() => setLoaded(true)}
+            onError={() => setFailed(true)}
+          />
+        ) : null}
       </div>
     );
 

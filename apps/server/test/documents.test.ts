@@ -369,6 +369,34 @@ describe("who adds, opens and notes documents (Doc rule 4, #172)", () => {
 });
 
 describe("versions, notes and archive (Doc rules 5 and 8)", () => {
+  it("starts one upload for concurrent retries and rejects changed input", async () => {
+    const s = await site("Retry Plant");
+    const input = {
+      owner: { kind: "asset", id: s.asset },
+      title: "Drive manual",
+      file: fileOf(randomBytes(32)).meta,
+    };
+    const start = () => call(as("Planner"), "POST", "/api/documents", input);
+    const attempts = await Promise.all([start(), start()]);
+    assert.deepEqual(
+      attempts.map((result) => result.status).sort(),
+      [200, 201],
+    );
+    assert.deepEqual(attempts[0].body, attempts[1].body);
+    for (const changed of [
+      { ...input, title: "Changed title" },
+      { ...input, owner: { kind: "asset", id: s.twin } },
+    ]) {
+      const result = await call(
+        as("Planner"),
+        "POST",
+        "/api/documents",
+        changed,
+      );
+      assert.equal(result.body.error, "version_taken");
+    }
+  });
+
   it("keeps old versions, shows the newest, and settles open notes with a new one", async () => {
     const s = await site("Version Plant");
     const doc = await add(
@@ -658,6 +686,16 @@ describe("opening files (Doc rule 3)", () => {
 
     const range = await open(pdf.version, "");
     assert.equal(range.headers.get("accept-ranges"), "bytes");
+    const check = await call(
+      as("Viewer"),
+      "HEAD",
+      `/api/document-versions/${pdf.version}/content`,
+      undefined,
+      { range: "bytes=0-0" },
+    );
+    assert.equal(check.status, 206);
+    assert.equal(check.headers.get("content-type"), "application/pdf");
+    assert.equal(check.bytes.length, 0);
     const part = await call(
       as("Viewer"),
       "GET",
