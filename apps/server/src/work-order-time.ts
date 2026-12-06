@@ -191,9 +191,8 @@ async function logsTime(
  * list. It stops every running timer on the work order, each with a stop
  * row naming the hold, written by the person putting it on hold.
  *
- * Resume: back to the status the hold left (WO rule 24), restarting only the
- * resumer's own timer, and only when it goes back to In progress and they
- * may log time on it.
+ * Resume: back to the status the hold left (WO rule 24). It starts no timer,
+ * the resumer's included: each person starts their own again.
  *
  * Undo: only by whoever put it on hold, within Hum's Undo time, and only if
  * nobody changed the work order or started or stopped a timer on it since;
@@ -315,31 +314,6 @@ export async function applyHoldCommand(
     ended_at: endedAt,
   });
   await updateRecord(tx, "work_order", id, { status: open.from_status });
-  if (
-    open.from_status === "in_progress" &&
-    (await logsTime(tx, order, held, personId))
-  ) {
-    const sheet = timeSheet(
-      await timeOf(tx.client, id),
-      await holdsOf(tx.client, id),
-      endedAt,
-    );
-    const mine = sheet.people.find((p) => p.person_id === personId);
-    if (!mine?.running) {
-      const ended = await tx.client.query<{ ended_at: Date }>(
-        "SELECT ended_at FROM work_order_hold WHERE id = $1",
-        [open.id],
-      );
-      await createRecord(tx, "work_order_time", {
-        site_id: order.site_id,
-        work_order_id: id,
-        person_id: personId,
-        kind: "start",
-        started_at: new Date(ended.rows[0]?.ended_at ?? endedAt).toISOString(),
-        hold_id: open.id,
-      });
-    }
-  }
   return { done: true };
 }
 

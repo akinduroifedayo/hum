@@ -230,7 +230,7 @@ test("hold reasons: everyone reads the site's list, defaults first; an Admin add
   assert.equal(detail.body.holds?.[0]?.reason, "Waiting for spare parts");
 });
 
-test("putting on hold stops every running timer, counts hold time apart, and resuming goes back to the status it left with only the resumer's timer", async (t) => {
+test("putting on hold stops every running timer, counts hold time apart, and resuming goes back to the status it left with every timer still stopped until each person starts their own", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());
   const wo = await s.inProgress();
@@ -304,7 +304,7 @@ test("putting on hold stops every running timer, counts hold time apart, and res
   });
   assert.equal(added.status, 201);
 
-  // Resuming: back to In progress, and only Marco's own timer starts.
+  // Resuming: back to In progress; no timer starts, Marco's included.
   const stale = await s.call("Marco", "POST", `/api/work-orders/${wo}/resume`, {
     hold_id: randomUUID(),
   });
@@ -323,14 +323,14 @@ test("putting on hold stops every running timer, counts hold time apart, and res
   assert.equal(ended?.end_kind, "resumed");
   assert.equal(ended?.ended_by_name, "Marco Velez");
   const after = s.sheet(resumed.body);
-  assert.notEqual(
-    after.people.find((p) => p.person_id === s.id("Marco"))?.running,
-    null,
-  );
+  for (const p of after.people)
+    assert.equal(p.running, null, `${p.person_id} starts their own`);
   assert.equal(
-    after.people.find((p) => p.person_id === s.id("Dana"))?.running,
-    null,
+    (resumed.body.time ?? []).filter((e) => e.kind === "start").length,
+    2,
+    "no start written by the resume",
   );
+  assert.equal((await time("Marco", { kind: "start" })).status, 201);
   assert.equal(resumed.body.events?.at(-1)?.kind, "resumed");
 
   // Its Undo is gone once it's resumed.

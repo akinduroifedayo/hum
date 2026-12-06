@@ -201,11 +201,14 @@ test("a phone's hold, made with no signal, stops every timer on Hum where it beg
   now = await s.read();
   assert.equal(now.status, "in_progress");
   const sheet = timeSheet(now.time, now.holds, new Date().toISOString());
-  assert.notEqual(
-    sheet.people.find((p) => p.person_id === s.marco)?.running,
-    null,
+  for (const p of sheet.people)
+    assert.equal(p.running, null, "resume starts no timer");
+
+  // Marco starts his own again, then a hold and its Undo: still running.
+  assert.equal(
+    (await s.time(s.marco, { kind: "start", started_at: ago(0) })).outcome,
+    "applied",
   );
-  assert.equal(sheet.people.find((p) => p.person_id === s.dana)?.running, null);
 
   // A phone's Undo straight after its hold uploaded.
   const second = randomUUID();
