@@ -104,8 +104,11 @@ export function PrimaryButton({
   const ios = platform === "ios";
   const shown = loading && loadingLabel ? loadingLabel : label;
   const destructive = tone === "destructive";
-  const fg =
-    destructive && scheme === "dark" ? colors.dock : colors.ctaPrimaryFg;
+  const fg = !destructive
+    ? colors.ctaPrimaryFg
+    : scheme === "dark"
+      ? colors.dock
+      : colors.textOnHero;
   return (
     <Press
       label={shown}
@@ -487,8 +490,8 @@ const inputText = (
   return {
     fontSize: base.fontSize * scale,
     fontWeight: base.fontWeight,
+    fontFamily: mono ? nativeMonoFallback[platform] : base.fontFamily,
     ...(mono && {
-      fontFamily: nativeMonoFallback[platform],
       fontVariant: ["tabular-nums" as const],
     }),
   };

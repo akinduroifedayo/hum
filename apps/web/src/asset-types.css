@@ -3,15 +3,6 @@
 
 :root {
   --at-row-tint: color-mix(in srgb, var(--text-primary) 5%, transparent);
-  --at-ink: var(--hum-obsidian-900);
-}
-[data-theme="dark"] {
-  --at-ink: var(--text-primary);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --at-ink: var(--text-primary);
-  }
 }
 
 /* SIG-02 tile */
@@ -23,7 +14,7 @@
   border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   border: 1px solid var(--border-hairline);
-  color: var(--at-ink);
+  color: var(--text-primary);
 }
 .at-tile.is-24 {
   width: 24px;

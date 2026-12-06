@@ -13,7 +13,7 @@ import { FormSheet, WideButton } from "./ui";
 
 /**
  * Remove an extra field, with exactly what happens to the assets that have a
- * value. The confirm is obsidian, not red: nothing is deleted.
+ * value. The confirm is the primary fill, not red: nothing is deleted.
  */
 export function RemoveFieldSheet({
   type,

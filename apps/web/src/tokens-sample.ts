@@ -24,8 +24,10 @@ export function pageForPath(pathname: string): Page {
 export const sampleText: Readonly<Record<TypeRole, string>> = {
   "title-page": "WO-1042 Replace drive belt on Line 3",
   "title-section": "Drive Motor M-304",
+  "row-title": "Parts kitted",
   body: "Lock out the isolator, then check belt tension at both pulleys.",
   meta: "BIN C-14 · LEAD TIME 2D",
+  pill: "Ready",
   telemetry: "00:42:18 · 68.4 °C · AST-0304",
 };
 

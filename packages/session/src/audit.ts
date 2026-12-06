@@ -93,10 +93,23 @@ export interface AuditFilter {
   cursor?: string;
 }
 
+/**
+ * On an add from a nameplate photo (#178): what became of a field Hum read
+ * or tried to, or `also` for a field Hum doesn't read. An edited or cleared
+ * field's `before` is what Hum read.
+ */
+export type AuditNameplateMark =
+  | "confirmed"
+  | "edited"
+  | "cleared"
+  | "typed"
+  | "also";
+
 export interface AuditField {
   name: string;
   before: string | null;
   after: string | null;
+  nameplate?: AuditNameplateMark;
 }
 
 export interface AuditEntryView {
@@ -131,6 +144,12 @@ export interface AuditEntryView {
   clockAhead: boolean;
   source: AuditSource;
   reason: string | null;
+  /**
+   * An add from a nameplate photo (#178): the AI line (`Hum read 8 fields.
+   * Priya confirmed all 8 as read.`) and the ledger's `Hum read 8 ·
+   * confirmed 8`.
+   */
+  ai?: { line: string; summary: string };
 }
 
 export function auditEntryTitle(entry: AuditEntryView, ledger = false): string {
@@ -145,7 +164,7 @@ export function auditEntryTitle(entry: AuditEntryView, ledger = false): string {
 export function auditDisplayFields(
   entry: AuditEntryView,
 ): readonly AuditField[] {
-  if (entry.created) {
+  if (entry.created && !entry.ai) {
     if (entry.table !== "work_order") return [];
     return entry.fields.filter(
       (field) => field.name === "Priority given" || field.name === "Finish by",
@@ -155,6 +174,7 @@ export function auditDisplayFields(
     name: field.name,
     before: auditValueText(field.name, field.before),
     after: auditValueText(field.name, field.after),
+    ...(field.nameplate ? { nameplate: field.nameplate } : {}),
   }));
 }
 

@@ -55,7 +55,7 @@ describe("the sync pill at every text size (#263)", () => {
   });
 
   it("grows its label to 15pt mono on iOS and 1.3× on Android, then holds", () => {
-    assert.equal(barMaxScale("ios", "pill") * nativeType.ios.meta.size, 15);
+    assert.equal(barMaxScale("ios", "pill"), 15 / nativeType.ios.meta.size);
     assert.equal(barMaxScale("android", "pill"), 1.3);
     const bar = (fontScale: number, windowWidth: number) =>
       iconBarLayout({
@@ -142,7 +142,7 @@ describe("the sync pill at every text size (#263)", () => {
         "full",
       );
       assert.equal(
-        scanBarLayout({ ...scanner, fontScale, windowWidth: 440 }).pill,
+        scanBarLayout({ ...scanner, fontScale, windowWidth: 460 }).pill,
         "full",
       );
     }

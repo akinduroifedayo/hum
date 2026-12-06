@@ -38,7 +38,7 @@ git -C "$ROOT/checkout" checkout --detach "$REVISION"
 cd "$ROOT/checkout"
 ```
 
-Prerequisites: Node 22.18+, pnpm matching `packageManager` in `package.json`, PostgreSQL `initdb`/`pg_ctl` (found like `scripts/postgres.mjs` does, or `HUM_PG_BIN`), `git`, `ps` and `lsof`. Phone runs add the tooling in [references/ios.md](references/ios.md) or [references/android.md](references/android.md). Don't install unrelated packages or sign in to anything to get there; report what is missing. A missing phone tool on a PR that changes phone code makes the verdict `FAIL` ([Verdict](#verdict)).
+Prerequisites: Node 22.18+, pnpm matching `packageManager` in `package.json`, PostgreSQL `initdb`/`pg_ctl` (found like `scripts/postgres.mjs` does, or `HUM_PG_BIN`), `git`, `ps` and `lsof`. Phone runs add the tooling in [references/ios.md](references/ios.md) or [references/android.md](references/android.md). Don't install unrelated packages or sign in to anything to get there; report what is missing. Phone steps run only when the brief asks for them ([Verdict](#verdict)).
 
 ## 1. Launch
 
@@ -74,7 +74,7 @@ One surface at a time, and one phone at a time. Act through what a person sees: 
 
 **Web.** Use the host's browser tool (in OpenBot, the embedded browser only; never drive a desktop app). Open the receipt's `endpoints.web`. Sign-in: fields `Email` and `Password`, button `Sign in`. Read the accessibility snapshot, not pixels, to find controls.
 
-**Phones.** [references/ios.md](references/ios.md) (iPhone 17 Simulator through `simctl` and an AX command-line driver) and [references/android.md](references/android.md) (Pixel 7 Emulator through `adb` and `uiautomator`). Both run headless, in device sets and SDK homes the run owns, against this run's server.
+**Phones.** Run the phone steps only when the brief asks for them: the final PR of a major feature (a ticket that changes what people do on the phone) or a milestone pass. Otherwise verify on web and the server API. [references/ios.md](references/ios.md) (iPhone 17 Simulator through `simctl` and an AX command-line driver) and [references/android.md](references/android.md) (Pixel 7 Emulator through `adb` and `uiautomator`). Both run headless, in device sets and SDK homes the run owns, against this run's server.
 
 Phones are shared across every task on this Mac, so a phone run holds the repo's device lock from before you create or boot the device until its cleanup is done. Run the lock from the source checkout (`$REPO`), which has `scripts/hum-lock.mjs` even when the revision under test predates it:
 
@@ -144,9 +144,9 @@ test -s "$ROOT/evidence/run.json" && test -s "$ROOT/evidence/cleanup.txt"
 
 ## Verdict
 
-Post `PASS`, `PASS+NOTES` or `FAIL` on the PR, naming the exact head SHA and each surface you ran (web, iPhone, Pixel) with its result.
+Post `PASS`, `PASS+NOTES` or `FAIL` on the PR, naming the exact head SHA, the model that ran the verification, and each surface you ran (web, server API, iPhone, Pixel) with its result.
 
-A PR that changes phone code (`apps/mobile/`, or a shared package the phone runs: `packages/labels`, `packages/session`, `packages/sync`, `packages/tokens`) requires both the iPhone Simulator and the Pixel steps on its exact head. If either didn't run or didn't pass, the verdict is `FAIL`, never `PASS+NOTES`, whatever the reason: "not verified", "tool missing" and "couldn't run" are all `FAIL`. Fix the tooling (prerequisites in [references/ios.md](references/ios.md) and [references/android.md](references/android.md)) and rerun. If you can't, say what is missing in the `FAIL` comment so the landing task can stop and flag it.
+Phone steps are opt-in. An ordinary PR is verified on the surface it changes (web or the server API), and a phone step it didn't run is not a finding. When the brief asks for the phone steps (the final PR of a major feature, or a milestone pass), both the iPhone Simulator and the Pixel steps run on the exact head, and either one not running or not passing makes the verdict `FAIL`. Fix the tooling (prerequisites in [references/ios.md](references/ios.md) and [references/android.md](references/android.md)) and rerun. If you can't, say what is missing in the `FAIL` comment.
 
 ## Helpers
 

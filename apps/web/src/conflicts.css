@@ -18,7 +18,7 @@
   box-sizing: border-box;
   border-radius: var(--radius-pill);
   background: var(--signal-redline);
-  color: var(--btn-primary-fg);
+  color: var(--text-on-hero);
   font: 600 10px / 16px var(--font-mono);
   font-variant-numeric: tabular-nums;
   text-align: center;

@@ -27,6 +27,7 @@ import { createFlagsService } from "../src/flags.ts";
 import { createLabelsService } from "../src/labels.ts";
 import { createLocationsService } from "../src/locations.ts";
 import { createMediaService } from "../src/media.ts";
+import { createNameplateService } from "../src/nameplate.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
 import { createRequestsService } from "../src/requests.ts";
@@ -90,6 +91,7 @@ export function services(
     media,
     documents: createDocumentsService({ pool }),
     requests: createRequestsService({ pool, media }),
+    nameplate: createNameplateService({ pool }),
   };
 }
 

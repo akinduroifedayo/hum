@@ -576,7 +576,7 @@ function Check({ on, label }: { on: boolean; label: string }) {
         },
       ]}
     >
-      {on ? <Icon name="check" size={14} color={colors.ctaPrimaryFg} /> : null}
+      {on ? <Icon name="check" size={14} color={colors.textOnHero} /> : null}
     </View>
   );
 }

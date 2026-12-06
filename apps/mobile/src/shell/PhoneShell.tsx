@@ -362,7 +362,7 @@ function TabItems({
                     type="meta"
                     mono
                     maxScale={tabLabelMaxScale[platform]}
-                    color={colors.ctaPrimaryFg}
+                    color={colors.textOnHero}
                   >
                     {badges[tab.id]}
                   </HumText>

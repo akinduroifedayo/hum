@@ -37,8 +37,13 @@ import {
   isAssetState,
   MOVED_OUT_MS,
   type NameplateField,
+  type NameplateFinal,
+  type NameplateInput,
+  type NameplateLedger,
   type NewAsset,
+  type NewAssetRequest,
   nameplateFields,
+  nameplateLedger,
   nameplateProblem,
   nameplateValue,
   normaliseCode,
@@ -56,6 +61,11 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import {
+  type createNameplateProofs,
+  MAX_NAMEPLATE_PROOF_CHARS,
+  processNameplateProofs,
+} from "./nameplate.ts";
 
 /**
  * Assets in the trees (#70): every live asset of a site, one asset's page,
@@ -72,11 +82,14 @@ export interface AssetsService {
     personId: string,
     id: string,
   ): Promise<{ asset: AssetDetail } | AssetError>;
-  /** `created` is false when a retried request found its own asset. */
+  /**
+   * `created` is false when a retried request found its own asset. With a
+   * `nameplate`, Hum works out each field's decision from its own reading.
+   */
   create(
     personId: string,
     siteId: string,
-    input: NewAsset,
+    input: NewAssetRequest,
   ): Promise<{ asset: AssetDetail; created: boolean } | AssetError>;
   update(
     personId: string,
@@ -104,7 +117,7 @@ const ROW_COLUMNS =
 
 const DETAIL_COLUMNS = `${ROW_COLUMNS}, a.make, a.model, a.serial_number,
   a.installed_on::text AS installed_on, a.field_values, a.field_versions,
-  a.criticality_source, a.criticality_by, a.created_at, a.updated_at, coalesce(p.name, a.created_by) AS created_by`;
+  a.criticality_source, a.criticality_by, a.nameplate_ai, a.created_at, a.updated_at, coalesce(p.name, a.created_by) AS created_by`;
 
 type DbDetail = Omit<
   AssetDetail,
@@ -163,6 +176,7 @@ function toDetail(row: DbDetail, held: HeldRoles): AssetDetail {
     field_values: row.field_values,
     criticality_source: row.criticality_source,
     criticality_by: row.criticality_by,
+    nameplate_ai: row.nameplate_ai ?? null,
     created_at: row.created_at.toISOString(),
     created_by: row.created_by,
     updated_at: row.updated_at.toISOString(),
@@ -300,13 +314,33 @@ const CREATE_KEYS = [
   "field_values",
 ] as const;
 
+/**
+ * The ledger an add from a nameplate photo keeps (#178): the decision for
+ * each field, worked out from Hum's signed draft and the values saved.
+ */
+function readLedger(
+  proofs: ReturnType<typeof createNameplateProofs>,
+  personId: string,
+  nameplate: NameplateInput,
+  stored: NameplateFinal & { site_id: string },
+): NameplateLedger | { error: "nameplate_read_not_found" } {
+  const reading = proofs.open(nameplate.reading_id, personId, stored.site_id);
+  if (!reading) return { error: "nameplate_read_not_found" };
+  return {
+    reading_id: reading.id,
+    fields: nameplateLedger(reading.result, stored, nameplate.cleared),
+  };
+}
+
 export function createAssetsService({
   pool,
   now = () => new Date(),
+  proofs = processNameplateProofs,
 }: {
   pool: Pool;
   /** The clock the 7 days of `recent_moves` count from. */
   now?: () => Date;
+  proofs?: ReturnType<typeof createNameplateProofs>;
 }): AssetsService {
   async function write<T>(
     personId: string,
@@ -443,10 +477,15 @@ export function createAssetsService({
       try {
         return await write(personId, async (tx) => {
           await actAs(tx, held, "editAssetsAndLocations");
+          const ledger = input.nameplate
+            ? readLedger(proofs, personId, input.nameplate, stored)
+            : null;
+          if (ledger && "error" in ledger) return ledger;
           const made = await createRecord<RecordFields>(tx, "asset", {
             ...(input.id ? { id: input.id } : {}),
             ...stored,
             field_values: JSON.stringify(input.field_values),
+            ...(ledger ? { nameplate_ai: JSON.stringify(ledger) } : {}),
           });
           return {
             asset: toDetail(await readDetail(tx.client, made.id), held),
@@ -1012,12 +1051,33 @@ function readAssetBody(
   return out;
 }
 
-/** `POST /api/sites/:siteId/assets`: a `NewAsset`; name and location required. */
-export function readNewAsset(body: unknown): NewAsset | AssetError {
-  const input = readAssetBody(body, CREATE_FIELDS);
+function readNameplateInput(value: unknown): NameplateInput | null {
+  if (
+    !isObject(value) ||
+    Object.keys(value).sort().join() !== "cleared,reading_id" ||
+    typeof value.reading_id !== "string" ||
+    value.reading_id.length > MAX_NAMEPLATE_PROOF_CHARS ||
+    !value.reading_id.includes(".") ||
+    typeof value.cleared !== "boolean"
+  )
+    return null;
+  return { reading_id: value.reading_id, cleared: value.cleared };
+}
+
+/**
+ * `POST /api/sites/:siteId/assets`: a `NewAsset`, name and location
+ * required, and optionally the nameplate reading it was checked against.
+ */
+export function readNewAsset(body: unknown): NewAssetRequest | AssetError {
+  const { nameplate, ...rest } = isObject(body) ? body : {};
+  const reading =
+    nameplate === undefined ? undefined : readNameplateInput(nameplate);
+  if (reading === null) return { error: "bad_request" };
+  const input = readAssetBody(isObject(body) ? rest : body, CREATE_FIELDS);
   if ("error" in input) return input;
   if (input.location_id === undefined) return { error: "bad_request" };
   return {
+    ...(reading ? { nameplate: reading } : {}),
     ...(input.id ? { id: input.id } : {}),
     name: input.name ?? "",
     location_id: input.location_id,
