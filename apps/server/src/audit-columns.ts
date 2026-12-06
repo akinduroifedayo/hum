@@ -529,6 +529,12 @@ export const AUDIT_COLUMNS = {
     priority_table: composed("Priority matrix"),
     targets: composed("Target finish times"),
   },
+  /** Each reason is worded by `holdReasonFields` in `audit.ts` (#158). */
+  site_hold_reasons: {
+    ...RECORD,
+    ...hidden("site_id"),
+    reasons: composed("Hold reasons"),
+  },
   site_member: {
     ...RECORD,
     ...hidden("site_id", "person_id"),
@@ -705,6 +711,24 @@ export const AUDIT_COLUMNS = {
       "settled_by_version_id",
     ),
     note: literal("Note"),
+  },
+  work_order_time: {
+    ...RECORD,
+    ...hidden("site_id", "work_order_id", "hold_id"),
+    person_id: person("Whose time"),
+    kind: oneOf("Entry", {
+      start: "Timer started",
+      stop: "Timer stopped",
+      manual: "Added by hand",
+    }),
+    started_at: siteTime("From"),
+    ended_at: siteTime("To"),
+    stop_reason: oneOf("Why it stopped", {
+      stopped_by_me: "Stopped by them",
+      switched: "Switched to another work order",
+      hold: "Put on hold",
+      completed: "Completed",
+    }),
   },
   // Triage decisions (#168); a request's create isn't in the trail.
   request: {

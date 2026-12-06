@@ -24,6 +24,11 @@
     background-color var(--duration-fade) var(--ease-out),
     color var(--duration-fade) var(--ease-out);
 }
+.wo-pill.is-clear {
+  border-color: transparent;
+  background: var(--signal-clear-bg);
+  color: var(--signal-clear-text);
+}
 .wo-pill.is-cobalt {
   border-color: transparent;
   background: var(--signal-focus-bg);
@@ -467,6 +472,17 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-sm);
+}
+.wo-readiness {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  border-inline-start: 1px solid var(--border-hairline);
+  padding-inline-start: var(--space-sm);
+}
+.wo-readiness .wo-pill {
+  transition: none;
 }
 .wo-status-label {
   color: var(--text-muted);
@@ -1271,6 +1287,13 @@ td.wo-muted {
 
 .asset-downtime-actions {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wo-follow-up-source {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }

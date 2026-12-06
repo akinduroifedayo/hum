@@ -16,6 +16,7 @@ import {
   type ReadinessCommand,
   readinessCommandAction,
 } from "./work-order-readiness.ts";
+import { type HoldCommand, holdCommandAction } from "./work-order-time.ts";
 
 /** How soon a problem needs attention (WO rule 6), most urgent first. */
 export const urgencies = ["emergency", "high", "normal", "low"] as const;
@@ -259,11 +260,15 @@ export function parsePriorityChange(value: unknown): PriorityChange | null {
  */
 export const workOrderCommandAction: Readonly<
   Record<
-    WorkOrderMoveKind | "priority" | ReadinessCommand["kind"],
+    | WorkOrderMoveKind
+    | "priority"
+    | ReadinessCommand["kind"]
+    | HoldCommand["kind"],
     Action | readonly [Action, ...Action[]]
   >
 > = {
   ...workOrderMoveAction,
   priority: "overridePriority",
   ...readinessCommandAction,
+  ...holdCommandAction,
 };

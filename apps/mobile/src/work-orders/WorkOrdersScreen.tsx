@@ -2,6 +2,7 @@ import {
   type Action,
   type AssetDowntime,
   type CriticalityAnswers,
+  checkList,
   dayAndShift,
   draftChanges,
   draftOf,
@@ -25,11 +26,13 @@ import {
   type ReadinessCommand,
   type Role,
   readinessCheckLabels,
+  readinessCount,
   searchWorkOrders,
   siteClock,
   siteToday,
   subTypesFor,
   type Urgency,
+  unmetChecks,
   urgencies,
   urgencyLabels,
   urgencyLines,
@@ -714,7 +717,7 @@ function WorkOrderPage({
                 {source ? (
                   <TextButton
                     align="start"
-                    label={words.followUpOf(codeOf(source), source.title)}
+                    label={`${words.followUpOf(codeOf(source), source.title)} · ${workOrderStatusLabels[source.status]}`}
                     onPress={() => onOpen({ kind: "page", id: source.id })}
                   />
                 ) : null}
@@ -1062,6 +1065,11 @@ function StatusCard({
   const { colors } = useShell();
   const cancelled = order.status === "cancelled";
   const reason = cancelled ? cancelReasonOf(events) : null;
+  const checked = readinessLineOf(order) !== null;
+  const unmet = unmetChecks(order.readiness);
+  const ready = unmet.length === 0;
+  const count = readinessCount(unmet.length, order.readiness.length);
+  const readinessColor = ready ? colors.clearText : colors.amberText;
   return (
     <View
       style={[
@@ -1078,11 +1086,53 @@ function StatusCard({
       <HumText type="body" color={colors.textSecondary}>
         {statusLine(order, events, timeZone)}
       </HumText>
-      {readinessLineOf(order) ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {readinessLineOf(order)}
-        </HumText>
-      ) : null}
+      {cancelled ? null : (
+        <View style={styles.readinessRow} accessibilityLiveRegion="polite">
+          <HumText type="meta" color={colors.textSecondary}>
+            {words.readiness}
+          </HumText>
+          {checked ? (
+            <>
+              <View
+                style={[
+                  styles.pill,
+                  {
+                    backgroundColor: ready ? colors.clearBg : colors.amberBg,
+                    borderColor: "transparent",
+                  },
+                ]}
+              >
+                <Icon
+                  name={ready ? "check" : "warning"}
+                  size={12}
+                  color={readinessColor}
+                />
+                <HumText
+                  type="meta"
+                  color={readinessColor}
+                  style={styles.strong}
+                >
+                  {ready ? words.ready : words.notReady}
+                </HumText>
+              </View>
+              {count ? (
+                <HumText type="body" color={colors.textSecondary}>
+                  {count}
+                </HumText>
+              ) : null}
+              {ready ? null : (
+                <HumText type="body" color={colors.textSecondary}>
+                  {checkList(unmet)}
+                </HumText>
+              )}
+            </>
+          ) : (
+            <HumText type="body" color={colors.textMuted}>
+              —
+            </HumText>
+          )}
+        </View>
+      )}
       {reason ? (
         <HumText type="body-large" color={colors.textPrimary}>
           {words.quoted(reason)}
@@ -2136,7 +2186,11 @@ function WorkOrderForm({
     : source
       ? words.followUpTitle
       : words.newTitle;
-  const act = editing ? words.save : words.create;
+  const act = editing
+    ? words.save
+    : source
+      ? words.raiseFollowUp
+      : words.create;
   return (
     <Modal
       animationType="slide"
@@ -2187,6 +2241,11 @@ function WorkOrderForm({
               <HumText type="body" color={colors.textPrimary}>
                 {words.followUpOf(codeOf(source), source.title)}
               </HumText>
+              {source.asset_id && source.asset_id === draft.asset_id ? (
+                <HumText type="body" color={colors.textSecondary}>
+                  {words.followUpAsset(codeOf(source))}
+                </HumText>
+              ) : null}
               <HumText type="body" color={colors.textSecondary}>
                 {words.followUpLinks}
               </HumText>
@@ -2888,6 +2947,12 @@ const styles = StyleSheet.create({
     columnGap: spacing.lg,
   },
   statusRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  readinessRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
   history: { gap: spacing.sm, marginTop: spacing.unit },
   historyRow: {
     flexDirection: "row",

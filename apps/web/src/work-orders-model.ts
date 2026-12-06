@@ -408,7 +408,16 @@ export function shownDetail(
   row: WorkOrder | undefined,
 ): WorkOrderDetail | null {
   if (state?.kind === "loaded" || state?.kind === "stale") return state.detail;
-  return row ? { work_order: row, events: [], media: [] } : null;
+  return row
+    ? {
+        work_order: row,
+        events: [],
+        media: [],
+        holds: [],
+        time: [],
+        late_time: [],
+      }
+    : null;
 }
 
 export function withOrder(

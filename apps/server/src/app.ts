@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   AI_SECRET_CAP,
   type AiProviderRequest,
@@ -19,6 +20,8 @@ import {
   type FlagError,
   type FlagRefusal,
   flagCommandKinds,
+  type HoldReasonsError,
+  holdCommandKinds,
   isAiFeature,
   isAiMode,
   isClient,
@@ -43,6 +46,8 @@ import {
   parseAuditFilter,
   parseDowntimeCommand,
   parseFlagCommand,
+  parseHoldCommand,
+  parseHoldReasonsInput,
   parseLabelPrintRequest,
   parseLabelToken,
   parseNewRequest,
@@ -50,6 +55,7 @@ import {
   parsePrioritySetting,
   parseReadinessCommand,
   parseRoleChange,
+  parseTimeEntryInput,
   parseTriageDecision,
   parseWorkOrderMove,
   type RequestSendError,
@@ -270,6 +276,17 @@ const WORK_ORDER_STATUS = {
   role_refused: 403,
   not_found: 404,
 } as const satisfies Record<WorkOrderError["error"], ContentfulStatusCode>;
+
+const HOLD_REASONS_STATUS = {
+  hold_reasons_changed: 409,
+  hold_reason_kept: 409,
+  hold_reason_name_taken: 409,
+  hold_reasons_none_live: 400,
+  invalid: 400,
+} as const satisfies Record<
+  Exclude<HoldReasonsError["error"], never> | "hold_reasons_changed",
+  ContentfulStatusCode
+>;
 
 const SCHEDULE_STATUS = {
   ...(Object.fromEntries(SCHEDULE_REFUSALS.map((r) => [r, 409])) as Record<
@@ -1414,6 +1431,75 @@ export function createApp({
       if (!change) return workOrderError(c, { error: "bad_request" });
       const result = await workOrders.command(req.personId, req.id, change);
       return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    // On hold and each person's time (#158). The hold id may come from the
+    // caller, so a retry names the same hold.
+    for (const kind of holdCommandKinds)
+      app.post(
+        `/api/work-orders/:id/${kind === "undo_hold" ? "undo-hold" : kind}`,
+        async (c) => {
+          const req = await workOrderRequest(c, "id");
+          if ("answer" in req) return req.answer;
+          const body = await readBody(c);
+          const command = parseHoldCommand(
+            isObject(body)
+              ? {
+                  ...(kind === "hold"
+                    ? { hold_id: randomUUID(), note: null }
+                    : {}),
+                  ...body,
+                  kind,
+                }
+              : null,
+          );
+          if (!command) return workOrderError(c, { error: "bad_request" });
+          const result = await workOrders.command(
+            req.personId,
+            req.id,
+            command,
+          );
+          return "error" in result ? workOrderError(c, result) : c.json(result);
+        },
+      );
+
+    app.post("/api/work-orders/:id/time", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const entry = parseTimeEntryInput(await readBody(c));
+      if (!entry) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.logTime(req.personId, req.id, entry);
+      return "error" in result
+        ? workOrderError(c, result)
+        : c.json(result, 201);
+    });
+
+    app.get("/api/sites/:siteId/hold-reasons", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.holdReasons(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    app.put("/api/sites/:siteId/hold-reasons", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const input = parseHoldReasonsInput(await readBody(c));
+      if (!input) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.saveHoldReasons(
+        req.personId,
+        req.id,
+        input,
+      );
+      if (!("error" in result)) return c.json(result);
+      return result.error in HOLD_REASONS_STATUS
+        ? c.json(
+            result,
+            HOLD_REASONS_STATUS[
+              result.error as keyof typeof HOLD_REASONS_STATUS
+            ],
+          )
+        : workOrderError(c, result as WorkOrderError);
     });
 
     // Readiness (#159): pick whether a check applies, or mark it met or set
