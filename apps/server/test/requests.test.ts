@@ -740,6 +740,7 @@ describe("following a request (#167)", () => {
         location_id: null,
         title: "Belt slipping",
         work_type: "breakdown",
+        urgency: "normal",
       },
     });
     assert.equal(order.status, 201);
