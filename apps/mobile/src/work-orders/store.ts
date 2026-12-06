@@ -1,14 +1,12 @@
 import {
   applyWorkOrderCommands,
   assetWork,
-  criticalityOf,
   defaultPrioritySetting,
   finishBy,
   isUrgency,
   moveReasonProblem,
   type NewWorkOrder,
   optionalText,
-  type Priority,
   type PriorityChange,
   type PrioritySetting,
   parsePriorityChange,
@@ -65,25 +63,16 @@ export function prioritySettingOf(
   );
 }
 
-/** The priority Hum will give: the site's table, the asset's criticality on this phone. */
-export function givenPriorityOf(
-  store: DeviceStore,
-  setting: PrioritySetting,
-  assetId: string | null,
-  urgency: NewWorkOrder["urgency"],
-): Priority {
-  const asset = assetId ? store.record("asset", assetId) : null;
-  return priorityOf(
-    setting.priority_table,
-    priorityLevel(criticalityOf(asset?.data.criticality)),
-    urgency,
-  );
-}
-
+/**
+ * `assets` is the site's assets as this phone shows them (`assetsOf`), so a
+ * queued work order gets the priority its form showed, even from a score not
+ * yet sent.
+ */
 export function workOrdersOf(
   store: DeviceStore,
   siteId: string,
   actor: WorkOrderActor & { id: string },
+  assets: readonly Pick<TreeAsset, "id" | "criticality">[],
 ): {
   orders: WorkOrderNode[];
   pending: WorkOrderEvent[];
@@ -100,14 +89,12 @@ export function workOrdersOf(
     if (record.site_id !== siteId) continue;
     const at = made.get(record.id) ?? new Date(0).toISOString();
     const urgency = record.data.urgency;
+    const asset = assets.find((a) => a.id === record.data.asset_id);
     const given =
       record.version === 0 && isUrgency(urgency)
-        ? givenPriorityOf(
-            store,
-            setting,
-            typeof record.data.asset_id === "string"
-              ? record.data.asset_id
-              : null,
+        ? priorityOf(
+            setting.priority_table,
+            priorityLevel(asset?.criticality ?? null),
             urgency,
           )
         : null;

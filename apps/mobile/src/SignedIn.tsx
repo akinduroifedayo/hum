@@ -473,9 +473,9 @@ export function SignedIn({
   const workOrderData = useMemo(() => {
     void revision;
     return ready && mayReadRecords && siteId && store.current
-      ? workOrdersOf(store.current, siteId, flagActor)
+      ? workOrdersOf(store.current, siteId, flagActor, assetNodes)
       : { orders: [], pending: [], setting: defaultPrioritySetting };
-  }, [ready, mayReadRecords, siteId, revision, flagActor]);
+  }, [ready, mayReadRecords, siteId, revision, flagActor, assetNodes]);
   const subTypes = useMemo(() => {
     void revision;
     return ready && store.current ? subTypesOf(store.current) : [];

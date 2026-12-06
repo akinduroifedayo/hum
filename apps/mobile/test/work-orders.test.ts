@@ -16,6 +16,7 @@ import {
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { assetsOf, commandAsset } from "../src/assets/store.ts";
 import { localEditsFor } from "../src/audit/local.ts";
 import { sheetLayout } from "../src/shell/layout.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
@@ -202,7 +203,12 @@ describe("work orders on the phone (#155)", () => {
     const store = phone();
     const made = createWorkOrder(store, SITE, input);
     assert.ok(made.ok);
-    const { orders, pending } = workOrdersOf(store, SITE, ME);
+    const { orders, pending } = workOrdersOf(
+      store,
+      SITE,
+      ME,
+      assetsOf(store, SITE),
+    );
     const order = orders.find((w) => w.id === made.id);
     assert.equal(order?.status, "approved");
     assert.equal(order?.code, null);
@@ -225,7 +231,12 @@ describe("work orders on the phone (#155)", () => {
     assert.ok(
       moveWorkOrder(store, PULLED, moveFrom("in_progress", "complete")).ok,
     );
-    const { orders, pending } = workOrdersOf(store, SITE, ME);
+    const { orders, pending } = workOrdersOf(
+      store,
+      SITE,
+      ME,
+      assetsOf(store, SITE),
+    );
     assert.equal(orders.find((w) => w.id === PULLED)?.status, "complete");
     assert.deepEqual(
       eventsOf(store, PULLED, pending).map((e) => [
@@ -247,9 +258,12 @@ describe("work orders on the phone (#155)", () => {
     const store = phone();
     moveWorkOrder(store, PULLED, moveFrom("scheduled", "start"));
     const shown = () => {
-      const order = workOrdersOf(store, SITE, ME).orders.find(
-        (w) => w.id === PULLED,
-      );
+      const order = workOrdersOf(
+        store,
+        SITE,
+        ME,
+        assetsOf(store, SITE),
+      ).orders.find((w) => w.id === PULLED);
       return [order?.sync, order?.status];
     };
     const [sent] = store.outbox();
@@ -304,9 +318,12 @@ describe("work orders on the phone (#155)", () => {
         detail: "work_order_locked",
       },
     ]);
-    const refused = workOrdersOf(store, SITE, ME).orders.find(
-      (w) => w.id === PULLED,
-    );
+    const refused = workOrdersOf(
+      store,
+      SITE,
+      ME,
+      assetsOf(store, SITE),
+    ).orders.find((w) => w.id === PULLED);
     assert.equal(refused?.sync, "needs_review");
     assert.equal(refused?.status, "scheduled", "the move isn't shown");
     assert.ok(refused?.refusal);
@@ -318,8 +335,9 @@ describe("work orders on the phone (#155)", () => {
     assert.deepEqual(refused.refusal.move, moveFrom("scheduled", "start"));
     discardRefusal(store, refused.refusal);
     assert.equal(
-      workOrdersOf(store, SITE, ME).orders.find((w) => w.id === PULLED)
-        ?.refusal,
+      workOrdersOf(store, SITE, ME, assetsOf(store, SITE)).orders.find(
+        (w) => w.id === PULLED,
+      )?.refusal,
       null,
     );
     store.close();
@@ -338,7 +356,7 @@ describe("work orders on the phone (#155)", () => {
     const store = phone();
     const made = createWorkOrder(store, SITE, input);
     assert.ok(made.ok);
-    const { orders } = workOrdersOf(store, SITE, ME);
+    const { orders } = workOrdersOf(store, SITE, ME, assetsOf(store, SITE));
     const work = assetWorkOf(orders, MOTOR, [
       { id: MOTOR, parent_id: null },
       { id: FAN, parent_id: MOTOR },
@@ -462,7 +480,12 @@ describe("Change status on the phone (144-21, 144-37)", () => {
 describe("the work order page on the phone (144-20 to 144-32)", () => {
   const LONDON = "Europe/London";
   const pulled = (store: DeviceStore) => {
-    const { orders, pending } = workOrdersOf(store, SITE, ME);
+    const { orders, pending } = workOrdersOf(
+      store,
+      SITE,
+      ME,
+      assetsOf(store, SITE),
+    );
     const order = orders.find((w) => w.id === PULLED);
     assert.ok(order);
     return { order, events: eventsOf(store, PULLED, pending) };
@@ -614,7 +637,7 @@ describe("the work order page on the phone (144-20 to 144-32)", () => {
     const store = phone();
     const made = createWorkOrder(store, SITE, input);
     assert.ok(made.ok);
-    const { orders } = workOrdersOf(store, SITE, ME);
+    const { orders } = workOrdersOf(store, SITE, ME, assetsOf(store, SITE));
     const fresh = orders.find((w) => w.id === made.id);
     assert.ok(fresh);
     assert.equal(barCodeOf(fresh), "No code yet");
@@ -706,7 +729,12 @@ describe("priority on the phone (#156)", () => {
       { from: 4, to: 2, reason: "  Line 3 restarts Monday " },
     );
     assert.ok(made.ok);
-    const { orders, pending } = workOrdersOf(store, SITE, ME);
+    const { orders, pending } = workOrdersOf(
+      store,
+      SITE,
+      ME,
+      assetsOf(store, SITE),
+    );
     const order = orders.find((w) => w.id === made.id);
     assert.equal(order?.priority, 2);
     assert.equal(order?.priority_overridden, true);
@@ -726,6 +754,75 @@ describe("priority on the phone (#156)", () => {
     store.close();
   });
 
+  it("gives a new work order the priority the form showed, from an asset scored on this phone and not yet sent", () => {
+    const store = phone();
+    const critD = { safety: 1, production: 1, quality: 1, repairCost: 1 };
+    store.applyPull({
+      sites: [SITE],
+      pages: [
+        {
+          site_id: SITE,
+          cursor: "c2",
+          more: false,
+          rows: [
+            row("asset", {
+              id: MOTOR,
+              site_id: SITE,
+              location_id: LINE,
+              parent_id: null,
+              name: "Drive Motor M-304",
+              code: "AST-0304",
+              state: "in_service",
+              asset_type_id: null,
+              field_values: {},
+              criticality: critD,
+              criticality_source: null,
+              criticality_by: {},
+            }),
+          ],
+        },
+      ],
+    });
+    assert.ok(
+      commandAsset(store, SITE, MOTOR, {
+        kind: "score",
+        from: critD,
+        to: critA,
+      }).ok,
+    );
+    const motor = assetsOf(store, SITE).find((a) => a.id === MOTOR);
+    const form = newPriorityOf(
+      defaultPrioritySetting,
+      motor?.criticality ?? null,
+      "normal",
+      3,
+    );
+    assert.equal(form?.given, 2);
+    const made = createWorkOrder(store, SITE, input, {
+      from: 2,
+      to: 3,
+      reason: "Spare motor on the shelf",
+    });
+    assert.ok(made.ok);
+    const { orders, pending } = workOrdersOf(
+      store,
+      SITE,
+      ME,
+      assetsOf(store, SITE),
+    );
+    const order = orders.find((w) => w.id === made.id);
+    assert.equal(order?.priority, 3);
+    assert.equal(order?.priority_overridden, true);
+    assert.deepEqual(
+      eventsOf(store, made.id, pending).map((e) => [e.kind, e.to_priority]),
+      [
+        ["created", 2],
+        ["priority_changed", 3],
+      ],
+    );
+    store.close();
+  });
+
   it("asks for a reason before an override, and queues nothing without one", () => {
     const store = phone();
     const made = createWorkOrder(store, SITE, input, {
@@ -740,9 +837,12 @@ describe("priority on the phone (#156)", () => {
 
   it("changes an existing work order's priority with no signal: the line and Finish by move at once, from when it was created", () => {
     const store = phone();
-    const before = workOrdersOf(store, SITE, ME).orders.find(
-      (w) => w.id === PULLED,
-    );
+    const before = workOrdersOf(
+      store,
+      SITE,
+      ME,
+      assetsOf(store, SITE),
+    ).orders.find((w) => w.id === PULLED);
     assert.ok(before);
     assert.equal(
       priorityMeta(before, CHICAGO),
@@ -756,7 +856,12 @@ describe("priority on the phone (#156)", () => {
         reason: "Fan is overheating",
       }).ok,
     );
-    const { orders, pending } = workOrdersOf(store, SITE, ME);
+    const { orders, pending } = workOrdersOf(
+      store,
+      SITE,
+      ME,
+      assetsOf(store, SITE),
+    );
     const after = orders.find((w) => w.id === PULLED);
     assert.ok(after);
     assert.equal(after.sync, "saved_on_device");
@@ -809,7 +914,9 @@ describe("priority on the phone (#156)", () => {
       urgency: "emergency",
     });
     assert.ok(low.ok && now.ok);
-    const { open } = workOrderLists(workOrdersOf(store, SITE, ME).orders);
+    const { open } = workOrderLists(
+      workOrdersOf(store, SITE, ME, assetsOf(store, SITE)).orders,
+    );
     assert.deepEqual(
       open.map((w) => w.id),
       [now.id, PULLED, low.id],
@@ -819,7 +926,12 @@ describe("priority on the phone (#156)", () => {
 
   it("builds the Change priority screen: Hum's own level to go back to, Finish by from the start, and a note once it's past", () => {
     const store = phone();
-    const { orders, pending } = workOrdersOf(store, SITE, ME);
+    const { orders, pending } = workOrdersOf(
+      store,
+      SITE,
+      ME,
+      assetsOf(store, SITE),
+    );
     const order = orders.find((w) => w.id === PULLED);
     assert.ok(order);
     const events = eventsOf(store, PULLED, pending);
@@ -853,7 +965,12 @@ describe("priority on the phone (#156)", () => {
       to: 1,
       reason: "Fan is overheating",
     });
-    const { orders, pending } = workOrdersOf(store, SITE, ME);
+    const { orders, pending } = workOrdersOf(
+      store,
+      SITE,
+      ME,
+      assetsOf(store, SITE),
+    );
     const order = orders.find((w) => w.id === PULLED);
     assert.ok(order);
     const text = changePriorityOf(
