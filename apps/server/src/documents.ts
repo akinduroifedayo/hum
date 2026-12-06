@@ -1,0 +1,855 @@
+import { createHash, randomUUID } from "node:crypto";
+import {
+  type ActorTx,
+  createRecord,
+  type RecordFields,
+  setAuditContext,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import {
+  type Action,
+  type AssetDocuments,
+  type DocumentDetail,
+  type DocumentError,
+  type DocumentFile,
+  type DocumentFileInput,
+  type DocumentNote,
+  type DocumentOwner,
+  type DocumentOwnerKind,
+  type DocumentPowers,
+  type DocumentSummary,
+  type DocumentUpload,
+  documentOwnerKinds,
+  documentPowers,
+  documentScopeOf,
+  documentTextProblem,
+  groupAssetDocuments,
+  isDocumentRefusal,
+  MAX_DOCUMENT_NOTE,
+  MAX_DOCUMENT_TITLE,
+  MAX_MEDIA_PART_BYTES,
+  type MediaParts,
+  MIN_MEDIA_PART_BYTES,
+  type OwnerDocuments,
+  partCountOf,
+  partLengthOf,
+  type Role,
+} from "@hum/session";
+import pg, { type Pool, type PoolClient } from "pg";
+import { actAs, heldAt, heldList, personRoles } from "./access.ts";
+
+type Db = Pool | PoolClient;
+
+/** A verified version someone may open. */
+export interface DocumentContent {
+  id: string;
+  file_name: string;
+  mime_type: string;
+  byte_size: number;
+  digest: string;
+}
+
+export interface NewDocument {
+  owner: { kind: DocumentOwnerKind; id: string };
+  title: string;
+  file: DocumentFileInput;
+}
+
+export interface DocumentsService {
+  /** An asset's own, parent assets', asset type's and location's documents, in source order. */
+  forAsset(
+    personId: string,
+    assetId: string,
+  ): Promise<AssetDocuments | DocumentError>;
+  /** A location's or asset type's own documents. */
+  forOwner(
+    personId: string,
+    kind: "location" | "asset_type",
+    id: string,
+  ): Promise<OwnerDocuments | DocumentError>;
+  detail(personId: string, id: string): Promise<DocumentDetail | DocumentError>;
+  /** A new document and its first version, to upload. The same `version_id` again answers the same. */
+  create(
+    personId: string,
+    input: NewDocument,
+  ): Promise<{ upload: DocumentUpload; created: boolean } | DocumentError>;
+  /** A new version of a document (Doc rule 5): the old ones stay. */
+  addVersion(
+    personId: string,
+    documentId: string,
+    file: DocumentFileInput,
+  ): Promise<{ upload: DocumentUpload; created: boolean } | DocumentError>;
+  parts(
+    personId: string,
+    versionId: string,
+  ): Promise<MediaParts | DocumentError>;
+  /** One part from the version's author; the last missing one verifies it. */
+  putPart(
+    personId: string,
+    versionId: string,
+    index: number,
+    bytes: Uint8Array,
+    sha256: string,
+  ): Promise<MediaParts | DocumentError>;
+  content(
+    personId: string,
+    versionId: string,
+  ): Promise<DocumentContent | DocumentError>;
+  /** Bytes `start` to `end` inclusive of a version `content` answered. */
+  read(versionId: string, start: number, end: number): Promise<Uint8Array>;
+  /** Takes a document out of everyday views; nothing is deleted (Doc rule 8). */
+  archive(
+    personId: string,
+    id: string,
+  ): Promise<DocumentDetail | DocumentError>;
+  /** "Needs update" with a note on the version the person looked at (Doc rule 4). */
+  note(
+    personId: string,
+    id: string,
+    input: { version_id: string; note: string },
+  ): Promise<DocumentDetail | DocumentError>;
+}
+
+const HEX64 = /^[0-9a-f]{64}$/;
+const MIME = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** A file description from a request body, or null when it is malformed. */
+export function readDocumentFile(body: unknown): DocumentFileInput | null {
+  if (!isObject(body)) return null;
+  const {
+    version_id,
+    file_name,
+    mime_type,
+    byte_size,
+    part_size,
+    part_count,
+    digest,
+  } = body;
+  const mime =
+    typeof mime_type === "string" && mime_type.trim() !== ""
+      ? mime_type.trim().toLowerCase()
+      : "application/octet-stream";
+  if (
+    typeof version_id !== "string" ||
+    !UUID.test(version_id) ||
+    typeof file_name !== "string" ||
+    file_name.trim().length === 0 ||
+    file_name.length > 255 ||
+    file_name.includes("\0") ||
+    !MIME.test(mime) ||
+    mime.length > 255 ||
+    typeof byte_size !== "number" ||
+    !Number.isSafeInteger(byte_size) ||
+    byte_size <= 0 ||
+    typeof part_size !== "number" ||
+    !Number.isSafeInteger(part_size) ||
+    part_size < MIN_MEDIA_PART_BYTES ||
+    part_size > MAX_MEDIA_PART_BYTES ||
+    part_count !== partCountOf(byte_size, part_size) ||
+    typeof digest !== "string" ||
+    !HEX64.test(digest)
+  )
+    return null;
+  return {
+    version_id: version_id.toLowerCase(),
+    file_name: file_name.trim(),
+    mime_type: mime,
+    byte_size,
+    part_size,
+    part_count,
+    digest,
+  };
+}
+
+export function readNewDocument(body: unknown): NewDocument | DocumentError {
+  if (!isObject(body) || !isObject(body.owner)) return { error: "bad_request" };
+  const { kind, id } = body.owner;
+  const file = readDocumentFile(body.file);
+  if (
+    !(documentOwnerKinds as readonly unknown[]).includes(kind) ||
+    typeof id !== "string" ||
+    !UUID.test(id) ||
+    typeof body.title !== "string" ||
+    !file
+  )
+    return { error: "bad_request" };
+  return {
+    owner: { kind: kind as DocumentOwnerKind, id: id.toLowerCase() },
+    title: body.title,
+    file,
+  };
+}
+
+export function readDocumentNote(
+  body: unknown,
+): { version_id: string; note: string } | DocumentError {
+  if (
+    !isObject(body) ||
+    typeof body.version_id !== "string" ||
+    !UUID.test(body.version_id) ||
+    typeof body.note !== "string"
+  )
+    return { error: "bad_request" };
+  return { version_id: body.version_id.toLowerCase(), note: body.note };
+}
+
+function refusal(err: unknown): DocumentError | null {
+  if (!(err instanceof pg.DatabaseError) || err.code !== "P0001") return null;
+  return isDocumentRefusal(err.message) ? { error: err.message } : null;
+}
+
+async function refusing<T>(work: () => Promise<T>): Promise<T | DocumentError> {
+  try {
+    return await work();
+  } catch (err) {
+    const refused = refusal(err);
+    if (refused) return refused;
+    throw err;
+  }
+}
+
+/** Where a document belongs: its organisation and, unless an asset type's, its site. */
+interface Scope {
+  organisation_id: string;
+  site_id: string | null;
+}
+
+/** What a person may do in a scope, and the roles behind it for the audit trail. */
+interface Access {
+  powers: DocumentPowers;
+  company: Role | null;
+  /** The roles that count here: at the site, or at every site for an asset type. */
+  held: Role[];
+}
+
+const NO_POWERS: DocumentPowers = { open: false, edit: false, note: false };
+
+async function accessIn(
+  db: Db,
+  personId: string,
+  scope: Scope,
+): Promise<Access> {
+  const found = await db.query<{ ok: boolean }>(
+    `SELECT p.organisation_id = $2::uuid
+            AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM site s WHERE s.id = $3::uuid
+                                             AND s.organisation_id = $2::uuid AND s.deleted_at IS NULL)) AS ok
+     FROM person p WHERE p.id = $1::uuid`,
+    [personId, scope.organisation_id, scope.site_id],
+  );
+  const person = await personRoles(db, personId);
+  if (!found.rows[0]?.ok || person.ended)
+    return { powers: NO_POWERS, company: null, held: [] };
+  const held =
+    scope.site_id === null
+      ? [
+          ...new Set([
+            ...[...person.sites.values()].flat(),
+            ...(person.company ? [person.company] : []),
+          ]),
+        ]
+      : heldList(heldAt(person, scope.site_id));
+  return {
+    powers: documentPowers(
+      scope.site_id === null ? "organisation" : "site",
+      held,
+      person.company,
+    ),
+    company: person.company,
+    held,
+  };
+}
+
+/** Stamps the role a document write acted in: an asset type's changes are the company role's. */
+async function actIn(
+  tx: ActorTx,
+  scope: Scope,
+  access: Access,
+  action: Action,
+): Promise<void> {
+  if (scope.site_id === null && action === "editDocuments" && access.company) {
+    await setAuditContext(tx, {
+      role: { role: access.company, company: true },
+    });
+    return;
+  }
+  const site = access.held.filter((r) => r !== access.company);
+  await actAs(tx, { company: access.company, site }, action);
+}
+
+interface DocumentRow extends Scope {
+  id: string;
+  title: string;
+  owner_kind: DocumentOwnerKind;
+  owner_id: string;
+  owner_name: string;
+  archived_at: Date | null;
+}
+
+const OWNER_SQL = `CASE WHEN d.asset_id IS NOT NULL THEN 'asset'
+                       WHEN d.location_id IS NOT NULL THEN 'location'
+                       ELSE 'asset_type' END AS owner_kind,
+  coalesce(d.asset_id, d.location_id, d.asset_type_id)::text AS owner_id,
+  coalesce(a.name, l.name, t.name) AS owner_name`;
+
+const OWNER_JOINS = `LEFT JOIN asset a ON a.id = d.asset_id
+  LEFT JOIN location l ON l.id = d.location_id
+  LEFT JOIN asset_type t ON t.id = d.asset_type_id`;
+
+async function documentRow(
+  db: Db,
+  id: string,
+  lock = "",
+): Promise<DocumentRow | null> {
+  const res = await db.query<DocumentRow>(
+    `SELECT d.id, d.organisation_id, d.site_id, d.title, d.archived_at, ${OWNER_SQL}
+     FROM document d ${OWNER_JOINS}
+     WHERE d.id = $1 ${lock}`,
+    [id],
+  );
+  return res.rows[0] ?? null;
+}
+
+const ownerOf = (row: DocumentRow): DocumentOwner => ({
+  kind: row.owner_kind,
+  id: row.owner_id,
+  name: row.owner_name,
+});
+
+interface FileRow {
+  id: string;
+  number: number;
+  file_name: string;
+  mime_type: string;
+  byte_size: string;
+  verified_at: Date;
+  created_by_name: string | null;
+}
+
+const fileOf = (row: FileRow): DocumentFile => ({
+  id: row.id,
+  number: row.number,
+  file_name: row.file_name,
+  mime_type: row.mime_type,
+  byte_size: Number(row.byte_size),
+  verified_at: row.verified_at.toISOString(),
+  created_by_name: row.created_by_name ?? "",
+});
+
+const FILE_COLUMNS = `v.id, v.number, v.file_name, v.mime_type, v.byte_size, v.verified_at,
+  (SELECT p.name FROM person p WHERE p.id::text = v.created_by) AS created_by_name`;
+
+async function maxBytes(db: Db, scope: Scope): Promise<number> {
+  const res = await db.query<{ max: string }>(
+    "SELECT hum_document_max_bytes($1, $2) AS max",
+    [scope.site_id, scope.organisation_id],
+  );
+  return Number(res.rows[0]?.max);
+}
+
+/**
+ * Every live document of the given owners that has a verified version,
+ * with its newest; `notesFor` says whose open notes to count.
+ */
+async function summaries(
+  db: Db,
+  owners: { asset: string[]; location: string[]; asset_type: string[] },
+  notesFor: (kind: DocumentOwnerKind) => boolean,
+): Promise<DocumentSummary[]> {
+  const res = await db.query<
+    DocumentRow & {
+      open_notes: number;
+      v_id: string;
+      v_number: number;
+      v_file_name: string;
+      v_mime_type: string;
+      v_byte_size: string;
+      v_verified_at: Date;
+      v_created_by_name: string | null;
+    }
+  >(
+    `SELECT d.id, d.organisation_id, d.site_id, d.title, d.archived_at, ${OWNER_SQL},
+            (SELECT count(*)::int FROM document_note n
+             WHERE n.document_id = d.id AND n.settled_at IS NULL) AS open_notes,
+            v.id AS v_id, v.number AS v_number, v.file_name AS v_file_name,
+            v.mime_type AS v_mime_type, v.byte_size AS v_byte_size,
+            v.verified_at AS v_verified_at, v.created_by_name AS v_created_by_name
+     FROM document d ${OWNER_JOINS}
+     JOIN LATERAL (SELECT ${FILE_COLUMNS} FROM document_version v
+                   WHERE v.document_id = d.id AND v.verified_at IS NOT NULL
+                   ORDER BY v.number DESC LIMIT 1) v ON true
+     WHERE d.archived_at IS NULL AND d.deleted_at IS NULL
+       AND (d.asset_id = ANY ($1::uuid[]) OR d.location_id = ANY ($2::uuid[])
+            OR d.asset_type_id = ANY ($3::uuid[]))
+     ORDER BY lower(d.title), d.created_at, d.id`,
+    [owners.asset, owners.location, owners.asset_type],
+  );
+  return res.rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    owner: ownerOf(r),
+    newest: fileOf({
+      id: r.v_id,
+      number: r.v_number,
+      file_name: r.v_file_name,
+      mime_type: r.v_mime_type,
+      byte_size: r.v_byte_size,
+      verified_at: r.v_verified_at,
+      created_by_name: r.v_created_by_name,
+    }),
+    open_notes: notesFor(r.owner_kind) ? r.open_notes : null,
+    archived_at: r.archived_at?.toISOString() ?? null,
+  }));
+}
+
+async function readDetail(
+  db: Db,
+  row: DocumentRow,
+  access: Access,
+): Promise<DocumentDetail> {
+  const versions = await db.query<FileRow>(
+    `SELECT ${FILE_COLUMNS} FROM document_version v
+     WHERE v.document_id = $1 AND v.verified_at IS NOT NULL ORDER BY v.number DESC`,
+    [row.id],
+  );
+  const notes = access.powers.edit
+    ? await db.query<{
+        id: string;
+        note: string;
+        version_number: number;
+        created_at: Date;
+        created_by_name: string | null;
+      }>(
+        `SELECT n.id, n.note, v.number AS version_number, n.created_at,
+                (SELECT p.name FROM person p WHERE p.id::text = n.created_by) AS created_by_name
+         FROM document_note n JOIN document_version v ON v.id = n.version_id
+         WHERE n.document_id = $1 AND n.settled_at IS NULL
+         ORDER BY n.created_at, n.id`,
+        [row.id],
+      )
+    : { rows: [] };
+  return {
+    id: row.id,
+    title: row.title,
+    owner: ownerOf(row),
+    archived_at: row.archived_at?.toISOString() ?? null,
+    versions: versions.rows.map(fileOf),
+    notes: notes.rows.map(
+      (n): DocumentNote => ({
+        id: n.id,
+        note: n.note,
+        version_number: n.version_number,
+        created_at: n.created_at.toISOString(),
+        created_by_name: n.created_by_name ?? "",
+      }),
+    ),
+    powers: access.powers,
+    max_file_bytes: await maxBytes(db, row),
+  };
+}
+
+interface VersionRow extends Scope {
+  id: string;
+  document_id: string;
+  file_name: string;
+  mime_type: string;
+  byte_size: string;
+  part_size: number;
+  part_count: number;
+  digest: string;
+  verified_at: Date | null;
+  created_by: string;
+}
+
+async function versionRow(
+  db: Db,
+  id: string,
+  lock = "",
+): Promise<VersionRow | null> {
+  const res = await db.query<VersionRow>(
+    `SELECT v.id, v.organisation_id, v.site_id, v.document_id, v.file_name, v.mime_type,
+            v.byte_size, v.part_size, v.part_count, v.digest, v.verified_at, v.created_by
+     FROM document_version v WHERE v.id = $1 ${lock}`,
+    [id],
+  );
+  return res.rows[0] ?? null;
+}
+
+async function partsOf(db: Db, row: VersionRow): Promise<MediaParts> {
+  const res = await db.query<{ part_index: number }>(
+    "SELECT part_index FROM document_part WHERE version_id = $1 ORDER BY part_index",
+    [row.id],
+  );
+  return {
+    received: res.rows.map((r) => r.part_index),
+    verified_at: row.verified_at?.toISOString() ?? null,
+  };
+}
+
+const uploadOf = (row: {
+  id: string;
+  document_id: string;
+  part_size: number;
+  part_count: number;
+}): DocumentUpload => ({
+  document_id: row.document_id,
+  version_id: row.id,
+  part_size: row.part_size,
+  part_count: row.part_count,
+});
+
+/** The version already made with this id: the same request again, or someone else's id. */
+async function repeated(
+  db: Db,
+  personId: string,
+  file: DocumentFileInput,
+  documentId: string | null,
+): Promise<{ upload: DocumentUpload; created: false } | DocumentError | null> {
+  const row = await versionRow(db, file.version_id);
+  if (!row) return null;
+  if (
+    row.created_by !== personId ||
+    (documentId !== null && row.document_id !== documentId) ||
+    row.digest !== file.digest ||
+    Number(row.byte_size) !== file.byte_size ||
+    row.part_size !== file.part_size
+  )
+    return { error: "version_taken" };
+  return { upload: uploadOf(row), created: false };
+}
+
+async function insertVersion(
+  tx: ActorTx,
+  scope: Scope,
+  documentId: string,
+  file: DocumentFileInput,
+): Promise<DocumentUpload> {
+  const made = await createRecord<RecordFields & VersionRow>(
+    tx,
+    "document_version",
+    {
+      id: file.version_id,
+      organisation_id: scope.organisation_id,
+      site_id: scope.site_id,
+      document_id: documentId,
+      file_name: file.file_name,
+      mime_type: file.mime_type,
+      byte_size: file.byte_size,
+      part_size: file.part_size,
+      part_count: file.part_count,
+      digest: file.digest,
+    },
+  );
+  return uploadOf(made);
+}
+
+/** An owner's scope and name, if it is live. */
+async function ownerScope(
+  db: Db,
+  kind: DocumentOwnerKind,
+  id: string,
+): Promise<(Scope & { name: string }) | null> {
+  const sql = {
+    asset: `SELECT s.organisation_id, a.site_id, a.name FROM asset a JOIN site s ON s.id = a.site_id
+            WHERE a.id = $1 AND a.deleted_at IS NULL AND s.deleted_at IS NULL`,
+    location: `SELECT s.organisation_id, l.site_id, l.name FROM location l JOIN site s ON s.id = l.site_id
+               WHERE l.id = $1 AND l.deleted_at IS NULL AND s.deleted_at IS NULL`,
+    asset_type: `SELECT t.organisation_id, NULL::uuid AS site_id, t.name FROM asset_type t
+                 WHERE t.id = $1 AND t.deleted_at IS NULL`,
+  }[kind];
+  const res = await db.query<Scope & { name: string }>(sql, [id]);
+  return res.rows[0] ?? null;
+}
+
+export function createDocumentsService({
+  pool,
+}: {
+  pool: Pool;
+}): DocumentsService {
+  /** The document and the person's access to it, when they may open it. */
+  async function opened(db: Db, personId: string, id: string, lock = "") {
+    const row = await documentRow(db, id, lock);
+    if (!row) return null;
+    const access = await accessIn(db, personId, row);
+    return access.powers.open ? { row, access } : null;
+  }
+
+  return {
+    async forAsset(personId, assetId) {
+      const chain = await pool.query<{
+        asset: { id: string; name: string };
+        parents: Array<{ id: string; name: string }>;
+        type: { id: string; name: string } | null;
+        location: { id: string; name: string };
+        organisation_id: string;
+        site_id: string;
+      }>(
+        `WITH RECURSIVE up AS (
+           SELECT p.id, p.name, p.parent_id, 1 AS depth FROM asset a JOIN asset p ON p.id = a.parent_id
+           WHERE a.id = $1
+           UNION ALL
+           SELECT p.id, p.name, p.parent_id, up.depth + 1 FROM up JOIN asset p ON p.id = up.parent_id
+           WHERE up.depth < 64)
+         SELECT json_build_object('id', a.id, 'name', a.name) AS asset,
+                coalesce((SELECT json_agg(json_build_object('id', up.id, 'name', up.name) ORDER BY up.depth)
+                          FROM up), '[]') AS parents,
+                CASE WHEN t.id IS NOT NULL THEN json_build_object('id', t.id, 'name', t.name) END AS type,
+                json_build_object('id', l.id, 'name', l.name) AS location,
+                s.organisation_id, a.site_id
+         FROM asset a JOIN site s ON s.id = a.site_id
+         JOIN location l ON l.id = a.location_id
+         LEFT JOIN asset_type t ON t.id = a.asset_type_id
+         WHERE a.id = $1 AND a.deleted_at IS NULL AND s.deleted_at IS NULL`,
+        [assetId],
+      );
+      const found = chain.rows[0];
+      if (!found) return { error: "not_found" };
+      const site = await accessIn(pool, personId, found);
+      if (!site.powers.open) return { error: "not_found" };
+      const organisation = await accessIn(pool, personId, {
+        organisation_id: found.organisation_id,
+        site_id: null,
+      });
+      const rows = await summaries(
+        pool,
+        {
+          asset: [found.asset.id, ...found.parents.map((p) => p.id)],
+          location: [found.location.id],
+          asset_type: found.type ? [found.type.id] : [],
+        },
+        (kind) =>
+          documentScopeOf(kind) === "site"
+            ? site.powers.edit
+            : organisation.powers.edit,
+      );
+      return {
+        ...groupAssetDocuments(found, rows),
+        powers: site.powers,
+        max_file_bytes: await maxBytes(pool, found),
+      };
+    },
+
+    async forOwner(personId, kind, id) {
+      const scope = await ownerScope(pool, kind, id);
+      if (!scope) return { error: "not_found" };
+      const access = await accessIn(pool, personId, scope);
+      if (!access.powers.open) return { error: "not_found" };
+      const documents = await summaries(
+        pool,
+        {
+          asset: [],
+          location: kind === "location" ? [id] : [],
+          asset_type: kind === "asset_type" ? [id] : [],
+        },
+        () => access.powers.edit,
+      );
+      return {
+        owner: { kind, id, name: scope.name },
+        documents,
+        powers: access.powers,
+        max_file_bytes: await maxBytes(pool, scope),
+      };
+    },
+
+    async detail(personId, id) {
+      const found = await opened(pool, personId, id);
+      if (!found) return { error: "not_found" };
+      return readDetail(pool, found.row, found.access);
+    },
+
+    async create(personId, input) {
+      const scope = await ownerScope(pool, input.owner.kind, input.owner.id);
+      if (!scope) return { error: "not_found" };
+      const access = await accessIn(pool, personId, scope);
+      if (!access.powers.open) return { error: "not_found" };
+      if (!access.powers.edit) return { error: "not_allowed" };
+      const again = await repeated(pool, personId, input.file, null);
+      if (again) return again;
+      const problem = documentTextProblem(input.title, MAX_DOCUMENT_TITLE);
+      if (problem) return { error: "invalid", field: "title", problem };
+      const max = await maxBytes(pool, scope);
+      if (input.file.byte_size > max)
+        return { error: "file_too_large", max_file_bytes: max };
+      return refusing(() =>
+        withActor(pool, personId, async (tx) => {
+          await actIn(tx, scope, access, "editDocuments");
+          const document = await createRecord(tx, "document", {
+            id: randomUUID(),
+            organisation_id: scope.organisation_id,
+            site_id: scope.site_id,
+            [`${input.owner.kind}_id`]: input.owner.id,
+            title: input.title.trim(),
+          });
+          return {
+            upload: await insertVersion(tx, scope, document.id, input.file),
+            created: true,
+          };
+        }),
+      );
+    },
+
+    async addVersion(personId, documentId, file) {
+      const found = await opened(pool, personId, documentId);
+      if (!found) return { error: "not_found" };
+      if (!found.access.powers.edit) return { error: "not_allowed" };
+      const again = await repeated(pool, personId, file, documentId);
+      if (again) return again;
+      if (found.row.archived_at) return { error: "document_archived" };
+      const max = await maxBytes(pool, found.row);
+      if (file.byte_size > max)
+        return { error: "file_too_large", max_file_bytes: max };
+      return refusing(() =>
+        withActor(pool, personId, async (tx) => {
+          await actIn(tx, found.row, found.access, "editDocuments");
+          return {
+            upload: await insertVersion(tx, found.row, documentId, file),
+            created: true,
+          };
+        }),
+      );
+    },
+
+    async parts(personId, versionId) {
+      const row = await versionRow(pool, versionId);
+      if (!row) return { error: "not_found" };
+      const access = await accessIn(pool, personId, row);
+      if (!access.powers.open) return { error: "not_found" };
+      return partsOf(pool, row);
+    },
+
+    async putPart(personId, versionId, index, bytes, sha256) {
+      return refusing(() =>
+        withActor(pool, personId, async (tx) => {
+          // One part at a time per version, so the last one sees the rest.
+          const row = await versionRow(tx.client, versionId, "FOR UPDATE");
+          if (!row || row.created_by !== personId)
+            return { error: "document_version_unknown" } as const;
+          const access = await accessIn(tx.client, personId, row);
+          if (!access.powers.edit) return { error: "not_allowed" } as const;
+          if (
+            !Number.isSafeInteger(index) ||
+            index < 0 ||
+            index >= row.part_count
+          )
+            return { error: "part_out_of_range" } as const;
+          if (
+            bytes.length !==
+            partLengthOf(index, Number(row.byte_size), row.part_size)
+          )
+            return { error: "part_size_wrong" } as const;
+          if (createHash("sha256").update(bytes).digest("hex") !== sha256)
+            return { error: "part_hash_wrong" } as const;
+          const stored = await tx.client.query<{ sha256: string }>(
+            "SELECT sha256 FROM document_part WHERE version_id = $1 AND part_index = $2",
+            [versionId, index],
+          );
+          const held = stored.rows[0];
+          if (held && held.sha256 !== sha256)
+            return { error: "part_mismatch" } as const;
+          await actIn(tx, row, access, "editDocuments");
+          if (!held && !row.verified_at)
+            await createRecord(tx, "document_part", {
+              organisation_id: row.organisation_id,
+              site_id: row.site_id,
+              version_id: versionId,
+              part_index: index,
+              byte_size: bytes.length,
+              sha256,
+              data: bytes,
+            });
+          const parts = await partsOf(tx.client, row);
+          if (row.verified_at || parts.received.length < row.part_count)
+            return parts;
+          const verified = await updateRecord<
+            RecordFields & { verified_at: Date }
+          >(tx, "document_version", versionId, { verified_at: new Date() });
+          return { ...parts, verified_at: verified.verified_at.toISOString() };
+        }),
+      );
+    },
+
+    async content(personId, versionId) {
+      const row = await versionRow(pool, versionId);
+      if (!row?.verified_at) return { error: "not_found" };
+      const access = await accessIn(pool, personId, row);
+      if (!access.powers.open) return { error: "not_found" };
+      return {
+        id: row.id,
+        file_name: row.file_name,
+        mime_type: row.mime_type,
+        byte_size: Number(row.byte_size),
+        digest: row.digest,
+      };
+    },
+
+    async read(versionId, start, end) {
+      const res = await pool.query<{ chunk: Buffer }>(
+        `SELECT substring(p.data
+                  FROM (greatest($2::bigint - p.part_index::bigint * v.part_size, 0) + 1)::int
+                  FOR ($3::bigint - greatest($2::bigint, p.part_index::bigint * v.part_size) + 1)::int) AS chunk
+         FROM document_part p JOIN document_version v ON v.id = p.version_id
+         WHERE p.version_id = $1
+           AND p.part_index BETWEEN $2::bigint / v.part_size AND $3::bigint / v.part_size
+         ORDER BY p.part_index`,
+        [versionId, start, end],
+      );
+      return Buffer.concat(res.rows.map((r) => r.chunk));
+    },
+
+    async archive(personId, id) {
+      return refusing(() =>
+        withActor(pool, personId, async (tx) => {
+          const found = await opened(
+            tx.client,
+            personId,
+            id,
+            "FOR UPDATE OF d",
+          );
+          if (!found) return { error: "not_found" } as const;
+          if (!found.access.powers.edit)
+            return { error: "not_allowed" } as const;
+          let { row } = found;
+          if (!row.archived_at) {
+            await actIn(tx, row, found.access, "editDocuments");
+            await updateRecord(tx, "document", id, {
+              archived_at: new Date(),
+              archived_by: personId,
+            });
+            row = (await documentRow(tx.client, id)) ?? row;
+          }
+          return readDetail(tx.client, row, found.access);
+        }),
+      );
+    },
+
+    async note(personId, id, input) {
+      const problem = documentTextProblem(input.note, MAX_DOCUMENT_NOTE);
+      return refusing(() =>
+        withActor(pool, personId, async (tx) => {
+          const found = await opened(tx.client, personId, id);
+          if (!found) return { error: "not_found" } as const;
+          if (!found.access.powers.note)
+            return { error: "not_allowed" } as const;
+          if (found.row.archived_at)
+            return { error: "document_archived" } as const;
+          if (problem)
+            return { error: "invalid", field: "note", problem } as const;
+          await actIn(tx, found.row, found.access, "markDocumentNeedsUpdate");
+          await createRecord(tx, "document_note", {
+            organisation_id: found.row.organisation_id,
+            site_id: found.row.site_id,
+            document_id: id,
+            version_id: input.version_id,
+            note: input.note.trim(),
+          });
+          return readDetail(tx.client, found.row, found.access);
+        }),
+      );
+    },
+  };
+}

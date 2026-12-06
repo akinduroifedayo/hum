@@ -13,6 +13,7 @@ import {
   databaseLoginProblem,
   databaseUnreachableMessage,
 } from "./database-login.ts";
+import { createDocumentsService } from "./documents.ts";
 import { createFlagsService } from "./flags.ts";
 import { createLabelsService } from "./labels.ts";
 import { createLocationsService } from "./locations.ts";
@@ -85,6 +86,7 @@ const services = databaseUrl
       flags: createFlagsService({ pool }),
       workOrders: createWorkOrdersService({ pool }),
       media: createMediaService({ pool }),
+      documents: createDocumentsService({ pool }),
       people: createPeopleService({ pool, auth }),
       labels: createLabelsService({ pool, fonts: labelFonts }),
     }

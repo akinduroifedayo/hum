@@ -1,0 +1,814 @@
+import assert from "node:assert/strict";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { after, before, describe, it } from "node:test";
+import { createRecord, updateRecord, withActor } from "@hum/db";
+import { type Role, roles } from "@hum/session";
+import { mediaDigest, sha256 } from "@hum/sync";
+import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+
+const PART = 64 * 1024;
+
+// biome-ignore lint/suspicious/noExplicitAny: test answers are read loosely
+type Answer = any;
+
+let h: SyncHarness;
+let organisationId = "";
+const people = new Map<Role, string>();
+const tokens = new Map<Role, string>();
+let companyManager = "";
+let companyPlanner = "";
+
+const as = (role: Role) => tokens.get(role) ?? "";
+
+async function call(
+  token: string,
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+) {
+  const raw = body instanceof Uint8Array;
+  const res = await h.app.request(`http://hum.test${path}`, {
+    method,
+    headers: {
+      ...h.bearer(token),
+      ...(body === undefined
+        ? {}
+        : {
+            "content-type": raw
+              ? "application/octet-stream"
+              : "application/json",
+          }),
+      ...headers,
+    },
+    ...(body === undefined ? {} : { body: raw ? body : JSON.stringify(body) }),
+  });
+  const type = res.headers.get("content-type") ?? "";
+  return {
+    status: res.status,
+    headers: res.headers,
+    body: (type.includes("json") ? await res.json() : {}) as Answer,
+    bytes: type.includes("json")
+      ? new Uint8Array()
+      : new Uint8Array(await res.arrayBuffer()),
+  };
+}
+
+function fileOf(
+  bytes: Uint8Array,
+  file_name = "drive-manual.pdf",
+  mime_type = "application/pdf",
+) {
+  const parts: Uint8Array[] = [];
+  for (let at = 0; at < bytes.length; at += PART)
+    parts.push(bytes.subarray(at, at + PART));
+  return {
+    bytes,
+    parts,
+    meta: {
+      version_id: randomUUID(),
+      file_name,
+      mime_type,
+      byte_size: bytes.length,
+      part_size: PART,
+      part_count: parts.length,
+      digest: mediaDigest(parts.map((p) => sha256(p))),
+    },
+  };
+}
+
+const hex = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+
+async function upload(
+  token: string,
+  versionId: string,
+  file: ReturnType<typeof fileOf>,
+) {
+  let last: Awaited<ReturnType<typeof call>> | undefined;
+  for (const [i, part] of file.parts.entries())
+    last = await call(
+      token,
+      "PUT",
+      `/api/document-versions/${versionId}/parts/${i}`,
+      part,
+      { "x-hum-part-sha256": hex(part) },
+    );
+  return last;
+}
+
+type Owner = { kind: "asset" | "location" | "asset_type"; id: string };
+
+/** Adds a document and uploads its first version; answers its ids. */
+async function add(
+  token: string,
+  owner: Owner,
+  title: string,
+  file = fileOf(randomBytes(PART + 10)),
+) {
+  const made = await call(token, "POST", "/api/documents", {
+    owner,
+    title,
+    file: file.meta,
+  });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const done = await upload(token, made.body.version_id, file);
+  assert.ok(done?.body.verified_at, JSON.stringify(done?.body));
+  return {
+    id: made.body.document_id as string,
+    version: made.body.version_id as string,
+    file,
+  };
+}
+
+async function newVersion(
+  token: string,
+  documentId: string,
+  file = fileOf(randomBytes(PART + 20), "drive-manual-v2.pdf"),
+) {
+  const made = await call(
+    token,
+    "POST",
+    `/api/documents/${documentId}/versions`,
+    file.meta,
+  );
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  await upload(token, made.body.version_id, file);
+  return made.body.version_id as string;
+}
+
+/** A site with one person in each role, a location, and two assets of one type, one under the other. */
+async function site(name: string) {
+  const made = await h.createSite(name, [], ["Viewer"]);
+  return withActor(h.pool, h.admin, async (tx) => {
+    for (const [role, person] of people)
+      await createRecord(tx, "site_member", {
+        site_id: made.id,
+        person_id: person,
+        roles: [role],
+      });
+    const line = await createRecord(tx, "location", {
+      site_id: made.id,
+      name: "Line 3",
+    });
+    const type = await createRecord(tx, "asset_type", {
+      organisation_id: organisationId,
+      name: `Case packer ${name}`,
+    });
+    const parent = await createRecord(tx, "asset", {
+      site_id: made.id,
+      name: "Main Conveyor C-3",
+      location_id: line.id,
+    });
+    const asset = await createRecord(tx, "asset", {
+      site_id: made.id,
+      name: "Case Packer CP-04",
+      location_id: line.id,
+      parent_id: parent.id,
+      asset_type_id: type.id,
+    });
+    const twin = await createRecord(tx, "asset", {
+      site_id: made.id,
+      name: "Case Packer CP-05",
+      location_id: line.id,
+      asset_type_id: type.id,
+    });
+    return {
+      id: made.id,
+      line: line.id,
+      type: type.id,
+      parent: parent.id,
+      asset: asset.id,
+      twin: twin.id,
+    };
+  });
+}
+
+before(async () => {
+  h = await startSyncHarness();
+  organisationId = (
+    await h.pool.query<{ id: string }>("SELECT id FROM organisation LIMIT 1")
+  ).rows[0]?.id as string;
+  for (const role of roles) people.set(role, await h.person(`${role} Person`));
+  for (const [role, person] of people)
+    tokens.set(role, (await h.signIn(person)).token);
+  companyManager = (await h.signIn(await h.person("Kim Manager", "Manager")))
+    .token;
+  companyPlanner = (await h.signIn(await h.person("Lee Planner", "Planner")))
+    .token;
+});
+
+after(() => h.close());
+
+describe("who adds, opens and notes documents (Doc rule 4, #172)", () => {
+  it("lets the five document roles add at the site, and everyone else only open", async () => {
+    const s = await site("Roles Plant");
+    for (const role of [
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin",
+    ] as const)
+      await add(as(role), { kind: "asset", id: s.asset }, `${role} manual`);
+    for (const role of ["Technician", "Team lead", "Viewer"] as const) {
+      const refused = await call(as(role), "POST", "/api/documents", {
+        owner: { kind: "asset", id: s.asset },
+        title: "Not mine",
+        file: fileOf(randomBytes(100)).meta,
+      });
+      assert.equal(refused.status, 403, role);
+    }
+    const seen = await call(
+      as("Viewer"),
+      "GET",
+      `/api/assets/${s.asset}/documents`,
+    );
+    assert.equal(seen.status, 200);
+    assert.equal(seen.body.count, 5);
+    assert.deepEqual(seen.body.powers, {
+      open: true,
+      edit: false,
+      note: false,
+    });
+    const tech = await call(
+      as("Technician"),
+      "GET",
+      `/api/assets/${s.asset}/documents`,
+    );
+    assert.deepEqual(tech.body.powers, { open: true, edit: false, note: true });
+    // Rows carry open notes only for someone who may change the document.
+    assert.equal(seen.body.groups[0].documents[0].open_notes, null);
+    const planner = await call(
+      as("Planner"),
+      "GET",
+      `/api/assets/${s.asset}/documents`,
+    );
+    assert.equal(planner.body.groups[0].documents[0].open_notes, 0);
+    // A Requester reads no site records, so the list does not exist for them.
+    assert.equal(
+      (await call(as("Requester"), "GET", `/api/assets/${s.asset}/documents`))
+        .status,
+      404,
+    );
+  });
+
+  it("changes an asset type's documents only through a company-level role, and shows them on every asset of the type", async () => {
+    const s = await site("Type Plant");
+    const owner = { kind: "asset_type", id: s.type } as const;
+    for (const token of [as("Manager"), as("Admin")]) {
+      const refused = await call(token, "POST", "/api/documents", {
+        owner,
+        title: "Type manual",
+        file: fileOf(randomBytes(100)).meta,
+      });
+      assert.equal(refused.status, 403);
+    }
+    const doc = await add(companyManager, owner, "Case packer service manual");
+    await add(companyPlanner, owner, "Case packer wiring diagram");
+    for (const asset of [s.asset, s.twin]) {
+      const list = await call(
+        as("Viewer"),
+        "GET",
+        `/api/assets/${asset}/documents`,
+      );
+      const group = list.body.groups.find(
+        (g: Answer) => g.source === "asset_type",
+      );
+      assert.deepEqual(
+        group.documents.map((d: Answer) => d.title),
+        ["Case packer service manual", "Case packer wiring diagram"],
+      );
+    }
+    const typeList = await call(
+      as("Technician"),
+      "GET",
+      `/api/asset-types/${s.type}/documents`,
+    );
+    assert.equal(typeList.status, 200);
+    assert.equal(typeList.body.documents.length, 2);
+    assert.deepEqual(typeList.body.powers, {
+      open: true,
+      edit: false,
+      note: true,
+    });
+    const managerHere = await call(
+      as("Manager"),
+      "GET",
+      `/api/documents/${doc.id}`,
+    );
+    assert.equal(managerHere.body.powers.edit, false);
+    const company = await call(
+      companyManager,
+      "GET",
+      `/api/documents/${doc.id}`,
+    );
+    assert.equal(company.body.powers.edit, true);
+    // Anyone who may mark a document at a site of the organisation notes it.
+    const noted = await call(
+      as("Technician"),
+      "POST",
+      `/api/documents/${doc.id}/notes`,
+      {
+        version_id: doc.version,
+        note: "Torque table is for the old gearbox",
+      },
+    );
+    assert.equal(noted.status, 201);
+  });
+
+  it("lists an asset's own, parent's, type's and location's documents in source order, once each", async () => {
+    const s = await site("Order Plant");
+    await add(as("Planner"), { kind: "location", id: s.line }, "Line 3 layout");
+    await add(
+      as("Planner"),
+      { kind: "asset", id: s.parent },
+      "Conveyor drawing",
+    );
+    await add(
+      companyManager,
+      { kind: "asset_type", id: s.type },
+      "Type manual",
+    );
+    await add(as("Planner"), { kind: "asset", id: s.asset }, "B own sheet");
+    await add(as("Planner"), { kind: "asset", id: s.asset }, "A own sheet");
+    const list = await call(
+      as("Viewer"),
+      "GET",
+      `/api/assets/${s.asset}/documents`,
+    );
+    assert.deepEqual(
+      list.body.groups.map((g: Answer) => [
+        g.source,
+        g.documents.map((d: Answer) => d.title),
+      ]),
+      [
+        ["asset", ["A own sheet", "B own sheet"]],
+        ["parent", ["Conveyor drawing"]],
+        ["asset_type", ["Type manual"]],
+        ["location", ["Line 3 layout"]],
+      ],
+    );
+    assert.equal(list.body.count, 5);
+    const row = list.body.groups[1].documents[0];
+    assert.deepEqual(row.owner, {
+      kind: "asset",
+      id: s.parent,
+      name: "Main Conveyor C-3",
+    });
+    assert.equal(row.newest.number, 1);
+    const location = await call(
+      as("Viewer"),
+      "GET",
+      `/api/locations/${s.line}/documents`,
+    );
+    assert.deepEqual(
+      location.body.documents.map((d: Answer) => d.title),
+      ["Line 3 layout"],
+    );
+  });
+});
+
+describe("versions, notes and archive (Doc rules 5 and 8)", () => {
+  it("keeps old versions, shows the newest, and settles open notes with a new one", async () => {
+    const s = await site("Version Plant");
+    const doc = await add(
+      as("Planner"),
+      { kind: "asset", id: s.asset },
+      "Drive manual",
+    );
+    // An unverified upload is not a version anyone sees.
+    const pending = fileOf(randomBytes(PART * 2));
+    const started = await call(
+      as("Planner"),
+      "POST",
+      `/api/documents/${doc.id}/versions`,
+      pending.meta,
+    );
+    assert.equal(started.status, 201);
+    const again = await call(
+      as("Planner"),
+      "POST",
+      `/api/documents/${doc.id}/versions`,
+      pending.meta,
+    );
+    assert.equal(again.status, 200);
+    assert.equal(again.body.version_id, started.body.version_id);
+    assert.equal(
+      (
+        await call(
+          as("Supervisor"),
+          "POST",
+          `/api/documents/${doc.id}/versions`,
+          pending.meta,
+        )
+      ).body.error,
+      "version_taken",
+    );
+    let detail = await call(as("Viewer"), "GET", `/api/documents/${doc.id}`);
+    assert.deepEqual(
+      detail.body.versions.map((v: Answer) => v.number),
+      [1],
+    );
+
+    const note = await call(
+      as("Technician"),
+      "POST",
+      `/api/documents/${doc.id}/notes`,
+      {
+        version_id: doc.version,
+        note: "  Bearing part number changed  ",
+      },
+    );
+    assert.equal(note.status, 201);
+    assert.deepEqual(note.body.notes, [], "a Technician sees no notes box");
+    assert.equal(
+      (
+        await call(as("Viewer"), "POST", `/api/documents/${doc.id}/notes`, {
+          version_id: doc.version,
+          note: "Viewer note",
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await call(as("Technician"), "POST", `/api/documents/${doc.id}/notes`, {
+          version_id: doc.version,
+          note: "   ",
+        })
+      ).body.problem,
+      "required",
+    );
+    const editor = await call(as("Planner"), "GET", `/api/documents/${doc.id}`);
+    assert.equal(editor.body.notes.length, 1);
+    assert.equal(editor.body.notes[0].note, "Bearing part number changed");
+    assert.equal(editor.body.notes[0].version_number, 1);
+    assert.equal(editor.body.notes[0].created_by_name, "Technician Person");
+    const listed = await call(
+      as("Planner"),
+      "GET",
+      `/api/assets/${s.asset}/documents`,
+    );
+    assert.equal(listed.body.groups[0].documents[0].open_notes, 1);
+
+    const second = await newVersion(as("Supervisor"), doc.id);
+    detail = await call(as("Planner"), "GET", `/api/documents/${doc.id}`);
+    assert.deepEqual(
+      detail.body.versions.map((v: Answer) => v.number),
+      [2, 1],
+    );
+    assert.equal(detail.body.versions[0].id, second);
+    assert.deepEqual(detail.body.notes, []);
+    const old = await call(
+      as("Viewer"),
+      "GET",
+      `/api/document-versions/${doc.version}/content`,
+    );
+    assert.equal(old.status, 200);
+    assert.deepEqual(old.bytes, new Uint8Array(doc.file.bytes));
+  });
+
+  it("archives a document out of everyday views, keeps its versions openable, and refuses changes after", async () => {
+    const s = await site("Archive Plant");
+    const doc = await add(
+      as("Planner"),
+      { kind: "location", id: s.line },
+      "Old layout",
+    );
+    assert.equal(
+      (
+        await call(
+          as("Technician"),
+          "POST",
+          `/api/documents/${doc.id}/archive`,
+          {},
+        )
+      ).status,
+      403,
+    );
+    const archived = await call(
+      as("Manager"),
+      "POST",
+      `/api/documents/${doc.id}/archive`,
+      {},
+    );
+    assert.equal(archived.status, 200, JSON.stringify(archived.body));
+    assert.ok(archived.body.archived_at);
+    assert.equal(
+      (
+        await call(
+          as("Manager"),
+          "POST",
+          `/api/documents/${doc.id}/archive`,
+          {},
+        )
+      ).status,
+      200,
+    );
+    const list = await call(
+      as("Viewer"),
+      "GET",
+      `/api/locations/${s.line}/documents`,
+    );
+    assert.deepEqual(list.body.documents, []);
+    assert.equal(
+      (await call(as("Viewer"), "GET", `/api/assets/${s.asset}/documents`)).body
+        .count,
+      0,
+    );
+    assert.equal(
+      (
+        await call(
+          as("Viewer"),
+          "GET",
+          `/api/document-versions/${doc.version}/content`,
+        )
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await call(
+          as("Planner"),
+          "POST",
+          `/api/documents/${doc.id}/versions`,
+          fileOf(randomBytes(10)).meta,
+        )
+      ).body.error,
+      "document_archived",
+    );
+    assert.equal(
+      (
+        await call(as("Technician"), "POST", `/api/documents/${doc.id}/notes`, {
+          version_id: doc.version,
+          note: "Too late",
+        })
+      ).body.error,
+      "document_archived",
+    );
+    const kept = await h.pool.query(
+      "SELECT count(*)::int AS n FROM document_part WHERE version_id = $1",
+      [doc.version],
+    );
+    assert.equal(kept.rows[0].n, doc.file.parts.length);
+  });
+});
+
+describe("the site's file size limit (Doc rule 9)", () => {
+  it("refuses a file over the live cap and says what the cap is; an asset type takes the smallest site's", async () => {
+    const s = await site("Small Plant");
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "site", s.id, { max_file_bytes: 1024 * 1024 }),
+    );
+    const big = fileOf(randomBytes(1024 * 1024 + 1));
+    const refused = await call(as("Planner"), "POST", "/api/documents", {
+      owner: { kind: "asset", id: s.asset },
+      title: "Huge drawing",
+      file: big.meta,
+    });
+    assert.equal(refused.status, 413);
+    assert.deepEqual(refused.body, {
+      error: "file_too_large",
+      max_file_bytes: 1024 * 1024,
+    });
+    const type = await call(companyManager, "POST", "/api/documents", {
+      owner: { kind: "asset_type", id: s.type },
+      title: "Huge type drawing",
+      file: big.meta,
+    });
+    assert.equal(type.body.max_file_bytes, 1024 * 1024);
+    const shown = await call(
+      as("Planner"),
+      "GET",
+      `/api/asset-types/${s.type}/documents`,
+    );
+    assert.equal(shown.body.max_file_bytes, 1024 * 1024);
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "site", s.id, { max_file_bytes: 100 * 1024 * 1024 }),
+    );
+  });
+});
+
+describe("opening files (Doc rule 3)", () => {
+  it("serves PDFs and images inline, anything else and any download as an attachment, never sniffed", async () => {
+    const s = await site("Open Plant");
+    const pdf = await add(
+      as("Planner"),
+      { kind: "asset", id: s.asset },
+      "Manual",
+    );
+    const png = await add(
+      as("Planner"),
+      { kind: "asset", id: s.asset },
+      "Photo",
+      fileOf(randomBytes(500), "nameplate.png", "image/png"),
+    );
+    const xlsx = await add(
+      as("Planner"),
+      { kind: "asset", id: s.asset },
+      "Spares",
+      fileOf(
+        randomBytes(500),
+        "spares list é.xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      ),
+    );
+    const html = await add(
+      as("Planner"),
+      { kind: "asset", id: s.asset },
+      "Page",
+      fileOf(randomBytes(500), "page.html", "text/html"),
+    );
+    const svg = await add(
+      as("Planner"),
+      { kind: "asset", id: s.asset },
+      "Drawing",
+      fileOf(randomBytes(500), "drawing.svg", "image/svg+xml"),
+    );
+    const open = (v: string, q = "") =>
+      call(as("Viewer"), "GET", `/api/document-versions/${v}/content${q}`);
+
+    const p = await open(pdf.version);
+    assert.equal(p.headers.get("content-type"), "application/pdf");
+    assert.match(
+      p.headers.get("content-disposition") ?? "",
+      /^inline; filename="drive-manual.pdf"/,
+    );
+    assert.equal(p.headers.get("x-content-type-options"), "nosniff");
+    assert.match(
+      (await open(png.version)).headers.get("content-disposition") ?? "",
+      /^inline/,
+    );
+    assert.match(
+      (await open(pdf.version, "?download=1")).headers.get(
+        "content-disposition",
+      ) ?? "",
+      /^attachment/,
+    );
+    const x = await open(xlsx.version);
+    assert.equal(
+      x.headers.get("content-disposition"),
+      `attachment; filename="spares list _.xlsx"; filename*=UTF-8''spares%20list%20%C3%A9.xlsx`,
+    );
+    for (const v of [html.version, svg.version])
+      assert.match(
+        (await open(v)).headers.get("content-disposition") ?? "",
+        /^attachment/,
+      );
+
+    const range = await open(pdf.version, "");
+    assert.equal(range.headers.get("accept-ranges"), "bytes");
+    const part = await call(
+      as("Viewer"),
+      "GET",
+      `/api/document-versions/${pdf.version}/content`,
+      undefined,
+      { range: "bytes=65530-65545" },
+    );
+    assert.equal(part.status, 206);
+    assert.equal(
+      part.headers.get("content-range"),
+      `bytes 65530-65545/${pdf.file.bytes.length}`,
+    );
+    assert.deepEqual(
+      part.bytes,
+      new Uint8Array(pdf.file.bytes.subarray(65530, 65546)),
+    );
+  });
+
+  it("answers a version only to people who may open it, and only once verified", async () => {
+    const s = await site("Hidden Plant");
+    const other = await h.person("Outsider Person");
+    const outsider = (await h.signIn(other)).token;
+    const doc = await add(
+      as("Planner"),
+      { kind: "asset", id: s.asset },
+      "Manual",
+    );
+    assert.equal(
+      (
+        await call(
+          outsider,
+          "GET",
+          `/api/document-versions/${doc.version}/content`,
+        )
+      ).status,
+      404,
+    );
+    assert.equal(
+      (await call(outsider, "GET", `/api/documents/${doc.id}`)).status,
+      404,
+    );
+    const file = fileOf(randomBytes(PART + 5));
+    const started = await call(
+      as("Planner"),
+      "POST",
+      `/api/documents/${doc.id}/versions`,
+      file.meta,
+    );
+    assert.equal(
+      (
+        await call(
+          as("Planner"),
+          "GET",
+          `/api/document-versions/${started.body.version_id}/content`,
+        )
+      ).status,
+      404,
+    );
+    const [first] = file.parts as [Uint8Array];
+    const wrongAuthor = await call(
+      as("Supervisor"),
+      "PUT",
+      `/api/document-versions/${started.body.version_id}/parts/0`,
+      first,
+      { "x-hum-part-sha256": hex(first) },
+    );
+    assert.equal(wrongAuthor.body.error, "document_version_unknown");
+    const parts = await call(
+      as("Planner"),
+      "GET",
+      `/api/document-versions/${started.body.version_id}/parts`,
+    );
+    assert.deepEqual(parts.body, { received: [], verified_at: null });
+  });
+});
+
+describe("the audit trail (Doc rule 8, Foundation rule 13)", () => {
+  it("records each step under Documents on the owner's Activity, without file bytes", async () => {
+    const s = await site("Audit Plant");
+    const doc = await add(
+      as("Planner"),
+      { kind: "asset", id: s.asset },
+      "Drive manual",
+    );
+    await call(as("Technician"), "POST", `/api/documents/${doc.id}/notes`, {
+      version_id: doc.version,
+      note: "Wrong torque",
+    });
+    await newVersion(as("Planner"), doc.id);
+    await call(as("Planner"), "POST", `/api/documents/${doc.id}/archive`, {});
+    const activity = await call(
+      as("Admin"),
+      "GET",
+      `/api/sites/${s.id}/audit?table=asset&record=${s.asset}&activity=Documents`,
+    );
+    assert.equal(activity.status, 200, JSON.stringify(activity.body));
+    const entries = activity.body.entries as Answer[];
+    assert.ok(entries.length > 0);
+    assert.ok(
+      entries.every(
+        (e) => e.kind === "Documents" && e.activityKind === "Documents",
+      ),
+    );
+    const actions = entries.map((e) => e.action);
+    for (const action of [
+      "Document added",
+      "Version uploaded and verified",
+      "Marked Needs update",
+      "Needs update settled by a new version",
+      "Document archived",
+    ])
+      assert.ok(actions.includes(action), `${action} in ${actions}`);
+    const added = entries.find((e) => e.action === "Document added");
+    assert.equal(added.table, "asset");
+    assert.equal(added.recordId, s.asset);
+    assert.deepEqual(added.fields, [
+      { name: "Title", before: null, after: "Drive manual" },
+    ]);
+    assert.equal(added.actorRole, "Planner");
+    const noted = entries.find((e) => e.action === "Marked Needs update");
+    assert.equal(noted.actorRole, "Technician");
+    const trail = await call(
+      as("Admin"),
+      "GET",
+      `/api/sites/${s.id}/audit?kind=Documents`,
+    );
+    assert.equal(trail.status, 200);
+    assert.ok(!JSON.stringify(trail.body).includes("document_part"));
+    const stored = await h.pool.query(
+      "SELECT count(*)::int AS n FROM audit_entry WHERE table_name = 'document_part' AND after_value ->> 'data' <> '[redacted]'",
+    );
+    assert.equal(stored.rows[0].n, 0);
+  });
+
+  it("shows an asset type's document entries on the type, company-wide", async () => {
+    const s = await site("Type Audit Plant");
+    await add(companyManager, { kind: "asset_type", id: s.type }, "Type sheet");
+    const trail = await call(
+      as("Admin"),
+      "GET",
+      `/api/sites/${s.id}/audit?kind=Documents`,
+    );
+    const added = (trail.body.entries as Answer[]).find(
+      (e) => e.action === "Document added" && e.recordId === s.type,
+    );
+    assert.ok(
+      added,
+      JSON.stringify(trail.body.entries.map((e: Answer) => [e.action, e.name])),
+    );
+    assert.equal(added.table, "asset_type");
+    assert.equal(added.companyWide, true);
+    assert.equal(added.companyRole, true);
+  });
+});

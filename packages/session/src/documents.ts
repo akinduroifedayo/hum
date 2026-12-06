@@ -340,4 +340,5 @@ export type DocumentError =
       field: "title" | "note";
       problem: DocumentTextProblem;
     }
-  | { error: DocumentRefusal };
+  /** `file_too_large` before any write carries the live cap (Doc rule 9). */
+  | { error: DocumentRefusal; max_file_bytes?: number };

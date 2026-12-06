@@ -46,6 +46,9 @@ const masterData = {
 const flag = { kind: "action", action: "flagEquipment" } as const;
 const handleFlag = { kind: "action", action: "handleEquipmentFlag" } as const;
 
+/** An asset type's documents need it at company level (`documentPowers`). */
+const editDocuments = { kind: "action", action: "editDocuments" } as const;
+
 const exportAudit = { kind: "action", action: "exportAuditTrail" } as const;
 
 export const ROUTE_RULES = {
@@ -214,6 +217,20 @@ export const ROUTE_RULES = {
     roles: DELETE_RECORDING_ROLES,
     why: "AI rule 9: an Admin at the site deletes a recording",
   },
+  "GET /api/assets/:id/documents": read,
+  "GET /api/locations/:id/documents": read,
+  "GET /api/asset-types/:id/documents": read,
+  "POST /api/documents": editDocuments,
+  "GET /api/documents/:id": read,
+  "POST /api/documents/:id/versions": editDocuments,
+  "POST /api/documents/:id/archive": editDocuments,
+  "POST /api/documents/:id/notes": {
+    kind: "action",
+    action: "markDocumentNeedsUpdate",
+  },
+  "GET /api/document-versions/:id/parts": read,
+  "PUT /api/document-versions/:id/parts/:index": editDocuments,
+  "GET /api/document-versions/:id/content": read,
   "POST /api/sync/pull": read,
   "POST /api/sync/push": { kind: "sync" },
 } as const satisfies Record<string, RouteRule>;
