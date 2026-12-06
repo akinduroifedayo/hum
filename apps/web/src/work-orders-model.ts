@@ -30,11 +30,13 @@ import {
   priorityOf,
   priorityRuleText,
   type Role,
+  rotationSummary,
   type Session,
   type SiteCrew,
   type SitePerson,
   type SiteShift,
   searchWorkOrders,
+  shiftHoursLabel,
   shiftsWorkingOn,
   shiftTimeLine,
   siteClock,
@@ -680,6 +682,29 @@ export function offShiftReason(
     dayLabel(day),
     working.map((s) => s.name),
   );
+}
+
+/**
+ * The Shift field's quiet helper, so a Planner doesn't pick an off day blind:
+ * `Day shift works Mon–Fri, 06:00–14:00`; null with no shift picked.
+ */
+export function shiftPatternHelp(
+  shiftId: string | null,
+  shifts: readonly SiteShift[],
+): string | null {
+  const shift = shifts.find((s) => s.id === shiftId);
+  if (!shift) return null;
+  const hours = shiftHoursLabel(shift);
+  if (shift.rotation_kind === "cycle")
+    return words.shiftCycle(
+      shift.name,
+      rotationSummary(shift),
+      dayLabel(shift.effective_on),
+      hours,
+    );
+  return shift.days_of_week?.length === 7
+    ? words.shiftEveryDay(shift.name, hours)
+    : words.shiftWeekly(shift.name, rotationSummary(shift), hours);
 }
 
 /** The shift picker: the shifts working that day first, then the rest (live only). */

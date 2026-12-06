@@ -109,6 +109,12 @@ export const workOrdersCopy = {
   offShift: (shift: string, day: string, working: readonly string[] = []) =>
     `${shift} doesn’t work on ${day}. Shifts that work that day: ${working.join(", ")}.`,
   noShiftThatDay: (day: string) => `No shift works on ${day}.`,
+  shiftWeekly: (shift: string, days: string, hours: string) =>
+    `${shift} works ${days}, ${hours}`,
+  shiftEveryDay: (shift: string, hours: string) =>
+    `${shift} works every day, ${hours}`,
+  shiftCycle: (shift: string, cycle: string, from: string, hours: string) =>
+    `${shift} works ${cycle} from ${from}, ${hours}`,
   pickShift: "Choose the shift for this day.",
   pickDay: "Choose the day for this shift.",
   startNeedsDay: "Choose a day and shift before a start time.",

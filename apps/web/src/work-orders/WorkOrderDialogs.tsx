@@ -62,6 +62,7 @@ import {
   refusalReloads,
   refusalText,
   shiftChoices,
+  shiftPatternHelp,
   toggleAssignee,
   type WorkOrderDialog,
   type WorkOrderForm,
@@ -1275,7 +1276,11 @@ function PlanDialog({
                 />
               )}
             </Row>
-            <Row label={words.shift} error={shown.shift ?? null}>
+            <Row
+              label={words.shift}
+              help={shiftPatternHelp(plan.scheduled_shift_id, context.shifts)}
+              error={shown.shift ?? null}
+            >
               {(control) => (
                 <select
                   {...control}

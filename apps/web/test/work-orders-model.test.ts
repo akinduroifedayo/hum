@@ -50,6 +50,7 @@ import {
   refusalReloads,
   refusalText,
   shiftChoices,
+  shiftPatternHelp,
   statusTone,
   togglePriority,
   withLead,
@@ -683,6 +684,24 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
       dayAndShift: "Not scheduled",
       lead: "No lead yet",
     });
+  });
+
+  it("tells the Planner the picked shift's pattern under Shift", () => {
+    assert.equal(
+      shiftPatternHelp(dayShift.id, view.shifts),
+      "Day shift works Mon–Fri, 06:00–14:00",
+    );
+    assert.equal(
+      shiftPatternHelp(nightShift.id, view.shifts),
+      "Night shift works 4 on / 4 off from Tue 1 Dec, 18:00–06:00 next day",
+    );
+    assert.equal(
+      shiftPatternHelp(dayShift.id, [
+        { ...dayShift, days_of_week: [1, 2, 3, 4, 5, 6, 7] },
+      ]),
+      "Day shift works every day, 06:00–14:00",
+    );
+    assert.equal(shiftPatternHelp(null, view.shifts), null);
   });
 
   it("names the shifts that work a day when the picked one is off", () => {
