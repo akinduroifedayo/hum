@@ -82,21 +82,24 @@ export interface StatusEntry {
 }
 
 /**
- * Each work order's last move into Complete, from its status history: who
- * made it and when they made it (the device time when it was made offline).
+ * Pick the last Complete by server event time, then use its device time for
+ * display. Queued moves follow the server history in their local queue order.
  */
 export function completionsOf(
   entries: readonly StatusEntry[],
+  pending: readonly StatusEntry[] = [],
 ): Map<string, Completion> {
-  const out = new Map<string, Completion>();
+  const latest = new Map<string, StatusEntry>();
   for (const e of entries) {
     if (e.to_status !== "complete") continue;
-    const at = shownAt(e);
-    const was = out.get(e.work_order_id);
-    if (!was || at >= was.at)
-      out.set(e.work_order_id, { by: e.created_by, at });
+    const was = latest.get(e.work_order_id);
+    if (!was || e.created_at >= was.created_at) latest.set(e.work_order_id, e);
   }
-  return out;
+  for (const e of pending)
+    if (e.to_status === "complete") latest.set(e.work_order_id, e);
+  return new Map(
+    Array.from(latest, ([id, e]) => [id, { by: e.created_by, at: shownAt(e) }]),
+  );
 }
 
 /**
@@ -197,6 +200,7 @@ export function todaySection(
   if (order.status === "in_progress") return "active";
   const standing = dayStanding(order, ctx);
   if (standing === "today") return "up_next";
+  if (standing === "later") return null;
   if (order.status === "on_hold") return "carried_over";
   return standing === "past" ? "up_next" : null;
 }

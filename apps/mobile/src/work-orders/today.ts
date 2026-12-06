@@ -153,8 +153,9 @@ function gather(store: DeviceStore, input: TodayInput): Gathered {
   }
   // Status history as Hum sent it, then this phone's queued moves (made by
   // the person signed in here).
-  const history: StatusEntry[] = [
-    ...store.records("work_order_event").flatMap((r) =>
+  const history: StatusEntry[] = store
+    .records("work_order_event")
+    .flatMap((r) =>
       r.site_id === input.siteId &&
       typeof r.data.work_order_id === "string" &&
       typeof r.data.created_by === "string" &&
@@ -171,13 +172,14 @@ function gather(store: DeviceStore, input: TodayInput): Gathered {
             },
           ]
         : [],
-    ),
-    ...pending.map((e) => ({ ...e, created_by: input.actor.id })),
-  ];
+    );
   return {
     today: siteToday(input.now, input.timeZone),
     shifts: shiftsOf(store, input.siteId),
-    completions: completionsOf(history),
+    completions: completionsOf(
+      history,
+      pending.map((e) => ({ ...e, created_by: input.actor.id })),
+    ),
     orders,
     holds,
     timers,

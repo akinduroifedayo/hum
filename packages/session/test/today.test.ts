@@ -126,6 +126,10 @@ describe("which work orders are mine today (#161)", () => {
       todaySection(wo({ status: "on_hold", scheduled_day: null }), ctx),
       "carried_over",
     );
+    assert.equal(
+      todaySection(wo({ status: "on_hold", scheduled_day: "2026-12-05" }), ctx),
+      null,
+    );
     assert.equal(todaySection(wo({ status: "on_hold" }), ctx), "up_next");
   });
 });
@@ -220,6 +224,29 @@ describe("done today is what I marked Complete today (#161, product lead)", () =
     assert.deepEqual(map.get(b), {
       by: DANA,
       at: "2026-12-03T15:30:00.000Z",
+    });
+  });
+
+  it("uses the latest server completion even when its phone clock was behind", () => {
+    const id = wo().id;
+    const earlier = event(id, "complete", MARCO, "2026-12-03T19:00:00.000Z");
+    const later = {
+      ...event(id, "complete", DANA, "2026-12-03T19:20:00.000Z"),
+      made_at: "2026-12-03T18:30:00.000Z",
+    };
+    assert.deepEqual(completionsOf([later, earlier]).get(id), {
+      by: DANA,
+      at: later.made_at,
+    });
+  });
+
+  it("uses a queued Complete after server events despite device clock skew", () => {
+    const id = wo().id;
+    const server = event(id, "complete", MARCO, "2026-12-03T19:00:00.000Z");
+    const pending = event(id, "complete", DANA, "2026-12-03T18:30:00.000Z");
+    assert.deepEqual(completionsOf([server], [pending]).get(id), {
+      by: DANA,
+      at: pending.created_at,
     });
   });
 
