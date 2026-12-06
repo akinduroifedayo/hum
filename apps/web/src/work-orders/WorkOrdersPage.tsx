@@ -747,7 +747,7 @@ function WorkOrderList({
         {mayCreate ? (
           <button
             type="button"
-            className="hum-btn hum-btn--primary"
+            className="hum-btn hum-btn--primary lends-create"
             disabled={!online}
             onClick={onNew}
           >

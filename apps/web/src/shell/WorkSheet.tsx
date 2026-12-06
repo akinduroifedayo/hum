@@ -386,7 +386,7 @@ export function WorkSheet({
             {assets.editable ? (
               <button
                 type="button"
-                className="hum-btn hum-btn--primary loc-compact-action"
+                className="hum-btn hum-btn--primary loc-compact-action lends-create"
                 aria-label={assetWords.newAsset}
                 title={assetWords.newAsset}
                 onClick={() => assets.startCreate(selected)}

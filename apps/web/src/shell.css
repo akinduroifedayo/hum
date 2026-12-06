@@ -381,6 +381,10 @@ button.top-site {
     width: 28px;
     height: 28px;
   }
+  /* The + plate is the primary create here; the page's own button steps aside. */
+  .shell .lends-create {
+    display: none;
+  }
   .shell-top.has-back > .top-site {
     display: none;
   }
