@@ -467,6 +467,38 @@ describe("a Viewer's own not applied changes on the phone (#259)", () => {
     assert.deepEqual(after.items, []);
     assert.equal(after.needsReview, 0);
   });
+
+  it("gives a Requester no Inbox and no count, even with refused changes (Settings rule 14)", () => {
+    const store = storeWith([
+      ["location", location],
+      ["sync_conflict", conflict(false)],
+    ]);
+    const rename = store.update("location", PUMP, { name: "Pump Room West" });
+    refuse(store, rename, "not_allowed");
+    const tooLong = store.update("location", PUMP, { name: "x".repeat(201) });
+    refuse(store, tooLong, "invalid");
+
+    const requester = inboxOf(store, SITE, ["Requester"], new Map(), ME);
+    assert.deepEqual(requester, {
+      items: [],
+      needsReview: 0,
+      review: [],
+      sent: [],
+      discardOnly: false,
+    });
+    assert.deepEqual(reviewOf(store, requester, "location", PUMP).itemId, null);
+    // The changes stay held on the phone for the request page to show.
+    assert.equal(store.notApplied().length, 2);
+    // A Viewer in the same state keeps the discard-only Inbox (#259).
+    const viewer = inboxOf(store, SITE, ["Viewer"], new Map(), ME);
+    assert.equal(viewer.discardOnly, true);
+    assert.equal(viewer.needsReview, 2);
+    // Holding Viewer as well keeps it.
+    assert.equal(
+      inboxOf(store, SITE, ["Requester", "Viewer"], new Map(), ME).needsReview,
+      2,
+    );
+  });
 });
 
 describe("a record's field marks on the phone (#235)", () => {
