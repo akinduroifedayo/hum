@@ -98,7 +98,7 @@ Hum ships by pstack's **Shipping** and **Autopilot-full** playbooks (`poteto-mod
 ### Every PR
 
 1. **One owner** builds it, opens it (Opening a PR), babysits it (Babysit) and merges it. It doesn't hand back in between.
-2. **Tests pass on what lands.** GitHub Actions is billing-blocked, so the local gate is Hum's CI: `pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm build && pnpm test` against PostgreSQL 16, on the head that will land, posted on the PR with the SHA.
+2. **Tests pass on what lands.** GitHub Actions is billing-blocked, so the local gate is Hum's CI: `pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm build && pnpm test` against PostgreSQL 16, on the head that will land, posted on the PR with the SHA. A PR that changes only Markdown (`*.md`: specs, `DESIGN.md`, `AGENTS.md`, `BRAND.md`, skill docs) skips the gate (Ife, 2026-12-06); any other file means the full gate.
 3. **One independent verdict.** A fresh verifier that wrote none of the code runs the change the way a user would, on the surface it changes (web, or the server API), and posts `PASS`, `PASS+NOTES` or `FAIL` with the head SHA and the model that ran it. Green tests are not a verdict. Wording-only changes need no verifier.
 4. **PRs labeled `formal-model`** (sync, status rules, stock, schedules) also run [verify-sync-model](.agents/skills/verify-sync-model/SKILL.md) on the head that will land. When the change reshapes code the model covers, run pstack `maintain-formal-verification-skill` first so the model describes the code as it is. Post the result with the SHA.
 5. **A verdict survives a rebase when `git patch-id` is unchanged** (Shipping step 3). A minor fix after the verdict gets one verifier at the new head, not a new full pass.
@@ -106,7 +106,7 @@ Hum ships by pstack's **Shipping** and **Autopilot-full** playbooks (`poteto-mod
 
 ### Every major feature
 
-A feature ticket that changes what people do on the phone (for example #157 crews and shifts, #158 on hold and time, #161 Today offline) gets **iPhone Simulator and Pixel passes on its final PR**, through [verify-hum](.agents/skills/verify-hum/SKILL.md)'s phone steps, before the ticket closes. Earlier PRs in that ticket are verified on web and the API.
+A feature ticket that changes what people do on the phone (for example #157 crews and shifts, #158 on hold and time, #161 Today offline) gets an **iPhone Simulator pass on its final PR**, through [verify-hum](.agents/skills/verify-hum/SKILL.md)'s phone steps, before the ticket closes. Earlier PRs in that ticket are verified on web and the API. Pixel runs once per milestone, in the full verify-hum swarm (Ife, 2026-12-06).
 
 ### Every milestone
 
@@ -120,7 +120,7 @@ At each milestone end, before the milestone check:
 
 One Mac runs every bot. Limits in [MACHINE-LOAD.md](</Users/ifedayoakinduro/OpenBot/Shared/Agent Operations/MACHINE-LOAD.md>):
 - at most 2 build lanes at once;
-- one heavy job on the whole Mac at a time: the full gate, or one phone session held from booting the device to shutting it down;
+- at most two heavy jobs on the whole Mac at a time (Ife, 2026-12-06): full gates, or a phone session held from booting the device to shutting it down. Only one phone device runs at a time (`hum-lock` device lock), so the second heavy job is a gate. The memory floor still applies;
 - `SLOT_WHAT="hum#<pr> <step>" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <cmd>` for heavy work and `slot run medium` for installs, dev servers and captures;
 - put Hum builds, dependency trees and scratch work under `/Volumes/Expansion/Development/Build/`, with Xcode DerivedData in `Hum-DerivedData/` there;
 - `node scripts/hum-lock.mjs` keeps merges one at a time (`wait merge` / `release merge`); hold it only for rebase, gate and merge.
