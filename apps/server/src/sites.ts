@@ -8,9 +8,11 @@ import {
   type SiteField,
   type SiteInput,
   type SiteMediaSettings,
+  type SiteRequestSettings,
   type SitesView,
   siteMediaOf,
   siteProblem,
+  siteRequestsOf,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -30,6 +32,7 @@ export interface SitesService {
     siteId: string,
     changes: Partial<SiteInput>,
     media?: Partial<SiteMediaSettings>,
+    requests?: Partial<SiteRequestSettings>,
   ): Promise<SiteDetails | SiteError>;
 }
 
@@ -40,21 +43,25 @@ async function readSites(
   personId: string,
   siteId: string | null = null,
 ): Promise<SiteDetails[]> {
-  const res = await db.query<{
-    id: string;
-    code: string;
-    name: string;
-    time_zone: string;
-    currency: string;
-    people: number;
-    created_at: Date;
-    creator: string | null;
-    max_file_bytes: string;
-    recording_keep: string;
-    recording_keep_days: number | null;
-  }>(
+  const res = await db.query<
+    {
+      id: string;
+      code: string;
+      name: string;
+      time_zone: string;
+      currency: string;
+      people: number;
+      created_at: Date;
+      creator: string | null;
+      max_file_bytes: string;
+      recording_keep: string;
+      recording_keep_days: number | null;
+    } & SiteRequestSettings
+  >(
     `SELECT s.id, s.code, s.name, s.time_zone, s.currency, s.created_at,
             s.max_file_bytes, s.recording_keep, s.recording_keep_days,
+            s.request_sign_in_required, s.request_limit_per_code,
+            s.request_limit_per_device, s.request_photo_limit,
             creator.name AS creator,
             (SELECT count(*)::int FROM site_member m
              WHERE m.site_id = s.id AND m.deleted_at IS NULL) AS people
@@ -71,6 +78,10 @@ async function readSites(
     max_file_bytes,
     recording_keep,
     recording_keep_days,
+    request_sign_in_required,
+    request_limit_per_code,
+    request_limit_per_device,
+    request_photo_limit,
     ...site
   } of res.rows) {
     const held = await rolesAt(db, personId, site.id);
@@ -80,6 +91,12 @@ async function readSites(
         max_file_bytes,
         recording_keep,
         recording_keep_days,
+      }),
+      requests: siteRequestsOf({
+        request_sign_in_required,
+        request_limit_per_code,
+        request_limit_per_device,
+        request_photo_limit,
       }),
       created_at: created_at.toISOString(),
       created_by: creator,
@@ -175,14 +192,14 @@ export function createSitesService({ pool }: { pool: Pool }): SitesService {
       }
     },
 
-    async update(personId, siteId, changes, media = {}) {
+    async update(personId, siteId, changes, media = {}, requests = {}) {
       const normal = normaliseSite(changes);
       try {
         return await withActor(
           pool,
           personId,
           async (tx): Promise<SiteDetails | SiteError> => {
-            const found = await tx.client.query<Site>(
+            const found = await tx.client.query<Site & SiteRequestSettings>(
               `SELECT s.* FROM site s
                WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}
                FOR UPDATE OF s`,
@@ -215,6 +232,9 @@ export function createSitesService({ pool }: { pool: Pool }): SitesService {
                 changed[field] = normal[field];
             for (const [field, value] of Object.entries(media))
               if (value !== now[field as keyof SiteMediaSettings])
+                changed[field] = value;
+            for (const [field, value] of Object.entries(requests))
+              if (value !== current[field as keyof SiteRequestSettings])
                 changed[field] = value;
             if (Object.keys(changed).length > 0)
               await updateRecord(tx, "site", current.id, changed);

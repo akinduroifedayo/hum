@@ -15,6 +15,7 @@ import "./flags.css";
 import "./work-orders.css";
 import "./documents.css";
 import "./ai.css";
+import "./requests.css";
 import { can, type Role, sampleSession, withRole } from "@hum/session";
 import { StrictMode, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
@@ -28,6 +29,8 @@ import { createPreviewLocationsApi } from "./locations/preview-api.ts";
 import { createPreviewAssetsApi } from "./locations/preview-assets-api.ts";
 import { createPeopleApi } from "./people-api.ts";
 import { mayManagePeople } from "./people-model.ts";
+import { PublicApp } from "./requests/PublicApp.tsx";
+import { publicRoute } from "./requests-model.ts";
 import { Shell } from "./shell/Shell.tsx";
 import { roleFromSearch } from "./shell-model.ts";
 import { siteChoices } from "./site-fields.ts";
@@ -118,8 +121,18 @@ function Preview({ role }: { role: Role }) {
   );
 }
 
+// `/q/<label>` asks Hum first: the record for the site's people, else the request form (#167).
+const route = previewRole ? null : publicRoute(window.location.pathname);
+
 const pages = {
-  shell: () => (previewRole ? <Preview role={previewRole} /> : <AuthApp />),
+  shell: () =>
+    previewRole ? (
+      <Preview role={previewRole} />
+    ) : route ? (
+      <PublicApp route={route} />
+    ) : (
+      <AuthApp />
+    ),
   tokens: () => <TokensSample />,
   health: () => <App />,
 };

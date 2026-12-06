@@ -19,6 +19,7 @@ import { createLabelsService } from "./labels.ts";
 import { createLocationsService } from "./locations.ts";
 import { createMediaService } from "./media.ts";
 import { createPeopleService } from "./people.ts";
+import { createRequestsService } from "./requests.ts";
 import { createSitesService } from "./sites.ts";
 import { createSyncService } from "./sync.ts";
 import { createWorkOrdersService } from "./work-orders.ts";
@@ -72,6 +73,7 @@ const labelFonts = () => {
   return fontsRead;
 };
 const publicUrl = process.env.HUM_PUBLIC_URL?.replace(/\/+$/, "") || undefined;
+const media = createMediaService({ pool });
 const services = databaseUrl
   ? {
       auth,
@@ -85,8 +87,9 @@ const services = databaseUrl
       ai: createAiService({ pool, config: aiConfig }),
       flags: createFlagsService({ pool }),
       workOrders: createWorkOrdersService({ pool }),
-      media: createMediaService({ pool }),
+      media,
       documents: createDocumentsService({ pool }),
+      requests: createRequestsService({ pool, media }),
       people: createPeopleService({ pool, auth }),
       labels: createLabelsService({ pool, fonts: labelFonts }),
     }
@@ -125,7 +128,12 @@ void sweepRecordings();
 
 const server = serve(
   {
-    fetch: createApp({ checkDatabase, services, publicUrl }).fetch,
+    fetch: createApp({
+      checkDatabase,
+      services,
+      publicUrl,
+      trustedProxy: process.env.HUM_TRUSTED_PROXY === "1",
+    }).fetch,
     port,
     hostname,
   },

@@ -72,6 +72,13 @@ describe("sync registry", () => {
       );
   });
 
+  it("a request is read-only on devices and its secrets never ride a pull (#167)", () => {
+    const request = SYNC_REGISTRY.find((t) => t.table === "request");
+    assert.ok(request);
+    assert.deepEqual(request.ops, []);
+    assert.deepEqual(request.hidden, ["token_hash", "device_hash", "ip_hash"]);
+  });
+
   it("a flag is raised as a create, and changes after only as whole commands (#98)", () => {
     const flag = SYNC_REGISTRY.find((t) => t.table === "equipment_flag");
     assert.ok(flag && "needs" in flag);

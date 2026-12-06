@@ -65,6 +65,8 @@ DATABASE_URL=postgres://hum_app:app-password@db-host/hum HOST=0.0.0.0 PORT=4000 
 
 The server checks its login before it starts. If the login is a superuser, owns the schema, a table or a function, can create roles, or may set `session_replication_role`, it prints what to change and exits.
 
+Anyone who scans a QR label can send a request. Hum allows at most 30 of them an hour from one network address at a site, and reads that address from the connection. When Hum runs behind exactly one reverse proxy that appends the client's address to `X-Forwarded-For`, set `HUM_TRUSTED_PROXY=1` so Hum reads the last address the proxy added. Leave it unset otherwise: anyone can write that header.
+
 ### Restart Hum when it exits
 
 Hum exits on purpose when it can't reach its database at start, because it can't confirm its login is safe. It prints one line saying why: the database at host:port didn't answer, refused the password or the login, has no database by that name, or is still starting up. The line never shows the password or the full `DATABASE_URL`. Run Hum under a host that restarts it after a pause, so it comes up once the database does.
