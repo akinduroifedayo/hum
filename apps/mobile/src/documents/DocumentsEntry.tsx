@@ -27,8 +27,8 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Icon } from "../shell/icons";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, useShell } from "../shell/ui";
+import { BarButton, ScreenBar } from "../sites/ui";
 import { documentsApi } from "./api.ts";
 import { DocumentNoteForm, UploadDocumentForm } from "./DocumentForms";
 import { DocumentViewer } from "./DocumentViewer";
@@ -509,25 +509,21 @@ function RecordDocuments({
           presentationStyle="fullScreen"
         >
           <SafeAreaView
+            edges={["bottom", "left", "right"]}
             style={[styles.screen, { backgroundColor: colors.canvas }]}
           >
-            <View style={[styles.header, { borderColor: colors.hairline }]}>
-              <Press
-                label="Back"
-                onPress={busy ? undefined : back}
-                state={{ disabled: busy }}
-                style={styles.back}
-              >
-                <Icon
-                  name="chevron-left"
-                  size={22}
-                  color={colors.textPrimary}
+            <ScreenBar
+              kind="screen"
+              title={null}
+              leading={
+                <BarButton
+                  label="Back"
+                  icon={platform === "ios" ? "chevron-left" : "arrow-left"}
+                  disabled={busy}
+                  onPress={back}
                 />
-                <HumText type="body" color={colors.textPrimary}>
-                  Back
-                </HumText>
-              </Press>
-            </View>
+              }
+            />
             <ScrollView
               key={`${route.kind}:${documentId ?? ""}:${file?.id ?? ""}`}
               contentContainerStyle={documentStyles.content}
@@ -571,16 +567,5 @@ function RecordDocuments({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.lg,
-  },
-  back: {
-    minHeight: 50,
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "flex-start",
-    gap: spacing.unit,
-  },
   skeleton: { height: 50, marginBottom: spacing.unit, borderRadius: radius.md },
 });
