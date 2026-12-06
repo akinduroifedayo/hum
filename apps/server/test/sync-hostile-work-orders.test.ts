@@ -12,6 +12,7 @@ import {
   type WorkOrderStatus,
 } from "@hum/session";
 import { FaultInjectingTransport } from "@hum/sync/testing";
+import { assetsOf } from "../../mobile/src/assets/store.ts";
 import {
   createWorkOrder,
   editWorkOrder,
@@ -100,7 +101,12 @@ test("three phones offline on shared work orders: zero lost, valid history, clas
   const [a, , sup] = phones as [Phone, Phone, Phone];
   const actor = (p: Phone) => ({ id: p.person, name: p.name, role: p.role });
   const shown = (p: Phone) =>
-    workOrdersOf(p.device.store, site.id, actor(p)).orders;
+    workOrdersOf(
+      p.device.store,
+      site.id,
+      actor(p),
+      assetsOf(p.device.store, site.id),
+    ).orders;
   const lastChange = (p: Phone) => {
     const id = p.device.store.outbox().at(-1)?.change.change_id;
     if (id) p.queued.push(id);
