@@ -1454,6 +1454,7 @@ export function createApp({
           req.siteId,
           body.photo,
         );
+        c.header("Cache-Control", "no-store");
         return "error" in result
           ? nameplateError(c, result)
           : c.json(result, 201);

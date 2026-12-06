@@ -73,6 +73,8 @@ const failureMessage = (failure: AssetsFailure): string => {
       return words.retired;
     case "not_found":
       return words.assetGone;
+    case "nameplate_read_not_found":
+      return plateWords.readingUnavailable;
     case "asset_location_missing":
     case "asset_location_other_site":
       return words.placeGone;

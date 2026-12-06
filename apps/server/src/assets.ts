@@ -40,7 +40,6 @@ import {
   type NameplateFinal,
   type NameplateInput,
   type NameplateLedger,
-  type NameplateResult,
   type NewAsset,
   type NewAssetRequest,
   nameplateFields,
@@ -62,6 +61,11 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import {
+  type createNameplateProofs,
+  MAX_NAMEPLATE_PROOF_CHARS,
+  processNameplateProofs,
+} from "./nameplate.ts";
 
 /**
  * Assets in the trees (#70): every live asset of a site, one asset's page,
@@ -312,24 +316,18 @@ const CREATE_KEYS = [
 
 /**
  * The ledger an add from a nameplate photo keeps (#178): the decision for
- * each field, worked out from the reading Hum stored and the values saved,
- * never from the client. The reading must be the person's own at the site.
+ * each field, worked out from Hum's signed draft and the values saved.
  */
-async function readLedger(
-  tx: ActorTx,
+function readLedger(
+  proofs: ReturnType<typeof createNameplateProofs>,
   personId: string,
   nameplate: NameplateInput,
   stored: NameplateFinal & { site_id: string },
-): Promise<NameplateLedger | { error: "nameplate_read_not_found" }> {
-  const res = await tx.client.query<{ result: NameplateResult }>(
-    `SELECT result FROM nameplate_read
-     WHERE id = $1 AND site_id = $2 AND created_by = $3`,
-    [nameplate.reading_id, stored.site_id, personId],
-  );
-  const reading = res.rows[0];
+): NameplateLedger | { error: "nameplate_read_not_found" } {
+  const reading = proofs.open(nameplate.reading_id, personId, stored.site_id);
   if (!reading) return { error: "nameplate_read_not_found" };
   return {
-    reading_id: nameplate.reading_id,
+    reading_id: reading.id,
     fields: nameplateLedger(reading.result, stored, nameplate.cleared),
   };
 }
@@ -337,10 +335,12 @@ async function readLedger(
 export function createAssetsService({
   pool,
   now = () => new Date(),
+  proofs = processNameplateProofs,
 }: {
   pool: Pool;
   /** The clock the 7 days of `recent_moves` count from. */
   now?: () => Date;
+  proofs?: ReturnType<typeof createNameplateProofs>;
 }): AssetsService {
   async function write<T>(
     personId: string,
@@ -478,7 +478,7 @@ export function createAssetsService({
         return await write(personId, async (tx) => {
           await actAs(tx, held, "editAssetsAndLocations");
           const ledger = input.nameplate
-            ? await readLedger(tx, personId, input.nameplate, stored)
+            ? readLedger(proofs, personId, input.nameplate, stored)
             : null;
           if (ledger && "error" in ledger) return ledger;
           const made = await createRecord<RecordFields>(tx, "asset", {
@@ -1055,11 +1055,13 @@ function readNameplateInput(value: unknown): NameplateInput | null {
   if (
     !isObject(value) ||
     Object.keys(value).sort().join() !== "cleared,reading_id" ||
-    !isId(value.reading_id) ||
+    typeof value.reading_id !== "string" ||
+    value.reading_id.length > MAX_NAMEPLATE_PROOF_CHARS ||
+    !value.reading_id.includes(".") ||
     typeof value.cleared !== "boolean"
   )
     return null;
-  return { reading_id: value.reading_id.toLowerCase(), cleared: value.cleared };
+  return { reading_id: value.reading_id, cleared: value.cleared };
 }
 
 /**

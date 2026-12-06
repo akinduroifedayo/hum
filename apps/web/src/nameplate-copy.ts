@@ -39,6 +39,8 @@ export const nameplateCopy = {
   readingNote:
     "Hum needs a connection to read the plate. Usually a few seconds. Keep filling in the form: nothing you type is replaced.",
   readNameplate: "Read the nameplate",
+  readingUnavailable:
+    "This reading is no longer available. Choose the photo again or remove it and add the asset by hand.",
   stopped: "Hum stopped reading. Nothing was filled in.",
 
   bannerTitle: (read: number) =>
