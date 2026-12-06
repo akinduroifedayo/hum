@@ -389,6 +389,14 @@ export function readinessLine(readiness: Readiness): string {
   return unmet.length === 0 ? "Ready" : `Not ready: ${checkList(unmet)}`;
 }
 
+/** The count beside the Readiness pill, with no count when nothing applies. */
+export function readinessCount(unmet: number, total: number): string | null {
+  if (total === 0) return null;
+  return unmet > 0
+    ? `${unmet} of ${total} ${total === 1 ? "check" : "checks"} not met`
+    : `All ${total} met`;
+}
+
 /** A check's state in words, for the audit trail and lists. */
 export function readinessStateWords(check: ReadinessCheck | undefined): string {
   if (!check) return "Doesn't apply";

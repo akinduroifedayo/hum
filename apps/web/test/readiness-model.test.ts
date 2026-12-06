@@ -5,6 +5,7 @@ import {
   can,
   type ReadinessCheck,
   type Role,
+  readinessLine,
   type WorkOrder,
 } from "@hum/session";
 import { readinessCopy } from "../src/readiness-copy.ts";
@@ -14,7 +15,6 @@ import {
   mayChooseChecks,
   noteError,
   readinessRows,
-  readinessText,
   startPrompt,
 } from "../src/readiness-model.ts";
 import { refusalText } from "../src/work-orders-model.ts";
@@ -52,14 +52,12 @@ const order = (
 
 describe("readiness on the web work order page (#159)", () => {
   it("reads Ready with no checks, and Not ready with the unmet checks named", () => {
-    assert.equal(readinessText(order([])), "Ready");
+    assert.equal(readinessLine([]), "Ready");
     assert.equal(
-      readinessText(
-        order([
-          check("machine_available", { met: true }),
-          check("permit_or_lockout"),
-        ]),
-      ),
+      readinessLine([
+        check("machine_available", { met: true }),
+        check("permit_or_lockout"),
+      ]),
       "Not ready: Permit or lockout",
     );
   });

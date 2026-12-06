@@ -129,6 +129,8 @@ export const workOrderCopy = {
 
   // Readiness (#159): beside the status, never a status, never "Blocked".
   readiness: "Readiness",
+  ready: "Ready",
+  notReady: "Not ready",
   readinessNone: "No readiness checks apply.",
   met: "Met",
   notMet: "Not met",

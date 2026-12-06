@@ -35,7 +35,7 @@ export interface ReadinessRow {
 export function readinessLineOf(
   order: Pick<WorkOrder, "readiness" | "status">,
 ): string | null {
-  return readinessMarkOpen(order.status)
+  return order.status !== "complete" && readinessMarkOpen(order.status)
     ? readinessLine(order.readiness)
     : null;
 }
