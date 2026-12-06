@@ -90,6 +90,12 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 - Ask before adding a new runtime dependency to an app.
 - Merge authority: Granted by Ife on 2026-12-02 ("You have authority to merge. Please run the rest of the build autonomously"). Patch may merge PRs into `main` autonomously once ticket acceptance and the [rules below](#rules-and-what-enforces-them) pass. Merge queue approved by Ife on 2026-12-06 ("Yes"): the task that opens a PR carries it to merged, with no hand-back in between: the design verdict when screens change, the verify-hum verdict, the exact-head local gate on a head rebased on `main`, `gh pr merge --squash --match-head-commit <sha>`, then the post-merge gate on `main`. Still pause and ask Ife for force-push to shared branches, data deletion, destructive migrations, production secrets, or public/customer messages.
 
+## Local builds and milestone delivery
+
+- On the OpenBot Mac, put new Hum builds, dependency trees and scratch work under `/Volumes/Expansion/Development/Build/`. Put Xcode DerivedData under `/Volumes/Expansion/Development/Build/Hum-DerivedData/`. Follow `~/OpenBot/Shared/Agent Operations/MACHINE-LOAD.md` for local builds and device runs.
+- The [active milestone](https://github.com/akinduroifedayo/hum/milestones) holds its ticket dispatch instructions.
+- After reading back a merge and confirming green main CI, check that the ticket's changes are committed and pushed. Preserve PR evidence and open work. Retire the ticket's worktrees and scratch folders using pstack's Worktree cleanup playbook.
+
 ## Merge queue and shared locks
 
 `node scripts/hum-lock.mjs` holds two locks shared by every task on this Mac: atomic `mkdir` directories under `/Volumes/Expansion/Development/Build/.hum-locks/` (`HUM_LOCK_DIR` overrides it), each with a `holder.json` naming the task or PR, pid, host and time.
