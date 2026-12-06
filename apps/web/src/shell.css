@@ -853,7 +853,7 @@ button.sync-pill {
    stagger in top to bottom and the work sheet fades in. The dock frame and
    its mark never move. */
 .shell.is-entering {
-  background: var(--bg-tray);
+  background: var(--bg-ground);
 }
 .shell.is-entering .shell-dock :is(.dock-item, .dock-divider) {
   animation: dock-item-in 200ms var(--ease-out) both;
