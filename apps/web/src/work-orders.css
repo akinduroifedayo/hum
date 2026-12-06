@@ -1103,6 +1103,10 @@
   padding: 0;
   list-style: none;
 }
+.triage-body,
+.triage-panel {
+  grid-template-columns: minmax(0, 1fr);
+}
 .triage-panel {
   display: grid;
   gap: var(--space-md);
@@ -1110,9 +1114,15 @@
   padding-top: var(--space-lg);
   border-top: 1px solid var(--border-hairline);
 }
+.triage-actions,
 .triage-panel .sheet-actions {
   flex-wrap: wrap;
+}
+.triage-panel .sheet-actions {
   margin-top: 0;
+}
+.triage-panel .wo-fieldset {
+  min-inline-size: 0;
 }
 .triage-rail-list {
   display: grid;

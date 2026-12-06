@@ -387,7 +387,7 @@ export function TriagePage({
           ) : null}
           <h1 className="hum-type-title-section">{words.requests}</h1>
         </header>
-        <div className="wo-body">
+        <div className="wo-body triage-body">
           {!online ? (
             <div className="wo-note" role="status">
               <Icon id="wifi-off" size={16} />
