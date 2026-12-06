@@ -8,7 +8,7 @@ import {
   type WorkOrder,
   type WorkOrderEvent,
 } from "@hum/session";
-import { startSyncHarness } from "./sync-harness.ts";
+import { readyToSchedule, startSyncHarness } from "./sync-harness.ts";
 
 interface Answer {
   error?: string;
@@ -234,6 +234,7 @@ test("each move is made by the roles its row names, one step at a time, each wit
   const s = await setUp();
   t.after(() => s.h.close());
   const order = (await s.create("Planner")).body.work_order;
+  await readyToSchedule(s.h.pool, s.h.admin, order.id);
   const steps: Array<[string, string, Role, Role[]]> = [
     ["plan", "approved", "Planner", ["Supervisor", "Technician", "Manager"]],
     ["schedule", "planned", "Planner", ["Supervisor", "Team lead", "Admin"]],
@@ -293,6 +294,7 @@ test("Closed is locked; a Supervisor, Manager or Admin reopens it to In progress
   t.after(() => s.h.close());
   const order = (await s.create("Planner")).body.work_order;
   await s.move("Planner", order.id, "plan", "approved");
+  await readyToSchedule(s.h.pool, s.h.admin, order.id);
   await s.move("Planner", order.id, "schedule", "planned");
   await s.move("Technician", order.id, "start", "scheduled");
   await s.move("Technician", order.id, "complete", "in_progress");
@@ -342,6 +344,7 @@ test("a Planner or Supervisor moves back one step or cancels with a reason; Canc
   t.after(() => s.h.close());
   const order = (await s.create("Planner")).body.work_order;
   await s.move("Planner", order.id, "plan", "approved");
+  await readyToSchedule(s.h.pool, s.h.admin, order.id);
   await s.move("Planner", order.id, "schedule", "planned");
   for (const role of ["Technician", "Manager", "Admin"] as const)
     assert.equal(
@@ -392,6 +395,7 @@ test("a Planner or Supervisor moves back one step or cancels with a reason; Canc
   );
   const done = (await s.create("Planner")).body.work_order;
   await s.move("Planner", done.id, "plan", "approved");
+  await readyToSchedule(s.h.pool, s.h.admin, done.id);
   await s.move("Planner", done.id, "schedule", "planned");
   await s.move("Planner", done.id, "start", "scheduled");
   await s.move("Planner", done.id, "complete", "in_progress");

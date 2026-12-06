@@ -49,6 +49,9 @@ import {
   parseRoleChange,
   parseWorkOrderMove,
   type RequestSendError,
+  SCHEDULE_REFUSALS,
+  type ScheduleError,
+  type ScheduleRefusal,
   SESSION_STATUS_PATH,
   type SessionView,
   type SetupField,
@@ -118,6 +121,12 @@ import {
   type RequestsError,
   type RequestsService,
 } from "./requests.ts";
+import {
+  readCrewChange,
+  readNewCrew,
+  readNewShift,
+  readShiftChange,
+} from "./schedule.ts";
 import type { SitesService } from "./sites.ts";
 import { AccessEnded, type SyncService } from "./sync.ts";
 import {
@@ -246,6 +255,7 @@ const WORK_ORDER_STATUS = {
     WorkOrderRefusal,
     409
   >),
+  work_order_not_assigned: 403,
   id_taken: 409,
   priority_setting_changed: 409,
   invalid: 400,
@@ -253,6 +263,21 @@ const WORK_ORDER_STATUS = {
   role_refused: 403,
   not_found: 404,
 } as const satisfies Record<WorkOrderError["error"], ContentfulStatusCode>;
+
+const SCHEDULE_STATUS = {
+  ...(Object.fromEntries(SCHEDULE_REFUSALS.map((r) => [r, 409])) as Record<
+    ScheduleRefusal,
+    409
+  >),
+  site_crew_member_invalid: 400,
+  site_crew_shift_invalid: 400,
+  name_taken: 409,
+  version_changed: 409,
+  invalid: 400,
+  bad_request: 400,
+  role_refused: 403,
+  not_found: 404,
+} as const satisfies Record<ScheduleError["error"], ContentfulStatusCode>;
 
 const MEDIA_STATUS = {
   ...(Object.fromEntries(MEDIA_REFUSALS.map((r) => [r, 409])) as Record<
@@ -1354,6 +1379,70 @@ export function createApp({
         setting,
       );
       return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    const scheduleError = (c: Context, error: ScheduleError) =>
+      c.json(error, SCHEDULE_STATUS[error.error]);
+    const scheduleRecord = async (c: Context) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return { answer: req.answer };
+      const id = c.req.param("id") ?? "";
+      if (!UUID.test(id))
+        return { answer: scheduleError(c, { error: "not_found" }) };
+      return { ...req, siteId: req.id, id: id.toLowerCase() };
+    };
+
+    app.get("/api/sites/:siteId/schedule-setup", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.setup(req.personId, req.id);
+      return "error" in result ? scheduleError(c, result) : c.json(result);
+    });
+
+    app.post("/api/sites/:siteId/shifts", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const input = readNewShift(await readBody(c));
+      if ("error" in input) return scheduleError(c, input);
+      const result = await workOrders.createShift(req.personId, req.id, input);
+      return "error" in result ? scheduleError(c, result) : c.json(result, 201);
+    });
+
+    app.patch("/api/sites/:siteId/shifts/:id", async (c) => {
+      const req = await scheduleRecord(c);
+      if ("answer" in req) return req.answer;
+      const change = readShiftChange(await readBody(c));
+      if ("error" in change) return scheduleError(c, change);
+      const result = await workOrders.updateShift(
+        req.personId,
+        req.siteId,
+        req.id,
+        change,
+      );
+      return "error" in result ? scheduleError(c, result) : c.json(result);
+    });
+
+    app.post("/api/sites/:siteId/crews", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const input = readNewCrew(await readBody(c));
+      if ("error" in input) return scheduleError(c, input);
+      const result = await workOrders.createCrew(req.personId, req.id, input);
+      return "error" in result ? scheduleError(c, result) : c.json(result, 201);
+    });
+
+    app.patch("/api/sites/:siteId/crews/:id", async (c) => {
+      const req = await scheduleRecord(c);
+      if ("answer" in req) return req.answer;
+      const change = readCrewChange(await readBody(c));
+      if ("error" in change) return scheduleError(c, change);
+      const result = await workOrders.updateCrew(
+        req.personId,
+        req.siteId,
+        req.id,
+        change,
+      );
+      return "error" in result ? scheduleError(c, result) : c.json(result);
     });
 
     app.get("/api/assets/:id/work-orders", async (c) => {

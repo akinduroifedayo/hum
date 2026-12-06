@@ -2,6 +2,18 @@ import { type Media, mediaOf } from "./media.ts";
 import { isObject } from "./parse.ts";
 import { isRole, type Role } from "./roles.ts";
 import {
+  byScheduledDay,
+  type SiteCrew,
+  type SitePerson,
+  type SiteShift,
+  siteCrewOf,
+  sitePersonOf,
+  siteShiftOf,
+  unscheduled,
+  type WorkOrderPlan,
+  workOrderPlanOf,
+} from "./schedule.ts";
+import {
   isLocked,
   isWorkOrderStatus,
   moveReasonProblem,
@@ -53,7 +65,7 @@ export interface WorkSubType {
   name: string;
 }
 
-export interface WorkOrder {
+export interface WorkOrder extends WorkOrderPlan {
   id: string;
   site_id: string;
   code: string | null;
@@ -145,6 +157,14 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_sub_type_invalid",
   "work_order_place_fixed",
   "work_order_kept",
+  "work_order_schedule_incomplete",
+  "work_order_needs_schedule",
+  "work_order_shift_off",
+  "work_order_shift_invalid",
+  "work_order_crew_invalid",
+  "work_order_person_invalid",
+  "work_order_lead_twice",
+  "work_order_not_assigned",
 ] as const;
 export type WorkOrderRefusal = (typeof WORK_ORDER_REFUSALS)[number];
 
@@ -304,6 +324,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     priority_overridden: row.priority_overridden === true,
     target_from: from,
     finish_by: finish,
+    ...workOrderPlanOf(row),
     created_by: createdBy,
     created_at: createdAt,
     version: typeof row.version === "number" ? row.version : 0,
@@ -386,6 +407,10 @@ export interface WorkOrdersView {
   sub_types: WorkSubType[];
   /** The site's priority table and targets, for a new work order's preview. */
   priority_setting: PrioritySetting;
+  /** The site's shifts, crews and people, archived ones too, to name a plan (#157). */
+  shifts: SiteShift[];
+  crews: SiteCrew[];
+  people: SitePerson[];
 }
 
 export function parseWorkOrdersView(body: unknown): WorkOrdersView | null {
@@ -393,8 +418,18 @@ export function parseWorkOrdersView(body: unknown): WorkOrdersView | null {
   const orders = listOf(body.work_orders, workOrderOf);
   const subTypes = listOf(body.sub_types, workSubTypeOf);
   const setting = parsePrioritySetting(body.priority_setting);
-  return orders && subTypes && setting
-    ? { work_orders: orders, sub_types: subTypes, priority_setting: setting }
+  const shifts = listOf(body.shifts ?? [], siteShiftOf);
+  const crews = listOf(body.crews ?? [], siteCrewOf);
+  const people = listOf(body.people ?? [], sitePersonOf);
+  return orders && subTypes && setting && shifts && crews && people
+    ? {
+        work_orders: orders,
+        sub_types: subTypes,
+        priority_setting: setting,
+        shifts,
+        crews,
+        people,
+      }
     : null;
 }
 
@@ -447,7 +482,10 @@ export function workOrderLists<W extends WorkOrder>(
   return {
     open: orders
       .filter((w) => !isLocked(w.status))
-      .sort((a, b) => a.priority - b.priority || byCodeNewest(a, b)),
+      .sort(
+        (a, b) =>
+          a.priority - b.priority || byScheduledDay(a, b) || byCodeNewest(a, b),
+      ),
     closed: orders
       .filter((w) => isLocked(w.status))
       .sort(
@@ -636,6 +674,8 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
     });
     order.status = to;
     order.status_since = at;
+    if (command.from === "scheduled" && to === "planned")
+      Object.assign(order, unscheduled);
   }
   return {
     orders: orders.map((w) => byId.get(w.id) as W),

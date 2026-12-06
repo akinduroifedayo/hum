@@ -20,6 +20,7 @@ import { auditCopy } from "../audit-copy.ts";
 import { peopleCopy } from "../people-copy.ts";
 import { priorityCopy } from "../priority-copy.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
+import { scheduleCopy } from "../schedule-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { type SiteChoices, timeZoneLabel } from "../site-fields.ts";
@@ -59,6 +60,8 @@ export interface SitesPageProps {
   onPriority?: () => void;
   /** Opens Settings › Request links for the open site; absent when the person may not. */
   onRequestLinks?: () => void;
+  /** Opens Settings › Crews & shifts for the open site; absent when the person may not. */
+  onCrews?: () => void;
 }
 
 /** The Settings sections: the organisation's, the open site's, then yours. */
@@ -75,9 +78,10 @@ export function SettingsTray({
   onAi,
   onPriority,
   onRequestLinks,
+  onCrews,
   onClose,
 }: {
-  current: "sites" | "ai" | "priority" | "request-links";
+  current: "sites" | "ai" | "priority" | "request-links" | "crews";
   organisation: string;
   siteName: string;
   count: number | null;
@@ -90,10 +94,12 @@ export function SettingsTray({
   onPriority?: () => void;
   /** Opens Settings › Request links (#167); absent when the person may not. */
   onRequestLinks?: () => void;
+  /** Opens Settings › Crews & shifts (#157); absent when the person may not. */
+  onCrews?: () => void;
   onClose?: () => void;
 }) {
   const item = (
-    page: "sites" | "ai" | "priority" | "request-links",
+    page: "sites" | "ai" | "priority" | "request-links" | "crews",
     onOpen: (() => void) | undefined,
     content: ReactNode,
   ) =>
@@ -123,17 +129,19 @@ export function SettingsTray({
       </div>
       <nav className="settings-nav" aria-label={sitesCopy.settingsNav}>
         <p className="settings-group">{organisation}</p>
-        {item(
-          "sites",
-          onSites,
-          <>
-            <Icon id="building" size={16} />
-            {sitesCopy.sites}
-            {count === null ? null : (
-              <span className="settings-count">{count}</span>
-            )}
-          </>,
-        )}
+        {onSites || current === "sites"
+          ? item(
+              "sites",
+              onSites,
+              <>
+                <Icon id="building" size={16} />
+                {sitesCopy.sites}
+                {count === null ? null : (
+                  <span className="settings-count">{count}</span>
+                )}
+              </>,
+            )
+          : null}
         {onPeople ? (
           <button type="button" className="settings-item" onClick={onPeople}>
             <Icon id="person" size={iconSize.small} />
@@ -150,7 +158,11 @@ export function SettingsTray({
             {auditCopy.auditTrail}
           </button>
         ) : null}
-        {onAi || onPriority || onRequestLinks || current !== "sites" ? (
+        {onAi ||
+        onPriority ||
+        onRequestLinks ||
+        onCrews ||
+        current !== "sites" ? (
           <p className="settings-group site-name">{siteName}</p>
         ) : null}
         {onAi || current === "ai"
@@ -185,6 +197,21 @@ export function SettingsTray({
               <>
                 <Icon id="link" size={iconSize.small} />
                 {requestLinksCopy.requestLinks}
+              </>,
+            )
+          : null}
+        {onCrews || current === "crews"
+          ? item(
+              "crews",
+              onCrews,
+              <>
+                <Icon id="calendar" size={iconSize.small} />
+                <span className="settings-item-text">
+                  {scheduleCopy.crewsAndShifts}
+                  <span className="settings-item-help">
+                    {scheduleCopy.trayHelp}
+                  </span>
+                </span>
               </>,
             )
           : null}
@@ -332,6 +359,7 @@ export function SitesPage({
   onAi,
   onPriority,
   onRequestLinks,
+  onCrews,
 }: SitesPageProps) {
   const compact = layout === "compact";
   const [list, setList] = useState<SitesList>({ kind: "loading" });
@@ -424,6 +452,7 @@ export function SitesPage({
       onAi={onAi}
       onPriority={onPriority}
       onRequestLinks={onRequestLinks}
+      onCrews={onCrews}
       onClose={
         compact
           ? () => {

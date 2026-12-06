@@ -210,6 +210,7 @@ export type ShellPage =
   | "ai"
   | "priority"
   | "request-links"
+  | "crews"
   | "conflicts";
 
 export function Dock({

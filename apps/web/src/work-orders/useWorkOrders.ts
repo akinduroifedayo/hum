@@ -1,4 +1,5 @@
 import type {
+  PlanChanges,
   WorkOrderChanges,
   WorkOrderDetail,
   WorkOrderMove,
@@ -40,7 +41,7 @@ export interface WorkOrders {
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
   update: (
     id: string,
-    changes: WorkOrderChanges,
+    changes: WorkOrderChanges & PlanChanges,
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
   move: (
     id: string,

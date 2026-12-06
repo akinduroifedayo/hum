@@ -9,7 +9,12 @@ import {
 } from "@hum/db";
 import { type Role, roles } from "@hum/session";
 import { type Change, mediaDigest, type Receipt, sha256 } from "@hum/sync";
-import { count, type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+import {
+  count,
+  readyToSchedule,
+  type SyncHarness,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 // WO rule 20 (#278): a file that can never arrive is marked Missing by a
 // Supervisor, Manager or Admin; Close is then allowed, nothing is deleted,
@@ -127,6 +132,7 @@ async function workOrder(siteId: string, asset: string): Promise<string> {
 }
 
 async function toComplete(id: string): Promise<void> {
+  await readyToSchedule(h.pool, h.admin, id);
   const steps: Array<[Role, string, string]> = [
     ["Planner", "plan", "approved"],
     ["Planner", "schedule", "planned"],

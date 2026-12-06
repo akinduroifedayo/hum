@@ -6,7 +6,7 @@ import { type TestContext, test } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import { mediaDigest, sha256 } from "@hum/sync";
 import { FaultInjectingTransport } from "@hum/sync/testing";
-import { startSyncHarness } from "./sync-harness.ts";
+import { readyToSchedule, startSyncHarness } from "./sync-harness.ts";
 
 async function readPart(file: string, offset: number, length: number) {
   const handle = await fs.promises.open(file, "r");
@@ -116,6 +116,7 @@ async function photoAfter(t: TestContext, ending: Ending) {
             plannerToken,
           ],
         ] as const);
+  await readyToSchedule(h.pool, h.admin, order);
   for (const [kind, body, token] of moves) {
     const res = await h.app.request(
       `http://hum.test/api/work-orders/${order}/${kind}`,

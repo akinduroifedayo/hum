@@ -1,0 +1,217 @@
+/* Settings › Crews & shifts (#157, #150 150-09 to 150-11). */
+:root {
+  --sch-plate-edge: transparent;
+}
+[data-theme="dark"] {
+  --sch-plate-edge: var(--border-hairline);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --sch-plate-edge: var(--border-hairline);
+  }
+}
+.sch-zone,
+.sch-muted {
+  margin: var(--space-unit) 0 0;
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
+}
+.sch-zone {
+  font-family: var(--font-mono);
+}
+.sch-section {
+  display: grid;
+  gap: var(--space-md);
+}
+.sch-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+.sch-list {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sch-row {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  border: 1px solid var(--sch-plate-edge);
+  border-radius: calc(var(--radius-md) + var(--space-unit));
+  background: var(--bg-elevated);
+}
+.sch-row.is-archived {
+  background: var(--bg-sheet);
+  color: var(--text-muted);
+}
+.sch-row-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+.sch-row-text {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 767px) {
+  .sch-row-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sch-row-head > .sch-actions {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+  }
+  .sch-row-head > .sch-actions > .hum-btn {
+    min-height: 44px;
+  }
+}
+.sch-name {
+  margin: 0;
+  font-size: var(--type-body-size);
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+.sch-meta,
+.sch-members {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  overflow-wrap: break-word;
+}
+.sch-members {
+  font-size: var(--type-body-size);
+}
+.sch-mono {
+  font-family: var(--font-mono);
+}
+.sch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+@media (min-width: 768px) {
+  .sch-row-head > .sch-actions > .hum-btn {
+    min-height: 36px;
+  }
+}
+.sch-empty {
+  padding: var(--space-md);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+}
+.sch-preview {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: var(--space-unit);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sch-cell {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: var(--space-sm) 0;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--bg-tray);
+  color: var(--text-muted);
+  font-size: var(--helper-size);
+}
+.sch-cell.is-on {
+  border-color: var(--border-strong);
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.sch-cell-date {
+  font-family: var(--font-mono);
+  font-size: var(--type-body-size);
+  font-weight: 600;
+}
+.sch-week {
+  display: none;
+  gap: var(--space-sm);
+}
+.sch-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.sch-page {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+.sch-range {
+  margin: 0;
+  font-size: var(--type-body-size);
+  font-weight: 600;
+  text-align: center;
+}
+.sch-week-cells {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(38px, 1fr));
+  gap: var(--space-unit);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (max-width: 767px) {
+  .sch-preview {
+    display: none;
+  }
+  .sch-week {
+    display: grid;
+  }
+}
+.sch-form {
+  display: grid;
+  gap: var(--space-md);
+}
+.sch-times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+.sch-kind {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.sch-days,
+.sch-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sch-days legend,
+.sch-people legend {
+  width: 100%;
+  margin-bottom: var(--space-unit);
+}
+.sch-day,
+.sch-person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  min-height: 32px;
+  font-size: var(--type-body-size);
+}
+.sch-days .at-help,
+.sch-days .at-error,
+.sch-people .at-error {
+  width: 100%;
+  margin: 0;
+}

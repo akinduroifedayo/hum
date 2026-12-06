@@ -2,6 +2,8 @@ import {
   conflictFieldLabel,
   correctedValue,
   correctionFor,
+  dayWithYear,
+  isDay,
   type Keep,
   MAX_REJECT_REASON_LENGTH,
   parseConflictCommand,
@@ -770,7 +772,13 @@ function shownValue(
   nameOf: (id: string) => string | undefined,
 ): string {
   if (value === null || value === undefined || value === "") return copy.none;
-  if (typeof value === "string") return nameOf(value) ?? value;
+  if (typeof value === "string")
+    return nameOf(value) ?? (isDay(value) ? dayWithYear(value) : value);
+  // A list of people (#157): their names, in order.
+  if (Array.isArray(value))
+    return value.length === 0
+      ? copy.none
+      : value.map((v) => shownValue(v, nameOf)).join(", ");
   if (typeof value === "object")
     return Object.entries(value)
       .map(([k, v]) => `${nameOf(k) ?? k}: ${shownValue(v, nameOf)}`)

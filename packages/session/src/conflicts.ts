@@ -260,6 +260,12 @@ const FIELD_LABELS: Record<string, Record<string, string>> = {
     description: "Description",
     estimated_hours: "Estimated duration",
     status: "Status",
+    lead_id: "Lead",
+    assignee_ids: "Other technicians",
+    crew_id: "Crew",
+    scheduled_day: "Day",
+    scheduled_shift_id: "Shift",
+    scheduled_start_time: "Start time",
   },
 };
 

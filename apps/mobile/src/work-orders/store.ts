@@ -4,16 +4,27 @@ import {
   defaultPrioritySetting,
   finishBy,
   isUrgency,
+  moveNeedsDayAndShift,
   moveReasonProblem,
   type NewWorkOrder,
+  nextStatus,
   optionalText,
+  type PlanChanges,
+  type PlanProblem,
   type PriorityChange,
   type PrioritySetting,
   parsePriorityChange,
   parsePrioritySetting,
   parseWorkOrderMove,
+  planProblem,
   priorityLevel,
   priorityOf,
+  type SiteCrew,
+  type SitePerson,
+  type SiteShift,
+  siteCrewOf,
+  sitePersonOf,
+  siteShiftOf,
   type TreeAsset,
   type WorkOrder,
   type WorkOrderActor,
@@ -26,6 +37,7 @@ import {
   workOrderEventOf,
   workOrderFieldsProblem,
   workOrderOf,
+  workOrderPlanOf,
   workSubTypeOf,
 } from "@hum/session";
 import type { Json, RefusalReason } from "@hum/sync";
@@ -272,15 +284,29 @@ export function editWorkOrder(
   return { ok: true, id };
 }
 
+/** A move's answer: queued, a problem with its reason, or a day and shift it still needs. */
+export type MoveResult =
+  | WorkOrderResult
+  | { ok: false; plan: "needs_schedule" };
+
+/**
+ * Queues a move as a whole command. A move to Scheduled needs a day and a
+ * shift on the work order as the phone shows it, unsent plan edits
+ * included (WO rule 7); without both nothing is queued.
+ */
 export function moveWorkOrder(
   store: DeviceStore,
   id: string,
   move: WorkOrderMove,
-): WorkOrderResult {
+): MoveResult {
   if ("reason" in move) {
     const problem = moveReasonProblem(move.reason);
     if (problem) return { ok: false, field: "reason", problem };
   }
+  const to = nextStatus(move.from, move.kind)?.to;
+  const shown = workOrderPlanOf(store.record(TABLE, id)?.data ?? {});
+  if (to !== undefined && moveNeedsDayAndShift(shown, to))
+    return { ok: false, plan: "needs_schedule" };
   store.command(TABLE, id, {
     ...move,
     ...("reason" in move ? { reason: move.reason.trim() } : {}),
@@ -311,4 +337,60 @@ export function assetWorkOf<W extends WorkOrder>(
       }
   }
   return { ...assetWork(orders, ids), childAssets: ids.size - 1 };
+}
+
+function siteRows<T>(
+  store: DeviceStore,
+  table: string,
+  siteId: string,
+  read: (row: unknown) => T | null,
+): T[] {
+  return store
+    .records(table)
+    .filter((r) => r.site_id === siteId)
+    .map((r) => read({ ...r.data, version: r.version }))
+    .filter((x): x is T => x !== null);
+}
+
+/** The site's shifts as last pulled, archived ones too, so a plan can still name its shift (#157). */
+export function shiftsOf(store: DeviceStore, siteId: string): SiteShift[] {
+  return siteRows(store, "site_shift", siteId, siteShiftOf);
+}
+
+export function crewsOf(store: DeviceStore, siteId: string): SiteCrew[] {
+  return siteRows(store, "site_crew", siteId, siteCrewOf);
+}
+
+/** Everyone who belongs to the site, by name and roles; the phone never holds their email. */
+export function sitePeopleOf(store: DeviceStore, siteId: string): SitePerson[] {
+  return siteRows(store, "site_member", siteId, sitePersonOf);
+}
+
+export type PlanResult =
+  | { ok: true; id: string }
+  | { ok: false; plan: PlanProblem };
+
+/**
+ * A Planner's assignment and schedule (WO rules 7 and 8), queued as a field
+ * edit with or without signal, so two Planners' days clash by field (WO
+ * rule 19). The whole plan it leaves is checked before anything is queued.
+ */
+export function planWorkOrder(
+  store: DeviceStore,
+  id: string,
+  changes: PlanChanges,
+  /** Its status as the phone shows it, queued moves included; Scheduled needs both (WO rule 7). */
+  status?: string,
+): PlanResult {
+  const shown = store.record(TABLE, id);
+  const plan = { ...workOrderPlanOf(shown?.data ?? {}), ...changes };
+  const problem = planProblem(
+    plan,
+    status ??
+      (typeof shown?.data.status === "string" ? shown.data.status : undefined),
+  );
+  if (problem) return { ok: false, plan: problem };
+  if (Object.keys(changes).length > 0)
+    store.update(TABLE, id, changes as Record<string, Json>);
+  return { ok: true, id };
 }
