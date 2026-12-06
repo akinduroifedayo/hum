@@ -21,6 +21,7 @@ export type IconId =
   | "sign-out"
   | "key"
   | "chevron-right"
+  | "chevron-left"
   | "check"
   | "building"
   | "pencil"
@@ -161,6 +162,7 @@ export const copy = {
   noConnection: "No connection",
   conflictInbox: "Conflict Inbox",
   more: "More",
+  back: (parent: string) => `Back to ${parent}`,
 } as const;
 
 export function navSplit<T extends { current: boolean }>(
@@ -173,6 +175,41 @@ export function navSplit<T extends { current: boolean }>(
     more,
     moreCurrent: more.some((item) => item.current),
   };
+}
+
+/** Web narrow: below this the browser gets the phone shell. */
+export const narrowBelow = 768;
+/** At or above this the nav plate sits in the top bar. */
+export const compactBelow = 1024;
+/** Tab cell width the compact bar must fit before it folds into More. */
+export const tabCell = 64;
+/** The current pill is wider than a cell: 72 px against 64 px. */
+const pillExtra = 8;
+/** Plate padding (4 px each side) plus its 16 px insets from each edge. */
+const barFrame = 8 + 32;
+
+/**
+ * Whether the floating tab bar folds its fourth cell into `More` (DESIGN.md
+ * › Layout › Web narrow): always past four items below 768 px; at 768–1023
+ * only when the items don't fit as 64 px cells; never in the top bar.
+ */
+export function navFolds(width: number, count: number): boolean {
+  if (count <= 4 || width >= compactBelow) return false;
+  if (width < narrowBelow) return true;
+  return count * tabCell + pillExtra + barFrame > width;
+}
+
+/** Shortens from the middle, keeping both ends readable: `Line 3 … Filler`. */
+export function middleTruncate(text: string, max: number): string {
+  const chars = [...text];
+  if (chars.length <= max) return text;
+  const keep = Math.max(max - 1, 2);
+  const head = Math.ceil(keep / 2);
+  const tail = keep - head;
+  return `${chars.slice(0, head).join("").trimEnd()}…${chars
+    .slice(chars.length - tail)
+    .join("")
+    .trimStart()}`;
 }
 
 export type Layout = "wide" | "compact";

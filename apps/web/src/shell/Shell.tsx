@@ -91,6 +91,7 @@ import { managesSites } from "../sites-model.ts";
 import { AssetWork } from "../work-orders/AssetWork.tsx";
 import { WorkOrdersPage } from "../work-orders/WorkOrdersPage.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
+import { useChrome } from "./chrome.tsx";
 import { Dock, type ShellPage } from "./Dock.tsx";
 import { Rail } from "./Rail.tsx";
 import { StatusBar } from "./StatusBar.tsx";
@@ -210,6 +211,7 @@ export function Shell({
     setPageState(next);
   }, []);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [chrome, lendChrome] = useChrome();
   const mayPeople = people?.sites.some((s) => s.id === site.id) ?? false;
 
   const filterRef = useRef<HTMLInputElement>(null);
@@ -796,7 +798,7 @@ export function Shell({
     } else assets.openLocation(id);
   };
 
-  return (
+  return lendChrome(
     <AuditContext.Provider value={auditContext}>
       <ReviewContext.Provider value={reviewContext}>
         <div
@@ -818,6 +820,7 @@ export function Shell({
             }
             onSignOut={() => guard(() => leavePage(onSignOut))}
             inbox={mayInbox ? { count: reviewCount } : undefined}
+            chrome={chrome}
           />
           {settings === "work-orders" && workOrders ? (
             <WorkOrdersPage
@@ -1207,6 +1210,6 @@ export function Shell({
           <Toast message={toast} onDone={clearToast} />
         </div>
       </ReviewContext.Provider>
-    </AuditContext.Provider>
+    </AuditContext.Provider>,
   );
 }

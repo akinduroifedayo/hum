@@ -46,6 +46,7 @@ import {
   uploadCardOf,
   type Viewer,
 } from "../media-model.ts";
+import { useChromeSlot } from "../shell/chrome.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import type { Layout } from "../shell-model.ts";
 import { mediaContentPath, type WorkOrdersApi } from "../work-orders-api.ts";
@@ -266,6 +267,18 @@ export function WorkOrdersPage({
   };
 
   const mayCreate = may("planWorkOrders");
+  useChromeSlot(
+    "back",
+    reads && selected !== null
+      ? { label: words.workOrders, run: () => setSelected(null) }
+      : null,
+  );
+  useChromeSlot(
+    "create",
+    reads && selected === null && mayCreate && online
+      ? { label: words.newWorkOrder, run: () => openDialog({ kind: "new" }) }
+      : null,
+  );
   const dialogs = (
     <WorkOrderDialogs
       dialog={dialog}

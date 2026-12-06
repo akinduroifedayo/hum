@@ -13,20 +13,36 @@ import {
   copy,
   type IconId,
   laterVersionMessage,
+  middleTruncate,
   moduleMessage,
   modules,
   moduleTooltip,
+  navFolds,
   navSplit,
   syncPill,
   type Tooltip,
 } from "../shell-model.ts";
 import { managesSites } from "../sites-model.ts";
+import type { Chrome } from "./chrome.tsx";
 import { Icon } from "./Icon.tsx";
 import { SiteSwitcher } from "./SiteSwitcher.tsx";
 
 const tipGap = 8;
 
 const staggerAt = (order: number) => ({ "--i": order }) as CSSProperties;
+
+/** Back's parent name, middle-truncated to fit the 390 px top bar. */
+const backChars = 22;
+
+function useViewportWidth(): number {
+  const [width, setWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const onResize = () => setWidth(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  return width;
+}
 
 interface NavItem {
   key: string;
@@ -298,7 +314,10 @@ export function Dock({
   onSwitchSite,
   onSignOut,
   inbox,
+  chrome,
 }: {
+  /** Back and `+` lent by the open page (web narrow only). */
+  chrome?: Chrome;
   /** The Conflict Inbox destination, for roles that have one (Foundation rule 14). */
   inbox?: { count: number };
   session: Session;
@@ -374,8 +393,18 @@ export function Dock({
       count: 0,
       onPress: () => onPage(admin ? "sites" : "asset-types"),
     });
-  const split = navSplit(items);
+  const width = useViewportWidth();
+  const folds = navFolds(width, items.length);
+  const split = folds
+    ? navSplit(items)
+    : { shown: items, more: [], moreCurrent: false };
+  const back = chrome?.back ?? null;
+  const create = chrome?.create ?? null;
   const moreCount = split.more.reduce((sum, item) => sum + item.count, 0);
+
+  useEffect(() => {
+    if (!folds) setMoreOpen(false);
+  }, [folds]);
 
   useEffect(() => {
     navRef.current
@@ -385,7 +414,21 @@ export function Dock({
 
   return (
     <>
-      <header className="shell-top">
+      <header className={`shell-top${back ? " has-back" : ""}`}>
+        {back ? (
+          <button
+            type="button"
+            className="top-back"
+            aria-label={copy.back(back.label)}
+            title={back.label}
+            onClick={back.run}
+          >
+            <Icon id="chevron-left" size={20} />
+            <span className="top-back-label" aria-hidden="true">
+              {middleTruncate(back.label, backChars)}
+            </span>
+          </button>
+        ) : null}
         <button
           ref={badgeRef}
           type="button"
@@ -412,7 +455,10 @@ export function Dock({
             </span>
           )}
         </span>
-        <nav className="shell-nav" aria-label={copy.modulesNav}>
+        <nav
+          className={`shell-nav${folds ? " is-folded" : ""}${create ? " has-create" : ""}`}
+          aria-label={copy.modulesNav}
+        >
           <ul ref={navRef} className="nav-plate">
             {items.map((item, i) => (
               <li
@@ -455,7 +501,19 @@ export function Dock({
               </li>
             ) : null}
           </ul>
+          {create ? (
+            <button
+              type="button"
+              className="nav-create"
+              aria-label={create.label}
+              title={create.label}
+              onClick={create.run}
+            >
+              <Icon id="plus" size={28} />
+            </button>
+          ) : null}
         </nav>
+        <div className="shell-fade" aria-hidden="true" />
         <div className="top-actions">
           <button
             ref={commandRef}

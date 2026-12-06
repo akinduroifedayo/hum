@@ -24,6 +24,7 @@ import type { Assets } from "../locations/useAssets.ts";
 import type { Locations } from "../locations/useLocations.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
 import type { NodeId, Tree } from "../locations-model.ts";
+import { useChromeSlot } from "./chrome.tsx";
 import { Icon } from "./Icon.tsx";
 
 interface Crumb {
@@ -208,6 +209,23 @@ export function WorkSheet({
   };
   const emptySite =
     load.kind === "loaded" && load.rows.length === 0 && edit.kind !== "adding";
+  const parent = asset && !form ? crumbs.shown.at(-2) : undefined;
+  useChromeSlot(
+    "back",
+    parent
+      ? {
+          label: parent.name,
+          run: () =>
+            parent.asset ? openAsset(parent.asset) : openLocation(parent.id),
+        }
+      : null,
+  );
+  useChromeSlot(
+    "create",
+    !asset && !form && !emptySite && assets.editable && assets.online
+      ? { label: assetWords.newAsset, run: () => assets.startCreate(selected) }
+      : null,
+  );
 
   return (
     <main className="shell-sheet loc-sheet">

@@ -98,6 +98,7 @@ const paths: Record<IconId, ReactNode> = {
     </>
   ),
   "chevron-right": <path d="M10 7l5 5-5 5" />,
+  "chevron-left": <path d="M14 7l-5 5 5 5" />,
   check: <path d="M5.5 12.5l4 4 9-9" />,
   building: (
     <>

@@ -237,7 +237,7 @@ function HeaderBar({
             style={[
               styles.scan,
               { width: target.size, height: target.size },
-              platform === "ios" && {
+              {
                 backgroundColor: colors.surface,
                 borderColor: dark ? colors.hairlineStrong : colors.hairline,
                 borderWidth: StyleSheet.hairlineWidth,

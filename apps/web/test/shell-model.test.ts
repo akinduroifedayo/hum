@@ -7,9 +7,11 @@ import {
   type LaterFeature,
   laterVersionMessage,
   layoutFor,
+  middleTruncate,
   moduleMessage,
   modules,
   moduleTooltip,
+  navFolds,
   navSplit,
   railSlot,
   roleFromSearch,
@@ -221,5 +223,38 @@ describe("filter shortcut", () => {
     assert.equal(isFilterShortcut("/", el("INPUT")), false);
     assert.equal(isFilterShortcut("/", el("DIV", true)), false);
     assert.equal(isFilterShortcut("k", el("BODY")), false);
+  });
+});
+
+describe("navFolds (DESIGN.md › Layout › Web narrow)", () => {
+  it("folds past four items on web narrow", () => {
+    assert.equal(navFolds(390, 4), false);
+    assert.equal(navFolds(390, 5), true);
+    assert.equal(navFolds(767, 7), true);
+  });
+
+  it("folds at compact only when the items don't fit as 64 px cells", () => {
+    assert.equal(navFolds(800, 7), false);
+    assert.equal(navFolds(768, 11), false);
+    assert.equal(navFolds(768, 12), true);
+  });
+
+  it("never folds once the nav sits in the top bar", () => {
+    assert.equal(navFolds(1024, 30), false);
+    assert.equal(navFolds(1440, 7), false);
+  });
+});
+
+describe("middleTruncate", () => {
+  it("leaves short names alone", () => {
+    assert.equal(middleTruncate("Line 3", 22), "Line 3");
+  });
+
+  it("keeps both ends of a long name", () => {
+    const out = middleTruncate("Packaging hall · Line 3 · Case erector", 22);
+    assert.ok([...out].length <= 22);
+    assert.ok(out.startsWith("Packaging"));
+    assert.ok(out.endsWith("erector"));
+    assert.ok(out.includes("…"));
   });
 });
