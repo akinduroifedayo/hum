@@ -118,6 +118,11 @@ import { refusalText } from "./locations/copy.ts";
 import { editLocations, locationsOf } from "./locations/store.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
+import {
+  requestsOf,
+  decisionFields as triageDecisionFields,
+} from "./requests/model.ts";
+import type { PhoneRequests } from "./requests/RequestsSection";
 import type { StoreStatus } from "./shell/copy";
 import { DevGroup } from "./shell/DevGroup";
 import { PhoneShell } from "./shell/PhoneShell";
@@ -490,6 +495,20 @@ export function SignedIn({
       ? workOrdersOf(store.current, siteId, flagActor, assetNodes)
       : { orders: [], pending: [], setting: defaultPrioritySetting };
   }, [ready, mayReadRecords, siteId, revision, flagActor, assetNodes]);
+  const heldKey = held.join();
+  const timeZone = session ? currentSite(session).time_zone : null;
+  const requestsData = useMemo(() => {
+    void revision;
+    return ready && mayReadRecords && siteId && timeZone && store.current
+      ? requestsOf(
+          store.current,
+          siteId,
+          heldKey ? (heldKey.split(",") as Role[]) : [],
+          new Date(),
+          timeZone,
+        )
+      : null;
+  }, [ready, mayReadRecords, siteId, revision, heldKey, timeZone]);
   const subTypes = useMemo(() => {
     void revision;
     return ready && store.current ? subTypesOf(store.current) : [];
@@ -1128,6 +1147,40 @@ export function SignedIn({
           revision,
         }
       : undefined;
+  const requests: PhoneRequests | undefined =
+    opened && requestsData
+      ? {
+          data: requestsData,
+          orders: workOrderData.orders,
+          placeOf: (request) => {
+            const asset = request.asset_id
+              ? assetNodes.find((a) => a.id === request.asset_id)
+              : undefined;
+            return (
+              asset?.code ??
+              asset?.name ??
+              placeNames.get(request.location_id) ??
+              ""
+            );
+          },
+          timeZone: currentSite(session).time_zone,
+          setting: workOrderData.setting,
+          criticalityOf: (assetId) =>
+            assetNodes.find((a) => a.id === assetId)?.criticality ?? null,
+          decide: (requestId, decision) => {
+            opened.command(
+              "request",
+              requestId,
+              triageDecisionFields(decision),
+            );
+            onLocalWrite();
+          },
+          takeBack: (changeId) => {
+            opened.withdraw(changeId);
+            onLocalWrite();
+          },
+        }
+      : undefined;
   const live = liveStatus({
     ...syncStatus,
     pending: storeStatus.status === "ready" ? storeStatus.pending : 0,
@@ -1195,6 +1248,7 @@ export function SignedIn({
             onAssetsVisible={setAssetsVisible}
             inbox={{
               data: inbox,
+              requests,
               deviceId: thisDevice,
               nameOf: (id) => placeNames.get(id),
               actions: {

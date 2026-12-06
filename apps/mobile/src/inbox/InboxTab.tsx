@@ -18,6 +18,12 @@ import { RowPill } from "../locations/LocationRow";
 import { MovePicker } from "../locations/MovePicker";
 import type { Tree } from "../locations/view.ts";
 import { buttonLook } from "../primitives.ts";
+import {
+  type PhoneRequests,
+  RequestSheet,
+  RequestsSection,
+  requestItemId,
+} from "../requests/RequestsSection";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin, touchTarget } from "../shell/layout.ts";
 import { EmptyState } from "../shell/parts";
@@ -25,6 +31,7 @@ import { HumText, Press, useShell } from "../shell/ui";
 import {
   clashTitle,
   inboxCopy as copy,
+  decisionText,
   deviceLabel,
   notAppliedReason,
   notAppliedTitle,
@@ -76,6 +83,8 @@ interface Props {
   siteName: string;
   nameOf: (id: string) => string | undefined;
   actions: InboxActions;
+  /** Triage (#168): only for a person who triages requests; hidden otherwise. */
+  requests?: PhoneRequests | undefined;
 }
 
 function useTicking(on: boolean): number {
@@ -98,6 +107,7 @@ export function InboxTab({
   siteName,
   nameOf,
   actions,
+  requests,
 }: Props) {
   const now = useTicking(
     inbox.items.some(
@@ -111,6 +121,21 @@ export function InboxTab({
   const item = items.find((i) => i.id === openId);
   const reviewing = review.find((i) => i.id === openId);
   const late = reviewing ?? inbox.sent.find((i) => i.id === openId);
+  const requestRow = requests?.data.rows.find(
+    (r) => requestItemId(r.request.id) === openId,
+  );
+
+  if (requests && requestRow)
+    return (
+      <View style={styles.page}>
+        <RequestSheet
+          row={requestRow}
+          requests={requests}
+          now={now}
+          onDone={() => onOpen(null)}
+        />
+      </View>
+    );
 
   if (late)
     return (
@@ -161,7 +186,12 @@ export function InboxTab({
       </View>
     );
 
-  if (items.length === 0 && review.length === 0 && inbox.sent.length === 0)
+  if (
+    items.length === 0 &&
+    review.length === 0 &&
+    inbox.sent.length === 0 &&
+    (requests?.data.rows.length ?? 0) === 0
+  )
     return (
       <EmptyState
         icon="check"
@@ -173,6 +203,9 @@ export function InboxTab({
 
   return (
     <>
+      {requests ? (
+        <RequestsSection requests={requests} now={now} onOpen={onOpen} />
+      ) : null}
       {items.length > 0 ? (
         <Section
           title={inbox.discardOnly ? copy.notAppliedYours : copy.section}
@@ -787,7 +820,7 @@ function rowLine(item: InboxItem, timeZone: string, now: number): string {
       return `${field} · ${c.client_name ?? ""} vs ${c.server_steps.at(-1)?.name ?? copy.alreadyInHum} · ${at(c.created_at)}`;
     }
     case "not_applied":
-      return notAppliedReason(item.refusal);
+      return notAppliedReason(item.refusal, item.decided);
     case "settled_first":
       return settledFirstTitle(item.conflict);
   }
@@ -1265,11 +1298,13 @@ function RecordLine({
           {record.name}
         </HumText>
       </View>
-      <WideButton
-        tone="text"
-        label={copy.openRecord(noun(record.table))}
-        onPress={() => actions.openRecord(record)}
-      />
+      {record.table === "request" ? null : (
+        <WideButton
+          tone="text"
+          label={copy.openRecord(noun(record.table))}
+          onPress={() => actions.openRecord(record)}
+        />
+      )}
     </View>
   );
 }
@@ -1314,7 +1349,9 @@ function NotAppliedSheet({
   );
   const [problem, setProblem] = useState<string | null>(null);
   const entered =
-    change.table === "sync_conflict" ? [] : Object.entries(change.fields);
+    change.table === "sync_conflict" || change.table === "request"
+      ? []
+      : Object.entries(change.fields);
 
   const send = () => {
     if (!choices.correct) return;
@@ -1334,8 +1371,16 @@ function NotAppliedSheet({
       <Heading
         pill={copy.needsReview}
         title={notAppliedTitle(refusal)}
-        body={notAppliedReason(refusal)}
+        body={notAppliedReason(refusal, item.decided)}
       />
+      {change.table === "request" ? (
+        <Section title={copy.whatYouEntered}>
+          <InfoRow
+            label={copy.yourDecision}
+            value={decisionText(change.fields)}
+          />
+        </Section>
+      ) : null}
       {entered.length > 0 ? (
         <Section title={copy.whatYouEntered}>
           {entered.map(([field, value]) => (
