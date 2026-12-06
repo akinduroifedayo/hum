@@ -1,75 +1,103 @@
 ---
-name: Hum Signature System v2 (Quiet Flow)
-description: Hardware-grade precision workbench and native field system for industrial CMMS operations across web, iOS, and Android.
+name: Hum Signature System v3 (Enamel plate)
+description: Vitreous-enamel plant signage for industrial CMMS work across web, iOS and Android. White plates on Porcelain, one violet plate per view, status in its own colours, plates that move with mass.
 colors:
-  anodized-dock: "#111317"
-  alabaster-tray: "#F2F3F6"
-  ceramic-sheet: "#FFFFFF"
-  ios-canvas: "#F2F2F7"
-  oled-canvas: "#0B0D11"
-  oled-surface: "#151921"
-  oled-elevated: "#1C222D"
-  ink-primary: "#111317"
-  ink-secondary: "#4B5563"
-  ink-muted: "#636A75"
-  ink-dark-primary: "#F3F4F6"
-  ink-dark-muted: "#9CA3AF"
-  hairline-light: "rgba(17, 19, 23, 0.08)"
-  hairline-dark: "rgba(255, 255, 255, 0.08)"
+  porcelain-ground: "#F7F3EC"
+  white-plate: "#FFFFFF"
+  recess: "#F0EBE3"
+  violet-plate: "#22154F"
+  violet-night: "#1A1033"
+  violet-700: "#3D2594"
+  lilac-200: "#D7BEFF"
+  lilac-100: "#EEE4FF"
+  marigold-action: "#F5BD54"
+  ink-primary: "#15121C"
+  ink-secondary: "#4A4458"
+  ink-muted: "#645D70"
+  control-line: "#857D90"
+  hairline-light: "rgba(26, 16, 51, 0.08)"
+  strong-line-light: "rgba(26, 16, 51, 0.22)"
+  dark-ground: "#100D16"
+  dark-plate: "#1D1828"
+  dark-recess: "#16121F"
+  dark-raised: "#2C2638"
+  dark-chrome: "#0A0810"
+  ink-dark-primary: "#F4F1F8"
+  ink-dark-secondary: "#D2CBDD"
+  ink-dark-muted: "#A69FB3"
+  control-line-dark: "#7E7790"
+  hairline-dark: "rgba(238, 228, 255, 0.1)"
   cobalt-focus: "#1D4ED8"
   cobalt-dark: "#2563EB"
   cobalt-dark-ink: "#60A5FA"
   cobalt-tint: "#EFF6FF"
+  cobalt-dark-tint: "#172554"
   interlock-clear: "#0F8A5F"
   interlock-clear-ink: "#0B6E4B"
   interlock-clear-dark-ink: "#34D399"
   interlock-clear-tint: "#ECFDF5"
+  interlock-clear-dark-tint: "#0E2A20"
   safety-amber: "#C26D00"
   safety-amber-ink: "#9A5600"
   safety-amber-dark-ink: "#FBBF24"
   safety-amber-tint: "#FEF7EC"
+  safety-amber-dark-tint: "#33240A"
   thermal-redline: "#D92D20"
   thermal-redline-ink: "#B42318"
   thermal-redline-dark-ink: "#F87171"
   thermal-redline-tint: "#FEF2F2"
+  thermal-redline-dark-tint: "#3A1518"
 typography:
   title-page:
-    fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    fontSize: "20px"
-    fontWeight: 600
-    lineHeight: 1.3
-    letterSpacing: "-0.025em"
+    fontFamily: "'Barlow Semi Condensed', Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "31px"
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: "0em"
   title-section:
+    fontFamily: "'Barlow Semi Condensed', Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "20px"
+    fontWeight: 700
+    lineHeight: 1.3
+    letterSpacing: "0em"
+  row-title:
     fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    fontSize: "15px"
+    fontSize: "16px"
     fontWeight: 600
-    lineHeight: 1.33
-    letterSpacing: "-0.015em"
+    lineHeight: 1.375
+    letterSpacing: "0em"
   body:
     fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    fontSize: "13px"
+    fontSize: "16px"
     fontWeight: 400
-    lineHeight: 1.38
+    lineHeight: 1.375
     letterSpacing: "0em"
   meta:
     fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    fontSize: "11px"
+    fontSize: "13px"
     fontWeight: 500
-    lineHeight: 1.36
-    letterSpacing: "0.01em"
+    lineHeight: 1.38
+    letterSpacing: "0em"
+  pill:
+    fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "13px"
+    fontWeight: 600
+    lineHeight: 1.54
+    letterSpacing: "0em"
   telemetry:
     fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
-    fontSize: "14px"
+    fontSize: "13px"
     fontWeight: 500
-    lineHeight: 1.25
-    letterSpacing: "-0.01em"
+    lineHeight: 1.34
+    letterSpacing: "0em"
     fontFeature: "'tnum' 1, 'zero' 1"
 rounded:
   xs: "4px"
-  sm: "6px"
-  md: "8px"
-  lg: "10px"
-  sheet: "14px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  sheet: "20px"
+  xl: "24px"
   pill: "9999px"
 spacing:
   unit: "4px"
@@ -78,162 +106,218 @@ spacing:
   lg: "16px"
   xl: "20px"
   2xl: "24px"
+  page: "28px"
   3xl: "32px"
 components:
   button-primary:
-    backgroundColor: "{colors.anodized-dock}"
-    textColor: "{colors.ceramic-sheet}"
-    typography: "{typography.body}"
+    backgroundColor: "{colors.marigold-action}"
+    textColor: "{colors.violet-night}"
+    typography: "{typography.row-title}"
     rounded: "{rounded.md}"
-    padding: "8px 14px"
-    height: "34px"
+    padding: "0 16px"
+    height: "40px"
   button-primary-dark:
-    backgroundColor: "{colors.cobalt-dark}"
-    textColor: "{colors.ceramic-sheet}"
-    typography: "{typography.body}"
+    backgroundColor: "{colors.porcelain-ground}"
+    textColor: "{colors.violet-night}"
+    typography: "{typography.row-title}"
     rounded: "{rounded.md}"
-    padding: "8px 14px"
-    height: "34px"
+    padding: "0 16px"
+    height: "40px"
+  button-primary-phone:
+    backgroundColor: "{colors.marigold-action}"
+    textColor: "{colors.violet-night}"
+    typography: "{typography.title-section}"
+    rounded: "{rounded.lg}"
+    padding: "0 18px"
+    height: "56px"
   button-ai-confirm:
     backgroundColor: "{colors.cobalt-focus}"
-    textColor: "{colors.ceramic-sheet}"
-    typography: "{typography.body}"
+    textColor: "{colors.white-plate}"
+    typography: "{typography.row-title}"
     rounded: "{rounded.md}"
-    padding: "8px 14px"
-    height: "32px"
+    padding: "0 16px"
+    height: "40px"
   button-ai-confirm-dark:
     backgroundColor: "{colors.cobalt-dark}"
-    textColor: "{colors.ceramic-sheet}"
-    typography: "{typography.body}"
+    textColor: "{colors.white-plate}"
+    typography: "{typography.row-title}"
     rounded: "{rounded.md}"
-    padding: "8px 14px"
-    height: "32px"
+    padding: "0 16px"
+    height: "40px"
   button-secondary:
-    backgroundColor: "{colors.ceramic-sheet}"
+    backgroundColor: "{colors.white-plate}"
+    textColor: "{colors.ink-primary}"
+    typography: "{typography.row-title}"
+    rounded: "{rounded.md}"
+    padding: "0 13px"
+    height: "40px"
+  status-pill:
+    textColor: "{colors.interlock-clear-ink}"
+    backgroundColor: "{colors.interlock-clear-tint}"
+    typography: "{typography.pill}"
+    rounded: "{rounded.pill}"
+    padding: "3px 10px 3px 8px"
+  plate:
+    backgroundColor: "{colors.white-plate}"
+    textColor: "{colors.ink-primary}"
+    rounded: "{rounded.sheet}"
+    padding: "20px"
+  violet-plate:
+    backgroundColor: "{colors.violet-plate}"
+    textColor: "{colors.white-plate}"
+    rounded: "{rounded.sheet}"
+    padding: "20px 28px"
+  input:
+    backgroundColor: "{colors.recess}"
     textColor: "{colors.ink-primary}"
     typography: "{typography.body}"
     rounded: "{rounded.md}"
-    padding: "8px 12px"
-    height: "32px"
-  interlock-bar-web:
-    backgroundColor: "{colors.alabaster-tray}"
-    textColor: "{colors.ink-primary}"
+    padding: "0 14px"
+    height: "40px"
+  web-nav-plate:
+    backgroundColor: "{colors.white-plate}"
+    textColor: "{colors.ink-secondary}"
+    typography: "{typography.row-title}"
+    rounded: "{rounded.pill}"
+    padding: "0 6px"
+    height: "56px"
+  phone-tab-bar:
+    backgroundColor: "{colors.white-plate}"
+    textColor: "{colors.ink-secondary}"
     typography: "{typography.meta}"
-    rounded: "{rounded.md}"
-    padding: "0 12px"
-    height: "38px"
-  interlock-bar-mobile:
-    backgroundColor: "{colors.ios-canvas}"
-    textColor: "{colors.ink-primary}"
-    typography: "{typography.meta}"
-    rounded: "{rounded.md}"
-    padding: "0 10px"
-    height: "34px"
-  ceramic-sheet:
-    backgroundColor: "{colors.ceramic-sheet}"
-    textColor: "{colors.ink-primary}"
-    rounded: "{rounded.sheet}"
-    padding: "16px"
+    rounded: "{rounded.pill}"
+    padding: "0 4px"
+    height: "64px"
   glove-detent-switch:
-    backgroundColor: "{colors.alabaster-tray}"
+    backgroundColor: "{colors.white-plate}"
     textColor: "{colors.ink-primary}"
-    typography: "{typography.body}"
-    rounded: "{rounded.lg}"
-    height: "50px"
-  slide-to-complete:
-    backgroundColor: "{colors.anodized-dock}"
-    textColor: "{colors.ceramic-sheet}"
     typography: "{typography.title-section}"
-    rounded: "{rounded.sheet}"
+    rounded: "{rounded.lg}"
+    height: "56px"
+  slide-to-complete:
+    backgroundColor: "{colors.recess}"
+    textColor: "{colors.ink-primary}"
+    typography: "{typography.title-section}"
+    rounded: "{rounded.pill}"
     height: "56px"
 ---
 
-# Design System: Hum Signature System v2 (`Quiet Flow`)
+# Design System: Hum Signature System v3 (`Enamel plate`)
 
 ## Overview
 
-**Creative North Star: "Quiet Flow — Hardware-Grade Precision Workbench"**
+**Creative North Star: "Enamel plate: plant signage you can read across a room and hit with a glove."**
 
-Hum Signature System v2 (`Quiet Flow`) pairs anodized test-instrument precision with native mobile ergonomics for industrial maintenance teams. Decorative chrome, stacked borders, and competing focal points are stripped so technicians, planners, and storekeepers read operational truth—readiness, thermal limits, shift capacity, and sync state—at a single glance under bright plant glare or in dim mechanical rooms.
+Hum v3 (`Enamel plate`) replaces v2 `Quiet Flow` (Ife's decision, 2026-12-06, ticket #296; spec PR #293). It is a visual pass only: every flow, rule, word and data field in this file stays as it was. Work sits on solid white plates on a Porcelain ground. Exactly one violet enamel plate per view carries the message: the work order on its page, the asset nameplate, the next job on the phone, the asset on the QR page, the work order being dragged in the planner. Status keeps its own colours, icons and words and never borrows a brand colour. Plates move with mass; facts don't move.
 
-- **Web shell (D1×D3 fusion):** Recessed `56px` Anodized Obsidian Dock (`#111317`) + Cool Alabaster Queue Tray (`#F2F3F6`) + elevated Ceramic Work Sheet (`#FFFFFF`) + whisper-quiet `30px` Obsidian Status Bar.
-- **Native mobile:** Apple-native `#F2F2F7` grouped daylight canvas + 1:1 calibrated `#0B0D11` / `#151921` OLED Dim-Room Dark Mode, 2-plane `Today` hierarchy (`Active Work Order` + `Up next`), floating pill tab bar + detached circular `+` FAB on iOS, and full Material 3 structural parity on Android.
-- **Paper Sources of Truth:**
-  - v2 Quiet Flow (canonical): `https://app.paper.design/file/01M8VRSAAEZQM9P541T8T9117T`
-  - v1 Visual DNA board: `https://app.paper.design/file/01M8VNHXVJWJZJ65XGAE0XED7J`
+- **Web shell:** Porcelain ground, a `72px` top bar with a floating nav plate (icon + label), white content plates in a `28px` page gutter with `16px` gaps, and the `30px` status bar in Violet night (`#1A1033`). No permanent side bar.
+- **Phones (iOS and Android):** Porcelain ground, Barlow large titles, plates inset `16pt`, `56pt` primary controls, and a floating plate tab bar (icons + labels) with a separate `64pt` round `+` plate.
+- **Dark:** a role-mapped "neutral night" theme that starts from Porcelain 950 (`#100D16` ground, `#1D1828` plates). Never an invert.
+- **Sources of truth:**
+  - R9 · B Enamel plate (canonical, picked by Ife 2026-12-06): `https://app.paper.design/file/01M94D77R5C1MAYGNJZAHBYC56/p-5-0`, sheets 83–92 (screens, light and dark), 95 (system), 96 (motion), 97 (states, long text, responsive, 200%).
+  - Builder hand-off pack: `OpenBot/Shared/Hum/brand/r9/handoff/` (exports, motion numbers, Plate SVGs, token table).
+  - Brand: `BRAND.md` (logo, Violet Enamel colour roles, type, icons, Plate illustration, motion tempo).
+  - Superseded, kept for history: v2 Quiet Flow `https://app.paper.design/file/01M8VRSAAEZQM9P541T8T9117T`.
 
-**Key Characteristics:**
-- **Recessed chrome, lifted work:** Obsidian anchors navigation and sync telemetry; alabaster holds queues; crisp white ceramic carries active operational documents.
-- **Zero fake operational photos:** Assets scale to 10,000+ records via 34 orthographic `1.4px` CAD-line SVGs (`SIG-02`, Foundation rule 2) plus 1 fallback datum drawing for custom types without a drawing; only real user-captured floor photos appear inside the app.
-- **Unboxed procedures & inline telemetry:** `1px` hairline dividers replace nested boxes; thermal redline rulers and audio-waveform AI diffs live inline in the flow.
-- **State honesty over cosmetic polish:** Lifecycle Status is strictly decoupled from Readiness (`Ready` / `Not ready` across four readiness checks); offline queues, conflicts (`Needs review`), meter jumps, and zero-stock counts are never hidden.
-- **Human-confirmed inline AI:** Voice/photo proposals and schedule-leveling moves render as inspectable diffs (`Nothing saved until confirmed`), never floating sparkles or silent mutations (outside agents write directly only where an admin explicitly grants it per agent and change type, marked with a distinct `Agent` audit badge).
+**Key characteristics:**
+- **Plates, not ink.** Four tones: ground → plate → recess (inputs, tiles, tracks) → raised (dragging, floating bars, menus). One violet plate per view, never two, and it is never a button.
+- **Status is its own system.** Tinted pills with an icon and a word, on plates only. Brand colours never mark a state. Status never animates.
+- **Glove first on phones.** `56pt` primary controls, `64pt` rows, Barlow labels on big buttons.
+- **Zero fake operational photos** (unchanged): asset types keep the CAD-line drawings (`SIG-02`), real floor photos only. Plate illustrations appear only in empty states and first-run screens.
+- **State honesty, human-confirmed AI, readiness separate from status:** unchanged from v2; every rule below still applies.
+
+**How to read the rest of this file.** Sections from `### Location & Asset Trees (#52)` onward were written for Quiet Flow. Their behaviour, copy, roles and states stand. Where they name a Quiet Flow surface, colour, size or motion (dock, tray, sheet, `#111317`, `34px` button, cobalt pulse…), read it through **Enamel plate: Quiet Flow → Enamel mapping** below. If a later section and the Enamel sections disagree on looks, Enamel wins; on behaviour, the later section wins.
 
 ---
 
 ## Colors
 
-Machined neutrals occupy >90% of every viewport so functional signals (`Cobalt`, `Emerald`, `Amber`, `Crimson`) fire with unmistakable industrial urgency in both bright plant glare and dim rooms. Every chromatic state pairs color with an icon, symbol (`✓`, `!`, `▲`), or text label.
+Three families with three jobs. **Brand** (Violet Enamel, locked in `BRAND.md`) carries the message: the violet plate, the mark, the current nav item. **Neutrals** carry the work: ground, plates, recess, ink, lines. **Status** (cobalt, emerald, amber, crimson; unchanged from v2) carries operational state and nothing else. Marigold is the one primary action per view, light theme only; dark turns the action Porcelain so Marigold never glows. Every status pairs colour with an icon and a word.
 
-### Verified WCAG Contrast Matrix (Light Daylight & OLED Dim-Room Dark)
+### Verified WCAG Contrast Matrix (Light Daylight & Neutral Night Dark)
 
-| Semantic CSS Var | Expo `theme` Key | Light Value (Contrast) | OLED Dark Value (Contrast) | Role |
+Ratios are WCAG 2.x, computed from the token values below (`r9/handoff/contrast-pairs.json` lists all 41 pairs). Text pairs meet AA (4.5:1); non-text pairs (lines, rings, status graphics) meet 3:1.
+
+| Semantic CSS Var | Expo `theme` Key | Light Value (Contrast) | Dark Value (Contrast) | Role |
 |---|---|---|---|---|
-| `--bg-dock` | `dock` | `#111317` (`18.59:1` w/ white) | `#0B0D11` | `56px` left dock & `30px` status bar |
-| `--bg-tray` | `surfaceSubtle` | `#F2F3F6` (`16.76:1` w/ ink) | `#0B0D11` | Queue tray, web interlock strip |
-| `--bg-sheet` | `surface` | `#FFFFFF` (`18.59:1` w/ ink) | `#151921` (`16.00:1` w/ ink) | Active work sheet, cards, shift cells |
-| `--bg-ios-canvas` | `canvas` | `#F2F2F7` | `#0B0D11` (`17.67:1` w/ ink) | Mobile grouped canvas, iOS interlock |
-| `--bg-elevated` | `surfaceElevated` | `#F8F9FB` | `#1C222D` | CAD tiles, AI diff panel, active dark controls |
-| `--text-primary` | `textPrimary` | `#111317` (`18.59:1` AAA) | `#F3F4F6` (`16.00:1` AAA) | Titles, body, primary telemetry |
-| `--text-secondary` | `textSecondary` | `#4B5563` (`7.56:1` AAA) | `#D1D5DB` (`11.95:1` AAA) | Subtitles, step notes, metadata |
-| `--text-muted` | `textMuted` | `#636A75` (`5.46:1` AA) | `#9CA3AF` (`6.93:1` AA on `#151921`; `7.66:1` AAA on `#0B0D11` dock) | Eyebrows, timestamps, dock labels |
-| `--border-hairline` | `hairline` | `rgba(17,19,23,0.08)` | `rgba(255,255,255,0.08)` | Step dividers, rail rules, card strokes |
-| `--signal-focus` | `focus` | `#1D4ED8` (`6.70:1` AA) | `#2563EB` btn fill (`5.17:1` AA w/ white) / `#60A5FA` ink (`6.92:1` AA on `#151921`; `6.00:1` AA on `rgba(37,99,235,0.16)`) | Focus ring, active WO, AI confirm btn, dark CTA |
-| `--signal-clear` | `clear` / `clearText` | `#0F8A5F` UI (`4.36:1` AA-UI) / `#0B6E4B` on `#ECFDF5` (`5.96:1` AA) | `#34D399` (`7.74:1` AAA on `rgba(15,138,95,0.16)` over `#151921`; `9.16:1` on bare surface) | Readiness check met, `Pass`, `Kit ready`, `Synced`, `On time` PM |
-| `--signal-amber` | `amber` / `amberText` | `#C26D00` UI (`3.83:1` AA-UI) / `#9A5600` on `#FEF7EC` (`5.32:1` AA) | `#FBBF24` (`8.57:1` AAA on `rgba(194,109,0,0.18)` over `#151921`; `10.55:1` on bare surface) | `Not ready` check, `Saved on device`, `Queued`, `On hold`, `-1` stock, `Shortage`, `No cost`, `Late entry`, `Late` PM, `Warning` condition |
-| `--signal-redline` | `redline` / `redlineText` | `#D92D20` (`4.83:1` AA) / `#B42318` on `#FEF2F2` (`6.01:1` AA) | `#F87171` (`5.57:1` AA on `rgba(217,45,32,0.18)` over `#151921`; `6.36:1` on bare surface) | `Stopped` condition, `Break-in work`, `Fail`, `Overdue` PM, `>100%`, `Needs review` |
+| `--bg-ground` | `canvas` | `#F7F3EC` (`16.73:1` w/ ink) | `#100D16` (`17.21:1` w/ ink) | Page ground, web and phones. Status pills never sit on it |
+| `--bg-ios-canvas` | — | `var(--bg-ground)` | `var(--bg-ground)` | Kept as an alias so phone code keeps compiling |
+| `--bg-sheet` | `surface` | `#FFFFFF` (`18.50:1` w/ ink) | `#1D1828` (`15.48:1` w/ ink) | White plate: every card, list, form and record section |
+| `--bg-tray` | `surfaceSubtle` | `#F0EBE3` (`15.59:1` w/ ink) | `#16121F` (`16.47:1` w/ ink) | Recess: inputs, tiles, segmented tracks, drop slots, skeleton bars, interlock strip, offline note |
+| `--bg-elevated` | `surfaceElevated` | `#FFFFFF` + raised shadow | `#2C2638` (`13.03:1` w/ ink) | Raised: dragging plate, floating bars, menus, segmented thumb (dark) |
+| `--bg-dock` | `dock` | `#1A1033` (`18.01:1` w/ white) | `#0A0810` (`19.90:1` w/ white) | Chrome night: `30px` web status bar, toasts, tooltips |
+| `--bg-plate-hero` | — | `#22154F` (`16.30:1` w/ white) | `#3D2594` (`11.11:1` w/ white) | The one violet plate; current nav item and current tab |
+| `--text-on-hero-meta` | — | `#D7BEFF` (`9.86:1` on hero) | `#EEE4FF` (`9.09:1` on hero) | Meta, IDs and outline pills on the violet plate |
+| `--text-primary` | `textPrimary` | `#15121C` | `#F4F1F8` | Titles, body, telemetry |
+| `--text-secondary` | `textSecondary` | `#4A4458` (`9.30:1` on plate) | `#D2CBDD` (`10.98:1` on plate) | Body on plates, nav labels, sub-lines |
+| `--text-muted` | `textMuted` | `#645D70` (`6.28:1` on plate; `5.30:1` on recess) | `#A69FB3` (`6.78:1` on plate; `7.22:1` on recess) | Meta, timestamps, helper text |
+| `--border-hairline` | `hairline` | `rgba(26,16,51,0.08)` | `rgba(238,228,255,0.1)` | Row dividers inside a plate. Decorative, never a control edge |
+| `--border-strong` | — | `rgba(26,16,51,0.22)` | `rgba(238,228,255,0.26)` | Secondary button and chip outlines, neutral pills |
+| `--border-control` (R9 carry-over) | — | `#857D90` (`3.94:1` on plate; `3.32:1` on recess) | `#7E7790` (`4.06:1` on plate; `4.32:1` on recess) | Input, checkbox, detent and tile boundaries (WCAG 1.4.11) |
+| `--signal-focus` | `focus` | `#1D4ED8` (`6.70:1` on plate) | `#60A5FA` (`6.81:1` on plate; `5.78:1` on its tint) | Focus ring, `In progress`, `Early`, AI proposal |
+| `--signal-focus-on-hero` | — | `#60A5FA` (`6.41:1` on hero) | `#60A5FA` (`4.37:1` on hero) | Focus ring on anything inside the violet plate (light cobalt is only 2.43:1 there) |
+| `--btn-primary-bg` / `-fg` | `ctaPrimaryBg` / `ctaPrimaryFg` | Marigold `#F5BD54` / `#1A1033` (`10.54:1`) | Porcelain `#F7F3EC` / `#1A1033` (`16.29:1`) | The one primary action per view |
+| `--btn-ai-bg` | — | `#1D4ED8` (`6.70:1` w/ white) | `#2563EB` (`5.17:1` w/ white) | AI `Confirm` / `Create draft` only |
+| `--signal-clear` | `clear` / `clearText` / `clearBg` | `#0F8A5F` UI (`4.36:1` on plate) / `#0B6E4B` on `#ECFDF5` (`5.96:1`) | `#34D399` on `#0E2A20` (`7.97:1`) | `Ready`, `Met`, `Pass`, `Synced`, `On time`, `Normal` |
+| `--signal-amber` | `amber` / `amberText` / `amberBg` | `#C26D00` UI (`3.83:1` on plate) / `#9A5600` on `#FEF7EC` (`5.32:1`) | `#FBBF24` on `#33240A` (`9.00:1`) | `Not ready`, `Saved on device`, `Queued`, `On hold`, `Shortage`, `No cost`, `Late entry`, `Late`, `Warning` |
+| `--signal-redline` | `redline` / `redlineText` / `redlineBg` | `#D92D20` UI (`4.83:1` on plate) / `#B42318` on `#FEF2F2` (`6.01:1`) | `#F87171` on `#3A1518` (`5.84:1`) | `Stopped`, `Break-in work`, `Fail`, `Overdue`, `>100%`, `Needs review`, `Load failed` |
+
+Dark status tints are now opaque (`#0E2A20`, `#33240A`, `#3A1518`, `#172554`) so a pill reads the same on a plate, on the violet plate and on a raised menu.
 
 ### Three-Layer Token Implementation (Web CSS + Expo React Native)
 
 ```css
 /* tokens.css — Layer 1 (Primitives) -> Layer 2 (Semantic) -> Layer 3 (Component) */
 :root {
-  --hum-obsidian-950: #0B0D11; --hum-obsidian-900: #111317;
-  --hum-obsidian-850: #151921; --hum-obsidian-800: #1C222D;
-  --hum-alabaster-100: #F2F3F6; --hum-ios-gray-100: #F2F2F7; --hum-white: #FFFFFF;
-  --hum-slate-700: #4B5563; --hum-slate-600: #636A75; --hum-slate-400: #9CA3AF;
-  --hum-cobalt-700: #1D4ED8; --hum-cobalt-600: #2563EB; --hum-cobalt-400: #60A5FA; --hum-cobalt-50: #EFF6FF;
-  --hum-emerald-700: #0B6E4B; --hum-emerald-600: #0F8A5F; --hum-emerald-400: #34D399; --hum-emerald-50: #ECFDF5;
-  --hum-amber-700: #9A5600; --hum-amber-600: #C26D00; --hum-amber-400: #FBBF24; --hum-amber-50: #FEF7EC;
-  --hum-crimson-700: #B42318; --hum-crimson-600: #D92D20; --hum-crimson-400: #F87171; --hum-crimson-50: #FEF2F2;
+  /* Brand (BRAND.md, locked) */
+  --hum-violet-950: #1A1033; --hum-violet-900: #22154F; --hum-violet-700: #3D2594;
+  --hum-violet-200: #D7BEFF; --hum-violet-100: #EEE4FF;
+  --hum-marigold-300: #F5BD54; --hum-porcelain-50: #F7F3EC; --hum-porcelain-950: #15121C; --hum-white: #FFFFFF;
+  /* App neutrals: mist (light) and night (dark) */
+  --hum-mist-100: #F0EBE3; --hum-mist-500: #857D90; --hum-mist-600: #645D70; --hum-mist-700: #4A4458;
+  --hum-night-1000: #0A0810; --hum-night-950: #100D16; --hum-night-925: #16121F; --hum-night-900: #1D1828; --hum-night-850: #2C2638;
+  --hum-night-500: #7E7790; --hum-night-300: #A69FB3; --hum-night-200: #D2CBDD; --hum-night-50: #F4F1F8;
+  /* Status (unchanged values; opaque dark tints added) */
+  --hum-cobalt-950: #172554; --hum-cobalt-700: #1D4ED8; --hum-cobalt-600: #2563EB; --hum-cobalt-400: #60A5FA; --hum-cobalt-50: #EFF6FF;
+  --hum-emerald-950: #0E2A20; --hum-emerald-700: #0B6E4B; --hum-emerald-600: #0F8A5F; --hum-emerald-400: #34D399; --hum-emerald-50: #ECFDF5;
+  --hum-amber-950: #33240A; --hum-amber-700: #9A5600; --hum-amber-600: #C26D00; --hum-amber-400: #FBBF24; --hum-amber-50: #FEF7EC;
+  --hum-crimson-950: #3A1518; --hum-crimson-900: #4A1A1D; --hum-crimson-700: #B42318; --hum-crimson-600: #D92D20; --hum-crimson-400: #F87171;
+  --hum-crimson-200: #FBD5D0; --hum-crimson-100: #FDECEA; --hum-crimson-50: #FEF2F2;
 
   /* Semantic (Light Daylight) */
-  --bg-dock: var(--hum-obsidian-900); --bg-tray: var(--hum-alabaster-100);
-  --bg-sheet: var(--hum-white); --bg-ios-canvas: var(--hum-ios-gray-100); --bg-elevated: #F8F9FB;
-  --text-primary: var(--hum-obsidian-900); --text-secondary: var(--hum-slate-700); --text-muted: var(--hum-slate-600);
-  --border-hairline: rgba(17, 19, 23, 0.08); --border-strong: rgba(17, 19, 23, 0.16);
-  --signal-focus: var(--hum-cobalt-700); --signal-focus-bg: var(--hum-cobalt-50);
+  --bg-ground: var(--hum-porcelain-50); --bg-dock: var(--hum-violet-950); --bg-tray: var(--hum-mist-100);
+  --bg-sheet: var(--hum-white); --bg-ios-canvas: var(--bg-ground); --bg-elevated: var(--hum-white); --bg-plate-hero: var(--hum-violet-900);
+  --text-primary: var(--hum-porcelain-950); --text-secondary: var(--hum-mist-700); --text-muted: var(--hum-mist-600);
+  --text-on-hero: var(--hum-white); --text-on-hero-meta: var(--hum-violet-200);
+  --border-hairline: rgba(26, 16, 51, 0.08); --border-strong: rgba(26, 16, 51, 0.22);
+  --border-control: var(--hum-mist-500); --border-on-hero: rgba(215, 190, 255, 0.28);
+  --signal-focus: var(--hum-cobalt-700); --signal-focus-bg: var(--hum-cobalt-50); --signal-focus-on-hero: var(--hum-cobalt-400);
   --signal-clear: var(--hum-emerald-600); --signal-clear-text: var(--hum-emerald-700); --signal-clear-bg: var(--hum-emerald-50);
   --signal-amber: var(--hum-amber-600); --signal-amber-text: var(--hum-amber-700); --signal-amber-bg: var(--hum-amber-50);
   --signal-redline: var(--hum-crimson-600); --signal-redline-text: var(--hum-crimson-700); --signal-redline-bg: var(--hum-crimson-50);
 
   /* Component */
-  --btn-primary-bg: var(--hum-obsidian-900); --btn-primary-fg: var(--hum-white);
+  --btn-primary-bg: var(--hum-marigold-300); --btn-primary-fg: var(--hum-violet-950);
   --btn-ai-bg: var(--signal-focus); --interlock-bg: var(--bg-tray);
   --interlock-blocked-bg: var(--signal-amber-bg); --interlock-blocked-border: rgba(194, 109, 0, 0.35);
+  --nav-current-bg: var(--bg-plate-hero); --nav-current-fg: var(--text-on-hero);
+  --capacity-over-a: var(--hum-crimson-200); --capacity-over-b: var(--hum-crimson-100);
 }
 
 [data-theme="dark"] {
-  --bg-dock: var(--hum-obsidian-950); --bg-tray: var(--hum-obsidian-950);
-  --bg-sheet: var(--hum-obsidian-850); --bg-ios-canvas: var(--hum-obsidian-950); --bg-elevated: var(--hum-obsidian-800);
-  --text-primary: #F3F4F6; --text-secondary: #D1D5DB; --text-muted: var(--hum-slate-400);
-  --border-hairline: rgba(255, 255, 255, 0.08); --border-strong: rgba(255, 255, 255, 0.16);
-  --signal-focus: var(--hum-cobalt-400); --signal-focus-bg: rgba(37, 99, 235, 0.16);
-  --signal-clear: var(--hum-emerald-400); --signal-clear-text: var(--hum-emerald-400); --signal-clear-bg: rgba(15, 138, 95, 0.16);
-  --signal-amber: var(--hum-amber-400); --signal-amber-text: var(--hum-amber-400); --signal-amber-bg: rgba(194, 109, 0, 0.18);
-  --signal-redline: var(--hum-crimson-400); --signal-redline-text: var(--hum-crimson-400); --signal-redline-bg: rgba(217, 45, 32, 0.18);
-  --btn-primary-bg: var(--hum-cobalt-600); --btn-ai-bg: var(--hum-cobalt-600); --interlock-bg: var(--hum-obsidian-800);
+  --bg-ground: var(--hum-night-950); --bg-dock: var(--hum-night-1000); --bg-tray: var(--hum-night-925);
+  --bg-sheet: var(--hum-night-900); --bg-elevated: var(--hum-night-850); --bg-plate-hero: var(--hum-violet-700);
+  --text-primary: var(--hum-night-50); --text-secondary: var(--hum-night-200); --text-muted: var(--hum-night-300);
+  --text-on-hero-meta: var(--hum-violet-100);
+  --border-hairline: rgba(238, 228, 255, 0.1); --border-strong: rgba(238, 228, 255, 0.26);
+  --border-control: var(--hum-night-500); --border-on-hero: rgba(238, 228, 255, 0.24);
+  --signal-focus: var(--hum-cobalt-400); --signal-focus-bg: var(--hum-cobalt-950);
+  --signal-clear: var(--hum-emerald-400); --signal-clear-text: var(--hum-emerald-400); --signal-clear-bg: var(--hum-emerald-950);
+  --signal-amber: var(--hum-amber-400); --signal-amber-text: var(--hum-amber-400); --signal-amber-bg: var(--hum-amber-950);
+  --signal-redline: var(--hum-crimson-400); --signal-redline-text: var(--hum-crimson-400); --signal-redline-bg: var(--hum-crimson-950);
+  --btn-primary-bg: var(--hum-porcelain-50); --btn-ai-bg: var(--hum-cobalt-600);
   --interlock-blocked-border: rgba(251, 191, 36, 0.42);
+  --capacity-over-a: var(--hum-crimson-900); --capacity-over-b: var(--hum-crimson-950);
 }
 ```
 
@@ -241,60 +325,78 @@ Machined neutrals occupy >90% of every viewport so functional signals (`Cobalt`,
 // theme.ts — Expo / React Native 1:1 token map
 export const humTheme = {
   light: {
-    canvas: '#F2F2F7', surface: '#FFFFFF', surfaceSubtle: '#F2F3F6', surfaceElevated: '#F8F9FB', dock: '#111317',
-    textPrimary: '#111317', textSecondary: '#4B5563', textMuted: '#636A75', hairline: 'rgba(17, 19, 23, 0.08)',
-    ctaPrimaryBg: '#111317', ctaPrimaryFg: '#FFFFFF', focus: '#1D4ED8', focusBg: '#EFF6FF',
+    canvas: '#F7F3EC', surface: '#FFFFFF', surfaceSubtle: '#F0EBE3', surfaceElevated: '#FFFFFF', dock: '#1A1033',
+    textPrimary: '#15121C', textSecondary: '#4A4458', textMuted: '#645D70', hairline: 'rgba(26, 16, 51, 0.08)',
+    ctaPrimaryBg: '#F5BD54', ctaPrimaryFg: '#1A1033', focus: '#1D4ED8', focusBg: '#EFF6FF',
     clear: '#0F8A5F', clearText: '#0B6E4B', clearBg: '#ECFDF5',
     amber: '#C26D00', amberText: '#9A5600', amberBg: '#FEF7EC',
     redline: '#D92D20', redlineText: '#B42318', redlineBg: '#FEF2F2',
   },
   dark: {
-    canvas: '#0B0D11', surface: '#151921', surfaceSubtle: '#0B0D11', surfaceElevated: '#1C222D', dock: '#0B0D11',
-    textPrimary: '#F3F4F6', textSecondary: '#D1D5DB', textMuted: '#9CA3AF', hairline: 'rgba(255, 255, 255, 0.08)',
-    ctaPrimaryBg: '#2563EB', ctaPrimaryFg: '#FFFFFF', focus: '#60A5FA', focusBg: 'rgba(37, 99, 235, 0.16)',
-    clear: '#34D399', clearText: '#34D399', clearBg: 'rgba(15, 138, 95, 0.16)',
-    amber: '#FBBF24', amberText: '#FBBF24', amberBg: 'rgba(194, 109, 0, 0.18)',
-    redline: '#F87171', redlineText: '#F87171', redlineBg: 'rgba(217, 45, 32, 0.18)',
+    canvas: '#100D16', surface: '#1D1828', surfaceSubtle: '#16121F', surfaceElevated: '#2C2638', dock: '#0A0810',
+    textPrimary: '#F4F1F8', textSecondary: '#D2CBDD', textMuted: '#A69FB3', hairline: 'rgba(238, 228, 255, 0.1)',
+    ctaPrimaryBg: '#F7F3EC', ctaPrimaryFg: '#1A1033', focus: '#60A5FA', focusBg: '#172554',
+    clear: '#34D399', clearText: '#34D399', clearBg: '#0E2A20',
+    amber: '#FBBF24', amberText: '#FBBF24', amberBg: '#33240A',
+    redline: '#F87171', redlineText: '#F87171', redlineBg: '#3A1518',
   },
 } as const;
 ```
 
-**The Functional Signal Rule.** Never spend `Cobalt`, `Emerald`, `Amber`, or `Crimson` decoratively. Every chromatic pixel signals live operational state.
-**The OLED Parity Rule.** Dark mode (`#0B0D11` / `#151921` / `#1C222D`) is a calibrated first-class appearance preserving 1:1 visual hierarchy with daylight—never a CSS invert or flat `#000000` slab.
+New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `ground` → `bg-ground`, `plateHero` → `bg-plate-hero`, `textOnHero` → `text-on-hero`, `textOnHeroMeta` → `text-on-hero-meta`, `controlLine` → `border-control`, `lineOnHero` → `border-on-hero`, `focusOnHero` → `signal-focus-on-hero`, `navCurrentBg` / `navCurrentFg`, `capacityOverA` / `capacityOverB`, plus the existing `hairlineStrong`, `aiConfirmBg`, `interlockBg`, `interlockBlockedBg`, `interlockBlockedBorder`.
+
+**The Functional Signal Rule.** Cobalt, emerald, amber and crimson mean state and nothing else. Violet, Lilac, Marigold and Porcelain never mean state.
+**The One Violet Plate Rule.** At most one `--bg-plate-hero` plate per view (the nav's current pill and the current tab are chrome, not plates). It is never a button and never holds the only copy of an action.
+**The Marigold Rule.** Marigold fills the one primary action per view, in light theme only. Dark uses Porcelain. Marigold is 4.7 ΔE00 from dark Amber, so it never marks anything else.
+**The Deutan Rule (R9 carry-over).** Under deuteranopia Redline and Amber converge to olive in both themes. The icon and the word always carry status: never drop the icon, never show an icon-only or colour-only status, and keep the four status icon shapes distinct (check = clear, triangle = amber, circle-bang = redline, dot = sync and progress).
+**The Night Parity Rule.** Dark is role-mapped from Porcelain 950, never an invert. Plates step up in tone (`#100D16` → `#1D1828` → `#2C2638`) and use a `1px` light edge instead of a shadow.
 
 ---
 
 ## Typography
 
-**Web UI Font:** `Geist` (fallback `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`). Every web artboard and build uses Geist, including admin screens such as People & roles (#51 artboards first drafted in Inter were corrected to Geist).
-**Native Expo UI Font:** System sans (`SF Pro` on iOS; `Roboto` on Android) mapped to native text roles so Dynamic Type and Android `sp` scaling work natively (`allowFontScaling` always `true`).
-**Telemetry Font (all platforms):** `JetBrains Mono` with `font-variant-numeric: tabular-nums` (`fontVariant: ['tabular-nums']`).
+**Display:** `Barlow Semi Condensed` 700, for every title at `20px` and up (page, plate and row titles on phones, big button labels, the wordmark). Never below `20px`, never for body.
+**UI (web and phones):** `Geist`, everywhere else. Phones now use Geist too (SF Pro and Roboto are dropped), loaded with the app and scaled by Dynamic Type and Android `sp` (`allowFontScaling` always `true`).
+**Telemetry (all platforms):** `JetBrains Mono` with `tabular-nums` (`fontVariant: ['tabular-nums']`) and slashed zero.
 
-### 1.20 Tight Operate Scale & Native Role Mapping
+### 1.25 Brand Scale (13 · 16 · 20 · 25 · 31 · 39) & Native Role Mapping
 
-| Role | Web (Size / Wt / LH / Tracking) | iOS Dynamic Type Role | Android Material Role (`sp`) | Usage |
-|---|---|---|---|---|
-| **Page / WO Title** | `20px / 600 / 26px / -0.025em` | `Title 2` (`Large Title` on roots) | `Title Large` (`22sp / 600`) | Active work order & view titles |
-| **Section / Asset Title** | `15px / 600 / 20px / -0.015em` | `Headline` (`17pt / 600`) | `Title Medium` (`16sp / 600`) | Asset nameplate, shift headers, modal titles |
-| **Body / Step Copy** | `13px / 400 / 18px / 0em` | `Subheadline` (`15pt`) / `Body` (`17pt`) | `Body Medium` (`14sp`) / `Body Large` | Procedure steps, PCR entries, queue items |
-| **Meta / Eyebrow** | `11px / 500 / 15px / +0.01em` | `Caption 1` (`12pt`, `11pt` floor) | `Label Medium` (`12sp / 500`) | Bin paths, vendor lead times, eyebrows |
-| **Telemetry Mono** | `12–16px / 500–600 / 1.25 / -0.01em` | Scaled `JetBrains Mono` | Scaled `JetBrains Mono` (`sp`) | Clocks (`00:42:18`), temps (`68.4 °C`), IDs (`WO-1042`, `AST-0304`), meters, stock counts |
+Every size sits on the brand scale from `16`. `13` is the floor: the v2 `11px` and `12px` text is gone.
 
-**The Tabular Telemetry Rule.** Every live clock, temperature, meter reading, capacity ratio (`34.5 / 40h`), stock count, and record ID renders in `JetBrains Mono` with `tabular-nums` so ticking digits never jitter.
+| Role (token) | Web (Size / Wt / LH) | iOS and Android (pt / sp) | Usage |
+|---|---|---|---|
+| **Large title** (`large-title`, native only) | — | Barlow `39 / 700 / 47` | Root screen titles (`Today`, `Assets`) |
+| **Page / record title** (`title-page`) | Barlow `31px / 700 / 37px` | Barlow `25 / 700 / 30` | Work order and asset titles on the violet plate, page titles |
+| **Plate title** (`title-section`) | Barlow `20px / 700 / 26px` | Barlow `20 / 700 / 26` | Plate headings (`Readiness checks`, `Activity`), phone row titles, `56pt` button labels, big numbers (`6 h`) |
+| **Row title** (`row-title`) | Geist `16px / 600 / 22px` | Geist `16 / 600 / 22` | Row and check names, nav labels, web button labels |
+| **Body** (`body`) | Geist `16px / 400 / 22px` | Geist `16 / 400 / 21` | Step copy, descriptions, values |
+| **Meta** (`meta`) | Geist `13px / 500 / 18px` | Geist `13 / 500 / 18` | Who and when, timestamps, helper text, tab labels |
+| **Pill** (`pill`) | Geist `13px / 600 / 20px` | Geist `16 / 600 / 23` | Status and neutral pills |
+| **Telemetry** (`telemetry`) | Mono `13px / 500 / 17px` (`16px / 600` for the ID on the violet plate) | Mono `16 / 500 / 22`; live clock `25 / 700` | IDs (`WO-1068`, `AST-0218`), hours, readings, counts, clocks |
+
+Letter-spacing is `0` on every role (Barlow is already condensed). Weights the native `NativeTypeStyle` must now allow: `400`, `500`, `600`, `700`.
+
+**The Tabular Telemetry Rule** (unchanged). Every live clock, temperature, meter reading, capacity ratio (`11 / 12 h`), stock count and record ID is mono with `tabular-nums`, so ticking digits never jitter.
 
 ---
 
 ## Layout
 
-4px base spatial grid (`4, 8, 12, 16, 20, 24, 32px`). Responsive behavior is structural—collapsing trays and rails—never fluidly shrinking desktop UI typography.
+`4px` base grid; every plate, tile and gap snaps to an `8px` cell (`8, 12, 16, 20, 24, 28, 32`). Page gutter `28px` web, `16pt` phone; `16px` between plates web, `12pt` phone. Responsive behaviour is structural (columns and nav move), never shrinking type.
 
-- **Web Desktop (`≥1280px`):**
-  - Fixed `56px` Obsidian Dock (`#111317`: brand mark, site badge `D02`, 5 primary icon modules, bottom avatar/settings) + fixed `30px` bottom Obsidian Status Bar (`⌘K Command menu` left; live sync + `Needs review` trigger right).
-  - **Workbench (Work Orders / Assets / Parts):** `260–280px` Alabaster Queue Tray (`#F2F3F6`, top filter chips `All / Ready / Not ready / Down`) + elevated Ceramic Work Sheet (fluid center, `min-width: 540px`) + `260px` right rail with 2-tab switcher (`Details` | `Activity · N`).
-  - **Planner's Week:** Removes permanent right rail (`+260px` reclaimed) for a full-width crew-by-shift grid showing every working day of the site's shift pattern (**7 days** where the site runs weekends or rotating shifts, user story 9) + on-demand `Backlog N` slide-over drawer + `40px` inline AI leveling strip when overloaded.
-- **Web Compact / Tablet (`768–1279px`):** Queue Tray collapses to a left slide-over drawer; right rail stacks below the procedure body or opens in a sheet; Planner pins the `200px` Crew Capacity column left while all working days of the site's shift pattern scroll horizontally.
-- **Native iOS (`375–430pt` phone; split view on iPad):** 2-plane `Today` screen (`Active Work Order` card with live clock & thermal flag folded into its top header + `Up next` inset grouped list). Floating translucent/ceramic pill tab bar (`Today`, `Assets`, `Parts`, `Inbox` — sections only) + detached `56×56pt` circular `+` FAB above the home-indicator safe area. Close-out and capture use native `presentation: 'formSheet'`. Honor safe areas (Dynamic Island/notch/home indicator), collapsing `Large Title`, left-edge swipe-back, and `44×44pt` min touch targets (`50pt` on floor controls).
-- **Native Android (`360–430dp` phone; `≥600dp` tablet):** Material 3 edge-to-edge applying status, navigation, cutout, and IME insets; bottom Material Navigation Bar (4 destinations) switching to a Navigation Rail at `≥600dp`; single Material FAB for `+`; native predictive Back gesture preserved; Material switches, dialogs, bottom sheets, and actionable Snackbars; `48×48dp` min touch targets with `≥8dp` separation.
+- **Web, every width ≥ 1024px:**
+  - **Top bar (`72px`, on the ground, no fill):** left, the mark (`36px` Violet 700 tile, radius `10px`, Porcelain tag) + `Hum` (Barlow `25px`) over the site (`Dallas Plant 02`, mono `13px`, muted). Centre, the **floating nav plate**: white plate, `56px` high, radius `28px`, padding `0 6px`, gap `2px`, plate shadow; each item `44px` high, radius `22px`, padding `0 16px`, gap `8px`, `20px` icon + Geist `16px / 600` label (`--text-secondary`); the current item is `--nav-current-bg` with `--nav-current-fg`. Use today's modules, order and labels; the boards' labels are sample data. Right, a `44px` round search plate (opens `⌘K`) and the `40px` round avatar (Violet 700, white initials). No permanent side bar of any kind (Ife's rule): the v2 `56px` dock is gone.
+  - **Status bar (`30px`, `--bg-dock`):** unchanged content (`⌘K Command menu` left; live sync and `Needs review` right), white and Lilac text.
+  - **Workbench (Work orders, Assets, Parts):** the v2 queue tray becomes a **list plate** (`280px`) on the ground, the work sheet becomes the record's plates (violet plate on top, then white plates), and the v2 right rail becomes a right column of plates (`Activity · N` plate). They are content columns, not chrome: they scroll with their content, sit `16px` apart and have no fill behind them.
+  - **Planner's week:** full width under the top bar (header row with week pager, `Unlocked | Locked` and actions), crew rows `136px` high, drop slots `124px` wide, backlog as a drawer plate.
+- **Web compact (`768–1023px`):** the nav moves to the same floating plate tab bar as phones, at the bottom, never a side bar. The list plate becomes a drawer; the right column stacks under the record. Planner shows **one day** with a day pager.
+- **Planner widths:** `≥1280px` the full week (every working day of the site's shift pattern); `1024–1279px` five days and a pager; `768–1023px` one day; phones use Today.
+- **Phones (iOS `375–430pt`, Android `360–430dp`):**
+  - Header: large title (Barlow `39`) and meta line, the site chip leading and the sync pill trailing as today (#48, #263 rules stand).
+  - Content: plates inset `16pt`, `12pt` apart; the violet plate radius `24pt`, padding `18pt`; list plates radius `20pt`, rows `64pt`.
+  - **Floating plate tab bar:** `16pt` from each side and `26pt` above the bottom edge (above the home indicator), a white plate `64pt` high, radius `32pt`, raised shadow, padding `0 4pt`, holding today's four tabs (`Today`, `Assets`, `Parts`, `Inbox`) as `64×56pt` cells: `24pt` icon + Geist `13` label, `--text-secondary`. The current tab is a `72×56pt` pill in `--nav-current-bg`, icon and label `--nav-current-fg`. The `+` button is a separate `64pt` round white plate, raised, `28pt` plus icon in `--text-primary`. Labels never hide.
+  - Close-out and capture keep native `formSheet` (iOS) and modal bottom sheet (Android), restyled as plates with a `24pt` top radius.
+  - Android keeps Material 3 structure and behaviour (edge-to-edge insets, predictive back, `48dp` minimum targets, Snackbars, system dialogs) under the Enamel surface: the floating plate bar replaces the visual Navigation Bar. Tablets `≥600dp` keep today's Navigation Rail behaviour, drawn as a white plate column with the current item as the violet pill (the no-side-bar rule is for web).
 - **Phone site & account sheet (#48):** The four tabs (`Today`, `Assets`, `Parts`, `Inbox`) and the `+` button stay unchanged. Tapping the site switcher chip (avatar + site code, top left of every tab) opens one sheet: account row (name, role, site), `Site` group (sites the person can open, current one checked), `Manage` group (`Sites & locations`, `People & roles` with count, `Audit trail`), then `Settings` and `Sign out`. iOS uses a `formSheet` with `Done`; Android uses a Material 3 modal bottom sheet (`28dp` top radius, drag handle, close icon, no row chevrons). Each role sees only the rows it may use at the current site; nothing is drawn as a disabled wall. Per the approved role table in `specs/hum-v1.md` ("What each role may do", approved 2026-12-02) and Foundation rule 7, only an `Admin` sees `Manage › Sites`: a company-level `Admin` can add sites there, a site's own `Admin` can only edit that site; the people, roles and audit rows are settled by the roles design. The `Site` group is the phone site switcher (see "Sites & Site Switcher").
 - **Role-aware `Manage` group (#51, replaces the #48 "every role reaches these" rule):** The sheet shows only what the person's roles at the **current site** may manage (roles combine, Foundation rule 10). It recomputes when the person switches site; it never shows a disabled row.
 
@@ -357,51 +459,185 @@ export const humTheme = {
 
 ## Elevation & Depth
 
-`Quiet Flow` uses recessed chrome luminance steps (`#111317` → `#F2F3F6` → `#FFFFFF`; dark `#0B0D11` → `#151921` → `#1C222D`) and `1px` hairlines as primary hierarchy, adding crisp shadows only where a layer floats.
+`Enamel plate` has four tones and three shadows. Light plates lift with a soft two-layer shadow; dark plates step up in tone and carry a `1px` light edge instead.
+
+| Tone | Light | Dark | Used for |
+|---|---|---|---|
+| Ground | `--bg-ground` `#F7F3EC` | `#100D16` | The page. Nothing interactive sits directly on it except plates, the top bar and the tab bar |
+| Plate | `--bg-sheet` `#FFFFFF` + `--shadow-plate` | `#1D1828` + `--shadow-plate` | Every card, list, form and record section. One job per plate |
+| Recess | `--bg-tray` `#F0EBE3`, no shadow | `#16121F` | Inputs, tiles, segmented tracks, drop slots, skeleton bars, the offline note |
+| Raised | `--bg-elevated` + `--shadow-raised` | `#2C2638` + `--shadow-raised` | Dragging plate, floating nav plate on phones, `+` plate, menus, popovers, dialogs, the violet plate |
 
 ### Shadow Vocabulary
-- **Sheet Lift (`--shadow-sheet`):** `0 1px 2px rgba(17, 19, 23, 0.05), 0 4px 16px rgba(17, 19, 23, 0.04)` (OLED dark replaces shadows with `1px` `rgba(255, 255, 255, 0.08)` hairlines).
-- **Floating Chrome (`--shadow-float`):** `0 8px 24px rgba(17, 19, 23, 0.12), 0 1px 3px rgba(17, 19, 23, 0.08)` — iOS pill nav, `+` FAB, popovers. (Android uses Material tonal surface elevation + static pre-shadowed layer; never animate Android `elevation` or `BlurView` intensity.)
-- **Modal / Scrim (`--shadow-modal`):** `0 20px 48px rgba(17, 19, 23, 0.22)` over `rgba(17, 19, 23, 0.36)` scrim.
+- **Plate (`--shadow-plate`):** light `0 1px 2px rgba(26, 16, 51, 0.06), 0 8px 24px rgba(26, 16, 51, 0.07)`; dark `0 0 0 1px rgba(238, 228, 255, 0.06)`.
+- **Raised (`--shadow-raised`):** light `0 2px 4px rgba(26, 16, 51, 0.10), 0 16px 40px rgba(26, 16, 51, 0.16)`; dark `0 0 0 1px rgba(238, 228, 255, 0.14), 0 16px 40px rgba(0, 0, 0, 0.5)`.
+- **Drag (`--shadow-drag`):** light `0 18px 40px rgba(26, 16, 51, 0.35)`; dark uses Raised.
+- **Scrim:** light `rgba(26, 16, 51, 0.36)`; dark `rgba(0, 0, 0, 0.56)`.
+- Android draws these as static pre-shadowed layers or tonal steps; never animate `elevation` or blur.
 
-### Motion, Spring Physics & Haptics
-- **0ms Frequency Gate (No Animation):** High-frequency actions (`⌘K`/`Ctrl+K`, `J/K` queue navigation, `1/2` Pass/Fail hotkeys, mobile tab switches `animation: 'none'`).
-- **Web CSS (`transform` & `opacity` only; never `ease-in`, `scale(0)`, or `transition: all`):**
-  - `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` (`120–180ms` popovers, gate expand, AI diff reveal)
-  - `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` (`180–220ms` segmented indicator glides)
-  - `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)` (`350ms` edge drawers; `200ms` floating drawers)
-  - Entrances start from `scale(0.95) + opacity: 0` with `transform-origin` at trigger (modals exempt); hover animations strictly gated behind `@media (hover: hover) and (pointer: fine)`.
-- **Concrete Springs & UI-Thread Mobile Gestures (`react-native-reanimated` 4 + `Gesture.Pan()`, `.get()`/`.set()`, never `setState` in `onUpdate`, never `@keyframes` on gesture targets):**
-  - *Snappy Detent Press:* `scale(0.97)` on pointer-down in `100–120ms` (web spring `stiffness: 500, damping: 32, mass: 1`).
-  - *Default UI Settle (no bounce):* Web `{ type: 'spring', duration: 0.35, bounce: 0 }` / Expo `{ duration: 400, dampingRatio: 1 }`.
-  - *Sheet / Drawer Reveal (interruptible, velocity handoff):* 1:1 tracking while finger is down (`transition: none`, rubber-band `dragElastic: 0.2`); dismiss on `offset > 45%` OR `velocity > 500px/s`; release `{ duration: 300, dampingRatio: 0.8, velocity, overshootClamping: true }`.
-  - *Slide-to-Complete Track:* 1:1 horizontal `Gesture.Pan()`, commits past `≥82%` track width (zero bounce lock), snaps back `{ duration: 300, dampingRatio: 0.85 }` if released short.
-- **Haptics (`expo-haptics`, fired same frame via `scheduleOnRN`, never the only feedback):** `selectionAsync()` (`Pass/Fail`, segment switches), `impactAsync(Light)` (interlock expand, sheet snap, AI confirm), `impactAsync(Medium)` (`82%` Slide-to-Complete commit / destructive confirm), `notificationAsync(Success | Error)` (save commit or meter flag / validation error).
-- **Code arrives after upload (#68, phones only):** when a record added with no signal uploads, its real code replaces `No code yet` / `Code given when it uploads` with a `150ms` opacity fade in mono (no movement, no highlight; reduced motion: instant), and the `Queued` pill leaves with the same fade (`52-26`). The web has no such moment: it never holds a record without a code (Foundation rule 6).
-- **Copy link confirmation (#51):** on web, `Copy invite link` / `Copy password reset link` swap label and icon to `Copied` + check with a `150ms` ease-out opacity crossfade (no movement) and revert after `~2s`. Announce `Copied` to screen readers. Phones open the system Share sheet instead (#66), which brings its own motion and confirmation, so the phone button never swaps to `Copied`. Unlock (#191): the lock card leaves with a `150ms` opacity fade (no height animation; the content below moves up at once), then the toast/Snackbar enters with its platform motion. Role checkboxes and chips change instantly (no animation).
-- **Reduced Motion & Transparency:** Under `prefers-reduced-motion: reduce` / `useReducedMotion()` (`ReduceMotion.System`), retain 1:1 direct drag tracking and `150ms` opacity/color fades, drop translations/springs/overshoot, and set native stacks to `animation: 'fade'`. Under `prefers-reduced-transparency: reduce`, solidify translucent bars to opaque surface fills + `1px` hairline.
+### Motion: "plates have mass; facts don't move"
 
-**The Interruptibility Rule.** Every sheet, drawer, toast, and swipeable control must retarget seamlessly from its live presentation value if grabbed or clicked mid-flight.
+Only plates move. Numbers, words and pills never tween. One authored move per screen, and it belongs to the violet plate. Exits run at 75% of the entrance, all at once. No stagger on app lists. Nothing loops for attention. Numbers for code live in `r9/handoff/motion-spec.json`.
+
+**Tempo (from `BRAND.md`):** `0` facts · `120ms` press, toggles, icon swaps · `200ms` menus, tooltips, small reveals and the reduced-motion fade · `280ms` default entrance · `320ms` shared-element open (app only) · `500ms` first-run screens · `900ms` logo reveal only.
+**Easing:** `--ease-out` (`hum-out`) `cubic-bezier(0.23, 1, 0.32, 1)` for anything entering or responding; `--ease-in-out` (`hum-in-out`) `cubic-bezier(0.65, 0, 0.35, 1)` for things already on screen moving to a new place; `--ease-drawer` `cubic-bezier(0.32, 0.72, 0, 1)` for web drawers where no spring runs. Never linear, never `ease-in`, never `scale(0)`, never `transition: all`; `transform` and `opacity` only.
+
+| Moment | Spec | Where |
+|---|---|---|
+| **Press** | `scale(0.97)`, `120ms`, `hum-out`; release springs back with Settle | Every pressable, web and phones (hover effects only behind `@media (hover: hover) and (pointer: fine)`) |
+| **Settle** | spring `{ duration: 400, dampingRatio: 1 }` (no bounce; mass 1 ≈ stiffness `246.7`, damping `31.4`) | Default for any plate that changes place or size |
+| **Sheet / drawer** | spring `{ duration: 300, dampingRatio: 0.8, overshootClamping: true }` (≈ stiffness `438.6`, damping `33.5`); 1:1 tracking while held; dismiss past `45%` or faster than `500px/s`; velocity handed off | Phone sheets, backlog drawer, list drawer |
+| **Lift** | `150ms` `hum-out`: `scale(1.03)`, shadow Plate → Drag; while dragging, follow the pointer 1:1 on the UI thread and `rotate(-2deg)`; the plate turns violet (the one violet plate) | Planner drag, phone reorder |
+| **Drop (FLIP)** | spring `{ duration: 280, dampingRatio: 0.9 }` (≈ stiffness `503.5`, damping `40.4`) from the release position and velocity into the slot; the placeholder collapses in `200ms` `hum-out`; totals and capacity bars swap at `0ms` | Planner drop, reorder |
+| **Open a record (shared element)** | the tapped row plate grows into the violet plate, `320ms` `hum-in-out`; the plates below fade in `160ms` after an `80ms` delay; Back reverses in `240ms` | List → work order, asset, request |
+| **New activity row** | `200ms` fade + `8px` rise, `hum-out`; rows below shift with Settle | Activity plate, Inbox |
+| **Offline note** | the recess note slides `8px` and fades in under the header, `240ms` `hum-out`; leaves in `180ms`. Its pill and count swap at `0ms` | Every screen with a sync state |
+| **Popover / menu** | `200ms` in (fade + `scale(0.96)` from the trigger), `150ms` out (fade) | Menus, `Place…`, status picker |
+| **Toast / Snackbar** | `200ms` in (fade + `8px` rise), `150ms` out; stays `4s`; announced politely | Confirmations |
+| **Label / icon swap** | `150ms` opacity crossfade, no movement | `Copied`, `Start work` → `Pause` (never a status) |
+| **Plate scene build** | `560ms` once per view per session: disc fades `200ms`; machine rises `8px` and fades `280ms` `hum-out` (it leads); up to 3 figures fade and rise `6px`, `60ms` apart; the Marigold accent fades last, `120ms`; then still | Empty states and first-run only |
+| **Long-wait loader** | one Plate machine at a time, crossfade every `1.2s`, under the still tag; only for waits over `2s` (first sync, big export) | First sync, exports |
+
+**Status never animates.** Status, readiness and sync pills, the lifecycle stepper, counts, hours, totals, capacity bars, clocks and readings change at `0ms`: no crossfade, no width morph, no pulse. `Uploading` shows a count and a fill bar that steps per item; it does not pulse. Data never moves on `J/K`, `⌘K`, `1/2` hotkeys or tab switches (`animation: 'none'`). This replaces the v2 cobalt `Uploading` pulse and the R9 storyboard's `150ms` pill crossfade and `240ms` stepper slide.
+
+**Haptics** (unchanged, `expo-haptics`, same frame, never the only feedback): `selectionAsync()` for `Pass / Fail` and segments; `impactAsync(Light)` for interlock expand, sheet snap and AI confirm; `impactAsync(Medium)` for `Start work` commit, the `82%` slide-to-complete commit and destructive confirms; `notificationAsync(Success | Error)` for save and validation.
+
+**Reduced Motion.** Under `prefers-reduced-motion: reduce` / `useReducedMotion()`: springs, lifts, rotation, scale, rises and shared elements become one `200ms` opacity fade; press scale is dropped; drag still tracks 1:1 and drop lands at once; the Plate scene shows one `200ms` fade the first time and no motion after; the loader shows one still machine; native stacks use `animation: 'fade'`. Confirmation crossfades stay. Under `prefers-reduced-transparency: reduce`, floating bars stay opaque (they already are).
+
+**The Interruptibility Rule** (unchanged). Every sheet, drawer, toast, drag and swipeable control retargets from its live value if grabbed or clicked mid-flight.
+
+Unchanged v2 rules that still apply: `Code arrives after upload (#68)` (its `150ms` fade is a label swap, not a status), `Copy link confirmation (#51)` and the Unlock card exit (#191) keep their timings.
 
 ---
 
 ## Shapes
 
-Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
-- **`14px` (`--radius-sheet`):** Ceramic Work Sheet, mobile Active Work Order card, grouped inset sections, `Slide to complete` track.
-- **`10px` (`--radius-lg`):** Mobile `50pt` gloved `Pass / Fail` detent pads inside `14px` cards.
-- **`8px` (`--radius-md`):** Primary/secondary buttons, `38px`/`34px` Interlock Bar, Planner shift cards, AI diff panel, text inputs.
-- **`6px` (`--radius-sm`):** Inline chips (`Clear →`, `NOW`, `⌘K` keycaps).
-- **`9999px` (`--radius-pill`):** Status pills, `Queued · N` pill, mobile floating tab bar, `56×56pt` `+` FAB, `5px` readiness pips.
-- **`1px` Hairlines:** Separate procedure steps, close-out PCR fields, and right-rail sections with `1px solid var(--border-hairline)`—never boxed cards inside bordered cards.
+Radii nest (`inner = max(4px, outer − padding)`) and stay on the scale:
+- **`24px` (`--radius-xl`):** phone violet plate, phone form plates, phone sheet tops, web dialogs.
+- **`20px` (`--radius-sheet`):** every plate (web and phone list plates), the web violet plate.
+- **`16px` (`--radius-lg`):** tiles, planner work order plates, `56pt` phone buttons and detents, phone inputs (the board drew `14pt`; the system snaps to `16`), menus, toasts.
+- **`12px` (`--radius-md`):** web buttons, inputs, segmented tracks, drop slots, recess tiles on web, the week pager.
+- **`8px` (`--radius-sm`):** inline chips (`Crit A`, `⌘K` keycaps), tooltips, skeleton bars use `6px`.
+- **`4px` (`--radius-xs`):** checkboxes (`6px` at `20px`), tiny marks.
+- **`9999px` (`--radius-pill`):** status and neutral pills, filter chips, nav items, the tab bar, the `+` plate, search and avatar plates, the slide-to-complete track.
+- **Lines:** `1px` `--border-hairline` divides rows **inside** a plate only. Plates never get borders in light; never nest a plate in a plate (use recess for an inner group). No coloured edge or side stripe on any plate (Ife's rule).
 
 ---
 
 ## Components
 
 ### Core Primitives
-- **Primary / AI Confirm / Secondary Buttons:** Primary (`#111317` light / `#2563EB` dark, `34px` web / `44–50pt` mobile), AI Confirm (`#1D4ED8` light, `6.70:1` / `#2563EB` dark, `5.17:1` — never `#60A5FA` as a white-text button fill), Secondary (`#FFFFFF`/`#1C222D` + `1px` strong border). Every button implements default, hover (fine pointer only), `2px solid #1D4ED8` `outline-offset: 2px` focus-visible, `scale(0.97)` active, `45%` disabled, and inline loading states.
-- **Inputs & Segmented Controls:** `1px` strong border, `8px` radius, `34px` web / `44pt` mobile, inline `#D92D20` error message beneath (never tooltip-only). Segmented switches (`Details | Activity`, `Unlocked | Locked`, `US | Metric`) use a recessed tray track + elevated thumb. Dark: track `#0B0D11`, thumb `#1C222D` with a `rgba(255,255,255,0.08)` hairline, never the sheet colour `#151921` (on a dark sheet that hides which segment is chosen).
+
+Every control implements default, hover (fine pointer only), focus-visible, active, disabled and, where it submits, loading. Shared rules:
+- **Focus-visible:** `2px solid var(--signal-focus)`, `outline-offset: 2px`, never obscured (WCAG 2.4.11). Inside the violet plate use `--signal-focus-on-hero`.
+- **Active:** Press (`scale(0.97)`, `120ms`).
+- **Disabled:** `45%` opacity, no hover, no press, still announced. Actions that need a connection are hidden on lists and pages and `45%` in forms (rule unchanged).
+- **Loading:** the control keeps its width and label; today's loading indicator stays, drawn in `currentColor` and still under Reduced Motion.
+- **Hover:** secondary and ghost controls and rows step to recess (`--bg-tray`); primary takes a `rgba(26, 16, 51, 0.06)` overlay (dark: `rgba(255, 255, 255, 0.08)`).
+
+| Component | Anatomy and values | States beyond the shared ones |
+|---|---|---|
+| **Primary button** | Web `40px`, radius `12px`, padding `0 16px`, Geist `16 / 600`; phone `56pt`, radius `16pt`, padding `0 18pt`, Barlow `20 / 700`, `20pt` icon. `--btn-primary-bg` / `-fg` (Marigold light, Porcelain dark) | One per view. On the violet plate it stays Marigold / Porcelain |
+| **Secondary button** | Same sizes; `--bg-sheet` fill, `1px` `--border-strong`, `--text-primary` | Hover → recess. Pressed (toggled) → recess + `1px` `--border-strong` |
+| **On-violet secondary** | Transparent, `1.5px` `--text-on-hero-meta` border, `--text-on-hero` label (phone `On hold…`, `Pause`) | Focus ring `--signal-focus-on-hero` |
+| **Ghost / icon button** | No fill, no border; icon buttons `40px` web, `44pt` phone, radius `12px` | Hover → recess |
+| **AI Confirm** | `--btn-ai-bg` with white text, primary sizes. Only for `Confirm` / `Create draft` on a `SIG-03` proposal | Never `#60A5FA` as a fill |
+| **Input / select** | `--bg-tray` fill, `1px` `--border-control`, radius `12px` web / `16pt` phone, height `40px` web / `48pt` phone, padding `0 14px`, Geist `16`, placeholder `--text-muted` | Focus: ring + border stays. Error: border `1.5px` `--signal-redline`, message below in `--signal-redline-text` `13 / 500` with the alert icon (never tooltip-only). Read-only: no border, recess fill |
+| **Photo drop / add photo** | Recess, `1.5px` dashed `--border-control`, radius `16pt`, `60pt` high, camera icon + Barlow `20` label | Drag-over: dashed `--signal-focus` |
+| **Checkbox / radio** | `20px`, radius `6px` / round, `1.5px` `--border-control`; checked fills `--text-primary` with a `--bg-sheet` check | Error border redline |
+| **Segmented control** | Recess track, radius `12px`, padding `3px`, height `40px` web / `48pt` phone; thumb `--bg-sheet` (dark `--bg-elevated`), radius `9px`, `0 1px 2px rgba(0, 0, 0, 0.12)`; labels Geist `16 / 600` on, `16 / 500` muted off | Thumb moves with Settle; under Reduced Motion it swaps |
+| **Filter chip** | Pill, `36px`, `--bg-sheet` + `1px` `--border-strong`, Geist `13 / 600` | Selected: `--text-primary` fill, `--bg-sheet` label, check icon. Selection is never colour alone |
+| **Status pill** | Pill, padding `3px 10px 3px 8px`, gap `6px`, signal `-bg` fill, signal `-text` icon (`14px` web / `16pt` phone, stroke `2.2`) + word (`pill` role) | Sits on a white plate or the violet plate only; on recess only inside the offline note; never on the ground. No hover, no animation |
+| **Neutral pill** (lifecycle, meta) | Pill, `1px` `--border-strong`, `--text-secondary` word; on the violet plate `1.5px` `--text-on-hero-meta` border and `--text-on-hero` word | — |
+| **Criticality chip** (`Crit A`) | Mono `13 / 600`, radius `8px`, recess + `1px` `--border-hairline`; unscored `Not scored` uses the amber pill | — |
+| **Row in a plate** | Web `48px` (`44–52px` by content), phone `64pt`; `1px` `--border-hairline` between rows; leading tile `40px` recess radius `12px`; trailing pill or chevron in fixed slots | Hover → recess. Selected: focus ring + `aria-selected`, never a coloured edge. Pressed (phone) → recess |
+| **Tile** | Recess, radius `12px` web / `16pt` phone, holds a CAD-line drawing or a Plate machine | — |
+| **Plate** | `--bg-sheet`, radius `20px`, `--shadow-plate`, padding `20px` (list plates `6px 14px`), title row Barlow `20` + meta count | Dragging: raised + violet (planner only) |
+| **Violet plate** | `--bg-plate-hero`, radius `20px` web / `24pt` phone, padding `20px 28px` web / `18pt` phone, `--shadow-raised` (light). Mono ID in `--text-on-hero-meta`, Barlow title in `--text-on-hero`, meta in `--text-on-hero-meta`, internal lines `--border-on-hero` | One per view. Status pills keep their own tints on it |
+| **Menu / popover** | Raised plate, radius `16px`, padding `6px`; items `40px`, radius `10px`, Geist `16` | Hover → recess; current → `--signal-focus-bg` + `--signal-focus` text |
+| **Dialog / sheet** | Raised plate, radius `20px` web / `24pt` phone top, scrim; title Barlow `25`; buttons right (web) or stacked full-width `56pt` (phone) | Android simple confirms stay system `Alert` themed with these tokens |
+| **Toast / Snackbar** | `--bg-dock`, radius `16px`, white Geist `16`, one action in Lilac 200 | Polite announcement, `4s` |
+| **Tooltip** | `--bg-dock`, radius `8px`, white Geist `13`, `200ms` fade | Fine pointer and keyboard focus only |
+| **Skeleton** | Recess bars, height `12px`, radius `6px`, on a white plate | Static. First online load only |
+| **Floating nav plate / tab bar** | See Layout | Current item: violet pill; focus ring around the item |
+| **`+` plate** | `64pt` round `--bg-sheet`, raised, `28pt` plus in `--text-primary` | Press |
+| **Pass / Fail detent** | Two `56pt` halves, radius `16pt`, `8pt` gap; off: `--bg-sheet` + `1px` `--border-control`, Barlow `20`; selected: signal `-bg` fill, `1.5px` signal border, icon + word in signal `-text`. The v2 top signal bar is removed (no coloured edges) | — |
+| **Slide to complete** | `56pt` pill track in recess with `1px` `--border-control`; `48pt` round thumb in `--btn-primary-bg` with a `--btn-primary-fg` arrow; Barlow `20` label | Commits at `82%`; snap back with `{ duration: 300, dampingRatio: 0.85 }`; double-tap + confirm alert fallback unchanged |
+
+### Enamel plate: Quiet Flow → Enamel mapping (read every later section through this)
+
+| Quiet Flow (v2) name or value | Enamel plate (v3) | Note for the restyle |
+|---|---|---|
+| `56px` Obsidian Dock (`#111317`), dock icons, dock gear | `72px` top bar + floating nav plate; gear and avatar move to the top bar's right end | Tooltips on hover/focus stay; `Coming later` copy stays |
+| `30px` Obsidian Status Bar | `30px` status bar in `--bg-dock` (`#1A1033` / `#0A0810`) | Same content |
+| Alabaster Queue Tray (`#F2F3F6`, `--bg-tray`) | List plate (`--bg-sheet`) on the ground | `--bg-tray` now means recess; move tray **backgrounds** to `--bg-ground` and the list itself to a plate |
+| Ceramic Work Sheet (`#FFFFFF`, `--bg-sheet`, radius `14px`) | Record plates (`--bg-sheet`, radius `20px`), led by the violet plate on record pages | — |
+| `260px` right rail with `Details` / `Activity · N` tabs | Right column of plates (`Activity · N` plate, `Details` plate) | Segmented switch stays where a narrow width needs it |
+| `#F2F2F7` iOS grouped canvas / `#0B0D11` OLED canvas | `--bg-ground` (`#F7F3EC` / `#100D16`) | — |
+| `#151921` OLED surface | `--bg-sheet` dark `#1D1828` | — |
+| `#1C222D` / `#F8F9FB` (`--bg-elevated`: CAD tiles, AI diff panel, active dark controls, lock cards) | Recess (`--bg-tray`) for tiles, AI diff panel and lock or info cards; `--bg-elevated` only for raised things (thumb, menus, drag) | Usage change: re-point those components to `--bg-tray` |
+| Text `#111317` / `#4B5563` / `#636A75`; dark `#F3F4F6` / `#D1D5DB` / `#9CA3AF` | `--text-primary` / `--text-secondary` / `--text-muted` new values | Value swap |
+| Primary button `#111317` (light) / `#2563EB` (dark), `34px` | Marigold / Porcelain with Violet 950 label, `40px` web, `56pt` phone | Value swap + height |
+| Secondary `32px`, input `34px`, `8px` radius | `40px`, radius `12px`; phone input `48pt`, radius `16pt` | — |
+| `50pt` floor controls, `44pt` phone buttons | `56pt` primary controls (ticket floor); inputs `48pt` | — |
+| Status pills (`#…-bg` tints, dark `rgba(…)` tints) | Same light tints; opaque dark tints; icon + word mandatory | Value swap |
+| Cobalt `Uploading` pulse; `1.4s` skeleton pulse | Stepped count/fill bar; static skeleton | Status never animates; nothing loops |
+| Emerald ticks + amber pill interlock strip (`SIG-01`, `38px`) | See Signature components below | — |
+| `--radius-sheet 14px`, `lg 10px`, `md 8px`, `sm 6px` | `20px`, `16px`, `12px`, `8px`; new `xl 24px` | Value swap |
+| Type `20 / 15 / 13 / 11` (web), SF/Roboto native | `31 / 20 / 16 / 13` (Barlow ≥ 20, Geist), Geist native | — |
+| Easing `--ease-in-out (0.77, 0, 0.175, 1)`; reduced fade `150ms` | `hum-in-out (0.65, 0, 0.35, 1)`; reduced fade `200ms` | Value swap |
+| Floating translucent pill tab bar + detached circular FAB (iOS); Material Navigation Bar (Android) | Floating white plate tab bar + `64pt` round `+` plate on both phones | — |
+| `#D92D20` destructive fill (`End access`) | Unchanged (`--signal-redline`), white label | — |
+
+### Signature components in Enamel plate
+
+- **SIG-01 Readiness:** on record pages the violet plate carries one readiness pill (`Ready · all 4 checks met` or `Not ready · <reason>`). The full deck is the `Readiness checks` plate: one `48px` row per applicable check (`Parts kitted`, `Machine available`, `Permit or lockout`, `Tools or contractor`), name in `row-title`, detail in `body` `--text-secondary`, who and when in `meta`, and a trailing status pill (`Met`, `Not met`) in a fixed slot. An unmet check adds a secondary `Mark met →` in the row. On phones the collapsed strip is a recess row inside the violet plate with the same pills, wrapping to two rows at large text. Behaviour, `aria-expanded` and wording are unchanged.
+- **SIG-02 Nameplate:** the asset page's violet plate is the nameplate: CAD-line drawing (stroke `--text-on-hero-meta`, `1.4px`) in a `--border-on-hero` tile, mono code, Barlow name, location path in meta, `Crit A` as an on-violet neutral pill, condition as a status pill. In lists the drawing sits in a recess tile (stroke `--text-secondary`). The thermal redline ruler keeps its anatomy; track recess, overshoot fill `--signal-redline`.
+- **SIG-03 AI diff:** recess panel, radius `16px`, no border; footer text unchanged; `Confirm` / `Create draft` use AI Confirm.
+- **SIG-04 Planner:** crew label column in plain text on the ground; day columns of recess drop slots (`124 × 136px`, radius `12px`); work orders are white plates (radius `16px`, padding `12px`): mono `WO-1055 · 4 h` + row title + readiness pips. Dragging: Lift, the plate turns violet with Drag shadow and `-2°`, the original stays as a `2px` dashed `--border-strong` placeholder at `70%`; the target slot shows a `2px` dashed `--signal-focus` outline and the result (`11 / 12 h`) in `--signal-focus`. Overload: capacity bar fill `--signal-redline`, over-capacity hatch `repeating-linear-gradient(135deg, var(--capacity-over-a) 0 4px, var(--capacity-over-b) 4px 8px)`. `BREAK-IN` and grouped variants become status pills (redline / focus), sentence case. `Place…` keyboard alternative unchanged.
+- **SIG-05 Sync & floor controls:** the five sync states are status pills with their icons (`Saved on device`, `Queued · 2`, `Uploading · 1 of 2` with a stepped fill bar, `Synced · 2 s`, `1 needs review`). Every #263 fit and label rule stands. Detents and slide-to-complete per Core Primitives.
+
+### The One Violet Plate, screen by screen
+
+| View | The violet plate |
+|---|---|
+| Work order page (web and phone) | The work order header: ID, title, asset, priority, lifecycle stepper, readiness pill |
+| Asset page | The nameplate |
+| Request by QR / requester status | The asset being reported |
+| Technician's day (Today) | The next or active job, with `Start work` (Marigold) and `On hold…` |
+| Planner's week | Only the work order being dragged; none at rest |
+| Lists, inbox, settings, people, audit trail, sign-in | None |
+
+### Rules carried into Enamel plate unchanged
+
+- **Work order priority (#144, #151, #156, #276):** `Priority 1`–`Priority 4` from criticality and urgency, the override and its reason, and who may change it stay as written. In Enamel the level is a neutral pill (`Priority 2`), or meta text on the violet plate (`P-218 Transfer pump · Priority 2`). Priority never takes a status or brand colour: it is a level, not a state.
+- **Documents and work instructions (#149):** source order, versions, safety approval and viewer rules stay. Read “56px Obsidian dock” as the top bar and “Ceramic Work Sheet” as plates. Document rows are rows in a plate; the viewer chrome is a raised plate; a PDF or image keeps its original colours.
+- **R9 carry-overs:** `--border-control` (`#857D90` / `#7E7790`), dark Focus `#60A5FA`, and the Deutan Rule (see Colors).
+- **Ife's standing visual notes:** no coloured edge borders on cards; tab bars always have icons and readable labels; no permanent side bars on web.
+
+### References (Mobbin, used for R9 B; nothing copied)
+
+- ClassPass Upcoming: big plates with a thumbnail and a floating tab bar → the plate grammar and the phone tab bar.
+- Uniswap Explore: a top bar with no side bar → the web top bar and floating nav plate.
+- Jobber Today: a job-first day with an icon + label tab bar → Today's violet next-job plate.
+- Tesla service: the product drawing on a dark hero → the asset nameplate.
+- Plane work item: activity in the page → the `Activity · N` plate.
+
+### Empty, Loading, Error and Offline (with Plate illustrations)
+
+| State | Anatomy |
+|---|---|
+| **Empty (whole view)** | Inside a white plate: Plate scene (`scene-empty-on-plate-light.svg` / `-dark.svg`; `200px` web, `170pt` phone), then what goes here (`row-title` web / Barlow `20` phone), why it is empty and how to start (`body`, `--text-secondary`), then one action (secondary; on phones point to `+`). Scene build once per view per session. Existing empty copy stays word for word |
+| **Empty (inside a section or search)** | Text only, no scene: `No results for “<query>”` + scope hint + `Reset search` (unchanged copy) |
+| **First run** | `scene-onboard-on-plate-*.svg`, same anatomy, `500ms` tempo allowed |
+| **Loading** | Static plate skeleton (recess bars `12px`, radius `6px`) on first online load only; long waits over `2s` use the long-wait loader. Never a spinner on a blank page |
+| **Error** | White plate: redline pill `Load failed` (icon + word), what failed (Barlow `20`), what is safe and what Hum kept (`body`), `Try again` secondary with the sync icon. Phones: inline plate under the header (iOS) or actionable Snackbar (Android), as today |
+| **Offline** | Recess note plate under the header: amber cloud-off icon + `No connection`, what this device saved and when, which actions come back on reconnect; `Queued · N` pill. Write actions hidden, not greyed. One sync state per screen |
+| **Long text** | Clamp 3 lines only where hover, focus or opening shows the full text; names, actions, safety text and reasons always wrap (`overflow-wrap: anywhere`). Deep paths middle-truncate (unchanged) |
+| **200% text / AX sizes** | Everything scales; rows reflow; side-by-side buttons stack full width and grow to `72pt`; pills wrap to their own line and keep icon + word; the tab bar grows taller and its labels cap at `1.3×` with the Large Content Viewer (same as #263 bar items); the violet plate's drawing drops below the title |
+
+Plate rules: scenes and machines only in empty and first-run states, never on high-frequency lists; the seam colour always matches the ground the drawing sits on (use the file named for that ground); asset type tiles keep the CAD-line drawings, because they tell 34 types apart. Plate SVGs: `r9/handoff/plate/`, generated from the brand kit.
+
 
 ### The 5 Signature Hum Components
 
@@ -1369,8 +1605,8 @@ Reference screens show Miro putting expiry in the invite context and Slite makin
 
 | Category | Required States & Exact Behavior |
 |---|---|
-| **Empty** | **Zero open WOs:** Muted CAD check + `All caught up for [Shift]` + `Clear filters` / `+ New work order`. **Zero floor photos:** Dashed `1px` row `No floor photos yet · Queues offline` + `Capture` / `Add photo >`. **Zero pending approvals:** `No approvals waiting` + approval-rule note + `View approved history`. **Empty storeroom bin:** `0 on hand · 0 reserved · 0 avail` + amber `Below minimum` + `Create purchase request` / `Run cycle count`. **No search hits:** `No results for "<query>"` + scope hint (asset code, bin, WO number) + `Reset search`. |
-| **Loading** | **Sheet/queue:** Geometry-matched skeletons (`#E5E7EB`/`#1C222D`, `1.4s` opacity pulse, static under Reduce Motion, zero CLS—never blank spinners). **Sync:** Non-blocking `Uploading...` status indicator. **AI transcription:** Live waveform pulse `Transcribing floor audio...` + `Cancel` while manual PCR fields stay immediately editable below. |
+| **Empty** | **Zero open WOs:** Plate empty scene (see **Empty, Loading, Error and Offline**) + `All caught up for [Shift]` + `Clear filters` / `+ New work order`. **Zero floor photos:** Recess row with a `1.5px` dashed `--border-control` edge all round `No floor photos yet · Queues offline` + `Capture` / `Add photo >`. **Zero pending approvals:** `No approvals waiting` + approval-rule note + `View approved history`. **Empty storeroom bin:** `0 on hand · 0 reserved · 0 avail` + amber `Below minimum` + `Create purchase request` / `Run cycle count`. **No search hits:** `No results for "<query>"` + scope hint (asset code, bin, WO number) + `Reset search`. |
+| **Loading** | **Sheet/queue:** Geometry-matched static plate skeletons (recess bars, no pulse, zero CLS; never blank spinners). **Sync:** Non-blocking `Uploading · N of M` pill with a stepped fill bar (no pulse). **AI transcription:** Static waveform with `Transcribing floor audio…` + `Cancel` while manual PCR fields stay immediately editable below. |
 | **Error, Conflict & Guards** | **Conflict Inbox (`Needs review`):** Conflicts occur only on mutable field edits (add-only records such as meter readings, parts movements, checklist steps, time logs, and photos never enter Conflict Inbox). Show side-by-side `Device` vs `Server` diff (e.g., `WO-1042 remedy: "Replaced 6308-2RS; aligned pulley" vs "Replaced 6308-2RS; tensioned belt"`, or a part's `Bin` edit, with timestamps & authors) and `Keep device`, `Keep server`, or `Enter corrected value` logged to audit trail. **Meter jump / backwards flag (PM rule 10):** A flagged reading (`+630 hr in 1 day` or lower than prior reading) is **saved immediately—never blocked**—and shows an inline amber flag stating it is ignored for due points and forecasts (and future comparisons stay against the last confirmed reading) until a person selects `Confirm reading` or `Record rollover / replacement` (if a cycle was completed while its reading was flagged, later confirmation updates the next cycle's start point without re-scoring the finished cycle); fewer than two confirmed readings over 30 days shows `No forecast`. **Zero-stock issue & `No cost` flag (Parts rule 4):** Never blocks tech; sets stock to `-1`, displays inline amber callout (`Zero-stock issue allowed · Stock set to -1 & cycle count flagged`), and queues a storekeeper cycle count; a part with no cost history and no preferred vendor price is costed at zero and displays an inline amber **`No cost`** badge until its first receipt. **Network drop mid-close-out:** Lossless local save (`Saved on device` → `Queued`), zero error modal. **Failed PM step:** Selecting `Fail` prompts inline linked Corrective follow-up work order (pre-filled) while the parent PM still completes normally. |
 | **Lifecycle & Governance States** | **`Cancelled` work order status (WO rule 1; 9 statuses total):** `Requested`, `Approved`, `Planned`, `Scheduled`, `In progress`, `On hold`, `Complete`, `Closed`, **`Cancelled`**. Cancelled before `Complete` with a required reason (and automatically when a PM cycle is skipped or every asset on a route pauses after its work order was made; symmetrically, cancelling a Preventive work order skips its PM cycle with the same reason); renders as a muted slate locked badge (`--bg-tray` / `--text-secondary` light; `--bg-elevated` / `--text-muted` dark) with lock icon + reason subtitle, read-only, kept forever, and excluded from open work counts. **`Late entry` & supervisor review queue (WO rule 18):** Triggered when an offline entry arrives after its work order was `Closed`, `Cancelled`, or marked `Complete` by someone else, after its asset was `Retired`, or after the author's `Guest` access ended (**a locked week does not make an entry late**). Physical facts apply on arrival (parts issues/returns/counts update stock immediately and meter readings record on the asset immediately — except a late stock movement dated before a later count of the same bin, which is already inside that count and is recorded for history and cost without moving `on hand` again) while only the charge to the work order waits in the **Review queue** with an inline amber `Late entry` badge. An entry that is both late and in conflict goes to the **Review queue only** (not the Conflict Inbox). The supervisor's accept action states its exact effect: `Accept & reopen` on `Closed` work orders (recorded as a reopen with reason `"late offline entry"`), **`Accept & attach (status unchanged)`** on `Cancelled` work orders or `Retired` assets (attaches time, parts, and notes; status and any PM cycle outcome never change), or `Accept` on other records (applied and noted); `Reject` requires a reason visible to the author (rejected parts issues or returns must be re-charged or credited to an asset or cost centre before leaving the queue). **PM cycle outcomes (6 canonical states; routes are time-trigger only in V1; meter lead is a share of interval, default 10%):** `On time` (emerald `--signal-clear-*`, inside tolerance window of the **governing trigger** on combined PMs), `Early` (cobalt `--signal-focus-*`, before window, not counted on time), `Late` (amber `--signal-amber-*`, work order finished after its own window, not counted on time), `Overdue` (crimson `--signal-redline-*`, **fixed PM only** when a due point passed while the previous work order was still open and no new work order was made), `Skipped` (muted slate `--bg-tray` / `--text-secondary` + required reason by a `Team lead`, `Planner`, or `Supervisor`; cancels any open work order for that cycle — and cancelling a Preventive work order skips its cycle with the same reason — counts as missed; on a floating PM the next cycle counts from the later of the skipped cycle's due point or the skip itself), `Paused` (neutral hairline `--bg-elevated` / `--text-muted`, asset `Out of service` or `In storage`, excluded from compliance; **`Paused` always wins over `Overdue`**; if every asset on a route pauses after its work order was made, Hum cancels the work order and records the cycle as `Paused`). **Parts `shortage` & `Ready` → `Not ready` regression (Parts rules 2 & 5):** Unheld reserved stock shows an inline amber `Shortage` badge on the work order; when stock drops below reserved, the **newest unpicked reservation** loses cover first, becomes a `Shortage`, and reverts its work order from `Ready` back to `Not ready` (`SIG-01` expands `Parts kitted` unmet with link to `Purchase request` or moving a reservation) — **a kit already picked keeps its parts**. **Offline close-out with AI on (WO rules 10 & 11):** Technician records voice/photo offline and marks `Complete` (`Saved on device` → `Queued`); after sync, AI-drafted PCR fields render in `SIG-03` with a cobalt status bar **`Drafted after sync — waiting for technician to confirm`** (automatic closing waits for confirmation; if the technician cannot confirm, anyone whose role may edit that close-out can confirm in their place). **Outside agent changes (AI rule 7):** Default to a `SIG-03` cobalt **`Proposal`** (`Agent: <name>` + `Confirm` / `Dismiss`). Where an admin has granted direct writes for that agent and change type, committed edits show a distinct quiet mono **`Agent`** audit badge (`--bg-elevated` + `1px` `--border-strong` + agent name & timestamp), visually separate from both unconfirmed proposals and human edits; safety content and `Permit or lockout` remain human-only. **Read-only `Viewer` role:** Omits mutation CTAs and edit inputs cleanly rather than rendering walls of disabled controls. **Every role (#51):** each screen shows only the actions the person's roles at the current site allow (see `Role-aware Manage group` and `Asset & location screens by role`); `Your account` lists what they can and can't do in plain words so a hidden action is never a mystery. |
 | **Long Text & Stress** | **80-char WO titles:** Clamp 2 lines in Queue Tray; wrap up to 3 lines on Work Sheet & Mobile (`overflow-wrap: anywhere`). **Deep asset paths:** Middle-truncate (`Dallas Plant 02 › … › Line 3 › Drive Motor M-304`), full path on hover (web) / tap (mobile). **4-digit+ stock/meter counts:** Stack cleanly inside `260px` rails without overlapping badges. **200% iOS Dynamic Type / 2.0× Android scale:** Header telemetry wraps onto a new line, interlock ticks wrap onto 2 rows, and `Pass / Fail` pads grow vertically or stack. **Long vendor names:** Ellipsize before `(2d)` lead time and `+ Purchase request` action. |
@@ -1427,17 +1663,21 @@ Every board, DESIGN.md line and PR uses these people in these roles. A new board
 - **Known M1 mismatches, not yet redrawn** (M1 pages, listed so they get fixed when those pages are next open): #51 draws Dana Reyes as `Supervisor · Dallas Plant 02`; #56 draws Dana Reyes as `Planner` (about 30 labels, plus `Covering planning while Dana is on leave`); #49 invite copy has Dana Reyes adding a Technician (an Admin action).
 
 ### Operational Media Policy
-- **Inside core operational screens (Web, iOS, Android):** Zero fake AI-generated equipment or technician photos. Use the 34 starter orthographic CAD-line SVGs (`SIG-02`) plus 1 fallback datum drawing (`#54`) and real user-captured floor attachments only.
+- **Inside core operational screens (Web, iOS, Android):** Zero fake AI-generated equipment or technician photos. Use the 34 starter orthographic CAD-line SVGs (`SIG-02`) plus 1 fallback datum drawing (`#54`) and real user-captured floor attachments only. Plate illustrations (vector, from the brand kit) are allowed only in empty states and first-run screens; they never replace a CAD-line type drawing or a real photo.
 - **Marketing & landing surfaces (`Persuade` mode):** Generated imagery via `codex-image-generation` is permitted strictly on marketing/landing pages and must remain separate from in-app operational views.
 
 ### Do:
-- **Do** build Web on the `56px` Obsidian Dock (`#111317`) + Alabaster Queue (`#F2F3F6`) + Ceramic Sheet (`#FFFFFF`) + `30px` Obsidian Status Bar shell.
-- **Do** keep Readiness (`Ready` / `Not ready` across readiness checks, `SIG-01`) separate from lifecycle Status across work orders, queues, and Planner cards.
-- **Do** divide procedure steps and PCR rows with `1px` hairlines (`--border-hairline`) and keep Planner's Week full-width via a `Backlog` drawer + `40px` inline AI leveling strip.
-- **Do** enforce `50pt` gloved floor targets (`44pt` iOS min; `48dp` + `8dp` gap Android) and verify Light, OLED Dark (`#0B0D11`), and `200%` Dynamic Type / Android font scale on real Simulator/Emulator builds.
+- **Do** build web on the Porcelain ground with the `72px` top bar and floating nav plate, white content plates, and the `30px` status bar in `--bg-dock`. No permanent side bar.
+- **Do** give each view at most one violet plate, Marigold only on the one primary action in light, and Porcelain for that action in dark.
+- **Do** keep status in its own colours with an icon and a word, on plates only, changing at `0ms`. Keep Readiness separate from lifecycle Status everywhere.
+- **Do** divide rows inside a plate with `1px` hairlines, nest radii, and use recess for inputs, tiles and inner groups.
+- **Do** keep phone primary controls at `56pt` (rows `64pt`, inputs `48pt`; `48dp` + `8dp` gap minimum on Android) and verify light, dark, Reduced Motion and `200%` Dynamic Type / Android font scale on Simulator/Emulator builds.
+- **Do** take every colour, type, radius, spacing, shadow and motion value from `@hum/tokens`. No hex in app code.
 
 ### Don't:
-- **Don't** build a dark full-width SaaS sidebar over flat white tables or nest bordered cards inside bordered cards.
-- **Don't** conflate lifecycle Status with Readiness, float AI sparkles over form inputs, or let Hum AI auto-purchase parts or mutate records without explicit human confirmation (the sole direct-write exception is an outside agent explicitly granted direct writes by an admin per agent and change type, never for safety content or `Permit or lockout` checks).
-- **Don't** animate high-frequency actions (`⌘K`, `J/K`, `1/2`, tab switches), use `ease-in` / `scale(0)`, or run mobile gesture animations on the JS thread.
+- **Don't** add a coloured edge, side stripe or border to a plate, nest a plate in a plate, or put a status pill on the Porcelain ground.
+- **Don't** use Violet, Lilac, Marigold or Porcelain to mean a state, or a status colour as decoration.
+- **Don't** animate status, counts, hours, totals, clocks or list order; don't loop anything for attention; don't stagger app lists; don't animate high-frequency actions (`⌘K`, `J/K`, `1/2`, tab switches); never `ease-in`, `scale(0)` or linear.
+- **Don't** drop the status icon (the deutan rule), use Barlow below `20px`, or set text below `13px`.
+- **Don't** conflate lifecycle Status with Readiness, float AI sparkles over form inputs, or let Hum AI auto-purchase parts or change records without explicit human confirmation (the sole direct-write exception is an outside agent explicitly granted direct writes by an admin per agent and change type, never for safety content or `Permit or lockout` checks).
 - **Don't** port iOS chrome onto Android or hide sync state, offline queue counts, sync conflicts, meter jump warnings, or `-1` zero-stock flags.
