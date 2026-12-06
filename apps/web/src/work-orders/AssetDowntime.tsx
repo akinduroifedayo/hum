@@ -263,6 +263,7 @@ function DowntimeDialog({
             {(control) => (
               <input
                 {...control}
+                className="hum-input"
                 type="datetime-local"
                 value={stop}
                 onChange={(event) => setStop(event.target.value)}
@@ -278,6 +279,7 @@ function DowntimeDialog({
             {(control) => (
               <input
                 {...control}
+                className="hum-input"
                 type="datetime-local"
                 value={restart}
                 onChange={(event) => {
@@ -303,6 +305,7 @@ function DowntimeDialog({
               {(control) => (
                 <textarea
                   {...control}
+                  className="hum-input"
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
                   required

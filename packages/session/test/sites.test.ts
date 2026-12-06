@@ -11,8 +11,10 @@ import {
   type SiteDetails,
   type SitesView,
   siteClock,
+  siteDateTimeInput,
   siteDay,
   siteDayTime,
+  siteInstantOf,
   siteProblem,
   siteStepTime,
 } from "../src/sites.ts";
@@ -203,6 +205,24 @@ describe("siteClock", () => {
     assert.equal(siteClock("2026-12-03T15:42:00Z", "America/Chicago"), "09:42");
     assert.equal(siteClock("2026-12-03T22:05:00Z", "America/Chicago"), "16:05");
     assert.equal(siteClock("2026-12-03T00:07:00Z", "UTC"), "00:07");
+  });
+});
+
+describe("site-local time entry", () => {
+  it("uses the site's midnight and keeps an interval ordered as the date changes", () => {
+    const zone = "America/Chicago";
+    const stop = siteInstantOf("2026-12-03T23:55", zone);
+    const restart = siteInstantOf("2026-12-04T00:15", zone);
+    assert.equal(stop, "2026-12-04T05:55:00.000Z");
+    assert.equal(restart, "2026-12-04T06:15:00.000Z");
+    assert.equal(siteDateTimeInput(restart ?? "", zone), "2026-12-04T00:15");
+  });
+
+  it("refuses a missing or repeated clock minute and impossible calendar dates", () => {
+    const zone = "America/Chicago";
+    assert.equal(siteInstantOf("2026-03-08T02:15", zone), null);
+    assert.equal(siteInstantOf("2026-11-01T01:15", zone), null);
+    assert.equal(siteInstantOf("2026-02-30T10:00", zone), null);
   });
 });
 
