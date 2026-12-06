@@ -8,3 +8,7 @@ The after screenshots show PR head `d22aa75242acfe69e6a801511593fcae45574e9e`. A
 - The matched work order is synthetic WO-0001. It was created through the visible web UI on both revisions. Phone work order detail is after-only because the saved phone baseline had no work order.
 
 See [web checks](verification/web.md) and the [iPhone bundled fonts](verification/ios-font-assets.txt). The PR discussion holds the exact-head PostgreSQL gate and independent verdict.
+
+The seven pairs embedded in the PR use clean frames. Three supplemental iPhone captures are retained for navigation evidence only. Both `02-home-*` frames include the system password-save prompt, and the frame named `04-work-order-detail-dark.png` shows the light palette. Pixel captures covered all eight screens in both themes.
+
+The two supplemental iPhone scanner files show one rendered appearance. See the [independent verdict](verification/independent-verdict.md) for coverage limits.

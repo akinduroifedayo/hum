@@ -1,0 +1,32 @@
+ios/01-signin-dark.png 1206x2622 Sign in to Hum
+ios/01-signin-light.png 1206x2622 Sign in to Hum
+ios/02-home-dark.png 1206x2622 Dallas Plant 02
+ios/02-home-light.png 1206x2622 Dallas Plant 02
+ios/03-work-orders-dark.png 1206x2622 Work orders
+ios/03-work-orders-light.png 1206x2622 Work orders
+ios/04-work-order-detail-dark.png 1206x2622 Enamel verification sample
+ios/04-work-order-detail-light.png 1206x2622 Enamel verification sample
+ios/05-assets-dark.png 1206x2622 Packaging Hall
+ios/05-assets-light.png 1206x2622 Packaging Hall
+ios/06-asset-detail-dark.png 1206x2622 Drive Motor M-304
+ios/06-asset-detail-light.png 1206x2622 Drive Motor M-304
+ios/07-scan-dark.png 1206x2622 Close scanner
+ios/07-scan-light.png 1206x2622 Close scanner
+ios/08-settings-dark.png 1206x2622 Sign out
+ios/08-settings-light.png 1206x2622 Sign out
+android/01-signin-dark.png 1080x2400 Sign in to Hum
+android/01-signin-light.png 1080x2400 Sign in to Hum
+android/02-home-dark.png 1080x2400 Dallas Plant 02
+android/02-home-light.png 1080x2400 Dallas Plant 02
+android/03-work-orders-dark.png 1080x2400 Work orders
+android/03-work-orders-light.png 1080x2400 Work orders
+android/04-work-order-detail-dark.png 1080x2400 Enamel verification sample
+android/04-work-order-detail-light.png 1080x2400 Enamel verification sample
+android/05-assets-dark.png 1080x2400 Packaging Hall
+android/05-assets-light.png 1080x2400 Packaging Hall
+android/06-asset-detail-dark.png 1080x2400 Drive Motor M-304
+android/06-asset-detail-light.png 1080x2400 Drive Motor M-304
+android/07-scan-dark.png 1080x2400 Close scanner
+android/07-scan-light.png 1080x2400 Close scanner
+android/08-settings-dark.png 1080x2400 Sign out
+android/08-settings-light.png 1080x2400 Sign out

@@ -1,0 +1,23 @@
+Sun Dec  6 13:25:30 UTC 2026
+Filesystem        Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s1s1   228Gi    13Gi   7.3Gi    64%    484k   77M    1%   /
+/dev/disk7s1     931Gi   922Gi   9.1Gi   100%     30M   96M   24%   /Volumes/Expansion
+Original exact-head launcher receipt preserved unchanged; PID 47295 was already absent at recovery.
+== Devices ==
+-- iOS 27.2 --
+OK: killing emulator, bye bye
+OK
+
+AVD 'hum-verify-d22aa75-pixel-7' deleted.Closed verified run port 4972.
+Closed verified run port 5972.
+Closed verified run port 54972.
+Closed verified run port 8972.
+Closed verified run port 8974.
+Closed verified run port 5704.
+Closed verified run port 5706.
+Closed verified run port 5707.
+Owned iPhone and Pixel device sets removed. No remaining assigned listeners.
+Clean exact-head independent clone, generated Expo/Gradle caches, temporary files, verifier CocoaPods cache and run-specific DerivedData retired.
+Filesystem        Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s1s1   228Gi    13Gi   7.0Gi    65%    484k   74M    1%   /
+/dev/disk7s1     931Gi   915Gi    17Gi    99%     30M  174M   15%   /Volumes/Expansion
