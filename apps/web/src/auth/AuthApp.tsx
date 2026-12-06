@@ -58,6 +58,7 @@ import { mayManagePeople } from "../people-model.ts";
 import { Shell, type ShellPeople, type ShellSites } from "../shell/Shell.tsx";
 import { type SiteChoices, siteChoices, usableLocale } from "../site-fields.ts";
 import { createSitesApi } from "../sites-api.ts";
+import { createTriageApi } from "../triage-api.ts";
 import { createWorkOrdersApi } from "../work-orders-api.ts";
 import { AuthFrame } from "./AuthFrame.tsx";
 import { ChooseSiteSheet } from "./ChooseSiteSheet.tsx";
@@ -149,7 +150,10 @@ export function AuthApp() {
   const labelsApi = useMemo(() => createLabelsApi(), []);
   const conflicts = useMemo(() => ({ api: createConflictsApi() }), []);
   const flags = useMemo(() => ({ api: createFlagsApi() }), []);
-  const workOrders = useMemo(() => ({ api: createWorkOrdersApi() }), []);
+  const workOrders = useMemo(
+    () => ({ api: createWorkOrdersApi(), triage: createTriageApi() }),
+    [],
+  );
   const documents = useMemo(() => ({ api: createDocumentsApi() }), []);
   const ai = useMemo(() => ({ api: createAiApi() }), []);
   const store = useMemo(browserStore, []);

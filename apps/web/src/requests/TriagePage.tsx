@@ -1,0 +1,1043 @@
+import {
+  nextRequest,
+  type PrioritySetting,
+  rejectStarters,
+  type SiteRequest,
+  siteDayTime,
+  type TriageDecision,
+  titleFromRequest,
+  triageQueue,
+  urgencies,
+  urgencyLabels,
+  urgencyLines,
+  type WorkOrder,
+  type WorkType,
+  workOrderStatusLabels,
+  workTypeLabels,
+  workTypes,
+} from "@hum/session";
+import {
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Row } from "../asset-types/TypeDialogs.tsx";
+import { Icon } from "../shell/Icon.tsx";
+import type { Layout } from "../shell-model.ts";
+import type { TriageApi, TriageResult } from "../triage-api.ts";
+import { triageCopy as words } from "../triage-copy.ts";
+import {
+  type ApproveDraft,
+  age,
+  ago,
+  approveErrors,
+  decidedFirstText,
+  decisionToast,
+  failureReloads,
+  failureText,
+  historyOn,
+  keyAction,
+  mergeTargets,
+  openWorkOn,
+  placeLine,
+  placeName,
+  priorityLines,
+  REASON_MAX,
+  rejectError,
+  searchRequests,
+  type TriageAsset,
+  type TriagePlace,
+  waitingOn,
+  withStarter,
+} from "../triage-model.ts";
+import { mediaContentPath } from "../work-orders-api.ts";
+import { codeOf } from "../work-orders-model.ts";
+import { useTriage } from "./useTriage.ts";
+
+export type Board = "requests" | "work_orders";
+
+/** `Requests N | Work orders M`: shown only to a person who triages (`147`). */
+export function BoardSwitch({
+  board,
+  requests,
+  workOrders,
+  onBoard,
+}: {
+  board: Board;
+  requests: number | null;
+  workOrders: number | null;
+  onBoard: (board: Board) => void;
+}) {
+  return (
+    <fieldset className="hum-segmented triage-board">
+      <legend className="sr-only">{words.switchLabel}</legend>
+      {(["requests", "work_orders"] as const).map((b) => (
+        <button
+          key={b}
+          type="button"
+          aria-pressed={board === b}
+          onClick={() => onBoard(b)}
+        >
+          {b === "requests" ? words.requests : words.workOrders}
+          {(b === "requests" ? requests : workOrders) === null ? null : (
+            <span className="wo-view-count">
+              {b === "requests" ? requests : workOrders}
+            </span>
+          )}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+type Panel = "approve" | "merge" | "reject" | null;
+
+export interface TriagePageProps {
+  api: TriageApi;
+  siteId: string;
+  siteName: string;
+  timeZone: string;
+  orders: readonly WorkOrder[];
+  setting: PrioritySetting | null;
+  assets: readonly TriageAsset[];
+  places: readonly TriagePlace[];
+  online: boolean;
+  layout: Layout;
+  filterRef: RefObject<HTMLInputElement | null>;
+  drawer: { open: boolean; onOpen: () => void; onClose: () => void };
+  notify: (text: string, done?: boolean) => void;
+  /** A decision made a work order, or touched one: reload the board's list. */
+  onDecided: () => void;
+  onOpenOrder: (id: string) => void;
+  boardSwitch: (waiting: number | null) => ReactNode;
+}
+
+export function TriagePage({
+  api,
+  siteId,
+  siteName,
+  timeZone,
+  orders,
+  setting,
+  assets,
+  places,
+  online,
+  layout,
+  filterRef,
+  drawer,
+  notify,
+  onDecided,
+  onOpenOrder,
+  boardSwitch,
+}: TriagePageProps) {
+  const compact = layout === "compact";
+  const { list, reload, decide } = useTriage({
+    api,
+    siteId,
+    online,
+    active: true,
+  });
+  const requests = list.kind === "loading" ? null : list.requests;
+  const now = new Date();
+  const queue = triageQueue(requests ?? [], now, timeZone);
+  const assetById = useMemo(
+    () => new Map(assets.map((a) => [a.id, a])),
+    [assets],
+  );
+  const placeById = useMemo(
+    () => new Map(places.map((p) => [p.id, p])),
+    [places],
+  );
+
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [first, setFirst] = useState<TriageResult | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const searchRef = filterRef;
+  const drawerId = useId();
+
+  const shown = searchRequests(queue.waiting, query, assetById, placeById);
+  const request =
+    (selected === null
+      ? undefined
+      : requests?.find((r) => r.id === selected)) ??
+    (first ? undefined : shown[0]);
+  const current = request ?? null;
+
+  useEffect(() => {
+    if (selected === null && shown[0]) setSelected(shown[0].id);
+  }, [selected, shown]);
+
+  const choose = (id: string) => {
+    setSelected(id);
+    setPanel(null);
+    setProblem(null);
+    setFirst(null);
+    if (compact) drawer.onClose();
+  };
+
+  const send = async (decision: TriageDecision) => {
+    if (!current || sending.current || !online) return;
+    sending.current = true;
+    setBusy(true);
+    setProblem(null);
+    const following = nextRequest(queue.waiting, current.id);
+    const place = placeName(current, assetById, placeById);
+    const result = await decide(current.id, decision);
+    sending.current = false;
+    setBusy(false);
+    if (result.ok) {
+      setPanel(null);
+      notify(decisionToast(result.value, place), true);
+      setSelected(following?.id ?? null);
+      onDecided();
+      return;
+    }
+    if (result.error.error === "request_decided") {
+      setPanel(null);
+      setFirst(
+        result.error.current ?? {
+          request: { ...current, decided_by_name: null },
+          work_order: null,
+        },
+      );
+    } else setProblem(failureText(result.error));
+    if (failureReloads(result.error)) {
+      reload();
+      onDecided();
+    }
+  };
+
+  // Keys: J/K move, A/M/R open a decision, `/` finds (`147`, Keyboard).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing =
+        target !== null &&
+        (target.isContentEditable ||
+          ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+      const action = keyAction(
+        e.key,
+        typing,
+        online,
+        e.metaKey || e.ctrlKey || e.altKey,
+      );
+      if (!action) return;
+      e.preventDefault();
+      if (action === "search") {
+        searchRef.current?.focus();
+        return;
+      }
+      if (action === "next" || action === "previous") {
+        const at = shown.findIndex((r) => r.id === current?.id);
+        const to = shown[action === "next" ? at + 1 : at - 1];
+        if (to) choose(to.id);
+        return;
+      }
+      if (current?.state === "sent" && !first) setPanel(action);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
+
+  const tray = (
+    <>
+      <div className="tray-head">
+        <h2 className="tray-title">
+          <span>
+            {words.requests}
+            <span className="tray-count">{queue.waiting.length}</span>
+          </span>
+          {compact ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary tray-close"
+              aria-label={words.closeQueue}
+              onClick={drawer.onClose}
+            >
+              <Icon id="close" size={16} />
+            </button>
+          ) : null}
+        </h2>
+        {boardSwitch(queue.waiting.length)}
+        <label className="tray-filter wo-search">
+          <Icon id="search" size={14} />
+          <span className="sr-only">{words.searchLabel}</span>
+          <input
+            ref={searchRef}
+            type="search"
+            className="hum-input"
+            placeholder={words.search}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+      </div>
+      <ul className="wo-queue" aria-label={words.queueLabel(siteName)}>
+        {(
+          [
+            [words.beforeToday, queue.before],
+            [words.today, queue.today],
+          ] as const
+        ).map(([label, group]) => {
+          const rows = group.filter((r) => shown.includes(r));
+          if (rows.length === 0) return null;
+          return (
+            <li key={label}>
+              <p className="triage-group">
+                {label}
+                <span className="wo-mono">
+                  {words.oldest(age(rows[0]?.created_at ?? "", now))}
+                </span>
+              </p>
+              <ul className="triage-group-rows">
+                {rows.map((r) => (
+                  <li key={r.id}>
+                    <RequestCard
+                      request={r}
+                      selected={r.id === current?.id}
+                      place={placeLine(r, assetById, placeById)}
+                      openWork={openWorkOn(orders, r.asset_id)[0] ?? null}
+                      now={now}
+                      onOpen={() => choose(r.id)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </li>
+          );
+        })}
+        {shown.length === 0 && requests !== null ? (
+          <li className="tray-empty-hint">
+            {query.trim() ? words.noMatches(query.trim()) : words.emptyTitle}
+          </li>
+        ) : null}
+      </ul>
+      <p className="wo-queue-foot">{words.footer(queue.waiting.length)}</p>
+    </>
+  );
+
+  const rail = current ? (
+    <RequestRail
+      request={current}
+      waiting={queue.waiting}
+      orders={orders}
+      asset={current.asset_id ? assetById.get(current.asset_id) : undefined}
+      place={placeById.get(current.location_id)?.name ?? "—"}
+      now={now}
+      timeZone={timeZone}
+      onOpenOrder={onOpenOrder}
+      onOpenRequest={choose}
+    />
+  ) : null;
+
+  return (
+    <>
+      {compact ? (
+        <>
+          <div
+            className={`tray-scrim${drawer.open ? " is-open" : ""}`}
+            aria-hidden="true"
+            onClick={drawer.onClose}
+          />
+          <aside
+            id={drawerId}
+            className={`shell-tray wo-tray is-drawer${drawer.open ? " is-open" : ""}`}
+            role="dialog"
+            aria-modal="true"
+            aria-label={words.queueLabel(siteName)}
+            inert={!drawer.open}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") drawer.onClose();
+            }}
+          >
+            {tray}
+          </aside>
+        </>
+      ) : (
+        <aside
+          className="shell-tray wo-tray"
+          aria-label={words.queueLabel(siteName)}
+        >
+          {tray}
+        </aside>
+      )}
+      <main className="shell-sheet wo-sheet">
+        <header className="sheet-head wo-head">
+          {compact ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary sheet-tray-button"
+              aria-label={words.openQueue}
+              aria-expanded={drawer.open}
+              aria-controls={drawerId}
+              onClick={drawer.onOpen}
+            >
+              <Icon id="doc" size={14} />
+              {words.queueButton(queue.waiting.length)}
+            </button>
+          ) : null}
+          <h1 className="hum-type-title-section">{words.requests}</h1>
+        </header>
+        <div className="wo-body">
+          {!online ? (
+            <div className="wo-note" role="status">
+              <Icon id="wifi-off" size={16} />
+              <p>{words.noConnection}</p>
+            </div>
+          ) : null}
+          {list.kind === "failed" ? (
+            <div className="wo-note" role="alert">
+              <Icon id="alert" size={16} />
+              <div>
+                <p className="wo-note-title">{words.loadFailedTitle}</p>
+                <p>
+                  {list.at
+                    ? words.lastUpdated(siteDayTime(list.at, timeZone))
+                    : words.loadFailedBody}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={reload}
+              >
+                {words.tryAgain}
+              </button>
+            </div>
+          ) : null}
+          {first ? (
+            <div className="wo-note" role="status">
+              <Icon id="history" size={16} />
+              <div>
+                <p className="wo-note-title">
+                  {decidedFirstText(first, timeZone)}
+                </p>
+                <p>{words.decidedNote}</p>
+              </div>
+              {queue.waiting.length > 0 ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={() =>
+                    choose(
+                      nextRequest(queue.waiting, first.request.id)?.id ??
+                        queue.waiting[0]?.id ??
+                        "",
+                    )
+                  }
+                >
+                  {words.nextRequest}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {problem ? (
+            <div className="wo-note is-redline" role="alert">
+              <Icon id="alert" size={16} />
+              <p>{problem}</p>
+            </div>
+          ) : null}
+          {list.kind === "loading" ? (
+            <div className="wo-page" role="status" aria-busy="true">
+              <span className="sr-only">{words.loading}</span>
+              <span className="skeleton wo-skel-meta" />
+              <span className="skeleton wo-skel-title" />
+              <span className="skeleton wo-skel-block" />
+            </div>
+          ) : current && !first ? (
+            <RequestSheet
+              key={current.id}
+              request={current}
+              asset={
+                current.asset_id ? assetById.get(current.asset_id) : undefined
+              }
+              place={placeLine(current, assetById, placeById)}
+              placeShort={placeName(current, assetById, placeById)}
+              orders={orders}
+              setting={setting}
+              panel={panel}
+              online={online}
+              busy={busy}
+              now={now}
+              timeZone={timeZone}
+              onPanel={(p) => {
+                setPanel(p);
+                setProblem(null);
+              }}
+              onDecide={(d) => void send(d)}
+            />
+          ) : first ? null : (
+            <div className="wo-empty">
+              <Icon id="check-circle" size={24} />
+              <h2 className="hum-type-title-section">{words.emptyTitle}</h2>
+              <p className="hum-type-body">{words.emptyBody}</p>
+              <p className="wo-mono">
+                {words.decidedLine(
+                  queue.decidedToday.approved,
+                  queue.decidedToday.merged,
+                  queue.decidedToday.rejected,
+                )}
+              </p>
+            </div>
+          )}
+          {compact ? rail : null}
+        </div>
+      </main>
+      {compact ? null : (
+        <aside className="shell-rail wo-rail" aria-label={words.railLabel}>
+          {rail}
+        </aside>
+      )}
+    </>
+  );
+}
+
+function RequestCard({
+  request,
+  selected,
+  place,
+  openWork,
+  now,
+  onOpen,
+}: {
+  request: SiteRequest;
+  selected: boolean;
+  place: string;
+  openWork: WorkOrder | null;
+  now: Date;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`wo-card${selected ? " is-selected" : ""}`}
+      aria-current={selected ? "true" : undefined}
+      onClick={onOpen}
+    >
+      <span className="wo-card-line">
+        <span className="wo-code">{place}</span>
+        <span className="wo-mono">{ago(request.created_at, now)}</span>
+      </span>
+      <span className="wo-card-title">{request.description}</span>
+      <span className="wo-card-meta">
+        {[
+          words.photos(request.photos.length),
+          openWork ? words.openWork(codeOf(openWork)) : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </span>
+    </button>
+  );
+}
+
+function RequestSheet({
+  request,
+  asset,
+  place,
+  placeShort,
+  orders,
+  setting,
+  panel,
+  online,
+  busy,
+  now,
+  timeZone,
+  onPanel,
+  onDecide,
+}: {
+  request: SiteRequest;
+  asset: TriageAsset | undefined;
+  place: string;
+  placeShort: string;
+  orders: readonly WorkOrder[];
+  setting: PrioritySetting | null;
+  panel: Panel;
+  online: boolean;
+  busy: boolean;
+  now: Date;
+  timeZone: string;
+  onPanel: (panel: Panel) => void;
+  onDecide: (decision: TriageDecision) => void;
+}) {
+  const [draft, setDraft] = useState<ApproveDraft>(() => ({
+    title: titleFromRequest(request.description),
+    work_type: "corrective",
+    urgency: null,
+  }));
+  const [workOrderId] = useState(() => crypto.randomUUID());
+  const [triedApprove, setTriedApprove] = useState(false);
+  const [target, setTarget] = useState<string | null>(null);
+  const [mergeQuery, setMergeQuery] = useState("");
+  const [triedMerge, setTriedMerge] = useState(false);
+  // The typed reason stays while there is no connection (`147-12`).
+  const [reason, setReason] = useState("");
+  const [triedReject, setTriedReject] = useState(false);
+  const open = openWorkOn(orders, request.asset_id);
+  const decided = request.state !== "sent";
+
+  const approveProblems = triedApprove ? approveErrors(draft) : {};
+  const lines =
+    setting && draft.urgency
+      ? priorityLines(
+          setting,
+          asset?.criticality ?? null,
+          draft.urgency,
+          now,
+          timeZone,
+        )
+      : null;
+  const targets = mergeTargets(orders, request, mergeQuery);
+  const picked = orders.find((w) => w.id === target);
+  const reasonProblem = triedReject ? rejectError(reason) : null;
+
+  const onApprove = (e: FormEvent) => {
+    e.preventDefault();
+    setTriedApprove(true);
+    if (Object.keys(approveErrors(draft)).length > 0 || !draft.urgency) return;
+    onDecide({
+      kind: "approve",
+      work_order_id: workOrderId,
+      title: draft.title,
+      work_type: draft.work_type,
+      urgency: draft.urgency,
+    });
+  };
+  const onMerge = (e: FormEvent) => {
+    e.preventDefault();
+    setTriedMerge(true);
+    if (!target) return;
+    onDecide({ kind: "merge", work_order_id: target });
+  };
+  const onReject = (e: FormEvent) => {
+    e.preventDefault();
+    setTriedReject(true);
+    if (rejectError(reason)) return;
+    onDecide({ kind: "reject", reason });
+  };
+  const cancel = (
+    <button
+      type="button"
+      className="hum-btn hum-btn--secondary"
+      disabled={busy}
+      onClick={() => onPanel(null)}
+    >
+      {words.cancel}
+    </button>
+  );
+
+  return (
+    <article className="wo-page">
+      <div className="wo-title-block">
+        <p className="wo-meta">
+          <span className="wo-pill is-slate">
+            {words.states[request.state]}
+          </span>
+          <span>
+            {words.waitingSince(
+              siteDayTime(request.created_at, timeZone),
+              ago(request.created_at, now),
+            )}
+          </span>
+        </p>
+        <h1 className="wo-title">{place}</h1>
+        <p className="at-help">
+          {request.created_by ? words.fromPerson : words.fromLabel}
+        </p>
+      </div>
+      <section className="wo-plan">
+        <p className="wo-problem-text">{request.description}</p>
+        {request.photos.length > 0 ? (
+          <ul className="wo-photos">
+            {request.photos.map((photo, i) => (
+              <li key={photo.id} className="wo-photo">
+                {photo.verified_at ? (
+                  <a
+                    className="wo-photo-tile"
+                    href={mediaContentPath(photo.id)}
+                    target="_blank"
+                    rel="noopener"
+                    aria-label={words.openPhoto(i + 1)}
+                  >
+                    <img
+                      src={mediaContentPath(photo.id)}
+                      alt={words.photo(i + 1)}
+                      loading="lazy"
+                    />
+                  </a>
+                ) : (
+                  <span className="wo-photo-tile is-waiting">
+                    <Icon id="clock" size={16} />
+                    <span className="sr-only">{words.photoWaiting}</span>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <p className="at-help">{words.requesterSees}</p>
+      </section>
+
+      {decided ? null : panel === null ? (
+        <div className="sheet-actions triage-actions">
+          <button
+            type="button"
+            className="hum-btn hum-btn--primary"
+            disabled={!online}
+            aria-keyshortcuts="A"
+            onClick={() => onPanel("approve")}
+          >
+            {words.approve}
+          </button>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={!online}
+            aria-keyshortcuts="M"
+            onClick={() => onPanel("merge")}
+          >
+            {words.merge}
+          </button>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={!online}
+            aria-keyshortcuts="R"
+            onClick={() => onPanel("reject")}
+          >
+            {words.reject}
+          </button>
+        </div>
+      ) : panel === "approve" ? (
+        <form className="triage-panel" onSubmit={onApprove} noValidate>
+          <h2 className="hum-type-title-section">{words.approveTitle}</h2>
+          <Row
+            label={words.title}
+            help={words.titleHelp}
+            error={approveProblems.title}
+          >
+            {(control) => (
+              <input
+                {...control}
+                className="hum-input"
+                value={draft.title}
+                disabled={busy}
+                onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+              />
+            )}
+          </Row>
+          <Row label={words.workType}>
+            {(control) => (
+              <select
+                {...control}
+                className="hum-input"
+                value={draft.work_type}
+                disabled={busy}
+                onChange={(e) =>
+                  setDraft({ ...draft, work_type: e.target.value as WorkType })
+                }
+              >
+                {workTypes.map((t) => (
+                  <option key={t} value={t}>
+                    {workTypeLabels[t]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Row>
+          <fieldset className="wo-fieldset">
+            <legend className="at-label">{words.urgency}</legend>
+            <div className="wo-urgency">
+              {urgencies.map((u) => (
+                <label key={u} className="wo-urgency-row">
+                  <input
+                    type="radio"
+                    name={`triage-urgency-${request.id}`}
+                    checked={draft.urgency === u}
+                    disabled={busy}
+                    aria-invalid={approveProblems.urgency ? true : undefined}
+                    onChange={() => setDraft({ ...draft, urgency: u })}
+                  />
+                  <span>
+                    <span className="wo-urgency-name">{urgencyLabels[u]}</span>
+                    <span className="at-help">{urgencyLines[u]}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {approveProblems.urgency ? (
+              <p className="hum-field-error at-error">
+                {approveProblems.urgency}
+              </p>
+            ) : null}
+          </fieldset>
+          {lines ? (
+            <div className="wo-priority-card">
+              <span className="wo-priority-tile" aria-hidden="true">
+                {lines.priority}
+              </span>
+              <div className="wo-priority-text">
+                <span className="wo-priority-name">{lines.rule}</span>
+                <span className="wo-priority-within">{lines.finish}</span>
+              </div>
+            </div>
+          ) : null}
+          {open[0] ? (
+            <div className="wo-note" role="note">
+              <Icon id="alert" size={16} />
+              <p>
+                {words.openWorkNote(
+                  placeShort,
+                  codeOf(open[0]),
+                  workOrderStatusLabels[open[0].status],
+                  open[0].priority,
+                )}
+              </p>
+            </div>
+          ) : null}
+          <p className="at-help">{words.startsApproved}</p>
+          <div className="sheet-actions">
+            {cancel}
+            <button
+              type="submit"
+              className="hum-btn hum-btn--primary"
+              disabled={busy || !online}
+              aria-busy={busy ? true : undefined}
+            >
+              {words.approveAndCreate}
+            </button>
+          </div>
+        </form>
+      ) : panel === "merge" ? (
+        <form className="triage-panel" onSubmit={onMerge} noValidate>
+          <h2 className="hum-type-title-section">{words.mergeTitle}</h2>
+          <label className="tray-filter wo-search">
+            <Icon id="search" size={14} />
+            <span className="sr-only">{words.mergeSearchLabel}</span>
+            <input
+              type="search"
+              className="hum-input"
+              placeholder={words.mergeSearch}
+              value={mergeQuery}
+              onChange={(e) => setMergeQuery(e.target.value)}
+            />
+          </label>
+          <fieldset className="wo-fieldset">
+            <legend className="sr-only">{words.mergeTitle}</legend>
+            {(
+              [
+                [words.onThisAsset, targets.onAsset],
+                [words.otherOpen, targets.others],
+              ] as const
+            ).map(([label, rows]) =>
+              rows.length === 0 ? null : (
+                <div key={label} className="wo-urgency">
+                  <p className="at-label">{label}</p>
+                  {rows.map((w) => (
+                    <label key={w.id} className="wo-urgency-row">
+                      <input
+                        type="radio"
+                        name={`triage-merge-${request.id}`}
+                        checked={target === w.id}
+                        disabled={busy}
+                        onChange={() => setTarget(w.id)}
+                      />
+                      <span>
+                        <span className="wo-urgency-name">
+                          {`${codeOf(w)} · ${w.title}`}
+                        </span>
+                        <span className="at-help">
+                          {`${workOrderStatusLabels[w.status]} · Priority ${w.priority}`}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              ),
+            )}
+            {targets.onAsset.length + targets.others.length === 0 ? (
+              <p className="at-help">{words.noOpenWork}</p>
+            ) : null}
+            {triedMerge && !target ? (
+              <p className="hum-field-error at-error">{words.pickTarget}</p>
+            ) : null}
+          </fieldset>
+          {picked ? (
+            <p className="at-help">
+              {words.mergeNote(codeOf(picked), picked.priority)}
+            </p>
+          ) : null}
+          <div className="sheet-actions">
+            {cancel}
+            <button
+              type="submit"
+              className="hum-btn hum-btn--primary"
+              disabled={busy || !online}
+              aria-busy={busy ? true : undefined}
+            >
+              {picked ? words.mergeInto(codeOf(picked)) : words.pickTarget}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <form className="triage-panel" onSubmit={onReject} noValidate>
+          <h2 className="hum-type-title-section">{words.rejectTitle}</h2>
+          <Row label={words.reasonLabel} error={reasonProblem}>
+            {(control) => (
+              <textarea
+                {...control}
+                className="hum-input at-input wo-problem"
+                value={reason}
+                maxLength={REASON_MAX + 50}
+                disabled={busy}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            )}
+          </Row>
+          <fieldset className="wo-fieldset sheet-actions">
+            <legend className="sr-only">{words.starters}</legend>
+            {rejectStarters.map((s) => (
+              <button
+                key={s}
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={busy}
+                onClick={() => setReason(withStarter(reason, s))}
+              >
+                {s}
+              </button>
+            ))}
+          </fieldset>
+          {reason.trim() ? (
+            <section className="wo-note" aria-label={words.preview}>
+              <span className="wo-pill is-slate">{words.states.rejected}</span>
+              <p>{reason.trim()}</p>
+            </section>
+          ) : null}
+          <div className="sheet-actions">
+            {cancel}
+            <button
+              type="submit"
+              className="hum-btn is-destructive"
+              disabled={busy || !online}
+              aria-busy={busy ? true : undefined}
+            >
+              {words.rejectRequest}
+            </button>
+          </div>
+        </form>
+      )}
+    </article>
+  );
+}
+
+function RequestRail({
+  request,
+  waiting,
+  orders,
+  asset,
+  place,
+  now,
+  timeZone,
+  onOpenOrder,
+  onOpenRequest,
+}: {
+  request: SiteRequest;
+  waiting: readonly SiteRequest[];
+  orders: readonly WorkOrder[];
+  asset: TriageAsset | undefined;
+  place: string;
+  now: Date;
+  timeZone: string;
+  onOpenOrder: (id: string) => void;
+  onOpenRequest: (id: string) => void;
+}) {
+  const open = openWorkOn(orders, request.asset_id);
+  const history = historyOn(orders, request.asset_id, now);
+  const others = waitingOn(waiting, request);
+  const orderList = (rows: readonly WorkOrder[]) =>
+    rows.length === 0 ? (
+      words.railNone
+    ) : (
+      <ul className="triage-rail-list">
+        {rows.map((w) => (
+          <li key={w.id} className="triage-rail-item">
+            <button
+              type="button"
+              className="wo-link"
+              onClick={() => onOpenOrder(w.id)}
+            >
+              {`${codeOf(w)} · ${w.title}`}
+            </button>
+            <span className="at-help">
+              {`${workOrderStatusLabels[w.status]} · ${siteDayTime(w.created_at, timeZone)}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+    );
+  return (
+    <div className="wo-rail-inner">
+      <div className="rail-body">
+        <dl className="asset-rail-items">
+          {asset ? (
+            <div>
+              <dt>{words.railAsset}</dt>
+              <dd>{[asset.name, asset.code].filter(Boolean).join(" · ")}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt>{words.railPlace}</dt>
+            <dd>{place}</dd>
+          </div>
+          {asset ? (
+            <>
+              <div>
+                <dt>{words.railOpenWork}</dt>
+                <dd>{orderList(open)}</dd>
+              </div>
+              <div>
+                <dt>{words.railWaiting}</dt>
+                <dd>
+                  {others.length === 0 ? (
+                    words.railNone
+                  ) : (
+                    <ul className="triage-rail-list">
+                      {others.map((r) => (
+                        <li key={r.id} className="triage-rail-item">
+                          <button
+                            type="button"
+                            className="wo-link"
+                            onClick={() => onOpenRequest(r.id)}
+                          >
+                            {r.description}
+                          </button>
+                          <span className="at-help">
+                            {ago(r.created_at, now)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>{words.railHistory}</dt>
+                <dd>{orderList(history)}</dd>
+              </div>
+            </>
+          ) : null}
+        </dl>
+      </div>
+    </div>
+  );
+}
