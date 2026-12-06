@@ -337,37 +337,46 @@ export function WorkOrdersList({
         />
       ) : (
         <Group>
-          {rows.map((w) => (
-            <Press
-              key={w.id}
-              label={`${codeOf(w)}, ${w.title}, ${workOrderStatusLabels[w.status]}`}
-              onPress={() => onOpen(w.id)}
-              style={[styles.row, large && styles.rowStacked]}
-            >
-              <View style={large ? null : styles.fill}>
-                <HumText type="meta" mono color={colors.textSecondary}>
-                  {unbroken(codeOf(w))}
-                </HumText>
-                <HumText type="body-large" color={colors.textPrimary}>
-                  {unbroken(w.title)}
-                </HumText>
-                {data.assets.find((asset) => asset.id === w.asset_id)?.downtime
-                  ?.restarted_at === null ? (
-                  <StoppedSignal />
-                ) : null}
-                <HumText type="body" color={colors.textSecondary}>
-                  {unbroken(
-                    `${placeIn(data, w)} · ${words.priority(w.priority)}`,
-                  )}
-                </HumText>
-                <PlanMetaLine meta={planMeta(w, data.schedule)} />
-              </View>
-              <View style={large ? styles.rowEndStacked : styles.rowEnd}>
-                <StatusChip status={w.status} />
-                <SyncTag order={w} />
-              </View>
-            </Press>
-          ))}
+          {rows.map((w) => {
+            const stopped =
+              data.assets.find((asset) => asset.id === w.asset_id)?.downtime
+                ?.restarted_at === null;
+            return (
+              <Press
+                key={w.id}
+                label={[
+                  codeOf(w),
+                  w.title,
+                  workOrderStatusLabels[w.status],
+                  stopped ? "Asset stopped" : null,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+                onPress={() => onOpen(w.id)}
+                style={[styles.row, large && styles.rowStacked]}
+              >
+                <View style={large ? null : styles.fill}>
+                  <HumText type="meta" mono color={colors.textSecondary}>
+                    {unbroken(codeOf(w))}
+                  </HumText>
+                  <HumText type="body-large" color={colors.textPrimary}>
+                    {unbroken(w.title)}
+                  </HumText>
+                  {stopped ? <StoppedSignal /> : null}
+                  <HumText type="body" color={colors.textSecondary}>
+                    {unbroken(
+                      `${placeIn(data, w)} · ${words.priority(w.priority)}`,
+                    )}
+                  </HumText>
+                  <PlanMetaLine meta={planMeta(w, data.schedule)} />
+                </View>
+                <View style={large ? styles.rowEndStacked : styles.rowEnd}>
+                  <StatusChip status={w.status} />
+                  <SyncTag order={w} />
+                </View>
+              </Press>
+            );
+          })}
         </Group>
       )}
     </View>
