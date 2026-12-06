@@ -198,7 +198,7 @@
   box-sizing: border-box;
   padding: var(--space-md) 14px;
   border-radius: var(--radius-lg);
-  background: var(--hum-obsidian-900);
+  background: var(--bg-dock);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--shadow-float);
   color: var(--text-primary);
@@ -450,7 +450,7 @@
 .sheet-crumbs li + li::before {
   content: "/";
   margin: 0 10px;
-  color: var(--hum-slate-400);
+  color: var(--text-muted);
 }
 .sheet-crumbs [aria-current="page"] {
   color: var(--text-primary);
@@ -720,7 +720,7 @@ button.sync-pill {
   gap: var(--space-sm);
   padding: 10px var(--space-lg) 10px var(--space-md);
   border-radius: var(--radius-md);
-  background: var(--hum-obsidian-900);
+  background: var(--bg-dock);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--shadow-float);
   color: var(--text-primary);
