@@ -394,6 +394,7 @@ function WorkOrderPage({
   const { colors, platform, fontScale, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
+  const stackedFooter = fontScale >= largeTextScale;
   const [step, setStep] = useState<Step>({ kind: "page" });
   const scroll = useRef<ScrollViewInstance>(null);
   const view = useRef({ height: 0, offset: 0, attachments: 0 });
@@ -627,7 +628,7 @@ function WorkOrderPage({
           <View
             style={[
               styles.footer,
-              fontScale >= 1.5 && styles.footerStacked,
+              stackedFooter && styles.footerStacked,
               {
                 paddingBottom: bottomInset + spacing.md,
                 borderTopColor: colors.hairline,
@@ -642,7 +643,7 @@ function WorkOrderPage({
               />
             ) : null}
             {reopenable ? (
-              <View style={styles.fill}>
+              <View style={stackedFooter ? undefined : styles.fill}>
                 <PrimaryButton
                   label={words.reopenAction}
                   onPress={() =>
@@ -655,7 +656,7 @@ function WorkOrderPage({
                 />
               </View>
             ) : rows.length > 0 || closeNote ? (
-              <View style={styles.fill}>
+              <View style={stackedFooter ? undefined : styles.fill}>
                 <PrimaryButton
                   label={words.changeStatus}
                   onPress={() => setStep({ kind: "sheet" })}
@@ -1051,12 +1052,14 @@ function ReasonFrame({
           {title}
         </HumText>
       </View>
-      <ScrollView
-        contentContainerStyle={styles.body}
-        keyboardShouldPersistTaps="handled"
-      >
-        {children}
-      </ScrollView>
+      <View style={styles.reasonViewport}>
+        <ScrollView
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+        >
+          {children}
+        </ScrollView>
+      </View>
       <View
         style={[styles.formFooter, { paddingBottom: bottomInset + spacing.md }]}
       >
@@ -1991,6 +1994,7 @@ const styles = StyleSheet.create({
   assetWork: { gap: spacing.md },
   inset: { marginHorizontal: screenMargin },
   footer: {
+    flexShrink: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
@@ -1998,7 +2002,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  footerStacked: { flexDirection: "column-reverse", alignItems: "stretch" },
+  footerStacked: { flexDirection: "column", alignItems: "stretch" },
   scrim: { flex: 1, backgroundColor: shadows.scrim },
   sheet: {
     gap: spacing.md,
@@ -2015,7 +2019,12 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: radius.pill,
   },
-  formFooter: { paddingHorizontal: screenMargin, gap: spacing.sm },
+  reasonViewport: { flex: 1, overflow: "hidden" },
+  formFooter: {
+    flexShrink: 0,
+    paddingHorizontal: screenMargin,
+    gap: spacing.sm,
+  },
   field: { gap: spacing.unit },
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   input: {
