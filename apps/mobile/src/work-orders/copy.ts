@@ -18,6 +18,7 @@ export type RefusalReasonText =
   | "priority"
   | "permit"
   | "readiness"
+  | "readinessNotAssigned"
   | "shiftOff"
   | "scheduleIncomplete"
   | "needsSchedule"
@@ -104,6 +105,8 @@ export const workOrderCopy = {
       "Permit or lockout wasn’t met when it reached Hum. A person must meet it before work starts.",
     readiness:
       "The readiness checks had already changed, so the change no longer fits.",
+    readinessNotAssigned:
+      "It’s assigned to other people. Its lead, others, crew, a team lead, planner or supervisor mark Permit or lockout.",
     shiftOff: "That shift doesn’t work on the day picked.",
     scheduleIncomplete: "A day needs a shift, and a start time needs a day.",
     needsSchedule: "It needed a day and shift to be Scheduled.",

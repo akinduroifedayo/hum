@@ -8,6 +8,7 @@ import {
   draftProblems,
   emptyDraft,
   isLocked,
+  mayMarkCheckOn,
   mayWorkOn,
   moveFrom,
   moveNeedsDayAndShift,
@@ -1098,7 +1099,18 @@ function ReadinessGroup({
   onChoose: () => void;
 }) {
   const { colors } = useShell();
-  const rows = readinessRowsOf(order, data.may, data.timeZone);
+  // WO rule 8 (#159): on assigned work a Technician marks Permit or lockout
+  // only when the work is theirs.
+  const marks = mayMarkCheckOn(
+    order,
+    "permit_or_lockout",
+    data.personId,
+    data.schedule.crews,
+    data.roles,
+  );
+  const may = (action: Action) =>
+    data.may(action) && (action !== "markPermitOrLockoutCheck" || marks);
+  const rows = readinessRowsOf(order, may, data.timeZone);
   const choose = mayChooseChecksOf(order, data.may);
   if (rows.length === 0 && !choose) return null;
   return (

@@ -170,6 +170,8 @@ export function refusalWhy(
     refusal.detail === "work_order_readiness_choice_status"
   )
     return "readiness";
+  if (refusal.detail === "work_order_readiness_not_assigned")
+    return "readinessNotAssigned";
   const plan = PLAN_REFUSALS[refusal.detail ?? ""];
   if (plan) return plan;
   return "invalid";

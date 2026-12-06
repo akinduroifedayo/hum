@@ -15,6 +15,7 @@ import {
   isShiftWorkingOn,
   type MediaKind,
   mayHere,
+  mayMarkCheckOn,
   mayWorkOn,
   moveFrom,
   moveNeedsDayAndShift,
@@ -441,6 +442,7 @@ export function refusalText(
     case "work_order_permit_not_met":
     case "work_order_readiness_not_applicable":
     case "work_order_readiness_choice_status":
+    case "work_order_readiness_not_assigned":
       return readinessCopy.refused[failure.error](code);
     case "work_order_readiness_role_refused":
     case "work_order_readiness_needs_person":
@@ -492,6 +494,7 @@ export function refusalReloads(failure: WorkOrdersFailure): boolean {
     failure.error === "work_order_permit_not_met" ||
     failure.error === "work_order_readiness_not_applicable" ||
     failure.error === "work_order_readiness_choice_status" ||
+    failure.error === "work_order_readiness_not_assigned" ||
     failure.error === "role_refused" ||
     failure.error === "work_order_not_assigned" ||
     failure.error === "work_order_person_invalid" ||
@@ -578,7 +581,8 @@ export function mayPlan(
 
 /**
  * The person's role rows for this work order: once it is assigned, Start and
- * Complete belong to its lead, others, crew and a Supervisor (WO rule 8).
+ * Complete belong to its lead, others, crew and a Supervisor (WO rule 8), and
+ * a Technician marks Permit or lockout only on work that is theirs (#159).
  */
 export function mayForOrder(
   order: WorkOrder,
@@ -587,8 +591,20 @@ export function mayForOrder(
   crews: readonly SiteCrew[],
 ): (action: Action) => boolean {
   const works = mayWorkOn(order, viewer.personId, crews, viewer.roles);
+  // #159: on assigned work a Technician marks Permit or lockout only when it's theirs.
+  const marks = mayMarkCheckOn(
+    order,
+    "permit_or_lockout",
+    viewer.personId,
+    crews,
+    viewer.roles,
+  );
   return (action) =>
-    action === "startAndCompleteWork" ? works && may(action) : may(action);
+    action === "startAndCompleteWork"
+      ? works && may(action)
+      : action === "markPermitOrLockoutCheck"
+        ? marks && may(action)
+        : may(action);
 }
 
 export interface PlanBlock {

@@ -5,6 +5,7 @@ import {
   applyReadiness,
   isReady,
   mayChooseReadiness,
+  mayMarkCheckOn,
   mayMarkReadiness,
   parseReadinessCommand,
   permitBlocksStart,
@@ -313,5 +314,44 @@ describe("a phone's queued readiness changes (#159)", () => {
     assert.equal(shown.orders[0]?.status, "in_progress");
     assert.equal(shown.orders[0]?.readiness[0]?.met, true);
     assert.equal(shown.orders[0]?.readiness[0]?.marked_by, "t-1");
+  });
+
+  it("narrows Permit or lockout for Technicians to assigned work's people once it is assigned (WO rule 8)", () => {
+    const none = { lead_id: null, assignee_ids: [], crew_id: null };
+    const assigned = { lead_id: "lead", assignee_ids: ["two"], crew_id: "c1" };
+    const crews = [{ id: "c1", member_ids: ["crewie"] }];
+    const tech = ["Technician"] as const;
+    assert.equal(
+      mayMarkCheckOn(none, "permit_or_lockout", "x", crews, tech),
+      true,
+    );
+    for (const who of ["lead", "two", "crewie"])
+      assert.equal(
+        mayMarkCheckOn(assigned, "permit_or_lockout", who, crews, tech),
+        true,
+        who,
+      );
+    assert.equal(
+      mayMarkCheckOn(assigned, "permit_or_lockout", "x", crews, tech),
+      false,
+    );
+    for (const role of ["Team lead", "Planner", "Supervisor"] as const)
+      assert.equal(
+        mayMarkCheckOn(assigned, "permit_or_lockout", "x", crews, [role]),
+        true,
+        role,
+      );
+    assert.equal(
+      mayMarkCheckOn(assigned, "permit_or_lockout", "x", crews, [
+        "Technician",
+        "Planner",
+      ]),
+      true,
+    );
+    assert.equal(mayMarkCheckOn(none, "parts_kitted", "x", crews, tech), false);
+    assert.equal(
+      mayMarkCheckOn(assigned, "parts_kitted", "x", crews, ["Storekeeper"]),
+      true,
+    );
   });
 });

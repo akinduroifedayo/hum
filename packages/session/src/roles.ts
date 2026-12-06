@@ -167,7 +167,8 @@ export const permissions = {
     specLabel: "Mark the permit or lockout check met or not met",
     allowed: ["Technician", "Team lead", "Planner", "Supervisor"],
     specRule: "WO rule 8",
-    specNote: "until assignment narrows it to the technician doing the job",
+    specNote:
+      "on assigned work a Technician only as its lead, another technician on it or a crew member",
   },
   markPartsKittedCheck: {
     specLabel: "Mark the parts kitted check met or not met",

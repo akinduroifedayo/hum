@@ -163,6 +163,7 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_readiness_choice_status",
   "work_order_readiness_needs_person",
   "work_order_readiness_role_refused",
+  "work_order_readiness_not_assigned",
   "work_order_readiness_invalid",
   "work_order_move_invalid",
   "work_order_reason_required",

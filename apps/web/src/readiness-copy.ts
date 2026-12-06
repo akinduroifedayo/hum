@@ -53,6 +53,8 @@ export const readinessCopy = {
       `That check no longer applies to ${code}. Nothing was changed.`,
     work_order_readiness_choice_status: (code: string) =>
       `Checks on ${code} can only be chosen before work starts. Nothing was changed.`,
+    work_order_readiness_not_assigned: (code: string) =>
+      `Only the people on ${code}, a team lead, planner or supervisor mark Permit or lockout. Nothing was changed.`,
   },
   noConnection: "No connection. Readiness changes need Hum.",
 } as const;

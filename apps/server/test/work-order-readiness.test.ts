@@ -98,8 +98,26 @@ async function setUp() {
     });
   const move = (role: Role, id: string, kind: string, from: string) =>
     call(role, "POST", `/api/work-orders/${id}/${kind}`, { from });
+  // WO rule 7 (#157): Scheduled work has a day and a shift.
+  let shiftId: string | null = null;
   const toScheduled = async (id: string) => {
+    shiftId ??= (
+      (
+        await call("Admin", "POST", `/api/sites/${site.id}/shifts`, {
+          name: "Day shift",
+          start_time: "06:00",
+          end_time: "14:00",
+          rotation_kind: "weekly",
+          days_of_week: [1, 2, 3, 4, 5],
+          effective_on: "2026-11-30",
+        })
+      ).body as unknown as { id: string }
+    ).id;
     await move("Planner", id, "plan", "approved");
+    await call("Planner", "PATCH", `/api/work-orders/${id}`, {
+      scheduled_day: "2026-12-07",
+      scheduled_shift_id: shiftId,
+    });
     await move("Planner", id, "schedule", "planned");
   };
   const trail = async (id: string) =>
@@ -405,4 +423,38 @@ test("a phone with no signal meets the permit or lockout check and starts the wo
       "Change not applied",
     ],
   );
+});
+
+test("on assigned work a Technician marks Permit or lockout only when it's theirs (WO rule 8)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const order = await s.create();
+  await s.applies("Planner", order.id, "permit_or_lockout", true);
+  const assigned = await s.call(
+    "Planner",
+    "PATCH",
+    `/api/work-orders/${order.id}`,
+    {
+      lead_id: s.people.get("Team lead"),
+    },
+  );
+  assert.equal(assigned.status, 200);
+
+  const refused = await s.mark(
+    "Technician",
+    order.id,
+    "permit_or_lockout",
+    true,
+  );
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.error, "work_order_readiness_not_assigned");
+  const met = await s.mark("Team lead", order.id, "permit_or_lockout", true);
+  assert.equal(met.status, 200);
+
+  await s.call("Planner", "PATCH", `/api/work-orders/${order.id}`, {
+    assignee_ids: [s.people.get("Technician")],
+  });
+  const back = await s.mark("Technician", order.id, "permit_or_lockout", false);
+  assert.equal(back.status, 200);
+  assert.equal(back.body.work_order.readiness[0]?.marked_by_role, "Technician");
 });

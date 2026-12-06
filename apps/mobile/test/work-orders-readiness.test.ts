@@ -6,6 +6,7 @@ import { after, describe, it } from "node:test";
 import {
   type Action,
   can,
+  mayMarkCheckOn,
   moveFrom,
   type ReadinessCheck,
   type Role,
@@ -342,6 +343,42 @@ describe("readiness on the phone (#159)", () => {
       "You marked Parts kitted met on WO-0041 on this phone at 10:52. The readiness checks had already changed, so the change no longer fits. Nothing else changed.",
     );
     store.close();
+  });
+
+  it("on assigned work, gives a Technician Mark met on Permit or lockout only when it's theirs (WO rule 8)", () => {
+    const plan = { lead_id: "lead", assignee_ids: [], crew_id: "c1" };
+    const crews = [{ id: "c1", member_ids: ["crewie"] }];
+    const order = {
+      status: "scheduled" as const,
+      readiness: [check("permit_or_lockout")],
+    };
+    const label = (who: string, role: Role) => {
+      const marks = mayMarkCheckOn(plan, "permit_or_lockout", who, crews, [
+        role,
+      ]);
+      const may = (a: Action) =>
+        as(role)(a) && (a !== "markPermitOrLockoutCheck" || marks);
+      return readinessRowsOf(order, may, CHICAGO)[0]?.action?.label ?? null;
+    };
+    assert.equal(label("someone", "Technician"), null);
+    assert.equal(label("lead", "Technician"), "Mark met");
+    assert.equal(label("crewie", "Technician"), "Mark met");
+    assert.equal(label("someone", "Team lead"), "Mark met");
+    assert.equal(
+      refusalWhy(
+        {
+          change_id: "c1",
+          reason: "invalid",
+          detail: "work_order_readiness_not_assigned",
+          move: null,
+          priority: null,
+          readiness: null,
+          made_at: "2026-12-06T16:52:00.000Z",
+        },
+        [],
+      ),
+      "readinessNotAssigned",
+    );
   });
 
   it("keeps readiness words out of the glossary's banned list: never Blocked or Gated", () => {

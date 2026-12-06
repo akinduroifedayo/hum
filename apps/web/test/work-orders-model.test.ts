@@ -18,6 +18,7 @@ import {
   type WorkOrderEvent,
   withWorkType,
 } from "@hum/session";
+import { readinessRows } from "../src/readiness-model.ts";
 import { workOrdersCopy } from "../src/work-orders-copy.ts";
 import {
   activityNote,
@@ -884,6 +885,45 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
         .map((o) => o.kind)
         .includes("start"),
       "unassigned work stays open to every role that starts work",
+    );
+  });
+
+  it("hides Mark met on Permit or lockout from a Technician not on assigned work (#159)", () => {
+    const assigned = order({
+      status: "scheduled",
+      lead_id: DANA,
+      readiness: [
+        {
+          check: "permit_or_lockout",
+          met: false,
+          note: null,
+          applied_by_name: "Pat Planner",
+          applied_by_role: "Planner",
+          applied_at: "2026-12-06T08:00:00.000Z",
+          marked_by: null,
+          marked_by_name: null,
+          marked_by_role: null,
+          marked_at: null,
+        },
+      ],
+    });
+    const action = (who: string, role: Role) =>
+      readinessRows(
+        assigned,
+        mayForOrder(
+          assigned,
+          as(role),
+          { personId: who, roles: [role] },
+          crews,
+        ),
+        "UTC",
+      )[0]?.action;
+    assert.equal(action(MARCO, "Technician"), null);
+    assert.equal(action(DANA, "Technician"), "mark");
+    assert.equal(action(MARCO, "Team lead"), "mark");
+    assert.equal(
+      refusalText({ error: "work_order_readiness_not_assigned" }, "WO-1", null),
+      "Only the people on WO-1, a team lead, planner or supervisor mark Permit or lockout. Nothing was changed.",
     );
   });
 

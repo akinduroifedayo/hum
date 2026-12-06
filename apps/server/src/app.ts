@@ -257,6 +257,7 @@ const WORK_ORDER_STATUS = {
     409
   >),
   work_order_not_assigned: 403,
+  work_order_readiness_not_assigned: 403,
   id_taken: 409,
   priority_setting_changed: 409,
   invalid: 400,

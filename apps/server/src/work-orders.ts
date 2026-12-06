@@ -13,6 +13,7 @@ import {
   isWorkOrderRefusal,
   isWorkType,
   type Media,
+  mayMarkCheckOn,
   mayWorkOn,
   mediaOf,
   moveNeedsDayAndShift,
@@ -423,9 +424,12 @@ export async function applyReadinessCommand(
     site_id: string;
     status: WorkOrder["status"];
     readiness: unknown;
+    lead_id: string | null;
+    assignee_ids: string[];
+    crew_id: string | null;
   }>(
-    `SELECT w.site_id, w.status, w.readiness FROM work_order w
-     JOIN site s ON s.id = w.site_id
+    `SELECT w.site_id, w.status, w.readiness, w.lead_id, w.assignee_ids, w.crew_id
+     FROM work_order w JOIN site s ON s.id = w.site_id
      WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
     [personId, id],
@@ -438,6 +442,19 @@ export async function applyReadinessCommand(
   if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
   const action = readinessActionFor(command);
   if (!mayDo(held, action)) return { error: "role_refused" };
+  // WO rule 8: on assigned work a Technician marks Permit or lockout only
+  // when the work is theirs (#159 after #157).
+  if (
+    command.kind === "readiness_mark" &&
+    !mayMarkCheckOn(
+      workOrderPlanOf(current),
+      command.check,
+      personId,
+      await crewsOf(tx.client, current.site_id),
+      heldList(held),
+    )
+  )
+    return { error: "work_order_readiness_not_assigned" };
   if (command.kind === "readiness_mark") {
     const problem = readinessNoteProblem(command.note);
     if (problem) return { error: "invalid", field: "note", problem };

@@ -1,5 +1,11 @@
 import { isObject } from "./parse.ts";
 import { type Action, can, isRole, type Role } from "./roles.ts";
+import {
+  hasAssignment,
+  isAssignedTo,
+  type SiteCrew,
+  type WorkOrderPlan,
+} from "./schedule.ts";
 import { isLocked, type WorkOrderStatus } from "./work-order-lifecycle.ts";
 
 /**
@@ -71,6 +77,27 @@ export function mayMarkReadiness(
   check: ReadinessCheckName,
 ): boolean {
   return roles.some((r) => can(r, readinessMarkAction[check]));
+}
+
+/**
+ * WO rule 8 (#159 after #157): once work is assigned, a Technician marks
+ * Permit or lockout only on work that is theirs (its lead, one of its others
+ * or its crew), the same people who may start it. Team leads, Planners and
+ * Supervisors at the site, and every role on unassigned work, keep the row.
+ */
+export function mayMarkCheckOn(
+  plan: Pick<WorkOrderPlan, "lead_id" | "assignee_ids" | "crew_id">,
+  check: ReadinessCheckName,
+  personId: string,
+  crews: readonly Pick<SiteCrew, "id" | "member_ids">[],
+  roles: readonly Role[],
+): boolean {
+  const onTheJob = !hasAssignment(plan) || isAssignedTo(plan, personId, crews);
+  return roles.some(
+    (r) =>
+      can(r, readinessMarkAction[check]) &&
+      (onTheJob || check !== "permit_or_lockout" || r !== "Technician"),
+  );
 }
 
 /** One applicable check, with who picked it and who last marked it. */

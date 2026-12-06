@@ -11,6 +11,10 @@
 -- Only a person marks a check or picks which apply, never Hum, an import, a
 -- sensor feed or an agent (`work_order_readiness_needs_person`), and only in
 -- a role the role table allows for that check (`work_order_readiness_role_refused`).
+-- Once work is assigned (0027, WO rule 8), a Technician marks Permit or
+-- lockout only as its lead, one of its others or a member of its crew
+-- (`work_order_readiness_not_assigned`); this migration reads those columns
+-- and `site_crew`, so it runs after 0027.
 -- Which checks apply changes only while the work order is Requested,
 -- Approved, Planned or Scheduled (`work_order_readiness_choice_status`), and
 -- nothing changes on a Closed or Cancelled one (`work_order_locked`).
@@ -116,6 +120,18 @@ BEGIN
   FOREACH key IN ARRAY marked LOOP
     IF role IS NULL OR NOT role = ANY (hum_readiness_mark_roles(key)) THEN
       RAISE EXCEPTION 'work_order_readiness_role_refused';
+    END IF;
+    -- WO rule 8: on assigned work a Technician marks Permit or lockout only
+    -- when it's theirs, the same people who may start it (0027).
+    IF key = 'permit_or_lockout' AND role = 'Technician'
+       AND (OLD.lead_id IS NOT NULL OR jsonb_array_length(OLD.assignee_ids) > 0
+            OR OLD.crew_id IS NOT NULL)
+       AND OLD.lead_id IS DISTINCT FROM actor::uuid
+       AND NOT OLD.assignee_ids ? actor
+       AND NOT EXISTS (SELECT 1 FROM site_crew c
+                       WHERE c.id = OLD.crew_id AND c.deleted_at IS NULL
+                         AND c.member_ids ? actor) THEN
+      RAISE EXCEPTION 'work_order_readiness_not_assigned';
     END IF;
   END LOOP;
 

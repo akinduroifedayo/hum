@@ -58,6 +58,8 @@ describe("work order readiness in the database (#159)", () => {
   let close = async () => {};
   let siteId = "";
   let hallId = "";
+  let orgId = "";
+  let shiftId = "";
 
   before(async () => {
     ({ pool, close } = await freshDatabase());
@@ -86,6 +88,18 @@ describe("work order readiness in the database (#159)", () => {
         name: "Hall 1",
       });
       siteId = site.id;
+      orgId = org.id;
+      // WO rule 7 (#157): Scheduled work has a day and a shift.
+      const shift = await createRecord<RecordFields>(tx, "site_shift", {
+        site_id: site.id,
+        name: "Day shift",
+        start_time: "06:00",
+        end_time: "14:00",
+        rotation_kind: "weekly",
+        days_of_week: [1, 2, 3, 4, 5],
+        effective_on: "2026-11-30",
+      });
+      shiftId = shift.id;
       hallId = hall.id;
     });
   });
@@ -139,7 +153,12 @@ describe("work order readiness in the database (#159)", () => {
   const move = (id: string, status: string, reason = "") =>
     as(PAT, "Planner", async (tx) => {
       if (reason) await setReason(tx, reason);
-      return updateRecord<WorkOrder>(tx, "work_order", id, { status });
+      return updateRecord<WorkOrder>(tx, "work_order", id, {
+        status,
+        ...(status === "scheduled"
+          ? { scheduled_day: "2026-12-07", scheduled_shift_id: shiftId }
+          : {}),
+      });
     });
 
   const refusal = async (p: Promise<unknown>, name: string) =>
@@ -333,5 +352,66 @@ describe("work order readiness in the database (#159)", () => {
       write(PAT, "Planner", order.id, { parts_kitted: { met: true } }),
       "work_order_locked",
     );
+  });
+
+  it("lets a Technician mark Permit or lockout on assigned work only as its lead, others or crew (WO rule 8)", async () => {
+    const worker = (name: string) =>
+      as(SETUP, null, async (tx) => {
+        const p = await createRecord<RecordFields>(tx, "person", {
+          organisation_id: orgId,
+          name,
+        });
+        await createRecord(tx, "site_member", {
+          site_id: siteId,
+          person_id: p.id,
+          roles: ["Technician"],
+        });
+        return p.id;
+      });
+    const lead = await worker("Lee Lead");
+    const crewie = await worker("Cam Crew");
+    const other = await worker("Oli Other");
+    const crew = await as(SETUP, null, (tx) =>
+      createRecord<RecordFields>(tx, "site_crew", {
+        site_id: siteId,
+        name: "Belt crew",
+        member_ids: JSON.stringify([crewie]),
+      }),
+    );
+    const order = await newOrder();
+    await write(PAT, "Planner", order.id, {
+      permit_or_lockout: { met: false },
+    });
+    // Unassigned work: any Technician at the site.
+    await write(other, "Technician", order.id, {
+      permit_or_lockout: { met: true },
+    });
+    await as(PAT, "Planner", (tx) =>
+      updateRecord(tx, "work_order", order.id, { lead_id: lead }),
+    );
+    await refusal(
+      write(other, "Technician", order.id, {
+        permit_or_lockout: { met: false },
+      }),
+      "work_order_readiness_not_assigned",
+    );
+    const back = await write(lead, "Technician", order.id, {
+      permit_or_lockout: { met: false, note: "Lock moved" },
+    });
+    assert.equal(back.readiness.permit_or_lockout?.marked_by, lead);
+    // Team leads, Planners and Supervisors keep the row on anyone's work.
+    await write(other, "Team lead", order.id, {
+      permit_or_lockout: { met: true },
+    });
+    await write(PAT, "Supervisor", order.id, {
+      permit_or_lockout: { met: false },
+    });
+    await as(PAT, "Planner", (tx) =>
+      updateRecord(tx, "work_order", order.id, { crew_id: crew.id }),
+    );
+    const byCrew = await write(crewie, "Technician", order.id, {
+      permit_or_lockout: { met: true },
+    });
+    assert.equal(byCrew.readiness.permit_or_lockout?.marked_by, crewie);
   });
 });

@@ -1241,7 +1241,7 @@ function WorkOrderSheet({
       )}
       <Readiness
         order={order}
-        may={may}
+        may={mayForOrder(order, may, viewer, plan.crews)}
         online={online}
         timeZone={timeZone}
         onMarkMet={onMarkMet}
