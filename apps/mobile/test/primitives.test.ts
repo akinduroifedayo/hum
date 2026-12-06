@@ -18,16 +18,16 @@ describe("phone core buttons", () => {
     );
   });
 
-  it("uses the token fills in light and OLED dark", () => {
+  it("uses the token fills in light and dark", () => {
     assert.equal(
       buttonLook(humTheme.light, "light", "primary", "default", normal)
         .backgroundColor,
-      "#111317",
+      "#F5BD54",
     );
     assert.equal(
       buttonLook(humTheme.dark, "dark", "primary", "default", normal)
         .backgroundColor,
-      "#2563EB",
+      "#F7F3EC",
     );
     assert.equal(
       buttonLook(humTheme.light, "light", "ai-confirm", "default", normal)
@@ -46,11 +46,11 @@ describe("phone core buttons", () => {
       "default",
       normal,
     );
-    assert.equal(sec.backgroundColor, "#1C222D");
-    assert.equal(sec.borderColor, "rgba(255, 255, 255, 0.16)");
+    assert.equal(sec.backgroundColor, "#2C2638");
+    assert.equal(sec.borderColor, "rgba(238, 228, 255, 0.26)");
   });
 
-  it("is 44pt tall, dims to 45% when disabled and rings focus 2px in focus colour", () => {
+  it("is 56pt tall, dims to 45% when disabled and rings focus 2px in focus colour", () => {
     const d = buttonLook(
       humTheme.light,
       "light",
@@ -58,7 +58,7 @@ describe("phone core buttons", () => {
       "disabled",
       normal,
     );
-    assert.equal(d.minHeight, 44);
+    assert.equal(d.minHeight, 56);
     assert.equal(d.opacity, 0.45);
     assert.equal(
       buttonLook(humTheme.light, "light", "primary", "focus-visible", normal)
@@ -91,7 +91,7 @@ describe("phone inputs", () => {
     for (const s of controlStates.input) inputLook(humTheme.light, s);
     assert.equal(inputLook(humTheme.light, "error").errorColor, "#D92D20");
     assert.equal(inputLook(humTheme.dark, "error").borderColor, "#F87171");
-    assert.equal(inputLook(humTheme.light, "default").minHeight, 44);
+    assert.equal(inputLook(humTheme.light, "default").minHeight, 48);
   });
 });
 
