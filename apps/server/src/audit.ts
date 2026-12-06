@@ -567,9 +567,14 @@ async function readNames(
   };
   for (const row of rows)
     for (const value of [row.before_value, row.after_value])
-      for (const [column, entry] of Object.entries(value ?? {}))
-        if (readsNames(row.table_name, column) || column === "nameplate_ai")
-          collect(entry);
+      for (const [column, entry] of Object.entries(value ?? {})) {
+        if (readsNames(row.table_name, column)) collect(entry);
+        if (column !== "nameplate_ai") continue;
+        for (const field of parseNameplateLedger(entry)?.fields ?? []) {
+          collect(nameplateFieldId(field.key));
+          collect(field.read);
+        }
+      }
   if (ids.size === 0) return new Map();
   const res = await db.query<{
     id: string;

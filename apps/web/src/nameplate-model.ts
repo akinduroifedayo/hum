@@ -128,7 +128,13 @@ function withoutMarked(form: NameplateForm): AssetDraft {
   for (const [key, text] of Object.entries(read.filled) as Array<
     [NameplateKey, string]
   >)
-    if (draftValue(next, key) === text) next = withValue(next, key, "");
+    if (key !== "asset_type" && draftValue(next, key) === text)
+      next = withValue(next, key, "");
+  if (
+    next.typeId === read.filled.asset_type &&
+    !Object.values(next.fields).some((value) => value.trim() !== "")
+  )
+    return withValue(next, "asset_type", "");
   return next;
 }
 

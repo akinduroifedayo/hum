@@ -24,7 +24,7 @@ export const nameplateCopy = {
   panel: "Nameplate photo",
   startTitle: "Start from a nameplate photo",
   startBody:
-    "Hum reads the make, model, serial number and ratings, and shows where it read each one. You check them before anything is saved.",
+    "Hum reads the make, model, serial number and ratings, and shows where it read each one. You check them before adding the asset.",
   choosePhoto: "Choose photo",
   orDrop: "or drop it here",
   hint: "Best results: the whole plate, straight on, no glare. JPG, PNG or HEIC.",
@@ -44,11 +44,11 @@ export const nameplateCopy = {
   bannerTitle: (read: number) =>
     `Hum read ${fields(read)} from the nameplate photo`,
   bannerBody:
-    "They’re a proposal, marked AI. Check each against the photo and fix any that’s wrong. Nothing is saved until you confirm.",
+    "They’re a proposal, marked AI. Check each against the photo and fix any that’s wrong. Hum adds the asset when you confirm.",
   bannerMarked: (marked: number) =>
     marked === 0
-      ? "None are marked AI now. Nothing is saved until you add the asset."
-      : `${marked} ${marked === 1 ? "is" : "are"} still marked AI. Check each against the photo and fix any that’s wrong. Nothing is saved until you confirm.`,
+      ? "None are marked AI now. Review the fields before adding the asset."
+      : `${marked} ${marked === 1 ? "is" : "are"} still marked AI. Check each against the photo and fix any that’s wrong. Hum adds the asset when you confirm.`,
   clear: "Clear what Hum read",
   clearedTitle: "You cleared what Hum read",
   clearedBody: "Every field is yours to fill in.",

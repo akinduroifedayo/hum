@@ -157,6 +157,22 @@ describe("the nameplate photo panel", () => {
     assert.equal(fieldMarkOf(form, "make"), null);
   });
 
+  it("keeps the type and manually edited ratings when removing suggestions", () => {
+    const edited = run(reading(), answered(), type("field:speed", "1765"));
+    const actions: NameplateAction[] = [
+      { kind: "clear" },
+      { kind: "remove" },
+      { kind: "photo", photo },
+    ];
+    for (const action of actions) {
+      const next = run(edited, action);
+      assert.equal(next.draft.typeId, "motor");
+      assert.equal(next.draft.fields.speed, "1765");
+      assert.equal(next.draft.fields.duty, "");
+      assert.equal(marksOf(next).size, 0);
+    }
+  });
+
   it("skips type fields when the person chose another type, and an unknown proposed type", () => {
     const pump = { ...motor, id: "pump", name: "Pump", fields: [] };
     const form = run(

@@ -121,6 +121,7 @@ export function AssetForm({
   const [reads, setReads] = useState<boolean | null>(null);
   const [paired, setPaired] = useState<number | null>(null);
   const readSeq = useRef(0);
+  const photoSeq = useRef(0);
   const reader = useRef<AbortController | null>(null);
   const [parentQuery, setParentQuery] = useState("");
   const [problems, setProblems] = useState<AssetProblems>({});
@@ -232,7 +233,13 @@ export function AssetForm({
       live = false;
     };
   }, [withPhoto, assets.online, nameplateAvailability]);
-  useEffect(() => () => reader.current?.abort(), []);
+  useEffect(
+    () => () => {
+      photoSeq.current += 1;
+      reader.current?.abort();
+    },
+    [],
+  );
   const photoUrl = plate.panel.kind === "photo" ? plate.panel.photo.url : null;
   useEffect(
     () => () => {
@@ -274,28 +281,38 @@ export function AssetForm({
       });
   };
   const choosePhoto = async (file: File) => {
+    const seq = ++photoSeq.current;
     reader.current?.abort();
     const photo = await platePhotoOf(file);
+    if (seq !== photoSeq.current) {
+      if (photo) URL.revokeObjectURL(photo.url);
+      return;
+    }
+    reader.current?.abort();
     if (!photo) {
       dispatch({ kind: "undecodable" });
       return;
     }
     dispatch({ kind: "photo", photo });
+    const lastRead = readSeq.current;
     let canRead = reads;
     if (canRead === null && assets.online) {
       const avail = await assets.nameplateAvailability();
+      if (seq !== photoSeq.current) return;
       if (avail.ok) {
         canRead = avail.value.reading;
         setReads(canRead);
       }
     }
-    if (canRead === true && assets.online) read(photo);
+    if (canRead === true && assets.online && lastRead === readSeq.current)
+      read(photo);
   };
   const stopReading = () => {
     reader.current?.abort();
     dispatch({ kind: "stop" });
   };
   const removePhoto = () => {
+    photoSeq.current += 1;
     reader.current?.abort();
     dispatch({ kind: "remove" });
   };

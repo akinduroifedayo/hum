@@ -647,6 +647,12 @@ describe("adding an asset from a nameplate reading (#178)", () => {
       after: "Typed Make",
       nameplate: "cleared",
     });
+    assert.deepEqual(fieldOf(entry, "Seal type"), {
+      name: "Seal type",
+      before: "Packing",
+      after: null,
+      nameplate: "cleared",
+    });
   });
 
   it("refuses a reading another person made or made at another site, and adds nothing", async () => {
