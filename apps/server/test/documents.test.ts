@@ -779,6 +779,21 @@ describe("the audit trail (Doc rule 8, Foundation rule 13)", () => {
     assert.equal(added.actorRole, "Planner");
     const noted = entries.find((e) => e.action === "Marked Needs update");
     assert.equal(noted.actorRole, "Technician");
+    assert.deepEqual(noted.fields, [
+      { name: "Note", before: null, after: "Wrong torque" },
+    ]);
+    const viewer = await call(
+      as("Viewer"),
+      "GET",
+      `/api/sites/${s.id}/audit?table=asset&record=${s.asset}&activity=Documents`,
+    );
+    assert.equal(viewer.status, 200);
+    assert.ok(
+      (viewer.body.entries as Answer[]).some(
+        (e) => e.action === "Document added",
+      ),
+    );
+    assert.ok(!JSON.stringify(viewer.body).includes("Wrong torque"));
     const trail = await call(
       as("Admin"),
       "GET",
@@ -794,9 +809,24 @@ describe("the audit trail (Doc rule 8, Foundation rule 13)", () => {
 
   it("shows an asset type's document entries on the type, company-wide", async () => {
     const s = await site("Type Audit Plant");
-    await add(companyManager, { kind: "asset_type", id: s.type }, "Type sheet");
+    const doc = await add(
+      companyManager,
+      { kind: "asset_type", id: s.type },
+      "Type sheet",
+    );
+    const note = await call(
+      as("Technician"),
+      "POST",
+      `/api/documents/${doc.id}/notes`,
+      {
+        version_id: doc.version,
+        note: "Model number corrected",
+      },
+    );
+    assert.equal(note.status, 201);
+    const admin = (await h.signIn(h.admin)).token;
     const trail = await call(
-      as("Admin"),
+      admin,
       "GET",
       `/api/sites/${s.id}/audit?kind=Documents`,
     );
@@ -810,5 +840,20 @@ describe("the audit trail (Doc rule 8, Foundation rule 13)", () => {
     assert.equal(added.table, "asset_type");
     assert.equal(added.companyWide, true);
     assert.equal(added.companyRole, true);
+    assert.ok(JSON.stringify(trail.body).includes("Model number corrected"));
+    const siteAdmin = await call(
+      as("Admin"),
+      "GET",
+      `/api/sites/${s.id}/audit?kind=Documents`,
+    );
+    assert.equal(siteAdmin.status, 200);
+    assert.ok(
+      (siteAdmin.body.entries as Answer[]).some(
+        (e) => e.action === "Document added",
+      ),
+    );
+    assert.ok(
+      !JSON.stringify(siteAdmin.body).includes("Model number corrected"),
+    );
   });
 });

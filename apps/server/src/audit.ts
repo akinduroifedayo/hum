@@ -275,6 +275,10 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   const me = sql.add(viewer.personId);
   const seesAll = sql.add(mayDo(viewer.held, "settleAnyConflict"));
   const handles = sql.add(mayDo(viewer.held, "handleEquipmentFlag"));
+  const editsSiteDocuments = sql.add(mayDo(viewer.held, "editDocuments"));
+  const editsCompanyDocuments = sql.add(
+    mayDo({ company: viewer.held.company, site: [] }, "editDocuments"),
+  );
   return `
   raw AS (
     SELECT e.*,
@@ -310,6 +314,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       ) AS changed
     FROM audit_entry e
     WHERE e.organisation_id = ${org}::uuid
+      AND (e.table_name <> 'document_note'
+        OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean
+                ELSE ${editsSiteDocuments}::boolean END)
       AND ((e.site_id = ${site}::uuid
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'label_print', 'equipment_flag', 'work_order', 'media',
                                  'document', 'document_version', 'document_note'))
