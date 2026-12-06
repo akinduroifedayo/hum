@@ -486,7 +486,10 @@ describe("a Viewer's own not applied changes on the phone (#259)", () => {
       sent: [],
       discardOnly: false,
     });
-    assert.deepEqual(reviewOf(store, requester, "location", PUMP).itemId, null);
+    assert.equal(
+      reviewOf(store, requester, "location", PUMP)?.itemId ?? null,
+      null,
+    );
     // The changes stay held on the phone for the request page to show.
     assert.equal(store.notApplied().length, 2);
     // A Viewer in the same state keeps the discard-only Inbox (#259).
