@@ -1,0 +1,846 @@
+import { createHash, createHmac, randomBytes } from "node:crypto";
+import {
+  type ActorTx,
+  createRecord,
+  type RecordFields,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import {
+  isMediaRefusal,
+  type LabelKind,
+  type LabelRef,
+  labelToken,
+  type MediaError,
+  type MediaParts,
+  type NewRequest,
+  type PublicLabel,
+  parseLabelToken,
+  partCountOf,
+  partLengthOf,
+  type RequestCode,
+  type RequestDecision,
+  type RequestForm,
+  type RequestPlace,
+  type RequestSendError,
+  type RequestSent,
+  type RequestState,
+  type RequestStatus,
+  type SiteRequest,
+  type SiteRequestSettings,
+  type WorkOrderStatus,
+} from "@hum/session";
+import pg, { type Pool, type PoolClient } from "pg";
+import {
+  actAs,
+  type HeldRoles,
+  heldList,
+  mayDo,
+  mayEditSite,
+  rolesAt,
+  siteVisibleTo,
+} from "./access.ts";
+import type { MediaFile, MediaService } from "./media.ts";
+
+/**
+ * Requests by QR (#167). The public routes take a label token or a request
+ * token and nothing else that names a record, and answer only what the form
+ * or the status page shows.
+ *
+ * Actor: someone with no account sends as `request:<request id>`, so the
+ * request, its photos and every part of them carry that author, and the
+ * database's "only the author adds a part" rule keeps one request's photos
+ * apart from another's. A person signed in at the site sends as themselves.
+ */
+
+/** Requests an hour from one address at one site, across all its labels. Fixed, not a setting. */
+export const REQUESTS_PER_ADDRESS = 30;
+
+/** The cookie that counts one browser's requests (`request_limit_per_device`). */
+export const DEVICE_COOKIE = "hum_requester";
+
+const HOUR_MS = 60 * 60 * 1000;
+const DEVICE = /^[A-Za-z0-9_-]{22}$/;
+
+/** Who sent a public request, as far as Hum can tell. */
+export interface RequestCaller {
+  /** The signed-in person, when the request carried a live session. */
+  personId: string | null;
+  /** The device cookie's value (`newDevice()` made one when it was missing). */
+  device: string;
+  /** The client's address: the socket's, or a trusted proxy's word. */
+  address: string;
+}
+
+export type RequestsError =
+  | { error: "not_found" }
+  | { error: "not_allowed" }
+  | { error: "bad_request" };
+
+export interface RequestsService {
+  /** What opening a label comes to for this caller. */
+  label(personId: string | null, ref: LabelRef): Promise<PublicLabel>;
+  /** Sends a request; the same id and words again answer the same, once. */
+  send(
+    caller: RequestCaller,
+    input: NewRequest,
+  ): Promise<RequestSent | RequestSendError>;
+  /** The request a token names, or null for any token Hum doesn't hold. */
+  status(token: string): Promise<RequestStatus | null>;
+  photoParts(token: string, id: string): Promise<MediaParts | MediaError>;
+  putPhotoPart(
+    token: string,
+    id: string,
+    index: number,
+    bytes: Uint8Array,
+    sha256: string,
+  ): Promise<MediaParts | MediaError>;
+  /** A verified photo of the token's own request. */
+  photo(token: string, id: string): Promise<MediaFile | MediaError>;
+  /** Bytes `start` to `end` inclusive of a photo `photo` answered. */
+  read(id: string, start: number, end: number): Promise<Uint8Array>;
+  /** The site's requests for its readers; a Requester's own only. */
+  list(
+    personId: string,
+    siteId: string,
+  ): Promise<SiteRequest[] | RequestsError>;
+  /** Every label at the site, for its Admin's `QR codes` list. */
+  codes(
+    personId: string,
+    siteId: string,
+  ): Promise<RequestCode[] | RequestsError>;
+  /** An Admin pauses or resumes one label. */
+  pause(
+    personId: string,
+    ref: LabelRef,
+    paused: boolean,
+  ): Promise<RequestCode | RequestsError>;
+}
+
+/** A fresh device id for a browser with no device cookie. */
+export function newDevice(): string {
+  return randomBytes(16).toString("base64url");
+}
+
+export function isDevice(value: string | undefined): value is string {
+  return value !== undefined && DEVICE.test(value);
+}
+
+type Db = Pool | PoolClient;
+
+/** A label's answer that opens no form, as `PublicLabel` and `RequestSendError` both say it. */
+type Closed =
+  | { outcome: "unknown" | "sign_in_required" | "no_access" }
+  | { outcome: "paused"; form: RequestForm };
+
+interface LabelRow extends SiteRequestSettings {
+  id: string;
+  site_id: string;
+  site_name: string;
+  time_zone: string;
+  name: string;
+  code: string;
+  location_id: string;
+  parent_id: string | null;
+  requests_paused: boolean;
+}
+
+/** The live record a label names, with its site's request settings. */
+async function labelRow(db: Db, ref: LabelRef): Promise<LabelRow | null> {
+  const place = ref.kind === "asset" ? "r.location_id" : "r.id AS location_id";
+  const res = await db.query<LabelRow>(
+    `SELECT r.id::text, r.site_id::text, s.name AS site_name, s.time_zone,
+            r.name, r.code, ${place}, r.parent_id::text, r.requests_paused,
+            s.request_sign_in_required, s.request_limit_per_code,
+            s.request_limit_per_device, s.request_photo_limit
+     FROM ${ref.kind === "asset" ? "asset" : "location"} r
+     JOIN site s ON s.id = r.site_id
+     WHERE r.id = $1::uuid AND r.deleted_at IS NULL AND s.deleted_at IS NULL`,
+    [ref.id],
+  );
+  return res.rows[0] ?? null;
+}
+
+/** The names above a label's record, outermost first: locations, then parent assets. */
+async function pathOf(
+  db: Db,
+  kind: LabelKind,
+  row: { location_id: string; parent_id: string | null },
+): Promise<string[]> {
+  const res = await db.query<{ names: string[] }>(
+    `WITH RECURSIVE
+       places AS (
+         SELECT id, parent_id, name, 0 AS depth FROM location
+         WHERE id = $1::uuid
+         UNION ALL
+         SELECT l.id, l.parent_id, l.name, p.depth + 1
+         FROM location l JOIN places p ON l.id = p.parent_id),
+       owners AS (
+         SELECT id, parent_id, name, 0 AS depth FROM asset WHERE id = $2::uuid
+         UNION ALL
+         SELECT a.id, a.parent_id, a.name, o.depth + 1
+         FROM asset a JOIN owners o ON a.id = o.parent_id)
+     SELECT array(SELECT name FROM places ORDER BY depth DESC)
+            || array(SELECT name FROM owners ORDER BY depth DESC) AS names`,
+    [
+      kind === "asset" ? row.location_id : row.parent_id,
+      kind === "asset" ? row.parent_id : null,
+    ],
+  );
+  return res.rows[0]?.names ?? [];
+}
+
+async function formOf(
+  db: Db,
+  ref: LabelRef,
+  row: LabelRow,
+): Promise<RequestForm> {
+  return {
+    site: row.site_name,
+    place: {
+      kind: ref.kind,
+      name: row.name,
+      code: row.code,
+      path: await pathOf(db, ref.kind, row),
+    },
+    photo_limit: row.request_photo_limit,
+  };
+}
+
+/**
+ * How a caller stands at a label's site: `reader` reads its records,
+ * `member` holds some role there (a Requester), `outsider` holds none.
+ */
+async function standing(
+  db: Db,
+  personId: string | null,
+  siteId: string,
+): Promise<
+  { kind: "reader" | "member"; held: HeldRoles } | { kind: "outsider" }
+> {
+  if (personId === null) return { kind: "outsider" };
+  const visible = await db.query(
+    `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+    [personId, siteId],
+  );
+  if (visible.rows.length === 0) return { kind: "outsider" };
+  const held = await rolesAt(db, personId, siteId);
+  if (mayDo(held, "readSiteRecords")) return { kind: "reader", held };
+  return heldList(held).length > 0
+    ? { kind: "member", held }
+    : { kind: "outsider" };
+}
+
+/** Rows a label, device or address sent in the last hour, oldest first. */
+async function sentInLastHour(
+  db: Db,
+  where: string,
+  params: unknown[],
+): Promise<Date[]> {
+  const res = await db.query<{ created_at: Date }>(
+    `SELECT created_at FROM request
+     WHERE ${where} AND created_at > now() - interval '1 hour'
+     ORDER BY created_at`,
+    params,
+  );
+  return res.rows.map((r) => r.created_at);
+}
+
+/** When `limit` is reached, the time the oldest counted send turns an hour old. */
+function freeAt(sent: Date[], limit: number): string | null {
+  if (sent.length < limit) return null;
+  const oldest = sent[sent.length - limit] as Date;
+  return new Date(oldest.getTime() + HOUR_MS).toISOString();
+}
+
+function labelWhere(ref: LabelRef): string {
+  return ref.kind === "asset"
+    ? "asset_id = $1::uuid"
+    : "location_id = $1::uuid AND asset_id IS NULL";
+}
+
+async function lock(tx: ActorTx, key: string): Promise<void> {
+  await tx.client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+    [key],
+  );
+}
+
+const sha256Hex = (text: string | Uint8Array) =>
+  createHash("sha256").update(text).digest("hex");
+
+/** The install's own secret, from its identity: the key for links and hashes. */
+async function installKey(db: Db): Promise<string> {
+  const res = await db.query<{ id: string }>("SELECT id::text FROM sync_epoch");
+  const id = res.rows[0]?.id;
+  if (!id) throw new Error("sync_epoch is empty; run the migrations");
+  return id;
+}
+
+/** A request's link token: unguessable without the key, the same for the same id. */
+function tokenFor(key: string, requestId: string): string {
+  return createHmac("sha256", key)
+    .update(`request-link:${requestId}`)
+    .digest()
+    .subarray(0, 16)
+    .toString("base64url");
+}
+
+/** A salted hash of a device id or address; the raw value is never stored. */
+function keyedHash(key: string, purpose: string, value: string): string {
+  return createHmac("sha256", key).update(`${purpose}:${value}`).digest("hex");
+}
+
+function refusal(err: unknown): string | null {
+  return err instanceof pg.DatabaseError && err.code === "P0001"
+    ? err.message
+    : null;
+}
+
+interface PhotoRow {
+  id: string;
+  site_id: string;
+  byte_size: string;
+  part_size: number;
+  part_count: number;
+  mime_type: string;
+  digest: string;
+  verified_at: Date | null;
+  created_by: string;
+}
+
+async function received(db: Db, id: string): Promise<number[]> {
+  const res = await db.query<{ part_index: number }>(
+    "SELECT part_index FROM media_part WHERE media_id = $1 AND data IS NOT NULL ORDER BY part_index",
+    [id],
+  );
+  return res.rows.map((r) => r.part_index);
+}
+
+/** The photo `id` of the request a token names, or null. */
+async function photoOf(
+  db: Db,
+  token: string,
+  id: string,
+  lockRow = "",
+): Promise<PhotoRow | null> {
+  const res = await db.query<PhotoRow>(
+    `SELECT m.id::text, m.site_id::text, m.byte_size, m.part_size, m.part_count,
+            m.mime_type, m.digest, m.verified_at, m.created_by
+     FROM media m JOIN request r ON r.id = m.request_id
+     WHERE r.token_hash = $1 AND m.id = $2::uuid
+       AND m.deleted_at IS NULL AND m.purged_at IS NULL ${lockRow}`,
+    [sha256Hex(token), id],
+  );
+  return res.rows[0] ?? null;
+}
+
+/** A JPEG starts with its Start Of Image marker. */
+function isJpegStart(bytes: Uint8Array): boolean {
+  return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+}
+
+interface RequestRow {
+  id: string;
+  asset_id: string | null;
+  location_id: string;
+  description: string;
+  state: RequestState;
+  work_order_id: string | null;
+  reject_reason: string | null;
+  decided_at: Date | null;
+  created_at: Date;
+  created_by: string;
+}
+
+const REQUEST_COLUMNS = `r.id::text, r.asset_id::text, r.location_id::text,
+  r.description, r.state, r.work_order_id::text, r.reject_reason,
+  r.decided_at, r.created_at, r.created_by`;
+
+export function createRequestsService({
+  pool,
+  media,
+}: {
+  pool: Pool;
+  /** Reads a photo's bytes once this service has checked the token. */
+  media: Pick<MediaService, "read">;
+}): RequestsService {
+  /** The label's answer before any limit: who may send, and whether it is paused. */
+  async function gate(
+    db: Db,
+    personId: string | null,
+    ref: LabelRef,
+  ): Promise<
+    | { open: false; answer: Closed }
+    | {
+        open: true;
+        row: LabelRow;
+        form: RequestForm;
+        as: string | null;
+        reader: boolean;
+      }
+  > {
+    const row = await labelRow(db, ref);
+    if (!row) return { open: false, answer: { outcome: "unknown" } };
+    const who = await standing(db, personId, row.site_id);
+    if (who.kind === "outsider" && row.request_sign_in_required)
+      return {
+        open: false,
+        answer: {
+          outcome: personId === null ? "sign_in_required" : "no_access",
+        },
+      };
+    const form = await formOf(db, ref, row);
+    if (row.requests_paused)
+      return { open: false, answer: { outcome: "paused", form } };
+    return {
+      open: true,
+      row,
+      form,
+      as: who.kind === "outsider" ? null : (personId as string),
+      reader: who.kind === "reader",
+    };
+  }
+
+  async function existing(
+    tx: ActorTx,
+    key: string,
+    input: NewRequest,
+    ref: LabelRef,
+  ): Promise<RequestSent | RequestSendError | null> {
+    const found = await tx.client.query<{
+      token_hash: string;
+      description: string;
+      asset_id: string | null;
+      location_id: string;
+    }>(
+      "SELECT token_hash, description, asset_id::text, location_id::text FROM request WHERE id = $1",
+      [input.id],
+    );
+    const row = found.rows[0];
+    if (!row) return null;
+    const token = tokenFor(key, input.id);
+    const same =
+      row.token_hash === sha256Hex(token) &&
+      row.description === input.description &&
+      (ref.kind === "asset"
+        ? row.asset_id === ref.id
+        : row.asset_id === null && row.location_id === ref.id);
+    if (!same) return { error: "request_id_taken" };
+    const photos = await tx.client.query<{
+      id: string;
+      verified_at: Date | null;
+    }>(
+      "SELECT id::text, verified_at FROM media WHERE request_id = $1 ORDER BY created_at, id",
+      [input.id],
+    );
+    return {
+      token,
+      photos: await Promise.all(
+        photos.rows.map(async (p) => ({
+          id: p.id,
+          received: await received(tx.client, p.id),
+          verified_at: p.verified_at?.toISOString() ?? null,
+        })),
+      ),
+    };
+  }
+
+  async function send(
+    caller: RequestCaller,
+    input: NewRequest,
+    ref: LabelRef,
+  ): Promise<RequestSent | RequestSendError> {
+    const opened = await gate(pool, caller.personId, ref);
+    if (!opened.open) return { error: opened.answer.outcome };
+    const { row } = opened;
+    if (input.photos.length > row.request_photo_limit)
+      return { error: "too_many_photos", limit: row.request_photo_limit };
+    const sizes = await pool.query<{ max_file_bytes: string }>(
+      "SELECT max_file_bytes FROM site WHERE id = $1",
+      [row.site_id],
+    );
+    const largest = Number(sizes.rows[0]?.max_file_bytes);
+    if (input.photos.some((p) => p.byte_size > largest))
+      return { error: "file_too_large", max_file_bytes: largest };
+
+    const actor = opened.as ?? `request:${input.id}`;
+    return withActor(pool, actor, async (tx) => {
+      const key = await installKey(tx.client);
+      const device = keyedHash(key, "device", caller.device);
+      const address = keyedHash(key, "address", caller.address);
+      // One send of an id at a time, then one per label, device and address,
+      // always in this order, so two sends can never both pass a limit.
+      await lock(tx, `request-id:${input.id}`);
+      const again = await existing(tx, key, input, ref);
+      if (again) return again;
+      await lock(tx, `request-label:${ref.kind}:${ref.id}`);
+      await lock(tx, `request-device:${row.site_id}:${device}`);
+      await lock(tx, `request-address:${row.site_id}:${address}`);
+
+      // Read again under the locks: an Admin may have just changed them.
+      const settings = await tx.client.query<SiteRequestSettings>(
+        `SELECT request_limit_per_code, request_limit_per_device
+         FROM site WHERE id = $1`,
+        [row.site_id],
+      );
+      const limits = settings.rows[0] as SiteRequestSettings;
+      const label = freeAt(
+        await sentInLastHour(tx.client, labelWhere(ref), [ref.id]),
+        limits.request_limit_per_code,
+      );
+      if (label)
+        return {
+          error: "label_limit",
+          limit: limits.request_limit_per_code,
+          free_at: label,
+        } as const;
+      const phone = freeAt(
+        await sentInLastHour(
+          tx.client,
+          "site_id = $1::uuid AND device_hash = $2",
+          [row.site_id, device],
+        ),
+        limits.request_limit_per_device,
+      );
+      if (phone)
+        return {
+          error: "device_limit",
+          limit: limits.request_limit_per_device,
+          free_at: phone,
+        } as const;
+      const network = freeAt(
+        await sentInLastHour(tx.client, "site_id = $1::uuid AND ip_hash = $2", [
+          row.site_id,
+          address,
+        ]),
+        REQUESTS_PER_ADDRESS,
+      );
+      if (network) return { error: "network_limit", free_at: network } as const;
+
+      const token = tokenFor(key, input.id);
+      try {
+        await tx.client.query("SAVEPOINT request_send");
+        await createRecord(tx, "request", {
+          id: input.id,
+          site_id: row.site_id,
+          asset_id: ref.kind === "asset" ? ref.id : null,
+          location_id: row.location_id,
+          description: input.description,
+          token_hash: sha256Hex(token),
+          device_hash: device,
+          ip_hash: address,
+        });
+        for (const photo of input.photos)
+          await createRecord(tx, "media", {
+            id: photo.id,
+            site_id: row.site_id,
+            request_id: input.id,
+            kind: "photo",
+            mime_type: "image/jpeg",
+            byte_size: photo.byte_size,
+            part_size: photo.part_size,
+            part_count: partCountOf(photo.byte_size, photo.part_size),
+            digest: photo.digest,
+          });
+      } catch (err) {
+        await tx.client.query("ROLLBACK TO SAVEPOINT request_send");
+        if (err instanceof pg.DatabaseError && err.code === "23505")
+          return {
+            error: "invalid",
+            field: "photos",
+            problem: "bad_photo",
+          } as const;
+        const code = refusal(err);
+        if (code === "request_paused") return { error: "paused" } as const;
+        if (code === "request_sign_in_required")
+          return { error: "sign_in_required" } as const;
+        if (code === "request_place_missing")
+          return { error: "unknown" } as const;
+        throw err;
+      }
+      return {
+        token,
+        photos: input.photos.map((p) => ({
+          id: p.id,
+          received: [],
+          verified_at: null,
+        })),
+      };
+    });
+  }
+
+  return {
+    async label(personId, ref) {
+      const opened = await gate(pool, personId, ref);
+      if (!opened.open) return opened.answer;
+      if (opened.reader) return { outcome: "open" };
+      const limit = opened.row.request_limit_per_code;
+      const free = freeAt(
+        await sentInLastHour(pool, labelWhere(ref), [ref.id]),
+        limit,
+      );
+      return free
+        ? { outcome: "label_limit", form: opened.form, limit, free_at: free }
+        : { outcome: "form", form: opened.form };
+    },
+
+    send: (caller, input) => {
+      const ref = parseLabelToken(input.label);
+      return ref
+        ? send(caller, input, ref)
+        : Promise.resolve({ error: "unknown" });
+    },
+
+    async status(token) {
+      const found = await pool.query<
+        RequestRow & {
+          site_name: string;
+          time_zone: string;
+          work_order_status: WorkOrderStatus | null;
+        }
+      >(
+        `SELECT ${REQUEST_COLUMNS}, s.name AS site_name, s.time_zone,
+                w.status AS work_order_status
+         FROM request r JOIN site s ON s.id = r.site_id
+         LEFT JOIN work_order w ON w.id = r.work_order_id
+         WHERE r.token_hash = $1 AND r.deleted_at IS NULL`,
+        [sha256Hex(token)],
+      );
+      const r = found.rows[0];
+      if (!r) return null;
+      const ref: LabelRef = r.asset_id
+        ? { kind: "asset", id: r.asset_id }
+        : { kind: "location", id: r.location_id };
+      const place = await pool.query<{
+        name: string;
+        code: string;
+        location_id: string;
+        parent_id: string | null;
+      }>(
+        ref.kind === "asset"
+          ? "SELECT name, code, location_id::text, parent_id::text FROM asset WHERE id = $1"
+          : "SELECT name, code, id::text AS location_id, parent_id::text FROM location WHERE id = $1",
+        [ref.id],
+      );
+      const p = place.rows[0];
+      if (!p) return null;
+      const photos = await pool.query<{ id: string; verified: boolean }>(
+        `SELECT id::text, verified_at IS NOT NULL AS verified FROM media
+         WHERE request_id = $1 AND deleted_at IS NULL AND purged_at IS NULL
+         ORDER BY created_at, id`,
+        [r.id],
+      );
+      const placeOf: RequestPlace = {
+        kind: ref.kind,
+        name: p.name,
+        code: p.code,
+        path: await pathOf(pool, ref.kind, p),
+      };
+      return {
+        site: { name: r.site_name, time_zone: r.time_zone },
+        place: placeOf,
+        label: labelToken(ref),
+        description: r.description,
+        sent_at: r.created_at.toISOString(),
+        photos: photos.rows,
+        decision: decisionOf(r),
+      };
+    },
+
+    async photoParts(token, id) {
+      const photo = await photoOf(pool, token, id);
+      if (!photo) return { error: "not_found" };
+      return {
+        received: await received(pool, id),
+        verified_at: photo.verified_at?.toISOString() ?? null,
+      };
+    },
+
+    async putPhotoPart(token, id, index, bytes, sha256) {
+      const found = await photoOf(pool, token, id);
+      if (!found) return { error: "not_found" };
+      try {
+        // As the photo's own author, so the database's author rule holds.
+        return await withActor(pool, found.created_by, async (tx) => {
+          const row = await photoOf(tx.client, token, id, "FOR UPDATE OF m");
+          if (!row) return { error: "not_found" } as const;
+          if (
+            !Number.isSafeInteger(index) ||
+            index < 0 ||
+            index >= row.part_count
+          )
+            return { error: "part_out_of_range" } as const;
+          if (
+            bytes.length !==
+            partLengthOf(index, Number(row.byte_size), row.part_size)
+          )
+            return { error: "part_size_wrong" } as const;
+          if (sha256Hex(bytes) !== sha256)
+            return { error: "part_hash_wrong" } as const;
+          if (index === 0 && !isJpegStart(bytes))
+            return { error: "media_invalid" } as const;
+          const stored = await tx.client.query<{ sha256: string }>(
+            "SELECT sha256 FROM media_part WHERE media_id = $1 AND part_index = $2",
+            [id, index],
+          );
+          const held = stored.rows[0];
+          if (held && held.sha256 !== sha256)
+            return { error: "part_mismatch" } as const;
+          if (!held && !row.verified_at)
+            await tx.client.query(
+              `INSERT INTO media_part (site_id, media_id, part_index, byte_size, sha256, data)
+               VALUES ($1, $2, $3, $4, $5, $6)`,
+              [row.site_id, id, index, bytes.length, sha256, bytes],
+            );
+          const parts = await received(tx.client, id);
+          if (row.verified_at || parts.length < row.part_count)
+            return {
+              received: parts,
+              verified_at: row.verified_at?.toISOString() ?? null,
+            };
+          const verified = await updateRecord<
+            RecordFields & { verified_at: Date }
+          >(tx, "media", id, { verified_at: new Date() });
+          return {
+            received: parts,
+            verified_at: verified.verified_at.toISOString(),
+          };
+        });
+      } catch (err) {
+        const code = refusal(err);
+        if (code && isMediaRefusal(code)) return { error: code };
+        throw err;
+      }
+    },
+
+    async photo(token, id) {
+      const row = await photoOf(pool, token, id);
+      if (!row) return { error: "not_found" };
+      if (!row.verified_at) return { error: "media_not_verified" };
+      return {
+        id: row.id,
+        kind: "photo",
+        mime_type: row.mime_type,
+        byte_size: Number(row.byte_size),
+        digest: row.digest,
+        verified_at: row.verified_at.toISOString(),
+      };
+    },
+
+    read: (id, start, end) => media.read(id, start, end),
+
+    async list(personId, siteId) {
+      const visible = await pool.query(
+        `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+        [personId, siteId],
+      );
+      if (visible.rows.length === 0) return { error: "not_found" };
+      const held = await rolesAt(pool, personId, siteId);
+      const all = mayDo(held, "readSiteRecords");
+      if (!all && !heldList(held).includes("Requester"))
+        return { error: "not_found" };
+      const res = await pool.query<
+        RequestRow & { photos: { id: string; verified_at: string | null }[] }
+      >(
+        `SELECT ${REQUEST_COLUMNS},
+                coalesce((SELECT json_agg(json_build_object('id', m.id, 'verified_at', m.verified_at)
+                                          ORDER BY m.created_at, m.id)
+                          FROM media m WHERE m.request_id = r.id
+                            AND m.deleted_at IS NULL AND m.purged_at IS NULL), '[]') AS photos
+         FROM request r
+         WHERE r.site_id = $1::uuid AND r.deleted_at IS NULL
+           AND ($2::boolean OR r.created_by = $3)
+         ORDER BY r.created_at DESC, r.id`,
+        [siteId, all, personId],
+      );
+      return res.rows.map((r) => ({
+        id: r.id,
+        asset_id: r.asset_id,
+        location_id: r.location_id,
+        description: r.description,
+        state: r.state,
+        work_order_id: r.work_order_id,
+        reject_reason: r.reject_reason,
+        decided_at: r.decided_at?.toISOString() ?? null,
+        created_at: r.created_at.toISOString(),
+        created_by: r.created_by.startsWith("request:") ? null : r.created_by,
+        photos: r.photos.map((p) => ({
+          id: p.id,
+          verified_at:
+            p.verified_at === null
+              ? null
+              : new Date(p.verified_at).toISOString(),
+        })),
+      }));
+    },
+
+    async codes(personId, siteId) {
+      const held = await adminAt(pool, personId, siteId);
+      if ("error" in held) return held;
+      const res = await pool.query<RequestCode>(
+        `SELECT 'asset' AS kind, id::text, name, code, requests_paused AS paused
+         FROM asset WHERE site_id = $1::uuid AND deleted_at IS NULL
+         UNION ALL
+         SELECT 'location', id::text, name, code, requests_paused
+         FROM location WHERE site_id = $1::uuid AND deleted_at IS NULL
+         ORDER BY code, id`,
+        [siteId],
+      );
+      return res.rows;
+    },
+
+    async pause(personId, ref, paused) {
+      return withActor(pool, personId, async (tx) => {
+        const row = await labelRow(tx.client, ref);
+        if (!row) return { error: "not_found" } as const;
+        const held = await adminAt(tx.client, personId, row.site_id);
+        if ("error" in held) return held;
+        if (row.requests_paused !== paused) {
+          await actAs(tx, held, "editSites");
+          await updateRecord(tx, ref.kind, ref.id, { requests_paused: paused });
+        }
+        return {
+          kind: ref.kind,
+          id: ref.id,
+          name: row.name,
+          code: row.code,
+          paused,
+        };
+      });
+    },
+  };
+}
+
+/** An Admin of the site: who may change its request settings and pause its labels. */
+async function adminAt(
+  db: Db,
+  personId: string,
+  siteId: string,
+): Promise<HeldRoles | RequestsError> {
+  const visible = await db.query(
+    `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+    [personId, siteId],
+  );
+  if (visible.rows.length === 0) return { error: "not_found" };
+  const held = await rolesAt(db, personId, siteId);
+  if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+  return mayEditSite(held) ? held : { error: "not_allowed" };
+}
+
+function decisionOf(
+  r: RequestRow & { work_order_status: WorkOrderStatus | null },
+): RequestDecision {
+  if (r.state === "sent" || !r.decided_at) return { state: "sent" };
+  if (r.state === "rejected")
+    return {
+      state: "rejected",
+      decided_at: r.decided_at.toISOString(),
+      reason: r.reject_reason ?? "",
+    };
+  return {
+    state: r.state,
+    decided_at: r.decided_at.toISOString(),
+    work_order_status: r.work_order_status ?? "approved",
+  };
+}

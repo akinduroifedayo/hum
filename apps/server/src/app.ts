@@ -23,6 +23,7 @@ import {
   isAiMode,
   isClient,
   isDeviceId,
+  isRequestToken,
   isUnits,
   type LabelError,
   type LinkError,
@@ -40,10 +41,12 @@ import {
   parseFlagCommand,
   parseLabelPrintRequest,
   parseLabelToken,
+  parseNewRequest,
   parsePriorityChange,
   parsePrioritySetting,
   parseRoleChange,
   parseWorkOrderMove,
+  type RequestSendError,
   SESSION_STATUS_PATH,
   type SessionView,
   type SetupField,
@@ -105,6 +108,13 @@ import type { LocationsService } from "./locations.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
 import type { PeopleService } from "./people.ts";
+import {
+  DEVICE_COOKIE,
+  isDevice,
+  newDevice,
+  type RequestsError,
+  type RequestsService,
+} from "./requests.ts";
 import type { SitesService } from "./sites.ts";
 import { AccessEnded, type SyncService } from "./sync.ts";
 import {
@@ -259,8 +269,29 @@ const MEDIA_STATUS = {
   not_found: 404,
 } as const satisfies Record<MediaError["error"], ContentfulStatusCode>;
 
-/** A media part's path; the one write that carries raw bytes, not JSON. */
-const MEDIA_PART_PATH = /^\/api\/media\/[^/]+\/parts\/[^/]+$/;
+const REQUEST_SEND_STATUS = {
+  invalid: 400,
+  unknown: 404,
+  paused: 409,
+  sign_in_required: 401,
+  no_access: 403,
+  label_limit: 429,
+  device_limit: 429,
+  network_limit: 429,
+  too_many_photos: 422,
+  file_too_large: 413,
+  request_id_taken: 409,
+} as const satisfies Record<RequestSendError["error"], ContentfulStatusCode>;
+
+const REQUESTS_STATUS = {
+  bad_request: 400,
+  not_allowed: 403,
+  not_found: 404,
+} as const satisfies Record<RequestsError["error"], ContentfulStatusCode>;
+
+/** The writes that carry raw bytes, not JSON: a media part, a request's photo part. */
+const MEDIA_PART_PATH =
+  /^\/api\/(media|public\/requests\/[^/]+\/photos)\/[^/]+\/parts\/[^/]+$/;
 
 const DOCUMENT_STATUS = {
   ...(Object.fromEntries(DOCUMENT_REFUSALS.map((r) => [r, 409])) as Record<
@@ -559,6 +590,41 @@ function setSessionCookie(c: Context, token: string) {
   });
 }
 
+/**
+ * The browser's device id for the per-device request limit (#167): the
+ * cookie's, or a new one set now. Clearing the cookie makes a new device.
+ */
+function requesterDevice(c: Context): string {
+  const held = getCookie(c, DEVICE_COOKIE);
+  if (isDevice(held)) return held;
+  const made = newDevice();
+  const url = new URL(c.req.url);
+  setCookie(c, DEVICE_COOKIE, made, {
+    httpOnly: true,
+    sameSite: "Lax",
+    path: "/",
+    secure: url.protocol === "https:",
+    maxAge: COOKIE_MAX_AGE,
+  });
+  return made;
+}
+
+/**
+ * The client's address for the per-address request backstop: the socket's,
+ * or, behind a trusted proxy (`HUM_TRUSTED_PROXY`), the last address the
+ * proxy added to `X-Forwarded-For`. A client can't choose that one.
+ */
+function clientAddress(c: Context, trustedProxy: boolean): string {
+  if (trustedProxy) {
+    const added = c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim();
+    if (added) return added;
+  }
+  const env = c.env as
+    | { incoming?: { socket?: { remoteAddress?: string } } }
+    | undefined;
+  return env?.incoming?.socket?.remoteAddress ?? "unknown";
+}
+
 /** Answers with the session view, plus the token for a phone or a cookie for web. */
 function signedIn(
   c: Context,
@@ -575,8 +641,15 @@ export function createApp({
   checkDatabase,
   services,
   publicUrl,
+  trustedProxy = false,
 }: {
   checkDatabase: DatabaseCheck;
+  /**
+   * Hum runs behind one proxy that appends the client's address to
+   * `X-Forwarded-For` (`HUM_TRUSTED_PROXY=1`). Unset, the socket's address
+   * counts and the header is ignored.
+   */
+  trustedProxy?: boolean;
   /**
    * The address people open Hum at (`HUM_PUBLIC_URL`), which label links
    * point at. Unset: the address the print request came from.
@@ -608,6 +681,8 @@ export function createApp({
     media?: MediaService;
     /** Without it, the document routes don't exist. */
     documents?: DocumentsService;
+    /** Without it, the request routes don't exist. */
+    requests?: RequestsService;
   };
 }) {
   const app = new Hono();
@@ -636,6 +711,7 @@ export function createApp({
     workOrders,
     media,
     documents,
+    requests,
   } = services;
 
   app.use("/api/*", csrf());
@@ -1498,6 +1574,164 @@ export function createApp({
         c.header("Content-Range", `bytes ${start}-${end}/${file.byte_size}`);
       return c.body(new Uint8Array(bytes), range ? 206 : 200);
     });
+  }
+
+  if (requests) {
+    const requestsError = (c: Context, error: RequestsError) =>
+      c.json(error, REQUESTS_STATUS[error.error]);
+    const photoError = (c: Context, error: MediaError) =>
+      c.json(error, MEDIA_STATUS[error.error]);
+
+    /** The signed-in person on a public route, or null: a stale session is just no session. */
+    const caller = async (c: Context): Promise<string | null> => {
+      if (!credential(c)) return null;
+      const who = await identify(c);
+      return who.ok ? who.identity.person_id : null;
+    };
+
+    /** A request token and photo id from the path, or the not-found answer. */
+    const photoRequest = (c: Context) => {
+      const token = c.req.param("token") ?? "";
+      const id = c.req.param("id") ?? "";
+      if (!isRequestToken(token) || !UUID.test(id)) return null;
+      return { token, id: id.toLowerCase() };
+    };
+
+    // The public routes name records only by a label or request token, and
+    // a token Hum doesn't hold answers the same as a malformed one.
+    app.use("/api/public/*", async (c, next) => {
+      c.header("Cache-Control", "no-store");
+      c.header("Referrer-Policy", "no-referrer");
+      await next();
+    });
+
+    app.get("/api/public/labels/:token", async (c) => {
+      requesterDevice(c);
+      const ref = parseLabelToken(c.req.param("token"));
+      if (!ref) return c.json({ outcome: "unknown" });
+      return c.json(await requests.label(await caller(c), ref));
+    });
+
+    app.post(
+      "/api/public/requests",
+      bodyLimit({
+        maxSize: 64 * 1024,
+        onError: (c) =>
+          c.json(
+            { error: "invalid", field: "description", problem: "too_long" },
+            400,
+          ),
+      }),
+      async (c) => {
+        const input = parseNewRequest(await readBody(c));
+        if ("error" in input) return c.json(input, 400);
+        const result = await requests.send(
+          {
+            personId: await caller(c),
+            device: requesterDevice(c),
+            address: clientAddress(c, trustedProxy),
+          },
+          input,
+        );
+        return "error" in result
+          ? c.json(result, REQUEST_SEND_STATUS[result.error])
+          : c.json(result, 201);
+      },
+    );
+
+    app.get("/api/public/requests/:token", async (c) => {
+      const token = c.req.param("token");
+      const found = isRequestToken(token) ? await requests.status(token) : null;
+      return found ? c.json(found) : c.json({ error: "not_found" }, 404);
+    });
+
+    app.get("/api/public/requests/:token/photos/:id/parts", async (c) => {
+      const req = photoRequest(c);
+      if (!req) return photoError(c, { error: "not_found" });
+      const result = await requests.photoParts(req.token, req.id);
+      return "error" in result ? photoError(c, result) : c.json(result);
+    });
+
+    app.put(
+      "/api/public/requests/:token/photos/:id/parts/:index",
+      bodyLimit({
+        maxSize: MAX_MEDIA_PART_BYTES,
+        onError: (c) => c.json({ error: "part_size_wrong" }, 400),
+      }),
+      async (c) => {
+        const req = photoRequest(c);
+        if (!req) return photoError(c, { error: "not_found" });
+        const index = c.req.param("index");
+        const sha256 = c.req.header("x-hum-part-sha256") ?? "";
+        if (!/^\d{1,9}$/.test(index) || !/^[0-9a-f]{64}$/.test(sha256))
+          return photoError(c, { error: "bad_request" });
+        const result = await requests.putPhotoPart(
+          req.token,
+          req.id,
+          Number(index),
+          new Uint8Array(await c.req.arrayBuffer()),
+          sha256,
+        );
+        return "error" in result ? photoError(c, result) : c.json(result);
+      },
+    );
+
+    app.get("/api/public/requests/:token/photos/:id/content", async (c) => {
+      const req = photoRequest(c);
+      if (!req) return photoError(c, { error: "not_found" });
+      const file = await requests.photo(req.token, req.id);
+      if ("error" in file) return photoError(c, file);
+      c.header("Content-Type", file.mime_type);
+      c.header("ETag", `"${file.digest}"`);
+      const bytes = await requests.read(file.id, 0, file.byte_size - 1);
+      return c.body(new Uint8Array(bytes), 200);
+    });
+
+    app.get("/api/sites/:siteId/requests", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return requestsError(c, { error: "not_found" });
+      const result = await requests.list(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+      );
+      return "error" in result
+        ? requestsError(c, result)
+        : c.json({ requests: result });
+    });
+
+    app.get("/api/sites/:siteId/request-codes", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return requestsError(c, { error: "not_found" });
+      const result = await requests.codes(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+      );
+      return "error" in result
+        ? requestsError(c, result)
+        : c.json({ codes: result });
+    });
+
+    for (const kind of ["asset", "location"] as const)
+      app.put(`/api/${kind}s/:id/requests-paused`, async (c) => {
+        const who = await identify(c);
+        if (!who.ok) return deny(c, who.error, 401);
+        const id = c.req.param("id");
+        if (!UUID.test(id)) return requestsError(c, { error: "not_found" });
+        const body = await readBody(c);
+        const paused = isObject(body) ? body.paused : undefined;
+        if (typeof paused !== "boolean")
+          return requestsError(c, { error: "bad_request" });
+        const result = await requests.pause(
+          who.identity.person_id,
+          { kind, id: id.toLowerCase() },
+          paused,
+        );
+        return "error" in result ? requestsError(c, result) : c.json(result);
+      });
   }
 
   if (audit) {
