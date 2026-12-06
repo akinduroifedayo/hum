@@ -83,14 +83,18 @@ export function AddDocument({
     if (problem) return setTitleProblem(words.problems[problem]("title"));
     setPhase({ kind: "sending", percent: 0 });
     if (prepared.current?.file !== file) {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      prepared.current = {
-        file,
-        value: await prepareFile(
-          { name: file.name, type: file.type, size: file.size, bytes },
-          crypto.randomUUID(),
-        ),
-      };
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        prepared.current = {
+          file,
+          value: await prepareFile(
+            { name: file.name, type: file.type, size: file.size, bytes },
+            crypto.randomUUID(),
+          ),
+        };
+      } catch {
+        return setPhase({ kind: "failed", message: words.uploadFailed });
+      }
     }
     const result = await uploadFile(
       prepared.current.value,
