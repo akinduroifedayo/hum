@@ -3,7 +3,9 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 
-const { createRecord, withActor } = await import("../packages/db/src/index.ts");
+const { createRecord, updateRecord, withActor } = await import(
+  "../packages/db/src/index.ts"
+);
 const { hashPassword } = await import("../apps/server/src/passwords.ts");
 
 const server = process.env.HUM_URL ?? "http://localhost:4000";
@@ -15,8 +17,18 @@ const people = [
   ["Priya Nair", "priya.nair@example.test", ["Planner"]],
   ["Sam Kim", "sam.kim@example.test", ["Supervisor"]],
   ["Dana Reyes", "dana.reyes@example.test", ["Technician"]],
+  ["Marco Vélez", "marco.velez@example.test", ["Team lead"]],
+  ["Ahmed Siddiqui", "ahmed.siddiqui@example.test", ["Technician"]],
   ["Luis Ortega", "luis.ortega@example.test", ["Storekeeper"]],
 ];
+
+/** The next Monday to Friday on or after `from`, as `YYYY-MM-DD`. */
+const nextWeekday = (from) => {
+  const day = new Date(from);
+  while (day.getUTCDay() === 0 || day.getUTCDay() === 6)
+    day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0, 10);
+};
 
 const subTypes = [
   ["breakdown", "Electrical fault"],
@@ -147,6 +159,96 @@ try {
         name,
       });
     }
+
+    // Crews and shifts (#157): a Mon–Fri day shift and a 4 on / 4 off night.
+    const personId = async (email) =>
+      (
+        await tx.client.query("SELECT person_id FROM login WHERE email = $1", [
+          email,
+        ])
+      ).rows[0].person_id;
+    const dana = await personId("dana.reyes@example.test");
+    const marco = await personId("marco.velez@example.test");
+    const ahmed = await personId("ahmed.siddiqui@example.test");
+    const today = new Date().toISOString().slice(0, 10);
+    const shift = async (name, fields) =>
+      (
+        await tx.client.query(
+          "SELECT id FROM site_shift WHERE site_id = $1 AND name = $2",
+          [site, name],
+        )
+      ).rows[0]?.id ??
+      (await createRecord(tx, "site_shift", { site_id: site, name, ...fields }))
+        .id;
+    const dayShift = await shift("Day shift", {
+      start_time: "06:00",
+      end_time: "14:00",
+      rotation_kind: "weekly",
+      days_of_week: [1, 2, 3, 4, 5],
+      effective_on: "2026-11-30",
+    });
+    const nightShift = await shift("Night shift", {
+      start_time: "18:00",
+      end_time: "06:00",
+      rotation_kind: "cycle",
+      cycle_pattern: [true, true, true, true, false, false, false, false],
+      effective_on: "2026-12-01",
+    });
+    const crew = async (name, shiftId, members) =>
+      (
+        await tx.client.query(
+          "SELECT id FROM site_crew WHERE site_id = $1 AND name = $2",
+          [site, name],
+        )
+      ).rows[0]?.id ??
+      (
+        await createRecord(tx, "site_crew", {
+          site_id: site,
+          name,
+          shift_id: shiftId,
+          member_ids: JSON.stringify(members),
+        })
+      ).id;
+    const crewA = await crew("Crew A", dayShift, [dana, marco]);
+    await crew("Crew B", nightShift, [ahmed]);
+
+    const work = async (title, plan) => {
+      if (
+        await exists(
+          "SELECT 1 FROM work_order WHERE site_id = $1 AND title = $2",
+          [site, title],
+        )
+      )
+        return;
+      const now = new Date();
+      const made = await createRecord(tx, "work_order", {
+        site_id: site,
+        asset_id: motor,
+        location_id: line,
+        title,
+        work_type: "corrective",
+        estimated_hours: 2.5,
+        status: "approved",
+        urgency: "normal",
+        priority: 3,
+        target_from: now,
+        finish_by: new Date(now.getTime() + 7 * 86_400_000),
+      });
+      await updateRecord(tx, "work_order", made.id, { status: "planned" });
+      await updateRecord(tx, "work_order", made.id, plan);
+      // Scheduled needs a day and a shift (WO rule 7).
+      if (plan.scheduled_day)
+        await updateRecord(tx, "work_order", made.id, { status: "scheduled" });
+      console.log(`${plan.scheduled_day ? "Scheduled" : "Planned"} ${title}`);
+    };
+    await work("Replace bearing on M-304", {
+      lead_id: dana,
+      assignee_ids: JSON.stringify([marco, ahmed]),
+      crew_id: crewA,
+      scheduled_day: nextWeekday(today),
+      scheduled_shift_id: dayShift,
+    });
+    await work("Check cooling fan F-304 vibration", { lead_id: marco });
   });
   console.log(`Sample people sign in with the password "${password}".`);
 } finally {

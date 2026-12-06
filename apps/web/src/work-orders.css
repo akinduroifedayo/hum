@@ -980,3 +980,88 @@
 .pri-skeleton .skeleton {
   height: 36px;
 }
+
+/* Plan block (#157; #144 Plan block): day and shift, estimate, lead, with. */
+.wo-plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.wo-plan-head h2 {
+  margin: 0;
+}
+.wo-plan-columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-md) var(--space-lg);
+  margin: 0 0 var(--space-lg);
+  padding-bottom: var(--space-lg);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.wo-plan-columns dt {
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
+  font-weight: 500;
+}
+.wo-plan-columns dd {
+  margin: 2px 0 0;
+  font-size: var(--type-body-size);
+  overflow-wrap: anywhere;
+}
+.wo-plan-sub {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
+}
+.wo-muted {
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
+}
+td.wo-muted {
+  font-size: inherit;
+}
+.shell.is-compact .wo-plan-columns {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wo-plan-form {
+  display: grid;
+  gap: var(--space-md);
+}
+.wo-plan-when {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+.wo-plan-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.wo-plan-people legend,
+.wo-plan-people .at-help,
+.wo-plan-people .at-error {
+  width: 100%;
+  margin: 0;
+}
+.wo-plan-person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  min-height: 32px;
+  font-size: var(--type-body-size);
+}
+.wo-plan-clear {
+  justify-self: start;
+}
+
+/* Scheduled before WO rule 7 with no day and shift (#157). */
+.wo-needs-schedule {
+  color: var(--signal-amber-text);
+  font-weight: 600;
+}

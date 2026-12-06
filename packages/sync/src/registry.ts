@@ -4,6 +4,7 @@ import {
   assetCommandAction,
   conflictCommandAction,
   flagCommandAction,
+  planFields,
   workOrderCommandAction,
 } from "@hum/session";
 import type { Op } from "./protocol.ts";
@@ -151,6 +152,9 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
       "sub_type_id",
       "description",
       "estimated_hours",
+      // Assignment and scheduling (#157, WO rules 7 and 8): by field, so two
+      // Planners' schedule edits clash in the Conflict Inbox (WO rule 19).
+      ...planFields,
     ],
     // Hum gives the priority on create from the urgency (WO rule 6); a
     // Planner's override comes only as a whole command.
@@ -163,6 +167,28 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
   // Admins change them on the web only.
   {
     table: "site_priority_setting",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+  },
+  // A site's shifts and crews (#157), so a phone plans offline against them.
+  // Admins change them on the web only.
+  {
+    table: "site_shift",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+  },
+  {
+    table: "site_crew",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+  },
+  // Who belongs to the site, with their name and roles only (pull adds
+  // `person_name` and `active`; never an email), to pick a lead and others.
+  {
+    table: "site_member",
     scope: "site_id",
     ops: [],
     writable: [],

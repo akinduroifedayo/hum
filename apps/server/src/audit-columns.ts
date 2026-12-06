@@ -4,16 +4,20 @@ import {
   commandFields,
   criticalityOf,
   criticalityText,
+  cycleSummary,
+  dayWithYear,
   durationText,
   fieldKindLabels,
   fileSizeText,
   hoursText,
+  isDay,
   isFieldKind,
   isPriority,
   roles,
   siteClock,
   siteDayTime,
   urgencyLabels,
+  WEEKDAY_SHORT,
   workOrderStatusLabels,
   workTypeLabels,
 } from "@hum/session";
@@ -104,6 +108,38 @@ const person = (name: string): Shown => ({
     if (v.startsWith("system:")) return "Hum";
     return names.get(v)?.name ?? "Unknown person";
   },
+});
+
+/** A list of people's ids: their names, comma separated, in the order kept. */
+const people = (name: string): Shown => {
+  const one = person(name);
+  return {
+    name,
+    names: true,
+    show: (v, context) => {
+      if (!Array.isArray(v)) return UNSHOWN;
+      if (v.length === 0) return "None";
+      const named = v.map((id) => one.show(id, context));
+      return named.every((n) => typeof n === "string")
+        ? named.join(", ")
+        : UNSHOWN;
+    },
+  };
+};
+
+/** A calendar day (`2026-12-03`): `Thu 3 Dec 2026`. */
+const calendarDay = (name: string): Shown => ({
+  name,
+  show: (v) => (isDay(v) ? dayWithYear(v) : UNSHOWN),
+});
+
+/** A time of day a person picked, already `HH:MM`. */
+const clock = (name: string): Shown => ({
+  name,
+  show: (v) =>
+    typeof v === "string" && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(v)
+      ? v
+      : UNSHOWN,
 });
 
 /** A moment: the site's clock. */
@@ -495,6 +531,42 @@ export const AUDIT_COLUMNS = {
     ...hidden("site_id", "person_id"),
     roles: siteRoles,
   },
+  site_shift: {
+    ...RECORD,
+    ...hidden("site_id"),
+    name: literal("Name"),
+    start_time: clock("Starts"),
+    end_time: clock("Ends"),
+    rotation_kind: oneOf("Rotation", {
+      weekly: "Same days each week",
+      cycle: "Repeating cycle",
+    }),
+    days_of_week: {
+      name: "Days",
+      show: (v) =>
+        Array.isArray(v) &&
+        v.every((d) => Number.isInteger(d) && d >= 1 && d <= 7)
+          ? v.map((d) => WEEKDAY_SHORT[d - 1]).join(", ")
+          : UNSHOWN,
+    },
+    cycle_pattern: {
+      name: "Cycle",
+      show: (v) =>
+        Array.isArray(v) && v.every((d) => typeof d === "boolean")
+          ? cycleSummary(v)
+          : UNSHOWN,
+    },
+    effective_on: calendarDay("Takes effect"),
+    archived_at: siteTime("Archived"),
+  },
+  site_crew: {
+    ...RECORD,
+    ...hidden("site_id"),
+    name: literal("Name"),
+    shift_id: reference("Default shift"),
+    member_ids: people("Members"),
+    archived_at: siteTime("Archived"),
+  },
   /** Its entries are the keys `hum_sync_change_audit()` writes, not its columns. */
   sync_change: {
     ...hidden(
@@ -655,6 +727,12 @@ export const AUDIT_COLUMNS = {
           ? siteDayTime(v, timeZone)
           : UNSHOWN,
     },
+    lead_id: person("Lead"),
+    assignee_ids: people("Other technicians"),
+    crew_id: reference("Crew"),
+    scheduled_day: calendarDay("Day"),
+    scheduled_shift_id: reference("Shift"),
+    scheduled_start_time: clock("Start time"),
   },
 } satisfies Record<string, Record<string, AuditColumn>>;
 

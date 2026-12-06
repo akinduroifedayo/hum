@@ -7,7 +7,12 @@ import { createRecord, withActor } from "@hum/db";
 import type { Role } from "@hum/session";
 import { mediaDigest, sha256 } from "@hum/sync";
 import { FaultInjectingTransport } from "@hum/sync/testing";
-import { count, type Device, startSyncHarness } from "./sync-harness.ts";
+import {
+  count,
+  type Device,
+  readyToSchedule,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 const PART = 64 * 1024;
 const FILES_PER_PHONE = 8;
@@ -102,6 +107,7 @@ test("phones attach photos and recordings offline, then sync through 503s, lost 
   // The last one is Complete, so Close is tried while files are on their way.
   const closing = orders[2] as string;
   const supervisorToken = (await h.signIn(ids.get("Sam Kim") ?? "")).token;
+  await readyToSchedule(h.pool, h.admin, closing);
   for (const [kind, from, role] of [
     ["plan", "approved", "Planner"],
     ["schedule", "planned", "Planner"],
@@ -406,6 +412,7 @@ test("a phone lost mid-upload: its files are marked Missing so Close goes throug
       headers: { ...h.bearer(samToken), "content-type": "application/json" },
       body: JSON.stringify(body),
     });
+  await readyToSchedule(h.pool, h.admin, order);
   for (const [kind, from] of [
     ["plan", "approved"],
     ["schedule", "planned"],

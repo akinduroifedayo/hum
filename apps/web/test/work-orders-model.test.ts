@@ -7,7 +7,10 @@ import {
   draftChanges,
   draftOf,
   emptyDraft,
+  emptyPlan,
+  planOf,
   type Role,
+  type SiteShift,
   sampleSession,
   siteDayTime,
   siteStepTime,
@@ -18,25 +21,38 @@ import {
 import { workOrdersCopy } from "../src/work-orders-copy.ts";
 import {
   activityNote,
+  backIntroOf,
+  cardDayAndShift,
   createInput,
   detailAfter,
   finishLine,
   formProblems,
   humPriority,
+  listPlanCells,
   mayChangePriority,
   mayEdit,
+  mayForOrder,
+  mayPlan,
   mayReopen,
+  moveOpensPlan,
   moveOptions,
   newPriority,
   noReadOf,
+  offShiftReason,
   overrideOf,
+  planBlock,
+  planBody,
+  planErrors,
+  planSteps,
   priorityChipText,
   priorityHeader,
   queueOf,
   refusalReloads,
   refusalText,
+  shiftChoices,
   statusTone,
   togglePriority,
+  withLead,
 } from "../src/work-orders-model.ts";
 import { assertNoBannedTerms } from "./glossary.ts";
 
@@ -64,6 +80,7 @@ function order(over: Partial<WorkOrder> = {}): WorkOrder {
     created_by: "planner",
     created_at: "2026-12-01T15:12:00.000Z",
     version: 1,
+    ...emptyPlan,
     ...over,
   };
 }
@@ -110,7 +127,7 @@ describe("the list and queue (144-13, 144-36)", () => {
     assert.deepEqual([found.rows.length, found.total], [1, 2]);
     assert.equal(
       workOrdersCopy.listFooter(found.rows.length, found.total, true),
-      "1 of 2 open work orders match · sorted by priority, then newest",
+      "1 of 2 open work orders match · sorted by priority, then day",
     );
     assert.deepEqual(
       queueOf(orders, "closed", "").rows.map((w) => w.status),
@@ -123,8 +140,8 @@ describe("the list and queue (144-13, 144-36)", () => {
     assert.deepEqual(
       [listFooter(1, 1, true), listFooter(2, 2, true)],
       [
-        "1 open work order · sorted by priority, then newest",
-        "2 open work orders · sorted by priority, then newest",
+        "1 open work order · sorted by priority, then day",
+        "2 open work orders · sorted by priority, then day",
       ],
     );
     assert.deepEqual(
@@ -561,5 +578,348 @@ describe("words", () => {
             ),
     );
     assertNoBannedTerms(texts);
+  });
+});
+
+describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", () => {
+  const DANA = "00000000-0000-4000-8000-00000000da0a";
+  const MARCO = "00000000-0000-4000-8000-00000000a1c0";
+  const AHMED = "00000000-0000-4000-8000-00000000a4ed";
+  const PRIYA = "00000000-0000-4000-8000-00000000b41a";
+  const CREW_A = "00000000-0000-4000-8000-0000000c0e0a";
+  const dayShift: SiteShift = {
+    id: "00000000-0000-4000-8000-0000000000d1",
+    site_id: "00000000-0000-4000-8000-000000000d02",
+    name: "Day shift",
+    start_time: "06:00",
+    end_time: "14:00",
+    rotation_kind: "weekly",
+    days_of_week: [1, 2, 3, 4, 5],
+    cycle_pattern: null,
+    effective_on: "2026-11-30",
+    archived_at: null,
+    version: 1,
+  };
+  const nightShift: SiteShift = {
+    ...dayShift,
+    id: "00000000-0000-4000-8000-0000000000e1",
+    name: "Night shift",
+    start_time: "18:00",
+    end_time: "06:00",
+    rotation_kind: "cycle",
+    days_of_week: null,
+    cycle_pattern: [true, true, true, true, false, false, false, false],
+    effective_on: "2026-12-01",
+  };
+  const people = [
+    {
+      id: DANA,
+      name: "Dana Reyes",
+      roles: ["Technician" as const],
+      active: true,
+    },
+    {
+      id: MARCO,
+      name: "Marco Vélez",
+      roles: ["Team lead" as const],
+      active: true,
+    },
+    {
+      id: AHMED,
+      name: "Ahmed Siddiqui",
+      roles: ["Technician" as const],
+      active: true,
+    },
+    {
+      id: PRIYA,
+      name: "Priya Nair",
+      roles: ["Planner" as const],
+      active: true,
+    },
+  ];
+  const crews = [
+    {
+      id: CREW_A,
+      site_id: dayShift.site_id,
+      name: "Crew A",
+      shift_id: dayShift.id,
+      member_ids: [AHMED],
+      archived_at: null,
+      version: 1,
+    },
+  ];
+  const view = { shifts: [dayShift, nightShift], crews, people };
+
+  it("shows the Plan block's four columns, and plain values with nothing planned", () => {
+    const planned = order({
+      estimated_hours: 2.5,
+      lead_id: DANA,
+      assignee_ids: [MARCO],
+      crew_id: CREW_A,
+      scheduled_day: "2026-12-03",
+      scheduled_shift_id: dayShift.id,
+    });
+    assert.deepEqual(planBlock(planned, view), {
+      dayAndShift: "Thu 3 Dec · Day shift",
+      needsDayAndShift: false,
+      shiftLine: "06:00–14:00 · start time not set",
+      hours: "2.5 h",
+      lead: "Dana Reyes",
+      with: "Marco Vélez, Crew: Crew A",
+    });
+    assert.equal(
+      planBlock({ ...planned, scheduled_start_time: "07:30" }, view).shiftLine,
+      "06:00–14:00 · starts 07:30",
+    );
+    assert.deepEqual(planBlock(order({ estimated_hours: null }), view), {
+      dayAndShift: "Not scheduled",
+      needsDayAndShift: false,
+      shiftLine: null,
+      hours: "Not set",
+      lead: "No lead yet",
+      with: "Nobody else yet",
+    });
+    assert.deepEqual(listPlanCells(order(), view), {
+      dayAndShift: "Not scheduled",
+      lead: "No lead yet",
+    });
+  });
+
+  it("names the shifts that work a day when the picked one is off", () => {
+    assert.equal(
+      offShiftReason(dayShift.id, "2026-12-06", view.shifts),
+      "No shift works on Sun 6 Dec.",
+    );
+    // Sat 5 Dec is day 5 of the night cycle from Tue 1 Dec: off. Fri 4 Dec: on.
+    assert.equal(
+      offShiftReason(nightShift.id, "2026-12-05", view.shifts),
+      "No shift works on Sat 5 Dec.",
+    );
+    assert.equal(offShiftReason(dayShift.id, "2026-12-09", view.shifts), null);
+    assert.equal(
+      offShiftReason(nightShift.id, "2026-12-07", view.shifts),
+      "Night shift doesn’t work on Mon 7 Dec. Shifts that work that day: Day shift.",
+    );
+    const choices = shiftChoices(view.shifts, "2026-12-07");
+    assert.deepEqual(
+      [choices.working.map((s) => s.name), choices.off.map((s) => s.name)],
+      [["Day shift"], ["Night shift"]],
+    );
+  });
+
+  it("blocks Save until the day and shift go together, and keeps the lead off the others", () => {
+    const base = { ...emptyPlan };
+    assert.deepEqual(
+      planErrors({ ...base, scheduled_day: "2026-12-03" }, view.shifts),
+      { shift: "Choose the shift for this day." },
+    );
+    assert.deepEqual(
+      planErrors({ ...base, scheduled_shift_id: dayShift.id }, view.shifts),
+      { day: "Choose the day for this shift." },
+    );
+    assert.deepEqual(
+      planErrors({ ...base, scheduled_start_time: "07:30" }, view.shifts),
+      { start: "Choose a day and shift before a start time." },
+    );
+    const withMarco = { ...base, assignee_ids: [MARCO, DANA] };
+    assert.deepEqual(withLead(withMarco, DANA).assignee_ids, [MARCO]);
+  });
+
+  it("sends only the plan fields that changed", () => {
+    const was = order({ lead_id: DANA, assignee_ids: [MARCO] });
+    assert.deepEqual(
+      planBody(
+        {
+          ...emptyPlan,
+          lead_id: DANA,
+          assignee_ids: [MARCO],
+          scheduled_day: "2026-12-03",
+          scheduled_shift_id: dayShift.id,
+        },
+        was,
+      ),
+      { scheduled_day: "2026-12-03", scheduled_shift_id: dayShift.id },
+    );
+  });
+
+  it("lets only a Planner plan, on open work", () => {
+    assert.equal(mayPlan(order(), as("Planner")), true);
+    assert.equal(mayPlan(order(), as("Supervisor")), false);
+    assert.equal(mayPlan(order({ status: "closed" }), as("Planner")), false);
+  });
+
+  it("hides Start from someone not on assigned work, and keeps it for its people and a Supervisor", () => {
+    const assigned = order({ status: "scheduled", lead_id: DANA });
+    const kinds = (who: string, role: Role) =>
+      moveOptions(
+        "scheduled",
+        mayForOrder(
+          assigned,
+          as(role),
+          { personId: who, roles: [role] },
+          crews,
+        ),
+      ).map((o) => o.kind);
+    assert.ok(!kinds(MARCO, "Technician").includes("start"));
+    assert.ok(kinds(DANA, "Technician").includes("start"));
+    assert.ok(kinds(MARCO, "Supervisor").includes("start"));
+    const open = order({ status: "scheduled" });
+    assert.ok(
+      moveOptions(
+        "scheduled",
+        mayForOrder(
+          open,
+          as("Technician"),
+          { personId: MARCO, roles: ["Technician"] },
+          crews,
+        ),
+      )
+        .map((o) => o.kind)
+        .includes("start"),
+      "unassigned work stays open to every role that starts work",
+    );
+  });
+
+  it("says Back to Planned takes it off its day and shift", () => {
+    const scheduled = order({
+      status: "scheduled",
+      scheduled_day: "2026-12-03",
+      scheduled_shift_id: dayShift.id,
+    });
+    assert.equal(
+      backIntroOf(scheduled, "planned", view.shifts),
+      "This takes it off Thu 3 Dec · Day shift. The reason stays in Activity.",
+    );
+    assert.equal(
+      backIntroOf(order({ status: "planned" }), "approved", view.shifts),
+      "The reason stays in Activity.",
+    );
+  });
+
+  it("puts each schedule refusal into words", () => {
+    for (const error of [
+      "work_order_shift_off",
+      "work_order_schedule_incomplete",
+      "work_order_person_invalid",
+      "work_order_crew_invalid",
+      "work_order_shift_invalid",
+      "work_order_lead_twice",
+      "work_order_not_assigned",
+    ] as const)
+      assert.notEqual(
+        refusalText({ error }, "WO-1042", null),
+        workOrdersCopy.refused.other,
+        error,
+      );
+    assert.equal(refusalReloads({ error: "work_order_not_assigned" }), true);
+  });
+
+  describe("Scheduled needs a day and shift (WO rule 7, #157)", () => {
+    const SHIFT = "00000000-0000-4000-8000-0000000000d1";
+    const day = (over: Partial<WorkOrder> = {}) =>
+      order({
+        status: "planned",
+        scheduled_day: "2026-12-03",
+        scheduled_shift_id: SHIFT,
+        ...over,
+      });
+    const shifts: SiteShift[] = [
+      {
+        id: SHIFT,
+        site_id: "00000000-0000-4000-8000-000000000d02",
+        name: "Day shift",
+        start_time: "06:00",
+        end_time: "14:00",
+        rotation_kind: "weekly",
+        days_of_week: [1, 2, 3, 4, 5],
+        cycle_pattern: null,
+        effective_on: "2026-11-30",
+        archived_at: null,
+        version: 1,
+      },
+    ];
+
+    it("opens the day and shift pick for every move into Scheduled on work with neither", () => {
+      const bare = order({ status: "planned" });
+      assert.equal(
+        moveOpensPlan(bare, { kind: "schedule", to: "scheduled" }),
+        "schedule",
+      );
+      assert.equal(
+        moveOpensPlan(
+          { ...bare, status: "in_progress" },
+          { kind: "back", to: "scheduled" },
+        ),
+        "back",
+      );
+      assert.equal(
+        moveOpensPlan(day(), { kind: "schedule", to: "scheduled" }),
+        null,
+      );
+      assert.equal(
+        moveOpensPlan(bare, { kind: "cancel", to: "cancelled" }),
+        null,
+      );
+      const schedule = moveOptions("planned", as("Planner"), false, true).find(
+        (o) => o.kind === "schedule",
+      );
+      assert.equal(schedule?.effect, "Asks for a day and shift first.");
+      const back = moveOptions("in_progress", as("Planner"), false, true).find(
+        (o) => o.kind === "back",
+      );
+      assert.equal(back?.effect, "Asks for a day and shift, then a reason.");
+    });
+
+    it("needs both before Schedule saves, then sends the plan and then the move", () => {
+      const bare = order({ status: "planned" });
+      assert.deepEqual(planErrors(planOf(bare), shifts, "scheduled"), {
+        day: "Scheduled work needs a day and a shift. Choose both.",
+      });
+      const picked = {
+        ...planOf(bare),
+        scheduled_day: "2026-12-03",
+        scheduled_shift_id: SHIFT,
+      };
+      assert.deepEqual(planErrors(picked, shifts, "scheduled"), {});
+      assert.deepEqual(planSteps(picked, bare, "schedule"), {
+        body: { scheduled_day: "2026-12-03", scheduled_shift_id: SHIFT },
+        move: { kind: "schedule", from: "planned" },
+      });
+      assert.equal(planSteps(picked, bare, "back").move, null);
+      assert.equal(planSteps(picked, bare, undefined).move, null);
+    });
+
+    it("reads work Scheduled before the rule as Needs a day and shift, and won't clear Scheduled work's day", () => {
+      const legacy = order({ status: "scheduled" });
+      const view = { shifts, crews: [], people: [] };
+      assert.equal(
+        planBlock(legacy, view).dayAndShift,
+        "Needs a day and shift",
+      );
+      assert.equal(planBlock(legacy, view).needsDayAndShift, true);
+      assert.equal(
+        listPlanCells(legacy, view).dayAndShift,
+        "Needs a day and shift",
+      );
+      assert.equal(cardDayAndShift(legacy, shifts), "Needs a day and shift");
+      assert.equal(cardDayAndShift(order({ status: "planned" }), shifts), null);
+      const scheduled = day({ status: "scheduled" });
+      assert.deepEqual(
+        planErrors(
+          {
+            ...planOf(scheduled),
+            scheduled_day: null,
+            scheduled_shift_id: null,
+          },
+          shifts,
+          "scheduled",
+        ),
+        { day: "Scheduled work needs a day and a shift. Choose both." },
+      );
+      assert.equal(
+        refusalText({ error: "work_order_needs_schedule" }, "WO-1042", null),
+        "WO-1042 needs a day and a shift to be Scheduled. Pick both, then try again. Nothing was changed.",
+      );
+    });
   });
 });

@@ -79,6 +79,9 @@ import { createRequestLinksApi } from "../request-links-api.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
 import { RequestLinksPage } from "../requests/RequestLinksPage.tsx";
 import { lateOf } from "../review-model.ts";
+import { CrewsShiftsPage } from "../schedule/CrewsShiftsPage.tsx";
+import type { ScheduleApi } from "../schedule-api.ts";
+import { crewsAccess } from "../schedule-model.ts";
 import {
   isFilterShortcut,
   type Layout,
@@ -125,6 +128,7 @@ export type ShellSites = Omit<
   | "onAi"
   | "onPriority"
   | "onRequestLinks"
+  | "onCrews"
 > & {
   onSwitchSite: (siteId: string) => void;
 };
@@ -173,7 +177,7 @@ export function Shell({
   ai?: { api: AiApi };
   /** Equipment flags (#98): Flags to handle, Your flags and Flag equipment. */
   flags?: { api: FlagsApi };
-  workOrders?: { api: WorkOrdersApi };
+  workOrders?: { api: WorkOrdersApi; schedule?: ScheduleApi };
   /** Technical documents (#172): asset, location and asset-type manuals and drawings. */
   documents?: { api: DocumentsApi };
   /** The signed-in person's email; the development preview has none. */
@@ -355,6 +359,9 @@ export function Shell({
     aiSiteWas.current = site.id;
   }, [lostAi, notify, session, site.id, site.name, setPage]);
   const mayPriority = workOrders !== undefined && mayHere(session, "editSites");
+  // Everyone at the site sees Crews & shifts; editing is editCrewsAndShifts.
+  const mayCrews =
+    workOrders?.schedule !== undefined && crewsAccess(session) !== null;
   const [priorityDirty, setPriorityDirty] = useState(false);
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   /** Settings › Priority with unsaved changes asks before anything leaves it. */
@@ -404,11 +411,33 @@ export function Shell({
             ? "assets"
             : (page === "ai" && !mayAi) ||
                 (page === "priority" && !mayPriority) ||
-                (page === "request-links" && !mayRequestLinks)
+                (page === "request-links" && !mayRequestLinks) ||
+                (page === "crews" && !mayCrews)
               ? managesSites(session)
                 ? "sites"
                 : "assets"
               : page;
+  // Names for a work order plan clash in the Inbox: people, shifts, crews (#157).
+  const [planNames, setPlanNames] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
+  const scheduleApi = workOrders?.schedule;
+  useEffect(() => {
+    if (settings !== "conflicts" || !scheduleApi) return;
+    let live = true;
+    void scheduleApi.setup(site.id).then((result) => {
+      if (!live || !result.ok) return;
+      const { shifts, crews, people } = result.value;
+      setPlanNames(
+        new Map(
+          [...shifts, ...crews, ...people].map((x) => [x.id, x.name] as const),
+        ),
+      );
+    });
+    return () => {
+      live = false;
+    };
+  }, [settings, scheduleApi, site.id]);
 
   const assets = useAssets({
     api: assetsApi,
@@ -803,7 +832,7 @@ export function Shell({
     <AuditContext.Provider value={auditContext}>
       <ReviewContext.Provider value={reviewContext}>
         <div
-          className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "request-links" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "request-links" || settings === "crews" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -840,6 +869,7 @@ export function Shell({
               onRefused={sites.onSitesChanged}
               opening={workOrderOpening}
               onOpened={clearWorkOrderOpening}
+              onCrews={mayCrews ? () => setPage("crews") : undefined}
               onOpenAsset={(id) => {
                 const row = assets.tree.get(id);
                 if (!row) return;
@@ -862,6 +892,7 @@ export function Shell({
               onOpened={clearInboxOpening}
               nameOf={(id) =>
                 assets.tree.get(id)?.name ??
+                planNames.get(id) ??
                 (load.kind === "loaded"
                   ? load.rows.find((r) => r.id === id)?.name
                   : undefined)
@@ -912,6 +943,7 @@ export function Shell({
                 onAudit: mayTrail ? () => openTrail(null) : undefined,
                 onPriority: mayPriority ? () => setPage("priority") : undefined,
                 onRequestLinks,
+                onCrews: mayCrews ? () => setPage("crews") : undefined,
               }}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
@@ -936,6 +968,7 @@ export function Shell({
                 onAudit: mayTrail ? () => openTrail(null) : undefined,
                 onAi: mayAi ? () => setPage("ai") : undefined,
                 onPriority: mayPriority ? () => setPage("priority") : undefined,
+                onCrews: mayCrews ? () => setPage("crews") : undefined,
               }}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
@@ -964,8 +997,33 @@ export function Shell({
                 onRequestLinks: onRequestLinks
                   ? () => guard(onRequestLinks)
                   : undefined,
+                onCrews: mayCrews
+                  ? () => guard(() => setPage("crews"))
+                  : undefined,
               }}
               onDirty={setPriorityDirty}
+              onRefused={sites.onSitesChanged}
+            />
+          ) : settings === "crews" && workOrders?.schedule ? (
+            <CrewsShiftsPage
+              key={site.id}
+              session={session}
+              organisation={sites.organisation}
+              api={workOrders.schedule}
+              online={sites.online}
+              layout={layout}
+              notify={notify}
+              nav={{
+                onSites: managesSites(session)
+                  ? () => setPage("sites")
+                  : undefined,
+                onPeople: mayPeople ? () => setPage("people") : undefined,
+                onAssetTypes: () => setPage("asset-types"),
+                onAudit: mayTrail ? () => openTrail(null) : undefined,
+                onAi: mayAi ? () => setPage("ai") : undefined,
+                onPriority: mayPriority ? () => setPage("priority") : undefined,
+                onRequestLinks,
+              }}
               onRefused={sites.onSitesChanged}
             />
           ) : settings === "people" && people ? (
@@ -993,6 +1051,7 @@ export function Shell({
               onAi={mayAi ? () => setPage("ai") : undefined}
               onPriority={mayPriority ? () => setPage("priority") : undefined}
               onRequestLinks={onRequestLinks}
+              onCrews={mayCrews ? () => setPage("crews") : undefined}
             />
           ) : settings === "asset-types" ? (
             <AssetTypesPage
