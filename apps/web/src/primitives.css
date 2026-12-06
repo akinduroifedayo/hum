@@ -1,7 +1,4 @@
-/* Core primitives on @hum/tokens (DESIGN.md "Components: Core Primitives").
-   Colours come from tokens.css. DESIGN.md does not define a hover colour, so
-   hover lays an 8% white wash over filled buttons and the hairline tint over
-   secondary ones. */
+/* Core primitives on @hum/tokens (DESIGN.md "Components: Core Primitives"). */
 
 body {
   margin: 0;
@@ -74,7 +71,7 @@ body {
   --btn-bg: var(--btn-primary-bg);
   --btn-fg: var(--btn-primary-fg);
   --btn-border: transparent;
-  --btn-hover-overlay: rgba(255, 255, 255, 0.08);
+  --btn-hover-overlay: var(--btn-primary-hover-overlay);
   display: inline-flex;
   align-items: center;
   justify-content: center;

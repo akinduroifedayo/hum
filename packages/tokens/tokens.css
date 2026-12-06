@@ -76,6 +76,7 @@
   --signal-redline-bg: var(--hum-crimson-50);
   --btn-primary-bg: var(--hum-marigold-300);
   --btn-primary-fg: var(--hum-violet-950);
+  --btn-primary-hover-overlay: rgba(26, 16, 51, 0.06);
   --btn-ai-bg: var(--signal-focus);
   --interlock-bg: var(--bg-tray);
   --interlock-blocked-bg: var(--signal-amber-bg);
@@ -243,6 +244,7 @@
     --signal-redline-text: var(--hum-crimson-400);
     --signal-redline-bg: var(--hum-crimson-950);
     --btn-primary-bg: var(--hum-porcelain-50);
+    --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
     --btn-ai-bg: var(--hum-cobalt-600);
     --interlock-blocked-border: rgba(251, 191, 36, 0.42);
     --capacity-over-a: var(--hum-crimson-900);
@@ -285,6 +287,7 @@
   --signal-redline-text: var(--hum-crimson-400);
   --signal-redline-bg: var(--hum-crimson-950);
   --btn-primary-bg: var(--hum-porcelain-50);
+  --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
   --btn-ai-bg: var(--hum-cobalt-600);
   --interlock-blocked-border: rgba(251, 191, 36, 0.42);
   --capacity-over-a: var(--hum-crimson-900);

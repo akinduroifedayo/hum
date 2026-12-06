@@ -298,6 +298,7 @@ Dark status tints are now opaque (`#0E2A20`, `#33240A`, `#3A1518`, `#172554`) so
 
   /* Component */
   --btn-primary-bg: var(--hum-marigold-300); --btn-primary-fg: var(--hum-violet-950);
+  --btn-primary-hover-overlay: rgba(26, 16, 51, 0.06);
   --btn-ai-bg: var(--signal-focus); --interlock-bg: var(--bg-tray);
   --interlock-blocked-bg: var(--signal-amber-bg); --interlock-blocked-border: rgba(194, 109, 0, 0.35);
   --nav-current-bg: var(--bg-plate-hero); --nav-current-fg: var(--text-on-hero);
@@ -316,6 +317,7 @@ Dark status tints are now opaque (`#0E2A20`, `#33240A`, `#3A1518`, `#172554`) so
   --signal-amber: var(--hum-amber-400); --signal-amber-text: var(--hum-amber-400); --signal-amber-bg: var(--hum-amber-950);
   --signal-redline: var(--hum-crimson-400); --signal-redline-text: var(--hum-crimson-400); --signal-redline-bg: var(--hum-crimson-950);
   --btn-primary-bg: var(--hum-porcelain-50); --btn-ai-bg: var(--hum-cobalt-600);
+  --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
   --interlock-blocked-border: rgba(251, 191, 36, 0.42);
   --capacity-over-a: var(--hum-crimson-900); --capacity-over-b: var(--hum-crimson-950);
 }

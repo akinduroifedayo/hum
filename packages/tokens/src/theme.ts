@@ -1,6 +1,7 @@
 import {
   type ColorTokenName,
   type NativeTypeRole,
+  nativeFontFamilies,
   nativeType,
   resolvedColors,
   type Scheme,
@@ -83,7 +84,7 @@ export type NativePlatform = "ios" | "android";
 export interface NativeTextStyle {
   fontSize: number;
   fontWeight: "400" | "500" | "600" | "700";
-  fontFamily?: string;
+  fontFamily: string;
   fontVariant?: "tabular-nums"[];
 }
 
@@ -108,6 +109,8 @@ export function nativeTextStyle(
   const style: NativeTextStyle = {
     fontSize: s.size,
     fontWeight: String(s.weight) as NativeTextStyle["fontWeight"],
+    fontFamily:
+      s.size >= 20 ? nativeFontFamilies.display : nativeFontFamilies.sans,
   };
   if (role === "telemetry") {
     style.fontFamily = nativeMonoFallback[platform];

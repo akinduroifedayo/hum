@@ -35,26 +35,32 @@ describe("nativeTextStyle", () => {
       assert.deepEqual(nativeTextStyle(platform, "title-page"), {
         fontSize: 25,
         fontWeight: "700",
+        fontFamily: "Barlow Semi Condensed",
       });
       assert.deepEqual(nativeTextStyle(platform, "title-section"), {
         fontSize: 20,
         fontWeight: "700",
+        fontFamily: "Barlow Semi Condensed",
       });
       assert.deepEqual(nativeTextStyle(platform, "row-title"), {
         fontSize: 16,
         fontWeight: "600",
+        fontFamily: "Geist",
       });
       assert.deepEqual(nativeTextStyle(platform, "body"), {
         fontSize: 16,
         fontWeight: "400",
+        fontFamily: "Geist",
       });
       assert.deepEqual(nativeTextStyle(platform, "meta"), {
         fontSize: 13,
         fontWeight: "500",
+        fontFamily: "Geist",
       });
       assert.deepEqual(nativeTextStyle(platform, "pill"), {
         fontSize: 16,
         fontWeight: "600",
+        fontFamily: "Geist",
       });
     }
   });
@@ -63,6 +69,7 @@ describe("nativeTextStyle", () => {
     assert.deepEqual(nativeTextStyle("ios", "large-title"), {
       fontSize: 39,
       fontWeight: "700",
+      fontFamily: "Barlow Semi Condensed",
     });
     assert.equal(nativeTextStyle("android", "large-title").fontSize, 39);
   });

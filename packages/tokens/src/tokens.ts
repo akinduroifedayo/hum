@@ -100,6 +100,7 @@ const light = {
   // Component
   "btn-primary-bg": p("marigold-300"),
   "btn-primary-fg": p("violet-950"),
+  "btn-primary-hover-overlay": "rgba(26, 16, 51, 0.06)",
   "btn-ai-bg": t("signal-focus"),
   "interlock-bg": t("bg-tray"),
   "interlock-blocked-bg": t("signal-amber-bg"),
@@ -140,6 +141,7 @@ const darkOverrides = {
   "signal-redline-text": p("crimson-400"),
   "signal-redline-bg": p("crimson-950"),
   "btn-primary-bg": p("porcelain-50"),
+  "btn-primary-hover-overlay": "rgba(255, 255, 255, 0.08)",
   "btn-ai-bg": p("cobalt-600"),
   "interlock-blocked-border": "rgba(251, 191, 36, 0.42)",
   "capacity-over-a": p("crimson-900"),
@@ -195,6 +197,11 @@ export const fontFamilies = {
     "'Barlow Semi Condensed', Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
   sans: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
   mono: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
+} as const;
+
+export const nativeFontFamilies = {
+  display: "Barlow Semi Condensed",
+  sans: "Geist",
 } as const;
 
 export type TypeRole =

@@ -490,8 +490,8 @@ const inputText = (
   return {
     fontSize: base.fontSize * scale,
     fontWeight: base.fontWeight,
+    fontFamily: mono ? nativeMonoFallback[platform] : base.fontFamily,
     ...(mono && {
-      fontFamily: nativeMonoFallback[platform],
       fontVariant: ["tabular-nums" as const],
     }),
   };
