@@ -1215,7 +1215,7 @@ function WorkOrderSheet({
               ) : null}
             </dd>
           </div>
-          <div>
+          <div className="wo-plan-duration">
             <dt>{words.estimatedDuration}</dt>
             <dd className="wo-mono">
               {block.hours}

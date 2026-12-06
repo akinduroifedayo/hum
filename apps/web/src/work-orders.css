@@ -1078,7 +1078,7 @@
 .wo-plan-columns dd {
   margin: 2px 0 0;
   font-size: var(--type-body-size);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .wo-plan-sub {
   display: block;
@@ -1095,6 +1095,15 @@ td.wo-muted {
 }
 .shell.is-compact .wo-plan-columns {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* Narrow web is one column: Day and shift, Lead, With, then Estimated duration. */
+@media (max-width: 767px) {
+  .shell.is-compact .wo-plan-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wo-plan-duration {
+    order: 1;
+  }
 }
 .wo-plan-form {
   display: grid;
