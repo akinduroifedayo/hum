@@ -396,6 +396,25 @@ test("assigned Technicians record and replay actual asset downtime offline, with
       reason,
     );
   }
+  assert.equal(
+    (
+      await s.call("Manager", "POST", `/api/assets/${s.motor.id}/retire`, {
+        reason: "Removed drive from service permanently",
+        children: "move_up",
+        child_ids: [s.fan.id],
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await s.call("Supervisor", "POST", commandPath, {
+        ...correction,
+        from_version: (restarted?.version ?? 0) + 1,
+      })
+    ).body.error,
+    "downtime_asset_retired",
+  );
 });
 
 test("only a Planner creates and edits; everyone who reads the site reads work orders", async (t) => {

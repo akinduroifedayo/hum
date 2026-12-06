@@ -62,18 +62,17 @@ export async function downtimeAccess(
   if (!linked) return { error: "not_found" };
   const held = await rolesAt(tx.client, person, site);
   if (!mayDo(held, action)) return { error: "role_refused" };
-  if (action === "recordAssetDowntime") {
-    if (linked.state === "retired") return { error: "downtime_asset_retired" };
-    if (
-      !mayRecordDowntimeOn(
-        heldList(held),
-        workOrderPlanOf(linked),
-        person,
-        await crewsOf(tx.client, site),
-      )
+  if (linked.state === "retired") return { error: "downtime_asset_retired" };
+  if (
+    action === "recordAssetDowntime" &&
+    !mayRecordDowntimeOn(
+      heldList(held),
+      workOrderPlanOf(linked),
+      person,
+      await crewsOf(tx.client, site),
     )
-      return { error: "downtime_not_assigned" };
-  }
+  )
+    return { error: "downtime_not_assigned" };
   await actAs(tx, held, action, { siteId: site, madeAt });
   return null;
 }
