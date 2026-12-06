@@ -163,6 +163,8 @@ export function refusalWhy(
   )
     return "moved";
   if (refusal.detail === "work_order_media_uploading") return "media";
+  if (refusal.detail === "work_order_follow_up_missing")
+    return "followUpMissing";
   if (refusal.detail === "work_order_priority_changed") return "priority";
   if (refusal.detail === "work_order_permit_not_met") return "permit";
   if (

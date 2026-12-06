@@ -487,6 +487,10 @@ export function WorkOrdersPage({
         )
       : [];
   const planning = order ? mayPlan(order, may) : false;
+  const raiseFollowUp =
+    order && order.status !== "cancelled" && mayCreate && online
+      ? () => openDialog({ kind: "new", source: order })
+      : undefined;
   const reopenable = order ? mayReopen(order.status, may) : false;
   const rail = order ? (
     <WorkOrderRail
@@ -569,6 +573,15 @@ export function WorkOrdersPage({
           </nav>
           {order ? (
             <div className="wo-actions">
+              {!compact && raiseFollowUp ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={raiseFollowUp}
+                >
+                  {words.followUpAction}
+                </button>
+              ) : null}
               {mayEdit(order, may) ? (
                 <button
                   type="button"
@@ -580,7 +593,9 @@ export function WorkOrdersPage({
                   {words.edit}
                 </button>
               ) : null}
-              {mayChangePriority(order, may) || planning ? (
+              {mayChangePriority(order, may) ||
+              planning ||
+              (compact && raiseFollowUp) ? (
                 <div className="wo-status-anchor">
                   <button
                     ref={moreRef}
@@ -596,6 +611,7 @@ export function WorkOrdersPage({
                   {more ? (
                     <MoreMenu
                       anchor={moreRef}
+                      onFollowUp={compact ? raiseFollowUp : undefined}
                       onAssign={
                         planning
                           ? () => openDialog({ kind: "plan", id: order.id })
@@ -692,6 +708,11 @@ export function WorkOrdersPage({
           {detail && order ? (
             <WorkOrderSheet
               detail={detail}
+              source={orders.find((other) => other.id === order.follow_up_of)}
+              followUps={orders.filter(
+                (other) => other.follow_up_of === order.id,
+              )}
+              onOpenOrder={open}
               loading={state === undefined || state.kind === "loading"}
               subTypes={subTypes}
               timeZone={site.time_zone}
@@ -1228,6 +1249,9 @@ function Queue({
 
 function WorkOrderSheet({
   detail,
+  source,
+  followUps,
+  onOpenOrder,
   loading,
   subTypes,
   timeZone,
@@ -1252,6 +1276,9 @@ function WorkOrderSheet({
   planner: boolean;
   onAssign?: () => void;
   detail: WorkOrderDetail;
+  source?: WorkOrder;
+  followUps: readonly WorkOrder[];
+  onOpenOrder: (id: string) => void;
   loading: boolean;
   subTypes: readonly WorkSubType[];
   timeZone: string;
@@ -1292,6 +1319,15 @@ function WorkOrderSheet({
         </p>
         <h1 className="wo-title">{order.title}</h1>
         {mark("title")}
+        {source ? (
+          <button
+            type="button"
+            className="wo-link"
+            onClick={() => onOpenOrder(source.id)}
+          >
+            {words.followUpOf(codeOf(source), source.title)}
+          </button>
+        ) : null}
       </div>
       <ReviewBanner table="work_order" id={order.id} />
       {order.status === "cancelled" ? (
@@ -1375,6 +1411,29 @@ function WorkOrderSheet({
           </div>
         </dl>
         <dl className="wo-plan-rows">
+          <div className="wo-plan-wide">
+            <dt>{words.followUps}</dt>
+            <dd>
+              {followUps.length ? (
+                <ul className="wo-follow-ups">
+                  {followUps.map((followUp) => (
+                    <li key={followUp.id}>
+                      <button
+                        type="button"
+                        className="wo-link"
+                        onClick={() => onOpenOrder(followUp.id)}
+                      >
+                        {codeOf(followUp)} · {followUp.title}
+                      </button>
+                      <StatusPill status={followUp.status} />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                words.noFollowUps
+              )}
+            </dd>
+          </div>
           <div>
             <dt>{order.asset_id ? words.asset : words.location}</dt>
             <dd>

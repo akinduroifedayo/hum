@@ -727,6 +727,19 @@
 .wo-plan-wide {
   grid-column: 1 / -1;
 }
+.wo-follow-ups {
+  display: grid;
+  gap: var(--space-sm);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.wo-follow-ups li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
 .wo-problem-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

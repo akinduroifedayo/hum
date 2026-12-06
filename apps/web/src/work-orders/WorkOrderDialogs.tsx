@@ -145,6 +145,7 @@ export function WorkOrderDialogs({
       <FormDialog
         {...shared}
         order={null}
+        source={dialog.source}
         subTypes={subTypes}
         assets={assets}
         places={places}
@@ -251,6 +252,7 @@ function useSend(shared: Shared, order: WorkOrder | null) {
 
 function FormDialog({
   order,
+  source,
   subTypes,
   assets,
   places,
@@ -260,6 +262,7 @@ function FormDialog({
   ...shared
 }: Shared & {
   order: WorkOrder | null;
+  source?: WorkOrder;
   subTypes: readonly WorkSubType[];
   assets: readonly WorkAsset[];
   places: readonly WorkPlace[];
@@ -269,7 +272,15 @@ function FormDialog({
 }) {
   const editing = order !== null;
   const [form, setForm] = useState<WorkOrderForm>(() =>
-    order ? draftOf(order) : emptyDraft(),
+    order
+      ? draftOf(order)
+      : emptyDraft(
+          source && {
+            on: source.asset_id ? "asset" : "location",
+            asset_id: source.asset_id,
+            location_id: source.location_id,
+          },
+        ),
   );
   const [tried, setTried] = useState(false);
   const [id] = useState(() => crypto.randomUUID());
@@ -301,7 +312,11 @@ function FormDialog({
       );
     } else
       void send(
-        () => shared.works.create(createInput(form, id, given)),
+        () =>
+          shared.works.create({
+            ...createInput(form, id, given),
+            ...(source ? { follow_up_of: source.id } : {}),
+          }),
         (made) => words.createdToast(codeOf(made)),
       ).then((made) => {
         if (made) onCreated(made.id);
@@ -311,8 +326,20 @@ function FormDialog({
   return (
     <Modal
       width={640}
-      title={order ? words.editTitle(codeOf(order)) : words.newTitle}
-      intro={order ? words.editIntro : words.newIntro}
+      title={
+        order
+          ? words.editTitle(codeOf(order))
+          : source
+            ? words.followUpTitle
+            : words.newTitle
+      }
+      intro={
+        order
+          ? words.editIntro
+          : source
+            ? words.followUpOf(codeOf(source), source.title)
+            : words.newIntro
+      }
       busy={busy}
       onClose={shared.onClose}
       onSubmit={onSubmit}
@@ -525,7 +552,9 @@ function FormDialog({
         (shared.online
           ? editing
             ? words.editIntro
-            : words.startsApproved
+            : source
+              ? words.followUpLinks
+              : words.startsApproved
           : words.noConnectionNote)
       }
       actions={
@@ -547,7 +576,9 @@ function FormDialog({
               ? words.saving
               : editing
                 ? words.saveChanges
-                : words.createWorkOrder}
+                : source
+                  ? words.raiseFollowUp
+                  : words.createWorkOrder}
           </button>
         </>
       }
@@ -1300,11 +1331,13 @@ function usePopover(
 export function MoreMenu({
   anchor,
   onAssign,
+  onFollowUp,
   onChangePriority,
   onClose,
 }: {
   anchor: RefObject<HTMLElement | null>;
   onAssign?: () => void;
+  onFollowUp?: () => void;
   onChangePriority?: () => void;
   onClose: () => void;
 }) {
@@ -1324,6 +1357,16 @@ export function MoreMenu({
           onClick={onAssign}
         >
           <span className="wo-popover-label">{words.assignAction}</span>
+        </button>
+      ) : null}
+      {onFollowUp ? (
+        <button
+          type="button"
+          role="menuitem"
+          className="wo-popover-item"
+          onClick={onFollowUp}
+        >
+          <span className="wo-popover-label">{words.followUpAction}</span>
         </button>
       ) : null}
       {onChangePriority ? (

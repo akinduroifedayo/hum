@@ -200,7 +200,9 @@ export interface PhoneWorkOrders {
   revision: number;
 }
 
-export type WorkOrderOpen = { kind: "page"; id: string } | { kind: "new" };
+export type WorkOrderOpen =
+  | { kind: "page"; id: string }
+  | { kind: "new"; source?: WorkOrderNode };
 
 const placeIn = (data: PhoneWorkOrders, w: WorkOrderNode) =>
   placeOf(w, data.assets, data.places);
@@ -396,24 +398,31 @@ export function WorkOrderScreens({
   onMessage: (text: string) => void;
   onSettle: (itemId: string) => void;
 }) {
-  if (open.kind === "new")
+  if (open.kind === "new") {
+    const source = open.source;
     return (
       <WorkOrderForm
         data={data}
         order={null}
-        onCancel={onClose}
+        source={source}
+        onCancel={
+          source ? () => onOpen({ kind: "page", id: source.id }) : onClose
+        }
         onSaved={(id) => {
           onMessage(words.createdToast);
           onOpen({ kind: "page", id });
         }}
       />
     );
+  }
   const order = data.orders.find((w) => w.id === open.id);
   if (!order) return null;
   return (
     <WorkOrderPage
+      key={order.id}
       data={data}
       order={order}
+      onOpen={onOpen}
       onClose={onClose}
       onMessage={onMessage}
       onSettle={onSettle}
@@ -437,12 +446,14 @@ type Step =
 function WorkOrderPage({
   data,
   order,
+  onOpen,
   onClose,
   onMessage,
   onSettle,
 }: {
   data: PhoneWorkOrders;
   order: WorkOrderNode;
+  onOpen: (open: WorkOrderOpen) => void;
   onClose: () => void;
   onMessage: (text: string) => void;
   onSettle: (itemId: string) => void;
@@ -478,7 +489,12 @@ function WorkOrderPage({
     data.roles,
   );
   const rows = moveRows(order.status, data.may, waiting, works);
-  const plan = planViewOf(order, data.schedule, data.may("planWorkOrders"));
+  const mayPlan = data.may("planWorkOrders");
+  const plan = planViewOf(order, data.schedule, mayPlan);
+  const source = data.orders.find((other) => other.id === order.follow_up_of);
+  const followUps = data.orders.filter(
+    (other) => other.follow_up_of === order.id,
+  );
   const closeNote = closeWaitsNote(order.status, data.may, waiting);
   const reopenable =
     order.status === "closed" && mayReopen(order.status, data.may);
@@ -681,6 +697,13 @@ function WorkOrderPage({
                     `${placeIn(data, order)} · ${priorityMeta(order, data.timeZone)}`,
                   )}
                 </HumText>
+                {source ? (
+                  <TextButton
+                    align="start"
+                    label={words.followUpOf(codeOf(source), source.title)}
+                    onPress={() => onOpen({ kind: "page", id: source.id })}
+                  />
+                ) : null}
               </View>
               {order.sync === "saved_on_device" ? (
                 <HumText type="body" color={colors.amberText}>
@@ -712,6 +735,29 @@ function WorkOrderPage({
                 onSetBack={(check) => setStep({ kind: "setBack", check })}
                 onChoose={() => setStep({ kind: "checks" })}
               />
+              <Group title={words.followUps}>
+                {followUps.length ? (
+                  followUps.map((other) => (
+                    <TextButton
+                      key={other.id}
+                      align="start"
+                      label={`${codeOf(other)} · ${other.title} · ${workOrderStatusLabels[other.status]}`}
+                      onPress={() => onOpen({ kind: "page", id: other.id })}
+                    />
+                  ))
+                ) : (
+                  <HumText type="body" color={colors.textSecondary}>
+                    {words.noFollowUps}
+                  </HumText>
+                )}
+                {mayPlan && order.status !== "cancelled" ? (
+                  <TextButton
+                    align="start"
+                    label={words.raiseFollowUp}
+                    onPress={() => onOpen({ kind: "new", source: order })}
+                  />
+                ) : null}
+              </Group>
               <Group title={words.plan} note={plan.plannerNote}>
                 <Fact
                   key="day"
@@ -1998,11 +2044,13 @@ export function UrgencyList({
 function WorkOrderForm({
   data,
   order,
+  source,
   onCancel,
   onSaved,
 }: {
   data: PhoneWorkOrders;
   order: WorkOrderNode | null;
+  source?: WorkOrderNode;
   onCancel: () => void;
   onSaved: (id: string) => void;
 }) {
@@ -2012,7 +2060,15 @@ function WorkOrderForm({
   const ios = platform === "ios";
   const editing = order !== null;
   const [draft, setDraft] = useState<WorkOrderDraft>(() =>
-    order ? draftOf(order) : emptyDraft(),
+    order
+      ? draftOf(order)
+      : emptyDraft(
+          source && {
+            on: source.asset_id ? "asset" : "location",
+            asset_id: source.asset_id,
+            location_id: source.location_id,
+          },
+        ),
   );
   const [tried, setTried] = useState(false);
   const set = (patch: Partial<WorkOrderDraft>) =>
@@ -2044,7 +2100,7 @@ function WorkOrderForm({
     if (!input || given === null) return;
     const override = draftOverride(draft, given);
     const result = data.create(
-      input,
+      source ? { ...input, follow_up_of: source.id } : input,
       override && {
         from: given,
         to: override.priority,
@@ -2053,7 +2109,11 @@ function WorkOrderForm({
     );
     if (result.ok) onSaved(result.id);
   };
-  const title = order ? words.editTitle(codeOf(order)) : words.newTitle;
+  const title = order
+    ? words.editTitle(codeOf(order))
+    : source
+      ? words.followUpTitle
+      : words.newTitle;
   const act = editing ? words.save : words.create;
   return (
     <Modal
@@ -2100,6 +2160,16 @@ function WorkOrderForm({
           ]}
           keyboardShouldPersistTaps="handled"
         >
+          {source ? (
+            <>
+              <HumText type="body" color={colors.textPrimary}>
+                {words.followUpOf(codeOf(source), source.title)}
+              </HumText>
+              <HumText type="body" color={colors.textSecondary}>
+                {words.followUpLinks}
+              </HumText>
+            </>
+          ) : null}
           {editing ? null : (
             <>
               <HumText type="body" color={colors.textSecondary}>

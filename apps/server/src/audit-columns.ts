@@ -733,6 +733,7 @@ export const AUDIT_COLUMNS = {
   },
   work_order: {
     ...RECORD,
+    follow_up_of: reference("Follow-up of"),
     ...hidden("site_id", "status_since", "priority_overridden", "target_from"),
     code: literal("Code"),
     asset_id: reference("Asset"),

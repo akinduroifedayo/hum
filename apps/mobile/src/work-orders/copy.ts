@@ -14,6 +14,7 @@ export type RefusalReasonText =
   | "role"
   | "invalid"
   | "gone"
+  | "followUpMissing"
   | "media"
   | "priority"
   | "permit"
@@ -47,6 +48,13 @@ export const workOrderCopy = {
   noReadBody: (site: string) =>
     `Your role at ${site} doesn’t include work orders.`,
   newWorkOrder: "New work order",
+  followUpTitle: "New follow-up work order",
+  raiseFollowUp: "Raise follow-up work order",
+  followUps: "Follow-up work orders",
+  noFollowUps: "None yet",
+  followUpOf: (code: string, title: string) => `Follow-up of ${code} ${title}`,
+  followUpLinks:
+    "Linked both ways. The new work order lands in the planner’s queue as Approved.",
 
   status: "Status",
   since: (when: string) => `since ${when}`,
@@ -99,6 +107,7 @@ export const workOrderCopy = {
     role: "Your role doesn’t allow that change.",
     invalid: "Hum couldn’t take one of the values.",
     gone: "It isn’t at this site any more.",
+    followUpMissing: "The original work order isn’t available at this site.",
     media: "Hum hadn’t verified every photo and recording on it yet.",
     priority: "Someone had already changed its priority.",
     permit:

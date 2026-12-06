@@ -214,6 +214,14 @@ export const workOrdersCopy = {
   reopened: (code: string) => `${code} reopened. It’s In progress.`,
 
   newTitle: "New work order",
+  followUpAction: "Follow-up work order",
+  followUpTitle: "New follow-up work order",
+  raiseFollowUp: "Raise follow-up work order",
+  followUps: "Follow-up work orders",
+  noFollowUps: "None yet",
+  followUpOf: (code: string, title: string) => `Follow-up of ${code} ${title}`,
+  followUpLinks:
+    "Linked both ways. The new work order lands in the planner’s queue as Approved.",
   newIntro: "A Planner’s work order, on an asset or a location.",
   editTitle: (code: string) => `Edit ${code}`,
   editIntro: "Changes go in Activity and the audit trail.",
@@ -278,6 +286,8 @@ export const workOrdersCopy = {
     sub_type: "That sub-type isn’t under this work type. Choose another.",
     asset: "That asset can’t take new work. Choose another.",
     location: "That location isn’t at this site any more.",
+    followUp:
+      "The original work order isn’t available at this site. Nothing was created.",
     other: "Hum couldn’t make this change. Nothing was changed.",
     work_order_shift_off:
       "That shift doesn’t work on the day chosen. Pick a shift that works that day.",

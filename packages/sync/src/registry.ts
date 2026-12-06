@@ -159,7 +159,13 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     ],
     // Hum gives the priority on create from the urgency (WO rule 6); a
     // Planner's override comes only as a whole command.
-    createOnly: ["asset_id", "location_id", "status", "urgency"],
+    createOnly: [
+      "asset_id",
+      "location_id",
+      "status",
+      "urgency",
+      "follow_up_of",
+    ],
     needs: "editWorkOrders",
     creates: "planWorkOrders",
     commands: workOrderCommandAction,
