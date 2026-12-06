@@ -35,6 +35,8 @@ To start everything, check it answers, and stop again: `pnpm dev --check`.
 
 The server runs as a separate login, `hum_app`, that `pnpm dev` creates and grants on each start, because the server refuses to run as a superuser.
 
+To try reading a nameplate photo with no AI provider, start with `HUM_DEV_FAKE_AI=1 pnpm dev`. The server then reads nameplates with an in-process fake (`apps/server/dev/fake-nameplate.ts`), with no key and no network: a photo under 400px wide is out of focus, 400 to 599px has no plate, and a wider one reads a sample motor plate after `HUM_DEV_FAKE_AI_DELAY_MS` (default 1500). The server loads it only when run from source and not with `NODE_ENV=production`; a build never has it.
+
 ## Host Hum yourself
 
 Hum uses two PostgreSQL logins. The owner creates and migrates the tables. The app login is what the server runs as: it is not a superuser and owns nothing, so it cannot switch off the triggers that write the audit trail.

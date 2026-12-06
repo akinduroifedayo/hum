@@ -8,6 +8,7 @@ import {
   type NameplateResult,
   parseNameplateReading,
 } from "@hum/session";
+import { createDevNameplateAi } from "../dev/fake-nameplate.ts";
 import {
   type AiConfig,
   createAiGateway,
@@ -715,5 +716,78 @@ describe("adding an asset from a nameplate reading (#178)", () => {
       ]),
       /asset_nameplate_ai_kept/,
     );
+  });
+});
+
+describe("the development nameplate fake", () => {
+  let f: NameplateFixture;
+  before(async () => {
+    f = await nameplateFixture();
+  });
+  after(() => f.h.close());
+
+  /** A JPEG start and a start-of-frame segment saying how wide it is. */
+  const jpegOf = (width: number) => {
+    const frame = Buffer.alloc(19);
+    frame.set([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08]);
+    frame.writeUInt16BE(300, 7);
+    frame.writeUInt16BE(width, 9);
+    return frame.toString("base64");
+  };
+
+  it("reads a wide photo as a sample motor plate and a narrow one as unreadable, with no key or network", async () => {
+    const dev = createDevNameplateAi({ HUM_DEV_FAKE_AI_DELAY_MS: "0" });
+    const app = createApp({
+      checkDatabase: async () => ({ version: "test" }),
+      services: {
+        ...services(f.h.appPool),
+        nameplate: createNameplateService({
+          pool: f.h.appPool,
+          gateway: createAiGateway({ pool: f.h.appPool, ...dev }),
+        }),
+      },
+    });
+    const read = async (width: number) => {
+      const res = await call(
+        app,
+        "POST",
+        `/api/sites/${f.homeId}/nameplate-reads`,
+        f.admin,
+        { photo: jpegOf(width) },
+      );
+      assert.equal(res.status, 201, await res.clone().text());
+      return parseNameplateReading(
+        ((await res.json()) as { reading: unknown }).reading,
+      ).result;
+    };
+    const plate = await read(1200);
+    assert.equal(plate.outcome, "read");
+    if (plate.outcome !== "read") return;
+    assert.deepEqual(
+      plate.fields.slice(0, 3).map((field) => field.key),
+      ["asset_type", "make", "model"],
+    );
+    assert.equal(plate.fields.length, 6);
+    assert.deepEqual(
+      plate.not_read.map((field) => [field.n, field.key]),
+      [
+        [4, "serial_number"],
+        [8, plate.not_read[1]?.key],
+      ],
+    );
+    assert.deepEqual(plate.also_on_plate, [
+      "17.8 A",
+      "60 Hz",
+      "SF 1.15",
+      "IP55",
+    ]);
+    assert.deepEqual(await read(300), {
+      outcome: "unreadable",
+      reason: "out_of_focus",
+    });
+    assert.deepEqual(await read(500), {
+      outcome: "unreadable",
+      reason: "no_plate",
+    });
   });
 });

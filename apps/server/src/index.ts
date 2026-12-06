@@ -66,6 +66,25 @@ try {
   process.exit(1);
 }
 
+// `HUM_DEV_FAKE_AI=1 pnpm dev` reads nameplates with an in-process fake.
+// It loads only from source: a build (dist/) never has it.
+const devNameplateAi =
+  process.env.HUM_DEV_FAKE_AI === "1" &&
+  process.env.NODE_ENV !== "production" &&
+  import.meta.url.endsWith("/src/index.ts")
+    ? (
+        (await import(
+          new URL("../dev/fake-nameplate.ts", import.meta.url).href
+        )) as {
+          createDevNameplateAi(): {
+            config: ReturnType<typeof loadAiConfig>;
+            fetch: typeof fetch;
+          };
+        }
+      ).createDevNameplateAi()
+    : null;
+if (devNameplateAi) console.log("AI: nameplates read by the development fake");
+
 const checkDatabase = databaseUrl
   ? createDatabaseCheck(pool)
   : () => Promise.reject(new Error("DATABASE_URL is not set"));
@@ -93,7 +112,10 @@ const services = databaseUrl
       media: createMediaService({ pool }),
       nameplate: createNameplateService({
         pool,
-        gateway: createAiGateway({ pool, config: aiConfig }),
+        gateway: createAiGateway({
+          pool,
+          ...(devNameplateAi ?? { config: aiConfig }),
+        }),
       }),
       people: createPeopleService({ pool, auth }),
       labels: createLabelsService({ pool, fonts: labelFonts }),
