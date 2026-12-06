@@ -1322,13 +1322,16 @@ function WorkOrderSheet({
         <h1 className="wo-title">{order.title}</h1>
         {mark("title")}
         {source ? (
-          <button
-            type="button"
-            className="wo-link"
-            onClick={() => onOpenOrder(source.id)}
-          >
-            {words.followUpOf(codeOf(source), source.title)}
-          </button>
+          <div className="wo-follow-up-source">
+            <button
+              type="button"
+              className="wo-link"
+              onClick={() => onOpenOrder(source.id)}
+            >
+              {words.followUpOf(codeOf(source), source.title)}
+            </button>
+            <StatusPill status={source.status} />
+          </div>
         ) : null}
       </div>
       <ReviewBanner table="work_order" id={order.id} />

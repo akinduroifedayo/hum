@@ -368,7 +368,15 @@ function FormDialog({
                 ) : null}
               </fieldset>
               {form.on === "asset" ? (
-                <Row label={words.asset} error={problems.place}>
+                <Row
+                  label={words.asset}
+                  help={
+                    source?.asset_id && source.asset_id === form.asset_id
+                      ? words.followUpAsset(codeOf(source))
+                      : null
+                  }
+                  error={problems.place}
+                >
                   {(control) => (
                     <div className="wo-pick">
                       <select

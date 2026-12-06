@@ -1280,3 +1280,9 @@ td.wo-muted {
   font-weight: 600;
   white-space: nowrap;
 }
+.wo-follow-up-source {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}

@@ -703,7 +703,7 @@ function WorkOrderPage({
                 {source ? (
                   <TextButton
                     align="start"
-                    label={words.followUpOf(codeOf(source), source.title)}
+                    label={`${words.followUpOf(codeOf(source), source.title)} · ${workOrderStatusLabels[source.status]}`}
                     onPress={() => onOpen({ kind: "page", id: source.id })}
                   />
                 ) : null}
@@ -2219,6 +2219,11 @@ function WorkOrderForm({
               <HumText type="body" color={colors.textPrimary}>
                 {words.followUpOf(codeOf(source), source.title)}
               </HumText>
+              {source.asset_id && source.asset_id === draft.asset_id ? (
+                <HumText type="body" color={colors.textSecondary}>
+                  {words.followUpAsset(codeOf(source))}
+                </HumText>
+              ) : null}
               <HumText type="body" color={colors.textSecondary}>
                 {words.followUpLinks}
               </HumText>

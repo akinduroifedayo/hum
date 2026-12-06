@@ -53,6 +53,7 @@ export const workOrderCopy = {
   followUps: "Follow-up work orders",
   noFollowUps: "None yet",
   followUpOf: (code: string, title: string) => `Follow-up of ${code} ${title}`,
+  followUpAsset: (code: string) => `Same asset as ${code}. You can change it.`,
   followUpLinks:
     "Linked both ways. The new work order lands in the planner’s queue as Approved.",
 
