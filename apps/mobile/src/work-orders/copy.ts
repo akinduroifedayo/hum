@@ -166,6 +166,7 @@ export const workOrderCopy = {
     `Priority changed from ${from} to ${to}`,
   usePriority: (n: number) => `Use Priority ${n}`,
   overrideNote: "The reason goes in Activity with the priority Hum gave.",
+  humGave: (n: number) => `Hum gave Priority ${n}`,
   changePriorityAction: "Change priority…",
   changePriorityTitle: (code: string) => `Change priority of ${code}?`,
   changePriority: "Change priority",

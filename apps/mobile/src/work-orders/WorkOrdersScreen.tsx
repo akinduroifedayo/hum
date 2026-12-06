@@ -76,12 +76,14 @@ import { Attachments, type PhoneMedia } from "./Attachments";
 import { workOrderCopy as words } from "./copy.ts";
 import { mediaWaiting, workOrderPill } from "./media.ts";
 import {
+  activityNote,
   barCodeOf,
   cancelReasonOf,
   changePriorityOf,
   closeWaitsNote,
   codeOf,
   historyLine,
+  humGave,
   type MoveRow,
   mayReopen,
   moveRows,
@@ -531,6 +533,9 @@ function WorkOrderPage({
               access={data.audit}
               name={order.title}
               code={order.code}
+              noteOf={(entry) =>
+                activityNote(entry.action, humGave(order, events))
+              }
             />
           ) : (
             <>

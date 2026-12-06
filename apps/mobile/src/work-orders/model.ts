@@ -437,6 +437,16 @@ export function humGave(
   );
 }
 
+/** `Hum gave Priority 2`, muted under a `Priority changed` Activity entry. */
+export function activityNote(
+  action: string,
+  given: Priority | null,
+): string | null {
+  return action === "Priority changed" && given !== null
+    ? words.humGave(given)
+    : null;
+}
+
 export interface ChangePriorityText {
   title: string;
   card: PriorityCard;

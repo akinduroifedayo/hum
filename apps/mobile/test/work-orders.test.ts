@@ -21,9 +21,11 @@ import { localEditsFor } from "../src/audit/local.ts";
 import { sheetLayout } from "../src/shell/layout.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import {
+  activityNote,
   barCodeOf,
   changePriorityOf,
   codeOf,
+  humGave,
   mayReopen,
   moveRows,
   newPriorityOf,
@@ -984,6 +986,31 @@ describe("priority on the phone (#156)", () => {
     assert.equal(text.keep, "Keep Priority 1");
     assert.equal(text.card.changed, "Priority changed from 1 to 2");
     assert.equal(text.card.use?.label, "Use Priority 3");
+    store.close();
+  });
+
+  it("notes the priority Hum gave under a Priority changed Activity entry, even after an override", () => {
+    const store = phone();
+    overridePriority(store, PULLED, {
+      kind: "priority",
+      from: 3,
+      to: 1,
+      reason: "Fan is overheating",
+    });
+    const { orders, pending } = workOrdersOf(
+      store,
+      SITE,
+      ME,
+      assetsOf(store, SITE),
+    );
+    const order = orders.find((w) => w.id === PULLED);
+    assert.ok(order);
+    const given = humGave(order, eventsOf(store, PULLED, pending));
+    assert.equal(
+      activityNote("Priority changed", given),
+      "Hum gave Priority 3",
+    );
+    assert.equal(activityNote("Status changed", given), null);
     store.close();
   });
 
