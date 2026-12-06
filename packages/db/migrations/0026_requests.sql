@@ -282,6 +282,7 @@ LANGUAGE sql IMMUTABLE AS $$
     WHEN 'site_ai_setting' THEN ARRAY['secret', 'secret_last4']
     WHEN 'equipment_flag_photo' THEN ARRAY['data']
     WHEN 'media_part' THEN ARRAY['data']
+    WHEN 'document_part' THEN ARRAY['data']
     WHEN 'request' THEN ARRAY['token_hash', 'device_hash', 'ip_hash']
     ELSE ARRAY[]::text[]
   END

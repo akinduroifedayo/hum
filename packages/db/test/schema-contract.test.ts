@@ -71,6 +71,23 @@ describe("schema contract", () => {
     );
   });
 
+  it("keeps every redacted column after the last migration replaces hum_redacted_columns", async () => {
+    const redacted = async (table: string) =>
+      (
+        await pool.query<{ cols: string[] }>(
+          "SELECT hum_redacted_columns($1) AS cols",
+          [table],
+        )
+      ).rows[0]?.cols;
+    assert.deepEqual(await redacted("media_part"), ["data"]);
+    assert.deepEqual(await redacted("document_part"), ["data"]);
+    assert.deepEqual(await redacted("request"), [
+      "token_hash",
+      "device_hash",
+      "ip_hash",
+    ]);
+  });
+
   describe("a new table", () => {
     const fails = async (ddl: string, expected: RegExp[]) => {
       const client = await pool.connect();
