@@ -7,6 +7,7 @@ import { useState } from "react";
 import type { AuditEntryView, AuditField, AuditSource } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
 import {
+  auditFieldRows,
   changeSummary,
   isLongValue,
   isPerson,
@@ -113,37 +114,65 @@ export function WasNow({
   clash?: boolean;
 }) {
   if (fields.length === 0) return null;
-  const labelled = clash || fields.length > 1;
+  const rows = auditFieldRows(fields, clash);
+  const labelled =
+    clash || fields.length > 1 || fields.some((f) => f.nameplate !== undefined);
+  const main = rows.filter((r) => !r.also);
+  const also = rows.filter((r) => r.also);
+  const renderRow = (row: (typeof rows)[number]) => (
+    <div
+      key={JSON.stringify([
+        row.field.name,
+        row.field.before,
+        row.field.after,
+        row.field.nameplate,
+      ])}
+      className="audit-wasnow-field"
+    >
+      {labelled ? <p className="audit-field-label">{row.label}</p> : null}
+      <dl>
+        {row.beforeLabel !== null ? (
+          <div>
+            <dt>{row.beforeLabel}</dt>
+            <dd>
+              <Value
+                name={row.field.name}
+                value={row.field.before}
+                strong={clash}
+              />
+            </dd>
+          </div>
+        ) : null}
+        <div>
+          <dt>{row.afterLabel}</dt>
+          <dd>
+            <Value name={row.field.name} value={row.field.after} strong />
+          </dd>
+        </div>
+      </dl>
+    </div>
+  );
   return (
     <div className={`audit-wasnow${clash ? " is-clash" : ""}`}>
-      {fields.map((field) => (
-        <div
-          key={JSON.stringify([field.name, field.before, field.after])}
-          className="audit-wasnow-field"
-        >
-          {labelled ? <p className="audit-field-label">{field.name}</p> : null}
-          <dl>
-            <div>
-              <dt>{clash ? words.alreadyInHum : words.was}</dt>
-              <dd>
-                <Value name={field.name} value={field.before} strong={clash} />
-              </dd>
-            </div>
-            <div>
-              <dt>{clash ? words.entered : words.now}</dt>
-              <dd>
-                <Value name={field.name} value={field.after} strong />
-              </dd>
-            </div>
-          </dl>
+      {main.map(renderRow)}
+      {also.length > 0 ? (
+        <div className="audit-also-group">
+          <p className="audit-also-heading">{words.alsoAdded}</p>
+          {also.map(renderRow)}
         </div>
-      ))}
+      ) : null}
     </div>
   );
 }
 
 /** The table row's one line: `old → new`, the old value muted, then any hidden fields. */
 export function InlineChange({ entry }: { entry: AuditEntryView }) {
+  if (entry.ai?.summary)
+    return (
+      <span className="audit-inline">
+        <span className="audit-inline-line is-mono">{entry.ai.summary}</span>
+      </span>
+    );
   const { field, more } = changeSummary({
     ...entry,
     fields: [...auditDisplayFields(entry)],
@@ -240,6 +269,9 @@ export function ActivityEntry({
           <SourceGlyph source={entry.source} size={12} />
           {metaLine(entry, timeZone, now)}
         </p>
+        {entry.ai?.line ? (
+          <p className="audit-reason">{entry.ai.line}</p>
+        ) : null}
         {entry.reason ? <p className="audit-reason">“{entry.reason}”</p> : null}
         <WasNow fields={auditDisplayFields(entry)} clash={entry.clash} />
       </div>

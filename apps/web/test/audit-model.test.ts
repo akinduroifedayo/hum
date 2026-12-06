@@ -6,6 +6,7 @@ import {
   activityFilter,
   activityKinds,
   activityTotal,
+  auditFieldRows,
   countText,
   dayGroups,
   EMPTY_TRAIL,
@@ -573,5 +574,92 @@ describe("failures", () => {
     assert.equal(failureEffect({ error: "role_refused" }), "refused");
     assert.equal(failureEffect({ error: "no_connection" }), "offline");
     assert.equal(failureEffect({ error: "server_error" }), "failed");
+  });
+});
+
+describe("nameplate audit field rows (#178)", () => {
+  it("formats confirmed, edited, cleared, typed, and also-added fields", () => {
+    const rows = auditFieldRows([
+      {
+        name: "Make",
+        before: null,
+        after: "Northwind",
+        nameplate: "confirmed",
+      },
+      {
+        name: "Speed",
+        before: "1785 RPM",
+        after: "1765 RPM",
+        nameplate: "edited",
+      },
+      {
+        name: "Model",
+        before: "NW-200",
+        after: "NW-300",
+        nameplate: "cleared",
+      },
+      {
+        name: "Serial number",
+        before: null,
+        after: "SN-1",
+        nameplate: "typed",
+      },
+      { name: "Name", before: null, after: "Pump 1", nameplate: "also" },
+    ]);
+    assert.deepEqual(
+      rows.map((r) => ({
+        label: r.label,
+        beforeLabel: r.beforeLabel,
+        afterLabel: r.afterLabel,
+        also: r.also,
+      })),
+      [
+        {
+          label: "Make · confirmed as read",
+          beforeLabel: null,
+          afterLabel: "Now",
+          also: false,
+        },
+        {
+          label: "Speed · edited",
+          beforeLabel: "Hum",
+          afterLabel: "Now",
+          also: false,
+        },
+        {
+          label: "Model · cleared",
+          beforeLabel: "Hum",
+          afterLabel: "Now",
+          also: false,
+        },
+        {
+          label: "Serial number · typed, not read",
+          beforeLabel: "Was",
+          afterLabel: "Now",
+          also: false,
+        },
+        {
+          label: "Name",
+          beforeLabel: null,
+          afterLabel: "Now",
+          also: true,
+        },
+      ],
+    );
+  });
+
+  it("keeps regular Was/Now and clash labels unchanged", () => {
+    const regular = auditFieldRows([
+      { name: "Make", before: "Old", after: "New" },
+    ]);
+    assert.equal(regular[0]?.label, "Make");
+    assert.equal(regular[0]?.beforeLabel, "Was");
+    assert.equal(regular[0]?.afterLabel, "Now");
+    const clash = auditFieldRows(
+      [{ name: "Make", before: "Hum val", after: "Device val" }],
+      true,
+    );
+    assert.equal(clash[0]?.beforeLabel, "Already in Hum");
+    assert.equal(clash[0]?.afterLabel, "Entered");
   });
 });
