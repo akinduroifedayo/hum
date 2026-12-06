@@ -21,7 +21,14 @@ import {
   auditSources,
   commandFields,
   conflictFieldLabel,
+  firstNameOf,
   isRole,
+  type NameplateLedgerField,
+  nameplateAiLine,
+  nameplateAiSummary,
+  nameplateFieldId,
+  nameplateWasRead,
+  parseNameplateLedger,
   roles,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -37,6 +44,7 @@ import {
   type AuditName,
   auditColumn,
   columnName,
+  NOT_AVAILABLE,
   readsNames,
   type ShowContext,
   showValue,
@@ -124,6 +132,7 @@ const INTERNAL = [
   "access_generation",
   "criticality_source",
   "criticality_by",
+  "nameplate_ai",
   "status_since",
   "slot_mode",
   "profile_id",
@@ -559,7 +568,8 @@ async function readNames(
   for (const row of rows)
     for (const value of [row.before_value, row.after_value])
       for (const [column, entry] of Object.entries(value ?? {}))
-        if (readsNames(row.table_name, column)) collect(entry);
+        if (readsNames(row.table_name, column) || column === "nameplate_ai")
+          collect(entry);
   if (ids.size === 0) return new Map();
   const res = await db.query<{
     id: string;
@@ -665,6 +675,96 @@ function notedFields(
   });
 }
 
+/** The ledger of an asset added from a nameplate photo that Hum read at least one field of (#178). */
+function nameplateOf(row: Row): NameplateLedgerField[] | null {
+  if (row.table_name !== "asset" || row.action !== "create") return null;
+  try {
+    const ledger = parseNameplateLedger(row.after_value.nameplate_ai);
+    return ledger && nameplateWasRead(ledger) ? ledger.fields : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Field rows for an asset added from a nameplate photo: every field Hum read or
+ * couldn't read in plate order, with its decision, followed by any other fields
+ * on the asset as "Also added". Hum's value is before when the person changed it.
+ */
+function nameplateFields(
+  row: Row,
+  ledger: readonly NameplateLedgerField[],
+  others: readonly AuditField[],
+  context: ShowContext,
+): AuditField[] {
+  const { names } = context;
+  const after = row.after_value;
+  const values = (
+    typeof after.field_values === "object" && after.field_values !== null
+      ? after.field_values
+      : {}
+  ) as Record<string, unknown>;
+  const typeValue = (id: string, value: unknown): string | null => {
+    if (value === null || value === undefined) return null;
+    if (typeof value === "boolean") return value ? "Yes" : "No";
+    if (typeof value === "number") return String(value);
+    if (typeof value === "string" && names.get(id)?.typeField?.choice)
+      return names.get(value)?.name ?? NOT_AVAILABLE;
+    return String(value);
+  };
+  const named = (key: string) => {
+    const id = nameplateFieldId(key as NameplateLedgerField["key"]);
+    if (id !== null) return names.get(id)?.name ?? "Field";
+    return columnName("asset", key === "asset_type" ? "asset_type_id" : key);
+  };
+  const shown = (key: string, value: unknown) => {
+    const id = nameplateFieldId(key as NameplateLedgerField["key"]);
+    if (id !== null) return typeValue(id, value);
+    return showValue(
+      "asset",
+      key === "asset_type" ? "asset_type_id" : key,
+      value,
+      context,
+    );
+  };
+  const now = (key: string) => {
+    const id = nameplateFieldId(key as NameplateLedgerField["key"]);
+    if (id !== null) return values[id];
+    return after[key === "asset_type" ? "asset_type_id" : key];
+  };
+  const fields: AuditField[] = [];
+  for (const f of ledger) {
+    if (f.decision === "left_empty") continue;
+    const changed = f.decision === "edited" || f.decision === "cleared";
+    fields.push({
+      name: named(f.key),
+      before: changed ? shown(f.key, f.read) : null,
+      after: shown(f.key, now(f.key)),
+      nameplate: f.decision,
+    });
+  }
+  const read = new Set(ledger.map((f) => named(f.key)));
+  for (const field of others)
+    if (field.name !== "Type values" && !read.has(field.name))
+      fields.push({ ...field, nameplate: "also" });
+  const ledgerIds = new Set(ledger.map((f) => nameplateFieldId(f.key)));
+  const extra = Object.entries(values)
+    .filter(([id, value]) => !ledgerIds.has(id) && value !== null)
+    .sort(
+      ([a], [b]) =>
+        (names.get(a)?.typeField?.order ?? Number.MAX_VALUE) -
+        (names.get(b)?.typeField?.order ?? Number.MAX_VALUE),
+    );
+  for (const [id, value] of extra)
+    fields.push({
+      name: names.get(id)?.name ?? "Field",
+      before: null,
+      after: typeValue(id, value),
+      nameplate: "also",
+    });
+  return fields;
+}
+
 function fieldsOf(
   row: Row,
   action: string,
@@ -739,7 +839,8 @@ function fieldsOf(
     if (row.action === "create" && after === null) continue;
     fields.push({ name: column.name, before, after });
   }
-  return fields;
+  const ledger = nameplateOf(row);
+  return ledger ? nameplateFields(row, ledger, fields, context) : fields;
 }
 
 type Show = (column: string, value: unknown) => string | null;
@@ -1011,11 +1112,14 @@ function toView(
   const location = typeof place === "string" ? names.get(place)?.name : null;
   const context = contextOf(row, names, viewer);
   const clash = forDisplay && isClash(row);
+  const ledger = nameplateOf(row);
   const action = clash
     ? CLASHED
-    : created && row.table_name === "asset" && location
-      ? `Added in ${location}`
-      : actionOf(row, viewer);
+    : ledger
+      ? "Added from a nameplate photo"
+      : created && row.table_name === "asset" && location
+        ? `Added in ${location}`
+        : actionOf(row, viewer);
   return {
     id: row.id,
     table: subjectTable,
@@ -1048,6 +1152,14 @@ function toView(
     clockAhead,
     source: row.source,
     reason: row.event_reason,
+    ...(ledger
+      ? {
+          ai: {
+            line: nameplateAiLine(ledger, firstNameOf(actorName(row))) ?? "",
+            summary: nameplateAiSummary(ledger) ?? "",
+          },
+        }
+      : {}),
   };
 }
 

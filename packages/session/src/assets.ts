@@ -208,6 +208,8 @@ export const ASSET_REFUSALS = [
   "asset_value_invalid",
   /** Another asset or location at the site has the code. */
   "code_taken",
+  /** A create named a nameplate reading this person didn't make at this site (#178). */
+  "nameplate_read_not_found",
 ] as const;
 
 export type AssetRefusal = (typeof ASSET_REFUSALS)[number];

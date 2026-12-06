@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import {
+  type AuditEntryView,
+  type AuditPage,
   MAX_NAMEPLATE_PHOTO_CHARS,
   type NameplateResult,
   parseNameplateReading,
@@ -411,5 +413,307 @@ describe("reading a nameplate photo (#178)", () => {
       assert.equal(res.status, status);
       assert.deepEqual(await res.json(), { error });
     }
+  });
+});
+
+describe("adding an asset from a nameplate reading (#178)", () => {
+  let f: NameplateFixture;
+  let locationId: string;
+  let reading: string;
+  before(async () => {
+    f = await nameplateFixture();
+    const res = await call(
+      f.app,
+      "POST",
+      `/api/sites/${f.homeId}/locations`,
+      f.admin,
+      { name: "Pump room", parent_id: null },
+    );
+    assert.equal(res.status, 201, await res.clone().text());
+    locationId = ((await res.json()) as { location: { id: string } }).location
+      .id;
+    const { pump } = f;
+    f.reply.next = {
+      status: 200,
+      body: {
+        outcome: "read",
+        asset_type_id: pump.id,
+        fields: [
+          { key: "make", value: "Sample Pump Works", box },
+          { key: "serial_number", value: "SP40-0193", box },
+          { key: `field:${pump.flow}`, value: "1200", box },
+          { key: `field:${pump.seal}`, value: "Packing", box },
+        ],
+        not_read: [{ key: `field:${pump.fluid}`, reason: "worn" }],
+        also_on_plate: ["50 Hz"],
+      },
+    };
+    reading = (await readPlate(f)).id;
+  });
+  after(() => f.h.close());
+
+  /** What Hum read, as the person saw it in the form. */
+  const asRead = () => ({
+    name: "Feed pump",
+    location_id: locationId,
+    asset_type_id: f.pump.id,
+    make: "Sample Pump Works",
+    serial_number: "SP40-0193",
+    field_values: { [f.pump.flow]: 1200, [f.pump.seal]: f.pump.packing },
+  });
+
+  const add = async (body: unknown, who = f.admin) => {
+    const res = await call(
+      f.app,
+      "POST",
+      `/api/sites/${f.homeId}/assets`,
+      who,
+      body,
+    );
+    return { status: res.status, body: (await res.json()) as never };
+  };
+
+  const added = async (body: unknown) => {
+    const res = await add(body);
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    const { asset } = res.body as {
+      asset: { id: string; nameplate_ai: unknown };
+    };
+    const page = await call(
+      f.app,
+      "GET",
+      `/api/sites/${f.homeId}/audit?table=asset&record=${asset.id}`,
+      f.admin,
+    );
+    const { entries } = (await page.json()) as AuditPage;
+    const entry = entries.find((e) => e.created);
+    assert.ok(entry);
+    return { asset, entry };
+  };
+
+  const fieldOf = (entry: AuditEntryView, name: string) =>
+    entry.fields.find((field) => field.name === name);
+
+  it("keeps each field as confirmed when it was added as read, with Hum never the actor", async () => {
+    const { asset, entry } = await added({
+      ...asRead(),
+      nameplate: { reading_id: reading, cleared: false },
+    });
+    const { pump } = f;
+    assert.deepEqual(asset.nameplate_ai, {
+      reading_id: reading,
+      fields: [
+        { key: "asset_type", read: pump.id, decision: "confirmed" },
+        { key: "make", read: "Sample Pump Works", decision: "confirmed" },
+        { key: "serial_number", read: "SP40-0193", decision: "confirmed" },
+        { key: `field:${pump.flow}`, read: 1200, decision: "confirmed" },
+        {
+          key: `field:${pump.seal}`,
+          read: pump.packing,
+          decision: "confirmed",
+        },
+        { key: `field:${pump.fluid}`, read: null, decision: "left_empty" },
+      ],
+    });
+    assert.equal(entry.action, "Added from a nameplate photo");
+    assert.equal(entry.actorId, f.h.admin);
+    assert.equal(entry.actorName, "Ada Admin");
+    assert.equal(entry.source, "Person");
+    assert.deepEqual(entry.ai, {
+      line: "Hum read 5 fields and couldn’t read 1. Ada confirmed all 5 as read.",
+      summary: "Hum read 5 · couldn’t read 1 · confirmed 5",
+    });
+    assert.deepEqual(
+      entry.fields.filter((field) => field.nameplate !== "also"),
+      [
+        {
+          name: "Asset type",
+          before: null,
+          after: "Pump",
+          nameplate: "confirmed",
+        },
+        {
+          name: "Make",
+          before: null,
+          after: "Sample Pump Works",
+          nameplate: "confirmed",
+        },
+        {
+          name: "Serial number",
+          before: null,
+          after: "SP40-0193",
+          nameplate: "confirmed",
+        },
+        {
+          name: "Flow rate",
+          before: null,
+          after: "1200",
+          nameplate: "confirmed",
+        },
+        {
+          name: "Seal type",
+          before: null,
+          after: "Packing",
+          nameplate: "confirmed",
+        },
+      ],
+    );
+    assert.deepEqual(fieldOf(entry, "Name"), {
+      name: "Name",
+      before: null,
+      after: "Feed pump",
+      nameplate: "also",
+    });
+    assert.equal(fieldOf(entry, "Location")?.nameplate, "also");
+    assert.equal(fieldOf(entry, "Type values"), undefined);
+
+    const detail = await call(f.app, "GET", `/api/assets/${asset.id}`, f.admin);
+    assert.deepEqual(
+      ((await detail.json()) as { asset: { nameplate_ai: unknown } }).asset
+        .nameplate_ai,
+      asset.nameplate_ai,
+    );
+  });
+
+  it("works out edited and typed from the saved values, whatever the client claims", async () => {
+    const { pump } = f;
+    const { asset, entry } = await added({
+      ...asRead(),
+      make: "Sample Pump Co",
+      field_values: {
+        [pump.flow]: 1250,
+        [pump.seal]: pump.packing,
+        [pump.fluid]: "Cooling water",
+      },
+      nameplate: { reading_id: reading, cleared: false },
+    });
+    const decisions = (
+      asset.nameplate_ai as { fields: Array<{ decision: string }> }
+    ).fields.map((field) => field.decision);
+    assert.deepEqual(decisions, [
+      "confirmed",
+      "edited",
+      "confirmed",
+      "edited",
+      "confirmed",
+      "typed",
+    ]);
+    assert.equal(
+      entry.ai?.line,
+      "Hum read 5 fields and couldn’t read 1. Ada confirmed 3 as read, edited 2 and typed 1.",
+    );
+    assert.deepEqual(fieldOf(entry, "Make"), {
+      name: "Make",
+      before: "Sample Pump Works",
+      after: "Sample Pump Co",
+      nameplate: "edited",
+    });
+    assert.deepEqual(fieldOf(entry, "Flow rate"), {
+      name: "Flow rate",
+      before: "1200",
+      after: "1250",
+      nameplate: "edited",
+    });
+    assert.deepEqual(fieldOf(entry, "Fluid"), {
+      name: "Fluid",
+      before: null,
+      after: "Cooling water",
+      nameplate: "typed",
+    });
+  });
+
+  it("marks every read field cleared after Clear what Hum read", async () => {
+    const { asset, entry } = await added({
+      name: "Feed pump 2",
+      location_id: locationId,
+      make: "Typed Make",
+      nameplate: { reading_id: reading, cleared: true },
+    });
+    const ledger = asset.nameplate_ai as {
+      fields: Array<{ decision: string }>;
+    };
+    assert.deepEqual(
+      ledger.fields.map((field) => field.decision),
+      ["cleared", "cleared", "cleared", "cleared", "cleared", "left_empty"],
+    );
+    assert.equal(
+      entry.ai?.line,
+      "Hum read 5 fields and couldn’t read 1. Ada cleared them and typed the values.",
+    );
+    assert.deepEqual(fieldOf(entry, "Make"), {
+      name: "Make",
+      before: "Sample Pump Works",
+      after: "Typed Make",
+      nameplate: "cleared",
+    });
+  });
+
+  it("refuses a reading another person made or made at another site, and adds nothing", async () => {
+    const other = await f.h.person("Olu Other", "Admin");
+    const otherWho = f.h.bearer((await f.h.signIn(other)).token);
+    f.reply.next = {
+      status: 200,
+      body: { outcome: "unreadable", reason: "glare" },
+    };
+    const theirs = await call(
+      f.app,
+      "POST",
+      `/api/sites/${f.homeId}/nameplate-reads`,
+      otherWho,
+      { photo: PHOTO },
+    );
+    assert.equal(theirs.status, 201);
+    const theirReading = ((await theirs.json()) as { reading: { id: string } })
+      .reading.id;
+    const away = await f.h.createSite("Away Plant", []);
+    const elsewhere = (await readPlate(f, away.id)).id;
+    const count = async () =>
+      (await f.h.pool.query("SELECT 1 FROM asset")).rowCount;
+    const before = await count();
+    for (const reading_id of [theirReading, elsewhere, randomUUID()]) {
+      const res = await add({
+        ...asRead(),
+        nameplate: { reading_id, cleared: false },
+      });
+      assert.equal(res.status, 409);
+      assert.deepEqual(res.body, { error: "nameplate_read_not_found" });
+    }
+    for (const nameplate of [
+      { reading_id: reading },
+      { reading_id: "not-an-id", cleared: false },
+      { reading_id: reading, cleared: "no" },
+      { reading_id: reading, cleared: false, decisions: [] },
+      null,
+    ]) {
+      const res = await add({ ...asRead(), nameplate });
+      assert.equal(res.status, 400, JSON.stringify(nameplate));
+    }
+    assert.equal(await count(), before);
+  });
+
+  it("keeps a plain add as Added in its location, with no ledger and no AI line", async () => {
+    const { asset, entry } = await added({
+      name: "Spare pump",
+      location_id: locationId,
+      make: "Sample Pump Works",
+    });
+    assert.equal(asset.nameplate_ai, null);
+    assert.equal(entry.action, "Added in Pump room");
+    assert.equal(entry.ai, undefined);
+    assert.ok(entry.fields.every((field) => field.nameplate === undefined));
+  });
+
+  it("never lets anyone change an asset's ledger afterwards", async () => {
+    const { asset } = await added({
+      ...asRead(),
+      name: "Feed pump 3",
+      nameplate: { reading_id: reading, cleared: false },
+    });
+    await assert.rejects(
+      f.h.pool.query("UPDATE asset SET nameplate_ai = NULL WHERE id = $1", [
+        asset.id,
+      ]),
+      /asset_nameplate_ai_kept/,
+    );
   });
 });
