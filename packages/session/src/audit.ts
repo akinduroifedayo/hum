@@ -130,7 +130,12 @@ export function auditEntryTitle(entry: AuditEntryView, ledger = false): string {
 export function auditDisplayFields(
   entry: AuditEntryView,
 ): readonly AuditField[] {
-  if (entry.created) return [];
+  if (entry.created) {
+    if (entry.table !== "work_order") return [];
+    return entry.fields.filter(
+      (field) => field.name === "Priority given" || field.name === "Finish by",
+    );
+  }
   return entry.fields.map((field) => ({
     name: field.name,
     before: auditValueText(field.name, field.before),
