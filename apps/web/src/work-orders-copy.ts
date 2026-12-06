@@ -1,4 +1,8 @@
-import { type WorkOrderStatus, workOrderStatusLabels } from "@hum/session";
+import {
+  type Priority,
+  type WorkOrderStatus,
+  workOrderStatusLabels,
+} from "@hum/session";
 
 export const workOrdersCopy = {
   workOrders: "Work orders",
@@ -16,21 +20,27 @@ export const workOrdersCopy = {
   filteredCount: (shown: number, total: number) => `${shown} of ${total}`,
   listFooter: (shown: number, total: number, open: boolean) => {
     const kind = `${open ? "open" : "closed and cancelled"} ${total === 1 ? "work order" : "work orders"}`;
+    const sort = open ? "sorted by priority, then newest" : "latest first";
     return shown === total
-      ? `${total} ${kind}`
-      : `${shown} of ${total} ${kind} match`;
+      ? `${total} ${kind} · ${sort}`
+      : `${shown} of ${total} ${kind} match · ${sort}`;
   },
+  priorityChip: "Priority",
+  priorityChipOn: (levels: string) => `Priority: ${levels}`,
+  clearFilters: "Clear filters",
   newWorkOrder: "New work order",
   columns: {
     id: "ID",
     workOrder: "Work order",
     status: "Status",
     type: "Type",
+    priority: "Priority",
   },
   backToList: "Back to work orders",
   breadcrumb: "Breadcrumb",
   noMatches: (query: string) => `No work orders match “${query}”.`,
   clearSearch: "Clear search",
+  noFilterMatches: "No work orders match these filters.",
   emptyOpenTitle: "All caught up",
   emptyOpenBody: (site: string) =>
     `No open work orders at ${site}. New work shows up here as Approved.`,
@@ -51,6 +61,10 @@ export const workOrdersCopy = {
   stepper: "Status history",
   notReached: "–",
   changeStatus: "Change status",
+  moreActions: "More actions",
+  priority: (p: Priority) => `Priority ${p}`,
+  finishBy: (when: string) => `Finish by ${when}`,
+  urgency: "Urgency",
   reopenAction: "Reopen…",
   edit: "Edit",
   plan: "Plan",
@@ -161,6 +175,27 @@ export const workOrdersCopy = {
   titleLong: "Keep the title to 200 characters.",
   problemOptional: "Problem (optional)",
   problemLong: "Keep the problem to 4,000 characters.",
+  urgencyMissing: "Choose an urgency so Hum can set the priority.",
+  finishWithin: (target: string) => `Finish within ${target}`,
+  priorityLevels: "Priority level",
+  priorityChanged: (from: Priority, to: Priority) =>
+    `Priority changed from ${from} to ${to}`,
+  usePriority: (p: Priority) => `Use Priority ${p}`,
+  overrideHelp: "The reason goes in Activity with the priority Hum gave.",
+  finishLine: (when: string, target: string) =>
+    `Finish by ${when} · ${target} from when it was created.`,
+  alreadyPast: "That’s already past.",
+  humGave: (p: Priority) => `Hum gave Priority ${p}`,
+
+  changePriorityAction: "Change priority…",
+  changePriorityTitle: (code: string) => `Change priority of ${code}?`,
+  changePriorityIntro:
+    "The target counts from when the work order was created. The reason stays in Activity.",
+  keepPriority: (p: Priority) => `Keep Priority ${p}`,
+  changePriority: "Change priority",
+  priorityChangedToast: (code: string, p: Priority) =>
+    `${code} is Priority ${p} now.`,
+
   startsApproved: "Starts as Approved. Open in the planner’s queue.",
   createWorkOrder: "Create work order",
   saveChanges: "Save changes",
@@ -174,6 +209,8 @@ export const workOrdersCopy = {
   refused: {
     work_order_status_changed: (code: string, status: WorkOrderStatus) =>
       `Someone moved ${code} since you opened it. It’s ${workOrderStatusLabels[status]} now.`,
+    work_order_priority_changed: (code: string) =>
+      `Someone changed the priority of ${code} since you opened it. Nothing was changed.`,
     work_order_locked: (code: string) =>
       `${code} is locked. Nothing was changed.`,
     work_order_media_uploading:

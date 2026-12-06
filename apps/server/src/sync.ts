@@ -16,12 +16,14 @@ import {
   correctionFor,
   type FlagCommand,
   isNoteEffect,
+  isUrgency,
   LATE_ENTRY_REOPEN_REASON,
   type LateReason,
   parseAssetCommand,
   parseConflictCommand,
   parseFlagCommand,
   parseLateChoice,
+  parsePriorityChange,
   parseWorkOrderMove,
   UNDO_MS,
 } from "@hum/session";
@@ -62,6 +64,8 @@ import {
 import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
 import {
   applyWorkOrderCommand,
+  applyWorkOrderOrPriority,
+  givenPriority,
   type WorkOrderCommandError,
 } from "./work-orders.ts";
 
@@ -366,12 +370,12 @@ function recordCommand(
     );
   }
   if (table === "work_order") {
-    const move = parseWorkOrderMove(fields);
+    const command = parseWorkOrderMove(fields) ?? parsePriorityChange(fields);
     return (
-      move && {
-        kind: move.kind,
+      command && {
+        kind: command.kind,
         apply: (tx, person, id, site, at) =>
-          applyWorkOrderCommand(tx, person, id, move, site, at),
+          applyWorkOrderOrPriority(tx, person, id, command, site, at),
       }
     );
   }
@@ -380,7 +384,7 @@ function recordCommand(
 
 const COMMAND_SHOWS: Record<string, readonly string[]> = {
   asset: ["state", "location_id", "parent_id", "criticality"],
-  work_order: ["status"],
+  work_order: ["status", "priority"],
 };
 
 /** Why a change is late, and since when by Hum's clock; null when it isn't. */
@@ -421,6 +425,22 @@ async function storedChange(
     [changeId],
   );
   return prior.rows[0];
+}
+
+/** The priority Hum gives a work order a device made (WO rule 6), or null with no urgency. */
+async function workOrderGiven(
+  tx: ActorTx,
+  change: Change,
+): Promise<Record<string, unknown> | null> {
+  const { urgency, asset_id } = change.fields;
+  if (!isUrgency(urgency)) return null;
+  return givenPriority(
+    tx.client,
+    change.site_id,
+    typeof asset_id === "string" ? asset_id : null,
+    urgency,
+    deviceTime(change.made_at),
+  );
 }
 
 export function createSyncService({
@@ -541,8 +561,12 @@ export function createSyncService({
     change: Change,
   ): Promise<Receipt> {
     if (change.op === "create") {
+      const given =
+        entry.table === "work_order" ? await workOrderGiven(tx, change) : {};
+      if (given === null) return refuse(change, "invalid", "urgency_invalid");
       const created = await createRecord(tx, entry.table, {
         ...forDb(change.fields),
+        ...given,
         id: change.record_id,
         ...(entry.scope === "site_id" ? { site_id: change.site_id } : {}),
       });

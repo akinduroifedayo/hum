@@ -53,7 +53,7 @@ describe("assets made before #72 get where their answers start", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
     try {
       for (const file of fs.readdirSync(migrationsDir))
-        if (file.endsWith(".sql") && file !== CRITICALITY_MIGRATION)
+        if (file.endsWith(".sql") && file < CRITICALITY_MIGRATION)
           fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
       await migrate(old, dir);
       const made = await withActor(old, PLANNER, async (tx) => {
@@ -113,7 +113,7 @@ describe("assets made before #72 get where their answers start", () => {
         };
       });
 
-      assert.deepEqual(await migrate(old), [CRITICALITY_MIGRATION]);
+      assert.equal((await migrate(old))[0], CRITICALITY_MIGRATION);
       const read = async (id: string) =>
         (await old.query<Asset>("SELECT * FROM asset WHERE id = $1", [id]))
           .rows[0] as Asset;

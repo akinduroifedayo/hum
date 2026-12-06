@@ -1,13 +1,21 @@
 import {
   type Action,
   allowedMoves,
+  type CriticalityAnswers,
   currentSite,
   draftFields,
+  finishBy,
   historyOf,
+  isLocked,
   latestEvent,
   mayHere,
   type NewWorkOrder,
   nextStatus,
+  type Priority,
+  type PrioritySetting,
+  priorityLevel,
+  priorityOf,
+  priorityRuleText,
   type Session,
   type StepperStep,
   shownAt,
@@ -15,6 +23,8 @@ import {
   siteDayTime,
   siteStepTime,
   stepperOf,
+  type TargetFinish,
+  targetText,
   type WorkOrderDraft,
   type WorkOrderEvent,
   type WorkOrderMoveKind,
@@ -117,6 +127,7 @@ export function refusalWhy(
   )
     return "moved";
   if (refusal.detail === "work_order_media_uploading") return "media";
+  if (refusal.detail === "work_order_priority_changed") return "priority";
   return "invalid";
 }
 
@@ -172,9 +183,12 @@ export function historyLine(
   timeZone: string,
 ): string {
   return historyOf(events)
-    .map(
-      (e) =>
-        `${workOrderStatusLabels[e.to_status]} ${siteStepTime(shownAt(e), timeZone)}`,
+    .flatMap((e) =>
+      e.to_status
+        ? [
+            `${workOrderStatusLabels[e.to_status]} ${siteStepTime(shownAt(e), timeZone)}`,
+          ]
+        : [],
     )
     .join(" · ");
 }
@@ -249,7 +263,9 @@ export function refusedCardOf<
       title: words.refusedTitle,
       body: to
         ? words.refusedMove(codeOf(order), to, time, why)
-        : words.refusedEdit(codeOf(order), time, why),
+        : refusal.priority
+          ? words.refusedPriority(codeOf(order), refusal.priority.to, time, why)
+          : words.refusedEdit(codeOf(order), time, why),
       actions: [
         { kind: "discard", label: words.discard },
         ...(settleId
@@ -315,10 +331,153 @@ export function newWorkOrderOf(
     draft.on === "asset"
       ? assets.find((a) => a.id === draft.asset_id)?.location_id
       : draft.location_id;
-  if (!location) return null;
+  if (!location || !draft.urgency) return null;
   return {
     asset_id: draft.on === "asset" ? draft.asset_id : null,
     location_id: location,
+    urgency: draft.urgency,
     ...draftFields(draft),
+  };
+}
+
+/** The page's `⋯` rows (#156): Edit and, for a Planner, Change priority…; none once locked. */
+export function pageActions(
+  status: WorkOrderStatus,
+  may: (action: Action) => boolean,
+): { id: "edit" | "priority"; label: string }[] {
+  if (isLocked(status)) return [];
+  return [
+    ...(may("editWorkOrders")
+      ? [{ id: "edit" as const, label: words.edit }]
+      : []),
+    ...(may("overridePriority")
+      ? [{ id: "priority" as const, label: words.changePriorityAction }]
+      : []),
+  ];
+}
+
+/** `Priority 3 · Finish by Tue 8 Dec, 08:00`: the line under the title, and the list rows' end. */
+export function priorityMeta(
+  order: Pick<WorkOrderNode, "priority" | "finish_by">,
+  timeZone: string,
+): string {
+  return words.finishByMeta(
+    order.priority,
+    siteDayTime(order.finish_by, timeZone),
+  );
+}
+
+/** The priority card: a digit tile, `Priority N`, its target, and what an override changed. */
+export interface PriorityCard {
+  priority: Priority;
+  title: string;
+  within: string;
+  /** `Crit A with Normal urgency gives Priority 2.` on a new work order. */
+  rule: string | null;
+  /** Shown once a level other than `from` is picked. */
+  changed: string | null;
+  /** `Use Priority N`: Hum's own level, offered while another is picked. */
+  use: { priority: Priority; label: string } | null;
+}
+
+function cardOf(
+  targets: TargetFinish,
+  from: Priority,
+  picked: Priority,
+  given: Priority | null,
+  rule: string | null,
+): PriorityCard {
+  return {
+    priority: picked,
+    title: words.priority(picked),
+    within: words.finishWithin(targetText(targets[picked])),
+    rule,
+    changed: picked === from ? null : words.priorityChanged(from, picked),
+    use:
+      given !== null && given !== picked
+        ? { priority: given, label: words.usePriority(given) }
+        : null,
+  };
+}
+
+/**
+ * A new work order's priority as Hum will give it (WO rule 6): the site's
+ * table, the asset's criticality (none, or a location, is C) and the urgency
+ * picked. Null until an urgency is picked.
+ */
+export function newPriorityOf(
+  setting: PrioritySetting,
+  criticality: CriticalityAnswers | null,
+  urgency: WorkOrderDraft["urgency"],
+  picked: Priority | null,
+): { given: Priority; card: PriorityCard } | null {
+  if (!urgency) return null;
+  const level = priorityLevel(criticality);
+  const given = priorityOf(setting.priority_table, level, urgency);
+  return {
+    given,
+    card: cardOf(
+      setting.targets,
+      given,
+      picked ?? given,
+      given,
+      priorityRuleText(level, urgency, given),
+    ),
+  };
+}
+
+/** The level Hum gave when the work order was made, even after an override. */
+export function humGave(
+  order: Pick<WorkOrderNode, "priority" | "priority_overridden">,
+  events: readonly WorkOrderEvent[],
+): Priority | null {
+  const created = events.find((e) => e.kind === "created");
+  return (
+    created?.to_priority ?? (order.priority_overridden ? null : order.priority)
+  );
+}
+
+/** `Hum gave Priority 2`, muted under a `Priority changed` Activity entry. */
+export function activityNote(
+  action: string,
+  given: Priority | null,
+): string | null {
+  return action === "Priority changed" && given !== null
+    ? words.humGave(given)
+    : null;
+}
+
+export interface ChangePriorityText {
+  title: string;
+  card: PriorityCard;
+  /** `Finish by Fri 4 Dec, 10:52 · 24 hours from when it was created.` */
+  finish: string;
+  /** `That’s already past.`, never in a signal colour. */
+  past: string | null;
+  keep: string;
+}
+
+/** Change priority on an existing work order (#156): Finish by counts from the same start. */
+export function changePriorityOf(
+  order: Pick<
+    WorkOrderNode,
+    "code" | "priority" | "priority_overridden" | "target_from"
+  >,
+  events: readonly WorkOrderEvent[],
+  targets: TargetFinish,
+  picked: Priority,
+  now: Date,
+  timeZone: string,
+): ChangePriorityText {
+  const due = finishBy(order.target_from, targets, picked);
+  return {
+    title: words.changePriorityTitle(codeOf(order)),
+    card: cardOf(targets, order.priority, picked, humGave(order, events), null),
+    finish: words.finishByLine(
+      siteDayTime(due, timeZone),
+      targetText(targets[picked]),
+    ),
+    past: new Date(due) < now ? words.alreadyPast : null,
+    keep: words.keepPriority(order.priority),
   };
 }

@@ -119,6 +119,7 @@ async function workOrder(siteId: string, asset: string): Promise<string> {
       location_id: null,
       title: "Air leak at manifold",
       work_type: "breakdown",
+      urgency: "normal",
     },
   );
   assert.equal(made.status, 201);

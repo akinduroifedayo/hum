@@ -1,15 +1,27 @@
 import {
   type Action,
   allowedMoves,
+  type CriticalityAnswers,
+  type CriticalityLevel,
   currentSite,
   draftFields,
+  draftOverride,
   draftProblems,
+  finishBy,
   isLocked,
   type MediaKind,
   mayHere,
+  type Priority,
+  type PrioritySetting,
+  priorityLevel,
+  priorityOf,
+  priorityRuleText,
   type Session,
   searchWorkOrders,
   siteClock,
+  siteDayTime,
+  type TargetFinish,
+  targetText,
   type WorkOrder,
   type WorkOrderDetail,
   type WorkOrderDraft,
@@ -35,19 +47,169 @@ export function noReadOf(
   };
 }
 
+/** A view's rows by search and the chosen priorities (none chosen shows every priority). */
 export function queueOf<W extends WorkOrder>(
   orders: readonly W[],
   view: WorkOrderView,
   query: string,
-): { rows: W[]; total: number; open: number; closed: number } {
+  chosen: readonly Priority[] = [],
+): {
+  rows: W[];
+  total: number;
+  open: number;
+  closed: number;
+  byPriority: Record<Priority, number>;
+} {
   const lists = workOrderLists(orders);
   const all = view === "open" ? lists.open : lists.closed;
+  const byPriority: Record<Priority, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  for (const w of all) byPriority[w.priority]++;
   return {
-    rows: searchWorkOrders(all, query),
+    rows: searchWorkOrders(all, query).filter(
+      (w) => chosen.length === 0 || chosen.includes(w.priority),
+    ),
     total: all.length,
     open: lists.open.length,
     closed: lists.closed.length,
+    byPriority,
   };
+}
+
+/** `Priority`, or `Priority: 1, 2` naming the chosen levels in order. */
+export function priorityChipText(chosen: readonly Priority[]): string {
+  return chosen.length === 0
+    ? words.priorityChip
+    : words.priorityChipOn([...chosen].sort().join(", "));
+}
+
+export function togglePriority(
+  chosen: readonly Priority[],
+  p: Priority,
+): Priority[] {
+  return chosen.includes(p)
+    ? chosen.filter((c) => c !== p)
+    : [...chosen, p].sort();
+}
+
+/** `Priority 3 · Finish by Fri 4 Dec, 10:52`: the header's two values. */
+export function priorityHeader(
+  order: Pick<WorkOrder, "priority" | "finish_by">,
+  timeZone: string,
+): { chip: string; finish: string } {
+  return {
+    chip: words.priority(order.priority),
+    finish: words.finishBy(siteDayTime(order.finish_by, timeZone)),
+  };
+}
+
+export interface PriorityCard {
+  priority: Priority;
+  within: string;
+  /** `Crit A with Normal urgency gives Priority 2.`; the change dialog has none. */
+  rule: string | null;
+}
+
+export function priorityCard(
+  priority: Priority,
+  targets: TargetFinish,
+  rule: string | null = null,
+): PriorityCard {
+  return {
+    priority,
+    within: words.finishWithin(targetText(targets[priority])),
+    rule,
+  };
+}
+
+/**
+ * The priority Hum gives a new work order (WO rule 6) and its card, once the
+ * place and urgency are chosen: a location, or an unscored asset, is Crit C.
+ */
+export function newPriority(
+  form: WorkOrderForm,
+  assets: readonly { id: string; criticality: CriticalityAnswers | null }[],
+  setting: PrioritySetting,
+): { given: Priority; card: PriorityCard } | null {
+  if (form.urgency === null) return null;
+  let level: CriticalityLevel;
+  if (form.on === "asset") {
+    const asset = assets.find((a) => a.id === form.asset_id);
+    if (!asset) return null;
+    level = priorityLevel(asset.criticality);
+  } else {
+    if (!form.location_id) return null;
+    level = "C";
+  }
+  const given = priorityOf(setting.priority_table, level, form.urgency);
+  return {
+    given,
+    card: priorityCard(
+      form.priority ?? given,
+      setting.targets,
+      priorityRuleText(level, form.urgency, given),
+    ),
+  };
+}
+
+/**
+ * The override line once a different level is picked: `Priority changed from
+ * 2 to 3`, and `Use Priority N` (Hum's own level) unless that is the pick.
+ */
+export function overrideOf(
+  from: Priority,
+  picked: Priority,
+  given: Priority | null,
+): { heading: string; useGiven: Priority | null } | null {
+  if (picked === from) return null;
+  return {
+    heading: words.priorityChanged(from, picked),
+    useGiven: given === null || given === picked ? null : given,
+  };
+}
+
+/** The priority Hum gave on create, which a Planner's override never moves. */
+export function humPriority(detail: WorkOrderDetail): Priority | null {
+  const created = detail.events.find((e) => e.kind === "created");
+  if (created?.to_priority) return created.to_priority;
+  return detail.work_order.priority_overridden
+    ? null
+    : detail.work_order.priority;
+}
+
+/** The new target a pick gives, counted from the same start (WO rule 6). */
+export function finishLine(
+  order: Pick<WorkOrder, "target_from">,
+  targets: TargetFinish,
+  picked: Priority,
+  timeZone: string,
+  now: Date,
+): { text: string; past: boolean } {
+  const at = finishBy(order.target_from, targets, picked);
+  return {
+    text: words.finishLine(
+      siteDayTime(at, timeZone),
+      targetText(targets[picked]),
+    ),
+    past: new Date(at) < now,
+  };
+}
+
+/** A Planner may change the priority of open work only. */
+export function mayChangePriority(
+  order: WorkOrder,
+  may: (action: Action) => boolean,
+): boolean {
+  return !isLocked(order.status) && may("overridePriority");
+}
+
+/** `Hum gave Priority 2`, muted under a `Priority changed` Activity entry. */
+export function activityNote(
+  action: string,
+  given: Priority | null,
+): string | null {
+  return action === "Priority changed" && given !== null
+    ? words.humGave(given)
+    : null;
 }
 
 export type StatusTone = "outline" | "cobalt" | "amber" | "check" | "lock";
@@ -152,6 +314,7 @@ function statusLabel(status: WorkOrderStatus): string | undefined {
 export type WorkOrderDialog =
   | { kind: "new" }
   | { kind: "edit"; id: string }
+  | { kind: "priority"; id: string }
   | { kind: "deleteRecording"; id: string; media: string }
   | { kind: "markMissing"; id: string; media: string; mediaKind: MediaKind }
   | {
@@ -222,6 +385,8 @@ export function refusalText(
       return statusNow
         ? words.refused.work_order_status_changed(code, statusNow)
         : words.refused.other;
+    case "work_order_priority_changed":
+      return words.refused.work_order_priority_changed(code);
     case "work_order_locked":
       return words.refused.work_order_locked(code);
     case "work_order_media_uploading":
@@ -255,6 +420,7 @@ export function refusalText(
 export function refusalReloads(failure: WorkOrdersFailure): boolean {
   return (
     failure.error === "work_order_status_changed" ||
+    failure.error === "work_order_priority_changed" ||
     failure.error === "work_order_locked" ||
     failure.error === "work_order_media_uploading" ||
     failure.error === "role_refused" ||
@@ -271,17 +437,27 @@ export function reasonError(text: string): string | null {
 export type WorkOrderForm = WorkOrderDraft;
 
 export type FormProblems = Partial<
-  Record<"place" | "title" | "hours" | "description", string>
+  Record<
+    "place" | "urgency" | "reason" | "title" | "hours" | "description",
+    string
+  >
 >;
 
 export function formProblems(
   form: WorkOrderForm,
   editing: boolean,
+  given: Priority | null = null,
 ): FormProblems {
-  const found = draftProblems(form, editing);
+  const found = draftProblems(form, editing, given);
   const problems: FormProblems = {};
   if (found.place)
     problems.place = form.on === "asset" ? words.pickAsset : words.pickLocation;
+  if (found.urgency) problems.urgency = words.urgencyMissing;
+  if (found.priority_reason)
+    problems.reason =
+      found.priority_reason === "too_long"
+        ? words.reasonLong
+        : words.reasonBlank;
   if (found.hours) problems.hours = words.hoursProblem;
   if (found.title)
     problems.title =
@@ -290,12 +466,21 @@ export function formProblems(
   return problems;
 }
 
-export function createInput(form: WorkOrderForm, id: string): CreateWorkOrder {
+/** The create body; call it only once `formProblems` is empty (urgency chosen). */
+export function createInput(
+  form: WorkOrderForm,
+  id: string,
+  given: Priority | null,
+): CreateWorkOrder {
+  if (form.urgency === null) throw new Error("a new work order needs urgency");
+  const override = draftOverride(form, given);
   return {
     id,
     asset_id: form.on === "asset" ? form.asset_id : null,
     location_id: form.on === "location" ? form.location_id : null,
     ...draftFields(form),
+    urgency: form.urgency,
+    ...(override ? { override } : {}),
   };
 }
 

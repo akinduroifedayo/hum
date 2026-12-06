@@ -140,6 +140,11 @@ export const permissions = {
     allowed: ["Planner", "Supervisor"],
     specRule: "WO rule 24",
   },
+  overridePriority: {
+    specLabel: "Override a work order's priority with a reason",
+    allowed: ["Planner"],
+    specRule: "WO rule 6",
+  },
   triageRequests: {
     specLabel: "Triage requests and pick their urgency",
     allowed: ["Planner"],

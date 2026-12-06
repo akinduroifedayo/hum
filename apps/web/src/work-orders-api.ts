@@ -3,10 +3,14 @@ import {
   isWorkOrderRefusal,
   type Media,
   mediaOf,
+  type Priority,
+  type PrioritySetting,
   parseAssetWorkView,
+  parsePrioritySetting,
   parseWorkOrderDetail,
   parseWorkOrdersView,
   SessionViewError,
+  type Urgency,
   type WorkOrderChanges,
   type WorkOrderDetail,
   type WorkOrderError,
@@ -28,6 +32,16 @@ export interface CreateWorkOrder {
   sub_type_id: string | null;
   description: string | null;
   estimated_hours: number | null;
+  urgency: Urgency;
+  /** A Planner's override of the priority Hum gives, with its reason. */
+  override?: { priority: Priority; reason: string };
+}
+
+/** A Planner's override (WO rule 6): from the priority they saw. */
+export interface PriorityChangeInput {
+  from: Priority;
+  to: Priority;
+  reason: string;
 }
 
 export interface WorkOrdersApi {
@@ -45,6 +59,16 @@ export interface WorkOrdersApi {
     id: string,
     move: WorkOrderMove,
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  changePriority(
+    id: string,
+    change: PriorityChangeInput,
+  ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  /** The site's priority table and targets; an Admin's (editSites). */
+  prioritySetting(siteId: string): Promise<WorkOrdersResult<PrioritySetting>>;
+  savePrioritySetting(
+    siteId: string,
+    setting: PrioritySetting,
+  ): Promise<WorkOrdersResult<PrioritySetting>>;
   forAsset(assetId: string): Promise<WorkOrdersResult<AssetWorkView>>;
   /** AI rule 9: an Admin at the site deletes a recording. */
   deleteRecording(mediaId: string): Promise<DeleteRecordingResult>;
@@ -100,6 +124,7 @@ const SIMPLE = new Set([
   "role_refused",
   "bad_request",
   "id_taken",
+  "priority_setting_changed",
 ]);
 const FIELDS = new Set(["title", "description", "estimated_hours", "reason"]);
 const PROBLEMS = new Set(["blank", "too_long", "not_hours"]);
@@ -140,6 +165,8 @@ export function createWorkOrdersApi(
   const callMark = api.createCaller(fetchImpl, parseMarkError);
   const orderPath = (id: string) =>
     `/api/work-orders/${encodeURIComponent(id)}`;
+  const settingPath = (siteId: string) =>
+    `/api/sites/${encodeURIComponent(siteId)}/priority-setting`;
   const detail = parsed(parseWorkOrderDetail);
   return {
     list: (siteId) =>
@@ -159,6 +186,20 @@ export function createWorkOrdersApi(
       call(orderPath(id), { method: "PATCH", body }, detail),
     move: (id, { kind, ...body }) =>
       call(`${orderPath(id)}/${kind}`, { method: "POST", body }, detail),
+    changePriority: (id, body) =>
+      call(`${orderPath(id)}/priority`, { method: "POST", body }, detail),
+    prioritySetting: (siteId) =>
+      call(
+        settingPath(siteId),
+        { method: "GET" },
+        parsed(parsePrioritySetting),
+      ),
+    savePrioritySetting: (siteId, body) =>
+      call(
+        settingPath(siteId),
+        { method: "PUT", body },
+        parsed(parsePrioritySetting),
+      ),
     forAsset: (assetId) =>
       call(
         `/api/assets/${encodeURIComponent(assetId)}/work-orders`,

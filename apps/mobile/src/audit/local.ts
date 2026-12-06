@@ -3,6 +3,7 @@ import {
   criticalityText,
   isAssetState,
   parseAssetCommand,
+  parsePriorityChange,
 } from "@hum/session";
 import type { Json, RefusalReason } from "@hum/sync";
 import type { OutboxEntry, SyncState } from "@hum/sync/device";
@@ -63,6 +64,15 @@ function describe(
   if (change.op === "remove") return { title: local.removed, fields: [] };
   if (change.op === "update")
     return { title: local.edited, fields: fieldRows(change.fields, words) };
+  const priority = parsePriorityChange(change.fields);
+  if (priority)
+    return {
+      title: local.priority,
+      fields: [
+        { label: local.fields.priority ?? "", now: `Priority ${priority.to}` },
+        { label: local.fields.reason ?? "", now: priority.reason },
+      ],
+    };
   const command = parseAssetCommand(change.fields);
   if (!command) return { title: local.edited, fields: [] };
   const reason =

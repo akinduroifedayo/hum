@@ -329,6 +329,7 @@ export function EntryRow({
   now,
   showRecord,
   query,
+  note = null,
   onPress,
 }: {
   entry: AuditEntryView;
@@ -337,6 +338,8 @@ export function EntryRow({
   showRecord: boolean;
   /** The search, whose record match is set at 600. */
   query?: string;
+  /** A muted line the record adds under the entry, such as `Hum gave Priority 2`. */
+  note?: string | null;
   onPress: () => void;
 }) {
   const { colors } = useShell();
@@ -364,6 +367,7 @@ export function EntryRow({
             `${f.name}: ${entry.clash ? entryCopy.alreadyInHum : entryCopy.was} ${f.before ?? entryCopy.empty}, ${entry.clash ? entryCopy.entered : entryCopy.now} ${f.after ?? entryCopy.empty}`,
         ),
         entry.reason ? quoted : null,
+        note,
       ]
         .filter(Boolean)
         .join(", ")}
@@ -424,6 +428,11 @@ export function EntryRow({
             lines={{ normal: 3, large: "wrap" }}
           >
             {quoted}
+          </HumText>
+        ) : null}
+        {note ? (
+          <HumText type="meta" color={colors.textMuted}>
+            {note}
           </HumText>
         ) : null}
       </View>
@@ -810,12 +819,14 @@ export function ActivityPanel({
   access,
   name,
   code,
+  noteOf,
 }: {
   activity: RecordActivity;
   access: AuditAccess;
   /** The record's name, for the empty kind sentence and the trail link. */
   name: string;
   code?: string | null;
+  noteOf?: (entry: AuditEntryView) => string | null;
 }) {
   const { colors } = useShell();
   const now = new Date();
@@ -917,6 +928,7 @@ export function ActivityPanel({
             timeZone={zone}
             now={now}
             showRecord={false}
+            note={noteOf?.(e) ?? null}
             onPress={() => setOpen(e)}
           />
         ))

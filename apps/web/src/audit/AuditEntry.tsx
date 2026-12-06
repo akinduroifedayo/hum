@@ -216,10 +216,12 @@ export function ActivityEntry({
   entry,
   timeZone,
   now,
+  note = null,
 }: {
   entry: AuditEntryView;
   timeZone: string;
   now: Date;
+  note?: string | null;
 }) {
   return (
     <li className="audit-activity-entry">
@@ -242,6 +244,7 @@ export function ActivityEntry({
         </p>
         {entry.reason ? <p className="audit-reason">“{entry.reason}”</p> : null}
         <WasNow fields={auditDisplayFields(entry)} clash={entry.clash} />
+        {note ? <p className="audit-activity-note">{note}</p> : null}
       </div>
     </li>
   );

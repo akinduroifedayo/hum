@@ -1,5 +1,6 @@
 import {
   type AssetWorkView,
+  isLocked,
   type WorkOrder,
   workOrderLists,
   workOrderStatusLabels,
@@ -144,6 +145,11 @@ function WorkRow({
             {cancelled && reason ? ` · ${words.quoted(reason)}` : ""}
           </span>
         </span>
+        {isLocked(order.status) ? null : (
+          <span className="wo-row-priority">
+            {words.priority(order.priority)}
+          </span>
+        )}
         <span className={`wo-pill is-${statusTone(order.status)}`}>
           {workOrderStatusLabels[order.status]}
         </span>

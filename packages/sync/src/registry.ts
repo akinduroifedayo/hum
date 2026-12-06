@@ -4,7 +4,7 @@ import {
   assetCommandAction,
   conflictCommandAction,
   flagCommandAction,
-  workOrderMoveAction,
+  workOrderCommandAction,
 } from "@hum/session";
 import type { Op } from "./protocol.ts";
 
@@ -150,10 +150,20 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
       "description",
       "estimated_hours",
     ],
-    createOnly: ["asset_id", "location_id", "status"],
+    // Hum gives the priority on create from the urgency (WO rule 6); a
+    // Planner's override comes only as a whole command.
+    createOnly: ["asset_id", "location_id", "status", "urgency"],
     needs: "editWorkOrders",
     creates: "planWorkOrders",
-    commands: workOrderMoveAction,
+    commands: workOrderCommandAction,
+  },
+  // A site's priority table and targets, so a phone's preview matches Hum's.
+  // Admins change them on the web only.
+  {
+    table: "site_priority_setting",
+    scope: "site_id",
+    ops: [],
+    writable: [],
   },
   {
     table: "work_order_event",

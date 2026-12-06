@@ -48,6 +48,7 @@ export const roleMatrixGroups = [
       "startAndCompleteWork",
       "closeWorkOrders",
       "moveBackOrCancelWorkOrders",
+      "overridePriority",
       "triageRequests",
       "buildChecklists",
       "confirmCloseOutForTechnician",

@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   type Action,
   can,
+  defaultPrioritySetting,
   draftChanges,
   draftOf,
   emptyDraft,
@@ -11,20 +12,31 @@ import {
   siteDayTime,
   siteStepTime,
   type WorkOrder,
+  type WorkOrderEvent,
   withWorkType,
 } from "@hum/session";
 import { workOrdersCopy } from "../src/work-orders-copy.ts";
 import {
+  activityNote,
   createInput,
   detailAfter,
+  finishLine,
   formProblems,
+  humPriority,
+  mayChangePriority,
   mayEdit,
   mayReopen,
   moveOptions,
+  newPriority,
   noReadOf,
+  overrideOf,
+  priorityChipText,
+  priorityHeader,
   queueOf,
+  refusalReloads,
   refusalText,
   statusTone,
+  togglePriority,
 } from "../src/work-orders-model.ts";
 import { assertNoBannedTerms } from "./glossary.ts";
 
@@ -44,9 +56,36 @@ function order(over: Partial<WorkOrder> = {}): WorkOrder {
     estimated_hours: 2.5,
     status: "approved",
     status_since: "2026-12-03T15:12:00.000Z",
+    urgency: "normal",
+    priority: 3,
+    priority_overridden: false,
+    target_from: "2026-12-01T15:12:00.000Z",
+    finish_by: "2026-12-08T15:12:00.000Z",
     created_by: "planner",
     created_at: "2026-12-01T15:12:00.000Z",
     version: 1,
+    ...over,
+  };
+}
+
+function event(over: Partial<WorkOrderEvent>): WorkOrderEvent {
+  n++;
+  return {
+    id: `00000000-0000-4000-8000-e${String(n).padStart(11, "0")}`,
+    site_id: "00000000-0000-4000-8000-000000000d02",
+    work_order_id: "w",
+    kind: "created",
+    from_status: null,
+    to_status: null,
+    from_priority: null,
+    to_priority: null,
+    reason: null,
+    role: "Planner",
+    company_role: false,
+    actor_name: "Priya Nair",
+    made_at: null,
+    made_offline: false,
+    created_at: `2026-12-03T1${n % 10}:00:00.000Z`,
     ...over,
   };
 }
@@ -71,7 +110,7 @@ describe("the list and queue (144-13, 144-36)", () => {
     assert.deepEqual([found.rows.length, found.total], [1, 2]);
     assert.equal(
       workOrdersCopy.listFooter(found.rows.length, found.total, true),
-      "1 of 2 open work orders match",
+      "1 of 2 open work orders match · sorted by priority, then newest",
     );
     assert.deepEqual(
       queueOf(orders, "closed", "").rows.map((w) => w.status),
@@ -83,18 +122,21 @@ describe("the list and queue (144-13, 144-36)", () => {
     const { listFooter, openCount, closedCount } = workOrdersCopy;
     assert.deepEqual(
       [listFooter(1, 1, true), listFooter(2, 2, true)],
-      ["1 open work order", "2 open work orders"],
+      [
+        "1 open work order · sorted by priority, then newest",
+        "2 open work orders · sorted by priority, then newest",
+      ],
     );
     assert.deepEqual(
       [listFooter(1, 1, false), listFooter(3, 3, false)],
       [
-        "1 closed and cancelled work order",
-        "3 closed and cancelled work orders",
+        "1 closed and cancelled work order · latest first",
+        "3 closed and cancelled work orders · latest first",
       ],
     );
     assert.equal(
       listFooter(0, 1, false),
-      "0 of 1 closed and cancelled work order match",
+      "0 of 1 closed and cancelled work order match · latest first",
     );
     assert.deepEqual(
       [openCount(58), closedCount(1)],
@@ -243,6 +285,7 @@ describe("New work order (144-04)", () => {
   it("asks for the asset or location, a title and hours it can read", () => {
     assert.deepEqual(Object.keys(formProblems(emptyDraft(), false)), [
       "place",
+      "urgency",
       "title",
     ]);
     assert.deepEqual(
@@ -252,6 +295,7 @@ describe("New work order (144-04)", () => {
           location_id: "l",
           title: "Roof",
           hours: "x",
+          urgency: "low",
         }),
         false,
       ),
@@ -266,8 +310,10 @@ describe("New work order (144-04)", () => {
           title: "  Replace belt ",
           hours: "2,5",
           description: "  ",
+          urgency: "high",
         }),
         "id",
+        2,
       ),
       {
         id: "id",
@@ -278,6 +324,7 @@ describe("New work order (144-04)", () => {
         sub_type_id: null,
         description: null,
         estimated_hours: 2.5,
+        urgency: "high",
       },
     );
   });
@@ -299,6 +346,204 @@ describe("New work order (144-04)", () => {
       draftChanges({ ...draftOf(w), hours: "3", title: "Replace belt" }, w),
       { estimated_hours: 3 },
     );
+  });
+});
+
+describe("priority (WO rule 6, #156)", () => {
+  const setting = defaultPrioritySetting;
+  const critA = {
+    id: "a",
+    criticality: { safety: 5, production: 2, quality: 1, repairCost: 1 },
+  };
+  const unscored = { id: "u", criticality: null };
+
+  it("sorts open work by priority, filters by the chosen levels and counts each level", () => {
+    const orders = [
+      order({ priority: 3, title: "Lube route" }),
+      order({ priority: 1, title: "Air leak" }),
+      order({ priority: 4, title: "Paint guard" }),
+      order({ priority: 1, title: "Seal heater" }),
+    ];
+    const all = queueOf(orders, "open", "");
+    assert.deepEqual(
+      all.rows.map((w) => w.title),
+      ["Seal heater", "Air leak", "Lube route", "Paint guard"],
+    );
+    assert.deepEqual(all.byPriority, { 1: 2, 2: 0, 3: 1, 4: 1 });
+    const chosen = togglePriority(togglePriority([], 4), 1);
+    assert.deepEqual(chosen, [1, 4]);
+    assert.deepEqual(
+      queueOf(orders, "open", "", chosen).rows.map((w) => w.priority),
+      [1, 1, 4],
+    );
+    assert.equal(queueOf(orders, "open", "", chosen).total, 4);
+    assert.equal(priorityChipText([]), "Priority");
+    assert.equal(priorityChipText([4, 1]), "Priority: 1, 4");
+    assert.deepEqual(togglePriority(chosen, 1), [4]);
+  });
+
+  it("puts the chip and Finish by in the header, in the site's time", () => {
+    assert.deepEqual(
+      priorityHeader(
+        { priority: 2, finish_by: "2026-12-04T16:52:00.000Z" },
+        "America/Chicago",
+      ),
+      { chip: "Priority 2", finish: "Finish by Fri 4 Dec, 10:52" },
+    );
+  });
+
+  it("gives a new work order no priority until its place and urgency are chosen", () => {
+    const form = emptyDraft({ on: "asset", asset_id: "a" });
+    assert.equal(newPriority(form, [critA], setting), null);
+    assert.equal(
+      newPriority({ ...form, urgency: "normal", asset_id: null }, [], setting),
+      null,
+    );
+  });
+
+  it("works priority out from the asset's criticality and the urgency, and says how", () => {
+    const made = newPriority(
+      emptyDraft({ on: "asset", asset_id: "a", urgency: "normal" }),
+      [critA],
+      setting,
+    );
+    assert.deepEqual(made, {
+      given: 2,
+      card: {
+        priority: 2,
+        within: "Finish within 24 hours",
+        rule: "Crit A with Normal urgency gives Priority 2.",
+      },
+    });
+  });
+
+  it("treats an unscored asset and a bare location as Crit C", () => {
+    const asset = newPriority(
+      emptyDraft({ on: "asset", asset_id: "u", urgency: "high" }),
+      [unscored],
+      setting,
+    );
+    const place = newPriority(
+      emptyDraft({ on: "location", location_id: "l", urgency: "high" }),
+      [],
+      setting,
+    );
+    assert.equal(
+      asset?.card.rule,
+      "Crit C with High urgency gives Priority 2.",
+    );
+    assert.equal(
+      place?.card.rule,
+      "Crit C with High urgency gives Priority 2.",
+    );
+  });
+
+  it("asks a reason for an override and sends it with the create", () => {
+    const form = emptyDraft({
+      on: "location",
+      location_id: "l",
+      title: "Roof drain",
+      urgency: "low",
+      priority: 2,
+    });
+    const made = newPriority(form, [], setting);
+    assert.equal(made?.given, 4);
+    assert.deepEqual(made?.card, {
+      priority: 2,
+      within: "Finish within 24 hours",
+      rule: "Crit C with Low urgency gives Priority 4.",
+    });
+    assert.deepEqual(overrideOf(4, 2, 4), {
+      heading: "Priority changed from 4 to 2",
+      useGiven: 4,
+    });
+    assert.deepEqual(formProblems(form, false, 4), {
+      reason: workOrdersCopy.reasonBlank,
+    });
+    const reasoned = { ...form, priority_reason: "Roof leaks over the MCC" };
+    assert.deepEqual(formProblems(reasoned, false, 4), {});
+    assert.deepEqual(createInput(reasoned, "id", 4).override, {
+      priority: 2,
+      reason: "Roof leaks over the MCC",
+    });
+    assert.equal(
+      createInput({ ...reasoned, priority: 4 }, "id", 4).override,
+      undefined,
+    );
+  });
+
+  it("offers Hum's own level back, even after an earlier override", () => {
+    const overridden = order({ priority: 3, priority_overridden: true });
+    const detail = {
+      work_order: overridden,
+      events: [
+        event({ kind: "created", to_priority: 2 }),
+        event({ kind: "priority_changed", from_priority: 2, to_priority: 3 }),
+      ],
+      media: [],
+    };
+    assert.equal(humPriority(detail), 2);
+    assert.equal(overrideOf(3, 3, 2), null);
+    assert.deepEqual(overrideOf(3, 4, 2), {
+      heading: "Priority changed from 3 to 4",
+      useGiven: 2,
+    });
+    assert.deepEqual(overrideOf(3, 2, 2), {
+      heading: "Priority changed from 3 to 2",
+      useGiven: null,
+    });
+    assert.equal(
+      humPriority({ ...detail, events: [] }),
+      null,
+      "an override with no history can't name Hum's level",
+    );
+    assert.equal(
+      humPriority({
+        work_order: order({ priority: 4 }),
+        events: [],
+        media: [],
+      }),
+      4,
+    );
+  });
+
+  it("gives the new Finish by from when it was created, and says when it has passed", () => {
+    const w = order({ target_from: "2026-12-03T16:52:00.000Z" });
+    const zone = "America/Chicago";
+    const at = new Date("2026-12-04T12:00:00.000Z");
+    assert.deepEqual(finishLine(w, setting.targets, 2, zone, at), {
+      text: "Finish by Fri 4 Dec, 10:52 · 24 hours from when it was created.",
+      past: false,
+    });
+    assert.equal(finishLine(w, setting.targets, 1, zone, at).past, true);
+  });
+
+  it("lets only a Planner change the priority, and never on Closed or Cancelled work", () => {
+    assert.ok(mayChangePriority(order(), as("Planner")));
+    for (const role of [
+      "Supervisor",
+      "Manager",
+      "Admin",
+      "Technician",
+    ] as const)
+      assert.ok(!mayChangePriority(order(), as(role)), role);
+    for (const status of ["closed", "cancelled"] as const)
+      assert.ok(!mayChangePriority(order({ status }), as("Planner")), status);
+  });
+
+  it("reloads and says so when someone changed the priority first", () => {
+    const refused = { error: "work_order_priority_changed" } as const;
+    assert.equal(
+      refusalText(refused, "WO-1048", null),
+      "Someone changed the priority of WO-1048 since you opened it. Nothing was changed.",
+    );
+    assert.ok(refusalReloads(refused));
+  });
+
+  it("notes Hum's level under a Priority changed entry only", () => {
+    assert.equal(activityNote("Priority changed", 2), "Hum gave Priority 2");
+    assert.equal(activityNote("Status changed", 2), null);
+    assert.equal(activityNote("Priority changed", null), null);
   });
 });
 

@@ -116,7 +116,7 @@ function ManageTray({
 }
 
 /** A filter chip and its popover; an active chip shows the selection ring and `×`. */
-function ChipMenu({
+export function ChipMenu({
   label,
   active,
   onClear,

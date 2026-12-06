@@ -28,13 +28,26 @@ describe("sync registry", () => {
     ]);
   });
 
-  it("a Planner makes a work order; its status and place are set once, and every move is a whole command with its role row (#155)", () => {
+  it("a Planner makes a work order; its status and place are set once, and every move and priority override is a whole command with its role row (#155, #156)", () => {
     const order = SYNC_REGISTRY.find((t) => t.table === "work_order");
     assert.ok(order && "needs" in order);
     assert.deepEqual(order.ops, ["create", "update", "command"]);
     assert.equal(order.creates, "planWorkOrders");
-    assert.deepEqual(order.createOnly, ["asset_id", "location_id", "status"]);
-    for (const owned of ["status", "code", "site_id", "status_since"])
+    assert.deepEqual(order.createOnly, [
+      "asset_id",
+      "location_id",
+      "status",
+      "urgency",
+    ]);
+    for (const owned of [
+      "status",
+      "code",
+      "site_id",
+      "status_since",
+      "priority",
+      "finish_by",
+      "target_from",
+    ])
       assert.ok(!order.writable.includes(owned), owned);
     assert.deepEqual(order.commands, {
       plan: "planWorkOrders",
@@ -45,8 +58,13 @@ describe("sync registry", () => {
       back: "moveBackOrCancelWorkOrders",
       cancel: "moveBackOrCancelWorkOrders",
       reopen: "closeWorkOrders",
+      priority: "overridePriority",
     });
-    for (const table of ["work_order_event", "work_sub_type"])
+    for (const table of [
+      "work_order_event",
+      "work_sub_type",
+      "site_priority_setting",
+    ])
       assert.deepEqual(
         SYNC_REGISTRY.find((t) => t.table === table)?.ops,
         [],

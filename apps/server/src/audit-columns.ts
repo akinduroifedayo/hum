@@ -9,8 +9,11 @@ import {
   fileSizeText,
   hoursText,
   isFieldKind,
+  isPriority,
   roles,
   siteClock,
+  siteDayTime,
+  urgencyLabels,
   workOrderStatusLabels,
   workTypeLabels,
 } from "@hum/session";
@@ -469,6 +472,13 @@ export const AUDIT_COLUMNS = {
     secret_replaced_at: composed("API key"),
     features: composed("AI features"),
   },
+  /** Each cell and target is worded by `priorityFields` in `audit.ts`. */
+  site_priority_setting: {
+    ...RECORD,
+    ...hidden("site_id"),
+    priority_table: composed("Priority matrix"),
+    targets: composed("Target finish times"),
+  },
   site_member: {
     ...RECORD,
     ...hidden("site_id", "person_id"),
@@ -566,7 +576,7 @@ export const AUDIT_COLUMNS = {
   },
   work_order: {
     ...RECORD,
-    ...hidden("site_id", "status_since"),
+    ...hidden("site_id", "status_since", "priority_overridden", "target_from"),
     code: literal("Code"),
     asset_id: reference("Asset"),
     location_id: reference("Location"),
@@ -576,6 +586,18 @@ export const AUDIT_COLUMNS = {
     description: literal("Description"),
     estimated_hours: hours,
     status: oneOf("Status", workOrderStatusLabels),
+    urgency: oneOf("Urgency", urgencyLabels),
+    priority: {
+      name: "Priority",
+      show: (v) => (isPriority(v) ? `Priority ${v}` : UNSHOWN),
+    },
+    finish_by: {
+      name: "Finish by",
+      show: (v, { timeZone }) =>
+        typeof v === "string" && Number.isFinite(Date.parse(v))
+          ? siteDayTime(v, timeZone)
+          : UNSHOWN,
+    },
   },
 } satisfies Record<string, Record<string, AuditColumn>>;
 

@@ -21,8 +21,15 @@ import {
   auditSources,
   commandFields,
   conflictFieldLabel,
+  criticalityLevels,
+  defaultPrioritySetting,
   isRole,
+  parsePrioritySetting,
+  priorities,
   roles,
+  targetText,
+  urgencies,
+  urgencyLabels,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -102,6 +109,7 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
   "sync_conflict",
   "site_ai_setting",
+  "site_priority_setting",
 ];
 /** Columns that are bookkeeping, never a field of the change. */
 const INTERNAL = [
@@ -129,6 +137,8 @@ const INTERNAL = [
   "profile_id",
   "secret",
   "secret_last4",
+  "priority_overridden",
+  "target_from",
 ];
 const UUID_RE =
   "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
@@ -142,6 +152,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'location' THEN 'Locations' WHEN 'asset_type' THEN 'Asset types'
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
   WHEN 'site_ai_setting' THEN 'Settings'
+  WHEN 'site_priority_setting' THEN 'Settings'
   WHEN 'sync_conflict' THEN 'Conflicts and review'
   WHEN 'sync_change' THEN 'Conflicts and review'
   WHEN 'equipment_flag' THEN 'Flags'
@@ -260,7 +271,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            THEN e.made_at ELSE e.created_at END AS sort_at,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN 'person'
-           WHEN e.table_name = 'site_ai_setting' THEN 'site'
+           WHEN e.table_name IN ('site_ai_setting', 'site_priority_setting') THEN 'site'
            WHEN e.table_name = 'media' THEN 'work_order'
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'table_name'
            WHEN e.table_name = 'sync_change' THEN coalesce(
@@ -270,7 +281,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            ELSE e.table_name END AS subject_table,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN e.after_value ->> 'person_id'
-           WHEN e.table_name = 'site_ai_setting' THEN e.after_value ->> 'site_id'
+           WHEN e.table_name IN ('site_ai_setting', 'site_priority_setting')
+             THEN e.after_value ->> 'site_id'
            WHEN e.table_name = 'media' THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'record_id'
            WHEN e.table_name = 'sync_change' THEN coalesce(
@@ -286,7 +298,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     FROM audit_entry e
     WHERE e.organisation_id = ${org}::uuid
       AND ((e.site_id = ${site}::uuid
-            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'label_print', 'equipment_flag', 'work_order', 'media'))
+            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'label_print', 'equipment_flag', 'work_order', 'media'))
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person'))
         OR (${people}::boolean AND e.site_id IS NULL
@@ -422,9 +434,15 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
 const JOIN_WORK_ORDER_EVENT_OF_STATUS_CHANGE = `LEFT JOIN LATERAL (
        SELECT x.kind, x.reason, x.role, x.company_role, x.actor_name FROM work_order_event x
        WHERE e.table_name = 'work_order' AND x.work_order_id = e.record_id
-         AND x.sync_txid = e.sync_txid AND x.to_status = e.after_value ->> 'status'
-         AND (x.kind = 'created') = (e.action = 'create')
-         AND (e.action = 'create' OR e.before_value ->> 'status' IS DISTINCT FROM e.after_value ->> 'status')
+         AND x.sync_txid = e.sync_txid
+         AND CASE WHEN e.action = 'create' THEN x.kind = 'created'
+                  WHEN e.before_value ->> 'status' IS DISTINCT FROM e.after_value ->> 'status'
+                    THEN x.kind NOT IN ('created', 'priority_changed')
+                         AND x.to_status = e.after_value ->> 'status'
+                  WHEN e.before_value ->> 'priority' IS DISTINCT FROM e.after_value ->> 'priority'
+                    THEN x.kind = 'priority_changed'
+                         AND x.to_priority::text = e.after_value ->> 'priority'
+                  ELSE false END
        ORDER BY x.created_at DESC LIMIT 1) wev ON true`;
 
 async function readRows(
@@ -700,6 +718,7 @@ function fieldsOf(
     ];
   }
   if (row.table_name === "site_ai_setting") return aiFields(row, show);
+  if (row.table_name === "site_priority_setting") return priorityFields(row);
   if (row.table_name === "site_member")
     return [
       {
@@ -737,7 +756,13 @@ function fieldsOf(
     const before = show(key, row.before_value?.[key]);
     const after = show(key, row.after_value[key]);
     if (row.action === "create" && after === null) continue;
-    fields.push({ name: column.name, before, after });
+    const name =
+      row.table_name === "work_order" &&
+      row.action === "create" &&
+      key === "priority"
+        ? "Priority given"
+        : column.name;
+    fields.push({ name, before, after });
   }
   return fields;
 }
@@ -786,6 +811,34 @@ function flagFields(row: Row, show: Show): AuditField[] {
       add("reason", before.reason, after.reason);
     if (after.photo_on_asset) add("photo_on_asset", null, true);
   }
+  return fields;
+}
+
+/** Each cell and target that changed, from the defaults when it is the site's first save. */
+function priorityFields(row: Row): AuditField[] {
+  const read = (value: Record<string, unknown> | null) =>
+    parsePrioritySetting({ ...value, version: 0 }) ?? defaultPrioritySetting;
+  const was = read(row.before_value);
+  const now = read(row.after_value);
+  const fields: AuditField[] = [];
+  for (const urgency of urgencies)
+    for (const level of criticalityLevels) {
+      const before = was.priority_table[urgency][level];
+      const after = now.priority_table[urgency][level];
+      if (before !== after)
+        fields.push({
+          name: `${urgencyLabels[urgency]} · Crit ${level}`,
+          before: `Priority ${before}`,
+          after: `Priority ${after}`,
+        });
+    }
+  for (const p of priorities)
+    if (was.targets[p] !== now.targets[p])
+      fields.push({
+        name: `Priority ${p} finish within`,
+        before: targetText(was.targets[p]),
+        after: targetText(now.targets[p]),
+      });
   return fields;
 }
 
@@ -852,6 +905,7 @@ const EVENT_ACTIONS: Record<string, string> = {
   cancelled: "Work order cancelled",
   closed: "Work order closed",
   reopened: "Work order reopened",
+  priority_changed: "Priority changed",
   state: "State changed",
   move: "Moved",
   retire: "Retired",
@@ -928,6 +982,8 @@ function actionOf(row: Row, viewer: Viewer): string {
       return "Sign-in locked after 10 wrong tries";
     case "site_ai_setting":
       return "AI settings changed";
+    case "site_priority_setting":
+      return "Work priority changed";
     case "sync_conflict":
       if (after.route === "review_queue") {
         if (row.action === "create") return "Late entry received";

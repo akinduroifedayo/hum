@@ -5,6 +5,7 @@ import {
   parseWorkOrderMove,
   workOrderStatusLabels,
 } from "./work-order-lifecycle.ts";
+import { isPriority, parsePriorityChange } from "./work-order-priority.ts";
 
 export type LateReason = "retired" | "access_ended" | "closed" | "cancelled";
 
@@ -272,6 +273,8 @@ export function commandFields(
   fields: Record<string, unknown>,
 ): Record<string, unknown> | null {
   if (table === "work_order") {
+    const change = parsePriorityChange(fields);
+    if (change) return { priority: change.to };
     const move = parseWorkOrderMove(fields);
     return { status: (move && nextStatus(move.from, move.kind)?.to) ?? null };
   }
@@ -288,6 +291,17 @@ export function commandFields(
 export function wasNowOf(entry: ReviewDetail): WasNow[] {
   const was = entry.late_was;
   if (entry.op === "command" && entry.table_name === "work_order") {
+    const change = parsePriorityChange(entry.fields);
+    if (change) {
+      const priority = (p: unknown) => (isPriority(p) ? `Priority ${p}` : null);
+      return [
+        {
+          field: "Priority",
+          was: priority(was?.priority),
+          now: priority(change.to),
+        },
+      ];
+    }
     const to = commandFields("work_order", entry.fields)?.status;
     const label = (status: unknown) =>
       typeof status === "string" && status in workOrderStatusLabels

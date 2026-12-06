@@ -77,6 +77,7 @@ async function setUp() {
     sub_type_id: made.belts.id,
     description: null,
     estimated_hours: 2.5,
+    urgency: "normal",
     ...over,
   });
   const pastUndo = () => {

@@ -1,16 +1,26 @@
 import {
   type Action,
+  type CriticalityAnswers,
   draftChanges,
   draftOf,
+  draftOverride,
   draftProblems,
   emptyDraft,
   hoursText,
   isLocked,
   moveFrom,
   type NewWorkOrder,
+  type Priority,
+  type PriorityChange,
+  type PrioritySetting,
+  priorities,
   searchWorkOrders,
   siteClock,
   subTypesFor,
+  type Urgency,
+  urgencies,
+  urgencyLabels,
+  urgencyLines,
   type WorkOrderChanges,
   type WorkOrderDraft,
   type WorkOrderEvent,
@@ -43,7 +53,9 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { Section, Segments } from "../asset-types/ui";
+import { showMenu } from "../asset-types/menu";
+import { LevelBanner, MoreButton } from "../asset-types/TypeScreen";
+import { OptionSheet, Section, Segments } from "../asset-types/ui";
 import {
   ActivityPanel,
   type AuditAccess,
@@ -64,16 +76,23 @@ import { Attachments, type PhoneMedia } from "./Attachments";
 import { workOrderCopy as words } from "./copy.ts";
 import { mediaWaiting, workOrderPill } from "./media.ts";
 import {
+  activityNote,
   barCodeOf,
   cancelReasonOf,
+  changePriorityOf,
   closeWaitsNote,
   codeOf,
   historyLine,
+  humGave,
   type MoveRow,
   mayReopen,
   moveRows,
+  newPriorityOf,
   newWorkOrderOf,
+  type PriorityCard as PriorityCardView,
+  pageActions,
   placeOf,
+  priorityMeta,
   type RefusedCard as RefusedCardView,
   reasonScreenOf,
   refusedCardOf,
@@ -92,6 +111,7 @@ export interface WorkAssetRef {
   location_id: string;
   parent_id: string | null;
   state: string;
+  criticality: CriticalityAnswers | null;
 }
 
 export interface PhoneWorkOrders {
@@ -107,10 +127,16 @@ export interface PhoneWorkOrders {
   }[];
   siteName: string;
   timeZone: string;
+  /** The site's priority table and targets as this phone last pulled them. */
+  prioritySetting: PrioritySetting;
   may: (action: Action) => boolean;
-  create: (input: NewWorkOrder) => WorkOrderResult;
+  create: (
+    input: NewWorkOrder,
+    override: Omit<PriorityChange, "kind"> | null,
+  ) => WorkOrderResult;
   edit: (id: string, changes: WorkOrderChanges) => WorkOrderResult;
   move: (id: string, move: WorkOrderMove) => WorkOrderResult;
+  overridePriority: (id: string, change: PriorityChange) => WorkOrderResult;
   discard: (order: WorkOrderNode) => void;
   review: (
     table: string,
@@ -261,7 +287,9 @@ export function WorkOrdersList({
                   {unbroken(w.title)}
                 </HumText>
                 <HumText type="body" color={colors.textSecondary}>
-                  {unbroken(placeIn(data, w))}
+                  {unbroken(
+                    `${placeIn(data, w)} · ${words.priority(w.priority)}`,
+                  )}
                 </HumText>
               </View>
               <View style={large ? styles.rowEndStacked : styles.rowEnd}>
@@ -346,6 +374,8 @@ type Step =
   | { kind: "sheet" }
   | { kind: "reason"; move: "back" | "cancel" | "reopen"; to: WorkOrderStatus }
   | { kind: "edit" }
+  | { kind: "more" }
+  | { kind: "priority" }
   | { kind: "activity" };
 
 function WorkOrderPage({
@@ -364,6 +394,7 @@ function WorkOrderPage({
   const { colors, platform, fontScale, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
+  const stackedFooter = fontScale >= largeTextScale;
   const [step, setStep] = useState<Step>({ kind: "page" });
   const scroll = useRef<ScrollViewInstance>(null);
   const view = useRef({ height: 0, offset: 0, attachments: 0 });
@@ -387,7 +418,7 @@ function WorkOrderPage({
   const closeNote = closeWaitsNote(order.status, data.may, waiting);
   const reopenable =
     order.status === "closed" && mayReopen(order.status, data.may);
-  const editable = !isLocked(order.status) && data.may("editWorkOrders");
+  const actions = pageActions(order.status, data.may);
   const code = codeOf(order);
   const typeLine = ` · ${workTypeLine(order, data.subTypes)}`;
   const refused = refusedCardOf(
@@ -409,6 +440,12 @@ function WorkOrderPage({
       onMessage(done);
     }
     return result;
+  };
+  const pickAction = (id: string) =>
+    setStep(id === "edit" ? { kind: "edit" } : { kind: "priority" });
+  const openMore = () => {
+    if (!showMenu(code, actions, words.cancel, pickAction))
+      setStep({ kind: "more" });
   };
   const pick = (row: MoveRow) => {
     if (row.kind === "close") {
@@ -438,7 +475,9 @@ function WorkOrderPage({
     >
       <View
         importantForAccessibility={
-          step.kind === "reason" ? "no-hide-descendants" : "auto"
+          step.kind === "reason" || step.kind === "priority"
+            ? "no-hide-descendants"
+            : "auto"
         }
         style={[styles.fill, { backgroundColor: colors.canvas }]}
       >
@@ -461,14 +500,10 @@ function WorkOrderPage({
               />
             )
           }
-          action={
-            editable && step.kind !== "activity"
-              ? {
-                  label: words.edit,
-                  align: "end",
-                  onPress: () => setStep({ kind: "edit" }),
-                }
-              : undefined
+          trailing={
+            actions.length > 0 && step.kind !== "activity" ? (
+              <MoreButton onPress={openMore} />
+            ) : undefined
           }
         />
         <ScrollView
@@ -492,6 +527,9 @@ function WorkOrderPage({
               access={data.audit}
               name={order.title}
               code={order.code}
+              noteOf={(entry) =>
+                activityNote(entry.action, humGave(order, events))
+              }
             />
           ) : (
             <>
@@ -524,7 +562,9 @@ function WorkOrderPage({
                   {unbroken(order.title)}
                 </HumText>
                 <HumText type="body" color={colors.textSecondary}>
-                  {unbroken(placeIn(data, order))}
+                  {unbroken(
+                    `${placeIn(data, order)} · ${priorityMeta(order, data.timeZone)}`,
+                  )}
                 </HumText>
               </View>
               {order.sync === "saved_on_device" ? (
@@ -588,7 +628,7 @@ function WorkOrderPage({
           <View
             style={[
               styles.footer,
-              fontScale >= 1.5 && styles.footerStacked,
+              stackedFooter && styles.footerStacked,
               {
                 paddingBottom: bottomInset + spacing.md,
                 borderTopColor: colors.hairline,
@@ -603,7 +643,7 @@ function WorkOrderPage({
               />
             ) : null}
             {reopenable ? (
-              <View style={styles.fill}>
+              <View style={stackedFooter ? undefined : styles.fill}>
                 <PrimaryButton
                   label={words.reopenAction}
                   onPress={() =>
@@ -616,7 +656,7 @@ function WorkOrderPage({
                 />
               </View>
             ) : rows.length > 0 || closeNote ? (
-              <View style={styles.fill}>
+              <View style={stackedFooter ? undefined : styles.fill}>
                 <PrimaryButton
                   label={words.changeStatus}
                   onPress={() => setStep({ kind: "sheet" })}
@@ -657,6 +697,30 @@ function WorkOrderPage({
                   : words.moved(code, step.to),
             )
           }
+        />
+      ) : null}
+      {step.kind === "more" ? (
+        <OptionSheet
+          title={code}
+          options={actions}
+          onPick={pickAction}
+          onClose={back}
+        />
+      ) : null}
+      {step.kind === "priority" ? (
+        <PriorityScreen
+          data={data}
+          order={order}
+          events={events}
+          onCancel={back}
+          onSubmit={(change) => {
+            const result = data.overridePriority(order.id, change);
+            if (result.ok) {
+              setStep({ kind: "page" });
+              onMessage(words.priorityToast(code, change.to));
+            }
+            return result;
+          }}
         />
       ) : null}
       {step.kind === "edit" ? (
@@ -939,10 +1003,83 @@ function MoveSheet({
 }
 
 /**
- * A move that needs a reason: an iOS form sheet, or on Android a Material
+ * A change that needs a reason: an iOS form sheet, or on Android a Material
  * full-screen dialog (144-29) drawn in the work order's own window, so it
  * never opens behind the Change status sheet as that sheet slides away.
  */
+function ReasonFrame({
+  title,
+  act,
+  tone = "primary",
+  keep,
+  onCancel,
+  onSubmit,
+  children,
+}: {
+  title: string;
+  act: string;
+  tone?: "primary" | "destructive";
+  keep: string;
+  onCancel: () => void;
+  onSubmit: () => void;
+  children: ReactNode;
+}) {
+  const { colors, platform } = useShell();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
+  const ios = platform === "ios";
+  const dialog = (
+    <KeyboardAvoidingView
+      behavior="padding"
+      style={[
+        styles.fill,
+        {
+          backgroundColor: colors.canvas,
+          paddingTop: ios ? spacing.md : topInset,
+        },
+      ]}
+    >
+      <View style={styles.nav}>
+        <Press label={keep} onPress={onCancel} style={styles.navButton}>
+          <Icon name="close" size={22} color={colors.textPrimary} />
+        </Press>
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          accessibilityRole="header"
+          style={[styles.fill, styles.strong]}
+        >
+          {title}
+        </HumText>
+      </View>
+      <View style={styles.reasonViewport}>
+        <ScrollView
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+        >
+          {children}
+        </ScrollView>
+      </View>
+      <View
+        style={[styles.formFooter, { paddingBottom: bottomInset + spacing.md }]}
+      >
+        <PrimaryButton label={act} tone={tone} onPress={onSubmit} />
+        <TextButton label={keep} tone="neutral" onPress={onCancel} />
+      </View>
+    </KeyboardAvoidingView>
+  );
+  if (!ios) return <View style={StyleSheet.absoluteFill}>{dialog}</View>;
+  return (
+    <Modal
+      animationType="slide"
+      presentationStyle="formSheet"
+      onRequestClose={onCancel}
+    >
+      {dialog}
+    </Modal>
+  );
+}
+
 function ReasonScreen({
   code,
   meta,
@@ -959,9 +1096,6 @@ function ReasonScreen({
   onSubmit: (reason: string) => WorkOrderResult;
 }) {
   const { colors, platform } = useShell();
-  const topInset = useTopInset();
-  const bottomInset = useBottomInset();
-  const ios = platform === "ios";
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const text = reasonScreenOf(move, code, to);
@@ -976,67 +1110,225 @@ function ReasonScreen({
             : words.reasonBlank,
       );
   };
-  const dialog = (
-    <KeyboardAvoidingView
-      behavior="padding"
-      style={[
-        styles.fill,
-        {
-          backgroundColor: colors.canvas,
-          paddingTop: ios ? spacing.md : topInset,
-        },
-      ]}
-    >
-      <View style={styles.nav}>
-        <Press label={text.keep} onPress={onCancel} style={styles.navButton}>
-          <Icon name="close" size={22} color={colors.textPrimary} />
-        </Press>
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-          style={[styles.fill, styles.strong]}
-        >
-          {text.title}
-        </HumText>
-      </View>
-      <ScrollView
-        contentContainerStyle={styles.body}
-        keyboardShouldPersistTaps="handled"
-      >
-        {ios ? null : (
-          <HumText type="meta" mono color={colors.textSecondary}>
-            {meta}
-          </HumText>
-        )}
-        <HumText type="body" color={colors.textSecondary}>
-          {text.intro}
-        </HumText>
-        <Input
-          label={text.label}
-          value={reason}
-          onChange={setReason}
-          multiline
-          error={problem}
-        />
-      </ScrollView>
-      <View
-        style={[styles.formFooter, { paddingBottom: bottomInset + spacing.md }]}
-      >
-        <PrimaryButton label={text.act} tone={text.tone} onPress={submit} />
-        <TextButton label={text.keep} tone="neutral" onPress={onCancel} />
-      </View>
-    </KeyboardAvoidingView>
-  );
-  if (!ios) return <View style={StyleSheet.absoluteFill}>{dialog}</View>;
   return (
-    <Modal
-      animationType="slide"
-      presentationStyle="formSheet"
-      onRequestClose={onCancel}
+    <ReasonFrame
+      title={text.title}
+      act={text.act}
+      tone={text.tone}
+      keep={text.keep}
+      onCancel={onCancel}
+      onSubmit={submit}
     >
-      {dialog}
-    </Modal>
+      {platform === "ios" ? null : (
+        <HumText type="meta" mono color={colors.textSecondary}>
+          {meta}
+        </HumText>
+      )}
+      <HumText type="body" color={colors.textSecondary}>
+        {text.intro}
+      </HumText>
+      <Input
+        label={text.label}
+        value={reason}
+        onChange={setReason}
+        multiline
+        error={problem}
+      />
+    </ReasonFrame>
+  );
+}
+
+const priorityChoices = priorities.map((p) => ({
+  value: String(p),
+  label: String(p),
+}));
+
+/**
+ * The priority card (#156): the digit tile with `Priority N` and its target,
+ * then, where a Planner may pick, `1 | 2 | 3 | 4`, what the pick changed and
+ * `Use Priority N`. Priority is never coloured.
+ */
+function PriorityCard({
+  card,
+  onPick,
+}: {
+  card: PriorityCardView;
+  onPick: ((priority: Priority) => void) | null;
+}) {
+  const { colors } = useShell();
+  const { use } = card;
+  return (
+    <View style={styles.stack}>
+      <LevelBanner
+        level={String(card.priority)}
+        title={card.title}
+        body={card.within}
+      />
+      {card.rule ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {card.rule}
+        </HumText>
+      ) : null}
+      {onPick ? (
+        <Segments
+          label={words.priorityLevel}
+          value={String(card.priority)}
+          onChange={(p) => onPick(Number(p) as Priority)}
+          choices={priorityChoices}
+        />
+      ) : null}
+      {card.changed ? (
+        <HumText type="body-large" color={colors.textPrimary}>
+          {card.changed}
+        </HumText>
+      ) : null}
+      {onPick && use ? (
+        <TextButton
+          label={use.label}
+          align="start"
+          onPress={() => onPick(use.priority)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Change priority (#156), built like the move-back reason screen: the card
+ * and `1 | 2 | 3 | 4` on top, the reason, then the new Finish by. It saves
+ * through the phone's store like every other change, signal or not.
+ */
+function PriorityScreen({
+  data,
+  order,
+  events,
+  onCancel,
+  onSubmit,
+}: {
+  data: PhoneWorkOrders;
+  order: WorkOrderNode;
+  events: readonly WorkOrderEvent[];
+  onCancel: () => void;
+  onSubmit: (change: PriorityChange) => WorkOrderResult;
+}) {
+  const { colors } = useShell();
+  const [picked, setPicked] = useState<Priority>(order.priority);
+  const [reason, setReason] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const text = changePriorityOf(
+    order,
+    events,
+    data.prioritySetting.targets,
+    picked,
+    new Date(),
+    data.timeZone,
+  );
+  const submit = () => {
+    if (picked === order.priority) return onCancel();
+    const result = onSubmit({
+      kind: "priority",
+      from: order.priority,
+      to: picked,
+      reason,
+    });
+    if (!result.ok)
+      setProblem(
+        result.problem === "too_long"
+          ? words.reasonLong
+          : words.cancelReasonBlank(codeOf(order)),
+      );
+  };
+  return (
+    <ReasonFrame
+      title={text.title}
+      act={words.changePriority}
+      keep={text.keep}
+      onCancel={onCancel}
+      onSubmit={submit}
+    >
+      <PriorityCard card={text.card} onPick={setPicked} />
+      <Input
+        label={words.reason}
+        help={words.overrideNote}
+        value={reason}
+        onChange={setReason}
+        multiline
+        error={problem}
+      />
+      <HumText type="body" color={colors.textPrimary}>
+        {text.finish}
+        {text.past ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {` ${text.past}`}
+          </HumText>
+        ) : null}
+      </HumText>
+    </ReasonFrame>
+  );
+}
+
+/** `Urgency` as a radio list with each level's one-liner (WO rule 6). */
+function UrgencyList({
+  value,
+  error,
+  onChange,
+}: {
+  value: Urgency | null;
+  error: string | null;
+  onChange: (urgency: Urgency) => void;
+}) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.field}>
+      <HumText type="body" color={colors.textSecondary}>
+        {words.urgency}
+      </HumText>
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={words.urgency}
+        style={[
+          styles.groupBox,
+          {
+            backgroundColor: colors.surface,
+            borderColor: error ? colors.redline : colors.hairline,
+          },
+        ]}
+      >
+        {urgencies.map((u, i) => (
+          <View key={u}>
+            {i > 0 ? (
+              <View
+                style={[styles.divider, { backgroundColor: colors.hairline }]}
+              />
+            ) : null}
+            <Press
+              label={`${urgencyLabels[u]}, ${urgencyLines[u]}`}
+              role="radio"
+              state={{ checked: u === value }}
+              onPress={() => onChange(u)}
+              style={styles.row}
+            >
+              <View style={styles.fill}>
+                <HumText type="body-large" color={colors.textPrimary}>
+                  {urgencyLabels[u]}
+                </HumText>
+                <HumText type="body" color={colors.textSecondary}>
+                  {urgencyLines[u]}
+                </HumText>
+              </View>
+              {u === value ? (
+                <Icon name="check" size={16} color={colors.focus} />
+              ) : null}
+            </Press>
+          </View>
+        ))}
+      </View>
+      {error ? (
+        <HumText type="body" color={colors.redlineText}>
+          {error}
+        </HumText>
+      ) : null}
+    </View>
   );
 }
 
@@ -1062,19 +1354,40 @@ function WorkOrderForm({
   const [tried, setTried] = useState(false);
   const set = (patch: Partial<WorkOrderDraft>) =>
     setDraft((was) => ({ ...was, ...patch }));
-  const problems = tried ? draftProblems(draft, editing) : {};
+  const asset =
+    draft.on === "asset"
+      ? data.assets.find((a) => a.id === draft.asset_id)
+      : undefined;
+  const preview = editing
+    ? null
+    : newPriorityOf(
+        data.prioritySetting,
+        asset?.criticality ?? null,
+        draft.urgency,
+        draft.priority,
+      );
+  const given = preview?.given ?? null;
+  const problems = tried ? draftProblems(draft, editing, given) : {};
   const subs = subTypesFor(data.subTypes, draft.work_type);
   const save = () => {
     setTried(true);
-    if (Object.keys(draftProblems(draft, editing)).length > 0) return;
+    if (Object.keys(draftProblems(draft, editing, given)).length > 0) return;
     if (order) {
       const result = data.edit(order.id, draftChanges(draft, order));
       if (result.ok) onSaved(order.id);
       return;
     }
     const input = newWorkOrderOf(draft, data.assets);
-    if (!input) return;
-    const result = data.create(input);
+    if (!input || given === null) return;
+    const override = draftOverride(draft, given);
+    const result = data.create(
+      input,
+      override && {
+        from: given,
+        to: override.priority,
+        reason: override.reason,
+      },
+    );
     if (result.ok) onSaved(result.id);
   };
   const title = order ? words.editTitle(codeOf(order)) : words.newTitle;
@@ -1214,6 +1527,37 @@ function WorkOrderForm({
               problems.hours ? words.problems.estimated_hours_not_hours : null
             }
           />
+          {editing ? null : (
+            <UrgencyList
+              value={draft.urgency}
+              error={problems.urgency ? words.pickUrgency : null}
+              onChange={(urgency) => set({ urgency })}
+            />
+          )}
+          {preview ? (
+            <PriorityCard
+              card={preview.card}
+              onPick={
+                data.may("overridePriority")
+                  ? (priority) => set({ priority })
+                  : null
+              }
+            />
+          ) : null}
+          {preview?.card.changed ? (
+            <Input
+              label={words.reason}
+              help={words.overrideNote}
+              value={draft.priority_reason}
+              multiline
+              onChange={(priority_reason) => set({ priority_reason })}
+              error={
+                problems.priority_reason
+                  ? words.problems[`reason_${problems.priority_reason}`]
+                  : null
+              }
+            />
+          ) : null}
           <Input
             label={words.problemOptional}
             value={draft.description}
@@ -1273,7 +1617,9 @@ export function AssetWorkSection({
               {unbroken(w.title)}
             </HumText>
             <HumText type="body" color={colors.textSecondary}>
-              {workTypeLabels[w.work_type]}
+              {isLocked(w.status)
+                ? workTypeLabels[w.work_type]
+                : `${workTypeLabels[w.work_type]} · ${words.priority(w.priority)}`}
             </HumText>
             {reason ? (
               <HumText type="body" color={colors.textMuted}>
@@ -1648,6 +1994,7 @@ const styles = StyleSheet.create({
   assetWork: { gap: spacing.md },
   inset: { marginHorizontal: screenMargin },
   footer: {
+    flexShrink: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
@@ -1655,7 +2002,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  footerStacked: { flexDirection: "column-reverse", alignItems: "stretch" },
+  footerStacked: { flexDirection: "column", alignItems: "stretch" },
   scrim: { flex: 1, backgroundColor: shadows.scrim },
   sheet: {
     gap: spacing.md,
@@ -1672,7 +2019,12 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: radius.pill,
   },
-  formFooter: { paddingHorizontal: screenMargin, gap: spacing.sm },
+  reasonViewport: { flex: 1, overflow: "hidden" },
+  formFooter: {
+    flexShrink: 0,
+    paddingHorizontal: screenMargin,
+    gap: spacing.sm,
+  },
   field: { gap: spacing.unit },
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   input: {

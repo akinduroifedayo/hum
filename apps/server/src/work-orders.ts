@@ -2,8 +2,13 @@ import { isDeepStrictEqual } from "node:util";
 import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type AssetWorkView,
+  criticalityOf,
+  defaultPrioritySetting,
   editableWorkOrderFields,
+  finishBy,
   isLocked,
+  isPriority,
+  isUrgency,
   isWorkOrderRefusal,
   isWorkType,
   type Media,
@@ -12,6 +17,13 @@ import {
   type NewWorkOrder,
   nextStatus,
   optionalText,
+  type Priority,
+  type PriorityChange,
+  type PrioritySetting,
+  parsePrioritySetting,
+  priorityLevel,
+  priorityOf,
+  type Urgency,
   type WorkOrder,
   type WorkOrderChanges,
   type WorkOrderDetail,
@@ -57,8 +69,17 @@ export interface WorkOrdersService {
   command(
     personId: string,
     id: string,
-    move: WorkOrderMove,
+    command: WorkOrderMove | PriorityChange,
   ): Promise<WorkOrderDetail | WorkOrderError>;
+  prioritySetting(
+    personId: string,
+    siteId: string,
+  ): Promise<PrioritySetting | WorkOrderError>;
+  savePrioritySetting(
+    personId: string,
+    siteId: string,
+    setting: PrioritySetting,
+  ): Promise<PrioritySetting | WorkOrderError>;
   forAsset(
     personId: string,
     assetId: string,
@@ -68,6 +89,8 @@ export interface WorkOrdersService {
 export interface WorkOrderInput extends Omit<NewWorkOrder, "location_id"> {
   id?: string;
   location_id: string | null;
+  /** A Planner's override of the priority Hum gives, with its reason. */
+  override?: { priority: Priority; reason: string };
 }
 
 export type WorkOrderCommandError = WorkOrderError | { error: "wrong_site" };
@@ -82,11 +105,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.work_type, w.sub_type_id, w.description, w.estimated_hours::float8 AS estimated_hours,
-  w.status, w.status_since, w.created_by, w.created_at, w.version, w.field_versions`;
+  w.status, w.status_since, w.urgency, w.priority, w.priority_overridden,
+  w.target_from, w.finish_by, w.created_by, w.created_at, w.version, w.field_versions`;
 
 const EVENT_COLUMNS = `e.id, e.site_id, e.work_order_id, e.kind, e.from_status,
-  e.to_status, e.reason, e.role, e.company_role, e.actor_name, e.made_at,
-  e.made_offline, e.created_at`;
+  e.to_status, e.from_priority, e.to_priority, e.reason, e.role, e.company_role,
+  e.actor_name, e.made_at, e.made_offline, e.created_at`;
 
 function toRow(row: Record<string, unknown>): WorkOrderRow {
   const order = workOrderOf(row);
@@ -177,6 +201,98 @@ async function setReason(tx: ActorTx, reason: string): Promise<void> {
   await tx.client.query("SELECT set_config('hum.reason', $1, true)", [reason]);
 }
 
+/** The site's table and targets, or WO rule 6's when it saved none. */
+async function readSetting(db: Db, siteId: string): Promise<PrioritySetting> {
+  const res = await db.query(
+    `SELECT priority_table, targets, version FROM site_priority_setting
+     WHERE site_id = $1 AND deleted_at IS NULL`,
+    [siteId],
+  );
+  if (!res.rows[0]) return defaultPrioritySetting;
+  const setting = parsePrioritySetting(res.rows[0]);
+  if (!setting) throw new Error("site_priority_setting row does not read");
+  return setting;
+}
+
+/**
+ * The priority Hum gives a new work order (WO rule 6), from the site's
+ * table now and the asset's criticality now (none is C), and its target
+ * finish from when it was made: now, or earlier on a phone with no signal.
+ */
+export async function givenPriority(
+  db: Db,
+  siteId: string,
+  assetId: string | null,
+  urgency: Urgency,
+  madeAt: Date | null,
+): Promise<Pick<WorkOrder, "priority" | "target_from" | "finish_by">> {
+  const setting = await readSetting(db, siteId);
+  const asset = assetId
+    ? await db.query("SELECT criticality FROM asset WHERE id = $1", [assetId])
+    : null;
+  const level = priorityLevel(criticalityOf(asset?.rows[0]?.criticality));
+  const priority = priorityOf(setting.priority_table, level, urgency);
+  const now = new Date();
+  const from = (madeAt && madeAt < now ? madeAt : now).toISOString();
+  return {
+    priority,
+    target_from: from,
+    finish_by: finishBy(from, setting.targets, priority),
+  };
+}
+
+/**
+ * A Planner's override (WO rule 6), the one authority for the API and sync:
+ * from the priority they saw, with a reason, never on Closed or Cancelled
+ * work. Finish by counts from the same start with the site's target now.
+ */
+export async function applyPriorityChange(
+  tx: ActorTx,
+  personId: string,
+  id: string,
+  change: PriorityChange,
+  siteId?: string,
+  madeAt: Date | null = null,
+): Promise<{ row: WorkOrderRow } | WorkOrderCommandError> {
+  const found = await tx.client.query<{
+    site_id: string;
+    status: WorkOrder["status"];
+    priority: Priority;
+    target_from: Date;
+  }>(
+    `SELECT w.site_id, w.status, w.priority, w.target_from
+     FROM work_order w JOIN site s ON s.id = w.site_id
+     WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
+     FOR NO KEY UPDATE OF w`,
+    [personId, id],
+  );
+  const current = found.rows[0];
+  if (!current) return { error: "not_found" };
+  if (siteId !== undefined && siteId !== current.site_id)
+    return { error: "wrong_site" };
+  const held = await rolesAt(tx.client, personId, current.site_id);
+  if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+  if (!mayDo(held, "overridePriority")) return { error: "role_refused" };
+  const problem = moveReasonProblem(change.reason);
+  if (problem) return { error: "invalid", field: "reason", problem };
+  if (isLocked(current.status)) return { error: "work_order_locked" };
+  if (current.priority !== change.from)
+    return { error: "work_order_priority_changed" };
+
+  const { targets } = await readSetting(tx.client, current.site_id);
+  await actAs(tx, held, "overridePriority", {
+    siteId: current.site_id,
+    madeAt,
+  });
+  await setReason(tx, change.reason.trim());
+  await updateRecord(tx, "work_order", id, {
+    priority: change.to,
+    finish_by: finishBy(current.target_from, targets, change.to),
+  });
+  await setReason(tx, "");
+  return { row: await readRow(tx.client, id) };
+}
+
 export async function applyWorkOrderCommand(
   tx: ActorTx,
   personId: string,
@@ -230,6 +346,20 @@ export async function applyWorkOrderCommand(
   return { row: await readRow(tx.client, id) };
 }
 
+/** A work order command from the API or sync: a move or a priority change. */
+export function applyWorkOrderOrPriority(
+  tx: ActorTx,
+  personId: string,
+  id: string,
+  command: WorkOrderMove | PriorityChange,
+  siteId?: string,
+  madeAt: Date | null = null,
+): Promise<{ row: WorkOrderRow } | WorkOrderCommandError> {
+  return command.kind === "priority"
+    ? applyPriorityChange(tx, personId, id, command, siteId, madeAt)
+    : applyWorkOrderCommand(tx, personId, id, command, siteId, madeAt);
+}
+
 function fieldsOf(input: WorkOrderInput): WorkOrderChanges {
   return {
     title: input.title,
@@ -274,9 +404,16 @@ export function createWorkOrdersService({
     const res = await pool.query<{
       after_value: Record<string, unknown>;
       created_by: string;
+      override: WorkOrderInput["override"] | null;
     }>(
-      `SELECT after_value, created_by FROM audit_entry
-       WHERE table_name = 'work_order' AND record_id = $1 AND action = 'create'`,
+      `SELECT made.after_value, made.created_by, (
+         SELECT jsonb_build_object('priority', event.to_priority, 'reason', event.reason)
+         FROM work_order_event event
+         WHERE event.work_order_id = made.record_id
+           AND event.sync_txid = made.sync_txid AND event.kind = 'priority_changed'
+       ) AS override
+       FROM audit_entry made
+       WHERE made.table_name = 'work_order' AND made.record_id = $1 AND made.action = 'create'`,
       [input.id],
     );
     const made = res.rows[0];
@@ -284,6 +421,7 @@ export function createWorkOrdersService({
       site_id: siteId,
       asset_id: input.asset_id,
       ...(input.asset_id === null ? { location_id: input.location_id } : {}),
+      urgency: input.urgency,
       ...stored(fieldsOf(input)),
     };
     const was = (key: string) => {
@@ -292,10 +430,18 @@ export function createWorkOrdersService({
         ? Number(value)
         : value;
     };
+    const override =
+      input.override && input.override.priority !== was("priority")
+        ? {
+            priority: input.override.priority,
+            reason: input.override.reason.trim(),
+          }
+        : null;
     if (
       !made ||
       made.created_by !== personId ||
-      !isDeepStrictEqual(Object.keys(sent).map(was), Object.values(sent))
+      !isDeepStrictEqual(Object.keys(sent).map(was), Object.values(sent)) ||
+      !isDeepStrictEqual(made.override, override)
     )
       return { error: "id_taken" };
     return {
@@ -338,7 +484,53 @@ export function createWorkOrdersService({
         sub_types: subTypes.rows
           .map(workSubTypeOf)
           .filter((t): t is WorkSubType => t !== null),
+        priority_setting: await readSetting(pool, siteId),
       };
+    },
+
+    async prioritySetting(personId, siteId) {
+      const held = await readableSite(pool, personId, siteId);
+      if (!held) return { error: "not_found" };
+      if (!mayDo(held, "editSites")) return { error: "role_refused" };
+      return readSetting(pool, siteId);
+    },
+
+    async savePrioritySetting(personId, siteId, setting) {
+      const held = await readableSite(pool, personId, siteId);
+      if (!held) return { error: "not_found" };
+      if (!mayDo(held, "editSites")) return { error: "role_refused" };
+      try {
+        return await write(personId, async (tx) => {
+          const found = await tx.client.query<{ id: string; version: number }>(
+            `SELECT id, version FROM site_priority_setting
+             WHERE site_id = $1 AND deleted_at IS NULL FOR UPDATE`,
+            [siteId],
+          );
+          const row = found.rows[0];
+          if ((row?.version ?? 0) !== setting.version)
+            return { error: "priority_setting_changed" as const };
+          await actAs(tx, held, "editSites");
+          const values = {
+            priority_table: JSON.stringify(setting.priority_table),
+            targets: JSON.stringify(setting.targets),
+          };
+          if (row)
+            await updateRecord(tx, "site_priority_setting", row.id, values);
+          else
+            await createRecord(tx, "site_priority_setting", {
+              site_id: siteId,
+              ...values,
+            });
+          return readSetting(tx.client, siteId);
+        });
+      } catch (err) {
+        if (
+          err instanceof pg.DatabaseError &&
+          err.constraint === "site_priority_setting_once"
+        )
+          return { error: "priority_setting_changed" };
+        throw err;
+      }
     },
 
     async detail(personId, id) {
@@ -352,6 +544,8 @@ export function createWorkOrdersService({
       if (!mayDo(held, "planWorkOrders")) return { error: "role_refused" };
       const problem = workOrderFieldsProblem(fieldsOf(input));
       if (problem) return { error: "invalid", ...problem };
+      const reason = input.override && moveReasonProblem(input.override.reason);
+      if (reason) return { error: "invalid", field: "reason", problem: reason };
       if (input.id) {
         const taken = await pool.query(
           "SELECT 1 FROM work_order WHERE id = $1",
@@ -373,14 +567,33 @@ export function createWorkOrdersService({
       try {
         return await write(personId, async (tx) => {
           await actAs(tx, held, "planWorkOrders");
+          const given = await givenPriority(
+            tx.client,
+            siteId,
+            input.asset_id,
+            input.urgency,
+            null,
+          );
           const made = await createRecord(tx, "work_order", {
             ...(input.id ? { id: input.id } : {}),
             site_id: siteId,
             asset_id: input.asset_id,
             location_id: locationId,
             status: "approved",
+            urgency: input.urgency,
+            ...given,
             ...stored(fieldsOf(input)),
           });
+          const override = input.override;
+          if (override && override.priority !== given.priority) {
+            const changed = await applyPriorityChange(tx, personId, made.id, {
+              kind: "priority",
+              from: given.priority,
+              to: override.priority,
+              reason: override.reason,
+            });
+            if ("error" in changed) throw new Error(changed.error);
+          }
           return {
             detail: await readDetail(tx.client, made.id),
             created: true,
@@ -425,9 +638,14 @@ export function createWorkOrdersService({
       });
     },
 
-    async command(personId, id, move) {
+    async command(personId, id, command) {
       const result = await write(personId, async (tx) => {
-        const applied = await applyWorkOrderCommand(tx, personId, id, move);
+        const applied = await applyWorkOrderOrPriority(
+          tx,
+          personId,
+          id,
+          command,
+        );
         return "error" in applied ? applied : readDetail(tx.client, id);
       });
       return "error" in result && result.error === "wrong_site"
@@ -497,8 +715,24 @@ const CREATE_KEYS = [
   "id",
   "asset_id",
   "location_id",
+  "urgency",
+  "override",
   ...editableWorkOrderFields,
 ];
+
+function readOverride(
+  value: unknown,
+): { priority: Priority; reason: string } | undefined | null {
+  if (value === undefined) return undefined;
+  if (
+    !isObject(value) ||
+    Object.keys(value).length !== 2 ||
+    !isPriority(value.priority) ||
+    !isText(value.reason)
+  )
+    return null;
+  return { priority: value.priority, reason: value.reason };
+}
 
 export function readNewWorkOrder(
   body: unknown,
@@ -509,8 +743,11 @@ export function readNewWorkOrder(
   )
     return { error: "bad_request" };
   const { id, asset_id, location_id, title, work_type, sub_type_id } = body;
-  const { description, estimated_hours } = body;
+  const { description, estimated_hours, urgency } = body;
+  const override = readOverride(body.override);
   if (
+    !isUrgency(urgency) ||
+    override === null ||
     !optionalId(id) ||
     !optionalId(asset_id) ||
     !optionalId(location_id) ||
@@ -531,6 +768,8 @@ export function readNewWorkOrder(
     sub_type_id: lower(sub_type_id),
     description: description ?? null,
     estimated_hours: estimated_hours ?? null,
+    urgency,
+    ...(override ? { override } : {}),
   };
 }
 
