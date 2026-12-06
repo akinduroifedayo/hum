@@ -2,6 +2,8 @@
 export const readinessCopy = {
   heading: "Readiness",
   ready: "Ready",
+  notReady: "Not ready",
+  notChecked: "Not checked once work is Complete",
   none: "No readiness checks apply.",
   met: "Met",
   notMet: "Not met",
