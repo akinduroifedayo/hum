@@ -65,14 +65,14 @@
   margin: 0;
   font-size: var(--type-body-size);
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .sch-meta,
 .sch-members {
   margin: 2px 0 0;
   color: var(--text-secondary);
   font-size: var(--type-meta-size);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .sch-mono {
   font-family: var(--font-mono);
