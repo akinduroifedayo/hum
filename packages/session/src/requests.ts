@@ -501,6 +501,8 @@ export function parseRequestStatus(body: unknown): RequestStatus {
  */
 export interface SiteRequest {
   id: string;
+  /** Null from the API, which lists one site's; a pulled row carries it. */
+  site_id: string | null;
   asset_id: string | null;
   location_id: string;
   description: string;
@@ -508,6 +510,9 @@ export interface SiteRequest {
   work_order_id: string | null;
   reject_reason: string | null;
   decided_at: string | null;
+  /** Who decided (#168): the person's id and their name then. */
+  decided_by: string | null;
+  decided_by_name: string | null;
   created_at: string;
   created_by: string | null;
   photos: { id: string; verified_at: string | null }[];
