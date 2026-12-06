@@ -791,7 +791,7 @@ export function shiftDayNote(
     return words.shiftOffDay(
       picked.name,
       dayLabel(d),
-      workingRunsAround(picked, d),
+      workingRunsAround(picked, d).join(" and "),
     );
   if (!picked && shiftsWorkingOn(shifts, d).length === 0)
     return words.noShiftThatDay(dayLabel(d));

@@ -680,7 +680,7 @@ export function offShiftReason(
   return words.offShift(
     shift.name,
     dayLabel(day),
-    workingRunsAround(shift, day),
+    workingRunsAround(shift, day).join(" and "),
   );
 }
 

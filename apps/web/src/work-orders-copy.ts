@@ -106,10 +106,10 @@ export const workOrdersCopy = {
   startTime: "Start time",
   optional: "Optional",
   clearSchedule: "Clear day and shift",
-  offShift: (shift: string, day: string, runs: readonly string[] = []) =>
-    runs.length === 0
+  offShift: (shift: string, day: string, runs = "") =>
+    runs === ""
       ? `${shift} is off on ${day}.`
-      : `${shift} is off on ${day}. It works ${runs.join(" and ")}.`,
+      : `${shift} is off on ${day}. It works ${runs}.`,
   shiftArchived: "This shift was archived. Pick another.",
   crewArchived: "This crew was archived. Pick another.",
   noLongerHere: "No longer at this site",
