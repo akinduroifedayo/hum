@@ -680,7 +680,7 @@ function nameplateOf(row: Row): NameplateLedgerField[] | null {
   if (row.table_name !== "asset" || row.action !== "create") return null;
   try {
     const ledger = parseNameplateLedger(row.after_value.nameplate_ai);
-    return ledger && nameplateWasRead(ledger) ? ledger.fields : null;
+    return ledger && nameplateWasRead(ledger.fields) ? ledger.fields : null;
   } catch {
     return null;
   }
