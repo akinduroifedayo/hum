@@ -387,6 +387,8 @@ $$;
 CREATE TRIGGER hum_audit_organisation BEFORE INSERT ON audit_entry
   FOR EACH ROW EXECUTE FUNCTION hum_audit_organisation();
 
+ALTER TABLE audit_export ADD COLUMN with_company_document_notes boolean NOT NULL DEFAULT false;
+
 -- The record a document entry belongs to in the audit trail: the asset,
 -- location or asset type that owns the document.
 CREATE FUNCTION hum_document_owner(doc uuid, OUT kind text, OUT id uuid)

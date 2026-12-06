@@ -202,6 +202,9 @@ interface Viewer {
   people: boolean;
 }
 
+const mayReadCompanyDocumentNotes = ({ company }: HeldRoles) =>
+  mayDo({ company, site: [] }, "editDocuments");
+
 interface Row {
   id: string;
   table_name: string;
@@ -277,7 +280,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   const handles = sql.add(mayDo(viewer.held, "handleEquipmentFlag"));
   const editsSiteDocuments = sql.add(mayDo(viewer.held, "editDocuments"));
   const editsCompanyDocuments = sql.add(
-    mayDo({ company: viewer.held.company, site: [] }, "editDocuments"),
+    mayReadCompanyDocumentNotes(viewer.held),
   );
   return `
   raw AS (
@@ -1346,6 +1349,7 @@ interface ExportRow {
   site_id: string;
   filter: AuditFilter;
   with_emails: boolean;
+  with_company_document_notes: boolean;
   state: "preparing" | "ready" | "failed";
   entry_count: number;
   created_at: Date;
@@ -1356,7 +1360,7 @@ interface ExportRow {
 }
 
 const EXPORT_COLUMNS = `id::text, person_id::text, site_id::text, filter,
-  with_emails, state, entry_count, created_at, updated_at, finished_at,
+  with_emails, with_company_document_notes, state, entry_count, created_at, updated_at, finished_at,
   expires_at, deleted_at`;
 
 function toExport(row: ExportRow, includeFilter = true): AuditExport {
@@ -1436,7 +1440,12 @@ export function createAuditService({
     try {
       // Who may see what is judged again now, not when it was asked for.
       const viewer = await exporter(job.person_id, job.site_id);
-      if ("error" in viewer || viewer.people !== job.with_emails) {
+      if (
+        "error" in viewer ||
+        viewer.people !== job.with_emails ||
+        mayReadCompanyDocumentNotes(viewer.held) !==
+          job.with_company_document_notes
+      ) {
         await finish({ state: "failed" });
         return;
       }
@@ -1597,6 +1606,9 @@ export function createAuditService({
             person_id: personId,
             filter: JSON.stringify(filter),
             with_emails: viewer.people,
+            with_company_document_notes: mayReadCompanyDocumentNotes(
+              viewer.held,
+            ),
             entry_count: total,
           });
           return made.id;
@@ -1644,6 +1656,11 @@ export function createAuditService({
       const found = res.rows[0];
       if (!found) return NOT_FOUND;
       if (found.with_emails && !viewer.people) return NOT_ALLOWED;
+      if (
+        found.with_company_document_notes &&
+        !mayReadCompanyDocumentNotes(viewer.held)
+      )
+        return NOT_ALLOWED;
       const row = await settle(found);
       const state = toExport(row).state;
       if (state === "expired") return { error: "expired" };

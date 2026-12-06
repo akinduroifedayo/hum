@@ -4,6 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import { type Role, roles } from "@hum/session";
 import { mediaDigest, sha256 } from "@hum/sync";
+import { createAuditService } from "../src/audit.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 const PART = 64 * 1024;
@@ -893,5 +894,47 @@ describe("the audit trail (Doc rule 8, Foundation rule 13)", () => {
     assert.ok(
       !JSON.stringify(siteAdmin.body).includes("Model number corrected"),
     );
+  });
+
+  it("refuses a prepared export after its requester loses company document access", async () => {
+    const s = await site("Export Plant");
+    const doc = await add(
+      companyManager,
+      { kind: "asset_type", id: s.type },
+      "Type sheet",
+    );
+    const note = await call(
+      as("Technician"),
+      "POST",
+      `/api/documents/${doc.id}/notes`,
+      {
+        version_id: doc.version,
+        note: "Export note",
+      },
+    );
+    assert.equal(note.status, 201);
+    const reader = await h.person("Export Person", "Planner");
+    await withActor(h.pool, h.admin, async (tx) => {
+      await createRecord(tx, "site_member", {
+        site_id: s.id,
+        person_id: reader,
+        roles: ["Admin"],
+      });
+    });
+    const audit = createAuditService({ pool: h.appPool, backgroundAbove: 0 });
+    const started = await audit.startExport(reader, s.id, {
+      kind: "Documents",
+    });
+    assert.ok("job" in started);
+    await audit.idle();
+    const before = await audit.download(reader, s.id, started.job.id);
+    assert.ok("csv" in before);
+    assert.match(before.csv, /Export note/);
+    await withActor(h.pool, h.admin, async (tx) => {
+      await updateRecord(tx, "person", reader, { company_role: null });
+    });
+    assert.deepEqual(await audit.download(reader, s.id, started.job.id), {
+      error: "not_allowed",
+    });
   });
 });
