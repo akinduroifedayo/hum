@@ -770,20 +770,36 @@ button.top-site {
   text-align: center;
   max-width: 380px;
 }
-.sheet-cad {
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  box-sizing: border-box;
-  margin-bottom: 14px;
-  border-radius: var(--radius-sheet);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-hairline);
-  color: var(--text-primary);
+.plate-scene {
+  width: 200px;
+  aspect-ratio: 360 / 240;
+  margin-bottom: var(--space-lg);
+  background:
+    url("../../../brand/plate/app/scene-empty-on-plate-light.svg") center /
+    contain no-repeat;
 }
-.sheet-cad .shell-icon {
-  stroke-width: 1.2;
+[data-theme="dark"] .plate-scene {
+  background-image: url("../../../brand/plate/app/scene-empty-on-plate-dark.svg");
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .plate-scene {
+    background-image: url("../../../brand/plate/app/scene-empty-on-plate-dark.svg");
+  }
+}
+/* The SVG is one drawing, so the build is its fade and 8 px rise (280 ms). */
+.plate-scene.is-building {
+  animation: plate-scene-in 280ms var(--ease-out) both;
+}
+@keyframes plate-scene-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plate-scene.is-building {
+    animation: none;
+  }
 }
 .sheet-empty-body {
   margin-top: 14px;

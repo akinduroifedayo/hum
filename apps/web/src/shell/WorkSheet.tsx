@@ -26,6 +26,7 @@ import { locationsCopy as words } from "../locations-copy.ts";
 import type { NodeId, Tree } from "../locations-model.ts";
 import { useChromeSlot } from "./chrome.tsx";
 import { Icon } from "./Icon.tsx";
+import { PlateScene } from "./PlateScene.tsx";
 
 interface Crumb {
   id: NodeId;
@@ -518,9 +519,7 @@ export function WorkSheet({
           </div>
         ) : emptySite ? (
           <div className="sheet-empty loc-empty">
-            <div className="sheet-cad">
-              <Icon id="building" size={32} />
-            </div>
+            <PlateScene view="assets-empty" />
             <h1 className="hum-type-title-page">{assetWords.emptyTitle}</h1>
             <p className="hum-type-body sheet-empty-body">
               {editable
