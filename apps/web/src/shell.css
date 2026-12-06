@@ -319,10 +319,20 @@ button.top-site {
   .nav-plate {
     width: 100%;
   }
+  /* Cells size from their labels so the current pill never clips its label
+     when the + plate takes room; the current pill keeps its 72 px. */
   .nav-cell {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     justify-content: center;
     min-width: 0;
+  }
+  .nav-cell > .nav-item {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 var(--space-unit);
+  }
+  .nav-cell > .nav-item.is-current {
+    min-width: 72px;
   }
   .shell:not(.auth-frame) > .shell-status {
     display: none;
@@ -382,7 +392,7 @@ button.top-site {
     height: 28px;
   }
   /* The + plate is the primary create here; the page's own button steps aside. */
-  .shell .lends-create {
+  .shell .hum-btn.lends-create {
     display: none;
   }
   .shell-top.has-back > .top-site {
