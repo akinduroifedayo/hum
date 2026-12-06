@@ -6,6 +6,12 @@ import {
   workOrderStatusLabels,
 } from "./work-order-lifecycle.ts";
 import { isPriority, parsePriorityChange } from "./work-order-priority.ts";
+import {
+  parseReadinessCommand,
+  readinessCheckLabels,
+  readinessOf,
+  readinessStateWords,
+} from "./work-order-readiness.ts";
 
 export type LateReason = "retired" | "access_ended" | "closed" | "cancelled";
 
@@ -279,6 +285,11 @@ export function commandFields(
   if (table === "work_order") {
     const change = parsePriorityChange(fields);
     if (change) return { priority: change.to };
+    const readiness = parseReadinessCommand(fields);
+    if (readiness)
+      return readiness.kind === "readiness_mark"
+        ? { readiness: { [readiness.check]: { met: readiness.met } } }
+        : null;
     const move = parseWorkOrderMove(fields);
     return { status: (move && nextStatus(move.from, move.kind)?.to) ?? null };
   }
@@ -303,6 +314,27 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
           field: "Priority",
           was: priority(was?.priority),
           now: priority(change.to),
+        },
+      ];
+    }
+    const readiness = parseReadinessCommand(entry.fields);
+    if (readiness) {
+      const was = readinessOf(entry.late_was?.readiness).find(
+        (c) => c.check === readiness.check,
+      );
+      const now =
+        readiness.kind === "readiness_mark"
+          ? readiness.met
+            ? "Met"
+            : "Not met"
+          : readiness.applies
+            ? ((was && readinessStateWords(was)) ?? "Not met")
+            : readinessStateWords(undefined);
+      return [
+        {
+          field: readinessCheckLabels[readiness.check],
+          was: readinessStateWords(was),
+          now,
         },
       ];
     }

@@ -12,6 +12,10 @@ import {
   type WorkOrderMoveKind,
   workOrderMoveAction,
 } from "./work-order-lifecycle.ts";
+import {
+  type ReadinessCommand,
+  readinessCommandAction,
+} from "./work-order-readiness.ts";
 import { type HoldCommand, holdCommandAction } from "./work-order-time.ts";
 
 /** How soon a problem needs attention (WO rule 6), most urgent first. */
@@ -250,11 +254,21 @@ export function parsePriorityChange(value: unknown): PriorityChange | null {
   return { kind, from, to, reason };
 }
 
-/** Every command a work order takes, with the role table row it needs. */
+/**
+ * Every command a work order takes, with the role table row it needs (a
+ * list: any one is enough; a readiness mark's own check decides the rest).
+ */
 export const workOrderCommandAction: Readonly<
-  Record<WorkOrderMoveKind | "priority" | HoldCommand["kind"], Action>
+  Record<
+    | WorkOrderMoveKind
+    | "priority"
+    | ReadinessCommand["kind"]
+    | HoldCommand["kind"],
+    Action | readonly [Action, ...Action[]]
+  >
 > = {
   ...workOrderMoveAction,
   priority: "overridePriority",
+  ...readinessCommandAction,
   ...holdCommandAction,
 };

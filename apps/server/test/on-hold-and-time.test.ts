@@ -558,3 +558,94 @@ test("a timer stop keeps why it stopped: by the person, or switching work orders
     actions.join(", "),
   );
 });
+
+test("an unmet permit or lockout check still holds back Start after a hold and resume (#158, #159)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const made = await s.call(
+    "Planner",
+    "POST",
+    `/api/sites/${s.site.id}/work-orders`,
+    {
+      asset_id: null,
+      location_id: (
+        await s.h.pool.query("SELECT id FROM location WHERE site_id = $1", [
+          s.site.id,
+        ])
+      ).rows[0]?.id,
+      title: "Isolate main breaker panel",
+      work_type: "safety",
+      sub_type_id: null,
+      description: null,
+      estimated_hours: 1,
+      urgency: "high",
+    },
+  );
+  const wo = made.body.work_order?.id as string;
+  assert.equal(
+    (
+      await s.call("Planner", "POST", `/api/work-orders/${wo}/plan`, {
+        from: "approved",
+      })
+    ).status,
+    200,
+  );
+  await readyToSchedule(s.h.pool, s.id("Planner"), wo);
+  assert.equal(
+    (
+      await s.call("Planner", "POST", `/api/work-orders/${wo}/schedule`, {
+        from: "planned",
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await s.call(
+        "Planner",
+        "PUT",
+        `/api/work-orders/${wo}/readiness/permit_or_lockout`,
+        { applies: true },
+      )
+    ).status,
+    200,
+  );
+  const held = await s.call("Dana", "POST", `/api/work-orders/${wo}/hold`, {
+    from: "scheduled",
+    reason_key: "machine_access",
+  });
+  assert.equal(held.status, 200);
+  assert.equal(held.body.work_order?.status, "on_hold");
+
+  const resumed = await s.call(
+    "Dana",
+    "POST",
+    `/api/work-orders/${wo}/resume`,
+    { hold_id: held.body.holds?.[0]?.id },
+  );
+  assert.equal(resumed.status, 200);
+  assert.equal(resumed.body.work_order?.status, "scheduled");
+
+  const blocked = await s.call("Dana", "POST", `/api/work-orders/${wo}/start`, {
+    from: "scheduled",
+  });
+  assert.equal(blocked.status, 409);
+  assert.equal(blocked.body.error, "work_order_permit_not_met");
+
+  assert.equal(
+    (
+      await s.call(
+        "Dana",
+        "POST",
+        `/api/work-orders/${wo}/readiness/permit_or_lockout/mark`,
+        { met: true, note: "Lock applied" },
+      )
+    ).status,
+    200,
+  );
+  const started = await s.call("Dana", "POST", `/api/work-orders/${wo}/start`, {
+    from: "scheduled",
+  });
+  assert.equal(started.status, 200);
+  assert.equal(started.body.work_order?.status, "in_progress");
+});

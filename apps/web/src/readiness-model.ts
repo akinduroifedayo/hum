@@ -1,0 +1,137 @@
+import {
+  type Action,
+  checkList,
+  type ReadinessCheck,
+  type ReadinessCheckName,
+  readinessCheckLabels,
+  readinessChecks,
+  readinessChoiceOpen,
+  readinessLine,
+  readinessMarkAction,
+  readinessMarkOpen,
+  readinessNoteProblem,
+  siteClock,
+  startReadiness,
+  type WorkOrder,
+} from "@hum/session";
+import { readinessCopy as words } from "./readiness-copy.ts";
+
+/**
+ * Readiness on the web work order page (#159): the line beside the status,
+ * the check list with who and when, and what starting asks. Controls a role
+ * may not use are left out, never greyed (Foundation rule 14).
+ */
+
+export interface ReadinessRow {
+  check: ReadinessCheckName;
+  label: string;
+  met: boolean;
+  state: string;
+  /** Who last marked it, or who picked it when no one has marked it yet. */
+  by: string | null;
+  note: string | null;
+  /** `mark` (Mark met), `unmark` (Set back to not met), or none for this person. */
+  action: "mark" | "unmark" | null;
+}
+
+/** The line beside the status: `Ready`, or `Not ready: …` naming the unmet checks. */
+export function readinessText(order: Pick<WorkOrder, "readiness">): string {
+  return readinessLine(order.readiness);
+}
+
+function byLine(check: ReadinessCheck, timeZone: string): string | null {
+  if (check.marked_at && check.marked_by_name) {
+    const role = check.marked_by_role ?? "";
+    const time = siteClock(check.marked_at, timeZone);
+    return check.met
+      ? words.metBy(check.marked_by_name, role, time)
+      : words.setBackBy(check.marked_by_name, role, time);
+  }
+  if (check.applied_at && check.applied_by_name)
+    return words.addedBy(
+      check.applied_by_name,
+      check.applied_by_role ?? "",
+      siteClock(check.applied_at, timeZone),
+    );
+  return null;
+}
+
+export function readinessRows(
+  order: Pick<WorkOrder, "readiness" | "status">,
+  may: (action: Action) => boolean,
+  timeZone: string,
+): ReadinessRow[] {
+  const open = readinessMarkOpen(order.status);
+  return order.readiness.map((check) => ({
+    check: check.check,
+    label: readinessCheckLabels[check.check],
+    met: check.met,
+    state: check.met ? words.met : words.notMet,
+    by: byLine(check, timeZone),
+    note: check.note ? words.quoted(check.note) : null,
+    action:
+      open && may(readinessMarkAction[check.check])
+        ? check.met
+          ? "unmark"
+          : "mark"
+        : null,
+  }));
+}
+
+/** A Planner or Supervisor picks the checks, from Requested through Scheduled. */
+export function mayChooseChecks(
+  order: Pick<WorkOrder, "status">,
+  may: (action: Action) => boolean,
+): boolean {
+  return readinessChoiceOpen(order.status) && may("chooseReadinessChecks");
+}
+
+/** The four checks, ticked where they apply now. */
+export function choiceOf(
+  order: Pick<WorkOrder, "readiness">,
+): Record<ReadinessCheckName, boolean> {
+  return Object.fromEntries(
+    readinessChecks.map((c) => [c, order.readiness.some((r) => r.check === c)]),
+  ) as Record<ReadinessCheckName, boolean>;
+}
+
+/** The checks whose ticks changed, in the spec's order. */
+export function choiceChanges(
+  order: Pick<WorkOrder, "readiness">,
+  ticked: Record<ReadinessCheckName, boolean>,
+): { check: ReadinessCheckName; applies: boolean }[] {
+  const now = choiceOf(order);
+  return readinessChecks
+    .filter((c) => now[c] !== ticked[c])
+    .map((c) => ({ check: c, applies: ticked[c] }));
+}
+
+/** What starting asks (WO rule 24): nothing, a warning naming the unmet checks, or a hold on permit or lockout. */
+export type StartPrompt =
+  | { kind: "ready" }
+  | { kind: "warn"; title: string; body: string }
+  | { kind: "held"; title: string; body: string };
+
+export function startPrompt(
+  order: Pick<WorkOrder, "readiness">,
+  code: string,
+): StartPrompt {
+  const start = startReadiness(order.readiness);
+  if (start.kind === "ready") return start;
+  if (start.kind === "warn")
+    return {
+      kind: "warn",
+      title: words.startTitle(code),
+      body: words.startWarn(checkList(start.unmet)),
+    };
+  const others = start.unmet.filter((c) => c !== "permit_or_lockout");
+  return {
+    kind: "held",
+    title: words.startHeldTitle(code),
+    body: words.startHeld(others.length ? checkList(others) : null),
+  };
+}
+
+export function noteError(note: string): string | null {
+  return readinessNoteProblem(note) ? words.noteLong : null;
+}
