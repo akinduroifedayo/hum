@@ -9,6 +9,13 @@ Headless: `simctl` boots and screenshots the device without Simulator.app, and a
 - An AXe binary (the open-source simulator accessibility CLI: `describe-ui`, `tap --label`, `type`, `key`) at `HUM_AXE`. The skill doesn't install it. If it's missing on a run whose brief asks for the phone steps, the verdict is `FAIL` ([Verdict](../SKILL.md#verdict)), with what is missing named.
 - `node .agents/skills/verify-hum/scripts/hum-verify.mjs doctor --evidence "$EV" --ios` passes.
 
+On the build Mac, `pod` and AXe are installed off the default `PATH`. Set them before doctor:
+
+```sh
+export PATH=/Volumes/Expansion/Development/Build/Hum-tools/bin:$PATH   # pod (CocoaPods 1.16.2)
+export HUM_AXE=/Volumes/Expansion/Development/Build/Hum-tools/bin/axe
+```
+
 Keep the device set and temporary files in this run. Give the run its own DerivedData directory under Hum’s shared build root on Expansion.
 
 ```sh
