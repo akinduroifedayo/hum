@@ -7,13 +7,16 @@ import {
   closeOutOf,
   confirmProblem,
   DEFAULT_CLOSE_OUT_RULES,
+  DEFAULT_PICK_LISTS,
   defaultCloseOutSetting,
+  lateCloseOutOf,
   normaliseCloseOutChanges,
   parseCloseOutChanges,
   parseCloseOutCommand,
   parseCloseOutSetting,
   parseCloseOutSettingInput,
   partSuggestions,
+  pickOptions,
   savedCloseOutSetting,
   seenMatches,
 } from "../src/close-out.ts";
@@ -81,6 +84,20 @@ describe("required close-out per work type (WO rule 11)", () => {
       ]);
     for (const rule of Object.values(DEFAULT_CLOSE_OUT_RULES))
       assert.equal(rule.close_automatically, false);
+  });
+
+  it("starts Safety like Corrective and Improvement like Preventive (product lead, #162)", () => {
+    assert.deepEqual(
+      DEFAULT_CLOSE_OUT_RULES.safety.required,
+      DEFAULT_CLOSE_OUT_RULES.corrective.required,
+    );
+    assert.deepEqual(
+      DEFAULT_CLOSE_OUT_RULES.improvement.required,
+      DEFAULT_CLOSE_OUT_RULES.preventive.required,
+    );
+    // The note is there to type on every work type and never required.
+    for (const rule of Object.values(DEFAULT_CLOSE_OUT_RULES))
+      assert.ok(!(rule.required as string[]).includes("note"));
   });
 
   it("names every missing field, in the order people see them", () => {
@@ -370,6 +387,55 @@ describe("parts typed earlier at the site (Q11)", () => {
   });
 });
 
+describe("the starter lists (WO rule 23, product lead #162)", () => {
+  const names = (list: readonly { name: string }[]) => list.map((e) => e.name);
+
+  it("shares one set across Breakdown, Corrective and Safety", () => {
+    assert.deepEqual(
+      DEFAULT_PICK_LISTS.corrective,
+      DEFAULT_PICK_LISTS.breakdown,
+    );
+    assert.deepEqual(DEFAULT_PICK_LISTS.safety, DEFAULT_PICK_LISTS.breakdown);
+  });
+
+  it("offers the design board's causes, with Other last", () => {
+    assert.deepEqual(names(pickOptions(DEFAULT_PICK_LISTS.breakdown.cause)), [
+      "Past service life",
+      "Wear",
+      "Lubrication",
+      "Contamination or dirt",
+      "Misalignment",
+      "Operator error",
+      "Design or installation",
+      "Other",
+    ]);
+  });
+
+  it("keeps every list to 8 choices or fewer, Other last and never stored", () => {
+    for (const [type, three] of Object.entries(DEFAULT_PICK_LISTS))
+      for (const [which, list] of Object.entries(three)) {
+        const offered = pickOptions(list);
+        assert.ok(offered.length <= 8, `${type} ${which}`);
+        assert.equal(offered.at(-1)?.key, "other");
+        assert.equal(offered.at(-1)?.hint, "Say it in your own words");
+        assert.ok(!list.some((e) => e.key === "other"), `${type} ${which}`);
+      }
+  });
+
+  it("leaves retired entries off and keeps Other last on a site's own list", () => {
+    const offered = pickOptions([
+      { key: "wear", name: "Wear", retired_at: null, retired_by: null },
+      {
+        key: "e-1",
+        name: "Old one",
+        retired_at: "2026-12-01T00:00:00.000Z",
+        retired_by: SAM,
+      },
+    ]);
+    assert.deepEqual(names(offered), ["Wear", "Other"]);
+  });
+});
+
 describe("the site's close-out settings (#151)", () => {
   it("reads defaults for a site that saved none", () => {
     assert.equal(defaultCloseOutSetting.version, 0);
@@ -486,5 +552,21 @@ describe("the site's close-out settings (#151)", () => {
       }),
       { error: "closeout_entry_name_taken" },
     );
+  });
+});
+
+describe("a late close-out edit or confirm (WO rule 18)", () => {
+  it("reads a review row shown on the work order until decided", () => {
+    const row = {
+      review_id: SITE,
+      person_id: DANA,
+      kind: "confirm",
+      late_reason: "closed",
+      late_at: "2026-12-06T10:00:00.000Z",
+      status: "resolved",
+      resolution: "noted",
+    };
+    assert.deepEqual(lateCloseOutOf(row), row);
+    assert.equal(lateCloseOutOf({ ...row, kind: "approve" }), null);
   });
 });

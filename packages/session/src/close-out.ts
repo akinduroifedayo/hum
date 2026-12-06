@@ -45,24 +45,22 @@ export interface CloseOutRule {
 }
 
 /**
- * WO rule 11 for Breakdown, Corrective, Preventive and Inspection. The spec
- * names none for Safety and Improvement; they start with time worked (the
- * builder's call, #162, open with the product lead).
+ * WO rule 11 for Breakdown, Corrective, Preventive and Inspection. Safety
+ * starts like Corrective and Improvement like Preventive (product lead,
+ * #162). The note is optional on every work type. An Admin changes any of
+ * them per work type at the site.
  */
+const FIVE: CloseOutField[] = ["problem", "cause", "remedy", "time", "parts"];
+const ROUTINE_FIELDS: CloseOutField[] = ["checklist", "time"];
+
 export const DEFAULT_CLOSE_OUT_RULES: Readonly<Record<WorkType, CloseOutRule>> =
   {
-    breakdown: {
-      required: ["problem", "cause", "remedy", "time", "parts"],
-      close_automatically: false,
-    },
-    corrective: {
-      required: ["problem", "cause", "remedy", "time", "parts"],
-      close_automatically: false,
-    },
-    preventive: { required: ["checklist", "time"], close_automatically: false },
-    inspection: { required: ["checklist", "time"], close_automatically: false },
-    safety: { required: ["time"], close_automatically: false },
-    improvement: { required: ["time"], close_automatically: false },
+    breakdown: { required: [...FIVE], close_automatically: false },
+    corrective: { required: [...FIVE], close_automatically: false },
+    preventive: { required: [...ROUTINE_FIELDS], close_automatically: false },
+    inspection: { required: [...ROUTINE_FIELDS], close_automatically: false },
+    safety: { required: [...FIVE], close_automatically: false },
+    improvement: { required: [...ROUTINE_FIELDS], close_automatically: false },
   };
 
 // Problem, cause and remedy lists (WO rule 23): per work type, per site,
@@ -74,6 +72,7 @@ export type PickList = (typeof pickLists)[number];
 /** Always last on every list, never stored on it. */
 export const OTHER_KEY = "other";
 export const OTHER_LABEL = "Other";
+export const OTHER_HINT = "Say it in your own words";
 
 export interface PickEntry {
   /** Stays when the name changes. */
@@ -104,12 +103,13 @@ const FAILURE: PickLists = {
     ["broken", "Worn or broken part"],
   ),
   cause: entries(
+    ["past_life", "Past service life"],
     ["wear", "Wear"],
-    ["lubrication", "Lack of lubrication"],
+    ["lubrication", "Lubrication"],
+    ["contamination", "Contamination or dirt"],
     ["misalignment", "Misalignment"],
-    ["loose", "Loose or damaged fitting"],
-    ["contamination", "Contamination"],
-    ["operation", "Operating error"],
+    ["operation", "Operator error"],
+    ["design", "Design or installation"],
   ),
   remedy: entries(
     ["replaced", "Replaced part"],
@@ -144,34 +144,17 @@ const ROUTINE: PickLists = {
 };
 
 /**
- * The starter lists Hum ships for each work type (WO rule 23, product
- * lead's call). The entries are the builder's proposal (#162).
+ * The starter lists Hum ships for each work type (WO rule 23): editable
+ * defaults, plain words, 8 choices or fewer with Other, which is always
+ * last. Breakdown, Corrective and Safety share one set; its causes are the
+ * design lead's board (product lead, #162).
  */
 export const DEFAULT_PICK_LISTS: Readonly<Record<WorkType, PickLists>> = {
   breakdown: FAILURE,
   corrective: FAILURE,
   preventive: ROUTINE,
   inspection: ROUTINE,
-  safety: {
-    problem: entries(
-      ["guard", "Guard missing or damaged"],
-      ["trip", "Trip or slip hazard"],
-      ["spill", "Leak or spill"],
-      ["electrical", "Electrical hazard"],
-      ["lockout", "Lockout point missing"],
-    ),
-    cause: entries(
-      ["damage", "Damage"],
-      ["wear", "Wear"],
-      ["not_refitted", "Not refitted after work"],
-    ),
-    remedy: entries(
-      ["repaired", "Repaired or replaced"],
-      ["cleaned", "Cleaned up"],
-      ["made_safe", "Made safe"],
-      ["follow_up", "Raised a follow-up"],
-    ),
-  },
+  safety: FAILURE,
   improvement: {
     problem: entries(
       ["slow", "Slow or wasteful"],
@@ -207,6 +190,21 @@ export const defaultCloseOutSetting: CloseOutSetting = {
 /** The entries people may pick now, in the order they see them. */
 export function livePicks(list: readonly PickEntry[]): PickEntry[] {
   return list.filter((e) => e.retired_at === null);
+}
+
+export interface PickOption {
+  key: string;
+  name: string;
+  /** Only Other's: it asks for the words. */
+  hint: string | null;
+}
+
+/** What a list offers: its live entries in order, then Other, always last. */
+export function pickOptions(list: readonly PickEntry[]): PickOption[] {
+  return [
+    ...livePicks(list).map((e) => ({ key: e.key, name: e.name, hint: null })),
+    { key: OTHER_KEY, name: OTHER_LABEL, hint: OTHER_HINT },
+  ];
 }
 
 // Reading values.
@@ -543,6 +541,58 @@ export function closeOutOf(row: unknown): CloseOut | null {
       confirmReasons.find((r) => r === row.confirm_reason) ?? null,
     confirm_note: text(row.confirm_note),
     version: typeof row.version === "number" ? row.version : 0,
+  };
+}
+
+/**
+ * A close-out edit or confirm that reached Hum late (WO rule 18): after
+ * Close or Cancel, or after its author's access ended. Shown on the work
+ * order as late while a Supervisor decides it in the review queue; never
+ * written until accepted (product lead, #162; the #158 late-time pattern).
+ */
+export interface LateCloseOut {
+  review_id: string;
+  person_id: string;
+  kind: "edit" | CloseOutCommand["kind"];
+  late_reason: string;
+  late_at: string;
+  status: "open" | "resolved";
+  resolution: "accepted" | "noted" | "rejected" | null;
+}
+
+const lateKinds = ["edit", "confirm", "confirm_for"] as const;
+
+export function lateCloseOutOf(row: unknown): LateCloseOut | null {
+  if (!isObject(row)) return null;
+  const review = id(row.review_id);
+  const person = id(row.person_id);
+  const kind = lateKinds.find((k) => k === row.kind);
+  const lateAt = time(row.late_at);
+  const status =
+    row.status === "open" || row.status === "resolved" ? row.status : null;
+  const resolution =
+    row.resolution === "accepted" ||
+    row.resolution === "noted" ||
+    row.resolution === "rejected"
+      ? row.resolution
+      : null;
+  if (
+    !review ||
+    !person ||
+    !kind ||
+    !lateAt ||
+    !status ||
+    typeof row.late_reason !== "string"
+  )
+    return null;
+  return {
+    review_id: review,
+    person_id: person,
+    kind,
+    late_reason: row.late_reason,
+    late_at: lateAt,
+    status,
+    resolution,
   };
 }
 

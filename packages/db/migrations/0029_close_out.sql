@@ -115,8 +115,8 @@ LANGUAGE sql IMMUTABLE AS $$
     "corrective": {"required": ["problem", "cause", "remedy", "time", "parts"], "close_automatically": false},
     "preventive": {"required": ["checklist", "time"], "close_automatically": false},
     "inspection": {"required": ["checklist", "time"], "close_automatically": false},
-    "safety": {"required": ["time"], "close_automatically": false},
-    "improvement": {"required": ["time"], "close_automatically": false}
+    "safety": {"required": ["problem", "cause", "remedy", "time", "parts"], "close_automatically": false},
+    "improvement": {"required": ["checklist", "time"], "close_automatically": false}
   }'::jsonb
 $$;
 
@@ -282,6 +282,9 @@ BEGIN
         RAISE EXCEPTION 'work_order_closeout_confirm_for_invalid';
       END IF;
       NEW.confirmed_for_name := (SELECT p.name FROM person p WHERE p.id = NEW.confirmed_for);
+    ELSE
+      -- A confirm of one's own replaces one made in their place.
+      NEW.confirmed_for_name := NULL;
     END IF;
   ELSIF TG_OP = 'INSERT' THEN
     IF (NEW.confirmed_by, NEW.confirmed_by_name, NEW.confirmed_for,
