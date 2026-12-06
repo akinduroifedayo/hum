@@ -196,6 +196,72 @@ test("a location work order creation replays only for the same location", async 
   assert.equal(changed.body.error, "id_taken");
 });
 
+test("web and queued phone follow-ups keep their original work order and start Approved", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const parent = (await s.create("Planner")).body.work_order;
+  const input = {
+    id: randomUUID(),
+    title: "Inspect the fan after the belt change",
+    asset_id: s.fan.id,
+    follow_up_of: parent.id,
+  };
+  const web = await s.create("Planner", input);
+  assert.equal(web.status, 201);
+  assert.equal(web.body.work_order.follow_up_of, parent.id);
+  assert.equal(web.body.work_order.asset_id, s.fan.id);
+  assert.equal(web.body.work_order.status, "approved");
+  assert.equal((await s.create("Planner", input)).status, 200);
+  assert.equal(
+    (await s.create("Planner", { ...input, follow_up_of: randomUUID() })).body
+      .error,
+    "id_taken",
+  );
+  assert.equal(
+    (
+      await s.create("Planner", {
+        id: randomUUID(),
+        follow_up_of: randomUUID(),
+      })
+    ).body.error,
+    "work_order_follow_up_missing",
+  );
+
+  const phone = await s.h.device(
+    s.people.get("Planner") as string,
+    "follow-up-phone",
+  );
+  await phone.engine.syncUntilDrained();
+  const { record_id } = phone.store.create("work_order", s.site.id, {
+    asset_id: s.motor.id,
+    location_id: s.line.id,
+    title: "Confirm the belt alignment",
+    work_type: "inspection",
+    status: "approved",
+    urgency: "normal",
+    follow_up_of: parent.id,
+  });
+  assert.equal(
+    phone.store.record("work_order", record_id)?.data.follow_up_of,
+    parent.id,
+  );
+  await phone.engine.syncUntilDrained();
+  assert.equal(phone.store.notApplied().length, 0);
+  const queue = await s.call(
+    "Planner",
+    "GET",
+    `/api/sites/${s.site.id}/work-orders`,
+  );
+  const linked = queue.body.work_orders.filter(
+    (order) => order.follow_up_of === parent.id,
+  );
+  assert.deepEqual(
+    new Set(linked.map((order) => order.id)),
+    new Set([web.body.work_order.id, record_id]),
+  );
+  assert.ok(linked.every((order) => order.status === "approved"));
+});
+
 test("only a Planner creates and edits; everyone who reads the site reads work orders", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());

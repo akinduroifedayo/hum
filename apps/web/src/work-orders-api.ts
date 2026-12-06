@@ -27,6 +27,7 @@ export type WorkOrdersResult<T> = api.Result<T, WorkOrderError>;
 
 export interface CreateWorkOrder {
   id: string;
+  follow_up_of?: string;
   asset_id: string | null;
   location_id: string | null;
   title: string;

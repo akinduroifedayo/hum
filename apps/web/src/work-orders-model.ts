@@ -347,7 +347,7 @@ function statusLabel(status: WorkOrderStatus): string | undefined {
 }
 
 export type WorkOrderDialog =
-  | { kind: "new" }
+  | { kind: "new"; source?: WorkOrder }
   | { kind: "start"; id: string }
   | { kind: "readinessChoose"; id: string }
   | { kind: "readinessSetBack"; id: string; check: ReadinessCheckName }
@@ -465,6 +465,8 @@ export function refusalText(
       return words.refused.asset;
     case "work_order_location_missing":
       return words.refused.location;
+    case "work_order_follow_up_missing":
+      return words.refused.followUp;
     case "work_order_needs_schedule":
       return words.refused.work_order_needs_schedule(code);
     case "work_order_shift_off":

@@ -104,12 +104,14 @@ export interface WorkOrder extends WorkOrderPlan {
   finish_by: string;
   /** The readiness checks that apply, met or not (#159); none is Ready. */
   readiness: ReadinessCheck[];
+  follow_up_of?: string | null;
   created_by: string;
   created_at: string;
   version: number;
 }
 
 export interface NewWorkOrder {
+  follow_up_of?: string;
   asset_id: string | null;
   location_id: string;
   title: string;
@@ -186,6 +188,8 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_location_missing",
   "work_order_sub_type_invalid",
   "work_order_place_fixed",
+  "work_order_follow_up_missing",
+  "work_order_follow_up_fixed",
   "work_order_kept",
   "work_order_schedule_incomplete",
   "work_order_needs_schedule",
@@ -369,6 +373,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     target_from: from,
     finish_by: finish,
     readiness: readinessOf(row.readiness),
+    follow_up_of: id(row.follow_up_of),
     ...workOrderPlanOf(row),
     created_by: createdBy,
     created_at: createdAt,
