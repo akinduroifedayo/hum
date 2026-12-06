@@ -393,6 +393,15 @@ export function lateOf(
 }
 
 /**
+ * Whether these roles get a Conflict Inbox at all: anyone who may settle a
+ * clash, or a Viewer for their own not applied changes (#259). Requesters
+ * have none, not even the tab: their refused changes show on the request
+ * (Settings rule 14).
+ */
+export const hasInbox = (held: readonly Role[]): boolean =>
+  held.some((r) => can(r, "settleOwnConflict")) || held.includes("Viewer");
+
+/**
  * The Conflict Inbox on this phone for one site (Foundation rule 14).
  * Requesters have none. Viewers see only their own not applied changes, to
  * discard (WO rule 21, #259). Clashes are the conflict rows this person may see in full
@@ -410,9 +419,7 @@ export function inboxOf(
   now = Date.now(),
 ): Inbox {
   const maySettle = held.some((r) => can(r, "settleOwnConflict"));
-  // Requesters have none: their refused changes show on the request
-  // (Settings rule 14). Only a Viewer keeps a discard-only Inbox (#259).
-  if (!maySettle && !held.includes("Viewer"))
+  if (!hasInbox(held))
     return {
       items: [],
       needsReview: 0,

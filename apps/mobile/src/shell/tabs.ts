@@ -1,4 +1,5 @@
 import { type Action, can, type Role } from "@hum/session";
+import { hasInbox } from "../inbox/model.ts";
 import { comingLater, tabLabels } from "./copy.ts";
 
 export type TabId = keyof typeof tabLabels;
@@ -36,6 +37,10 @@ export const tabs: readonly Tab[] = [
 ];
 
 export const defaultTab: TabId = "assets";
+
+/** The tabs these roles see: the Inbox only for those who have one (#259). */
+export const tabsFor = (held: readonly Role[]): readonly Tab[] =>
+  tabs.filter((t) => t.id !== "inbox" || hasInbox(held));
 
 export function tabById(id: TabId): Tab {
   const tab = tabs.find((t) => t.id === id);
