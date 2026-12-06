@@ -341,6 +341,7 @@ function pendingDecision(c: ConflictRecord): boolean {
 const LATE_TABLES: ReadonlySet<string> = new Set([
   "asset",
   "location",
+  "request",
   "work_order",
 ]);
 
@@ -400,6 +401,7 @@ function recordCommand(
 
 const COMMAND_SHOWS: Record<string, readonly string[]> = {
   asset: ["state", "location_id", "parent_id", "criticality"],
+  request: ["state"],
   work_order: ["status", "priority"],
 };
 

@@ -18,6 +18,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { InfoRow, Section, WideButton } from "../asset-types/ui";
 import { timeText } from "../audit/model.ts";
+import { newDeviceId } from "../auth/device-id.ts";
 import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
 import { Icon } from "../shell/icons";
@@ -161,7 +162,7 @@ export function RequestSheet({
   const [target, setTarget] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
-  const [workOrderId] = useState(() => crypto.randomUUID());
+  const [workOrderId] = useState(() => newDeviceId());
   const choices = mergeChoices(requests.orders, request);
   const picked = choices.find((w) => w.id === target);
 
