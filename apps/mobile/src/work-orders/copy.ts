@@ -14,7 +14,9 @@ export type RefusalReasonText =
   | "invalid"
   | "gone"
   | "media"
-  | "priority";
+  | "priority"
+  | "permit"
+  | "readiness";
 
 export const workOrderCopy = {
   workOrders: "Work orders",
@@ -66,6 +68,16 @@ export const workOrderCopy = {
     `You moved ${code} to ${workOrderStatusLabels[to]} on this phone at ${time}. ${why} Nothing else changed.`,
   refusedPriority: (code: string, to: number, time: string, why: string) =>
     `You changed ${code} to Priority ${to} on this phone at ${time}. ${why} Nothing else changed.`,
+  refusedReadiness: (
+    code: string,
+    check: string,
+    met: boolean | null,
+    time: string,
+    why: string,
+  ) =>
+    met === null
+      ? `You changed the readiness checks on ${code} on this phone at ${time}. ${why} Nothing else changed.`
+      : `You marked ${check} ${met ? "met" : "not met"} on ${code} on this phone at ${time}. ${why} Nothing else changed.`,
   refusedEdit: (code: string, time: string, why: string) =>
     `You changed ${code} on this phone at ${time}. ${why} Nothing else changed.`,
   discard: "Discard",
@@ -79,7 +91,48 @@ export const workOrderCopy = {
     gone: "It isn’t at this site any more.",
     media: "Hum hadn’t verified every photo and recording on it yet.",
     priority: "Someone had already changed its priority.",
+    permit:
+      "Permit or lockout wasn’t met when it reached Hum. A person must meet it before work starts.",
+    readiness:
+      "The readiness checks had already changed, so the change no longer fits.",
   } satisfies Record<RefusalReasonText, string>,
+
+  // Readiness (#159): beside the status, never a status, never "Blocked".
+  readiness: "Readiness",
+  readinessNone: "No readiness checks apply.",
+  met: "Met",
+  notMet: "Not met",
+  metBy: (name: string, role: string, time: string) =>
+    `Met by ${name}, ${role} · ${time}`,
+  setBackBy: (name: string, role: string, time: string) =>
+    `Set back to not met by ${name}, ${role} · ${time}`,
+  addedBy: (name: string, role: string, time: string) =>
+    `Added by ${name}, ${role} · ${time}`,
+  markMet: "Mark met",
+  setBack: "Set back to not met",
+  chooseChecks: "Choose checks",
+  chooseTitle: (code: string) => `Readiness checks for ${code}`,
+  chooseIntro:
+    "Tick the checks this work order needs before it starts. Nothing applies until you tick it.",
+  saveChecks: "Save checks",
+  checksSaved: (code: string) => `Readiness checks saved on ${code}.`,
+  setBackTitle: (check: string) => `Set ${check} back to not met?`,
+  setBackIntro: (code: string) =>
+    `${code} shows Not ready until someone marks it met again.`,
+  note: "Note (optional)",
+  noteHelp: "Say why, so the next person knows.",
+  noteLong: "Keep the note to 500 characters.",
+  markedMet: (check: string) => `${check} marked met.`,
+  setBackDone: (check: string) => `${check} set back to not met.`,
+  startTitle: (code: string) => `Start ${code} while not ready?`,
+  startWarn: (checks: string) =>
+    `These checks aren’t met: ${checks}. You can still start it.`,
+  startAnyway: "Start anyway",
+  dontStart: "Don’t start",
+  startHeldTitle: (code: string) => `${code} can’t start yet`,
+  startHeld: (others: string | null) =>
+    `Permit or lockout isn’t met. A person must meet it before work starts.${others ? ` Also not met: ${others}.` : ""}`,
+  ok: "OK",
 
   moveTitle: "Change status",
   moveHeader: (code: string, from: WorkOrderStatus) =>

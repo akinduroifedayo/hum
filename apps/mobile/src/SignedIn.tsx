@@ -137,6 +137,7 @@ import {
 } from "./sync/lane.ts";
 import { attachFile, readPart } from "./work-orders/media-files.ts";
 import {
+  changeReadiness,
   createWorkOrder,
   discardRefusal,
   editWorkOrder,
@@ -1090,6 +1091,8 @@ export function SignedIn({
           move: (id, move) => written(moveWorkOrder(opened, id, move)),
           overridePriority: (id, change) =>
             written(overridePriority(opened, id, change)),
+          readiness: (id, command) =>
+            written(changeReadiness(opened, id, command)),
           discard: (order) => {
             if (!order.refusal) return;
             discardRefusal(opened, order.refusal);

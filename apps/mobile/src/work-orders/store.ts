@@ -11,9 +11,12 @@ import {
   type PrioritySetting,
   parsePriorityChange,
   parsePrioritySetting,
+  parseReadinessCommand,
   parseWorkOrderMove,
   priorityLevel,
   priorityOf,
+  type ReadinessCommand,
+  readinessNoteProblem,
   type TreeAsset,
   type WorkOrder,
   type WorkOrderActor,
@@ -39,6 +42,7 @@ export interface WorkOrderRefusal {
   detail: string | null;
   move: WorkOrderMove | null;
   priority: PriorityChange | null;
+  readiness: ReadinessCommand | null;
   made_at: string;
 }
 
@@ -155,6 +159,10 @@ export function workOrdersOf(
               refusal.change.op === "command"
                 ? parsePriorityChange(refusal.change.fields)
                 : null,
+            readiness:
+              refusal.change.op === "command"
+                ? parseReadinessCommand(refusal.change.fields)
+                : null,
             made_at: refusal.change.made_at,
           }
         : null,
@@ -164,7 +172,8 @@ export function workOrdersOf(
     const command =
       change.site_id === siteId
         ? (parseWorkOrderMove(change.fields) ??
-          parsePriorityChange(change.fields))
+          parsePriorityChange(change.fields) ??
+          parseReadinessCommand(change.fields))
         : null;
     return command
       ? [
@@ -258,6 +267,27 @@ export function overridePriority(
   const problem = moveReasonProblem(change.reason);
   if (problem) return { ok: false, field: "reason", problem };
   store.command(TABLE, id, { ...change, reason: change.reason.trim() });
+  return { ok: true, id };
+}
+
+/**
+ * A readiness change (#159), queued as a whole command, with or without
+ * signal: pick whether a check applies, or mark it met or set it back with
+ * an optional note. Hum's rules decide when it arrives.
+ */
+export function changeReadiness(
+  store: DeviceStore,
+  id: string,
+  command: ReadinessCommand,
+): WorkOrderResult {
+  if (command.kind === "readiness_applies") {
+    store.command(TABLE, id, { ...command });
+    return { ok: true, id };
+  }
+  const problem = readinessNoteProblem(command.note);
+  if (problem) return { ok: false, field: "note", problem };
+  const note = (command.note ?? "").trim();
+  store.command(TABLE, id, { ...command, note: note === "" ? null : note });
   return { ok: true, id };
 }
 

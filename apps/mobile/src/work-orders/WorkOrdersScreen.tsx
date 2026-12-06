@@ -14,6 +14,9 @@ import {
   type PriorityChange,
   type PrioritySetting,
   priorities,
+  type ReadinessCheckName,
+  type ReadinessCommand,
+  readinessCheckLabels,
   searchWorkOrders,
   siteClock,
   subTypesFor,
@@ -102,6 +105,14 @@ import {
   stepRows,
   unbroken,
 } from "./model.ts";
+import {
+  checkChoicesOf,
+  choiceCommandsOf,
+  mayChooseChecksOf,
+  readinessLineOf,
+  readinessRowsOf,
+  startAlertOf,
+} from "./readiness.ts";
 import type { WorkOrderNode, WorkOrderResult } from "./store.ts";
 
 export interface WorkAssetRef {
@@ -137,6 +148,8 @@ export interface PhoneWorkOrders {
   edit: (id: string, changes: WorkOrderChanges) => WorkOrderResult;
   move: (id: string, move: WorkOrderMove) => WorkOrderResult;
   overridePriority: (id: string, change: PriorityChange) => WorkOrderResult;
+  /** A readiness change (#159), queued like any work order command. */
+  readiness: (id: string, command: ReadinessCommand) => WorkOrderResult;
   discard: (order: WorkOrderNode) => void;
   review: (
     table: string,
@@ -376,6 +389,8 @@ type Step =
   | { kind: "edit" }
   | { kind: "more" }
   | { kind: "priority" }
+  | { kind: "checks" }
+  | { kind: "setBack"; check: ReadinessCheckName }
   | { kind: "activity" };
 
 function WorkOrderPage({
@@ -464,7 +479,40 @@ function WorkOrderPage({
       setStep({ kind: "reason", move: row.kind, to: row.to });
       return;
     }
+    // WO rule 24: a Not ready start asks first; an unmet permit or lockout
+    // check holds it until a person meets it.
+    const alert = row.kind === "start" ? startAlertOf(order, code) : null;
+    if (alert) {
+      setStep({ kind: "page" });
+      Alert.alert(
+        alert.title,
+        alert.body,
+        alert.kind === "held"
+          ? [{ text: words.ok, style: "cancel" }]
+          : [
+              { text: words.dontStart, style: "cancel" },
+              {
+                text: words.startAnyway,
+                onPress: () =>
+                  queue(
+                    moveFrom(order.status, "start"),
+                    words.moved(code, row.to),
+                  ),
+              },
+            ],
+      );
+      return;
+    }
     queue(moveFrom(order.status, row.kind), words.moved(code, row.to));
+  };
+  const markMet = (check: ReadinessCheckName) => {
+    const result = data.readiness(order.id, {
+      kind: "readiness_mark",
+      check,
+      met: true,
+      note: null,
+    });
+    if (result.ok) onMessage(words.markedMet(readinessCheckLabels[check]));
   };
 
   return (
@@ -475,7 +523,10 @@ function WorkOrderPage({
     >
       <View
         importantForAccessibility={
-          step.kind === "reason" || step.kind === "priority"
+          step.kind === "reason" ||
+          step.kind === "priority" ||
+          step.kind === "checks" ||
+          step.kind === "setBack"
             ? "no-hide-descendants"
             : "auto"
         }
@@ -590,6 +641,13 @@ function WorkOrderPage({
                 events={events}
                 timeZone={data.timeZone}
               />
+              <ReadinessGroup
+                data={data}
+                order={order}
+                onMarkMet={markMet}
+                onSetBack={(check) => setStep({ kind: "setBack", check })}
+                onChoose={() => setStep({ kind: "checks" })}
+              />
               <Group title={words.plan}>
                 <Fact
                   label={order.asset_id ? words.asset : words.location}
@@ -697,6 +755,38 @@ function WorkOrderPage({
                   : words.moved(code, step.to),
             )
           }
+        />
+      ) : null}
+      {step.kind === "checks" ? (
+        <ChecksScreen
+          code={code}
+          order={order}
+          onCancel={back}
+          onSubmit={(commands) => {
+            for (const command of commands) data.readiness(order.id, command);
+            setStep({ kind: "page" });
+            if (commands.length > 0) onMessage(words.checksSaved(code));
+          }}
+        />
+      ) : null}
+      {step.kind === "setBack" ? (
+        <SetBackScreen
+          code={code}
+          check={step.check}
+          onCancel={back}
+          onSubmit={(note) => {
+            const result = data.readiness(order.id, {
+              kind: "readiness_mark",
+              check: step.check,
+              met: false,
+              note,
+            });
+            if (result.ok) {
+              setStep({ kind: "page" });
+              onMessage(words.setBackDone(readinessCheckLabels[step.check]));
+            }
+            return result;
+          }}
         />
       ) : null}
       {step.kind === "more" ? (
@@ -813,6 +903,11 @@ function StatusCard({
       <HumText type="body" color={colors.textSecondary}>
         {statusLine(order, events, timeZone)}
       </HumText>
+      {readinessLineOf(order) ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {readinessLineOf(order)}
+        </HumText>
+      ) : null}
       {reason ? (
         <HumText type="body-large" color={colors.textPrimary}>
           {words.quoted(reason)}
@@ -875,6 +970,189 @@ function StatusCard({
         </View>
       )}
     </View>
+  );
+}
+
+/**
+ * The checks that apply (#159), each Met or Not met with who and when and
+ * the note, and Mark met or Set back to not met for a role that may. A
+ * Planner or Supervisor also gets Choose checks before work starts.
+ */
+function ReadinessGroup({
+  data,
+  order,
+  onMarkMet,
+  onSetBack,
+  onChoose,
+}: {
+  data: PhoneWorkOrders;
+  order: WorkOrderNode;
+  onMarkMet: (check: ReadinessCheckName) => void;
+  onSetBack: (check: ReadinessCheckName) => void;
+  onChoose: () => void;
+}) {
+  const { colors } = useShell();
+  const rows = readinessRowsOf(order, data.may, data.timeZone);
+  const choose = mayChooseChecksOf(order, data.may);
+  if (rows.length === 0 && !choose) return null;
+  return (
+    <Group title={words.readiness}>
+      {rows.length === 0 ? (
+        <View key="none" style={styles.row}>
+          <HumText type="body" color={colors.textSecondary}>
+            {words.readinessNone}
+          </HumText>
+        </View>
+      ) : null}
+      {rows.map((row) => (
+        <View key={row.check} style={styles.row}>
+          <View style={styles.fill}>
+            <HumText type="body" color={colors.textSecondary}>
+              {row.label}
+            </HumText>
+            <HumText type="body-large" color={colors.textPrimary}>
+              {row.state}
+            </HumText>
+            {row.by ? (
+              <HumText type="meta" color={colors.textMuted}>
+                {row.by}
+              </HumText>
+            ) : null}
+            {row.note ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {row.note}
+              </HumText>
+            ) : null}
+            {row.action ? (
+              <TextButton
+                label={row.action.label}
+                align="start"
+                onPress={() =>
+                  row.action?.kind === "mark"
+                    ? onMarkMet(row.check)
+                    : onSetBack(row.check)
+                }
+              />
+            ) : null}
+          </View>
+        </View>
+      ))}
+      {choose ? (
+        <View key="choose" style={styles.row}>
+          <TextButton
+            label={words.chooseChecks}
+            align="start"
+            onPress={onChoose}
+          />
+        </View>
+      ) : null}
+    </Group>
+  );
+}
+
+/** Choose which checks apply (#159): each a row that ticks, saved together. */
+function ChecksScreen({
+  code,
+  order,
+  onCancel,
+  onSubmit,
+}: {
+  code: string;
+  order: WorkOrderNode;
+  onCancel: () => void;
+  onSubmit: (commands: ReadinessCommand[]) => void;
+}) {
+  const { colors } = useShell();
+  const choices = checkChoicesOf(order);
+  const [ticked, setTicked] = useState(
+    () =>
+      new Set<ReadinessCheckName>(
+        choices.filter((c) => c.applies).map((c) => c.check),
+      ),
+  );
+  const toggle = (check: ReadinessCheckName) =>
+    setTicked((was) => {
+      const next = new Set(was);
+      if (next.has(check)) next.delete(check);
+      else next.add(check);
+      return next;
+    });
+  return (
+    <ReasonFrame
+      title={words.chooseTitle(code)}
+      act={words.saveChecks}
+      keep={words.cancel}
+      onCancel={onCancel}
+      onSubmit={() => onSubmit(choiceCommandsOf(order, ticked))}
+    >
+      <HumText type="body" color={colors.textSecondary}>
+        {words.chooseIntro}
+      </HumText>
+      <Group>
+        {choices.map((c) => (
+          <Press
+            key={c.check}
+            label={c.label}
+            state={{ checked: ticked.has(c.check) }}
+            onPress={() => toggle(c.check)}
+            style={styles.row}
+          >
+            <HumText
+              type="body-large"
+              color={colors.textPrimary}
+              style={styles.fill}
+            >
+              {c.label}
+            </HumText>
+            {ticked.has(c.check) ? (
+              <Icon name="check" size={16} color={colors.focus} />
+            ) : null}
+          </Press>
+        ))}
+      </Group>
+    </ReasonFrame>
+  );
+}
+
+/** Set a check back to not met, with an optional note (#159). */
+function SetBackScreen({
+  code,
+  check,
+  onCancel,
+  onSubmit,
+}: {
+  code: string;
+  check: ReadinessCheckName;
+  onCancel: () => void;
+  onSubmit: (note: string | null) => WorkOrderResult;
+}) {
+  const { colors } = useShell();
+  const [note, setNote] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const label = readinessCheckLabels[check];
+  return (
+    <ReasonFrame
+      title={words.setBackTitle(label)}
+      act={words.setBack}
+      keep={words.cancel}
+      onCancel={onCancel}
+      onSubmit={() => {
+        const result = onSubmit(note.trim() === "" ? null : note);
+        if (!result.ok) setProblem(words.noteLong);
+      }}
+    >
+      <HumText type="body" color={colors.textSecondary}>
+        {words.setBackIntro(code)}
+      </HumText>
+      <Input
+        label={words.note}
+        help={words.noteHelp}
+        value={note}
+        onChange={setNote}
+        multiline
+        error={problem}
+      />
+    </ReasonFrame>
   );
 }
 
