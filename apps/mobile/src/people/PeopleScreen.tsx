@@ -26,16 +26,17 @@ import {
   useState,
 } from "react";
 import { Alert, ScrollView, StyleSheet, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Segments } from "../asset-types/ui";
 import type { AuditAccess } from "../audit/ui";
+import { useBack } from "../shell/back-handler.ts";
+import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { fabSize, largeTextScale } from "../shell/layout.ts";
-import type { Connection, ShellStatus } from "../shell/sync.ts";
+import type { Connection } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { refused } from "../sites/copy.ts";
 import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
-import { Banner, BarIcon, Snackbar, useBack } from "../sites/ui";
+import { Banner, BarIcon, Snackbar } from "../sites/ui";
 import { AddPersonSheet } from "./AddPersonSheet";
 import { peopleApi } from "./api.ts";
 import {
@@ -71,7 +72,6 @@ export function PeopleScreen({
   server,
   token,
   connection,
-  status,
   memory,
   onChanged,
   onLost,
@@ -85,7 +85,6 @@ export function PeopleScreen({
   server: string;
   token: string;
   connection: Connection;
-  status: ShellStatus;
   memory: PeopleMemory;
   /** Ask the server for the session again: roles may have changed. */
   onChanged: () => void;
@@ -96,7 +95,7 @@ export function PeopleScreen({
   initialPersonId?: string;
 }) {
   const { colors, platform, scheme, fontScale } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const api = useMemo(() => peopleApi(server, token), [server, token]);
@@ -249,7 +248,6 @@ export function PeopleScreen({
       <PeopleHeader
         title={ios ? null : peopleScreen.title}
         backLabel={peopleScreen.back}
-        status={status}
         onBack={onClose}
       />
       <ScrollView
@@ -259,7 +257,7 @@ export function PeopleScreen({
           ios && styles.iosBody,
           {
             paddingBottom:
-              insets.bottom + (mayAdd ? spacing["3xl"] * 3 : spacing["3xl"]),
+              bottomInset + (mayAdd ? spacing["3xl"] * 3 : spacing["3xl"]),
           },
         ]}
       >
@@ -379,12 +377,12 @@ export function PeopleScreen({
         <PinnedPrimary
           label={peopleScreen.addPerson}
           icon="plus"
-          bottom={insets.bottom + spacing.sm}
+          bottom={bottomInset + spacing.sm}
           onPress={() => push({ kind: "add" })}
         />
       ) : null}
       {mayAdd && !ios ? (
-        <View style={[styles.fabSlot, { bottom: insets.bottom + spacing.lg }]}>
+        <View style={[styles.fabSlot, { bottom: bottomInset + spacing.lg }]}>
           <AddFab onPress={() => push({ kind: "add" })} />
         </View>
       ) : null}
@@ -392,7 +390,7 @@ export function PeopleScreen({
         <Snackbar
           text={loadError.snackbar}
           action={{ label: loadError.action, onPress: load }}
-          bottom={insets.bottom + spacing.lg}
+          bottom={bottomInset + spacing.lg}
         />
       ) : null}
       {top?.kind === "person" ? (
@@ -405,7 +403,6 @@ export function PeopleScreen({
           organisation={view.organisation.name}
           api={api}
           live={live}
-          status={status}
           memory={memory}
           onRefused={refuse}
           onUnreachable={unreachable}
@@ -493,7 +490,7 @@ function Row({
         <HumText
           type="body-large"
           color={ended ? colors.textSecondary : colors.textPrimary}
-          numberOfLines={large ? undefined : ios ? 1 : 2}
+          lines={{ normal: ios ? 1 : 2, large: "wrap" }}
           style={ios && styles.strong}
         >
           {name}

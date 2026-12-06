@@ -1,0 +1,633 @@
+import {
+  AI_MODE_LABELS,
+  assetTypeDrawings,
+  commandFields,
+  criticalityOf,
+  criticalityText,
+  durationText,
+  fieldKindLabels,
+  fileSizeText,
+  hoursText,
+  isFieldKind,
+  roles,
+  siteClock,
+  workOrderStatusLabels,
+  workTypeLabels,
+} from "@hum/session";
+
+/**
+ * How the audit trail puts each stored column into words (#238, #255).
+ * Every column of every table the trail shows has an entry: a field name and
+ * how its value reads, or "hidden". A column or value this file doesn't know
+ * is never shown as stored: it reads `Not available`, and under `node --test`
+ * it throws, naming the column, so a new column gets its words before it
+ * ships. `apps/server/test/audit-columns.test.ts` checks this file against
+ * the database's columns and their fixed value sets.
+ */
+
+export const NOT_AVAILABLE = "Not available";
+
+/** A name for an id an entry holds: a record, place, type, person, type field or option. */
+export type AuditName = {
+  name: string;
+  code: string | null;
+  typeField?: { order: number; choice: boolean };
+};
+
+export interface ShowContext {
+  names: ReadonlyMap<string, AuditName>;
+  timeZone: string;
+  /** The entry's stored row after the change, for values read with their record and field. */
+  entry: Readonly<Record<string, unknown>>;
+  /** Who made the change, as the entry names them. */
+  actor: { id: string; name: string };
+}
+
+/** A value its column can't put into words. */
+const UNSHOWN = Symbol("unshown");
+type Words = string | null | typeof UNSHOWN;
+
+export interface Shown {
+  /** The field's name in an entry. */
+  name: string;
+  /** Words for a stored value that isn't null. */
+  show(value: unknown, context: ShowContext): Words;
+  /** Its value holds ids the trail names (records, people, type fields). */
+  names?: true;
+  /** A fixed set: every stored value and its words. */
+  words?: Readonly<Record<string, string>>;
+}
+
+export type AuditColumn = Shown | "hidden";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const STRICT = process.env.NODE_TEST_CONTEXT !== undefined;
+
+function unshowable(problem: string): string | null {
+  if (STRICT) throw new Error(problem);
+  return NOT_AVAILABLE;
+}
+
+// The ways a column reads.
+
+/** What a person typed (names, codes, serial numbers, notes): shown as entered. */
+const literal = (name: string): Shown => ({
+  name,
+  show: (v) => (typeof v === "string" ? v : UNSHOWN),
+});
+
+function recordName(id: unknown, names: ShowContext["names"]): Words {
+  if (typeof id !== "string") return UNSHOWN;
+  const record = names.get(id);
+  return record
+    ? [record.code, record.name].filter(Boolean).join(" ")
+    : NOT_AVAILABLE;
+}
+
+/** An id of a record at the site or in the organisation: its code and name. */
+const reference = (name: string): Shown => ({
+  name,
+  names: true,
+  show: (v, { names }) => recordName(v, names),
+});
+
+/** A person's id: their name, the entry's actor as the entry names them. */
+const person = (name: string): Shown => ({
+  name,
+  names: true,
+  show: (v, { names, actor }) => {
+    if (typeof v !== "string") return UNSHOWN;
+    if (v === actor.id) return actor.name;
+    if (v.startsWith("system:")) return "Hum";
+    return names.get(v)?.name ?? "Unknown person";
+  },
+});
+
+/** A moment: the site's clock. */
+const siteTime = (name: string): Shown => ({
+  name,
+  show: (v, { timeZone }) =>
+    typeof v === "string" && Number.isFinite(Date.parse(v))
+      ? siteClock(v, timeZone)
+      : UNSHOWN,
+});
+
+const yesNo = (name: string): Shown => ({
+  name,
+  show: (v) => (typeof v === "boolean" ? (v ? "Yes" : "No") : UNSHOWN),
+});
+
+const count = (name: string): Shown => ({
+  name,
+  show: (v) => (typeof v === "number" ? String(v) : UNSHOWN),
+});
+
+/** A file's size in bytes, as people read it. */
+const fileSize = (name: string): Shown => ({
+  name,
+  show: (v) =>
+    typeof v === "number" || (typeof v === "string" && /^\d+$/.test(v))
+      ? fileSizeText(Number(v))
+      : UNSHOWN,
+});
+
+/** A column with a fixed set of values, each with its words. */
+const oneOf = (
+  name: string,
+  words: Readonly<Record<string, string>>,
+): Shown => ({
+  name,
+  words,
+  show: (v) =>
+    typeof v === "string" && Object.hasOwn(words, v)
+      ? (words[v] ?? UNSHOWN)
+      : UNSHOWN,
+});
+
+/** A value a dedicated builder in `audit.ts` words from more than one column. */
+const composed = (name: string): Shown => ({ name, show: () => UNSHOWN });
+
+const hidden = (...columns: string[]): Record<string, "hidden"> =>
+  Object.fromEntries(columns.map((c) => [c, "hidden"]));
+
+/** Sync and audit fields every record table carries. */
+const RECORD = hidden(
+  "id",
+  "version",
+  "field_versions",
+  "sync_seq",
+  "sync_txid",
+  "deleted_at",
+  "created_at",
+  "created_by",
+  "updated_at",
+  "updated_by",
+);
+
+// Column-specific words.
+
+const lines = (items: readonly (string | null)[]): string | null => {
+  const kept = items.filter((item) => item !== null && item !== "");
+  return kept.length ? kept.join("\n") : null;
+};
+
+/** An asset's type values: each field by name, a choice by its option's label. */
+const typeValues: Shown = {
+  name: "Type values",
+  names: true,
+  show: (value, { names }) => {
+    if (typeof value !== "object" || value === null || Array.isArray(value))
+      return UNSHOWN;
+    const order = (id: string) =>
+      names.get(id)?.typeField?.order ?? Number.MAX_VALUE;
+    return lines(
+      Object.entries(value)
+        .sort(([a], [b]) => order(a) - order(b))
+        .map(([id, entry]) => {
+          const definition = names.get(id);
+          const text =
+            typeof entry === "boolean"
+              ? entry
+                ? "Yes"
+                : "No"
+              : typeof entry === "number"
+                ? String(entry)
+                : typeof entry !== "string"
+                  ? null
+                  : (definition?.typeField?.choice ?? true) && UUID.test(entry)
+                    ? (names.get(entry)?.name ?? NOT_AVAILABLE)
+                    : entry;
+          return text === null
+            ? null
+            : `${definition?.name ?? "Field"}: ${text}`;
+        }),
+    );
+  },
+};
+
+const criticality = (name: string): Shown => ({
+  name,
+  show: (v) => {
+    const answers = criticalityOf(v);
+    return answers ? criticalityText(answers) : UNSHOWN;
+  },
+});
+
+/** An asset type's live extra fields: kind, name, unit, live options, required. */
+const extraFields: Shown = {
+  name: "Extra fields",
+  show: (value) => {
+    if (!Array.isArray(value)) return UNSHOWN;
+    return lines(
+      value.map((field) => {
+        if (typeof field !== "object" || field === null) return null;
+        const f = field as Record<string, unknown>;
+        if (f.removedAt) return null;
+        const options = Array.isArray(f.options)
+          ? f.options
+              .filter((o) => o && !o.removedAt && typeof o.label === "string")
+              .map((o) => o.label as string)
+          : [];
+        return lines([
+          isFieldKind(f.kind) ? `Kind: ${fieldKindLabels[f.kind]}` : null,
+          typeof f.name === "string" ? `Name: ${f.name}` : null,
+          typeof f.unit === "string" ? `Unit: ${f.unit}` : null,
+          options.length ? `Options: ${options.join(", ")}` : null,
+          typeof f.required === "boolean"
+            ? `Required: ${f.required ? "Yes" : "No"}`
+            : null,
+        ]);
+      }),
+    );
+  },
+};
+
+const drawing: Shown = {
+  name: "Drawing",
+  show: (v) => assetTypeDrawings.find((d) => d.id === v)?.name ?? UNSHOWN,
+};
+
+const hours: Shown = {
+  name: "Estimated duration",
+  show: (v) => (Number.isFinite(Number(v)) ? hoursText(Number(v)) : UNSHOWN),
+};
+
+const roleWords = Object.fromEntries(roles.map((r) => [r, r]));
+
+const siteRoles: Shown = {
+  name: "Roles",
+  show: (v) => {
+    if (!Array.isArray(v)) return UNSHOWN;
+    if (!v.every((r) => typeof r === "string" && Object.hasOwn(roleWords, r)))
+      return UNSHOWN;
+    return v.length ? v.join(", ") : null;
+  },
+};
+
+/** A clash's or settlement's value: read as the clashed record's field reads. */
+const clashValue = (name: string): Shown => ({
+  name,
+  names: true,
+  show: (v, context) => {
+    const { table_name: table, field } = context.entry;
+    if (typeof table !== "string" || typeof field !== "string") return UNSHOWN;
+    return showValue(table, field, v, context);
+  },
+});
+
+/**
+ * The fields of a change Hum didn't apply, as its record reads them. A
+ * command shows the fields it would set; a choice or a flag's handling sets
+ * none, and a discard of a change Hum never had names only that change.
+ */
+const entered: Shown = {
+  name: "Entered",
+  names: true,
+  show: (value, context) => {
+    const table = context.entry.table_name;
+    if (typeof table !== "string") return UNSHOWN;
+    if (typeof value !== "object" || value === null) return UNSHOWN;
+    const sent = value as Record<string, unknown>;
+    const keys = Object.keys(sent);
+    if (keys.length === 1 && keys[0] === "change_id") return null;
+    const fields =
+      typeof sent.kind === "string" ? commandFields(table, sent) : sent;
+    if (!fields) return null;
+    return lines(
+      Object.entries(fields).map(([column, v]) => {
+        const shown = auditColumn(table, column);
+        if (shown === null || shown === "hidden") return null;
+        const text = showValue(table, column, v, context);
+        return text === null ? null : `${shown.name}: ${text}`;
+      }),
+    );
+  },
+};
+
+const REFUSALS = {
+  not_a_member: "Not a member of this site",
+  unknown_table: "Not a record Hum syncs",
+  op_not_allowed: "Not a change a device may make",
+  not_allowed: "The role at this site didn’t allow this change",
+  field_not_writable: "The role at this site didn’t allow this change",
+  unknown_record: "The record is no longer available at this site",
+  wrong_site: "The record is no longer available at this site",
+  invalid: "Hum couldn’t accept what was entered",
+  change_id_taken: "Already sent from another device",
+  settled_first: "Settled first by someone else",
+};
+
+/** Every table the audit trail shows, and how it shows each column. */
+export const AUDIT_COLUMNS = {
+  asset: {
+    ...RECORD,
+    ...hidden("site_id", "criticality_source", "criticality_by"),
+    asset_type_id: reference("Asset type"),
+    name: literal("Name"),
+    code: literal("Code"),
+    state: oneOf("State", {
+      in_service: "In service",
+      out_of_service: "Out of service",
+      in_storage: "In storage",
+      retired: "Retired",
+    }),
+    field_values: typeValues,
+    location_id: reference("Location"),
+    parent_id: reference("Parent asset"),
+    make: literal("Make"),
+    model: literal("Model"),
+    serial_number: literal("Serial number"),
+    installed_on: literal("Installed on"),
+    criticality: criticality("Criticality"),
+  },
+  asset_type: {
+    ...RECORD,
+    ...hidden("organisation_id", "starter_key"),
+    name: literal("Name"),
+    drawing,
+    defaults: criticality("Defaults"),
+    fields: extraFields,
+  },
+  equipment_flag: {
+    ...RECORD,
+    ...hidden(
+      "site_id",
+      "added_new",
+      "raised_by_name",
+      "handled_by",
+      "handled_by_name",
+      "handled_role",
+      "handled_at",
+    ),
+    name: literal("Name"),
+    location_id: reference("Location"),
+    near_asset_id: reference("Found on or near"),
+    note: literal("Note"),
+    photo_id: composed("Photo"),
+    status: oneOf("Status", {
+      waiting: "Waiting",
+      added: "Added",
+      dismissed: "Dismissed",
+    }),
+    asset_id: reference("Asset"),
+    photo_on_asset: yesNo("Photo kept on the asset"),
+    reason: literal("Reason"),
+    withdrawn: composed("Reason"),
+  },
+  label_print: {
+    ...RECORD,
+    ...hidden("site_id", "handoff", "cut_guides", "entries"),
+    size: oneOf("Size", {
+      small: "Small sticker",
+      standard: "Standard label",
+      sheet: "Office printer sheet",
+    }),
+    stock: oneOf("Paper stock", {
+      avery_5163: "Avery 5163 · Letter",
+      avery_l7173: "Avery L7173 · A4",
+    }),
+    label_count: count("Labels"),
+  },
+  location: {
+    ...RECORD,
+    ...hidden("site_id"),
+    parent_id: reference("Parent location"),
+    name: literal("Name"),
+    code: literal("Code"),
+  },
+  login: {
+    ...RECORD,
+    ...hidden(
+      "organisation_id",
+      "person_id",
+      "password_hash",
+      "link_hash",
+      "link_kind",
+      "link_expires_at",
+      "failures_cleared_at",
+      "failures_cleared_reason",
+    ),
+    email: literal("Email"),
+  },
+  organisation: {
+    ...RECORD,
+    ...hidden("organisation_id"),
+    name: literal("Name"),
+    units: oneOf("Units", { us: "US", metric: "Metric" }),
+  },
+  person: {
+    ...RECORD,
+    ...hidden(
+      "organisation_id",
+      "access_ended_at",
+      "access_ended_by",
+      "access_generation",
+    ),
+    name: literal("Name"),
+    company_role: oneOf("Company role", roleWords),
+  },
+  sign_in_failure: hidden(
+    "id",
+    "organisation_id",
+    "email",
+    "person_id",
+    "device_id",
+    "reason",
+    "starts_lock",
+    "sync_seq",
+    "sync_txid",
+    "created_at",
+    "created_by",
+  ),
+  site: {
+    ...RECORD,
+    ...hidden("organisation_id"),
+    name: literal("Name"),
+    time_zone: literal("Time zone"),
+    currency: literal("Currency"),
+    code: literal("Code"),
+    max_file_bytes: fileSize("Largest file"),
+    recording_keep: oneOf("Keep recordings", {
+      days: "For a number of days",
+      forever: "For good",
+      until_confirmed: "Until the draft is confirmed",
+    }),
+    recording_keep_days: count("Days to keep recordings"),
+  },
+  site_ai_setting: {
+    ...RECORD,
+    ...hidden(
+      "site_id",
+      "resume_mode",
+      "slot_mode",
+      "profile_id",
+      "secret",
+      "secret_last4",
+    ),
+    mode: oneOf("AI mode", AI_MODE_LABELS),
+    profile_label: literal("AI provider"),
+    secret_replaced_at: composed("API key"),
+    features: composed("AI features"),
+  },
+  site_member: {
+    ...RECORD,
+    ...hidden("site_id", "person_id"),
+    roles: siteRoles,
+  },
+  /** Its entries are the keys `hum_sync_change_audit()` writes, not its columns. */
+  sync_change: {
+    ...hidden(
+      "change_id",
+      "table_name",
+      "record_id",
+      "person_id",
+      "device_id",
+      "op",
+      "outcome",
+      "resends",
+      "detail",
+    ),
+    fields: entered,
+    original_reason: oneOf("Original reason", REFUSALS),
+    reason: oneOf("Reason", REFUSALS),
+  },
+  sync_conflict: {
+    ...RECORD,
+    ...hidden(
+      "site_id",
+      "table_name",
+      "record_id",
+      "field",
+      "base_field_version",
+      "server_field_version",
+      "server_updated_by",
+      "client_person_id",
+      "client_device_id",
+      "change_id",
+      "route",
+      "resolved_change_id",
+      "undo_until",
+      "undo_held_until",
+      "late_at",
+      "late_choice",
+    ),
+    base_value: clashValue("Was"),
+    server_value: clashValue("Value in Hum"),
+    client_value: clashValue("Device value"),
+    status: oneOf("Status", { open: "Open", resolved: "Settled" }),
+    resolution: oneOf("Resolution", {
+      server: "Kept the value in Hum",
+      device: "Kept the value from the device",
+      corrected: "Kept a corrected value",
+      accepted: "Accepted",
+      noted: "Kept as note",
+      rejected: "Rejected",
+    }),
+    resolved_value: clashValue("Kept"),
+    resolved_by: person("Settled by"),
+    resolved_at: siteTime("Settled"),
+    late_reason: oneOf("Why late", {
+      retired: "After it was Retired",
+      access_ended: "After access ended",
+      closed: "After it was Closed",
+      cancelled: "After it was Cancelled",
+    }),
+    reject_reason: literal("Reason"),
+    /** Read by `notedFields` in `audit.ts`, never as its own field. */
+    late_was: { ...entered, name: "Was" },
+  },
+  media: {
+    ...RECORD,
+    ...hidden(
+      "site_id",
+      "work_order_id",
+      "mime_type",
+      "part_size",
+      "part_count",
+      "digest",
+      "verified_at",
+      "purged_at",
+      "missing_at",
+      "missing_by",
+      "missing_by_name",
+      "missing_by_role",
+    ),
+    kind: oneOf("Kind", { photo: "Photo", recording: "Recording" }),
+    byte_size: fileSize("Size"),
+    duration_ms: {
+      name: "Length",
+      show: (v) => (typeof v === "number" ? durationText(v) : UNSHOWN),
+    },
+    purge_reason: oneOf("Cleared", {
+      retention: "After the site's keep time",
+      deleted: "Deleted",
+    }),
+    missing_reason: literal("Missing reason"),
+  },
+  work_order: {
+    ...RECORD,
+    ...hidden("site_id", "status_since"),
+    code: literal("Code"),
+    asset_id: reference("Asset"),
+    location_id: reference("Location"),
+    title: literal("Title"),
+    work_type: oneOf("Work type", workTypeLabels),
+    sub_type_id: reference("Sub-type"),
+    description: literal("Description"),
+    estimated_hours: hours,
+    status: oneOf("Status", workOrderStatusLabels),
+  },
+} satisfies Record<string, Record<string, AuditColumn>>;
+
+export type AuditColumnTable = keyof typeof AUDIT_COLUMNS;
+
+const COLUMNS: Readonly<
+  Record<string, Readonly<Record<string, AuditColumn>> | undefined>
+> = AUDIT_COLUMNS;
+
+const ADD_ONE =
+  'add { name, show } with literal(), reference(), person(), siteTime(), yesNo(), count() or oneOf(), or "hidden"';
+
+/** How the trail shows `table.column`; null (or a throw under test) when it has no entry. */
+export function auditColumn(table: string, column: string): AuditColumn | null {
+  const columns = Object.hasOwn(COLUMNS, table) ? COLUMNS[table] : undefined;
+  if (columns && Object.hasOwn(columns, column))
+    return columns[column] as AuditColumn;
+  unshowable(
+    `${table}.${column} has no entry in AUDIT_COLUMNS (apps/server/src/audit-columns.ts): ${ADD_ONE}`,
+  );
+  return null;
+}
+
+/** The name `table.column` has in an entry. */
+export function columnName(table: string, column: string): string {
+  const shown = auditColumn(table, column);
+  return shown === null || shown === "hidden" ? NOT_AVAILABLE : shown.name;
+}
+
+/** A stored value in words, or null when there is none. Never the value as stored. */
+export function showValue(
+  table: string,
+  column: string,
+  value: unknown,
+  context: ShowContext,
+): string | null {
+  if (value === null || value === undefined) return null;
+  const shown = auditColumn(table, column);
+  if (shown === null) return NOT_AVAILABLE;
+  if (shown === "hidden")
+    return unshowable(`${table}.${column} is hidden in AUDIT_COLUMNS`);
+  const words = shown.show(value, context);
+  if (words !== UNSHOWN) return words;
+  return unshowable(
+    `${table}.${column} can't show ${JSON.stringify(value)?.slice(0, 80)}: give it words in AUDIT_COLUMNS (apps/server/src/audit-columns.ts)`,
+  );
+}
+
+/** Whether `table.column`'s value holds ids the trail looks up names for. */
+export function readsNames(table: string, column: string): boolean {
+  const shown = Object.hasOwn(COLUMNS, table)
+    ? COLUMNS[table]?.[column]
+    : undefined;
+  return typeof shown === "object" && shown.names === true;
+}

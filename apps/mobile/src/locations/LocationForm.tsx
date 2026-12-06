@@ -9,11 +9,8 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import {
-  SafeAreaInsetsContext,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
 import { Field, FieldGroup, Note, useBackground } from "../auth/ui";
+import { SheetInsets, useBottomInset, useTopInset } from "../shell/frame";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
@@ -45,7 +42,8 @@ export function LocationForm({
   onSaved: () => void;
 }) {
   const { platform } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const background = useBackground();
   const ios = platform === "ios";
   const [name, setName] = useState("");
@@ -65,14 +63,13 @@ export function LocationForm({
       onRequestClose={onCancel}
     >
       {/* An iOS sheet starts below the status bar. */}
-      <SafeAreaInsetsContext.Provider
-        value={ios ? { ...insets, top: spacing.sm } : insets}
-      >
+      <SheetInsets top={ios ? spacing.sm : topInset}>
         <View
           accessibilityViewIsModal
           style={[styles.fill, { backgroundColor: background }]}
         >
           <ScreenBar
+            kind="sheet"
             title={locationForm.title}
             leading={
               ios ? (
@@ -99,7 +96,7 @@ export function LocationForm({
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={[
                 styles.body,
-                { paddingBottom: insets.bottom + spacing["2xl"] },
+                { paddingBottom: bottomInset + spacing["2xl"] },
               ]}
             >
               {offline ? (
@@ -146,7 +143,7 @@ export function LocationForm({
             </ScrollView>
           </KeyboardAvoidingView>
         </View>
-      </SafeAreaInsetsContext.Provider>
+      </SheetInsets>
     </Modal>
   );
 }

@@ -1,5 +1,6 @@
 import type { HealthResponse } from "@hum/server/health";
 import { useCallback, useEffect, useState } from "react";
+import { humFetch } from "../auth/server.ts";
 import { type StoreStatus, sheet, storeLine } from "./copy.ts";
 import { SheetButton, SheetSection } from "./SiteSheet";
 
@@ -10,7 +11,7 @@ type HealthState =
 
 async function fetchHealth(server: string): Promise<HealthState> {
   try {
-    const res = await fetch(`${server}/health`);
+    const res = await humFetch(`${server}/health`, {});
     return { status: "loaded", body: (await res.json()) as HealthResponse };
   } catch (err) {
     return {

@@ -5,14 +5,8 @@ import {
   shadows,
   spacing,
 } from "@hum/tokens";
-import { useEffect } from "react";
-import {
-  BackHandler,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
+import { useSafeWidth, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import {
   barText,
@@ -20,21 +14,10 @@ import {
   screenBarPillLayout,
   touchTarget,
 } from "../shell/layout.ts";
-import { SyncPill } from "../shell/parts";
-import { type ShellStatus, syncPill } from "../shell/sync.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { BarPill } from "../shell/parts";
+import { syncPill } from "../shell/sync.ts";
+import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
 import { bar, noConnection } from "./copy.ts";
-
-export function useBack(onBack: () => void, enabled = true) {
-  useEffect(() => {
-    if (!enabled) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      onBack();
-      return true;
-    });
-    return () => sub.remove();
-  }, [enabled, onBack]);
-}
 
 export function BarButton({
   label,
@@ -100,40 +83,56 @@ export function BarIcon({
 }
 
 /**
- * `placeholder`: the title stands in for a code not given yet, so it is
- * muted and screen readers hear `placeholder` instead.
+ * The bar of a screen or a sheet. A `screen` (anything full screen) always
+ * shows the sync pill beside its end action; a `sheet` never does.
  */
-export function ScreenBar({
-  title,
-  placeholder,
-  leading,
-  trailing,
-  status,
-  action,
-}: {
+export function ScreenBar(props: ScreenBarProps) {
+  return props.kind === "screen" ? (
+    <PillBar {...props} />
+  ) : (
+    <Bar {...props} layout={null} />
+  );
+}
+
+interface ScreenBarProps {
+  kind: "screen" | "sheet";
   title: string | null;
   placeholder?: string;
   leading: React.ReactNode;
   trailing?: React.ReactNode;
-  status?: ShellStatus;
   action?: Parameters<typeof BarButton>[0];
+}
+
+function PillBar(props: ScreenBarProps) {
+  const { platform, fontScale } = useShell();
+  const status = useShellStatus();
+  const safeWidth = useSafeWidth();
+  const pill = syncPill(status.sync);
+  const layout = screenBarPillLayout({
+    platform,
+    fontScale,
+    windowWidth: safeWidth,
+    action: props.action?.label ?? "",
+    trailing: props.trailing !== undefined,
+    pillLabel: pill.label,
+    pillWord: pill.word,
+  });
+  return <Bar {...props} layout={layout} />;
+}
+
+function Bar({
+  title,
+  placeholder,
+  leading,
+  trailing,
+  action,
+  layout,
+}: ScreenBarProps & {
+  layout: ReturnType<typeof screenBarPillLayout> | null;
 }) {
-  const { colors, platform, fontScale } = useShell();
-  const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const { colors, platform } = useShell();
+  const topInset = useTopInset();
   const ios = platform === "ios";
-  const pill = status && syncPill(status.sync);
-  const layout =
-    pill &&
-    screenBarPillLayout({
-      platform,
-      fontScale,
-      windowWidth: width - insets.left - insets.right,
-      action: action?.label ?? "",
-      trailing: trailing !== undefined,
-      pillLabel: pill.label,
-      pillWord: pill.word,
-    });
   const end = action ? (
     <View style={[styles.actionSlot, layout && { minWidth: layout.action }]}>
       <BarButton {...action} />
@@ -145,7 +144,7 @@ export function ScreenBar({
     <View
       style={[
         ios ? styles.iosBar : styles.androidBar,
-        { paddingTop: insets.top + (ios ? 0 : spacing.sm) },
+        { paddingTop: topInset + (ios ? 0 : spacing.sm) },
       ]}
     >
       <View style={ios ? styles.iosSide : null}>{leading}</View>
@@ -155,7 +154,7 @@ export function ScreenBar({
           color={placeholder ? colors.textMuted : colors.textPrimary}
           accessibilityRole="header"
           accessibilityLabel={placeholder}
-          numberOfLines={1}
+          lines={{ normal: 1, large: 1 }}
           maxScale={ios ? 1 : undefined}
           style={[styles.fill, ios ? styles.centre : styles.androidTitle]}
         >
@@ -170,9 +169,7 @@ export function ScreenBar({
           layout && styles.inlineStatus,
         ]}
       >
-        {status && layout ? (
-          <SyncPill status={status} fit={layout.pill} />
-        ) : null}
+        {layout ? <BarPill fit={layout.pill} /> : null}
         {end}
       </View>
     </View>

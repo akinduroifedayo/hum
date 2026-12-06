@@ -20,6 +20,8 @@ import {
   type ViewStyle,
 } from "react-native";
 import { type HumAppearance, useHumAppearance } from "../appearance";
+import { type Lines, linesAt } from "./layout.ts";
+import type { ShellStatus } from "./sync.ts";
 import { TextScaleOverride } from "./textScale.ts";
 
 export interface Shell extends HumAppearance {
@@ -52,6 +54,32 @@ export function useShell(): Shell {
   const shell = useContext(ShellContext);
   if (!shell) throw new Error("useShell outside ShellProvider");
   return shell;
+}
+
+const ShellStatusContext = createContext<ShellStatus | null>(null);
+
+/**
+ * The one sync status for the shell and every screen over it. SignedIn
+ * supplies it once; bars read it, so no screen is handed a status to forget.
+ */
+export function ShellStatusProvider({
+  status,
+  children,
+}: {
+  status: ShellStatus;
+  children: ReactNode;
+}) {
+  return (
+    <ShellStatusContext.Provider value={status}>
+      {children}
+    </ShellStatusContext.Provider>
+  );
+}
+
+export function useShellStatus(): ShellStatus {
+  const status = useContext(ShellStatusContext);
+  if (!status) throw new Error("useShellStatus outside ShellStatusProvider");
+  return status;
 }
 
 export function inverse(colors: HumColors, scheme: Scheme) {
@@ -93,6 +121,7 @@ export function HumText({
   color,
   mono = false,
   maxScale,
+  lines,
   style,
   children,
   ...rest
@@ -101,10 +130,16 @@ export function HumText({
   color: string;
   mono?: boolean;
   maxScale?: number;
+  /** Omitted, the text wraps at every size. */
+  lines?: Lines;
   style?: StyleProp<TextStyle>;
   children: ReactNode;
-} & Omit<React.ComponentProps<typeof Text>, "style" | "children">) {
-  const { platform } = useShell();
+  numberOfLines?: "Use lines={{ normal, large }}: say what the clamp does at large text sizes (Lines in shell/layout.ts)";
+} & Omit<
+  React.ComponentProps<typeof Text>,
+  "style" | "children" | "numberOfLines"
+>) {
+  const { platform, fontScale } = useShell();
   const override = useContext(TextScaleOverride);
   const base = nativeTextStyle(platform, type);
   const scale =
@@ -123,6 +158,7 @@ export function HumText({
         style,
       ]}
       {...rest}
+      numberOfLines={linesAt(lines, fontScale)}
     >
       {children}
     </Text>

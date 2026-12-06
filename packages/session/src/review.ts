@@ -263,25 +263,46 @@ function commandValue(fields: Record<string, unknown>, path: string): unknown {
   return value ?? null;
 }
 
+/**
+ * The record fields an asset or work order command would set, by column,
+ * or null for a command that sets none (a choice, a flag's handling).
+ */
+export function commandFields(
+  table: string,
+  fields: Record<string, unknown>,
+): Record<string, unknown> | null {
+  if (table === "work_order") {
+    const move = parseWorkOrderMove(fields);
+    return { status: (move && nextStatus(move.from, move.kind)?.to) ?? null };
+  }
+  const paths =
+    table === "asset" && typeof fields.kind === "string"
+      ? COMMAND_FIELDS[fields.kind]
+      : undefined;
+  if (!paths) return null;
+  return Object.fromEntries(
+    paths.map(([field, path]) => [field, commandValue(fields, path)]),
+  );
+}
+
 export function wasNowOf(entry: ReviewDetail): WasNow[] {
   const was = entry.late_was;
   if (entry.op === "command" && entry.table_name === "work_order") {
-    const move = parseWorkOrderMove(entry.fields);
-    const to = move && nextStatus(move.from, move.kind)?.to;
+    const to = commandFields("work_order", entry.fields)?.status;
     const label = (status: unknown) =>
       typeof status === "string" && status in workOrderStatusLabels
         ? workOrderStatusLabels[status as keyof typeof workOrderStatusLabels]
         : null;
     return [{ field: "Status", was: label(was?.status), now: label(to) }];
   }
-  if (entry.op === "command") {
-    const kind = typeof entry.fields.kind === "string" ? entry.fields.kind : "";
-    return (COMMAND_FIELDS[kind] ?? []).map(([field, path]) => ({
+  if (entry.op === "command")
+    return Object.entries(
+      commandFields(entry.table_name, entry.fields) ?? {},
+    ).map(([field, now]) => ({
       field: COMMAND_LABELS[field] ?? field,
       was: was?.[field] ?? null,
-      now: commandValue(entry.fields, path),
+      now,
     }));
-  }
   return Object.entries(entry.fields).map(([field, now]) => ({
     field: conflictFieldLabel(entry.table_name, field),
     was: was ? (was[field] ?? null) : undefined,

@@ -133,7 +133,7 @@ function parsed<T>(read: (body: unknown) => T | null) {
 }
 
 export function createWorkOrdersApi(
-  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+  fetchImpl: api.Fetch = api.humFetch,
 ): WorkOrdersApi {
   const call = api.createCaller(fetchImpl, parseWorkOrderError);
   const callMedia = api.createCaller(fetchImpl, parseDeleteError);

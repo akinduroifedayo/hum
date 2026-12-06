@@ -26,16 +26,15 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ActivityPanel,
   type AuditAccess,
   activityTabLabel,
   useRecordActivity,
 } from "../audit/ui";
+import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
-import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
 import { Banner, Snackbar } from "../sites/ui";
 import type { PeopleAnswer, PeopleApi } from "./api.ts";
@@ -89,7 +88,6 @@ export function PersonScreen({
   organisation,
   api,
   live,
-  status,
   memory,
   onRefused,
   onUnreachable,
@@ -109,7 +107,6 @@ export function PersonScreen({
   api: PeopleApi;
   /** The list has the latest answer: changes may be offered. */
   live: boolean;
-  status: ShellStatus;
   memory: PeopleMemory;
   onRefused: (action: string) => void;
   onUnreachable: () => void;
@@ -123,15 +120,8 @@ export function PersonScreen({
   audit?: AuditAccess | null;
 }) {
   const { colors, platform, scheme } = useShell();
-  const [activityGeneration, setActivityGeneration] = useState(0);
-  const activity = useRecordActivity(
-    audit,
-    "person",
-    id,
-    0,
-    activityGeneration,
-  );
-  const insets = useSafeAreaInsets();
+  const activity = useRecordActivity(audit, "person", id);
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const [detail, setDetail] = useState<PersonDetail | null>(
     () => memory.people.get(id) ?? null,
@@ -243,7 +233,6 @@ export function PersonScreen({
       }
       if (!settle(result, action)) return;
       detailRequest.current++;
-      setActivityGeneration((generation) => generation + 1);
       callbacks.current.onChanged();
       done(result.value);
     });
@@ -321,7 +310,6 @@ export function PersonScreen({
       <PeopleHeader
         title={ios ? null : personScreen.title}
         backLabel={personScreen.back}
-        status={status}
         onBack={onBack}
       />
       <ScrollView
@@ -329,7 +317,7 @@ export function PersonScreen({
         scrollEventThrottle={100}
         contentContainerStyle={[
           styles.body,
-          { paddingBottom: insets.bottom + spacing["3xl"] },
+          { paddingBottom: bottomInset + spacing["3xl"] },
         ]}
       >
         {shown ? (
@@ -411,12 +399,12 @@ export function PersonScreen({
           helper={personScreen.ended.restoreHelp(first)}
           label={personScreen.ended.restore}
           busy={working === "restore"}
-          bottom={insets.bottom + spacing.sm}
+          bottom={bottomInset + spacing.sm}
           onPress={restore}
         />
       ) : null}
       {notice ? (
-        <Snackbar text={notice} bottom={insets.bottom + spacing.lg} />
+        <Snackbar text={notice} bottom={bottomInset + spacing.lg} />
       ) : null}
       {shownEdit && detail ? (
         <RolesSheet
@@ -923,7 +911,8 @@ function EndAccessBody({
   onKeep: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const { height } = useWindowDimensions();
   const ios = platform === "ios";
   const lines = endingRoles(detail);
@@ -948,8 +937,8 @@ function EndAccessBody({
           styles.sheet,
           {
             backgroundColor: colors.surface,
-            maxHeight: height - insets.top - spacing.lg,
-            paddingBottom: insets.bottom + spacing.lg,
+            maxHeight: height - topInset - spacing.lg,
+            paddingBottom: bottomInset + spacing.lg,
           },
         ]}
       >

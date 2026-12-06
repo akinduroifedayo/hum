@@ -20,9 +20,7 @@ export interface AiApi {
   setProvider(siteId: string, request: AiProviderRequest): Promise<AiResult>;
 }
 
-export function createAiApi(
-  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
-): AiApi {
+export function createAiApi(fetchImpl: api.Fetch = api.humFetch): AiApi {
   const call = api.createCaller(fetchImpl, parseAiSettingsError);
   const path = (siteId: string, rest = "") =>
     `/api/sites/${encodeURIComponent(siteId)}/ai${rest}`;

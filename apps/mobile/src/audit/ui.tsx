@@ -9,15 +9,16 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { OptionSheet } from "../asset-types/ui";
 import { stateTag } from "../locations/view.ts";
+import { useBack } from "../shell/back-handler.ts";
+import { useBottomInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { toneColors } from "../shell/parts";
 import type { Tone } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Banner, BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
+import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import type { AuditApi } from "./api.ts";
 import { activity as activityCopy, entry as entryCopy, trail } from "./copy.ts";
 import type { LocalEdit } from "./local.ts";
@@ -59,11 +60,13 @@ export interface AuditAccess {
   online: boolean;
   /** `See the audit trail on a record` at this site. */
   maySee: boolean;
+  /** `humWrites` now: each write Hum answers loads every record's Activity again. */
+  writes: number;
   /** Manager and Admin: `Open in audit trail` on a record. */
   onOpenTrail: ((record: RecordPick) => void) | null;
   /** Opens the record through the shell, if it is available here. */
   openRecord?: (entry: AuditEntryView) => (() => void) | undefined;
-  /** This phone's queued and refused changes to one record. */
+  /** This phone's queued and refused changes to one record; a new function when they change. */
   localEdits: (table: AuditTable, id: string) => LocalEdit[];
   onLost: (error: "signed_out" | "session_ended") => void;
 }
@@ -150,7 +153,7 @@ function Value({
   strong: boolean;
   full: boolean;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const [open, setOpen] = useState(false);
   if (value === null)
     return (
@@ -170,7 +173,7 @@ function Value({
         type="body"
         mono={mono}
         color={strong ? colors.textPrimary : colors.textSecondary}
-        numberOfLines={open ? undefined : 3}
+        lines={open ? undefined : { normal: 3, large: "wrap" }}
         style={
           strong
             ? mono && platform === "android"
@@ -181,7 +184,7 @@ function Value({
       >
         {value}
       </HumText>
-      {full && long && !open ? (
+      {full && long && !open && fontScale < largeTextScale ? (
         <Press
           label={entryCopy.showFull}
           onPress={() => setOpen(true)}
@@ -383,7 +386,7 @@ export function EntryRow({
           <HumText
             type="body"
             color={colors.textPrimary}
-            numberOfLines={1}
+            lines={{ normal: 1, large: "wrap" }}
             style={match ? styles.strong : null}
           >
             {entry.code ? (
@@ -394,7 +397,11 @@ export function EntryRow({
             {entry.name}
           </HumText>
         ) : null}
-        <HumText type="body" color={colors.textSecondary} numberOfLines={1}>
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          lines={{ normal: 1, large: "wrap" }}
+        >
           {meta}
         </HumText>
         {shown.map((field) => (
@@ -411,7 +418,11 @@ export function EntryRow({
           </HumText>
         ) : null}
         {entry.reason ? (
-          <HumText type="body" color={colors.textSecondary} numberOfLines={3}>
+          <HumText
+            type="body"
+            color={colors.textSecondary}
+            lines={{ normal: 3, large: "wrap" }}
+          >
             {quoted}
           </HumText>
         ) : null}
@@ -672,7 +683,12 @@ export function Chip({
           <Icon name={icon} size={14} color={colors.textPrimary} />
         ) : null}
         {name !== undefined && count !== undefined ? (
-          <HumText type="body" color={colors.textPrimary} numberOfLines={1}>
+          <HumText
+            type="body"
+            color={colors.textPrimary}
+            // Chips never wrap; at large text the kinds become one menu.
+            lines={{ normal: 1, large: 1 }}
+          >
             <HumText
               type="body"
               color={colors.textPrimary}
@@ -688,7 +704,8 @@ export function Chip({
           <HumText
             type="body"
             color={colors.textPrimary}
-            numberOfLines={1}
+            // Chips never wrap; at large text the kinds become one menu.
+            lines={{ normal: 1, large: 1 }}
             style={chosen ? styles.strong : styles.medium}
           >
             {label}
@@ -723,13 +740,15 @@ export interface RecordActivity extends Pages {
   setKind: (kind: string | null) => void;
 }
 
+/**
+ * One record's Activity. It loads again whenever Hum answers a write
+ * (`access.writes`) and reads this phone's own edits again with `localEdits`,
+ * so a screen passes nothing more.
+ */
 export function useRecordActivity(
   access: AuditAccess | null,
   table: AuditTable,
   recordId: string,
-  /** Changes when the phone's store does, so its own queued edits read again. */
-  revision = 0,
-  version?: number,
 ): RecordActivity {
   const [kind, setKind] = useState<string | null>(null);
   const filter = useMemo(
@@ -746,19 +765,15 @@ export function useRecordActivity(
       onLost: access?.onLost ?? (() => {}),
     },
     filter,
-    version,
+    access?.writes ?? 0,
   );
   const allKey = filterKey({ table, record: recordId });
   const cachedAll = scope ? auditMemory.read(scope, allKey) : null;
-  const all =
-    version === undefined
-      ? (cachedAll?.total ?? null)
-      : recordActivityTotal(pages.trail, kind !== null, cachedAll);
+  const all = recordActivityTotal(pages.trail, kind !== null, cachedAll);
   const localEdits = access?.localEdits;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks the phone's own writes
   const local = useMemo(
     () => (localEdits ? localEdits(table, recordId) : []),
-    [localEdits, table, recordId, revision],
+    [localEdits, table, recordId],
   );
   return {
     ...pages,
@@ -1089,7 +1104,7 @@ export function EntryScreen({
   onBack: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const role = roleText(entry);
   useBack(onBack);
@@ -1107,6 +1122,7 @@ export function EntryScreen({
     >
       <View style={[styles.fill, { backgroundColor: background }]}>
         <ScreenBar
+          kind="screen"
           title={entryCopy.title}
           leading={
             ios ? (
@@ -1127,7 +1143,7 @@ export function EntryScreen({
         <ScrollView
           contentContainerStyle={[
             styles.detail,
-            { paddingBottom: insets.bottom + spacing["3xl"] },
+            { paddingBottom: bottomInset + spacing["3xl"] },
           ]}
         >
           <HumText
@@ -1228,7 +1244,7 @@ export function EntryScreen({
               <HumText
                 type="body"
                 color={colors.textPrimary}
-                numberOfLines={1}
+                lines={{ normal: 1, large: "wrap" }}
                 style={[styles.strong, styles.centre]}
               >
                 {openLabel}

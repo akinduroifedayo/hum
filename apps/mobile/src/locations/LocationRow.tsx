@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, View, type ViewInstance } from "react-native";
 import { assetCopy } from "../assets/copy.ts";
 import { Icon } from "../shell/icons";
-import { largeTextScale, screenMargin } from "../shell/layout.ts";
+import { screenMargin } from "../shell/layout.ts";
 import { toneColors } from "../shell/parts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { locations, rowPill } from "./copy.ts";
@@ -62,9 +62,8 @@ export function LocationRow({
   onMenu?: (top: number | null) => void;
   onMessage?: (text: string) => void;
 }) {
-  const { colors, platform, fontScale, motion, reduceMotion } = useShell();
+  const { colors, platform, motion, reduceMotion } = useShell();
   const ios = platform === "ios";
-  const large = fontScale >= largeTextScale;
   const ref = useRef<ViewInstance>(null);
   const previousCode = useRef(row.code);
   const previousPill = useRef(row.pill);
@@ -135,7 +134,7 @@ export function LocationRow({
             <HumText
               type="body-large"
               color={colors.textPrimary}
-              numberOfLines={large ? undefined : 2}
+              lines={{ normal: 2, large: "wrap" }}
               style={styles.shrink}
             >
               {row.name}
@@ -169,7 +168,7 @@ export function LocationRow({
             <HumText
               type="meta"
               color={colors.textMuted}
-              numberOfLines={large ? undefined : 2}
+              lines={{ normal: 2, large: "wrap" }}
             >
               {path}
             </HumText>
