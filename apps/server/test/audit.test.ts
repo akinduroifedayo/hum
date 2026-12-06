@@ -406,6 +406,7 @@ describe("audit trail (#74, Foundation rule 13)", () => {
       "State and moves": 0,
       Flags: 0,
       Work: 0,
+      Documents: 0,
       Conflicts: 0,
     });
     assert.deepEqual(activity.body.entries[0]?.fields, [

@@ -1,0 +1,588 @@
+import {
+  type DocumentDetail,
+  type DocumentFile,
+  documentFileLine,
+  documentTextProblem,
+  documentViewOf,
+  MAX_DOCUMENT_NOTE,
+} from "@hum/session";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { humFetch } from "../api-call.ts";
+import type { DocumentsApi } from "../documents-api.ts";
+import { words } from "../documents-copy.ts";
+import { contentPath } from "../documents-model.ts";
+import { Icon } from "../shell/Icon.tsx";
+import { AddDocument } from "./AddDocument.tsx";
+
+type Panel = "history" | "note" | "archive" | null;
+
+const ZOOMS = [50, 75, 100, 125, 150, 200, 300] as const;
+
+/**
+ * A document page (149-17, 149-18, 149-22, 149-31, 149-33): the newest
+ * version, or one picked from history, opened inside Hum, with the actions
+ * the person's roles allow and nothing else.
+ */
+export function DocumentDialog({
+  api,
+  documentId,
+  notify,
+  onClose,
+}: {
+  api: DocumentsApi;
+  documentId: string;
+  notify: (text: string, done?: boolean) => void;
+  /** `changed`: the list behind should load again. */
+  onClose: (changed: boolean) => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [detail, setDetail] = useState<DocumentDetail | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [uploading, setUploading] = useState(false);
+  const changed = useRef(false);
+
+  const load = useCallback(async () => {
+    setFailed(false);
+    const result = await api.detail(documentId);
+    if (result.ok) setDetail(result.value);
+    else setFailed(true);
+  }, [api, documentId]);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    const returnTo =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => returnTo?.focus();
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const close = () => onClose(changed.current);
+  const newest = detail?.versions[0] ?? null;
+  const file = detail?.versions.find((v) => v.id === picked) ?? newest ?? null;
+  const archived = detail?.archived_at != null;
+  const powers = detail?.powers;
+  const update = (next: DocumentDetail) => {
+    changed.current = true;
+    setDetail(next);
+  };
+
+  return (
+    <dialog
+      ref={ref}
+      className="doc-dialog doc-page"
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (panel) setPanel(null);
+        else close();
+      }}
+    >
+      <header className="doc-page-head">
+        <div className="doc-page-title">
+          <h2 id={titleId} className="hum-type-title-section">
+            {detail?.title ?? words.documents}
+          </h2>
+          {file ? (
+            <p className="doc-meta hum-type-telemetry">
+              {documentFileLine(file)}
+              {file.id === newest?.id ? (
+                <span className="doc-tag">{words.newest}</span>
+              ) : null}
+              {archived ? (
+                <span className="doc-tag doc-tag--muted">{words.archived}</span>
+              ) : null}
+            </p>
+          ) : null}
+        </div>
+        <div className="doc-page-actions">
+          {file ? (
+            <a
+              className="hum-btn hum-btn--secondary"
+              href={contentPath(file.id, true)}
+              download={file.file_name}
+            >
+              <Icon id="download" size={16} />
+              {words.download}
+            </a>
+          ) : null}
+          {detail ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              aria-expanded={panel === "history"}
+              onClick={() => setPanel(panel === "history" ? null : "history")}
+            >
+              <Icon id="history" size={16} />
+              {words.versionHistory}
+            </button>
+          ) : null}
+          {powers?.note && !archived && newest ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              aria-expanded={panel === "note"}
+              onClick={() => setPanel(panel === "note" ? null : "note")}
+            >
+              <Icon id="flag" size={16} />
+              {words.markNeedsUpdate}
+            </button>
+          ) : null}
+          {powers?.edit && !archived ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={() => setUploading(true)}
+            >
+              <Icon id="plus" size={16} />
+              {words.uploadNewVersion}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary doc-close"
+            aria-label={words.close}
+            onClick={close}
+          >
+            <Icon id="close" size={16} />
+          </button>
+        </div>
+      </header>
+      <div className="doc-page-body">
+        <div className="doc-viewer-lane">
+          {failed && !detail ? (
+            <Retry text={words.viewerFailed} onRetry={() => void load()} />
+          ) : file ? (
+            <Viewer key={file.id} file={file} />
+          ) : (
+            <div className="doc-viewer-skeleton" aria-busy="true">
+              <span className="doc-sr">{words.viewerLoading}</span>
+            </div>
+          )}
+        </div>
+        {detail ? (
+          <aside className="doc-side">
+            {archived ? (
+              <p className="doc-note-box">{words.archivedNote}</p>
+            ) : null}
+            {detail.notes.length > 0 ? <Notes detail={detail} /> : null}
+            {panel === "history" ? (
+              <History
+                detail={detail}
+                shown={file?.id ?? null}
+                onPick={(v) => setPicked(v.id)}
+              />
+            ) : null}
+            {panel === "note" && newest ? (
+              <NoteForm
+                onSend={async (note) => {
+                  const result = await api.note(documentId, {
+                    version_id: file?.id ?? newest.id,
+                    note,
+                  });
+                  if (!result.ok) {
+                    const e = result.error;
+                    return e.error === "invalid" && "problem" in e
+                      ? words.problems[e.problem]("note")
+                      : words.noteFailed;
+                  }
+                  update(result.value);
+                  setPanel(null);
+                  notify(words.noteSent, true);
+                  return null;
+                }}
+                onCancel={() => setPanel(null)}
+              />
+            ) : null}
+            {powers?.edit && !archived ? (
+              panel === "archive" ? (
+                <ArchiveConfirm
+                  title={detail.title}
+                  onCancel={() => setPanel(null)}
+                  onArchive={async () => {
+                    const result = await api.archive(documentId);
+                    if (!result.ok) return words.archiveFailed;
+                    changed.current = true;
+                    notify(words.archivedToast(detail.title), true);
+                    onClose(true);
+                    return null;
+                  }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="doc-text-action doc-archive"
+                  onClick={() => setPanel("archive")}
+                >
+                  <Icon id="archive" size={16} />
+                  {words.archive}
+                </button>
+              )
+            ) : null}
+          </aside>
+        ) : null}
+      </div>
+      {uploading && detail ? (
+        <AddDocument
+          version={{ title: detail.title }}
+          maxBytes={detail.max_file_bytes}
+          ports={() => api.uploadTo({ kind: "version", documentId })}
+          onClose={async (title) => {
+            setUploading(false);
+            if (!title) return;
+            changed.current = true;
+            setPicked(null);
+            const result = await api.detail(documentId);
+            if (result.ok) {
+              setDetail(result.value);
+              const n = result.value.versions[0]?.number;
+              if (n) notify(words.newVersionAdded(n), true);
+            }
+          }}
+        />
+      ) : null}
+    </dialog>
+  );
+}
+
+function Retry({ text, onRetry }: { text: string; onRetry: () => void }) {
+  return (
+    <div className="doc-viewer-error" role="status">
+      <Icon id="alert" size={18} />
+      <span>{text}</span>
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        onClick={onRetry}
+      >
+        {words.tryAgain}
+      </button>
+    </div>
+  );
+}
+
+/** PDFs use the browser's own viewer (page, fit and zoom); images get Fit and zoom here. */
+function Viewer({ file }: { file: DocumentFile }) {
+  const view = documentViewOf(file.mime_type);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [pdfReady, setPdfReady] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const [zoom, setZoom] = useState<number | "fit">("fit");
+  const src = retryCount
+    ? `${contentPath(file.id)}?try=${retryCount}`
+    : contentPath(file.id);
+  const retry = () => {
+    setFailed(false);
+    setLoaded(false);
+    setPdfReady(false);
+    setRetryCount((n) => n + 1);
+  };
+
+  useEffect(() => {
+    if (view !== "pdf") return;
+    const request = new AbortController();
+    void humFetch(src, {
+      method: "HEAD",
+      headers: { range: "bytes=0-0" },
+      signal: request.signal,
+    })
+      .then((response) => {
+        if (
+          response.ok &&
+          response.headers.get("content-type") === "application/pdf"
+        )
+          setPdfReady(true);
+        else setFailed(true);
+      })
+      .catch(() => {
+        if (!request.signal.aborted) setFailed(true);
+      });
+    return () => request.abort();
+  }, [src, view]);
+
+  if (view === "download")
+    return (
+      <div className="doc-download-only">
+        <Icon id="doc" size={24} />
+        <p className="doc-title">{file.file_name}</p>
+        <p className="doc-muted">{words.downloadOnly}</p>
+        <a
+          className="hum-btn"
+          href={contentPath(file.id, true)}
+          download={file.file_name}
+        >
+          <Icon id="download" size={16} />
+          {words.download}
+        </a>
+      </div>
+    );
+
+  if (view === "pdf")
+    return (
+      <div className="doc-viewer">
+        {failed ? <Retry text={words.viewerFailed} onRetry={retry} /> : null}
+        {loaded || failed ? null : (
+          <div className="doc-viewer-skeleton" aria-hidden="true" />
+        )}
+        {pdfReady && !failed ? (
+          <iframe
+            className="doc-pdf"
+            title={file.file_name}
+            src={`${src}#view=FitH`}
+            onLoad={() => setLoaded(true)}
+            onError={() => setFailed(true)}
+          />
+        ) : null}
+      </div>
+    );
+
+  const index =
+    zoom === "fit" ? -1 : ZOOMS.indexOf(zoom as (typeof ZOOMS)[number]);
+  const step = (by: 1 | -1) => {
+    const from = index === -1 ? ZOOMS.indexOf(100) : index;
+    const next = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, from + by))];
+    if (next) setZoom(next);
+  };
+  return (
+    <div className="doc-viewer doc-viewer--image">
+      <div className="doc-zoom" role="toolbar" aria-label={file.file_name}>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          aria-pressed={zoom === "fit"}
+          onClick={() => setZoom("fit")}
+        >
+          {words.fit}
+        </button>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          aria-label={words.zoomOut}
+          onClick={() => step(-1)}
+        >
+          −
+        </button>
+        <span className="hum-type-telemetry doc-zoom-level" aria-live="polite">
+          {zoom === "fit" ? words.fit : words.zoomLevel(zoom)}
+        </span>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          aria-label={words.zoomIn}
+          onClick={() => step(1)}
+        >
+          +
+        </button>
+      </div>
+      <div className="doc-image-frame">
+        {failed ? (
+          <Retry text={words.viewerFailed} onRetry={retry} />
+        ) : (
+          <>
+            {loaded ? null : (
+              <div className="doc-viewer-skeleton" aria-hidden="true" />
+            )}
+            <img
+              className={
+                zoom === "fit" ? "doc-image doc-image--fit" : "doc-image"
+              }
+              style={zoom === "fit" ? undefined : { width: `${zoom}%` }}
+              src={src}
+              alt={file.file_name}
+              onLoad={() => setLoaded(true)}
+              onError={() => setFailed(true)}
+            />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Notes({ detail }: { detail: DocumentDetail }) {
+  return (
+    <section
+      className="doc-note-box doc-note-box--open"
+      aria-label={words.needsUpdate}
+    >
+      <p className="doc-note-head">
+        <span className="doc-badge">{words.needsUpdate}</span>
+        <span>{words.notesTitle(detail.notes.length)}</span>
+      </p>
+      <ul className="doc-notes">
+        {detail.notes.map((n) => (
+          <li key={n.id}>
+            <p className="doc-note-text">{n.note}</p>
+            <p className="doc-meta hum-type-telemetry">
+              {words.noteAgainst(n.version_number, n.created_by_name)}
+            </p>
+          </li>
+        ))}
+      </ul>
+      <p className="doc-muted">{words.notesSettle}</p>
+    </section>
+  );
+}
+
+function History({
+  detail,
+  shown,
+  onPick,
+}: {
+  detail: DocumentDetail;
+  shown: string | null;
+  onPick: (file: DocumentFile) => void;
+}) {
+  const headingId = useId();
+  return (
+    <section className="doc-history" aria-labelledby={headingId}>
+      <h3 id={headingId} className="hum-type-meta">
+        {words.versionHistory}
+      </h3>
+      <ul className="doc-rows">
+        {detail.versions.map((v, i) => (
+          <li key={v.id} className="doc-row">
+            <button
+              type="button"
+              className="doc-row-main"
+              aria-current={v.id === shown ? "true" : undefined}
+              aria-label={words.openVersion(v.number)}
+              onClick={() => onPick(v)}
+            >
+              <span className="doc-version hum-type-telemetry">
+                {words.version(v.number)}
+              </span>
+              <span className="doc-text">
+                <span className="doc-title">{v.file_name}</span>
+                <span className="doc-meta hum-type-telemetry">
+                  {words.versionBy(
+                    v,
+                    new Date(v.verified_at).toLocaleDateString(),
+                  )}
+                </span>
+              </span>
+              {i === 0 ? <span className="doc-tag">{words.newest}</span> : null}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function NoteForm({
+  onSend,
+  onCancel,
+}: {
+  /** Answers the problem to show, or null once sent. */
+  onSend: (note: string) => Promise<string | null>;
+  onCancel: () => void;
+}) {
+  const fieldId = useId();
+  const [note, setNote] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  return (
+    <form
+      className="doc-note-form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const local = documentTextProblem(note, MAX_DOCUMENT_NOTE);
+        if (local) return setProblem(words.problems[local]("note"));
+        setSending(true);
+        setProblem(await onSend(note));
+        setSending(false);
+      }}
+    >
+      <label htmlFor={fieldId} className="hum-label">
+        {words.noteLabel}
+      </label>
+      <textarea
+        id={fieldId}
+        className="hum-input doc-textarea"
+        value={note}
+        rows={4}
+        // biome-ignore lint/a11y/noAutofocus: the person just asked to write a note
+        autoFocus
+        aria-invalid={problem !== null}
+        aria-describedby={`${fieldId}-help`}
+        onChange={(e) => {
+          setNote(e.target.value);
+          setProblem(null);
+        }}
+      />
+      <p
+        id={`${fieldId}-help`}
+        className={problem ? "hum-field-error" : "doc-muted"}
+      >
+        {problem ?? words.noteHelp}
+      </p>
+      <div className="doc-dialog-actions">
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={onCancel}
+        >
+          {words.cancel}
+        </button>
+        <button type="submit" className="hum-btn" disabled={sending}>
+          {words.sendNote}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function ArchiveConfirm({
+  title,
+  onArchive,
+  onCancel,
+}: {
+  title: string;
+  onArchive: () => Promise<string | null>;
+  onCancel: () => void;
+}) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <section
+      className="doc-confirm"
+      role="alertdialog"
+      aria-label={words.archiveTitle}
+    >
+      <p className="doc-title">{words.archiveTitle}</p>
+      <p className="doc-muted">{words.archiveBody(title)}</p>
+      {problem ? <p className="hum-field-error">{problem}</p> : null}
+      <div className="doc-dialog-actions">
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={onCancel}
+        >
+          {words.cancel}
+        </button>
+        <button
+          type="button"
+          className="hum-btn"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setProblem(await onArchive());
+            setBusy(false);
+          }}
+        >
+          {words.archive}
+        </button>
+      </div>
+    </section>
+  );
+}

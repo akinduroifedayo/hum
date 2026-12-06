@@ -342,6 +342,7 @@ describe("audit entries", () => {
         ["State and moves", 0],
         ["Flags", 0],
         ["Work", 0],
+        ["Documents", 0],
         ["Conflicts", 1],
       ],
     );
@@ -355,7 +356,7 @@ describe("audit entries", () => {
     );
     assert.deepEqual(
       kindChips("asset_type", {}, 0).map((c) => c.label),
-      ["All", "Fields", "Defaults and drawing", "Archive"],
+      ["All", "Fields", "Defaults and drawing", "Archive", "Documents"],
     );
     assert.equal(validKind("person", "Flags"), null);
     assert.equal(validKind("asset", "Flags"), "Flags");

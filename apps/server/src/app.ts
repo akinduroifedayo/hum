@@ -11,6 +11,10 @@ import {
   type AuthError,
   assetCommandKinds,
   type Client,
+  DOCUMENT_REFUSALS,
+  type DocumentError,
+  type DocumentRefusal,
+  documentViewOf,
   FLAG_REFUSALS,
   type FlagError,
   type FlagRefusal,
@@ -85,6 +89,12 @@ import {
 import type { AuditService } from "./audit.ts";
 import type { AuthService, Identity } from "./auth.ts";
 import type { ConflictsService } from "./conflicts.ts";
+import {
+  type DocumentsService,
+  readDocumentFile,
+  readDocumentNote,
+  readNewDocument,
+} from "./documents.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import type { LabelsService } from "./labels.ts";
@@ -249,6 +259,29 @@ const MEDIA_STATUS = {
 /** A media part's path; the one write that carries raw bytes, not JSON. */
 const MEDIA_PART_PATH = /^\/api\/media\/[^/]+\/parts\/[^/]+$/;
 
+const DOCUMENT_STATUS = {
+  ...(Object.fromEntries(DOCUMENT_REFUSALS.map((r) => [r, 409])) as Record<
+    DocumentRefusal,
+    409
+  >),
+  file_too_large: 413,
+  document_unknown: 404,
+  document_owner_missing: 404,
+  document_version_unknown: 404,
+  part_out_of_range: 400,
+  part_size_wrong: 400,
+  part_hash_wrong: 400,
+  document_digest_mismatch: 422,
+  version_taken: 409,
+  invalid: 400,
+  bad_request: 400,
+  not_allowed: 403,
+  not_found: 404,
+} as const satisfies Record<DocumentError["error"], ContentfulStatusCode>;
+
+/** A document version's part: raw bytes like a media part (#172). */
+const DOCUMENT_PART_PATH = /^\/api\/document-versions\/[^/]+\/parts\/[^/]+$/;
+
 /**
  * One `bytes=start-end` range of a file `size` long, end inclusive and at
  * most `MAX_RANGE_BYTES`; null with no Range header, "unsatisfiable" when
@@ -272,6 +305,17 @@ export function rangeOf(
   }
   if (start >= size || start > end) return "unsatisfiable";
   return { start, end: Math.min(end, start + MAX_RANGE_BYTES - 1) };
+}
+
+/** `inline` or `attachment`, with the file's name for a browser's Save. */
+export function contentDisposition(inline: boolean, fileName: string): string {
+  const ascii = fileName.replace(/[^\x20-\x7e]|["\\]/g, "_");
+  return `${inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(
+    fileName,
+  ).replace(
+    /['()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+  )}`;
 }
 
 const LABEL_STATUS = {
@@ -551,6 +595,8 @@ export function createApp({
     workOrders?: WorkOrdersService;
     /** Without it, the media routes don't exist. */
     media?: MediaService;
+    /** Without it, the document routes don't exist. */
+    documents?: DocumentsService;
   };
 }) {
   const app = new Hono();
@@ -578,6 +624,7 @@ export function createApp({
     flags,
     workOrders,
     media,
+    documents,
   } = services;
 
   app.use("/api/*", csrf());
@@ -589,7 +636,8 @@ export function createApp({
       !/^application\/json\b/i.test(type) &&
       !(
         c.req.method === "PUT" &&
-        MEDIA_PART_PATH.test(c.req.path) &&
+        (MEDIA_PART_PATH.test(c.req.path) ||
+          DOCUMENT_PART_PATH.test(c.req.path)) &&
         /^application\/octet-stream\b/i.test(type)
       )
     )
@@ -1295,6 +1343,148 @@ export function createApp({
       if ("answer" in req) return req.answer;
       const result = await media.remove(req.personId, req.id);
       return "error" in result ? mediaError(c, result) : c.json(result);
+    });
+  }
+
+  if (documents) {
+    const documentError = (c: Context, error: DocumentError) =>
+      c.json(error, DOCUMENT_STATUS[error.error]);
+
+    const documentRequest = async (c: Context) => {
+      const who = await identify(c);
+      if (!who.ok) return { answer: deny(c, who.error, 401) };
+      const id = c.req.param("id") ?? "";
+      if (!UUID.test(id))
+        return { answer: documentError(c, { error: "not_found" }) };
+      return { personId: who.identity.person_id, id: id.toLowerCase() };
+    };
+    const answer = (
+      c: Context,
+      result: object | DocumentError,
+      status: 200 | 201 = 200,
+    ) =>
+      "error" in result
+        ? documentError(c, result as DocumentError)
+        : c.json(result, status);
+
+    app.get("/api/assets/:id/documents", async (c) => {
+      const req = await documentRequest(c);
+      if ("answer" in req) return req.answer;
+      return answer(c, await documents.forAsset(req.personId, req.id));
+    });
+    for (const [path, kind] of [
+      ["/api/locations/:id/documents", "location"],
+      ["/api/asset-types/:id/documents", "asset_type"],
+    ] as const)
+      app.get(path, async (c) => {
+        const req = await documentRequest(c);
+        if ("answer" in req) return req.answer;
+        return answer(c, await documents.forOwner(req.personId, kind, req.id));
+      });
+
+    app.post("/api/documents", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const input = readNewDocument(await readBody(c));
+      if ("error" in input) return documentError(c, input);
+      const result = await documents.create(who.identity.person_id, input);
+      if ("error" in result) return documentError(c, result);
+      return c.json(result.upload, result.created ? 201 : 200);
+    });
+
+    app.get("/api/documents/:id", async (c) => {
+      const req = await documentRequest(c);
+      if ("answer" in req) return req.answer;
+      return answer(c, await documents.detail(req.personId, req.id));
+    });
+
+    app.post("/api/documents/:id/versions", async (c) => {
+      const req = await documentRequest(c);
+      if ("answer" in req) return req.answer;
+      const file = readDocumentFile(await readBody(c));
+      if (!file) return documentError(c, { error: "bad_request" });
+      const result = await documents.addVersion(req.personId, req.id, file);
+      if ("error" in result) return documentError(c, result);
+      return c.json(result.upload, result.created ? 201 : 200);
+    });
+
+    app.post("/api/documents/:id/archive", async (c) => {
+      const req = await documentRequest(c);
+      if ("answer" in req) return req.answer;
+      return answer(c, await documents.archive(req.personId, req.id));
+    });
+
+    app.post("/api/documents/:id/notes", async (c) => {
+      const req = await documentRequest(c);
+      if ("answer" in req) return req.answer;
+      const input = readDocumentNote(await readBody(c));
+      if ("error" in input) return documentError(c, input);
+      return answer(c, await documents.note(req.personId, req.id, input), 201);
+    });
+
+    app.get("/api/document-versions/:id/parts", async (c) => {
+      c.header("Cache-Control", "no-store");
+      const req = await documentRequest(c);
+      if ("answer" in req) return req.answer;
+      return answer(c, await documents.parts(req.personId, req.id));
+    });
+
+    app.put(
+      "/api/document-versions/:id/parts/:index",
+      bodyLimit({
+        maxSize: MAX_MEDIA_PART_BYTES,
+        onError: (c) => c.json({ error: "part_size_wrong" }, 400),
+      }),
+      async (c) => {
+        const req = await documentRequest(c);
+        if ("answer" in req) return req.answer;
+        const index = c.req.param("index");
+        const sha256 = c.req.header("x-hum-part-sha256") ?? "";
+        if (!/^\d{1,9}$/.test(index) || !/^[0-9a-f]{64}$/.test(sha256))
+          return documentError(c, { error: "bad_request" });
+        const bytes = new Uint8Array(await c.req.arrayBuffer());
+        return answer(
+          c,
+          await documents.putPart(
+            req.personId,
+            req.id,
+            Number(index),
+            bytes,
+            sha256,
+          ),
+        );
+      },
+    );
+
+    app.get("/api/document-versions/:id/content", async (c) => {
+      const req = await documentRequest(c);
+      if ("answer" in req) return req.answer;
+      const file = await documents.content(req.personId, req.id);
+      if ("error" in file) return documentError(c, file);
+      // Doc rule 3: PDFs and images open inside Hum; anything else, and
+      // anything asked for as a download, saves as a file.
+      const inline =
+        documentViewOf(file.mime_type) !== "download" &&
+        c.req.query("download") === undefined;
+      c.header("Content-Type", file.mime_type);
+      c.header(
+        "Content-Disposition",
+        contentDisposition(inline, file.file_name),
+      );
+      c.header("X-Content-Type-Options", "nosniff");
+      c.header("Cache-Control", "private, no-cache");
+      c.header("Accept-Ranges", "bytes");
+      c.header("ETag", `"${file.digest}"`);
+      const range = rangeOf(c.req.header("range"), file.byte_size);
+      if (range === "unsatisfiable") {
+        c.header("Content-Range", `bytes */${file.byte_size}`);
+        return c.body(null, 416);
+      }
+      const { start, end } = range ?? { start: 0, end: file.byte_size - 1 };
+      const bytes = await documents.read(file.id, start, end);
+      if (range)
+        c.header("Content-Range", `bytes ${start}-${end}/${file.byte_size}`);
+      return c.body(new Uint8Array(bytes), range ? 206 : 200);
     });
   }
 

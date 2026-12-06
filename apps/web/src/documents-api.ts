@@ -1,0 +1,321 @@
+import {
+  type AssetDocuments,
+  type DocumentDetail,
+  type DocumentError,
+  type DocumentFile,
+  type DocumentFileInput,
+  type DocumentGroup,
+  type DocumentOwner,
+  type DocumentOwnerKind,
+  type DocumentPowers,
+  type DocumentSummary,
+  type DocumentUpload,
+  documentOwnerKinds,
+  documentSources,
+  isDocumentRefusal,
+  type MediaParts,
+  type OwnerDocuments,
+} from "@hum/session";
+import * as api from "./api-call.ts";
+import type { UploadPorts } from "./documents-model.ts";
+
+export type DocumentsFailure = api.Failure<DocumentError>;
+export type DocumentsResult<T> = api.Result<T, DocumentError>;
+
+export interface DocumentsApi {
+  forAsset(assetId: string): Promise<DocumentsResult<AssetDocuments>>;
+  forOwner(
+    kind: "location" | "asset_type",
+    id: string,
+  ): Promise<DocumentsResult<OwnerDocuments>>;
+  detail(id: string): Promise<DocumentsResult<DocumentDetail>>;
+  /** Ports for a new document on `owner`, or a new version of `documentId`. */
+  uploadTo(
+    target:
+      | {
+          kind: "new";
+          owner: { kind: DocumentOwnerKind; id: string };
+          title: string;
+        }
+      | { kind: "version"; documentId: string },
+  ): UploadPorts<DocumentsFailure>;
+  archive(id: string): Promise<DocumentsResult<DocumentDetail>>;
+  note(
+    id: string,
+    input: { version_id: string; note: string },
+  ): Promise<DocumentsResult<DocumentDetail>>;
+}
+
+class BadAnswer extends Error {}
+
+function object(value: unknown): Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    throw new BadAnswer();
+  return value as Record<string, unknown>;
+}
+
+function text(value: unknown): string {
+  if (typeof value !== "string") throw new BadAnswer();
+  return value;
+}
+
+function count(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new BadAnswer();
+  return value;
+}
+
+function list<T>(value: unknown, item: (v: unknown) => T): T[] {
+  if (!Array.isArray(value)) throw new BadAnswer();
+  return value.map(item);
+}
+
+function nullable<T>(value: unknown, item: (v: unknown) => T): T | null {
+  return value === null ? null : item(value);
+}
+
+function powersOf(value: unknown): DocumentPowers {
+  const v = object(value);
+  if (
+    typeof v.open !== "boolean" ||
+    typeof v.edit !== "boolean" ||
+    typeof v.note !== "boolean"
+  )
+    throw new BadAnswer();
+  return { open: v.open, edit: v.edit, note: v.note };
+}
+
+function ownerOf(value: unknown): DocumentOwner {
+  const v = object(value);
+  if (!(documentOwnerKinds as readonly unknown[]).includes(v.kind))
+    throw new BadAnswer();
+  return {
+    kind: v.kind as DocumentOwnerKind,
+    id: text(v.id),
+    name: text(v.name),
+  };
+}
+
+function fileOf(value: unknown): DocumentFile {
+  const v = object(value);
+  return {
+    id: text(v.id),
+    number: count(v.number),
+    file_name: text(v.file_name),
+    mime_type: text(v.mime_type),
+    byte_size: count(v.byte_size),
+    verified_at: text(v.verified_at),
+    created_by_name: text(v.created_by_name),
+  };
+}
+
+function summaryOf(value: unknown): DocumentSummary {
+  const v = object(value);
+  return {
+    id: text(v.id),
+    title: text(v.title),
+    owner: ownerOf(v.owner),
+    newest: fileOf(v.newest),
+    open_notes: nullable(v.open_notes, count),
+    archived_at: nullable(v.archived_at, text),
+  };
+}
+
+function groupOf(value: unknown): DocumentGroup {
+  const v = object(value);
+  if (!(documentSources as readonly unknown[]).includes(v.source))
+    throw new BadAnswer();
+  return {
+    source: v.source as DocumentGroup["source"],
+    documents: list(v.documents, summaryOf),
+  };
+}
+
+export function parseAssetDocuments(body: unknown): AssetDocuments {
+  const v = object(body);
+  return {
+    groups: list(v.groups, groupOf),
+    count: count(v.count),
+    powers: powersOf(v.powers),
+    max_file_bytes: count(v.max_file_bytes),
+  };
+}
+
+export function parseOwnerDocuments(body: unknown): OwnerDocuments {
+  const v = object(body);
+  return {
+    owner: ownerOf(v.owner),
+    documents: list(v.documents, summaryOf),
+    powers: powersOf(v.powers),
+    max_file_bytes: count(v.max_file_bytes),
+  };
+}
+
+export function parseDocumentDetail(body: unknown): DocumentDetail {
+  const v = object(body);
+  return {
+    id: text(v.id),
+    title: text(v.title),
+    owner: ownerOf(v.owner),
+    archived_at: nullable(v.archived_at, text),
+    versions: list(v.versions, fileOf),
+    notes: list(v.notes, (n) => {
+      const note = object(n);
+      return {
+        id: text(note.id),
+        note: text(note.note),
+        version_number: count(note.version_number),
+        created_at: text(note.created_at),
+        created_by_name: text(note.created_by_name),
+      };
+    }),
+    powers: powersOf(v.powers),
+    max_file_bytes: count(v.max_file_bytes),
+  };
+}
+
+function parseUpload(body: unknown): DocumentUpload {
+  const v = object(body);
+  return {
+    document_id: text(v.document_id),
+    version_id: text(v.version_id),
+    part_size: count(v.part_size),
+    part_count: count(v.part_count),
+  };
+}
+
+function parseParts(body: unknown): MediaParts {
+  const v = object(body);
+  return {
+    received: list(v.received, count),
+    verified_at: nullable(v.verified_at, text),
+  };
+}
+
+export function parseDocumentError(body: unknown): DocumentError | null {
+  if (body === null || typeof body !== "object") return null;
+  const b = body as Record<string, unknown>;
+  const error = b.error;
+  if (error === "invalid") {
+    if (
+      (b.field === "title" || b.field === "note") &&
+      (b.problem === "required" || b.problem === "too_long")
+    )
+      return { error, field: b.field, problem: b.problem };
+    return null;
+  }
+  if (
+    error === "not_found" ||
+    error === "not_allowed" ||
+    error === "bad_request" ||
+    error === "version_taken"
+  )
+    return { error };
+  if (!isDocumentRefusal(error)) return null;
+  return typeof b.max_file_bytes === "number"
+    ? { error, max_file_bytes: b.max_file_bytes }
+    : { error };
+}
+
+const id = (value: string) => encodeURIComponent(value);
+
+export function createDocumentsApi(
+  fetchImpl: api.Fetch = api.humFetch,
+): DocumentsApi {
+  const call = api.createCaller(fetchImpl, parseDocumentError);
+
+  const parts = (versionId: string) =>
+    call(
+      `/api/document-versions/${id(versionId)}/parts`,
+      { method: "GET" },
+      parseParts,
+    );
+
+  async function put(
+    versionId: string,
+    index: number,
+    bytes: Uint8Array,
+    sha256: string,
+  ): Promise<DocumentsResult<MediaParts>> {
+    let res: Response;
+    try {
+      res = await fetchImpl(
+        `/api/document-versions/${id(versionId)}/parts/${index}`,
+        {
+          method: "PUT",
+          credentials: "same-origin",
+          headers: {
+            "content-type": "application/octet-stream",
+            "x-hum-part-sha256": sha256,
+          },
+          body: bytes as Uint8Array<ArrayBuffer>,
+        },
+      );
+    } catch {
+      return { ok: false, error: { error: "no_connection" } };
+    }
+    const body: unknown = await res.json().catch(() => undefined);
+    if (res.ok) {
+      try {
+        return { ok: true, value: parseParts(body) };
+      } catch {}
+    }
+    return {
+      ok: false,
+      error: parseDocumentError(body) ?? {
+        error: "server_error",
+        status: res.status,
+      },
+    };
+  }
+
+  const start =
+    (path: string, body: (meta: DocumentFileInput) => unknown) =>
+    (meta: DocumentFileInput) =>
+      call(path, { method: "POST", body: body(meta) }, parseUpload);
+
+  return {
+    forAsset: (assetId) =>
+      call(
+        `/api/assets/${id(assetId)}/documents`,
+        { method: "GET" },
+        parseAssetDocuments,
+      ),
+    forOwner: (kind, ownerId) =>
+      call(
+        `/api/${kind === "location" ? "locations" : "asset-types"}/${id(ownerId)}/documents`,
+        { method: "GET" },
+        parseOwnerDocuments,
+      ),
+    detail: (documentId) =>
+      call(
+        `/api/documents/${id(documentId)}`,
+        { method: "GET" },
+        parseDocumentDetail,
+      ),
+    uploadTo: (target) => ({
+      start:
+        target.kind === "new"
+          ? start("/api/documents", (file) => ({
+              owner: target.owner,
+              title: target.title,
+              file,
+            }))
+          : start(`/api/documents/${id(target.documentId)}/versions`, (m) => m),
+      parts,
+      put,
+    }),
+    archive: (documentId) =>
+      call(
+        `/api/documents/${id(documentId)}/archive`,
+        { method: "POST" },
+        parseDocumentDetail,
+      ),
+    note: (documentId, input) =>
+      call(
+        `/api/documents/${id(documentId)}/notes`,
+        { method: "POST", body: input },
+        parseDocumentDetail,
+      ),
+  };
+}

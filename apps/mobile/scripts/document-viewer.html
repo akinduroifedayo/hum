@@ -1,0 +1,70 @@
+<!doctype html>
+<!-- Generated with bundle-document-viewer.mjs. PDF.js is licensed under Apache-2.0. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src file:; font-src blob: data:; img-src blob: data:">
+<style>
+  body { margin: 0; }
+  canvas { display: block; margin: auto; }
+</style>
+<canvas aria-label="PDF page" role="img"></canvas>
+<!-- PDF.JS -->
+<script type="module">
+  const message = (data) => window.ReactNativeWebView.postMessage(JSON.stringify(data));
+  const canvas = document.querySelector("canvas");
+  let pdf;
+  let page = 1;
+  let zoom = 1;
+  let rendering = false;
+  async function draw() {
+    if (!pdf || rendering) return;
+    rendering = true;
+    try {
+      const current = await pdf.getPage(page);
+      const fit = document.documentElement.clientWidth / current.getViewport({ scale: 1 }).width;
+      const scale = fit * zoom;
+      const density = Math.min(devicePixelRatio || 1, 2);
+      const viewport = current.getViewport({ scale: scale * density });
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      canvas.style.width = `${viewport.width / density}px`;
+      canvas.style.height = `${viewport.height / density}px`;
+      await current.render({ canvas, viewport }).promise;
+      message({ page, pages: pdf.numPages });
+    } catch {
+      message({ error: true });
+    } finally {
+      rendering = false;
+    }
+  }
+  window.humPage = (direction) => {
+    if (!pdf || rendering) return;
+    page = Math.min(pdf.numPages, Math.max(1, page + direction));
+    window.scrollTo(0, 0);
+    void draw();
+  };
+  window.humZoom = (amount) => {
+    if (!pdf || rendering) return;
+    zoom = amount === 0 ? 1 : Math.min(4, Math.max(1, zoom + amount));
+    void draw();
+  };
+  const request = new XMLHttpRequest();
+  request.open("GET", "./source.pdf");
+  request.responseType = "arraybuffer";
+  request.onerror = () => message({ error: true });
+  request.onload = async () => {
+    try {
+      pdf = await globalThis.pdfjsLib.getDocument({
+        data: new Uint8Array(request.response),
+        isEvalSupported: false,
+        useWasm: false,
+      }).promise;
+      await draw();
+    } catch {
+      message({ error: true });
+    }
+  };
+  request.send();
+</script>
+</html>

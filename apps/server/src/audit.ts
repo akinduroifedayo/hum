@@ -105,11 +105,19 @@ const STALE_EXPORT_MS = 15 * 60 * 1000;
 export const OFFLINE_AFTER_MS = 60 * 1000;
 
 const SUBJECT_IS_PERSON = ["site_member", "login", "sign_in_failure"];
+/** A document's entries belong to its owner's Activity (#172). */
+const DOCUMENT_TABLES = ["document", "document_version", "document_note"];
+const DOCUMENT_TABLES_SQL = "('document', 'document_version', 'document_note')";
+/** The document an entry is about: the row itself, or the one its version or note is on. */
+const DOCUMENT_OWNER_SQL = `hum_document_owner(CASE WHEN e.table_name = 'document' THEN e.record_id
+  ELSE (e.after_value ->> 'document_id')::uuid END)`;
+
 const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
   "sync_conflict",
   "site_ai_setting",
   "site_priority_setting",
+  ...DOCUMENT_TABLES,
 ];
 /** Columns that are bookkeeping, never a field of the change. */
 const INTERNAL = [
@@ -157,12 +165,15 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'sync_change' THEN 'Conflicts and review'
   WHEN 'equipment_flag' THEN 'Flags'
   WHEN 'work_order' THEN 'Work orders' WHEN 'media' THEN 'Work orders'
+  WHEN 'document' THEN 'Documents' WHEN 'document_version' THEN 'Documents'
+  WHEN 'document_note' THEN 'Documents'
   ELSE 'People and roles' END`;
 
 /** The Activity kind of an entry; `changed` is its changed columns. */
 const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('work_order', 'media') THEN 'Work'
+  WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN 'Documents'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
   WHEN e.table_name = 'location' AND e.action = 'update' AND cardinality(e.changed) > 0
@@ -190,6 +201,9 @@ interface Viewer {
   /** Manages people at the site: sees emails and sign-in entries. */
   people: boolean;
 }
+
+const mayReadCompanyDocumentNotes = ({ company }: HeldRoles) =>
+  mayDo({ company, site: [] }, "editDocuments");
 
 interface Row {
   id: string;
@@ -264,6 +278,10 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   const me = sql.add(viewer.personId);
   const seesAll = sql.add(mayDo(viewer.held, "settleAnyConflict"));
   const handles = sql.add(mayDo(viewer.held, "handleEquipmentFlag"));
+  const editsSiteDocuments = sql.add(mayDo(viewer.held, "editDocuments"));
+  const editsCompanyDocuments = sql.add(
+    mayReadCompanyDocumentNotes(viewer.held),
+  );
   return `
   raw AS (
     SELECT e.*,
@@ -273,6 +291,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
              THEN 'person'
            WHEN e.table_name IN ('site_ai_setting', 'site_priority_setting') THEN 'site'
            WHEN e.table_name = 'media' THEN 'work_order'
+           WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).kind
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'table_name'
            WHEN e.table_name = 'sync_change' THEN coalesce(
              (SELECT x.table_name FROM sync_conflict x
@@ -284,6 +303,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ('site_ai_setting', 'site_priority_setting')
              THEN e.after_value ->> 'site_id'
            WHEN e.table_name = 'media' THEN e.after_value ->> 'work_order_id'
+           WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).id::text
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'record_id'
            WHEN e.table_name = 'sync_change' THEN coalesce(
              (SELECT x.record_id::text FROM sync_conflict x
@@ -297,10 +317,15 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       ) AS changed
     FROM audit_entry e
     WHERE e.organisation_id = ${org}::uuid
+      AND (e.table_name <> 'document_note'
+        OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean
+                ELSE ${editsSiteDocuments}::boolean END)
       AND ((e.site_id = ${site}::uuid
-            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'label_print', 'equipment_flag', 'work_order', 'media'))
+            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'label_print', 'equipment_flag', 'work_order', 'media',
+                                 'document', 'document_version', 'document_note'))
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
-        OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person'))
+        OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person',
+                                                   'document', 'document_version', 'document_note'))
         OR (${people}::boolean AND e.site_id IS NULL
             AND (
               (e.table_name = 'sign_in_failure' AND e.after_value ->> 'starts_lock' = 'true')
@@ -341,7 +366,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   ),
   entries AS (
     SELECT e.*, ${KIND_SQL} AS kind, ${ACTIVITY_SQL} AS activity, ${SOURCE_SQL} AS source_label,
-      e.table_name IN ('asset_type', 'organisation') AS company_wide,
+      (e.table_name IN ('asset_type', 'organisation')
+       OR (e.site_id IS NULL AND e.table_name IN ${DOCUMENT_TABLES_SQL})) AS company_wide,
       coalesce(a.code, l.code, s.code, w.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
         ELSE coalesce(a.name, l.name, s.name, t.name, o.name, p.name, f.name, w.title) END AS label
@@ -706,6 +732,8 @@ function fieldsOf(
   }
   if (row.table_name === "equipment_flag") return flagFields(row, show);
   if (row.table_name === "media") return mediaFields(row, show);
+  if (DOCUMENT_TABLES.includes(row.table_name))
+    return documentFields(row, show);
   if (row.table_name === "login" && action !== "Email changed") return [];
   if (action === "Access ended" || action === "Access restored") {
     const ended = action === "Access ended";
@@ -898,6 +926,30 @@ function mediaFields(row: Row, show: Show): AuditField[] {
   }));
 }
 
+/** A document's title, a version's file and size, a note's text; never the bytes. */
+function documentFields(row: Row, show: Show): AuditField[] {
+  const values = row.after_value;
+  const field = (column: string): AuditField => ({
+    name: columnName(row.table_name, column),
+    before: null,
+    after: show(column, values[column]),
+  });
+  switch (row.table_name) {
+    case "document":
+      return row.action === "create" ? [field("title")] : [];
+    case "document_version":
+      return row.action === "create"
+        ? [field("file_name"), field("byte_size")]
+        : typeof values.number === "number"
+          ? [field("number")]
+          : [];
+    case "document_note":
+      return row.action === "create" ? [field("note")] : [];
+    default:
+      return [];
+  }
+}
+
 const EVENT_ACTIONS: Record<string, string> = {
   created: "Work order created",
   moved: "Status changed",
@@ -939,6 +991,19 @@ function actionOf(row: Row, viewer: Viewer): string {
         return after.missing_at ? "Marked missing" : "Arrived, mark cleared";
       return `${what} uploaded and verified`;
     }
+    case "document":
+      if (row.action === "create") return "Document added";
+      if (changed.has("archived_at")) return "Document archived";
+      return "Document edited";
+    case "document_version":
+      if (row.action === "create") return "New version upload started";
+      if (changed.has("verified_at")) return "Version uploaded and verified";
+      return "Version edited";
+    case "document_note":
+      if (row.action === "create") return "Marked Needs update";
+      if (changed.has("settled_at"))
+        return "Needs update settled by a new version";
+      return "Note edited";
     case "label_print":
       if (after.handoff === "download") return "Downloaded QR label PDF";
       if (after.handoff === "share") return "Opened QR labels to share";
@@ -1284,6 +1349,7 @@ interface ExportRow {
   site_id: string;
   filter: AuditFilter;
   with_emails: boolean;
+  with_company_document_notes: boolean;
   state: "preparing" | "ready" | "failed";
   entry_count: number;
   created_at: Date;
@@ -1294,7 +1360,7 @@ interface ExportRow {
 }
 
 const EXPORT_COLUMNS = `id::text, person_id::text, site_id::text, filter,
-  with_emails, state, entry_count, created_at, updated_at, finished_at,
+  with_emails, with_company_document_notes, state, entry_count, created_at, updated_at, finished_at,
   expires_at, deleted_at`;
 
 function toExport(row: ExportRow, includeFilter = true): AuditExport {
@@ -1374,7 +1440,12 @@ export function createAuditService({
     try {
       // Who may see what is judged again now, not when it was asked for.
       const viewer = await exporter(job.person_id, job.site_id);
-      if ("error" in viewer || viewer.people !== job.with_emails) {
+      if (
+        "error" in viewer ||
+        viewer.people !== job.with_emails ||
+        mayReadCompanyDocumentNotes(viewer.held) !==
+          job.with_company_document_notes
+      ) {
         await finish({ state: "failed" });
         return;
       }
@@ -1535,6 +1606,9 @@ export function createAuditService({
             person_id: personId,
             filter: JSON.stringify(filter),
             with_emails: viewer.people,
+            with_company_document_notes: mayReadCompanyDocumentNotes(
+              viewer.held,
+            ),
             entry_count: total,
           });
           return made.id;
@@ -1582,6 +1656,11 @@ export function createAuditService({
       const found = res.rows[0];
       if (!found) return NOT_FOUND;
       if (found.with_emails && !viewer.people) return NOT_ALLOWED;
+      if (
+        found.with_company_document_notes &&
+        !mayReadCompanyDocumentNotes(viewer.held)
+      )
+        return NOT_ALLOWED;
       const row = await settle(found);
       const state = toExport(row).state;
       if (state === "expired") return { error: "expired" };

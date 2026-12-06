@@ -10,6 +10,7 @@ import {
 } from "@hum/session";
 import {
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -77,6 +78,8 @@ export interface AssetTypesPageProps {
   onManage?: () => void;
   /** A type to show first, when the audit trail opened it. */
   openType?: string | null;
+  /** Technical documents (#172) for the open asset type. */
+  documents?: (typeId: string) => ReactNode;
 }
 
 export function AssetTypesPage({
@@ -93,6 +96,7 @@ export function AssetTypesPage({
   onSignedOut,
   onManage,
   openType = null,
+  documents,
 }: AssetTypesPageProps) {
   const site = currentSite(session);
   const compact = layout === "compact";
@@ -552,6 +556,7 @@ export function AssetTypesPage({
                 openDialog({ kind: "defaults", typeId: type.id })
               }
               onMenu={(fieldId, at) => setMenu({ fieldId, at })}
+              documents={documents?.(type.id)}
             />
           ) : null}
           {compact ? rail : null}
@@ -897,6 +902,7 @@ function TypePage({
   onAddField,
   onDefaults,
   onMenu,
+  documents,
 }: {
   type: AssetType;
   organisation: string;
@@ -908,6 +914,7 @@ function TypePage({
   onAddField: () => void;
   onDefaults: () => void;
   onMenu: (fieldId: string, at: { x: number; y: number }) => void;
+  documents?: ReactNode;
 }) {
   const archived = type.archivedAt !== null;
   const canEdit = editable && !archived;
@@ -1195,6 +1202,8 @@ function TypePage({
           </div>
         )}
       </section>
+
+      {documents}
 
       <section
         className="at-section at-later"

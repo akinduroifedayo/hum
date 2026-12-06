@@ -8,6 +8,7 @@ export * from "./assets.ts";
 export * from "./audit.ts";
 export * from "./auth.ts";
 export * from "./conflicts.ts";
+export * from "./documents.ts";
 export * from "./flags.ts";
 export * from "./labels.ts";
 export * from "./locations.ts";

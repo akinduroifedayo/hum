@@ -22,6 +22,7 @@ import { createAssetsService } from "../src/assets.ts";
 import { createAuditService } from "../src/audit.ts";
 import { createAuthService } from "../src/auth.ts";
 import { createConflictsService } from "../src/conflicts.ts";
+import { createDocumentsService } from "../src/documents.ts";
 import { createFlagsService } from "../src/flags.ts";
 import { createLabelsService } from "../src/labels.ts";
 import { createLocationsService } from "../src/locations.ts";
@@ -85,6 +86,7 @@ export function services(
     flags: createFlagsService({ pool }),
     workOrders: createWorkOrdersService({ pool }),
     media: createMediaService({ pool }),
+    documents: createDocumentsService({ pool }),
   };
 }
 

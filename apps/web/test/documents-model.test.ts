@@ -1,0 +1,370 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { describe, it } from "node:test";
+import type { DocumentSummary, OwnerDocuments } from "@hum/session";
+import {
+  parseAssetDocuments,
+  parseDocumentDetail,
+  parseDocumentError,
+  parseOwnerDocuments,
+} from "../src/documents-api.ts";
+import {
+  contentPath,
+  documentIconOf,
+  hexOf,
+  isTooLarge,
+  needsUpdate,
+  nextListState,
+  ownerDocumentsList,
+  partRanges,
+  percentOf,
+  prepareFile,
+  rowActionOf,
+  shownList,
+  type UploadPorts,
+  uploadFile,
+} from "../src/documents-model.ts";
+
+function sha256Raw(bytes: Uint8Array): Buffer {
+  return createHash("sha256").update(bytes).digest();
+}
+
+function expectedDigest(parts: Uint8Array[]): string {
+  const joined = Buffer.concat(parts.map(sha256Raw));
+  return createHash("sha256").update(joined).digest("hex");
+}
+
+function sampleRow(overrides: Partial<DocumentSummary> = {}): DocumentSummary {
+  return {
+    id: "doc-1",
+    title: "Drive-end bearing assembly",
+    owner: { kind: "asset", id: "a-1", name: "Drive Motor M-304" },
+    newest: {
+      id: "ver-1",
+      number: 1,
+      file_name: "bearing.pdf",
+      mime_type: "application/pdf",
+      byte_size: 4096,
+      verified_at: "2026-12-05T12:00:00Z",
+      created_by_name: "Dana Reyes",
+    },
+    open_notes: null,
+    archived_at: null,
+    ...overrides,
+  };
+}
+
+describe("prepareFile & digest contract", () => {
+  it("matches the media digest scheme across single and multi-part files", async () => {
+    const partSize = 65_536;
+    const onePart = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]);
+    const preparedOne = await prepareFile(
+      {
+        name: "manual.pdf",
+        type: "application/pdf",
+        size: onePart.length,
+        bytes: onePart,
+      },
+      "ver-1",
+      partSize,
+    );
+    assert.equal(preparedOne.parts.length, 1);
+    assert.equal(preparedOne.meta.part_count, 1);
+    assert.equal(preparedOne.meta.part_size, partSize);
+    assert.equal(
+      preparedOne.parts[0]?.sha256,
+      sha256Raw(onePart).toString("hex"),
+    );
+    assert.equal(preparedOne.meta.digest, expectedDigest([onePart]));
+
+    const twoParts = new Uint8Array(partSize + 1024);
+    for (let i = 0; i < twoParts.length; i++) twoParts[i] = i & 0xff;
+    const preparedTwo = await prepareFile(
+      {
+        name: "drawing.png",
+        type: "",
+        size: twoParts.length,
+        bytes: twoParts,
+      },
+      "ver-2",
+      partSize,
+    );
+    assert.equal(preparedTwo.parts.length, 2);
+    assert.equal(preparedTwo.meta.mime_type, "application/octet-stream");
+    assert.equal(
+      preparedTwo.meta.digest,
+      expectedDigest([
+        twoParts.subarray(0, partSize),
+        twoParts.subarray(partSize),
+      ]),
+    );
+  });
+
+  it("formats hex and part ranges accurately", () => {
+    assert.equal(hexOf(new Uint8Array([0, 15, 16, 255])), "000f10ff");
+    assert.deepEqual(partRanges(150_000, 65_536), [
+      { index: 0, start: 0, end: 65_536 },
+      { index: 1, start: 65_536, end: 131_072 },
+      { index: 2, start: 131_072, end: 150_000 },
+    ]);
+  });
+});
+
+describe("uploadFile", () => {
+  it("resumes by sending only missing parts and reporting progress", async () => {
+    const partSize = 65_536;
+    const bytes = new Uint8Array(partSize * 2 + 100);
+    const prepared = await prepareFile(
+      { name: "spec.pdf", type: "application/pdf", size: bytes.length, bytes },
+      "ver-resume",
+      partSize,
+    );
+    const sentIndices: number[] = [];
+    const progress: number[] = [];
+    const ports: UploadPorts<string> = {
+      start: async () => ({
+        ok: true,
+        value: {
+          document_id: "doc-1",
+          version_id: "ver-resume",
+          part_size: partSize,
+          part_count: 3,
+        },
+      }),
+      parts: async () => ({
+        ok: true,
+        value: { received: [0], verified_at: null },
+      }),
+      put: async (_id, index) => {
+        sentIndices.push(index);
+        return {
+          ok: true,
+          value: {
+            received: [0, ...sentIndices],
+            verified_at: index === 2 ? "2026-12-05T12:00:00Z" : null,
+          },
+        };
+      },
+    };
+    const result = await uploadFile(prepared, ports, (n) => progress.push(n));
+    assert.equal(result.ok, true);
+    assert.deepEqual(sentIndices, [1, 2]);
+    assert.deepEqual(progress, [partSize, partSize * 2, bytes.length]);
+  });
+
+  it("short-circuits when Hum already verified the version", async () => {
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+    const prepared = await prepareFile(
+      { name: "a.pdf", type: "application/pdf", size: 4, bytes },
+      "ver-done",
+      65_536,
+    );
+    let puts = 0;
+    const progress: number[] = [];
+    const result = await uploadFile(
+      prepared,
+      {
+        start: async () => ({
+          ok: true,
+          value: {
+            document_id: "doc-1",
+            version_id: "ver-done",
+            part_size: 65_536,
+            part_count: 1,
+          },
+        }),
+        parts: async () => ({
+          ok: true,
+          value: { received: [0], verified_at: "2026-12-05T12:00:00Z" },
+        }),
+        put: async () => {
+          puts++;
+          return { ok: false, error: "unexpected" };
+        },
+      },
+      (n) => progress.push(n),
+    );
+    assert.equal(result.ok, true);
+    assert.equal(puts, 0);
+    assert.deepEqual(progress, [4]);
+  });
+
+  it("stops and returns the error when a part fails", async () => {
+    const bytes = new Uint8Array(65_536 + 10);
+    const prepared = await prepareFile(
+      { name: "a.pdf", type: "application/pdf", size: bytes.length, bytes },
+      "ver-err",
+      65_536,
+    );
+    let puts = 0;
+    const result = await uploadFile(prepared, {
+      start: async () => ({
+        ok: true,
+        value: {
+          document_id: "doc-1",
+          version_id: "ver-err",
+          part_size: 65_536,
+          part_count: 2,
+        },
+      }),
+      parts: async () => ({
+        ok: true,
+        value: { received: [], verified_at: null },
+      }),
+      put: async () => {
+        puts++;
+        return { ok: false, error: "no_connection" };
+      },
+    });
+    assert.deepEqual(result, { ok: false, error: "no_connection" });
+    assert.equal(puts, 1);
+  });
+});
+
+describe("file helpers and row actions", () => {
+  it("judges size limits, progress percentages and content URLs", () => {
+    assert.equal(isTooLarge(100, 100), false);
+    assert.equal(isTooLarge(101, 100), true);
+    assert.equal(percentOf(0, 0), 0);
+    assert.equal(percentOf(50, 200), 25);
+    assert.equal(percentOf(250, 200), 100);
+    assert.equal(
+      contentPath("ver/1"),
+      "/api/document-versions/ver%2F1/content",
+    );
+    assert.equal(
+      contentPath("ver-1", true),
+      "/api/document-versions/ver-1/content?download=1",
+    );
+  });
+
+  it("picks row icons, open vs download actions and Needs update badge", () => {
+    assert.equal(documentIconOf("wiring.png", "image/png"), "image");
+    assert.equal(
+      documentIconOf(
+        "cable-schedule.xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      ),
+      "table",
+    );
+    assert.equal(documentIconOf("manual.pdf", "application/pdf"), "doc");
+
+    const pdfRow = sampleRow();
+    assert.equal(rowActionOf(pdfRow), "open");
+    assert.equal(needsUpdate(pdfRow), false);
+
+    const xlsxRow = sampleRow({
+      newest: {
+        ...pdfRow.newest,
+        file_name: "cable.xlsx",
+        mime_type:
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      },
+      open_notes: 2,
+    });
+    assert.equal(rowActionOf(xlsxRow), "download");
+    assert.equal(needsUpdate(xlsxRow), true);
+  });
+});
+
+describe("list state and owner shaping", () => {
+  it("keeps the last shown list across a failed refresh and recovers on retry", () => {
+    const first = { items: ["a"] };
+    let state = nextListState<typeof first>(
+      { kind: "loading" },
+      {
+        kind: "loaded",
+        value: first,
+      },
+    );
+    assert.deepEqual(shownList(state), first);
+
+    state = nextListState(state, { kind: "refresh" });
+    assert.equal(state.kind, "ready");
+    assert.equal(state.refreshing, true);
+
+    state = nextListState(state, { kind: "failed" });
+    assert.deepEqual(state, { kind: "failed", last: first });
+    assert.deepEqual(shownList(state), first);
+
+    state = nextListState(state, { kind: "refresh" });
+    assert.deepEqual(state, { kind: "ready", value: first, refreshing: true });
+  });
+
+  it("shapes OwnerDocuments into a single ungrouped list or empty groups", () => {
+    const base: OwnerDocuments = {
+      owner: { kind: "location", id: "loc-1", name: "Line 3" },
+      documents: [],
+      powers: { open: true, edit: false, note: false },
+      max_file_bytes: 100 * 1024 * 1024,
+    };
+    assert.deepEqual(ownerDocumentsList(base).groups, []);
+    assert.equal(ownerDocumentsList(base).count, 0);
+
+    const row = sampleRow();
+    const populated = ownerDocumentsList({ ...base, documents: [row] });
+    assert.equal(populated.count, 1);
+    assert.deepEqual(populated.groups, [{ source: null, documents: [row] }]);
+  });
+});
+
+describe("document API parsers", () => {
+  it("parses document errors including file_too_large with live cap", () => {
+    assert.deepEqual(
+      parseDocumentError({
+        error: "file_too_large",
+        max_file_bytes: 52_428_800,
+      }),
+      { error: "file_too_large", max_file_bytes: 52_428_800 },
+    );
+    assert.deepEqual(
+      parseDocumentError({
+        error: "invalid",
+        field: "title",
+        problem: "too_long",
+      }),
+      { error: "invalid", field: "title", problem: "too_long" },
+    );
+    assert.equal(parseDocumentError({ error: "unknown_thing" }), null);
+  });
+
+  it("parses asset, owner and detail payloads", () => {
+    const row = sampleRow();
+    const asset = parseAssetDocuments({
+      groups: [{ source: "asset", documents: [row] }],
+      count: 1,
+      powers: { open: true, edit: true, note: true },
+      max_file_bytes: 104_857_600,
+    });
+    assert.equal(asset.count, 1);
+    assert.equal(asset.groups[0]?.source, "asset");
+
+    const owner = parseOwnerDocuments({
+      owner: row.owner,
+      documents: [row],
+      powers: { open: true, edit: false, note: true },
+      max_file_bytes: 104_857_600,
+    });
+    assert.equal(owner.documents.length, 1);
+
+    const detail = parseDocumentDetail({
+      id: row.id,
+      title: row.title,
+      owner: row.owner,
+      archived_at: null,
+      versions: [row.newest],
+      notes: [
+        {
+          id: "n-1",
+          note: "Update torque spec",
+          version_number: 1,
+          created_at: "2026-12-05T13:00:00Z",
+          created_by_name: "Sam Chen",
+        },
+      ],
+      powers: { open: true, edit: true, note: true },
+      max_file_bytes: 104_857_600,
+    });
+    assert.equal(detail.notes[0]?.note, "Update torque spec");
+  });
+});

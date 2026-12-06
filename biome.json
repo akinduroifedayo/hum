@@ -14,7 +14,8 @@
       "!**/.expo",
       "!.impeccable",
       "!**/*.md",
-      "!packages/tokens/tokens.css"
+      "!packages/tokens/tokens.css",
+      "!apps/mobile/src/documents/pdf-viewer.html"
     ]
   },
   "formatter": {

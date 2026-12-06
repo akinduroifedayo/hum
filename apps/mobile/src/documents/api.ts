@@ -1,0 +1,303 @@
+import {
+  type AssetDocuments,
+  type DocumentDetail,
+  type DocumentError,
+  type DocumentFile,
+  type DocumentFileInput,
+  type DocumentGroup,
+  type DocumentOwner,
+  type DocumentOwnerKind,
+  type DocumentPowers,
+  type DocumentSummary,
+  type DocumentUpload,
+  documentOwnerKinds,
+  documentSources,
+  isDocumentRefusal,
+  type MediaParts,
+  type OwnerDocuments,
+} from "@hum/session";
+import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
+import {
+  credentialFetch,
+  devBuild,
+  mayCarryCredentials,
+} from "../auth/server.ts";
+import type { UploadTarget } from "./model.ts";
+
+class BadAnswer extends Error {}
+
+function object(value: unknown): Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    throw new BadAnswer();
+  return value as Record<string, unknown>;
+}
+
+function text(value: unknown): string {
+  if (typeof value !== "string") throw new BadAnswer();
+  return value;
+}
+
+function count(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new BadAnswer();
+  return value;
+}
+
+function list<T>(value: unknown, item: (v: unknown) => T): T[] {
+  if (!Array.isArray(value)) throw new BadAnswer();
+  return value.map(item);
+}
+
+function nullable<T>(value: unknown, item: (v: unknown) => T): T | null {
+  return value === null ? null : item(value);
+}
+
+function powersOf(value: unknown): DocumentPowers {
+  const v = object(value);
+  if (
+    typeof v.open !== "boolean" ||
+    typeof v.edit !== "boolean" ||
+    typeof v.note !== "boolean"
+  )
+    throw new BadAnswer();
+  return { open: v.open, edit: v.edit, note: v.note };
+}
+
+function ownerOf(value: unknown): DocumentOwner {
+  const v = object(value);
+  if (!(documentOwnerKinds as readonly unknown[]).includes(v.kind))
+    throw new BadAnswer();
+  return {
+    kind: v.kind as DocumentOwnerKind,
+    id: text(v.id),
+    name: text(v.name),
+  };
+}
+
+function fileOf(value: unknown): DocumentFile {
+  const v = object(value);
+  return {
+    id: text(v.id),
+    number: count(v.number),
+    file_name: text(v.file_name),
+    mime_type: text(v.mime_type),
+    byte_size: count(v.byte_size),
+    verified_at: text(v.verified_at),
+    created_by_name: text(v.created_by_name),
+  };
+}
+
+function summaryOf(value: unknown): DocumentSummary {
+  const v = object(value);
+  return {
+    id: text(v.id),
+    title: text(v.title),
+    owner: ownerOf(v.owner),
+    newest: fileOf(v.newest),
+    open_notes: nullable(v.open_notes, count),
+    archived_at: nullable(v.archived_at, text),
+  };
+}
+
+function groupOf(value: unknown): DocumentGroup {
+  const v = object(value);
+  if (!(documentSources as readonly unknown[]).includes(v.source))
+    throw new BadAnswer();
+  return {
+    source: v.source as DocumentGroup["source"],
+    documents: list(v.documents, summaryOf),
+  };
+}
+
+export function parseAssetDocuments(body: unknown): AssetDocuments {
+  const v = object(body);
+  return {
+    groups: list(v.groups, groupOf),
+    count: count(v.count),
+    powers: powersOf(v.powers),
+    max_file_bytes: count(v.max_file_bytes),
+  };
+}
+
+export function parseOwnerDocuments(body: unknown): OwnerDocuments {
+  const v = object(body);
+  return {
+    owner: ownerOf(v.owner),
+    documents: list(v.documents, summaryOf),
+    powers: powersOf(v.powers),
+    max_file_bytes: count(v.max_file_bytes),
+  };
+}
+
+export function parseDocumentDetail(body: unknown): DocumentDetail {
+  const v = object(body);
+  return {
+    id: text(v.id),
+    title: text(v.title),
+    owner: ownerOf(v.owner),
+    archived_at: nullable(v.archived_at, text),
+    versions: list(v.versions, fileOf),
+    notes: list(v.notes, (n) => {
+      const note = object(n);
+      return {
+        id: text(note.id),
+        note: text(note.note),
+        version_number: count(note.version_number),
+        created_at: text(note.created_at),
+        created_by_name: text(note.created_by_name),
+      };
+    }),
+    powers: powersOf(v.powers),
+    max_file_bytes: count(v.max_file_bytes),
+  };
+}
+
+function parseUpload(body: unknown): DocumentUpload {
+  const v = object(body);
+  return {
+    document_id: text(v.document_id),
+    version_id: text(v.version_id),
+    part_size: count(v.part_size),
+    part_count: count(v.part_count),
+  };
+}
+
+function parseParts(body: unknown): MediaParts {
+  const v = object(body);
+  return {
+    received: list(v.received, count),
+    verified_at: nullable(v.verified_at, text),
+  };
+}
+
+export function parseDocumentError(body: unknown): DocumentError | null {
+  if (body === null || typeof body !== "object") return null;
+  const b = body as Record<string, unknown>;
+  const error = b.error;
+  if (error === "invalid") {
+    if (
+      (b.field === "title" || b.field === "note") &&
+      (b.problem === "required" || b.problem === "too_long")
+    )
+      return { error, field: b.field, problem: b.problem };
+    return null;
+  }
+  if (
+    error === "not_found" ||
+    error === "not_allowed" ||
+    error === "bad_request" ||
+    error === "version_taken"
+  )
+    return { error };
+  if (!isDocumentRefusal(error)) return null;
+  return typeof b.max_file_bytes === "number"
+    ? { error, max_file_bytes: b.max_file_bytes }
+    : { error };
+}
+
+const id = encodeURIComponent;
+
+export function documentsApi(
+  server: string,
+  token: string,
+  options: ApiOptions = {},
+) {
+  const call = apiCaller(server, parseDocumentError, options);
+  const send = credentialFetch(server, devBuild, options.fetch);
+  const headers = { authorization: `Bearer ${token}` };
+  const auth = { secret: true, token } as const;
+  const partsPath = (version: string) =>
+    `/api/document-versions/${id(version)}/parts`;
+
+  return {
+    asset: (asset: string) =>
+      call(
+        `/api/assets/${id(asset)}/documents`,
+        { ...auth, method: "GET" },
+        parseAssetDocuments,
+      ),
+    owner: (kind: "location" | "asset_type", owner: string) =>
+      call(
+        `/api/${kind === "location" ? "locations" : "asset-types"}/${id(owner)}/documents`,
+        { ...auth, method: "GET" },
+        parseOwnerDocuments,
+      ),
+    detail: (document: string) =>
+      call(
+        `/api/documents/${id(document)}`,
+        { ...auth, method: "GET" },
+        parseDocumentDetail,
+      ),
+    archive: (document: string) =>
+      call(
+        `/api/documents/${id(document)}/archive`,
+        { ...auth, method: "POST", body: {} },
+        parseDocumentDetail,
+      ),
+    note: (document: string, version: string, note: string) =>
+      call(
+        `/api/documents/${id(document)}/notes`,
+        { ...auth, method: "POST", body: { version_id: version, note } },
+        parseDocumentDetail,
+      ),
+    start: (target: UploadTarget, file: DocumentFileInput) =>
+      call(
+        target.kind === "new"
+          ? "/api/documents"
+          : `/api/documents/${id(target.documentId)}/versions`,
+        {
+          ...auth,
+          method: "POST",
+          body:
+            target.kind === "new"
+              ? { owner: target.owner, title: target.title, file }
+              : file,
+        },
+        parseUpload,
+      ),
+    parts: (version: string) =>
+      call(partsPath(version), { ...auth, method: "GET" }, parseParts),
+    async put(
+      version: string,
+      index: number,
+      bytes: Uint8Array,
+      sha256: string,
+    ): Promise<Answer<MediaParts, DocumentError>> {
+      const abort = new AbortController();
+      const timer = setTimeout(
+        () => abort.abort(),
+        options.timeoutMs ?? 30_000,
+      );
+      try {
+        const response = await send(`${server}${partsPath(version)}/${index}`, {
+          method: "PUT",
+          signal: abort.signal,
+          headers: {
+            ...headers,
+            "content-type": "application/octet-stream",
+            "x-hum-part-sha256": sha256,
+          },
+          body: bytes as Uint8Array<ArrayBuffer>,
+        });
+        const body: unknown = await response.json();
+        if (response.ok) return { kind: "ok", value: parseParts(body) };
+        const error = parseDocumentError(body);
+        if (error) return { kind: "refused", error };
+      } catch {
+        return { kind: "unreachable" };
+      } finally {
+        clearTimeout(timer);
+      }
+      return { kind: "unreachable" };
+    },
+    content: (version: string) =>
+      mayCarryCredentials(server, devBuild)
+        ? {
+            uri: `${server}/api/document-versions/${id(version)}/content`,
+            headers,
+          }
+        : null,
+  };
+}
+
+export type DocumentsApi = ReturnType<typeof documentsApi>;

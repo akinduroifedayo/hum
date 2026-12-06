@@ -15,6 +15,7 @@ export const auditKinds = [
   "People and roles",
   "Flags",
   "Work orders",
+  "Documents",
   "Conflicts and review",
   "Settings",
 ] as const;
@@ -48,9 +49,23 @@ export type AuditTable = (typeof auditTables)[number];
  * site or the organisation has one kind, and so does a flag.
  */
 export const auditActivityKinds = {
-  asset: ["Field edits", "State and moves", "Flags", "Work", "Conflicts"],
-  location: ["Field edits", "State and moves", "Flags", "Work", "Conflicts"],
-  asset_type: ["Fields", "Defaults and drawing", "Archive"],
+  asset: [
+    "Field edits",
+    "State and moves",
+    "Flags",
+    "Work",
+    "Documents",
+    "Conflicts",
+  ],
+  location: [
+    "Field edits",
+    "State and moves",
+    "Flags",
+    "Work",
+    "Documents",
+    "Conflicts",
+  ],
+  asset_type: ["Fields", "Defaults and drawing", "Archive", "Documents"],
   person: ["Roles and access", "Details"],
   site: ["Field edits"],
   organisation: ["Field edits"],

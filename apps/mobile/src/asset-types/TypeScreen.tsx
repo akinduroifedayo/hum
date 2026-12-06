@@ -24,6 +24,7 @@ import {
   useRecordActivity,
 } from "../audit/ui";
 import { Note } from "../auth/ui";
+import { DocumentsEntry } from "../documents/DocumentsEntry";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
@@ -661,6 +662,11 @@ export function TypeScreen({
         </>
       )}
       {aboutSection}
+      {archived ? null : (
+        <Section bare>
+          <DocumentsEntry owner={{ kind: "asset_type", id, name: type.name }} />
+        </Section>
+      )}
       {laterSection}
     </>
   );

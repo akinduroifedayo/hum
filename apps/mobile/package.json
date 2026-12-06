@@ -18,6 +18,7 @@
     "expo-asset": "~58.0.21",
     "expo-audio": "~58.0.12",
     "expo-camera": "~58.0.14",
+    "expo-document-picker": "~58.0.5",
     "expo-file-system": "~58.0.16",
     "expo-haptics": "~58.0.8",
     "expo-network": "~58.0.6",
@@ -29,12 +30,14 @@
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-safe-area-context": "5.11.1",
-    "react-native-svg": "15.16.0"
+    "react-native-svg": "15.16.0",
+    "react-native-webview": "14.0.1"
   },
   "devDependencies": {
     "@hum/server": "workspace:*",
     "@types/node": "^22.20.7",
     "@types/react": "~19.3.3",
+    "pdfjs-dist": "6.5.438",
     "typescript": "^6.0.3"
   }
 }
