@@ -39,6 +39,7 @@ describe("sync registry", () => {
       "location_id",
       "status",
       "urgency",
+      "follow_up_of",
     ]);
     for (const owned of [
       "status",
@@ -49,6 +50,7 @@ describe("sync registry", () => {
       "finish_by",
       "target_from",
       "readiness",
+      "follow_up_of",
     ])
       assert.ok(!order.writable.includes(owned), owned);
     assert.deepEqual(order.commands, {

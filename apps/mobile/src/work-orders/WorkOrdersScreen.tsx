@@ -2114,7 +2114,11 @@ function WorkOrderForm({
     : source
       ? words.followUpTitle
       : words.newTitle;
-  const act = editing ? words.save : words.create;
+  const act = editing
+    ? words.save
+    : source
+      ? words.raiseFollowUp
+      : words.create;
   return (
     <Modal
       animationType="slide"
