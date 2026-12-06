@@ -29,6 +29,7 @@ import { createLocationsService } from "../src/locations.ts";
 import { createMediaService } from "../src/media.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
+import { createRequestsService } from "../src/requests.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
 import { createWorkOrdersService } from "../src/work-orders.ts";
@@ -73,6 +74,7 @@ export function services(
   now?: () => number,
 ) {
   const auth = createAuthService({ pool });
+  const media = createMediaService({ pool });
   return {
     auth,
     sync: createSyncService({ pool, registry, pageSize, now }),
@@ -85,8 +87,9 @@ export function services(
     labels: createLabelsService({ pool, fonts: nodeLabelFonts }),
     flags: createFlagsService({ pool }),
     workOrders: createWorkOrdersService({ pool }),
-    media: createMediaService({ pool }),
+    media,
     documents: createDocumentsService({ pool }),
+    requests: createRequestsService({ pool, media }),
   };
 }
 

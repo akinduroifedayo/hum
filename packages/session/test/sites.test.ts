@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SessionViewError } from "../src/auth.ts";
 import { DEFAULT_SITE_MEDIA } from "../src/media.ts";
+import { DEFAULT_SITE_REQUESTS } from "../src/requests.ts";
 import {
   normaliseSite,
   parseSiteDetails,
@@ -28,6 +29,7 @@ const site: SiteDetails = {
   roles: ["Admin"],
   may_edit: true,
   media: DEFAULT_SITE_MEDIA,
+  requests: DEFAULT_SITE_REQUESTS,
 };
 
 const input = {

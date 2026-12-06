@@ -1,0 +1,492 @@
+import {
+  fileSizeText,
+  MAX_REQUEST_TEXT,
+  type RequestForm,
+  requestLink,
+} from "@hum/session";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { CopyButton, copyText } from "../people/CopyLink.tsx";
+import { type RequestsApi, sendDraft } from "../requests-api.ts";
+import { requestsCopy as words } from "../requests-copy.ts";
+import {
+  blockedUntil,
+  clockTime,
+  type DraftPhoto,
+  type FormEvent,
+  type FormState,
+  formReducer,
+  type GuardOutcome,
+  initialForm,
+  maySend,
+  photosToTake,
+  type SendProblem,
+  shownLink,
+  textProblem,
+} from "../requests-model.ts";
+import { Icon } from "../shell/Icon.tsx";
+import { Frame, PlaceCard } from "./Frame.tsx";
+import { preparePhoto } from "./photo.ts";
+
+const newId = () => crypto.randomUUID();
+const locale = () => navigator.language || "en-US";
+
+/** The request form (146-01) through to `Request sent` (146-08). */
+export function FormPage({
+  api,
+  token,
+  form: info,
+}: {
+  api: RequestsApi;
+  token: string;
+  form: RequestForm;
+}) {
+  const [form, setForm] = useState<FormState>(() => initialForm(newId()));
+  const [now, setNow] = useState(() => Date.now());
+  const formRef = useRef(form);
+  formRef.current = form;
+  const update = useCallback((event: FormEvent) => {
+    setForm((was) => formReducer(was, event));
+  }, []);
+
+  // A limit that frees later re-enables Send at that moment.
+  const until = blockedUntil(form);
+  useEffect(() => {
+    if (until === null || until <= Date.now()) return;
+    const timer = setTimeout(() => setNow(Date.now()), until - Date.now() + 50);
+    return () => clearTimeout(timer);
+  }, [until]);
+
+  const send = async () => {
+    const at = Date.now();
+    setNow(at);
+    const next = formReducer(formRef.current, {
+      type: "send_started",
+      newId,
+      now: at,
+    });
+    if (next.kind !== "sending") return;
+    formRef.current = next;
+    setForm(next);
+    const outcome = await sendDraft(api, next.draft, token, (progress) =>
+      update({ type: "progress", progress }),
+    );
+    update(
+      outcome.ok
+        ? { type: "send_done", token: outcome.token }
+        : { type: "send_failed", ...outcome },
+    );
+  };
+
+  const addPhotos = async (files: File[]) => {
+    const { draft } = formRef.current;
+    const { take } = photosToTake(
+      draft.photos.length + draft.preparing,
+      files.length,
+      info.photo_limit,
+    );
+    update({
+      type: "photos_picked",
+      picked: files.length,
+      limit: info.photo_limit,
+    });
+    const prepared = await Promise.all(
+      files.slice(0, take).map((file) => preparePhoto(file, newId())),
+    );
+    const photos = prepared.filter((p): p is DraftPhoto => p !== null);
+    update({
+      type: "photos_ready",
+      photos,
+      unreadable: prepared.length - photos.length,
+    });
+  };
+
+  if (form.kind === "sent")
+    return (
+      <Frame site={info.site}>
+        <SentCard
+          site={info.site}
+          token={form.token}
+          onAnother={() => setForm(initialForm(newId()))}
+        />
+      </Frame>
+    );
+
+  return (
+    <Frame site={info.site} wide>
+      <aside className="req-context">
+        <span className="req-drawing" aria-hidden="true">
+          <Icon
+            id={info.place.kind === "asset" ? "cad-motor" : "pin"}
+            size={96}
+          />
+        </span>
+        <ol className="req-steps">
+          {words.steps.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+      </aside>
+      <DraftForm
+        info={info}
+        form={form}
+        now={now}
+        onText={(text) => update({ type: "text_changed", text })}
+        onPhotos={addPhotos}
+        onRemove={(id) => update({ type: "photo_removed", id })}
+        onSend={send}
+      />
+    </Frame>
+  );
+}
+
+function DraftForm({
+  info,
+  form,
+  now,
+  onText,
+  onPhotos,
+  onRemove,
+  onSend,
+}: {
+  info: RequestForm;
+  form: Exclude<FormState, { kind: "sent" }>;
+  now: number;
+  onText: (text: string) => void;
+  onPhotos: (files: File[]) => void;
+  onRemove: (id: string) => void;
+  onSend: () => void;
+}) {
+  const textId = useId();
+  const fileId = useId();
+  const { draft } = form;
+  const sending = form.kind === "sending";
+  const held = draft.photos.length + draft.preparing;
+  const full = held >= info.photo_limit;
+  const tooLong = textProblem(draft.text);
+  const over = tooLong?.kind === "too_long" ? tooLong.over : 0;
+  const ready = maySend(form, now);
+  const until = blockedUntil(form);
+  const blocked = until !== null && now < until;
+  const failed = form.kind === "failed" ? form.problem : null;
+
+  return (
+    <form
+      className="req-card"
+      aria-busy={sending}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (ready) onSend();
+      }}
+    >
+      <h1 className="req-title">{words.title}</h1>
+      <PlaceCard place={info.place} />
+
+      <fieldset className="req-section" disabled={sending}>
+        <div className="req-label-row">
+          <legend className="req-label">{words.photo}</legend>
+          <span className="req-counter">
+            {words.photoCount(draft.photos.length, info.photo_limit)}
+          </span>
+        </div>
+        <ul className="req-photos">
+          {draft.photos.map((photo) => (
+            <PhotoTile
+              key={photo.id}
+              photo={photo}
+              onRemove={() => onRemove(photo.id)}
+            />
+          ))}
+          {Array.from({ length: draft.preparing }, (_, i) => (
+            <li
+              key={i}
+              className="req-photo is-preparing"
+              aria-label={words.preparingPhoto}
+            >
+              <span className="hum-spinner" aria-hidden="true" />
+            </li>
+          ))}
+          {full ? null : (
+            <li>
+              <label htmlFor={fileId} className="req-add-photo">
+                <Icon id="plus" size={20} />
+                {words.addPhoto}
+              </label>
+              <input
+                id={fileId}
+                className="sr-only"
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={(event) => {
+                  const files = Array.from(event.target.files ?? []);
+                  event.target.value = "";
+                  if (files.length > 0) onPhotos(files);
+                }}
+              />
+            </li>
+          )}
+        </ul>
+        {draft.note ? (
+          <p
+            className={`req-note${draft.note.kind === "unreadable" ? "" : " is-amber"}`}
+            role="status"
+          >
+            <Icon id="info" size={16} />
+            {draft.note.kind === "capped"
+              ? words.tooManyPhotos(
+                  info.photo_limit,
+                  draft.note.picked,
+                  draft.note.kept,
+                )
+              : draft.note.kind === "full"
+                ? words.photoLimitReached(info.photo_limit)
+                : words.unreadablePhoto}
+          </p>
+        ) : null}
+      </fieldset>
+
+      <div className="req-section">
+        <label htmlFor={textId} className="req-label">
+          {words.whatsWrong}
+        </label>
+        <textarea
+          id={textId}
+          className="hum-input req-text"
+          value={draft.text}
+          readOnly={sending}
+          rows={4}
+          placeholder={words.whatsWrongHint}
+          aria-invalid={over > 0 || undefined}
+          aria-describedby={over > 0 ? `${textId}-error` : undefined}
+          onChange={(event) => onText(event.target.value)}
+        />
+        {over > 0 ? (
+          <p id={`${textId}-error`} className="hum-field-error" role="alert">
+            {words.tooLong(MAX_REQUEST_TEXT, over)}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="req-send">
+        {failed ? <Problem problem={failed} info={info} /> : null}
+        <button
+          type="submit"
+          className="hum-btn hum-btn--primary req-send-button"
+          disabled={!ready && !sending}
+          aria-busy={sending}
+        >
+          {sending
+            ? words.sending
+            : blocked && until !== null
+              ? words.sendFrom(
+                  clockTime(new Date(until).toISOString(), locale()),
+                )
+              : failed &&
+                  (failed.kind === "no_connection" ||
+                    failed.kind === "server_error")
+                ? words.tryAgain
+                : words.send}
+        </button>
+        {form.kind === "sending" ? (
+          <Progress progress={form.progress} />
+        ) : (
+          <p className="req-muted">
+            {textProblem(draft.text)?.kind === "blank"
+              ? words.emptyHint
+              : words.sendHint}
+          </p>
+        )}
+      </div>
+    </form>
+  );
+}
+
+function Progress({
+  progress,
+}: {
+  progress: Extract<FormState, { kind: "sending" }>["progress"];
+}) {
+  const share =
+    progress.kind === "uploading" && progress.total > 0
+      ? progress.sent / progress.total
+      : 0;
+  return (
+    <div className="req-progress">
+      <span className="req-progress-bar" aria-hidden="true">
+        <span style={{ transform: `scaleX(${share})` }} />
+      </span>
+      <p className="req-muted" role="status">
+        {progress.kind === "uploading"
+          ? words.uploading(progress.photos, progress.sent, progress.total)
+          : words.creating}
+      </p>
+    </div>
+  );
+}
+
+/** Why the last send didn't go, over the kept draft (146-12, 146-16). */
+function Problem({
+  problem,
+  info,
+}: {
+  problem: SendProblem;
+  info: RequestForm;
+}) {
+  const at = (iso: string) => clockTime(iso, locale());
+  switch (problem.kind) {
+    case "no_connection":
+    case "server_error":
+      return (
+        <div className="req-banner is-redline" role="alert">
+          <Icon
+            id={problem.kind === "no_connection" ? "wifi-off" : "alert"}
+            size={16}
+          />
+          <div>
+            <p className="req-banner-title">
+              {problem.kind === "no_connection"
+                ? words.noConnection
+                : words.serverError}
+            </p>
+            <p>{words.browserKeeps}</p>
+          </div>
+        </div>
+      );
+    case "device_limit":
+    case "network_limit":
+    case "label_limit":
+      return (
+        <div className="req-banner is-amber" role="alert">
+          <Icon id="clock" size={16} />
+          <div>
+            <p className="req-banner-title">
+              {problem.kind === "device_limit"
+                ? words.deviceLimitTitle(problem.limit)
+                : problem.kind === "label_limit"
+                  ? words.labelLimitTitle
+                  : words.networkLimitTitle}
+            </p>
+            <p>
+              {problem.kind === "device_limit"
+                ? words.deviceLimitBody(at(problem.free_at))
+                : problem.kind === "label_limit"
+                  ? words.labelLimitBody(problem.limit, at(problem.free_at))
+                  : words.networkLimitBody(at(problem.free_at))}
+            </p>
+            <p>{words.urgentShort}</p>
+          </div>
+        </div>
+      );
+    case "file_too_large":
+      return (
+        <div className="req-banner is-amber" role="alert">
+          <Icon id="alert" size={16} />
+          <p>{words.fileTooLarge(fileSizeText(problem.max_file_bytes))}</p>
+        </div>
+      );
+    case "invalid":
+      return (
+        <div className="req-banner is-redline" role="alert">
+          <Icon id="alert" size={16} />
+          <p>{words.invalid}</p>
+        </div>
+      );
+    case "guard":
+      return (
+        <div className="req-banner" role="alert">
+          <Icon id="info" size={16} />
+          <div>
+            <p className="req-banner-title">{guardTitle(problem.outcome)}</p>
+            {problem.outcome === "paused" ? (
+              <p>{words.pausedBody(info.site, info.place.name)}</p>
+            ) : problem.outcome === "sign_in_required" ? (
+              <p>{words.signInHelp}</p>
+            ) : null}
+          </div>
+        </div>
+      );
+  }
+}
+
+function guardTitle(outcome: GuardOutcome): string {
+  switch (outcome) {
+    case "paused":
+      return words.pausedTitle;
+    case "sign_in_required":
+      return words.signInTitle;
+    case "no_access":
+      return words.noAccessTitle;
+    case "unknown":
+      return words.unknownTitle;
+  }
+}
+
+function PhotoTile({
+  photo,
+  onRemove,
+}: {
+  photo: DraftPhoto;
+  onRemove: () => void;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const made = URL.createObjectURL(photo.file);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [photo.file]);
+  return (
+    <li className="req-photo">
+      {url ? <img src={url} alt={photo.name} /> : null}
+      <button
+        type="button"
+        className="req-photo-remove"
+        aria-label={words.removePhoto(photo.name)}
+        onClick={onRemove}
+      >
+        <Icon id="close" size={14} />
+      </button>
+    </li>
+  );
+}
+
+/** `Request sent` and the link to keep (146-08). */
+function SentCard({
+  site,
+  token,
+  onAnother,
+}: {
+  site: string;
+  token: string;
+  onAnother: () => void;
+}) {
+  const url = requestLink(window.location.origin, token);
+  return (
+    <section className="req-card req-sent" aria-labelledby="req-sent-title">
+      <span className="req-sent-check" aria-hidden="true">
+        <Icon id="check" size={28} />
+      </span>
+      <h1 id="req-sent-title" className="req-title">
+        {words.sentTitle}
+      </h1>
+      <p className="hum-type-body">{words.sentBody(site)}</p>
+      <div className="req-follow">
+        <p className="req-label">{words.keepLink}</p>
+        <a className="req-link" href={url}>
+          {shownLink(url)}
+        </a>
+        <CopyButton
+          label={words.copyLink}
+          onCopy={() => copyText(Promise.resolve(url))}
+        />
+        <p className="req-muted">{words.anyoneWithLink}</p>
+      </div>
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        onClick={onAnother}
+      >
+        {words.reportAnother}
+      </button>
+    </section>
+  );
+}

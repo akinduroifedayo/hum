@@ -5,6 +5,7 @@ import {
   type SiteDetails,
   type SiteError,
   type SiteInput,
+  type SiteRequestSettings,
   type SitesView,
 } from "@hum/session";
 import * as api from "./api-call.ts";
@@ -16,9 +17,10 @@ export type SitesResult<T> = api.Result<T, SiteError>;
 export interface SitesApi {
   list(): Promise<SitesResult<SitesView>>;
   create(input: SiteInput): Promise<SitesResult<SiteDetails>>;
+  /** Site fields, and an Admin's request settings (#167). */
   edit(
     id: string,
-    input: Partial<SiteInput>,
+    input: Partial<SiteInput> & Partial<SiteRequestSettings>,
   ): Promise<SitesResult<SiteDetails>>;
 }
 

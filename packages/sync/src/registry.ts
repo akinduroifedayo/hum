@@ -12,6 +12,8 @@ interface TableBase {
   table: string;
   /** "self": the row is a site (its id is the site). "site_id": a site table. */
   scope: "self" | "site_id";
+  /** Columns pull never sends: secrets only the server reads. */
+  hidden?: readonly string[];
 }
 
 interface ReadOnlyTable extends Omit<TableBase, "scope"> {
@@ -190,6 +192,15 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
       "digest",
     ],
     needs: ATTACH_MEDIA_ACTIONS,
+  },
+  // A request from a label (#167): made on the public form, never by a
+  // device. Its link's hash and the sender's hashes stay on the server.
+  {
+    table: "request",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+    hidden: ["token_hash", "device_hash", "ip_hash"],
   },
 ];
 

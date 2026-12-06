@@ -27,7 +27,7 @@ describe("schema contract", () => {
     assert.deepEqual(await migrate(pool), []);
   });
 
-  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, and documents", async () => {
+  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, and requests", async () => {
     const res = await pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' ORDER BY table_name`,
@@ -54,6 +54,7 @@ describe("schema contract", () => {
         "media_part",
         "organisation",
         "person",
+        "request",
         "schema_migration",
         "sign_in_failure",
         "site",
@@ -68,6 +69,23 @@ describe("schema contract", () => {
         "work_sub_type",
       ],
     );
+  });
+
+  it("keeps every redacted column after the last migration replaces hum_redacted_columns", async () => {
+    const redacted = async (table: string) =>
+      (
+        await pool.query<{ cols: string[] }>(
+          "SELECT hum_redacted_columns($1) AS cols",
+          [table],
+        )
+      ).rows[0]?.cols;
+    assert.deepEqual(await redacted("media_part"), ["data"]);
+    assert.deepEqual(await redacted("document_part"), ["data"]);
+    assert.deepEqual(await redacted("request"), [
+      "token_hash",
+      "device_hash",
+      "ip_hash",
+    ]);
   });
 
   describe("a new table", () => {

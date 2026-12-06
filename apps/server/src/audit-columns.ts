@@ -342,6 +342,7 @@ export const AUDIT_COLUMNS = {
     serial_number: literal("Serial number"),
     installed_on: literal("Installed on"),
     criticality: criticality("Criticality"),
+    requests_paused: yesNo("Requests paused"),
   },
   asset_type: {
     ...RECORD,
@@ -397,6 +398,7 @@ export const AUDIT_COLUMNS = {
     parent_id: reference("Parent location"),
     name: literal("Name"),
     code: literal("Code"),
+    requests_paused: yesNo("Requests paused"),
   },
   login: {
     ...RECORD,
@@ -456,6 +458,10 @@ export const AUDIT_COLUMNS = {
       until_confirmed: "Until the draft is confirmed",
     }),
     recording_keep_days: count("Days to keep recordings"),
+    request_sign_in_required: yesNo("Require sign-in for requests"),
+    request_limit_per_code: count("Requests per QR code an hour"),
+    request_limit_per_device: count("Requests per device an hour"),
+    request_photo_limit: count("Photos per request"),
   },
   site_ai_setting: {
     ...RECORD,
@@ -551,6 +557,7 @@ export const AUDIT_COLUMNS = {
     ...hidden(
       "site_id",
       "work_order_id",
+      "request_id",
       "mime_type",
       "part_size",
       "part_count",

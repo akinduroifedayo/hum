@@ -1,0 +1,94 @@
+import type { RequestPlace } from "@hum/session";
+import type { ReactNode } from "react";
+import { requestsCopy as words } from "../requests-copy.ts";
+import { shownPath } from "../requests-model.ts";
+import { Icon } from "../shell/Icon.tsx";
+
+/** Hum's mark, then the site and `No account needed` once the label names one. */
+export function Frame({
+  site,
+  wide = false,
+  children,
+}: {
+  site?: string;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`req-page${wide ? " is-wide" : ""}`}>
+      <header className="req-head">
+        <span className="req-brand">
+          <Icon id="brand" size={18} />
+          {words.hum}
+        </span>
+        {site ? (
+          <>
+            <span className="req-site">{site}</span>
+            <span className="req-pill">{words.noAccount}</span>
+          </>
+        ) : null}
+      </header>
+      <main className="req-main">{children}</main>
+    </div>
+  );
+}
+
+export function Guard({
+  icon,
+  title,
+  body,
+  action,
+  after,
+}: {
+  icon: "lock" | "pause" | "ban" | "clock" | "wifi-off" | "alert";
+  title: string;
+  body: string[];
+  action?: { label: string; onClick: () => void };
+  after?: string;
+}) {
+  return (
+    <section className="req-guard" aria-labelledby="req-guard-title">
+      <span className="req-guard-tile" aria-hidden="true">
+        <Icon id={icon} size={24} />
+      </span>
+      <h1 id="req-guard-title" className="req-guard-title">
+        {title}
+      </h1>
+      {body.map((line) => (
+        <p key={line} className="hum-type-body">
+          {line}
+        </p>
+      ))}
+      {action ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--primary req-guard-action"
+          onClick={action.onClick}
+        >
+          {action.label}
+        </button>
+      ) : null}
+      {after ? <p className="req-muted">{after}</p> : null}
+    </section>
+  );
+}
+
+/** The asset or location the label belongs to: name, code, path. */
+export function PlaceCard({ place }: { place: RequestPlace }) {
+  return (
+    <div className="req-place">
+      <span className="req-place-tile" aria-hidden="true">
+        <Icon id={place.kind === "asset" ? "cad-motor" : "pin"} size={28} />
+      </span>
+      <div className="req-place-text">
+        <span className="req-place-name">{place.name}</span>
+        <span className="req-place-code">{place.code}</span>
+        {place.path.length > 0 ? (
+          <span className="req-place-path" title={place.path.join(" › ")}>
+            {shownPath(place.path)}
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
