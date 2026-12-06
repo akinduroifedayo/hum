@@ -1,4 +1,5 @@
 import {
+  type AssetRow,
   type AssetWorkView,
   isLocked,
   type WorkOrder,
@@ -11,18 +12,26 @@ import { Icon } from "../shell/Icon.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import { codeOf, statusTone } from "../work-orders-model.ts";
+import { AssetDowntimePanel, StoppedSignal } from "./AssetDowntime.tsx";
 
 export function AssetWork({
   api,
-  assetId,
-  version,
+  asset,
+  timeZone,
+  mayCorrect,
+  online,
+  onDowntimeChanged,
   onOpen,
 }: {
   api: WorkOrdersApi;
-  assetId: string;
-  version: number;
+  asset: AssetRow;
+  timeZone: string;
+  mayCorrect: boolean;
+  online: boolean;
+  onDowntimeChanged: () => void;
   onOpen: (id: string) => void;
 }) {
+  const { id: assetId, version } = asset;
   const [state, setState] = useState<
     | { kind: "loading" }
     | { kind: "loaded"; view: AssetWorkView }
@@ -63,8 +72,40 @@ export function AssetWork({
   const lists = view ? workOrderLists(view.work_orders) : null;
   const work = lists && { open: lists.open, history: lists.closed };
   const children = view && view.child_assets > 0 ? view.child_assets : 0;
+  const stopped = asset.downtime?.restarted_at === null;
+  const recordableIds = view?.downtime_work_order_ids ?? [];
+  const options =
+    work?.open.filter((order) => recordableIds.includes(order.id)) ?? [];
+  const workOrderId = stopped
+    ? asset.downtime?.work_order_id
+    : options.length === 1
+      ? options[0]?.id
+      : undefined;
+  const mayRecord =
+    asset.state !== "retired" &&
+    !!workOrderId &&
+    recordableIds.includes(workOrderId);
   return (
     <>
+      {asset.downtime || mayRecord ? (
+        <section className="asset-section">
+          <h2 className="hum-type-title-section">
+            {stopped ? "Downtime now" : "Asset downtime"}
+          </h2>
+          <AssetDowntimePanel
+            asset={asset}
+            interval={asset.downtime}
+            siteId={asset.site_id}
+            timeZone={timeZone}
+            workOrderId={workOrderId}
+            mayRecord={mayRecord}
+            mayCorrect={asset.state !== "retired" && mayCorrect}
+            online={online}
+            onChanged={onDowntimeChanged}
+            onOpenOrder={onOpen}
+          />
+        </section>
+      ) : null}
       <section className="asset-section wo-asset-work">
         <div className="asset-section-title">
           <h2 className="hum-type-title-section">
@@ -83,7 +124,12 @@ export function AssetWork({
         ) : (
           <ul className="wo-asset-rows">
             {work.open.map((w) => (
-              <WorkRow key={w.id} order={w} onOpen={onOpen} />
+              <WorkRow
+                key={w.id}
+                order={w}
+                onOpen={onOpen}
+                stopped={stopped && w.asset_id === asset.id}
+              />
             ))}
           </ul>
         )}
@@ -118,10 +164,12 @@ function WorkRow({
   order,
   reason,
   onOpen,
+  stopped,
 }: {
   order: WorkOrder;
   reason?: string;
   onOpen: (id: string) => void;
+  stopped?: boolean;
 }) {
   const cancelled = order.status === "cancelled";
   return (
@@ -140,6 +188,7 @@ function WorkRow({
         </span>
         <span className="wo-asset-row-text">
           <span className="wo-row-title">{order.title}</span>
+          {stopped ? <StoppedSignal /> : null}
           <span className="wo-row-meta">
             {workTypeLabels[order.work_type]}
             {cancelled && reason ? ` · ${words.quoted(reason)}` : ""}

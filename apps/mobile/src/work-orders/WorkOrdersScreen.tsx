@@ -1,5 +1,6 @@
 import {
   type Action,
+  type AssetDowntime,
   type CriticalityAnswers,
   dayAndShift,
   draftChanges,
@@ -9,6 +10,7 @@ import {
   emptyDraft,
   isLocked,
   mayMarkCheckOn,
+  mayRecordDowntimeOn,
   mayWorkOn,
   moveFrom,
   moveNeedsDayAndShift,
@@ -70,6 +72,11 @@ import {
 import { showMenu } from "../asset-types/menu";
 import { LevelBanner, MoreButton } from "../asset-types/TypeScreen";
 import { OptionSheet, Section, Segments } from "../asset-types/ui";
+import {
+  AssetDowntimePanel,
+  type DowntimeActions,
+  StoppedSignal,
+} from "../assets/Downtime";
 import {
   ActivityPanel,
   type AuditAccess,
@@ -154,6 +161,7 @@ export interface WorkAssetRef {
   parent_id: string | null;
   state: string;
   criticality: CriticalityAnswers | null;
+  downtime?: AssetDowntime | null;
 }
 
 export interface PhoneWorkOrders {
@@ -181,6 +189,7 @@ export interface PhoneWorkOrders {
   overridePriority: (id: string, change: PriorityChange) => WorkOrderResult;
   /** A readiness change (#159), queued like any work order command. */
   readiness: (id: string, command: ReadinessCommand) => WorkOrderResult;
+  downtime: DowntimeActions;
   /** The site's shifts, crews and people as last pulled (#157). */
   schedule: PhoneSchedule;
   /** Who is using the phone, and their roles at the site, for WO rule 8's narrowing. */
@@ -339,6 +348,10 @@ export function WorkOrdersList({
                 <HumText type="body-large" color={colors.textPrimary}>
                   {unbroken(w.title)}
                 </HumText>
+                {data.assets.find((asset) => asset.id === w.asset_id)?.downtime
+                  ?.restarted_at === null ? (
+                  <StoppedSignal />
+                ) : null}
                 <HumText type="body" color={colors.textSecondary}>
                   {unbroken(
                     `${placeIn(data, w)} · ${words.priority(w.priority)}`,
@@ -492,6 +505,7 @@ function WorkOrderPage({
   const mayPlan = data.may("planWorkOrders");
   const plan = planViewOf(order, data.schedule, mayPlan);
   const source = data.orders.find((other) => other.id === order.follow_up_of);
+  const asset = data.assets.find((other) => other.id === order.asset_id);
   const followUps = data.orders.filter(
     (other) => other.follow_up_of === order.id,
   );
@@ -758,6 +772,14 @@ function WorkOrderPage({
                   />
                 ) : null}
               </Group>
+              {asset ? (
+                <PhoneWorkOrderDowntime
+                  data={data}
+                  asset={asset}
+                  order={order}
+                  onOpenOrder={(id) => onOpen({ kind: "page", id })}
+                />
+              ) : null}
               <Group title={words.plan} note={plan.plannerNote}>
                 <Fact
                   key="day"
@@ -2306,6 +2328,76 @@ function WorkOrderForm({
         </ScrollView>
       </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+export function PhoneWorkOrderDowntime({
+  data,
+  asset,
+  order,
+  onOpenOrder,
+}: {
+  data: PhoneWorkOrders;
+  asset: WorkAssetRef;
+  order: WorkOrderNode | undefined;
+  onOpenOrder: (id: string) => void;
+}) {
+  const mayRecord =
+    asset.state !== "retired" &&
+    !!order &&
+    mayRecordDowntimeOn(data.roles, order, data.personId, data.schedule.crews);
+  if (!asset.downtime && !mayRecord) return null;
+  return (
+    <Group title="Asset downtime">
+      <AssetDowntimePanel
+        asset={asset}
+        interval={asset.downtime}
+        timeZone={data.timeZone}
+        orderId={order?.id}
+        mayRecord={mayRecord}
+        mayCorrect={
+          asset.state !== "retired" && data.may("correctAssetDowntime")
+        }
+        actions={data.downtime}
+        onOpenOrder={onOpenOrder}
+      />
+    </Group>
+  );
+}
+
+export function PhoneAssetDowntime({
+  data,
+  assetId,
+  onOpenOrder,
+}: {
+  data: PhoneWorkOrders;
+  assetId: string;
+  onOpenOrder: (id: string) => void;
+}) {
+  const asset = data.assets.find((a) => a.id === assetId);
+  if (!asset) return null;
+  const order =
+    asset.downtime?.restarted_at === null
+      ? data.orders.find((w) => w.id === asset.downtime?.work_order_id)
+      : data.orders.find(
+          (w) =>
+            w.asset_id === asset.id &&
+            !isLocked(w.status) &&
+            mayRecordDowntimeOn(
+              data.roles,
+              w,
+              data.personId,
+              data.schedule.crews,
+            ),
+        );
+  return (
+    <PhoneWorkOrderDowntime
+      key={assetId}
+      data={data}
+      asset={asset}
+      order={order}
+      onOpenOrder={onOpenOrder}
+    />
   );
 }
 

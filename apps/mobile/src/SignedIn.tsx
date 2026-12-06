@@ -33,6 +33,7 @@ import { assetTypesApi } from "./asset-types/api.ts";
 import type { Saved } from "./asset-types/cache.ts";
 import { phoneTypesCache } from "./asset-types/storage.ts";
 import { assetRefusal } from "./assets/copy.ts";
+import { changeAssetDowntime, saveAssetDowntime } from "./assets/downtime.ts";
 import {
   assetEventsOf,
   assetsOf,
@@ -1128,6 +1129,16 @@ export function SignedIn({
             written(overridePriority(opened, id, change)),
           readiness: (id, command) =>
             written(changeReadiness(opened, id, command)),
+          downtime: {
+            record: (input) => {
+              saveAssetDowntime(opened, currentSite(session).id, input);
+              onLocalWrite();
+            },
+            change: (id, command) => {
+              changeAssetDowntime(opened, id, command);
+              onLocalWrite();
+            },
+          },
           schedule,
           personId,
           roles: [

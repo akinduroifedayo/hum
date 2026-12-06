@@ -31,6 +31,7 @@ import {
 } from "../labels/LabelChoice.tsx";
 import { locationsCopy } from "../locations-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { StoppedSignal } from "../work-orders/AssetDowntime.tsx";
 import {
   ActivityList,
   ArrivalNote,
@@ -278,6 +279,11 @@ export function AssetPage({
           <li>
             <State state={row.state} />
           </li>
+          {row.downtime?.restarted_at === null ? (
+            <li>
+              <StoppedSignal />
+            </li>
+          ) : null}
           <li>
             <CritChip answers={row.criticality} />
           </li>

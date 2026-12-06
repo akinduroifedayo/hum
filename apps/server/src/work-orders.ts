@@ -14,6 +14,7 @@ import {
   isWorkType,
   type Media,
   mayMarkCheckOn,
+  mayRecordDowntimeOn,
   mayWorkOn,
   mediaOf,
   moveNeedsDayAndShift,
@@ -65,6 +66,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { createDowntimeService } from "./asset-downtime.ts";
 import {
   createScheduleService,
   crewsOf,
@@ -74,6 +76,7 @@ import {
 } from "./schedule.ts";
 
 export interface WorkOrdersService extends ScheduleService {
+  downtime: ReturnType<typeof createDowntimeService>;
   list(
     personId: string,
     siteId: string,
@@ -660,6 +663,7 @@ export function createWorkOrdersService({
 
   return {
     ...createScheduleService({ pool }),
+    downtime: createDowntimeService(pool),
 
     async list(personId, siteId) {
       if (!(await readableSite(pool, personId, siteId)))
@@ -859,8 +863,8 @@ export function createWorkOrdersService({
         [personId, assetId],
       );
       const site = res.rows[0]?.site_id;
-      if (!site || !(await readableSite(pool, personId, site)))
-        return { error: "not_found" };
+      const held = site && (await readableSite(pool, personId, site));
+      if (!site || !held) return { error: "not_found" };
       const below = await pool.query<{ id: string }>(
         `WITH RECURSIVE below AS (
            SELECT a.id FROM asset a WHERE a.parent_id = $1 AND a.deleted_at IS NULL
@@ -885,9 +889,20 @@ export function createWorkOrdersService({
          ORDER BY e.work_order_id, e.created_at DESC`,
         [site, ids],
       );
+      const workOrders = orders.rows.map((r) => toOrder(toRow(r)));
+      const crews = mayDo(held, "recordAssetDowntime")
+        ? await crewsOf(pool, site)
+        : [];
       return {
-        work_orders: orders.rows.map((r) => toOrder(toRow(r))),
+        work_orders: workOrders,
         child_assets: below.rows.length,
+        downtime_work_order_ids: workOrders
+          .filter(
+            (order) =>
+              order.asset_id === assetId &&
+              mayRecordDowntimeOn(heldList(held), order, personId, crews),
+          )
+          .map((order) => order.id),
         cancel_reasons: Object.fromEntries(
           reasons.rows.map((r) => [r.id, r.reason]),
         ),

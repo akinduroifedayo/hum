@@ -2,6 +2,7 @@ import {
   type AssetChanges,
   type AssetCommand,
   type AssetCriticality,
+  type AssetDowntime,
   type AssetEvent,
   type AssetReasonProblem,
   type AssetType,
@@ -24,6 +25,7 @@ import {
 import type { Json } from "@hum/sync";
 import type { DeviceStore, OutboxEntry, SyncState } from "@hum/sync/device";
 import type { Refusal } from "../locations/store.ts";
+import { downtimeByAsset } from "./downtime.ts";
 
 export interface AssetNode
   extends Omit<TreeAsset, "criticality">,
@@ -33,6 +35,7 @@ export interface AssetNode
   version: number;
   sync: SyncState;
   refusal: Refusal | null;
+  downtime?: AssetDowntime | null;
 }
 
 const TABLE = "asset";
@@ -51,6 +54,7 @@ export function assetsOf(
     me,
   }: { types?: readonly AssetType[] | null; me?: CriticalityChanger } = {},
 ): AssetNode[] {
+  const downtime = downtimeByAsset(store, siteId);
   const unpulled = new Set<string>();
   const nodes = store
     .recordsWithSync(TABLE)
@@ -68,6 +72,7 @@ export function assetsOf(
       return [
         {
           ...assetFromRecord(record),
+          downtime: downtime.get(record.id) ?? null,
           version: record.version,
           sync,
           refusal: refusal

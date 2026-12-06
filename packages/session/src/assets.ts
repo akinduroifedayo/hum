@@ -4,6 +4,7 @@ import {
   criticalityOf,
   criticalitySourceOf,
 } from "./asset-criticality.ts";
+import { type AssetDowntime, assetDowntimeOf } from "./asset-downtime.ts";
 import {
   type AssetEvent,
   type AssetReasonProblem,
@@ -83,6 +84,7 @@ export interface AssetRow extends TreeAsset {
   code: string;
   version: number;
   criticality: CriticalityAnswers | null;
+  downtime?: AssetDowntime | null;
 }
 
 /** What `GET /api/sites/:siteId/assets` answers: every live asset, flat and slim. */
@@ -385,6 +387,9 @@ export function parseAssetRow(body: unknown, path = "asset"): AssetRow {
     asset_type_id: nullableStr(body.asset_type_id, `${path}.asset_type_id`),
     version: count(body.version, `${path}.version`),
     criticality,
+    ...(body.downtime !== undefined
+      ? { downtime: assetDowntimeOf(body.downtime) }
+      : {}),
   };
 }
 

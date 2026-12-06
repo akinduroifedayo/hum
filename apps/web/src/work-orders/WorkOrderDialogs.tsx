@@ -1,4 +1,5 @@
 import {
+  type AssetDowntime,
   type CriticalityAnswers,
   draftChanges,
   draftOf,
@@ -94,6 +95,7 @@ export interface WorkAsset {
   location_id: string;
   state: string;
   criticality: CriticalityAnswers | null;
+  downtime?: AssetDowntime | null;
 }
 
 /** The site's shifts, crews and people, to name and pick a plan (#157). */

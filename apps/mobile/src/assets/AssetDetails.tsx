@@ -35,6 +35,7 @@ import {
   nameplateLabels,
 } from "./copy.ts";
 import { setsLevelText, sourcesText } from "./criticality.ts";
+import { StoppedSignal } from "./Downtime";
 import type { AssetNode } from "./store.ts";
 
 export function assetPill(asset: AssetNode): Pill | null {
@@ -115,6 +116,7 @@ export function AssetRow({
           </HumText>
           {stateMeta}
         </HumText>
+        {asset.downtime?.restarted_at === null ? <StoppedSignal /> : null}
         {children ? (
           <HumText type="meta" color={colors.textSecondary}>
             {children}
@@ -193,6 +195,7 @@ export function AssetDetails({
                 <Tag label={rowPill[asset.sync]} />
               ) : null}
               <Tag label={assetStateLabels[asset.state]} />
+              {asset.downtime?.restarted_at === null ? <StoppedSignal /> : null}
             </View>
           }
         />
