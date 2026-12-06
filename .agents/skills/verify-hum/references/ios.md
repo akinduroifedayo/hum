@@ -6,8 +6,17 @@ Headless: `simctl` boots and screenshots the device without Simulator.app, and a
 
 - Xcode with an iOS runtime that offers the `iPhone 17` device type. Select it with `DEVELOPER_DIR=<Xcode.app>/Contents/Developer` when it isn't the default.
 - CocoaPods (`pod`), for `pod install` after `expo prebuild`.
-- An AXe binary (the open-source simulator accessibility CLI: `describe-ui`, `tap --label`, `type`, `key`) at `HUM_AXE`. The skill doesn't install it; if it's missing, report that.
+- An AXe binary (the open-source simulator accessibility CLI: `describe-ui`, `tap --label`, `type`, `key`) at `HUM_AXE`.
 - `node .agents/skills/verify-hum/scripts/hum-verify.mjs doctor --evidence "$EV" --ios` passes.
+
+On the build Mac, both tools are already installed at stable paths and aren't on the default `PATH`. Set them before running doctor:
+
+```sh
+export PATH=/Volumes/Expansion/Development/Build/Hum-tools/bin:$PATH   # pod
+export HUM_AXE=/Volumes/Expansion/Development/Build/Hum-tools/bin/axe
+```
+
+`Hum-tools/bin/pod` runs CocoaPods 1.16.2 from `Hum-tools/cocoapods-gems` on the Ruby in `Hum-tools/ruby`. `Hum-tools/bin/axe` runs `Hum-tools/axe/axe`, with its frameworks beside it. The skill doesn't install anything. If a tool is still missing, the iPhone step is blocked, not passed. Flag it to the landing writer and the main chat before any merge of a PR that changes phone code. Never record it as a non-blocking note.
 
 Keep the device set and temporary files in this run. Give the run its own DerivedData directory under Hum’s shared build root on Expansion.
 
