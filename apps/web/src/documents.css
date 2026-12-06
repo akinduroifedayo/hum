@@ -22,11 +22,20 @@
 }
 
 .doc-section-head h2 {
+  flex: 1 1 17em;
   margin: 0;
 }
 
 .doc-add {
   flex-shrink: 0;
+  max-inline-size: 100%;
+  white-space: normal;
+}
+
+@media (max-width: 767px) {
+  .doc-section-head h2 {
+    flex-basis: 100%;
+  }
 }
 
 .doc-group {
