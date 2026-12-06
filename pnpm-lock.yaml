@@ -17,6 +17,12 @@ importers:
 
   apps/mobile:
     dependencies:
+      '@expo-google-fonts/barlow-semi-condensed':
+        specifier: 0.4.1
+        version: 0.4.1
+      '@expo-google-fonts/geist':
+        specifier: 0.4.2
+        version: 0.4.2
       '@hum/labels':
         specifier: workspace:*
         version: link:../../packages/labels
@@ -47,6 +53,9 @@ importers:
       expo-file-system:
         specifier: ~58.0.16
         version: 58.0.16(expo@58.1.1)(react-native@0.88.1(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))
+      expo-font:
+        specifier: ~58.0.12
+        version: 58.0.12(expo@58.1.1)(react-native@0.88.1(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       expo-haptics:
         specifier: ~58.0.8
         version: 58.0.8(expo@58.1.1)
@@ -143,6 +152,9 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@fontsource-variable/jetbrains-mono':
+        specifier: ^5.3.0
+        version: 5.3.0
+      '@fontsource/barlow-semi-condensed':
         specifier: ^5.3.0
         version: 5.3.0
       '@hum/labels':
@@ -700,6 +712,12 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@expo-google-fonts/barlow-semi-condensed@0.4.1':
+    resolution: {integrity: sha512-L22y4aj2diDuSFDYIAxmP+PwhdNThE0XDjCUL3GLa8H4Ag6SsRem5j7WFl9qvrrtXeSygW9Az5YsS2oOgXOBRA==}
+
+  '@expo-google-fonts/geist@0.4.2':
+    resolution: {integrity: sha512-cTsqJRQrvK5EniTVwH7UDK18RFf9Bc6yxciAuM936aViQ+eR6j3mLEI2rQkJXz5JP9kwtn8tHJviDyZ0ulH6oA==}
+
   '@expo/cli@58.1.23':
     resolution: {integrity: sha512-MasERAE2h9raacYvTJHwmNA6lyH9b+EXdhrHHpVpqbJnciT0AxnO38Y+DeiRvHA6McchFTcdm+4IkBJW0jTQMA==}
     hasBin: true
@@ -896,6 +914,9 @@ packages:
 
   '@fontsource-variable/jetbrains-mono@5.3.0':
     resolution: {integrity: sha512-F32xpS2NsGYoQi2ADSkKTgpJj7ozajsGgDJ8woTnqjmIB+dxDIqImjl4pXZVEExu8UFZ2ndhmX18EBS/hdz3Lw==}
+
+  '@fontsource/barlow-semi-condensed@5.3.0':
+    resolution: {integrity: sha512-EdpQ1GlLMofGqDsQhEw+g6DonNKmzt21p8y/oNbTl4BFzEkqYkFyE2fj25YGxmZBL/LZZGAxe74FlvEWcgc31w==}
 
   '@hono/node-server@2.1.11':
     resolution: {integrity: sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==}
@@ -3447,6 +3468,10 @@ snapshots:
   '@biomejs/cli-win32-x64@2.6.9':
     optional: true
 
+  '@expo-google-fonts/barlow-semi-condensed@0.4.1': {}
+
+  '@expo-google-fonts/geist@0.4.2': {}
+
   '@expo/cli@58.1.23(@expo/dom-webview@58.0.2)(expo-constants@58.0.16(expo@58.1.1)(react-native@0.88.1(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(typescript@6.0.3))(expo-font@58.0.12(expo@58.1.1)(react-native@0.88.1(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(expo@58.1.1)(react-dom@19.3.1(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)':
     dependencies:
       2g: 1.0.1(typescript@6.0.3)
@@ -3818,6 +3843,8 @@ snapshots:
   '@fontsource-variable/geist@5.3.0': {}
 
   '@fontsource-variable/jetbrains-mono@5.3.0': {}
+
+  '@fontsource/barlow-semi-condensed@5.3.0': {}
 
   '@hono/node-server@2.1.11(hono@4.13.23)':
     dependencies:

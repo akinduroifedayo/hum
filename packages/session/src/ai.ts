@@ -1,3 +1,4 @@
+import { MAX_NAMEPLATE_PHOTO_CHARS } from "./nameplate.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
 
 export const aiFeatures = [
@@ -7,6 +8,7 @@ export const aiFeatures = [
   "pm_drafts",
   "week_drafts",
   "purchase_suggestions",
+  "nameplate_reading",
 ] as const;
 
 export type AiFeature = (typeof aiFeatures)[number];
@@ -16,6 +18,8 @@ export interface AiSends {
   field: string;
   /** The kind of data, as the Admin reads it. */
   label: string;
+  /** The longest text this field may carry; without it, the gateway's text cap. */
+  max_chars?: number;
 }
 
 export const AI_FEATURES: Record<
@@ -72,6 +76,17 @@ export const AI_FEATURES: Record<
       { field: "parts_used", label: "parts used" },
       { field: "stock", label: "stock levels" },
       { field: "open_orders", label: "open orders" },
+    ],
+  },
+  nameplate_reading: {
+    label: "Nameplate reading",
+    sends: [
+      {
+        field: "photo",
+        label: "nameplate photo",
+        max_chars: MAX_NAMEPLATE_PHOTO_CHARS,
+      },
+      { field: "asset_types", label: "asset type names and their fields" },
     ],
   },
 };

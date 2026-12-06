@@ -164,7 +164,7 @@ export function CriticalityQuestions({
                   >
                     <HumText
                       type="body-large"
-                      color={chosen ? colors.ctaPrimaryFg : colors.textPrimary}
+                      color={chosen ? colors.textOnHero : colors.textPrimary}
                       style={chosen ? styles.strong : undefined}
                     >
                       {String(n)}

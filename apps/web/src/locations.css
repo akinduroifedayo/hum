@@ -248,7 +248,7 @@ button.loc-crumb {
 .loc-crumb-gap::after {
   content: "›";
   margin-left: 10px;
-  color: var(--hum-slate-400);
+  color: var(--text-muted);
 }
 .loc-actions {
   display: flex;

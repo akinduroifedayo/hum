@@ -514,6 +514,18 @@
   font-size: 11px;
   font-weight: 600;
 }
+.audit-also-group {
+  display: grid;
+  gap: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: var(--hairline-width) solid var(--border-hairline);
+}
+.audit-also-heading {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
 .audit-wasnow dl {
   display: grid;
   gap: 2px;

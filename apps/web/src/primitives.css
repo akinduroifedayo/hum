@@ -1,11 +1,8 @@
-/* Core primitives on @hum/tokens (DESIGN.md "Components: Core Primitives").
-   Colours come from tokens.css. DESIGN.md does not define a hover colour, so
-   hover lays an 8% white wash over filled buttons and the hairline tint over
-   secondary ones. */
+/* Core primitives on @hum/tokens (DESIGN.md "Components: Core Primitives"). */
 
 body {
   margin: 0;
-  background: var(--bg-tray);
+  background: var(--bg-ground);
   color: var(--text-primary);
   font-family: var(--type-body-family);
   font-size: var(--type-body-size);
@@ -16,8 +13,10 @@ body {
 
 .hum-type-title-page,
 .hum-type-title-section,
+.hum-type-row-title,
 .hum-type-body,
 .hum-type-meta,
+.hum-type-pill,
 .hum-type-telemetry {
   margin: 0;
 }
@@ -33,6 +32,12 @@ body {
     var(--type-title-section-line-height) var(--type-title-section-family);
   letter-spacing: var(--type-title-section-tracking);
 }
+.hum-type-row-title {
+  font:
+    var(--type-row-title-weight) var(--type-row-title-size) /
+    var(--type-row-title-line-height) var(--type-row-title-family);
+  letter-spacing: var(--type-row-title-tracking);
+}
 .hum-type-body {
   font:
     var(--type-body-weight) var(--type-body-size) / var(--type-body-line-height)
@@ -45,6 +50,12 @@ body {
     var(--type-meta-family);
   letter-spacing: var(--type-meta-tracking);
   color: var(--text-muted);
+}
+.hum-type-pill {
+  font:
+    var(--type-pill-weight) var(--type-pill-size) / var(--type-pill-line-height)
+    var(--type-pill-family);
+  letter-spacing: var(--type-pill-tracking);
 }
 .hum-type-telemetry {
   font:
@@ -60,7 +71,7 @@ body {
   --btn-bg: var(--btn-primary-bg);
   --btn-fg: var(--btn-primary-fg);
   --btn-border: transparent;
-  --btn-hover-overlay: rgba(255, 255, 255, 0.08);
+  --btn-hover-overlay: var(--btn-primary-hover-overlay);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -82,6 +93,7 @@ body {
 }
 .hum-btn--ai-confirm {
   --btn-bg: var(--btn-ai-bg);
+  --btn-fg: var(--text-on-hero);
   height: var(--height-btn-ai);
 }
 .hum-btn--secondary {

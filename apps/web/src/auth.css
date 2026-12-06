@@ -4,7 +4,7 @@
 
 .shell.auth-frame {
   grid-template-columns: var(--dock-width) minmax(0, 1fr);
-  background: var(--bg-tray);
+  background: var(--bg-ground);
 }
 .auth-frame.is-leaving {
   position: fixed;

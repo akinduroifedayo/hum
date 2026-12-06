@@ -38,6 +38,7 @@ export const aiCopy = {
     pm_drafts: "Use AI for PM drafts",
     week_drafts: "Use AI for week drafts",
     purchase_suggestions: "Use AI for purchase suggestions",
+    nameplate_reading: "Use AI for nameplate reading",
   },
   dataSent: (provider: string) => `Data sent to ${provider}`,
   saveFeature: "Save feature setting",

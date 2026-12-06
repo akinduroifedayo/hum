@@ -1,0 +1,350 @@
+/* New Asset from Nameplate Photo (#178, DESIGN.md #154, web variant A). */
+
+.plate-layout {
+  --plate-ai-border: color-mix(in srgb, var(--signal-focus) 30%, transparent);
+  --plate-ai-field-border: color-mix(
+    in srgb,
+    var(--signal-focus) 40%,
+    transparent
+  );
+  --plate-box-width: calc(var(--hairline-width) * 1.5);
+  display: grid;
+  grid-template-columns: 440px minmax(0, 1fr);
+  align-items: start;
+}
+@media (max-width: 1279px) {
+  .plate-layout {
+    grid-template-columns: 340px minmax(0, 1fr);
+  }
+}
+/* 200% zoom and narrow windows: the photo sits on top, fields run full width. */
+@media (max-width: 899px) {
+  .plate-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plate-layout .plate-panel {
+    position: static;
+    max-height: none;
+  }
+}
+
+.plate-panel {
+  position: sticky;
+  top: 0;
+  display: grid;
+  gap: var(--space-md);
+  max-height: 100vh;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: var(--space-xl) var(--space-xl) var(--space-2xl);
+  background: var(--bg-elevated);
+  border-right: var(--hairline-width) solid var(--border-hairline);
+  color: var(--text-secondary);
+}
+.plate-panel p {
+  margin: 0;
+}
+.plate-muted,
+.plate-hint {
+  color: var(--text-muted);
+  font-size: var(--helper-size);
+  line-height: var(--helper-line-height);
+}
+
+.plate-drop {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-2xl) var(--space-lg);
+  border: var(--hairline-width) dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-sheet);
+  text-align: center;
+}
+.plate-drop.is-dragging {
+  border-color: var(--signal-focus);
+  background: var(--signal-focus-bg);
+}
+.plate-drop-icon {
+  display: grid;
+  place-items: center;
+  width: var(--action-tile);
+  height: var(--action-tile);
+  border-radius: var(--radius-lg);
+  background: var(--bg-tray);
+  color: var(--text-secondary);
+}
+.plate-drop-title,
+.plate-card-title,
+.plate-banner-title {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.plate-drop-actions,
+.plate-card-actions,
+.plate-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+}
+.plate-note {
+  color: var(--text-secondary);
+}
+
+.plate-photo {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--bg-tray);
+}
+.plate-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.plate-photo.is-blurred img {
+  filter: blur(4px);
+}
+
+.plate-box {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 0;
+  border: var(--plate-box-width) solid var(--signal-focus);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  cursor: pointer;
+}
+.plate-box.is-edited {
+  border-color: var(--text-muted);
+}
+.plate-box.is-not_read {
+  border-style: dashed;
+  border-color: var(--text-muted);
+}
+.plate-box.is-active,
+.plate-box:focus-visible {
+  outline: var(--focus-width) solid var(--signal-focus);
+  outline-offset: var(--focus-width);
+  background: color-mix(in srgb, var(--signal-focus) 12%, transparent);
+}
+.plate-badge {
+  position: absolute;
+  top: calc(var(--icon-compact-size) / -2);
+  left: calc(var(--icon-compact-size) / -2);
+  display: grid;
+  place-items: center;
+  min-width: var(--icon-compact-size);
+  height: var(--icon-compact-size);
+  padding: 0 var(--dense-space);
+  box-sizing: border-box;
+  border-radius: var(--radius-pill);
+  background: var(--signal-focus);
+  color: var(--btn-primary-fg);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+.plate-box.is-edited .plate-badge,
+.plate-box.is-not_read .plate-badge {
+  background: var(--text-muted);
+}
+
+.plate-scrim {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-md);
+  background: color-mix(in srgb, var(--bg-dock) 93%, transparent);
+  animation: plate-fade var(--duration-fade) var(--ease-out);
+}
+.plate-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--focus-width);
+  background: var(--hum-cobalt-400);
+  animation: plate-scan 1.6s linear infinite;
+}
+.plate-pill {
+  padding: var(--compact-space) var(--space-md);
+  border-radius: var(--radius-pill);
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+@keyframes plate-scan {
+  from {
+    top: 0;
+  }
+  to {
+    top: calc(100% - var(--focus-width));
+  }
+}
+@keyframes plate-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.plate-card {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  border: var(--hairline-width) solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background: var(--bg-sheet);
+}
+.plate-tonal {
+  --btn-bg: var(--signal-focus-bg);
+  color: var(--signal-focus);
+  border-color: var(--plate-ai-border);
+}
+.plate-ai-off {
+  display: grid;
+  gap: var(--space-unit);
+}
+.plate-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--signal-focus);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.plate-link:focus-visible {
+  outline: var(--focus-width) solid var(--signal-focus);
+  outline-offset: var(--focus-width);
+}
+
+/* The form side. */
+.plate-subtitle {
+  margin: var(--space-unit) 0 0;
+  color: var(--text-secondary);
+}
+.plate-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-lg);
+  margin: var(--space-md) 0;
+  padding: var(--space-md) var(--space-lg);
+  border: var(--hairline-width) solid var(--plate-ai-border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+}
+.plate-banner.is-cleared {
+  border-color: var(--border-hairline);
+}
+.plate-banner > div {
+  display: grid;
+  flex: 1 1 280px;
+  gap: var(--space-unit);
+}
+.plate-banner p {
+  margin: 0;
+}
+.plate-clear {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.plate-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--compact-space);
+}
+.plate-chip {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: var(--helper-line-height);
+  padding: 0 var(--compact-space);
+  border: var(--hairline-width) solid var(--plate-ai-border);
+  border-radius: var(--radius-xs);
+  background: var(--signal-focus-bg);
+  color: var(--signal-focus);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: opacity var(--duration-fade) var(--ease-out);
+}
+.plate-chip.is-gone {
+  opacity: 0;
+  pointer-events: none;
+}
+.plate-chip.is-not-read {
+  border-color: var(--border-strong);
+  background: var(--bg-tray);
+  color: var(--text-secondary);
+}
+.hum-input.is-ai {
+  border-color: var(--plate-ai-field-border);
+  background: var(--signal-focus-bg);
+}
+.hum-input.is-not-read {
+  border-style: dashed;
+}
+.hum-input.is-awaiting {
+  border-color: transparent;
+  background: var(--border-strong);
+  color: transparent;
+}
+.hum-input.is-awaiting:focus {
+  border-color: var(--border-strong);
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+}
+.plate-layout .hum-input {
+  overflow-wrap: anywhere;
+}
+.asset-control.is-paired .hum-input {
+  outline: var(--focus-width) solid var(--signal-focus);
+  outline-offset: var(--hairline-width);
+}
+
+.plate-also {
+  display: grid;
+  gap: var(--space-unit);
+  margin-top: var(--space-lg);
+  padding: var(--space-md);
+  border: var(--hairline-width) solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+.plate-also p {
+  margin: 0;
+}
+.plate-also-title {
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  font-weight: 600;
+}
+.plate-also-values {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plate-scrim {
+    animation: none;
+  }
+  .plate-scan {
+    top: calc(50% - var(--focus-width) / 2);
+    animation: none;
+  }
+  .plate-chip {
+    transition: none;
+  }
+}

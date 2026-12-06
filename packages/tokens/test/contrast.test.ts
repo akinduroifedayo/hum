@@ -5,232 +5,236 @@ import {
   type ContrastLevel,
   contrastRatio,
   contrastThreshold,
+  primitives,
   resolvedColors,
+  type Scheme,
 } from "../src/index.ts";
 import { designMd } from "./design-md.ts";
 
-const light = resolvedColors("light");
-const dark = resolvedColors("dark");
-
 interface Pair {
-  /** Matrix row (DESIGN.md "Verified WCAG Contrast Matrix") and what is checked. */
+  /** Row in `r9/handoff/contrast-pairs.json`, and the scheme it is checked in. */
   row: string;
-  fg: string;
-  bg: string;
-  /** Opaque surface under a translucent `bg`. */
-  backdrop?: string;
+  scheme: Scheme;
+  fg: ColorTokenName | "white";
+  bg: ColorTokenName;
   /** Ratio exactly as DESIGN.md states it. */
   stated: string;
   level: ContrastLevel;
 }
 
-const L = (n: ColorTokenName) => light[n];
-const D = (n: ColorTokenName) => dark[n];
-const white = L("btn-primary-fg");
+const pair = (
+  scheme: Scheme,
+  row: string,
+  fg: Pair["fg"],
+  bg: ColorTokenName,
+  stated: string,
+  level: ContrastLevel = "AA",
+): Pair => ({ scheme, row, fg, bg, stated, level });
 
 // Every ratio in the matrix, built from token names so a value change is caught.
 const pairs: Pair[] = [
-  {
-    row: "--bg-dock light w/ white",
-    fg: white,
-    bg: L("bg-dock"),
-    stated: "18.59",
-    level: "AAA",
-  },
-  {
-    row: "--bg-tray light w/ ink",
-    fg: L("text-primary"),
-    bg: L("bg-tray"),
-    stated: "16.76",
-    level: "AAA",
-  },
-  {
-    row: "--bg-sheet light w/ ink",
-    fg: L("text-primary"),
-    bg: L("bg-sheet"),
-    stated: "18.59",
-    level: "AAA",
-  },
-  {
-    row: "--bg-sheet dark w/ ink",
-    fg: D("text-primary"),
-    bg: D("bg-sheet"),
-    stated: "16.00",
-    level: "AAA",
-  },
-  {
-    row: "--bg-ios-canvas dark w/ ink",
-    fg: D("text-primary"),
-    bg: D("bg-ios-canvas"),
-    stated: "17.67",
-    level: "AAA",
-  },
-  {
-    row: "--text-primary light",
-    fg: L("text-primary"),
-    bg: L("bg-sheet"),
-    stated: "18.59",
-    level: "AAA",
-  },
-  {
-    row: "--text-primary dark",
-    fg: D("text-primary"),
-    bg: D("bg-sheet"),
-    stated: "16.00",
-    level: "AAA",
-  },
-  {
-    row: "--text-secondary light",
-    fg: L("text-secondary"),
-    bg: L("bg-sheet"),
-    stated: "7.56",
-    level: "AAA",
-  },
-  {
-    row: "--text-secondary dark",
-    fg: D("text-secondary"),
-    bg: D("bg-sheet"),
-    stated: "11.95",
-    level: "AAA",
-  },
-  {
-    row: "--text-muted light",
-    fg: L("text-muted"),
-    bg: L("bg-sheet"),
-    stated: "5.46",
-    level: "AA",
-  },
-  {
-    row: "--text-muted dark on surface",
-    fg: D("text-muted"),
-    bg: D("bg-sheet"),
-    stated: "6.93",
-    level: "AA",
-  },
-  {
-    row: "--text-muted dark on dock",
-    fg: D("text-muted"),
-    bg: D("bg-dock"),
-    stated: "7.66",
-    level: "AAA",
-  },
-  {
-    row: "--signal-focus light",
-    fg: L("signal-focus"),
-    bg: L("bg-sheet"),
-    stated: "6.70",
-    level: "AA",
-  },
-  {
-    row: "--signal-focus dark button fill w/ white",
-    fg: white,
-    bg: D("btn-ai-bg"),
-    stated: "5.17",
-    level: "AA",
-  },
-  {
-    row: "--signal-focus dark ink on surface",
-    fg: D("signal-focus"),
-    bg: D("bg-sheet"),
-    stated: "6.92",
-    level: "AA",
-  },
-  {
-    row: "--signal-focus dark ink on focus tint",
-    fg: D("signal-focus"),
-    bg: D("signal-focus-bg"),
-    backdrop: D("bg-sheet"),
-    stated: "6.00",
-    level: "AA",
-  },
-  {
-    row: "--signal-clear light UI",
-    fg: L("signal-clear"),
-    bg: L("bg-sheet"),
-    stated: "4.36",
-    level: "AA-UI",
-  },
-  {
-    row: "--signal-clear light text on tint",
-    fg: L("signal-clear-text"),
-    bg: L("signal-clear-bg"),
-    stated: "5.96",
-    level: "AA",
-  },
-  {
-    row: "--signal-clear dark on tint",
-    fg: D("signal-clear-text"),
-    bg: D("signal-clear-bg"),
-    backdrop: D("bg-sheet"),
-    stated: "7.74",
-    level: "AAA",
-  },
-  {
-    row: "--signal-clear dark on surface",
-    fg: D("signal-clear"),
-    bg: D("bg-sheet"),
-    stated: "9.16",
-    level: "AAA",
-  },
-  {
-    row: "--signal-amber light UI",
-    fg: L("signal-amber"),
-    bg: L("bg-sheet"),
-    stated: "3.83",
-    level: "AA-UI",
-  },
-  {
-    row: "--signal-amber light text on tint",
-    fg: L("signal-amber-text"),
-    bg: L("signal-amber-bg"),
-    stated: "5.32",
-    level: "AA",
-  },
-  {
-    row: "--signal-amber dark on tint",
-    fg: D("signal-amber-text"),
-    bg: D("signal-amber-bg"),
-    backdrop: D("bg-sheet"),
-    stated: "8.57",
-    level: "AAA",
-  },
-  {
-    row: "--signal-amber dark on surface",
-    fg: D("signal-amber"),
-    bg: D("bg-sheet"),
-    stated: "10.55",
-    level: "AAA",
-  },
-  {
-    row: "--signal-redline light",
-    fg: L("signal-redline"),
-    bg: L("bg-sheet"),
-    stated: "4.83",
-    level: "AA",
-  },
-  {
-    row: "--signal-redline light text on tint",
-    fg: L("signal-redline-text"),
-    bg: L("signal-redline-bg"),
-    stated: "6.01",
-    level: "AA",
-  },
-  {
-    row: "--signal-redline dark on tint",
-    fg: D("signal-redline-text"),
-    bg: D("signal-redline-bg"),
-    backdrop: D("bg-sheet"),
-    stated: "5.57",
-    level: "AA",
-  },
-  {
-    row: "--signal-redline dark on surface",
-    fg: D("signal-redline"),
-    bg: D("bg-sheet"),
-    stated: "6.36",
-    level: "AA",
-  },
+  pair("light", "--bg-ground w/ ink", "text-primary", "bg-ground", "16.73"),
+  pair("dark", "--bg-ground w/ ink", "text-primary", "bg-ground", "17.21"),
+  pair("light", "--bg-sheet w/ ink", "text-primary", "bg-sheet", "18.50"),
+  pair("dark", "--bg-sheet w/ ink", "text-primary", "bg-sheet", "15.48"),
+  pair("light", "--bg-tray w/ ink", "text-primary", "bg-tray", "15.59"),
+  pair("dark", "--bg-tray w/ ink", "text-primary", "bg-tray", "16.47"),
+  pair("dark", "--bg-elevated w/ ink", "text-primary", "bg-elevated", "13.03"),
+  pair("light", "--bg-dock w/ white", "white", "bg-dock", "18.01"),
+  pair("dark", "--bg-dock w/ white", "white", "bg-dock", "19.90"),
+  pair(
+    "light",
+    "--bg-plate-hero w/ text-on-hero",
+    "text-on-hero",
+    "bg-plate-hero",
+    "16.30",
+  ),
+  pair(
+    "dark",
+    "--bg-plate-hero w/ text-on-hero",
+    "text-on-hero",
+    "bg-plate-hero",
+    "11.11",
+  ),
+  pair(
+    "light",
+    "--text-on-hero-meta",
+    "text-on-hero-meta",
+    "bg-plate-hero",
+    "9.86",
+  ),
+  pair(
+    "dark",
+    "--text-on-hero-meta",
+    "text-on-hero-meta",
+    "bg-plate-hero",
+    "9.09",
+  ),
+  pair(
+    "light",
+    "--text-secondary on plate",
+    "text-secondary",
+    "bg-sheet",
+    "9.30",
+  ),
+  pair(
+    "dark",
+    "--text-secondary on plate",
+    "text-secondary",
+    "bg-sheet",
+    "10.98",
+  ),
+  pair("light", "--text-muted on plate", "text-muted", "bg-sheet", "6.28"),
+  pair("light", "--text-muted on recess", "text-muted", "bg-tray", "5.30"),
+  pair("dark", "--text-muted on plate", "text-muted", "bg-sheet", "6.78"),
+  pair("dark", "--text-muted on recess", "text-muted", "bg-tray", "7.22"),
+  pair(
+    "light",
+    "--border-control on plate",
+    "border-control",
+    "bg-sheet",
+    "3.94",
+    "AA-UI",
+  ),
+  pair(
+    "light",
+    "--border-control on recess",
+    "border-control",
+    "bg-tray",
+    "3.32",
+    "AA-UI",
+  ),
+  pair(
+    "dark",
+    "--border-control on plate",
+    "border-control",
+    "bg-sheet",
+    "4.06",
+    "AA-UI",
+  ),
+  pair(
+    "dark",
+    "--border-control on recess",
+    "border-control",
+    "bg-tray",
+    "4.32",
+    "AA-UI",
+  ),
+  pair("light", "--signal-focus on plate", "signal-focus", "bg-sheet", "6.70"),
+  pair("dark", "--signal-focus on plate", "signal-focus", "bg-sheet", "6.81"),
+  pair(
+    "dark",
+    "--signal-focus on focus tint",
+    "signal-focus",
+    "signal-focus-bg",
+    "5.78",
+  ),
+  pair(
+    "light",
+    "--signal-focus-on-hero",
+    "signal-focus-on-hero",
+    "bg-plate-hero",
+    "6.41",
+    "AA-UI",
+  ),
+  pair(
+    "dark",
+    "--signal-focus-on-hero",
+    "signal-focus-on-hero",
+    "bg-plate-hero",
+    "4.37",
+    "AA-UI",
+  ),
+  pair(
+    "light",
+    "--btn-primary fg on bg",
+    "btn-primary-fg",
+    "btn-primary-bg",
+    "10.54",
+  ),
+  pair(
+    "dark",
+    "--btn-primary fg on bg",
+    "btn-primary-fg",
+    "btn-primary-bg",
+    "16.29",
+  ),
+  pair("light", "--btn-ai-bg w/ white", "white", "btn-ai-bg", "6.70"),
+  pair("dark", "--btn-ai-bg w/ white", "white", "btn-ai-bg", "5.17"),
+  pair(
+    "light",
+    "--signal-clear UI on plate",
+    "signal-clear",
+    "bg-sheet",
+    "4.36",
+    "AA-UI",
+  ),
+  pair(
+    "light",
+    "--signal-clear-text on tint",
+    "signal-clear-text",
+    "signal-clear-bg",
+    "5.96",
+  ),
+  pair(
+    "dark",
+    "--signal-clear on tint",
+    "signal-clear-text",
+    "signal-clear-bg",
+    "7.97",
+  ),
+  pair(
+    "light",
+    "--signal-amber UI on plate",
+    "signal-amber",
+    "bg-sheet",
+    "3.83",
+    "AA-UI",
+  ),
+  pair(
+    "light",
+    "--signal-amber-text on tint",
+    "signal-amber-text",
+    "signal-amber-bg",
+    "5.32",
+  ),
+  pair(
+    "dark",
+    "--signal-amber on tint",
+    "signal-amber-text",
+    "signal-amber-bg",
+    "9.00",
+  ),
+  pair(
+    "light",
+    "--signal-redline UI on plate",
+    "signal-redline",
+    "bg-sheet",
+    "4.83",
+    "AA-UI",
+  ),
+  pair(
+    "light",
+    "--signal-redline-text on tint",
+    "signal-redline-text",
+    "signal-redline-bg",
+    "6.01",
+  ),
+  pair(
+    "dark",
+    "--signal-redline on tint",
+    "signal-redline-text",
+    "signal-redline-bg",
+    "5.84",
+  ),
 ];
+
+const resolved = {
+  light: resolvedColors("light"),
+  dark: resolvedColors("dark"),
+};
+const colour = (scheme: Scheme, name: Pair["fg"]) =>
+  name === "white" ? primitives.white : resolved[scheme][name];
 
 describe("DESIGN.md contrast matrix", () => {
   const matrix = designMd.slice(
@@ -242,7 +246,7 @@ describe("DESIGN.md contrast matrix", () => {
     const statedInDoc = [...matrix.matchAll(/`(\d+\.\d\d):1/g)].map(
       (m) => m[1],
     );
-    assert.equal(statedInDoc.length, 28);
+    assert.equal(statedInDoc.length, 41);
     assert.deepEqual(
       [...statedInDoc].sort(),
       pairs.map((p) => p.stated).sort(),
@@ -250,8 +254,11 @@ describe("DESIGN.md contrast matrix", () => {
   });
 
   for (const pair of pairs) {
-    it(`${pair.row}: ${pair.stated}:1 meets ${pair.level}`, () => {
-      const ratio = contrastRatio(pair.fg, pair.bg, pair.backdrop);
+    it(`${pair.scheme} ${pair.row}: ${pair.stated}:1 meets ${pair.level}`, () => {
+      const ratio = contrastRatio(
+        colour(pair.scheme, pair.fg),
+        colour(pair.scheme, pair.bg),
+      );
       assert.equal(ratio.toFixed(2), pair.stated, `computed ${ratio}`);
       assert.ok(ratio >= contrastThreshold[pair.level], `below ${pair.level}`);
     });

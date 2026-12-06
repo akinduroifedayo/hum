@@ -511,6 +511,73 @@ export function valueText(value: string | null): ValueText {
     : { empty: false, text: value };
 }
 
+export interface AuditFieldRow {
+  field: AuditField;
+  label: string;
+  beforeLabel: string | null;
+  afterLabel: string;
+  also: boolean;
+}
+
+/** Shapes each Was/Now field, including nameplate AI labels (`· confirmed as read`, `Hum`/`Now`, `Also added`). */
+export function auditFieldRows(
+  fields: readonly AuditField[],
+  clash = false,
+): AuditFieldRow[] {
+  return fields.map((field) => {
+    switch (field.nameplate) {
+      case "confirmed":
+        return {
+          field,
+          label: `${field.name} · ${words.confirmedAsRead}`,
+          beforeLabel: null,
+          afterLabel: words.now,
+          also: false,
+        };
+      case "edited":
+        return {
+          field,
+          label: `${field.name} · ${words.edited}`,
+          beforeLabel: words.hum,
+          afterLabel: words.now,
+          also: false,
+        };
+      case "cleared":
+        return {
+          field,
+          label: `${field.name} · ${words.cleared}`,
+          beforeLabel: words.hum,
+          afterLabel: words.now,
+          also: false,
+        };
+      case "typed":
+        return {
+          field,
+          label: `${field.name} · ${words.typedNotRead}`,
+          beforeLabel: words.was,
+          afterLabel: words.now,
+          also: false,
+        };
+      case "also":
+        return {
+          field,
+          label: field.name,
+          beforeLabel: null,
+          afterLabel: words.now,
+          also: true,
+        };
+      default:
+        return {
+          field,
+          label: field.name,
+          beforeLabel: clash ? words.alreadyInHum : words.was,
+          afterLabel: clash ? words.entered : words.now,
+          also: false,
+        };
+    }
+  });
+}
+
 /** The ledger's one-line Before → After: the first field, then `+N more fields · …`. */
 export function changeSummary(entry: AuditEntryView): {
   field: AuditField | null;

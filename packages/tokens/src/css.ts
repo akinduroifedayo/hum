@@ -4,6 +4,7 @@ import {
   colorTokens,
   controlHeight,
   disabledOpacity,
+  enamelLayout,
   fontFamilies,
   iconSize,
   motion,
@@ -32,11 +33,28 @@ function media(query: string, selector: string, lines: string[]): string {
   return `@media ${query} {\n${block(selector, lines, "  ")}\n}`;
 }
 
+/**
+ * Shadow and scrim lines for a scheme. The Quiet Flow names are aliases,
+ * declared again in each block so a nested `data-theme` resolves them there.
+ */
+function shadowLines(scheme: "light" | "dark"): string[] {
+  const s = shadows[scheme];
+  return [
+    `--shadow-plate: ${s.plate};`,
+    `--shadow-raised: ${s.raised};`,
+    `--shadow-drag: ${s.drag};`,
+    `--scrim: ${s.scrim};`,
+    "--shadow-sheet: var(--shadow-plate);",
+    "--shadow-float: var(--shadow-raised);",
+    "--shadow-modal: var(--shadow-raised);",
+  ];
+}
+
 function darkLines(): string[] {
   const lines = (
     Object.entries(colorTokens.darkOverrides) as [ColorTokenName, TokenValue][]
   ).map(([name, value]) => `--${name}: ${cssValue(value)};`);
-  lines.push(`--shadow-sheet: ${shadows.dark.sheet};`);
+  lines.push(...shadowLines("dark"));
   lines.push("color-scheme: dark;");
   return lines;
 }
@@ -45,7 +63,7 @@ const typeRoles = Object.keys(webType) as TypeRole[];
 
 /**
  * Generates `tokens.css`: primitives, semantic and component colours for Light
- * Daylight on `:root`; OLED dark when the system prefers dark (unless
+ * Daylight on `:root`; Neutral Night dark when the system prefers dark (unless
  * `data-theme="light"` forces light) or when `data-theme="dark"` forces dark;
  * type, radius, spacing, shadow and motion tokens; and the Reduce Motion and
  * Reduce Transparency overrides.
@@ -58,8 +76,9 @@ export function generateCss(): string {
   for (const name of colorTokenNames) {
     root.push(`--${name}: ${cssValue(colorTokens.light[name])};`);
   }
-  root.push(`--font-sans: ${fontFamilies.sans};`);
-  root.push(`--font-mono: ${fontFamilies.mono};`);
+  for (const [name, value] of Object.entries(fontFamilies)) {
+    root.push(`--font-${name}: ${value};`);
+  }
   for (const role of typeRoles) {
     const s = webType[role];
     root.push(`--type-${role}-family: var(--font-${s.family});`);
@@ -78,6 +97,17 @@ export function generateCss(): string {
   for (const [name, value] of Object.entries(webDimensions)) {
     root.push(`--${name}: ${value}px;`);
   }
+  const web = enamelLayout.web;
+  root.push(`--top-bar-height: ${web.topBar}px;`);
+  root.push(`--nav-plate-height: ${web.navPlate}px;`);
+  root.push(`--nav-item-height: ${web.navItem}px;`);
+  root.push(`--status-bar-height: ${web.statusBar}px;`);
+  root.push(`--web-row-height: ${web.row}px;`);
+  root.push(`--list-plate-width: ${web.listPlate}px;`);
+  root.push(`--planner-slot-width: ${web.plannerSlot.width}px;`);
+  root.push(`--planner-slot-height: ${web.plannerSlot.height}px;`);
+  root.push(`--page-gutter: ${web.pageGutter}px;`);
+  root.push(`--plate-gap: ${web.plateGap}px;`);
   root.push(`--opacity-access-ended: ${peopleStyle.endedOpacity};`);
   root.push(`--opacity-people-submitting: ${peopleStyle.submittingOpacity};`);
   root.push(`--people-empty-top: ${peopleStyle.emptyTop};`);
@@ -96,10 +126,7 @@ export function generateCss(): string {
   root.push(`--height-btn-secondary: ${controlHeight.web.buttonSecondary}px;`);
   root.push(`--height-input: ${controlHeight.web.input}px;`);
   root.push(`--opacity-disabled: ${disabledOpacity};`);
-  root.push(`--shadow-sheet: ${shadows.light.sheet};`);
-  root.push(`--shadow-float: ${shadows.light.float};`);
-  root.push(`--shadow-modal: ${shadows.light.modal};`);
-  root.push(`--scrim: ${shadows.scrim};`);
+  root.push(...shadowLines("light"));
   root.push(`--ease-out: ${motion.easeOut};`);
   root.push(`--ease-in-out: ${motion.easeInOut};`);
   root.push(`--ease-drawer: ${motion.easeDrawer};`);

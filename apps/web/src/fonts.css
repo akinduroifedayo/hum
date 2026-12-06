@@ -1,3 +1,5 @@
+@import "@fontsource/barlow-semi-condensed/700.css";
+
 /* Bundled faces for the token stacks in tokens.css (`Geist`, `'JetBrains Mono'`).
    The @fontsource-variable packages name their families `Geist Variable` and
    `JetBrains Mono Variable`, so these rules register the same woff2 files

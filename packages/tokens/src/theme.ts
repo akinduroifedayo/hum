@@ -1,6 +1,7 @@
 import {
   type ColorTokenName,
   type NativeTypeRole,
+  nativeFontFamilies,
   nativeType,
   resolvedColors,
   type Scheme,
@@ -9,12 +10,11 @@ import {
 /**
  * Expo theme keys mapped to the web CSS token they share a value with
  * (DESIGN.md contrast matrix columns "Semantic CSS Var" and "Expo theme Key").
- * The first 22 keys are DESIGN.md's `humTheme`; the rest are added so phone
- * controls can draw the strong border, AI confirm fill and interlock colours
- * that the web CSS already has.
+ * The first 22 keys are DESIGN.md's `humTheme`; the rest are the keys DESIGN.md
+ * lists after it, so phone screens can draw every colour the web CSS has.
  */
 export const themeKeyToCssToken = {
-  canvas: "bg-ios-canvas",
+  canvas: "bg-ground",
   surface: "bg-sheet",
   surfaceSubtle: "bg-tray",
   surfaceElevated: "bg-elevated",
@@ -37,6 +37,17 @@ export const themeKeyToCssToken = {
   redlineText: "signal-redline-text",
   redlineBg: "signal-redline-bg",
   // Additions beyond DESIGN.md's theme.ts listing:
+  ground: "bg-ground",
+  plateHero: "bg-plate-hero",
+  textOnHero: "text-on-hero",
+  textOnHeroMeta: "text-on-hero-meta",
+  controlLine: "border-control",
+  lineOnHero: "border-on-hero",
+  focusOnHero: "signal-focus-on-hero",
+  navCurrentBg: "nav-current-bg",
+  navCurrentFg: "nav-current-fg",
+  capacityOverA: "capacity-over-a",
+  capacityOverB: "capacity-over-b",
   hairlineStrong: "border-strong",
   aiConfirmBg: "btn-ai-bg",
   interlockBg: "interlock-bg",
@@ -72,8 +83,8 @@ export type NativePlatform = "ios" | "android";
 
 export interface NativeTextStyle {
   fontSize: number;
-  fontWeight: "400" | "500" | "600";
-  fontFamily?: string;
+  fontWeight: "400" | "500" | "600" | "700";
+  fontFamily: string;
   fontVariant?: "tabular-nums"[];
 }
 
@@ -98,6 +109,8 @@ export function nativeTextStyle(
   const style: NativeTextStyle = {
     fontSize: s.size,
     fontWeight: String(s.weight) as NativeTextStyle["fontWeight"],
+    fontFamily:
+      s.size >= 20 ? nativeFontFamilies.display : nativeFontFamilies.sans,
   };
   if (role === "telemetry") {
     style.fontFamily = nativeMonoFallback[platform];

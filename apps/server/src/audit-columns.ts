@@ -324,7 +324,12 @@ const REFUSALS = {
 export const AUDIT_COLUMNS = {
   asset: {
     ...RECORD,
-    ...hidden("site_id", "criticality_source", "criticality_by"),
+    ...hidden(
+      "site_id",
+      "criticality_source",
+      "criticality_by",
+      "nameplate_ai",
+    ),
     asset_type_id: reference("Asset type"),
     name: literal("Name"),
     code: literal("Code"),

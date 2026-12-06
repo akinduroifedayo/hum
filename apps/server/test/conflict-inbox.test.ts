@@ -1063,6 +1063,47 @@ describe("Conflict Inbox on the server (#76)", () => {
     }
   });
 
+  it("gives a Requester no Conflict Inbox for their refused change, while a Viewer lists it (Settings rule 14, #259)", async () => {
+    const author = await h.person("Rhea Planner");
+    await member(author, ["Planner"]);
+    tokens.set(author, (await h.signIn(author)).token);
+    const room = await newLocation("Valve Room");
+    const phone = await h.device(author, "rhea-phone");
+    await phone.engine.pull();
+    const rename = phone.store.update("location", room, {
+      name: "Valve Room East",
+    });
+    const setRoles = (roles: string[]) =>
+      withActor(h.pool, ADA, (tx) =>
+        tx.client.query(
+          "UPDATE site_member SET roles = $3 WHERE site_id = $1 AND person_id = $2",
+          [site.id, author, roles],
+        ),
+      );
+    await setRoles(["Requester"]);
+    await phone.engine.syncUntilDrained();
+    // Hum keeps the refusal for its author; only the Inbox leaves it out.
+    const stored = await h.pool.query<{ outcome: string; reason: string }>(
+      "SELECT outcome, response ->> 'reason' AS reason FROM sync_change WHERE change_id = $1",
+      [rename],
+    );
+    assert.deepEqual(stored.rows, [
+      { outcome: "refused", reason: "not_allowed" },
+    ]);
+
+    // A Requester has no Conflict Inbox at all (Settings rule 14).
+    const asRequester = await h.app.request(`/api/sites/${site.id}/conflicts`, {
+      headers: h.bearer(token(author)),
+    });
+    assert.equal(asRequester.status, 404);
+
+    await setRoles(["Viewer"]);
+    assert.deepEqual(
+      (await inbox(author)).refused.map((r) => r.change_id),
+      [rename],
+    );
+  });
+
   it("re-downloads a site when a role change changes which conflict rows a person sees", async () => {
     const transport = h.httpTransport(token(STEVE));
     const { pages } = await transport.pull({ cursors: {} });

@@ -1,9 +1,16 @@
+import { BarlowSemiCondensed_700Bold } from "@expo-google-fonts/barlow-semi-condensed/700Bold";
+import { Geist_400Regular } from "@expo-google-fonts/geist/400Regular";
+import { Geist_500Medium } from "@expo-google-fonts/geist/500Medium";
+import { Geist_600SemiBold } from "@expo-google-fonts/geist/600SemiBold";
+import { Geist_700Bold } from "@expo-google-fonts/geist/700Bold";
 import {
   checkSessionStatus,
   observeSession,
   SESSION_STATUS_PATH,
   type SessionLoss,
 } from "@hum/session";
+import { nativeFontFamilies } from "@hum/tokens";
+import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { Alert, AppState, Platform, View } from "react-native";
@@ -32,6 +39,22 @@ import { ShellProvider } from "./src/shell/ui";
 import { openPhoneStore } from "./src/sync";
 import { TokensSample } from "./src/TokensSample";
 
+const fontFamilies = [
+  {
+    fontFamily: nativeFontFamilies.display,
+    fontDefinitions: [{ path: BarlowSemiCondensed_700Bold, weight: 700 }],
+  },
+  {
+    fontFamily: nativeFontFamilies.sans,
+    fontDefinitions: [
+      { path: Geist_400Regular, weight: 400 },
+      { path: Geist_500Medium, weight: 500 },
+      { path: Geist_600SemiBold, weight: 600 },
+      { path: Geist_700Bold, weight: 700 },
+    ],
+  },
+];
+
 const platform = Platform.OS === "android" ? "android" : "ios";
 
 /** This person's queued changes, read from their own store and closed again. */
@@ -49,10 +72,15 @@ function queuedFor(profile: Profile): number {
 }
 
 export function App() {
+  const [fontsLoaded, fontError] = useFonts(fontFamilies);
   const { scheme, colors } = useHumAppearance();
   const [state, dispatch] = useReducer(reduce, initialState);
   const [showTokens, setShowTokens] = useState(false);
   const profile = profileOf(state);
+
+  useEffect(() => {
+    if (fontError) console.warn("Hum fonts could not load", fontError);
+  }, [fontError]);
 
   useEffect(() => {
     loadSaved().then(({ profile, token }) => {
@@ -138,11 +166,15 @@ export function App() {
       ? profile.siteCode
       : null;
 
+  const bootScreen = (
+    <View style={{ flex: 1, backgroundColor: colors.canvas }} />
+  );
   const screen = (() => {
+    if (!fontsLoaded && !fontError) return bootScreen;
     switch (state.kind) {
       case "booting":
       case "checking":
-        return <View style={{ flex: 1, backgroundColor: colors.canvas }} />;
+        return bootScreen;
       case "first-run":
         return (
           <FirstRunScreen
