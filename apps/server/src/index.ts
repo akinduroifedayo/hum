@@ -29,6 +29,7 @@ import {
   processNameplateProofs,
 } from "./nameplate.ts";
 import { createPeopleService } from "./people.ts";
+import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSitesService } from "./sites.ts";
 import { createSyncService } from "./sync.ts";
@@ -122,6 +123,10 @@ const services = databaseUrl
       media,
       documents: createDocumentsService({ pool }),
       requests: createRequestsService({ pool, media }),
+      requestSuggestions: createRequestSuggestions({
+        pool,
+        gateway: createAiGateway({ pool, config: aiConfig }),
+      }),
       nameplate: createNameplateService({
         pool,
         proofs: nameplateProofs,

@@ -11,6 +11,7 @@ import {
   parseReviewRow,
   wasNowOf,
 } from "@hum/session";
+import { createRequestSuggestions } from "../src/request-suggestions.ts";
 import { count, type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 // Triage (#168, WO rules 3, 6 and 21): a Planner approves a waiting request
@@ -484,5 +485,102 @@ describe("triage from a phone (#168, WO rule 21)", () => {
       dana.store.notApplied().map((r) => r.reason),
       ["not_allowed"],
     );
+  });
+
+  it("shows grounded triage proposals only to Planners and records the human choice", async () => {
+    const order = await openOrder();
+    const id = await sent(
+      "Bearing check on the motor, vibration started today.",
+    );
+    let enabled = false;
+    let sends = 0;
+    const service = createRequestSuggestions({
+      pool: h.pool,
+      gateway: {
+        ready: async () => enabled,
+        async send(_site, feature, fields) {
+          sends++;
+          assert.equal(feature, "triage_suggestions");
+          assert.deepEqual(Object.keys(fields).sort(), [
+            "place",
+            "request_text",
+          ]);
+          assert.equal(
+            fields.request_text,
+            "Bearing check on the motor, vibration started today.",
+          );
+          return {
+            sent: true,
+            status: 200,
+            body: {
+              value: "high",
+              reason: "New vibration at the drive could affect operation.",
+            },
+          };
+        },
+      },
+    });
+    const planner = ids.planner as string;
+    assert.deepEqual(await service.read(planner, site, id), {
+      suggestion: null,
+    });
+    assert.equal(sends, 0);
+    enabled = true;
+    assert.deepEqual(await service.read(ids.tech as string, site, id), {
+      error: "role_refused",
+    });
+    assert.deepEqual(await service.read(ids.outsider as string, site, id), {
+      error: "not_found",
+    });
+    const [first, second] = await Promise.all([
+      service.read(planner, site, id),
+      service.read(ids.lena as string, site, id),
+    ]);
+    assert.deepEqual(second, first);
+    assert.equal(sends, 1);
+    assert.ok("suggestion" in first && first.suggestion);
+    const proposal = first.suggestion;
+    assert.equal(proposal.urgency?.value, "high");
+    assert.equal(proposal.duplicate?.work_order_id, order);
+    assert.match(proposal.duplicate?.reason ?? "", /bearing.*check/i);
+    assert.equal(
+      await count(
+        h.pool,
+        "SELECT count(*) AS n FROM request WHERE id = $1 AND state = 'sent'",
+        [id],
+      ),
+      1,
+    );
+    const chosen = await decide(
+      "planner",
+      id,
+      approve({ urgency: "normal", suggestion_id: proposal.id }),
+    );
+    assert.equal(chosen.status, 200);
+    const logged = await h.pool.query<{
+      after_value: Record<string, unknown>;
+      created_by: string;
+    }>(
+      "SELECT after_value, created_by FROM audit_entry WHERE table_name = 'request' AND record_id = $1 AND action = 'update' ORDER BY id DESC LIMIT 1",
+      [id],
+    );
+    assert.equal(logged.rows[0]?.created_by, planner);
+    assert.equal(
+      logged.rows[0]?.after_value.decided_suggestion_id,
+      proposal.id,
+    );
+    assert.equal(
+      logged.rows[0]?.after_value.suggestion_urgency_decision,
+      "edited",
+    );
+    assert.equal(
+      logged.rows[0]?.after_value.suggestion_duplicate_decision,
+      "rejected",
+    );
+    enabled = false;
+    assert.deepEqual(await service.read(planner, site, id), {
+      suggestion: null,
+    });
+    assert.equal(sends, 1);
   });
 });

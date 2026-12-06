@@ -148,6 +148,10 @@ export const ROUTE_RULES = {
   "GET /api/flag-photos/:id": read,
   "GET /api/assets/:id/flags": read,
   "GET /api/sites/:siteId/work-orders": read,
+  "POST /api/sites/:siteId/requests/:id/suggestion": {
+    kind: "action",
+    action: "triageRequests",
+  },
   "POST /api/sites/:siteId/work-orders": {
     kind: "action",
     action: "planWorkOrders",

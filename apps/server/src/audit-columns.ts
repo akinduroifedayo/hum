@@ -754,6 +754,9 @@ export const AUDIT_COLUMNS = {
       rejected: "Rejected",
     }),
     reject_reason: literal("Reason the requester sees"),
+    decided_suggestion_id: "hidden",
+    suggestion_urgency_decision: literal("Hum’s urgency suggestion"),
+    suggestion_duplicate_decision: literal("Hum’s duplicate suggestion"),
   },
   work_order: {
     ...RECORD,

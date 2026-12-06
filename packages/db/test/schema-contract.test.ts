@@ -55,6 +55,7 @@ describe("schema contract", () => {
         "organisation",
         "person",
         "request",
+        "request_suggestion",
         "schema_migration",
         "sign_in_failure",
         "site",

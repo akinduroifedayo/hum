@@ -118,6 +118,38 @@ function sameDecision(
   }
 }
 
+async function suggestionDecision(db: Db, row: Row, decision: TriageDecision) {
+  if (!decision.suggestion_id) return {};
+  const found = await db.query<{
+    id: string;
+    urgency: string | null;
+    duplicate_work_order_id: string | null;
+  }>(
+    `SELECT id, urgency, duplicate_work_order_id FROM request_suggestion
+     WHERE id = $1 AND request_id = $2 AND site_id = $3 AND request_version <= $4`,
+    [decision.suggestion_id, row.id, row.site_id, row.version],
+  );
+  const suggestion = found.rows[0];
+  if (!suggestion) return {};
+  return {
+    decided_suggestion_id: suggestion.id,
+    suggestion_urgency_decision:
+      suggestion.urgency &&
+      (decision.kind === "approve"
+        ? decision.urgency === suggestion.urgency
+          ? "accepted"
+          : "edited"
+        : "rejected"),
+    suggestion_duplicate_decision:
+      suggestion.duplicate_work_order_id &&
+      (decision.kind === "merge"
+        ? decision.work_order_id === suggestion.duplicate_work_order_id
+          ? "accepted"
+          : "edited"
+        : "rejected"),
+  };
+}
+
 /**
  * Applies one decision as `personId`. On approve, Hum makes the work order
  * (starting Approved, WO rule 24) with the priority it works out from the
@@ -194,12 +226,10 @@ export async function applyTriageDecision(
       changes = { state: "rejected", reject_reason: decision.reason.trim() };
       break;
   }
-  const updated = await updateRecord<RecordFields>(
-    tx,
-    "request",
-    requestId,
-    changes,
-  );
+  const updated = await updateRecord<RecordFields>(tx, "request", requestId, {
+    ...changes,
+    ...(await suggestionDecision(tx.client, row, decision)),
+  });
   return { row: updated, repeated: false };
 }
 

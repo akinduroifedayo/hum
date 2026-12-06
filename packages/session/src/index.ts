@@ -17,6 +17,7 @@ export * from "./media.ts";
 export * from "./nameplate.ts";
 export * from "./people.ts";
 export * from "./region-currency.ts";
+export * from "./request-suggestions.ts";
 export * from "./requests.ts";
 export * from "./review.ts";
 export * from "./role-matrix.ts";
