@@ -16,6 +16,7 @@ import {
   priorityLevel,
   priorityOf,
   priorityRuleText,
+  type ReadinessCheckName,
   type Session,
   searchWorkOrders,
   siteClock,
@@ -31,6 +32,7 @@ import {
   workOrderLists,
 } from "@hum/session";
 import { mediaCopy } from "./media-copy.ts";
+import { readinessCopy } from "./readiness-copy.ts";
 import type { CreateWorkOrder, WorkOrdersFailure } from "./work-orders-api.ts";
 import { workOrdersCopy as words } from "./work-orders-copy.ts";
 
@@ -313,6 +315,9 @@ function statusLabel(status: WorkOrderStatus): string | undefined {
 
 export type WorkOrderDialog =
   | { kind: "new" }
+  | { kind: "start"; id: string }
+  | { kind: "readinessChoose"; id: string }
+  | { kind: "readinessSetBack"; id: string; check: ReadinessCheckName }
   | { kind: "edit"; id: string }
   | { kind: "priority"; id: string }
   | { kind: "deleteRecording"; id: string; media: string }
@@ -391,6 +396,13 @@ export function refusalText(
       return words.refused.work_order_locked(code);
     case "work_order_media_uploading":
       return words.refused.work_order_media_uploading;
+    case "work_order_permit_not_met":
+    case "work_order_readiness_not_applicable":
+    case "work_order_readiness_choice_status":
+      return readinessCopy.refused[failure.error](code);
+    case "work_order_readiness_role_refused":
+    case "work_order_readiness_needs_person":
+      return words.refused.role_refused;
     case "role_refused":
       return words.refused.role_refused;
     case "work_order_sub_type_invalid":
@@ -405,13 +417,15 @@ export function refusalText(
         ? failure.problem === "too_long"
           ? words.reasonLong
           : words.reasonBlank
-        : failure.field === "title"
-          ? failure.problem === "too_long"
-            ? words.titleLong
-            : words.titleBlank
-          : failure.field === "estimated_hours"
-            ? words.hoursProblem
-            : words.problemLong;
+        : failure.field === "note"
+          ? readinessCopy.noteLong
+          : failure.field === "title"
+            ? failure.problem === "too_long"
+              ? words.titleLong
+              : words.titleBlank
+            : failure.field === "estimated_hours"
+              ? words.hoursProblem
+              : words.problemLong;
     default:
       return words.refused.other;
   }
@@ -423,6 +437,9 @@ export function refusalReloads(failure: WorkOrdersFailure): boolean {
     failure.error === "work_order_priority_changed" ||
     failure.error === "work_order_locked" ||
     failure.error === "work_order_media_uploading" ||
+    failure.error === "work_order_permit_not_met" ||
+    failure.error === "work_order_readiness_not_applicable" ||
+    failure.error === "work_order_readiness_choice_status" ||
     failure.error === "role_refused" ||
     failure.error === "not_found"
   );

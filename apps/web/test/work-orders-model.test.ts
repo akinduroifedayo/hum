@@ -61,6 +61,7 @@ function order(over: Partial<WorkOrder> = {}): WorkOrder {
     priority_overridden: false,
     target_from: "2026-12-01T15:12:00.000Z",
     finish_by: "2026-12-08T15:12:00.000Z",
+    readiness: [],
     created_by: "planner",
     created_at: "2026-12-01T15:12:00.000Z",
     version: 1,

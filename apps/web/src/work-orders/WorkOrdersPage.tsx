@@ -10,6 +10,8 @@ import {
   moveFrom,
   type Priority,
   priorities,
+  type ReadinessCheckName,
+  readinessCheckLabels,
   type Session,
   shownAt,
   siteDayTime,
@@ -46,6 +48,13 @@ import {
   uploadCardOf,
   type Viewer,
 } from "../media-model.ts";
+import { readinessCopy } from "../readiness-copy.ts";
+import {
+  mayChooseChecks,
+  readinessRows,
+  readinessText,
+  startPrompt,
+} from "../readiness-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { Layout } from "../shell-model.ts";
 import { mediaContentPath, type WorkOrdersApi } from "../work-orders-api.ts";
@@ -209,6 +218,15 @@ export function WorkOrdersPage({
 
   const pick = async (option: MoveOption) => {
     if (!order) return;
+    // WO rule 24: starting a Not ready work order asks first, and an unmet
+    // permit or lockout check holds it.
+    if (
+      option.kind === "start" &&
+      startPrompt(order, codeOf(order)).kind !== "ready"
+    ) {
+      openDialog({ kind: "start", id: order.id });
+      return;
+    }
     if (option.asks) {
       openDialog({
         kind: option.kind as "back" | "cancel" | "close" | "reopen",
@@ -234,6 +252,18 @@ export function WorkOrdersPage({
         ),
         true,
       );
+      return;
+    }
+    setMoveProblem(refusalText(result.error, codeOf(order), null));
+    if (refusalReloads(result.error)) refused();
+  };
+
+  const markMet = async (check: ReadinessCheckName) => {
+    if (!order) return;
+    setMoveProblem(null);
+    const result = await works.markReadiness(order.id, check, true, null);
+    if (result.ok) {
+      notify(readinessCopy.markedMet(readinessCheckLabels[check]), true);
       return;
     }
     setMoveProblem(refusalText(result.error, codeOf(order), null));
@@ -557,6 +587,15 @@ export function WorkOrdersPage({
                 personId,
                 timeZone: site.time_zone,
               }}
+              may={may}
+              online={online}
+              onMarkMet={(check) => void markMet(check)}
+              onSetBack={(check) =>
+                openDialog({ kind: "readinessSetBack", id: order.id, check })
+              }
+              onChooseChecks={() =>
+                openDialog({ kind: "readinessChoose", id: order.id })
+              }
               onMarkMissing={(media, mediaKind) =>
                 openDialog({
                   kind: "markMissing",
@@ -986,6 +1025,11 @@ function WorkOrderSheet({
   timeZone,
   placeText,
   viewer,
+  may,
+  online,
+  onMarkMet,
+  onSetBack,
+  onChooseChecks,
   onDeleteRecording,
   onMarkMissing,
   onOpenAsset,
@@ -997,6 +1041,11 @@ function WorkOrderSheet({
   timeZone: string;
   placeText: string;
   viewer: Viewer;
+  may: (action: Action) => boolean;
+  online: boolean;
+  onMarkMet: (check: ReadinessCheckName) => void;
+  onSetBack: (check: ReadinessCheckName) => void;
+  onChooseChecks: () => void;
   onDeleteRecording: (mediaId: string) => void;
   onMarkMissing: (mediaId: string, kind: MediaKind) => void;
   onOpenAsset?: () => void;
@@ -1032,6 +1081,15 @@ function WorkOrderSheet({
       ) : (
         <StatusBlock detail={detail} loading={loading} timeZone={timeZone} />
       )}
+      <Readiness
+        order={order}
+        may={may}
+        online={online}
+        timeZone={timeZone}
+        onMarkMet={onMarkMet}
+        onSetBack={onSetBack}
+        onChooseChecks={onChooseChecks}
+      />
       <UploadCard detail={detail} />
       <section className="wo-plan" aria-labelledby={`wo-plan-${order.id}`}>
         <h2 id={`wo-plan-${order.id}`} className="hum-type-title-section">
@@ -1263,6 +1321,9 @@ function StatusBlock({
           {words.since(siteDayTime(order.status_since, timeZone))}
           {order.status === "closed" ? ` · ${words.locked}` : null}
         </span>
+        {isLocked(order.status) ? null : (
+          <span className="wo-since">· {readinessText(order)}</span>
+        )}
       </div>
       <ol className="wo-stepper" aria-label={words.stepper}>
         {steps.map((step) => (
@@ -1285,6 +1346,85 @@ function StatusBlock({
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+/**
+ * The checks that apply, each Met or Not met with who and when, the note
+ * and, for a role that may, Mark met or Set back to not met (#159). A
+ * Planner or Supervisor also chooses which checks apply before work starts.
+ */
+function Readiness({
+  order,
+  may,
+  online,
+  timeZone,
+  onMarkMet,
+  onSetBack,
+  onChooseChecks,
+}: {
+  order: WorkOrder;
+  may: (action: Action) => boolean;
+  online: boolean;
+  timeZone: string;
+  onMarkMet: (check: ReadinessCheckName) => void;
+  onSetBack: (check: ReadinessCheckName) => void;
+  onChooseChecks: () => void;
+}) {
+  const rows = readinessRows(order, may, timeZone);
+  const choose = mayChooseChecks(order, may);
+  if (rows.length === 0 && !choose) return null;
+  const headingId = `wo-readiness-${order.id}`;
+  return (
+    <section className="wo-plan wo-readiness" aria-labelledby={headingId}>
+      <h2 id={headingId} className="hum-type-title-section">
+        {readinessCopy.heading}
+      </h2>
+      {rows.length === 0 ? (
+        <p className="wo-media-line">{readinessCopy.none}</p>
+      ) : (
+        <dl className="wo-plan-rows">
+          {rows.map((row) => (
+            <div key={row.check}>
+              <dt>{row.label}</dt>
+              <dd>
+                <span>{row.state}</span>
+                {row.by ? (
+                  <span className="wo-media-line">{row.by}</span>
+                ) : null}
+                {row.note ? (
+                  <span className="wo-media-note">{row.note}</span>
+                ) : null}
+                {row.action && online ? (
+                  <button
+                    type="button"
+                    className="wo-link wo-media-mark"
+                    onClick={() =>
+                      row.action === "mark"
+                        ? onMarkMet(row.check)
+                        : onSetBack(row.check)
+                    }
+                  >
+                    {row.action === "mark"
+                      ? readinessCopy.markMet
+                      : readinessCopy.setBack}
+                  </button>
+                ) : null}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {choose && online ? (
+        <button
+          type="button"
+          className="wo-link wo-media-mark"
+          onClick={onChooseChecks}
+        >
+          {readinessCopy.choose}
+        </button>
+      ) : null}
     </section>
   );
 }
