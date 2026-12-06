@@ -642,7 +642,7 @@ Plate rules: scenes and machines only in empty and first-run states, never on hi
 
 Ife's call, 2026-12-06 (spec PR #297, ticket #298). Every surface that shows an asset shows **its main photo, else its asset type's icon, else no picture**. Brand illustrations never stand in for real equipment: no Plate pump, no sample photo, no AI image.
 
-- **Main photo:** chosen from the asset's photos by a person who may edit the asset, never by AI; setting or clearing it goes in the activity log. Nothing ships with a sample photo (the grey squares on board 101 are board stand-ins).
+- **Main photo:** chosen from the asset's photos by a person who may edit the asset, never by AI; setting or clearing it goes in the activity log. Nothing ships with a sample photo (the grey squares on board 106 are board stand-ins).
 - **Type icon:** one per starter type (34) plus `generic-asset`. A custom type picks an icon from the set or gets `generic-asset`. Files: `brand/icons/asset-types/<key>.svg` (kebab-case of the type name, e.g. `fan-or-blower`, `ups-or-battery-system`; `manifest.json` maps `starter_key` `01`–`34` to files). This replaces the SIG-02 CAD-line drawings and the `#54` fallback datum drawing wherever an asset's picture shows: read "SIG-02 drawing", "CAD tile" or "line drawing" in older sections below as the asset picture, and the `#54` line-drawing picker as the type icon picker (`Generic icon` first, then the 34).
 - **Icon style:** `24` grid, `1.75` stroke, round caps and joins, `2px` corners, outline only, `currentColor`, `2px` safe margin. Legible at `16`, `20` and `24px`.
 
@@ -667,7 +667,7 @@ Ife's call, 2026-12-06 (spec PR #297, ticket #298). Every surface that shows an 
 - **Alt text:** photo `Main photo of <asset name>`. The type icon is decorative (`aria-hidden`, `importantForAccessibility="no"`) because the name sits next to it.
 - **200% text:** the picture keeps its slot size and drops below the title on the violet plates; list rows keep it leading.
 
-Boards: Paper R9 page sheets `100` (icons) and `101` (states, light and dark); exports `brand/identity/exports/100-r9-asset-type-icons-298@2x.png` and `101-r9-asset-picture-states-298@2x.png`.
+Boards: Paper R9 page sheets `105` (icons) and `106` (states, light and dark); exports `brand/identity/exports/105-r9-asset-type-icons-298@2x.png` and `106-r9-asset-picture-states-298@2x.png`.
 
 
 ### The 5 Signature Hum Components
