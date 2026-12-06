@@ -300,13 +300,13 @@ function RecordDocuments({
                   key={row.id}
                   title={row.title}
                   detail={documentProvenance(row, group.source)}
+                  availability={online ? copy.onlineOnly : copy.connection}
                   icon={fileIcon(row.newest)}
                   trailing={
-                    !online
-                      ? copy.connection
-                      : viewerOf(row.newest.mime_type, platform) === "download"
-                        ? copy.download
-                        : undefined
+                    online &&
+                    viewerOf(row.newest.mime_type, platform) === "download"
+                      ? copy.download
+                      : undefined
                   }
                   badge={
                     (row.open_notes ?? 0) > 0 &&

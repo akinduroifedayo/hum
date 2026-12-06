@@ -87,6 +87,7 @@ export function DocumentRow({
   icon,
   title,
   detail,
+  availability,
   trailing,
   badge,
   onPress,
@@ -94,6 +95,7 @@ export function DocumentRow({
   icon: "file" | "image" | "table";
   title: string;
   detail?: string;
+  availability?: string;
   trailing?: string;
   badge?: string;
   onPress: () => void;
@@ -101,7 +103,9 @@ export function DocumentRow({
   const { colors } = useShell();
   return (
     <Press
-      label={[title, detail, trailing, badge].filter(Boolean).join(", ")}
+      label={[title, detail, availability, trailing, badge]
+        .filter(Boolean)
+        .join(", ")}
       onPress={onPress}
       style={[styles.row, { borderColor: colors.hairline }]}
     >
@@ -114,6 +118,11 @@ export function DocumentRow({
           <DocumentMeta type="meta" color={colors.textSecondary}>
             {detail}
           </DocumentMeta>
+        ) : null}
+        {availability ? (
+          <HumText type="meta" color={colors.textSecondary}>
+            {availability}
+          </HumText>
         ) : null}
         {badge ? (
           <HumText type="meta" color={colors.amberText}>

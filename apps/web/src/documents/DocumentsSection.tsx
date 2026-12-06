@@ -208,9 +208,10 @@ function Row({
   onOpen: () => void;
 }) {
   const action = rowActionOf(row);
-  const meta = source
+  const file = source
     ? documentProvenance(row, source)
     : documentFileLine(row.newest);
+  const meta = `${file} · ${words.onlineOnly}`;
   const body = (
     <>
       <span className="doc-icon">

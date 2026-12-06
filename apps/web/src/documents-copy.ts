@@ -16,6 +16,7 @@ export const words = {
   empty: "No technical documents yet",
   add: "Add technical document",
   loading: "Loading documents",
+  onlineOnly: "Online only",
   refreshFailed: "Couldn't refresh documents. Showing the last list.",
   loadFailed: "Couldn't load documents.",
   tryAgain: "Try again",

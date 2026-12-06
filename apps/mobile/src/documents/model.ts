@@ -23,6 +23,7 @@ export const documentCopy = {
   add: "Add technical document",
   empty: "No technical documents yet",
   connection: "Connection needed",
+  onlineOnly: "Online only",
   retry: "Try again",
   needsUpdate: "Needs update",
   download: "Download",
