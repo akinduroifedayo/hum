@@ -2,7 +2,7 @@
 
 ## Web narrow per DESIGN.md › Layout › Web narrow (after 37cc6f1)
 
-Head [37cc6f1](https://github.com/akinduroifedayo/hum/commit/37cc6f13b86910ea9b1d0db65bd491b02a6cf014), stacked on #299 at [9a33863](https://github.com/akinduroifedayo/hum/commit/9a338630895fa498050910ec8b67897619dd1423), which carries Ink's spec commit [6c91e98](https://github.com/akinduroifedayo/hum/commit/6c91e9871c57c5cc6022e821a97a02e4e81c523d). Priya Nair at Dallas Plant 02 (Manager role, so the gear row reads Manage). Reference: [R9 board 97 · Responsive shell](https://github.com/akinduroifedayo/hum/blob/9a338630895fa498050910ec8b67897619dd1423/docs/design/enamel-plate/boards/97-r9-states-longtext-responsive-200pct.jpg).
+Head [37cc6f1](https://github.com/akinduroifedayo/hum/commit/37cc6f13b86910ea9b1d0db65bd491b02a6cf014), stacked on #299 at [9a33863](https://github.com/akinduroifedayo/hum/commit/9a338630895fa498050910ec8b67897619dd1423), which carries Ink's spec commit [6c91e98](https://github.com/akinduroifedayo/hum/commit/6c91e9871c57c5cc6022e821a97a02e4e81c523d). Priya Nair at Dallas Plant 02 (not a site Admin here, so the gear row reads Manage). Reference: [R9 board 97 · Responsive shell](https://github.com/akinduroifedayo/hum/blob/9a338630895fa498050910ec8b67897619dd1423/docs/design/enamel-plate/boards/97-r9-states-longtext-responsive-200pct.jpg).
 
 | Frame | Light 390 × 844 | Dark 390 × 844 |
 | --- | --- | --- |
