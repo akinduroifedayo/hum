@@ -539,7 +539,7 @@ function ShiftsSection({
     return (
       <li key={shift.id} className={`sch-row${archived ? " is-archived" : ""}`}>
         <div className="sch-row-head">
-          <div>
+          <div className="sch-row-text">
             <p className="sch-name">{shift.name}</p>
             <p className="sch-meta">
               <span className="sch-mono">{lines.hours}</span>
@@ -617,7 +617,7 @@ function CrewsSection({
     return (
       <li key={crew.id} className={`sch-row${archived ? " is-archived" : ""}`}>
         <div className="sch-row-head">
-          <div>
+          <div className="sch-row-text">
             <p className="sch-name">{crew.name}</p>
             <p className="sch-meta">{`${lines.shift} · ${lines.count}`}</p>
             <p className="sch-members">{lines.members}</p>

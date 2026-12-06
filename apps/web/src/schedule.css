@@ -43,6 +43,24 @@
   justify-content: space-between;
   gap: var(--space-md);
 }
+.sch-row-text {
+  flex: 1;
+  min-width: 0;
+}
+/* Below 768px the meta takes the card's width and the actions sit in one row under it. */
+@media (max-width: 767px) {
+  .sch-row-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sch-row-head > .sch-actions {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+  }
+  .sch-row-head > .sch-actions > .hum-btn {
+    min-height: 44px;
+  }
+}
 .sch-name {
   margin: 0;
   font-size: var(--type-body-size);
