@@ -565,6 +565,31 @@
 .wo-plan h2 {
   margin: 0 0 var(--space-md);
 }
+/* Readiness (#159): the plan section's rows, each state with its who-and-when line. */
+.wo-readiness {
+  display: grid;
+  gap: var(--space-sm);
+}
+.wo-readiness h2 {
+  margin: 0;
+}
+.wo-readiness dd {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+.wo-checks {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.wo-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
 
 .wo-upload {
   display: grid;

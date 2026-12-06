@@ -24,6 +24,7 @@ import {
   parseFlagCommand,
   parseLateChoice,
   parsePriorityChange,
+  parseReadinessCommand,
   parseTriageDecision,
   parseWorkOrderMove,
   UNDO_MS,
@@ -387,7 +388,10 @@ function recordCommand(
     );
   }
   if (table === "work_order") {
-    const command = parseWorkOrderMove(fields) ?? parsePriorityChange(fields);
+    const command =
+      parseWorkOrderMove(fields) ??
+      parsePriorityChange(fields) ??
+      parseReadinessCommand(fields);
     return (
       command && {
         kind: command.kind,
@@ -402,7 +406,7 @@ function recordCommand(
 const COMMAND_SHOWS: Record<string, readonly string[]> = {
   asset: ["state", "location_id", "parent_id", "criticality"],
   request: ["state"],
-  work_order: ["status", "priority"],
+  work_order: ["status", "priority", "readiness"],
 };
 
 /** Why a change is late, and since when by Hum's clock; null when it isn't. */

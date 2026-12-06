@@ -32,6 +32,7 @@ import {
   priorityLevel,
   priorityOf,
   priorityRuleText,
+  readinessCheckLabels,
   type Session,
   type SiteCrew,
   type SitePerson,
@@ -163,6 +164,14 @@ export function refusalWhy(
     return "moved";
   if (refusal.detail === "work_order_media_uploading") return "media";
   if (refusal.detail === "work_order_priority_changed") return "priority";
+  if (refusal.detail === "work_order_permit_not_met") return "permit";
+  if (
+    refusal.detail === "work_order_readiness_not_applicable" ||
+    refusal.detail === "work_order_readiness_choice_status"
+  )
+    return "readiness";
+  if (refusal.detail === "work_order_readiness_not_assigned")
+    return "readinessNotAssigned";
   const plan = PLAN_REFUSALS[refusal.detail ?? ""];
   if (plan) return plan;
   return "invalid";
@@ -313,7 +322,17 @@ export function refusedCardOf<
         ? words.refusedMove(codeOf(order), to, time, why)
         : refusal.priority
           ? words.refusedPriority(codeOf(order), refusal.priority.to, time, why)
-          : words.refusedEdit(codeOf(order), time, why),
+          : refusal.readiness
+            ? words.refusedReadiness(
+                codeOf(order),
+                readinessCheckLabels[refusal.readiness.check],
+                refusal.readiness.kind === "readiness_mark"
+                  ? refusal.readiness.met
+                  : null,
+                time,
+                why,
+              )
+            : words.refusedEdit(codeOf(order), time, why),
       actions: [
         { kind: "discard", label: words.discard },
         ...(settleId

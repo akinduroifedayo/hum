@@ -143,6 +143,7 @@ import {
 import { attachFile, readPart } from "./work-orders/media-files.ts";
 import { emptySchedule } from "./work-orders/model.ts";
 import {
+  changeReadiness,
   createWorkOrder,
   crewsOf,
   discardRefusal,
@@ -1125,6 +1126,8 @@ export function SignedIn({
           move: (id, move) => written(moveWorkOrder(opened, id, move)),
           overridePriority: (id, change) =>
             written(overridePriority(opened, id, change)),
+          readiness: (id, command) =>
+            written(changeReadiness(opened, id, command)),
           schedule,
           personId,
           roles: [

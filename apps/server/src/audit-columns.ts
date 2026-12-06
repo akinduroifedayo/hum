@@ -13,6 +13,9 @@ import {
   isDay,
   isFieldKind,
   isPriority,
+  readinessCheckLabels,
+  readinessOf,
+  readinessStateWords,
   roles,
   siteClock,
   siteDayTime,
@@ -744,6 +747,22 @@ export const AUDIT_COLUMNS = {
     priority: {
       name: "Priority",
       show: (v) => (isPriority(v) ? `Priority ${v}` : UNSHOWN),
+    },
+    readiness: {
+      name: "Readiness",
+      show: (v) => {
+        if (typeof v !== "object" || v === null || Array.isArray(v))
+          return UNSHOWN;
+        const checks = readinessOf(v);
+        return checks.length === 0
+          ? "No checks"
+          : lines(
+              checks.map(
+                (c) =>
+                  `${readinessCheckLabels[c.check]}: ${readinessStateWords(c)}`,
+              ),
+            );
+      },
     },
     finish_by: {
       name: "Finish by",

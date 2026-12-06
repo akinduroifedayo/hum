@@ -46,6 +46,7 @@ import {
   parseNewRequest,
   parsePriorityChange,
   parsePrioritySetting,
+  parseReadinessCommand,
   parseRoleChange,
   parseTriageDecision,
   parseWorkOrderMove,
@@ -259,6 +260,7 @@ const WORK_ORDER_STATUS = {
     409
   >),
   work_order_not_assigned: 403,
+  work_order_readiness_not_assigned: 403,
   id_taken: 409,
   priority_setting_changed: 409,
   invalid: 400,
@@ -1368,6 +1370,36 @@ export function createApp({
       );
       if (!change) return workOrderError(c, { error: "bad_request" });
       const result = await workOrders.command(req.personId, req.id, change);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    // Readiness (#159): pick whether a check applies, or mark it met or set
+    // it back to not met. Both answer the work order's detail.
+    app.put("/api/work-orders/:id/readiness/:check", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const command = parseReadinessCommand(
+        isObject(body)
+          ? { ...body, kind: "readiness_applies", check: c.req.param("check") }
+          : null,
+      );
+      if (!command) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.command(req.personId, req.id, command);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    app.post("/api/work-orders/:id/readiness/:check/mark", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const command = parseReadinessCommand(
+        isObject(body)
+          ? { ...body, kind: "readiness_mark", check: c.req.param("check") }
+          : null,
+      );
+      if (!command) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.command(req.personId, req.id, command);
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
