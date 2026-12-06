@@ -122,6 +122,7 @@ One Mac runs every bot. Limits in [MACHINE-LOAD.md](</Users/ifedayoakinduro/Open
 - at most 2 build lanes at once;
 - one heavy job on the whole Mac at a time: the full gate, or one phone session held from booting the device to shutting it down;
 - `SLOT_WHAT="hum#<pr> <step>" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <cmd>` for heavy work and `slot run medium` for installs, dev servers and captures;
+- put Hum builds, dependency trees and scratch work under `/Volumes/Expansion/Development/Build/`, with Xcode DerivedData in `Hum-DerivedData/` there;
 - `node scripts/hum-lock.mjs` keeps merges one at a time (`wait merge` / `release merge`); hold it only for rebase, gate and merge.
 
 ## Rules and what enforces them
