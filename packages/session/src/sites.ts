@@ -7,6 +7,13 @@ import {
   siteMediaOf,
 } from "./media.ts";
 import { bool, isObject, role, SessionViewError, str } from "./parse.ts";
+import {
+  SITE_REQUEST_FIELDS,
+  type SiteRequestField,
+  type SiteRequestProblem,
+  type SiteRequestSettings,
+  siteRequestsOf,
+} from "./requests.ts";
 import type { Role } from "./roles.ts";
 
 export interface SiteInput {
@@ -43,6 +50,8 @@ export interface SiteDetails {
   may_edit: boolean;
   /** The largest file it accepts and how long it keeps recordings (#160). */
   media: SiteMediaSettings;
+  /** Sign-in and the hourly and photo limits for requests (#167, Roles rule 7). */
+  requests: SiteRequestSettings;
 }
 
 /** What `GET /api/sites` answers: only the person's own sites. */
@@ -56,11 +65,16 @@ export type SiteError =
   | { error: "not_allowed" }
   | { error: "not_found" }
   | { error: "invalid"; field: SiteField; problem: SetupProblem }
-  /** A media setting no form shows yet (#160): only the sites API takes them. */
+  /** A media (#160) or request (#167) setting out of its range. */
   | {
       error: "invalid_setting";
       field: SiteMediaField;
       problem: SiteMediaProblem;
+    }
+  | {
+      error: "invalid_setting";
+      field: SiteRequestField;
+      problem: SiteRequestProblem;
     }
   /** A body that is not a JSON object of site fields. */
   | { error: "bad_request" }
@@ -247,6 +261,7 @@ export function parseSiteDetails(body: unknown, path = "site"): SiteDetails {
     roles: body.roles.map((r, i) => role(r, `${path}.roles[${i}]`)),
     may_edit: bool(body.may_edit, `${path}.may_edit`),
     media: siteMediaOf(body.media),
+    requests: siteRequestsOf(body.requests),
   };
 }
 
@@ -284,14 +299,20 @@ export function parseSiteError(body: unknown): SiteError | null {
           }
         : null;
     case "invalid_setting":
-      return SITE_MEDIA_FIELDS.some((f) => f === body.field) &&
-        typeof body.problem === "string"
-        ? {
-            error: "invalid_setting",
-            field: body.field as SiteMediaField,
-            problem: body.problem as SiteMediaProblem,
-          }
-        : null;
+      if (typeof body.problem !== "string") return null;
+      if (SITE_MEDIA_FIELDS.some((f) => f === body.field))
+        return {
+          error: "invalid_setting",
+          field: body.field as SiteMediaField,
+          problem: body.problem as SiteMediaProblem,
+        };
+      if (SITE_REQUEST_FIELDS.some((f) => f === body.field))
+        return {
+          error: "invalid_setting",
+          field: body.field as SiteRequestField,
+          problem: body.problem as SiteRequestProblem,
+        };
+      return null;
     case "code_taken":
       return typeof body.taken_by === "string" || body.taken_by === null
         ? { error: "code_taken", taken_by: body.taken_by }

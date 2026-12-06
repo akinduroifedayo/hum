@@ -51,11 +51,14 @@ import {
   type SetupRequest,
   SITE_FIELDS,
   SITE_MEDIA_FIELDS,
+  SITE_REQUEST_FIELDS,
   type SiteDetails,
   type SiteError,
   type SiteInput,
   type SiteMediaSettings,
+  type SiteRequestSettings,
   siteMediaChangesOf,
+  siteRequestChangesOf,
   WORK_ORDER_REFUSALS,
   type WorkOrderError,
   type WorkOrderRefusal,
@@ -445,21 +448,29 @@ function readSiteFields(body: unknown): Partial<SiteInput> | SiteError {
   return readSiteText(body);
 }
 
-/** A site edit: its text fields and its media settings (#160). */
-function readSiteChanges(
-  body: unknown,
-):
-  | { fields: Partial<SiteInput>; media: Partial<SiteMediaSettings> }
+/** A site edit: its text fields, media settings (#160) and request settings (#167). */
+function readSiteChanges(body: unknown):
+  | {
+      fields: Partial<SiteInput>;
+      media: Partial<SiteMediaSettings>;
+      requests: Partial<SiteRequestSettings>;
+    }
   | SiteError {
   if (!isObject(body)) return { error: "bad_request" };
-  const fields: readonly string[] = [...SITE_FIELDS, ...SITE_MEDIA_FIELDS];
+  const fields: readonly string[] = [
+    ...SITE_FIELDS,
+    ...SITE_MEDIA_FIELDS,
+    ...SITE_REQUEST_FIELDS,
+  ];
   if (Object.keys(body).some((key) => !fields.includes(key)))
     return { error: "bad_request" };
   const text = readSiteText(body);
   if ("error" in text) return text;
   const media = siteMediaChangesOf(body);
   if ("problem" in media) return { error: "invalid_setting", ...media };
-  return { fields: text, media };
+  const requests = siteRequestChangesOf(body);
+  if ("problem" in requests) return { error: "invalid_setting", ...requests };
+  return { fields: text, media, requests };
 }
 
 function readSiteText(
@@ -768,6 +779,7 @@ export function createApp({
         id,
         changes.fields,
         changes.media,
+        changes.requests,
       ),
     );
   });

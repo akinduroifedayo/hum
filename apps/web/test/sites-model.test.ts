@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Session, SiteDetails } from "@hum/session";
-import { DEFAULT_SITE_MEDIA } from "@hum/session";
+import { DEFAULT_SITE_MEDIA, DEFAULT_SITE_REQUESTS } from "@hum/session";
 import {
   filterSites,
   managesSites,
@@ -48,6 +48,7 @@ const tulsa: SiteDetails = {
   roles: ["Admin"],
   may_edit: true,
   media: DEFAULT_SITE_MEDIA,
+  requests: DEFAULT_SITE_REQUESTS,
 };
 
 describe("who manages sites", () => {

@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   currentSite,
   DEFAULT_SITE_MEDIA,
+  DEFAULT_SITE_REQUESTS,
   type SessionView,
   type SiteDetails,
   type SitesView,
@@ -73,6 +74,7 @@ const tulsa: SiteDetails = {
   roles: ["Admin"],
   may_edit: true,
   media: DEFAULT_SITE_MEDIA,
+  requests: DEFAULT_SITE_REQUESTS,
 };
 
 describe("opening a site (50-12)", () => {

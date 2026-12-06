@@ -4,6 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { readAuditTrail } from "@hum/db";
 import {
   DEFAULT_SITE_MEDIA,
+  DEFAULT_SITE_REQUESTS,
   parseSessionView,
   parseSiteDetails,
   parseSitesView,
@@ -93,6 +94,7 @@ describe("sites API (Sites rule 10, Foundation rules 6 and 7)", () => {
         roles: ["Admin"],
         may_edit: true,
         media: DEFAULT_SITE_MEDIA,
+        requests: DEFAULT_SITE_REQUESTS,
       },
     );
     assert.ok(Date.now() - Date.parse(home.created_at) < 60_000);
@@ -114,6 +116,7 @@ describe("sites API (Sites rule 10, Foundation rules 6 and 7)", () => {
         roles: ["Admin"],
         may_edit: true,
         media: DEFAULT_SITE_MEDIA,
+        requests: DEFAULT_SITE_REQUESTS,
       },
     );
     assert.deepEqual(await sessionCodes(ada), ["HOME", "T01"]);
