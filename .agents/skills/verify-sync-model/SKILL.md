@@ -103,14 +103,14 @@ Sync commit: `a5d24e68ea3d3c56200514621531b9beeec9adc6`. `HumSync.tla` was last 
 | `AdminEndsAccess`, `AdminRestoresAccess`, `AdminChangesRole` | `endAccess` (generation + 1, every session ended), `restore`, `changeRoles` in `apps/server/src/people.ts` |
 | `HumRollsBackDuplicate` | `sync_change.change_id` is the primary key (`packages/db/migrations/0002_sync.sql`); `pushOne` inserts it in the change's transaction |
 
-`HumMedia.tla` describes WO rule 20 as specified, ahead of its code. Its steps map to #160 (PR #277: `media` and `media_part` in `0021_media.sql`, `PUT /api/media/:id/parts/:index` and the Close gate in `apps/server/src/media.ts` and `applyWorkOrderCommand`, the phone uploader in `apps/mobile/src/work-orders/media.ts`) and to #278 (the Missing mark). Until #278 lands it has no sync commit. #278 fills in this table and the sync commit, and must make a file that arrives for a Closed work order attach: #277 refuses it (`work_order_locked`), which is the `refuse_late_file` mutant.
+`HumMedia.tla` describes WO rule 20 as implemented in #160 (PR #277: `media` and `media_part` in `0021_media.sql`, `PUT /api/media/:id/parts/:index` and the Close gate in `apps/server/src/media.ts` and `applyWorkOrderCommand`, the phone uploader in `apps/mobile/src/work-orders/media.ts`) and #278 (PR #285: `0022_media_missing.sql`, `POST /api/media/:id/missing`, and late files attaching on Closed work orders).
 
 | Model action | Code |
 | --- | --- |
-| `PhoneSendsPart`, `PhoneGetsAnswer`, `PhoneGetsNoAnswer` | the phone uploader, which resumes from the parts Hum holds |
-| `HumStoresPart`, `HumVerifiesFile` | `PUT /api/media/:id/parts/:index` (idempotent; the last part checks the digest and stamps `verified_at`) |
-| `SupervisorCloses` | `applyWorkOrderCommand`'s Close gate and the `work_order_media_uploading` trigger |
-| `SomeoneMarksMissing` | #278 |
+| `PhoneSendsPart`, `PhoneGetsAnswer`, `PhoneGetsNoAnswer` | the phone uploader (`apps/mobile/src/work-orders/media.ts`), which resumes from the parts Hum holds |
+| `HumStoresPart`, `HumVerifiesFile` | `PUT /api/media/:id/parts/:index` in `apps/server/src/media.ts` (idempotent; the last part checks the digest, stamps `verified_at`, and clears any Missing mark in the same audited update); late creates on Closed work orders attach (`0022_media_missing.sql`) |
+| `SupervisorCloses` | `applyWorkOrderCommand`'s Close gate (`apps/server/src/work-orders.ts`) and the `hum_b_work_order_media_gate` trigger (`0022_media_missing.sql`), waiting only for live files neither verified nor Missing |
+| `SomeoneMarksMissing` | `POST /api/media/:id/missing` (`markMissing` in `apps/server/src/media.ts`, `mayMarkMediaMissing` in `apps/server/src/permissions.ts`) and `hum_media_rules` (`packages/db/migrations/0022_media_missing.sql`) |
 
 ## Scope
 

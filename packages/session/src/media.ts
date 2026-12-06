@@ -1,5 +1,6 @@
 import { isObject } from "./parse.ts";
-import { type Action, can, type Role } from "./roles.ts";
+import { type Action, can, isRole, type Role } from "./roles.ts";
+import type { ReasonProblem } from "./work-order-lifecycle.ts";
 
 /**
  * Photos and recordings on a work order (#160, WO rule 20, AI rule 9, Doc
@@ -154,6 +155,22 @@ export function mayDeleteRecording(roles: readonly Role[]): boolean {
   return roles.some((role) => DELETE_RECORDING_ROLES.includes(role));
 }
 
+/** WO rule 20: who marks a file that can never arrive Missing, at the file's site, highest first. */
+export const MARK_MEDIA_MISSING_ROLES: readonly Role[] = [
+  "Admin",
+  "Manager",
+  "Supervisor",
+];
+
+/** The role a mark is made in: the highest of the three the person holds, or null. */
+export function markMissingRole(roles: readonly Role[]): Role | null {
+  return MARK_MEDIA_MISSING_ROLES.find((role) => roles.includes(role)) ?? null;
+}
+
+export function mayMarkMediaMissing(roles: readonly Role[]): boolean {
+  return markMissingRole(roles) !== null;
+}
+
 export function partCountOf(byteSize: number, partSize: number): number {
   return Math.ceil(byteSize / partSize);
 }
@@ -165,6 +182,15 @@ export function partLengthOf(
   partSize: number,
 ): number {
   return Math.min(partSize, byteSize - index * partSize);
+}
+
+/** WO rule 20: a file marked Missing, by whom (their name then), in which role, and why. */
+export interface MediaMissing {
+  at: string;
+  by: string;
+  name: string;
+  role: Role;
+  reason: string;
 }
 
 export interface Media {
@@ -182,6 +208,9 @@ export interface Media {
   purged_at: string | null;
   purge_reason: "retention" | "deleted" | null;
   deleted_at: string | null;
+  missing: MediaMissing | null;
+  /** Hum verified it after it was marked Missing; only the work order's own answer says so. */
+  arrived_after_missing: boolean;
   /** The person who took it: for a recording, the speaker. */
   created_by: string;
   created_at: string | null;
@@ -196,6 +225,40 @@ const time = (v: unknown): string | null => {
     ? new Date(v).toISOString()
     : null;
 };
+
+/** The Missing mark on a media row (database columns or serialized `Media.missing`), or null. */
+export function mediaMissingOf(
+  row: Record<string, unknown>,
+): MediaMissing | null {
+  const nested = row.missing;
+  if (isObject(nested)) {
+    const at = time(nested.at);
+    const { by, name, role, reason } = nested;
+    return at &&
+      typeof by === "string" &&
+      typeof name === "string" &&
+      typeof role === "string" &&
+      isRole(role) &&
+      typeof reason === "string"
+      ? { at, by, name, role, reason }
+      : null;
+  }
+  const at = time(row.missing_at);
+  const {
+    missing_by: by,
+    missing_by_name: name,
+    missing_by_role: role,
+    missing_reason: reason,
+  } = row;
+  return at &&
+    typeof by === "string" &&
+    typeof name === "string" &&
+    typeof role === "string" &&
+    isRole(role) &&
+    typeof reason === "string"
+    ? { at, by, name, role, reason }
+    : null;
+}
 
 /** A media row from sync or the API; `created_by` and `created_at` may be absent on a phone's own unsent one. */
 export function mediaOf(row: unknown): Media | null {
@@ -236,6 +299,8 @@ export function mediaOf(row: unknown): Media | null {
     purge_reason:
       reason === "retention" || reason === "deleted" ? reason : null,
     deleted_at: time(row.deleted_at),
+    missing: mediaMissingOf(row),
+    arrived_after_missing: row.arrived_after_missing === true,
     created_by: typeof row.created_by === "string" ? row.created_by : "",
     created_at: time(row.created_at),
   };
@@ -246,11 +311,23 @@ export function isLiveMedia(media: Media): boolean {
   return media.deleted_at === null && media.purged_at === null;
 }
 
-/** How many of a record's live photos and recordings Hum has verified; null with none. */
+/** WO rule 20: live, not verified and not marked Missing, so Close waits for it. */
+export function isAwaitedMedia(media: Media): boolean {
+  return (
+    isLiveMedia(media) && media.verified_at === null && media.missing === null
+  );
+}
+
+/**
+ * How many of a record's live photos and recordings Hum has verified; null
+ * with none. A file marked Missing and not verified counts in neither.
+ */
 export function mediaProgress(
   media: readonly Media[],
 ): { verified: number; total: number } | null {
-  const live = media.filter(isLiveMedia);
+  const live = media.filter(
+    (m) => isLiveMedia(m) && (m.verified_at !== null || m.missing === null),
+  );
   if (live.length === 0) return null;
   return {
     verified: live.filter((m) => m.verified_at !== null).length,
@@ -295,6 +372,8 @@ export const MEDIA_REFUSALS = [
   "media_digest_mismatch",
   "media_not_verified",
   "media_gone",
+  "media_verified",
+  "media_already_missing",
 ] as const;
 export type MediaRefusal = (typeof MEDIA_REFUSALS)[number];
 
@@ -307,6 +386,7 @@ export type MediaError =
   | { error: "not_allowed" }
   | { error: "bad_request" }
   | { error: "work_order_locked" }
+  | { error: "invalid"; field: "reason"; problem: ReasonProblem }
   | { error: MediaRefusal };
 
 /** `GET /api/media/:id/parts`: the parts Hum holds, and when it verified the whole file. */

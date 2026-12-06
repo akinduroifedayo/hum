@@ -1073,7 +1073,11 @@ describe("photos and recordings in the phone sync lane (#160)", () => {
         byteSize: size,
         durationMs: null,
       },
-      { name: "Dallas Plant 02", max_file_bytes: 100 * MEDIA_PART_BYTES },
+      {
+        name: "Dallas Plant 02",
+        max_file_bytes: 100 * MEDIA_PART_BYTES,
+        time_zone: "UTC",
+      },
       readPart,
     );
     assert.ok(made.ok);

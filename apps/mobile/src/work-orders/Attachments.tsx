@@ -17,7 +17,9 @@ import {
   Alert,
   Image,
   Linking,
+  type StyleProp,
   StyleSheet,
+  type TextStyle,
   View,
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
@@ -249,6 +251,23 @@ export function Attachments({
                     source={source}
                     style={[styles.thumb, { backgroundColor: colors.surface }]}
                   />
+                ) : row.missing ? (
+                  <View
+                    style={[
+                      styles.thumb,
+                      styles.centred,
+                      {
+                        backgroundColor: colors.surfaceSubtle,
+                        borderColor: colors.hairline,
+                      },
+                    ]}
+                  >
+                    <Icon
+                      name="image-off"
+                      size={22}
+                      color={colors.textSecondary}
+                    />
+                  </View>
                 ) : (
                   <View
                     style={[
@@ -264,6 +283,7 @@ export function Attachments({
                   </View>
                 )}
                 <RowPill pill={row.pill} onPress={showReason(row)} />
+                <MissingLines row={row} style={styles.missingUnderThumb} />
               </View>
             );
           })}
@@ -307,7 +327,13 @@ export function Attachments({
                   </Press>
                 ) : (
                   <View style={styles.play}>
-                    <Icon name="waveform" size={20} color={colors.textMuted} />
+                    <Icon
+                      name={row.missing ? "mic-off" : "waveform"}
+                      size={20}
+                      color={
+                        row.missing ? colors.textSecondary : colors.textMuted
+                      }
+                    />
                   </View>
                 )}
                 <View
@@ -321,6 +347,7 @@ export function Attachments({
                   <HumText type="meta" mono color={colors.textSecondary}>
                     {row.length}
                   </HumText>
+                  <MissingLines row={row} />
                 </View>
                 <RowPill pill={row.pill} onPress={showReason(row)} />
               </View>
@@ -338,6 +365,28 @@ export function Attachments({
         />
       ) : null}
     </View>
+  );
+}
+
+/** WO rule 20: who marked a file Missing, in which role and when, then why in quotes. */
+function MissingLines({
+  row,
+  style,
+}: {
+  row: AttachmentRow;
+  style?: StyleProp<TextStyle>;
+}) {
+  const { colors } = useShell();
+  if (!row.missing) return null;
+  return (
+    <>
+      <HumText type="meta" color={colors.textSecondary} style={style}>
+        {row.missing}
+      </HumText>
+      <HumText type="meta" color={colors.textMuted} style={style}>
+        {row.missingReason}
+      </HumText>
+    </>
   );
 }
 
@@ -446,6 +495,7 @@ const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: radius.pill },
   thumbs: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   thumbSlot: { gap: spacing.unit, alignItems: "flex-start" },
+  missingUnderThumb: { width: 88 },
   thumb: {
     width: 88,
     height: 88,
