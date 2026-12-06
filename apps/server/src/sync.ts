@@ -1437,8 +1437,8 @@ export function createSyncService({
     }
     const orderId =
       (entry.table === "work_order" && change.op === "update") ||
-      (entry.table === "work_order_closeout" &&
-        (change.op === "create" || change.op === "update"))
+      // A close-out's edits and its confirms alike (#162).
+      entry.table === "work_order_closeout"
         ? change.record_id
         : entry.table === "work_order_time" &&
             change.op === "create" &&

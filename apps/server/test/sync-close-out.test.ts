@@ -153,6 +153,23 @@ async function setUp() {
         [order],
       )
     ).rows[0]?.status;
+  const detail = async () => {
+    const token = (await h.signIn(supervisor)).token;
+    const res = await h.app.request(
+      `http://hum.test/api/work-orders/${order}`,
+      { headers: h.bearer(token) },
+    );
+    return (await res.json()) as {
+      work_order: { status: string };
+      late_closeout: Array<{
+        review_id: string;
+        person_id: string;
+        kind: string;
+        late_reason: string;
+        status: string;
+      }>;
+    };
+  };
   const pastUndo = () => {
     skew += REVIEW_UNDO_GRACE_MS + 1;
     return h.sync.finalizeDue();
@@ -173,6 +190,7 @@ async function setUp() {
     logTime,
     row,
     status,
+    detail,
     pastUndo,
   };
 }
@@ -345,4 +363,92 @@ test("a close-out edit that arrives after Close goes to the review queue; accept
   assert.equal(filed.note, "Fitting was cracked");
   // The edit needs a new confirm before the work order closes again.
   assert.equal(filed.confirmed_at, null);
+});
+
+test("a confirm made offline that arrives after Close is kept as late and goes to the review queue, never refused (WO rule 18)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  await s.closeOut(s.dana, "create", filled as unknown as Record<string, Json>);
+  await s.logTime(s.dana);
+  await s.command(s.planner, {
+    kind: "confirm_for",
+    seen: filled,
+    for: s.dana,
+    reason: "has_left",
+    note: null,
+  } as unknown as Record<string, Json>);
+  await s.move(s.dana, "complete", "in_progress");
+  await s.move(s.supervisor, "close", "complete");
+
+  const late = await s.command(s.dana, {
+    kind: "confirm",
+    seen: filled,
+  } as unknown as Record<string, Json>);
+  assert.equal(late.outcome, "late", JSON.stringify(late));
+  const kept = await s.h.pool.query<{ route: string; late_reason: string }>(
+    "SELECT route, late_reason FROM sync_conflict WHERE record_id = $1",
+    [s.order],
+  );
+  assert.deepEqual(
+    kept.rows.map((r) => [r.route, r.late_reason]),
+    [["review_queue", "closed"]],
+  );
+  assert.equal((await s.row()).confirmed_by, s.planner);
+  const shown = await s.detail();
+  assert.deepEqual(
+    shown.late_closeout.map((l) => [
+      l.kind,
+      l.late_reason,
+      l.status,
+      l.person_id,
+    ]),
+    [["confirm", "closed", "open", s.dana]],
+  );
+
+  const decided = await s.send(s.supervisor, {
+    table: "sync_conflict",
+    record_id: shown.late_closeout[0]?.review_id as string,
+    op: "command",
+    fields: { kind: "accept", seen: (await s.row()).version },
+  });
+  assert.equal(decided.outcome, "applied", JSON.stringify(decided));
+  await s.pastUndo();
+  assert.equal(await s.status(), "in_progress");
+  const now = await s.row();
+  assert.equal(now.confirmed_by, s.dana);
+  assert.equal(now.confirmed_for, null);
+});
+
+test("a confirm that arrives after Cancel is kept as late; accepting keeps it as a note and the work order stays Cancelled", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  await s.closeOut(s.dana, "create", filled as unknown as Record<string, Json>);
+  const cancelled = await s.send(s.supervisor, {
+    table: "work_order",
+    record_id: s.order,
+    op: "command",
+    fields: { kind: "cancel", from: "in_progress", reason: "Line removed" },
+  });
+  assert.equal(cancelled.outcome, "applied", JSON.stringify(cancelled));
+
+  const late = await s.command(s.dana, {
+    kind: "confirm",
+    seen: filled,
+  } as unknown as Record<string, Json>);
+  assert.equal(late.outcome, "late", JSON.stringify(late));
+  const review = await s.h.pool.query<{ id: string; late_reason: string }>(
+    "SELECT id, late_reason FROM sync_conflict WHERE route = 'review_queue' AND record_id = $1",
+    [s.order],
+  );
+  assert.equal(review.rows[0]?.late_reason, "cancelled");
+  const decided = await s.send(s.supervisor, {
+    table: "sync_conflict",
+    record_id: review.rows[0]?.id as string,
+    op: "command",
+    fields: { kind: "accept", seen: (await s.row()).version },
+  });
+  assert.equal(decided.outcome, "applied", JSON.stringify(decided));
+  await s.pastUndo();
+  assert.equal(await s.status(), "cancelled");
+  assert.equal((await s.row()).confirmed_at, null);
 });

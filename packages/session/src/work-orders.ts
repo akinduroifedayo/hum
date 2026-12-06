@@ -1,4 +1,9 @@
-import { type CloseOut, closeOutOf } from "./close-out.ts";
+import {
+  type CloseOut,
+  closeOutOf,
+  type LateCloseOut,
+  lateCloseOutOf,
+} from "./close-out.ts";
 import { type Media, mediaOf } from "./media.ts";
 import { isObject } from "./parse.ts";
 import { isRole, type Role } from "./roles.ts";
@@ -517,6 +522,8 @@ export interface WorkOrderDetail {
   late_time: LateTime[];
   /** Its close-out, or null before anyone typed or confirmed one (#162). */
   closeout: CloseOut | null;
+  /** Close-out edits and confirms that arrived late, until decided (#162). */
+  late_closeout: LateCloseOut[];
 }
 
 export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
@@ -527,12 +534,13 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
   const holds = listOf(body.holds ?? [], workOrderHoldOf);
   const time = listOf(body.time ?? [], workOrderTimeOf);
   const lateTime = listOf(body.late_time ?? [], lateTimeOf);
+  const lateCloseOut = listOf(body.late_closeout ?? [], lateCloseOutOf);
   const closeout =
     body.closeout === undefined || body.closeout === null
       ? null
       : closeOutOf(body.closeout);
   if (body.closeout && !closeout) return null;
-  return order && events && media && holds && time && lateTime
+  return order && events && media && holds && time && lateTime && lateCloseOut
     ? {
         work_order: order,
         events,
@@ -541,6 +549,7 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
         time,
         late_time: lateTime,
         closeout,
+        late_closeout: lateCloseOut,
       }
     : null;
 }

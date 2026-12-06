@@ -175,6 +175,18 @@ describe("close-out in the database (#162)", () => {
     assert.equal(forDana.confirmed_for_name, "Dana Reyes");
     assert.ok((forDana.confirmed_at as Date).getTime() > 0);
 
+    // Dana's own confirm afterwards is hers alone.
+    const hers = await asDana((tx) =>
+      updateRecord<CloseOutRow>(tx, "work_order_closeout", order.id, {
+        confirmed_at: new Date(1),
+        confirmed_for: null,
+        confirm_reason: null,
+      }),
+    );
+    assert.equal(hers.confirmed_by, dana);
+    assert.equal(hers.confirmed_for, null);
+    assert.equal(hers.confirmed_for_name, null);
+
     const edited = await asDana((tx) =>
       updateRecord<CloseOutRow>(tx, "work_order_closeout", order.id, {
         cause: JSON.stringify({ key: "wear", text: "Wear" }),

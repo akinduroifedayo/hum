@@ -22,7 +22,9 @@ import {
   isUrgency,
   isWorkOrderRefusal,
   isWorkType,
+  type LateCloseOut,
   type LateTime,
+  lateCloseOutOf,
   type Media,
   mayMarkCheckOn,
   mayRecordDowntimeOn,
@@ -279,7 +281,32 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
     time: await timeOf(db, id),
     late_time: await lateTimeOf(db, id),
     closeout: await readCloseOut(db, id),
+    late_closeout: await lateCloseOutsOf(db, id),
   };
+}
+
+/** Its late close-out edits and confirms, open or decided, oldest first (WO rule 18, #162). */
+async function lateCloseOutsOf(db: Db, id: string): Promise<LateCloseOut[]> {
+  const late = await db.query(
+    `SELECT c.id AS review_id, c.client_person_id AS person_id,
+            CASE WHEN ch.payload ->> 'op' = 'command'
+                 THEN ch.payload -> 'fields' ->> 'kind' ELSE 'edit' END AS kind,
+            c.late_reason, c.late_at, c.status, c.resolution
+     FROM sync_conflict c
+     JOIN sync_change ch ON ch.change_id = c.change_id
+     WHERE c.route = 'review_queue' AND c.table_name = 'work_order_closeout'
+       AND c.record_id = $1
+     ORDER BY c.created_at, c.id`,
+    [id],
+  );
+  return late.rows
+    .map((r) =>
+      lateCloseOutOf({
+        ...r,
+        late_at: r.late_at instanceof Date ? r.late_at.toISOString() : null,
+      }),
+    )
+    .filter((l): l is LateCloseOut => l !== null);
 }
 
 /** Its late time, open or decided, oldest first (WO rule 18, #158). */
