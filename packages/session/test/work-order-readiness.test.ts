@@ -278,6 +278,19 @@ describe("a phone's queued readiness changes (#159)", () => {
     version: 3,
   }) as WorkOrder;
 
+  it("reads the checks back from the API's JSON, as the web does (#322 verifier)", () => {
+    // The server sends `workOrderOf(row)`, whose readiness is the checks
+    // array; the web parses that JSON with `workOrderOf` again.
+    const wire = JSON.parse(JSON.stringify(base));
+    assert.ok(Array.isArray(wire.readiness));
+    const parsed = workOrderOf(wire) as WorkOrder;
+    assert.deepEqual(parsed.readiness, base.readiness);
+    assert.deepEqual(
+      parsed.readiness.map((c) => c.check),
+      ["permit_or_lockout"],
+    );
+  });
+
   it("holds back a queued start until the permit or lockout check is met before it", () => {
     const start = {
       work_order_id: base.id,

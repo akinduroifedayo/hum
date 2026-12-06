@@ -126,7 +126,10 @@ const time = (v: unknown): string | null =>
     ? new Date(v).toISOString()
     : null;
 
-/** A work order's stored `readiness` (a JSON object, or its text) as checks. */
+/**
+ * A work order's `readiness` as checks: the stored shape (a JSON object keyed
+ * by check, or its text) that phones sync, or the checks array the API sends.
+ */
 export function readinessOf(value: unknown): ReadinessCheck[] {
   let stored = value;
   if (typeof stored === "string") {
@@ -136,6 +139,14 @@ export function readinessOf(value: unknown): ReadinessCheck[] {
       return [];
     }
   }
+  if (Array.isArray(stored))
+    stored = Object.fromEntries(
+      stored.flatMap((entry) =>
+        isObject(entry) && typeof entry.check === "string"
+          ? [[entry.check, entry]]
+          : [],
+      ),
+    );
   if (!isObject(stored)) return [];
   const out: ReadinessCheck[] = [];
   for (const check of readinessChecks) {
