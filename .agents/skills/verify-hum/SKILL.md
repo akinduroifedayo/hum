@@ -38,7 +38,7 @@ git -C "$ROOT/checkout" checkout --detach "$REVISION"
 cd "$ROOT/checkout"
 ```
 
-Prerequisites: Node 22.18+, pnpm matching `packageManager` in `package.json`, PostgreSQL `initdb`/`pg_ctl` (found like `scripts/postgres.mjs` does, or `HUM_PG_BIN`), `git`, `ps` and `lsof`. Phone runs add the tooling in [references/ios.md](references/ios.md) or [references/android.md](references/android.md). Don't install unrelated packages or sign in to anything to get there; report what is missing.
+Prerequisites: Node 22.18+, pnpm matching `packageManager` in `package.json`, PostgreSQL `initdb`/`pg_ctl` (found like `scripts/postgres.mjs` does, or `HUM_PG_BIN`), `git`, `ps` and `lsof`. Phone runs add the tooling in [references/ios.md](references/ios.md) or [references/android.md](references/android.md). Don't install unrelated packages or sign in to anything to get there; report what is missing. A missing phone tool on a PR that changes phone code makes the verdict `FAIL` ([Verdict](#verdict)).
 
 ## 1. Launch
 
@@ -137,6 +137,12 @@ for port in 5867 4867 54867; do
 done
 test -s "$ROOT/evidence/run.json" && test -s "$ROOT/evidence/cleanup.txt"
 ```
+
+## Verdict
+
+Post `PASS`, `PASS+NOTES` or `FAIL` on the PR, naming the exact head SHA and each surface you ran (web, iPhone, Pixel) with its result.
+
+A PR that changes phone code (`apps/mobile/`, or a shared package the phone runs: `packages/labels`, `packages/session`, `packages/sync`, `packages/tokens`) requires both the iPhone Simulator and the Pixel steps on its exact head. If either didn't run or didn't pass, the verdict is `FAIL`, never `PASS+NOTES`, whatever the reason: "not verified", "tool missing" and "couldn't run" are all `FAIL`. Fix the tooling (prerequisites in [references/ios.md](references/ios.md) and [references/android.md](references/android.md)) and rerun. If you can't, say what is missing in the `FAIL` comment so the landing task can stop and flag it.
 
 ## Helpers
 
