@@ -33,6 +33,10 @@ import {
   parseNameplateLedger,
   parsePrioritySetting,
   priorities,
+  readinessCheckLabels,
+  readinessChecks,
+  readinessOf,
+  readinessStateWords,
   roles,
   targetText,
   urgencies,
@@ -892,6 +896,16 @@ function fieldsOf(
     fields.push(...notedFields(row, context, emails));
   for (const key of row.changed) {
     if (late && key !== "late_reason" && key !== "reject_reason") continue;
+    if (row.table_name === "work_order" && key === "readiness") {
+      if (row.action !== "create")
+        fields.push(
+          ...readinessFields(
+            row.before_value?.readiness,
+            row.after_value.readiness,
+          ),
+        );
+      continue;
+    }
     if (!emails && /email/i.test(key)) continue;
     const column = auditColumn(row.table_name, key);
     if (column === null || column === "hidden") continue;
@@ -911,6 +925,41 @@ function fieldsOf(
 }
 
 type Show = (column: string, value: unknown) => string | null;
+
+/** Each readiness check a change touched (#159): its state before and after, and the note given. */
+function readinessFields(was: unknown, now: unknown): AuditField[] {
+  const before = readinessOf(was);
+  const after = readinessOf(now);
+  const fields: AuditField[] = [];
+  for (const check of readinessChecks) {
+    const b = before.find((c) => c.check === check);
+    const a = after.find((c) => c.check === check);
+    if (readinessStateWords(b) === readinessStateWords(a)) continue;
+    fields.push({
+      name: readinessCheckLabels[check],
+      before: readinessStateWords(b),
+      after: readinessStateWords(a),
+    });
+    if (a?.note && a.marked_at !== b?.marked_at)
+      fields.push({ name: "Note", before: null, after: a.note });
+  }
+  return fields;
+}
+
+/** The title of a readiness change: a mark, a set back, or which checks apply. */
+function readinessAction(was: unknown, now: unknown): string {
+  const before = readinessOf(was);
+  const after = readinessOf(now);
+  const same =
+    before.length === after.length &&
+    before.every((c, i) => c.check === after[i]?.check);
+  if (!same) return "Readiness checks changed";
+  const marked = after.find((c, i) => c.met !== before[i]?.met);
+  if (!marked) return "Readiness checks changed";
+  return marked.met
+    ? "Readiness check marked met"
+    : "Readiness check set back to not met";
+}
 
 /** A flag's entry: what was sent, and how it was handled. A photo shows as words, never bytes. */
 function flagFields(row: Row, show: Show): AuditField[] {
@@ -1220,6 +1269,10 @@ function actionOf(row: Row, viewer: Viewer): string {
       if (changed.has("location_id") || changed.has("parent_id"))
         return "Moved";
       if (changed.has("state")) return "State changed";
+      break;
+    case "work_order":
+      if (row.action === "update" && changed.has("readiness"))
+        return readinessAction(before.readiness, after.readiness);
       break;
     case "location":
       if (

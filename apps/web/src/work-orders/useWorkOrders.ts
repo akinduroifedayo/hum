@@ -1,5 +1,6 @@
 import type {
   PlanChanges,
+  ReadinessCheckName,
   WorkOrderChanges,
   WorkOrderDetail,
   WorkOrderMove,
@@ -50,6 +51,17 @@ export interface WorkOrders {
   changePriority: (
     id: string,
     change: PriorityChangeInput,
+  ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+  setReadinessApplies: (
+    id: string,
+    check: ReadinessCheckName,
+    applies: boolean,
+  ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+  markReadiness: (
+    id: string,
+    check: ReadinessCheckName,
+    met: boolean,
+    note: string | null,
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
   deleteRecording: (mediaId: string) => Promise<DeleteRecordingResult>;
   markMissing: (mediaId: string, reason: string) => Promise<MarkMissingResult>;
@@ -147,6 +159,10 @@ export function useWorkOrders({
     update: (id, changes) => answer(id, api.update(id, changes)),
     move: (id, move) => answer(id, api.move(id, move)),
     changePriority: (id, change) => answer(id, api.changePriority(id, change)),
+    setReadinessApplies: (id, check, applies) =>
+      answer(id, api.setReadinessApplies(id, check, applies)),
+    markReadiness: (id, check, met, note) =>
+      answer(id, api.markReadiness(id, check, met, note)),
     deleteRecording: (mediaId) => api.deleteRecording(mediaId),
     markMissing: (mediaId, reason) => api.markMissing(mediaId, reason),
   };

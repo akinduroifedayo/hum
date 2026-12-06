@@ -10,6 +10,7 @@ import {
   parsePrioritySetting,
   parseWorkOrderDetail,
   parseWorkOrdersView,
+  type ReadinessCheckName,
   SessionViewError,
   type Urgency,
   type WorkOrderChanges,
@@ -71,6 +72,19 @@ export interface WorkOrdersApi {
     setting: PrioritySetting,
   ): Promise<WorkOrdersResult<PrioritySetting>>;
   forAsset(assetId: string): Promise<WorkOrdersResult<AssetWorkView>>;
+  /** #159: a Planner or Supervisor picks whether a readiness check applies. */
+  setReadinessApplies(
+    id: string,
+    check: ReadinessCheckName,
+    applies: boolean,
+  ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  /** #159: a check's roles mark it met or set it back, with an optional note. */
+  markReadiness(
+    id: string,
+    check: ReadinessCheckName,
+    met: boolean,
+    note: string | null,
+  ): Promise<WorkOrdersResult<WorkOrderDetail>>;
   /** AI rule 9: an Admin at the site deletes a recording. */
   deleteRecording(mediaId: string): Promise<DeleteRecordingResult>;
   /** WO rule 20: a Supervisor, Manager or Admin marks a file that can't arrive Missing. */
@@ -127,7 +141,13 @@ const SIMPLE = new Set([
   "id_taken",
   "priority_setting_changed",
 ]);
-const FIELDS = new Set(["title", "description", "estimated_hours", "reason"]);
+const FIELDS = new Set([
+  "title",
+  "description",
+  "estimated_hours",
+  "reason",
+  "note",
+]);
 const PROBLEMS = new Set(["blank", "too_long", "not_hours"]);
 
 export function parseWorkOrderError(body: unknown): WorkOrderError | null {
@@ -189,6 +209,18 @@ export function createWorkOrdersApi(
       call(`${orderPath(id)}/${kind}`, { method: "POST", body }, detail),
     changePriority: (id, body) =>
       call(`${orderPath(id)}/priority`, { method: "POST", body }, detail),
+    setReadinessApplies: (id, check, applies) =>
+      call(
+        `${orderPath(id)}/readiness/${encodeURIComponent(check)}`,
+        { method: "PUT", body: { applies } },
+        detail,
+      ),
+    markReadiness: (id, check, met, note) =>
+      call(
+        `${orderPath(id)}/readiness/${encodeURIComponent(check)}/mark`,
+        { method: "POST", body: { met, note } },
+        detail,
+      ),
     prioritySetting: (siteId) =>
       call(
         settingPath(siteId),

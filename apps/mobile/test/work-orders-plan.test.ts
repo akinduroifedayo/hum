@@ -535,6 +535,7 @@ describe("assign and schedule on the phone (#157)", () => {
             detail,
             move: null,
             priority: null,
+            readiness: null,
             made_at: "2026-12-03T10:52:00.000Z",
           },
         },
