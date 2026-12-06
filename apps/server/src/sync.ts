@@ -25,7 +25,6 @@ import {
   parseLateChoice,
   parsePriorityChange,
   parseWorkOrderMove,
-  UNDO_MS,
 } from "@hum/session";
 import {
   type Change,
@@ -62,6 +61,7 @@ import {
   undoWindow,
 } from "./conflicts.ts";
 import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
+import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
 import {
   applyWorkOrderCommand,
   applyWorkOrderOrPriority,
@@ -105,9 +105,9 @@ export interface SyncService {
   >;
 }
 
+export { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS };
+
 /** The actor that opens a late entry again when its accepted change no longer applies. */
-export const REVIEW_UNDO_TRIP_MS = 1000;
-export const REVIEW_UNDO_GRACE_MS = UNDO_MS + REVIEW_UNDO_TRIP_MS;
 
 const REVIEW_ACTOR = "system:review-queue";
 

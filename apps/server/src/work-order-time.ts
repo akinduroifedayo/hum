@@ -1,0 +1,460 @@
+import { randomUUID } from "node:crypto";
+import {
+  type ActorTx,
+  createRecord,
+  type RecordFields,
+  updateRecord,
+} from "@hum/db";
+import {
+  defaultHoldReasons,
+  type HoldCommand,
+  type HoldReasonInput,
+  type HoldReasons,
+  type HoldReasonsError,
+  holdNoteProblem,
+  holdRule,
+  isLocked,
+  mayLogTime,
+  openHold,
+  parseHoldReasons,
+  savedHoldReasons,
+  type TimeEntryInput,
+  timeSheet,
+  type WorkOrder,
+  type WorkOrderError,
+  type WorkOrderHold,
+  type WorkOrderTime,
+  workOrderHoldOf,
+  workOrderPlanOf,
+  workOrderTimeOf,
+} from "@hum/session";
+import type { Pool, PoolClient } from "pg";
+import {
+  actAs,
+  type HeldRoles,
+  heldList,
+  mayDo,
+  rolesAt,
+  siteVisibleTo,
+} from "./access.ts";
+import { crewsOf } from "./schedule.ts";
+import { REVIEW_UNDO_GRACE_MS } from "./undo-time.ts";
+
+// On hold with reasons, and each person's time (#158; WO rules 8, 9, 24).
+// One authority each for the API and sync: `applyHoldCommand` and
+// `applyTimeEntry`, both under the work order's row lock, so a hold and a
+// timer never cross.
+
+type Db = Pool | PoolClient;
+
+export type HoldCommandError = WorkOrderError | { error: "wrong_site" };
+
+/** A site's hold reasons now: its row, or WO rule 9's five. */
+export async function readHoldReasons(
+  db: Db,
+  siteId: string,
+): Promise<HoldReasons> {
+  const res = await db.query(
+    `SELECT reasons, version FROM site_hold_reasons
+     WHERE site_id = $1 AND deleted_at IS NULL`,
+    [siteId],
+  );
+  if (!res.rows[0]) return defaultHoldReasons;
+  const reasons = parseHoldReasons(res.rows[0]);
+  if (!reasons) throw new Error("site_hold_reasons row does not read");
+  return reasons;
+}
+
+/** How many holds gave each reason, for an Admin's list (`Used N times`). */
+export async function holdReasonUses(
+  db: Db,
+  siteId: string,
+): Promise<Record<string, number>> {
+  const res = await db.query<{ reason_key: string; n: string }>(
+    `SELECT reason_key, count(*) AS n FROM work_order_hold
+     WHERE site_id = $1 GROUP BY reason_key`,
+    [siteId],
+  );
+  return Object.fromEntries(res.rows.map((r) => [r.reason_key, Number(r.n)]));
+}
+
+/** An Admin saves the whole list, from the version they saw. */
+export async function saveHoldReasons(
+  tx: ActorTx,
+  held: HeldRoles,
+  siteId: string,
+  input: { version: number; reasons: HoldReasonInput[] },
+): Promise<HoldReasons | HoldReasonsError | { error: "hold_reasons_changed" }> {
+  const found = await tx.client.query<{ id: string; version: number }>(
+    `SELECT id, version FROM site_hold_reasons
+     WHERE site_id = $1 AND deleted_at IS NULL FOR UPDATE`,
+    [siteId],
+  );
+  const row = found.rows[0];
+  if ((row?.version ?? 0) !== input.version)
+    return { error: "hold_reasons_changed" };
+  const before = await readHoldReasons(tx.client, siteId);
+  const saved = savedHoldReasons(before.reasons, input.reasons, {
+    by: tx.actor,
+    at: new Date().toISOString(),
+    newKey: () => `r-${randomUUID().slice(0, 8)}`,
+  });
+  if ("error" in saved) return saved;
+  await actAs(tx, held, "editSites");
+  const reasons = JSON.stringify(saved);
+  if (row) await updateRecord(tx, "site_hold_reasons", row.id, { reasons });
+  else
+    await createRecord(tx, "site_hold_reasons", { site_id: siteId, reasons });
+  return readHoldReasons(tx.client, siteId);
+}
+
+export async function holdsOf(
+  db: Db,
+  workOrderId: string,
+): Promise<WorkOrderHold[]> {
+  const res = await db.query(
+    `SELECT * FROM work_order_hold WHERE work_order_id = $1
+     ORDER BY started_at, created_at, id`,
+    [workOrderId],
+  );
+  return res.rows
+    .map(workOrderHoldOf)
+    .filter((h): h is WorkOrderHold => h !== null);
+}
+
+export async function timeOf(
+  db: Db,
+  workOrderId: string,
+): Promise<WorkOrderTime[]> {
+  const res = await db.query(
+    `SELECT * FROM work_order_time WHERE work_order_id = $1
+     ORDER BY coalesce(started_at, ended_at), created_at, id`,
+    [workOrderId],
+  );
+  return res.rows
+    .map(workOrderTimeOf)
+    .filter((t): t is WorkOrderTime => t !== null);
+}
+
+type Locked = Pick<
+  WorkOrder,
+  "site_id" | "status" | "status_since" | "lead_id" | "assignee_ids" | "crew_id"
+>;
+
+/** The work order, locked, as the person may see it; or why not. */
+async function lockOrder(
+  tx: ActorTx,
+  personId: string,
+  id: string,
+  siteId: string | undefined,
+): Promise<{ order: Locked; held: HeldRoles } | HoldCommandError> {
+  const found = await tx.client.query<Locked>(
+    `SELECT w.site_id, w.status, w.status_since, w.lead_id, w.assignee_ids, w.crew_id
+     FROM work_order w JOIN site s ON s.id = w.site_id
+     WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
+     FOR NO KEY UPDATE OF w`,
+    [personId, id],
+  );
+  const order = found.rows[0];
+  if (!order) return { error: "not_found" };
+  if (siteId !== undefined && siteId !== order.site_id)
+    return { error: "wrong_site" };
+  const held = await rolesAt(tx.client, personId, order.site_id);
+  if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+  return { order, held };
+}
+
+/** A device's time, never later than Hum's now (null: Hum's now). */
+function notAfterNow(at: Date | null, now: number): Date {
+  return at && at.getTime() <= now ? at : new Date(now);
+}
+
+/** Whether `personId` may log their own time here. */
+async function logsTime(
+  tx: ActorTx,
+  order: Locked,
+  held: HeldRoles,
+  personId: string,
+): Promise<boolean> {
+  return mayLogTime(
+    workOrderPlanOf(order),
+    personId,
+    await crewsOf(tx.client, order.site_id),
+    heldList(held),
+  );
+}
+
+/**
+ * Put on hold, resume, or undo putting on hold (#158).
+ *
+ * Hold: from the status the person saw, with a live reason from the site's
+ * list. It stops every running timer on the work order, each with a stop
+ * row naming the hold, written by the person putting it on hold.
+ *
+ * Resume: back to the status the hold left (WO rule 24), restarting only the
+ * resumer's own timer, and only when it goes back to In progress and they
+ * may log time on it.
+ *
+ * Undo: only by whoever put it on hold, within Hum's Undo time, and only if
+ * nobody changed the work order or started or stopped a timer on it since;
+ * the hold's stops then no longer count, so every timer runs on with no
+ * gap. Otherwise it is refused and Resume is the way back.
+ */
+export async function applyHoldCommand(
+  tx: ActorTx,
+  personId: string,
+  id: string,
+  command: HoldCommand,
+  siteId?: string,
+  madeAt: Date | null = null,
+  now: () => number = Date.now,
+): Promise<{ done: true } | HoldCommandError> {
+  const locked = await lockOrder(tx, personId, id, siteId);
+  if ("error" in locked) return locked;
+  const { order, held } = locked;
+  const holds = await holdsOf(tx.client, id);
+  const open = openHold(holds);
+
+  if (command.kind === "hold") {
+    const rule = holdRule(command.from);
+    if (!rule || !mayDo(held, rule.action)) return { error: "role_refused" };
+    const note = holdNoteProblem(command.note);
+    if (note) return { error: "invalid", field: "note", problem: note };
+    if (order.status !== command.from)
+      return {
+        error: isLocked(order.status)
+          ? "work_order_locked"
+          : "work_order_status_changed",
+      };
+    if (holds.some((h) => h.id === command.hold_id))
+      return { error: "id_taken" };
+    if (rule.assigned && !(await logsTime(tx, order, held, personId)))
+      return { error: "work_order_not_assigned" };
+    const reasons = await readHoldReasons(tx.client, order.site_id);
+    if (
+      !reasons.reasons.some(
+        (r) => r.key === command.reason_key && r.retired_at === null,
+      )
+    )
+      return { error: "work_order_hold_reason_invalid" };
+
+    await actAs(tx, held, rule.action, { siteId: order.site_id, madeAt });
+    const hold = await createRecord<RecordFields & { started_at: Date }>(
+      tx,
+      "work_order_hold",
+      {
+        id: command.hold_id,
+        site_id: order.site_id,
+        work_order_id: id,
+        reason_key: command.reason_key,
+        reason: "",
+        note: command.note?.trim() ? command.note.trim() : null,
+        from_status: command.from,
+        started_at: notAfterNow(madeAt, now()).toISOString(),
+        held_by_name: "",
+      },
+    );
+    const startedAt = new Date(hold.started_at).toISOString();
+    const sheet = timeSheet(await timeOf(tx.client, id), holds, startedAt);
+    for (const person of sheet.people) {
+      if (person.running === null) continue;
+      await createRecord(tx, "work_order_time", {
+        site_id: order.site_id,
+        work_order_id: id,
+        person_id: person.person_id,
+        kind: "stop",
+        ended_at: person.running > startedAt ? person.running : startedAt,
+        hold_id: command.hold_id,
+      });
+    }
+    await updateRecord(tx, "work_order", id, { status: "on_hold" });
+    return { done: true };
+  }
+
+  if (order.status !== "on_hold" || !open || open.id !== command.hold_id)
+    return {
+      error: isLocked(order.status)
+        ? "work_order_locked"
+        : "work_order_hold_changed",
+    };
+
+  if (command.kind === "undo_hold") {
+    if (open.created_by !== personId)
+      return { error: "work_order_hold_not_yours" };
+    if (now() - Date.parse(open.created_at) > REVIEW_UNDO_GRACE_MS)
+      return { error: "work_order_undo_too_late" };
+    const changed = await tx.client.query(
+      `SELECT 1 FROM work_order w, work_order_hold h
+       WHERE w.id = $1 AND h.id = $2
+         AND (w.sync_txid <> h.sync_txid OR EXISTS (
+           SELECT 1 FROM work_order_time t
+           WHERE t.work_order_id = w.id AND t.kind IN ('start', 'stop')
+             AND t.sync_txid <> h.sync_txid AND t.created_at >= h.created_at))`,
+      [id, open.id],
+    );
+    if ((changed.rowCount ?? 0) > 0)
+      return { error: "work_order_changed_since_hold" };
+    const rule = holdRule(open.from_status);
+    await actAs(tx, held, rule?.action ?? "startAndCompleteWork", {
+      siteId: order.site_id,
+      madeAt,
+    });
+    await updateRecord(tx, "work_order_hold", open.id, { end_kind: "undone" });
+    await updateRecord(tx, "work_order", id, { status: open.from_status });
+    return { done: true };
+  }
+
+  const rule = holdRule(open.from_status);
+  if (!rule || !mayDo(held, rule.action)) return { error: "role_refused" };
+  if (rule.assigned && !(await logsTime(tx, order, held, personId)))
+    return { error: "work_order_not_assigned" };
+  await actAs(tx, held, rule.action, { siteId: order.site_id, madeAt });
+  const endedAt = notAfterNow(madeAt, now()).toISOString();
+  await updateRecord(tx, "work_order_hold", open.id, {
+    end_kind: "resumed",
+    ended_at: endedAt,
+  });
+  await updateRecord(tx, "work_order", id, { status: open.from_status });
+  if (
+    open.from_status === "in_progress" &&
+    (await logsTime(tx, order, held, personId))
+  ) {
+    const sheet = timeSheet(
+      await timeOf(tx.client, id),
+      await holdsOf(tx.client, id),
+      endedAt,
+    );
+    const mine = sheet.people.find((p) => p.person_id === personId);
+    if (!mine?.running) {
+      const ended = await tx.client.query<{ ended_at: Date }>(
+        "SELECT ended_at FROM work_order_hold WHERE id = $1",
+        [open.id],
+      );
+      await createRecord(tx, "work_order_time", {
+        site_id: order.site_id,
+        work_order_id: id,
+        person_id: personId,
+        kind: "start",
+        started_at: new Date(ended.rows[0]?.ended_at ?? endedAt).toISOString(),
+        hold_id: open.id,
+      });
+    }
+  }
+  return { done: true };
+}
+
+/**
+ * A person's own time on a work order (WO rule 8): a timer start or stop,
+ * or a stretch added by hand. Only ever added, never trimmed, never sent to
+ * the Conflict Inbox or the review queue. Online, a timer can't start while
+ * the work order is on hold. A start or stop made on a phone that hadn't
+ * seen a hold is kept as entered: a start from before the hold is stopped
+ * where the hold began, as the hold would have; one made during it runs and
+ * reads as logged while on hold; and a stop after the hold's stop stands.
+ */
+export async function applyTimeEntry(
+  tx: ActorTx,
+  personId: string,
+  workOrderId: string,
+  entry: TimeEntryInput & { id?: string },
+  options: {
+    siteId?: string;
+    madeAt?: Date | null;
+    offline?: boolean;
+    now?: () => number;
+  } = {},
+): Promise<{ time: WorkOrderTime } | HoldCommandError> {
+  const now = options.now ?? Date.now;
+  const locked = await lockOrder(tx, personId, workOrderId, options.siteId);
+  if ("error" in locked) return locked;
+  const { order, held } = locked;
+  if (!mayDo(held, "startAndCompleteWork")) return { error: "role_refused" };
+  if (isLocked(order.status)) return { error: "work_order_locked" };
+  if (!(await logsTime(tx, order, held, personId)))
+    return { error: "work_order_not_assigned" };
+
+  const holds = await holdsOf(tx.client, workOrderId);
+  const open = openHold(holds);
+  const at = notAfterNow(
+    entry.kind === "manual"
+      ? null
+      : entry.at
+        ? new Date(entry.at)
+        : (options.madeAt ?? null),
+    now(),
+  ).toISOString();
+  const sheet = timeSheet(await timeOf(tx.client, workOrderId), holds, at);
+  const mine = sheet.people.find((p) => p.person_id === personId);
+  const fields: Record<string, unknown> = {
+    ...(entry.id ? { id: entry.id } : {}),
+    site_id: order.site_id,
+    work_order_id: workOrderId,
+    person_id: personId,
+    kind: entry.kind,
+  };
+  await actAs(tx, held, "startAndCompleteWork", {
+    siteId: order.site_id,
+    madeAt: options.madeAt ?? null,
+  });
+
+  if (entry.kind === "manual") {
+    const made = await createRecord<RecordFields & Record<string, unknown>>(
+      tx,
+      "work_order_time",
+      {
+        ...fields,
+        started_at: entry.started_at,
+        ended_at: entry.ended_at,
+      },
+    );
+    return { time: readTime(made) };
+  }
+
+  if (entry.kind === "start") {
+    if (mine?.running) return { error: "work_order_timer_running" };
+    if (open && !options.offline) return { error: "work_order_on_hold" };
+    const made = await createRecord<RecordFields & Record<string, unknown>>(
+      tx,
+      "work_order_time",
+      {
+        ...fields,
+        started_at: at,
+      },
+    );
+    if (open && at < open.started_at)
+      await createRecord(tx, "work_order_time", {
+        site_id: order.site_id,
+        work_order_id: workOrderId,
+        person_id: personId,
+        kind: "stop",
+        ended_at: open.started_at,
+        hold_id: open.id,
+      });
+    return { time: readTime(made) };
+  }
+
+  const last = mine?.intervals.filter((i) => !i.manual).at(-1);
+  const afterHoldStop =
+    options.offline === true &&
+    last?.stopped_by_hold != null &&
+    last.ended_at !== null &&
+    at > last.ended_at;
+  if (!mine?.running && !afterHoldStop)
+    return { error: "work_order_timer_not_running" };
+  const ended = mine?.running && at < mine.running ? mine.running : at;
+  const made = await createRecord<RecordFields & Record<string, unknown>>(
+    tx,
+    "work_order_time",
+    {
+      ...fields,
+      ended_at: ended,
+    },
+  );
+  return { time: readTime(made) };
+}
+
+function readTime(row: Record<string, unknown>): WorkOrderTime {
+  const time = workOrderTimeOf(row);
+  if (!time) throw new Error("work_order_time row does not read");
+  return time;
+}

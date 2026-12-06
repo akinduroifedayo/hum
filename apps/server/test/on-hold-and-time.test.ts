@@ -1,0 +1,509 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { createRecord, withActor } from "@hum/db";
+import {
+  type HoldReasons,
+  type Role,
+  timeSheet,
+  type WorkOrderDetail,
+} from "@hum/session";
+import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
+import { readyToSchedule, startSyncHarness } from "./sync-harness.ts";
+
+// On hold with reasons, and each person's time (#158; WO rules 8, 9, 24).
+// Sample: WO-1039 Replace inlet filter on AC-02, Dana Reyes (lead) and
+// Marco Velez; Priya Nair plans; Sam Kim supervises.
+
+type Answer = Partial<WorkOrderDetail> &
+  Partial<HoldReasons> & {
+    error?: string;
+    used?: Record<string, number>;
+    time?: unknown;
+    detail?: WorkOrderDetail;
+  };
+
+async function setUp() {
+  let skew = 0;
+  const h = await startSyncHarness({ now: () => Date.now() + skew });
+  const people = new Map<string, string>();
+  const roleOf: Record<string, Role> = {
+    Admin: "Admin",
+    Planner: "Planner",
+    Supervisor: "Supervisor",
+    Viewer: "Viewer",
+    Dana: "Technician",
+    Marco: "Team lead",
+    Ahmed: "Technician",
+  };
+  const names: Record<string, string> = {
+    Admin: "Ana Admin",
+    Planner: "Priya Nair",
+    Supervisor: "Sam Kim",
+    Viewer: "Vic Viewer",
+    Dana: "Dana Reyes",
+    Marco: "Marco Velez",
+    Ahmed: "Ahmed Siddiqui",
+  };
+  for (const who of Object.keys(roleOf))
+    people.set(who, await h.person(names[who] as string));
+  const site = await h.createSite("Dallas Plant 02", []);
+  const made = await withActor(h.pool, h.admin, async (tx) => {
+    for (const [who, person] of people)
+      await createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: person,
+        roles: [roleOf[who]],
+      });
+    const line = await createRecord(tx, "location", {
+      site_id: site.id,
+      name: "Roof",
+    });
+    const unit = await createRecord(tx, "asset", {
+      site_id: site.id,
+      name: "AC-02",
+      location_id: line.id,
+    });
+    return { unit };
+  });
+  const tokens = new Map<string, string>();
+  for (const [who, person] of people)
+    tokens.set(who, (await h.signIn(person)).token);
+  const call = async (
+    who: string,
+    method: string,
+    path: string,
+    body?: unknown,
+  ) => {
+    const res = await h.app.request(`http://hum.test${path}`, {
+      method,
+      headers: {
+        ...h.bearer(tokens.get(who) ?? ""),
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return { status: res.status, body: (await res.json()) as Answer };
+  };
+  const id = (who: string) => people.get(who) as string;
+  /** WO-1039, In progress, Dana leading and Marco with her. */
+  const inProgress = async () => {
+    const made_ = await call(
+      "Planner",
+      "POST",
+      `/api/sites/${site.id}/work-orders`,
+      {
+        asset_id: made.unit.id,
+        location_id: null,
+        title: "Replace inlet filter on AC-02",
+        work_type: "corrective",
+        sub_type_id: null,
+        description: null,
+        estimated_hours: 1,
+        urgency: "normal",
+      },
+    );
+    const wo = made_.body.work_order?.id as string;
+    await call("Planner", "PATCH", `/api/work-orders/${wo}`, {
+      lead_id: id("Dana"),
+      assignee_ids: [id("Marco")],
+    });
+    await call("Planner", "POST", `/api/work-orders/${wo}/plan`, {
+      from: "approved",
+    });
+    await readyToSchedule(h.pool, id("Planner"), wo);
+    await call("Planner", "POST", `/api/work-orders/${wo}/schedule`, {
+      from: "planned",
+    });
+    const started = await call("Dana", "POST", `/api/work-orders/${wo}/start`, {
+      from: "scheduled",
+    });
+    assert.equal(started.status, 200);
+    return wo;
+  };
+  const sheet = (detail: Answer) =>
+    timeSheet(
+      detail.time as WorkOrderDetail["time"],
+      detail.holds ?? [],
+      new Date().toISOString(),
+    );
+  const pastUndo = () => {
+    skew += REVIEW_UNDO_GRACE_MS + 1;
+  };
+  return { h, site, call, id, inProgress, sheet, pastUndo };
+}
+
+test("hold reasons: everyone reads the site's list, defaults first; an Admin adds, renames, retires and restores, and nothing is removed", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const path = `/api/sites/${s.site.id}/hold-reasons`;
+
+  const first = await s.call("Dana", "GET", path);
+  assert.equal(first.status, 200);
+  assert.equal(first.body.version, 0);
+  assert.deepEqual(
+    first.body.reasons?.map((r) => r.name),
+    [
+      "Waiting for parts",
+      "Machine access",
+      "Vendor",
+      "Approval",
+      "Information",
+    ],
+  );
+
+  const list = (first.body.reasons ?? []).map((r) => ({
+    key: r.key,
+    name: r.key === "parts" ? "Waiting for spare parts" : r.name,
+    retired: r.key === "vendor",
+  }));
+  for (const who of ["Planner", "Supervisor", "Dana"]) {
+    const refused = await s.call(who, "PUT", path, {
+      version: 0,
+      reasons: list,
+    });
+    assert.equal(refused.status, 403, who);
+  }
+  const saved = await s.call("Admin", "PUT", path, {
+    version: 0,
+    reasons: [
+      ...list,
+      { key: null, name: "Permit or lockout", retired: false },
+    ],
+  });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.version, 1);
+  assert.equal(saved.body.reasons?.[0]?.name, "Waiting for spare parts");
+  assert.equal(saved.body.reasons?.[2]?.retired_by, s.id("Admin"));
+  assert.equal(saved.body.reasons?.length, 6);
+
+  const stale = await s.call("Admin", "PUT", path, {
+    version: 0,
+    reasons: list,
+  });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.error, "hold_reasons_changed");
+  const dropped = await s.call("Admin", "PUT", path, {
+    version: 1,
+    reasons: list.slice(1),
+  });
+  assert.equal(dropped.status, 409);
+  assert.equal(dropped.body.error, "hold_reason_kept");
+  const none = await s.call("Admin", "PUT", path, {
+    version: 1,
+    reasons: (saved.body.reasons ?? []).map((r) => ({
+      key: r.key,
+      name: r.name,
+      retired: true,
+    })),
+  });
+  assert.equal(none.body.error, "hold_reasons_none_live");
+
+  // A retired reason isn't offered; a renamed one keeps its key.
+  const wo = await s.inProgress();
+  const retired = await s.call("Dana", "POST", `/api/work-orders/${wo}/hold`, {
+    from: "in_progress",
+    reason_key: "vendor",
+  });
+  assert.equal(retired.status, 409);
+  assert.equal(retired.body.error, "work_order_hold_reason_invalid");
+  const held = await s.call("Dana", "POST", `/api/work-orders/${wo}/hold`, {
+    from: "in_progress",
+    reason_key: "parts",
+    note: "Filter on back order",
+  });
+  assert.equal(held.status, 200);
+  assert.equal(held.body.holds?.[0]?.reason, "Waiting for spare parts");
+
+  // Renaming later changes new holds only.
+  const renamed = await s.call("Admin", "PUT", path, {
+    version: 1,
+    reasons: (saved.body.reasons ?? []).map((r) => ({
+      key: r.key,
+      name: r.key === "parts" ? "Parts" : r.name,
+      retired: r.retired_at !== null,
+    })),
+  });
+  assert.equal(renamed.status, 200);
+  assert.equal(renamed.body.used?.parts, 1);
+  const detail = await s.call("Dana", "GET", `/api/work-orders/${wo}`);
+  assert.equal(detail.body.holds?.[0]?.reason, "Waiting for spare parts");
+});
+
+test("putting on hold stops every running timer, counts hold time apart, and resuming goes back to the status it left with only the resumer's timer", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const wo = await s.inProgress();
+  const time = (who: string, body: unknown) =>
+    s.call(who, "POST", `/api/work-orders/${wo}/time`, body);
+
+  assert.equal((await time("Dana", { kind: "start" })).status, 201);
+  assert.equal((await time("Marco", { kind: "start" })).status, 201);
+  const twice = await time("Dana", { kind: "start" });
+  assert.equal(twice.body.error, "work_order_timer_running");
+  // Each assigned person logs their own: not someone who isn't assigned.
+  const ahmed = await time("Ahmed", { kind: "start" });
+  assert.equal(ahmed.status, 403);
+  assert.equal(ahmed.body.error, "work_order_not_assigned");
+  assert.equal((await time("Viewer", { kind: "start" })).status, 403);
+
+  // Only assignees and Supervisors put assigned work on hold.
+  const notYours = await s.call(
+    "Ahmed",
+    "POST",
+    `/api/work-orders/${wo}/hold`,
+    {
+      from: "in_progress",
+      reason_key: "parts",
+    },
+  );
+  assert.equal(notYours.body.error, "work_order_not_assigned");
+  const viewer = await s.call("Viewer", "POST", `/api/work-orders/${wo}/hold`, {
+    from: "in_progress",
+    reason_key: "parts",
+  });
+  assert.equal(viewer.status, 403);
+
+  const held = await s.call("Dana", "POST", `/api/work-orders/${wo}/hold`, {
+    from: "in_progress",
+    reason_key: "parts",
+    note: "  Filter on back order  ",
+  });
+  assert.equal(held.status, 200);
+  assert.equal(held.body.work_order?.status, "on_hold");
+  const hold = held.body.holds?.[0];
+  assert.equal(hold?.from_status, "in_progress");
+  assert.equal(hold?.note, "Filter on back order");
+  assert.equal(hold?.held_by_name, "Dana Reyes");
+  assert.equal(hold?.created_by, s.id("Dana"));
+  const stops = (held.body.time ?? []).filter((e) => e.kind === "stop");
+  assert.deepEqual(
+    stops.map((e) => [e.person_id, e.hold_id, e.created_by]).sort(),
+    [
+      [s.id("Dana"), hold?.id, s.id("Dana")],
+      [s.id("Marco"), hold?.id, s.id("Dana")],
+    ].sort(),
+  );
+  const sheet = s.sheet(held.body);
+  for (const p of sheet.people) {
+    assert.equal(p.running, null);
+    assert.equal(p.stopped?.hold_id, hold?.id);
+  }
+  assert.equal(sheet.hold_count, 1);
+  const event = held.body.events?.at(-1);
+  assert.equal(event?.kind, "held");
+  assert.equal(event?.reason, "Waiting for parts");
+
+  // Online, no timer starts while on hold; time added by hand is kept.
+  const onHold = await time("Marco", { kind: "start" });
+  assert.equal(onHold.body.error, "work_order_on_hold");
+  const added = await time("Marco", {
+    kind: "manual",
+    started_at: new Date(Date.now() - 3_600_000).toISOString(),
+    ended_at: new Date(Date.now() - 1_800_000).toISOString(),
+  });
+  assert.equal(added.status, 201);
+
+  // Resuming: back to In progress, and only Marco's own timer starts.
+  const stale = await s.call("Marco", "POST", `/api/work-orders/${wo}/resume`, {
+    hold_id: randomUUID(),
+  });
+  assert.equal(stale.body.error, "work_order_hold_changed");
+  const resumed = await s.call(
+    "Marco",
+    "POST",
+    `/api/work-orders/${wo}/resume`,
+    {
+      hold_id: hold?.id,
+    },
+  );
+  assert.equal(resumed.status, 200);
+  assert.equal(resumed.body.work_order?.status, "in_progress");
+  const ended = resumed.body.holds?.[0];
+  assert.equal(ended?.end_kind, "resumed");
+  assert.equal(ended?.ended_by_name, "Marco Velez");
+  const after = s.sheet(resumed.body);
+  assert.notEqual(
+    after.people.find((p) => p.person_id === s.id("Marco"))?.running,
+    null,
+  );
+  assert.equal(
+    after.people.find((p) => p.person_id === s.id("Dana"))?.running,
+    null,
+  );
+  assert.equal(resumed.body.events?.at(-1)?.kind, "resumed");
+
+  // Its Undo is gone once it's resumed.
+  const undo = await s.call(
+    "Dana",
+    "POST",
+    `/api/work-orders/${wo}/undo-hold`,
+    {
+      hold_id: hold?.id,
+    },
+  );
+  assert.equal(undo.body.error, "work_order_hold_changed");
+
+  // Cancelling while on hold ends the hold.
+  const again = await s.call("Marco", "POST", `/api/work-orders/${wo}/hold`, {
+    from: "in_progress",
+    reason_key: "approval",
+  });
+  assert.equal(again.status, 200);
+  const cancelled = await s.call(
+    "Planner",
+    "POST",
+    `/api/work-orders/${wo}/cancel`,
+    {
+      from: "on_hold",
+      reason: "Unit replaced",
+    },
+  );
+  assert.equal(cancelled.status, 200);
+  assert.equal(cancelled.body.holds?.at(-1)?.end_kind, "cancelled");
+  const locked = await time("Dana", { kind: "start" });
+  assert.equal(locked.body.error, "work_order_locked");
+});
+
+test("Undo after putting on hold restores every stopped timer with no gap, only for its maker, within the Undo time, and only if nothing changed since", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const wo = await s.inProgress();
+  await s.call("Dana", "POST", `/api/work-orders/${wo}/time`, {
+    kind: "start",
+  });
+  await s.call("Marco", "POST", `/api/work-orders/${wo}/time`, {
+    kind: "start",
+  });
+  const hold = async () => {
+    const held = await s.call("Dana", "POST", `/api/work-orders/${wo}/hold`, {
+      from: "in_progress",
+      reason_key: "machine_access",
+    });
+    assert.equal(held.status, 200);
+    return held.body.holds?.at(-1)?.id as string;
+  };
+  const undo = (who: string, hold_id: string) =>
+    s.call(who, "POST", `/api/work-orders/${wo}/undo-hold`, { hold_id });
+
+  const first = await hold();
+  assert.equal(
+    (await undo("Marco", first)).body.error,
+    "work_order_hold_not_yours",
+  );
+  const undone = await undo("Dana", first);
+  assert.equal(undone.status, 200);
+  assert.equal(undone.body.work_order?.status, "in_progress");
+  assert.equal(undone.body.holds?.[0]?.end_kind, "undone");
+  const sheet = s.sheet(undone.body);
+  assert.equal(sheet.hold_count, 0);
+  for (const p of sheet.people) {
+    assert.notEqual(p.running, null, "running again, from its first start");
+    assert.equal(p.intervals.length, 1, "no gap");
+  }
+  assert.deepEqual(
+    undone.body.events?.slice(-2).map((e) => e.kind),
+    ["held", "hold_undone"],
+  );
+
+  // A timer touched since: Undo is refused; Resume is the way back.
+  const second = await hold();
+  await s.call("Marco", "POST", `/api/work-orders/${wo}/time`, {
+    kind: "manual",
+    started_at: new Date(Date.now() - 600_000).toISOString(),
+    ended_at: new Date(Date.now() - 300_000).toISOString(),
+  });
+  assert.equal(
+    (await undo("Dana", second)).status,
+    200,
+    "time added by hand touches no timer",
+  );
+  const third = await hold();
+  await s.call("Planner", "PATCH", `/api/work-orders/${wo}`, {
+    description: "Bring the long ladder",
+  });
+  assert.equal(
+    (await undo("Dana", third)).body.error,
+    "work_order_changed_since_hold",
+  );
+  await s.call("Dana", "POST", `/api/work-orders/${wo}/resume`, {
+    hold_id: third,
+  });
+  const fourth = await hold();
+  s.pastUndo();
+  assert.equal(
+    (await undo("Dana", fourth)).body.error,
+    "work_order_undo_too_late",
+  );
+
+  // The trail keeps both entries.
+  const trail = await s.call(
+    "Admin",
+    "GET",
+    `/api/sites/${s.site.id}/audit?table=work_order&record=${wo}`,
+  );
+  const actions = (
+    (trail.body as unknown as { entries?: Array<{ action: string }> })
+      .entries ?? []
+  ).map((e) => e.action);
+  assert.ok(actions.includes("Put on hold"), actions.join(", "));
+  assert.ok(actions.includes("Hold undone"), actions.join(", "));
+});
+
+test("putting Approved or Planned work on hold is a Planner's, as moving it forward is", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const made = await s.call(
+    "Planner",
+    "POST",
+    `/api/sites/${s.site.id}/work-orders`,
+    {
+      asset_id: null,
+      location_id: (
+        await s.h.pool.query("SELECT id FROM location WHERE site_id = $1", [
+          s.site.id,
+        ])
+      ).rows[0]?.id,
+      title: "Order a spare filter",
+      work_type: "improvement",
+      sub_type_id: null,
+      description: null,
+      estimated_hours: null,
+      urgency: "low",
+    },
+  );
+  const wo = made.body.work_order?.id as string;
+  const tech = await s.call("Dana", "POST", `/api/work-orders/${wo}/hold`, {
+    from: "approved",
+    reason_key: "approval",
+  });
+  assert.equal(tech.status, 403);
+  const planner = await s.call(
+    "Planner",
+    "POST",
+    `/api/work-orders/${wo}/hold`,
+    {
+      from: "approved",
+      reason_key: "approval",
+    },
+  );
+  assert.equal(planner.status, 200);
+  const back = await s.call("Planner", "POST", `/api/work-orders/${wo}/plan`, {
+    from: "on_hold",
+  });
+  assert.equal(back.status, 409, "on hold is not a step");
+  const resumed = await s.call(
+    "Planner",
+    "POST",
+    `/api/work-orders/${wo}/resume`,
+    {
+      hold_id: planner.body.holds?.[0]?.id,
+    },
+  );
+  assert.equal(resumed.body.work_order?.status, "approved");
+  assert.equal(
+    resumed.body.time?.length ?? 0,
+    0,
+    "no timer on work not started",
+  );
+});

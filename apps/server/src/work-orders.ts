@@ -6,6 +6,10 @@ import {
   defaultPrioritySetting,
   editableWorkOrderFields,
   finishBy,
+  type HoldCommand,
+  type HoldReasonInput,
+  type HoldReasons,
+  type HoldReasonsError,
   isLocked,
   isPriority,
   isUrgency,
@@ -30,6 +34,7 @@ import {
   priorityLevel,
   priorityOf,
   readPlanChanges,
+  type TimeEntryInput,
   type Urgency,
   unscheduled,
   type WorkOrder,
@@ -39,6 +44,7 @@ import {
   type WorkOrderEvent,
   type WorkOrderMove,
   type WorkOrdersView,
+  type WorkOrderTime,
   type WorkSubType,
   workOrderEventOf,
   workOrderFieldsProblem,
@@ -63,6 +69,15 @@ import {
   type ScheduleService,
   shiftsOf,
 } from "./schedule.ts";
+import {
+  applyHoldCommand,
+  applyTimeEntry,
+  holdReasonUses,
+  holdsOf,
+  readHoldReasons,
+  saveHoldReasons,
+  timeOf,
+} from "./work-order-time.ts";
 
 export interface WorkOrdersService extends ScheduleService {
   list(
@@ -86,8 +101,29 @@ export interface WorkOrdersService extends ScheduleService {
   command(
     personId: string,
     id: string,
-    command: WorkOrderMove | PriorityChange,
+    command: WorkOrderMove | PriorityChange | HoldCommand,
   ): Promise<WorkOrderDetail | WorkOrderError>;
+  /** The person's own time: a timer start or stop, or time added by hand (#158). */
+  logTime(
+    personId: string,
+    id: string,
+    entry: TimeEntryInput,
+  ): Promise<{ time: WorkOrderTime; detail: WorkOrderDetail } | WorkOrderError>;
+  /** The site's hold reasons, and how many holds gave each (#158). */
+  holdReasons(
+    personId: string,
+    siteId: string,
+  ): Promise<(HoldReasons & { used: Record<string, number> }) | WorkOrderError>;
+  saveHoldReasons(
+    personId: string,
+    siteId: string,
+    input: { version: number; reasons: HoldReasonInput[] },
+  ): Promise<
+    | (HoldReasons & { used: Record<string, number> })
+    | HoldReasonsError
+    | { error: "hold_reasons_changed" }
+    | WorkOrderError
+  >;
   prioritySetting(
     personId: string,
     siteId: string,
@@ -178,6 +214,8 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
     work_order: toOrder(await readRow(db, id)),
     events: events.rows.map(toEvent),
     media: media.rows.map(mediaOf).filter((m): m is Media => m !== null),
+    holds: await holdsOf(db, id),
+    time: await timeOf(db, id),
   };
 }
 
@@ -380,6 +418,18 @@ export async function applyWorkOrderCommand(
 
   await actAs(tx, held, action, { siteId: current.site_id, madeAt });
   if ("reason" in move) await setReason(tx, move.reason.trim());
+  // Cancelling while on hold ends the hold with it (WO rule 24).
+  const open =
+    current.status === "on_hold"
+      ? await tx.client.query<{ id: string }>(
+          "SELECT id FROM work_order_hold WHERE work_order_id = $1 AND ended_at IS NULL",
+          [id],
+        )
+      : null;
+  if (open?.rows[0])
+    await updateRecord(tx, "work_order_hold", open.rows[0].id, {
+      end_kind: "cancelled",
+    });
   // Back to Planned takes it off its day and shift (#144), in the same entry.
   await updateRecord(tx, "work_order", id, {
     status: step.to,
@@ -389,18 +439,35 @@ export async function applyWorkOrderCommand(
   return { row: await readRow(tx.client, id) };
 }
 
-/** A work order command from the API or sync: a move or a priority change. */
-export function applyWorkOrderOrPriority(
+/** A work order command from the API or sync: a move, a priority change or a hold (#158). */
+export async function applyWorkOrderOrPriority(
   tx: ActorTx,
   personId: string,
   id: string,
-  command: WorkOrderMove | PriorityChange,
+  command: WorkOrderMove | PriorityChange | HoldCommand,
   siteId?: string,
   madeAt: Date | null = null,
+  now: () => number = Date.now,
 ): Promise<{ row: WorkOrderRow } | WorkOrderCommandError> {
-  return command.kind === "priority"
-    ? applyPriorityChange(tx, personId, id, command, siteId, madeAt)
-    : applyWorkOrderCommand(tx, personId, id, command, siteId, madeAt);
+  if (command.kind === "priority")
+    return applyPriorityChange(tx, personId, id, command, siteId, madeAt);
+  if (
+    command.kind === "hold" ||
+    command.kind === "resume" ||
+    command.kind === "undo_hold"
+  ) {
+    const done = await applyHoldCommand(
+      tx,
+      personId,
+      id,
+      command,
+      siteId,
+      madeAt,
+      now,
+    );
+    return "error" in done ? done : { row: await readRow(tx.client, id) };
+  }
+  return applyWorkOrderCommand(tx, personId, id, command, siteId, madeAt);
 }
 
 function fieldsOf(input: WorkOrderInput): WorkOrderChanges {
@@ -427,8 +494,11 @@ const PLAN_KEYS: readonly string[] = planFields;
 
 export function createWorkOrdersService({
   pool,
+  now = Date.now,
 }: {
   pool: Pool;
+  /** The server's clock, for the Undo time of putting on hold. */
+  now?: () => number;
 }): WorkOrdersService {
   async function write<T>(
     personId: string,
@@ -720,12 +790,61 @@ export function createWorkOrdersService({
           personId,
           id,
           command,
+          undefined,
+          null,
+          now,
         );
         return "error" in applied ? applied : readDetail(tx.client, id);
       });
       return "error" in result && result.error === "wrong_site"
         ? { error: "not_found" }
         : (result as WorkOrderDetail | WorkOrderError);
+    },
+
+    async logTime(personId, id, entry) {
+      const result = await write(personId, async (tx) => {
+        const logged = await applyTimeEntry(tx, personId, id, entry, { now });
+        return "error" in logged
+          ? logged
+          : { time: logged.time, detail: await readDetail(tx.client, id) };
+      });
+      return "error" in result && result.error === "wrong_site"
+        ? { error: "not_found" }
+        : (result as
+            | { time: WorkOrderTime; detail: WorkOrderDetail }
+            | WorkOrderError);
+    },
+
+    async holdReasons(personId, siteId) {
+      if (!(await readableSite(pool, personId, siteId)))
+        return { error: "not_found" };
+      return {
+        ...(await readHoldReasons(pool, siteId)),
+        used: await holdReasonUses(pool, siteId),
+      };
+    },
+
+    async saveHoldReasons(personId, siteId, input) {
+      const held = await readableSite(pool, personId, siteId);
+      if (!held) return { error: "not_found" };
+      if (!mayDo(held, "editSites")) return { error: "role_refused" };
+      try {
+        const saved = await withActor(pool, personId, (tx) =>
+          saveHoldReasons(tx, held, siteId, input),
+        );
+        if ("error" in saved) return saved;
+        return { ...saved, used: await holdReasonUses(pool, siteId) };
+      } catch (err) {
+        if (
+          err instanceof pg.DatabaseError &&
+          (err.constraint === "site_hold_reasons_once" ||
+            err.message === "hold_reason_kept")
+        )
+          return err.message === "hold_reason_kept"
+            ? { error: "hold_reason_kept" }
+            : { error: "hold_reasons_changed" };
+        throw err;
+      }
     },
 
     async forAsset(personId, assetId) {
