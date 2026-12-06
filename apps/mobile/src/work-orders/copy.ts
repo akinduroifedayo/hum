@@ -244,13 +244,15 @@ export const workOrderCopy = {
   startTime: "Start time (optional)",
   startTimeHelp:
     "HH:MM, for example 07:30. Leave it empty if the shift is enough.",
-  /** `working` is the names of the shifts that do work that day, comma separated, or "". */
-  shiftOffDay: (shift: string, day: string, working: string) =>
-    `${shift} doesn’t work on ${day}. ${
-      working === ""
-        ? `No shift works on ${day}.`
-        : `Shifts that work that day: ${working}.`
-    }`,
+  /** `runs` from `workingRunsAround`: `Wed 9 – Sat 12`. */
+  shiftOffDay: (shift: string, day: string, runs: readonly string[] = []) =>
+    runs.length === 0
+      ? `${shift} is off on ${day}.`
+      : `${shift} is off on ${day}. It works ${runs.join(" and ")}.`,
+  shiftArchived: "This shift was archived. Pick another.",
+  crewArchived: "This crew was archived. Pick another.",
+  noLongerHere: "No longer at this site",
+  withNoLongerHere: (name: string) => `${name} (No longer at this site)`,
   noShiftThatDay: (day: string) => `No shift works on ${day}.`,
   noShiftsYet: "This site has no shifts yet. An admin sets them up on the web.",
   planProblems: {

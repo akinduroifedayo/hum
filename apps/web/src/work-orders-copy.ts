@@ -106,17 +106,23 @@ export const workOrdersCopy = {
   startTime: "Start time",
   optional: "Optional",
   clearSchedule: "Clear day and shift",
-  offShift: (shift: string, day: string, working: readonly string[] = []) =>
-    `${shift} doesn’t work on ${day}. Shifts that work that day: ${working.join(", ")}.`,
-  noShiftThatDay: (day: string) => `No shift works on ${day}.`,
+  /** `runs` from `workingRunsAround`: `Wed 9 – Sat 12`. */
+  offShift: (shift: string, day: string, runs: readonly string[] = []) =>
+    runs.length === 0
+      ? `${shift} is off on ${day}.`
+      : `${shift} is off on ${day}. It works ${runs.join(" and ")}.`,
+  shiftArchived: "This shift was archived. Pick another.",
+  crewArchived: "This crew was archived. Pick another.",
+  noLongerHere: "No longer at this site",
+  withNoLongerHere: (name: string) => `${name} (No longer at this site)`,
   shiftWeekly: (shift: string, days: string, hours: string) =>
     `${shift} works ${days}, ${hours}`,
   shiftEveryDay: (shift: string, hours: string) =>
     `${shift} works every day, ${hours}`,
   shiftCycle: (shift: string, cycle: string, from: string, hours: string) =>
     `${shift} works ${cycle} from ${from}, ${hours}`,
-  pickShift: "Choose the shift for this day.",
-  pickDay: "Choose the day for this shift.",
+  pickShift: "Pick a shift for this day.",
+  pickDay: "Pick a day for this shift.",
   startNeedsDay: "Choose a day and shift before a start time.",
   leadTwice: "The lead is already on the work order. Take them off the others.",
   planned: (code: string) => `${code} assigned and scheduled.`,
@@ -282,10 +288,8 @@ export const workOrdersCopy = {
       "A day needs a shift, and a start time needs both. Nothing was changed.",
     work_order_person_invalid:
       "Someone picked can’t work at this site any more. Take them off and save again.",
-    work_order_crew_invalid:
-      "That crew is archived or not at this site. Choose another.",
-    work_order_shift_invalid:
-      "That shift is archived or not at this site. Choose another.",
+    work_order_crew_invalid: "This crew was archived. Pick another.",
+    work_order_shift_invalid: "This shift was archived. Pick another.",
     work_order_lead_twice:
       "The lead is already one of the others. Take them off the others.",
     work_order_not_assigned:

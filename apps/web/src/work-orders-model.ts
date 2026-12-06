@@ -12,6 +12,7 @@ import {
   finishBy,
   hoursText,
   isLocked,
+  isShiftWorkingOn,
   type MediaKind,
   mayHere,
   mayWorkOn,
@@ -41,6 +42,7 @@ import {
   shiftTimeLine,
   siteClock,
   siteDayTime,
+  siteWorkers,
   type TargetFinish,
   targetText,
   type WorkOrder,
@@ -51,6 +53,7 @@ import {
   type WorkOrderPlan,
   type WorkOrderStatus,
   type WorkOrdersView,
+  workingRunsAround,
   workOrderLists,
 } from "@hum/session";
 import { mediaCopy } from "./media-copy.ts";
@@ -665,23 +668,82 @@ export function listPlanCells(
   };
 }
 
-/** Why the picked shift can't take this day, naming the shifts that can; null when it can. */
+/** Why the picked shift can't take this day, naming the runs it does work; null when it can. */
 export function offShiftReason(
   shiftId: string | null,
   day: string | null,
   shifts: readonly SiteShift[],
 ): string | null {
   if (shiftId === null || day === null) return null;
-  const working = shiftsWorkingOn(shifts, day);
-  if (working.some((s) => s.id === shiftId)) return null;
   const shift = shifts.find((s) => s.id === shiftId);
-  if (!shift || working.length === 0)
-    return words.noShiftThatDay(dayLabel(day));
+  if (!shift || shift.archived_at !== null || isShiftWorkingOn(shift, day))
+    return null;
   return words.offShift(
     shift.name,
     dayLabel(day),
-    working.map((s) => s.name),
+    workingRunsAround(shift, day),
   );
+}
+
+/**
+ * What the pick can't save as it stands, shown at once: an archived shift or
+ * crew on a changed field, or a shift that's off the day picked. Unchanged
+ * schedule/crew fields match `hum_work_order_plan_rules` so assignment-only
+ * edits still save after a shift or crew is archived.
+ */
+export function planFacts(
+  plan: WorkOrderPlan,
+  shifts: readonly SiteShift[],
+  crews: readonly SiteCrew[],
+  was?: Pick<WorkOrderPlan, "crew_id" | "scheduled_day" | "scheduled_shift_id">,
+): PlanErrors {
+  const crewChanged = !was || plan.crew_id !== was.crew_id;
+  const scheduleChanged =
+    !was ||
+    plan.scheduled_day !== was.scheduled_day ||
+    plan.scheduled_shift_id !== was.scheduled_shift_id;
+  const shift = shifts.find((s) => s.id === plan.scheduled_shift_id);
+  const crew = crews.find((c) => c.id === plan.crew_id);
+  const off = scheduleChanged
+    ? offShiftReason(plan.scheduled_shift_id, plan.scheduled_day, shifts)
+    : null;
+  return {
+    ...(crewChanged && crew?.archived_at ? { crew: words.crewArchived } : {}),
+    ...(scheduleChanged && shift?.archived_at
+      ? { shift: words.shiftArchived }
+      : off
+        ? { shift: off }
+        : {}),
+  };
+}
+
+/** One person to pick as lead or other: anyone already on the plan stays, marked when they no longer work here. */
+export interface PlanPerson {
+  id: string;
+  name: string;
+  gone: boolean;
+}
+
+/** People to pick: the site's workers, then anyone on the plan who no longer works here, so they can be taken off. */
+export function planPeople(
+  people: readonly SitePerson[],
+  plan: Pick<WorkOrderPlan, "lead_id" | "assignee_ids">,
+): PlanPerson[] {
+  const workers = siteWorkers(people);
+  const onPlan = [
+    ...new Set([...(plan.lead_id ? [plan.lead_id] : []), ...plan.assignee_ids]),
+  ];
+  const kept = onPlan
+    .filter((id) => !workers.some((w) => w.id === id))
+    .map((id) => ({
+      id,
+      name: namesOf([id], people)[0] ?? words.noLongerHere,
+      gone: true,
+    }));
+  return [
+    ...workers.map((p) => ({ id: p.id, name: p.name, gone: false })),
+    ...kept,
+  ];
 }
 
 /**
@@ -724,7 +786,7 @@ export function shiftChoices(
 }
 
 export type PlanErrors = Partial<
-  Record<"assignees" | "day" | "shift" | "start", string>
+  Record<"assignees" | "crew" | "day" | "shift" | "start", string>
 >;
 
 /**
@@ -736,13 +798,11 @@ export function planErrors(
   plan: WorkOrderPlan,
   shifts: readonly SiteShift[],
   status?: WorkOrderStatus,
+  crews: readonly SiteCrew[] = [],
+  was?: Pick<WorkOrderPlan, "crew_id" | "scheduled_day" | "scheduled_shift_id">,
 ): PlanErrors {
-  const off = offShiftReason(
-    plan.scheduled_shift_id,
-    plan.scheduled_day,
-    shifts,
-  );
-  if (off) return { shift: off };
+  const facts = planFacts(plan, shifts, crews, was);
+  if (Object.keys(facts).length > 0) return facts;
   switch (planProblem(plan, status)) {
     case "needs_schedule":
       return plan.scheduled_day === null

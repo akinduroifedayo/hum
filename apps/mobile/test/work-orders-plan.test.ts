@@ -16,6 +16,7 @@ import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import {
+  crewNote,
   dayChoices,
   moveRows,
   pageActions,
@@ -226,6 +227,24 @@ describe("assign and schedule on the phone (#157)", () => {
       ["Ahmed Siddiqui", "Dana Reyes", "Marco Vélez"],
       "a Storekeeper isn't offered as a technician",
     );
+    const storekeeper = people.find(
+      (p) => !workerChoices(people, []).some((w) => w.id === p.id),
+    );
+    const LEFT = "00000000-0000-4000-8000-0000000000ff";
+    assert.deepEqual(
+      workerChoices(
+        people,
+        storekeeper ? [storekeeper.id, storekeeper.id, LEFT] : [LEFT],
+      ).map((p) => [p.name, p.gone]),
+      [
+        ["Ahmed Siddiqui", false],
+        ["Dana Reyes", false],
+        ["Marco Vélez", false],
+        ["Luis Ortega", true],
+        ["No longer at this site", true],
+      ],
+      "someone already on the plan stays listed, marked no longer here",
+    );
   });
 
   it("queues a plan with no signal: it shows on the work order at once, saved on the device", () => {
@@ -311,9 +330,34 @@ describe("assign and schedule on the phone (#157)", () => {
     );
     assert.equal(
       shiftDayNote(shifts, "2026-12-12", DAY),
-      "Day shift doesn’t work on Sat 12 Dec. Shifts that work that day: Night shift.",
+      "Day shift is off on Sat 12 Dec. It works Mon 7 – Fri 11 and Mon 14 – Fri 18.",
     );
     assert.equal(shiftDayNote(shifts, "2026-12-03", DAY), null);
+    const gone = "2026-12-01T00:00:00Z";
+    const archivedShifts = shifts.map((s) => ({ ...s, archived_at: gone }));
+    assert.equal(
+      shiftDayNote(archivedShifts, "2026-12-03", DAY),
+      "This shift was archived. Pick another.",
+    );
+    const was = { scheduled_day: "2026-12-03", scheduled_shift_id: DAY };
+    assert.equal(shiftDayNote(archivedShifts, "2026-12-03", DAY, was), null);
+    assert.equal(
+      shiftDayNote(archivedShifts, "2026-12-04", DAY, was),
+      "This shift was archived. Pick another.",
+    );
+    const archivedCrews = crewsOf(phone(), SITE).map((c) => ({
+      ...c,
+      archived_at: gone,
+    }));
+    assert.equal(
+      crewNote(archivedCrews, CREW_A),
+      "This crew was archived. Pick another.",
+    );
+    assert.equal(crewNote(archivedCrews, CREW_A, CREW_A), null);
+    assert.equal(
+      crewNote(archivedCrews, CREW_A, null),
+      "This crew was archived. Pick another.",
+    );
   });
 
   it("turns the form into only what changed, clearing the shift and start with the day", () => {

@@ -409,6 +409,11 @@
 .wo-note > div {
   flex: 1;
 }
+.at-error-icon > .shell-icon,
+.wo-plan-error > .shell-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
 .wo-note-title {
   color: var(--text-primary);
   font-weight: 600;
@@ -1141,6 +1146,23 @@ td.wo-muted {
 }
 .wo-plan-clear {
   justify-self: start;
+}
+/* Pick errors pair redline text with the circle-bang icon, under the field. */
+.at-error-icon,
+.wo-plan-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--signal-redline-text);
+}
+.wo-plan-gone {
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
+}
+@media (max-width: 399px) {
+  .wo-plan-when {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Scheduled before WO rule 7 with no day and shift (#157). */

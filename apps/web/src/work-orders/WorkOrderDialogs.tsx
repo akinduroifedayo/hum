@@ -12,7 +12,6 @@ import {
   type SiteCrew,
   type SitePerson,
   type SiteShift,
-  siteWorkers,
   subTypesFor,
   urgencies,
   urgencyLabels,
@@ -52,10 +51,11 @@ import {
   humPriority,
   type MoveOption,
   newPriority,
-  offShiftReason,
   overrideOf,
   type PriorityCard,
   planErrors,
+  planFacts,
+  planPeople,
   planSteps,
   priorityCard,
   reasonError,
@@ -1122,30 +1122,52 @@ function PlanDialog({
   const [plan, setPlan] = useState<WorkOrderPlan>(planOf(order));
   const [tried, setTried] = useState(false);
   const code = codeOf(order);
-  const workers = siteWorkers(context.people);
-  const others = workers.filter((p) => p.id !== plan.lead_id);
+  const leadPeople = planPeople(context.people, {
+    lead_id: order.lead_id,
+    assignee_ids: [],
+  });
+  const others = planPeople(context.people, {
+    lead_id: null,
+    assignee_ids: order.assignee_ids,
+  }).filter((p) => p.id !== plan.lead_id);
   const crews = context.crews.filter(
     (c) => c.archived_at === null || c.id === order.crew_id,
   );
   const choices = shiftChoices(context.shifts, plan.scheduled_day);
+  // An archived shift already on the order stays listed so unchanged assignments save.
+  const archivedShift = context.shifts.find(
+    (s) => s.id === order.scheduled_shift_id && s.archived_at !== null,
+  );
+  const formRef = useRef<HTMLDivElement>(null);
+  const [submits, setSubmits] = useState(0);
+  // Focus moves to the first error on submit.
+  useEffect(() => {
+    if (submits === 0) return;
+    formRef.current
+      ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+      ?.focus();
+  }, [submits]);
   // WO rule 7: picking for a move into Scheduled, or editing Scheduled work, needs both.
   const scheduling = then !== undefined || order.status === "scheduled";
   const errors = planErrors(
     plan,
     context.shifts,
     scheduling ? "scheduled" : order.status,
+    context.crews,
+    order,
   );
-  // An off-shift pick shows at once: it's a fact about the day, not a typo.
-  const off = offShiftReason(
-    plan.scheduled_shift_id,
-    plan.scheduled_day,
-    context.shifts,
-  );
-  const shown = tried ? errors : off ? { shift: off } : {};
+  // An off-shift or archived pick on a changed field shows at once: it's a fact, not a typo.
+  const shown = tried
+    ? errors
+    : planFacts(plan, context.shifts, context.crews, order);
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (Object.keys(errors).length > 0 || !shared.online) return;
+    if (Object.keys(errors).length > 0) {
+      setSubmits((n) => n + 1);
+      return;
+    }
+    if (!shared.online) return;
     const { body, move } = planSteps(plan, order, then);
     const changed = Object.keys(body).length > 0;
     if (!changed && !move && then !== "back") {
@@ -1199,7 +1221,7 @@ function PlanDialog({
       onClose={shared.onClose}
       onSubmit={onSubmit}
       body={
-        <div className="wo-plan-form">
+        <div className="wo-plan-form" ref={formRef}>
           <Row label={words.lead}>
             {(control) => (
               <select
@@ -1212,9 +1234,11 @@ function PlanDialog({
                 }
               >
                 <option value="">{words.noLead}</option>
-                {workers.map((p) => (
+                {leadPeople.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name}
+                    {p.gone && p.name !== words.noLongerHere
+                      ? words.withNoLongerHere(p.name)
+                      : p.name}
                   </option>
                 ))}
               </select>
@@ -1231,17 +1255,26 @@ function PlanDialog({
                     type="checkbox"
                     checked={plan.assignee_ids.includes(p.id)}
                     disabled={busy}
+                    aria-invalid={
+                      "assignees" in shown && shown.assignees ? true : undefined
+                    }
                     onChange={() => setPlan(toggleAssignee(plan, p.id))}
                   />
                   {p.name}
+                  {p.gone && p.name !== words.noLongerHere ? (
+                    <span className="wo-plan-gone">{words.noLongerHere}</span>
+                  ) : null}
                 </label>
               ))
             )}
             {"assignees" in shown && shown.assignees ? (
-              <p className="hum-field-error at-error">{shown.assignees}</p>
+              <p className="hum-field-error at-error wo-plan-error">
+                <Icon id="alert" size={14} />
+                {shown.assignees}
+              </p>
             ) : null}
           </fieldset>
-          <Row label={words.crew}>
+          <Row label={words.crew} error={shown.crew ?? null} errorIcon>
             {(control) => (
               <select
                 {...control}
@@ -1262,7 +1295,11 @@ function PlanDialog({
             )}
           </Row>
           <div className="wo-plan-when">
-            <Row label={words.day} error={"day" in shown ? shown.day : null}>
+            <Row
+              label={words.day}
+              error={"day" in shown ? shown.day : null}
+              errorIcon
+            >
               {(control) => (
                 <input
                   {...control}
@@ -1280,6 +1317,7 @@ function PlanDialog({
               label={words.shift}
               help={shiftPatternHelp(plan.scheduled_shift_id, context.shifts)}
               error={shown.shift ?? null}
+              errorIcon
             >
               {(control) => (
                 <select
@@ -1295,6 +1333,7 @@ function PlanDialog({
                   }
                 >
                   <option value="">{words.chooseShift}</option>
+                  {archivedShift ? shiftOption(archivedShift) : null}
                   {choices.off.length > 0 ? (
                     <>
                       <optgroup label={words.shiftsThatDay}>
@@ -1315,6 +1354,7 @@ function PlanDialog({
             label={words.startTime}
             help={words.optional}
             error={"start" in shown ? shown.start : null}
+            errorIcon
           >
             {(control) => (
               <input

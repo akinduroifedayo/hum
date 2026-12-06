@@ -262,6 +262,7 @@ export function Row({
   label,
   help,
   error,
+  errorIcon = false,
   children,
 }: {
   /** Set when an error summary links to this control. */
@@ -269,6 +270,8 @@ export function Row({
   label: string;
   help?: string | null;
   error?: string | null;
+  /** Pair the error with the circle-bang icon (colour + icon + word). */
+  errorIcon?: boolean;
   children: (control: {
     id: string;
     "aria-invalid": true | undefined;
@@ -291,7 +294,11 @@ export function Row({
         "aria-describedby": described || undefined,
       })}
       {error ? (
-        <p id={`${id}-error`} className="hum-field-error at-error">
+        <p
+          id={`${id}-error`}
+          className={`hum-field-error at-error${errorIcon ? " at-error-icon" : ""}`}
+        >
+          {errorIcon ? <Icon id="alert" size={14} /> : null}
           {error}
         </p>
       ) : null}

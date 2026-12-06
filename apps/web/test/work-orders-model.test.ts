@@ -43,6 +43,8 @@ import {
   planBlock,
   planBody,
   planErrors,
+  planFacts,
+  planPeople,
   planSteps,
   priorityChipText,
   priorityHeader,
@@ -588,6 +590,7 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
   const AHMED = "00000000-0000-4000-8000-00000000a4ed";
   const PRIYA = "00000000-0000-4000-8000-00000000b41a";
   const CREW_A = "00000000-0000-4000-8000-0000000c0e0a";
+  const CREW_B = "00000000-0000-4000-8000-0000000c0e0b";
   const dayShift: SiteShift = {
     id: "00000000-0000-4000-8000-0000000000d1",
     site_id: "00000000-0000-4000-8000-000000000d02",
@@ -638,17 +641,16 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
       active: true,
     },
   ];
-  const crews = [
-    {
-      id: CREW_A,
-      site_id: dayShift.site_id,
-      name: "Crew A",
-      shift_id: dayShift.id,
-      member_ids: [AHMED],
-      archived_at: null,
-      version: 1,
-    },
-  ];
+  const crewA = {
+    id: CREW_A,
+    site_id: dayShift.site_id,
+    name: "Crew A",
+    shift_id: dayShift.id,
+    member_ids: [AHMED],
+    archived_at: null,
+    version: 1,
+  };
+  const crews = [crewA];
   const view = { shifts: [dayShift, nightShift], crews, people };
 
   it("shows the Plan block's four columns, and plain values with nothing planned", () => {
@@ -704,21 +706,24 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
     assert.equal(shiftPatternHelp(null, view.shifts), null);
   });
 
-  it("names the shifts that work a day when the picked one is off", () => {
+  it("names the runs the picked shift works either side of a day it's off", () => {
     assert.equal(
       offShiftReason(dayShift.id, "2026-12-06", view.shifts),
-      "No shift works on Sun 6 Dec.",
+      "Day shift is off on Sun 6 Dec. It works Mon 30 Nov – Fri 4 and Mon 7 – Fri 11.",
     );
-    // Sat 5 Dec is day 5 of the night cycle from Tue 1 Dec: off. Fri 4 Dec: on.
+    // Night works 4 on / 4 off from Tue 1 Dec: on 1–4, off 5–8, on 9–12.
     assert.equal(
       offShiftReason(nightShift.id, "2026-12-05", view.shifts),
-      "No shift works on Sat 5 Dec.",
+      "Night shift is off on Sat 5 Dec. It works Tue 1 – Fri 4 and Wed 9 – Sat 12.",
     );
     assert.equal(offShiftReason(dayShift.id, "2026-12-09", view.shifts), null);
     assert.equal(
       offShiftReason(nightShift.id, "2026-12-07", view.shifts),
-      "Night shift doesn’t work on Mon 7 Dec. Shifts that work that day: Day shift.",
+      "Night shift is off on Mon 7 Dec. It works Tue 1 – Fri 4 and Wed 9 – Sat 12.",
     );
+    // An archived shift gets the archived error instead, from planFacts.
+    const archived = { ...nightShift, archived_at: "2026-12-01T00:00:00Z" };
+    assert.equal(offShiftReason(archived.id, "2026-12-07", [archived]), null);
     const choices = shiftChoices(view.shifts, "2026-12-07");
     assert.deepEqual(
       [choices.working.map((s) => s.name), choices.off.map((s) => s.name)],
@@ -730,11 +735,11 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
     const base = { ...emptyPlan };
     assert.deepEqual(
       planErrors({ ...base, scheduled_day: "2026-12-03" }, view.shifts),
-      { shift: "Choose the shift for this day." },
+      { shift: "Pick a shift for this day." },
     );
     assert.deepEqual(
       planErrors({ ...base, scheduled_shift_id: dayShift.id }, view.shifts),
-      { day: "Choose the day for this shift." },
+      { day: "Pick a day for this shift." },
     );
     assert.deepEqual(
       planErrors({ ...base, scheduled_start_time: "07:30" }, view.shifts),
@@ -742,6 +747,87 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
     );
     const withMarco = { ...base, assignee_ids: [MARCO, DANA] };
     assert.deepEqual(withLead(withMarco, DANA).assignee_ids, [MARCO]);
+  });
+
+  it("shows an archived shift or crew on the plan at once, before the off-day check", () => {
+    const gone = "2026-12-01T00:00:00Z";
+    const shifts = [{ ...nightShift, archived_at: gone }, dayShift];
+    const oldCrews = [{ ...crewA, archived_at: gone }];
+    const plan = {
+      ...emptyPlan,
+      crew_id: CREW_A,
+      scheduled_day: "2026-12-07",
+      scheduled_shift_id: nightShift.id,
+    };
+    const both = {
+      crew: "This crew was archived. Pick another.",
+      shift: "This shift was archived. Pick another.",
+    };
+    assert.deepEqual(planFacts(plan, shifts, oldCrews), both);
+    assert.deepEqual(planErrors(plan, shifts, "scheduled", oldCrews), both);
+    // Assignment-only edits keep saving when an already-set shift or crew is archived (hum_work_order_plan_rules).
+    const changedLead = { ...plan, lead_id: DANA };
+    assert.deepEqual(planFacts(changedLead, shifts, oldCrews, plan), {});
+    assert.deepEqual(
+      planErrors(changedLead, shifts, "scheduled", oldCrews, plan),
+      {},
+    );
+    // Changing the day, shift or crew brings the archived or off-shift check back.
+    assert.deepEqual(
+      planFacts(
+        { ...plan, scheduled_day: "2026-12-08" },
+        shifts,
+        oldCrews,
+        plan,
+      ),
+      { shift: "This shift was archived. Pick another." },
+    );
+    assert.deepEqual(
+      planFacts(
+        { ...plan, crew_id: CREW_B },
+        shifts,
+        [...oldCrews, { ...crewA, id: CREW_B, archived_at: gone }],
+        plan,
+      ),
+      { crew: "This crew was archived. Pick another." },
+    );
+    assert.deepEqual(planFacts(plan, view.shifts, crews), {
+      shift:
+        "Night shift is off on Mon 7 Dec. It works Tue 1 – Fri 4 and Wed 9 – Sat 12.",
+    });
+    assert.deepEqual(planFacts(changedLead, view.shifts, crews, plan), {});
+    assert.deepEqual(planFacts(emptyPlan, view.shifts, crews), {});
+  });
+
+  it("keeps people on the plan who no longer work here, marked, so they can be taken off", () => {
+    const LEFT = "00000000-0000-4000-8000-0000000000ff";
+    const list = [
+      ...people.slice(0, 3),
+      {
+        id: PRIYA,
+        name: "Priya Nair",
+        roles: ["Technician" as const],
+        active: false,
+      },
+    ];
+    const picked = planPeople(list, {
+      lead_id: PRIYA,
+      assignee_ids: [MARCO, LEFT, PRIYA],
+    });
+    assert.deepEqual(
+      picked.map((p) => [p.name, p.gone]),
+      [
+        ["Ahmed Siddiqui", false],
+        ["Dana Reyes", false],
+        ["Marco Vélez", false],
+        ["Priya Nair", true],
+        ["No longer at this site", true],
+      ],
+    );
+    assert.deepEqual(
+      planPeople(list, { lead_id: null, assignee_ids: [] }).map((p) => p.name),
+      ["Ahmed Siddiqui", "Dana Reyes", "Marco Vélez"],
+    );
   });
 
   it("sends only the plan fields that changed", () => {

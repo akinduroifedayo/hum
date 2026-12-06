@@ -89,6 +89,7 @@ import {
   closeWaitsNote,
   codeOf,
   crewChoices,
+  crewNote,
   dayChoices,
   historyLine,
   humGave,
@@ -1403,12 +1404,20 @@ function PlanScreen({
     setProblem(null);
   };
   const { shifts, crews, people } = data.schedule;
-  const workers = workerChoices(people, [
-    ...(form.lead_id ? [form.lead_id] : []),
-    ...form.assignee_ids,
-  ]);
-  const shiftOptions = shiftOptionsFor(shifts, form.day, form.shift_id);
-  const dayNote = shiftDayNote(shifts, form.day, form.shift_id);
+  const leadWorkers = workerChoices(
+    people,
+    order.lead_id ? [order.lead_id] : [],
+  );
+  const otherWorkers = workerChoices(people, order.assignee_ids).filter(
+    (p) => p.id !== form.lead_id,
+  );
+  const shiftOptions = shiftOptionsFor(
+    shifts,
+    form.day,
+    order.scheduled_shift_id,
+  );
+  const dayNote = shiftDayNote(shifts, form.day, form.shift_id, order);
+  const crewProblem = crewNote(crews, form.crew_id, order.crew_id);
   // Scheduled work, or work moving there, keeps a day and a shift (WO rule 7).
   const status = schedule ? "scheduled" : order.status;
   const submit = () => {
@@ -1446,7 +1455,13 @@ function PlanScreen({
         placeholder={words.pickLead}
         options={[
           { value: null, label: words.noLead },
-          ...workers.map((p) => ({ value: p.id, label: p.name })),
+          ...leadWorkers.map((p) => ({
+            value: p.id,
+            label:
+              p.gone && p.name !== words.noLongerHere
+                ? words.withNoLongerHere(p.name)
+                : p.name,
+          })),
         ]}
         onChange={(lead) => set(withLead(form, lead))}
       />
@@ -1463,41 +1478,48 @@ function PlanScreen({
             { backgroundColor: colors.surface, borderColor: colors.hairline },
           ]}
         >
-          {workers
-            .filter((p) => p.id !== form.lead_id)
-            .map((p, i) => {
-              const on = form.assignee_ids.includes(p.id);
-              return (
-                <View key={p.id}>
-                  {i > 0 ? (
-                    <View
-                      style={[
-                        styles.divider,
-                        { backgroundColor: colors.hairline },
-                      ]}
-                    />
-                  ) : null}
-                  <Press
-                    label={p.name}
-                    state={{ checked: on }}
-                    role="checkbox"
-                    onPress={() => set(toggleOther(form, p.id))}
-                    style={[styles.row, styles.floorRow]}
+          {otherWorkers.map((p, i) => {
+            const on = form.assignee_ids.includes(p.id);
+            return (
+              <View key={p.id}>
+                {i > 0 ? (
+                  <View
+                    style={[
+                      styles.divider,
+                      { backgroundColor: colors.hairline },
+                    ]}
+                  />
+                ) : null}
+                <Press
+                  label={
+                    p.gone && p.name !== words.noLongerHere
+                      ? words.withNoLongerHere(p.name)
+                      : p.name
+                  }
+                  state={{ checked: on }}
+                  role="checkbox"
+                  onPress={() => set(toggleOther(form, p.id))}
+                  style={[styles.row, styles.floorRow]}
+                >
+                  <HumText
+                    type="body-large"
+                    color={colors.textPrimary}
+                    style={styles.fill}
                   >
-                    <HumText
-                      type="body-large"
-                      color={colors.textPrimary}
-                      style={styles.fill}
-                    >
-                      {p.name}
-                    </HumText>
-                    {on ? (
-                      <Icon name="check" size={18} color={colors.focus} />
+                    {p.name}
+                    {p.gone && p.name !== words.noLongerHere ? (
+                      <HumText type="body" color={colors.textMuted}>
+                        {` · ${words.noLongerHere}`}
+                      </HumText>
                     ) : null}
-                  </Press>
-                </View>
-              );
-            })}
+                  </HumText>
+                  {on ? (
+                    <Icon name="check" size={18} color={colors.focus} />
+                  ) : null}
+                </Press>
+              </View>
+            );
+          })}
         </View>
         <HumText type="body" color={colors.textSecondary}>
           {words.ownTime}
@@ -1508,13 +1530,14 @@ function PlanScreen({
         value={form.crew_id}
         options={[
           { value: null, label: words.noCrew },
-          ...crewChoices(crews, form.crew_id).map((c) => ({
+          ...crewChoices(crews, order.crew_id).map((c) => ({
             value: c.id,
             label: c.name,
           })),
         ]}
         onChange={(crew_id) => set({ ...form, crew_id })}
       />
+      {crewProblem ? <FieldError>{crewProblem}</FieldError> : null}
       <View style={styles.field}>
         <HumText type="body" color={colors.textSecondary}>
           {words.day}
@@ -1574,11 +1597,7 @@ function PlanScreen({
           onChange={(shift_id) => set({ ...form, shift_id })}
         />
       )}
-      {dayNote ? (
-        <HumText type="body" color={colors.amberText}>
-          {dayNote}
-        </HumText>
-      ) : null}
+      {dayNote ? <FieldError>{dayNote}</FieldError> : null}
       {form.day.trim() === "" ? null : (
         <Input
           label={words.startTime}
@@ -1587,11 +1606,7 @@ function PlanScreen({
           onChange={(start) => set({ ...form, start })}
         />
       )}
-      {problem ? (
-        <HumText type="body" color={colors.redlineText}>
-          {problem}
-        </HumText>
-      ) : null}
+      {problem ? <FieldError>{problem}</FieldError> : null}
       <HumText type="body" color={colors.textSecondary}>
         {words.planFooter}
       </HumText>
@@ -2053,6 +2068,18 @@ function Warning({
     <View style={styles.warning}>
       <Icon name="warning" size={14} color={colors.amberText} />
       <HumText type={type} color={colors.amberText} style={styles.shrink}>
+        {children}
+      </HumText>
+    </View>
+  );
+}
+
+function FieldError({ children }: { children: string }) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.warning}>
+      <Icon name="alert" size={14} color={colors.redlineText} />
+      <HumText type="body" color={colors.redlineText} style={styles.shrink}>
         {children}
       </HumText>
     </View>

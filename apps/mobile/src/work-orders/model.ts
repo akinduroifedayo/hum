@@ -53,6 +53,7 @@ import {
   type WorkOrderMoveKind,
   type WorkOrderPlan,
   type WorkOrderStatus,
+  workingRunsAround,
   workOrderStatusLabels,
 } from "@hum/session";
 import { settleInInbox } from "../inbox/copy.ts";
@@ -770,32 +771,68 @@ export function shiftOptionsFor(
     .sort((a, b) => Number(b.works) - Number(a.works));
 }
 
-/** Why the picked day and shift won't go together, naming the shifts that work that day. */
+/**
+ * Why the picked day and shift won't go together: an archived shift, or one
+ * that's off that day, naming the runs it does work. Unchanged day and shift
+ * stay silent so assignment-only edits still save after a shift is archived.
+ */
 export function shiftDayNote(
   shifts: readonly SiteShift[],
   day: string,
   shiftId: string | null,
+  was?: Pick<WorkOrderPlan, "scheduled_day" | "scheduled_shift_id">,
 ): string | null {
   const d = day.trim();
-  if (!isDay(d)) return null;
-  const working = shiftsWorkingOn(shifts, d).map((s) => s.name);
+  if (
+    was &&
+    d === (was.scheduled_day ?? "") &&
+    shiftId === was.scheduled_shift_id
+  )
+    return null;
   const picked = shifts.find((s) => s.id === shiftId);
+  if (picked?.archived_at) return words.shiftArchived;
+  if (!isDay(d)) return null;
   if (picked && !isShiftWorkingOn(picked, d))
-    return words.shiftOffDay(picked.name, dayLabel(d), working.join(", "));
-  if (!picked && working.length === 0) return words.noShiftThatDay(dayLabel(d));
+    return words.shiftOffDay(
+      picked.name,
+      dayLabel(d),
+      workingRunsAround(picked, d),
+    );
+  if (!picked && shiftsWorkingOn(shifts, d).length === 0)
+    return words.noShiftThatDay(dayLabel(d));
   return null;
 }
 
-/** People to pick as lead or others: active, with a role that starts work; anyone already on it stays. */
+/** Why the picked crew can't be saved: it was archived (silent when unchanged from `wasCrewId`). */
+export function crewNote(
+  crews: readonly SiteCrew[],
+  crewId: string | null,
+  wasCrewId?: string | null,
+): string | null {
+  if (wasCrewId !== undefined && crewId === wasCrewId) return null;
+  return crews.find((c) => c.id === crewId)?.archived_at
+    ? words.crewArchived
+    : null;
+}
+
+/** People to pick as lead or others: active, with a role that starts work; anyone already on it stays, marked gone. */
 export function workerChoices(
   people: readonly SitePerson[],
   keep: readonly string[],
-): SitePerson[] {
+): (SitePerson & { gone: boolean })[] {
   const workers = siteWorkers(people);
-  const kept = people.filter(
-    (p) => keep.includes(p.id) && !workers.some((w) => w.id === p.id),
-  );
-  return [...workers, ...kept];
+  const kept = [...new Set(keep)]
+    .filter((id) => !workers.some((w) => w.id === id))
+    .map((id) => ({
+      ...(people.find((p) => p.id === id) ?? {
+        id,
+        name: words.noLongerHere,
+        roles: [],
+        active: false,
+      }),
+      gone: true,
+    }));
+  return [...workers.map((p) => ({ ...p, gone: false })), ...kept];
 }
 
 export function crewChoices(
