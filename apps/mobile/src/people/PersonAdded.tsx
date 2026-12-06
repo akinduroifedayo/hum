@@ -2,7 +2,7 @@ import type { PersonWithLink } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useBottomInset } from "../shell/frame";
 import { HumText, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { linkStep, personScreen } from "./copy.ts";
@@ -29,7 +29,7 @@ export function PersonAdded({
   onDone: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const [shared, setShared] = useState(false);
   const { person, link } = result;
@@ -42,6 +42,7 @@ export function PersonAdded({
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <ScreenBar
+        kind="sheet"
         title={
           ios
             ? null
@@ -135,7 +136,7 @@ export function PersonAdded({
       <PinnedPrimary
         label={shared ? linkStep.shared : words.share}
         icon={shared ? "check" : "share"}
-        bottom={insets.bottom + spacing.sm}
+        bottom={bottomInset + spacing.sm}
         onPress={() =>
           shareLink(url, linkStep.shareTitle(organisation)).then(setShared)
         }

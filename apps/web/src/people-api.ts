@@ -35,7 +35,7 @@ export interface PeopleApi {
 }
 
 export function createPeopleApi(
-  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+  fetchImpl: api.Fetch = api.humFetch,
 ): PeopleApi {
   const call = api.createCaller(fetchImpl, parsePeopleError);
   const person = (id: string, action = "") =>

@@ -44,13 +44,16 @@ describe("bar and toolbar labels at every text size (#263)", () => {
       "export function BarText(",
       "\n}\n",
     );
-    assert.match(barText, /numberOfLines=\{barLabelLines\}/);
+    assert.match(
+      barText,
+      /lines=\{\{ normal: barLabelLines, large: barLabelLines \}\}/,
+    );
     assert.match(barText, /maxScale=\{barMaxScale\(platform, label\)\}/);
   });
 
   it("draw every scanner bar and tool label through BarText, with its full label on long press", () => {
     const scan = source("../src/labels/ScanScreen.tsx");
-    const topBar = between(scan, "styles.top", "styles.centre");
+    const topBar = between(scan, "function ScannerBar(", "function Sheet(");
     const tools = between(scan, "styles.bottom", "</View>");
     for (const bar of [topBar, tools]) assert.doesNotMatch(bar, /<HumText/);
     assert.match(topBar, /<BarText label="scanTitle"/);

@@ -22,9 +22,7 @@ export interface SitesApi {
   ): Promise<SitesResult<SiteDetails>>;
 }
 
-export function createSitesApi(
-  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
-): SitesApi {
+export function createSitesApi(fetchImpl: api.Fetch = api.humFetch): SitesApi {
   const call = api.createCaller(fetchImpl, parseSiteError);
   return {
     list: () => call("/api/sites", { method: "GET" }, parseSitesView),

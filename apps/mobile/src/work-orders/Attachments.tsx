@@ -17,14 +17,13 @@ import {
   Alert,
   Image,
   Linking,
-  Modal,
   StyleSheet,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { pictureSizeFor } from "../flags/photo.ts";
 import { RowPill } from "../locations/LocationRow";
+import { FullScreenTask, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
 import { workOrderCopy as words } from "./copy.ts";
@@ -351,7 +350,8 @@ function PhotoCamera({
   onClose: () => void;
 }) {
   const { colors } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const [permission, requestPermission] = useCameraPermissions();
   const [size, setSize] = useState<string | undefined>(undefined);
   const [failed, setFailed] = useState(false);
@@ -364,15 +364,11 @@ function PhotoCamera({
     else setFailed(true);
   };
   return (
-    <Modal
-      animationType="slide"
-      presentationStyle="fullScreen"
-      onRequestClose={onClose}
-    >
+    <FullScreenTask onRequestClose={onClose}>
       <View
         style={[
           styles.fill,
-          { backgroundColor: colors.canvas, paddingTop: insets.top },
+          { backgroundColor: colors.canvas, paddingTop: topInset },
         ]}
       >
         {permission?.granted ? (
@@ -410,7 +406,7 @@ function PhotoCamera({
         <View
           style={[
             styles.cameraBody,
-            { paddingBottom: insets.bottom + spacing.lg },
+            { paddingBottom: bottomInset + spacing.lg },
           ]}
         >
           {failed ? (
@@ -427,7 +423,7 @@ function PhotoCamera({
           <TextButton label={words.cancel} onPress={onClose} />
         </View>
       </View>
-    </Modal>
+    </FullScreenTask>
   );
 }
 

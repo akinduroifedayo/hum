@@ -4,7 +4,6 @@ import { assetTypesCopy as words } from "../asset-types-copy.ts";
 import {
   activityLine,
   activityPeople,
-  activityVersion,
   type DetailState,
   drawingName,
   formatDay,
@@ -42,13 +41,7 @@ export function TypeRail({
   const [tab, setTab] = useState<"details" | "activity">("details");
   const panelId = useId();
   // The audit trail's Activity when the shell has it; else the type's own list.
-  const record = useRecordActivity(
-    "asset_type",
-    type.id,
-    type.name,
-    true,
-    activityVersion(type, detail),
-  );
+  const record = useRecordActivity("asset_type", type.id, type.name);
   const shown = shownDetail(detail);
   const activity = shown?.type.id === type.id ? shown.activity : null;
   const people = activityPeople(activity ?? []);

@@ -19,8 +19,8 @@ import {
   pill,
   touchTarget,
 } from "./layout.ts";
-import { type ShellStatus, syncPill, type Tone } from "./sync.ts";
-import { HumText, Press, useShell } from "./ui";
+import { syncPill, type Tone } from "./sync.ts";
+import { HumText, Press, useShell, useShellStatus } from "./ui";
 
 export function toneColors(colors: HumColors, tone: Tone) {
   switch (tone) {
@@ -58,7 +58,7 @@ export function BarText({
       type={type}
       mono={mono}
       color={color}
-      numberOfLines={barLabelLines}
+      lines={{ normal: barLabelLines, large: barLabelLines }}
       maxScale={barMaxScale(platform, label)}
       style={style}
     >
@@ -67,15 +67,16 @@ export function BarText({
   );
 }
 
-/** The header's sync state. A long press shows the full label: the Large Content Viewer on iOS, a toast on Android. */
-export function SyncPill({
-  status,
-  fit = "full",
-}: {
-  status: ShellStatus;
-  fit?: PillFit;
-}) {
+/**
+ * The sync pill in a full-screen bar, showing the shell's status. Only bars
+ * place it: `<ScreenBar kind="screen">` in `sites/ui.tsx`, the shell header,
+ * the inbox item bar, the record bar and the scan bar. `fit` comes from the
+ * bar's layout rule in `layout.ts`. A long press shows the full label: the
+ * Large Content Viewer on iOS, a toast on Android.
+ */
+export function BarPill({ fit }: { fit: PillFit }) {
   const { colors, platform, fontScale } = useShell();
+  const status = useShellStatus();
   const ios = platform === "ios";
   const p = syncPill(status.sync);
   const c = toneColors(colors, p.tone);

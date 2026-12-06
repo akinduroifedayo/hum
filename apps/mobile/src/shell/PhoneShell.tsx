@@ -12,14 +12,12 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Animated,
-  BackHandler,
   Easing,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import type { RecordPick } from "../audit/model.ts";
 import { AssetFlags, type AssetFlagsSource } from "../flags/AssetFlags";
@@ -47,7 +45,9 @@ import {
   WorkOrderScreens,
   WorkOrdersList,
 } from "../work-orders/WorkOrdersScreen";
+import { useBack } from "./back-handler.ts";
 import { header, syncError, toast } from "./copy.ts";
+import { useBottomInset, useTopInset } from "./frame";
 import { showFullLabel } from "./full-label";
 import { Icon, type IconName } from "./icons";
 import {
@@ -55,6 +55,7 @@ import {
   fabSize,
   headerGap,
   headerLayout,
+  iconBarLayout,
   largeTextScale,
   messageLayout,
   messagePad,
@@ -62,7 +63,7 @@ import {
   tabLabelMaxScale,
   touchTarget,
 } from "./layout.ts";
-import { BarText, NoConnection, SyncPill } from "./parts";
+import { BarPill, BarText, NoConnection } from "./parts";
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import type { ManageOverlay } from "./sheet.ts";
@@ -77,9 +78,14 @@ import {
   tabById,
   tabs,
 } from "./tabs.ts";
-import { HumText, inverse, Press, ShellProvider, useShell } from "./ui";
-
-export { SyncPill } from "./parts";
+import {
+  HumText,
+  inverse,
+  Press,
+  ShellProvider,
+  useShell,
+  useShellStatus,
+} from "./ui";
 
 const tabIcons: Record<TabId, IconName> = {
   today: "today",
@@ -118,6 +124,42 @@ const fabLabelRoom = 320;
 /** The Material 3 active indicator behind the selected tab's icon. */
 const androidIndicator = { width: 64, height: 32 };
 
+/** An Inbox item's bar: back to the list, its title and the sync pill. */
+function InboxBar({
+  back,
+  background,
+  onBack,
+}: {
+  back: string;
+  background: string;
+  onBack: () => void;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const status = useShellStatus();
+  const { width } = useWindowDimensions();
+  const layout = iconBarLayout({
+    platform,
+    fontScale,
+    windowWidth: width,
+    actions: false,
+    pillLabel: syncPill(status.sync).label,
+  });
+  return (
+    <View style={[styles.inboxNavigation, { backgroundColor: background }]}>
+      <BackButton label={inboxCopy.backTo(back)} onPress={onBack} />
+      <HumText
+        type="body-large"
+        color={colors.textPrimary}
+        style={styles.fill}
+        accessibilityRole="header"
+      >
+        {back}
+      </HumText>
+      <BarPill fit={layout.pill} />
+    </View>
+  );
+}
+
 interface HeaderProps {
   session: Session;
   status: ShellStatus;
@@ -138,11 +180,11 @@ function Header(props: HeaderProps) {
 /** The site chip, the sync pill and Scan: the row that stays pinned. */
 function HeaderBar({
   session,
-  status,
   onOpenSheet,
   onScan,
-}: Omit<HeaderProps, "title">) {
+}: Omit<HeaderProps, "title" | "status">) {
   const { colors, scheme, platform, fontScale } = useShell();
+  const status = useShellStatus();
   const { width } = useWindowDimensions();
   const site = currentSite(session);
   const layout = headerLayout({
@@ -189,7 +231,7 @@ function HeaderBar({
         />
       </Press>
       <View style={styles.topRowEnd}>
-        <SyncPill status={status} fit={layout.pill} />
+        <BarPill fit={layout.pill} />
         {onScan ? (
           <Press
             label={header.scan}
@@ -440,7 +482,8 @@ function ExtendedFab({
             <HumText
               type="body"
               color={fill.fg}
-              numberOfLines={1}
+              // The extended FAB measures its one-line label to size itself.
+              lines={{ normal: 1, large: 1 }}
               maxScale={tabLabelMaxScale.android}
               style={styles.fabText}
               onLayout={(e) =>
@@ -708,7 +751,6 @@ function MessageCard({
 export interface PhoneShellProps {
   platform: NativePlatform;
   session: Session;
-  status: ShellStatus;
   /** A message shown once when the shell opens, such as first run's done toast. */
   openingMessage?: string;
   onSiteChange: (siteCode: string) => boolean;
@@ -750,7 +792,6 @@ export function PhoneShell(props: PhoneShellProps) {
 
 function Frame({
   session,
-  status,
   openingMessage,
   onSiteChange,
   screen,
@@ -771,7 +812,9 @@ function Frame({
   workOrders,
 }: PhoneShellProps) {
   const { colors, scheme, platform, fontScale } = useShell();
-  const insets = useSafeAreaInsets();
+  const status = useShellStatus();
+  const topInset = useTopInset();
+  const safeBottom = useBottomInset();
   const [tab, setTab] = useState<TabId>(defaultTab);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [later, setLater] = useState<Later | null>(
@@ -951,20 +994,13 @@ function Frame({
   const inboxBack = inbox.data.review.some((item) => item.id === inboxId)
     ? inboxCopy.reviewQueue
     : tabById("inbox").label;
-  useEffect(() => {
-    if (!inboxDetail || sheetOpen || screen) return;
-    const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      setInboxId(null);
-      return true;
-    });
-    return () => back.remove();
-  }, [inboxDetail, screen, sheetOpen]);
+  useBack(() => setInboxId(null), inboxDetail);
 
   const error = shownSyncError(status, dismissedError);
 
   const bottomInset = ios
-    ? Math.max(insets.bottom - spacing.sm, spacing.lg)
-    : insets.bottom;
+    ? Math.max(safeBottom - spacing.sm, spacing.lg)
+    : safeBottom;
   const fabBottom = ios ? bottomInset : barHeight + spacing.lg;
   const messagesBottom = ios
     ? barHeight + bottomInset + spacing.md
@@ -1026,10 +1062,9 @@ function Frame({
         <AssetsTab
           assets={assets}
           data={locations}
-          status={status}
           mayEdit={mayEdit}
           rootHeader={rootHeader}
-          top={insets.top + spacing.sm}
+          top={topInset + spacing.sm}
           bottom={assetsBottom - scrollEndInset}
           scrollEndInset={scrollEndInset}
           onScrolled={setListScrolled}
@@ -1094,25 +1129,13 @@ function Frame({
         />
       ) : (
         <>
-          <View style={{ paddingTop: insets.top + spacing.sm }}>
+          <View style={{ paddingTop: topInset + spacing.sm }}>
             {inboxDetail ? (
-              <View
-                style={[styles.inboxNavigation, { backgroundColor: pageColor }]}
-              >
-                <BackButton
-                  label={inboxCopy.backTo(inboxBack)}
-                  onPress={() => setInboxId(null)}
-                />
-                <HumText
-                  type="body-large"
-                  color={colors.textPrimary}
-                  style={styles.fill}
-                  accessibilityRole="header"
-                >
-                  {inboxBack}
-                </HumText>
-                <SyncPill status={status} />
-              </View>
+              <InboxBar
+                back={inboxBack}
+                background={pageColor}
+                onBack={() => setInboxId(null)}
+              />
             ) : (
               <View style={styles.header}>
                 <HeaderBar {...headerProps} />
@@ -1297,7 +1320,7 @@ function Frame({
             style={[
               styles.androidBar,
               {
-                paddingBottom: insets.bottom + spacing.md,
+                paddingBottom: safeBottom + spacing.md,
                 backgroundColor: dark ? colors.surface : colors.surfaceSubtle,
               },
             ]}
@@ -1317,7 +1340,6 @@ function Frame({
         <WorkOrderScreens
           key={site.id}
           data={workOrders}
-          status={status}
           open={workOrderOpen}
           onOpen={setWorkOrderOpen}
           onClose={() => setWorkOrderOpen(null)}
@@ -1334,7 +1356,6 @@ function Frame({
           key={flagsKey}
           data={{ ...flags, onSaved: flagSaved }}
           open={flagsOpen}
-          status={status}
           types={locations.types}
           onOpenAsset={(id) => {
             setFlagsOpen(null);

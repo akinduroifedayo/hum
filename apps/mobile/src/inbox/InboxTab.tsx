@@ -391,7 +391,11 @@ function DecidedRow({
         { paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin },
       ]}
     >
-      <HumText type="meta" color={colors.textSecondary} numberOfLines={1}>
+      <HumText
+        type="meta"
+        color={colors.textSecondary}
+        lines={{ normal: 1, large: "wrap" }}
+      >
         {[item.record?.code, lateName(item)].filter(Boolean).join(" · ")}
       </HumText>
       <DecisionBar
@@ -846,10 +850,18 @@ function InboxRow({
             {record.code}
           </HumText>
         ) : null}
-        <HumText type="body-large" color={colors.textPrimary} numberOfLines={2}>
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          lines={{ normal: 2, large: "wrap" }}
+        >
           {title}
         </HumText>
-        <HumText type="meta" color={colors.textSecondary} numberOfLines={3}>
+        <HumText
+          type="meta"
+          color={colors.textSecondary}
+          lines={{ normal: 3, large: "wrap" }}
+        >
           {rowLine(item, timeZone, now)}
         </HumText>
       </View>

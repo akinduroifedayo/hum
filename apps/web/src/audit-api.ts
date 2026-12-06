@@ -221,9 +221,7 @@ function fileName(res: Response): string {
 const isCsv = (res: Response) =>
   (res.headers.get("content-type") ?? "").toLowerCase().startsWith("text/csv");
 
-export function createAuditApi(
-  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
-): AuditApi {
+export function createAuditApi(fetchImpl: api.Fetch = api.humFetch): AuditApi {
   const call = api.createCaller(fetchImpl, parseAuditError);
   const sitePath = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}/audit`;

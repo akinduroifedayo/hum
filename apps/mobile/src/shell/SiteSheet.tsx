@@ -8,10 +8,10 @@ import {
   useRef,
 } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { comingLater, sheet } from "./copy.ts";
+import { useBottomInset, useTopInset } from "./frame";
 import { Icon, type IconName } from "./icons";
-import { largeTextScale, touchTarget } from "./layout.ts";
+import { type Lines, largeTextScale, touchTarget } from "./layout.ts";
 import {
   accountLine,
   type LinkId,
@@ -154,7 +154,7 @@ export function SheetButton({
   chevron?: boolean;
   selected?: boolean;
   radio?: boolean;
-  lines?: number;
+  lines?: Lines;
   stacked?: boolean;
   tinted?: boolean;
   onPress?: () => void;
@@ -166,12 +166,12 @@ export function SheetButton({
         type="body-large"
         color={danger ? colors.redlineText : colors.textPrimary}
         style={strong && styles.strong}
-        numberOfLines={lines}
+        lines={lines}
       >
         {label}
       </HumText>
       {detail ? (
-        <HumText type="body" color={colors.textSecondary} numberOfLines={lines}>
+        <HumText type="body" color={colors.textSecondary} lines={lines}>
           {detail}
         </HumText>
       ) : null}
@@ -313,7 +313,7 @@ function Row({
       selected={row.current}
       radio={android && choosing}
       chevron={false}
-      lines={large ? undefined : 2}
+      lines={{ normal: 2, large: "wrap" }}
       stacked={large}
       tinted={android && choosing && row.current}
       icon={
@@ -359,11 +359,11 @@ export function SiteSheet({
   footer?: ReactNode;
 }) {
   const shell = useShell();
-  const { colors, platform, scheme, fontScale } = shell;
-  const insets = useSafeAreaInsets();
+  const { colors, platform, scheme } = shell;
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const site = currentSite(session);
   const ios = platform === "ios";
-  const large = fontScale >= largeTextScale;
   const avatar = inverse(colors, scheme);
   const groups = sheetGroups(session, typesCount);
   const choosing = (groups.find((g) => g.id === "site")?.rows.length ?? 0) > 1;
@@ -384,14 +384,14 @@ export function SiteSheet({
       scrollEventThrottle={16}
       contentContainerStyle={[
         ios ? styles.content : styles.flatContent,
-        { paddingBottom: insets.bottom + spacing["2xl"] },
+        { paddingBottom: bottomInset + spacing["2xl"] },
       ]}
     >
       <SheetSection title={null} first>
         <SheetButton
           label={session.person.name}
           detail={accountLine(session)}
-          lines={large ? undefined : 2}
+          lines={{ normal: 2, large: "wrap" }}
           strong
           icon={
             <View style={[styles.avatar, { backgroundColor: avatar.bg }]}>
@@ -468,7 +468,8 @@ export function SiteSheet({
               type="title-section"
               color={colors.textPrimary}
               accessibilityRole="header"
-              numberOfLines={1}
+              // A bar title stays at native size on one line.
+              lines={{ normal: 1, large: 1 }}
               maxScale={1}
               style={styles.iosTitle}
             >
@@ -515,7 +516,7 @@ export function SiteSheet({
           style={[
             styles.androidSheet,
             {
-              marginTop: insets.top + spacing["3xl"],
+              marginTop: topInset + spacing["3xl"],
               backgroundColor:
                 scheme === "dark" ? colors.surface : colors.surfaceElevated,
             },
@@ -529,7 +530,7 @@ export function SiteSheet({
               type="title-page"
               color={colors.textPrimary}
               accessibilityRole="header"
-              numberOfLines={large ? undefined : 2}
+              lines={{ normal: 2, large: "wrap" }}
               style={styles.rowText}
             >
               {site.name}

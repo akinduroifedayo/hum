@@ -53,9 +53,7 @@ export interface LinksApi {
   ): Promise<LinkResult<SessionView>>;
 }
 
-export function createLinksApi(
-  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
-): LinksApi {
+export function createLinksApi(fetchImpl: api.Fetch = api.humFetch): LinksApi {
   const call = api.createCaller(fetchImpl, parseLinkError);
   const path = (token: string) => `/api/links/${encodeURIComponent(token)}`;
   return {
