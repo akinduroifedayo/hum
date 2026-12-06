@@ -38,6 +38,7 @@ export interface TriageResult {
     code: string | null;
     title: string;
     status: WorkOrderStatus;
+    priority: number;
   } | null;
 }
 
@@ -85,8 +86,9 @@ export async function triageResult(db: Db, id: string): Promise<TriageResult> {
           code: string | null;
           title: string;
           status: WorkOrderStatus;
+          priority: number;
         }>(
-          "SELECT id::text, code, title, status FROM work_order WHERE id = $1",
+          "SELECT id::text, code, title, status, priority FROM work_order WHERE id = $1",
           [request.work_order_id],
         )
       ).rows[0]

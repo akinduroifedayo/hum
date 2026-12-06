@@ -181,6 +181,7 @@ describe("triage on the web (#168)", () => {
       new Date(),
     );
     assert.equal(order.priority, expected.priority);
+    assert.equal(res.body.work_order.priority, expected.priority);
     assert.equal(order.urgency, "high");
     assert.equal(order.asset_id, motor);
     assert.equal(order.title, "Replace drive-end bearing");
@@ -274,10 +275,10 @@ describe("triage on the web (#168)", () => {
     });
     const res = await decide("planner", id, {
       kind: "reject",
-      reason: " Not a maintenance job ",
+      reason: " Not maintenance work ",
     });
     assert.equal(res.status, 200);
-    assert.equal(res.body.request.reject_reason, "Not a maintenance job");
+    assert.equal(res.body.request.reject_reason, "Not maintenance work");
     const list = await call("planner", "GET", `/api/sites/${site}/requests`);
     const row = list.body.requests.find((r: Body) => r.id === id);
     assert.equal(row.state, "rejected");
