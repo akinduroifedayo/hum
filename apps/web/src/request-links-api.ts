@@ -44,7 +44,7 @@ export interface RequestLinksApi {
 }
 
 export function createRequestLinksApi(
-  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+  fetchImpl: api.Fetch = api.humFetch,
 ): RequestLinksApi {
   const call = api.createCaller(fetchImpl, parseError);
   return {

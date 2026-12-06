@@ -56,7 +56,7 @@ export function photoUrl(request: string, photo: string): string {
 }
 
 export function createRequestsApi(
-  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+  fetchImpl: api.Fetch = api.humFetch,
 ): RequestsApi {
   const call = api.createCaller(fetchImpl, parsePublicError);
   const sendCall = api.createCaller(fetchImpl, parseRequestSendError);
