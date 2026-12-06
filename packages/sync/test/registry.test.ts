@@ -14,6 +14,7 @@ describe("sync registry", () => {
       ["label_print", "printQrLabels"],
       ["equipment_flag_photo", "flagEquipment"],
       ["equipment_flag", "flagEquipment"],
+      ["asset_downtime", "recordAssetDowntime"],
       ["work_order", "editWorkOrders"],
       ["work_order_time", "startAndCompleteWork"],
       [

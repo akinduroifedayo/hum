@@ -108,7 +108,9 @@ export const conflictsCopy = {
         ? "asset"
         : table === "work_order"
           ? "work order"
-          : "record",
+          : table === "asset_downtime"
+            ? "downtime record"
+            : "record",
   reviewQueue: "Review queue",
   lateEntry: "Late entry",
   lateEntries: "Late entries",

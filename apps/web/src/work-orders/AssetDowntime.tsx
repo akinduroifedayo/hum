@@ -3,6 +3,7 @@ import {
   assetDowntimeOf,
   type DowntimeCommand,
   downtimeTimesOf,
+  MAX_WORK_ORDER_REASON_LENGTH,
   moveReasonProblem,
   siteClock,
   siteDateTimeInput,
@@ -194,7 +195,9 @@ function DowntimeDialog({
       return;
     }
     if (mode === "correct" && moveReasonProblem(reason)) {
-      setProblem("Enter a reason for the correction, up to 300 characters.");
+      setProblem(
+        `Enter a reason for the correction, up to ${MAX_WORK_ORDER_REASON_LENGTH} characters.`,
+      );
       return;
     }
     setProblem(null);

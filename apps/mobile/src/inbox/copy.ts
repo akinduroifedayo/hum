@@ -145,6 +145,7 @@ const NOUNS: Record<string, string> = {
   location: "location",
   asset: "asset",
   work_order: "work order",
+  asset_downtime: "downtime record",
 };
 
 export const noun = (table: string) => NOUNS[table] ?? "record";

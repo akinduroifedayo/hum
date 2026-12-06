@@ -169,13 +169,11 @@ export async function applyDowntimeCommand(
   }
   if (row.version !== command.from_version)
     return { error: "downtime_changed" };
-  await tx.client.query("SELECT set_config('hum.reason', $1, true)", [
-    command.reason,
-  ]);
   return {
     row: await updateRecord<DowntimeRow>(tx, "asset_downtime", id, {
       stopped_at: command.stopped_at,
       restarted_at: command.restarted_at,
+      correction_reason: command.reason,
     }),
   };
 }

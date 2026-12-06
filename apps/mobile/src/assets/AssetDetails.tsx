@@ -35,7 +35,7 @@ import {
   nameplateLabels,
 } from "./copy.ts";
 import { setsLevelText, sourcesText } from "./criticality.ts";
-import { StoppedSignal } from "./Downtime";
+import { StoppedSignal } from "./DowntimePanel";
 import type { AssetNode } from "./store.ts";
 
 export function assetPill(asset: AssetNode): Pill | null {

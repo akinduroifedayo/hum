@@ -5,6 +5,7 @@ CREATE TABLE asset_downtime (
   work_order_id uuid NOT NULL REFERENCES work_order (id),
   stopped_at timestamptz NOT NULL,
   restarted_at timestamptz,
+  correction_reason text CHECK (correction_reason IS NULL OR length(correction_reason) BETWEEN 1 AND 500),
   version integer NOT NULL DEFAULT 1,
   field_versions jsonb NOT NULL DEFAULT '{}'::jsonb,
   sync_seq bigint NOT NULL DEFAULT 0,

@@ -454,6 +454,7 @@ export function WorkOrdersPage({
           filterRef={filterRef}
           placeText={placeText}
           rowCodes={rowCodes}
+          isStopped={isStopped}
           plan={plan}
           mayCreate={mayCreate}
           onShow={setShown}
@@ -904,6 +905,7 @@ function WorkOrderList({
   filterRef,
   placeText,
   rowCodes,
+  isStopped,
   plan,
   mayCreate,
   onShow,
@@ -931,6 +933,7 @@ function WorkOrderList({
   filterRef: RefObject<HTMLInputElement | null>;
   placeText: (w: WorkOrder) => string;
   rowCodes: (w: WorkOrder) => string;
+  isStopped: (w: WorkOrder) => boolean;
   plan: PlanContext;
   mayCreate: boolean;
   onShow: (view: WorkOrderView) => void;
@@ -1109,6 +1112,7 @@ function WorkOrderList({
                       >
                         <span className="wo-row-title">{w.title}</span>
                         <span className="wo-row-meta">{placeText(w)}</span>
+                        {isStopped(w) ? <StoppedSignal /> : null}
                       </button>
                       <ReviewBadge table="work_order" id={w.id} />
                     </td>
@@ -1152,6 +1156,7 @@ function WorkOrderList({
                     <StatusPill status={w.status} />
                     <span className="wo-narrow-line">
                       <span className="wo-code">{rowCodes(w)}</span>
+                      {isStopped(w) ? <StoppedSignal /> : null}
                       <span aria-hidden="true">·</span>
                       {needsDayAndShift(w) ? (
                         <NeedsSchedule />

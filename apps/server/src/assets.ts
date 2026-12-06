@@ -25,6 +25,7 @@ import {
   type AssetValueProblem,
   type AssetValues,
   assetCommandAction,
+  assetDowntimeOf,
   assetNameProblem,
   assetReasonProblem,
   assetReasonValue,
@@ -167,7 +168,7 @@ function toRow(row: AssetRow): AssetRow {
     asset_type_id: row.asset_type_id,
     version: row.version,
     criticality: row.criticality,
-    downtime: row.downtime ?? null,
+    downtime: assetDowntimeOf(row.downtime),
   };
 }
 
@@ -415,7 +416,7 @@ export function createAssetsService({
         [siteId, new Date(now().getTime() - MOVED_OUT_MS)],
       );
       return {
-        assets: res.rows,
+        assets: res.rows.map(toRow),
         may_edit: mayEditAssets(held),
         may_move: mayDo(held, "moveAsset"),
         may_retire: mayDo(held, "retireAsset"),

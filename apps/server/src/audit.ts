@@ -134,6 +134,7 @@ const SITE_SETTING_SQL =
 const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
   "sync_conflict",
+  "asset_downtime",
   "site_ai_setting",
   "site_priority_setting",
   // A decided request's entry belongs to its work order's Activity (#168).
@@ -190,7 +191,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'sync_change' THEN 'Conflicts and review'
   WHEN 'equipment_flag' THEN 'Flags'
   WHEN 'work_order' THEN 'Work orders' WHEN 'media' THEN 'Work orders'
-  WHEN 'work_order_time' THEN 'Work orders'
+  WHEN 'work_order_time' THEN 'Work orders' WHEN 'asset_downtime' THEN 'Assets'
   WHEN 'request' THEN 'Work orders'
   WHEN 'document' THEN 'Documents' WHEN 'document_version' THEN 'Documents'
   WHEN 'document_note' THEN 'Documents'
@@ -199,7 +200,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
 /** The Activity kind of an entry; `changed` is its changed columns. */
 const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
-  WHEN e.table_name IN ('work_order', 'media', 'work_order_time', 'request') THEN 'Work'
+  WHEN e.table_name IN ('work_order', 'media', 'work_order_time', 'asset_downtime', 'request') THEN 'Work'
   WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN 'Documents'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
@@ -335,6 +336,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
              THEN 'person'
            WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
            WHEN e.table_name IN ('media', 'work_order_time') THEN 'work_order'
+           WHEN e.table_name = 'asset_downtime' THEN 'asset'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).kind
@@ -349,6 +351,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ${SITE_SETTING_SQL}
              THEN e.after_value ->> 'site_id'
            WHEN e.table_name IN ('media', 'work_order_time') THEN e.after_value ->> 'work_order_id'
+           WHEN e.table_name = 'asset_downtime' THEN e.after_value ->> 'asset_id'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).id::text
@@ -370,7 +373,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                 ELSE ${editsSiteDocuments}::boolean END)
       AND ((e.site_id = ${site}::uuid
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_shift', 'site_crew', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time',
-                                 'document', 'document_version', 'document_note')
+                                 'asset_downtime', 'document', 'document_version', 'document_note')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state'))
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
@@ -453,6 +456,11 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
     if (filter.table) {
       const table = sql.add(filter.table);
       c.record = `((e.subject_table = ${table} AND e.subject_id = ${record})
+        ${
+          filter.table === "work_order"
+            ? `OR (e.table_name = 'asset_downtime' AND ${record} = e.after_value ->> 'work_order_id')`
+            : ""
+        }
         ${
           filter.table === "location"
             ? `OR (e.table_name = 'asset' AND e.action = 'update' AND 'location_id' = ANY (e.changed)
@@ -1290,6 +1298,16 @@ function actionOf(row: Row, viewer: Viewer): string {
       return "Work priority changed";
     case "site_hold_reasons":
       return "Hold reasons changed";
+    case "asset_downtime":
+      if (row.action === "create") return "Downtime recorded";
+      if (
+        after.correction_reason &&
+        (before.restarted_at ||
+          changed.has("correction_reason") ||
+          changed.has("stopped_at"))
+      )
+        return "Downtime corrected";
+      return "Asset restarted";
     case "work_order_time": {
       const onHold = row.while_on_hold ? " · logged while on hold" : "";
       if (after.kind === "start") return `Timer started${onHold}`;

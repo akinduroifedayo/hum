@@ -1,3 +1,4 @@
+import { parseDowntimeCommand } from "./asset-downtime.ts";
 import { conflictFieldLabel } from "./conflicts.ts";
 import { isObject } from "./parse.ts";
 import { isRequestState } from "./requests.ts";
@@ -320,6 +321,23 @@ const TRIAGE_STATES = {
 
 export function wasNowOf(entry: ReviewDetail): WasNow[] {
   const was = entry.late_was;
+  if (entry.table_name === "asset_downtime") {
+    const command =
+      entry.op === "command" ? parseDowntimeCommand(entry.fields) : null;
+    const fields: Record<string, unknown> = command
+      ? { ...command }
+      : entry.fields;
+    const labels = [
+      ["stopped_at", "Stopped"],
+      ["restarted_at", "Restarted"],
+      ["reason", "Why it was corrected"],
+    ] as const;
+    return labels.flatMap(([key, field]) =>
+      key in fields
+        ? [{ field, was: was?.[key] ?? null, now: fields[key] }]
+        : [],
+    );
+  }
   if (entry.op === "command" && entry.table_name === "request") {
     const decision = parseTriageDecision(entry.fields);
     if (!decision) return [];

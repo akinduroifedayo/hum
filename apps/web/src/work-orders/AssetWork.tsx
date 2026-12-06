@@ -87,7 +87,7 @@ export function AssetWork({
     recordableIds.includes(workOrderId);
   return (
     <>
-      {asset.downtime || mayRecord ? (
+      {asset.downtime || mayRecord || options.length > 1 ? (
         <section className="asset-section">
           <h2 className="hum-type-title-section">
             {stopped ? "Downtime now" : "Asset downtime"}
@@ -104,6 +104,24 @@ export function AssetWork({
             onChanged={onDowntimeChanged}
             onOpenOrder={onOpen}
           />
+          {!stopped &&
+          asset.state !== "retired" &&
+          online &&
+          options.length > 1 ? (
+            <div className="asset-downtime-actions">
+              <p>Choose the work order for this downtime.</p>
+              {options.map((order) => (
+                <button
+                  key={order.id}
+                  type="button"
+                  className="wo-link"
+                  onClick={() => onOpen(order.id)}
+                >
+                  {codeOf(order)} · {order.title}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </section>
       ) : null}
       <section className="asset-section wo-asset-work">

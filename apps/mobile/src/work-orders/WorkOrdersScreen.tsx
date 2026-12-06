@@ -79,7 +79,7 @@ import {
   AssetDowntimePanel,
   type DowntimeActions,
   StoppedSignal,
-} from "../assets/Downtime";
+} from "../assets/DowntimePanel";
 import {
   ActivityPanel,
   type AuditAccess,
@@ -2435,28 +2435,43 @@ export function PhoneAssetDowntime({
 }) {
   const asset = data.assets.find((a) => a.id === assetId);
   if (!asset) return null;
-  const order =
-    asset.downtime?.restarted_at === null
-      ? data.orders.find((w) => w.id === asset.downtime?.work_order_id)
-      : data.orders.find(
-          (w) =>
-            w.asset_id === asset.id &&
-            !isLocked(w.status) &&
-            mayRecordDowntimeOn(
-              data.roles,
-              w,
-              data.personId,
-              data.schedule.crews,
-            ),
-        );
+  const stopped = asset.downtime?.restarted_at === null;
+  const linked = stopped
+    ? data.orders.filter((w) => w.id === asset.downtime?.work_order_id)
+    : data.orders.filter(
+        (w) =>
+          asset.state !== "retired" &&
+          w.asset_id === asset.id &&
+          !isLocked(w.status) &&
+          mayRecordDowntimeOn(
+            data.roles,
+            w,
+            data.personId,
+            data.schedule.crews,
+          ),
+      );
   return (
-    <PhoneWorkOrderDowntime
-      key={assetId}
-      data={data}
-      asset={asset}
-      order={order}
-      onOpenOrder={onOpenOrder}
-    />
+    <>
+      <PhoneWorkOrderDowntime
+        key={assetId}
+        data={data}
+        asset={asset}
+        order={linked.length === 1 ? linked[0] : undefined}
+        onOpenOrder={onOpenOrder}
+      />
+      {linked.length > 1 ? (
+        <Group title="Choose the work order for this downtime">
+          {linked.map((order) => (
+            <TextButton
+              key={order.id}
+              label={`${codeOf(order)} · ${order.title}`}
+              onPress={() => onOpenOrder(order.id)}
+              align="start"
+            />
+          ))}
+        </Group>
+      ) : null}
+    </>
   );
 }
 

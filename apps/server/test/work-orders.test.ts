@@ -363,13 +363,14 @@ test("assigned Technicians record and replay actual asset downtime offline, with
   const audit = await s.h.pool.query<{
     created_by: string;
     before_value: AssetDowntime;
-    after_value: AssetDowntime;
+    after_value: AssetDowntime & { correction_reason: string | null };
   }>(
     "SELECT created_by, before_value, after_value FROM audit_entry WHERE table_name = 'asset_downtime' AND record_id = $1 ORDER BY id",
     [record_id],
   );
   assert.equal(audit.rows.length, 3);
   assert.equal(audit.rows[2]?.created_by, s.people.get("Supervisor"));
+  assert.equal(audit.rows[2]?.after_value.correction_reason, reason);
   assert.equal(
     new Date(audit.rows[2]?.before_value.restarted_at ?? 0).toISOString(),
     restart,
@@ -378,6 +379,23 @@ test("assigned Technicians record and replay actual asset downtime offline, with
     new Date(audit.rows[2]?.after_value.restarted_at ?? 0).toISOString(),
     corrected,
   );
+  for (const subject of [
+    `table=asset&record=${s.motor.id}`,
+    `table=work_order&record=${order.id}`,
+  ]) {
+    const trail = await s.call(
+      "Manager",
+      "GET",
+      `/api/sites/${site}/audit?${subject}&activity=Work`,
+    );
+    const entry = trail.body.entries?.find(
+      (entry) => entry.action === "Downtime corrected",
+    );
+    assert.equal(
+      entry?.fields.find((f) => f.name === "Why it was corrected")?.after,
+      reason,
+    );
+  }
 });
 
 test("only a Planner creates and edits; everyone who reads the site reads work orders", async (t) => {
