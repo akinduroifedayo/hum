@@ -24,6 +24,7 @@ import {
   parseFlagCommand,
   parseLateChoice,
   parsePriorityChange,
+  parseTriageDecision,
   parseWorkOrderMove,
   UNDO_MS,
 } from "@hum/session";
@@ -62,6 +63,7 @@ import {
   undoWindow,
 } from "./conflicts.ts";
 import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
+import { applyTriageDecision, type TriageCommandError } from "./triage.ts";
 import {
   applyWorkOrderCommand,
   applyWorkOrderOrPriority,
@@ -234,7 +236,7 @@ function changedSinceSeenAndDiffers(
 
 function commandRefusal(
   change: Change,
-  result: AssetCommandError | WorkOrderCommandError,
+  result: AssetCommandError | WorkOrderCommandError | TriageCommandError,
 ): Receipt {
   switch (result.error) {
     case "not_found":
@@ -352,6 +354,7 @@ interface RecordCommand {
     | { row: Pick<RecordFields, "version" | "field_versions"> }
     | AssetCommandError
     | WorkOrderCommandError
+    | TriageCommandError
   >;
 }
 
@@ -366,6 +369,17 @@ function recordCommand(
         kind: command.kind,
         apply: (tx, person, id, site, at) =>
           applyAssetCommand(tx, person, id, command, site, at),
+      }
+    );
+  }
+  if (table === "request") {
+    // Triage (#168): the request's row lock lets the first decision stand.
+    const decision = parseTriageDecision(fields);
+    return (
+      decision && {
+        kind: decision.kind,
+        apply: (tx, person, id, site, at) =>
+          applyTriageDecision(tx, person, id, decision, site, at),
       }
     );
   }

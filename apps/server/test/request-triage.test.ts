@@ -1,0 +1,392 @@
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { after, before, describe, it } from "node:test";
+import { createRecord, type RecordFields, withActor } from "@hum/db";
+import {
+  approvePreview,
+  criticalityOf,
+  defaultPrioritySetting,
+} from "@hum/session";
+import { count, type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+
+// Triage (#168, WO rules 3, 6 and 21): a Planner approves a waiting request
+// into a new work order, merges it into an open one, or rejects it with a
+// reason the requester sees, on the web and from a phone with no signal.
+
+let h: SyncHarness;
+const tokens: Record<string, string> = {};
+const ids: Record<string, string> = {};
+let site = "";
+let line = "";
+let motor = "";
+
+const HEX = "b".repeat(64);
+const answers = JSON.stringify({
+  safety: 5,
+  production: 5,
+  quality: 1,
+  repairCost: 1,
+});
+
+// biome-ignore lint/suspicious/noExplicitAny: test answers are read loosely
+type Body = any;
+
+async function call(
+  who: string,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<{ status: number; body: Body }> {
+  const res = await h.app.request(`http://hum.test${path}`, {
+    method,
+    headers: {
+      ...h.bearer(tokens[who] as string),
+      "content-type": "application/json",
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+const decide = (who: string, id: string, body: unknown) =>
+  call(who, "POST", `/api/requests/${id}/decision`, body);
+
+/** A request sent from the motor's label by someone with no account; its token. */
+async function sent(text = "Squealing from the drive end. Housing is hot.") {
+  const id = randomUUID();
+  const token = randomUUID();
+  await withActor(h.pool, `request:${id}`, (tx) =>
+    createRecord(tx, "request", {
+      id,
+      site_id: site,
+      asset_id: motor,
+      location_id: line,
+      description: text,
+      token_hash: createHash("sha256").update(token).digest("hex"),
+      device_hash: HEX,
+      ip_hash: HEX,
+    }),
+  );
+  return id;
+}
+
+function approve(over: Record<string, unknown> = {}) {
+  return {
+    kind: "approve",
+    work_order_id: randomUUID(),
+    title: "Replace drive-end bearing",
+    work_type: "corrective",
+    urgency: "high",
+    ...over,
+  };
+}
+
+async function openOrder(status: "approved" | "cancelled" = "approved") {
+  const made = await call("planner", "POST", `/api/sites/${site}/work-orders`, {
+    asset_id: motor,
+    location_id: null,
+    title: "Bearing check",
+    work_type: "inspection",
+    urgency: "normal",
+  });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const id = made.body.work_order.id as string;
+  if (status === "cancelled") {
+    const res = await call("planner", "POST", `/api/work-orders/${id}/cancel`, {
+      from: "approved",
+      reason: "Duplicate",
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+  }
+  return id;
+}
+
+before(async () => {
+  h = await startSyncHarness();
+  const made = await h.createSite("Dallas Plant 02", []);
+  site = made.id;
+  for (const [key, name, roles] of [
+    ["planner", "Priya Nair", ["Planner"]],
+    ["lena", "Lena Okafor", ["Planner"]],
+    ["supervisor", "Sam Kim", ["Supervisor"]],
+    ["tech", "Dana Reyes", ["Technician"]],
+    ["viewer", "Vic Viewer", ["Viewer"]],
+  ] as const) {
+    ids[key] = await h.person(name);
+    tokens[key] = (await h.signIn(ids[key] as string)).token;
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: ids[key],
+        roles,
+      }),
+    );
+  }
+  tokens.admin = (await h.signIn(h.admin)).token;
+  ids.outsider = await h.person("Olu Outsider");
+  tokens.outsider = (await h.signIn(ids.outsider)).token;
+  ({ line, motor } = await withActor(h.pool, h.admin, async (tx) => {
+    const org = (
+      await tx.client.query("SELECT organisation_id FROM site WHERE id = $1", [
+        site,
+      ])
+    ).rows[0].organisation_id;
+    const type = await createRecord<RecordFields>(tx, "asset_type", {
+      organisation_id: org,
+      name: "Drive motor",
+      defaults: answers,
+    });
+    const place = await createRecord<RecordFields>(tx, "location", {
+      site_id: site,
+      name: "Line 3",
+    });
+    const asset = await createRecord<RecordFields>(tx, "asset", {
+      site_id: site,
+      location_id: place.id,
+      asset_type_id: type.id,
+      name: "Drive Motor M-304",
+    });
+    return { line: place.id, motor: asset.id };
+  }));
+});
+
+after(() => h.close());
+
+describe("triage on the web (#168)", () => {
+  it("approves into a new Approved work order whose priority Hum works out from criticality and urgency", async () => {
+    const id = await sent();
+    const body = approve();
+    const res = await decide("planner", id, body);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.request.state, "approved");
+    assert.equal(res.body.request.work_order_id, body.work_order_id);
+    assert.equal(res.body.request.decided_by, ids.planner);
+    assert.equal(res.body.request.decided_by_name, "Priya Nair");
+    assert.equal(res.body.work_order.status, "approved");
+    assert.match(res.body.work_order.code, /^WO-\d{4}$/);
+
+    const detail = await call(
+      "planner",
+      "GET",
+      `/api/work-orders/${body.work_order_id}`,
+    );
+    const order = detail.body.work_order;
+    const crit = (
+      await h.pool.query("SELECT criticality FROM asset WHERE id = $1", [motor])
+    ).rows[0].criticality;
+    const expected = approvePreview(
+      defaultPrioritySetting,
+      criticalityOf(crit),
+      "high",
+      new Date(),
+    );
+    assert.equal(order.priority, expected.priority);
+    assert.equal(order.urgency, "high");
+    assert.equal(order.asset_id, motor);
+    assert.equal(order.title, "Replace drive-end bearing");
+    assert.equal(
+      order.description,
+      "Squealing from the drive end. Housing is hot.",
+    );
+
+    // The requester sees the request's state and the work order's status (Q9).
+    const audit = await h.pool.query(
+      `SELECT created_by, actor_role FROM audit_entry
+       WHERE table_name = 'request' AND record_id = $1 AND action = 'update'`,
+      [id],
+    );
+    assert.deepEqual(audit.rows, [
+      { created_by: ids.planner, actor_role: "Planner" },
+    ]);
+    const activity = await call(
+      "admin",
+      "GET",
+      `/api/sites/${site}/audit?table=work_order&record=${body.work_order_id}`,
+    );
+    assert.equal(activity.status, 200, JSON.stringify(activity.body));
+    const decided = activity.body.entries.find(
+      (e: Body) => e.action === "Request approved into this work order",
+    );
+    assert.ok(decided, JSON.stringify(activity.body.entries));
+    assert.equal(decided.actorName, "Priya Nair");
+    assert.equal(decided.table, "work_order");
+  });
+
+  it("answers the same approve again once, and refuses a later decision by name with who decided", async () => {
+    const id = await sent();
+    const body = approve();
+    assert.equal((await decide("planner", id, body)).status, 200);
+    const again = await decide("planner", id, body);
+    assert.equal(again.status, 200);
+    assert.equal(
+      await count(
+        h.pool,
+        "SELECT count(*) AS n FROM work_order WHERE id = $1",
+        [body.work_order_id],
+      ),
+      1,
+    );
+    const late = await decide("lena", id, {
+      kind: "reject",
+      reason: "Already fixed",
+    });
+    assert.equal(late.status, 409);
+    assert.equal(late.body.error, "request_decided");
+    assert.equal(late.body.current.request.decided_by_name, "Priya Nair");
+    assert.equal(late.body.current.work_order.id, body.work_order_id);
+  });
+
+  it("merges into an open work order and never into a Cancelled one", async () => {
+    const id = await sent();
+    const cancelled = await openOrder("cancelled");
+    const locked = await decide("planner", id, {
+      kind: "merge",
+      work_order_id: cancelled,
+    });
+    assert.equal(locked.status, 409);
+    assert.equal(locked.body.error, "request_work_order_locked");
+    const open = await openOrder();
+    const before = await call("planner", "GET", `/api/work-orders/${open}`);
+    const merged = await decide("planner", id, {
+      kind: "merge",
+      work_order_id: open,
+    });
+    assert.equal(merged.status, 200, JSON.stringify(merged.body));
+    assert.equal(merged.body.request.state, "merged");
+    assert.equal(merged.body.work_order.id, open);
+    const order = await call("planner", "GET", `/api/work-orders/${open}`);
+    assert.equal(
+      order.body.work_order.priority,
+      before.body.work_order.priority,
+      "a merge never changes the work order's priority",
+    );
+    assert.equal(order.body.work_order.version, before.body.work_order.version);
+  });
+
+  it("rejects only with a reason, which the requester's list shows", async () => {
+    const id = await sent();
+    const blank = await decide("planner", id, { kind: "reject", reason: " " });
+    assert.equal(blank.status, 400);
+    assert.deepEqual(blank.body, {
+      error: "invalid",
+      field: "reason",
+      problem: "blank",
+    });
+    const res = await decide("planner", id, {
+      kind: "reject",
+      reason: " Not a maintenance job ",
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.request.reject_reason, "Not a maintenance job");
+    const list = await call("planner", "GET", `/api/sites/${site}/requests`);
+    const row = list.body.requests.find((r: Body) => r.id === id);
+    assert.equal(row.state, "rejected");
+    assert.equal(row.decided_by_name, "Priya Nair");
+  });
+
+  it("lets only a Planner triage", async () => {
+    const id = await sent();
+    for (const who of ["supervisor", "tech", "viewer"]) {
+      const res = await decide(who, id, {
+        kind: "reject",
+        reason: "Already fixed",
+      });
+      assert.equal(res.status, 403, who);
+      assert.equal(res.body.error, "role_refused");
+    }
+    const outside = await decide("outsider", id, {
+      kind: "reject",
+      reason: "Already fixed",
+    });
+    assert.equal(outside.status, 404);
+    assert.equal((await decide("planner", id, { kind: "reject" })).status, 400);
+  });
+});
+
+describe("triage from a phone (#168, WO rule 21)", () => {
+  it("queues decisions with no signal; the first to reach Hum stands and the later one shows Needs review with who decided", async () => {
+    const id = await sent();
+    const priya = await h.device(ids.planner as string, "priya-phone");
+    const lena = await h.device(ids.lena as string, "lena-phone");
+    await priya.engine.syncUntilDrained();
+    await lena.engine.syncUntilDrained();
+    assert.equal(priya.store.record("request", id)?.data.state, "sent");
+    assert.equal(priya.store.record("request", id)?.data.token_hash, undefined);
+
+    const open = await openOrder();
+    const madeOffline = approve();
+    priya.store.command("request", id, madeOffline);
+    lena.store.command("request", id, { kind: "merge", work_order_id: open });
+    assert.equal(priya.store.recordSyncState("request", id), "saved_on_device");
+
+    await lena.engine.syncUntilDrained();
+    await priya.engine.syncUntilDrained();
+
+    assert.equal(lena.store.notApplied().length, 0);
+    const refused = priya.store.notApplied();
+    assert.deepEqual(
+      refused.map((r) => [r.change.record_id, r.reason, r.detail]),
+      [[id, "invalid", "request_decided"]],
+    );
+    assert.equal(priya.store.recordSyncState("request", id), "needs_review");
+    const kept = priya.store.record("request", id)?.data;
+    assert.equal(kept?.state, "merged");
+    assert.equal(kept?.decided_by_name, "Lena Okafor");
+    assert.equal(kept?.work_order_id, open);
+    assert.equal(
+      await count(
+        h.pool,
+        "SELECT count(*) AS n FROM work_order WHERE id = $1",
+        [madeOffline.work_order_id],
+      ),
+      0,
+      "the refused approve made no work order",
+    );
+  });
+
+  it("an approve queued offline makes the work order with its target from when it was decided", async () => {
+    const id = await sent();
+    const priya = await h.device(ids.planner as string, "priya-offline");
+    await priya.engine.syncUntilDrained();
+    const body = approve({ urgency: "low" });
+    const change = {
+      change_id: randomUUID(),
+      table: "request",
+      record_id: id,
+      site_id: site,
+      op: "command" as const,
+      fields: body,
+      base: {},
+      made_at: new Date(Date.now() - 3_600_000).toISOString(),
+      made_offline: true,
+    };
+    const {
+      receipts: [receipt],
+    } = await priya.transport.push({ changes: [change] });
+    assert.equal(receipt?.outcome, "applied", JSON.stringify(receipt));
+    const order = (
+      await h.pool.query(
+        "SELECT status, urgency, target_from FROM work_order WHERE id = $1",
+        [body.work_order_id],
+      )
+    ).rows[0];
+    assert.equal(order.status, "approved");
+    assert.equal(order.urgency, "low");
+    assert.ok(Date.now() - order.target_from.getTime() > 3_000_000);
+  });
+
+  it("refuses a decision from a phone whose roles don't triage", async () => {
+    const id = await sent();
+    const dana = await h.device(ids.tech as string, "dana-phone");
+    await dana.engine.syncUntilDrained();
+    dana.store.command("request", id, {
+      kind: "reject",
+      reason: "Already fixed",
+    });
+    await dana.engine.syncUntilDrained();
+    assert.deepEqual(
+      dana.store.notApplied().map((r) => r.reason),
+      ["not_allowed"],
+    );
+  });
+});
