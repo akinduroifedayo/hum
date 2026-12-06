@@ -9,11 +9,12 @@ import {
   useState,
 } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { phoneDefaults, timeZoneLabel } from "../auth/first-run.ts";
+import { useBack } from "../shell/back-handler.ts";
+import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
-import type { Connection, ShellStatus } from "../shell/sync.ts";
+import type { Connection } from "../shell/sync.ts";
 import { codeTile, HumText, Press, useShell } from "../shell/ui";
 import { sitesApi } from "./api.ts";
 import { loadError, sitesScreen } from "./copy.ts";
@@ -33,7 +34,6 @@ import {
   NoConnectionBanner,
   ScreenBar,
   Snackbar,
-  useBack,
 } from "./ui";
 
 export function SitesScreen({
@@ -43,7 +43,6 @@ export function SitesScreen({
   server,
   token,
   connection,
-  status,
   onChanged,
   onLost,
   onClose,
@@ -54,13 +53,12 @@ export function SitesScreen({
   server: string;
   token: string;
   connection: Connection;
-  status: ShellStatus;
   onChanged: (saved: SiteDetails | null) => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
 }) {
   const { colors, platform, scheme, fontScale } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const api = useMemo(() => sitesApi(server, token), [server, token]);
   const [online, setOnline] = useState<SitesView | null>(null);
@@ -105,7 +103,7 @@ export function SitesScreen({
     const timer = setInterval(load, RETRY_MS);
     return () => clearInterval(timer);
   }, [load, reach]);
-  useBack(onClose, form === null);
+  useBack(onClose);
 
   const changed = (saved: SiteDetails | null) => {
     setForm(null);
@@ -134,6 +132,7 @@ export function SitesScreen({
         importantForAccessibility={form ? "no-hide-descendants" : "auto"}
       >
         <ScreenBar
+          kind="screen"
           title={ios ? null : sitesScreen.title}
           leading={
             ios ? (
@@ -160,13 +159,12 @@ export function SitesScreen({
                 }
               : undefined
           }
-          status={status}
         />
         {!ios && notice === "no-connection" ? <NoConnectionBanner /> : null}
         <ScrollView
           contentContainerStyle={[
             ios ? styles.iosBody : styles.androidBody,
-            { paddingBottom: insets.bottom + spacing["3xl"] * 2 },
+            { paddingBottom: bottomInset + spacing["3xl"] * 2 },
           ]}
         >
           {ios || !barShowsTitle(platform, fontScale) ? (
@@ -235,9 +233,7 @@ export function SitesScreen({
           ) : null}
         </ScrollView>
         {!ios && list.mayCreate ? (
-          <View
-            style={[styles.fabSlot, { bottom: insets.bottom + spacing.lg }]}
-          >
+          <View style={[styles.fabSlot, { bottom: bottomInset + spacing.lg }]}>
             <NewSiteFab disabled={!list.createEnabled} onPress={openNew} />
           </View>
         ) : null}
@@ -246,7 +242,7 @@ export function SitesScreen({
             text={`${loadError.title} ${loadError.body}`}
             action={{ label: loadError.action, onPress: load }}
             bottom={
-              insets.bottom +
+              bottomInset +
               spacing.lg +
               (list.mayCreate ? fabHeight + spacing.lg : 0)
             }
@@ -289,7 +285,7 @@ function Row({ row, onPress }: { row: SiteRow; onPress?: () => void }) {
         <HumText
           type="body-large"
           color={colors.textPrimary}
-          numberOfLines={large ? undefined : 2}
+          lines={{ normal: 2, large: "wrap" }}
           style={styles.name}
         >
           {row.name}
@@ -316,7 +312,7 @@ function Row({ row, onPress }: { row: SiteRow; onPress?: () => void }) {
       <HumText
         type="body"
         color={colors.textSecondary}
-        numberOfLines={large ? undefined : 2}
+        lines={{ normal: 2, large: "wrap" }}
       >
         {line}
       </HumText>

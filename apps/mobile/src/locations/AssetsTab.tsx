@@ -23,7 +23,6 @@ import {
 import {
   AccessibilityInfo,
   Animated,
-  BackHandler,
   FlatList,
   StyleSheet,
   TextInput,
@@ -66,6 +65,7 @@ import {
   OpenedLabel,
   type PhoneLabels,
 } from "../labels/LabelActions";
+import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import {
   chevronOnly,
@@ -74,9 +74,9 @@ import {
   screenMargin,
   touchTarget,
 } from "../shell/layout.ts";
-import { EmptyState, NoConnection, SyncPill } from "../shell/parts";
-import { type ShellStatus, syncPill } from "../shell/sync.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { BarPill, EmptyState, NoConnection } from "../shell/parts";
+import { syncPill } from "../shell/sync.ts";
+import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
 import { bar } from "../sites/copy.ts";
 import { emptySite, locations, rowPill, search as searchCopy } from "./copy.ts";
 import { LocationForm, RenameDialog } from "./LocationForm";
@@ -127,8 +127,6 @@ export interface AssetsData {
   timeZone: string;
   /** Hum's audit trail at this site, for Activity; null shows none. */
   audit: AuditAccess | null;
-  /** Bumped by every local write and sync. */
-  revision: number;
   /** Scan and print QR labels (#73). */
   labels?: PhoneLabels;
   /** What waits for review on a record (#76); null when nothing does. */
@@ -255,7 +253,6 @@ type ListRow =
 export function AssetsTab({
   assets,
   data,
-  status,
   mayEdit,
   rootHeader,
   top,
@@ -269,7 +266,6 @@ export function AssetsTab({
 }: {
   assets: Assets;
   data: AssetsData;
-  status: ShellStatus;
   mayEdit: boolean;
   /** Opens a record's item in the Conflict Inbox. */
   onSettle?: (itemId: string) => void;
@@ -287,6 +283,7 @@ export function AssetsTab({
   assetFlags?: (assetId: string) => ReactNode;
 }) {
   const { platform, colors, reduceMotion } = useShell();
+  const status = useShellStatus();
   const {
     tree,
     assetTree,
@@ -342,8 +339,6 @@ export function AssetsTab({
     data.audit,
     placeRef?.kind ?? "asset",
     placeRef?.id ?? "",
-    data.revision,
-    asset?.version,
   );
   // Every role but Requester (DESIGN.md #56 role permissions).
   const maySeeActivity = data.audit?.maySee === true && placeRef !== null;
@@ -429,15 +424,10 @@ export function AssetsTab({
     else assets.open(levelId === null ? null : parentOf(tree, levelId));
   };
 
-  useEffect(() => {
-    if (!searching && levelId === null && !asset) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (searching) assets.search(null);
-      else goUp();
-      return true;
-    });
-    return () => sub.remove();
-  });
+  useBack(
+    () => (searching ? assets.search(null) : goUp()),
+    searching || levelId !== null || !!asset,
+  );
 
   const openMenu = (id: string, top: number | null) =>
     assets.show({ kind: "menu", id, top });
@@ -646,7 +636,6 @@ export function AssetsTab({
         ) : asset || level.location ? (
           <LevelBar
             back={back}
-            status={status}
             onBack={goUp}
             onActions={
               asset && (canEditAsset || canMove || canRetire)
@@ -703,7 +692,6 @@ export function AssetsTab({
                       (asset.asset_type_id ? assetCopy.unknownType : "")
                     }
                     path={assetPath}
-                    status={status}
                     pill={pill}
                     onMessage={onMessage}
                   />
@@ -829,7 +817,6 @@ export function AssetsTab({
                         assetTree.countIn(level.location.id),
                       )}
                       path={level.path}
-                      status={status}
                       pill={pill}
                       onMessage={onMessage}
                     />
@@ -1151,16 +1138,15 @@ export function AssetsTab({
 /** A level's pinned bar: back to the parent, and the sync pill. */
 function LevelBar({
   back,
-  status,
   onBack,
   onActions,
 }: {
   back: string;
-  status: ShellStatus;
   onBack: () => void;
   onActions?: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
+  const status = useShellStatus();
   const { width } = useWindowDimensions();
   const ios = platform === "ios";
   const target = touchTarget[platform].size;
@@ -1185,7 +1171,8 @@ function LevelBar({
               <HumText
                 type="body-large"
                 color={colors.focus}
-                numberOfLines={1}
+                // A bar item keeps its line; at AX1 and up only the chevron shows.
+                lines={{ normal: 1, large: 1 }}
                 style={styles.shrink}
               >
                 {back}
@@ -1202,7 +1189,7 @@ function LevelBar({
           </Press>
         )}
         <View style={styles.topRowEnd}>
-          <SyncPill status={status} fit={layout.pill} />
+          <BarPill fit={layout.pill} />
         </View>
         {onActions ? (
           <Press
@@ -1232,7 +1219,6 @@ function LevelTitle({
   code,
   meta,
   path,
-  status,
   pill,
   onMessage,
 }: {
@@ -1241,11 +1227,11 @@ function LevelTitle({
   code: string | null;
   meta: string;
   path: { short: string; full: string } | null;
-  status: ShellStatus;
   pill: Pill | null;
   onMessage: (text: string) => void;
 }) {
   const { colors, platform } = useShell();
+  const status = useShellStatus();
   const [full, setFull] = useState(false);
   return (
     <View style={[styles.header, styles.titleBlock]}>
@@ -1294,7 +1280,8 @@ function LevelTitle({
           <HumText
             type="body"
             color={colors.textSecondary}
-            numberOfLines={full ? undefined : 2}
+            // A deep path truncates at every size; pressing it shows the full path.
+            lines={full ? undefined : { normal: 2, large: 2 }}
             style={styles.shrink}
           >
             {full ? path.full : path.short}

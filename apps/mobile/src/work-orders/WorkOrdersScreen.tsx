@@ -53,7 +53,6 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { showMenu } from "../asset-types/menu";
 import { LevelBanner, MoreButton } from "../asset-types/TypeScreen";
 import { OptionSheet, Section, Segments } from "../asset-types/ui";
@@ -67,11 +66,12 @@ import { PrimaryButton, TextButton } from "../auth/ui";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import { RowPill } from "../locations/LocationRow";
 import { recordPill } from "../locations/view.ts";
+import { useBack } from "../shell/back-handler.ts";
+import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, screenMargin, sheetLayout } from "../shell/layout.ts";
-import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
+import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { Attachments, type PhoneMedia } from "./Attachments";
 import { workOrderCopy as words } from "./copy.ts";
 import { mediaWaiting, workOrderPill } from "./media.ts";
@@ -331,7 +331,6 @@ export function NoWorkOrders({
 
 export function WorkOrderScreens({
   data,
-  status,
   open,
   onOpen,
   onClose,
@@ -339,7 +338,6 @@ export function WorkOrderScreens({
   onSettle,
 }: {
   data: PhoneWorkOrders;
-  status: ShellStatus;
   open: WorkOrderOpen;
   onOpen: (open: WorkOrderOpen | null) => void;
   onClose: () => void;
@@ -363,7 +361,6 @@ export function WorkOrderScreens({
   return (
     <WorkOrderPage
       data={data}
-      status={status}
       order={order}
       onClose={onClose}
       onMessage={onMessage}
@@ -383,21 +380,19 @@ type Step =
 
 function WorkOrderPage({
   data,
-  status,
   order,
   onClose,
   onMessage,
   onSettle,
 }: {
   data: PhoneWorkOrders;
-  status: ShellStatus;
   order: WorkOrderNode;
   onClose: () => void;
   onMessage: (text: string) => void;
   onSettle: (itemId: string) => void;
 }) {
   const { colors, platform, fontScale, reduceMotion } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const [step, setStep] = useState<Step>({ kind: "page" });
   const scroll = useRef<ScrollViewInstance>(null);
@@ -435,8 +430,6 @@ function WorkOrderPage({
     data.audit,
     "work_order",
     order.version > 0 ? order.id : "",
-    data.revision,
-    order.version,
   );
 
   const queue = (move: WorkOrderMove, done: string) => {
@@ -488,6 +481,7 @@ function WorkOrderPage({
         style={[styles.fill, { backgroundColor: colors.canvas }]}
       >
         <ScreenBar
+          kind="screen"
           title={ios ? null : unbroken(barCodeOf(order))}
           placeholder={order.code === null ? code : undefined}
           leading={
@@ -505,7 +499,6 @@ function WorkOrderPage({
               />
             )
           }
-          status={status}
           trailing={
             actions.length > 0 && step.kind !== "activity" ? (
               <MoreButton onPress={openMore} />
@@ -636,7 +629,7 @@ function WorkOrderPage({
               styles.footer,
               fontScale >= 1.5 && styles.footerStacked,
               {
-                paddingBottom: insets.bottom + spacing.md,
+                paddingBottom: bottomInset + spacing.md,
                 borderTopColor: colors.hairline,
                 backgroundColor: colors.canvas,
               },
@@ -860,7 +853,7 @@ function StatusCard({
                 <HumText
                   type="body"
                   color={future ? colors.textMuted : colors.textPrimary}
-                  numberOfLines={stepName.lines}
+                  lines={{ normal: stepName.lines, large: "wrap" }}
                   style={[styles.shrink, !future && styles.strong]}
                 >
                   {s.label}
@@ -901,11 +894,12 @@ function MoveSheet({
   onClose: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const { height } = useWindowDimensions();
   const ios = platform === "ios";
   const fit = sheetLayout(platform, fontScale);
-  const tallest = height - insets.top - spacing.sm;
+  const tallest = height - topInset - spacing.sm;
   const code = codeOf(order);
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose}>
@@ -917,7 +911,7 @@ function MoveSheet({
           styles.sheet,
           {
             backgroundColor: ios ? colors.canvas : colors.surface,
-            paddingBottom: insets.bottom + spacing.md,
+            paddingBottom: bottomInset + spacing.md,
             maxHeight: tallest,
           },
           fit.detent === "large" && { height: tallest },
@@ -1030,7 +1024,8 @@ function ReasonFrame({
   children: ReactNode;
 }) {
   const { colors, platform } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const dialog = (
     <KeyboardAvoidingView
@@ -1039,7 +1034,7 @@ function ReasonFrame({
         styles.fill,
         {
           backgroundColor: colors.canvas,
-          paddingTop: ios ? spacing.md : insets.top,
+          paddingTop: ios ? spacing.md : topInset,
         },
       ]}
     >
@@ -1063,10 +1058,7 @@ function ReasonFrame({
         {children}
       </ScrollView>
       <View
-        style={[
-          styles.formFooter,
-          { paddingBottom: insets.bottom + spacing.md },
-        ]}
+        style={[styles.formFooter, { paddingBottom: bottomInset + spacing.md }]}
       >
         <PrimaryButton label={act} tone={tone} onPress={onSubmit} />
         <TextButton label={keep} tone="neutral" onPress={onCancel} />
@@ -1349,7 +1341,8 @@ function WorkOrderForm({
   onSaved: (id: string) => void;
 }) {
   const { colors, platform } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const editing = order !== null;
   const [draft, setDraft] = useState<WorkOrderDraft>(() =>
@@ -1408,7 +1401,7 @@ function WorkOrderForm({
           styles.fill,
           {
             backgroundColor: colors.canvas,
-            paddingTop: ios ? spacing.md : insets.top,
+            paddingTop: ios ? spacing.md : topInset,
           },
         ]}
       >
@@ -1437,7 +1430,7 @@ function WorkOrderForm({
         <ScrollView
           contentContainerStyle={[
             styles.body,
-            { paddingBottom: insets.bottom + spacing["3xl"] },
+            { paddingBottom: bottomInset + spacing["3xl"] },
           ]}
           keyboardShouldPersistTaps="handled"
         >

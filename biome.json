@@ -34,6 +34,21 @@
         "noRestrictedImports": {
           "level": "error",
           "options": {
+            "paths": {
+              "react-native": {
+                "importNames": ["BackHandler", "Text"],
+                "message": "BackHandler: Use useBack() from apps/mobile/src/shell/back-handler.ts; only that file owns BackHandler, so the screen on top gets Android Back (#192, #246, #248). Text: Use HumText from apps/mobile/src/shell/ui.tsx: its lines prop says what a clamped text does at large text sizes (#242)."
+              },
+              "react-native-safe-area-context": {
+                "importNames": [
+                  "useSafeAreaInsets",
+                  "SafeAreaInsetsContext",
+                  "SafeAreaConsumer",
+                  "withSafeAreaInsets"
+                ],
+                "message": "Use apps/mobile/src/shell/frame.tsx: Screen pads the status bar on a screen's frame (never inside a ScrollView), useBottomInset() pads a scroll view's end or a footer, useTopInset() places a bar or overlay at the top edge (#234)."
+              }
+            },
             "patterns": [
               {
                 "group": ["**/proofs/**", "hum-proof-*", "hum-proof-*/**"],
@@ -44,5 +59,172 @@
         }
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/web/src/**", "!apps/web/src/api-call.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "fetch": "Reach Hum through humFetch (and the Fetch type) in apps/web/src/api-call.ts, usually by way of createCaller: it moves writeSignal, which every record's Activity loads again from (#232, #247, #254)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/mobile/src/**", "!apps/mobile/src/auth/server.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "fetch": "Reach Hum through humFetch (and the Fetch type) in apps/mobile/src/auth/server.ts, usually by way of apiCaller in apps/mobile/src/auth/api.ts: it moves humWrites, which every record's Activity loads again from (#232, #247, #254)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/mobile/src/shell/back-handler.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react-native": {
+                    "importNames": ["Text"],
+                    "message": "Use HumText from apps/mobile/src/shell/ui.tsx: its lines prop says what a clamped text does at large text sizes (#242)."
+                  },
+                  "react-native-safe-area-context": {
+                    "importNames": [
+                      "useSafeAreaInsets",
+                      "SafeAreaInsetsContext",
+                      "SafeAreaConsumer",
+                      "withSafeAreaInsets"
+                    ],
+                    "message": "Use apps/mobile/src/shell/frame.tsx: Screen pads the status bar on a screen's frame (never inside a ScrollView), useBottomInset() pads a scroll view's end or a footer, useTopInset() places a bar or overlay at the top edge (#234)."
+                  }
+                },
+                "patterns": [
+                  {
+                    "group": ["**/proofs/**", "hum-proof-*", "hum-proof-*/**"],
+                    "message": "Proofs run independently. Put shared implementation in a workspace package outside proofs/."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/mobile/src/shell/ui.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react-native": {
+                    "importNames": ["BackHandler"],
+                    "message": "Use useBack() from apps/mobile/src/shell/back-handler.ts; only that file owns BackHandler, so the screen on top gets Android Back (#192, #246, #248)."
+                  },
+                  "react-native-safe-area-context": {
+                    "importNames": [
+                      "useSafeAreaInsets",
+                      "SafeAreaInsetsContext",
+                      "SafeAreaConsumer",
+                      "withSafeAreaInsets"
+                    ],
+                    "message": "Use apps/mobile/src/shell/frame.tsx: Screen pads the status bar on a screen's frame (never inside a ScrollView), useBottomInset() pads a scroll view's end or a footer, useTopInset() places a bar or overlay at the top edge (#234)."
+                  }
+                },
+                "patterns": [
+                  {
+                    "group": ["**/proofs/**", "hum-proof-*", "hum-proof-*/**"],
+                    "message": "Proofs run independently. Put shared implementation in a workspace package outside proofs/."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/mobile/src/shell/frame.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react-native": {
+                    "importNames": ["BackHandler", "Text"],
+                    "message": "BackHandler: Use useBack() from apps/mobile/src/shell/back-handler.ts; only that file owns BackHandler, so the screen on top gets Android Back (#192, #246, #248). Text: Use HumText from apps/mobile/src/shell/ui.tsx: its lines prop says what a clamped text does at large text sizes (#242)."
+                  }
+                },
+                "patterns": [
+                  {
+                    "group": ["**/proofs/**", "hum-proof-*", "hum-proof-*/**"],
+                    "message": "Proofs run independently. Put shared implementation in a workspace package outside proofs/."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/mobile/src/TokensSample.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react-native": {
+                    "importNames": ["BackHandler"],
+                    "message": "Use useBack() from apps/mobile/src/shell/back-handler.ts; only that file owns BackHandler, so the screen on top gets Android Back (#192, #246, #248)."
+                  },
+                  "react-native-safe-area-context": {
+                    "importNames": [
+                      "useSafeAreaInsets",
+                      "SafeAreaInsetsContext",
+                      "SafeAreaConsumer",
+                      "withSafeAreaInsets"
+                    ],
+                    "message": "Use apps/mobile/src/shell/frame.tsx: Screen pads the status bar on a screen's frame (never inside a ScrollView), useBottomInset() pads a scroll view's end or a footer, useTopInset() places a bar or overlay at the top edge (#234)."
+                  }
+                },
+                "patterns": [
+                  {
+                    "group": ["**/proofs/**", "hum-proof-*", "hum-proof-*/**"],
+                    "message": "Proofs run independently. Put shared implementation in a workspace package outside proofs/."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

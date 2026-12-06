@@ -7,7 +7,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -43,17 +43,18 @@ export function RowMenu({
   onClose: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const { height } = useWindowDimensions();
   const dark = scheme === "dark";
   const pick = (id: ActionId) => () => onPick(id);
 
   if (platform === "ios") {
     const menuHeight = actions.length * ITEM_HEIGHT + spacing.sm;
-    const room = height - insets.bottom - spacing.lg;
+    const room = height - bottomInset - spacing.lg;
     const centred = (height - ROW_HEIGHT - menuHeight) / 2;
     const rowTop = Math.max(
-      insets.top + spacing.lg,
+      topInset + spacing.lg,
       Math.min(top ?? centred, room - ROW_HEIGHT - spacing.sm - menuHeight),
     );
     return (
@@ -152,7 +153,7 @@ export function RowMenu({
         style={[
           styles.sheet,
           {
-            paddingBottom: insets.bottom + spacing.sm,
+            paddingBottom: bottomInset + spacing.sm,
             backgroundColor: dark ? colors.surface : colors.surfaceElevated,
           },
         ]}

@@ -87,9 +87,7 @@ function parsed<T>(read: (body: unknown) => T | null) {
   };
 }
 
-export function createFlagsApi(
-  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
-): FlagsApi {
+export function createFlagsApi(fetchImpl: api.Fetch = api.humFetch): FlagsApi {
   const call = api.createCaller(fetchImpl, parseFlagError);
   const sitePath = (id: string) => `/api/sites/${encodeURIComponent(id)}/flags`;
   return {

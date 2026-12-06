@@ -15,6 +15,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createAiApi } from "../ai-api.ts";
+import { humFetch } from "../api-call.ts";
 import { createAssetTypesApi } from "../asset-types-api.ts";
 import { createAssetsApi } from "../assets-api.ts";
 import { createAuditApi } from "../audit-api.ts";
@@ -324,7 +325,10 @@ export function AuthApp() {
     const observer = observeSession({
       check: (signal) =>
         checkSessionStatus(() =>
-          fetch(SESSION_STATUS_PATH, { credentials: "same-origin", signal }),
+          humFetch(SESSION_STATUS_PATH, {
+            credentials: "same-origin",
+            signal,
+          }),
         ),
       canCheck: () => navigator.onLine && !document.hidden,
       onLost: (error) =>

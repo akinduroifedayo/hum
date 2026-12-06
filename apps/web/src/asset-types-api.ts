@@ -34,7 +34,7 @@ export interface AssetTypesApi {
 }
 
 export function createAssetTypesApi(
-  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+  fetchImpl: api.Fetch = api.humFetch,
 ): AssetTypesApi {
   const call = api.createCaller(fetchImpl, parseAssetTypeError);
   const sitePath = (siteId: string) =>

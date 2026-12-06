@@ -35,17 +35,22 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { assetCopy } from "../assets/copy.ts";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import type { PhoneLabelOutcome, PhoneScan } from "../labels/lookup.ts";
 import { ScanScreen } from "../labels/ScanScreen";
 import { locations as locationWords } from "../locations/copy.ts";
+import { useBack } from "../shell/back-handler.ts";
+import {
+  FullScreenTask,
+  Screen,
+  useBottomInset,
+  useTopInset,
+} from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
-import type { ShellStatus } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { BarButton, BarIcon, ScreenBar, useBack } from "../sites/ui";
+import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { flagProblemText, flagCopy as words } from "./copy.ts";
 import { pictureSizeFor, usablePhoto } from "./photo.ts";
 import { locationFromScan, locationMatches } from "./scan.ts";
@@ -176,15 +181,12 @@ function initial(open: FlagsOpen): Step[] {
 export function FlagsScreen({
   data,
   open,
-  status,
   types,
   onOpenAsset,
   onClose,
 }: {
   data: PhoneFlags;
   open: FlagsOpen;
-  /** The shell's sync status, for the scanner's pill. */
-  status: ShellStatus;
   /** The organisation's asset types on this phone, or null while unknown. */
   types: readonly AssetType[] | null;
   /** Leaves the flag screens for an asset's page (an added flag's link). */
@@ -192,7 +194,8 @@ export function FlagsScreen({
   onClose: () => void;
 }) {
   const { colors, platform } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const [history, setHistory] = useState<Step[]>(() => initial(open));
   const step = history.at(-1) as Step;
   const go = (next: Step) => setHistory([...history, next]);
@@ -285,7 +288,6 @@ export function FlagsScreen({
       data={data}
       editing={form.editing}
       start={form.start}
-      status={status}
       onCancel={back}
       onDone={(saved) => {
         onClose();
@@ -305,7 +307,7 @@ export function FlagsScreen({
           styles.fill,
           {
             backgroundColor: colors.canvas,
-            paddingTop: platform === "ios" ? spacing.md : insets.top,
+            paddingTop: platform === "ios" ? spacing.md : topInset,
           },
         ]}
       >
@@ -334,7 +336,7 @@ export function FlagsScreen({
           style={styles.fill}
           contentContainerStyle={[
             styles.body,
-            { paddingBottom: insets.bottom + spacing["3xl"] },
+            { paddingBottom: bottomInset + spacing["3xl"] },
           ]}
           keyboardShouldPersistTaps="handled"
         >
@@ -945,7 +947,7 @@ function Camera({
   onClose: () => void;
 }) {
   const { colors } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const [permission, requestPermission] = useCameraPermissions();
   const [size, setSize] = useState<string | undefined>(undefined);
   const [problem, setProblem] = useState(false);
@@ -959,17 +961,8 @@ function Camera({
     else setProblem(true);
   };
   return (
-    <Modal
-      animationType="slide"
-      presentationStyle="fullScreen"
-      onRequestClose={onClose}
-    >
-      <View
-        style={[
-          styles.fill,
-          { backgroundColor: colors.canvas, paddingTop: insets.top },
-        ]}
-      >
+    <FullScreenTask onRequestClose={onClose}>
+      <Screen style={[styles.fill, { backgroundColor: colors.canvas }]}>
         {permission?.granted ? (
           <CameraView
             ref={camera}
@@ -1003,7 +996,7 @@ function Camera({
           </View>
         )}
         <View
-          style={[styles.body, { paddingBottom: insets.bottom + spacing.lg }]}
+          style={[styles.body, { paddingBottom: bottomInset + spacing.lg }]}
         >
           {problem ? (
             <HumText type="body" color={colors.redlineText}>
@@ -1015,8 +1008,8 @@ function Camera({
           ) : null}
           <TextButton label={words.cancel} onPress={onClose} />
         </View>
-      </View>
-    </Modal>
+      </Screen>
+    </FullScreenTask>
   );
 }
 
@@ -1024,19 +1017,17 @@ function FlagForm({
   data,
   editing,
   start,
-  status,
   onCancel,
   onDone,
 }: {
   data: PhoneFlags;
   editing: FlagNode | null;
   start: FlagStart;
-  status: ShellStatus;
   onCancel: () => void;
   onDone: (saved: FlagSaved) => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const [name, setName] = useState(editing?.name ?? start.name);
   const [location, setLocation] = useState(
@@ -1263,7 +1254,6 @@ function FlagForm({
       {scanning ? (
         <ScanScreen
           siteName={data.siteName}
-          status={status}
           resolve={resolveScan}
           matches={(query) =>
             locationMatches(data.savedLabels(query), data.siteId, data.places)
@@ -1307,6 +1297,7 @@ function FlagForm({
         ]}
       >
         <ScreenBar
+          kind="sheet"
           title={editing ? words.editTitle : words.formTitle}
           leading={
             ios ? (
@@ -1326,7 +1317,7 @@ function FlagForm({
         <View
           style={[
             styles.footer,
-            { paddingBottom: Math.max(insets.bottom, spacing.md) },
+            { paddingBottom: Math.max(bottomInset, spacing.md) },
           ]}
         >
           <PrimaryButton
@@ -1385,7 +1376,7 @@ function FlagLocationPicker({
   onChoose: (id: string) => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const [selected, setSelected] = useState(location);
   const picked = places.find((place) => place.id === selected);
@@ -1406,6 +1397,7 @@ function FlagLocationPicker({
         ]}
       >
         <ScreenBar
+          kind="sheet"
           title={words.whereIsIt}
           leading={
             ios ? (
@@ -1439,7 +1431,7 @@ function FlagLocationPicker({
         <View
           style={[
             styles.footer,
-            { paddingBottom: Math.max(insets.bottom, spacing.md) },
+            { paddingBottom: Math.max(bottomInset, spacing.md) },
           ]}
         >
           <PrimaryButton

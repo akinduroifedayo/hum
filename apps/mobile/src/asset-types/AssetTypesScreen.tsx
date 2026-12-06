@@ -12,22 +12,16 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { AuditAccess } from "../audit/ui";
+import { useBack } from "../shell/back-handler.ts";
+import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
-import type { Connection, ShellStatus } from "../shell/sync.ts";
+import type { Connection } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
-import {
-  Banner,
-  BarButton,
-  BarIcon,
-  ScreenBar,
-  Snackbar,
-  useBack,
-} from "../sites/ui";
+import { Banner, BarButton, BarIcon, ScreenBar, Snackbar } from "../sites/ui";
 import { assetTypesApi } from "./api.ts";
 import type { Saved } from "./cache.ts";
 import { emptyTypes, loadError, noConnection, typesScreen } from "./copy.ts";
@@ -67,7 +61,6 @@ interface AssetTypesScreenProps {
   server: string;
   token: string;
   connection: Connection;
-  status: ShellStatus;
   /** Hum's audit trail at this site, for each type's Activity. */
   audit?: AuditAccess | null;
   initialTypeId?: string;
@@ -91,7 +84,6 @@ function SiteAssetTypes({
   server,
   token,
   connection,
-  status,
   audit = null,
   initialTypeId,
   onCount,
@@ -179,7 +171,6 @@ function SiteAssetTypes({
       if (browsing === "archived") setBrowsing("live");
       else onClose();
     }, [browsing, onClose]),
-    openId === null,
   );
 
   /** A write or a page load answered: keep the list in step with it. */
@@ -207,7 +198,6 @@ function SiteAssetTypes({
       site={site}
       mayEdit={mayEdit}
       connected={connected}
-      status={status}
       onChanged={typeChanged}
       onGone={() => {
         setOpenId(null);
@@ -241,7 +231,6 @@ function SiteAssetTypes({
           loading={!types && reach === "asking"}
           editable={editable}
           mayEdit={mayEdit}
-          status={status}
           onFilter={setFilter}
           onQuery={setQuery}
           onBrowse={setBrowsing}
@@ -294,7 +283,6 @@ function ListFrame({
   loading,
   editable,
   mayEdit,
-  status,
   onFilter,
   onQuery,
   onBrowse,
@@ -314,7 +302,6 @@ function ListFrame({
   loading: boolean;
   editable: boolean;
   mayEdit: boolean;
-  status: ShellStatus;
   onFilter: (filter: TypeFilter) => void;
   onQuery: (query: string) => void;
   onBrowse: (to: "live" | "archived") => void;
@@ -325,7 +312,7 @@ function ListFrame({
   sheet: React.ReactNode;
 }) {
   const { colors, platform, scheme, fontScale } = useShell();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const inArchive = browsing === "archived";
   const title = inArchive ? typesScreen.archived : typesScreen.title;
@@ -411,6 +398,7 @@ function ListFrame({
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <ScreenBar
+        kind="screen"
         title={ios ? null : title}
         leading={
           ios ? (
@@ -419,7 +407,6 @@ function ListFrame({
             <BarIcon label={backLabel} icon="arrow-left" onPress={back} />
           )
         }
-        status={status}
       />
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -427,7 +414,7 @@ function ListFrame({
           ios ? styles.iosBody : styles.androidBody,
           {
             paddingBottom:
-              insets.bottom +
+              bottomInset +
               spacing["3xl"] +
               (showNew ? fabHeight + (ios ? spacing["3xl"] : 0) : 0),
           },
@@ -562,9 +549,7 @@ function ListFrame({
               <Rect width="100%" height="100%" fill="url(#asset-types-fade)" />
             </Svg>
           </View>
-          <View
-            style={[styles.fabSlot, { bottom: insets.bottom + spacing.lg }]}
-          >
+          <View style={[styles.fabSlot, { bottom: bottomInset + spacing.lg }]}>
             <Fab
               label={typesScreen.newType}
               icon="plus"
@@ -578,7 +563,7 @@ function ListFrame({
           text={`${loadError.title} ${loadError.body}`}
           action={{ label: loadError.action, onPress: onRetry }}
           bottom={
-            insets.bottom + spacing.lg + (showNew ? fabHeight + spacing.lg : 0)
+            bottomInset + spacing.lg + (showNew ? fabHeight + spacing.lg : 0)
           }
         />
       ) : null}
@@ -707,7 +692,7 @@ function Row({ row, onPress }: { row: TypeRow; onPress: () => void }) {
         <HumText
           type="body-large"
           color={row.archived ? colors.textSecondary : colors.textPrimary}
-          numberOfLines={large ? undefined : 2}
+          lines={{ normal: 2, large: "wrap" }}
         >
           {row.name}
         </HumText>

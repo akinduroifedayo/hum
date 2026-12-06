@@ -1,6 +1,6 @@
 import { humTheme, radius, shadows, spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -24,7 +24,8 @@ export function ExportNotice({
   onDismiss: () => void;
 }) {
   const { colors, scheme, platform } = useShell();
-  const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const dark = scheme === "dark";
   // Android's Snackbar is the inverse surface; iOS's banner is a raised card.
@@ -42,14 +43,14 @@ export function ExportNotice({
         styles.notice,
         ios
           ? {
-              top: insets.top + spacing.sm,
+              top: topInset + spacing.sm,
               backgroundColor: dark ? colors.surface : colors.surfaceElevated,
               borderColor: colors.hairline,
               borderWidth: StyleSheet.hairlineWidth,
               boxShadow: dark ? undefined : shadows.light.float,
             }
           : {
-              bottom: Math.max(androidBottom, insets.bottom + spacing.lg),
+              bottom: Math.max(androidBottom, bottomInset + spacing.lg),
               backgroundColor: dark
                 ? snack.surfaceSubtle
                 : snack.surfaceElevated,

@@ -35,7 +35,7 @@ function parseAnswer(body: unknown): LocationRow {
 }
 
 export function createLocationsApi(
-  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+  fetchImpl: api.Fetch = api.humFetch,
 ): LocationsApi {
   const call = api.createCaller(fetchImpl, parseLocationError);
   const sitePath = (siteId: string) =>

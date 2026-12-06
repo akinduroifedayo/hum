@@ -639,7 +639,8 @@ describe("Conflict Inbox on the server (#76)", () => {
       },
     ]);
 
-    // A key Hum has no label for, and a reference it can't name.
+    // A reference Hum can't name. A column with no words can't reach a
+    // trail: audit-columns.test.ts fails first.
     const [{ change_id } = { change_id: "" }] = (
       await h.pool.query<{ change_id: string }>(
         "SELECT change_id FROM sync_conflict WHERE record_id = $1",
@@ -652,10 +653,10 @@ describe("Conflict Inbox on the server (#76)", () => {
         site_id: site.id,
         table_name: "location",
         record_id: odd,
-        field: "mystery_reading",
+        field: "parent_id",
         base_value: JSON.stringify(null),
         server_value: JSON.stringify(randomUUID()),
-        client_value: JSON.stringify("Blue"),
+        client_value: JSON.stringify(null),
         base_field_version: 0,
         server_field_version: 1,
         server_updated_by: ADA,
@@ -665,7 +666,7 @@ describe("Conflict Inbox on the server (#76)", () => {
       }),
     );
     assert.deepEqual(await opened(odd), [
-      { name: "Field", before: "Not available", after: "Blue" },
+      { name: "Inside", before: "Not available", after: null },
     ]);
   });
 

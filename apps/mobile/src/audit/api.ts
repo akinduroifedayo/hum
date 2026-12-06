@@ -4,7 +4,7 @@ import {
   apiCaller,
   type Fetch,
 } from "../auth/api.ts";
-import { credentialFetch, devBuild } from "../auth/server.ts";
+import { credentialFetch, devBuild, humFetch } from "../auth/server.ts";
 import { auditQuery } from "./model.ts";
 import {
   type AuditError,
@@ -50,7 +50,7 @@ export function auditApi(
   const send: Fetch = credentialFetch(
     baseUrl,
     devBuild,
-    options.fetch ?? ((url, init) => fetch(url, init)),
+    options.fetch ?? humFetch,
   );
   const base = `/api/sites/${encodeURIComponent(siteId)}/audit`;
 

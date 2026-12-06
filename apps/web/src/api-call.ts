@@ -12,8 +12,56 @@ export type Request = (
   | { method: "POST" | "PATCH" | "PUT"; body?: unknown }
 ) & { signal?: AbortSignal };
 
+export type Fetch = typeof fetch;
+
+let writes = 0;
+const writeListeners = new Set<() => void>();
+
+/**
+ * Each answered record write advances the signal, including refusals.
+ * Activity reloads from the signal without a callback from the saving screen.
+ */
+export const writeSignal = {
+  current: (): number => writes,
+  subscribe(listener: () => void): () => void {
+    writeListeners.add(listener);
+    return () => {
+      writeListeners.delete(listener);
+    };
+  },
+};
+
+export function observeWrites(fetchImpl: Fetch): Fetch {
+  return async (input, init) => {
+    const res = await fetchImpl(input, init);
+    const method = (
+      init?.method ?? (input instanceof Request ? input.method : "GET")
+    ).toUpperCase();
+    if (method === "GET" || method === "HEAD") return res;
+
+    // The Undo timer renews every five seconds without changing Activity.
+    const url = input instanceof Request ? input.url : input;
+    if (
+      method === "POST" &&
+      /^\/api\/conflicts\/[^/]+\/undo-hold$/.test(
+        new URL(url, "https://hum.invalid").pathname,
+      )
+    )
+      return res;
+
+    writes += 1;
+    for (const listener of writeListeners) listener();
+    return res;
+  };
+}
+
+/** The one `fetch` the web app reaches Hum with (lint refuses the global). */
+export const humFetch: Fetch = observeWrites((input, init) =>
+  fetch(input, init),
+);
+
 export function createCaller<E>(
-  fetchImpl: typeof fetch,
+  fetchImpl: Fetch,
   parseError: (body: unknown) => E | null,
 ) {
   return async function call<T>(

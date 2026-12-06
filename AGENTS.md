@@ -13,6 +13,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 - Keep route handlers pure: pass I/O in (copy `createApp({ checkDatabase })` in `apps/server/src/app.ts`) so tests use `app.request()` without a network.
 - Put logic a UI needs in a plain `.ts` module and test that (copy `apps/web/src/health.ts`), rather than adding a browser test harness.
 - Biome owns formatting and lint for code and JSON. It skips `proofs/`, Markdown and the generated `packages/tokens/tokens.css`.
+- Phone text is `HumText` (`apps/mobile/src/shell/ui.tsx`). A clamp is `lines={{ normal, large }}` (`Lines` in `shell/layout.ts`), each a count or `"wrap"`, with `large` applying from `largeTextScale`: names wrap there; a count, code, chip or bar item that keeps its line says why on the line above.
 - Colours, type, radius, spacing, shadow and motion come from `@hum/tokens` only: CSS custom properties on web (`var(--bg-sheet)`), `useHumAppearance()` on the phone (`apps/mobile/src/appearance.ts`), which follows the system light/dark and Reduce Motion settings. Never hard-code a hex in an app. Change a value in `DESIGN.md` and `src/tokens.ts` together, then regenerate.
 - The server build emits with `rewriteRelativeImportExtensions`, so `.ts` imports become `.js` in `dist/`.
 
@@ -85,6 +86,8 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 
 ## Rules and what enforces them
 
+The only table of Hum's check rules: each rule and what fails when it is broken. When a correction repeats, fix it at the highest level that works (architecture, then types, then a lint whose error names the fix, then a test) and add its row here. A rule that nothing enforces is a repeat. Drop a row once its mistake can't happen. An exception goes on the offending line with a reason, an expiry date and Ife's approval.
+
 | Rule | Enforced by | Past mistakes |
 | --- | --- | --- |
 | CI must pass on every PR. | The landing writer checks [CI](.github/workflows/ci.yml), which runs `pnpm lint`, `pnpm typecheck`, `pnpm build` and `pnpm test` with PostgreSQL 16. | — |
@@ -92,3 +95,9 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 | The design lead reviews PRs that change screens. The QA lead runs milestone and release checks only. | The landing writer checks the design verdict on screen changes. The milestone and release checklists require QA's verdict. | — |
 | Nothing outside `proofs/` imports from it. | `noRestrictedImports` in [biome.json](biome.json), run by `pnpm lint`. | — |
 | Run pstack `maintain-verification-skill` before each milestone check. | Milestone QA starts after the builder records the maintenance result. | — |
+| A record's Activity reloads when Hum answers a record write. Screens pass no version or counter | Apps reach Hum only through `humFetch` (web `apps/web/src/api-call.ts`, phone `apps/mobile/src/auth/server.ts`), which moves the write signal `useRecordActivity` reads. Undo timer renewals leave the signal alone. `pnpm lint` (`noRestrictedGlobals` refuses `fetch` elsewhere); `pnpm test` (`test/write-signal.test.ts` in web and mobile) | #232, #247, #254 |
+| An audit entry shows words, never a stored value (an id, enum word, ISO time or `true`/`false`) | `AUDIT_COLUMNS` (`apps/server/src/audit-columns.ts`) is the one way a value becomes text. `pnpm test` (`apps/server/test/audit-columns.test.ts` fails on any stored column or allowed value without an entry; `audit.test.ts` scans the trail and CSV for raw values) | #238, #256 |
+| Android Back goes to the screen on top and never leaves Hum from a sub-screen | `useBack()` (`apps/mobile/src/shell/back-handler.ts`) owns the one `BackHandler` listener, ordered by first render. `pnpm lint` (`noRestrictedImports` refuses `BackHandler` elsewhere); `pnpm test` (`apps/mobile/test/back.test.ts`, and `config.test.ts` for the native callback) | #192, #246, #248 |
+| Every signed-in phone destination shows the shell sync pill in its bar. Full-screen edit and capture tasks use their own controls | `ScreenBar`'s required `kind` and no `status` prop (`pnpm typecheck`); `pnpm test` (`apps/mobile/test/sync-pill.test.ts` checks destinations, `FullScreenTask` and who can place `BarPill`) | #241, #263, and #261's work order page |
+| Phone insets come only from `apps/mobile/src/shell/frame.tsx`, and the top inset never sits in a ScrollView's `contentContainerStyle` | `pnpm lint` (`noRestrictedImports`); `pnpm test` (`apps/mobile/test/safe-area.test.ts`) | #234 |
+| Phone text is `HumText`, and every clamp says what it does at large text sizes | `pnpm lint` (no raw `Text`); `pnpm typecheck` (`numberOfLines` refused, `lines` needs `normal` and `large`) | #242, #245, #257, #266 |
