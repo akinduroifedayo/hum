@@ -7,6 +7,7 @@ import {
   MAX_DOCUMENT_NOTE,
 } from "@hum/session";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { humFetch } from "../api-call.ts";
 import type { DocumentsApi } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
 import { contentPath } from "../documents-model.ts";
@@ -289,7 +290,7 @@ function Viewer({ file }: { file: DocumentFile }) {
   useEffect(() => {
     if (view !== "pdf") return;
     const request = new AbortController();
-    void fetch(src, {
+    void humFetch(src, {
       method: "HEAD",
       headers: { range: "bytes=0-0" },
       signal: request.signal,

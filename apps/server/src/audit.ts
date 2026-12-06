@@ -729,7 +729,8 @@ function fieldsOf(
   }
   if (row.table_name === "equipment_flag") return flagFields(row, show);
   if (row.table_name === "media") return mediaFields(row, show);
-  if (DOCUMENT_TABLES.includes(row.table_name)) return documentFields(row);
+  if (DOCUMENT_TABLES.includes(row.table_name))
+    return documentFields(row, show);
   if (row.table_name === "login" && action !== "Email changed") return [];
   if (action === "Access ended" || action === "Access restored") {
     const ended = action === "Access ended";
@@ -923,27 +924,24 @@ function mediaFields(row: Row, show: Show): AuditField[] {
 }
 
 /** A document's title, a version's file and size, a note's text; never the bytes. */
-function documentFields(row: Row): AuditField[] {
+function documentFields(row: Row, show: Show): AuditField[] {
   const values = row.after_value;
-  const field = (name: string, after: unknown): AuditField => ({
-    name,
+  const field = (column: string): AuditField => ({
+    name: columnName(row.table_name, column),
     before: null,
-    after: String(after),
+    after: show(column, values[column]),
   });
   switch (row.table_name) {
     case "document":
-      return row.action === "create" ? [field("Title", values.title)] : [];
+      return row.action === "create" ? [field("title")] : [];
     case "document_version":
       return row.action === "create"
-        ? [
-            field("File", values.file_name),
-            field("Size", fileSizeText(Number(values.byte_size))),
-          ]
+        ? [field("file_name"), field("byte_size")]
         : typeof values.number === "number"
-          ? [field("Version", `v${values.number}`)]
+          ? [field("number")]
           : [];
     case "document_note":
-      return row.action === "create" ? [field("Note", values.note)] : [];
+      return row.action === "create" ? [field("note")] : [];
     default:
       return [];
   }

@@ -220,7 +220,7 @@ export function parseDocumentError(body: unknown): DocumentError | null {
 const id = (value: string) => encodeURIComponent(value);
 
 export function createDocumentsApi(
-  fetchImpl: typeof fetch = (...args) => fetch(...args),
+  fetchImpl: api.Fetch = api.humFetch,
 ): DocumentsApi {
   const call = api.createCaller(fetchImpl, parseDocumentError);
 
