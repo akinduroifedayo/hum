@@ -1062,6 +1062,10 @@ td.wo-muted {
 
 /* Scheduled before WO rule 7 with no day and shift (#157). */
 .wo-needs-schedule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--signal-amber-text);
   font-weight: 600;
+  white-space: nowrap;
 }

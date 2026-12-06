@@ -9,6 +9,7 @@ import {
   type MediaKind,
   mayHere,
   moveFrom,
+  NEEDS_DAY_AND_SHIFT,
   needsDayAndShift,
   type Priority,
   priorities,
@@ -673,6 +674,16 @@ function StatusPill({ status }: { status: WorkOrderStatus }) {
   );
 }
 
+/** Scheduled before WO rule 7 with no day and shift: amber, a triangle and the words. */
+function NeedsSchedule() {
+  return (
+    <span className="wo-needs-schedule">
+      <Icon id="warning" size={14} />
+      {NEEDS_DAY_AND_SHIFT}
+    </span>
+  );
+}
+
 function Views({
   counts,
   shown,
@@ -951,10 +962,12 @@ function WorkOrderList({
                       {words.priority(w.priority)}
                     </td>
                     <td className="wo-row-type">{workTypeLine(w, subTypes)}</td>
-                    <td
-                      className={`wo-row-type${needsDayAndShift(w) ? " wo-needs-schedule" : ""}`}
-                    >
-                      {cells.dayAndShift}
+                    <td className="wo-row-type">
+                      {needsDayAndShift(w) ? (
+                        <NeedsSchedule />
+                      ) : (
+                        cells.dayAndShift
+                      )}
                     </td>
                     <td
                       className={`wo-row-type${w.lead_id === null ? " wo-muted" : ""}`}
@@ -1044,10 +1057,16 @@ function Queue({
                 {[
                   placeCode(w),
                   words.priority(w.priority),
-                  cardDayAndShift(w, plan.shifts),
+                  needsDayAndShift(w) ? null : cardDayAndShift(w, plan.shifts),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
+                {needsDayAndShift(w) ? (
+                  <>
+                    {" · "}
+                    <NeedsSchedule />
+                  </>
+                ) : null}
               </span>
             </button>
           </li>
@@ -1151,13 +1170,7 @@ function WorkOrderSheet({
           <div>
             <dt>{words.dayAndShift}</dt>
             <dd>
-              <span
-                className={
-                  block.needsDayAndShift ? "wo-needs-schedule" : undefined
-                }
-              >
-                {block.dayAndShift}
-              </span>
+              {block.needsDayAndShift ? <NeedsSchedule /> : block.dayAndShift}
               {mark("scheduled_day")}
               {mark("scheduled_shift_id")}
               {block.shiftLine ? (
