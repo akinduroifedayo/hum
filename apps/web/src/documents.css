@@ -119,7 +119,7 @@
   margin: 0;
   color: var(--text-muted);
   font-size: var(--helper-size);
-  line-height: var(--helper-line-height);
+  line-height: max(var(--helper-line-height), 1.333em);
   overflow-wrap: anywhere;
 }
 
