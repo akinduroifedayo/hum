@@ -25,6 +25,7 @@ import {
   parseHoldCommand,
   parseLateChoice,
   parsePriorityChange,
+  parseReadinessCommand,
   parseTimeEntryInput,
   parseWorkOrderMove,
 } from "@hum/session";
@@ -381,6 +382,7 @@ function recordCommand(
     const command =
       parseWorkOrderMove(fields) ??
       parsePriorityChange(fields) ??
+      parseReadinessCommand(fields) ??
       parseHoldCommand(fields);
     return (
       command && {
@@ -395,7 +397,7 @@ function recordCommand(
 
 const COMMAND_SHOWS: Record<string, readonly string[]> = {
   asset: ["state", "location_id", "parent_id", "criticality"],
-  work_order: ["status", "priority"],
+  work_order: ["status", "priority", "readiness"],
 };
 
 const UUID_TEXT =

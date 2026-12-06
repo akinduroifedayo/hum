@@ -1037,6 +1037,7 @@ describe("priority on the phone (#156)", () => {
         to: 1 as const,
         reason: "Fan is overheating",
       },
+      readiness: null,
       made_at: "2026-12-03T10:52:00.000Z",
     };
     assert.equal(

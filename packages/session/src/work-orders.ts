@@ -35,6 +35,14 @@ import {
   type Urgency,
 } from "./work-order-priority.ts";
 import {
+  applyReadiness,
+  permitBlocksStart,
+  type ReadinessCheck,
+  type ReadinessCommand,
+  readinessCommandProblem,
+  readinessOf,
+} from "./work-order-readiness.ts";
+import {
   type HoldCommand,
   type HoldReason,
   type LateTime,
@@ -94,6 +102,8 @@ export interface WorkOrder extends WorkOrderPlan {
   /** When the target counts from: Hum's creation time, or when it was made offline. */
   target_from: string;
   finish_by: string;
+  /** The readiness checks that apply, met or not (#159); none is Ready. */
+  readiness: ReadinessCheck[];
   created_by: string;
   created_at: string;
   version: number;
@@ -161,6 +171,13 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_priority_changed",
   "work_order_locked",
   "work_order_media_uploading",
+  "work_order_permit_not_met",
+  "work_order_readiness_not_applicable",
+  "work_order_readiness_choice_status",
+  "work_order_readiness_needs_person",
+  "work_order_readiness_role_refused",
+  "work_order_readiness_not_assigned",
+  "work_order_readiness_invalid",
   "work_order_move_invalid",
   "work_order_reason_required",
   "work_order_start_status",
@@ -351,6 +368,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     priority_overridden: row.priority_overridden === true,
     target_from: from,
     finish_by: finish,
+    readiness: readinessOf(row.readiness),
     ...workOrderPlanOf(row),
     created_by: createdBy,
     created_at: createdAt,
@@ -648,13 +666,15 @@ export function assetWork<W extends WorkOrder>(
 export interface WorkOrderActor {
   name: string;
   role: Role | null;
+  /** The person's id, stamped on a queued readiness mark. */
+  id?: string;
 }
 
 /** A queued command as a phone shows it before Hum answers. */
 export interface QueuedWorkOrderCommand {
   work_order_id: string;
   change_id: string;
-  command: WorkOrderMove | PriorityChange | HoldCommand;
+  command: WorkOrderMove | PriorityChange | ReadinessCommand | HoldCommand;
   at: string;
 }
 
@@ -669,10 +689,11 @@ export interface QueuedHoldContext {
 }
 
 /**
- * A phone's queued moves, priority changes and holds, shown the way Hum
- * will apply them; one that no longer fits what the phone shows is skipped.
- * `holds` is every hold as shown: the pulled ones, ended or added by the
- * queue (a queued one is `pending`).
+ * A phone's queued moves, priority changes, readiness changes and holds,
+ * shown the way Hum will apply them; one that no longer fits what the phone
+ * shows is skipped, as is a start the permit or lockout check blocks (WO
+ * rule 24). `holds` is every hold as shown: the pulled ones, ended or added
+ * by the queue (a queued one is `pending`).
  */
 export function applyWorkOrderCommands<W extends WorkOrder>(
   orders: readonly W[],
@@ -715,6 +736,20 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
       from_priority: null,
       to_priority: null,
     };
+    if (
+      command.kind === "readiness_applies" ||
+      command.kind === "readiness_mark"
+    ) {
+      if (readinessCommandProblem(order.status, order.readiness, command))
+        continue;
+      order.readiness = applyReadiness(
+        order.readiness,
+        command,
+        { id: actor.id ?? "", name: actor.name, role: actor.role },
+        at,
+      );
+      continue;
+    }
     if (command.kind === "priority") {
       if (isLocked(order.status) || order.priority !== command.from) continue;
       events.push({
@@ -786,6 +821,8 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
     if (order.status !== command.from) continue;
     const to = nextStatus(order.status, command.kind)?.to;
     if (!to) continue;
+    if (command.kind === "start" && permitBlocksStart(order.readiness))
+      continue;
     events.push({
       ...event,
       kind: eventKindOf(order.status, to),

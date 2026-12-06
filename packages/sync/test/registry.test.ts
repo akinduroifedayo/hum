@@ -29,7 +29,7 @@ describe("sync registry", () => {
     ]);
   });
 
-  it("a Planner makes a work order; its status and place are set once, and every move and priority override is a whole command with its role row (#155, #156)", () => {
+  it("a Planner makes a work order; its status and place are set once, and every move, priority override and readiness change is a whole command with its role row (#155, #156, #159)", () => {
     const order = SYNC_REGISTRY.find((t) => t.table === "work_order");
     assert.ok(order && "needs" in order);
     assert.deepEqual(order.ops, ["create", "update", "command"]);
@@ -48,6 +48,7 @@ describe("sync registry", () => {
       "priority",
       "finish_by",
       "target_from",
+      "readiness",
     ])
       assert.ok(!order.writable.includes(owned), owned);
     assert.deepEqual(order.commands, {
@@ -60,6 +61,13 @@ describe("sync registry", () => {
       cancel: "moveBackOrCancelWorkOrders",
       reopen: "closeWorkOrders",
       priority: "overridePriority",
+      readiness_applies: "chooseReadinessChecks",
+      // Any marking row gets a mark in; its own check's row decides.
+      readiness_mark: [
+        "markPartsKittedCheck",
+        "markMachineOrToolsCheck",
+        "markPermitOrLockoutCheck",
+      ],
       hold: "startAndCompleteWork",
       resume: "startAndCompleteWork",
       undo_hold: "startAndCompleteWork",

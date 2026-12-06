@@ -9,6 +9,9 @@ import {
   type PrioritySetting,
   planOf,
   priorities,
+  type ReadinessCheckName,
+  readinessCheckLabels,
+  readinessChecks,
   type SiteCrew,
   type SitePerson,
   type SiteShift,
@@ -38,6 +41,13 @@ import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { critChip } from "../criticality-model.ts";
 import { mediaCopy } from "../media-copy.ts";
 import { markProblem, markReasonError } from "../media-model.ts";
+import { readinessCopy } from "../readiness-copy.ts";
+import {
+  choiceChanges,
+  choiceOf,
+  noteError,
+  startPrompt,
+} from "../readiness-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
@@ -177,6 +187,11 @@ export function WorkOrderDialogs({
       />
     );
   if (dialog.kind === "close") return <CloseDialog {...shared} order={order} />;
+  if (dialog.kind === "start") return <StartDialog {...shared} order={order} />;
+  if (dialog.kind === "readinessChoose")
+    return <ChooseChecksDialog {...shared} order={order} />;
+  if (dialog.kind === "readinessSetBack")
+    return <SetBackDialog {...shared} order={order} check={dialog.check} />;
   if (dialog.kind === "deleteRecording")
     return (
       <DeleteRecordingDialog {...shared} order={order} media={dialog.media} />
@@ -885,6 +900,226 @@ function CloseDialog({ order, ...shared }: Shared & { order: WorkOrder }) {
             disabled={busy || !shared.online}
           >
             {busy ? words.saving : words.closeWorkOrder}
+          </button>
+        </>
+      }
+    />
+  );
+}
+
+/**
+ * Starting a Not ready work order (WO rule 24): a warning naming the unmet
+ * checks, with Start anyway; or, while permit or lockout isn't met, only
+ * the reason it can't start yet.
+ */
+function StartDialog({ order, ...shared }: Shared & { order: WorkOrder }) {
+  const { busy, problem, send } = useSend(shared, order);
+  const prompt = startPrompt(order, codeOf(order));
+  if (prompt.kind === "ready") return null;
+  const held = prompt.kind === "held";
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (held) {
+      shared.onClose();
+      return;
+    }
+    if (!shared.online) return;
+    void send(
+      () => shared.works.move(order.id, { kind: "start", from: order.status }),
+      (moved) => readinessCopy.started(codeOf(moved)),
+    );
+  };
+  return (
+    <Modal
+      width={480}
+      title={prompt.title}
+      intro={prompt.body}
+      busy={busy}
+      onClose={shared.onClose}
+      onSubmit={onSubmit}
+      body={null}
+      note={problem ?? (shared.online || held ? "" : words.noConnectionNote)}
+      actions={
+        held ? (
+          <button type="submit" className="hum-btn hum-btn--primary">
+            {readinessCopy.close}
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={busy}
+              onClick={shared.onClose}
+            >
+              {readinessCopy.dontStart}
+            </button>
+            <button
+              type="submit"
+              className="hum-btn hum-btn--primary"
+              disabled={busy || !shared.online}
+            >
+              {busy ? readinessCopy.saving : readinessCopy.startAnyway}
+            </button>
+          </>
+        )
+      }
+    />
+  );
+}
+
+/** A Planner or Supervisor ticks which readiness checks the work order needs (#159). */
+function ChooseChecksDialog({
+  order,
+  ...shared
+}: Shared & { order: WorkOrder }) {
+  const [ticked, setTicked] = useState(() => choiceOf(order));
+  const { busy, problem, send } = useSend(shared, order);
+  const legendId = useId();
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!shared.online) return;
+    const changes = choiceChanges(order, ticked);
+    if (changes.length === 0) {
+      shared.onClose();
+      return;
+    }
+    void send(
+      async () => {
+        let last: Awaited<
+          ReturnType<WorkOrders["setReadinessApplies"]>
+        > | null = null;
+        for (const change of changes) {
+          last = await shared.works.setReadinessApplies(
+            order.id,
+            change.check,
+            change.applies,
+          );
+          if (!last.ok) return last;
+        }
+        return last as NonNullable<typeof last>;
+      },
+      (saved) => readinessCopy.checksSaved(codeOf(saved)),
+    );
+  };
+  return (
+    <Modal
+      width={480}
+      title={readinessCopy.chooseTitle(codeOf(order))}
+      intro={readinessCopy.chooseIntro}
+      busy={busy}
+      onClose={shared.onClose}
+      onSubmit={onSubmit}
+      body={
+        <fieldset className="wo-checks" aria-labelledby={legendId}>
+          <legend id={legendId} className="sr-only">
+            {readinessCopy.chooseLegend}
+          </legend>
+          {readinessChecks.map((check) => (
+            <label key={check} className="wo-check">
+              <input
+                type="checkbox"
+                checked={ticked[check]}
+                disabled={busy}
+                onChange={(e) =>
+                  setTicked((was) => ({ ...was, [check]: e.target.checked }))
+                }
+              />
+              {readinessCheckLabels[check]}
+            </label>
+          ))}
+        </fieldset>
+      }
+      note={problem ?? (shared.online ? "" : readinessCopy.noConnection)}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            onClick={shared.onClose}
+          >
+            {readinessCopy.cancel}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            disabled={busy || !shared.online}
+          >
+            {busy ? readinessCopy.saving : readinessCopy.saveChecks}
+          </button>
+        </>
+      }
+    />
+  );
+}
+
+/** Sets a check back to not met, with an optional note (#159). */
+function SetBackDialog({
+  order,
+  check,
+  ...shared
+}: Shared & { order: WorkOrder; check: ReadinessCheckName }) {
+  const [note, setNote] = useState("");
+  const { busy, problem, send } = useSend(shared, order);
+  const label = readinessCheckLabels[check];
+  const error = noteError(note);
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!shared.online || error) return;
+    void send(
+      () =>
+        shared.works.markReadiness(
+          order.id,
+          check,
+          false,
+          note.trim() === "" ? null : note.trim(),
+        ),
+      () => readinessCopy.setBackDone(label),
+    );
+  };
+  return (
+    <Modal
+      width={480}
+      title={readinessCopy.setBackTitle(label)}
+      intro={readinessCopy.setBackIntro(codeOf(order))}
+      busy={busy}
+      onClose={shared.onClose}
+      onSubmit={onSubmit}
+      body={
+        <Row
+          label={readinessCopy.note}
+          help={readinessCopy.noteHelp}
+          error={error}
+        >
+          {(control) => (
+            <textarea
+              {...control}
+              className="hum-input at-input asset-reason"
+              value={note}
+              disabled={busy}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          )}
+        </Row>
+      }
+      note={problem ?? (shared.online ? "" : readinessCopy.noConnection)}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            onClick={shared.onClose}
+          >
+            {readinessCopy.cancel}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            disabled={busy || !shared.online || error !== null}
+          >
+            {busy ? readinessCopy.saving : readinessCopy.confirmSetBack}
           </button>
         </>
       }
