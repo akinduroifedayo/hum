@@ -585,8 +585,19 @@ export interface TimeSheet {
 const ms = (iso: string) => Date.parse(iso);
 
 type Mark =
-  | { at: number; kind: "start"; row: WorkOrderTime }
-  | { at: number; kind: "stop"; hold: string | null; reason: StopReason };
+  | { at: number; createdAt: number; kind: "start" }
+  | {
+      at: number;
+      createdAt: number;
+      kind: "stop";
+      hold: string | null;
+      reason: StopReason;
+    };
+
+// A hold can generate a stop with the same effective and creation times
+// as a delayed start. At that tie it must follow the start it closes.
+const markOrder = (mark: Mark): number =>
+  mark.kind === "start" ? 1 : mark.hold === null ? 0 : 2;
 
 /**
  * Each person's time and the time on hold. A person's starts and stops pair
@@ -619,11 +630,16 @@ export function timeSheet(
       const marks: Mark[] = [];
       for (const e of own) {
         if (e.kind === "start" && e.started_at)
-          marks.push({ at: ms(e.started_at), kind: "start", row: e });
+          marks.push({
+            at: ms(e.started_at),
+            createdAt: ms(e.created_at),
+            kind: "start",
+          });
         if (e.kind === "stop" && e.ended_at) {
           if (e.hold_id !== null && undone.has(e.hold_id)) continue;
           marks.push({
             at: ms(e.ended_at),
+            createdAt: ms(e.created_at),
             kind: "stop",
             hold: e.hold_id,
             reason: e.stop_reason ?? (e.hold_id ? "hold" : "stopped_by_me"),
@@ -634,11 +650,17 @@ export function timeSheet(
         if (h.pending)
           marks.push({
             at: ms(h.started_at),
+            createdAt: ms(h.created_at),
             kind: "stop",
             hold: h.id,
             reason: "hold",
           });
-      marks.sort((a, b) => a.at - b.at || (a.kind === "stop" ? -1 : 1));
+      marks.sort(
+        (a, b) =>
+          a.at - b.at ||
+          a.createdAt - b.createdAt ||
+          markOrder(a) - markOrder(b),
+      );
 
       const timers: Array<{
         from: number;

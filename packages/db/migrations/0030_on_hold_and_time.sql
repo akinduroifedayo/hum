@@ -281,22 +281,32 @@ BEGIN
   IF NOT FOUND OR w.site_id <> NEW.site_id THEN
     RAISE EXCEPTION 'work_order_time_invalid';
   END IF;
-  -- Locked work takes only late time a reviewer accepted (WO rule 18).
-  IF w.status IN ('closed', 'cancelled') AND NOT EXISTS (
-    SELECT 1 FROM sync_conflict c
-    WHERE c.route = 'review_queue' AND c.table_name = 'work_order_time'
-      AND c.record_id = NEW.id AND c.client_person_id = NEW.person_id::text
-  ) THEN
-    RAISE EXCEPTION 'work_order_locked';
-  END IF;
-  IF coalesce(NEW.ended_at, NEW.started_at) > clock_timestamp() + interval '5 minutes' THEN
-    RAISE EXCEPTION 'work_order_time_invalid';
-  END IF;
   IF NEW.hold_id IS NOT NULL THEN
     SELECT * INTO h FROM work_order_hold WHERE id = NEW.hold_id;
     IF NOT FOUND OR h.work_order_id <> NEW.work_order_id THEN
       RAISE EXCEPTION 'work_order_time_invalid';
     END IF;
+  END IF;
+  -- Locked work takes only accepted late time and the historical hold
+  -- stop derived from an accepted start in this transaction (WO rule 18).
+  IF w.status IN ('closed', 'cancelled') AND NOT EXISTS (
+    SELECT 1 FROM sync_conflict c
+    WHERE c.route = 'review_queue' AND c.table_name = 'work_order_time'
+      AND c.client_person_id = NEW.person_id::text
+      AND (c.record_id = NEW.id OR (
+        NEW.kind = 'stop' AND h.end_kind IS DISTINCT FROM 'undone'
+        AND NEW.ended_at = h.started_at AND EXISTS (
+          SELECT 1 FROM work_order_time t
+          WHERE t.id = c.record_id AND t.kind = 'start'
+            AND t.work_order_id = NEW.work_order_id AND t.person_id = NEW.person_id
+            AND t.sync_txid = pg_current_xact_id() AND t.started_at < h.started_at
+        )
+      ))
+  ) THEN
+    RAISE EXCEPTION 'work_order_locked';
+  END IF;
+  IF coalesce(NEW.ended_at, NEW.started_at) > clock_timestamp() + interval '5 minutes' THEN
+    RAISE EXCEPTION 'work_order_time_invalid';
   END IF;
   -- Each person logs their own time (WO rule 8); a hold stops anyone's.
   IF NEW.person_id::text <> actor

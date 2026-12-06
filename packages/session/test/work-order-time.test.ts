@@ -411,6 +411,21 @@ describe("time sheet (WO rules 8 and 9)", () => {
     assert.equal(sheet.hold_count, 1);
   });
 
+  it("closes a start at the same time as its hold stop, regardless of input order", () => {
+    const when = at("09:12");
+    const start = entry(DANA, "start", { started_at: when });
+    const stop = entry(DANA, "stop", { ended_at: when }, { hold_id: H1 });
+    for (const entries of [
+      [start, stop],
+      [stop, start],
+    ]) {
+      const sheet = timeSheet(entries, [hold(H1, when, null)], at("10:12"));
+      assert.equal(sheet.people[0]?.running, null);
+      assert.deepEqual(sheet.people[0]?.stopped, { at: when, hold_id: H1 });
+      assert.equal(sheet.worked_ms, 0);
+    }
+  });
+
   it("each stretch keeps why its timer stopped: by the person, switching work orders, or a hold", () => {
     const sheet = timeSheet(
       [

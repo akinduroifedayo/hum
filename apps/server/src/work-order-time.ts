@@ -320,12 +320,10 @@ export async function applyHoldCommand(
 
 /**
  * A person's own time on a work order (WO rule 8): a timer start or stop,
- * or a stretch added by hand. Only ever added, never trimmed, never sent to
- * the Conflict Inbox or the review queue. Online, a timer can't start while
- * the work order is on hold. A start or stop made on a phone that hadn't
- * seen a hold is kept as entered: a start from before the hold is stopped
- * where the hold began, as the hold would have; one made during it runs and
- * reads as logged while on hold; and a stop after the hold's stop stands.
+ * or a stretch added by hand. Entries are add-only; late time reaches
+ * this write path after review. Online, a timer can't start during a hold.
+ * An offline start before a hold stops where the hold began, even if work
+ * has resumed. A start during the hold and a later stop are kept as entered.
  */
 export async function applyTimeEntry(
   tx: ActorTx,
@@ -391,6 +389,9 @@ export async function applyTimeEntry(
   if (entry.kind === "start") {
     if (mine?.running) return { error: "work_order_timer_running" };
     if (open && !options.offline) return { error: "work_order_on_hold" };
+    const stoppingHold = options.offline
+      ? holds.find((h) => h.end_kind !== "undone" && at < h.started_at)
+      : undefined;
     const made = await createRecord<RecordFields & Record<string, unknown>>(
       tx,
       "work_order_time",
@@ -399,14 +400,14 @@ export async function applyTimeEntry(
         started_at: at,
       },
     );
-    if (open && at < open.started_at)
+    if (stoppingHold)
       await createRecord(tx, "work_order_time", {
         site_id: order.site_id,
         work_order_id: workOrderId,
         person_id: personId,
         kind: "stop",
-        ended_at: open.started_at,
-        hold_id: open.id,
+        ended_at: stoppingHold.started_at,
+        hold_id: stoppingHold.id,
         stop_reason: "hold",
       });
     return { time: readTime(made) };
