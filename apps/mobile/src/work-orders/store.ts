@@ -89,12 +89,14 @@ export function workOrdersOf(
     if (record.site_id !== siteId) continue;
     const at = made.get(record.id) ?? new Date(0).toISOString();
     const urgency = record.data.urgency;
-    const asset = assets.find((a) => a.id === record.data.asset_id);
     const given =
       record.version === 0 && isUrgency(urgency)
         ? priorityOf(
             setting.priority_table,
-            priorityLevel(asset?.criticality ?? null),
+            priorityLevel(
+              assets.find((a) => a.id === record.data.asset_id)?.criticality ??
+                null,
+            ),
             urgency,
           )
         : null;
