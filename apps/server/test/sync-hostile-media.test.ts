@@ -392,6 +392,10 @@ test("a phone lost mid-upload: its files are marked Missing so Close goes throug
         location_id: hall.id,
         title: "Seal jaw heater",
         work_type: "breakdown",
+        urgency: "normal",
+        priority: 3,
+        target_from: new Date(),
+        finish_by: new Date(Date.now() + 7 * 24 * 3600 * 1000),
       })
     ).id as string;
   });
