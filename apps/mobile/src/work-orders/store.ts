@@ -15,6 +15,7 @@ import {
   type NewWorkOrder,
   nextStatus,
   optionalText,
+  type PersonStopReason,
   type PlanChanges,
   type PlanProblem,
   type PriorityChange,
@@ -571,14 +572,16 @@ export type TimeResult =
 
 /**
  * Queues the person's own time: a timer start or stop at the phone's time,
- * or a stretch added by hand (only ever added, never trimmed).
+ * or a stretch added by hand (only ever added, never trimmed). A stop says
+ * why: by the person, unless they switched to another work order (#161).
  */
 export function logTime(
   store: DeviceStore,
   order: { id: string; site_id: string },
   personId: string,
   entry:
-    | { kind: "start" | "stop"; at: string }
+    | { kind: "start"; at: string }
+    | { kind: "stop"; at: string; reason?: PersonStopReason }
     | { kind: "manual"; started_at: string; ended_at: string },
 ): TimeResult {
   const fields: Record<string, Json> =
@@ -586,7 +589,7 @@ export function logTime(
       ? { started_at: entry.started_at, ended_at: entry.ended_at }
       : entry.kind === "start"
         ? { started_at: entry.at }
-        : { ended_at: entry.at };
+        : { ended_at: entry.at, stop_reason: entry.reason ?? "stopped_by_me" };
   if (entry.kind === "manual") {
     const length = Date.parse(entry.ended_at) - Date.parse(entry.started_at);
     if (!(length > 0 && length <= 24 * 60 * 60 * 1000))

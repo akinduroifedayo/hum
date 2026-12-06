@@ -374,6 +374,18 @@ test("offline time that overlaps a hold is kept exactly as entered and reads as 
   assert.equal(marco?.running, null, "the hold stopped his earlier start");
   assert.equal(marco?.stopped?.hold_id, holdId);
   assert.ok(marco?.intervals.some((i) => i.manual && i.while_on_hold));
+  assert.deepEqual(
+    now.time
+      .filter((e) => e.kind === "stop")
+      .map((e) => [e.person_id === s.dana ? "dana" : "marco", e.stop_reason])
+      .sort(),
+    [
+      ["dana", "hold"],
+      ["dana", "stopped_by_me"],
+      ["marco", "hold"],
+    ],
+    "a stop Hum writes for a hold says hold; the phone's own says by them",
+  );
   // The Activity says so too, for the time that overlaps the hold.
   assert.deepEqual(await s.activity(), [
     "Timer started",
@@ -505,4 +517,33 @@ test("late offline time (after Close or Cancel, or after access ended) goes to t
     "SELECT 1 FROM sync_conflict WHERE route = 'conflict_inbox'",
   );
   assert.equal(inbox.rowCount, 0, "never the Conflict Inbox");
+});
+
+test("a phone's timer stop carries why it stopped; a phone can't claim a hold or Complete stopped it (#161)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  await s.time(s.dana, { kind: "start", started_at: ago(60) });
+  for (const stop_reason of ["hold", "completed", "lunch"]) {
+    const refused = await s.time(
+      s.dana,
+      { kind: "stop", ended_at: ago(40), stop_reason },
+      { made_offline: true },
+    );
+    assert.equal(refused.outcome, "refused", stop_reason);
+  }
+  const switched = await s.time(
+    s.dana,
+    { kind: "stop", ended_at: ago(30), stop_reason: "switched" },
+    { made_offline: true },
+  );
+  assert.equal(switched.outcome, "applied");
+  const now = await s.read();
+  assert.deepEqual(
+    now.time.filter((e) => e.kind === "stop").map((e) => e.stop_reason),
+    ["switched"],
+  );
+  assert.deepEqual(await s.activity(), [
+    "Timer started",
+    "Timer paused for another work order",
+  ]);
 });

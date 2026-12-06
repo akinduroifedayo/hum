@@ -264,6 +264,7 @@ export async function applyHoldCommand(
         kind: "stop",
         ended_at: [person.running, startedAt].sort()[1],
         hold_id: command.hold_id,
+        stop_reason: "hold",
       });
     }
     await updateRecord(tx, "work_order", id, { status: "on_hold" });
@@ -406,6 +407,7 @@ export async function applyTimeEntry(
         kind: "stop",
         ended_at: open.started_at,
         hold_id: open.id,
+        stop_reason: "hold",
       });
     return { time: readTime(made) };
   }
@@ -425,6 +427,7 @@ export async function applyTimeEntry(
     {
       ...fields,
       ended_at: ended,
+      stop_reason: entry.reason ?? "stopped_by_me",
     },
   );
   return { time: readTime(made) };

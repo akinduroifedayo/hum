@@ -253,4 +253,30 @@ describe("on hold on the phone, with no signal (#158)", () => {
     assert.equal(change?.table, "work_order_time");
     assert.equal(change?.fields.person_id, DANA);
   });
+
+  it("queues a stop with why it stopped: by the person unless they switched work orders (#161)", () => {
+    const store = phone();
+    logTime(store, order(store), MARCO, { kind: "stop", at: at("09:00") });
+    assert.equal(
+      store.outbox().at(-1)?.change.fields.stop_reason,
+      "stopped_by_me",
+    );
+    logTime(store, order(store), MARCO, {
+      kind: "start",
+      at: at("09:10"),
+    });
+    logTime(store, order(store), MARCO, {
+      kind: "stop",
+      at: at("09:20"),
+      reason: "switched",
+    });
+    assert.equal(store.outbox().at(-1)?.change.fields.stop_reason, "switched");
+    const marco = timeSheetOf(store, ORDER, [], at("10:00")).people.find(
+      (p) => p.person_id === MARCO,
+    );
+    assert.deepEqual(
+      marco?.intervals.map((i) => i.stop_reason),
+      ["stopped_by_me", "switched"],
+    );
+  });
 });

@@ -192,7 +192,14 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     table: "work_order_time",
     scope: "site_id",
     ops: ["create"],
-    writable: ["work_order_id", "person_id", "kind", "started_at", "ended_at"],
+    writable: [
+      "work_order_id",
+      "person_id",
+      "kind",
+      "started_at",
+      "ended_at",
+      "stop_reason",
+    ],
     needs: "startAndCompleteWork",
   },
   {

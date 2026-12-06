@@ -49,6 +49,8 @@ function entry(
     started_at: times.started_at ?? null,
     ended_at: times.ended_at ?? null,
     hold_id: null,
+    stop_reason:
+      kind === "stop" ? (extra.hold_id ? "hold" : "stopped_by_me") : null,
     created_by: person,
     created_at: times.ended_at ?? times.started_at ?? at("00:00"),
     ...extra,
@@ -335,6 +337,24 @@ describe("who logs time (WO rule 8)", () => {
     );
     assert.equal(parseTimeEntryInput({ kind: "pause" }), null);
   });
+
+  it("reads why a person stopped their own timer: by them, or switching work orders; Hum alone writes hold and completed", () => {
+    assert.deepEqual(parseTimeEntryInput({ kind: "stop" }), { kind: "stop" });
+    assert.deepEqual(
+      parseTimeEntryInput({ kind: "stop", reason: "switched" }),
+      { kind: "stop", reason: "switched" },
+    );
+    assert.deepEqual(
+      parseTimeEntryInput({ kind: "stop", reason: "stopped_by_me" }),
+      { kind: "stop", reason: "stopped_by_me" },
+    );
+    for (const reason of ["hold", "completed", "lunch", null])
+      assert.equal(parseTimeEntryInput({ kind: "stop", reason }), null);
+    assert.equal(
+      parseTimeEntryInput({ kind: "start", reason: "switched" }),
+      null,
+    );
+  });
 });
 
 describe("time sheet (WO rules 8 and 9)", () => {
@@ -389,6 +409,45 @@ describe("time sheet (WO rules 8 and 9)", () => {
     assert.equal(minutes(sheet.worked_ms), 72 + 42);
     assert.equal(minutes(sheet.hold_ms), 60, "the open hold counts to now");
     assert.equal(sheet.hold_count, 1);
+  });
+
+  it("each stretch keeps why its timer stopped: by the person, switching work orders, or a hold", () => {
+    const sheet = timeSheet(
+      [
+        entry(DANA, "start", { started_at: at("07:00") }),
+        entry(
+          DANA,
+          "stop",
+          { ended_at: at("07:30") },
+          { stop_reason: "stopped_by_me" },
+        ),
+        entry(DANA, "start", { started_at: at("08:00") }),
+        entry(
+          DANA,
+          "stop",
+          { ended_at: at("08:30") },
+          { stop_reason: "switched" },
+        ),
+        entry(DANA, "start", { started_at: at("09:00") }),
+        entry(
+          DANA,
+          "stop",
+          { ended_at: at("09:12") },
+          { hold_id: H1, created_by: PRIYA, stop_reason: "hold" },
+        ),
+        entry(DANA, "manual", {
+          started_at: at("06:00"),
+          ended_at: at("06:30"),
+        }),
+      ],
+      [hold(H1, at("09:12"), at("09:40"))],
+      at("10:00"),
+    );
+    const dana = sheet.people.find((p) => p.person_id === DANA);
+    assert.deepEqual(
+      dana?.intervals.map((i) => i.stop_reason),
+      [null, "stopped_by_me", "switched", "hold"],
+    );
   });
 
   it("an undone hold's stops no longer count: the timers run on with no gap", () => {
@@ -482,5 +541,14 @@ describe("time sheet (WO rules 8 and 9)", () => {
     const time = entry(DANA, "start", { started_at: at("08:00") });
     assert.deepEqual(workOrderTimeOf(time), time);
     assert.equal(workOrderTimeOf({ ...time, kind: "pause" }), null);
+    const stop = entry(
+      DANA,
+      "stop",
+      { ended_at: at("09:00") },
+      { stop_reason: "switched" },
+    );
+    assert.deepEqual(workOrderTimeOf(stop), stop);
+    assert.equal(workOrderTimeOf({ ...stop, stop_reason: "lunch" }), null);
+    assert.equal(workOrderTimeOf({ ...stop, stop_reason: null }), null);
   });
 });

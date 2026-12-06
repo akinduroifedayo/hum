@@ -634,14 +634,26 @@ export function createSyncService({
     change: Change,
     late: boolean,
   ): Promise<Receipt> {
-    const { work_order_id, person_id, kind, started_at, ended_at } =
-      change.fields;
+    const {
+      work_order_id,
+      person_id,
+      kind,
+      started_at,
+      ended_at,
+      stop_reason,
+    } = change.fields;
     const parsed =
-      kind === "manual"
+      kind === "manual" && stop_reason === undefined
         ? parseTimeEntryInput({ kind, started_at, ended_at })
-        : kind === "start" || kind === "stop"
-          ? { kind: kind as "start" | "stop" }
-          : null;
+        : kind === "start" && stop_reason === undefined
+          ? parseTimeEntryInput({ kind })
+          : kind === "stop"
+            ? parseTimeEntryInput(
+                stop_reason === undefined
+                  ? { kind }
+                  : { kind, reason: stop_reason },
+              )
+            : null;
     const at = kind === "start" ? started_at : ended_at;
     if (
       !parsed ||

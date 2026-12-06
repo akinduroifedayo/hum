@@ -284,6 +284,10 @@ test("putting on hold stops every running timer, counts hold time apart, and res
       [s.id("Marco"), hold?.id, s.id("Dana")],
     ].sort(),
   );
+  assert.deepEqual(
+    stops.map((e) => e.stop_reason),
+    ["hold", "hold"],
+  );
   const sheet = s.sheet(held.body);
   for (const p of sheet.people) {
     assert.equal(p.running, null);
@@ -505,5 +509,52 @@ test("putting Approved or Planned work on hold is a Planner's, as moving it forw
     resumed.body.time?.length ?? 0,
     0,
     "no timer on work not started",
+  );
+});
+
+test("a timer stop keeps why it stopped: by the person, or switching work orders; the trail says which (#161)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const wo = await s.inProgress();
+  const time = (body: unknown) =>
+    s.call("Dana", "POST", `/api/work-orders/${wo}/time`, body);
+
+  assert.equal((await time({ kind: "start" })).status, 201);
+  const own = await time({ kind: "stop" });
+  assert.equal(own.status, 201);
+  assert.equal((await time({ kind: "start" })).status, 201);
+  const switched = await time({ kind: "stop", reason: "switched" });
+  assert.equal(switched.status, 201);
+  for (const reason of ["hold", "completed"])
+    assert.equal((await time({ kind: "stop", reason })).status, 400, reason);
+
+  const rows = await s.h.pool.query(
+    `SELECT stop_reason FROM work_order_time
+     WHERE work_order_id = $1 AND kind = 'stop' ORDER BY ended_at, created_at`,
+    [wo],
+  );
+  assert.deepEqual(
+    rows.rows.map((r) => r.stop_reason),
+    ["stopped_by_me", "switched"],
+  );
+  const detail = await s.call("Dana", "GET", `/api/work-orders/${wo}`);
+  assert.deepEqual(
+    s.sheet(detail.body).people[0]?.intervals.map((i) => i.stop_reason),
+    ["stopped_by_me", "switched"],
+  );
+
+  const trail = await s.call(
+    "Admin",
+    "GET",
+    `/api/sites/${s.site.id}/audit?table=work_order&record=${wo}`,
+  );
+  const actions = (
+    (trail.body as unknown as { entries?: Array<{ action: string }> })
+      .entries ?? []
+  ).map((e) => e.action);
+  assert.ok(actions.includes("Timer stopped"), actions.join(", "));
+  assert.ok(
+    actions.includes("Timer paused for another work order"),
+    actions.join(", "),
   );
 });

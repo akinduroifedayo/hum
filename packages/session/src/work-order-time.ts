@@ -370,6 +370,24 @@ export function openHold<H extends WorkOrderHold>(
 export const timeKinds = ["start", "stop", "manual"] as const;
 export type TimeKind = (typeof timeKinds)[number];
 
+/**
+ * Why a timer stopped (#161, product lead): the person stopped it, they
+ * started their timer on another work order, a hold stopped it, or
+ * Complete did. A person sends only the first two; Hum writes the others.
+ */
+export const stopReasons = [
+  "stopped_by_me",
+  "switched",
+  "hold",
+  "completed",
+] as const;
+export type StopReason = (typeof stopReasons)[number];
+export const personStopReasons = [
+  "stopped_by_me",
+  "switched",
+] as const satisfies readonly StopReason[];
+export type PersonStopReason = (typeof personStopReasons)[number];
+
 export interface WorkOrderTime {
   id: string;
   site_id: string;
@@ -381,6 +399,8 @@ export interface WorkOrderTime {
   ended_at: string | null;
   /** The hold that stopped this timer, or the resume that started it. */
   hold_id: string | null;
+  /** Why a stop stopped the timer; null on a start or time added by hand. */
+  stop_reason: StopReason | null;
   /** Who wrote it: the person, or whoever put it on hold for a hold's stop. */
   created_by: string;
   created_at: string;
@@ -396,7 +416,9 @@ export function workOrderTimeOf(row: unknown): WorkOrderTime | null {
   const created = time(row.created_at);
   const started = time(row.started_at);
   const ended = time(row.ended_at);
+  const reason = stopReasons.find((r) => r === row.stop_reason) ?? null;
   if (
+    (kind === "stop") !== (reason !== null) ||
     !timeId ||
     !site ||
     !order ||
@@ -417,6 +439,7 @@ export function workOrderTimeOf(row: unknown): WorkOrderTime | null {
     started_at: kind === "stop" ? null : started,
     ended_at: kind === "start" ? null : ended,
     hold_id: id(row.hold_id),
+    stop_reason: reason,
     created_by: row.created_by,
     created_at: created,
   };
@@ -477,7 +500,8 @@ export function lateTimeOf(row: unknown): LateTime | null {
 export const MAX_TIME_ENTRY_MS = 24 * 60 * 60 * 1000;
 
 export type TimeEntryInput =
-  | { kind: "start" | "stop"; at?: string }
+  | { kind: "start"; at?: string }
+  | { kind: "stop"; at?: string; reason?: PersonStopReason }
   | { kind: "manual"; started_at: string; ended_at: string };
 
 /**
@@ -487,8 +511,13 @@ export type TimeEntryInput =
 export function parseTimeEntryInput(value: unknown): TimeEntryInput | null {
   if (!isObject(value)) return null;
   const { kind } = value;
-  if (kind === "start" || kind === "stop")
-    return exactKeys(value, ["kind"]) ? { kind } : null;
+  if (kind === "start" || kind === "stop") {
+    if (exactKeys(value, ["kind"])) return { kind };
+    const reason = personStopReasons.find((r) => r === value.reason);
+    return kind === "stop" && reason && exactKeys(value, ["kind", "reason"])
+      ? { kind, reason }
+      : null;
+  }
   if (
     kind !== "manual" ||
     !exactKeys(value, ["kind", "started_at", "ended_at"])
@@ -528,6 +557,8 @@ export interface TimeInterval {
   manual: boolean;
   /** The hold that stopped this timer, if one did. */
   stopped_by_hold: string | null;
+  /** Why the timer stopped; null while it runs and on time added by hand. */
+  stop_reason: StopReason | null;
   /** It overlaps a hold: kept exactly as entered, never trimmed (#158). */
   while_on_hold: boolean;
 }
@@ -555,7 +586,7 @@ const ms = (iso: string) => Date.parse(iso);
 
 type Mark =
   | { at: number; kind: "start"; row: WorkOrderTime }
-  | { at: number; kind: "stop"; hold: string | null };
+  | { at: number; kind: "stop"; hold: string | null; reason: StopReason };
 
 /**
  * Each person's time and the time on hold. A person's starts and stops pair
@@ -591,18 +622,29 @@ export function timeSheet(
           marks.push({ at: ms(e.started_at), kind: "start", row: e });
         if (e.kind === "stop" && e.ended_at) {
           if (e.hold_id !== null && undone.has(e.hold_id)) continue;
-          marks.push({ at: ms(e.ended_at), kind: "stop", hold: e.hold_id });
+          marks.push({
+            at: ms(e.ended_at),
+            kind: "stop",
+            hold: e.hold_id,
+            reason: e.stop_reason ?? (e.hold_id ? "hold" : "stopped_by_me"),
+          });
         }
       }
       for (const h of counted)
         if (h.pending)
-          marks.push({ at: ms(h.started_at), kind: "stop", hold: h.id });
+          marks.push({
+            at: ms(h.started_at),
+            kind: "stop",
+            hold: h.id,
+            reason: "hold",
+          });
       marks.sort((a, b) => a.at - b.at || (a.kind === "stop" ? -1 : 1));
 
       const timers: Array<{
         from: number;
         to: number | null;
         hold: string | null;
+        reason: StopReason | null;
       }> = [];
       let running: number | null = null;
       for (const m of marks) {
@@ -615,6 +657,7 @@ export function timeSheet(
             from: running,
             to: Math.max(m.at, running),
             hold: m.hold,
+            reason: m.reason,
           });
           running = null;
           continue;
@@ -628,10 +671,11 @@ export function timeSheet(
         ) {
           last.to = m.at;
           last.hold = null;
+          last.reason = m.reason;
         }
       }
       if (running !== null)
-        timers.push({ from: running, to: null, hold: null });
+        timers.push({ from: running, to: null, hold: null, reason: null });
 
       const intervals: TimeInterval[] = [
         ...timers.map((t) => ({
@@ -639,6 +683,7 @@ export function timeSheet(
           ended_at: t.to === null ? null : new Date(t.to).toISOString(),
           manual: false,
           stopped_by_hold: t.hold,
+          stop_reason: t.reason,
           while_on_hold: onHold(t.from, t.to ?? nowMs),
         })),
         ...own
@@ -648,6 +693,7 @@ export function timeSheet(
             ended_at: e.ended_at as string,
             manual: true,
             stopped_by_hold: null,
+            stop_reason: null,
             while_on_hold: onHold(
               ms(e.started_at as string),
               ms(e.ended_at as string),

@@ -720,6 +720,12 @@ export const AUDIT_COLUMNS = {
     }),
     started_at: siteTime("From"),
     ended_at: siteTime("To"),
+    stop_reason: oneOf("Why it stopped", {
+      stopped_by_me: "Stopped by them",
+      switched: "Switched to another work order",
+      hold: "Put on hold",
+      completed: "Completed",
+    }),
   },
   work_order: {
     ...RECORD,

@@ -1229,9 +1229,12 @@ function actionOf(row: Row, viewer: Viewer): string {
       const onHold = row.while_on_hold ? " · logged while on hold" : "";
       if (after.kind === "start") return `Timer started${onHold}`;
       if (after.kind === "manual") return `Time added${onHold}`;
-      return after.hold_id
-        ? "Timer stopped by On hold"
-        : `Timer stopped${onHold}`;
+      if (after.stop_reason === "hold" || after.hold_id)
+        return "Timer stopped by On hold";
+      if (after.stop_reason === "switched")
+        return `Timer paused for another work order${onHold}`;
+      if (after.stop_reason === "completed") return "Timer stopped by Complete";
+      return `Timer stopped${onHold}`;
     }
     case "site_shift":
     case "site_crew": {

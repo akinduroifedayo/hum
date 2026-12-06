@@ -246,6 +246,11 @@ CREATE TABLE work_order_time (
   -- A stop a hold made, or a start a resume made.
   hold_id uuid REFERENCES work_order_hold (id),
   CHECK (hold_id IS NULL OR kind <> 'manual'),
+  -- Why a stop stopped the timer (#161): the person, switching to another
+  -- work order, a hold (its stops name the hold), or Complete.
+  stop_reason text CHECK (stop_reason IN ('stopped_by_me', 'switched', 'hold', 'completed')),
+  CHECK ((kind = 'stop') = (stop_reason IS NOT NULL)),
+  CHECK (kind <> 'stop' OR (stop_reason = 'hold') = (hold_id IS NOT NULL)),
   version integer NOT NULL DEFAULT 1,
   field_versions jsonb NOT NULL DEFAULT '{}'::jsonb,
   sync_seq bigint NOT NULL DEFAULT 0,
