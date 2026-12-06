@@ -1,0 +1,260 @@
+{
+  "source": "DESIGN.md › Motion (#296, PR #299) · R9 motion pass on B Enamel plate · durations in ms",
+  "easing": {
+    "humOut": "cubic-bezier(0.23, 1, 0.32, 1)",
+    "humInOut": "cubic-bezier(0.65, 0, 0.35, 1)",
+    "drawer": "cubic-bezier(0.32, 0.72, 0, 1)"
+  },
+  "tempo": {
+    "instant": 0,
+    "press": 120,
+    "label": 150,
+    "quick": 200,
+    "base": 280,
+    "open": 320,
+    "back": 240,
+    "slow": 500,
+    "reveal": 900,
+    "exitRatio": 0.75
+  },
+  "springs": {
+    "settle": {
+      "duration": 400,
+      "dampingRatio": 1.0,
+      "stiffness": 246.7,
+      "damping": 31.4,
+      "mass": 1
+    },
+    "sheet": {
+      "duration": 300,
+      "dampingRatio": 0.8,
+      "stiffness": 438.6,
+      "damping": 33.5,
+      "mass": 1,
+      "overshootClamping": true,
+      "dismissOffset": 0.45,
+      "dismissVelocityPxPerS": 500
+    },
+    "drop": {
+      "duration": 280,
+      "dampingRatio": 0.9,
+      "stiffness": 503.5,
+      "damping": 40.4,
+      "mass": 1,
+      "velocityHandoff": true
+    },
+    "snapBack": {
+      "duration": 300,
+      "dampingRatio": 0.85,
+      "stiffness": 438.6,
+      "damping": 35.6,
+      "mass": 1,
+      "commitAt": 0.82
+    },
+    "_note": "Expo/Reanimated duration + dampingRatio. Physics equivalents for mass 1: stiffness = (2*pi/T)^2, damping = 2*zeta*sqrt(stiffness)."
+  },
+  "moments": {
+    "press": {
+      "scale": 0.97,
+      "duration": 120,
+      "easing": "humOut",
+      "release": "settle"
+    },
+    "lift": {
+      "duration": 150,
+      "easing": "humOut",
+      "scale": 1.03,
+      "rotateDeg": -2,
+      "shadow": "drag",
+      "becomesVioletPlate": true,
+      "tracking": "1:1"
+    },
+    "drop": {
+      "spring": "drop",
+      "colourBack": 200,
+      "placeholderCollapse": {
+        "duration": 200,
+        "easing": "humOut",
+        "toScale": 0.94
+      },
+      "totalsBarsPills": 0
+    },
+    "openRecord": {
+      "sharedElement": 320,
+      "easing": "humInOut",
+      "whiteToViolet": 160,
+      "newContentFade": 160,
+      "contentDelay": 80,
+      "contentFade": 160,
+      "oldScreenOut": 120,
+      "back": 240,
+      "swipeBackCommit": 0.4
+    },
+    "activityRowEnter": {
+      "duration": 200,
+      "riseY": 8,
+      "easing": "humOut",
+      "siblings": "settle"
+    },
+    "offlineNote": {
+      "in": 240,
+      "out": 180,
+      "slideY": 8,
+      "easing": "humOut",
+      "platesMakeRoom": "settle",
+      "pillAndCount": 0
+    },
+    "slideToComplete": {
+      "tracking": "1:1",
+      "commitAt": 0.82,
+      "haptic": "impactAsync(Medium)",
+      "release": "snapBack",
+      "receiptCrossfade": 150
+    },
+    "segmentThumb": {
+      "spring": "settle"
+    },
+    "popover": {
+      "in": 200,
+      "out": 150,
+      "fromScale": 0.96,
+      "origin": "trigger"
+    },
+    "toast": {
+      "in": 200,
+      "out": 150,
+      "riseY": 8,
+      "holdMs": 4000,
+      "replaceDelay": 80,
+      "announce": "polite"
+    },
+    "labelSwap": {
+      "crossfade": 150
+    },
+    "plateSceneBuild": {
+      "total": 560,
+      "disc": {
+        "at": 0,
+        "duration": 200
+      },
+      "machine": {
+        "at": 80,
+        "duration": 280,
+        "riseY": 8
+      },
+      "figures": {
+        "at": 200,
+        "duration": 280,
+        "riseY": 6,
+        "staggerMs": 60,
+        "max": 3
+      },
+      "accent": {
+        "at": 440,
+        "duration": 120
+      },
+      "oncePerViewPerSession": true
+    },
+    "longWaitLoader": {
+      "showAfterMs": 2000,
+      "in": 200,
+      "out": 150,
+      "crossfadeEvery": 1200,
+      "crossfade": 200,
+      "progress": "steps"
+    }
+  },
+  "keyMoments": {
+    "scanTag": {
+      "total": 600,
+      "lock": [0, 200],
+      "haptic": 200,
+      "labelToVioletPlate": [240, 320],
+      "platesBelow": [320, 160],
+      "plateContent": [440, 120]
+    },
+    "completeOffline": {
+      "total": 3400,
+      "offlineNoteIn": [0, 240],
+      "commit": 900,
+      "receipt": [900, 150],
+      "activityRow": [900, 200],
+      "siblings": [900, 400],
+      "offlineNoteOut": [1700, 180],
+      "uploading0of2": 1700,
+      "uploading1of2": 2000,
+      "syncedAfterVerify": 2900
+    },
+    "lockAndMove": {
+      "total": 2500,
+      "lockSwap": 120,
+      "thumb": [120, 400],
+      "toast": [200, 200],
+      "lift": [1300, 150],
+      "drop": [1900, 280],
+      "placeholder": [1900, 200],
+      "factSwaps": 1900
+    },
+    "openRecord": {
+      "total": 480,
+      "press": [0, 120],
+      "sharedElement": [120, 320],
+      "oldOut": [120, 120],
+      "platesBelow": [200, 160],
+      "newContent": [280, 160]
+    },
+    "loadingEmpty": {
+      "total": 4800,
+      "skeletonUntil": 2000,
+      "loaderIn": [2000, 200],
+      "machineSwap": 3200,
+      "loaderOut": [4000, 150],
+      "sceneBuild": [4000, 560]
+    }
+  },
+  "neverAnimate": [
+    "status pills",
+    "readiness",
+    "sync state",
+    "lifecycle stepper",
+    "counts",
+    "hours",
+    "totals",
+    "capacity bars",
+    "clocks",
+    "readings",
+    "list order on J/K",
+    "⌘K",
+    "1/2 hotkeys",
+    "tab switches"
+  ],
+  "uploading": "count + fill bar that steps per item; no pulse",
+  "reducedMotion": {
+    "fade": 200,
+    "pressScale": 1,
+    "dragTracks1to1": true,
+    "dropInstant": true,
+    "plateScene": "one 200ms fade first time, none after",
+    "loader": "one still machine",
+    "nativeStack": "fade",
+    "factSwapsAndHaptics": "unchanged"
+  },
+  "shadows": {
+    "plate": {
+      "light": "0 1px 2px rgba(26, 16, 51, 0.06), 0 8px 24px rgba(26, 16, 51, 0.07)",
+      "dark": "0 0 0 1px rgba(238, 228, 255, 0.06)"
+    },
+    "raised": {
+      "light": "0 2px 4px rgba(26, 16, 51, 0.10), 0 16px 40px rgba(26, 16, 51, 0.16)",
+      "dark": "0 0 0 1px rgba(238, 228, 255, 0.14), 0 16px 40px rgba(0, 0, 0, 0.5)"
+    },
+    "drag": {
+      "light": "0 18px 40px rgba(26, 16, 51, 0.35)",
+      "dark": "raised"
+    },
+    "scrim": {
+      "light": "rgba(26, 16, 51, 0.36)",
+      "dark": "rgba(0, 0, 0, 0.56)"
+    }
+  }
+}

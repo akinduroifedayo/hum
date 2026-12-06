@@ -215,7 +215,7 @@ Hum v3 (`Enamel plate`) replaces v2 `Quiet Flow` (Ife's decision, 2026-12-06, ti
 - **Dark:** a role-mapped "neutral night" theme that starts from Porcelain 950 (`#100D16` ground, `#1D1828` plates). Never an invert.
 - **Sources of truth:**
   - R9 · B Enamel plate (canonical, picked by Ife 2026-12-06): `https://app.paper.design/file/01M94D77R5C1MAYGNJZAHBYC56/p-5-0`, sheets 83–92 (screens, light and dark), 95 (system), 96 (motion), 97 (states, long text, responsive, 200%).
-  - Builder hand-off pack: `OpenBot/Shared/Hum/brand/r9/handoff/` (exports, motion numbers, Plate SVGs, token table).
+  - Design reference: [`docs/design/enamel-plate/`](docs/design/enamel-plate/README.md) (B boards, motion numbers, token table, contrast pairs).
   - Brand: `BRAND.md` (logo, Violet Enamel colour roles, type, icons, Plate illustration, motion tempo).
   - Superseded, kept for history: v2 Quiet Flow `https://app.paper.design/file/01M8VRSAAEZQM9P541T8T9117T`.
 
@@ -236,7 +236,7 @@ Three families with three jobs. **Brand** (Violet Enamel, locked in `BRAND.md`) 
 
 ### Verified WCAG Contrast Matrix (Light Daylight & Neutral Night Dark)
 
-Ratios are WCAG 2.x, computed from the token values below (`r9/handoff/contrast-pairs.json` lists all 41 pairs). Text pairs meet AA (4.5:1); non-text pairs (lines, rings, status graphics) meet 3:1.
+Ratios are WCAG 2.x, computed from the token values below ([`contrast-pairs.json`](docs/design/enamel-plate/contrast-pairs.json) lists all 41 pairs). Text pairs meet AA (4.5:1); non-text pairs (lines, rings, status graphics) meet 3:1.
 
 | Semantic CSS Var | Expo `theme` Key | Light Value (Contrast) | Dark Value (Contrast) | Role |
 |---|---|---|---|---|
@@ -486,7 +486,7 @@ Letter-spacing is `0` on every role (Barlow is already condensed). Weights the n
 
 ### Motion: "plates have mass; facts don't move"
 
-Only plates move. Numbers, words and pills never tween. One authored move per screen, and it belongs to the violet plate. Exits run at 75% of the entrance, all at once. No stagger on app lists. Nothing loops for attention. Numbers for code live in `r9/handoff/motion-spec.json`; `r9/handoff/motion-spec.md` adds the FLIP rules, spring sampling for web and the five key-moment timelines (R9 sheets 99–104, B). Both carry the numbers below; if they ever disagree, this file wins.
+Only plates move. Numbers, words and pills never tween. One authored move per screen, and it belongs to the violet plate. Exits run at 75% of the entrance, all at once. No stagger on app lists. Nothing loops for attention. Numbers for code live in [`motion-spec.json`](docs/design/enamel-plate/motion-spec.json); [`motion-spec.md`](docs/design/enamel-plate/motion-spec.md) adds the FLIP rules, spring sampling for web and the five key-moment timelines (R9 sheets 99–104, B). Both carry the numbers below; if they ever disagree, this file wins.
 
 **Tempo (from `BRAND.md`):** `0` facts · `120ms` press, toggles, icon swaps · `150ms` label or icon crossfade (never a status) · `200ms` menus, tooltips, small reveals and the reduced-motion fade · `280ms` default entrance · `320ms` shared-element open (app only), Back `240ms` · `500ms` first-run screens · `900ms` logo reveal only.
 **Easing:** `--ease-out` (`hum-out`) `cubic-bezier(0.23, 1, 0.32, 1)` for anything entering or responding; `--ease-in-out` (`hum-in-out`) `cubic-bezier(0.65, 0, 0.35, 1)` for things already on screen moving to a new place; `--ease-drawer` `cubic-bezier(0.32, 0.72, 0, 1)` for web drawers where no spring runs. Never linear, never `ease-in`, never `scale(0)`, never `transition: all`; `transform` and `opacity` only.
@@ -647,7 +647,7 @@ Every control implements default, hover (fine pointer only), focus-visible, acti
 | **Long text** | Clamp 3 lines only where hover, focus or opening shows the full text; names, actions, safety text and reasons always wrap (`overflow-wrap: anywhere`). Deep paths middle-truncate (unchanged) |
 | **200% text / AX sizes** | Everything scales; rows reflow; side-by-side buttons stack full width and grow to `72pt`; pills wrap to their own line and keep icon + word; the tab bar grows taller and its labels cap at `1.3×` with the Large Content Viewer (same as #263 bar items); the violet plate's asset picture drops below the title |
 
-Plate rules: scenes and machines only in empty and first-run states, never on high-frequency lists; the seam colour always matches the ground the drawing sits on (use the file named for that ground); a Plate machine never stands in for an asset's picture. Plate SVGs: `r9/handoff/plate/`, generated from the brand kit.
+Plate rules: scenes and machines only in empty and first-run states, never on high-frequency lists; the seam colour always matches the ground the drawing sits on (use the file named for that ground); a Plate machine never stands in for an asset's picture. Plate SVGs for app grounds: [`brand/plate/app/`](brand/plate/app/), generated from the brand kit.
 
 ### Asset picture (#298)
 
@@ -678,7 +678,7 @@ Ife's call, 2026-12-06 (spec PR #297, ticket #298). Every surface that shows an 
 - **Alt text:** photo `Main photo of <asset name>`. The type icon is decorative (`aria-hidden`, `importantForAccessibility="no"`) because the name sits next to it.
 - **200% text:** the picture keeps its slot size and drops below the title on the violet plates; list rows keep it leading.
 
-Boards: Paper R9 page sheets `105` (icons) and `106` (states, light and dark); exports `brand/identity/exports/105-r9-asset-type-icons-298@2x.png` and `106-r9-asset-picture-states-298@2x.png`.
+Boards: Paper R9 page sheets `105` (icons) and `106` (states, light and dark); boards [`105-r9-asset-type-icons-298.jpg`](docs/design/enamel-plate/boards/105-r9-asset-type-icons-298.jpg) and [`106-r9-asset-picture-states-298.jpg`](docs/design/enamel-plate/boards/106-r9-asset-picture-states-298.jpg).
 
 
 ### The 5 Signature Hum Components
@@ -869,7 +869,7 @@ Assets rules 1 to 5, Foundation rules 3 to 6 and 11, approved role table. Paper 
 
 ### Asset Types (#54)
 
-Assets rules 4 and 5, Sites rule 10, Foundation rules 2, 4, 11 and 12, approved role table. Paper page `M1 · #54 Asset Types` (`https://app.paper.design/file/01M8VRSAAEZQM9P541T8T9117T/p-D-0`, artboards `54-01` to `54-35`). PNGs at 2x: `OpenBot/Shared/Product Ideas/hum-design/m1-foundation/issue-54-asset-types/` (rendered in headless Chrome from the identical artboard HTML and spot-checked 1:1 against live Paper screenshots). Starter field definitions and default criticality data for the 34 starter types live in `specs/starter-asset-types.md`; `DESIGN.md` specifies the drawings, layout, components and interactions. Out of scope in M1: a type's default PMs (milestone 3) and its spare parts list (milestone 4).
+Assets rules 4 and 5, Sites rule 10, Foundation rules 2, 4, 11 and 12, approved role table. Paper page `M1 · #54 Asset Types` (`https://app.paper.design/file/01M8VRSAAEZQM9P541T8T9117T/p-D-0`, artboards `54-01` to `54-35`). Exports are kept with the Paper file. Starter field definitions and default criticality data for the 34 starter types live in `specs/starter-asset-types.md`; `DESIGN.md` specifies the drawings, layout, components and interactions. Out of scope in M1: a type's default PMs (milestone 3) and its spare parts list (milestone 4).
 
 - **Who may create and change asset types (Foundation rule 12, approved role table):** Every asset type (starter or custom) is shared across the organisation. **Only a company-level `Manager` or `Admin`** creates or changes asset types and sees the `Manage › Asset types` edit path on web (dock gear) and in the phone Site & Account sheet (`54-19`). Everyone else—including site-level `Manager` (`54-31`), site-level `Admin`, `Planner` (`54-15`), and `Viewer`—reads types cleanly with `Read-only · Company-level Manager or Admin can edit` and all edit, add, rename, remove, archive and bring-back controls omitted (never disabled walls).
 - **Standard fields vs type extra fields (Foundation rule 12):** Every asset carries ten standard fields (`Name`, `Code`, `Location`, `Parent asset`, `Asset state`, `Criticality`, `Make`, `Model`, `Serial number`, and `Installed` date); these are not type fields and cannot be removed. An asset type defines only its own **extra fields** on top (for example `Conveyor` carries 4 extra fields: `Belt width`, `Length`, `Belt speed`, `Drive power`). No starter field is required by default (a company-level Manager or Admin can mark any field required later), and starter field units follow the organisation's first-run `Units` choice (`US` default or `Metric`; `specs/starter-asset-types.md` lists unit pairs and starter `Choice` options; `54-01` to `54-35` illustrate metric values).
@@ -1380,7 +1380,7 @@ A technician's list for the shift and closing a job at the machine in under 30 s
 
 ### Request by QR & Requester Status (#146)
 
-Anyone scans a label on an asset or location, says what’s wrong, adds a photo and sends a **Request** in under 60 seconds, with no account (Roles rule 7). They keep a link to a status page, and get email updates where the site has mail service (Foundation rule 1, M2 sequencing). Triage is #147 and stays out. Paper: `M2 · #146 Request by QR & Status` (`p-I-0`), artboards `146-01` to `146-37`. PNGs: `Shared/Product Ideas/hum-design/m2-work/issue-146-request-by-qr/`.
+Anyone scans a label on an asset or location, says what’s wrong, adds a photo and sends a **Request** in under 60 seconds, with no account (Roles rule 7). They keep a link to a status page, and get email updates where the site has mail service (Foundation rule 1, M2 sequencing). Triage is #147 and stays out. Paper: `M2 · #146 Request by QR & Status` (`p-I-0`), artboards `146-01` to `146-37`. Exports are kept with the Paper file.
 
 - **Limits are site settings, not fixed rules (Roles rule 7):** an admin can change the per-label and per-phone limits and the photo cap. Defaults (product lead’s proposal): 10 requests an hour per label, 5 an hour per phone, 5 photos per request. Boards draw the defaults. Copy always names the number as **this site’s current limit** (`This site allows 5 photos per request.`, `That’s this site’s limit for one phone right now.`), reads the number from the site’s setting, and handles a limit of 1 (`1 photo`, `1 request`). Never write a limit as a law (`5 photos is the most`, `the most it takes`).
 - **Request link (Q6, answered: product lead’s call, Ife can overturn):** the cloud uses `hum.app`: label link `hum.app/q/<label id>`, request link `hum.app/r/<token>` (sample `hum.app/r/7Kq2-Hx9P`). A self-hosted install uses its own server address (Foundation rule 8, the same address its phones sign in to), with the same paths: `<server>/q/<label id>`, `<server>/r/<token>`. Only the host changes; copy, layout and the token stay the same. iOS Safari’s compact bar shows the host only; Android Chrome shows the full path and ends it with `…` when it doesn’t fit. No request ID in the link. Every board draws `hum.app` except one self-host example, `146-26` (Android Chrome, `hum.northfieldfoods.example/q/9GZT-4KD2`): Chrome is the one bar that shows host and path, so the example reads in full there, and the board isn’t a Q9 variant that may be deleted.
