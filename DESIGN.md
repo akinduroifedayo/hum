@@ -1578,6 +1578,7 @@ The first build of crews, shifts, assignment and scheduling ([#157](https://gith
   - **Error states:** field errors in `--signal-redline-text` with the circle-bang icon, under the field. Focus moves to the first error on submit.
     - Day without shift: `Pick a shift for this day.` (and the reverse, `Pick a day for this shift.`)
     - Shift off that day: `Night shift is off on Mon 14 Dec. It works Wed 9 – Sat 12 and Thu 17 – Sat 19.`
+      - **Phones block it too (product call, [#157](https://github.com/akinduroifedayo/hum/issues/157#issuecomment-7462838827)):** when the phone's own shift data already shows the picked shift is off that day, `Save plan` stays blocked and this same inline error shows, the same as web. The phone never queues a plan it already knows Hum will refuse. Queue-then-refuse (WO rule 21, `Needs review`) is only for what the phone can't know at save time: shift data changed elsewhere, or a stale copy while offline.
     - Archived shift or crew: `This shift was archived. Pick another.`
     - Person no longer at the site: they stay listed and checked, with `No longer at this site`, so they can be removed.
     - Server refusal or save failure: an inline note above the footer (`Hum couldn’t save this. Try again.`) that keeps every input.
