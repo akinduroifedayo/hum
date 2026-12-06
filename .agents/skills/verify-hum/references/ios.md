@@ -6,7 +6,7 @@ Headless: `simctl` boots and screenshots the device without Simulator.app, and a
 
 - Xcode with an iOS runtime that offers the `iPhone 17` device type. Select it with `DEVELOPER_DIR=<Xcode.app>/Contents/Developer` when it isn't the default.
 - CocoaPods (`pod`), for `pod install` after `expo prebuild`.
-- An AXe binary (the open-source simulator accessibility CLI: `describe-ui`, `tap --label`, `type`, `key`) at `HUM_AXE`. The skill doesn't install it; if it's missing, report that.
+- An AXe binary (the open-source simulator accessibility CLI: `describe-ui`, `tap --label`, `type`, `key`) at `HUM_AXE`. The skill doesn't install it. If it's missing on a run whose brief asks for the phone steps, the verdict is `FAIL` ([Verdict](../SKILL.md#verdict)), with what is missing named.
 - `node .agents/skills/verify-hum/scripts/hum-verify.mjs doctor --evidence "$EV" --ios` passes.
 
 Keep the device set and temporary files in this run. Give the run its own DerivedData directory under Hum’s shared build root on Expansion.
@@ -42,7 +42,7 @@ APP=$DD/Build/Products/Release-iphonesimulator/Hum.app
 
 ## Device
 
-Take the device lock first ([SKILL.md](../SKILL.md#3-drive)):
+Run this whole session, from the device lock to its release, as one script through `SLOT_WHAT="verify-hum <PR> iPhone" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <script>` ([SKILL.md](../SKILL.md#3-drive)). Take the device lock first:
 
 ```sh
 node "$REPO/scripts/hum-lock.mjs" wait device "$HOLDER"

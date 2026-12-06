@@ -55,20 +55,31 @@ export async function freshDatabase(): Promise<{
       await pool.end();
       const dropper = new pg.Client({ connectionString: serverUrl });
       await dropper.connect();
-      // Pool.end() resolves before its backends exit; FORCE would kill one
-      // mid-close and its FATAL would surface as an uncaughtException.
-      for (let waited = 0; waited < 5000; waited += 10) {
-        const { rowCount } = await dropper.query(
-          "SELECT 1 FROM pg_stat_activity WHERE datname = $1",
-          [name],
-        );
-        if (rowCount === 0) break;
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
-      await dropper.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+      await dropDatabase(dropper, name);
       await dropper.query(`DROP ROLE IF EXISTS ${appRole}`);
       await dropper.end();
       stopPostgres();
     },
   };
+}
+
+/**
+ * Drops a test database after the pools you closed on it have let go.
+ * `Pool.end()` resolves before its backends exit, so dropping `WITH (FORCE)`
+ * at once kills one mid-close and its FATAL surfaces as an uncaughtException
+ * in whichever test is running. End every pool on the database first.
+ */
+export async function dropDatabase(
+  db: pg.Pool | pg.Client,
+  name: string,
+): Promise<void> {
+  for (let waited = 0; waited < 5000; waited += 10) {
+    const { rowCount } = await db.query(
+      "SELECT 1 FROM pg_stat_activity WHERE datname = $1",
+      [name],
+    );
+    if (rowCount === 0) break;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  await db.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
 }

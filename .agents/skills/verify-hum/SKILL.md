@@ -38,9 +38,11 @@ git -C "$ROOT/checkout" checkout --detach "$REVISION"
 cd "$ROOT/checkout"
 ```
 
-Prerequisites: Node 22.18+, pnpm matching `packageManager` in `package.json`, PostgreSQL `initdb`/`pg_ctl` (found like `scripts/postgres.mjs` does, or `HUM_PG_BIN`), `git`, `ps` and `lsof`. Phone runs add the tooling in [references/ios.md](references/ios.md) or [references/android.md](references/android.md). Don't install unrelated packages or sign in to anything to get there; report what is missing.
+Prerequisites: Node 22.18+, pnpm matching `packageManager` in `package.json`, PostgreSQL `initdb`/`pg_ctl` (found like `scripts/postgres.mjs` does, or `HUM_PG_BIN`), `git`, `ps` and `lsof`. Phone runs add the tooling in [references/ios.md](references/ios.md) or [references/android.md](references/android.md). Don't install unrelated packages or sign in to anything to get there; report what is missing. Phone steps run only when the brief asks for them ([Verdict](#verdict)).
 
 ## 1. Launch
+
+Every bot shares this Mac ([machine load limits](</Users/ifedayoakinduro/OpenBot/Shared/Agent Operations/MACHINE-LOAD.md>)). The launcher runs an install and a dev server, so run it as medium work: put `SLOT_WHAT="verify-hum <PR> launch" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run medium --` in front of the `node` command below. Headless captures are medium too. Every iPhone or Pixel session is heavy (below).
 
 Pick three ports nobody else uses and an evidence directory that doesn't exist yet, outside the checkout:
 
@@ -72,7 +74,7 @@ One surface at a time, and one phone at a time. Act through what a person sees: 
 
 **Web.** Use the host's browser tool (in OpenBot, the embedded browser only; never drive a desktop app). Open the receipt's `endpoints.web`. Sign-in: fields `Email` and `Password`, button `Sign in`. Read the accessibility snapshot, not pixels, to find controls.
 
-**Phones.** [references/ios.md](references/ios.md) (iPhone 17 Simulator through `simctl` and an AX command-line driver) and [references/android.md](references/android.md) (Pixel 7 Emulator through `adb` and `uiautomator`). Both run headless, in device sets and SDK homes the run owns, against this run's server.
+**Phones.** Run the phone steps only when the brief asks for them: the final PR of a major feature (a ticket that changes what people do on the phone) or a milestone pass. Otherwise verify on web and the server API. [references/ios.md](references/ios.md) (iPhone 17 Simulator through `simctl` and an AX command-line driver) and [references/android.md](references/android.md) (Pixel 7 Emulator through `adb` and `uiautomator`). Both run headless, in device sets and SDK homes the run owns, against this run's server.
 
 Phones are shared across every task on this Mac, so a phone run holds the repo's device lock from before you create or boot the device until its cleanup is done. Run the lock from the source checkout (`$REPO`), which has `scripts/hum-lock.mjs` even when the revision under test predates it:
 
@@ -82,6 +84,8 @@ node "$REPO/scripts/hum-lock.mjs" wait device "$HOLDER"      # waits its turn, t
 # ... create, boot, drive and clean up one phone (platform reference) ...
 node "$REPO/scripts/hum-lock.mjs" release device "$HOLDER"
 ```
+
+Each phone session is heavy work: run it as one script through `SLOT_WHAT="verify-hum <PR> iPhone" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <script>` (or `Pixel`), so the slot covers device lock, create, drive, cleanup and release. To drive step by step, the script can boot the device, wait until a stop file appears, then clean up. The iPhone Simulator and the Pixel emulator never run together: finish and shut down one before the other's session starts.
 
 `node "$REPO/scripts/hum-lock.mjs" status` shows who holds it. Running `acquire device "$HOLDER"` again refreshes the time on a long run, so the lock never looks stale (60 minutes with its holder process gone) while you still use it. Release it after each phone, so another task can take the next turn.
 
@@ -137,6 +141,12 @@ for port in 5867 4867 54867; do
 done
 test -s "$ROOT/evidence/run.json" && test -s "$ROOT/evidence/cleanup.txt"
 ```
+
+## Verdict
+
+Post `PASS`, `PASS+NOTES` or `FAIL` on the PR, naming the exact head SHA, the model that ran the verification, and each surface you ran (web, server API, iPhone, Pixel) with its result.
+
+Phone steps are opt-in. An ordinary PR is verified on the surface it changes (web or the server API), and a phone step it didn't run is not a finding. When the brief asks for the phone steps (the final PR of a major feature, or a milestone pass), both the iPhone Simulator and the Pixel steps run on the exact head, and either one not running or not passing makes the verdict `FAIL`. Fix the tooling (prerequisites in [references/ios.md](references/ios.md) and [references/android.md](references/android.md)) and rerun. If you can't, say what is missing in the `FAIL` comment.
 
 ## Helpers
 
