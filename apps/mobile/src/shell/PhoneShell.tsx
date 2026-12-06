@@ -210,8 +210,8 @@ function HeaderBar({
           edge={dark ? colors.hairlineStrong : colors.hairline}
         />
         <View style={styles.avatar}>
-          <PillFill fill={colors.ctaPrimaryBg} />
-          <HumText type="meta" color={colors.ctaPrimaryFg} maxScale={1}>
+          <PillFill fill={colors.navCurrentBg} />
+          <HumText type="meta" color={colors.navCurrentFg} maxScale={1}>
             {session.person.initials}
           </HumText>
         </View>
@@ -879,8 +879,7 @@ function Frame({
   const ios = platform === "ios";
   const hasSideAction =
     ios && flags ? hasPrimarySlot(held) : hasAddButton(held);
-  const dark = scheme === "dark";
-  const pageColor = ios || dark ? colors.canvas : colors.surfaceElevated;
+  const pageColor = colors.ground;
 
   const laterBody =
     status.connection === "offline" ? (later?.offlineBody ?? null) : null;
