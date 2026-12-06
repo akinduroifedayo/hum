@@ -404,9 +404,16 @@ export function createWorkOrdersService({
     const res = await pool.query<{
       after_value: Record<string, unknown>;
       created_by: string;
+      override: WorkOrderInput["override"] | null;
     }>(
-      `SELECT after_value, created_by FROM audit_entry
-       WHERE table_name = 'work_order' AND record_id = $1 AND action = 'create'`,
+      `SELECT made.after_value, made.created_by, (
+         SELECT jsonb_build_object('priority', event.to_priority, 'reason', event.reason)
+         FROM work_order_event event
+         WHERE event.work_order_id = made.record_id
+           AND event.sync_txid = made.sync_txid AND event.kind = 'priority_changed'
+       ) AS override
+       FROM audit_entry made
+       WHERE made.table_name = 'work_order' AND made.record_id = $1 AND made.action = 'create'`,
       [input.id],
     );
     const made = res.rows[0];
@@ -423,10 +430,18 @@ export function createWorkOrdersService({
         ? Number(value)
         : value;
     };
+    const override =
+      input.override && input.override.priority !== was("priority")
+        ? {
+            priority: input.override.priority,
+            reason: input.override.reason.trim(),
+          }
+        : null;
     if (
       !made ||
       made.created_by !== personId ||
-      !isDeepStrictEqual(Object.keys(sent).map(was), Object.values(sent))
+      !isDeepStrictEqual(Object.keys(sent).map(was), Object.values(sent)) ||
+      !isDeepStrictEqual(made.override, override)
     )
       return { error: "id_taken" };
     return {

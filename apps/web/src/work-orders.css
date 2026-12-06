@@ -842,25 +842,25 @@
 }
 .wo-urgency {
   display: grid;
-  gap: 2px;
+  gap: calc(var(--space-unit) / 2);
 }
 .wo-urgency-row {
   display: flex;
   align-items: flex-start;
   gap: var(--space-sm);
-  padding: 6px 0;
+  padding: calc(var(--space-md) / 2) 0;
   cursor: pointer;
 }
 .wo-urgency-row input {
-  margin: 2px 0 0;
+  margin: calc(var(--space-unit) / 2) 0 0;
 }
 .wo-urgency-row > span {
   display: grid;
-  gap: 2px;
+  gap: calc(var(--space-unit) / 2);
 }
 .wo-urgency-name {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--type-telemetry-size);
+  font-weight: var(--type-meta-weight);
 }
 .wo-priority {
   display: grid;
@@ -884,20 +884,20 @@
   background: var(--text-primary);
   color: var(--bg-sheet);
   font-family: var(--font-mono);
-  font-size: 18px;
-  font-weight: 600;
+  font-size: var(--dialog-title-size);
+  font-weight: var(--type-title-section-weight);
 }
 .wo-priority-text {
   display: grid;
-  gap: 2px;
+  gap: calc(var(--space-unit) / 2);
 }
 .wo-priority-name {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--type-telemetry-size);
+  font-weight: var(--type-title-section-weight);
 }
 .wo-priority-within {
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--type-body-size);
 }
 .wo-priority-pick {
   display: inline-grid;
@@ -918,13 +918,13 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-md);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--type-body-size);
+  font-weight: var(--type-title-section-weight);
 }
 .wo-finish-line {
   margin: 0;
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--type-body-size);
 }
 .wo-finish-past {
   color: var(--text-secondary);
@@ -947,13 +947,13 @@
 }
 .pri-col {
   color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--helper-size);
+  font-weight: var(--type-meta-weight);
 }
 .pri-urgency {
   display: grid;
-  gap: 2px;
-  font-weight: 400;
+  gap: calc(var(--space-unit) / 2);
+  font-weight: var(--type-body-weight);
 }
 .pri-select {
   width: 100%;

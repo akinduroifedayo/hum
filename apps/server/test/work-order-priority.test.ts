@@ -458,6 +458,40 @@ test("an override on a new work order needs a reason and lands after the priorit
   );
 });
 
+test("replaying a create compares its original priority override", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const id = randomUUID();
+  const original = { priority: 3, reason: "Spare arm on the shelf" };
+  const made = await s.create("Planner", { id, override: original });
+  assert.equal(made.status, 201);
+
+  const later = await s.override("Planner", id, {
+    from: 3,
+    to: 1,
+    reason: "Line is down now",
+  });
+  assert.equal(later.status, 200);
+
+  const replay = await s.create("Planner", {
+    id,
+    override: { ...original, reason: "  Spare arm on the shelf  " },
+  });
+  assert.equal(replay.status, 200);
+  assert.equal(replay.body.work_order.priority, 1);
+  assert.equal(replay.body.events.length, 3);
+
+  for (const override of [
+    undefined,
+    { priority: 2, reason: original.reason },
+    { priority: 3, reason: "A different reason" },
+    { priority: 4, reason: original.reason },
+  ]) {
+    const changed = await s.create("Planner", { id, override });
+    assert.equal(changed.body.error, "id_taken");
+  }
+});
+
 test("a phone with no signal makes a work order and overrides it; Hum counts from when it was made and applies each once", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());
