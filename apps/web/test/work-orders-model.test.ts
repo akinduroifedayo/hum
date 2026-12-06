@@ -269,7 +269,13 @@ describe("Change status (144-05)", () => {
 
 describe("a failed refresh keeps the saved copy (144-39, 144-40)", () => {
   it("keeps what Hum last answered and says how old it is", () => {
-    const detail = { work_order: order(), events: [], media: [] };
+    const detail = {
+      work_order: order(),
+      events: [],
+      media: [],
+      holds: [],
+      time: [],
+    };
     const loaded = detailAfter(
       undefined,
       { ok: true, value: detail },
@@ -501,6 +507,8 @@ describe("priority (WO rule 6, #156)", () => {
         event({ kind: "priority_changed", from_priority: 2, to_priority: 3 }),
       ],
       media: [],
+      holds: [],
+      time: [],
     };
     assert.equal(humPriority(detail), 2);
     assert.equal(overrideOf(3, 3, 2), null);
@@ -522,6 +530,8 @@ describe("priority (WO rule 6, #156)", () => {
         work_order: order({ priority: 4 }),
         events: [],
         media: [],
+        holds: [],
+        time: [],
       }),
       4,
     );

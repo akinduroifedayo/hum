@@ -15,6 +15,7 @@ describe("sync registry", () => {
       ["equipment_flag_photo", "flagEquipment"],
       ["equipment_flag", "flagEquipment"],
       ["work_order", "editWorkOrders"],
+      ["work_order_time", "startAndCompleteWork"],
       [
         "media",
         [
@@ -59,6 +60,9 @@ describe("sync registry", () => {
       cancel: "moveBackOrCancelWorkOrders",
       reopen: "closeWorkOrders",
       priority: "overridePriority",
+      hold: "startAndCompleteWork",
+      resume: "startAndCompleteWork",
+      undo_hold: "startAndCompleteWork",
     });
     for (const field of [
       "lead_id",
@@ -76,12 +80,22 @@ describe("sync registry", () => {
       "site_shift",
       "site_crew",
       "site_member",
+      "site_hold_reasons",
+      "work_order_hold",
     ])
       assert.deepEqual(
         SYNC_REGISTRY.find((t) => t.table === table)?.ops,
         [],
         table,
       );
+  });
+
+  it("each person's time is only ever added, from a device too; a hold changes only by work order commands (#158)", () => {
+    const time = SYNC_REGISTRY.find((t) => t.table === "work_order_time");
+    assert.ok(time && "needs" in time);
+    assert.deepEqual(time.ops, ["create"]);
+    for (const owned of ["hold_id", "site_id", "created_by"])
+      assert.ok(!time.writable.includes(owned), owned);
   });
 
   it("a request is read-only on devices and its secrets never ride a pull (#167)", () => {

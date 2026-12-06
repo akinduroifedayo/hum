@@ -22,8 +22,10 @@ import {
   parseAssetCommand,
   parseConflictCommand,
   parseFlagCommand,
+  parseHoldCommand,
   parseLateChoice,
   parsePriorityChange,
+  parseTimeEntryInput,
   parseWorkOrderMove,
 } from "@hum/session";
 import {
@@ -62,6 +64,7 @@ import {
 } from "./conflicts.ts";
 import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
+import { applyTimeEntry } from "./work-order-time.ts";
 import {
   applyWorkOrderCommand,
   applyWorkOrderOrPriority,
@@ -350,6 +353,7 @@ interface RecordCommand {
     recordId: string,
     siteId: string,
     madeAt: Date | null,
+    now: () => number,
   ): Promise<
     | { row: Pick<RecordFields, "version" | "field_versions"> }
     | AssetCommandError
@@ -372,12 +376,15 @@ function recordCommand(
     );
   }
   if (table === "work_order") {
-    const command = parseWorkOrderMove(fields) ?? parsePriorityChange(fields);
+    const command =
+      parseWorkOrderMove(fields) ??
+      parsePriorityChange(fields) ??
+      parseHoldCommand(fields);
     return (
       command && {
         kind: command.kind,
-        apply: (tx, person, id, site, at) =>
-          applyWorkOrderOrPriority(tx, person, id, command, site, at),
+        apply: (tx, person, id, site, at, now) =>
+          applyWorkOrderOrPriority(tx, person, id, command, site, at, now),
       }
     );
   }
@@ -562,6 +569,8 @@ export function createSyncService({
     entry: SyncedTable,
     change: Change,
   ): Promise<Receipt> {
+    if (change.op === "create" && entry.table === "work_order_time")
+      return timeEntry(tx, who, change);
     if (change.op === "create") {
       const given =
         entry.table === "work_order" ? await workOrderGiven(tx, change) : {};
@@ -607,6 +616,61 @@ export function createSyncService({
   }
 
   /**
+   * A person's own time from a device (#158): a timer start or stop at the
+   * time the phone gives, or time added by hand. Kept as entered, never
+   * trimmed and never late: it applies or is refused, and a refusal shows
+   * on the phone as Needs review (WO rule 21).
+   */
+  async function timeEntry(
+    tx: ActorTx,
+    who: Identity,
+    change: Change,
+  ): Promise<Receipt> {
+    const { work_order_id, person_id, kind, started_at, ended_at } =
+      change.fields;
+    const parsed =
+      kind === "manual"
+        ? parseTimeEntryInput({ kind, started_at, ended_at })
+        : kind === "start" || kind === "stop"
+          ? { kind: kind as "start" | "stop" }
+          : null;
+    const at = kind === "start" ? started_at : ended_at;
+    if (
+      !parsed ||
+      typeof work_order_id !== "string" ||
+      (parsed.kind !== "manual" &&
+        (typeof at !== "string" || deviceTime(at) === null))
+    )
+      return refuse(change, "invalid", "bad_request");
+    if (person_id !== who.person_id)
+      return refuse(change, "invalid", "work_order_time_not_own");
+    const result = await applyTimeEntry(
+      tx,
+      who.person_id,
+      work_order_id,
+      {
+        ...parsed,
+        ...(parsed.kind === "manual" ? {} : { at: at as string }),
+        id: change.record_id,
+      },
+      {
+        siteId: change.site_id,
+        madeAt: deviceTime(change.made_at),
+        offline: change.made_offline === true,
+        now,
+      },
+    );
+    if ("error" in result) return commandRefusal(change, result);
+    return {
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: 1,
+      field_versions: {},
+      conflicts: [],
+    };
+  }
+
+  /**
    * A command change: one asset or flag command, applied whole or refused
    * whole. Its receipt carries the record's version after it, so the phone
    * drops it once a pull shows that version.
@@ -641,6 +705,7 @@ export function createSyncService({
         change.record_id,
         change.site_id,
         deviceTime(change.made_at),
+        now,
       );
       if ("error" in result) {
         await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
@@ -1562,6 +1627,7 @@ export function createSyncService({
             sent.record_id,
             sent.site_id,
             madeAt,
+            now,
           );
           return "error" in result ? commandRefusal(decision, result) : null;
         }

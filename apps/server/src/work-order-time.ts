@@ -263,7 +263,7 @@ export async function applyHoldCommand(
         work_order_id: id,
         person_id: person.person_id,
         kind: "stop",
-        ended_at: person.running > startedAt ? person.running : startedAt,
+        ended_at: [person.running, startedAt].sort()[1],
         hold_id: command.hold_id,
       });
     }
