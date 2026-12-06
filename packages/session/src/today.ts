@@ -130,12 +130,10 @@ function siteMoment(at: Date, timeZone: string): string {
 }
 
 /**
- * When "today" began for Done (product lead, #161): the start of the
- * person's current shift, or between shifts the most recent one, from the
- * shifts of the live crews they belong to. With no shift, the site's
- * calendar day.
+ * The person's current shift, or most recent shift between shifts
+ * (product lead, #161). With no shift, use the site's calendar day.
  */
-function doneSince(ctx: TodayContext): string {
+function doneWindow(ctx: TodayContext): { start: string; end: string } {
   const today = siteToday(ctx.now, ctx.timeZone);
   const now = siteMoment(ctx.now, ctx.timeZone);
   const theirs = new Set(
@@ -148,26 +146,37 @@ function doneSince(ctx: TodayContext): string {
       )
       .map((c) => c.shift_id),
   );
-  let since: string | null = null;
+  let current: { start: string; end: string } | null = null;
+  let recent: { start: string; end: string } | null = null;
   for (const shift of ctx.shifts) {
     if (!theirs.has(shift.id) || shift.archived_at !== null) continue;
     for (let back = 0; back <= MAX_CYCLE_DAYS; back++) {
       const day = addDays(today, -back);
       const start = `${day} ${shift.start_time}`;
       if (start > now || !isShiftWorkingOn(shift, day)) continue;
-      if (since === null || start > since) since = start;
+      const endDay = isOvernight(shift) ? addDays(day, 1) : day;
+      const end = `${endDay} ${shift.end_time}`;
+      if (recent === null || start > recent.start) recent = { start, end };
+      if (now < end && (current === null || start > current.start))
+        current = { start, end };
       break;
     }
   }
-  return since ?? `${today} 00:00`;
+  return (
+    current ??
+    recent ?? {
+      start: `${today} 00:00`,
+      end: `${addDays(today, 1)} 00:00`,
+    }
+  );
 }
 
 /**
  * Where a work order sits on the person's list today, or null when it isn't
  * on it. Theirs is work they lead, are another technician on or their crew
  * holds (WO rule 8), or have logged time on (on-the-spot work has no
- * assignment, WO rule 4). Done is what they marked Complete since their
- * shift began (`doneSince`), Closed since or not.
+ * assignment, WO rule 4). Done is what they marked Complete within their
+ * shift, whether it has since been Closed or not.
  */
 export function todaySection(
   order: TodayOrder,
@@ -175,10 +184,10 @@ export function todaySection(
 ): TodaySection | null {
   if (order.status === "complete" || order.status === "closed") {
     const done = ctx.completions.get(order.id);
-    return done?.by === ctx.personId &&
-      siteMoment(new Date(done.at), ctx.timeZone) >= doneSince(ctx)
-      ? "done"
-      : null;
+    if (done?.by !== ctx.personId) return null;
+    const completedAt = siteMoment(new Date(done.at), ctx.timeZone);
+    const { start, end } = doneWindow(ctx);
+    return completedAt >= start && completedAt < end ? "done" : null;
   }
   if (
     order.status === "cancelled" ||

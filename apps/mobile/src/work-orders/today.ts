@@ -3,10 +3,13 @@ import {
   completionsOf,
   mayLogTime,
   moveFrom,
+  type ReadinessCheckName,
   type Role,
+  type StartReadiness,
   type StatusEntry,
   type StopReason,
   siteToday,
+  startReadiness,
   type TodaySection,
   type TreeAsset,
   todayLists,
@@ -58,6 +61,7 @@ export interface TodayRow {
   /** The work order's own state, or its time entries' when further behind. */
   sync: SyncState;
   timer: MyTimer;
+  readiness: StartReadiness;
   start: StartOffer;
   /** Unstarted work from a past day, at the top of Up next: its own day. */
   carried_from: string | null;
@@ -203,6 +207,7 @@ function rowsOf(g: Gathered, input: TodayInput): TodayList {
         section,
         sync: mostBehind([order.sync, ...(g.timeSync.get(order.id) ?? [])]),
         timer,
+        readiness: startReadiness(order.readiness),
         start: !works
           ? null
           : order.status === "scheduled"
@@ -237,13 +242,19 @@ export type StartResult =
       /** Work orders where the person's running timer was stopped. */
       paused: string[];
     }
-  | { ok: false; problem: "not_startable" };
+  | { ok: false; problem: "not_startable" }
+  | {
+      ok: false;
+      problem: "readiness";
+      readiness: Exclude<StartReadiness, { kind: "ready" }>;
+    };
 
 /**
  * Start from today's list, with or without signal. The row is judged again
  * from the device store, so a stale screen can't queue a start it no longer
- * offers. Scheduled work moves to In progress (WO rule 24: Start is the one
- * step from Scheduled) through the queued move command; then the person's
+ * offers. An unmet permit blocks Start; any other unmet checks must have
+ * been acknowledged. Scheduled work moves to In progress through the
+ * queued move command; then the person's
  * timer starts. Their timer runs on one work order at a time (`145-41`), so
  * one running elsewhere at the site stops at the same moment, as switched. Each step is
  * its own queued change: should the phone stop between them, the row still
@@ -253,6 +264,7 @@ export function startFromToday(
   store: DeviceStore,
   input: TodayInput,
   workOrderId: string,
+  confirmedChecks: readonly ReadinessCheckName[] = [],
 ): StartResult {
   const g = gather(store, input);
   const row = Object.values(rowsOf(g, input).sections)
@@ -261,6 +273,13 @@ export function startFromToday(
   if (!row?.start) return { ok: false, problem: "not_startable" };
   const at = input.now.toISOString();
   if (row.start === "start_work") {
+    const { readiness } = row;
+    if (
+      readiness.kind === "blocked" ||
+      (readiness.kind === "warn" &&
+        !readiness.unmet.every((check) => confirmedChecks.includes(check)))
+    )
+      return { ok: false, problem: "readiness", readiness };
     const moved = moveWorkOrder(
       store,
       workOrderId,

@@ -124,7 +124,10 @@ function event(
   });
 }
 
-function phone(extra: SyncedRow[] = []): DeviceStore {
+function phone(
+  extra: SyncedRow[] = [],
+  bearingReadiness: Json = {},
+): DeviceStore {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-today-"));
   dirs.push(dir);
   const store = DeviceStore.open(
@@ -158,7 +161,10 @@ function phone(extra: SyncedRow[] = []): DeviceStore {
             lead_id: MARCO,
             assignee_ids: [DANA],
           }),
-          order(BEARING, "WO-1042", { priority: 2 }),
+          order(BEARING, "WO-1042", {
+            priority: 2,
+            readiness: bearingReadiness,
+          }),
           order(FILTER, "WO-1039", {
             status: "on_hold",
             scheduled_day: "2026-12-01",
@@ -356,6 +362,44 @@ describe("start work from today's list, with no signal (#161, story 12)", () => 
         .every((e) => e.change.table === "work_order_time"),
     );
     assert.equal(rowOf(store, GRIPPER).timer.state, "running");
+  });
+
+  it("blocks Start for an unmet permit without queuing a move or changing either timer", () => {
+    const store = phone([], { permit_or_lockout: { met: false } });
+    const readiness = { kind: "blocked", unmet: ["permit_or_lockout"] };
+    assert.deepEqual(rowOf(store, BEARING).readiness, readiness);
+    assert.deepEqual(
+      startFromToday(store, input(), BEARING, ["permit_or_lockout"]),
+      { ok: false, problem: "readiness", readiness },
+    );
+    assert.equal(rowOf(store, BEARING).order.status, "scheduled");
+    assert.equal(rowOf(store, SEAL_JAW).timer.state, "running");
+    assert.deepEqual(store.outbox(), []);
+  });
+
+  it("asks for confirmation of the currently unmet advisory checks before Start", () => {
+    const store = phone([], {
+      parts_kitted: { met: false },
+      machine_available: { met: false },
+    });
+    const readiness = {
+      kind: "warn",
+      unmet: ["parts_kitted", "machine_available"],
+    };
+    assert.deepEqual(rowOf(store, BEARING).readiness, readiness);
+    assert.deepEqual(
+      startFromToday(store, input(), BEARING, ["parts_kitted"]),
+      { ok: false, problem: "readiness", readiness },
+    );
+    assert.deepEqual(store.outbox(), []);
+    assert.deepEqual(
+      startFromToday(store, input(), BEARING, [
+        "parts_kitted",
+        "machine_available",
+      ]),
+      { ok: true, moved: true, paused: [SEAL_JAW] },
+    );
+    assert.equal(rowOf(store, BEARING).timer.state, "running");
   });
 
   it("queues nothing when the row can't be started", () => {

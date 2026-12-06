@@ -347,6 +347,11 @@ describe("done follows the person's shift (#161, product lead)", () => {
     // Day shift, 20:00 on Thu 3 Dec, then 05:30 on Fri 4 Dec in Dallas.
     const evening = onShift(DAY_SHIFT, "2026-12-04T02:00:00.000Z");
     assert.equal(doneAt(evening, "2026-12-03T19:00:00.000Z"), "done");
+    assert.equal(
+      doneAt(evening, "2026-12-03T21:00:00.000Z"),
+      null,
+      "15:00 after the shift ended",
+    );
     const dawn = onShift(DAY_SHIFT, "2026-12-04T11:30:00.000Z");
     assert.equal(doneAt(dawn, "2026-12-03T19:00:00.000Z"), "done");
     const next = onShift(DAY_SHIFT, "2026-12-04T12:30:00.000Z");
