@@ -1,6 +1,6 @@
 # iPhone 17 Simulator
 
-Headless: `simctl` boots and screenshots the device without Simulator.app, and an accessibility command-line driver reads the tree and taps by label. Never open or click a desktop app. One phone at a time: shut this one down before a Pixel run.
+Headless: `simctl` boots and screenshots the device without Simulator.app, and an accessibility command-line driver reads the tree and taps by label. Never open or click a desktop app. One phone at a time, across every task on this Mac: the device lock covers create to cleanup, and this one is shut down before a Pixel run.
 
 ## Prerequisites
 
@@ -42,7 +42,10 @@ APP=$DD/Build/Products/Release-iphonesimulator/Hum.app
 
 ## Device
 
+Take the device lock first ([SKILL.md](../SKILL.md#3-drive)):
+
 ```sh
+node "$REPO/scripts/hum-lock.mjs" wait device "$HOLDER"
 UDID=$(sim create hum-verify-iphone-17 "iPhone 17")
 sim boot "$UDID" && sim bootstatus "$UDID" -b
 sim install "$UDID" "$APP"
@@ -84,6 +87,7 @@ tap()  { ax tap --label "$1" --wait-timeout 4; }
 
 ```sh
 sim shutdown "$UDID"; sim delete "$UDID"
+node "$REPO/scripts/hum-lock.mjs" release device "$HOLDER"
 ```
 
 Delete only the device you created, in the set you created. Leave the set directory and build products if they hold evidence; otherwise remove them with the scratch root.
