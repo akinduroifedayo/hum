@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type AssetWorkView,
+  applyReadiness,
   criticalityOf,
   defaultPrioritySetting,
   editableWorkOrderFields,
@@ -21,8 +22,15 @@ import {
   type PriorityChange,
   type PrioritySetting,
   parsePrioritySetting,
+  permitBlocksStart,
   priorityLevel,
   priorityOf,
+  type ReadinessCommand,
+  readinessActionFor,
+  readinessCommandProblem,
+  readinessNoteProblem,
+  readinessOf,
+  readinessStored,
   type Urgency,
   type WorkOrder,
   type WorkOrderChanges,
@@ -69,7 +77,7 @@ export interface WorkOrdersService {
   command(
     personId: string,
     id: string,
-    command: WorkOrderMove | PriorityChange,
+    command: WorkOrderMove | PriorityChange | ReadinessCommand,
   ): Promise<WorkOrderDetail | WorkOrderError>;
   prioritySetting(
     personId: string,
@@ -106,7 +114,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.work_type, w.sub_type_id, w.description, w.estimated_hours::float8 AS estimated_hours,
   w.status, w.status_since, w.urgency, w.priority, w.priority_overridden,
-  w.target_from, w.finish_by, w.created_by, w.created_at, w.version, w.field_versions`;
+  w.target_from, w.finish_by, w.readiness, w.created_by, w.created_at, w.version,
+  w.field_versions`;
 
 const EVENT_COLUMNS = `e.id, e.site_id, e.work_order_id, e.kind, e.from_status,
   e.to_status, e.from_priority, e.to_priority, e.reason, e.role, e.company_role,
@@ -304,8 +313,9 @@ export async function applyWorkOrderCommand(
   const found = await tx.client.query<{
     site_id: string;
     status: WorkOrder["status"];
+    readiness: unknown;
   }>(
-    `SELECT w.site_id, w.status FROM work_order w JOIN site s ON s.id = w.site_id
+    `SELECT w.site_id, w.status, w.readiness FROM work_order w JOIN site s ON s.id = w.site_id
      WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
     [personId, id],
@@ -338,6 +348,11 @@ export async function applyWorkOrderCommand(
 
   if (step.to === "closed" && (await mediaUploading(tx.client, id)))
     return { error: "work_order_media_uploading" };
+  if (
+    move.kind === "start" &&
+    permitBlocksStart(readinessOf(current.readiness))
+  )
+    return { error: "work_order_permit_not_met" };
 
   await actAs(tx, held, action, { siteId: current.site_id, madeAt });
   if ("reason" in move) await setReason(tx, move.reason.trim());
@@ -346,15 +361,82 @@ export async function applyWorkOrderCommand(
   return { row: await readRow(tx.client, id) };
 }
 
-/** A work order command from the API or sync: a move or a priority change. */
+/**
+ * A readiness change (#159), the one authority for the API and sync: pick
+ * whether a check applies (Planner or Supervisor, before work starts), or
+ * mark one met or set it back to not met (the check's own role row). A
+ * person always makes it; the database stamps who, the role and when. A
+ * repeat answers the current state.
+ */
+export async function applyReadinessCommand(
+  tx: ActorTx,
+  personId: string,
+  id: string,
+  command: ReadinessCommand,
+  siteId?: string,
+  madeAt: Date | null = null,
+): Promise<{ row: WorkOrderRow } | WorkOrderCommandError> {
+  const found = await tx.client.query<{
+    site_id: string;
+    status: WorkOrder["status"];
+    readiness: unknown;
+  }>(
+    `SELECT w.site_id, w.status, w.readiness FROM work_order w
+     JOIN site s ON s.id = w.site_id
+     WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
+     FOR NO KEY UPDATE OF w`,
+    [personId, id],
+  );
+  const current = found.rows[0];
+  if (!current) return { error: "not_found" };
+  if (siteId !== undefined && siteId !== current.site_id)
+    return { error: "wrong_site" };
+  const held = await rolesAt(tx.client, personId, current.site_id);
+  if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+  const action = readinessActionFor(command);
+  if (!mayDo(held, action)) return { error: "role_refused" };
+  if (command.kind === "readiness_mark") {
+    const problem = readinessNoteProblem(command.note);
+    if (problem) return { error: "invalid", field: "note", problem };
+  }
+  const readiness = readinessOf(current.readiness);
+  const refused = readinessCommandProblem(current.status, readiness, command);
+  if (refused) return { error: refused };
+  const next = applyReadiness(
+    readiness,
+    command,
+    { id: personId, name: "", role: null },
+    new Date().toISOString(),
+  );
+  const unchanged =
+    next.length === readiness.length &&
+    next.every(
+      (c, i) => c.check === readiness[i]?.check && c.met === readiness[i]?.met,
+    );
+  if (unchanged) return { row: await readRow(tx.client, id) };
+  await actAs(tx, held, action, { siteId: current.site_id, madeAt });
+  await updateRecord(tx, "work_order", id, {
+    readiness: JSON.stringify(readinessStored(next)),
+  });
+  return { row: await readRow(tx.client, id) };
+}
+
+export type WorkOrderCommand =
+  | WorkOrderMove
+  | PriorityChange
+  | ReadinessCommand;
+
+/** A work order command from the API or sync: a move, a priority or readiness change. */
 export function applyWorkOrderOrPriority(
   tx: ActorTx,
   personId: string,
   id: string,
-  command: WorkOrderMove | PriorityChange,
+  command: WorkOrderCommand,
   siteId?: string,
   madeAt: Date | null = null,
 ): Promise<{ row: WorkOrderRow } | WorkOrderCommandError> {
+  if (command.kind === "readiness_applies" || command.kind === "readiness_mark")
+    return applyReadinessCommand(tx, personId, id, command, siteId, madeAt);
   return command.kind === "priority"
     ? applyPriorityChange(tx, personId, id, command, siteId, madeAt)
     : applyWorkOrderCommand(tx, personId, id, command, siteId, madeAt);

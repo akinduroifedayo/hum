@@ -145,7 +145,10 @@ describe("readiness checks (#159)", () => {
   it("round-trips the stored shape, from JSON or its text", () => {
     const checks = applied("parts_kitted", "permit_or_lockout");
     const stored = readinessStored(checks);
-    assert.deepEqual(Object.keys(stored), ["parts_kitted", "permit_or_lockout"]);
+    assert.deepEqual(Object.keys(stored), [
+      "parts_kitted",
+      "permit_or_lockout",
+    ]);
     assert.deepEqual(readinessOf(stored), checks);
     assert.deepEqual(readinessOf(JSON.stringify(stored)), checks);
     assert.deepEqual(readinessOf({ nonsense: { met: true } }), []);

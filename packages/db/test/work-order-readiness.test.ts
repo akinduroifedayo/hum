@@ -209,7 +209,9 @@ describe("work order readiness in the database (#159)", () => {
 
   it("starts a Not ready work order whose permit or lockout check doesn't apply", async () => {
     const order = await newOrder();
-    await write(PAT, "Planner", order.id, { machine_available: { met: false } });
+    await write(PAT, "Planner", order.id, {
+      machine_available: { met: false },
+    });
     await move(order.id, "planned");
     await move(order.id, "scheduled");
     assert.equal((await move(order.id, "in_progress")).status, "in_progress");
@@ -284,7 +286,9 @@ describe("work order readiness in the database (#159)", () => {
 
   it("refuses a mark by Hum, an import, an agent or no role: a person meets a check (AI rule 5)", async () => {
     const order = await newOrder();
-    await write(PAT, "Planner", order.id, { permit_or_lockout: { met: false } });
+    await write(PAT, "Planner", order.id, {
+      permit_or_lockout: { met: false },
+    });
     await refusal(
       write("system:ai", "Supervisor", order.id, {
         permit_or_lockout: { met: true },

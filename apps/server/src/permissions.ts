@@ -3,6 +3,7 @@ import {
   ATTACH_MEDIA_ACTIONS,
   DELETE_RECORDING_ROLES,
   MARK_MEDIA_MISSING_ROLES,
+  MARK_READINESS_ACTIONS,
   type Role,
 } from "@hum/session";
 
@@ -181,6 +182,15 @@ export const ROUTE_RULES = {
   "POST /api/work-orders/:id/priority": {
     kind: "action",
     action: "overridePriority",
+  },
+  "PUT /api/work-orders/:id/readiness/:check": {
+    kind: "action",
+    action: "chooseReadinessChecks",
+  },
+  "POST /api/work-orders/:id/readiness/:check/mark": {
+    kind: "anyOf",
+    actions: MARK_READINESS_ACTIONS,
+    why: "#159: the check's own row decides (Parts kitted, Machine available or Tools or contractor booked, Permit or lockout)",
   },
   "GET /api/sites/:siteId/priority-setting": {
     kind: "action",
