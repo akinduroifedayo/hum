@@ -1,4 +1,9 @@
-import { withActor } from "@hum/db";
+import {
+  createHmac,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from "node:crypto";
 import {
   type AssetFieldValue,
   assetValueProblem,
@@ -6,6 +11,7 @@ import {
   fieldValueOf,
   MAX_NAMEPLATE_PHOTO_CHARS,
   type NameplateBox,
+  MAX_NAMEPLATE_PROOF_CHARS,
   type NameplateError,
   type NameplateKey,
   type NameplateNotRead,
@@ -29,8 +35,8 @@ import type { AiGateway } from "./ai.ts";
 /**
  * Reading a nameplate photo for a new asset (#178). Hum sends the photo and
  * the organisation's asset types to the site's AI destination, parses the
- * answer strictly, keeps the parsed result as a `nameplate_read` and never
- * the photo. Nothing here writes an asset: the create names the reading.
+ * answer strictly, and returns a signed reading. Nothing is stored until
+ * the person confirms the asset with that reading.
  */
 export interface NameplateService {
   availability(
@@ -43,6 +49,46 @@ export interface NameplateService {
     photo: unknown,
   ): Promise<{ reading: NameplateReading } | NameplateError>;
 }
+
+interface ReadingProof {
+  id: string;
+  personId: string;
+  siteId: string;
+  result: NameplateResult;
+}
+
+export function createNameplateProofs(key: Buffer = randomBytes(32)) {
+  const sign = (body: string) =>
+    createHmac("sha256", key).update("hum-nameplate:v1:").update(body).digest();
+  return {
+    seal(personId: string, siteId: string, result: NameplateResult): string {
+      const proof: ReadingProof = {
+        id: randomUUID(),
+        personId,
+        siteId,
+        result,
+      };
+      const body = Buffer.from(JSON.stringify(proof)).toString("base64url");
+      return `${body}.${sign(body).toString("base64url")}`;
+    },
+    open(token: string, personId: string, siteId: string): ReadingProof | null {
+      if (token.length > MAX_NAMEPLATE_PROOF_CHARS) return null;
+      const match = /^([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{43})$/.exec(token);
+      if (!match) return null;
+      const [, body = "", mac = ""] = match;
+      const signature = Buffer.from(mac, "base64url");
+      if (!timingSafeEqual(sign(body), signature)) return null;
+      const proof: ReadingProof = JSON.parse(
+        Buffer.from(body, "base64url").toString("utf8"),
+      );
+      return proof.personId === personId && proof.siteId === siteId
+        ? proof
+        : null;
+    },
+  };
+}
+
+export const processNameplateProofs = createNameplateProofs();
 
 interface TypeField {
   id: string;
@@ -309,10 +355,12 @@ function resultOf(
 export function createNameplateService({
   pool,
   gateway,
+  proofs = processNameplateProofs,
 }: {
   pool: Pool;
   /** Without it, Hum reads nothing: every site answers as AI off. */
   gateway?: AiGateway;
+  proofs?: ReturnType<typeof createNameplateProofs>;
 }): NameplateService {
   /** The organisation, when the person may add assets at the site. */
   async function access(
@@ -406,20 +454,14 @@ export function createNameplateService({
       const answer = parseAnswer(sent.body);
       if (!answer) return { error: "read_failed" };
       const result = resultOf(answer, types);
-      const stored = await withActor(pool, personId, async ({ client }) =>
-        client.query<{ id: string; site_id: string; created_at: Date }>(
-          `INSERT INTO nameplate_read (site_id, result) VALUES ($1, $2)
-           RETURNING id::text, site_id::text, created_at`,
-          [siteId, JSON.stringify(result)],
-        ),
-      );
-      const row = stored.rows[0];
-      if (!row) throw new Error("nameplate reading was not stored");
+      const id = proofs.seal(personId, siteId, result);
+      if (id.length > MAX_NAMEPLATE_PROOF_CHARS)
+        return { error: "read_failed" };
       return {
         reading: {
-          id: row.id,
-          site_id: row.site_id,
-          created_at: row.created_at.toISOString(),
+          id,
+          site_id: siteId,
+          created_at: new Date().toISOString(),
           result,
         },
       };

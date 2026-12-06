@@ -146,7 +146,7 @@ function call(
   });
 }
 
-/** Reads `photo` at the site through the API; returns the stored reading. */
+/** Reads `photo` at the site through the API; returns the proposal. */
 async function readPlate(f: NameplateFixture, siteId = f.homeId) {
   const res = await call(
     f.app,
@@ -204,7 +204,11 @@ describe("reading a nameplate photo (#178)", () => {
   const post = (app = f.app, body: unknown = { photo: PHOTO }) =>
     call(app, "POST", `/api/sites/${f.homeId}/nameplate-reads`, f.admin, body);
   const stored = async () =>
-    (await f.h.pool.query("SELECT 1 FROM nameplate_read")).rowCount;
+    (
+      await f.h.pool.query(`SELECT to_regclass('nameplate_read') AS draft_table,
+        (SELECT count(*) FROM asset) AS assets,
+        (SELECT count(*) FROM audit_entry WHERE table_name = 'asset') AS asset_audits`)
+    ).rows[0];
 
   it("answers AI off with no destination, none configured, the site off or the feature off, and sends nothing", async () => {
     assert.deepEqual(await availability(), {
@@ -235,10 +239,10 @@ describe("reading a nameplate photo (#178)", () => {
     assert.equal((await post()).status, 409);
     assert.equal((await toggle(true)).status, 200);
     assert.equal(f.sent.length, 0);
-    assert.equal(await stored(), 0);
+    assert.equal((await stored()).draft_table, null);
   });
 
-  it("numbers what Hum read, moves what doesn't fit the type to Also on the plate, and keeps no photo", async () => {
+  it("numbers the proposal without storing it, the photo or an asset", async () => {
     const { pump } = f;
     f.reply.next = {
       status: 200,
@@ -258,6 +262,7 @@ describe("reading a nameplate photo (#178)", () => {
         also_on_plate: ["50 Hz"],
       },
     };
+    const before = await stored();
     const reading = await readPlate(f);
     const expected: NameplateResult = {
       outcome: "read",
@@ -294,16 +299,10 @@ describe("reading a nameplate photo (#178)", () => {
     });
     assert.ok(pumpLine.fields[2].options.includes("Packing"));
 
-    const row = await f.h.pool.query<{ result: unknown; created_by: string }>(
-      "SELECT * FROM nameplate_read WHERE id = $1",
-      [reading.id],
-    );
-    assert.deepEqual(row.rows[0]?.result, expected);
-    assert.equal(row.rows[0]?.created_by, f.h.admin);
-    assert.doesNotMatch(
-      JSON.stringify(row.rows),
-      new RegExp(PHOTO.slice(0, 40).replace(/[+/]/g, "\\$&")),
-    );
+    assert.equal(before.draft_table, null);
+    assert.deepEqual(await stored(), before);
+    const [body = ""] = reading.id.split(".");
+    assert.ok(!Buffer.from(body, "base64url").toString().includes(PHOTO));
   });
 
   it("keeps a photo Hum couldn’t read, and a read with nothing in it as no plate", async () => {
@@ -366,7 +365,7 @@ describe("reading a nameplate photo (#178)", () => {
       assert.equal(res.status, 502, JSON.stringify(reply));
       assert.deepEqual(await res.json(), { error: "read_failed" });
     }
-    assert.equal(await stored(), before);
+    assert.deepEqual(await stored(), before);
   });
 
   it("refuses a person who may not add assets at the site", async () => {
@@ -501,8 +500,10 @@ describe("adding an asset from a nameplate reading (#178)", () => {
       nameplate: { reading_id: reading, cleared: false },
     });
     const { pump } = f;
+    const ledger = asset.nameplate_ai as { reading_id: string };
+    assert.match(ledger.reading_id, /^[0-9a-f-]{36}$/);
     assert.deepEqual(asset.nameplate_ai, {
-      reading_id: reading,
+      reading_id: ledger.reading_id,
       fields: [
         { key: "asset_type", read: pump.id, decision: "confirmed" },
         { key: "make", read: "Sample Pump Works", decision: "confirmed" },
@@ -655,7 +656,7 @@ describe("adding an asset from a nameplate reading (#178)", () => {
     });
   });
 
-  it("refuses a reading another person made or made at another site, and adds nothing", async () => {
+  it("refuses forged readings and readings from another person or site", async () => {
     const other = await f.h.person("Olu Other", "Admin");
     const otherWho = f.h.bearer((await f.h.signIn(other)).token);
     f.reply.next = {
@@ -677,7 +678,13 @@ describe("adding an asset from a nameplate reading (#178)", () => {
     const count = async () =>
       (await f.h.pool.query("SELECT 1 FROM asset")).rowCount;
     const before = await count();
-    for (const reading_id of [theirReading, elsewhere, randomUUID()]) {
+    const tampered = (reading.startsWith("x") ? "y" : "x") + reading.slice(1);
+    for (const reading_id of [
+      theirReading,
+      elsewhere,
+      tampered,
+      "forged.proof",
+    ]) {
       const res = await add({
         ...asRead(),
         nameplate: { reading_id, cleared: false },

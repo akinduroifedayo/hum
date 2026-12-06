@@ -22,7 +22,11 @@ import { createFlagsService } from "./flags.ts";
 import { createLabelsService } from "./labels.ts";
 import { createLocationsService } from "./locations.ts";
 import { createMediaService } from "./media.ts";
-import { createNameplateService } from "./nameplate.ts";
+import {
+  createNameplateProofs,
+  createNameplateService,
+  processNameplateProofs,
+} from "./nameplate.ts";
 import { createPeopleService } from "./people.ts";
 import { createSitesService } from "./sites.ts";
 import { createSyncService } from "./sync.ts";
@@ -96,14 +100,17 @@ const labelFonts = () => {
   return fontsRead;
 };
 const publicUrl = process.env.HUM_PUBLIC_URL?.replace(/\/+$/, "") || undefined;
+const nameplateProofs = aiConfig.secretKey
+  ? createNameplateProofs(aiConfig.secretKey)
+  : processNameplateProofs;
 const services = databaseUrl
   ? {
       auth,
-      sync: createSyncService({ pool }),
+      sync: createSyncService({ pool, proofs: nameplateProofs }),
       sites: createSitesService({ pool }),
       locations: createLocationsService({ pool }),
       assetTypes: createAssetTypesService({ pool }),
-      assets: createAssetsService({ pool }),
+      assets: createAssetsService({ pool, proofs: nameplateProofs }),
       audit: createAuditService({ pool }),
       conflicts: createConflictsService({ pool }),
       ai: createAiService({ pool, config: aiConfig }),
@@ -112,6 +119,7 @@ const services = databaseUrl
       media: createMediaService({ pool }),
       nameplate: createNameplateService({
         pool,
+        proofs: nameplateProofs,
         gateway: createAiGateway({
           pool,
           ...(devNameplateAi ?? { config: aiConfig }),

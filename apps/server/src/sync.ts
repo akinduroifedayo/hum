@@ -61,6 +61,10 @@ import {
 } from "./conflicts.ts";
 import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
 import {
+  type createNameplateProofs,
+  processNameplateProofs,
+} from "./nameplate.ts";
+import {
   applyWorkOrderCommand,
   type WorkOrderCommandError,
 } from "./work-orders.ts";
@@ -266,12 +270,12 @@ function flagRefusal(change: Change, result: FlagCommandError): Receipt {
   }
 }
 
-async function createReviewedAsset(tx: ActorTx, personId: string, change: Change) {
+async function createReviewedAsset(tx: ActorTx, personId: string, change: Change, proofs: ReturnType<typeof createNameplateProofs>) {
   const input = readNewAsset(change.fields);
   if ("error" in input) return input;
   const stored = assetCreateValues(change.site_id, input);
   if ("error" in stored) return stored;
-  return insertAsset(tx, personId, change.record_id, stored, change.nameplate);
+  return insertAsset(tx, personId, change.record_id, stored, proofs, change.nameplate);
 }
 
 /** A device's fields as pg sends them: a list as JSON (jsonb), never a Postgres array. */
@@ -437,8 +441,10 @@ export function createSyncService({
   pageSize = 500,
   photoPageLimit = PHOTO_PAGE_LIMIT,
   now = Date.now,
+  proofs = processNameplateProofs,
 }: {
   pool: Pool;
+  proofs?: ReturnType<typeof createNameplateProofs>;
   registry?: readonly SyncedTable[];
   pageSize?: number;
   /** The most flag photos one pull carries, across every site's page. */
@@ -550,7 +556,7 @@ export function createSyncService({
   ): Promise<Receipt> {
     if (change.op === "create") {
       const created = change.nameplate
-        ? await createReviewedAsset(tx, who.person_id, change)
+        ? await createReviewedAsset(tx, who.person_id, change, proofs)
         : await createRecord(tx, entry.table, {
         ...forDb(change.fields),
         id: change.record_id,

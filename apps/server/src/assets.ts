@@ -40,7 +40,6 @@ import {
   type NameplateFinal,
   type NameplateInput,
   type NameplateLedger,
-  type NameplateResult,
   type NewAsset,
   type NewAssetRequest,
   nameplateFields,
@@ -63,6 +62,10 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import {
+  type createNameplateProofs,
+  processNameplateProofs,
+} from "./nameplate.ts";
 
 /**
  * Assets in the trees (#70): every live asset of a site, one asset's page,
@@ -313,24 +316,18 @@ const CREATE_KEYS = [
 
 /**
  * The ledger an add from a nameplate photo keeps (#178): the decision for
- * each field, worked out from the reading Hum stored and the values saved,
- * never from the client. The reading must be the person's own at the site.
+ * each field, worked out from Hum's signed draft and the values saved.
  */
-async function readLedger(
-  tx: ActorTx,
+function readLedger(
+  proofs: ReturnType<typeof createNameplateProofs>,
   personId: string,
   nameplate: NameplateInput,
   stored: NameplateFinal & { site_id: string },
-): Promise<NameplateLedger | { error: "nameplate_read_not_found" }> {
-  const res = await tx.client.query<{ result: NameplateResult }>(
-    `SELECT result FROM nameplate_read
-     WHERE id = $1 AND site_id = $2 AND created_by = $3`,
-    [nameplate.reading_id, stored.site_id, personId],
-  );
-  const reading = res.rows[0];
+): NameplateLedger | { error: "nameplate_read_not_found" } {
+  const reading = proofs.open(nameplate.reading_id, personId, stored.site_id);
   if (!reading) return { error: "nameplate_read_not_found" };
   return {
-    reading_id: nameplate.reading_id,
+    reading_id: reading.id,
     fields: nameplateLedger(reading.result, stored, nameplate.cleared),
   };
 }
@@ -362,9 +359,10 @@ export async function insertAsset(
   personId: string,
   id: string | undefined,
   stored: Exclude<ReturnType<typeof assetCreateValues>, AssetError>,
+  proofs: ReturnType<typeof createNameplateProofs>,
   nameplate?: NameplateInput,
 ) {
-  const ledger = nameplate ? await readLedger(tx, personId, nameplate, stored) : null;
+  const ledger = nameplate ? readLedger(proofs, personId, nameplate, stored) : null;
   if (ledger && "error" in ledger) return ledger;
   return createRecord<RecordFields>(tx, "asset", {
     ...(id ? { id } : {}),
@@ -377,10 +375,12 @@ export async function insertAsset(
 export function createAssetsService({
   pool,
   now = () => new Date(),
+  proofs = processNameplateProofs,
 }: {
   pool: Pool;
   /** The clock the 7 days of `recent_moves` count from. */
   now?: () => Date;
+  proofs?: ReturnType<typeof createNameplateProofs>;
 }): AssetsService {
   async function write<T>(
     personId: string,
@@ -501,7 +501,7 @@ export function createAssetsService({
       try {
         return await write(personId, async (tx) => {
           await actAs(tx, held, "editAssetsAndLocations");
-          const made = await insertAsset(tx, personId, input.id, stored, input.nameplate);
+          const made = await insertAsset(tx, personId, input.id, stored, proofs, input.nameplate);
           if ("error" in made) return made;
           return {
             asset: toDetail(await readDetail(tx.client, made.id), held),

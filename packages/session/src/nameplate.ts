@@ -2,8 +2,8 @@ import type { AssetFieldValue, AssetValues } from "./asset-types.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
 
 /**
- * A new asset from a nameplate photo (#178, AI rules 1, 4 and 6). Hum keeps
- * what it read as a `NameplateReading`; the asset create names the reading,
+ * A new asset from a nameplate photo (#178, AI rules 1, 4 and 6). Hum returns
+ * what it read as a `NameplateReading`; the asset create supplies it,
  * and Hum works out each field's decision itself from the reading and the
  * values the person confirmed (`nameplateLedger`).
  */
@@ -74,6 +74,7 @@ export type NameplateResult =
 
 /** `POST /api/sites/:siteId/nameplate-reads` answers `201 { reading }`. */
 export interface NameplateReading {
+  /** Opaque signed draft returned to Hum only on asset creation. */
   id: string;
   site_id: string;
   /** ISO 8601. */
@@ -103,24 +104,25 @@ export type NameplateError =
 /** The base64 length of the largest photo Hum sends to read: about 1 MB of JPEG. */
 export const MAX_NAMEPLATE_PHOTO_CHARS = 1_500_000;
 
-/** `nameplate` on an asset create: the reading it came from, and whether the person cleared what Hum read. */
+/** `nameplate` on an asset create: the signed reading and whether the person cleared it. */
 export interface NameplateInput {
   reading_id: string;
   cleared: boolean;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const MAX_NAMEPLATE_PROOF_CHARS = 1_500_000;
 
 export function parseNameplateInput(value: unknown): NameplateInput | null {
   if (
     !isObject(value) ||
     Object.keys(value).sort().join() !== "cleared,reading_id" ||
     typeof value.reading_id !== "string" ||
-    !UUID.test(value.reading_id) ||
+    value.reading_id.length > MAX_NAMEPLATE_PROOF_CHARS ||
+    !value.reading_id.includes(".") ||
     typeof value.cleared !== "boolean"
   )
     return null;
-  return { reading_id: value.reading_id.toLowerCase(), cleared: value.cleared };
+  return { reading_id: value.reading_id, cleared: value.cleared };
 }
 
 /**

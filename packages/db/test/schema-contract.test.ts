@@ -48,7 +48,6 @@ describe("schema contract", () => {
         "login",
         "media",
         "media_part",
-        "nameplate_read",
         "organisation",
         "person",
         "schema_migration",
