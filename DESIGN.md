@@ -1,101 +1,103 @@
 ---
-name: Hum Signature System v4 (Quiet Flow + Hum accents)
-description: Quiet Flow's hardware-grade workbench and native field system, with Hum's identity carried by a few exact accents (Asset-tag IDs, Barlow page titles, equipment icons, one Marigold or Porcelain action, violet only on the mark and the selected nav). Industrial CMMS across web, iOS and Android.
+name: Hum Signature System v3 (Enamel plate)
+description: Vitreous-enamel plant signage for industrial CMMS work across web, iOS and Android. White plates on Porcelain, one violet plate per view, status in its own colours, plates that move with mass.
 colors:
-  anodized-dock: "#111317"
-  alabaster-tray: "#F2F3F6"
-  ceramic-sheet: "#FFFFFF"
-  ios-canvas: "#F2F2F7"
-  oled-canvas: "#0B0D11"
-  oled-surface: "#151921"
-  oled-elevated: "#1C222D"
-  ink-primary: "#111317"
-  ink-secondary: "#4B5563"
-  ink-muted: "#636A75"
-  ink-dark-primary: "#F3F4F6"
-  ink-dark-muted: "#9CA3AF"
-  hairline-light: "rgba(17, 19, 23, 0.08)"
-  hairline-dark: "rgba(255, 255, 255, 0.08)"
-  hum-violet: "#3D2594"
-  hum-violet-dark: "#4A30AE"
-  hum-violet-tab-dark-ink: "#C9B8FF"
-  hum-marigold-action: "#F5BD54"
-  hum-porcelain-action: "#F7F3EC"
-  hum-action-ink: "#1A1033"
-  web-focus-ink: "#17161B"
-  porcelain-hold: "#F4F2ED"
+  porcelain-ground: "#F7F3EC"
+  white-plate: "#FFFFFF"
+  recess: "#F0EBE3"
+  violet-plate: "#22154F"
+  violet-night: "#1A1033"
+  violet-700: "#3D2594"
+  lilac-200: "#D7BEFF"
+  lilac-100: "#EEE4FF"
+  marigold-action: "#F5BD54"
+  ink-primary: "#15121C"
+  ink-secondary: "#4A4458"
+  ink-muted: "#645D70"
+  control-line: "#857D90"
+  hairline-light: "rgba(26, 16, 51, 0.08)"
+  strong-line-light: "rgba(26, 16, 51, 0.22)"
+  dark-ground: "#100D16"
+  dark-plate: "#1D1828"
+  dark-recess: "#16121F"
+  dark-raised: "#2C2638"
+  dark-chrome: "#0A0810"
+  ink-dark-primary: "#F4F1F8"
+  ink-dark-secondary: "#D2CBDD"
+  ink-dark-muted: "#A69FB3"
+  control-line-dark: "#7E7790"
+  hairline-dark: "rgba(238, 228, 255, 0.1)"
   cobalt-focus: "#1D4ED8"
   cobalt-dark: "#2563EB"
   cobalt-dark-ink: "#60A5FA"
   cobalt-tint: "#EFF6FF"
+  cobalt-dark-tint: "#172554"
   interlock-clear: "#0F8A5F"
   interlock-clear-ink: "#0B6E4B"
   interlock-clear-dark-ink: "#34D399"
   interlock-clear-tint: "#ECFDF5"
+  interlock-clear-dark-tint: "#0E2A20"
   safety-amber: "#C26D00"
   safety-amber-ink: "#9A5600"
   safety-amber-dark-ink: "#FBBF24"
   safety-amber-tint: "#FEF7EC"
+  safety-amber-dark-tint: "#33240A"
   thermal-redline: "#D92D20"
   thermal-redline-ink: "#B42318"
   thermal-redline-dark-ink: "#F87171"
   thermal-redline-tint: "#FEF2F2"
+  thermal-redline-dark-tint: "#3A1518"
 typography:
-  title-page-web:
+  title-page:
     fontFamily: "'Barlow Semi Condensed', Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    fontSize: "26px"
+    fontSize: "31px"
     fontWeight: 700
-    lineHeight: 1.15
-    letterSpacing: "0em"
-  title-page-phone:
-    fontFamily: "'Barlow Semi Condensed', -apple-system, Roboto, sans-serif"
-    fontSize: "28px"
-    fontWeight: 700
-    lineHeight: 1.12
-    letterSpacing: "0em"
-  title-root-phone:
-    fontFamily: "'Barlow Semi Condensed', -apple-system, Roboto, sans-serif"
-    fontSize: "38px"
-    fontWeight: 700
-    lineHeight: 1.1
+    lineHeight: 1.2
     letterSpacing: "0em"
   title-section:
+    fontFamily: "'Barlow Semi Condensed', Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "20px"
+    fontWeight: 700
+    lineHeight: 1.3
+    letterSpacing: "0em"
+  row-title:
     fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    fontSize: "15px"
+    fontSize: "16px"
     fontWeight: 600
-    lineHeight: "20px"
-    letterSpacing: "-0.015em"
+    lineHeight: 1.375
+    letterSpacing: "0em"
   body:
     fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    fontSize: "13px"
+    fontSize: "16px"
     fontWeight: 400
-    lineHeight: "18px"
+    lineHeight: 1.375
     letterSpacing: "0em"
   meta:
     fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    fontSize: "11px"
+    fontSize: "13px"
     fontWeight: 500
-    lineHeight: "15px"
-    letterSpacing: "0.01em"
-  work-order-duration:
-    fontFamily: "'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
+    lineHeight: 1.38
+    letterSpacing: "0em"
+  pill:
+    fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "13px"
     fontWeight: 600
-    fontFeature: "'tnum' 1"
+    lineHeight: 1.54
+    letterSpacing: "0em"
   telemetry:
     fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
-    fontSize: "14px"
+    fontSize: "13px"
     fontWeight: 500
-    lineHeight: 1.25
-    letterSpacing: "-0.01em"
+    lineHeight: 1.34
+    letterSpacing: "0em"
     fontFeature: "'tnum' 1, 'zero' 1"
 rounded:
   xs: "4px"
-  tag: "5px"
-  sm: "6px"
-  md: "8px"
-  lg: "10px"
-  action: "12px"
-  sheet: "14px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  sheet: "20px"
+  xl: "24px"
   pill: "9999px"
 spacing:
   unit: "4px"
@@ -104,82 +106,99 @@ spacing:
   lg: "16px"
   xl: "20px"
   2xl: "24px"
+  page: "28px"
   3xl: "32px"
 components:
   button-primary:
-    backgroundColor: "{colors.hum-marigold-action}"
-    textColor: "{colors.hum-action-ink}"
-    typography: "{typography.body}"
+    backgroundColor: "{colors.marigold-action}"
+    textColor: "{colors.violet-night}"
+    typography: "{typography.row-title}"
     rounded: "{rounded.md}"
-    padding: "8px 14px"
-    height: "34px"
+    padding: "0 16px"
+    height: "40px"
   button-primary-dark:
-    backgroundColor: "{colors.hum-porcelain-action}"
-    textColor: "{colors.hum-action-ink}"
-    typography: "{typography.body}"
+    backgroundColor: "{colors.porcelain-ground}"
+    textColor: "{colors.violet-night}"
+    typography: "{typography.row-title}"
     rounded: "{rounded.md}"
-    padding: "8px 14px"
-    height: "34px"
-  button-primary-phone-pinned:
-    backgroundColor: "{colors.hum-marigold-action}"
-    textColor: "{colors.hum-action-ink}"
-    rounded: "{rounded.action}"
+    padding: "0 16px"
+    height: "40px"
+  button-primary-phone:
+    backgroundColor: "{colors.marigold-action}"
+    textColor: "{colors.violet-night}"
+    typography: "{typography.title-section}"
+    rounded: "{rounded.lg}"
+    padding: "0 18px"
     height: "56px"
+  button-ai-confirm:
+    backgroundColor: "{colors.cobalt-focus}"
+    textColor: "{colors.white-plate}"
+    typography: "{typography.row-title}"
+    rounded: "{rounded.md}"
+    padding: "0 16px"
+    height: "40px"
+  button-ai-confirm-dark:
+    backgroundColor: "{colors.cobalt-dark}"
+    textColor: "{colors.white-plate}"
+    typography: "{typography.row-title}"
+    rounded: "{rounded.md}"
+    padding: "0 16px"
+    height: "40px"
   button-secondary:
-    backgroundColor: "{colors.ceramic-sheet}"
+    backgroundColor: "{colors.white-plate}"
     textColor: "{colors.ink-primary}"
-    typography: "{typography.body}"
+    typography: "{typography.row-title}"
     rounded: "{rounded.md}"
-    padding: "8px 12px"
-    height: "32px"
-  asset-tag-id:
-    backgroundColor: "transparent"
-    textColor: "{colors.ink-primary}"
-    typography: "{typography.telemetry}"
-    rounded: "{rounded.tag}"
-    padding: "0 7px 0 6px"
-    height: "22px"
-  nav-item-selected:
-    backgroundColor: "{colors.hum-violet}"
-    textColor: "{colors.ceramic-sheet}"
-    rounded: "{rounded.lg}"
-  nav-item-selected-dark:
-    backgroundColor: "{colors.hum-violet-dark}"
-    textColor: "{colors.ceramic-sheet}"
-    rounded: "{rounded.lg}"
-  brand-mark-tile:
-    backgroundColor: "{colors.hum-violet}"
-    rounded: "9px"
-    size: "32px"
-  interlock-bar-web:
-    backgroundColor: "{colors.alabaster-tray}"
-    textColor: "{colors.ink-primary}"
-    typography: "{typography.meta}"
-    rounded: "{rounded.md}"
-    padding: "0 12px"
-    height: "38px"
-  interlock-bar-mobile:
-    backgroundColor: "{colors.ios-canvas}"
-    textColor: "{colors.ink-primary}"
-    typography: "{typography.meta}"
-    rounded: "{rounded.md}"
-    padding: "0 10px"
-    height: "34px"
-  ceramic-sheet:
-    backgroundColor: "{colors.ceramic-sheet}"
+    padding: "0 13px"
+    height: "40px"
+  status-pill:
+    textColor: "{colors.interlock-clear-ink}"
+    backgroundColor: "{colors.interlock-clear-tint}"
+    typography: "{typography.pill}"
+    rounded: "{rounded.pill}"
+    padding: "3px 10px 3px 8px"
+  plate:
+    backgroundColor: "{colors.white-plate}"
     textColor: "{colors.ink-primary}"
     rounded: "{rounded.sheet}"
-    padding: "16px"
-  glove-detent-switch:
-    backgroundColor: "{colors.alabaster-tray}"
+    padding: "20px"
+  violet-plate:
+    backgroundColor: "{colors.violet-plate}"
+    textColor: "{colors.white-plate}"
+    rounded: "{rounded.sheet}"
+    padding: "20px 28px"
+  input:
+    backgroundColor: "{colors.recess}"
     textColor: "{colors.ink-primary}"
     typography: "{typography.body}"
-    rounded: "{rounded.lg}"
-    height: "50px"
-  slide-to-complete:
-    backgroundColor: "{colors.oled-elevated}"
+    rounded: "{rounded.md}"
+    padding: "0 14px"
+    height: "40px"
+  web-nav-plate:
+    backgroundColor: "{colors.white-plate}"
     textColor: "{colors.ink-secondary}"
-    rounded: "{rounded.action}"
+    typography: "{typography.row-title}"
+    rounded: "{rounded.pill}"
+    padding: "0 6px"
+    height: "56px"
+  phone-tab-bar:
+    backgroundColor: "{colors.white-plate}"
+    textColor: "{colors.ink-secondary}"
+    typography: "{typography.meta}"
+    rounded: "{rounded.pill}"
+    padding: "0 4px"
+    height: "64px"
+  glove-detent-switch:
+    backgroundColor: "{colors.white-plate}"
+    textColor: "{colors.ink-primary}"
+    typography: "{typography.title-section}"
+    rounded: "{rounded.lg}"
+    height: "56px"
+  slide-to-complete:
+    backgroundColor: "{colors.recess}"
+    textColor: "{colors.ink-primary}"
+    typography: "{typography.title-section}"
+    rounded: "{rounded.pill}"
     height: "56px"
 ---
 
@@ -238,76 +257,98 @@ Quiet Flow pairs anodized test-instrument precision with native mobile ergonomic
 
 Machined neutrals occupy >90% of every viewport so functional signals (`Cobalt`, `Emerald`, `Amber`, `Crimson`) fire with industrial urgency in bright glare and dim rooms. Hum's accents (Violet, Marigold, Porcelain) are brand and action roles, never states. Every chromatic state pairs colour with an icon, symbol (`✓`, `!`, `▲`) or word.
 
-### Verified WCAG Contrast Matrix (Light Daylight & OLED Dim-Room Dark)
+### Approved work-order reference colours
 
-| Semantic CSS Var | Expo `theme` Key | Light Value (Contrast) | OLED Dark Value (Contrast) | Role |
+On light web work surfaces, use a `2px` ink `#17161B` focus ring with a `2px` Porcelain `#F4F2ED` gap. Use a `2px` `#60A5FA` ring on dark surfaces and the dark web sidebar. The hold panel uses `#F4F2ED` Porcelain on the white light canvas and `#1C222D` slate on the dark work-order canvas.
+
+The YAML front matter and the verified contrast matrix, CSS and Expo definitions below describe the implementation currently shipped. Update them with the generated tokens in the token phase of [#296](https://github.com/akinduroifedayo/hum/issues/296). The work-order reference and role guidance specify the approved direction for the rollout.
+
+### Verified WCAG Contrast Matrix (Light Daylight & Neutral Night Dark)
+
+Ratios are WCAG 2.x, computed from the token values below ([`contrast-pairs.json`](docs/design/enamel-plate/contrast-pairs.json) lists all 41 pairs). Text pairs meet AA (4.5:1); non-text pairs (lines, rings, status graphics) meet 3:1.
+
+| Semantic CSS Var | Expo `theme` Key | Light Value (Contrast) | Dark Value (Contrast) | Role |
 |---|---|---|---|---|
-| `--bg-dock` | `dock` | `#111317` (`18.59:1` w/ white) | `#0B0D11` | `56px` left dock & `30px` status bar |
-| `--bg-tray` | `surfaceSubtle` | `#F2F3F6` (`16.76:1` w/ ink) | `#0B0D11` | Queue tray, web interlock strip |
-| `--bg-sheet` | `surface` | `#FFFFFF` (`18.59:1` w/ ink) | `#151921` (`16.00:1` w/ ink) | Active work sheet, cards, shift cells |
-| `--bg-ios-canvas` | `canvas` | `#F2F2F7` | `#0B0D11` (`17.67:1` w/ ink) | Mobile grouped canvas, iOS interlock |
-| `--bg-elevated` | `surfaceElevated` | `#F8F9FB` | `#1C222D` | CAD tiles, AI diff panel, active dark controls |
-| `--text-primary` | `textPrimary` | `#111317` (`18.59:1` AAA) | `#F3F4F6` (`16.00:1` AAA) | Titles, body, primary telemetry |
-| `--text-secondary` | `textSecondary` | `#4B5563` (`7.56:1` AAA) | `#D1D5DB` (`11.95:1` AAA) | Subtitles, step notes, metadata |
-| `--text-muted` | `textMuted` | `#636A75` (`5.46:1` AA) | `#9CA3AF` (`6.93:1` AA on `#151921`; `7.66:1` AAA on `#0B0D11` dock) | Eyebrows, timestamps, dock labels |
-| `--border-hairline` | `hairline` | `rgba(17,19,23,0.08)` | `rgba(255,255,255,0.08)` | Step dividers, rail rules, card strokes |
-| Web light focus | — | `#17161B` ring / `#F4F2ED` gap | Existing `#60A5FA` ring | `2px` ring, `2px` offset, `:focus-visible` on web work surfaces |
-| Hold sheet surface | — | `#F4F2ED` Porcelain on `#FFFFFF` web canvas | `#1C222D` slate on `#151921` web canvas | Hold sheet; use the approved phone artboards for native surfaces |
-| `--signal-focus` | `focus` | `#1D4ED8` (`6.70:1` AA) | `#2563EB` btn fill (`5.17:1` AA w/ white) / `#60A5FA` ink (`6.92:1` AA on `#151921`; `6.00:1` AA on `rgba(37,99,235,0.16)`) | Focus ring, active WO, AI confirm btn, dark CTA |
-| `--signal-clear` | `clear` / `clearText` | `#0F8A5F` UI (`4.36:1` AA-UI) / `#0B6E4B` on `#ECFDF5` (`5.96:1` AA) | `#34D399` (`7.74:1` AAA on `rgba(15,138,95,0.16)` over `#151921`; `9.16:1` on bare surface) | Readiness check met, `Pass`, `Kit ready`, `Synced`, `On time` PM |
-| `--signal-amber` | `amber` / `amberText` | `#C26D00` UI (`3.83:1` AA-UI) / `#9A5600` on `#FEF7EC` (`5.32:1` AA) | `#FBBF24` (`8.57:1` AAA on `rgba(194,109,0,0.18)` over `#151921`; `10.55:1` on bare surface) | `Not ready` check, `Saved on device`, `Queued`, `On hold`, `-1` stock, `Shortage`, `No cost`, `Late entry`, `Late` PM, `Warning` condition |
-| `--signal-redline` | `redline` / `redlineText` | `#D92D20` (`4.83:1` AA) / `#B42318` on `#FEF2F2` (`6.01:1` AA) | `#F87171` (`5.57:1` AA on `rgba(217,45,32,0.18)` over `#151921`; `6.36:1` on bare surface) | `Stopped` condition, `Break-in work`, `Fail`, `Overdue` PM, `>100%`, `Needs review` |
-| `--btn-primary-bg` | `ctaPrimaryBg` | `#F5BD54` Marigold (`#1A1033` label `10.54:1`; `1.71:1` against white, so the button is identified by its label) | `#F7F3EC` Porcelain (`#1A1033` label `16.29:1`; `15.92:1` against `#151921`) | The one primary action per view |
-| `--btn-primary-fg` | `ctaPrimaryFg` | `#1A1033` | `#1A1033` | Primary label and icon |
-| `--brand-violet` | `brandViolet` | `#3D2594` (white `11.11:1`) | `#4A30AE` (white `9.03:1`) | Hum mark tile, selected sidebar item, selected tab tint |
-| `--nav-tab-selected-text` | `tabSelectedText` | `#3D2594` (`11.11:1` on white) | `#C9B8FF` (`9.88:1` on `#151921`) | Selected phone tab label and icon |
+| `--bg-ground` | `canvas` | `#F7F3EC` (`16.73:1` w/ ink) | `#100D16` (`17.21:1` w/ ink) | Page ground, web and phones. Status pills never sit on it |
+| `--bg-ios-canvas` | — | `var(--bg-ground)` | `var(--bg-ground)` | Kept as an alias so phone code keeps compiling |
+| `--bg-sheet` | `surface` | `#FFFFFF` (`18.50:1` w/ ink) | `#1D1828` (`15.48:1` w/ ink) | White plate: every card, list, form and record section |
+| `--bg-tray` | `surfaceSubtle` | `#F0EBE3` (`15.59:1` w/ ink) | `#16121F` (`16.47:1` w/ ink) | Recess: inputs, tiles, segmented tracks, drop slots, skeleton bars, interlock strip, offline note |
+| `--bg-elevated` | `surfaceElevated` | `#FFFFFF` + raised shadow | `#2C2638` (`13.03:1` w/ ink) | Raised: dragging plate, floating bars, menus, segmented thumb (dark) |
+| `--bg-dock` | `dock` | `#1A1033` (`18.01:1` w/ white) | `#0A0810` (`19.90:1` w/ white) | Chrome night: `30px` web status bar, toasts, tooltips |
+| `--bg-plate-hero` | — | `#22154F` (`16.30:1` w/ white) | `#3D2594` (`11.11:1` w/ white) | The one violet plate; current nav item and current tab |
+| `--text-on-hero-meta` | — | `#D7BEFF` (`9.86:1` on hero) | `#EEE4FF` (`9.09:1` on hero) | Meta, IDs and outline pills on the violet plate |
+| `--text-primary` | `textPrimary` | `#15121C` | `#F4F1F8` | Titles, body, telemetry |
+| `--text-secondary` | `textSecondary` | `#4A4458` (`9.30:1` on plate) | `#D2CBDD` (`10.98:1` on plate) | Body on plates, nav labels, sub-lines |
+| `--text-muted` | `textMuted` | `#645D70` (`6.28:1` on plate; `5.30:1` on recess) | `#A69FB3` (`6.78:1` on plate; `7.22:1` on recess) | Meta, timestamps, helper text |
+| `--border-hairline` | `hairline` | `rgba(26,16,51,0.08)` | `rgba(238,228,255,0.1)` | Row dividers inside a plate. Decorative, never a control edge |
+| `--border-strong` | — | `rgba(26,16,51,0.22)` | `rgba(238,228,255,0.26)` | Secondary button and chip outlines, neutral pills |
+| `--border-control` (R9 carry-over) | — | `#857D90` (`3.94:1` on plate; `3.32:1` on recess) | `#7E7790` (`4.06:1` on plate; `4.32:1` on recess) | Input, checkbox, detent and tile boundaries (WCAG 1.4.11) |
+| `--signal-focus` | `focus` | `#1D4ED8` (`6.70:1` on plate) | `#60A5FA` (`6.81:1` on plate; `5.78:1` on its tint) | Focus ring, `In progress`, `Early`, AI proposal |
+| `--signal-focus-on-hero` | — | `#60A5FA` (`6.41:1` on hero) | `#60A5FA` (`4.37:1` on hero) | Focus ring on anything inside the violet plate (light cobalt is only 2.43:1 there) |
+| `--btn-primary-bg` / `-fg` | `ctaPrimaryBg` / `ctaPrimaryFg` | Marigold `#F5BD54` / `#1A1033` (`10.54:1`) | Porcelain `#F7F3EC` / `#1A1033` (`16.29:1`) | The one primary action per view |
+| `--btn-ai-bg` | — | `#1D4ED8` (`6.70:1` w/ white) | `#2563EB` (`5.17:1` w/ white) | AI `Confirm` / `Create draft` only |
+| `--signal-clear` | `clear` / `clearText` / `clearBg` | `#0F8A5F` UI (`4.36:1` on plate) / `#0B6E4B` on `#ECFDF5` (`5.96:1`) | `#34D399` on `#0E2A20` (`7.97:1`) | `Ready`, `Met`, `Pass`, `Synced`, `On time`, `Normal` |
+| `--signal-amber` | `amber` / `amberText` / `amberBg` | `#C26D00` UI (`3.83:1` on plate) / `#9A5600` on `#FEF7EC` (`5.32:1`) | `#FBBF24` on `#33240A` (`9.00:1`) | `Not ready`, `Saved on device`, `Queued`, `On hold`, `Shortage`, `No cost`, `Late entry`, `Late`, `Warning` |
+| `--signal-redline` | `redline` / `redlineText` / `redlineBg` | `#D92D20` UI (`4.83:1` on plate) / `#B42318` on `#FEF2F2` (`6.01:1`) | `#F87171` on `#3A1518` (`5.84:1`) | `Stopped`, `Break-in work`, `Fail`, `Overdue`, `>100%`, `Needs review`, `Load failed` |
 
+Dark status tints are now opaque (`#0E2A20`, `#33240A`, `#3A1518`, `#172554`) so a pill reads the same on a plate, on the violet plate and on a raised menu.
 
 ### Three-Layer Token Implementation (Web CSS + Expo React Native)
 
 ```css
 /* tokens.css — Layer 1 (Primitives) -> Layer 2 (Semantic) -> Layer 3 (Component) */
 :root {
-  --hum-obsidian-950: #0B0D11; --hum-obsidian-900: #111317;
-  --hum-obsidian-850: #151921; --hum-obsidian-800: #1C222D;
-  --hum-alabaster-100: #F2F3F6; --hum-ios-gray-100: #F2F2F7; --hum-white: #FFFFFF;
-  --hum-slate-700: #4B5563; --hum-slate-600: #636A75; --hum-slate-400: #9CA3AF;
-  --hum-cobalt-700: #1D4ED8; --hum-cobalt-600: #2563EB; --hum-cobalt-400: #60A5FA; --hum-cobalt-50: #EFF6FF;
-  --hum-emerald-700: #0B6E4B; --hum-emerald-600: #0F8A5F; --hum-emerald-400: #34D399; --hum-emerald-50: #ECFDF5;
-  --hum-amber-700: #9A5600; --hum-amber-600: #C26D00; --hum-amber-400: #FBBF24; --hum-amber-50: #FEF7EC;
-  --hum-crimson-700: #B42318; --hum-crimson-600: #D92D20; --hum-crimson-400: #F87171; --hum-crimson-50: #FEF2F2;
-  --hum-violet-700: #3D2594; --hum-violet-650: #4A30AE; --hum-lilac-300: #C9B8FF;
-  --hum-marigold-400: #F5BD54; --hum-porcelain-50: #F7F3EC; --hum-violet-950: #1A1033;
+  /* Brand (BRAND.md, locked) */
+  --hum-violet-950: #1A1033; --hum-violet-900: #22154F; --hum-violet-700: #3D2594;
+  --hum-violet-200: #D7BEFF; --hum-violet-100: #EEE4FF;
+  --hum-marigold-300: #F5BD54; --hum-porcelain-50: #F7F3EC; --hum-porcelain-950: #15121C; --hum-white: #FFFFFF;
+  /* App neutrals: mist (light) and night (dark) */
+  --hum-mist-100: #F0EBE3; --hum-mist-500: #857D90; --hum-mist-600: #645D70; --hum-mist-700: #4A4458;
+  --hum-night-1000: #0A0810; --hum-night-950: #100D16; --hum-night-925: #16121F; --hum-night-900: #1D1828; --hum-night-850: #2C2638;
+  --hum-night-500: #7E7790; --hum-night-300: #A69FB3; --hum-night-200: #D2CBDD; --hum-night-50: #F4F1F8;
+  /* Status (unchanged values; opaque dark tints added) */
+  --hum-cobalt-950: #172554; --hum-cobalt-700: #1D4ED8; --hum-cobalt-600: #2563EB; --hum-cobalt-400: #60A5FA; --hum-cobalt-50: #EFF6FF;
+  --hum-emerald-950: #0E2A20; --hum-emerald-700: #0B6E4B; --hum-emerald-600: #0F8A5F; --hum-emerald-400: #34D399; --hum-emerald-50: #ECFDF5;
+  --hum-amber-950: #33240A; --hum-amber-700: #9A5600; --hum-amber-600: #C26D00; --hum-amber-400: #FBBF24; --hum-amber-50: #FEF7EC;
+  --hum-crimson-950: #3A1518; --hum-crimson-900: #4A1A1D; --hum-crimson-700: #B42318; --hum-crimson-600: #D92D20; --hum-crimson-400: #F87171;
+  --hum-crimson-200: #FBD5D0; --hum-crimson-100: #FDECEA; --hum-crimson-50: #FEF2F2;
 
   /* Semantic (Light Daylight) */
-  --bg-dock: var(--hum-obsidian-900); --bg-tray: var(--hum-alabaster-100);
-  --bg-sheet: var(--hum-white); --bg-ios-canvas: var(--hum-ios-gray-100); --bg-elevated: #F8F9FB;
-  --text-primary: var(--hum-obsidian-900); --text-secondary: var(--hum-slate-700); --text-muted: var(--hum-slate-600);
-  --border-hairline: rgba(17, 19, 23, 0.08); --border-strong: rgba(17, 19, 23, 0.16);
-  --signal-focus: var(--hum-cobalt-700); --signal-focus-bg: var(--hum-cobalt-50);
+  --bg-ground: var(--hum-porcelain-50); --bg-dock: var(--hum-violet-950); --bg-tray: var(--hum-mist-100);
+  --bg-sheet: var(--hum-white); --bg-ios-canvas: var(--bg-ground); --bg-elevated: var(--hum-white); --bg-plate-hero: var(--hum-violet-900);
+  --text-primary: var(--hum-porcelain-950); --text-secondary: var(--hum-mist-700); --text-muted: var(--hum-mist-600);
+  --text-on-hero: var(--hum-white); --text-on-hero-meta: var(--hum-violet-200);
+  --border-hairline: rgba(26, 16, 51, 0.08); --border-strong: rgba(26, 16, 51, 0.22);
+  --border-control: var(--hum-mist-500); --border-on-hero: rgba(215, 190, 255, 0.28);
+  --signal-focus: var(--hum-cobalt-700); --signal-focus-bg: var(--hum-cobalt-50); --signal-focus-on-hero: var(--hum-cobalt-400);
   --signal-clear: var(--hum-emerald-600); --signal-clear-text: var(--hum-emerald-700); --signal-clear-bg: var(--hum-emerald-50);
   --signal-amber: var(--hum-amber-600); --signal-amber-text: var(--hum-amber-700); --signal-amber-bg: var(--hum-amber-50);
   --signal-redline: var(--hum-crimson-600); --signal-redline-text: var(--hum-crimson-700); --signal-redline-bg: var(--hum-crimson-50);
 
   /* Component */
-  --btn-primary-bg: var(--hum-marigold-400); --btn-primary-fg: var(--hum-violet-950);
-  --brand-violet: var(--hum-violet-700); --nav-tab-selected-text: var(--hum-violet-700);
-  --fab-bg: var(--text-primary); --fab-fg: var(--bg-sheet);
-  --interlock-bg: var(--bg-tray);
+  --btn-primary-bg: var(--hum-marigold-300); --btn-primary-fg: var(--hum-violet-950);
+  --btn-primary-hover-overlay: rgba(26, 16, 51, 0.06);
+  --btn-ai-bg: var(--signal-focus); --interlock-bg: var(--bg-tray);
   --interlock-blocked-bg: var(--signal-amber-bg); --interlock-blocked-border: rgba(194, 109, 0, 0.35);
+  --nav-current-bg: var(--bg-plate-hero); --nav-current-fg: var(--text-on-hero);
+  --capacity-over-a: var(--hum-crimson-200); --capacity-over-b: var(--hum-crimson-100);
 }
 
 [data-theme="dark"] {
-  --bg-dock: var(--hum-obsidian-950); --bg-tray: var(--hum-obsidian-950);
-  --bg-sheet: var(--hum-obsidian-850); --bg-ios-canvas: var(--hum-obsidian-950); --bg-elevated: var(--hum-obsidian-800);
-  --text-primary: #F3F4F6; --text-secondary: #D1D5DB; --text-muted: var(--hum-slate-400);
-  --border-hairline: rgba(255, 255, 255, 0.08); --border-strong: rgba(255, 255, 255, 0.16);
-  --signal-focus: var(--hum-cobalt-400); --signal-focus-bg: rgba(37, 99, 235, 0.16);
-  --signal-clear: var(--hum-emerald-400); --signal-clear-text: var(--hum-emerald-400); --signal-clear-bg: rgba(15, 138, 95, 0.16);
-  --signal-amber: var(--hum-amber-400); --signal-amber-text: var(--hum-amber-400); --signal-amber-bg: rgba(194, 109, 0, 0.18);
-  --signal-redline: var(--hum-crimson-400); --signal-redline-text: var(--hum-crimson-400); --signal-redline-bg: rgba(217, 45, 32, 0.18);
-  --btn-primary-bg: var(--hum-porcelain-50); --brand-violet: var(--hum-violet-650); --nav-tab-selected-text: var(--hum-lilac-300); --interlock-bg: var(--hum-obsidian-800);
+  --bg-ground: var(--hum-night-950); --bg-dock: var(--hum-night-1000); --bg-tray: var(--hum-night-925);
+  --bg-sheet: var(--hum-night-900); --bg-elevated: var(--hum-night-850); --bg-plate-hero: var(--hum-violet-700);
+  --text-primary: var(--hum-night-50); --text-secondary: var(--hum-night-200); --text-muted: var(--hum-night-300);
+  --text-on-hero-meta: var(--hum-violet-100);
+  --border-hairline: rgba(238, 228, 255, 0.1); --border-strong: rgba(238, 228, 255, 0.26);
+  --border-control: var(--hum-night-500); --border-on-hero: rgba(238, 228, 255, 0.24);
+  --signal-focus: var(--hum-cobalt-400); --signal-focus-bg: var(--hum-cobalt-950);
+  --signal-clear: var(--hum-emerald-400); --signal-clear-text: var(--hum-emerald-400); --signal-clear-bg: var(--hum-emerald-950);
+  --signal-amber: var(--hum-amber-400); --signal-amber-text: var(--hum-amber-400); --signal-amber-bg: var(--hum-amber-950);
+  --signal-redline: var(--hum-crimson-400); --signal-redline-text: var(--hum-crimson-400); --signal-redline-bg: var(--hum-crimson-950);
+  --btn-primary-bg: var(--hum-porcelain-50); --btn-ai-bg: var(--hum-cobalt-600);
+  --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
   --interlock-blocked-border: rgba(251, 191, 36, 0.42);
+  --capacity-over-a: var(--hum-crimson-900); --capacity-over-b: var(--hum-crimson-950);
 }
 ```
 
@@ -315,27 +356,31 @@ Machined neutrals occupy >90% of every viewport so functional signals (`Cobalt`,
 // theme.ts — Expo / React Native 1:1 token map
 export const humTheme = {
   light: {
-    canvas: '#F2F2F7', surface: '#FFFFFF', surfaceSubtle: '#F2F3F6', surfaceElevated: '#F8F9FB', dock: '#111317',
-    textPrimary: '#111317', textSecondary: '#4B5563', textMuted: '#636A75', hairline: 'rgba(17, 19, 23, 0.08)',
-    ctaPrimaryBg: '#F5BD54', ctaPrimaryFg: '#1A1033', brandViolet: '#3D2594', tabSelectedText: '#3D2594', focus: '#1D4ED8', focusBg: '#EFF6FF',
+    canvas: '#F7F3EC', surface: '#FFFFFF', surfaceSubtle: '#F0EBE3', surfaceElevated: '#FFFFFF', dock: '#1A1033',
+    textPrimary: '#15121C', textSecondary: '#4A4458', textMuted: '#645D70', hairline: 'rgba(26, 16, 51, 0.08)',
+    ctaPrimaryBg: '#F5BD54', ctaPrimaryFg: '#1A1033', focus: '#1D4ED8', focusBg: '#EFF6FF',
     clear: '#0F8A5F', clearText: '#0B6E4B', clearBg: '#ECFDF5',
     amber: '#C26D00', amberText: '#9A5600', amberBg: '#FEF7EC',
     redline: '#D92D20', redlineText: '#B42318', redlineBg: '#FEF2F2',
   },
   dark: {
-    canvas: '#0B0D11', surface: '#151921', surfaceSubtle: '#0B0D11', surfaceElevated: '#1C222D', dock: '#0B0D11',
-    textPrimary: '#F3F4F6', textSecondary: '#D1D5DB', textMuted: '#9CA3AF', hairline: 'rgba(255, 255, 255, 0.08)',
-    ctaPrimaryBg: '#F7F3EC', ctaPrimaryFg: '#1A1033', brandViolet: '#4A30AE', tabSelectedText: '#C9B8FF', focus: '#60A5FA', focusBg: 'rgba(37, 99, 235, 0.16)',
-    clear: '#34D399', clearText: '#34D399', clearBg: 'rgba(15, 138, 95, 0.16)',
-    amber: '#FBBF24', amberText: '#FBBF24', amberBg: 'rgba(194, 109, 0, 0.18)',
-    redline: '#F87171', redlineText: '#F87171', redlineBg: 'rgba(217, 45, 32, 0.18)',
+    canvas: '#100D16', surface: '#1D1828', surfaceSubtle: '#16121F', surfaceElevated: '#2C2638', dock: '#0A0810',
+    textPrimary: '#F4F1F8', textSecondary: '#D2CBDD', textMuted: '#A69FB3', hairline: 'rgba(238, 228, 255, 0.1)',
+    ctaPrimaryBg: '#F7F3EC', ctaPrimaryFg: '#1A1033', focus: '#60A5FA', focusBg: '#172554',
+    clear: '#34D399', clearText: '#34D399', clearBg: '#0E2A20',
+    amber: '#FBBF24', amberText: '#FBBF24', amberBg: '#33240A',
+    redline: '#F87171', redlineText: '#F87171', redlineBg: '#3A1518',
   },
 } as const;
 ```
 
-**The Functional Signal Rule.** Never spend `Cobalt`, `Emerald`, `Amber`, or `Crimson` decoratively. Every chromatic pixel signals live operational state.
-**The OLED Parity Rule.** Dark mode (`#0B0D11` / `#151921` / `#1C222D`) is a calibrated first-class appearance preserving 1:1 visual hierarchy with daylight—never a CSS invert or flat `#000000` slab.
-**The Accent Rule.** Violet, Marigold and Porcelain are brand and action roles only (see *Hum accents*); they never carry a state, and a status colour never decorates.
+New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `ground` → `bg-ground`, `plateHero` → `bg-plate-hero`, `textOnHero` → `text-on-hero`, `textOnHeroMeta` → `text-on-hero-meta`, `controlLine` → `border-control`, `lineOnHero` → `border-on-hero`, `focusOnHero` → `signal-focus-on-hero`, `navCurrentBg` / `navCurrentFg`, `capacityOverA` / `capacityOverB`, plus the existing `hairlineStrong`, `aiConfirmBg`, `interlockBg`, `interlockBlockedBg`, `interlockBlockedBorder`.
+
+**The Functional Signal Rule.** Cobalt, emerald, amber and crimson mean state and nothing else. Violet, Lilac, Marigold and Porcelain never mean state.
+**The One Violet Plate Rule.** At most one `--bg-plate-hero` plate per view (the nav's current pill and the current tab are chrome, not plates). It is never a button and never holds the only copy of an action.
+**The Marigold Rule.** Marigold fills the one primary action per view, in light theme only. Dark uses Porcelain. Marigold is 4.7 ΔE00 from dark Amber, so it never marks anything else.
+**The Deutan Rule (R9 carry-over).** Under deuteranopia Redline and Amber converge to olive in both themes. The icon and the word always carry status: never drop the icon, never show an icon-only or colour-only status, and keep the four status icon shapes distinct (check = clear, triangle = amber, circle-bang = redline, dot = sync and progress).
+**The Night Parity Rule.** Dark is role-mapped from Porcelain 950, never an invert. Plates step up in tone (`#100D16` → `#1D1828` → `#2C2638`) and use a `1px` light edge instead of a shadow.
 
 ---
 
