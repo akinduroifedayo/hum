@@ -1981,7 +1981,7 @@ function PlanScreen({
 }
 
 /** `Urgency` as a radio list with each level's one-liner (WO rule 6). */
-function UrgencyList({
+export function UrgencyList({
   value,
   error,
   onChange,
@@ -2514,7 +2514,7 @@ function Fact({
   );
 }
 
-function Input({
+export function Input({
   label,
   help,
   error,
@@ -2567,7 +2567,7 @@ function Input({
   );
 }
 
-function Choice<T extends string | null>({
+export function Choice<T extends string | null>({
   label,
   value,
   placeholder,

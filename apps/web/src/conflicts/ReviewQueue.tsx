@@ -347,7 +347,7 @@ export function ReviewSheet({
           </span>
           {path ? <span className="inbox-meta">{path}</span> : null}
         </span>
-        {item.record ? (
+        {item.record && entry.table_name !== "request" ? (
           <button
             type="button"
             className="inbox-link"

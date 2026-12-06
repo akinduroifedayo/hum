@@ -25,6 +25,7 @@ describe("sync registry", () => {
           "moveBackOrCancelWorkOrders",
         ],
       ],
+      ["request", "triageRequests"],
     ]);
   });
 
@@ -92,10 +93,16 @@ describe("sync registry", () => {
       );
   });
 
-  it("a request is read-only on devices and its secrets never ride a pull (#167)", () => {
+  it("a request changes on devices only by a Planner's whole triage command, and its secrets never ride a pull (#167, #168)", () => {
     const request = SYNC_REGISTRY.find((t) => t.table === "request");
-    assert.ok(request);
-    assert.deepEqual(request.ops, []);
+    assert.ok(request && "needs" in request);
+    assert.deepEqual(request.ops, ["command"]);
+    assert.deepEqual(request.writable, []);
+    assert.deepEqual(request.commands, {
+      approve: "triageRequests",
+      merge: "triageRequests",
+      reject: "triageRequests",
+    });
     assert.deepEqual(request.hidden, ["token_hash", "device_hash", "ip_hash"]);
   });
 

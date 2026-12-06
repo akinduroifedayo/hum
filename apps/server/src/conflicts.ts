@@ -165,6 +165,10 @@ const RECORD_SQL = `CASE c.table_name
   WHEN 'work_order' THEN (
     SELECT to_jsonb(w) || jsonb_build_object('name', w.title, 'state', w.status)
     FROM work_order w WHERE w.id = c.record_id AND w.site_id = c.site_id)
+  WHEN 'request' THEN (
+    SELECT jsonb_build_object('name', r.description, 'state', r.state,
+                              'location_id', r.location_id, 'version', r.version)
+    FROM request r WHERE r.id = c.record_id AND r.site_id = c.site_id)
 END`;
 
 const REFUSAL_RECORD_SQL = `CASE ch.table_name
@@ -335,21 +339,24 @@ export function createConflictsService({
         review: review.rows.map(({ row, record, retirement }) => ({
           row,
           retirement,
-          record: record && {
-            code: typeof record.code === "string" ? record.code : null,
-            name: typeof record.name === "string" ? record.name : null,
-            state: typeof record.state === "string" ? record.state : null,
-            location_id:
-              typeof record.location_id === "string"
-                ? record.location_id
-                : null,
-            current_fields: Object.fromEntries(
-              entryFields(row)
-                .filter((field) => Object.hasOwn(record, field))
-                .map((field) => [field, record[field]]),
-            ),
-            version: Number(record.version ?? 0),
-          },
+          record:
+            record && (row.table_name !== "request" || row.detail === true)
+              ? {
+                  code: typeof record.code === "string" ? record.code : null,
+                  name: typeof record.name === "string" ? record.name : null,
+                  state: typeof record.state === "string" ? record.state : null,
+                  location_id:
+                    typeof record.location_id === "string"
+                      ? record.location_id
+                      : null,
+                  current_fields: Object.fromEntries(
+                    entryFields(row)
+                      .filter((field) => Object.hasOwn(record, field))
+                      .map((field) => [field, record[field]]),
+                  ),
+                  version: Number(record.version ?? 0),
+                }
+              : null,
         })),
         refused: refused.rows.map((row) => ({
           ...row,
