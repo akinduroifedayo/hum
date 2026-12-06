@@ -1,0 +1,177 @@
+[
+ {
+  "starterKey": "01",
+  "name": "Motor",
+  "file": "motor.svg"
+ },
+ {
+  "starterKey": "02",
+  "name": "Pump",
+  "file": "pump.svg"
+ },
+ {
+  "starterKey": "03",
+  "name": "Gearbox",
+  "file": "gearbox.svg"
+ },
+ {
+  "starterKey": "04",
+  "name": "Conveyor",
+  "file": "conveyor.svg"
+ },
+ {
+  "starterKey": "05",
+  "name": "Compressor",
+  "file": "compressor.svg"
+ },
+ {
+  "starterKey": "06",
+  "name": "Fan or blower",
+  "file": "fan-or-blower.svg"
+ },
+ {
+  "starterKey": "07",
+  "name": "Valve",
+  "file": "valve.svg"
+ },
+ {
+  "starterKey": "08",
+  "name": "Actuator",
+  "file": "actuator.svg"
+ },
+ {
+  "starterKey": "09",
+  "name": "Heat exchanger",
+  "file": "heat-exchanger.svg"
+ },
+ {
+  "starterKey": "10",
+  "name": "Boiler",
+  "file": "boiler.svg"
+ },
+ {
+  "starterKey": "11",
+  "name": "Chiller",
+  "file": "chiller.svg"
+ },
+ {
+  "starterKey": "12",
+  "name": "Cooling tower",
+  "file": "cooling-tower.svg"
+ },
+ {
+  "starterKey": "13",
+  "name": "Air handling unit",
+  "file": "air-handling-unit.svg"
+ },
+ {
+  "starterKey": "14",
+  "name": "Tank or vessel",
+  "file": "tank-or-vessel.svg"
+ },
+ {
+  "starterKey": "15",
+  "name": "Piping section",
+  "file": "piping-section.svg"
+ },
+ {
+  "starterKey": "16",
+  "name": "Filter",
+  "file": "filter.svg"
+ },
+ {
+  "starterKey": "17",
+  "name": "Mixer or agitator",
+  "file": "mixer-or-agitator.svg"
+ },
+ {
+  "starterKey": "18",
+  "name": "Electrical panel",
+  "file": "electrical-panel.svg"
+ },
+ {
+  "starterKey": "19",
+  "name": "Transformer",
+  "file": "transformer.svg"
+ },
+ {
+  "starterKey": "20",
+  "name": "Variable speed drive",
+  "file": "variable-speed-drive.svg"
+ },
+ {
+  "starterKey": "21",
+  "name": "Generator",
+  "file": "generator.svg"
+ },
+ {
+  "starterKey": "22",
+  "name": "UPS or battery system",
+  "file": "ups-or-battery-system.svg"
+ },
+ {
+  "starterKey": "23",
+  "name": "Sensor or instrument",
+  "file": "sensor-or-instrument.svg"
+ },
+ {
+  "starterKey": "24",
+  "name": "Control system (PLC)",
+  "file": "control-system-plc.svg"
+ },
+ {
+  "starterKey": "25",
+  "name": "Robot",
+  "file": "robot.svg"
+ },
+ {
+  "starterKey": "26",
+  "name": "Machine tool",
+  "file": "machine-tool.svg"
+ },
+ {
+  "starterKey": "27",
+  "name": "Press",
+  "file": "press.svg"
+ },
+ {
+  "starterKey": "28",
+  "name": "Packaging machine",
+  "file": "packaging-machine.svg"
+ },
+ {
+  "starterKey": "29",
+  "name": "Crane or hoist",
+  "file": "crane-or-hoist.svg"
+ },
+ {
+  "starterKey": "30",
+  "name": "Forklift",
+  "file": "forklift.svg"
+ },
+ {
+  "starterKey": "31",
+  "name": "Vehicle",
+  "file": "vehicle.svg"
+ },
+ {
+  "starterKey": "32",
+  "name": "Dock door or leveller",
+  "file": "dock-door-or-leveller.svg"
+ },
+ {
+  "starterKey": "33",
+  "name": "Fire protection system",
+  "file": "fire-protection-system.svg"
+ },
+ {
+  "starterKey": "34",
+  "name": "Building or roof",
+  "file": "building-or-roof.svg"
+ },
+ {
+  "starterKey": null,
+  "name": "Generic asset",
+  "file": "generic-asset.svg"
+ }
+]

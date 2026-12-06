@@ -223,7 +223,7 @@ Hum v3 (`Enamel plate`) replaces v2 `Quiet Flow` (Ife's decision, 2026-12-06, ti
 - **Plates, not ink.** Four tones: ground → plate → recess (inputs, tiles, tracks) → raised (dragging, floating bars, menus). One violet plate per view, never two, and it is never a button.
 - **Status is its own system.** Tinted pills with an icon and a word, on plates only. Brand colours never mark a state. Status never animates.
 - **Glove first on phones.** `56pt` primary controls, `64pt` rows, Barlow labels on big buttons.
-- **Zero fake operational photos** (unchanged): asset types keep the CAD-line drawings (`SIG-02`), real floor photos only. Plate illustrations appear only in empty states and first-run screens.
+- **Real pictures or none (#298):** an asset shows its main photo, else its asset type's icon, else no picture (see *Asset picture*). Brand illustrations never stand in for real equipment; Plate illustrations appear only in empty states and first-run screens.
 - **State honesty, human-confirmed AI, readiness separate from status:** unchanged from v2; every rule below still applies.
 
 **How to read the rest of this file.** Sections from `### Location & Asset Trees (#52)` onward were written for Quiet Flow. Their behaviour, copy, roles and states stand. Where they name a Quiet Flow surface, colour, size or motion (dock, tray, sheet, `#111317`, `34px` button, cobalt pulse…), read it through **Enamel plate: Quiet Flow → Enamel mapping** below. If a later section and the Enamel sections disagree on looks, Enamel wins; on behaviour, the later section wins.
@@ -551,7 +551,7 @@ Every control implements default, hover (fine pointer only), focus-visible, acti
 | **Neutral pill** (lifecycle, meta) | Pill, `1px` `--border-strong`, `--text-secondary` word; on the violet plate `1.5px` `--text-on-hero-meta` border and `--text-on-hero` word | — |
 | **Criticality chip** (`Crit A`) | Mono `13 / 600`, radius `8px`, recess + `1px` `--border-hairline`; unscored `Not scored` uses the amber pill | — |
 | **Row in a plate** | Web `48px` (`44–52px` by content), phone `64pt`; `1px` `--border-hairline` between rows; leading tile `40px` recess radius `12px`; trailing pill or chevron in fixed slots | Hover → recess. Selected: focus ring + `aria-selected`, never a coloured edge. Pressed (phone) → recess |
-| **Tile** | Recess, radius `12px` web / `16pt` phone, holds a CAD-line drawing or a Plate machine | — |
+| **Tile** | Recess, radius `12px` web / `16pt` phone, holds an asset picture (photo or type icon, see *Asset picture*) or, in empty and first-run states only, a Plate machine | — |
 | **Plate** | `--bg-sheet`, radius `20px`, `--shadow-plate`, padding `20px` (list plates `6px 14px`), title row Barlow `20` + meta count | Dragging: raised + violet (planner only) |
 | **Violet plate** | `--bg-plate-hero`, radius `20px` web / `24pt` phone, padding `20px 28px` web / `18pt` phone, `--shadow-raised` (light). Mono ID in `--text-on-hero-meta`, Barlow title in `--text-on-hero`, meta in `--text-on-hero-meta`, internal lines `--border-on-hero` | One per view. Status pills keep their own tints on it |
 | **Menu / popover** | Raised plate, radius `16px`, padding `6px`; items `40px`, radius `10px`, Geist `16` | Hover → recess; current → `--signal-focus-bg` + `--signal-focus` text |
@@ -592,7 +592,7 @@ Every control implements default, hover (fine pointer only), focus-visible, acti
 ### Signature components in Enamel plate
 
 - **SIG-01 Readiness:** on record pages the violet plate carries one readiness pill (`Ready · all 4 checks met` or `Not ready · <reason>`). The full deck is the `Readiness checks` plate: one `48px` row per applicable check (`Parts kitted`, `Machine available`, `Permit or lockout`, `Tools or contractor`), name in `row-title`, detail in `body` `--text-secondary`, who and when in `meta`, and a trailing status pill (`Met`, `Not met`) in a fixed slot. An unmet check adds a secondary `Mark met →` in the row. On phones the collapsed strip is a recess row inside the violet plate with the same pills, wrapping to two rows at large text. Behaviour, `aria-expanded` and wording are unchanged.
-- **SIG-02 Nameplate:** the asset page's violet plate is the nameplate: CAD-line drawing (stroke `--text-on-hero-meta`, `1.4px`) in a `--border-on-hero` tile, mono code, Barlow name, location path in meta, `Crit A` as an on-violet neutral pill, condition as a status pill. In lists the drawing sits in a recess tile (stroke `--text-secondary`). The thermal redline ruler keeps its anatomy; track recess, overshoot fill `--signal-redline`.
+- **SIG-02 Nameplate:** the asset page's violet plate is the nameplate: the asset picture (main photo, else type icon in a `1.5px` `--border-on-hero` ring, else nothing; see *Asset picture*), mono code, Barlow name, location path in meta, `Crit A` as an on-violet neutral pill, condition as a status pill. In lists the type icon sits in a recess tile (stroke `--text-secondary`). The thermal redline ruler keeps its anatomy; track recess, overshoot fill `--signal-redline`.
 - **SIG-03 AI diff:** recess panel, radius `16px`, no border; footer text unchanged; `Confirm` / `Create draft` use AI Confirm.
 - **SIG-04 Planner:** crew label column in plain text on the ground; day columns of recess drop slots (`124 × 136px`, radius `12px`); work orders are white plates (radius `16px`, padding `12px`): mono `WO-1055 · 4 h` + row title + readiness pips. Dragging: Lift, the plate turns violet with Drag shadow and `-2°`, the original stays as a `2px` dashed `--border-strong` placeholder at `70%`; the target slot shows a `2px` dashed `--signal-focus` outline and the result (`11 / 12 h`) in `--signal-focus`. Overload: capacity bar fill `--signal-redline`, over-capacity hatch `repeating-linear-gradient(135deg, var(--capacity-over-a) 0 4px, var(--capacity-over-b) 4px 8px)`. `BREAK-IN` and grouped variants become status pills (redline / focus), sentence case. `Place…` keyboard alternative unchanged.
 - **SIG-05 Sync & floor controls:** the five sync states are status pills with their icons (`Saved on device`, `Queued · 2`, `Uploading · 1 of 2` with a stepped fill bar, `Synced · 2 s`, `1 needs review`). Every #263 fit and label rule stands. Detents and slide-to-complete per Core Primitives.
@@ -634,9 +634,40 @@ Every control implements default, hover (fine pointer only), focus-visible, acti
 | **Error** | White plate: redline pill `Load failed` (icon + word), what failed (Barlow `20`), what is safe and what Hum kept (`body`), `Try again` secondary with the sync icon. Phones: inline plate under the header (iOS) or actionable Snackbar (Android), as today |
 | **Offline** | Recess note plate under the header: amber cloud-off icon + `No connection`, what this device saved and when, which actions come back on reconnect; `Queued · N` pill. Write actions hidden, not greyed. One sync state per screen |
 | **Long text** | Clamp 3 lines only where hover, focus or opening shows the full text; names, actions, safety text and reasons always wrap (`overflow-wrap: anywhere`). Deep paths middle-truncate (unchanged) |
-| **200% text / AX sizes** | Everything scales; rows reflow; side-by-side buttons stack full width and grow to `72pt`; pills wrap to their own line and keep icon + word; the tab bar grows taller and its labels cap at `1.3×` with the Large Content Viewer (same as #263 bar items); the violet plate's drawing drops below the title |
+| **200% text / AX sizes** | Everything scales; rows reflow; side-by-side buttons stack full width and grow to `72pt`; pills wrap to their own line and keep icon + word; the tab bar grows taller and its labels cap at `1.3×` with the Large Content Viewer (same as #263 bar items); the violet plate's asset picture drops below the title |
 
-Plate rules: scenes and machines only in empty and first-run states, never on high-frequency lists; the seam colour always matches the ground the drawing sits on (use the file named for that ground); asset type tiles keep the CAD-line drawings, because they tell 34 types apart. Plate SVGs: `r9/handoff/plate/`, generated from the brand kit.
+Plate rules: scenes and machines only in empty and first-run states, never on high-frequency lists; the seam colour always matches the ground the drawing sits on (use the file named for that ground); a Plate machine never stands in for an asset's picture. Plate SVGs: `r9/handoff/plate/`, generated from the brand kit.
+
+### Asset picture (#298)
+
+Ife's call, 2026-12-06 (spec PR #297, ticket #298). Every surface that shows an asset shows **its main photo, else its asset type's icon, else no picture**. Brand illustrations never stand in for real equipment: no Plate pump, no sample photo, no AI image.
+
+- **Main photo:** chosen from the asset's photos by a person who may edit the asset, never by AI; setting or clearing it goes in the activity log. Nothing ships with a sample photo (the grey squares on board 101 are board stand-ins).
+- **Type icon:** one per starter type (34) plus `generic-asset`. A custom type picks an icon from the set or gets `generic-asset`. Files: `brand/icons/asset-types/<key>.svg` (kebab-case of the type name, e.g. `fan-or-blower`, `ups-or-battery-system`; `manifest.json` maps `starter_key` `01`–`34` to files). This replaces the SIG-02 CAD-line drawings and the `#54` fallback datum drawing wherever an asset's picture shows: read "SIG-02 drawing", "CAD tile" or "line drawing" in older sections below as the asset picture, and the `#54` line-drawing picker as the type icon picker (`Generic icon` first, then the 34).
+- **Icon style:** `24` grid, `1.75` stroke, round caps and joins, `2px` corners, outline only, `currentColor`, `2px` safe margin. Legible at `16`, `20` and `24px`.
+
+**Sizes, crop and radius per surface**
+
+| Surface | Slot | Radius | Icon | Where it sits |
+|---|---|---|---|---|
+| Asset header (violet nameplate), web | `88px` | `16px` | `40px` | Left of the ID line and name |
+| Asset header, phone | `72pt` | `16pt` | `32pt` | Right of the name |
+| Work order header, web | `56px` | `12px` | `28px` | With the asset name, ID and location at the right of the violet plate; never with the work order title |
+| Work order header, phone | `48pt` | `12pt` | `24pt` | Same |
+| Phone job card (Today) | `72pt` | `16pt` | `32pt` | Right of the title |
+| QR request asset plate | `64pt` | `16pt` | `32pt` | Left of the name |
+| List and child-asset rows, web | `40px` | `12px` | `24px` | Leading slot |
+| List rows, phone | `48pt` | `12pt` | `24pt` | Leading slot |
+
+- **Photo:** square, `object-fit: cover`, centre crop, the slot's radius, no border; load a `2×` rendition of the slot size. Tap or click opens the existing photo viewer.
+- **Icon on the violet plate:** transparent tile with a `1.5px` `--border-on-hero` ring, icon in `--text-on-hero-meta`. **On a white plate:** `--bg-tray` (recess) fill, icon in `--text-secondary`.
+- **None:** layout, not a placeholder. No slot and no frame; the text starts where the slot was and the plate keeps its height from its text and actions. In a list where some rows have a picture, a row without one keeps a blank lane of the slot's width (no frame) so names stay aligned; when no row in the list has a picture, drop the lane.
+- **Loading:** the static frame only (ring on violet, recess on white), no shimmer; the photo fades in over `150ms` `hum-out`, instant under Reduced Motion.
+- **Broken, or not yet downloaded (offline):** fall back to the type icon. Only the asset page adds a meta line under the name: `Main photo didn't load · Try again`. Lists, cards and headers fall back quietly.
+- **Alt text:** photo `Main photo of <asset name>`. The type icon is decorative (`aria-hidden`, `importantForAccessibility="no"`) because the name sits next to it.
+- **200% text:** the picture keeps its slot size and drops below the title on the violet plates; list rows keep it leading.
+
+Boards: Paper R9 page sheets `100` (icons) and `101` (states, light and dark); exports `brand/identity/exports/100-r9-asset-type-icons-298@2x.png` and `101-r9-asset-picture-states-298@2x.png`.
 
 
 ### The 5 Signature Hum Components
@@ -1663,7 +1694,7 @@ Every board, DESIGN.md line and PR uses these people in these roles. A new board
 - **Known M1 mismatches, not yet redrawn** (M1 pages, listed so they get fixed when those pages are next open): #51 draws Dana Reyes as `Supervisor · Dallas Plant 02`; #56 draws Dana Reyes as `Planner` (about 30 labels, plus `Covering planning while Dana is on leave`); #49 invite copy has Dana Reyes adding a Technician (an Admin action).
 
 ### Operational Media Policy
-- **Inside core operational screens (Web, iOS, Android):** Zero fake AI-generated equipment or technician photos. Use the 34 starter orthographic CAD-line SVGs (`SIG-02`) plus 1 fallback datum drawing (`#54`) and real user-captured floor attachments only. Plate illustrations (vector, from the brand kit) are allowed only in empty states and first-run screens; they never replace a CAD-line type drawing or a real photo.
+- **Inside core operational screens (Web, iOS, Android):** Zero fake AI-generated equipment or technician photos. An asset's picture is its main photo (taken or uploaded by a person), else its asset type's icon (`brand/icons/asset-types/`, 34 starter types + generic), else none (#298). Brand illustrations never stand in for real equipment: Plate illustrations (vector, from the brand kit) are allowed only in empty states and first-run screens; they never replace a type icon or a real photo.
 - **Marketing & landing surfaces (`Persuade` mode):** Generated imagery via `codex-image-generation` is permitted strictly on marketing/landing pages and must remain separate from in-app operational views.
 
 ### Do:
@@ -1679,5 +1710,6 @@ Every board, DESIGN.md line and PR uses these people in these roles. A new board
 - **Don't** use Violet, Lilac, Marigold or Porcelain to mean a state, or a status colour as decoration.
 - **Don't** animate status, counts, hours, totals, clocks or list order; don't loop anything for attention; don't stagger app lists; don't animate high-frequency actions (`⌘K`, `J/K`, `1/2`, tab switches); never `ease-in`, `scale(0)` or linear.
 - **Don't** drop the status icon (the deutan rule), use Barlow below `20px`, or set text below `13px`.
+- **Don't** show a brand illustration, sample photo or AI image as an asset's picture, or a placeholder graphic when an asset has no picture (#298). Main photo, else type icon, else nothing.
 - **Don't** conflate lifecycle Status with Readiness, float AI sparkles over form inputs, or let Hum AI auto-purchase parts or change records without explicit human confirmation (the sole direct-write exception is an outside agent explicitly granted direct writes by an admin per agent and change type, never for safety content or `Permit or lockout` checks).
 - **Don't** port iOS chrome onto Android or hide sync state, offline queue counts, sync conflicts, meter jump warnings, or `-1` zero-stock flags.
