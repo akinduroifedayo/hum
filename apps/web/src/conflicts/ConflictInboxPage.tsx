@@ -471,7 +471,7 @@ export function ConflictInboxPage({
               </button>
             ))}
           </fieldset>
-        ) : (
+        ) : view?.may_settle_own === false ? null : (
           <p className="inbox-group">{copy.yours}</p>
         )}
       </div>
@@ -610,6 +610,7 @@ export function ConflictInboxPage({
       <RefusalSheet
         key={item.id}
         refusal={item.refusal}
+        discardOnly={view?.may_settle_own === false}
         locationTree={locationTree}
         siteName={siteName}
         online={online && !busy}

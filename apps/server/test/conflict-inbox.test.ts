@@ -963,6 +963,106 @@ describe("Conflict Inbox on the server (#76)", () => {
     assert.equal("client_value" in (listed?.row ?? {}), false);
   });
 
+  it("lets the author discard, never resend, their refused changes after becoming a Viewer (#259)", async () => {
+    const author = await h.person("Rui Planner");
+    await member(author, ["Planner"]);
+    tokens.set(author, (await h.signIn(author)).token);
+    const room = await newLocation("Boiler Room");
+    const boiler = (
+      await withActor(h.pool, ADA, (tx) =>
+        createRecord(tx, "asset", {
+          site_id: site.id,
+          location_id: room,
+          name: "Boiler 1",
+        }),
+      )
+    ).id;
+    const { conflict } = await clash(PIA, "Yard on server", "Yard on device");
+    const phone = await h.device(author, "rui-phone");
+    await phone.engine.pull();
+    const rename = phone.store.update("location", room, {
+      name: "Boiler Room North",
+    });
+    const model = phone.store.update("asset", boiler, { model: "BX-200" });
+    await withActor(h.pool, ADA, (tx) =>
+      tx.client.query(
+        "UPDATE site_member SET roles = ARRAY['Viewer'] WHERE site_id = $1 AND person_id = $2",
+        [site.id, author],
+      ),
+    );
+    await phone.engine.syncUntilDrained();
+    assert.deepEqual(
+      phone.store
+        .notApplied()
+        .map((r) => [r.change.change_id, r.reason])
+        .sort(),
+      [
+        [model, "not_allowed"],
+        [rename, "not_allowed"],
+      ].sort(),
+    );
+
+    const view = await inbox(author);
+    assert.equal(view.may_settle_own, false);
+    assert.equal(view.sees_all, false);
+    assert.ok(view.open.every((item) => item.row.detail === false));
+    assert.deepEqual(view.settled_first, []);
+    assert.deepEqual(
+      view.refused.map((r) => r.change_id).sort(),
+      [model, rename].sort(),
+    );
+    assert.deepEqual((await inbox(VIC)).refused, []);
+
+    const resend = await push(author, {
+      table: "location",
+      record_id: room,
+      site_id: site.id,
+      op: "update",
+      fields: { name: "Boiler Room N" },
+      base: { name: await nameVersion(room) },
+      resends: rename,
+    });
+    assert.ok(resend.outcome === "refused");
+    assert.equal(resend.reason, "not_allowed");
+    const settled = await settle(author, conflict, {
+      kind: "settle",
+      keep: "server",
+      seen: await nameVersion(room),
+    });
+    assert.ok(settled.outcome === "refused");
+    assert.equal(settled.reason, "not_allowed");
+    // The refused resend takes the rename's place, as any refused correction does.
+    assert.deepEqual(
+      (await inbox(author)).refused.map((r) => r.change_id).sort(),
+      [model, resend.change_id].sort(),
+    );
+    const discardResend = (person: string) =>
+      push(person, {
+        table: "location",
+        record_id: room,
+        site_id: site.id,
+        op: "discard",
+        fields: { change_id: resend.change_id },
+        base: {},
+      });
+    assert.equal((await discardResend(VIC)).outcome, "refused");
+    assert.equal((await discardResend(author)).outcome, "applied");
+    phone.store.discard(model);
+    await phone.engine.syncUntilDrained();
+    assert.deepEqual(phone.store.notApplied(), []);
+    assert.deepEqual((await inbox(author)).refused, []);
+    assert.equal(await nameOf(room), "Boiler Room");
+    for (const [table, id] of [
+      ["location", room],
+      ["asset", boiler],
+    ] as const) {
+      const discarded = (await trail(author, id, table)).find(
+        (e) => e.action === "Not applied change discarded",
+      );
+      assert.equal(discarded?.actorName, "Rui Planner");
+    }
+  });
+
   it("re-downloads a site when a role change changes which conflict rows a person sees", async () => {
     const transport = h.httpTransport(token(STEVE));
     const { pages } = await transport.pull({ cursors: {} });

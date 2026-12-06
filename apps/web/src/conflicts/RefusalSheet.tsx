@@ -17,6 +17,7 @@ import {
 
 export function RefusalSheet({
   refusal,
+  discardOnly = false,
   locationTree,
   siteName,
   online,
@@ -25,6 +26,8 @@ export function RefusalSheet({
   onOpenRecord,
 }: {
   refusal: InboxRefusal;
+  /** A Viewer or Requester discards their own change; nothing is resent. */
+  discardOnly?: boolean;
   locationTree: LocationTree;
   siteName: string;
   online: boolean;
@@ -65,6 +68,7 @@ export function RefusalSheet({
       : "";
   };
   const mayCorrect =
+    !discardOnly &&
     refusal.reason === "invalid" &&
     (op === "create" || op === "update") &&
     editable.length > 0;

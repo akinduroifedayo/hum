@@ -59,11 +59,12 @@ VARIABLES
   phase,      \* the lane: "idle", "push", "wait", "pull"
   waitReq,    \* the request the phone waits on
   pulled,     \* the phone's pulled copy holds the change's write
+  discarded,  \* the author discarded the refused change (WO rule 21, #259)
   queuedAtEnd,      \* history: changes queued and unanswered when access ended
   storedWhileEnded  \* history: Hum stored a change for an ended session
 
 hum == <<gen, ended, session, role, resolvedBy, queuedAtEnd>>
-rec == <<stored, storedBy, applied, appliedAs, review, storedWhileEnded>>
+rec == <<stored, storedBy, applied, appliedAs, review, storedWhileEnded, discarded>>
 net == <<reqs, pushes>>
 phone == <<signedIn, meta, outbox, st, rcpt, stamp, sending, answering, heard, phase, waitReq, pulled>>
 vars == <<hum, rec, net, phone>>
@@ -74,6 +75,7 @@ Init ==
   /\ stored = [c \in Changes |-> "none"] /\ storedBy = [c \in Changes |-> "none"]
   /\ applied = [c \in Changes |-> 0] /\ appliedAs = [c \in Changes |-> "none"]
   /\ review = [c \in Changes |-> "none"] /\ storedWhileEnded = FALSE
+  /\ discarded = [c \in Changes |-> FALSE]
   /\ reqs = <<>> /\ pushes = 0
   /\ signedIn = [d \in Devices |-> TRUE] /\ meta = [d \in Devices |-> 0]
   /\ outbox = [d \in Devices |-> <<>>] /\ st = [c \in Changes |-> "none"]
@@ -94,6 +96,8 @@ KeyFree(c) == stored[c] = "none" \/ Mutant = "no_dedupe_or_key"
 Late(c) == stamp[c] # gen /\ Mutant # "ignore_stamp"
 \* conflictCommand: SELECT ... FOR UPDATE, then settle refuses a resolved clash.
 ClashOpen == resolvedBy = "none" \/ Mutant = "no_clash_lock"
+\* discard: any author who still reaches the site, whatever their role (#259).
+MayDiscard == role = "edit" \/ Mutant # "viewer_hides_refusal"
 
 (* --- Hum: one pushOne transaction per change, in batch order --- *)
 
@@ -133,7 +137,7 @@ HumAppliesEdit == \E r \in 1..Len(reqs) :
   /\ Decides(r)
   /\ c \in Edits /\ role = "edit" /\ ~Late(c)
   /\ Store(r, "applied") /\ Write(c)
-  /\ UNCHANGED <<hum, review, pushes, phone>>
+  /\ UNCHANGED <<hum, review, discarded, pushes, phone>>
 
 \* decide: the role check comes before lateness.
 HumRefusesEdit == \E r \in 1..Len(reqs) :
@@ -141,7 +145,7 @@ HumRefusesEdit == \E r \in 1..Len(reqs) :
   /\ Decides(r)
   /\ c \in Edits /\ role = "none"
   /\ Store(r, "refused")
-  /\ UNCHANGED <<hum, applied, appliedAs, review, pushes, phone>>
+  /\ UNCHANGED <<hum, applied, appliedAs, review, discarded, pushes, phone>>
 
 \* routeToReview / routeLateChoice: one late entry, written nowhere else.
 HumQueuesLateEntry == \E r \in 1..Len(reqs) :
@@ -152,7 +156,7 @@ HumQueuesLateEntry == \E r \in 1..Len(reqs) :
   /\ Store(r, "late")
   /\ review' = IF Mutant = "late_dropped" THEN review ELSE [review EXCEPT ![c] = "open"]
   /\ IF Mutant = "late_applied" THEN Write(c) ELSE UNCHANGED <<applied, appliedAs>>
-  /\ UNCHANGED <<hum, pushes, phone>>
+  /\ UNCHANGED <<hum, discarded, pushes, phone>>
 
 HumSettlesClash == \E r \in 1..Len(reqs) :
   LET c == Cur(r) IN
@@ -160,14 +164,24 @@ HumSettlesClash == \E r \in 1..Len(reqs) :
   /\ c \in Choices /\ ~Late(c) /\ ClashOpen
   /\ Store(r, "applied") /\ Write(c)
   /\ resolvedBy' = c
-  /\ UNCHANGED <<gen, ended, session, role, queuedAtEnd, review, pushes, phone>>
+  /\ UNCHANGED <<gen, ended, session, role, queuedAtEnd, review, discarded, pushes, phone>>
 
 HumRefusesSettledFirst == \E r \in 1..Len(reqs) :
   LET c == Cur(r) IN
   /\ Decides(r)
   /\ c \in Choices /\ ~ClashOpen
   /\ Store(r, "refused")
-  /\ UNCHANGED <<hum, applied, appliedAs, review, pushes, phone>>
+  /\ UNCHANGED <<hum, applied, appliedAs, review, discarded, pushes, phone>>
+
+\* The author drops a change Hum refused: written nowhere, audited (sync.ts discard).
+HumDiscardsRefusal(c) ==
+  LET d == Owner(c) IN
+  /\ c \in Edits /\ rcpt[c] = "refused" /\ ~discarded[c]
+  /\ signedIn[d] /\ ~AccessGone(d) /\ MayDiscard
+  /\ discarded' = [discarded EXCEPT ![c] = TRUE]
+  /\ storedWhileEnded' = (storedWhileEnded \/ ended \/ session[d] # "live")
+  /\ IF Mutant = "discard_applies_edit" THEN Write(c) ELSE UNCHANGED <<applied, appliedAs>>
+  /\ UNCHANGED <<hum, stored, storedBy, review, net, phone>>
 
 HumAnswersPush == \E r \in 1..Len(reqs) :
   /\ reqs[r].st = "working" /\ reqs[r].i > Len(reqs[r].batch)
@@ -183,19 +197,19 @@ ReviewerAccepts == \E c \in Changes :
   /\ c \in Edits => role = "edit"
   /\ c \in Choices => resolvedBy = "none"
   /\ review' = [review EXCEPT ![c] = "accept"]
-  /\ UNCHANGED <<hum, stored, storedBy, applied, appliedAs, storedWhileEnded, net, phone>>
+  /\ UNCHANGED <<hum, stored, storedBy, applied, appliedAs, storedWhileEnded, discarded, net, phone>>
 
 ReviewerRejects == \E c \in Changes :
   /\ ~Drawn
   /\ review[c] = "open"
   /\ review' = [review EXCEPT ![c] = "reject"]
-  /\ UNCHANGED <<hum, stored, storedBy, applied, appliedAs, storedWhileEnded, net, phone>>
+  /\ UNCHANGED <<hum, stored, storedBy, applied, appliedAs, storedWhileEnded, discarded, net, phone>>
 
 ReviewerUndoes == \E c \in Changes :
   /\ ~Drawn
   /\ review[c] \in {"accept", "reject"}
   /\ review' = [review EXCEPT ![c] = "open"]
-  /\ UNCHANGED <<hum, stored, storedBy, applied, appliedAs, storedWhileEnded, net, phone>>
+  /\ UNCHANGED <<hum, stored, storedBy, applied, appliedAs, storedWhileEnded, discarded, net, phone>>
 
 \* applyDecision: applyAsAuthor or settleAsAuthor, as the author.
 HumFinalizesAccept == \E c \in Changes :
@@ -204,18 +218,18 @@ HumFinalizesAccept == \E c \in Changes :
   /\ applied' = [applied EXCEPT ![c] = @ + 1]
   /\ appliedAs' = [appliedAs EXCEPT ![c] = IF Mutant = "accept_as_reviewer" THEN "S" ELSE "P"]
   /\ resolvedBy' = IF c \in Choices THEN c ELSE resolvedBy
-  /\ UNCHANGED <<gen, ended, session, role, queuedAtEnd, stored, storedBy, storedWhileEnded, net, phone>>
+  /\ UNCHANGED <<gen, ended, session, role, queuedAtEnd, stored, storedBy, storedWhileEnded, discarded, net, phone>>
 
 \* reopenForLateEntry: the accepted change no longer applies.
 HumReopensEntry == \E c \in Changes :
   /\ review[c] = "accept" /\ ~Applies(c)
   /\ review' = [review EXCEPT ![c] = "open"]
-  /\ UNCHANGED <<hum, stored, storedBy, applied, appliedAs, storedWhileEnded, net, phone>>
+  /\ UNCHANGED <<hum, stored, storedBy, applied, appliedAs, storedWhileEnded, discarded, net, phone>>
 
 HumFinalizesReject == \E c \in Changes :
   /\ review[c] = "reject"
   /\ review' = [review EXCEPT ![c] = "rejected"]
-  /\ UNCHANGED <<hum, stored, storedBy, applied, appliedAs, storedWhileEnded, net, phone>>
+  /\ UNCHANGED <<hum, stored, storedBy, applied, appliedAs, storedWhileEnded, discarded, net, phone>>
 
 (* --- An Admin ends or restores access, or changes roles (people.ts) --- *)
 
@@ -374,6 +388,7 @@ Next ==
   \/ LanePulls \/ PullSignedOut \/ PullGetsNoAnswer \/ AppRestarts \/ YouSignIn
   \/ HumSignsOutPush \/ HumReplaysReceipt \/ HumRollsBackDuplicate \/ HumAppliesEdit \/ HumRefusesEdit
   \/ HumQueuesLateEntry \/ HumSettlesClash \/ HumRefusesSettledFirst \/ HumAnswersPush
+  \/ \E c \in Changes : HumDiscardsRefusal(c)
   \/ ReviewerAccepts \/ ReviewerRejects \/ ReviewerUndoes
   \/ HumFinalizesAccept \/ HumReopensEntry \/ HumFinalizesReject
   \/ AdminEndsAccess \/ AdminRestoresAccess \/ AdminChangesRole
@@ -404,6 +419,15 @@ LateEntryKept ==
 PhoneKeepsUntilStored ==
   \A c \in Changes : st[c] = "sent" => stored[c] # "none" /\ rcpt[c] = stored[c]
 
+\* The author of a refused edit may discard it while they still have access, whatever their role (#259).
+RefusalDiscardable ==
+  \A c \in Edits :
+    rcpt[c] = "refused" /\ ~discarded[c] /\ signedIn[Owner(c)]
+      /\ ~ended /\ session[Owner(c)] = "live"
+      => ENABLED HumDiscardsRefusal(c)
+\* A discard writes nothing into the record.
+DiscardWritesNothing == \A c \in Changes : discarded[c] => applied[c] = 0
+
 \* What the phone shows for one change (syncStateOf, awaitingCopy).
 Shown(c) ==
   CASE st[c] = "none" -> "none"
@@ -431,4 +455,5 @@ NeverLateEntryAccepted == ~\E c \in Changes : stored[c] = "late" /\ review[c] = 
 NeverEditRefused == ~\E c \in Edits : stored[c] = "refused"
 NeverSettledFirst == ~\E k \in Choices : stored[k] = "refused"
 NeverLateChoice == ~\E k \in Choices : stored[k] = "late"
+NeverDiscardedAsViewer == ~\E c \in Edits : discarded[c] /\ role = "none"
 =============================================================================
