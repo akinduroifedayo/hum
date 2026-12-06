@@ -99,8 +99,8 @@ export interface Inbox {
   /** This person's own late entries: open ones, and ones decided this week. */
   sent: LateItem[];
   /**
-   * The person may not settle clashes here (a Viewer or Requester): the
-   * Inbox holds only their own not applied changes, each with Discard only.
+   * The person may not settle clashes here (a Viewer): the Inbox holds only
+   * their own not applied changes, each with Discard only.
    */
   discardOnly: boolean;
 }
@@ -393,9 +393,18 @@ export function lateOf(
 }
 
 /**
+ * Whether these roles get a Conflict Inbox at all: anyone who may settle a
+ * clash, or a Viewer for their own not applied changes (#259). Requesters
+ * have none, not even the tab: their refused changes show on the request
+ * (Settings rule 14).
+ */
+export const hasInbox = (held: readonly Role[]): boolean =>
+  held.some((r) => can(r, "settleOwnConflict")) || held.includes("Viewer");
+
+/**
  * The Conflict Inbox on this phone for one site (Foundation rule 14).
- * Requesters and Viewers see only their own not applied changes, to discard
- * (WO rule 21). Clashes are the conflict rows this person may see in full
+ * Requesters have none. Viewers see only their own not applied changes, to
+ * discard (WO rule 21, #259). Clashes are the conflict rows this person may see in full
  * (their own, or everyone's for a Supervisor, Manager or Admin); not applied
  * items are this phone's own refused changes.
  * A clash or late entry Hum settled with one of `recent` stays, so its
@@ -410,6 +419,14 @@ export function inboxOf(
   now = Date.now(),
 ): Inbox {
   const maySettle = held.some((r) => can(r, "settleOwnConflict"));
+  if (!hasInbox(held))
+    return {
+      items: [],
+      needsReview: 0,
+      review: [],
+      sent: [],
+      discardOnly: false,
+    };
   const local = choices(store);
   const items: InboxItem[] = [];
   for (const record of maySettle ? store.records("sync_conflict") : []) {

@@ -31,7 +31,7 @@ import {
 import { flagTipShows } from "../flags/tip.ts";
 import { inboxCopy } from "../inbox/copy.ts";
 import { type InboxActions, InboxTab } from "../inbox/InboxTab";
-import type { Inbox } from "../inbox/model.ts";
+import { hasInbox, type Inbox } from "../inbox/model.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { BackButton } from "../people/ui";
 import { workOrderCopy } from "../work-orders/copy.ts";
@@ -74,9 +74,10 @@ import {
   hasPrimarySlot,
   mayAdd,
   primaryAction,
+  type Tab,
   type TabId,
   tabById,
-  tabs,
+  tabsFor,
 } from "./tabs.ts";
 import {
   HumText,
@@ -283,11 +284,14 @@ function HeaderTitle({
 }
 
 function TabItems({
+  items,
   active,
   badges,
   onSelect,
   onMessage,
 }: {
+  /** The tabs this person sees (`tabsFor`). */
+  items: readonly Tab[];
   active: TabId;
   /** A crimson count on a tab, such as the Inbox's items to review. */
   badges: Partial<Record<TabId, number>>;
@@ -309,7 +313,7 @@ function TabItems({
       accessibilityRole="tablist"
       style={[styles.tabItems, ios && styles.fill]}
     >
-      {tabs.map((tab) => {
+      {items.map((tab) => {
         const selected = tab.id === active;
         const color = selected ? colors.textPrimary : colors.textSecondary;
         return (
@@ -979,11 +983,20 @@ function Frame({
     }
   }, [tip, tipAnchored, tipMemory, onAssetPage, slotIsFlag, covered]);
   useEffect(() => onAssetsVisible(tab === "assets"), [onAssetsVisible, tab]);
+  const inboxShown = hasInbox(held);
   const selectTab = (id: TabId) => {
+    if (id === "inbox" && !inboxShown) return;
     if (id !== "inbox") setInboxId(null);
     setTab(id);
     setLater(null);
   };
+  // Losing the Inbox while on it (becoming a Requester) leaves for Assets.
+  useEffect(() => {
+    if (tab === "inbox" && !inboxShown) {
+      setInboxId(null);
+      setTab(defaultTab);
+    }
+  }, [tab, inboxShown]);
 
   const inboxDetail =
     tab === "inbox" &&
@@ -1285,6 +1298,7 @@ function Frame({
             ]}
           >
             <TabItems
+              items={tabsFor(held)}
               active={tab}
               badges={{ inbox: inbox.data.needsReview }}
               onSelect={selectTab}
@@ -1327,6 +1341,7 @@ function Frame({
             onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
           >
             <TabItems
+              items={tabsFor(held)}
               active={tab}
               badges={{ inbox: inbox.data.needsReview }}
               onSelect={selectTab}

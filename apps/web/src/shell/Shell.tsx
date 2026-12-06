@@ -273,7 +273,8 @@ export function Shell({
     [setPage],
   );
   // Requesters and Viewers have no Conflict Inbox (Foundation rule 14),
-  // except to discard their own changes Hum didn't apply (WO rule 21).
+  // except a Viewer, to discard their own changes Hum didn't apply (WO rule
+  // 21, #259). Hum answers a Requester with no Conflict Inbox at all.
   const maySettle =
     conflictsProp !== undefined && mayHere(session, "settleOwnConflict");
   const conflicts = useConflicts({

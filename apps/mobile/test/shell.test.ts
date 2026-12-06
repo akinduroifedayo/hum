@@ -6,7 +6,13 @@ import { storeLine, syncError } from "../src/shell/copy.ts";
 import { fabSize, messageLayout, touchTarget } from "../src/shell/layout.ts";
 import { previewAs, shortName } from "../src/shell/session.ts";
 import { accountLine, sheetGroups, siteDetail } from "../src/shell/sheet.ts";
-import { defaultTab, hasAddButton, mayAdd, tabs } from "../src/shell/tabs.ts";
+import {
+  defaultTab,
+  hasAddButton,
+  mayAdd,
+  tabs,
+  tabsFor,
+} from "../src/shell/tabs.ts";
 
 describe("tabs", () => {
   it("keeps Today, Assets, Parts and Inbox in place and opens on Assets", () => {
@@ -20,6 +26,17 @@ describe("tabs", () => {
       ],
     );
     assert.equal(defaultTab, "assets");
+  });
+
+  it("gives a Requester no Inbox tab; a Viewer and settlers keep it (#259)", () => {
+    const ids = (held: Role[]) => tabsFor(held).map((t) => t.id);
+    assert.deepEqual(ids(["Requester"]), ["today", "assets", "parts"]);
+    assert.deepEqual(
+      roles.filter((r) => !ids([r]).includes("inbox")),
+      ["Requester"],
+    );
+    assert.ok(ids(["Requester", "Viewer"]).includes("inbox"));
+    assert.ok(ids(["Requester", "Technician"]).includes("inbox"));
   });
 
   it("says when unbuilt tabs are coming", () => {
