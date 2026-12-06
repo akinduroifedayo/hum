@@ -24,6 +24,7 @@ import type { Assets } from "../locations/useAssets.ts";
 import type { Locations } from "../locations/useLocations.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
 import type { NodeId, Tree } from "../locations-model.ts";
+import { nameplateCopy as plateWords } from "../nameplate-copy.ts";
 import { useChromeSlot } from "./chrome.tsx";
 import { Icon } from "./Icon.tsx";
 import { PlateScene } from "./PlateScene.tsx";
@@ -146,6 +147,12 @@ export function WorkSheet({
   const form = assets.form;
   const crumbs = crumbsFor(tree, siteName, selected, assets);
   const [savingTarget, setSavingTarget] = useState(form);
+  const [aiMarks, setAiMarks] = useState<{
+    form: typeof form;
+    marked: number;
+  }>({ form, marked: 0 });
+  const confirmAi =
+    form?.kind === "create" && aiMarks.form === form && aiMarks.marked > 0;
   const saving = form !== null && savingTarget === form;
   const body = useRef<HTMLDivElement>(null);
   const mayEditAsset =
@@ -297,13 +304,16 @@ export function WorkSheet({
             <button
               type="submit"
               form={formId}
-              className="hum-btn hum-btn--primary"
+              className={`hum-btn ${confirmAi ? "hum-btn--ai-confirm" : "hum-btn--primary"}`}
               disabled={saving || !assets.mayEdit || !assets.online}
             >
+              {confirmAi && !saving ? <Icon id="check" size={14} /> : null}
               {form.kind === "create"
                 ? saving
                   ? assetWords.adding
-                  : assetWords.addAsset
+                  : confirmAi
+                    ? plateWords.confirm
+                    : assetWords.addAsset
                 : saving
                   ? assetWords.saving
                   : assetWords.save}
@@ -482,6 +492,13 @@ export function WorkSheet({
               )
             }
             onAddLocation={editable ? addLocation : undefined}
+            onAiMarks={(marked) =>
+              setAiMarks((was) =>
+                was.form === form && was.marked === marked
+                  ? was
+                  : { form, marked },
+              )
+            }
           />
         ) : asset ? (
           <AssetPage

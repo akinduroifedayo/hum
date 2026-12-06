@@ -334,5 +334,12 @@ export function createPreviewAssetsApi(
         names[asset.id] = { name: asset.name, code: asset.code };
       return { ok: true, value: { events: shown, names } };
     },
+    // The preview has no AI: the photo panel shows as AI off.
+    async nameplateAvailability() {
+      return { ok: true, value: { reading: false } };
+    },
+    async readNameplate() {
+      return { ok: false, error: { error: "ai_off" } };
+    },
   };
 }

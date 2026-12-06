@@ -8,7 +8,7 @@ import {
   type AssetsView,
   type AssetType,
   buildAssetTree,
-  type NewAsset,
+  type NewAssetRequest,
   type PlaceRef,
 } from "@hum/session";
 import {
@@ -375,10 +375,20 @@ export function useAssets({
     return result;
   };
 
+  const nameplateAvailability = useCallback(
+    () => api.nameplateAvailability(siteId),
+    [api, siteId],
+  );
+  const readNameplate = useCallback(
+    (photo: string, signal: AbortSignal) =>
+      api.readNameplate(siteId, photo, signal),
+    [api, siteId],
+  );
+
   const save = async (
     target: AssetFormTarget,
     write:
-      | { kind: "create"; body: NewAsset }
+      | { kind: "create"; body: NewAssetRequest }
       | { kind: "edit"; body: AssetChanges },
   ): Promise<AssetsResult<AssetDetail> | null> => {
     if (!onlineRef.current)
@@ -461,5 +471,7 @@ export function useAssets({
     openDialog,
     closeDialog,
     runCommand,
+    nameplateAvailability,
+    readNameplate,
   };
 }

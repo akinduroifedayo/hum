@@ -3,6 +3,7 @@ import {
   type AuditExport,
   type AuditField,
   type AuditFilter,
+  type AuditNameplateMark,
   type AuditPage,
   auditKinds,
   auditSources,
@@ -97,12 +98,25 @@ function member<T extends string>(
   return value as T;
 }
 
+const nameplateMarks = [
+  "confirmed",
+  "edited",
+  "cleared",
+  "typed",
+  "also",
+] as const satisfies readonly AuditNameplateMark[];
+
 function parseField(value: unknown): AuditField {
   const field = record(value, "field");
+  const mark = field.nameplate;
   return {
     name: text(field.name, "field name"),
     before: textOrNull(field.before, "field before"),
     after: textOrNull(field.after, "field after"),
+    ...(typeof mark === "string" &&
+    (nameplateMarks as readonly string[]).includes(mark)
+      ? { nameplate: mark as AuditNameplateMark }
+      : {}),
   };
 }
 
@@ -135,6 +149,11 @@ export function parseAuditEntry(value: unknown): AuditEntryView {
     reason: textOrNull(e.reason, "reason"),
   };
   if (typeof e.actorEmail === "string") entry.actorEmail = e.actorEmail;
+  if (typeof e.ai === "object" && e.ai !== null && !Array.isArray(e.ai)) {
+    const ai = e.ai as Record<string, unknown>;
+    if (typeof ai.line === "string" && typeof ai.summary === "string")
+      entry.ai = { line: ai.line, summary: ai.summary };
+  }
   return entry;
 }
 
