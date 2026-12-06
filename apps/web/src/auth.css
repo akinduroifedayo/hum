@@ -1,9 +1,12 @@
 /* Sign in & first run (DESIGN.md "Sign in & First Run"). The signed-out frame
-   reuses the shell's dock and status bar, so it never moves when the shell
+   reuses the shell's top bar and status bar, so it never moves when the shell
    takes over. */
 
 .shell.auth-frame {
-  grid-template-columns: var(--dock-width) minmax(0, 1fr);
+  /* No tab bar here, so the status bar stays at every width. */
+  --status-height: var(--status-bar-height);
+  --chrome-bottom: var(--status-height);
+  grid-template-columns: minmax(0, 1fr);
   background: var(--bg-ground);
 }
 .auth-frame.is-leaving {

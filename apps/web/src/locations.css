@@ -16,7 +16,7 @@
 }
 
 .shell.is-wide.is-railless {
-  grid-template-columns: var(--dock-width) var(--tray-width) minmax(540px, 1fr);
+  grid-template-columns: var(--tray-width) minmax(540px, 1fr);
 }
 
 /* Tray: the location tree */

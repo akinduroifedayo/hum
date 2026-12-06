@@ -22,6 +22,7 @@
           "recordAudioAndroid": false
         }
       ],
+      "./plugins/android-navigation-theme.cjs",
       "./plugins/android-dialog-theme.cjs",
       "./plugins/android-back-compat.cjs",
       [

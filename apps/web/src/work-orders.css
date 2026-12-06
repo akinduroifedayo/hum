@@ -1,5 +1,5 @@
 .shell:not(.is-compact):has(> .wo-list-sheet) {
-  grid-template-columns: var(--dock-width) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .at-dialog.is-640 {

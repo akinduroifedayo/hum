@@ -37,6 +37,7 @@ export type IconId =
   | "pin"
   | "move"
   | "more"
+  | "grid"
   | "tree"
   | "plus"
   | "archive"
@@ -159,7 +160,20 @@ export const copy = {
   syncLabel: "Sync status: ",
   noConnection: "No connection",
   conflictInbox: "Conflict Inbox",
+  more: "More",
 } as const;
+
+export function navSplit<T extends { current: boolean }>(
+  items: readonly T[],
+): { shown: readonly T[]; more: readonly T[]; moreCurrent: boolean } {
+  if (items.length <= 4) return { shown: items, more: [], moreCurrent: false };
+  const more = items.slice(3);
+  return {
+    shown: items.slice(0, 3),
+    more,
+    moreCurrent: more.some((item) => item.current),
+  };
+}
 
 export type Layout = "wide" | "compact";
 

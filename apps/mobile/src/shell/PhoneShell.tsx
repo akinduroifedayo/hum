@@ -52,6 +52,7 @@ import { showFullLabel } from "./full-label";
 import { Icon, type IconName } from "./icons";
 import {
   chip,
+  chipEdgeWidth,
   fabSize,
   headerGap,
   headerLayout,
@@ -61,9 +62,10 @@ import {
   messagePad,
   screenMargin,
   tabLabelMaxScale,
+  tabPlate,
   touchTarget,
 } from "./layout.ts";
-import { BarPill, BarText, NoConnection } from "./parts";
+import { BarPill, BarText, NoConnection, PillFill } from "./parts";
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import type { ManageOverlay } from "./sheet.ts";
@@ -120,9 +122,6 @@ const tipCaret = { width: 16, height: 8 };
 const tipClose = 24;
 /** Room the extended FAB's label measures itself in (it never wraps). */
 const fabLabelRoom = 320;
-
-/** The Material 3 active indicator behind the selected tab's icon. */
-const androidIndicator = { width: 64, height: 32 };
 
 /** An Inbox item's bar: back to the list, its title and the sync pill. */
 function InboxBar({
@@ -204,15 +203,14 @@ function HeaderBar({
         onLongPress={showFullLabel?.bind(null, site.code)}
         largeContentTitle={platform === "ios" ? site.code : undefined}
         hitSlop={(target.size - chip.height) / 2}
-        style={[
-          styles.chip,
-          {
-            backgroundColor: dark ? colors.canvas : colors.surface,
-            borderColor: dark ? colors.hairlineStrong : colors.hairline,
-          },
-        ]}
+        style={styles.chip}
       >
-        <View style={[styles.avatar, { backgroundColor: colors.ctaPrimaryBg }]}>
+        <PillFill
+          fill={dark ? colors.canvas : colors.surface}
+          edge={dark ? colors.hairlineStrong : colors.hairline}
+        />
+        <View style={styles.avatar}>
+          <PillFill fill={colors.ctaPrimaryBg} />
           <HumText type="meta" color={colors.ctaPrimaryFg} maxScale={1}>
             {session.person.initials}
           </HumText>
@@ -294,24 +292,13 @@ function TabItems({
   onSelect: (tab: TabId) => void;
   onMessage: (message: string) => void;
 }) {
-  const { colors, scheme, platform } = useShell();
+  const { colors, platform } = useShell();
   const ios = platform === "ios";
-  const dark = scheme === "dark";
-  const indicator = ios
-    ? dark
-      ? colors.surfaceElevated
-      : colors.surfaceSubtle
-    : dark
-      ? colors.hairlineStrong
-      : colors.hairline;
   return (
-    <View
-      accessibilityRole="tablist"
-      style={[styles.tabItems, ios && styles.fill]}
-    >
+    <View accessibilityRole="tablist" style={styles.tabItems}>
       {tabs.map((tab) => {
         const selected = tab.id === active;
-        const color = selected ? colors.textPrimary : colors.textSecondary;
+        const color = selected ? colors.navCurrentFg : colors.textSecondary;
         return (
           <Press
             key={tab.id}
@@ -324,31 +311,13 @@ function TabItems({
               tab.built ? onSelect(tab.id) : onMessage(tab.message)
             }
             style={[
-              ios ? styles.iosTab : styles.androidTab,
-              { minHeight: touchTarget[platform].size },
-              ios && selected && { backgroundColor: indicator },
+              styles.tab,
+              selected && styles.currentTab,
               !tab.built && { opacity: disabledOpacity },
             ]}
           >
-            <View style={!ios && styles.androidIndicator}>
-              {!ios && selected ? (
-                // An SVG pill, not a View background: a live light/dark
-                // switch redrew the mounted native background square (#62).
-                <Svg
-                  pointerEvents="none"
-                  style={StyleSheet.absoluteFill}
-                  accessible={false}
-                  importantForAccessibility="no-hide-descendants"
-                >
-                  <Rect
-                    width="100%"
-                    height="100%"
-                    rx={androidIndicator.height / 2}
-                    ry={androidIndicator.height / 2}
-                    fill={indicator}
-                  />
-                </Svg>
-              ) : null}
+            {selected ? <PillFill fill={colors.navCurrentBg} /> : null}
+            <View>
               <Icon name={tabIcons[tab.id]} color={color} />
               {badges[tab.id] ? (
                 <View
@@ -389,9 +358,7 @@ function Fab({
   onPress: () => void;
   icon?: IconName;
 }) {
-  const { colors, scheme, platform } = useShell();
-  const fill = inverse(colors, scheme);
-  const dark = scheme === "dark";
+  const { colors, scheme } = useShell();
   return (
     <Press
       label={label}
@@ -399,17 +366,16 @@ function Fab({
       style={[
         styles.fab,
         {
-          backgroundColor: fill.bg,
-          borderRadius: platform === "ios" ? radius.pill : 16,
-          boxShadow: dark ? undefined : shadows.light.float,
+          backgroundColor: colors.surfaceElevated,
+          boxShadow: shadows[scheme].raised,
         },
       ]}
     >
       <Icon
         name={icon}
-        size={icon === "plus" ? 28 : 24}
+        size={icon === "plus" ? spacing.page : 24}
         strokeWidth={2}
-        color={fill.fg}
+        color={colors.textPrimary}
       />
     </Press>
   );
@@ -910,8 +876,9 @@ function Frame({
               icon: "flag" as const,
             }
           : null;
-  const centreBar = flags ? !hasPrimarySlot(held) : !hasAddButton(held);
   const ios = platform === "ios";
+  const hasSideAction =
+    ios && flags ? hasPrimarySlot(held) : hasAddButton(held);
   const dark = scheme === "dark";
   const pageColor = ios || dark ? colors.canvas : colors.surfaceElevated;
 
@@ -999,12 +966,14 @@ function Frame({
   const error = shownSyncError(status, dismissedError);
 
   const bottomInset = ios
-    ? Math.max(safeBottom - spacing.sm, spacing.lg)
-    : safeBottom;
-  const fabBottom = ios ? bottomInset : barHeight + spacing.lg;
-  const messagesBottom = ios
-    ? barHeight + bottomInset + spacing.md
-    : fabBottom + (add ? fabSize + spacing.lg : 0);
+    ? Math.max(safeBottom - spacing.sm, tabPlate.insetBottom)
+    : safeBottom + spacing.sm;
+  const barTop = bottomInset + barHeight;
+  const floatingFab = !ios && add?.icon === "flag";
+  const fabBottom = barTop + spacing.lg;
+  const messagesBottom = floatingFab
+    ? fabBottom + fabSize + spacing.lg
+    : barTop + spacing.md;
   useEffect(() => {
     if (!ios) onExportNoticeBottom?.(messagesBottom);
   }, [ios, messagesBottom, onExportNoticeBottom]);
@@ -1013,15 +982,13 @@ function Frame({
   const androidAssetClearance = fabSize + 2 * spacing.lg;
   const large = fontScale >= largeTextScale;
   const scrollEndInset = large
-    ? ios
-      ? messagesBottom
-      : add
-        ? androidAssetClearance
-        : 0
+    ? floatingFab
+      ? androidAssetClearance
+      : messagesBottom
     : 0;
   const assetsBottom =
-    !ios && assets.asset && add
-      ? barHeight + androidAssetClearance
+    floatingFab && assets.asset
+      ? barTop + androidAssetClearance
       : messagesBottom + spacing["3xl"];
   const noRead = noWorkOrdersOf(session);
   const headerProps: HeaderProps = {
@@ -1199,19 +1166,16 @@ function Frame({
         </>
       )}
 
-      {!large && (ios || (tab === "assets" && assets.asset && add)) ? (
+      {!large && (!floatingFab || (tab === "assets" && assets.asset)) ? (
         <View
           pointerEvents="none"
           accessible={false}
           importantForAccessibility="no-hide-descendants"
           style={[
             styles.bottomFade,
-            ios
-              ? { bottom: 0, height: bottomInset + barHeight + spacing.xl }
-              : {
-                  bottom: barHeight,
-                  height: androidAssetClearance + spacing.sm,
-                },
+            floatingFab
+              ? { bottom: barTop, height: androidAssetClearance + spacing.sm }
+              : { bottom: 0, height: barTop + spacing.xl },
           ]}
         >
           <Svg width="100%" height="100%">
@@ -1260,81 +1224,54 @@ function Frame({
             locations.nameOf(assets.asset.location_id),
           )}
           bottom={
-            ios
-              ? bottomInset + (barHeight + fabSize) / 2 + spacing.unit
-              : fabBottom + fabSize + spacing.sm
+            floatingFab
+              ? fabBottom + fabSize + spacing.sm
+              : bottomInset + (barHeight + tabPlate.plus) / 2 + spacing.unit
           }
           onClose={() => setTip("done")}
         />
       ) : null}
 
-      {ios ? (
-        <View
-          style={[styles.iosBottom, { bottom: bottomInset }]}
-          onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
-        >
-          <View
-            style={[
-              styles.iosBar,
-              centreBar && styles.iosBarCentred,
-              {
-                backgroundColor: colors.surface,
-                borderColor: dark ? colors.hairlineStrong : colors.hairline,
-                boxShadow: dark ? undefined : shadows.light.float,
-              },
-            ]}
-          >
-            <TabItems
-              active={tab}
-              badges={{ inbox: inbox.data.needsReview }}
-              onSelect={selectTab}
-              onMessage={showMessage}
-            />
-          </View>
-          {centreBar ? null : (
-            <View style={styles.fabSlot}>
-              {add ? (
-                <Fab label={add.label} onPress={add.onPress} icon={add.icon} />
-              ) : null}
-            </View>
-          )}
+      {floatingFab && add ? (
+        <View style={[styles.androidFab, { bottom: fabBottom }]}>
+          <ExtendedFab
+            label={add.label}
+            text={flagCopy.flagEquipment}
+            icon={add.icon}
+            extended={!listScrolled}
+            onPress={add.onPress}
+          />
         </View>
-      ) : (
-        <>
-          {add ? (
-            <View style={[styles.androidFab, { bottom: fabBottom }]}>
-              {add.icon === "flag" ? (
-                <ExtendedFab
-                  label={add.label}
-                  text={flagCopy.flagEquipment}
-                  icon={add.icon}
-                  extended={!listScrolled}
-                  onPress={add.onPress}
-                />
-              ) : (
-                <Fab label={add.label} onPress={add.onPress} icon={add.icon} />
-              )}
-            </View>
-          ) : null}
-          <View
-            style={[
-              styles.androidBar,
-              {
-                paddingBottom: safeBottom + spacing.md,
-                backgroundColor: dark ? colors.surface : colors.surfaceSubtle,
-              },
-            ]}
-            onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
-          >
-            <TabItems
-              active={tab}
-              badges={{ inbox: inbox.data.needsReview }}
-              onSelect={selectTab}
-              onMessage={showMessage}
-            />
+      ) : null}
+      <View
+        style={[styles.tabBottom, { bottom: bottomInset }]}
+        onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
+      >
+        <View
+          style={[
+            styles.tabPlate,
+            !hasSideAction && styles.tabPlateCentred,
+            {
+              backgroundColor: colors.surfaceElevated,
+              boxShadow: shadows[scheme].raised,
+            },
+          ]}
+        >
+          <TabItems
+            active={tab}
+            badges={{ inbox: inbox.data.needsReview }}
+            onSelect={selectTab}
+            onMessage={showMessage}
+          />
+        </View>
+        {hasSideAction ? (
+          <View style={styles.fabSlot}>
+            {add && !floatingFab ? (
+              <Fab label={add.label} onPress={add.onPress} icon={add.icon} />
+            ) : null}
           </View>
-        </>
-      )}
+        ) : null}
+      </View>
 
       {workOrders && workOrderOpen ? (
         <WorkOrderScreens
@@ -1413,16 +1350,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: chip.gap,
     minHeight: chip.height,
-    paddingLeft: chip.padStart,
-    paddingRight: chip.padEnd,
-    paddingVertical: spacing.unit,
-    borderRadius: radius.pill,
-    borderWidth: 1,
+    paddingLeft: chip.padStart + chipEdgeWidth,
+    paddingRight: chip.padEnd + chipEdgeWidth,
+    paddingVertical: spacing.unit + chipEdgeWidth,
   },
   avatar: {
     width: chip.avatar,
     height: chip.avatar,
-    borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1454,26 +1388,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: screenMargin,
     paddingTop: spacing.lg,
   },
-  tabItems: { flexDirection: "row" },
-  iosTab: {
+  tabItems: { flex: 1, flexDirection: "row" },
+  tab: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
-    paddingVertical: spacing.sm - 2,
-    borderRadius: radius.pill,
-  },
-  androidTab: {
-    flex: 1,
-    alignItems: "center",
-    gap: spacing.unit,
+    minHeight: tabPlate.cell.height,
     paddingVertical: spacing.unit,
   },
-  androidIndicator: {
-    ...androidIndicator,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  currentTab: { flexBasis: tabPlate.current.width - tabPlate.cell.width },
   badge: {
     position: "absolute",
     top: -spacing.unit,
@@ -1485,7 +1409,7 @@ const styles = StyleSheet.create({
   },
   selectedLabel: { fontWeight: "600" },
   regular: { fontWeight: "400" },
-  iosBottom: {
+  tabBottom: {
     position: "absolute",
     left: screenMargin,
     right: screenMargin,
@@ -1493,14 +1417,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.md,
   },
-  iosBar: {
+  tabPlate: {
     flex: 1,
-    padding: spacing.unit,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: tabPlate.height,
+    paddingHorizontal: spacing.unit,
+    borderRadius: tabPlate.height / 2,
   },
-  iosBarCentred: { marginHorizontal: (fabSize + spacing.md) / 2 },
-  fabSlot: { width: fabSize, height: fabSize },
+  tabPlateCentred: { marginHorizontal: (tabPlate.plus + spacing.md) / 2 },
+  fabSlot: { width: tabPlate.plus, height: tabPlate.plus },
   flagEntries: { paddingHorizontal: screenMargin, paddingTop: spacing.sm },
   flagEntry: {
     flexDirection: "row",
@@ -1510,8 +1436,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   fab: {
-    width: fabSize,
-    height: fabSize,
+    width: tabPlate.plus,
+    height: tabPlate.plus,
+    borderRadius: tabPlate.plus / 2,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1556,8 +1483,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  tipCaret: { marginRight: (fabSize - tipCaret.width) / 2, marginTop: -1 },
-  androidBar: { paddingTop: spacing.md, paddingHorizontal: spacing.sm },
+  tipCaret: {
+    marginRight: (tabPlate.plus - tipCaret.width) / 2,
+    marginTop: -1,
+  },
   messages: {
     position: "absolute",
     left: screenMargin,

@@ -97,7 +97,7 @@
 /* Batch studio: picker, print bed and settings rail over the work area. */
 .lst-studio {
   position: fixed;
-  inset: 0 0 var(--status-height) var(--dock-width);
+  inset: var(--top-height) 0 var(--status-height) 0;
   width: auto;
   height: auto;
   max-width: none;

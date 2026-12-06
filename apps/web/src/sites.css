@@ -55,7 +55,7 @@
   display: flex;
   flex-direction: column;
   width: 320px;
-  max-height: calc(100dvh - var(--status-height) - 24px);
+  max-height: calc(100dvh - var(--top-height) - var(--chrome-bottom) - 16px);
   box-sizing: border-box;
   border-radius: var(--radius-lg);
   background: var(--sites-popover-bg);
@@ -204,10 +204,6 @@
 .switcher-manage:focus-visible {
   outline: 2px solid var(--signal-focus);
   outline-offset: -2px;
-}
-.dock-badge[aria-expanded="true"] {
-  border-color: var(--signal-focus);
-  color: var(--text-primary);
 }
 
 .settings-tray {

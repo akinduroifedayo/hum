@@ -109,7 +109,7 @@
 .lbl-selection-bar {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--status-height) + var(--space-2xl));
+  bottom: calc(var(--chrome-bottom) + var(--space-2xl));
   z-index: 9;
   display: flex;
   align-items: center;
@@ -218,9 +218,9 @@
 }
 @media (max-width: 767px) {
   .lbl-selection-bar {
-    left: calc(var(--dock-width) + var(--space-md));
+    left: var(--space-md);
     right: var(--space-md);
-    bottom: calc(var(--status-height) + var(--space-md));
+    bottom: calc(var(--chrome-bottom) + var(--space-md));
     width: auto;
     max-width: none;
     transform: none;

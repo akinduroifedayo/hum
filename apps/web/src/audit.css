@@ -2,10 +2,9 @@
 
 /* A selected entry, or a person's Activity, takes the rail column back. */
 .shell.has-no-rail:not(.is-compact):has(> .audit-rail, > .audit-record-rail) {
-  grid-template-columns: var(--dock-width) var(--tray-width) minmax(
-      var(--work-sheet-min),
-      1fr
-    ) var(--rail-width);
+  grid-template-columns: var(--tray-width) minmax(var(--work-sheet-min), 1fr) var(
+      --rail-width
+    );
 }
 
 .audit-sheet .is-mono,
@@ -608,7 +607,7 @@
 }
 .audit-rail.is-overlay {
   position: fixed;
-  top: 0;
+  top: var(--top-height);
   right: 0;
   bottom: var(--status-height);
   z-index: 3;

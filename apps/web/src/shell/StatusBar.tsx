@@ -1,4 +1,3 @@
-import type { RefObject } from "react";
 import {
   copy,
   type Layout,
@@ -12,7 +11,6 @@ export function StatusBar({
   online,
   siteName,
   layout,
-  commandRef,
   notify,
   onReview,
 }: {
@@ -20,7 +18,6 @@ export function StatusBar({
   online: boolean;
   siteName: string;
   layout: Layout;
-  commandRef: RefObject<HTMLButtonElement | null>;
   notify: (message: string) => void;
   /** Opens the Conflict Inbox; without it the count is not a control. */
   onReview?: () => void;
@@ -35,7 +32,6 @@ export function StatusBar({
   return (
     <footer className="shell-status" data-theme="dark">
       <button
-        ref={commandRef}
         type="button"
         className="status-command"
         title={copy.commandMenu}

@@ -20,10 +20,7 @@
 
 /* The Activity rail is the audit trail ticket's, so the sheet takes its column. */
 .shell.has-no-rail:not(.is-compact) {
-  grid-template-columns: var(--dock-width) var(--tray-width) minmax(
-      var(--work-sheet-min),
-      1fr
-    );
+  grid-template-columns: var(--tray-width) minmax(var(--work-sheet-min), 1fr);
 }
 
 .people-filters {

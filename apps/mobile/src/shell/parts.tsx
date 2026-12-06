@@ -1,4 +1,5 @@
 import { type HumColors, radius, shadows, spacing } from "@hum/tokens";
+import { useState } from "react";
 import {
   Pressable,
   type StyleProp,
@@ -6,6 +7,7 @@ import {
   type TextStyle,
   View,
 } from "react-native";
+import Svg, { Rect } from "react-native-svg";
 import { header } from "./copy.ts";
 import { showFullLabel } from "./full-label";
 import { Icon, type IconName } from "./icons";
@@ -15,12 +17,51 @@ import {
   barLabels,
   barMaxScale,
   barScale,
+  chipEdgeWidth,
   type PillFit,
   pill,
   touchTarget,
 } from "./layout.ts";
 import { syncPill, type Tone } from "./sync.ts";
 import { HumText, Press, useShell, useShellStatus } from "./ui";
+
+/**
+ * A pill's fill (and edge) drawn in SVG behind its content, not as a View
+ * background: a live light/dark switch redrew a mounted native rounded
+ * background square on Android (#62).
+ */
+export function PillFill({ fill, edge }: { fill: string; edge?: string }) {
+  const [size, setSize] = useState<{ width: number; height: number } | null>(
+    null,
+  );
+  const strokeWidth = edge ? chipEdgeWidth : 0;
+  const inset = strokeWidth / 2;
+  return (
+    <View
+      pointerEvents="none"
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={StyleSheet.absoluteFill}
+      onLayout={(e) => setSize(e.nativeEvent.layout)}
+    >
+      {size ? (
+        <Svg width={size.width} height={size.height}>
+          <Rect
+            x={inset}
+            y={inset}
+            width={size.width - 2 * inset}
+            height={size.height - 2 * inset}
+            rx={size.height / 2 - inset}
+            ry={size.height / 2 - inset}
+            fill={fill}
+            stroke={edge}
+            strokeWidth={strokeWidth}
+          />
+        </Svg>
+      ) : null}
+    </View>
+  );
+}
 
 export function toneColors(colors: HumColors, tone: Tone) {
   switch (tone) {

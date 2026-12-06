@@ -1,8 +1,6 @@
 import type { ReactNode } from "react";
 import { authCopy } from "../auth-copy.ts";
-import { Icon } from "../shell/Icon.tsx";
 
-/** The signed-out L-frame: the dock with only the mark, the status bar, the canvas. */
 export function AuthFrame({
   status = null,
   leaving = false,
@@ -20,11 +18,11 @@ export function AuthFrame({
       inert={leaving}
       aria-hidden={leaving || undefined}
     >
-      <div className="shell-dock" data-theme="dark">
-        <div className="dock-brand" role="img" aria-label={authCopy.hum}>
-          <Icon id="brand" size={20} />
+      <header className="shell-top">
+        <div className="top-site" role="img" aria-label={authCopy.hum}>
+          <span className="top-mark" />
         </div>
-      </div>
+      </header>
       <main className="auth-canvas">{children}</main>
       <footer className="shell-status" data-theme="dark">
         <span>{authCopy.hum}</span>

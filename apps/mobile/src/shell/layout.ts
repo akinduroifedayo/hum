@@ -1,4 +1,5 @@
 import {
+  enamelLayout,
   type NativePlatform,
   type NativeTypeRole,
   nativeType,
@@ -13,6 +14,11 @@ export const touchTarget: Readonly<
 };
 
 export const fabSize = 56;
+
+export const tabPlate = {
+  ...enamelLayout.phone.tabBar,
+  plus: enamelLayout.phone.plusPlate,
+} as const;
 
 export const largeTextScale = 1.5;
 
@@ -40,6 +46,8 @@ export const tabLabelMaxScale: Readonly<Record<NativePlatform, number>> = {
   ios: 1,
   android: 1.5,
 };
+
+export const chipEdgeWidth = 1;
 
 export const chip = {
   height: 36,

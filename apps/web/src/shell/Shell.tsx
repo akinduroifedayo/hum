@@ -807,6 +807,8 @@ export function Shell({
             organisation={sites.organisation}
             email={email}
             page={page}
+            online={sites.online}
+            commandRef={commandRef}
             notify={notify}
             onPage={(next) => {
               if (next !== page) guard(() => leavePage(() => setPage(next)));
@@ -1164,7 +1166,6 @@ export function Shell({
             online={sites.online}
             siteName={site.name}
             layout={layout}
-            commandRef={commandRef}
             notify={notify}
           />
           {settings !== "assets" ? null : (

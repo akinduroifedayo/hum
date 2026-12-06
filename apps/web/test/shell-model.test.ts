@@ -10,6 +10,7 @@ import {
   moduleMessage,
   modules,
   moduleTooltip,
+  navSplit,
   railSlot,
   roleFromSearch,
   type SyncState,
@@ -45,6 +46,38 @@ function onScreenStrings(): string[] {
     syncPill({ kind: "needs_review", count: 2 }).text,
   ];
 }
+
+describe("narrow tab bar", () => {
+  const cells = (ids: string[], current: string) =>
+    ids.map((id) => ({ id, current: id === current }));
+  const ids = (items: readonly { id: string }[]) => items.map((i) => i.id);
+
+  it("keeps up to four destinations as cells with no More", () => {
+    const split = navSplit(cells(["a", "b", "c", "d"], "d"));
+    assert.deepEqual(ids(split.shown), ["a", "b", "c", "d"]);
+    assert.deepEqual(split.more, []);
+    assert.equal(split.moreCurrent, false);
+  });
+
+  it("keeps the first three and lists the rest in order under More", () => {
+    const split = navSplit(
+      cells(
+        ["wo", "pms", "assets", "parts", "reports", "inbox", "manage"],
+        "wo",
+      ),
+    );
+    assert.deepEqual(ids(split.shown), ["wo", "pms", "assets"]);
+    assert.deepEqual(ids(split.more), ["parts", "reports", "inbox", "manage"]);
+    assert.equal(split.moreCurrent, false);
+  });
+
+  it("gives More the current pill when the current destination is inside it", () => {
+    const split = navSplit(
+      cells(["wo", "pms", "assets", "parts", "manage"], "manage"),
+    );
+    assert.equal(split.moreCurrent, true);
+  });
+});
 
 describe("dock modules", () => {
   it("keeps the design's order with Work orders and Assets built", () => {
