@@ -597,14 +597,20 @@ export function planViewOf(
   };
 }
 
-/** `Thu 3 Dec · Day shift · Lead Dana Reyes`, for a list row; null with nothing planned. */
+/** A list row's plan line: the amber marker when it needs a day and shift, then the rest. */
+export interface PlanMeta {
+  needsDayAndShift: boolean;
+  /** `Thu 3 Dec · Day shift · Lead Dana Reyes`, without the marker; null when only the marker shows. */
+  text: string | null;
+}
+
+/** A list row's plan line; null with nothing planned. */
 export function planMeta(
   order: WorkOrderPlan & { status: string },
   schedule: PhoneSchedule,
-): string | null {
-  const day = needsDayAndShift(order)
-    ? NEEDS_DAY_AND_SHIFT
-    : dayAndShift(order, schedule.shifts);
+): PlanMeta | null {
+  const needs = needsDayAndShift(order);
+  const day = needs ? null : dayAndShift(order, schedule.shifts);
   const lead =
     order.lead_id === null
       ? null
@@ -612,7 +618,11 @@ export function planMeta(
   const parts = [day, lead ? words.leadMeta(lead) : null].filter(
     (p): p is string => p !== null,
   );
-  return parts.length > 0 ? parts.join(" · ") : null;
+  if (!needs && parts.length === 0) return null;
+  return {
+    needsDayAndShift: needs,
+    text: parts.length > 0 ? parts.join(" · ") : null,
+  };
 }
 
 /** What the Assign and schedule screen edits: typed day and start time stay as typed. */

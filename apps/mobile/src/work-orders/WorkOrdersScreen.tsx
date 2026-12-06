@@ -11,6 +11,7 @@ import {
   mayWorkOn,
   moveFrom,
   moveNeedsDayAndShift,
+  NEEDS_DAY_AND_SHIFT,
   type NewWorkOrder,
   type PlanChanges,
   type Priority,
@@ -98,6 +99,7 @@ import {
   newWorkOrderOf,
   type PhoneSchedule,
   type PlanForm,
+  type PlanMeta,
   type PriorityCard as PriorityCardView,
   pageActions,
   placeOf,
@@ -321,11 +323,7 @@ export function WorkOrdersList({
                     `${placeIn(data, w)} · ${words.priority(w.priority)}`,
                   )}
                 </HumText>
-                {planMeta(w, data.schedule) ? (
-                  <HumText type="body" color={colors.textSecondary}>
-                    {planMeta(w, data.schedule)}
-                  </HumText>
-                ) : null}
+                <PlanMetaLine meta={planMeta(w, data.schedule)} />
               </View>
               <View style={large ? styles.rowEndStacked : styles.rowEnd}>
                 <StatusChip status={w.status} />
@@ -2042,6 +2040,42 @@ function Group({
   );
 }
 
+/** Amber with a triangle and the words, for a value that needs someone to act (colour + icon + word). */
+function Warning({
+  type,
+  children,
+}: {
+  type: "body" | "body-large";
+  children: string;
+}) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.warning}>
+      <Icon name="warning" size={14} color={colors.amberText} />
+      <HumText type={type} color={colors.amberText} style={styles.shrink}>
+        {children}
+      </HumText>
+    </View>
+  );
+}
+
+function PlanMetaLine({ meta }: { meta: PlanMeta | null }) {
+  const { colors } = useShell();
+  if (meta === null) return null;
+  const text = meta.text ? (
+    <HumText type="body" color={colors.textSecondary}>
+      {meta.needsDayAndShift ? `· ${meta.text}` : meta.text}
+    </HumText>
+  ) : null;
+  if (!meta.needsDayAndShift) return text;
+  return (
+    <View style={styles.metaRow}>
+      <Warning type="body">{NEEDS_DAY_AND_SHIFT}</Warning>
+      {text}
+    </View>
+  );
+}
+
 function Fact({
   label,
   value,
@@ -2051,7 +2085,7 @@ function Fact({
   label: string;
   value: string;
   sub?: string | null;
-  /** Amber, for a value that needs someone to act, such as `Needs a day and shift`. */
+  /** A value that needs someone to act, such as `Needs a day and shift`. */
   warn?: boolean;
 }) {
   const { colors } = useShell();
@@ -2061,12 +2095,13 @@ function Fact({
         <HumText type="body" color={colors.textSecondary}>
           {label}
         </HumText>
-        <HumText
-          type="body-large"
-          color={warn ? colors.amberText : colors.textPrimary}
-        >
-          {value}
-        </HumText>
+        {warn ? (
+          <Warning type="body-large">{value}</Warning>
+        ) : (
+          <HumText type="body-large" color={colors.textPrimary}>
+            {value}
+          </HumText>
+        )}
         {sub ? (
           <HumText type="meta" color={colors.textSecondary}>
             {sub}
@@ -2303,6 +2338,12 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     alignItems: "center",
     gap: spacing.sm,
+  },
+  warning: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 1,
   },
   metaRow: {
     flexDirection: "row",

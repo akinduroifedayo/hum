@@ -542,7 +542,20 @@ describe("Scheduled needs a day and shift on the phone (WO rule 7)", () => {
     const view = planViewOf(legacy, schedule, true);
     assert.equal(view.dayShift, "Needs a day and shift");
     assert.equal(view.needsDayAndShift, true);
-    assert.equal(planMeta(legacy, schedule), "Needs a day and shift");
+    assert.deepEqual(planMeta(legacy, schedule), {
+      needsDayAndShift: true,
+      text: null,
+    });
+    const dana = {
+      id: DANA,
+      name: "Dana Reyes",
+      roles: ["Technician" as const],
+      active: true,
+    };
+    assert.deepEqual(
+      planMeta({ ...legacy, lead_id: DANA }, { ...schedule, people: [dana] }),
+      { needsDayAndShift: true, text: "Lead Dana Reyes" },
+    );
     assert.equal(
       planViewOf({ ...legacy, status: "planned" }, schedule, true)
         .needsDayAndShift,
