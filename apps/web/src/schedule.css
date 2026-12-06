@@ -91,12 +91,53 @@
   background: var(--signal-focus-bg);
   color: var(--signal-focus);
 }
-.sch-cell.is-repeat {
-  box-shadow: inset 2px 0 0 var(--border-strong);
-}
 .sch-cell-date {
   font-family: var(--font-mono);
   font-weight: 600;
+}
+/* Below 768px the strip shows one week at a time behind a pager. */
+.sch-week {
+  display: none;
+  gap: var(--space-sm);
+}
+.sch-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.sch-page {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+.sch-range {
+  margin: 0;
+  font-size: var(--helper-size);
+  text-align: center;
+}
+.sch-week-cells {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(38px, 1fr));
+  gap: var(--space-unit);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sch-week-cells .sch-cell {
+  padding: var(--space-sm) 0;
+  font-size: var(--helper-size);
+}
+.sch-week-cells .sch-cell-date {
+  font-size: var(--type-body-size);
+}
+@media (max-width: 767px) {
+  .sch-preview {
+    display: none;
+  }
+  .sch-week {
+    display: grid;
+  }
 }
 .sch-form {
   display: grid;

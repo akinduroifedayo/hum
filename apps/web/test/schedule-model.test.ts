@@ -29,6 +29,7 @@ import {
   shiftGroups,
   shiftInputOf,
   shiftLines,
+  shiftWeek,
   toggleDay,
   toggleMember,
 } from "../src/schedule-model.ts";
@@ -186,6 +187,56 @@ describe("the shift row and its preview", () => {
       ["2026-12-07", "2026-12-14"],
     );
     assert.equal(cells[2]?.label, "Sat 5 Dec, off shift");
+  });
+
+  it("pages the narrow strip a Monday-to-Sunday week at a time over the same 14 days", () => {
+    // Thu 3 Dec: the 14 days run to Wed 16 Dec, across three weeks.
+    const first = shiftWeek(dayShift, "2026-12-03", 0);
+    assert.equal(first.range, "Mon 30 Nov – Sun 6 Dec");
+    assert.deepEqual(
+      first.cells.map((c) => c.day),
+      [
+        "2026-11-30",
+        "2026-12-01",
+        "2026-12-02",
+        "2026-12-03",
+        "2026-12-04",
+        "2026-12-05",
+        "2026-12-06",
+      ],
+    );
+    assert.deepEqual(
+      first.cells.map((c) => c.works),
+      [true, true, true, true, true, false, false],
+    );
+    assert.deepEqual([first.back, first.next], [false, true]);
+    const second = shiftWeek(dayShift, "2026-12-03", 1);
+    assert.equal(second.range, "Mon 7 – Sun 13 Dec");
+    assert.deepEqual(
+      [second.cells[0]?.weekday, second.cells[0]?.date],
+      ["Mon", "7"],
+    );
+    assert.deepEqual([second.back, second.next], [true, true]);
+    const last = shiftWeek(dayShift, "2026-12-03", 2);
+    assert.equal(last.range, "Mon 14 – Sun 20 Dec");
+    assert.deepEqual([last.back, last.next], [true, false]);
+  });
+
+  it("keeps a week on the pages it has, and names both months across a month end", () => {
+    // Mon 30 Nov: 14 days are exactly two weeks.
+    assert.equal(shiftWeek(dayShift, "2026-11-30", 1).next, false);
+    assert.equal(
+      shiftWeek(dayShift, "2026-11-30", 5).range,
+      "Mon 7 – Sun 13 Dec",
+    );
+    assert.equal(
+      shiftWeek(dayShift, "2026-11-30", -1).range,
+      "Mon 30 Nov – Sun 6 Dec",
+    );
+    assert.equal(
+      shiftWeek(nightShift, "2026-12-28", 0).range,
+      "Mon 28 Dec – Sun 3 Jan",
+    );
   });
 
   it("puts archived shifts and crews in their own group", () => {

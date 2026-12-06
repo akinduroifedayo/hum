@@ -1,13 +1,16 @@
 import {
+  addDays,
   type CrewInput,
   crewProblem,
   dayLabel,
   dayWithYear,
+  isoWeekday,
   liveCrews,
   liveShifts,
   mayHere,
   namesOf,
   normaliseShift,
+  type PreviewDay,
   type RotationKind,
   rotationSummary,
   type ScheduleField,
@@ -243,19 +246,62 @@ export interface PreviewCell {
   label: string;
 }
 
+const PREVIEW_DAYS = 14;
+
+function cellOf({ day, works, repeats }: PreviewDay): PreviewCell {
+  const [weekday = "", date = ""] = dayLabel(day).split(" ");
+  return {
+    day,
+    weekday,
+    date,
+    works,
+    repeats,
+    label: words.dayState(dayLabel(day), works, repeats),
+  };
+}
+
 /** The next 14 days from today at the site, marking where the pattern starts again. */
 export function previewOf(shift: SiteShift, today: string): PreviewCell[] {
-  return shiftPreviewDays(shift, today, 14).map(({ day, works, repeats }) => {
-    const [weekday = "", date = ""] = dayLabel(day).split(" ");
-    return {
-      day,
-      weekday,
-      date,
-      works,
-      repeats,
-      label: words.dayState(dayLabel(day), works, repeats),
-    };
-  });
+  return shiftPreviewDays(shift, today, PREVIEW_DAYS).map(cellOf);
+}
+
+/** One page of the narrow strip (<768px): a Monday-to-Sunday week. */
+export interface ShiftWeek {
+  /** `Mon 7 – Sun 13 Dec`, or `Mon 28 Dec – Sun 3 Jan` across a month end. */
+  range: string;
+  cells: PreviewCell[];
+  back: boolean;
+  next: boolean;
+}
+
+/**
+ * Week `page` of the narrow strip. Page 0 holds today; the pages cover the
+ * same 14 days as the wide strip, and a page outside them is clamped.
+ */
+export function shiftWeek(
+  shift: SiteShift,
+  today: string,
+  page: number,
+): ShiftWeek {
+  const monday = addDays(today, 1 - isoWeekday(today));
+  const lastDay = addDays(today, PREVIEW_DAYS - 1);
+  const pages = Math.ceil((isoWeekday(today) - 1 + PREVIEW_DAYS) / 7);
+  const shown = Math.min(Math.max(page, 0), pages - 1);
+  const from = addDays(monday, shown * 7);
+  const to = addDays(from, 6);
+  const [fromDay = "", fromDate = "", fromMonth = ""] =
+    dayLabel(from).split(" ");
+  return {
+    range: words.weekRange(
+      fromMonth === dayLabel(to).split(" ")[2]
+        ? `${fromDay} ${fromDate}`
+        : dayLabel(from),
+      dayLabel(to),
+    ),
+    cells: shiftPreviewDays(shift, from, 7).map(cellOf),
+    back: shown > 0,
+    next: to < lastDay,
+  };
 }
 
 /** The shift row's lines: hours, rotation and when it takes effect. */

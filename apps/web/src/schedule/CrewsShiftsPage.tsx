@@ -35,6 +35,7 @@ import {
   emptyCrewDraft,
   emptyShiftDraft,
   memberChoices,
+  type PreviewCell,
   previewOf,
   removeCycleDay,
   type ShiftDraft,
@@ -47,6 +48,7 @@ import {
   shiftGroups,
   shiftInputOf,
   shiftLines,
+  shiftWeek,
   toggleDay,
   toggleMember,
 } from "../schedule-model.ts";
@@ -440,6 +442,80 @@ function RowActions({
   );
 }
 
+function StripCells({
+  cells,
+  label,
+  className,
+}: {
+  cells: readonly PreviewCell[];
+  label: string;
+  className: string;
+}) {
+  return (
+    <ol className={className} aria-label={label}>
+      {cells.map((cell) => (
+        <li
+          key={cell.day}
+          className={`sch-cell${cell.works ? " is-on" : ""}`}
+          aria-label={cell.label}
+          title={cell.label}
+        >
+          <span className="sch-cell-day">{cell.weekday}</span>
+          <span className="sch-cell-date">{cell.date}</span>
+          <span className="sch-cell-state">
+            {cell.works ? words.works : words.off}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The next 14 days; below 768px one week at a time behind a pager. */
+function ShiftStrip({ shift, today }: { shift: SiteShift; today: string }) {
+  const [page, setPage] = useState(0);
+  const week = shiftWeek(shift, today, page);
+  return (
+    <>
+      <StripCells
+        className="sch-preview"
+        cells={previewOf(shift, today)}
+        label={words.previewLabel(shift.name)}
+      />
+      <div className="sch-week">
+        <div className="sch-pager">
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary sch-page"
+            aria-label={words.previousWeek}
+            disabled={!week.back}
+            onClick={() => setPage((p) => p - 1)}
+          >
+            ‹
+          </button>
+          <p className="sch-range sch-mono" aria-live="polite">
+            {week.range}
+          </p>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary sch-page"
+            aria-label={words.nextWeek}
+            disabled={!week.next}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            ›
+          </button>
+        </div>
+        <StripCells
+          className="sch-week-cells"
+          cells={week.cells}
+          label={words.weekLabel(shift.name, week.range)}
+        />
+      </div>
+    </>
+  );
+}
+
 function ShiftsSection({
   setup,
   today,
@@ -478,27 +554,7 @@ function ShiftsSection({
             onArchive={(next) => onArchive(shift, next)}
           />
         </div>
-        {archived ? null : (
-          <ol
-            className="sch-preview"
-            aria-label={words.previewLabel(shift.name)}
-          >
-            {previewOf(shift, today).map((cell) => (
-              <li
-                key={cell.day}
-                className={`sch-cell${cell.works ? " is-on" : ""}${cell.repeats ? " is-repeat" : ""}`}
-                aria-label={cell.label}
-                title={cell.label}
-              >
-                <span className="sch-cell-day">{cell.weekday}</span>
-                <span className="sch-cell-date">{cell.date}</span>
-                <span className="sch-cell-state">
-                  {cell.works ? words.works : words.off}
-                </span>
-              </li>
-            ))}
-          </ol>
-        )}
+        {archived ? null : <ShiftStrip shift={shift} today={today} />}
       </li>
     );
   };
