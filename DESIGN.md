@@ -626,6 +626,39 @@ Every control implements default, hover (fine pointer only), focus-visible, acti
 - **R9 carry-overs:** `--border-control` (`#857D90` / `#7E7790`), dark Focus `#60A5FA`, and the Deutan Rule (see Colors).
 - Floating top bar for web nav: Ife's decision, 2026-12-06. No coloured edge borders; tab bars carry icons and readable labels (carried over from v2 DESIGN.md).
 
+### Icons and brand inside content (#158 root cause, proposed 2026-12-06)
+
+Why: Ife sent the first #158 boards back on 2026-12-06 ("some of these are still boring and flat. where are the icons? where's the hum brand?"). The cause was in this file. It asked every status for an icon but named icons for only 2 of the 9 work order statuses. It named none for hold reasons, and it said nothing about how the brand shows inside a content plate. These rules close those gaps. They change no colour role: brand colours still never mean a state.
+
+- **E-1 Every status, reason and category has an icon. Text alone never stands for a category.** Icon style is the same as *Asset picture (#298)*: `24` grid, `1.75` stroke, round caps and joins, outline, `currentColor`. Never an emoji or a text glyph (`✓`, `!`, `●`).
+  - **Work order status** (`brand/icons/work-order-status/`):
+    - `Requested` → `request`;
+    - `Approved` → `approved`;
+    - `Planned` → `planner-week`;
+    - `Scheduled` → `scheduled`;
+    - `In progress` → `in-progress`;
+    - `On hold` → `hold`;
+    - `Complete` → `complete`;
+    - `Closed` → `closed`;
+    - `Cancelled` → `lock` (as before).
+    - The icon goes in every pill, row, plate, timeline entry and phone card that shows the status.
+  - **Hold reasons** (`brand/icons/hold-reasons/`):
+    - `Waiting for parts` → `part`;
+    - `Waiting for machine access` → `machine-access`;
+    - `Waiting for vendor` → `vendor`;
+    - `Waiting for approval` → `approval`;
+    - `Waiting for information` → `information`.
+    - Each reason in the site list stores an `icon_key`. An admin adding a reason picks from the set, `hold` first. A reason keeps its icon and wording as given, even if it is renamed later. A reason locked by a policy keeps its icon.
+  - **Time:** `timer` marks a running timer and each person's time.
+- **E-2 A categorical item leads with its icon in a Tile.** Inside a content plate, a reason, status group, asset or document type leads with its icon in a recess Tile: `40px` radius `12px` on web, `48pt` radius `16pt` on phones. On the violet plate the Tile uses the on-violet ring (see *Asset picture*). Rows of free text (notes, names) need no Tile.
+- **E-3 The number a screen is about is a readout, not a sentence.** Examples: time on hold, time worked, counts per reason.
+  - Set it in Barlow Semi Condensed `31` (web) or `39` (phones) with tabular figures, and put the unit in Geist `meta`: `19 h 32 min`.
+  - Show worked against held as a gauge bar: worked in `--text-primary`, held in `--signal-amber` with a `45°` hatch, so the two differ without colour (Deutan Rule). Each part is labelled with its value.
+  - Readouts and gauges never animate (see Motion: hours and totals don’t move). A running clock ticks once a minute and is never a live region.
+- **E-4 On hold is a state across the work order’s life, in one form.** Wherever the work order appears, On hold shows as the amber `On hold` pill with the `hold` icon, then the reason (its icon and words), then the age. This covers the list row, Today card, record header, planner plate, timeline and phone card. The violet plate stays violet while held, because it still carries the message (the job). The hold shows inside it and never recolours it.
+
+Icon files: `brand/icons/work-order-status/`, `brand/icons/hold-reasons/` and `brand/icons/timer.svg` (new, drawn for #158).
+
 ### References (Mobbin, used for R9 B; nothing copied)
 
 - ClassPass Upcoming: big plates with a thumbnail and a floating tab bar → the plate grammar and the phone tab bar.
@@ -1277,7 +1310,7 @@ One page per work order: where it is in its life, whether it is ready, who does 
 - **Pick: Workbench (`144-01`).** The existing web shell: queue tray + work sheet + right rail (`Details` | `Activity · N`). Drawn at real volume: 58 open work orders on the site. Status and Readiness sit side by side in one block, the lifecycle stepper under them, then readiness checks, plan, links and problem. Not picked: dense table with a slide-over detail (`144-02`: fast scanning, but the 540px panel crushes the stepper and readiness reasons, and Activity scrolls away below); status pipeline header, full-width page (`144-03`: the clearest lifecycle, but the pipeline can’t show `On hold`, `Cancelled` or a reopen without breaking its line, and with no queue every move between work orders is a page load).
 - **Header (web):** breadcrumb with a middle-truncated path (`… › Packaging Hall › Line 3 › Drive Motor M-304`, full path on hover); actions right: secondary `+ Follow-up work order`, `⋯` (more actions), primary `Change status ▾`. Under it: mono ID (`WO-1042`, JetBrains Mono 13/600), `<Work type> · <Sub-type>`, `Priority N` chip (tray fill, 6px radius, 11/600), `Finish by <Day D Mon>, HH:MM`, then the title in Geist 20/600 (wraps up to 3 lines, never truncates on the page). An Unplanned work order adds a dashed `1px` `Unplanned` chip and `Started on the spot by <name>`.
 - **Status block:** elevated `#F8F9FB` / dark `#1C222D`, `12px` radius, `1px` hairline. Row: `Status` label + status pill + `since <Day D Mon>, HH:MM` | hairline divider | `Readiness` label + readiness pill + `N of M checks not met` (or `All N met`). Below: the stepper `Approved → Planned → Scheduled → In progress → Complete → Closed` with the date of each step in mono 11 (`1 Dec 09:12`): done steps are filled `8px` dots on a solid `2px` line, the current step a `2px` ring, future steps hollow with `–`. `On hold`, `Cancelled` and a reopen never get a stepper slot; they show as the status pill and in Activity. An Unplanned work order’s dated history begins at In progress; it shows no earlier status dates.
-- **Status pills (9 statuses, WO rule 1):** `Requested`, `Approved`, `Planned`, `Scheduled` neutral outline (`1px` strong line, ink text); `In progress` cobalt (`#EFF6FF` / `#1D4ED8`; dark `rgba(37,99,235,0.16)` / `#93C5FD`); `On hold` amber (`#FEF7EC` / `#9A5600`; dark `#FBBF24`); `Complete` neutral outline with a check; `Closed` neutral outline + `locked` in the since-line; `Cancelled` muted slate with a lock icon (see the State Matrix). Readiness pills: `✓ Ready` emerald (`#ECFDF5` / `#0B6E4B`), `! Not ready` amber. Status and Readiness are never merged into one pill, and readiness is never a status.
+- **Status pills (9 statuses, WO rule 1):** `Requested`, `Approved`, `Planned`, `Scheduled` neutral outline (`1px` strong line, ink text); `In progress` cobalt (`#EFF6FF` / `#1D4ED8`; dark `rgba(37,99,235,0.16)` / `#93C5FD`); `On hold` amber (`#FEF7EC` / `#9A5600`; dark `#FBBF24`); `Complete` neutral outline with a check; `Closed` neutral outline + `locked` in the since-line; `Cancelled` muted slate with a lock icon (see the State Matrix). Readiness pills: `Ready` emerald with the check icon (`#ECFDF5` / `#0B6E4B`), `Not ready` amber with the triangle icon (icons per E-1, never the `✓` / `!` glyphs). Status and Readiness are never merged into one pill, and readiness is never a status.
 - **Readiness on Complete and Closed work (product lead's note on round 2):** readiness only matters before work starts, so a `Complete` or `Closed` work order shows a muted dash `—` (`#636A75` / dark `#9CA3AF`, 400) where readiness would be: the readiness column of every list (`144-36`), queue cards in the tray and the compact drawer (`144-19`), the page's status block (`—` + `Not checked once work is Complete`, `144-09`, `144-10`) and phone pages (`Readiness —`, `144-27`, `144-32`). No emerald `Ready`, no amber `Not ready`. A `Cancelled` work order already reads `Readiness is no longer checked.` Phone lists show readiness only when a check is unmet, so a Complete row shows none (`144-24`). Readiness counts cover only work orders not yet Complete: `Ready 35`, `Not ready 18`, and the 5 Complete show `—` (35 + 18 + 5 = 58 open).
 - **Readiness checks (`SIG-01`):** one hairline row per check: icon slot `18px`, name 13/600, the reason in plain words, state at the end. Met: emerald check + `Met` + who and when (`Marked by Luis Ortega, Storekeeper · 2 Dec 15:20 · Bin C-14`). Not met: the row is tinted amber (`#FEF7EC`, `1px` amber line, `8px` radius), `!` + reason in amber (`Laser shaft aligner not booked.`; only the reason the person typed, never a booking Hum doesn’t hold) + secondary `Mark met` for roles that may mark it. Not required: dash, muted text, `Not required`. `Permit or lockout` is marked by a person only, never by AI. Caption at the right of the section title: `Readiness is separate from status`.
 - **Plan block (WO rules 7, 8):** four columns: `Day and shift` (`Thu 3 Dec · Day shift` + `06:00–14:00 · start time not set` when there’s no optional start time), `Estimated duration` (mono `2.5 h`), `Lead` (avatar + name), `With` (others, comma list) + `Each person logs their own time`. Then label/value rows: `Follow-up work orders` (`None yet` or rows of mono ID + title + `Priority N` + status + readiness), `Downtime on <asset>` (condition signal + `Record downtime`), `Problem`.
@@ -1776,6 +1809,7 @@ Every board, DESIGN.md line and PR uses these people in these roles. A new board
 - **Don't** use Violet, Lilac, Marigold or Porcelain to mean a state, or a status colour as decoration.
 - **Don't** animate status, counts, hours, totals, clocks or list order; don't loop anything for attention; don't stagger app lists; don't animate high-frequency actions (`⌘K`, `J/K`, `1/2`, tab switches); never `ease-in`, `scale(0)` or linear.
 - **Don't** drop the status icon (the deutan rule), use Barlow below `20px`, or set text below `13px`.
+- **Don't** show a status, hold reason or other category as text alone, or use an emoji or text glyph as its icon (E-1). Don't write the number a screen is about into a sentence; make it a readout (E-3).
 - **Don't** show a brand illustration, sample photo or AI image as an asset's picture, or a placeholder graphic when an asset has no picture (#298). Main photo, else type icon, else nothing.
 - **Don't** conflate lifecycle Status with Readiness, float AI sparkles over form inputs, or let Hum AI auto-purchase parts or change records without explicit human confirmation (the sole direct-write exception is an outside agent explicitly granted direct writes by an admin per agent and change type, never for safety content or `Permit or lockout` checks).
 - **Don't** port iOS chrome onto Android or hide sync state, offline queue counts, sync conflicts, meter jump warnings, or `-1` zero-stock flags.
