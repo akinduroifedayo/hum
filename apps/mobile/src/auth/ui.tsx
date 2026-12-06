@@ -104,8 +104,11 @@ export function PrimaryButton({
   const ios = platform === "ios";
   const shown = loading && loadingLabel ? loadingLabel : label;
   const destructive = tone === "destructive";
-  const fg =
-    destructive && scheme === "dark" ? colors.dock : colors.ctaPrimaryFg;
+  const fg = !destructive
+    ? colors.ctaPrimaryFg
+    : scheme === "dark"
+      ? colors.dock
+      : colors.textOnHero;
   return (
     <Press
       label={shown}

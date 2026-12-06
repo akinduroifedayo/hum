@@ -50,6 +50,15 @@ describe("phone core buttons", () => {
     assert.equal(sec.borderColor, "rgba(238, 228, 255, 0.26)");
   });
 
+  it("labels Primary in Violet night and AI Confirm in white, both schemes", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const look = (variant: "primary" | "ai-confirm") =>
+        buttonLook(humTheme[scheme], scheme, variant, "default", normal).color;
+      assert.equal(look("primary"), "#1A1033");
+      assert.equal(look("ai-confirm"), "#FFFFFF");
+    }
+  });
+
   it("is 56pt tall, dims to 45% when disabled and rings focus 2px in focus colour", () => {
     const d = buttonLook(
       humTheme.light,

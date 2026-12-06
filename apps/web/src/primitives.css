@@ -96,6 +96,7 @@ body {
 }
 .hum-btn--ai-confirm {
   --btn-bg: var(--btn-ai-bg);
+  --btn-fg: var(--text-on-hero);
   height: var(--height-btn-ai);
 }
 .hum-btn--secondary {

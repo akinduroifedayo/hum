@@ -596,7 +596,7 @@ export function Fab({
   );
 }
 
-/** A full-width filled button: iOS `50pt` pinned, obsidian never red. */
+/** A full-width filled button: iOS `50pt` pinned, the primary fill, never red. */
 export function WideButton({
   label,
   icon,
