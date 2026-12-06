@@ -165,6 +165,21 @@ async function setUp() {
       }>;
     };
   };
+  /** The work order's Activity titles, oldest first, as the Supervisor reads them. */
+  const activity = async () => {
+    const res = await h.app.request(
+      `http://hum.test/api/sites/${site.id}/audit?${new URLSearchParams({ table: "work_order", record: order })}`,
+      { headers: h.bearer(supervisorToken) },
+    );
+    const body = (await res.json()) as {
+      entries?: Array<{ table: string; action: string }>;
+    };
+    assert.equal(res.status, 200, JSON.stringify(body));
+    return (body.entries ?? [])
+      .filter((e) => e.table === "work_order_time")
+      .map((e) => e.action)
+      .reverse();
+  };
   return {
     h,
     site,
@@ -180,6 +195,7 @@ async function setUp() {
     pastUndo,
     move,
     detail,
+    activity,
   };
 }
 
@@ -358,6 +374,15 @@ test("offline time that overlaps a hold is kept exactly as entered and reads as 
   assert.equal(marco?.running, null, "the hold stopped his earlier start");
   assert.equal(marco?.stopped?.hold_id, holdId);
   assert.ok(marco?.intervals.some((i) => i.manual && i.while_on_hold));
+  // The Activity says so too, for the time that overlaps the hold.
+  assert.deepEqual(await s.activity(), [
+    "Timer started",
+    "Timer stopped by On hold",
+    "Timer stopped · logged while on hold",
+    "Timer started",
+    "Timer stopped by On hold",
+    "Time added · logged while on hold",
+  ]);
   const conflicts = await s.h.pool.query("SELECT 1 FROM sync_conflict");
   assert.equal(conflicts.rowCount, 0);
 });

@@ -225,6 +225,22 @@ interface Viewer {
 const mayReadCompanyDocumentNotes = ({ company }: HeldRoles) =>
   mayDo({ company, site: [] }, "editDocuments");
 
+/**
+ * Time a person logged inside a hold that wasn't undone (#158): time added
+ * by hand that overlaps it, or their own start or stop that falls in it.
+ */
+const WHILE_ON_HOLD_SQL = `(e.table_name = 'work_order_time'
+  AND e.action = 'create' AND e.after_value ->> 'hold_id' IS NULL
+  AND EXISTS (
+    SELECT 1 FROM work_order_hold h
+    WHERE h.work_order_id = e.subject_uuid
+      AND h.end_kind IS DISTINCT FROM 'undone'
+      AND h.started_at < coalesce((e.after_value ->> 'ended_at')::timestamptz,
+                                  (e.after_value ->> 'started_at')::timestamptz)
+      AND coalesce(h.ended_at, 'infinity'::timestamptz)
+          > coalesce((e.after_value ->> 'started_at')::timestamptz,
+                     (e.after_value ->> 'ended_at')::timestamptz)))`;
+
 interface Row {
   id: string;
   table_name: string;
@@ -258,6 +274,7 @@ interface Row {
   current_name: string | null;
   actor_email: string | null;
   company_wide: boolean;
+  while_on_hold: boolean | null;
 }
 
 /** SQL text with numbered parameters. */
@@ -469,7 +486,7 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
   to_char(e.sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at,
   e.subject_table, e.subject_id, e.changed, e.kind, e.activity,
   e.source_label AS source, e.code, e.label, e.actor_name, e.actor_role,
-  e.actor_company_role, e.company_wide,
+  e.actor_company_role, e.company_wide, ${WHILE_ON_HOLD_SQL} AS while_on_hold,
   coalesce(ev.kind, wev.kind) AS event_kind,
   coalesce(ev.reason, wev.reason) AS event_reason,
   coalesce(ev.role, wev.role) AS event_role,
@@ -1208,10 +1225,14 @@ function actionOf(row: Row, viewer: Viewer): string {
       return "Work priority changed";
     case "site_hold_reasons":
       return "Hold reasons changed";
-    case "work_order_time":
-      if (after.kind === "start") return "Timer started";
-      if (after.kind === "manual") return "Time added";
-      return after.hold_id ? "Timer stopped by On hold" : "Timer stopped";
+    case "work_order_time": {
+      const onHold = row.while_on_hold ? " · logged while on hold" : "";
+      if (after.kind === "start") return `Timer started${onHold}`;
+      if (after.kind === "manual") return `Time added${onHold}`;
+      return after.hold_id
+        ? "Timer stopped by On hold"
+        : `Timer stopped${onHold}`;
+    }
     case "site_shift":
     case "site_crew": {
       const thing = row.table_name === "site_shift" ? "Shift" : "Crew";
