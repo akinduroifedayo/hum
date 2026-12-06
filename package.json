@@ -21,7 +21,8 @@
     "db:check": "pnpm --filter @hum/db run check:schema",
     "passwords:update": "node scripts/leaked-passwords.mjs",
     "test:proofs": "node scripts/run-proofs.mjs",
-    "test": "pnpm test:apps && pnpm test:proofs"
+    "test:scripts": "node --test scripts/hum-lock.test.mjs",
+    "test": "pnpm test:apps && pnpm test:scripts && pnpm test:proofs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

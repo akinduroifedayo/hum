@@ -88,7 +88,24 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 - Don't add a LICENSE file yet. That waits for the pre-launch gate.
 - Expo dependency versions follow SDK 58. Move them only as a deliberate SDK upgrade, never one package at a time (steps in `README.md`, "On your own phone, with Expo Go"). `pnpm-workspace.yaml` publicly hoists `@types/react` because React Native libraries import `react` in their type definitions without declaring it; keep it.
 - Ask before adding a new runtime dependency to an app.
-- Merge authority: Granted by Ife on 2026-12-02 ("You have authority to merge. Please run the rest of the build autonomously"). Patch may merge PRs into `main` autonomously once ticket acceptance and the [rules below](#rules-and-what-enforces-them) pass. Still pause and ask Ife for force-push to shared branches, data deletion, destructive migrations, production secrets, or public/customer messages.
+- Merge authority: Granted by Ife on 2026-12-02 ("You have authority to merge. Please run the rest of the build autonomously"). Patch may merge PRs into `main` autonomously once ticket acceptance and the [rules below](#rules-and-what-enforces-them) pass. Merge queue approved by Ife on 2026-12-06 ("Yes"): the task that opens a PR carries it to merged, with no hand-back in between: the design verdict when screens change, the verify-hum verdict, the exact-head local gate on a head rebased on `main`, `gh pr merge --squash --match-head-commit <sha>`, then the post-merge gate on `main`. Still pause and ask Ife for force-push to shared branches, data deletion, destructive migrations, production secrets, or public/customer messages.
+
+## Merge queue and shared locks
+
+`node scripts/hum-lock.mjs` holds two locks shared by every task on this Mac: atomic `mkdir` directories under `/Volumes/Expansion/Development/Build/.hum-locks/` (`HUM_LOCK_DIR` overrides it), each with a `holder.json` naming the task or PR, pid, host and time.
+
+```sh
+node scripts/hum-lock.mjs wait merge "hum#<pr> <task>"     # waits its turn with backoff, then holds
+node scripts/hum-lock.mjs status                           # who holds what, and whether it is stale
+node scripts/hum-lock.mjs release merge "hum#<pr> <task>"  # refused unless you are the holder
+```
+
+1. A PR is ready to land when it has its verdicts (rows below). Then take the `merge` lock with `wait`.
+2. Holding it, rebase on `origin/main`, run the local gate on that exact head and post it, merge with `--match-head-commit`, run the post-merge gate on `main` and post it. Release the lock. Hold it for nothing else: no verifier runs, no fixes.
+3. If `main` moved since the verdict, the rebase is the update: rerun the gate, and get the fresh verifier verdict the rows below require (with the sync model rerun when modelled code is touched). Release the lock while a verdict runs, then wait again.
+4. iPhone Simulator and Pixel runs hold the `device` lock from creating the device to its cleanup ([verify-hum](.agents/skills/verify-hum/SKILL.md)).
+5. A lock is broken only when it is past its stale time (merge 90 minutes, device 60; `HUM_LOCK_STALE_MERGE_MIN`, `HUM_LOCK_STALE_DEVICE_MIN`) and its holder process is gone. Running `acquire` again with the same holder refreshes the time.
+6. A red `main` (a real failure, not billing) stops every merge until a fix lands. Only the fix PR may take the merge lock.
 
 ## Rules and what enforces them
 
@@ -97,6 +114,8 @@ The only table of Hum's check rules: each rule and what fails when it is broken.
 | Rule | Enforced by | Past mistakes |
 | --- | --- | --- |
 | The local CI gate must pass on every PR and on `main` after merge. | Permanent merge gate (Ife, 2026-12-06): the landing writer runs `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build` and `pnpm test` against PostgreSQL 16 with `DATABASE_URL` locally on the PR's exact head rebased on `main`, posts the commands, head SHA and pass output on the PR before merge, and reruns and posts the same gate on `main`'s new head after merge. [GitHub CI](.github/workflows/ci.yml) runs on `push` to `main` only as a non-blocking clean-machine check; a real `main` failure (not billing) stops merges until `main` is fixed. | — |
+| Merges land one at a time, each by the task that opened the PR, rebased on the newest `main`. | The `merge` lock (`scripts/hum-lock.mjs`, [Merge queue](#merge-queue-and-shared-locks)) held for rebase, gate, `gh pr merge --squash --match-head-commit` and the post-merge gate; `--match-head-commit` refuses a head the gate didn't run on. `pnpm test` (`scripts/hum-lock.test.mjs`) checks the lock. | — |
+| One phone runs at a time across all tasks. | The `device` lock, taken and released by the verify-hum phone steps. | — |
 | Every PR except docs-only changes gets independent verification of the affected features. | The verifier uses [verify-hum](.agents/skills/verify-hum/SKILL.md) and posts `PASS` or `PASS+NOTES` on the exact head. If either the PR or `main` advances after the verdict, bring in `main`, rerun the full gate and obtain a fresh verdict. | — |
 | The design lead reviews PRs that change screens. The QA lead runs milestone and release checks only. | The landing writer checks the design verdict on screen changes. The milestone and release checklists require QA's verdict. | — |
 | Nothing outside `proofs/` imports from it. | `noRestrictedImports` in [biome.json](biome.json), run by `pnpm lint`. | — |
