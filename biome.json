@@ -9,6 +9,7 @@
     "includes": [
       "**",
       "!proofs",
+      "!brand",
       "!.hum",
       "!**/dist",
       "!**/.expo",
