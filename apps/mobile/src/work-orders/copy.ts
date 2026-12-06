@@ -1,4 +1,5 @@
 import {
+  type PlanProblem,
   type WorkOrderField,
   type WorkOrderProblem,
   type WorkOrderStatus,
@@ -16,7 +17,15 @@ export type RefusalReasonText =
   | "media"
   | "priority"
   | "permit"
-  | "readiness";
+  | "readiness"
+  | "shiftOff"
+  | "scheduleIncomplete"
+  | "needsSchedule"
+  | "person"
+  | "crew"
+  | "shift"
+  | "leadTwice"
+  | "notAssigned";
 
 export const workOrderCopy = {
   workOrders: "Work orders",
@@ -95,6 +104,15 @@ export const workOrderCopy = {
       "Permit or lockout wasn’t met when it reached Hum. A person must meet it before work starts.",
     readiness:
       "The readiness checks had already changed, so the change no longer fits.",
+    shiftOff: "That shift doesn’t work on the day picked.",
+    scheduleIncomplete: "A day needs a shift, and a start time needs a day.",
+    needsSchedule: "It needed a day and shift to be Scheduled.",
+    person: "Someone picked can’t be given work at this site any more.",
+    crew: "That crew is archived or isn’t at this site.",
+    shift: "That shift is archived or isn’t at this site.",
+    leadTwice: "The lead was also picked as another technician.",
+    notAssigned:
+      "It’s assigned to other people. Its lead, others, crew or a supervisor start and complete it.",
   } satisfies Record<RefusalReasonText, string>,
 
   // Readiness (#159): beside the status, never a status, never "Blocked".
@@ -161,6 +179,8 @@ export const workOrderCopy = {
   backTitle: (code: string, status: WorkOrderStatus) =>
     `Move ${code} back to ${workOrderStatusLabels[status]}?`,
   backIntro: "The reason stays in Activity.",
+  backOffDay: (dayShift: string) =>
+    `This takes it off ${dayShift}. The reason stays in Activity.`,
   reason: "Reason",
   reasonPlaceholder: "Why is it moving back?",
   moveBack: "Move back",
@@ -241,6 +261,61 @@ export const workOrderCopy = {
     reason_blank: "Give a reason. It stays in Activity.",
     reason_too_long: "Keep the reason to 500 characters.",
   } as Partial<Record<`${WorkOrderField}_${WorkOrderProblem}`, string>>,
+
+  // Assignment and scheduling (#157, WO rules 7 and 8; DESIGN.md #144, #150).
+  dayAndShift: "Day and shift",
+  notScheduled: "Not scheduled yet",
+  lead: "Lead",
+  noLead: "No lead yet",
+  with: "With",
+  nobodyElse: "Nobody else yet",
+  ownTime: "Each person logs their own time",
+  plannerOnly: "Only the planner changes it.",
+  planAction: "Assign and schedule…",
+  planTitle: (code: string) => `Assign and schedule ${code}`,
+  savePlan: "Save plan",
+  keepPlan: "Keep as it was",
+  planFooter: "Saved on this phone first, then synced. Changes go in Activity.",
+  planToast: (code: string) => `${code} plan saved.`,
+  // WO rule 7: every route into Scheduled picks a day and shift first.
+  scheduleTitle: (code: string) => `Schedule ${code}`,
+  scheduleAct: "Schedule",
+  scheduleIntro: "Scheduled work needs a day and a shift. Pick both.",
+  pickDayFirst: (code: string) =>
+    `Pick a day and shift for ${code}, then move it back to Scheduled.`,
+  pickLead: "Choose the lead",
+  leadHelp: "The technician accountable for this work order.",
+  otherTechnicians: "Other technicians",
+  crew: "Crew",
+  noCrew: "No crew",
+  day: "Day",
+  noDay: "Not scheduled",
+  typedDay: "Or type a day (YYYY-MM-DD)",
+  shift: "Shift",
+  pickShift: "Choose a shift",
+  offShift: "Off shift",
+  startTime: "Start time (optional)",
+  startTimeHelp:
+    "HH:MM, for example 07:30. Leave it empty if the shift is enough.",
+  shiftOffDay: (shift: string, day: string, runs = "") =>
+    runs === ""
+      ? `${shift} is off on ${day}.`
+      : `${shift} is off on ${day}. It works ${runs}.`,
+  shiftArchived: "This shift was archived. Pick another.",
+  crewArchived: "This crew was archived. Pick another.",
+  noLongerHere: "No longer at this site",
+  withNoLongerHere: (name: string) => `${name} (No longer at this site)`,
+  noShiftThatDay: (day: string) => `No shift works on ${day}.`,
+  noShiftsYet: "This site has no shifts yet. An admin sets them up on the web.",
+  planProblems: {
+    not_day: "Give the day as YYYY-MM-DD, for example 2026-12-03.",
+    not_time: "Give the start time as HH:MM, for example 07:30.",
+    schedule_incomplete: "Pick a shift for the day, or clear the day.",
+    needs_schedule: "Scheduled work needs a day and a shift. Pick both.",
+    lead_twice: "The lead is already on the work order. Pick someone else.",
+    duplicate_person: "Pick each technician once.",
+  } satisfies Record<PlanProblem, string>,
+  leadMeta: (name: string) => `Lead ${name}`,
 
   openWork: "Open work",
   workHistory: "Work history",

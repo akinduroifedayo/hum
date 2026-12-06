@@ -125,10 +125,15 @@ export const permissions = {
     allowed: ["Planner"],
   },
   startAndCompleteWork: {
-    specLabel: "Start a work order and mark it Complete",
+    specLabel:
+      "Start a work order and mark it Complete: on assigned work only its lead, other technicians and crew members, plus Supervisors",
     allowed: ["Technician", "Team lead", "Planner", "Supervisor"],
-    specRule: "WO rule 8",
-    specNote: "until assignment narrows it to assignees and leads",
+    specRule: "WO rule 8, #157",
+  },
+  editCrewsAndShifts: {
+    specLabel: "Set up crews, shifts and rotations",
+    allowed: ["Planner", "Supervisor", "Manager", "Admin"],
+    specNote: "Settings › Crews & shifts; everyone at the site can view them",
   },
   closeWorkOrders: {
     specLabel: "Close a work order, and reopen a Closed one with a reason",

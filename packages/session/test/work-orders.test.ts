@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { acceptEffect, wasNowOf } from "../src/review.ts";
 import { can, type Role, roles } from "../src/roles.ts";
+import { emptyPlan } from "../src/schedule.ts";
 import {
   allowedMoves,
   isLocked,
@@ -256,6 +257,7 @@ function order(over: Partial<WorkOrder> = {}): WorkOrder {
     created_by: "planner",
     created_at: `2026-12-01T09:${String(n % 60).padStart(2, "0")}:00.000Z`,
     version: 1,
+    ...emptyPlan,
     ...over,
   };
 }
@@ -375,6 +377,17 @@ describe("lists", () => {
     );
   });
 
+  it("puts open work of the same priority in scheduled day order, unscheduled last (#157)", () => {
+    const later = order({ priority: 2, scheduled_day: "2026-12-04" });
+    const none = order({ priority: 2 });
+    const sooner = order({ priority: 2, scheduled_day: "2026-12-03" });
+    const urgent = order({ priority: 1 });
+    assert.deepEqual(
+      workOrderLists([none, later, sooner, urgent]).open.map((w) => w.id),
+      [urgent.id, sooner.id, later.id, none.id],
+    );
+  });
+
   it("lists an asset's open work and history, its child assets included", () => {
     const motor = "00000000-0000-4000-8000-0000000000b1";
     const child = "00000000-0000-4000-8000-0000000000b2";
@@ -433,6 +446,35 @@ describe("a phone's queued commands", () => {
         ["c3", "cancelled", "Not needed", true],
       ],
     );
+  });
+
+  it("takes a queued Back to Planned off its day and shift, as Hum will (#144)", () => {
+    const w = order({
+      status: "scheduled",
+      scheduled_day: "2026-12-03",
+      scheduled_shift_id: "00000000-0000-4000-8000-0000000000d1",
+      scheduled_start_time: "07:30",
+      lead_id: "00000000-0000-4000-8000-00000000da0a",
+    });
+    const shown = applyWorkOrderCommands(
+      [w],
+      [
+        {
+          work_order_id: w.id,
+          change_id: "c1",
+          command: moveFrom("scheduled", "back", "Parts late"),
+          at: "2026-12-02T10:00:00.000Z",
+        },
+      ],
+      { name: "Priya Nair", role: "Planner" },
+      defaultTargets,
+    );
+    const back = shown.orders[0];
+    assert.equal(back?.status, "planned");
+    assert.equal(back?.scheduled_day, null);
+    assert.equal(back?.scheduled_shift_id, null);
+    assert.equal(back?.scheduled_start_time, null);
+    assert.equal(back?.lead_id, w.lead_id);
   });
 
   it("shows a priority change with its new finish by, from the same start, and skips a stale or locked one", () => {

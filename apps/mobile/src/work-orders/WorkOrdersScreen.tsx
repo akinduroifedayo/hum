@@ -1,24 +1,30 @@
 import {
   type Action,
   type CriticalityAnswers,
+  dayAndShift,
   draftChanges,
   draftOf,
   draftOverride,
   draftProblems,
   emptyDraft,
-  hoursText,
   isLocked,
+  mayWorkOn,
   moveFrom,
+  moveNeedsDayAndShift,
+  NEEDS_DAY_AND_SHIFT,
   type NewWorkOrder,
+  type PlanChanges,
   type Priority,
   type PriorityChange,
   type PrioritySetting,
   priorities,
   type ReadinessCheckName,
   type ReadinessCommand,
+  type Role,
   readinessCheckLabels,
   searchWorkOrders,
   siteClock,
+  siteToday,
   subTypesFor,
   type Urgency,
   urgencies,
@@ -40,13 +46,17 @@ import {
 import { radius, shadows, spacing } from "@hum/tokens";
 import {
   Children,
+  type ComponentRef,
   isValidElement,
   type ReactNode,
+  type RefObject,
   useRef,
   useState,
 } from "react";
 import {
+  AccessibilityInfo,
   Alert,
+  findNodeHandle,
   KeyboardAvoidingView,
   Modal,
   ScrollView,
@@ -85,6 +95,9 @@ import {
   changePriorityOf,
   closeWaitsNote,
   codeOf,
+  crewChoices,
+  crewNote,
+  dayChoices,
   historyLine,
   humGave,
   type MoveRow,
@@ -92,18 +105,30 @@ import {
   moveRows,
   newPriorityOf,
   newWorkOrderOf,
+  type PhoneSchedule,
+  type PlanForm,
+  type PlanMeta,
   type PriorityCard as PriorityCardView,
   pageActions,
   placeOf,
+  planFormOf,
+  planMeta,
+  planSaveResult,
+  planViewOf,
   priorityMeta,
   type RefusedCard as RefusedCardView,
   reasonScreenOf,
   refusedCardOf,
+  shiftDayNote,
+  shiftOptionsFor,
   statusLine,
   stepDots,
   stepName,
   stepRows,
+  toggleOther,
   unbroken,
+  withLead,
+  workerChoices,
 } from "./model.ts";
 import {
   checkChoicesOf,
@@ -113,7 +138,12 @@ import {
   readinessRowsOf,
   startAlertOf,
 } from "./readiness.ts";
-import type { WorkOrderNode, WorkOrderResult } from "./store.ts";
+import type {
+  MoveResult,
+  PlanResult,
+  WorkOrderNode,
+  WorkOrderResult,
+} from "./store.ts";
 
 export interface WorkAssetRef {
   id: string;
@@ -146,10 +176,17 @@ export interface PhoneWorkOrders {
     override: Omit<PriorityChange, "kind"> | null,
   ) => WorkOrderResult;
   edit: (id: string, changes: WorkOrderChanges) => WorkOrderResult;
-  move: (id: string, move: WorkOrderMove) => WorkOrderResult;
+  move: (id: string, move: WorkOrderMove) => MoveResult;
   overridePriority: (id: string, change: PriorityChange) => WorkOrderResult;
   /** A readiness change (#159), queued like any work order command. */
   readiness: (id: string, command: ReadinessCommand) => WorkOrderResult;
+  /** The site's shifts, crews and people as last pulled (#157). */
+  schedule: PhoneSchedule;
+  /** Who is using the phone, and their roles at the site, for WO rule 8's narrowing. */
+  personId: string;
+  roles: readonly Role[];
+  /** A Planner's assignment and schedule, queued with or without signal. */
+  plan: (id: string, changes: PlanChanges, status?: string) => PlanResult;
   discard: (order: WorkOrderNode) => void;
   review: (
     table: string,
@@ -304,6 +341,7 @@ export function WorkOrdersList({
                     `${placeIn(data, w)} · ${words.priority(w.priority)}`,
                   )}
                 </HumText>
+                <PlanMetaLine meta={planMeta(w, data.schedule)} />
               </View>
               <View style={large ? styles.rowEndStacked : styles.rowEnd}>
                 <StatusChip status={w.status} />
@@ -391,6 +429,8 @@ type Step =
   | { kind: "priority" }
   | { kind: "checks" }
   | { kind: "setBack"; check: ReadinessCheckName }
+  /** `schedule`: a move to Scheduled that picks its day and shift first (WO rule 7). */
+  | { kind: "plan"; schedule?: "schedule" | "back" }
   | { kind: "activity" };
 
 function WorkOrderPage({
@@ -429,7 +469,15 @@ function WorkOrderPage({
   const events = data.eventsOf(order.id);
   // WO rule 20: Close waits for every photo and recording Hum hasn't verified.
   const waiting = data.media ? mediaWaiting(data.media.itemsOf(order.id)) : 0;
-  const rows = moveRows(order.status, data.may, waiting);
+  // WO rule 8: once assigned, Start and Complete are for its people and a Supervisor.
+  const works = mayWorkOn(
+    order,
+    data.personId,
+    data.schedule.crews,
+    data.roles,
+  );
+  const rows = moveRows(order.status, data.may, waiting, works);
+  const plan = planViewOf(order, data.schedule, data.may("planWorkOrders"));
   const closeNote = closeWaitsNote(order.status, data.may, waiting);
   const reopenable =
     order.status === "closed" && mayReopen(order.status, data.may);
@@ -457,7 +505,13 @@ function WorkOrderPage({
     return result;
   };
   const pickAction = (id: string) =>
-    setStep(id === "edit" ? { kind: "edit" } : { kind: "priority" });
+    setStep(
+      id === "edit"
+        ? { kind: "edit" }
+        : id === "plan"
+          ? { kind: "plan" }
+          : { kind: "priority" },
+    );
   const openMore = () => {
     if (!showMenu(code, actions, words.cancel, pickAction))
       setStep({ kind: "more" });
@@ -473,6 +527,14 @@ function WorkOrderPage({
             queue(moveFrom(order.status, "close"), words.closed(code)),
         },
       ]);
+      return;
+    }
+    // WO rule 7: a move to Scheduled picks the day and shift first.
+    if (
+      (row.kind === "schedule" || row.kind === "back") &&
+      moveNeedsDayAndShift(order, row.to)
+    ) {
+      setStep({ kind: "plan", schedule: row.kind });
       return;
     }
     if (row.kind === "back" || row.kind === "cancel") {
@@ -526,7 +588,8 @@ function WorkOrderPage({
           step.kind === "reason" ||
           step.kind === "priority" ||
           step.kind === "checks" ||
-          step.kind === "setBack"
+          step.kind === "setBack" ||
+          step.kind === "plan"
             ? "no-hide-descendants"
             : "auto"
         }
@@ -648,20 +711,33 @@ function WorkOrderPage({
                 onSetBack={(check) => setStep({ kind: "setBack", check })}
                 onChoose={() => setStep({ kind: "checks" })}
               />
-              <Group title={words.plan}>
+              <Group title={words.plan} note={plan.plannerNote}>
                 <Fact
+                  key="day"
+                  label={words.dayAndShift}
+                  value={plan.dayShift}
+                  sub={plan.hours}
+                  warn={plan.needsDayAndShift}
+                />
+                <Fact
+                  key="duration"
+                  label={words.estimatedDuration}
+                  value={plan.duration}
+                />
+                <Fact key="lead" label={words.lead} value={plan.lead} />
+                <Fact
+                  key="with"
+                  label={words.with}
+                  value={plan.with}
+                  sub={plan.ownTime}
+                />
+                <Fact
+                  key="place"
                   label={order.asset_id ? words.asset : words.location}
                   value={placeIn(data, order)}
                 />
                 <Fact
-                  label={words.estimatedDuration}
-                  value={
-                    order.estimated_hours === null
-                      ? words.none
-                      : hoursText(order.estimated_hours)
-                  }
-                />
-                <Fact
+                  key="problem"
                   label={words.problem}
                   value={order.description ?? words.none}
                 />
@@ -744,6 +820,11 @@ function WorkOrderPage({
           )}
           move={step.move}
           to={step.to}
+          offDay={
+            order.status === "scheduled"
+              ? dayAndShift(order, data.schedule.shifts)
+              : null
+          }
           onCancel={back}
           onSubmit={(reason) =>
             queue(
@@ -810,6 +891,31 @@ function WorkOrderPage({
               onMessage(words.priorityToast(code, change.to));
             }
             return result;
+          }}
+        />
+      ) : null}
+      {step.kind === "plan" ? (
+        <PlanScreen
+          data={data}
+          order={order}
+          schedule={step.schedule}
+          onCancel={back}
+          onSaved={() => {
+            if (step.schedule === "schedule") {
+              const moved = queue(
+                moveFrom(order.status, "schedule"),
+                words.moved(code, "scheduled"),
+              );
+              return moved.ok;
+            }
+            if (step.schedule === "back") {
+              // The day and shift are on it now; the move back asks its reason.
+              setStep({ kind: "reason", move: "back", to: "scheduled" });
+              return true;
+            }
+            setStep({ kind: "page" });
+            onMessage(words.planToast(code));
+            return true;
           }}
         />
       ) : null}
@@ -1363,6 +1469,7 @@ function ReasonScreen({
   meta,
   move,
   to,
+  offDay,
   onCancel,
   onSubmit,
 }: {
@@ -1370,22 +1477,25 @@ function ReasonScreen({
   meta: string;
   move: "back" | "cancel" | "reopen";
   to: WorkOrderStatus;
+  offDay: string | null;
   onCancel: () => void;
-  onSubmit: (reason: string) => WorkOrderResult;
+  onSubmit: (reason: string) => MoveResult;
 }) {
   const { colors, platform } = useShell();
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  const text = reasonScreenOf(move, code, to);
+  const text = reasonScreenOf(move, code, to, offDay);
   const submit = () => {
     const result = onSubmit(reason);
     if (!result.ok)
       setProblem(
-        result.problem === "too_long"
-          ? words.reasonLong
-          : move === "cancel"
-            ? words.cancelReasonBlank(code)
-            : words.reasonBlank,
+        "plan" in result
+          ? words.planProblems[result.plan]
+          : result.problem === "too_long"
+            ? words.reasonLong
+            : move === "cancel"
+              ? words.cancelReasonBlank(code)
+              : words.reasonBlank,
       );
   };
   return (
@@ -1540,6 +1650,269 @@ function PriorityScreen({
             {` ${text.past}`}
           </HumText>
         ) : null}
+      </HumText>
+    </ReasonFrame>
+  );
+}
+
+/**
+ * Assign and schedule (#157, WO rules 7 and 8; #144 Plan block, #150 Place
+ * a work order): lead, other technicians, crew, a day and a shift that works
+ * that day, and an optional start time. Built like the reason screens, it
+ * saves through the phone's store with or without signal; the page's sync
+ * pill then reads Saved on device, Queued, Synced or Needs review.
+ */
+function PlanScreen({
+  data,
+  order,
+  schedule,
+  onCancel,
+  onSaved,
+}: {
+  data: PhoneWorkOrders;
+  order: WorkOrderNode;
+  /** Opened from a move to Scheduled: the day and shift are required (WO rule 7). */
+  schedule?: "schedule" | "back";
+  onCancel: () => void;
+  /** False when what came after the save (the move) didn't go through. */
+  onSaved: () => boolean;
+}) {
+  const { colors } = useShell();
+  const [form, setForm] = useState<PlanForm>(() => planFormOf(order));
+  const [problem, setProblem] = useState<string | null>(null);
+  const set = (next: PlanForm) => {
+    setForm(next);
+    setProblem(null);
+  };
+  const { shifts, crews, people } = data.schedule;
+  const leadWorkers = workerChoices(
+    people,
+    order.lead_id ? [order.lead_id] : [],
+  );
+  const otherWorkers = workerChoices(people, order.assignee_ids).filter(
+    (p) => p.id !== form.lead_id,
+  );
+  const shiftOptions = shiftOptionsFor(
+    shifts,
+    form.day,
+    order.scheduled_shift_id,
+  );
+  const dayNote = shiftDayNote(shifts, form.day, form.shift_id, {
+    changedFrom: order,
+  });
+  const crewProblem = crewNote(crews, form.crew_id, {
+    changedFrom: order.crew_id,
+  });
+  // Scheduled work, or work moving there, keeps a day and a shift (WO rule 7).
+  const status = schedule ? "scheduled" : order.status;
+  const crewErrorRef = useRef<ComponentRef<typeof View>>(null);
+  const shiftErrorRef = useRef<ComponentRef<typeof View>>(null);
+  const submit = () => {
+    const result = planSaveResult(form, order, status, { shifts, crews });
+    if ("problem" in result) {
+      setProblem(words.planProblems[result.problem]);
+      return;
+    }
+    if ("blocked" in result) {
+      // The device already knows Hum would refuse it: save nothing, queue
+      // nothing, and take the person to the error (product lead, #157).
+      const { crew, shift } = result.blocked;
+      const node = findNodeHandle(
+        (crew ? crewErrorRef : shiftErrorRef).current,
+      );
+      if (node) AccessibilityInfo.setAccessibilityFocus(node);
+      AccessibilityInfo.announceForAccessibility(
+        [crew, shift].filter(Boolean).join(" "),
+      );
+      return;
+    }
+    const saved = data.plan(order.id, result.changes, status);
+    if (!saved.ok) setProblem(words.planProblems[saved.plan]);
+    else if (!onSaved()) setProblem(words.planProblems.needs_schedule);
+  };
+  return (
+    <ReasonFrame
+      title={
+        schedule === "schedule"
+          ? words.scheduleTitle(codeOf(order))
+          : words.planTitle(codeOf(order))
+      }
+      act={schedule === "schedule" ? words.scheduleAct : words.savePlan}
+      keep={words.keepPlan}
+      onCancel={onCancel}
+      onSubmit={submit}
+    >
+      {status === "scheduled" ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {schedule === "back"
+            ? words.pickDayFirst(codeOf(order))
+            : words.scheduleIntro}
+        </HumText>
+      ) : null}
+      <Choice
+        label={words.lead}
+        value={form.lead_id}
+        placeholder={words.pickLead}
+        options={[
+          { value: null, label: words.noLead },
+          ...leadWorkers.map((p) => ({
+            value: p.id,
+            label:
+              p.gone && p.name !== words.noLongerHere
+                ? words.withNoLongerHere(p.name)
+                : p.name,
+          })),
+        ]}
+        onChange={(lead) => set(withLead(form, lead))}
+      />
+      <HumText type="body" color={colors.textSecondary}>
+        {words.leadHelp}
+      </HumText>
+      <View style={styles.field}>
+        <HumText type="body" color={colors.textSecondary}>
+          {words.otherTechnicians}
+        </HumText>
+        <View
+          style={[
+            styles.groupBox,
+            { backgroundColor: colors.surface, borderColor: colors.hairline },
+          ]}
+        >
+          {otherWorkers.map((p, i) => {
+            const on = form.assignee_ids.includes(p.id);
+            return (
+              <View key={p.id}>
+                {i > 0 ? (
+                  <View
+                    style={[
+                      styles.divider,
+                      { backgroundColor: colors.hairline },
+                    ]}
+                  />
+                ) : null}
+                <Press
+                  label={
+                    p.gone && p.name !== words.noLongerHere
+                      ? words.withNoLongerHere(p.name)
+                      : p.name
+                  }
+                  state={{ checked: on }}
+                  role="checkbox"
+                  onPress={() => set(toggleOther(form, p.id))}
+                  style={[styles.row, styles.floorRow]}
+                >
+                  <HumText
+                    type="body-large"
+                    color={colors.textPrimary}
+                    style={styles.fill}
+                  >
+                    {p.name}
+                    {p.gone && p.name !== words.noLongerHere ? (
+                      <HumText type="body" color={colors.textMuted}>
+                        {` · ${words.noLongerHere}`}
+                      </HumText>
+                    ) : null}
+                  </HumText>
+                  {on ? (
+                    <Icon name="check" size={18} color={colors.focus} />
+                  ) : null}
+                </Press>
+              </View>
+            );
+          })}
+        </View>
+        <HumText type="body" color={colors.textSecondary}>
+          {words.ownTime}
+        </HumText>
+      </View>
+      <Choice
+        label={words.crew}
+        value={form.crew_id}
+        options={[
+          { value: null, label: words.noCrew },
+          ...crewChoices(crews, order.crew_id).map((c) => ({
+            value: c.id,
+            label: c.name,
+          })),
+        ]}
+        onChange={(crew_id) => set({ ...form, crew_id })}
+      />
+      {crewProblem ? (
+        <FieldError focusRef={crewErrorRef}>{crewProblem}</FieldError>
+      ) : null}
+      <View style={styles.field}>
+        <HumText type="body" color={colors.textSecondary}>
+          {words.day}
+        </HumText>
+        <View style={styles.chips}>
+          {[
+            ...(status === "scheduled"
+              ? []
+              : [{ day: "", label: words.noDay, full: words.noDay }]),
+            ...dayChoices(siteToday(new Date(), data.timeZone)),
+          ].map((d) => (
+            <Press
+              key={d.day || "none"}
+              label={d.full}
+              state={{ selected: form.day === d.day }}
+              onPress={() => set({ ...form, day: d.day })}
+              style={[
+                styles.chip,
+                styles.floorChip,
+                {
+                  borderColor:
+                    form.day === d.day ? colors.focus : colors.hairline,
+                  backgroundColor:
+                    form.day === d.day ? colors.focusBg : colors.surface,
+                },
+              ]}
+            >
+              <HumText
+                type="body"
+                color={form.day === d.day ? colors.focus : colors.textPrimary}
+              >
+                {d.label}
+              </HumText>
+            </Press>
+          ))}
+        </View>
+      </View>
+      <Input
+        label={words.typedDay}
+        value={form.day}
+        onChange={(day) => set({ ...form, day })}
+      />
+      {form.day.trim() === "" ? null : shiftOptions.length === 0 ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {words.noShiftsYet}
+        </HumText>
+      ) : (
+        <Choice
+          label={words.shift}
+          value={form.shift_id}
+          placeholder={words.pickShift}
+          options={shiftOptions.map((o) => ({
+            value: o.id,
+            label: o.label,
+            sub: o.sub,
+          }))}
+          onChange={(shift_id) => set({ ...form, shift_id })}
+        />
+      )}
+      {dayNote ? (
+        <FieldError focusRef={shiftErrorRef}>{dayNote}</FieldError>
+      ) : null}
+      {form.day.trim() === "" ? null : (
+        <Input
+          label={words.startTime}
+          help={words.startTimeHelp}
+          value={form.start}
+          onChange={(start) => set({ ...form, start })}
+        />
+      )}
+      {problem ? <FieldError>{problem}</FieldError> : null}
+      <HumText type="body" color={colors.textSecondary}>
+        {words.planFooter}
       </HumText>
     </ReasonFrame>
   );
@@ -1986,7 +2359,75 @@ function Group({
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Warning({
+  type,
+  children,
+}: {
+  type: "body" | "body-large";
+  children: string;
+}) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.warning}>
+      <Icon name="warning" size={14} color={colors.amberText} />
+      <HumText type={type} color={colors.amberText} style={styles.shrink}>
+        {children}
+      </HumText>
+    </View>
+  );
+}
+
+function FieldError({
+  children,
+  focusRef,
+}: {
+  children: string;
+  focusRef?: RefObject<ComponentRef<typeof View> | null>;
+}) {
+  const { colors } = useShell();
+  return (
+    <View
+      ref={focusRef}
+      style={styles.warning}
+      accessible
+      accessibilityLabel={children}
+    >
+      <Icon name="alert" size={14} color={colors.redlineText} />
+      <HumText type="body" color={colors.redlineText} style={styles.shrink}>
+        {children}
+      </HumText>
+    </View>
+  );
+}
+
+function PlanMetaLine({ meta }: { meta: PlanMeta | null }) {
+  const { colors } = useShell();
+  if (meta === null) return null;
+  const text = meta.text ? (
+    <HumText type="body" color={colors.textSecondary}>
+      {meta.needsDayAndShift ? `· ${meta.text}` : meta.text}
+    </HumText>
+  ) : null;
+  if (!meta.needsDayAndShift) return text;
+  return (
+    <View style={styles.metaRow}>
+      <Warning type="body">{NEEDS_DAY_AND_SHIFT}</Warning>
+      {text}
+    </View>
+  );
+}
+
+function Fact({
+  label,
+  value,
+  sub,
+  warn = false,
+}: {
+  label: string;
+  value: string;
+  sub?: string | null;
+  warn?: boolean;
+}) {
   const { colors } = useShell();
   return (
     <View style={styles.row}>
@@ -1994,9 +2435,18 @@ function Fact({ label, value }: { label: string; value: string }) {
         <HumText type="body" color={colors.textSecondary}>
           {label}
         </HumText>
-        <HumText type="body-large" color={colors.textPrimary}>
-          {value}
-        </HumText>
+        {warn ? (
+          <Warning type="body-large">{value}</Warning>
+        ) : (
+          <HumText type="body-large" color={colors.textPrimary}>
+            {value}
+          </HumText>
+        )}
+        {sub ? (
+          <HumText type="meta" color={colors.textSecondary}>
+            {sub}
+          </HumText>
+        ) : null}
       </View>
     </View>
   );
@@ -2190,6 +2640,9 @@ const styles = StyleSheet.create({
   titleBlock: { gap: spacing.unit },
   title: { fontWeight: "700" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  // Gloved floor controls (#150): 50pt.
+  floorRow: { minHeight: 50 },
+  floorChip: { minHeight: 50 },
   chip: {
     minHeight: 36,
     paddingHorizontal: spacing.md,
@@ -2225,6 +2678,12 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     alignItems: "center",
     gap: spacing.sm,
+  },
+  warning: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 1,
   },
   metaRow: {
     flexDirection: "row",

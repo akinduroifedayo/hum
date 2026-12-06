@@ -72,6 +72,12 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M12 7.5v5.5M12 16.5v.01" />
     </>
   ),
+  warning: (
+    <>
+      <path d="M10.3 4.4 2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.7 4.4a2 2 0 0 0-3.4 0Z" />
+      <path d="M12 9.5v4.5M12 17v.01" />
+    </>
+  ),
   lock: (
     <>
       <rect x="5" y="10.5" width="14" height="10" rx="2" />

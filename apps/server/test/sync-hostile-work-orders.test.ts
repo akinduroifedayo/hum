@@ -17,6 +17,7 @@ import {
   createWorkOrder,
   editWorkOrder,
   moveWorkOrder,
+  planWorkOrder,
   workOrdersOf,
 } from "../../mobile/src/work-orders/store.ts";
 import { count, type Device, startSyncHarness } from "./sync-harness.ts";
@@ -52,32 +53,45 @@ test("three phones offline on shared work orders: zero lost, valid history, clas
   const plannerB = await h.person("Omar Haddad");
   const supervisor = await h.person("Sam Kim");
   const site = await h.createSite("Dallas Plant 02", [], ["Viewer"]);
-  const { line, assets } = await withActor(h.pool, h.admin, async (tx) => {
-    for (const [person, role] of [
-      [plannerA, "Planner"],
-      [plannerB, "Planner"],
-      [supervisor, "Supervisor"],
-    ] as const)
-      await createRecord(tx, "site_member", {
+  const { line, assets, shift } = await withActor(
+    h.pool,
+    h.admin,
+    async (tx) => {
+      for (const [person, role] of [
+        [plannerA, "Planner"],
+        [plannerB, "Planner"],
+        [supervisor, "Supervisor"],
+      ] as const)
+        await createRecord(tx, "site_member", {
+          site_id: site.id,
+          person_id: person,
+          roles: [role],
+        });
+      const place = await createRecord(tx, "location", {
         site_id: site.id,
-        person_id: person,
-        roles: [role],
+        name: "Line 3",
       });
-    const place = await createRecord(tx, "location", {
-      site_id: site.id,
-      name: "Line 3",
-    });
-    const made: { id: string; location_id: string }[] = [];
-    for (const name of ["Drive Motor M-304", "Palletizer PZ-1", "Filler F-2"])
-      made.push(
-        await createRecord<RecordFields & { location_id: string }>(
-          tx,
-          "asset",
-          { site_id: site.id, name, location_id: place.id },
-        ),
-      );
-    return { line: place, assets: made };
-  });
+      const made: { id: string; location_id: string }[] = [];
+      for (const name of ["Drive Motor M-304", "Palletizer PZ-1", "Filler F-2"])
+        made.push(
+          await createRecord<RecordFields & { location_id: string }>(
+            tx,
+            "asset",
+            { site_id: site.id, name, location_id: place.id },
+          ),
+        );
+      const shift = await createRecord(tx, "site_shift", {
+        site_id: site.id,
+        name: "Every day",
+        start_time: "06:00",
+        end_time: "14:00",
+        rotation_kind: "weekly",
+        days_of_week: [1, 2, 3, 4, 5, 6, 7],
+        effective_on: "2000-01-01",
+      });
+      return { line: place, assets: made, shift };
+    },
+  );
 
   const phone = async (
     name: string,
@@ -181,6 +195,21 @@ test("three phones offline on shared work orders: zero lost, valid history, clas
       const moves = allowedMoves(order.status, may);
       const move = pick(moves);
       if (!move) continue;
+      // Scheduled needs a day and shift (WO rule 7): picked first, as the
+      // phone's schedule screen does.
+      if (
+        move.to === "scheduled" &&
+        (order.scheduled_day === null || order.scheduled_shift_id === null)
+      ) {
+        assert.ok(
+          planWorkOrder(p.device.store, order.id, {
+            scheduled_day: "2026-12-03",
+            scheduled_shift_id: shift.id,
+          }).ok,
+        );
+        tally.edits++;
+        lastChange(p);
+      }
       assert.ok(
         moveWorkOrder(
           p.device.store,

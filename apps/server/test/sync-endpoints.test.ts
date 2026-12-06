@@ -730,10 +730,13 @@ describe("sync endpoints", () => {
       );
       const next = await pullWith(session.token, { [site.id]: cursor });
       assert.equal(next.status, 200);
+      // Only the site row: a pull may resend rows from a transaction still
+      // running when it last read, such as the member row from #157.
       assert.deepEqual(
         (next.body as PullResponse).pages
           .find((p) => p.site_id === site.id)
-          ?.rows.map((r) => r.row.name),
+          ?.rows.filter((r) => r.table === "site")
+          .map((r) => r.row.name),
         ["Resume Plant 2"],
       );
 

@@ -4,31 +4,57 @@ import {
   type CriticalityAnswers,
   type CriticalityLevel,
   currentSite,
+  dayAndShift,
+  dayLabel,
   draftFields,
   draftOverride,
   draftProblems,
   finishBy,
+  hoursText,
   isLocked,
+  isShiftWorkingOn,
   type MediaKind,
   mayHere,
+  mayWorkOn,
+  moveFrom,
+  moveNeedsDayAndShift,
+  NEEDS_DAY_AND_SHIFT,
+  namesOf,
+  needsDayAndShift,
+  type PlanChanges,
   type Priority,
   type PrioritySetting,
+  planChanges,
+  planOf,
+  planProblem,
   priorityLevel,
   priorityOf,
   priorityRuleText,
   type ReadinessCheckName,
+  type Role,
+  rotationSummary,
   type Session,
+  type SiteCrew,
+  type SitePerson,
+  type SiteShift,
   searchWorkOrders,
+  shiftHoursLabel,
+  shiftsWorkingOn,
+  shiftTimeLine,
   siteClock,
   siteDayTime,
+  siteWorkers,
   type TargetFinish,
   targetText,
   type WorkOrder,
   type WorkOrderDetail,
   type WorkOrderDraft,
+  type WorkOrderMove,
   type WorkOrderMoveKind,
+  type WorkOrderPlan,
   type WorkOrderStatus,
   type WorkOrdersView,
+  workingRunsAround,
   workOrderLists,
 } from "@hum/session";
 import { mediaCopy } from "./media-copy.ts";
@@ -267,6 +293,8 @@ export function moveOptions(
   status: WorkOrderStatus,
   may: (action: Action) => boolean,
   closeWaits = false,
+  /** It has no day and shift: a move into Scheduled asks for them first (WO rule 7). */
+  needsPick = false,
 ): MoveOption[] {
   return allowedMoves(status, may)
     .filter((m) => m.kind !== "reopen")
@@ -283,11 +311,15 @@ export function moveOptions(
       effect:
         m.kind === "close" && closeWaits
           ? mediaCopy.closeWaits
-          : m.kind === "back"
-            ? words.requiresReason
-            : m.kind === "cancel"
-              ? words.cancelEffect
-              : (words.forward[m.to] ?? ""),
+          : m.to === "scheduled" && needsPick
+            ? m.kind === "back"
+              ? words.backPickFirst
+              : words.pickDayAndShiftFirst
+            : m.kind === "back"
+              ? words.requiresReason
+              : m.kind === "cancel"
+                ? words.cancelEffect
+                : (words.forward[m.to] ?? ""),
       disabled: m.kind === "close" && closeWaits,
     }));
 }
@@ -320,6 +352,16 @@ export type WorkOrderDialog =
   | { kind: "readinessSetBack"; id: string; check: ReadinessCheckName }
   | { kind: "edit"; id: string }
   | { kind: "priority"; id: string }
+  | {
+      kind: "plan";
+      id: string;
+      /**
+       * The move into Scheduled that opened it (WO rule 7): `schedule` saves
+       * the day and shift, then schedules; `back` saves them, then asks for
+       * the move-back reason.
+       */
+      then?: "schedule" | "back";
+    }
   | { kind: "deleteRecording"; id: string; media: string }
   | { kind: "markMissing"; id: string; media: string; mediaKind: MediaKind }
   | {
@@ -412,6 +454,16 @@ export function refusalText(
       return words.refused.asset;
     case "work_order_location_missing":
       return words.refused.location;
+    case "work_order_needs_schedule":
+      return words.refused.work_order_needs_schedule(code);
+    case "work_order_shift_off":
+    case "work_order_schedule_incomplete":
+    case "work_order_person_invalid":
+    case "work_order_crew_invalid":
+    case "work_order_shift_invalid":
+    case "work_order_lead_twice":
+    case "work_order_not_assigned":
+      return words.refused[failure.error];
     case "invalid":
       return failure.field === "reason"
         ? failure.problem === "too_long"
@@ -441,6 +493,10 @@ export function refusalReloads(failure: WorkOrdersFailure): boolean {
     failure.error === "work_order_readiness_not_applicable" ||
     failure.error === "work_order_readiness_choice_status" ||
     failure.error === "role_refused" ||
+    failure.error === "work_order_not_assigned" ||
+    failure.error === "work_order_person_invalid" ||
+    failure.error === "work_order_crew_invalid" ||
+    failure.error === "work_order_shift_invalid" ||
     failure.error === "not_found"
   );
 }
@@ -510,4 +566,320 @@ export function mayEdit(
   may: (action: Action) => boolean,
 ): boolean {
   return !isLocked(order.status) && may("editWorkOrders");
+}
+
+/** A Planner assigns and schedules open work only (Q8, WO rules 7 and 8). */
+export function mayPlan(
+  order: WorkOrder,
+  may: (action: Action) => boolean,
+): boolean {
+  return !isLocked(order.status) && may("planWorkOrders");
+}
+
+/**
+ * The person's role rows for this work order: once it is assigned, Start and
+ * Complete belong to its lead, others, crew and a Supervisor (WO rule 8).
+ */
+export function mayForOrder(
+  order: WorkOrder,
+  may: (action: Action) => boolean,
+  viewer: { personId: string; roles: readonly Role[] },
+  crews: readonly SiteCrew[],
+): (action: Action) => boolean {
+  const works = mayWorkOn(order, viewer.personId, crews, viewer.roles);
+  return (action) =>
+    action === "startAndCompleteWork" ? works && may(action) : may(action);
+}
+
+export interface PlanBlock {
+  dayAndShift: string;
+  /** Scheduled before WO rule 7 with no day and shift: shown in amber. */
+  needsDayAndShift: boolean;
+  /** `06:00–14:00 · start time not set`; null when not scheduled. */
+  shiftLine: string | null;
+  hours: string;
+  lead: string;
+  /** Other technicians, then the crew. */
+  with: string;
+}
+
+/** The Plan block's four columns (#144 Plan block). */
+export function planBlock(
+  order: WorkOrder,
+  view: {
+    shifts: readonly SiteShift[];
+    crews: readonly SiteCrew[];
+    people: readonly SitePerson[];
+  },
+): PlanBlock {
+  const others = namesOf(order.assignee_ids, view.people);
+  const crew = view.crews.find((c) => c.id === order.crew_id);
+  const joined = [...others, ...(crew ? [words.crewNamed(crew.name)] : [])];
+  return {
+    dayAndShift: dayAndShiftText(order, view.shifts),
+    needsDayAndShift: needsDayAndShift(order),
+    shiftLine: shiftTimeLine(order, [...view.shifts]),
+    hours:
+      order.estimated_hours === null
+        ? words.notSet
+        : hoursText(order.estimated_hours),
+    lead:
+      (order.lead_id && namesOf([order.lead_id], view.people)[0]) ||
+      words.noLead,
+    with: joined.length ? joined.join(", ") : words.nobodyElse,
+  };
+}
+
+/** `Thu 3 Dec · Day shift`, `Needs a day and shift` or `Not scheduled`. */
+export function dayAndShiftText(
+  order: WorkOrder,
+  shifts: readonly SiteShift[],
+): string {
+  if (needsDayAndShift(order)) return NEEDS_DAY_AND_SHIFT;
+  return dayAndShift(order, shifts) ?? words.notScheduled;
+}
+
+/** A queue card's day and shift: nothing when it isn't scheduled. */
+export function cardDayAndShift(
+  order: WorkOrder,
+  shifts: readonly SiteShift[],
+): string | null {
+  if (needsDayAndShift(order)) return NEEDS_DAY_AND_SHIFT;
+  return dayAndShift(order, shifts);
+}
+
+/**
+ * WO rule 7: a move into Scheduled on work with no day and shift opens the
+ * day and shift pick instead of moving straight there.
+ */
+export function moveOpensPlan(
+  order: WorkOrder,
+  option: Pick<MoveOption, "kind" | "to">,
+): "schedule" | "back" | null {
+  if (!moveNeedsDayAndShift(order, option.to)) return null;
+  return option.kind === "back" ? "back" : "schedule";
+}
+
+/** What saving the pick sends: the changed plan fields, then the move it was opened for. */
+export function planSteps(
+  plan: WorkOrderPlan,
+  order: WorkOrder,
+  then: "schedule" | "back" | undefined,
+): { body: PlanChanges; move: WorkOrderMove | null } {
+  return {
+    body: planBody(plan, order),
+    move: then === "schedule" ? moveFrom(order.status, "schedule") : null,
+  };
+}
+
+/** The list's `Day and shift` and `Lead` cells. */
+export function listPlanCells(
+  order: WorkOrder,
+  view: { shifts: readonly SiteShift[]; people: readonly SitePerson[] },
+): { dayAndShift: string; lead: string } {
+  return {
+    dayAndShift: dayAndShiftText(order, view.shifts),
+    lead:
+      (order.lead_id && namesOf([order.lead_id], view.people)[0]) ||
+      words.noLead,
+  };
+}
+
+export function offShiftReason(
+  shiftId: string | null,
+  day: string | null,
+  shifts: readonly SiteShift[],
+): string | null {
+  if (shiftId === null || day === null) return null;
+  const shift = shifts.find((s) => s.id === shiftId);
+  if (!shift || shift.archived_at !== null || isShiftWorkingOn(shift, day))
+    return null;
+  return words.offShift(
+    shift.name,
+    dayLabel(day),
+    workingRunsAround(shift, day).join(" and "),
+  );
+}
+
+export type PlanChangeBaseline = Pick<
+  WorkOrderPlan,
+  "crew_id" | "scheduled_day" | "scheduled_shift_id"
+>;
+
+export function planFacts(
+  plan: WorkOrderPlan,
+  shifts: readonly SiteShift[],
+  crews: readonly SiteCrew[],
+  options: { changedFrom?: PlanChangeBaseline } = {},
+): PlanErrors {
+  const baseline = options.changedFrom;
+  const crewChanged = !baseline || plan.crew_id !== baseline.crew_id;
+  const scheduleChanged =
+    !baseline ||
+    plan.scheduled_day !== baseline.scheduled_day ||
+    plan.scheduled_shift_id !== baseline.scheduled_shift_id;
+  const shift = shifts.find((s) => s.id === plan.scheduled_shift_id);
+  const crew = crews.find((c) => c.id === plan.crew_id);
+  const off = scheduleChanged
+    ? offShiftReason(plan.scheduled_shift_id, plan.scheduled_day, shifts)
+    : null;
+  return {
+    ...(crewChanged && crew?.archived_at ? { crew: words.crewArchived } : {}),
+    ...(scheduleChanged && shift?.archived_at
+      ? { shift: words.shiftArchived }
+      : off
+        ? { shift: off }
+        : {}),
+  };
+}
+
+export interface PlanPerson {
+  id: string;
+  name: string;
+  gone: boolean;
+}
+
+export function planPeople(
+  people: readonly SitePerson[],
+  plan: Pick<WorkOrderPlan, "lead_id" | "assignee_ids">,
+): PlanPerson[] {
+  const workers = siteWorkers(people);
+  const onPlan = [
+    ...new Set([...(plan.lead_id ? [plan.lead_id] : []), ...plan.assignee_ids]),
+  ];
+  const kept = onPlan
+    .filter((id) => !workers.some((w) => w.id === id))
+    .map((id) => ({
+      id,
+      name: namesOf([id], people)[0] ?? words.noLongerHere,
+      gone: true,
+    }));
+  return [
+    ...workers.map((p) => ({ id: p.id, name: p.name, gone: false })),
+    ...kept,
+  ];
+}
+
+export function shiftPatternHelp(
+  shiftId: string | null,
+  shifts: readonly SiteShift[],
+): string | null {
+  const shift = shifts.find((s) => s.id === shiftId);
+  if (!shift) return null;
+  const hours = shiftHoursLabel(shift);
+  if (shift.rotation_kind === "cycle")
+    return words.shiftCycle(
+      shift.name,
+      rotationSummary(shift),
+      dayLabel(shift.effective_on),
+      hours,
+    );
+  return shift.days_of_week?.length === 7
+    ? words.shiftEveryDay(shift.name, hours)
+    : words.shiftWeekly(shift.name, rotationSummary(shift), hours);
+}
+
+/** The shift picker: the shifts working that day first, then the rest (live only). */
+export function shiftChoices(
+  shifts: readonly SiteShift[],
+  day: string | null,
+): { working: SiteShift[]; off: SiteShift[] } {
+  const live = shifts
+    .filter((s) => s.archived_at === null)
+    .sort((a, b) => a.start_time.localeCompare(b.start_time));
+  if (day === null) return { working: live, off: [] };
+  const working = shiftsWorkingOn(shifts, day);
+  return {
+    working,
+    off: live.filter((s) => !working.some((w) => w.id === s.id)),
+  };
+}
+
+export type PlanErrors = Partial<
+  Record<"assignees" | "crew" | "day" | "shift" | "start", string>
+>;
+
+/**
+ * What blocks `Save` in the assign dialog, beside the field it belongs to.
+ * `status` is the work order's status once saved: Scheduled needs a day and
+ * a shift (WO rule 7).
+ */
+export function planErrors(
+  plan: WorkOrderPlan,
+  shifts: readonly SiteShift[],
+  status?: WorkOrderStatus,
+  crews: readonly SiteCrew[] = [],
+  options: { changedFrom?: PlanChangeBaseline } = {},
+): PlanErrors {
+  const facts = planFacts(plan, shifts, crews, options);
+  if (Object.keys(facts).length > 0) return facts;
+  switch (planProblem(plan, status)) {
+    case "needs_schedule":
+      return plan.scheduled_day === null
+        ? { day: words.scheduledNeedsBoth }
+        : { shift: words.scheduledNeedsBoth };
+    case "schedule_incomplete":
+      if (plan.scheduled_day !== null && plan.scheduled_shift_id === null)
+        return { shift: words.pickShift };
+      if (plan.scheduled_shift_id !== null && plan.scheduled_day === null)
+        return { day: words.pickDay };
+      return { start: words.startNeedsDay };
+    case "lead_twice":
+    case "duplicate_person":
+      return { assignees: words.leadTwice };
+    case "not_day":
+      return { day: words.pickDay };
+    case "not_time":
+      return { start: words.startNeedsDay };
+    default:
+      return {};
+  }
+}
+
+/** Picking a lead takes them off the others, so they're never on it twice. */
+export function withLead(
+  plan: WorkOrderPlan,
+  lead: string | null,
+): WorkOrderPlan {
+  return {
+    ...plan,
+    lead_id: lead,
+    assignee_ids: plan.assignee_ids.filter((id) => id !== lead),
+  };
+}
+
+export function toggleAssignee(plan: WorkOrderPlan, id: string): WorkOrderPlan {
+  return {
+    ...plan,
+    assignee_ids: plan.assignee_ids.includes(id)
+      ? plan.assignee_ids.filter((a) => a !== id)
+      : [...plan.assignee_ids, id],
+  };
+}
+
+export function clearedSchedule(plan: WorkOrderPlan): WorkOrderPlan {
+  return {
+    ...plan,
+    scheduled_day: null,
+    scheduled_shift_id: null,
+    scheduled_start_time: null,
+  };
+}
+
+/** What `Save` sends: only the plan fields that changed. */
+export function planBody(plan: WorkOrderPlan, order: WorkOrder): PlanChanges {
+  return planChanges(plan, planOf(order));
+}
+
+/** The move-back confirmation: from Scheduled it names the day and shift it leaves. */
+export function backIntroOf(
+  order: WorkOrder,
+  to: WorkOrderStatus,
+  shifts: readonly SiteShift[],
+): string {
+  const when =
+    order.status === "scheduled" && to === "planned"
+      ? dayAndShift(order, shifts)
+      : null;
+  return when ? words.backIntroScheduled(when) : words.backIntro;
 }

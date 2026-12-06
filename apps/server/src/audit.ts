@@ -124,11 +124,17 @@ const DOCUMENT_TABLES_SQL = "('document', 'document_version', 'document_note')";
 const DOCUMENT_OWNER_SQL = `hum_document_owner(CASE WHEN e.table_name = 'document' THEN e.record_id
   ELSE (e.after_value ->> 'document_id')::uuid END)`;
 
+/** A site's settings: their entries are about the site, kind Settings. */
+const SITE_SETTING_SQL =
+  "('site_ai_setting', 'site_priority_setting', 'site_shift', 'site_crew')";
+
 const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
   "sync_conflict",
   "site_ai_setting",
   "site_priority_setting",
+  "site_shift",
+  "site_crew",
   ...DOCUMENT_TABLES,
 ];
 /** Columns that are bookkeeping, never a field of the change. */
@@ -174,6 +180,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
   WHEN 'site_ai_setting' THEN 'Settings'
   WHEN 'site_priority_setting' THEN 'Settings'
+  WHEN 'site_shift' THEN 'Settings' WHEN 'site_crew' THEN 'Settings'
   WHEN 'sync_conflict' THEN 'Conflicts and review'
   WHEN 'sync_change' THEN 'Conflicts and review'
   WHEN 'equipment_flag' THEN 'Flags'
@@ -302,7 +309,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            THEN e.made_at ELSE e.created_at END AS sort_at,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN 'person'
-           WHEN e.table_name IN ('site_ai_setting', 'site_priority_setting') THEN 'site'
+           WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
            WHEN e.table_name = 'media' THEN 'work_order'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).kind
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'table_name'
@@ -313,7 +320,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            ELSE e.table_name END AS subject_table,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN e.after_value ->> 'person_id'
-           WHEN e.table_name IN ('site_ai_setting', 'site_priority_setting')
+           WHEN e.table_name IN ${SITE_SETTING_SQL}
              THEN e.after_value ->> 'site_id'
            WHEN e.table_name = 'media' THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).id::text
@@ -334,7 +341,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
         OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean
                 ELSE ${editsSiteDocuments}::boolean END)
       AND ((e.site_id = ${site}::uuid
-            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'label_print', 'equipment_flag', 'work_order', 'media',
+            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_shift', 'site_crew', 'label_print', 'equipment_flag', 'work_order', 'media',
                                  'document', 'document_version', 'document_note'))
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person',
@@ -636,6 +643,8 @@ async function readNames(
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM asset_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM person WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM work_sub_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_shift WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_crew WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT f ->> 'id', NULL, f ->> 'name', f.ord, f ->> 'kind' = 'choice'
        FROM asset_type t, jsonb_array_elements(t.fields) WITH ORDINALITY AS f(f, ord)
        WHERE t.organisation_id = $3 AND f ->> 'id' = ANY ($1::uuid[]::text[])
@@ -1127,6 +1136,19 @@ function actionOf(row: Row, viewer: Viewer): string {
   const before = row.before_value ?? {};
   const changed = new Set(row.changed);
   if (row.event_kind) return EVENT_ACTIONS[row.event_kind] ?? "Edited";
+  if (row.table_name === "work_order" && row.action === "update") {
+    const schedule = [
+      "scheduled_day",
+      "scheduled_shift_id",
+      "scheduled_start_time",
+    ];
+    const people = ["lead_id", "assignee_ids", "crew_id"];
+    const only = (cols: string[]) =>
+      changed.size > 0 && [...changed].every((c) => cols.includes(c));
+    if (only(schedule)) return "Day and shift set";
+    if (only(people)) return "Lead and others set";
+    if (only([...schedule, ...people])) return "Assigned and scheduled";
+  }
   switch (row.table_name) {
     case "equipment_flag":
       if (row.action === "create") return "Flag raised";
@@ -1204,6 +1226,14 @@ function actionOf(row: Row, viewer: Viewer): string {
       return "AI settings changed";
     case "site_priority_setting":
       return "Work priority changed";
+    case "site_shift":
+    case "site_crew": {
+      const thing = row.table_name === "site_shift" ? "Shift" : "Crew";
+      if (row.action === "create") return `${thing} added`;
+      if (changed.has("archived_at"))
+        return after.archived_at ? `${thing} archived` : `${thing} restored`;
+      return `${thing} changed`;
+    }
     case "sync_conflict":
       if (after.route === "review_queue") {
         if (row.action === "create") return "Late entry received";

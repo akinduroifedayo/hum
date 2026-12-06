@@ -1,6 +1,7 @@
 import {
   type Action,
   currentSite,
+  hasDayAndShift,
   historyOf,
   hoursText,
   isLocked,
@@ -8,6 +9,8 @@ import {
   type MediaKind,
   mayHere,
   moveFrom,
+  NEEDS_DAY_AND_SHIFT,
+  needsDayAndShift,
   type Priority,
   priorities,
   type ReadinessCheckName,
@@ -61,15 +64,21 @@ import { mediaContentPath, type WorkOrdersApi } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
   activityNote,
+  cardDayAndShift,
   clockTime,
   codeOf,
   humPriority,
+  listPlanCells,
   type MoveOption,
   mayChangePriority,
   mayEdit,
+  mayForOrder,
+  mayPlan,
   mayReopen,
+  moveOpensPlan,
   moveOptions,
   noReadOf,
+  planBlock,
   priorityChipText,
   priorityHeader,
   queueOf,
@@ -84,6 +93,7 @@ import {
 import { useWorkOrders } from "./useWorkOrders.ts";
 import {
   MoreMenu,
+  type PlanContext,
   StatusPopover,
   type WorkAsset,
   WorkOrderDialogs,
@@ -108,6 +118,8 @@ export interface WorkOrdersPageProps {
   opening: string | null;
   onOpened: () => void;
   onOpenAsset: (id: string) => void;
+  /** Opens Settings › Crews & shifts, read-only for most roles (#157). */
+  onCrews?: () => void;
 }
 
 export function WorkOrdersPage({
@@ -125,6 +137,7 @@ export function WorkOrdersPage({
   opening,
   onOpened,
   onOpenAsset,
+  onCrews,
 }: WorkOrdersPageProps) {
   const site = currentSite(session);
   const compact = layout === "compact";
@@ -136,6 +149,21 @@ export function WorkOrdersPage({
   const orders = view?.work_orders ?? [];
   const subTypes = view?.sub_types ?? [];
   const may = useCallback((a: Action) => mayHere(session, a), [session]);
+  const plan = useMemo<PlanContext>(
+    () => ({
+      shifts: view?.shifts ?? [],
+      crews: view?.crews ?? [],
+      people: view?.people ?? [],
+    }),
+    [view],
+  );
+  const roles = useMemo(
+    () => [
+      ...(session.rolesAt[session.currentSiteCode] ?? []),
+      ...(session.companyRole ? [session.companyRole] : []),
+    ],
+    [session],
+  );
 
   const [shown, setShown] = useState<WorkOrderView>("open");
   const [query, setQuery] = useState("");
@@ -192,6 +220,11 @@ export function WorkOrdersPage({
     const asset = w.asset_id ? assetById.get(w.asset_id) : undefined;
     return asset?.code ?? placeText(w);
   };
+  const rowCodes = (w: WorkOrder) => {
+    const asset = w.asset_id ? assetById.get(w.asset_id) : undefined;
+    const place = asset?.code ?? placeById.get(w.location_id)?.code;
+    return [codeOf(w), place].filter(Boolean).join(" · ");
+  };
 
   const open = (id: string) => {
     setSelected(id);
@@ -218,6 +251,12 @@ export function WorkOrdersPage({
 
   const pick = async (option: MoveOption) => {
     if (!order) return;
+    // WO rule 7: into Scheduled with no day and shift asks for them first.
+    const then = moveOpensPlan(order, option);
+    if (then) {
+      openDialog({ kind: "plan", id: order.id, then });
+      return;
+    }
     // WO rule 24: starting a Not ready work order asks first, and an unmet
     // permit or lockout check holds it.
     if (
@@ -306,10 +345,12 @@ export function WorkOrdersPage({
       setting={view?.priority_setting ?? null}
       mayOverride={may("overridePriority")}
       timeZone={site.time_zone}
+      plan={plan}
       works={works}
       online={online}
       notify={notify}
       onClose={closeDialog}
+      onNext={(next) => setDialog(next)}
       onRefused={refused}
       onCreated={(id) => {
         setShown("open");
@@ -349,6 +390,8 @@ export function WorkOrdersPage({
           online={online}
           filterRef={filterRef}
           placeText={placeText}
+          rowCodes={rowCodes}
+          plan={plan}
           mayCreate={mayCreate}
           onShow={setShown}
           onQuery={setQuery}
@@ -370,16 +413,26 @@ export function WorkOrdersPage({
       selected={selected}
       filterRef={filterRef}
       placeCode={placeCode}
+      plan={plan}
       onShow={setShown}
       onQuery={setQuery}
       onOpen={open}
       onClose={compact ? closeQueue : undefined}
     />
   );
+  const mayHereOrder = order
+    ? mayForOrder(order, may, { personId, roles }, plan.crews)
+    : may;
   const options =
     order && detail
-      ? moveOptions(order.status, may, closeWaits(detail.media))
+      ? moveOptions(
+          order.status,
+          mayHereOrder,
+          closeWaits(detail.media),
+          !hasDayAndShift(order),
+        )
       : [];
+  const planning = order ? mayPlan(order, may) : false;
   const reopenable = order ? mayReopen(order.status, may) : false;
   const rail = order ? (
     <WorkOrderRail
@@ -473,7 +526,7 @@ export function WorkOrdersPage({
                   {words.edit}
                 </button>
               ) : null}
-              {mayChangePriority(order, may) ? (
+              {mayChangePriority(order, may) || planning ? (
                 <div className="wo-status-anchor">
                   <button
                     ref={moreRef}
@@ -489,8 +542,15 @@ export function WorkOrdersPage({
                   {more ? (
                     <MoreMenu
                       anchor={moreRef}
-                      onChangePriority={() =>
-                        openDialog({ kind: "priority", id: order.id })
+                      onAssign={
+                        planning
+                          ? () => openDialog({ kind: "plan", id: order.id })
+                          : undefined
+                      }
+                      onChangePriority={
+                        mayChangePriority(order, may)
+                          ? () => openDialog({ kind: "priority", id: order.id })
+                          : undefined
                       }
                       onClose={() => setMore(false)}
                     />
@@ -582,6 +642,13 @@ export function WorkOrdersPage({
               subTypes={subTypes}
               timeZone={site.time_zone}
               placeText={placeText(order)}
+              plan={plan}
+              onAssign={
+                planning && online
+                  ? () => openDialog({ kind: "plan", id: order.id })
+                  : undefined
+              }
+              planner={planning}
               viewer={{
                 roles: session.rolesAt[session.currentSiteCode] ?? [],
                 personId,
@@ -613,6 +680,7 @@ export function WorkOrdersPage({
                   : undefined
               }
               onActivity={() => setRailTab("activity")}
+              onCrews={onCrews}
             />
           ) : state?.kind === "failed" ? (
             <OpenFailed
@@ -647,6 +715,15 @@ function StatusPill({ status }: { status: WorkOrderStatus }) {
       {tone === "check" ? <Icon id="check" size={12} /> : null}
       {tone === "lock" ? <Icon id="lock" size={12} /> : null}
       {workOrderStatusLabels[status]}
+    </span>
+  );
+}
+
+function NeedsSchedule() {
+  return (
+    <span className="wo-needs-schedule">
+      <Icon id="warning" size={14} />
+      {NEEDS_DAY_AND_SHIFT}
     </span>
   );
 }
@@ -717,6 +794,8 @@ function WorkOrderList({
   online,
   filterRef,
   placeText,
+  rowCodes,
+  plan,
   mayCreate,
   onShow,
   onQuery,
@@ -742,6 +821,8 @@ function WorkOrderList({
   online: boolean;
   filterRef: RefObject<HTMLInputElement | null>;
   placeText: (w: WorkOrder) => string;
+  rowCodes: (w: WorkOrder) => string;
+  plan: PlanContext;
   mayCreate: boolean;
   onShow: (view: WorkOrderView) => void;
   onQuery: (q: string) => void;
@@ -899,34 +980,87 @@ function WorkOrderList({
                 <th scope="col">{words.columns.status}</th>
                 <th scope="col">{words.columns.priority}</th>
                 <th scope="col">{words.columns.type}</th>
+                <th scope="col">{words.columns.dayAndShift}</th>
+                <th scope="col">{words.columns.lead}</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((w) => (
-                <tr key={w.id}>
-                  <td className="wo-code">{codeOf(w)}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className="wo-row-open"
-                      onClick={() => onOpen(w.id)}
+              {rows.map((w) => {
+                const cells = listPlanCells(w, plan);
+                return (
+                  <tr key={w.id}>
+                    <td className="wo-code">{codeOf(w)}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="wo-row-open"
+                        onClick={() => onOpen(w.id)}
+                      >
+                        <span className="wo-row-title">{w.title}</span>
+                        <span className="wo-row-meta">{placeText(w)}</span>
+                      </button>
+                      <ReviewBadge table="work_order" id={w.id} />
+                    </td>
+                    <td>
+                      <StatusPill status={w.status} />
+                    </td>
+                    <td className="wo-row-priority">
+                      {words.priority(w.priority)}
+                    </td>
+                    <td className="wo-row-type">{workTypeLine(w, subTypes)}</td>
+                    <td
+                      className={`wo-row-type${needsDayAndShift(w) || hasDayAndShift(w) ? "" : " wo-muted-text"}`}
                     >
-                      <span className="wo-row-title">{w.title}</span>
-                      <span className="wo-row-meta">{placeText(w)}</span>
-                    </button>
-                    <ReviewBadge table="work_order" id={w.id} />
-                  </td>
-                  <td>
-                    <StatusPill status={w.status} />
-                  </td>
-                  <td className="wo-row-priority">
-                    {words.priority(w.priority)}
-                  </td>
-                  <td className="wo-row-type">{workTypeLine(w, subTypes)}</td>
-                </tr>
-              ))}
+                      {needsDayAndShift(w) ? (
+                        <NeedsSchedule />
+                      ) : (
+                        cells.dayAndShift
+                      )}
+                    </td>
+                    <td
+                      className={`wo-row-type${w.lead_id === null ? " wo-muted" : ""}`}
+                    >
+                      {cells.lead}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
+          <ul className="wo-narrow-rows">
+            {rows.map((w) => {
+              const cells = listPlanCells(w, plan);
+              return (
+                <li key={w.id}>
+                  <button
+                    type="button"
+                    className="wo-narrow-row"
+                    onClick={() => onOpen(w.id)}
+                  >
+                    <span className="wo-narrow-title">{w.title}</span>
+                    <StatusPill status={w.status} />
+                    <span className="wo-narrow-line">
+                      <span className="wo-code">{rowCodes(w)}</span>
+                      <span aria-hidden="true">·</span>
+                      {needsDayAndShift(w) ? (
+                        <NeedsSchedule />
+                      ) : (
+                        <span
+                          className={
+                            hasDayAndShift(w) ? undefined : "wo-muted-text"
+                          }
+                        >
+                          {cells.dayAndShift}
+                        </span>
+                      )}
+                    </span>
+                    <span className="wo-narrow-lead">{cells.lead}</span>
+                  </button>
+                  <ReviewBadge table="work_order" id={w.id} />
+                </li>
+              );
+            })}
+          </ul>
           <p className="wo-list-foot">
             {words.listFooter(rows.length, counts.total, shown === "open")}
           </p>
@@ -945,11 +1079,13 @@ function Queue({
   selected,
   filterRef,
   placeCode,
+  plan,
   onShow,
   onQuery,
   onOpen,
   onClose,
 }: {
+  plan: PlanContext;
   siteName: string;
   rows: readonly WorkOrder[];
   counts: { total: number; open: number; closed: number };
@@ -1000,7 +1136,19 @@ function Queue({
               </span>
               <span className="wo-card-title">{w.title}</span>
               <span className="wo-card-meta">
-                {`${placeCode(w)} · ${words.priority(w.priority)}`}
+                {[
+                  placeCode(w),
+                  words.priority(w.priority),
+                  needsDayAndShift(w) ? null : cardDayAndShift(w, plan.shifts),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                {needsDayAndShift(w) ? (
+                  <>
+                    {" · "}
+                    <NeedsSchedule />
+                  </>
+                ) : null}
               </span>
             </button>
           </li>
@@ -1024,6 +1172,9 @@ function WorkOrderSheet({
   subTypes,
   timeZone,
   placeText,
+  plan,
+  planner,
+  onAssign,
   viewer,
   may,
   online,
@@ -1034,7 +1185,12 @@ function WorkOrderSheet({
   onMarkMissing,
   onOpenAsset,
   onActivity,
+  onCrews,
 }: {
+  plan: PlanContext;
+  /** The person plans work here (they see controls, not the planner note). */
+  planner: boolean;
+  onAssign?: () => void;
   detail: WorkOrderDetail;
   loading: boolean;
   subTypes: readonly WorkSubType[];
@@ -1050,9 +1206,11 @@ function WorkOrderSheet({
   onMarkMissing: (mediaId: string, kind: MediaKind) => void;
   onOpenAsset?: () => void;
   onActivity: () => void;
+  onCrews?: () => void;
 }) {
   const order = detail.work_order;
   const header = priorityHeader(order, timeZone);
+  const block = planBlock(order, plan);
   const mark = (field: string) => (
     <FieldMark
       table="work_order"
@@ -1092,9 +1250,70 @@ function WorkOrderSheet({
       />
       <UploadCard detail={detail} />
       <section className="wo-plan" aria-labelledby={`wo-plan-${order.id}`}>
-        <h2 id={`wo-plan-${order.id}`} className="hum-type-title-section">
-          {words.plan}
-        </h2>
+        <div className="wo-plan-head">
+          <h2 id={`wo-plan-${order.id}`} className="hum-type-title-section">
+            {words.plan}
+          </h2>
+          {planner && !isLocked(order.status) ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={!onAssign}
+              onClick={onAssign}
+            >
+              {words.assignAction}
+            </button>
+          ) : isLocked(order.status) ? null : (
+            <span className="wo-muted">{words.onlyPlanner}</span>
+          )}
+        </div>
+        <dl className="wo-plan-columns">
+          <div>
+            <dt>{words.dayAndShift}</dt>
+            <dd>
+              {block.needsDayAndShift ? (
+                <NeedsSchedule />
+              ) : hasDayAndShift(order) ? (
+                block.dayAndShift
+              ) : (
+                <span className="wo-muted-text">{block.dayAndShift}</span>
+              )}
+              {mark("scheduled_day")}
+              {mark("scheduled_shift_id")}
+              {block.shiftLine ? (
+                <span className="wo-plan-sub wo-mono">{block.shiftLine}</span>
+              ) : null}
+            </dd>
+          </div>
+          <div className="wo-plan-duration">
+            <dt>{words.estimatedDuration}</dt>
+            <dd className="wo-mono">
+              {block.hours}
+              {mark("estimated_hours")}
+            </dd>
+          </div>
+          <div>
+            <dt>{words.lead}</dt>
+            <dd className={order.lead_id === null ? "wo-muted" : undefined}>
+              {block.lead}
+              {mark("lead_id")}
+            </dd>
+          </div>
+          <div>
+            <dt>{words.with}</dt>
+            <dd>
+              {block.with}
+              {mark("assignee_ids")}
+              {mark("crew_id")}
+              <span className="wo-plan-sub">{words.eachLogs}</span>
+              {onCrews ? (
+                <button type="button" className="wo-link" onClick={onCrews}>
+                  {words.crewsAndShiftsLink}
+                </button>
+              ) : null}
+            </dd>
+          </div>
+        </dl>
         <dl className="wo-plan-rows">
           <div>
             <dt>{order.asset_id ? words.asset : words.location}</dt>
@@ -1106,15 +1325,6 @@ function WorkOrderSheet({
               ) : (
                 placeText
               )}
-            </dd>
-          </div>
-          <div>
-            <dt>{words.estimatedDuration}</dt>
-            <dd className="wo-mono">
-              {order.estimated_hours === null
-                ? words.none
-                : hoursText(order.estimated_hours)}
-              {mark("estimated_hours")}
             </dd>
           </div>
           <div className="wo-plan-wide">

@@ -68,10 +68,22 @@ describe("sync registry", () => {
         "markPermitOrLockoutCheck",
       ],
     });
+    for (const field of [
+      "lead_id",
+      "assignee_ids",
+      "crew_id",
+      "scheduled_day",
+      "scheduled_shift_id",
+      "scheduled_start_time",
+    ])
+      assert.ok(order.writable.includes(field), field);
     for (const table of [
       "work_order_event",
       "work_sub_type",
       "site_priority_setting",
+      "site_shift",
+      "site_crew",
+      "site_member",
     ])
       assert.deepEqual(
         SYNC_REGISTRY.find((t) => t.table === table)?.ops,

@@ -7,16 +7,21 @@ import {
   moveFrom,
   type Priority,
   type PrioritySetting,
+  planOf,
   priorities,
   type ReadinessCheckName,
   readinessCheckLabels,
   readinessChecks,
+  type SiteCrew,
+  type SitePerson,
+  type SiteShift,
   subTypesFor,
   urgencies,
   urgencyLabels,
   urgencyLines,
   type WorkOrder,
   type WorkOrderDetail,
+  type WorkOrderPlan,
   type WorkSubType,
   type WorkType,
   withWorkType,
@@ -47,6 +52,8 @@ import { Icon } from "../shell/Icon.tsx";
 import type { WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
+  backIntroOf,
+  clearedSchedule,
   codeOf,
   createInput,
   finishLine,
@@ -56,12 +63,20 @@ import {
   newPriority,
   overrideOf,
   type PriorityCard,
+  planErrors,
+  planFacts,
+  planPeople,
+  planSteps,
   priorityCard,
   reasonError,
   refusalReloads,
   refusalText,
+  shiftChoices,
+  shiftPatternHelp,
+  toggleAssignee,
   type WorkOrderDialog,
   type WorkOrderForm,
+  withLead,
 } from "../work-orders-model.ts";
 import type { WorkOrders } from "./useWorkOrders.ts";
 
@@ -81,6 +96,13 @@ export interface WorkAsset {
   criticality: CriticalityAnswers | null;
 }
 
+/** The site's shifts, crews and people, to name and pick a plan (#157). */
+export interface PlanContext {
+  shifts: readonly SiteShift[];
+  crews: readonly SiteCrew[];
+  people: readonly SitePerson[];
+}
+
 interface Shared {
   works: WorkOrders;
   online: boolean;
@@ -98,9 +120,14 @@ export function WorkOrderDialogs({
   setting,
   mayOverride,
   timeZone,
+  plan,
   onCreated,
+  onNext,
   ...shared
 }: Shared & {
+  plan: PlanContext;
+  /** Opens the dialog that follows this one (the move-back reason after a day and shift pick). */
+  onNext: (next: WorkOrderDialog) => void;
   dialog: WorkOrderDialog | null;
   detail: WorkOrderDetail | null;
   subTypes: readonly WorkSubType[];
@@ -149,6 +176,16 @@ export function WorkOrderDialogs({
         timeZone={timeZone}
       />
     ) : null;
+  if (dialog.kind === "plan")
+    return (
+      <PlanDialog
+        {...shared}
+        order={order}
+        plan={plan}
+        then={dialog.then}
+        onNext={onNext}
+      />
+    );
   if (dialog.kind === "close") return <CloseDialog {...shared} order={order} />;
   if (dialog.kind === "start") return <StartDialog {...shared} order={order} />;
   if (dialog.kind === "readinessChoose")
@@ -169,7 +206,13 @@ export function WorkOrderDialogs({
       />
     );
   return (
-    <ReasonDialog {...shared} order={order} kind={dialog.kind} to={dialog.to} />
+    <ReasonDialog
+      {...shared}
+      order={order}
+      kind={dialog.kind}
+      to={dialog.to}
+      shifts={plan.shifts}
+    />
   );
 }
 
@@ -720,11 +763,13 @@ function ReasonDialog({
   order,
   kind,
   to,
+  shifts,
   ...shared
 }: Shared & {
   order: WorkOrder;
   kind: "back" | "cancel" | "reopen";
   to: WorkOrder["status"];
+  shifts: readonly SiteShift[];
 }) {
   const { busy, problem, send } = useSend(shared, order);
   const [reason, setReason] = useState("");
@@ -753,7 +798,7 @@ function ReasonDialog({
   const text = {
     back: {
       title: words.backTitle(code, to),
-      intro: words.backIntro,
+      intro: backIntroOf(order, to, shifts),
       label: words.reason,
       keep: words.cancel,
       act: words.moveBack,
@@ -1254,11 +1299,13 @@ function usePopover(
 /** The header's `⋯`: actions that don't need a visible button. */
 export function MoreMenu({
   anchor,
+  onAssign,
   onChangePriority,
   onClose,
 }: {
   anchor: RefObject<HTMLElement | null>;
-  onChangePriority: () => void;
+  onAssign?: () => void;
+  onChangePriority?: () => void;
   onClose: () => void;
 }) {
   const ref = usePopover(anchor, onClose);
@@ -1269,15 +1316,332 @@ export function MoreMenu({
       role="menu"
       aria-label={words.moreActions}
     >
-      <button
-        type="button"
-        role="menuitem"
-        className="wo-popover-item"
-        onClick={onChangePriority}
-      >
-        <span className="wo-popover-label">{words.changePriorityAction}</span>
-      </button>
+      {onAssign ? (
+        <button
+          type="button"
+          role="menuitem"
+          className="wo-popover-item"
+          onClick={onAssign}
+        >
+          <span className="wo-popover-label">{words.assignAction}</span>
+        </button>
+      ) : null}
+      {onChangePriority ? (
+        <button
+          type="button"
+          role="menuitem"
+          className="wo-popover-item"
+          onClick={onChangePriority}
+        >
+          <span className="wo-popover-label">{words.changePriorityAction}</span>
+        </button>
+      ) : null}
     </div>
+  );
+}
+
+/** Assign and schedule (#157; WO rules 7 and 8): a Planner's lead, others, crew, day and shift. */
+function PlanDialog({
+  order,
+  plan: context,
+  then,
+  onNext,
+  ...shared
+}: Shared & {
+  order: WorkOrder;
+  plan: PlanContext;
+  then?: "schedule" | "back";
+  onNext: (next: WorkOrderDialog) => void;
+}) {
+  const { busy, problem, send } = useSend(shared, order);
+  const [plan, setPlan] = useState<WorkOrderPlan>(planOf(order));
+  const [tried, setTried] = useState(false);
+  const code = codeOf(order);
+  const leadPeople = planPeople(context.people, {
+    lead_id: order.lead_id,
+    assignee_ids: [],
+  });
+  const others = planPeople(context.people, {
+    lead_id: null,
+    assignee_ids: order.assignee_ids,
+  }).filter((p) => p.id !== plan.lead_id);
+  const crews = context.crews.filter(
+    (c) => c.archived_at === null || c.id === order.crew_id,
+  );
+  const choices = shiftChoices(context.shifts, plan.scheduled_day);
+  const archivedShift = context.shifts.find(
+    (s) => s.id === order.scheduled_shift_id && s.archived_at !== null,
+  );
+  const formRef = useRef<HTMLDivElement>(null);
+  const [submits, setSubmits] = useState(0);
+  useEffect(() => {
+    if (submits === 0) return;
+    formRef.current
+      ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+      ?.focus();
+  }, [submits]);
+  // WO rule 7: picking for a move into Scheduled, or editing Scheduled work, needs both.
+  const scheduling = then !== undefined || order.status === "scheduled";
+  const errors = planErrors(
+    plan,
+    context.shifts,
+    scheduling ? "scheduled" : order.status,
+    context.crews,
+    { changedFrom: order },
+  );
+  const shown = tried
+    ? errors
+    : planFacts(plan, context.shifts, context.crews, { changedFrom: order });
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    if (Object.keys(errors).length > 0) {
+      setSubmits((n) => n + 1);
+      return;
+    }
+    if (!shared.online) return;
+    const { body, move } = planSteps(plan, order, then);
+    const changed = Object.keys(body).length > 0;
+    if (!changed && !move && then !== "back") {
+      shared.onClose();
+      return;
+    }
+    void send(
+      async () => {
+        const saved = changed
+          ? await shared.works.update(order.id, body)
+          : null;
+        if (saved && !saved.ok) return saved;
+        if (move) return shared.works.move(order.id, move);
+        return saved ?? { ok: true, value: { work_order: order } };
+      },
+      (done) =>
+        move
+          ? words.moved(codeOf(done), done.status)
+          : words.planned(codeOf(done)),
+    ).then((done) => {
+      if (done && then === "back")
+        onNext({
+          kind: "back",
+          id: order.id,
+          from: order.status,
+          to: "scheduled",
+        });
+    });
+  };
+  const shiftOption = (s: SiteShift) => (
+    <option key={s.id} value={s.id}>
+      {s.name}
+    </option>
+  );
+  return (
+    <Modal
+      width={560}
+      title={
+        then === "schedule"
+          ? words.scheduleTitle(code)
+          : words.assignTitle(code)
+      }
+      intro={
+        then === "schedule"
+          ? words.scheduleIntro
+          : then === "back"
+            ? words.backPlanIntro
+            : words.assignIntro
+      }
+      busy={busy}
+      onClose={shared.onClose}
+      onSubmit={onSubmit}
+      body={
+        <div className="wo-plan-form" ref={formRef}>
+          <Row label={words.lead}>
+            {(control) => (
+              <select
+                {...control}
+                className="hum-input at-input"
+                value={plan.lead_id ?? ""}
+                disabled={busy}
+                onChange={(e) =>
+                  setPlan(withLead(plan, e.target.value || null))
+                }
+              >
+                <option value="">{words.noLead}</option>
+                {leadPeople.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.gone && p.name !== words.noLongerHere
+                      ? words.withNoLongerHere(p.name)
+                      : p.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Row>
+          <fieldset className="wo-plan-people">
+            <legend className="at-label">{words.otherTechnicians}</legend>
+            {others.length === 0 ? (
+              <p className="at-help">{words.noWorkers}</p>
+            ) : (
+              others.map((p) => (
+                <label key={p.id} className="wo-plan-person">
+                  <input
+                    type="checkbox"
+                    checked={plan.assignee_ids.includes(p.id)}
+                    disabled={busy}
+                    aria-invalid={
+                      "assignees" in shown && shown.assignees ? true : undefined
+                    }
+                    onChange={() => setPlan(toggleAssignee(plan, p.id))}
+                  />
+                  {p.name}
+                  {p.gone && p.name !== words.noLongerHere ? (
+                    <span className="wo-plan-gone">{words.noLongerHere}</span>
+                  ) : null}
+                </label>
+              ))
+            )}
+            {"assignees" in shown && shown.assignees ? (
+              <p className="hum-field-error at-error wo-plan-error">
+                <Icon id="alert" size={14} />
+                {shown.assignees}
+              </p>
+            ) : null}
+          </fieldset>
+          <Row label={words.crew} error={shown.crew ?? null} errorIcon>
+            {(control) => (
+              <select
+                {...control}
+                className="hum-input at-input"
+                value={plan.crew_id ?? ""}
+                disabled={busy}
+                onChange={(e) =>
+                  setPlan({ ...plan, crew_id: e.target.value || null })
+                }
+              >
+                <option value="">{words.noCrew}</option>
+                {crews.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Row>
+          <div className="wo-plan-when">
+            <Row
+              label={words.day}
+              error={"day" in shown ? shown.day : null}
+              errorIcon
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  type="date"
+                  className="hum-input at-input wo-mono"
+                  value={plan.scheduled_day ?? ""}
+                  disabled={busy}
+                  onChange={(e) =>
+                    setPlan({ ...plan, scheduled_day: e.target.value || null })
+                  }
+                />
+              )}
+            </Row>
+            <Row
+              label={words.shift}
+              help={shiftPatternHelp(plan.scheduled_shift_id, context.shifts)}
+              error={shown.shift ?? null}
+              errorIcon
+            >
+              {(control) => (
+                <select
+                  {...control}
+                  className="hum-input at-input"
+                  value={plan.scheduled_shift_id ?? ""}
+                  disabled={busy}
+                  onChange={(e) =>
+                    setPlan({
+                      ...plan,
+                      scheduled_shift_id: e.target.value || null,
+                    })
+                  }
+                >
+                  <option value="">{words.chooseShift}</option>
+                  {archivedShift ? shiftOption(archivedShift) : null}
+                  {choices.off.length > 0 ? (
+                    <>
+                      <optgroup label={words.shiftsThatDay}>
+                        {choices.working.map(shiftOption)}
+                      </optgroup>
+                      <optgroup label={words.otherShifts}>
+                        {choices.off.map(shiftOption)}
+                      </optgroup>
+                    </>
+                  ) : (
+                    choices.working.map(shiftOption)
+                  )}
+                </select>
+              )}
+            </Row>
+          </div>
+          <Row
+            label={words.startTime}
+            help={words.optional}
+            error={"start" in shown ? shown.start : null}
+            errorIcon
+          >
+            {(control) => (
+              <input
+                {...control}
+                type="time"
+                className="hum-input at-input wo-mono"
+                value={plan.scheduled_start_time ?? ""}
+                disabled={busy}
+                onChange={(e) =>
+                  setPlan({
+                    ...plan,
+                    scheduled_start_time: e.target.value || null,
+                  })
+                }
+              />
+            )}
+          </Row>
+          {!scheduling &&
+          (plan.scheduled_day !== null || plan.scheduled_shift_id !== null) ? (
+            <button
+              type="button"
+              className="audit-link wo-plan-clear"
+              disabled={busy}
+              onClick={() => setPlan(clearedSchedule(plan))}
+            >
+              {words.clearSchedule}
+            </button>
+          ) : null}
+        </div>
+      }
+      note={problem ?? (shared.online ? "" : words.noConnectionNote)}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            onClick={shared.onClose}
+          >
+            {words.cancel}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            disabled={busy || !shared.online}
+          >
+            {busy
+              ? words.saving
+              : then === "schedule"
+                ? words.scheduleAction
+                : words.saveChanges}
+          </button>
+        </>
+      }
+    />
   );
 }
 

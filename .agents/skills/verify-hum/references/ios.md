@@ -9,6 +9,13 @@ Headless: `simctl` boots and screenshots the device without Simulator.app, and a
 - An AXe binary (the open-source simulator accessibility CLI: `describe-ui`, `tap --label`, `type`, `key`) at `HUM_AXE`. The skill doesn't install it. If it's missing on a run whose brief asks for the phone steps, the verdict is `FAIL` ([Verdict](../SKILL.md#verdict)), with what is missing named.
 - `node .agents/skills/verify-hum/scripts/hum-verify.mjs doctor --evidence "$EV" --ios` passes.
 
+On the build Mac, `pod` and AXe are installed off the default `PATH`. Set them before doctor:
+
+```sh
+export PATH=/Volumes/Expansion/Development/Build/Hum-tools/bin:$PATH   # pod (CocoaPods 1.16.2)
+export HUM_AXE=/Volumes/Expansion/Development/Build/Hum-tools/bin/axe
+```
+
 Keep the device set and temporary files in this run. Give the run its own DerivedData directory under Hum’s shared build root on Expansion.
 
 ```sh
@@ -42,7 +49,7 @@ APP=$DD/Build/Products/Release-iphonesimulator/Hum.app
 
 ## Device
 
-Run this whole session, from the device lock to its release, as one script through `SLOT_WHAT="verify-hum <PR> iPhone" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <script>` ([SKILL.md](../SKILL.md#3-drive)). Take the device lock first:
+Run this whole session, from the device lock to its release, as one script through `SLOT_WHAT="verify-hum <PR> iPhone" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <script>` ([SKILL.md](../SKILL.md#3-drive)). Wait for ready with a blocking command in your own turn, never a background notice that needs a later turn to wake you. Start driving within 5 minutes of ready; if you can't, stop the session (Ctrl+C or the stop file) and report the reason. Take the device lock first:
 
 ```sh
 node "$REPO/scripts/hum-lock.mjs" wait device "$HOLDER"

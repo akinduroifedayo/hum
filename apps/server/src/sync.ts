@@ -209,6 +209,8 @@ function decodeCursor(
 
 // Refresh every cached conflict when its payload shape or access changes,
 // and every flag when the person starts or stops handling flags (#98).
+// `members-v1`: phones pull the site's members from #157, rows written long
+// before their cursor included.
 function viewEpoch(
   epoch: string,
   visibility: ReturnType<typeof conflictVisibility>,
@@ -216,7 +218,7 @@ function viewEpoch(
 ): string {
   const hex = createHash("sha256")
     .update(
-      `${epoch}:conflicts-v2:${visibility}${handlesFlags ? ":flags-all" : ""}`,
+      `${epoch}:conflicts-v2:members-v1:${visibility}${handlesFlags ? ":flags-all" : ""}`,
     )
     .digest("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
@@ -923,9 +925,12 @@ export function createSyncService({
     },
   ): Promise<void> {
     if (!isDeepStrictEqual(settled.kept, record[conflict.field] ?? null))
-      await updateRecord(tx, conflict.table_name, conflict.record_id, {
-        [conflict.field]: settled.kept,
-      });
+      await updateRecord(
+        tx,
+        conflict.table_name,
+        conflict.record_id,
+        forDb({ [conflict.field]: settled.kept }),
+      );
     const at = new Date(now());
     await updateRecord(tx, "sync_conflict", conflict.id, {
       status: "resolved",
@@ -1069,9 +1074,12 @@ export function createSyncService({
         return refuse(change, "invalid", "undo_unavailable");
       if (entry.needs !== "membership" && !mayDo(held, entry.needs))
         return refuse(change, "not_allowed");
-      await updateRecord(tx, conflict.table_name, conflict.record_id, {
-        [conflict.field]: latest.before ?? null,
-      });
+      await updateRecord(
+        tx,
+        conflict.table_name,
+        conflict.record_id,
+        forDb({ [conflict.field]: latest.before ?? null }),
+      );
     }
     await updateRecord(tx, "sync_conflict", conflict.id, {
       status: "open",
@@ -1863,7 +1871,12 @@ export function createSyncService({
                 ${
                   t.table === "sync_conflict"
                     ? `hum_conflict_view(x, CASE WHEN ${params.seesDetails} OR x.route = 'review_queue' THEN ${params.person} ELSE '' END, ${params.seesAll})`
-                    : `${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")})`
+                    : t.table === "site_member"
+                      ? // A name to pick and show, never an email (#157).
+                        `(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")}) || (SELECT jsonb_build_object('person_name', p.name,
+                           'active', p.access_ended_at IS NULL AND p.deleted_at IS NULL)
+                         FROM person p WHERE p.id::text = x.person_id)`
+                      : `${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")})`
                 } AS row
          FROM ${ident(t.table)} x
          ${where(t)}`,

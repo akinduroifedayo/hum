@@ -22,6 +22,7 @@ export * from "./review.ts";
 export * from "./role-matrix.ts";
 export * from "./roles.ts";
 export * from "./sample-session.ts";
+export * from "./schedule.ts";
 export * from "./session-status.ts";
 export * from "./sites.ts";
 export * from "./work-order-lifecycle.ts";

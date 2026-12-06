@@ -20,7 +20,7 @@ export const workOrdersCopy = {
   filteredCount: (shown: number, total: number) => `${shown} of ${total}`,
   listFooter: (shown: number, total: number, open: boolean) => {
     const kind = `${open ? "open" : "closed and cancelled"} ${total === 1 ? "work order" : "work orders"}`;
-    const sort = open ? "sorted by priority, then newest" : "latest first";
+    const sort = open ? "sorted by priority, then day" : "latest first";
     return shown === total
       ? `${total} ${kind} · ${sort}`
       : `${shown} of ${total} ${kind} match · ${sort}`;
@@ -35,6 +35,8 @@ export const workOrdersCopy = {
     status: "Status",
     type: "Type",
     priority: "Priority",
+    dayAndShift: "Day and shift",
+    lead: "Lead",
   },
   backToList: "Back to work orders",
   breadcrumb: "Breadcrumb",
@@ -68,6 +70,63 @@ export const workOrdersCopy = {
   reopenAction: "Reopen…",
   edit: "Edit",
   plan: "Plan",
+  dayAndShift: "Day and shift",
+  notScheduled: "Not scheduled",
+  lead: "Lead",
+  noLead: "No lead yet",
+  with: "With",
+  nobodyElse: "Nobody else yet",
+  crewNamed: (name: string) => `Crew: ${name}`,
+  eachLogs: "Each person logs their own time",
+  notSet: "Not set",
+  onlyPlanner: "Only the planner changes it.",
+  assignAction: "Assign and schedule…",
+  assignTitle: (code: string) => `Assign and schedule ${code}`,
+  scheduleTitle: (code: string) => `Schedule ${code}`,
+  scheduleIntro:
+    "Scheduled work needs a day and a shift. Pick both, then it moves to Scheduled.",
+  backPlanIntro:
+    "Scheduled work needs a day and a shift. Pick both, then give the reason for moving it back.",
+  scheduleAction: "Schedule",
+  pickDayAndShiftFirst: "Asks for a day and shift first.",
+  backPickFirst: "Asks for a day and shift, then a reason.",
+  scheduledNeedsBoth: "Scheduled work needs a day and a shift. Choose both.",
+  crewsAndShiftsLink: "Crews and shifts",
+  assignIntro:
+    "One lead is accountable. Others and a crew can join; each logs their own time.",
+  otherTechnicians: "Other technicians",
+  noWorkers: "No one at this site starts work yet.",
+  crew: "Crew",
+  noCrew: "No crew",
+  day: "Day",
+  shift: "Shift",
+  chooseShift: "Choose a shift",
+  shiftsThatDay: "Working that day",
+  otherShifts: "Off that day",
+  startTime: "Start time",
+  optional: "Optional",
+  clearSchedule: "Clear day and shift",
+  offShift: (shift: string, day: string, runs = "") =>
+    runs === ""
+      ? `${shift} is off on ${day}.`
+      : `${shift} is off on ${day}. It works ${runs}.`,
+  shiftArchived: "This shift was archived. Pick another.",
+  crewArchived: "This crew was archived. Pick another.",
+  noLongerHere: "No longer at this site",
+  withNoLongerHere: (name: string) => `${name} (No longer at this site)`,
+  shiftWeekly: (shift: string, days: string, hours: string) =>
+    `${shift} works ${days}, ${hours}`,
+  shiftEveryDay: (shift: string, hours: string) =>
+    `${shift} works every day, ${hours}`,
+  shiftCycle: (shift: string, cycle: string, from: string, hours: string) =>
+    `${shift} works ${cycle} from ${from}, ${hours}`,
+  pickShift: "Pick a shift for this day.",
+  pickDay: "Pick a day for this shift.",
+  startNeedsDay: "Choose a day and shift before a start time.",
+  leadTwice: "The lead is already on the work order. Take them off the others.",
+  planned: (code: string) => `${code} assigned and scheduled.`,
+  backIntroScheduled: (dayShift: string) =>
+    `This takes it off ${dayShift}. The reason stays in Activity.`,
   estimatedDuration: "Estimated duration",
   problem: "Problem",
   workIsOn: "Work is on",
@@ -220,6 +279,20 @@ export const workOrdersCopy = {
     asset: "That asset can’t take new work. Choose another.",
     location: "That location isn’t at this site any more.",
     other: "Hum couldn’t make this change. Nothing was changed.",
+    work_order_shift_off:
+      "That shift doesn’t work on the day chosen. Pick a shift that works that day.",
+    work_order_needs_schedule: (code: string) =>
+      `${code} needs a day and a shift to be Scheduled. Pick both, then try again. Nothing was changed.`,
+    work_order_schedule_incomplete:
+      "A day needs a shift, and a start time needs both. Nothing was changed.",
+    work_order_person_invalid:
+      "Someone picked can’t work at this site any more. Take them off and save again.",
+    work_order_crew_invalid: "This crew was archived. Pick another.",
+    work_order_shift_invalid: "This shift was archived. Pick another.",
+    work_order_lead_twice:
+      "The lead is already one of the others. Take them off the others.",
+    work_order_not_assigned:
+      "Only the people on this work order, or a supervisor, start and complete it. Nothing was changed.",
   },
 
   openWork: "Open work",

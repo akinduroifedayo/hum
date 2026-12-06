@@ -208,6 +208,15 @@ const glyphs = {
     ],
   },
   upload: { shapes: [{ d: "M12 15.5V4M7.5 8.5 12 4l4.5 4.5M5 20h14" }] },
+  warning: {
+    shapes: [
+      {
+        d: "M10.3 4.4 2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.7 4.4a2 2 0 0 0-3.4 0Z",
+      },
+      { d: "M12 9.5V14" },
+      { circle: [12, 17, 0.75], fill: true },
+    ],
+  },
   alert: {
     shapes: [
       { circle: [12, 12, 9] },

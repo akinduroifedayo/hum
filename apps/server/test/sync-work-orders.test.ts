@@ -4,7 +4,7 @@ import { createRecord, withActor } from "@hum/db";
 import { LATE_ENTRY_REOPEN_REASON, moveFrom } from "@hum/session";
 import type { Json } from "@hum/sync";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
-import { count, startSyncHarness } from "./sync-harness.ts";
+import { count, readyToSchedule, startSyncHarness } from "./sync-harness.ts";
 
 async function setUp() {
   let skew = 0;
@@ -43,7 +43,16 @@ async function setUp() {
       work_type: "corrective",
       name: "Belts and drives",
     });
-    return { line, motor, belts };
+    const shift = await createRecord(tx, "site_shift", {
+      site_id: site.id,
+      name: "Every day",
+      start_time: "06:00",
+      end_time: "14:00",
+      rotation_kind: "weekly",
+      days_of_week: [1, 2, 3, 4, 5, 6, 7],
+      effective_on: "2000-01-01",
+    });
+    return { line, motor, belts, shift };
   });
   const tokens = {
     planner: (await h.signIn(planner)).token,
@@ -113,6 +122,11 @@ test("a phone makes a work order and moves it with no signal; each uploads once,
     s.fields(),
   );
   phone.store.command("work_order", id, moveFrom("approved", "plan"));
+  // Scheduled needs a day and shift (WO rule 7), picked on the phone first.
+  phone.store.update("work_order", id, {
+    scheduled_day: new Date().toISOString().slice(0, 10),
+    scheduled_shift_id: s.shift.id,
+  });
   phone.store.command("work_order", id, moveFrom("planned", "schedule"));
   assert.equal(
     phone.store.recordSyncState("work_order", id),
@@ -247,6 +261,7 @@ test("an edit that arrives after Close goes to the review queue; accepting reope
     s.fields(),
   );
   await phone.engine.syncUntilDrained();
+  await readyToSchedule(s.h.pool, s.h.admin, id);
   for (const [kind, from] of [
     ["plan", "approved"],
     ["schedule", "planned"],

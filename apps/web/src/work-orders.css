@@ -183,6 +183,76 @@
   color: var(--text-muted);
   font-size: 12px;
 }
+.wo-narrow-rows {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wo-narrow-rows > li {
+  border-bottom: 1px solid var(--border-hairline);
+}
+.wo-narrow-rows .review-chip {
+  margin: 0 var(--space-lg) var(--space-md);
+}
+.wo-narrow-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px;
+  align-items: start;
+  gap: var(--space-unit) var(--space-md);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-md) var(--space-lg);
+  box-sizing: border-box;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wo-narrow-title {
+  font-size: var(--type-title-section-size);
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+.wo-narrow-row:hover .wo-narrow-title {
+  text-decoration: underline;
+}
+.wo-narrow-row > .wo-pill {
+  justify-self: end;
+}
+.wo-narrow-line,
+.wo-narrow-lead {
+  grid-column: 1 / -1;
+}
+.wo-narrow-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-unit) var(--space-md);
+  color: var(--text-secondary);
+  font-size: var(--type-body-size);
+}
+.wo-narrow-lead {
+  color: var(--text-muted);
+  font-size: var(--type-body-size);
+}
+@media (max-width: 767px) {
+  .wo-table {
+    display: none;
+  }
+  .wo-narrow-rows {
+    display: block;
+  }
+  .wo-table-wrap {
+    padding: 0 0 var(--space-2xl);
+  }
+  .wo-table-wrap > .wo-list-foot,
+  .wo-table-wrap > .wo-note {
+    margin-left: var(--space-lg);
+    margin-right: var(--space-lg);
+  }
+}
 .wo-table-skeleton {
   display: grid;
   gap: var(--space-sm);
@@ -337,6 +407,11 @@
 }
 .wo-note > div {
   flex: 1;
+}
+.at-error-icon > .shell-icon,
+.wo-plan-error > .shell-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
 }
 .wo-note-title {
   color: var(--text-primary);
@@ -1004,4 +1079,121 @@
 }
 .pri-skeleton .skeleton {
   height: 36px;
+}
+
+/* Plan block (#157; #144 Plan block): day and shift, estimate, lead, with. */
+.wo-plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.wo-plan-head h2 {
+  margin: 0;
+}
+.wo-plan-columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-md) var(--space-lg);
+  margin: 0 0 var(--space-lg);
+  padding-bottom: var(--space-lg);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.wo-plan-columns dt {
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
+  font-weight: 500;
+}
+.wo-plan-columns dd {
+  margin: 2px 0 0;
+  font-size: var(--type-body-size);
+  overflow-wrap: break-word;
+}
+.wo-plan-sub {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
+}
+.wo-muted {
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
+}
+.wo-muted-text {
+  color: var(--text-muted);
+}
+td.wo-muted {
+  font-size: inherit;
+}
+.shell.is-compact .wo-plan-columns {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 767px) {
+  .shell.is-compact .wo-plan-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wo-plan-duration {
+    order: 1;
+  }
+}
+.wo-plan-form {
+  display: grid;
+  gap: var(--space-md);
+}
+.wo-plan-when {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+.wo-plan-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.wo-plan-people legend,
+.wo-plan-people .at-help,
+.wo-plan-people .at-error {
+  width: 100%;
+  margin: 0;
+}
+.wo-plan-person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  min-height: 32px;
+  font-size: var(--type-body-size);
+}
+.wo-plan-clear {
+  justify-self: start;
+}
+.at-error-icon,
+.wo-plan-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--signal-redline-text);
+}
+.wo-plan-gone {
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
+}
+@media (max-width: 399px) {
+  .wo-plan-when {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Scheduled before WO rule 7 with no day and shift (#157). */
+.wo-needs-schedule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--signal-amber-text);
+  font-size: var(--type-body-size);
+  font-weight: 600;
+  white-space: nowrap;
 }

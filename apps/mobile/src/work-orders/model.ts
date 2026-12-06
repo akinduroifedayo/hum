@@ -1,35 +1,60 @@
 import {
   type Action,
+  addDays,
   allowedMoves,
   type CriticalityAnswers,
   currentSite,
+  dayAndShift,
+  dayLabel,
   draftFields,
   finishBy,
   historyOf,
+  hoursText,
+  isClock,
+  isDay,
   isLocked,
+  isShiftWorkingOn,
   latestEvent,
+  liveCrews,
+  liveShifts,
   mayHere,
+  NEEDS_DAY_AND_SHIFT,
   type NewWorkOrder,
+  namesOf,
+  needsDayAndShift,
   nextStatus,
+  type PlanChanges,
+  type PlanProblem,
   type Priority,
   type PrioritySetting,
+  planChanges,
+  planProblem,
   priorityLevel,
   priorityOf,
   priorityRuleText,
   readinessCheckLabels,
   type Session,
+  type SiteCrew,
+  type SitePerson,
+  type SiteShift,
   type StepperStep,
+  shiftHoursLabel,
+  shiftsWorkingOn,
+  shiftTimeLine,
   shownAt,
   siteClock,
   siteDayTime,
   siteStepTime,
+  siteWorkers,
   stepperOf,
   type TargetFinish,
   targetText,
   type WorkOrderDraft,
   type WorkOrderEvent,
   type WorkOrderMoveKind,
+  type WorkOrderPlan,
   type WorkOrderStatus,
+  workingRunsAround,
   workOrderStatusLabels,
 } from "@hum/session";
 import { settleInInbox } from "../inbox/copy.ts";
@@ -44,14 +69,24 @@ export interface MoveRow {
   asks: boolean;
 }
 
-/** With `waiting` photos or recordings Hum hasn't verified, Close isn't offered (WO rule 20). */
+/**
+ * With `waiting` photos or recordings Hum hasn't verified, Close isn't
+ * offered (WO rule 20). `works` is false when the work order is assigned to
+ * other people (`mayWorkOn`, WO rule 8): Start and Complete are hidden.
+ */
 export function moveRows(
   status: WorkOrderStatus,
   may: (action: Action) => boolean,
   waiting = 0,
+  works = true,
 ): MoveRow[] {
   return allowedMoves(status, may)
-    .filter((m) => m.kind !== "reopen" && !(m.kind === "close" && waiting > 0))
+    .filter(
+      (m) =>
+        m.kind !== "reopen" &&
+        !(m.kind === "close" && waiting > 0) &&
+        (works || (m.kind !== "start" && m.kind !== "complete")),
+    )
     .map((m) => ({
       kind: m.kind,
       to: m.to,
@@ -135,8 +170,21 @@ export function refusalWhy(
     refusal.detail === "work_order_readiness_choice_status"
   )
     return "readiness";
+  const plan = PLAN_REFUSALS[refusal.detail ?? ""];
+  if (plan) return plan;
   return "invalid";
 }
+
+const PLAN_REFUSALS: Readonly<Record<string, RefusalReasonText>> = {
+  work_order_shift_off: "shiftOff",
+  work_order_schedule_incomplete: "scheduleIncomplete",
+  work_order_person_invalid: "person",
+  work_order_crew_invalid: "crew",
+  work_order_shift_invalid: "shift",
+  work_order_lead_twice: "leadTwice",
+  work_order_not_assigned: "notAssigned",
+  work_order_needs_schedule: "needsSchedule",
+};
 
 /** Keeps `WO-0041` and `AST-0001` whole on screen: a line wraps at spaces only. */
 export function unbroken(text: string): string {
@@ -304,16 +352,21 @@ export interface ReasonScreenText {
   keep: string;
 }
 
+/** `offDay` is the day and shift a move back from Scheduled takes it off (#144). */
 export function reasonScreenOf(
   move: "back" | "cancel" | "reopen",
   code: string,
   to: WorkOrderStatus,
+  offDay: string | null = null,
 ): ReasonScreenText {
   switch (move) {
     case "back":
       return {
         title: words.backTitle(code, to),
-        intro: words.backIntro,
+        intro:
+          to === "planned" && offDay
+            ? words.backOffDay(offDay)
+            : words.backIntro,
         label: words.reason,
         act: words.moveBack,
         tone: "primary",
@@ -357,15 +410,21 @@ export function newWorkOrderOf(
   };
 }
 
-/** The page's `⋯` rows (#156): Edit and, for a Planner, Change priority…; none once locked. */
+/**
+ * The page's `⋯` rows (#156, #157): Edit, Assign and schedule… and Change
+ * priority… for a Planner; none once locked.
+ */
 export function pageActions(
   status: WorkOrderStatus,
   may: (action: Action) => boolean,
-): { id: "edit" | "priority"; label: string }[] {
+): { id: "edit" | "plan" | "priority"; label: string }[] {
   if (isLocked(status)) return [];
   return [
     ...(may("editWorkOrders")
       ? [{ id: "edit" as const, label: words.edit }]
+      : []),
+    ...(may("planWorkOrders")
+      ? [{ id: "plan" as const, label: words.planAction }]
       : []),
     ...(may("overridePriority")
       ? [{ id: "priority" as const, label: words.changePriorityAction }]
@@ -497,4 +556,332 @@ export function changePriorityOf(
     past: new Date(due) < now ? words.alreadyPast : null,
     keep: words.keepPriority(order.priority),
   };
+}
+
+/** The site's shifts, crews and people as this phone last pulled them (#157). */
+export interface PhoneSchedule {
+  shifts: readonly SiteShift[];
+  crews: readonly SiteCrew[];
+  people: readonly SitePerson[];
+}
+
+export const emptySchedule: PhoneSchedule = {
+  shifts: [],
+  crews: [],
+  people: [],
+};
+
+/** The Plan group's values (#144 Plan block, WO rules 7 and 8). */
+export interface PlanView {
+  dayShift: string;
+  /** Scheduled before WO rule 7 with no day and shift: shown amber. */
+  needsDayAndShift: boolean;
+  /** `06:00–14:00 · start time not set`; null when not scheduled. */
+  hours: string | null;
+  duration: string;
+  lead: string;
+  with: string;
+  ownTime: string;
+  /** `Only the planner changes it.` for anyone who isn't the Planner. */
+  plannerNote: string | null;
+}
+
+export function planViewOf(
+  order: WorkOrderPlan & { estimated_hours: number | null; status: string },
+  schedule: PhoneSchedule,
+  mayPlan: boolean,
+): PlanView {
+  const others = namesOf(order.assignee_ids, schedule.people);
+  const crew = schedule.crews.find((c) => c.id === order.crew_id);
+  const together = [...others, ...(crew ? [crew.name] : [])];
+  const lead =
+    order.lead_id === null
+      ? null
+      : (namesOf([order.lead_id], schedule.people)[0] ?? null);
+  return {
+    dayShift: needsDayAndShift(order)
+      ? NEEDS_DAY_AND_SHIFT
+      : (dayAndShift(order, schedule.shifts) ?? words.notScheduled),
+    needsDayAndShift: needsDayAndShift(order),
+    hours: shiftTimeLine(order, [...schedule.shifts]),
+    duration:
+      order.estimated_hours === null
+        ? words.none
+        : hoursText(order.estimated_hours),
+    lead: lead ?? words.noLead,
+    with: together.length > 0 ? together.join(", ") : words.nobodyElse,
+    ownTime: words.ownTime,
+    plannerNote: mayPlan ? null : words.plannerOnly,
+  };
+}
+
+export interface PlanMeta {
+  needsDayAndShift: boolean;
+  text: string | null;
+}
+
+export function planMeta(
+  order: WorkOrderPlan & { status: string },
+  schedule: PhoneSchedule,
+): PlanMeta | null {
+  const needs = needsDayAndShift(order);
+  const day = needs ? null : dayAndShift(order, schedule.shifts);
+  const lead =
+    order.lead_id === null
+      ? null
+      : (namesOf([order.lead_id], schedule.people)[0] ?? null);
+  const parts = [day, lead ? words.leadMeta(lead) : null].filter(
+    (p): p is string => p !== null,
+  );
+  if (!needs && parts.length === 0) return null;
+  return {
+    needsDayAndShift: needs,
+    text: parts.length > 0 ? parts.join(" · ") : null,
+  };
+}
+
+/** What the Assign and schedule screen edits: typed day and start time stay as typed. */
+export interface PlanForm {
+  lead_id: string | null;
+  assignee_ids: string[];
+  crew_id: string | null;
+  day: string;
+  shift_id: string | null;
+  start: string;
+}
+
+export function planFormOf(order: WorkOrderPlan): PlanForm {
+  return {
+    lead_id: order.lead_id,
+    assignee_ids: [...order.assignee_ids],
+    crew_id: order.crew_id,
+    day: order.scheduled_day ?? "",
+    shift_id: order.scheduled_shift_id,
+    start: order.scheduled_start_time ?? "",
+  };
+}
+
+/** The lead can't also be another technician: picking them as lead takes them off the others. */
+export function withLead(form: PlanForm, lead: string | null): PlanForm {
+  return {
+    ...form,
+    lead_id: lead,
+    assignee_ids: form.assignee_ids.filter((id) => id !== lead),
+  };
+}
+
+export function toggleOther(form: PlanForm, id: string): PlanForm {
+  return {
+    ...form,
+    assignee_ids: form.assignee_ids.includes(id)
+      ? form.assignee_ids.filter((x) => x !== id)
+      : [...form.assignee_ids, id],
+  };
+}
+
+/**
+ * The plan the form leaves, as only the fields that changed, or the first
+ * problem. Clearing the day clears its shift and start time too.
+ */
+export function planFormResult(
+  form: PlanForm,
+  order: WorkOrderPlan,
+  /** The status the work order has once saved: Scheduled needs both (WO rule 7). */
+  status?: string,
+): { changes: PlanChanges } | { problem: PlanProblem } {
+  const day = form.day.trim();
+  const start = form.start.trim();
+  if (day !== "" && !isDay(day)) return { problem: "not_day" };
+  if (start !== "" && !isClock(start)) return { problem: "not_time" };
+  const plan: WorkOrderPlan = {
+    lead_id: form.lead_id,
+    assignee_ids: form.assignee_ids,
+    crew_id: form.crew_id,
+    scheduled_day: day === "" ? null : day,
+    scheduled_shift_id: day === "" ? null : form.shift_id,
+    scheduled_start_time: day === "" || start === "" ? null : start,
+  };
+  const problem = planProblem(plan, status);
+  return problem ? { problem } : { changes: planChanges(plan, order) };
+}
+
+const WEEKDAY_LONG = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
+const MONTH_LONG = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** `Thursday 3 December 2026`, the full day and date for a screen reader. */
+export function dayFull(day: string): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  const weekday = (date.getUTCDay() + 6) % 7;
+  return `${WEEKDAY_LONG[weekday]} ${date.getUTCDate()} ${MONTH_LONG[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+}
+
+/** The next `count` days from the site's today, for the day chips. */
+export function dayChoices(
+  today: string,
+  count = 7,
+): { day: string; label: string; full: string }[] {
+  return Array.from({ length: count }, (_, i) => {
+    const day = addDays(today, i);
+    return { day, label: dayLabel(day), full: dayFull(day) };
+  });
+}
+
+export interface ShiftOption {
+  id: string;
+  label: string;
+  /** `06:00–14:00`, or `Off shift · 18:00–06:00 next day`. */
+  sub: string;
+  works: boolean;
+}
+
+/**
+ * The live shifts to pick for `day` (Sites rule 10): those that work that
+ * day first. With no valid day picked, every live shift is offered as is.
+ * A shift already on the plan stays listed even once archived.
+ */
+export function shiftOptionsFor(
+  shifts: readonly SiteShift[],
+  day: string,
+  keep: string | null = null,
+): ShiftOption[] {
+  const valid = isDay(day.trim());
+  const listed = [
+    ...liveShifts(shifts),
+    ...shifts.filter((s) => s.id === keep && s.archived_at !== null),
+  ];
+  return listed
+    .map((s) => {
+      const works = !valid || isShiftWorkingOn(s, day.trim());
+      return {
+        id: s.id,
+        label: s.name,
+        sub: works
+          ? shiftHoursLabel(s)
+          : `${words.offShift} · ${shiftHoursLabel(s)}`,
+        works,
+      };
+    })
+    .sort((a, b) => Number(b.works) - Number(a.works));
+}
+
+export function shiftDayNote(
+  shifts: readonly SiteShift[],
+  day: string,
+  shiftId: string | null,
+  options: {
+    changedFrom?: Pick<WorkOrderPlan, "scheduled_day" | "scheduled_shift_id">;
+  } = {},
+): string | null {
+  const d = day.trim();
+  const baseline = options.changedFrom;
+  if (
+    baseline &&
+    d === (baseline.scheduled_day ?? "") &&
+    shiftId === baseline.scheduled_shift_id
+  )
+    return null;
+  const picked = shifts.find((s) => s.id === shiftId);
+  if (picked?.archived_at) return words.shiftArchived;
+  if (!isDay(d)) return null;
+  if (picked && !isShiftWorkingOn(picked, d))
+    return words.shiftOffDay(
+      picked.name,
+      dayLabel(d),
+      workingRunsAround(picked, d).join(" and "),
+    );
+  if (!picked && shiftsWorkingOn(shifts, d).length === 0)
+    return words.noShiftThatDay(dayLabel(d));
+  return null;
+}
+
+/**
+ * What Save does with the plan form: the plan's changes, a problem, or a
+ * block when the device's own shift and crew data already show Hum would
+ * refuse it (an off-shift day, an archived shift or crew), as web does.
+ * Nothing is queued then; queue-then-refuse (WO rule 21) stays for what the
+ * device can't know (product lead, #157).
+ */
+export function planSaveResult(
+  form: PlanForm,
+  order: WorkOrderPlan,
+  status: string | undefined,
+  known: { shifts: readonly SiteShift[]; crews: readonly SiteCrew[] },
+):
+  | { changes: PlanChanges }
+  | { problem: PlanProblem }
+  | { blocked: { shift: string | null; crew: string | null } } {
+  const result = planFormResult(form, order, status);
+  if ("problem" in result) return result;
+  const shift =
+    form.day.trim() === ""
+      ? null
+      : shiftDayNote(known.shifts, form.day, form.shift_id, {
+          changedFrom: order,
+        });
+  const crew = crewNote(known.crews, form.crew_id, {
+    changedFrom: order.crew_id,
+  });
+  return shift || crew ? { blocked: { shift, crew } } : result;
+}
+
+export function crewNote(
+  crews: readonly SiteCrew[],
+  crewId: string | null,
+  options: { changedFrom?: string | null } = {},
+): string | null {
+  if (options.changedFrom !== undefined && crewId === options.changedFrom)
+    return null;
+  return crews.find((c) => c.id === crewId)?.archived_at
+    ? words.crewArchived
+    : null;
+}
+
+export function workerChoices(
+  people: readonly SitePerson[],
+  keep: readonly string[],
+): (SitePerson & { gone: boolean })[] {
+  const workers = siteWorkers(people);
+  const kept = [...new Set(keep)]
+    .filter((id) => !workers.some((w) => w.id === id))
+    .map((id) => ({
+      ...(people.find((p) => p.id === id) ?? {
+        id,
+        name: words.noLongerHere,
+        roles: [],
+        active: false,
+      }),
+      gone: true,
+    }));
+  return [...workers.map((p) => ({ ...p, gone: false })), ...kept];
+}
+
+export function crewChoices(
+  crews: readonly SiteCrew[],
+  keep: string | null,
+): SiteCrew[] {
+  return [
+    ...liveCrews(crews),
+    ...crews.filter((c) => c.id === keep && c.archived_at !== null),
+  ];
 }
