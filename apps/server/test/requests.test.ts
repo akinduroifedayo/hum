@@ -748,9 +748,23 @@ describe("following a request (#167)", () => {
     const decide = async (fields: Record<string, unknown>) => {
       const fresh = draft(p.asset);
       const made = await send(fresh);
-      await withActor(h.pool, people.get("Planner") as string, (tx) =>
-        updateRecord(tx, "request", fresh.id, fields),
-      );
+      if (fields.state === "approved") {
+        // Approving makes its own work order (#168).
+        const res = await call("POST", `/api/requests/${fresh.id}/decision`, {
+          token: tokens.get("Planner"),
+          body: {
+            kind: "approve",
+            work_order_id: randomUUID(),
+            title: "Belt slipping",
+            work_type: "breakdown",
+            urgency: "normal",
+          },
+        });
+        assert.equal(res.status, 200);
+      } else
+        await withActor(h.pool, people.get("Planner") as string, (tx) =>
+          updateRecord(tx, "request", fresh.id, fields),
+        );
       return (await call("GET", `/api/public/requests/${made.body.token}`)).body
         .decision;
     };
@@ -785,7 +799,7 @@ describe("following a request (#167)", () => {
       withActor(h.pool, planner, (tx) =>
         updateRecord(tx, "request", body.id, { state: "approved" }),
       ),
-      /request_decision/,
+      /request_work_order_missing/,
     );
     await withActor(h.pool, planner, (tx) =>
       updateRecord(tx, "request", body.id, {
@@ -878,11 +892,14 @@ describe("staff see requests (#167)", () => {
       "created_at",
       "created_by",
       "decided_at",
+      "decided_by",
+      "decided_by_name",
       "description",
       "id",
       "location_id",
       "photos",
       "reject_reason",
+      "site_id",
       "state",
       "work_order_id",
     ]);

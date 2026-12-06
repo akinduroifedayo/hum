@@ -1,0 +1,346 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, describe, it } from "node:test";
+import { rejectStarters, triageFields } from "@hum/session";
+import type { ServerRow } from "@hum/sync";
+import { DeviceStore } from "@hum/sync/device";
+import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import {
+  decisionText,
+  notAppliedReason,
+  notAppliedTitle,
+} from "../src/inbox/copy.ts";
+import { inboxOf } from "../src/inbox/model.ts";
+import { requestsCopy } from "../src/requests/copy.ts";
+import {
+  decisionFields,
+  maysTriage,
+  mayTakeBack,
+  mergeChoices,
+  queuedState,
+  requestsOf,
+  type TriageOrder,
+} from "../src/requests/model.ts";
+import { tabsFor } from "../src/shell/tabs.ts";
+import { assertNoBannedTerms } from "./glossary.ts";
+
+const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
+const HALL = "0d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6";
+const MOTOR = "0a1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6";
+const OLD = "a0000000-0000-4000-8000-000000000001";
+const NEW = "a0000000-0000-4000-8000-000000000002";
+const DONE = "a0000000-0000-4000-8000-000000000003";
+const PHOTO = "b0000000-0000-4000-8000-000000000001";
+const WO = "c0000000-0000-4000-8000-000000000001";
+const TZ = "Europe/London";
+const NOW = new Date("2026-12-04T12:00:00Z");
+
+const dirs: string[] = [];
+after(() => {
+  for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function request(id: string, over: Partial<ServerRow> = {}): ServerRow {
+  return {
+    id,
+    site_id: SITE,
+    asset_id: MOTOR,
+    location_id: HALL,
+    description: "Grinding noise from the drive end.",
+    state: "sent",
+    work_order_id: null,
+    reject_reason: null,
+    decided_at: null,
+    decided_by: null,
+    decided_by_name: null,
+    created_at: "2026-12-04T07:38:00.000Z",
+    created_by: "request:abc",
+    deleted_at: null,
+    version: 1,
+    field_versions: {},
+    ...over,
+  };
+}
+
+function storeWith(rows: Array<[string, ServerRow]>): DeviceStore {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-requests-"));
+  dirs.push(dir);
+  const store = DeviceStore.open(
+    nodeSqliteDriver(path.join(dir, "phone.sqlite")),
+  );
+  pull(store, rows);
+  return store;
+}
+
+let cursor = 0;
+function pull(store: DeviceStore, rows: Array<[string, ServerRow]>) {
+  store.applyPull({
+    sites: [SITE],
+    pages: [
+      {
+        site_id: SITE,
+        cursor: `c${++cursor}`,
+        rows: rows.map(([table, row]) => ({ table, row })),
+        more: false,
+      },
+    ],
+  });
+}
+
+function seeded(): DeviceStore {
+  return storeWith([
+    ["request", request(NEW, { created_at: "2026-12-04T09:00:00.000Z" })],
+    ["request", request(OLD, { created_at: "2026-12-03T07:38:00.000Z" })],
+    [
+      "request",
+      request(DONE, {
+        state: "rejected",
+        reject_reason: "Already fixed",
+        decided_at: "2026-12-04T08:00:00.000Z",
+        decided_by: "p",
+        decided_by_name: "Lena Okafor",
+      }),
+    ],
+    [
+      "media",
+      {
+        id: PHOTO,
+        site_id: SITE,
+        request_id: OLD,
+        work_order_id: null,
+        verified_at: "2026-12-03T07:39:00.000Z",
+        deleted_at: null,
+        purged_at: null,
+        version: 1,
+        field_versions: {},
+      },
+    ],
+  ]);
+}
+
+describe("the phone's Requests section (#168)", () => {
+  it("shows only for a role that triages: hidden for everyone else", () => {
+    const store = seeded();
+    assert.equal(maysTriage(["Planner"]), true);
+    for (const role of [
+      "Supervisor",
+      "Technician",
+      "Viewer",
+      "Manager",
+      "Admin",
+    ] as const) {
+      assert.equal(maysTriage([role]), false, role);
+      assert.equal(requestsOf(store, SITE, [role], NOW, TZ), null, role);
+    }
+    // PR #310: the Inbox tab stays; a Planner always has it.
+    assert.ok(tabsFor(["Planner"]).some((t) => t.id === "inbox"));
+    assert.ok(!tabsFor(["Requester"]).some((t) => t.id === "inbox"));
+  });
+
+  it("lists waiting requests oldest first, with their photos", () => {
+    const store = seeded();
+    const section = requestsOf(store, SITE, ["Planner"], NOW, TZ);
+    assert.ok(section);
+    assert.deepEqual(
+      section.rows.map((r) => r.request.id),
+      [OLD, NEW],
+    );
+    assert.equal(section.toDecide, 2);
+    assert.deepEqual(section.rows[0]?.request.photos, [
+      { id: PHOTO, verified_at: "2026-12-03T07:39:00.000Z" },
+    ]);
+  });
+
+  it("queues a decision made offline, and it can be taken back until it goes", () => {
+    const store = seeded();
+    const id = store.command(
+      "request",
+      OLD,
+      decisionFields({ kind: "reject", reason: "  Already fixed " }),
+    );
+    // The command carries the trimmed reason, as `triageFields` gives it.
+    const [entry] = store.outbox();
+    assert.deepEqual(entry?.change.fields, {
+      kind: "reject",
+      reason: "Already fixed",
+    });
+    const section = requestsOf(store, SITE, ["Planner"], NOW, TZ);
+    const row = section?.rows.find((r) => r.request.id === OLD);
+    assert.equal(row?.queued?.change_id, id);
+    assert.equal(row?.queued?.decision.kind, "reject");
+    assert.equal(section?.toDecide, 1);
+    assert.ok(row?.queued && mayTakeBack(row.queued));
+    assert.equal(queuedState("saved_on_device"), "saved_on_device");
+    assert.equal(queuedState("sent"), "uploading");
+
+    assert.equal(store.withdraw(id), true);
+    const back = requestsOf(store, SITE, ["Planner"], NOW, TZ);
+    assert.equal(back?.rows.find((r) => r.request.id === OLD)?.queued, null);
+  });
+
+  it("drops a request once Hum's copy shows it decided", () => {
+    const store = seeded();
+    const id = store.command(
+      "request",
+      NEW,
+      decisionFields({ kind: "merge", work_order_id: WO }),
+    );
+    store.queueSaved();
+    store.markUploading([id]);
+    store.applyReceipts([
+      {
+        change_id: id,
+        outcome: "applied",
+        record_version: 2,
+        field_versions: {},
+        conflicts: [],
+      },
+    ]);
+    pull(store, [
+      [
+        "request",
+        request(NEW, {
+          state: "merged",
+          work_order_id: WO,
+          decided_by: "me",
+          decided_by_name: "Pia Planner",
+          decided_at: "2026-12-04T11:00:00.000Z",
+          version: 2,
+        }),
+      ],
+    ]);
+    const section = requestsOf(store, SITE, ["Planner"], NOW, TZ);
+    assert.deepEqual(
+      section?.rows.map((r) => r.request.id),
+      [OLD],
+    );
+  });
+
+  it("shows a decision someone made first as Needs review, with who decided (WO rule 21)", () => {
+    const store = seeded();
+    const id = store.command(
+      "request",
+      OLD,
+      decisionFields({
+        kind: "approve",
+        work_order_id: WO,
+        title: "Replace bearing",
+        work_type: "corrective",
+        urgency: "high",
+      }),
+    );
+    store.queueSaved();
+    store.markUploading([id]);
+    store.applyReceipts([
+      {
+        change_id: id,
+        outcome: "refused",
+        reason: "invalid",
+        detail: "request_decided",
+      },
+    ]);
+    pull(store, [
+      [
+        "request",
+        request(OLD, {
+          state: "merged",
+          work_order_id: WO,
+          decided_by: "lena",
+          decided_by_name: "Lena Okafor",
+          decided_at: "2026-12-04T10:00:00.000Z",
+          version: 2,
+        }),
+      ],
+    ]);
+
+    const inbox = inboxOf(store, SITE, ["Planner"]);
+    assert.equal(inbox.needsReview, 1);
+    const [item] = inbox.items;
+    assert.ok(item?.kind === "not_applied");
+    assert.equal(item.record?.name, "Grinding noise from the drive end.");
+    assert.deepEqual(item.decided, { state: "merged", by: "Lena Okafor" });
+    assert.equal(notAppliedTitle(item.refusal), "Your decision wasn’t applied");
+    assert.equal(
+      notAppliedReason(item.refusal, item.decided),
+      "Lena Okafor merged it into a work order before your decision reached Hum. The first decision stands.",
+    );
+    assert.equal(
+      decisionText(item.refusal.change.fields),
+      "Approve into a new work order: Replace bearing",
+    );
+    // No longer waiting, and not queued: it leaves the Requests section.
+    const section = requestsOf(store, SITE, ["Planner"], NOW, TZ);
+    assert.deepEqual(
+      section?.rows.map((r) => r.request.id),
+      [NEW],
+    );
+  });
+
+  it("names other refusals plainly", () => {
+    const store = seeded();
+    const id = store.command(
+      "request",
+      NEW,
+      decisionFields({ kind: "merge", work_order_id: WO }),
+    );
+    store.queueSaved();
+    store.markUploading([id]);
+    store.applyReceipts([
+      {
+        change_id: id,
+        outcome: "refused",
+        reason: "invalid",
+        detail: "request_work_order_locked",
+      },
+    ]);
+    const [item] = inboxOf(store, SITE, ["Planner"]).items;
+    assert.ok(item?.kind === "not_applied");
+    assert.equal(item.decided, null);
+    assert.match(
+      notAppliedReason(item.refusal, item.decided),
+      /Closed or Cancelled/,
+    );
+  });
+
+  it("offers open work orders to merge into, the asset's first", () => {
+    const order = (over: Partial<TriageOrder>): TriageOrder => ({
+      id: crypto.randomUUID(),
+      code: "WO-1",
+      title: "Work",
+      status: "approved",
+      priority: 3,
+      asset_id: null,
+      ...over,
+    });
+    const elsewhere = order({ code: "WO-2" });
+    const mine = order({ code: "WO-3", asset_id: MOTOR });
+    const closed = order({ status: "closed", asset_id: MOTOR });
+    assert.deepEqual(
+      mergeChoices([elsewhere, mine, closed], { asset_id: MOTOR }),
+      [mine, elsewhere],
+    );
+  });
+
+  it("sends exactly the fields the server reads", () => {
+    const decision = {
+      kind: "approve" as const,
+      work_order_id: WO,
+      title: " Bearing ",
+      work_type: "corrective" as const,
+      urgency: "normal" as const,
+    };
+    assert.deepEqual(decisionFields(decision), triageFields(decision));
+  });
+
+  it("keeps banned words out of its copy", () => {
+    const strings = (v: unknown): string[] =>
+      typeof v === "string"
+        ? [v]
+        : v && typeof v === "object"
+          ? Object.values(v).flatMap(strings)
+          : [];
+    assertNoBannedTerms([...strings(requestsCopy), ...rejectStarters]);
+  });
+});

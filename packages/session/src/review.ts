@@ -1,5 +1,7 @@
 import { conflictFieldLabel } from "./conflicts.ts";
 import { isObject } from "./parse.ts";
+import { isRequestState } from "./requests.ts";
+import { parseTriageDecision } from "./triage.ts";
 import {
   nextStatus,
   parseWorkOrderMove,
@@ -303,8 +305,37 @@ export function commandFields(
   );
 }
 
+const REQUEST_STATES = {
+  sent: "Sent",
+  approved: "Approved",
+  merged: "Merged",
+  rejected: "Rejected",
+} as const;
+
+const TRIAGE_STATES = {
+  approve: "approved",
+  merge: "merged",
+  reject: "rejected",
+} as const;
+
 export function wasNowOf(entry: ReviewDetail): WasNow[] {
   const was = entry.late_was;
+  if (entry.op === "command" && entry.table_name === "request") {
+    const decision = parseTriageDecision(entry.fields);
+    if (!decision) return [];
+    const rows: WasNow[] = [
+      {
+        field: "Request state",
+        was: isRequestState(was?.state) ? REQUEST_STATES[was.state] : null,
+        now: REQUEST_STATES[TRIAGE_STATES[decision.kind]],
+      },
+    ];
+    if (decision.kind === "approve")
+      rows.push({ field: "Title", was: null, now: decision.title });
+    if (decision.kind === "reject")
+      rows.push({ field: "Reason", was: null, now: decision.reason });
+    return rows;
+  }
   if (entry.op === "command" && entry.table_name === "work_order") {
     const change = parsePriorityChange(entry.fields);
     if (change) {

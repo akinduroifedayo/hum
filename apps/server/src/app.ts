@@ -54,6 +54,7 @@ import {
   parseReadinessCommand,
   parseRoleChange,
   parseTimeEntryInput,
+  parseTriageDecision,
   parseWorkOrderMove,
   type RequestSendError,
   SCHEDULE_REFUSALS,
@@ -74,6 +75,8 @@ import {
   type SiteRequestSettings,
   siteMediaChangesOf,
   siteRequestChangesOf,
+  TRIAGE_REFUSALS,
+  type TriageError,
   WORK_ORDER_REFUSALS,
   type WorkOrderError,
   type WorkOrderRefusal,
@@ -327,6 +330,17 @@ const NAMEPLATE_STATUS = {
   photo_invalid: 400,
   photo_too_large: 413,
 } as const satisfies Record<NameplateError["error"], ContentfulStatusCode>;
+
+/** A decision's answer: a refusal Hum holds by name is 409, like a stale command. */
+const TRIAGE_STATUS = {
+  not_found: 404,
+  role_refused: 403,
+  bad_request: 400,
+  invalid: 400,
+  id_taken: 409,
+  ...Object.fromEntries(TRIAGE_REFUSALS.map((r) => [r, 409])),
+  ...Object.fromEntries(WORK_ORDER_REFUSALS.map((r) => [r, 409])),
+} as Record<TriageError["error"], ContentfulStatusCode>;
 
 const REQUEST_SEND_STATUS = {
   invalid: 400,
@@ -1938,6 +1952,27 @@ export function createApp({
       return "error" in result
         ? requestsError(c, result)
         : c.json({ codes: result });
+    });
+
+    // Triage (#168): a Planner's decision, online only on the web.
+    app.post("/api/requests/:id/decision", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const id = c.req.param("id");
+      if (!UUID.test(id)) return c.json({ error: "not_found" }, 404);
+      const decision = parseTriageDecision(await readBody(c));
+      if (!decision) return c.json({ error: "bad_request" }, 400);
+      const result = await requests.decide(
+        who.identity.person_id,
+        id.toLowerCase(),
+        decision,
+      );
+      if ("error" in result)
+        return c.json(
+          result,
+          TRIAGE_STATUS[result.error as TriageError["error"]] ?? 404,
+        );
+      return c.json(result);
     });
 
     for (const kind of ["asset", "location"] as const)
