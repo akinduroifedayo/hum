@@ -102,7 +102,7 @@ Hum ships by pstack's **Shipping** and **Autopilot-full** playbooks (`poteto-mod
 1. **One owner** builds it, opens it (Opening a PR), babysits it (Babysit) and merges it. It doesn't hand back in between.
 2. **Tests pass on what lands.** GitHub Actions is billing-blocked, so the local gate is Hum's CI: `pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm build && pnpm test` against PostgreSQL 16, on the head that will land, posted on the PR with the SHA.
 3. **One independent verdict.** A fresh verifier that wrote none of the code runs the change the way a user would, on the surface it changes (web, or the server API), and posts `PASS`, `PASS+NOTES` or `FAIL` with the head SHA and the model that ran it. Green tests are not a verdict. Wording-only changes need no verifier.
-4. **The design lead reviews PRs that change screens.**
+4. **PRs labeled `formal-model`** (sync, status rules, stock, schedules) also run [verify-sync-model](.agents/skills/verify-sync-model/SKILL.md) on the head that will land. When the change reshapes code the model covers, run pstack `maintain-formal-verification-skill` first so the model describes the code as it is. Post the result with the SHA.
 5. **A verdict survives a rebase when `git patch-id` is unchanged** (Shipping step 3). A minor fix after the verdict gets one verifier at the new head, not a new full pass.
 6. **Merge** the verified PRs in order, one at a time (`gh pr merge --squash --match-head-commit <sha>`). Rebase first only when `main`'s new changes can affect the patch. Run the gate on `main` after merging, without holding up the next merge. A real failure on `main` stops merges until it's fixed.
 
@@ -113,9 +113,9 @@ A feature ticket that changes what people do on the phone (for example #157 crew
 ### Every milestone
 
 At each milestone end, before the milestone check:
-- run pstack `maintain-verification-skill` and `maintain-formal-verification-skill`;
+- run pstack `maintain-verification-skill`, and `maintain-formal-verification-skill` for any covered code that changed without a re-check;
 - run the **full verify-hum pass** across the milestone's features on web, iPhone and Pixel, as a swarm;
-- run the **formal sync model** ([verify-sync-model](.agents/skills/verify-sync-model/SKILL.md)) in full, extending it for any new state machine;
+- the **design lead runs one full design review** of the milestone's screens on web, iPhone and Pixel, in light and dark, against `DESIGN.md`; fixes land as follow-up PRs before the milestone closes;
 - the QA lead runs the milestone check against the spec's acceptance criteria.
 
 ### Machine limits (Ife, 2026-12-06)
