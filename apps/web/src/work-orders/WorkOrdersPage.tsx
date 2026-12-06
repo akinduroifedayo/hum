@@ -1,5 +1,6 @@
 import {
   type Action,
+  checkList,
   currentSite,
   hasDayAndShift,
   historyOf,
@@ -15,11 +16,13 @@ import {
   priorities,
   type ReadinessCheckName,
   readinessCheckLabels,
+  readinessCount,
   type Session,
   shownAt,
   siteDayTime,
   siteStepTime,
   stepperOf,
+  unmetChecks,
   urgencyLabels,
   type WorkOrder,
   type WorkOrderDetail,
@@ -55,7 +58,6 @@ import { readinessCopy } from "../readiness-copy.ts";
 import {
   mayChooseChecks,
   readinessRows,
-  readinessText,
   startPrompt,
 } from "../readiness-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -1522,6 +1524,10 @@ function StatusBlock({
 }) {
   const order = detail.work_order;
   const steps = stepperOf(order.status, detail.events);
+  const checked = order.status !== "complete" && !isLocked(order.status);
+  const unmet = unmetChecks(order.readiness);
+  const ready = unmet.length === 0;
+  const count = readinessCount(unmet.length, order.readiness.length);
   return (
     <section className="wo-status" aria-label={words.status}>
       <div className="wo-status-row">
@@ -1531,9 +1537,23 @@ function StatusBlock({
           {words.since(siteDayTime(order.status_since, timeZone))}
           {order.status === "closed" ? ` · ${words.locked}` : null}
         </span>
-        {isLocked(order.status) ? null : (
-          <span className="wo-since">· {readinessText(order)}</span>
-        )}
+        <div className="wo-readiness" aria-live="polite">
+          <span className="wo-status-label">{readinessCopy.heading}</span>
+          {checked ? (
+            <>
+              <span className={`wo-pill ${ready ? "is-clear" : "is-amber"}`}>
+                <Icon id={ready ? "check" : "warning"} size={12} />
+                {ready ? readinessCopy.ready : readinessCopy.notReady}
+              </span>
+              {count ? <span className="wo-since">{count}</span> : null}
+              {ready ? null : (
+                <span className="wo-since">{checkList(unmet)}</span>
+              )}
+            </>
+          ) : (
+            <span className="wo-since">— · {readinessCopy.notChecked}</span>
+          )}
+        </div>
       </div>
       <ol className="wo-stepper" aria-label={words.stepper}>
         {steps.map((step) => (

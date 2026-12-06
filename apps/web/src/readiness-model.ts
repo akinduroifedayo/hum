@@ -6,7 +6,6 @@ import {
   readinessCheckLabels,
   readinessChecks,
   readinessChoiceOpen,
-  readinessLine,
   readinessMarkAction,
   readinessMarkOpen,
   readinessNoteProblem,
@@ -32,11 +31,6 @@ export interface ReadinessRow {
   note: string | null;
   /** `mark` (Mark met), `unmark` (Set back to not met), or none for this person. */
   action: "mark" | "unmark" | null;
-}
-
-/** The line beside the status: `Ready`, or `Not ready: …` naming the unmet checks. */
-export function readinessText(order: Pick<WorkOrder, "readiness">): string {
-  return readinessLine(order.readiness);
 }
 
 function byLine(check: ReadinessCheck, timeZone: string): string | null {

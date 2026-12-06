@@ -143,7 +143,7 @@ const shown = (store: DeviceStore) => {
 };
 
 describe("readiness on the phone (#159)", () => {
-  it("reads Ready with no checks, Not ready naming the unmet ones, and nothing once locked", () => {
+  it("reads Ready with no checks, Not ready naming the unmet ones, and nothing once Complete or locked", () => {
     assert.equal(
       readinessLineOf({ readiness: [], status: "approved" }),
       "Ready",
@@ -155,10 +155,12 @@ describe("readiness on the phone (#159)", () => {
       }),
       "Not ready: Parts kitted, Permit or lockout",
     );
-    assert.equal(
-      readinessLineOf({ readiness: [check("parts_kitted")], status: "closed" }),
-      null,
-    );
+    for (const status of ["complete", "closed", "cancelled"] as const) {
+      assert.equal(
+        readinessLineOf({ readiness: [check("parts_kitted")], status }),
+        null,
+      );
+    }
   });
 
   it("lists each check with who and when, and gives Mark met only to its roles", () => {
