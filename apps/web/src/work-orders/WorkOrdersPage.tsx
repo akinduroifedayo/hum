@@ -971,7 +971,9 @@ function WorkOrderList({
                       {words.priority(w.priority)}
                     </td>
                     <td className="wo-row-type">{workTypeLine(w, subTypes)}</td>
-                    <td className="wo-row-type">
+                    <td
+                      className={`wo-row-type${needsDayAndShift(w) || hasDayAndShift(w) ? "" : " wo-muted-text"}`}
+                    >
                       {needsDayAndShift(w) ? (
                         <NeedsSchedule />
                       ) : (
@@ -1003,10 +1005,17 @@ function WorkOrderList({
                     <StatusPill status={w.status} />
                     <span className="wo-narrow-line">
                       <span className="wo-code">{rowCodes(w)}</span>
+                      <span aria-hidden="true">·</span>
                       {needsDayAndShift(w) ? (
                         <NeedsSchedule />
                       ) : (
-                        <span>{cells.dayAndShift}</span>
+                        <span
+                          className={
+                            hasDayAndShift(w) ? undefined : "wo-muted-text"
+                          }
+                        >
+                          {cells.dayAndShift}
+                        </span>
                       )}
                     </span>
                     <span className="wo-narrow-lead">{cells.lead}</span>
@@ -1207,7 +1216,13 @@ function WorkOrderSheet({
           <div>
             <dt>{words.dayAndShift}</dt>
             <dd>
-              {block.needsDayAndShift ? <NeedsSchedule /> : block.dayAndShift}
+              {block.needsDayAndShift ? (
+                <NeedsSchedule />
+              ) : hasDayAndShift(order) ? (
+                block.dayAndShift
+              ) : (
+                <span className="wo-muted-text">{block.dayAndShift}</span>
+              )}
               {mark("scheduled_day")}
               {mark("scheduled_shift_id")}
               {block.shiftLine ? (

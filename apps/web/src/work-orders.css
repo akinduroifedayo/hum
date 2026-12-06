@@ -202,6 +202,7 @@
   align-items: start;
   gap: var(--space-unit) var(--space-md);
   width: 100%;
+  min-height: 56px;
   padding: var(--space-md) var(--space-lg);
   box-sizing: border-box;
   border: 0;
@@ -1090,6 +1091,9 @@
   color: var(--text-muted);
   font-size: var(--type-meta-size);
 }
+.wo-muted-text {
+  color: var(--text-muted);
+}
 td.wo-muted {
   font-size: inherit;
 }
@@ -1145,6 +1149,7 @@ td.wo-muted {
   align-items: center;
   gap: 6px;
   color: var(--signal-amber-text);
+  font-size: var(--type-body-size);
   font-weight: 600;
   white-space: nowrap;
 }
