@@ -22,6 +22,8 @@ colors:
   hum-marigold-action: "#F5BD54"
   hum-porcelain-action: "#F7F3EC"
   hum-action-ink: "#1A1033"
+  web-focus-ink: "#17161B"
+  porcelain-hold: "#F4F2ED"
   cobalt-focus: "#1D4ED8"
   cobalt-dark: "#2563EB"
   cobalt-dark-ink: "#60A5FA"
@@ -75,6 +77,10 @@ typography:
     fontWeight: 500
     lineHeight: "15px"
     letterSpacing: "0.01em"
+  work-order-duration:
+    fontFamily: "'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
+    fontWeight: 600
+    fontFeature: "'tnum' 1"
   telemetry:
     fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
     fontSize: "14px"
@@ -194,7 +200,8 @@ Quiet Flow pairs anodized test-instrument precision with native mobile ergonomic
 - **Web shell:** a labelled `76px` Anodized Obsidian left sidebar (`#111317`) + Cool Alabaster Queue Tray (`#F2F3F6`) + Ceramic Work Sheet (`#FFFFFF`) + `30px` Obsidian Status Bar. No top bar, no floating nav plate.
 - **Native mobile:** `#F2F2F7` grouped daylight canvas + calibrated `#0B0D11` / `#151921` OLED dark, a job-first `Today` in priority order (`In progress` → `Next` → `On hold` → `Up next · by priority` → `Done`), floating pill tab bar with icons and labels + detached circular ink `+` on iOS, and Material 3 structural parity on Android.
 - **Sources of truth:**
-  - Chosen direction, interactive: `Shared/Hum/design/app-cleanup/prototype/route/index.html?level=quietflow&accent=hum` (picker: `prototype/index.html`).
+  - Approved finish: [WO-1039 phone and web standards](https://app.paper.design/file/01M96HMK7CMY7FN7RSHDDE2KW5/p-1-0), artboards `PHONE STANDARD · WO-1039` and `WEB REFINEMENT · WO-1039`. See [Approved work order reference screens](#approved-work-order-reference-screens-wo-1039) for the scope and evidence.
+  - Earlier direction, interactive: `Shared/Hum/design/app-cleanup/prototype/route/index.html?level=quietflow&accent=hum` (picker: `prototype/index.html`).
   - Quiet Flow v2 Paper (canonical feature boards): `https://app.paper.design/file/01M8VRSAAEZQM9P541T8T9117T`.
 
 **Key Characteristics:**
@@ -221,7 +228,7 @@ Quiet Flow pairs anodized test-instrument precision with native mobile ergonomic
 
 **The Violet budget.** Violet is wayfinding and brand, never meaning. Measured share of screen on the chosen column: `0.1%` average across 16 matched captures (`violet-share.json`).
 
-**Cobalt is a status colour, plus focus.** Cobalt stays only in the `Scheduled` and `In progress` status pills and as the focus ring (`2px` `#1D4ED8` / `#60A5FA`). Quiet Flow's cobalt back links, proposal strip and filled cobalt buttons are gone: back links are ink, and the AI proposal strip is a hairline row. **AI actions (`Confirm`, `Create draft`, `Apply move`) always use the standard secondary button** and keep the AI marker (the `Proposal` / `AI proposal from voice` label) so people can tell where the proposal came from (product lead's call, 2026-12-06: "Cobalt is status-only now").
+**Cobalt is limited to functional signals.** Work order `Scheduled`, `Planned` and `In progress` use neutral icon-and-label treatments in the approved work order reference. On light web work surfaces use a `2px` ink focus ring, `#17161B`, with a `2px` Porcelain (`#F4F2ED`) gap. Dark surfaces and the dark web sidebar use `2px` `#60A5FA`. Violet stays reserved for the Hum mark and selected navigation. Quiet Flow's cobalt back links, proposal strip and filled cobalt buttons are gone: back links are ink, and the AI proposal strip is a hairline row. **AI actions (`Confirm`, `Create draft`, `Apply move`) always use the standard secondary button** and keep the AI marker (the `Proposal` / `AI proposal from voice` label) so people can tell where the proposal came from (product lead's call, 2026-12-06: "Cobalt is status-only now").
 
 **The selected nav item is never colour alone.** The violet fill sits at `1.7:1` against the Obsidian sidebar, so the selected item also switches its icon and label to white `600` (unselected `#A3AAB5` `500`) and carries `aria-current="page"`.
 
@@ -244,6 +251,8 @@ Machined neutrals occupy >90% of every viewport so functional signals (`Cobalt`,
 | `--text-secondary` | `textSecondary` | `#4B5563` (`7.56:1` AAA) | `#D1D5DB` (`11.95:1` AAA) | Subtitles, step notes, metadata |
 | `--text-muted` | `textMuted` | `#636A75` (`5.46:1` AA) | `#9CA3AF` (`6.93:1` AA on `#151921`; `7.66:1` AAA on `#0B0D11` dock) | Eyebrows, timestamps, dock labels |
 | `--border-hairline` | `hairline` | `rgba(17,19,23,0.08)` | `rgba(255,255,255,0.08)` | Step dividers, rail rules, card strokes |
+| Web light focus | — | `#17161B` ring / `#F4F2ED` gap | Existing `#60A5FA` ring | `2px` ring, `2px` offset, `:focus-visible` on web work surfaces |
+| Hold sheet surface | — | `#F4F2ED` Porcelain on `#FFFFFF` web canvas | `#1C222D` slate on `#151921` web canvas | Hold sheet; use the approved phone artboards for native surfaces |
 | `--signal-focus` | `focus` | `#1D4ED8` (`6.70:1` AA) | `#2563EB` btn fill (`5.17:1` AA w/ white) / `#60A5FA` ink (`6.92:1` AA on `#151921`; `6.00:1` AA on `rgba(37,99,235,0.16)`) | Focus ring, active WO, AI confirm btn, dark CTA |
 | `--signal-clear` | `clear` / `clearText` | `#0F8A5F` UI (`4.36:1` AA-UI) / `#0B6E4B` on `#ECFDF5` (`5.96:1` AA) | `#34D399` (`7.74:1` AAA on `rgba(15,138,95,0.16)` over `#151921`; `9.16:1` on bare surface) | Readiness check met, `Pass`, `Kit ready`, `Synced`, `On time` PM |
 | `--signal-amber` | `amber` / `amberText` | `#C26D00` UI (`3.83:1` AA-UI) / `#9A5600` on `#FEF7EC` (`5.32:1` AA) | `#FBBF24` (`8.57:1` AAA on `rgba(194,109,0,0.18)` over `#151921`; `10.55:1` on bare surface) | `Not ready` check, `Saved on device`, `Queued`, `On hold`, `-1` stock, `Shortage`, `No cost`, `Late entry`, `Late` PM, `Warning` condition |
@@ -494,21 +503,31 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 ## Components
 
 ### Core Primitives
-- **Primary / AI Confirm / Secondary Buttons:** Primary (Marigold `#F5BD54` light / Porcelain `#F7F3EC` dark, `#1A1033` label, one per view, `34px` web / `50pt` in-list / `56pt` pinned on phones), AI `Confirm` / `Create draft` / `Apply move` (always the standard secondary, with the AI marker beside them; never cobalt, never the Marigold primary), Secondary (`#FFFFFF`/`#1C222D` + `1px` strong border). Every button implements default, hover (fine pointer only), `2px solid #1D4ED8` `outline-offset: 2px` focus-visible, `scale(0.97)` active, `45%` disabled, and inline loading states.
+- **Primary / AI Confirm / Secondary Buttons:** Primary (Marigold `#F5BD54` light / Porcelain `#F7F3EC` dark, `#1A1033` label, one per view, `34px` web / `50pt` in-list / `56pt` pinned on phones), AI `Confirm` / `Create draft` / `Apply move` (always the standard secondary, with the AI marker beside them; never cobalt, never the Marigold primary), Secondary (`#FFFFFF`/`#1C222D` + `1px` strong border). Every button implements default, hover (fine pointer only), `2px` focus-visible ring with `2px` offset (see *Hum accents* for web colours), `scale(0.97)` active, `45%` disabled, and inline loading states.
 - **Inputs & Segmented Controls:** `1px` strong border, `8px` radius, `34px` web / `44pt` mobile, inline `#D92D20` error message beneath (never tooltip-only). Segmented switches (`Details | Activity`, `Unlocked | Locked`, `US | Metric`) use a recessed tray track + elevated thumb. Dark: track `#0B0D11`, thumb `#1C222D` with a `rgba(255,255,255,0.08)` hairline, never the sheet colour `#151921` (on a dark sheet that hides which segment is chosen).
 
 ### Hold panel (work order on hold)
 
-One panel carries the whole hold. Web: the status block on the sheet (`--bg-elevated`, `1px` hairline, radius `12px`, padding `12px 14px`). Phone: the first inset group under the title.
+One panel carries the current hold. Use a hairline and `12px` radius on web, with Porcelain (`#F4F2ED`) in light and elevated slate (`#1C222D`) in dark. On phone use the inset group from the approved reference.
 
-1. Row: `On hold` amber pill (icon + word) left, the hold's age right in mono `--text-secondary` (`19 h 32 min`; `0 min` when just held).
-2. Reason: the hold-reason icon in `--signal-amber` + the reason in `row-title` (`Waiting for parts`).
-3. Since and who: `Since Tue 8 Dec, 13:40 · Dana Reyes, Team lead` in meta.
-4. The note in body `--text-secondary`, wrapping in full, never truncated.
-5. What Resume does, before the tap: `Resume returns it to In progress. Timers stay stopped.` (just held by you: `You put this on hold. Your timer stopped at 09:12.`).
-6. Readiness, only if a check is unmet, after a hairline: `▲ Not ready · Parts kitted · AF-220 back order` in `--signal-amber-text`.
+1. Lead with the amber `On hold` pill (hold icon and word). Right-align the labelled hold duration as a Geist Mono readout (`19 h 32 min`, or `0 min` when just held).
+2. Put the reason icon, reason, who and when on one line when space permits. Let metadata wrap with the reason at large text sizes or narrow widths.
+3. Inset the supplier or technician note on the reason's text lane. Wrap it in full. Omit the inset when there is no note.
+4. After a hairline, show the unmet readiness line with its icon, text and check count when known. Web retains the neutral stage track beneath it and the separate **Readiness checks** section below time worked.
 
-Amber appears only on the pill, the reason icon and the unmet-check line; everything else is ink. The current hold is not repeated in the phone's Activity. `Resume work` is never inside the panel: it is the pinned primary on phones and the sheet's action-row primary on web (the Marigold guard). On web the lifecycle stepper sits under the panel, with the current step in amber while on hold. After Resume the panel becomes an `In progress` pill + `Your timer is stopped · 1 h 40 min logged` + `Resumed by <name>. Each person starts their own timer.`, and Activity gains `Hold ended · <reason>` at the top. Label: `Resume work` (the status it returns to is stated in line 5).
+Place `Resume work` outside the sheet, in the phone's pinned bar or the web detail header. Put the consequence next to the action: `Back to In progress · both timers stay stopped`. It stays legible at text zoom and wraps with the action group when space is tight. Resume returns the order to `In progress` and leaves every timer stopped. Starting a timer is a separate action after Resume. After resuming, show the current status and the person's stopped timer, retain the existing Activity audit trail, announce the change and move focus to the new action.
+
+**Time worked** uses the approved per-person strip (C). Put `Timers stopped` beside the worked total while held, then one read-only row per technician with their full name, `(you)` for the viewer and a trailing duration. Use aligned, tabular Geist Mono digits for the worked total and durations. Held time remains in the hold sheet and is counted separately. Where any row becomes interactive, give it a `48pt` minimum hit target (`48dp` Android). Keep the hold presentation separate from historical Activity events.
+
+### Approved work order reference screens (WO-1039)
+
+Ife chose phone strip C and approved the refined web comparison on 2026-12-06, as relayed by the product lead. Both are in [Hum — Hero WO-1039](https://app.paper.design/file/01M96HMK7CMY7FN7RSHDDE2KW5/p-1-0).
+
+- **Phone:** `PHONE STANDARD · WO-1039`, light and dark, with matching edge-guide frames. Use the frosted chevron-and-`Today` pill, sync dot and label, and frosted round `More` control. Back and More are `40pt` visually with `48pt` hit areas. Retain the ID, Barlow title and equipment tile with the asset path. The outer margin is `16pt`, with a `24pt` icon lane and `12pt` gap to the text at `52pt`. Inset the same lanes by `16pt` within the hold sheet. Keep two Activity events visible above the pinned bar on the reference screen. `Resume work` and More use the `56pt` bar controls.
+- **Web:** `WEB REFINEMENT · WO-1039 · current / proposal · light + dark` is the approved board. Keep the `76px` labelled dark rail, list density, detail column and `Details` / `Activity` rail. Retain the stage track and Readiness checks. Use the white light canvas with a Porcelain hold sheet and the current slate dark canvas. Keep the current actions in the detail header with the Resume consequence beneath the button. Align the time total and per-person durations with the hold readout. Stamped IDs, neutral routine statuses and icon-and-word problem chips carry the phone finish to web.
+- **Evidence:** Both boards are static. The web comparison was visually checked at `1440 × 900` in light and dark with the Activity tab visible. Keyboard interaction, the Details tab's contents and narrower web widths remain unverified. At implementation, verify focus order, visible focus and no clipped controls or copy at narrower widths and large text. Apply existing responsive patterns and use matched light/dark captures at review.
+
+**Rollout ([#296](https://github.com/akinduroifedayo/hum/issues/296)).** Apply the approved standards to every built or drawn screen: token roles and generated outputs first, shared components and the labelled sidebar second, then screens in product order. Keep each feature's behavior and permissions. Draw screens in this direction before the builder implements future tickets, with empty, loading, error/offline and long-text states and the responsive behavior shown where applicable. Review the milestone together on web, iPhone and Pixel in light and dark, then land follow-up fixes before milestone close.
 
 ### Technician's list for today (#161): priority order, offline, start and time
 
@@ -582,17 +601,17 @@ Each screen answers its first question above the fold at `390pt` and `1440px`, l
 
 ### Refinement pass (Impeccable, Emil, UI/UX Pro Max; 2026-12-06)
 
-Ife asked for this pass on the approved direction (2026-12-06: "we can use impeccable emil skills and ui/ux promax to enhance and refine the picked direction"). It refines; it changes nothing above. Boards and findings: `Shared/Hum/design/app-cleanup/refine/`.
+Ife asked for this pass on the approved direction (2026-12-06: "we can use impeccable emil skills and ui/ux promax to enhance and refine the picked direction"). The approved WO-1039 references above govern where these earlier studies differ. Boards and findings: `Shared/Hum/design/app-cleanup/refine/`.
 
-- **Default pills go.** A tray or `Later today` row shows its start time in mono, not a `Scheduled` pill. Only exceptions get a pill (`On hold`, `Not ready · <reason>`, an overrun). Mixed lists where the status differs row to row (an asset's `Open work`: `Scheduled` and `Planned`) keep their pills.
+- **Default pills go.** A tray or `Later today` row shows its start time in mono, not a `Scheduled` pill. Only exceptions get a pill (`On hold`, `Not ready · <reason>`, an overrun). Mixed lists may retain neutral status labels with icons (for example `Scheduled` and `Planned`).
 - **Met readiness is silent.** No `Ready · All 4 met` strip or row of green ticks; the readiness line appears only when a check is unmet.
 - **Say it once.** No footer that repeats a count the tray or title already shows; a time appears once per row.
 - **Readings match their condition.** The reading, the overshoot and the delta take the condition's colour (amber for `Warning`, red only for `Stopped`), with its icon, in sentence case: `▲ +3.4 °C over the limit`, never `OVER LIMIT`.
 - **`Crit A` is a hairline mono chip** (SIG-02), never a filled ink chip.
 - **Planner web:** off-shift cells are plain hatch with a screen-reader-only `Off shift` label; readiness pips appear only on not-ready tiles.
 - **Mono readings** (`3 h 32 min`, `14 / 12 h`) use `word-spacing: -0.22em` so JetBrains Mono's wide space doesn't split the value; dates, the stepper and label/value lists keep normal spacing. Digits stay tabular.
-- **Press and hover:** rows and tray cards fill with `--bg-tray` at `0ms` on press and ease back over `150ms` `--ease-out` on release; hover only under `(hover: hover) and (pointer: fine)`. Every row, tab and sidebar item shows a `2px` focus ring (`#60A5FA` on the dark sidebar, cobalt elsewhere).
-- **Phone targets:** nav-bar icons (`Scan`, `More`) and the back link are `44pt`; the site chip is `36pt` tall inside a `44pt` hit area.
+- **Press and hover:** rows and tray cards fill with `--bg-tray` at `0ms` on press and ease back over `150ms` `--ease-out` on release; hover only under `(hover: hover) and (pointer: fine)`. Every keyboard-focusable row, tab and sidebar item shows the web focus treatment in *Hum accents*.
+- **Phone targets:** Work order header buttons use `48pt` hit areas, with `40pt` visual chrome on Back and More. See *Approved work order reference screens*.
 - **Field contrast:** light amber text is `#9A5600` on `#FEF7EC` (`5.32:1`); phone meta and second lines use `--text-secondary` (`#4B5563`, `7.56:1` on white), and the muted grey is `#5B626D`.
 
 ### Rules carried unchanged
@@ -614,7 +633,7 @@ Why: Ife sent the first #158 boards back on 2026-12-06 ("some of these are still
   - **Time:** `timer` (`brand/icons/timer.svg`) marks a running timer and each person's time.
   - The reason icon is `--signal-amber` only inside the hold panel and the `On hold` row; everywhere else icons are `currentColor` ink or `--text-secondary`.
 - **A category leads with its icon.** Rows of statuses, reasons, documents and checks start with the icon in a fixed `20px` slot so icons form one vertical lane; assets lead with the equipment tile (*Asset-tag ID chip, equipment icon tile, Hum mark*). Free text (notes, names) needs no icon. No recess tiles or plates: the icon sits on the row.
-- **The number a screen is about is a readout, not a sentence.** Time on hold, time worked, counts per reason: JetBrains Mono, tabular figures, `-0.22em` word spacing, `15px / 600` web rows, `17pt / 600` phone rows, and the hold panel's age at `15px` web / `16pt` phone right-aligned (`19 h 32 min`). Worked and held are always two labelled readouts side by side (`Time worked 3 h 32 min` · `On hold 22 h 10 min`), never one sentence and never one merged bar. Readouts never animate (*Motion*: hours and totals don't move); a running clock ticks once a minute and is never a live region.
+- **Operational durations use tabular readouts.** In the work order, use Geist Mono with aligned figures: hold duration in the hold sheet and worked durations in the per-person strip. Keep the labels and meanings separate. Readouts never animate. A running clock ticks once a minute and stays out of live regions.
 - **On hold everywhere, in one form.** Wherever a work order appears while held, it shows the amber `On hold` pill with the `hold` icon, then the reason (its icon and words), then who and when or the age, in that order: tray and list rows, the phone Today `On hold · N` row, the record's hold panel, planner tiles and the backlog, asset `Open work` rows, Conflict Inbox and search results. A surface too narrow for all three keeps pill + reason icon and puts the rest in the accessible name (`WO-1039, on hold, waiting for parts, since Tue 13:40`). The record shows the hold once, in the hold panel (*Hold panel*); Activity keeps its history.
 
 ### What this supersedes from #299 (Enamel plate)
@@ -1798,7 +1817,7 @@ Every board, DESIGN.md line and PR uses these people in these roles. A new board
 
 ### Don't:
 - **Don't** draw plates, cards in cards, tinted panels, violet headers or nameplates, timeline lanes, Now lines or coloured edges and side stripes.
-- **Don't** use Marigold as text, an icon, an outline or a status, or place it as a fill beside a status pill; don't use Violet, Marigold or Porcelain to mean a state, or a status colour as decoration. Cobalt is for `Scheduled`, `In progress` and focus only.
+- **Don't** use Marigold as text, an icon, an outline or a status, or place it as a fill beside a status pill; don't use Violet, Marigold or Porcelain to mean a state, or a status colour as decoration. Use the approved focus treatment and neutral routine status labels on work order surfaces.
 - **Don't** animate status, counts, hours, totals, clocks or list order; don't loop anything for attention; don't animate high-frequency actions (`⌘K`, `J/K`, `1/2`, tab switches); never `ease-in`, `scale(0)`, `transition: all` or box-shadow pulses.
 - **Don't** drop the status icon (the deutan rule), show a nav item or tab without its label, use a letter tile for the Hum mark, or set web text below `11px` or phone text below `12pt`.
 - **Don't** show a brand illustration, sample photo or AI image as an asset's picture, or a placeholder graphic when an asset has no picture (#298). Main photo, else type icon, else nothing.
