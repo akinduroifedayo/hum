@@ -18,7 +18,7 @@ import {
   withActor,
 } from "../src/records.ts";
 import { checkSchemaContract } from "../src/schema-contract.ts";
-import { freshDatabase } from "../src/testing.ts";
+import { dropDatabase, freshDatabase } from "../src/testing.ts";
 
 // Invented sample data only.
 const ADMIN = randomUUID();
@@ -196,15 +196,7 @@ describe("migration 0012 on a database with entries from before it", () => {
   });
   after(async () => {
     await older.end();
-    for (let waited = 0; waited < 5000; waited += 10) {
-      const { rowCount } = await pool.query(
-        "SELECT 1 FROM pg_stat_activity WHERE datname = $1",
-        [name],
-      );
-      if (rowCount === 0) break;
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    await pool.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+    await dropDatabase(pool, name);
     fs.rmSync(dir, { recursive: true, force: true });
     await close();
   });

@@ -421,7 +421,13 @@ export function SignedIn({
     () =>
       ready && mayReadRecords && siteId && store.current
         ? inboxOf(store.current, siteId, held, recentChoices.current, personId)
-        : { items: [], needsReview: 0, review: [], sent: [] },
+        : {
+            items: [],
+            needsReview: 0,
+            review: [],
+            sent: [],
+            discardOnly: false,
+          },
     [ready, mayReadRecords, siteId, revision, held.join(), personId],
   );
   const [thisDevice, setThisDevice] = useState("");

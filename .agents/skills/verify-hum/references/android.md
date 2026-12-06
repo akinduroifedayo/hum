@@ -1,6 +1,6 @@
 # Pixel 7 Emulator
 
-Headless: the emulator runs with `-no-window`, and `adb` with `uiautomator` reads the tree, taps and types. Never open Android Studio or another desktop app. One phone at a time: shut the iPhone down first.
+Headless: the emulator runs with `-no-window`, and `adb` with `uiautomator` reads the tree, taps and types. Never open Android Studio or another desktop app. One phone at a time, across every task on this Mac: the device lock covers create to cleanup, and the iPhone is shut down first.
 
 ## Prerequisites
 
@@ -51,7 +51,10 @@ node "$ROOT/checkout/.agents/skills/verify-hum/scripts/metro-release-proxy.mjs" 
 
 ## Device
 
+Run this whole session, from the device lock to its release, as one script through `SLOT_WHAT="verify-hum <PR> Pixel" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <script>` ([SKILL.md](../SKILL.md#3-drive)). Take the device lock first:
+
 ```sh
+node "$REPO/scripts/hum-lock.mjs" wait device "$HOLDER"
 adb_run start-server
 echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
   -n hum-verify-pixel-7 -d pixel_7 -k "<installed system image id>"
@@ -114,4 +117,5 @@ ad emu kill
 "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" delete avd -n hum-verify-pixel-7
 adb_run kill-server                                    # this run’s adb server only
 kill <metro pid> <proxy pid>                          # the pids you started, never by name
+node "$REPO/scripts/hum-lock.mjs" release device "$HOLDER"
 ```

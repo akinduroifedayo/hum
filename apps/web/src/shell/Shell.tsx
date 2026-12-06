@@ -274,8 +274,9 @@ export function Shell({
     },
     [setPage],
   );
-  // Requesters and Viewers have no Conflict Inbox (Foundation rule 14).
-  const mayInbox =
+  // Requesters and Viewers have no Conflict Inbox (Foundation rule 14),
+  // except to discard their own changes Hum didn't apply (WO rule 21).
+  const maySettle =
     conflictsProp !== undefined && mayHere(session, "settleOwnConflict");
   const conflicts = useConflicts({
     api: conflictsProp?.api,
@@ -283,6 +284,7 @@ export function Shell({
     online: sites.online,
     onSignedOut: sites.onSitesChanged,
   });
+  const mayInbox = maySettle || (conflicts.view?.refused.length ?? 0) > 0;
   const reviewCount =
     mayInbox && conflicts.view
       ? queueOf(conflicts.view, assetTypes.identity.personId, "everyone")
@@ -318,13 +320,13 @@ export function Shell({
           table,
           id,
         );
-        return found && (mayInbox ? found : { ...found, itemId: null });
+        return found && (maySettle ? found : { ...found, itemId: null });
       },
       fields: (table, id) =>
         fieldReviews(
           conflicts.view,
           assetTypes.identity.personId,
-          mayInbox,
+          maySettle,
           table,
           id,
         ),
@@ -337,6 +339,7 @@ export function Shell({
       conflicts.view,
       assetTypes.identity.personId,
       mayInbox,
+      maySettle,
       openInbox,
       reviewTarget,
       landed,

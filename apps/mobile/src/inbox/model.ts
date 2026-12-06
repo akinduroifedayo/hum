@@ -98,9 +98,12 @@ export interface Inbox {
   review: LateItem[];
   /** This person's own late entries: open ones, and ones decided this week. */
   sent: LateItem[];
+  /**
+   * The person may not settle clashes here (a Viewer or Requester): the
+   * Inbox holds only their own not applied changes, each with Discard only.
+   */
+  discardOnly: boolean;
 }
-
-const EMPTY: Inbox = { items: [], needsReview: 0, review: [], sent: [] };
 
 export const SENT_SHOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -391,9 +394,10 @@ export function lateOf(
 
 /**
  * The Conflict Inbox on this phone for one site (Foundation rule 14).
- * Requesters and Viewers have none. Clashes are the conflict rows this
- * person may see in full (their own, or everyone's for a Supervisor,
- * Manager or Admin); not applied items are this phone's own refused changes.
+ * Requesters and Viewers see only their own not applied changes, to discard
+ * (WO rule 21). Clashes are the conflict rows this person may see in full
+ * (their own, or everyone's for a Supervisor, Manager or Admin); not applied
+ * items are this phone's own refused changes.
  * A clash or late entry Hum settled with one of `recent` stays, so its
  * Undo can show.
  */
@@ -405,10 +409,10 @@ export function inboxOf(
   personId = "",
   now = Date.now(),
 ): Inbox {
-  if (!held.some((r) => can(r, "settleOwnConflict"))) return EMPTY;
+  const maySettle = held.some((r) => can(r, "settleOwnConflict"));
   const local = choices(store);
   const items: InboxItem[] = [];
-  for (const record of store.records("sync_conflict")) {
+  for (const record of maySettle ? store.records("sync_conflict") : []) {
     const conflict = parseConflictRow(record.data);
     if (!conflict?.detail || conflict.site_id !== siteId) continue;
     const choice =
@@ -438,6 +442,7 @@ export function inboxOf(
       change.table === "sync_conflict" &&
       refusal.reason === "settled_first"
     ) {
+      if (!maySettle) continue;
       const row = store.record("sync_conflict", change.record_id);
       const conflict = row ? parseConflictRow(row.data) : null;
       items.push({
@@ -466,6 +471,14 @@ export function inboxOf(
         : recordRef(store, change.table, change.record_id),
     });
   }
+  if (!maySettle)
+    return {
+      items,
+      needsReview: items.length,
+      review: [],
+      sent: [],
+      discardOnly: true,
+    };
   const late = lateItems(
     store,
     siteId,
@@ -482,6 +495,7 @@ export function inboxOf(
           (i.kind === "clash" && i.choice === null) || i.kind === "not_applied",
       ).length + late.review.filter((i) => i.decision === null).length,
     ...late,
+    discardOnly: false,
   };
 }
 
@@ -493,12 +507,16 @@ export type NotAppliedChoices =
 /**
  * A value that wasn't valid can be corrected and resent: the fields the
  * person entered that the Inbox can edit as text. Anything else (a field
- * they may not change, a record that's gone, a refused command or choice)
- * can only be discarded.
+ * they may not change, a record that's gone, a refused command or choice,
+ * or an Inbox that is discard only) can only be discarded.
  */
-export function notAppliedChoices(refusal: RefusedChange): NotAppliedChoices {
+export function notAppliedChoices(
+  refusal: RefusedChange,
+  mayCorrect = true,
+): NotAppliedChoices {
   const { change } = refusal;
   if (
+    !mayCorrect ||
     refusal.reason !== "invalid" ||
     (change.op !== "create" && change.op !== "update")
   )

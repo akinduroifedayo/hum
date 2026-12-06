@@ -6,6 +6,7 @@ import { refusalText } from "../locations/copy.ts";
 /** Every word the phone's Conflict Inbox shows (DESIGN.md "Conflict Inbox (#57)"). */
 export const inboxCopy = {
   section: "Needs review",
+  notAppliedYours: "Not applied · yours",
   needsReview: "Needs review",
   settledFirstPill: "Settled first by someone else",
   openRecord: (noun: string) => `Open ${noun}`,

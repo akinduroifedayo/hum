@@ -148,6 +148,41 @@ describe("the web Conflict Inbox (#76)", () => {
     });
   });
 
+  it("shows a Viewer only their own refusals, never a clash's values (#259)", () => {
+    const viewer = parseConflictsView({
+      open: [{ row: row("c2", SAM, false), record: null }],
+      refused: [
+        {
+          change_id: "refused-1",
+          site_id: SITE,
+          table_name: "location",
+          record_id: PUMP,
+          op: "update",
+          fields: { name: "Pump Room West" },
+          reason: "not_allowed",
+          received_at: "2026-12-04T10:20:00.000Z",
+          record: { code: record.code, name: record.name },
+        },
+      ],
+      settled_first: [],
+      may_settle_own: false,
+      sees_all: false,
+    });
+    const queue = queueOf(viewer, ME, "everyone");
+    assert.deepEqual(
+      queue.items.map((i) => [i.kind, i.id]),
+      [["not_applied", "refused-1"]],
+    );
+    assert.equal(queue.needsReview, 1);
+    assert.deepEqual(
+      fieldReviews(viewer, ME, false, "location", PUMP).map((f) => [
+        f.field,
+        f.inboxItemId,
+      ]),
+      [["name", null]],
+    );
+  });
+
   it("sends a choice with the version of Hum's value the person saw, and OK as an audited discard", () => {
     const [item] = queueOf(view(false), ME, "everyone").items;
     assert.ok(item?.kind === "clash");
