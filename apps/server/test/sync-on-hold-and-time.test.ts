@@ -399,6 +399,66 @@ test("offline time that overlaps a hold is kept exactly as entered and reads as 
   assert.equal(conflicts.rowCount, 0);
 });
 
+test("a delayed offline start is stopped at a historical hold after Resume and on Cancelled work after review", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const holdId = randomUUID();
+  const orderCommand = (fields: Record<string, Json>) =>
+    s.send(s.dana, {
+      table: "work_order",
+      record_id: s.order,
+      op: "command",
+      fields,
+    });
+  assert.equal(
+    (
+      await orderCommand({
+        kind: "hold",
+        from: "in_progress",
+        hold_id: holdId,
+        reason_key: "parts",
+        note: null,
+      })
+    ).outcome,
+    "applied",
+  );
+  assert.equal(
+    (await orderCommand({ kind: "resume", hold_id: holdId })).outcome,
+    "applied",
+  );
+  const startedAt = ago(30);
+  const delayed = (person: string) =>
+    s.time(
+      person,
+      { kind: "start", started_at: startedAt },
+      { made_offline: true },
+    );
+  assert.equal((await delayed(s.dana)).outcome, "applied");
+
+  await s.move(s.planner, "cancelled", "Unit replaced");
+  const late = await delayed(s.marco);
+  assert.equal(late.outcome, "late");
+  const decision = await s.send(s.supervisor, {
+    table: "sync_conflict",
+    record_id: lateId(late),
+    op: "command",
+    fields: { kind: "accept", seen: 0 },
+  });
+  assert.equal(decision.outcome, "applied");
+  await s.pastUndo();
+  const { status, time, holds } = await s.read();
+  assert.equal(status, "cancelled");
+  const sheet = timeSheet(time, holds, new Date().toISOString());
+  const stoppedAt = holds[0]?.started_at;
+  for (const person of [s.dana, s.marco]) {
+    const timer = sheet.people.find((p) => p.person_id === person);
+    assert.equal(timer?.running, null);
+    assert.deepEqual(timer?.stopped, { at: stoppedAt, hold_id: holdId });
+    assert.equal(timer?.intervals[0]?.started_at, startedAt);
+    assert.equal(timer?.intervals[0]?.ended_at, stoppedAt);
+  }
+});
+
 test("late offline time (after Close or Cancel, or after access ended) goes to the review queue whole, never refused; accepting files it as entered (WO rule 18)", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());
