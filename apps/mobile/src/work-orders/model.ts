@@ -598,14 +598,11 @@ export function planViewOf(
   };
 }
 
-/** A list row's plan line: the amber marker when it needs a day and shift, then the rest. */
 export interface PlanMeta {
   needsDayAndShift: boolean;
-  /** `Thu 3 Dec · Day shift · Lead Dana Reyes`, without the marker; null when only the marker shows. */
   text: string | null;
 }
 
-/** A list row's plan line; null with nothing planned. */
 export function planMeta(
   order: WorkOrderPlan & { status: string },
   schedule: PhoneSchedule,
@@ -771,22 +768,20 @@ export function shiftOptionsFor(
     .sort((a, b) => Number(b.works) - Number(a.works));
 }
 
-/**
- * Why the picked day and shift won't go together: an archived shift, or one
- * that's off that day, naming the runs it does work. Unchanged day and shift
- * stay silent so assignment-only edits still save after a shift is archived.
- */
 export function shiftDayNote(
   shifts: readonly SiteShift[],
   day: string,
   shiftId: string | null,
-  was?: Pick<WorkOrderPlan, "scheduled_day" | "scheduled_shift_id">,
+  options: {
+    changedFrom?: Pick<WorkOrderPlan, "scheduled_day" | "scheduled_shift_id">;
+  } = {},
 ): string | null {
   const d = day.trim();
+  const baseline = options.changedFrom;
   if (
-    was &&
-    d === (was.scheduled_day ?? "") &&
-    shiftId === was.scheduled_shift_id
+    baseline &&
+    d === (baseline.scheduled_day ?? "") &&
+    shiftId === baseline.scheduled_shift_id
   )
     return null;
   const picked = shifts.find((s) => s.id === shiftId);
@@ -803,19 +798,18 @@ export function shiftDayNote(
   return null;
 }
 
-/** Why the picked crew can't be saved: it was archived (silent when unchanged from `wasCrewId`). */
 export function crewNote(
   crews: readonly SiteCrew[],
   crewId: string | null,
-  wasCrewId?: string | null,
+  options: { changedFrom?: string | null } = {},
 ): string | null {
-  if (wasCrewId !== undefined && crewId === wasCrewId) return null;
+  if (options.changedFrom !== undefined && crewId === options.changedFrom)
+    return null;
   return crews.find((c) => c.id === crewId)?.archived_at
     ? words.crewArchived
     : null;
 }
 
-/** People to pick as lead or others: active, with a role that starts work; anyone already on it stays, marked gone. */
 export function workerChoices(
   people: readonly SitePerson[],
   keep: readonly string[],

@@ -270,7 +270,6 @@ export function Row({
   label: string;
   help?: string | null;
   error?: string | null;
-  /** Pair the error with the circle-bang icon (colour + icon + word). */
   errorIcon?: boolean;
   children: (control: {
     id: string;

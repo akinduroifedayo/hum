@@ -668,7 +668,6 @@ export function listPlanCells(
   };
 }
 
-/** Why the picked shift can't take this day, naming the runs it does work; null when it can. */
 export function offShiftReason(
   shiftId: string | null,
   day: string | null,
@@ -685,23 +684,23 @@ export function offShiftReason(
   );
 }
 
-/**
- * What the pick can't save as it stands, shown at once: an archived shift or
- * crew on a changed field, or a shift that's off the day picked. Unchanged
- * schedule/crew fields match `hum_work_order_plan_rules` so assignment-only
- * edits still save after a shift or crew is archived.
- */
+export type PlanChangeBaseline = Pick<
+  WorkOrderPlan,
+  "crew_id" | "scheduled_day" | "scheduled_shift_id"
+>;
+
 export function planFacts(
   plan: WorkOrderPlan,
   shifts: readonly SiteShift[],
   crews: readonly SiteCrew[],
-  was?: Pick<WorkOrderPlan, "crew_id" | "scheduled_day" | "scheduled_shift_id">,
+  options: { changedFrom?: PlanChangeBaseline } = {},
 ): PlanErrors {
-  const crewChanged = !was || plan.crew_id !== was.crew_id;
+  const baseline = options.changedFrom;
+  const crewChanged = !baseline || plan.crew_id !== baseline.crew_id;
   const scheduleChanged =
-    !was ||
-    plan.scheduled_day !== was.scheduled_day ||
-    plan.scheduled_shift_id !== was.scheduled_shift_id;
+    !baseline ||
+    plan.scheduled_day !== baseline.scheduled_day ||
+    plan.scheduled_shift_id !== baseline.scheduled_shift_id;
   const shift = shifts.find((s) => s.id === plan.scheduled_shift_id);
   const crew = crews.find((c) => c.id === plan.crew_id);
   const off = scheduleChanged
@@ -717,14 +716,12 @@ export function planFacts(
   };
 }
 
-/** One person to pick as lead or other: anyone already on the plan stays, marked when they no longer work here. */
 export interface PlanPerson {
   id: string;
   name: string;
   gone: boolean;
 }
 
-/** People to pick: the site's workers, then anyone on the plan who no longer works here, so they can be taken off. */
 export function planPeople(
   people: readonly SitePerson[],
   plan: Pick<WorkOrderPlan, "lead_id" | "assignee_ids">,
@@ -746,10 +743,6 @@ export function planPeople(
   ];
 }
 
-/**
- * The Shift field's quiet helper, so a Planner doesn't pick an off day blind:
- * `Day shift works Mon–Fri, 06:00–14:00`; null with no shift picked.
- */
 export function shiftPatternHelp(
   shiftId: string | null,
   shifts: readonly SiteShift[],
@@ -799,9 +792,9 @@ export function planErrors(
   shifts: readonly SiteShift[],
   status?: WorkOrderStatus,
   crews: readonly SiteCrew[] = [],
-  was?: Pick<WorkOrderPlan, "crew_id" | "scheduled_day" | "scheduled_shift_id">,
+  options: { changedFrom?: PlanChangeBaseline } = {},
 ): PlanErrors {
-  const facts = planFacts(plan, shifts, crews, was);
+  const facts = planFacts(plan, shifts, crews, options);
   if (Object.keys(facts).length > 0) return facts;
   switch (planProblem(plan, status)) {
     case "needs_schedule":

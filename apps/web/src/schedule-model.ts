@@ -265,19 +265,13 @@ export function previewOf(shift: SiteShift, today: string): PreviewCell[] {
   return shiftPreviewDays(shift, today, PREVIEW_DAYS).map(cellOf);
 }
 
-/** One page of the narrow strip (<768px): a Monday-to-Sunday week. */
 export interface ShiftWeek {
-  /** `Mon 7 – Sun 13 Dec`, or `Mon 28 Dec – Sun 3 Jan` across a month end. */
   range: string;
   cells: PreviewCell[];
   back: boolean;
   next: boolean;
 }
 
-/**
- * Week `page` of the narrow strip. Page 0 holds today; the pages cover the
- * same 14 days as the wide strip, and a page outside them is clamped.
- */
 export function shiftWeek(
   shift: SiteShift,
   today: string,

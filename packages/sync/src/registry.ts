@@ -171,8 +171,6 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     ops: [],
     writable: [],
   },
-  // A site's shifts and crews (#157), so a phone plans offline against them.
-  // Admins change them on the web only.
   {
     table: "site_shift",
     scope: "site_id",

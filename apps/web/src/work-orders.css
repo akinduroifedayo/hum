@@ -183,7 +183,6 @@
   color: var(--text-muted);
   font-size: 12px;
 }
-/* Narrow web (<768px) is one column: each work order is a two-line row. */
 .wo-narrow-rows {
   display: none;
   margin: 0;
@@ -1105,7 +1104,6 @@ td.wo-muted {
 .shell.is-compact .wo-plan-columns {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-/* Narrow web is one column: Day and shift, Lead, With, then Estimated duration. */
 @media (max-width: 767px) {
   .shell.is-compact .wo-plan-columns {
     grid-template-columns: minmax(0, 1fr);
@@ -1147,7 +1145,6 @@ td.wo-muted {
 .wo-plan-clear {
   justify-self: start;
 }
-/* Pick errors pair redline text with the circle-bang icon, under the field. */
 .at-error-icon,
 .wo-plan-error {
   display: flex;

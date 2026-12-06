@@ -244,7 +244,6 @@ export const workOrderCopy = {
   startTime: "Start time (optional)",
   startTimeHelp:
     "HH:MM, for example 07:30. Leave it empty if the shift is enough.",
-  /** `runs` from `workingRunsAround`: `Wed 9 – Sat 12`. */
   shiftOffDay: (shift: string, day: string, runs: readonly string[] = []) =>
     runs.length === 0
       ? `${shift} is off on ${day}.`

@@ -36,7 +36,6 @@
   padding: 0;
   list-style: none;
 }
-/* A plate: 12px radius, 16px padding, no border in light. */
 .sch-row {
   display: grid;
   gap: var(--space-sm);
@@ -59,7 +58,6 @@
   flex: 1;
   min-width: 0;
 }
-/* Below 768px the meta takes the card's width and the actions sit in one row under it. */
 @media (max-width: 767px) {
   .sch-row-head {
     flex-direction: column;
@@ -115,7 +113,6 @@
   padding: 0;
   list-style: none;
 }
-/* Neutral on purpose: colour is for status. The word carries the state. */
 .sch-cell {
   display: grid;
   justify-items: center;
@@ -139,7 +136,6 @@
   font-size: var(--type-body-size);
   font-weight: 600;
 }
-/* Below 768px the strip shows one week at a time behind a pager. */
 .sch-week {
   display: none;
   gap: var(--space-sm);

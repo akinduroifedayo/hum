@@ -1416,8 +1416,12 @@ function PlanScreen({
     form.day,
     order.scheduled_shift_id,
   );
-  const dayNote = shiftDayNote(shifts, form.day, form.shift_id, order);
-  const crewProblem = crewNote(crews, form.crew_id, order.crew_id);
+  const dayNote = shiftDayNote(shifts, form.day, form.shift_id, {
+    changedFrom: order,
+  });
+  const crewProblem = crewNote(crews, form.crew_id, {
+    changedFrom: order.crew_id,
+  });
   // Scheduled work, or work moving there, keeps a day and a shift (WO rule 7).
   const status = schedule ? "scheduled" : order.status;
   const submit = () => {
@@ -2055,7 +2059,6 @@ function Group({
   );
 }
 
-/** Amber with a triangle and the words, for a value that needs someone to act (colour + icon + word). */
 function Warning({
   type,
   children,
@@ -2112,7 +2115,6 @@ function Fact({
   label: string;
   value: string;
   sub?: string | null;
-  /** A value that needs someone to act, such as `Needs a day and shift`. */
   warn?: boolean;
 }) {
   const { colors } = useShell();

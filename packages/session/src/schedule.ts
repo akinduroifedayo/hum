@@ -199,7 +199,6 @@ export function shiftPreviewDays(
 
 const RUN_SEARCH_DAYS = 28;
 
-/** `Wed 9`, with the month only when it isn't `day`'s: `Mon 30 Nov`. */
 function dayNear(of: string, day: string): string {
   const label = dayLabel(of);
   return of.slice(0, 7) === day.slice(0, 7)
@@ -312,8 +311,6 @@ export function siteWorkers<P extends SitePerson>(people: readonly P[]): P[] {
     .filter((p) => p.active && p.roles.some((r) => WORKER_ROLES.includes(r)))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
-
-// Inputs from setup.
 
 export interface ShiftInput {
   name: string;
@@ -442,8 +439,6 @@ export function normaliseShift<T extends Partial<ShiftInput>>(input: T): T {
   }
   return out;
 }
-
-// Reading rows.
 
 const text = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const id = (v: unknown): string | null =>
@@ -580,8 +575,6 @@ export function parseScheduleError(body: unknown): ScheduleError | null {
     };
   return null;
 }
-
-// A work order's plan.
 
 export const planFields = [
   "lead_id",

@@ -471,7 +471,6 @@ function StripCells({
   );
 }
 
-/** The next 14 days; below 768px one week at a time behind a pager. */
 function ShiftStrip({ shift, today }: { shift: SiteShift; today: string }) {
   const [page, setPage] = useState(0);
   const week = shiftWeek(shift, today, page);

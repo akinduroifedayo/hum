@@ -100,7 +100,6 @@ describe("shift rotations (#157, Sites rule 10)", () => {
       "Mon 30 Nov – Fri 4",
       "Mon 7 – Fri 11",
     ]);
-    // Before it takes effect there is no run behind.
     assert.deepEqual(workingRunsAround(nightShift, "2026-11-29"), [
       "Tue 1 Dec – Fri 4 Dec",
     ]);

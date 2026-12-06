@@ -211,7 +211,6 @@ export function WorkOrdersPage({
     const asset = w.asset_id ? assetById.get(w.asset_id) : undefined;
     return asset?.code ?? placeText(w);
   };
-  /** A narrow list row's codes: the work order's, then its asset's or place's. */
   const rowCodes = (w: WorkOrder) => {
     const asset = w.asset_id ? assetById.get(w.asset_id) : undefined;
     const place = asset?.code ?? placeById.get(w.location_id)?.code;
@@ -681,7 +680,6 @@ function StatusPill({ status }: { status: WorkOrderStatus }) {
   );
 }
 
-/** Scheduled before WO rule 7 with no day and shift: amber, a triangle and the words. */
 function NeedsSchedule() {
   return (
     <span className="wo-needs-schedule">
@@ -990,7 +988,6 @@ function WorkOrderList({
               })}
             </tbody>
           </table>
-          {/* Below 768px the table becomes two-line rows (narrow web is one column). */}
           <ul className="wo-narrow-rows">
             {rows.map((w) => {
               const cells = listPlanCells(w, plan);

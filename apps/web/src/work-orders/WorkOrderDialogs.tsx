@@ -1134,13 +1134,11 @@ function PlanDialog({
     (c) => c.archived_at === null || c.id === order.crew_id,
   );
   const choices = shiftChoices(context.shifts, plan.scheduled_day);
-  // An archived shift already on the order stays listed so unchanged assignments save.
   const archivedShift = context.shifts.find(
     (s) => s.id === order.scheduled_shift_id && s.archived_at !== null,
   );
   const formRef = useRef<HTMLDivElement>(null);
   const [submits, setSubmits] = useState(0);
-  // Focus moves to the first error on submit.
   useEffect(() => {
     if (submits === 0) return;
     formRef.current
@@ -1154,12 +1152,11 @@ function PlanDialog({
     context.shifts,
     scheduling ? "scheduled" : order.status,
     context.crews,
-    order,
+    { changedFrom: order },
   );
-  // An off-shift or archived pick on a changed field shows at once: it's a fact, not a typo.
   const shown = tried
     ? errors
-    : planFacts(plan, context.shifts, context.crews, order);
+    : planFacts(plan, context.shifts, context.crews, { changedFrom: order });
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);

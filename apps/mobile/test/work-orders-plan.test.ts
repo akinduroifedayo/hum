@@ -340,9 +340,12 @@ describe("assign and schedule on the phone (#157)", () => {
       "This shift was archived. Pick another.",
     );
     const was = { scheduled_day: "2026-12-03", scheduled_shift_id: DAY };
-    assert.equal(shiftDayNote(archivedShifts, "2026-12-03", DAY, was), null);
     assert.equal(
-      shiftDayNote(archivedShifts, "2026-12-04", DAY, was),
+      shiftDayNote(archivedShifts, "2026-12-03", DAY, { changedFrom: was }),
+      null,
+    );
+    assert.equal(
+      shiftDayNote(archivedShifts, "2026-12-04", DAY, { changedFrom: was }),
       "This shift was archived. Pick another.",
     );
     const archivedCrews = crewsOf(phone(), SITE).map((c) => ({
@@ -353,9 +356,12 @@ describe("assign and schedule on the phone (#157)", () => {
       crewNote(archivedCrews, CREW_A),
       "This crew was archived. Pick another.",
     );
-    assert.equal(crewNote(archivedCrews, CREW_A, CREW_A), null);
     assert.equal(
-      crewNote(archivedCrews, CREW_A, null),
+      crewNote(archivedCrews, CREW_A, { changedFrom: CREW_A }),
+      null,
+    );
+    assert.equal(
+      crewNote(archivedCrews, CREW_A, { changedFrom: null }),
       "This crew was archived. Pick another.",
     );
   });

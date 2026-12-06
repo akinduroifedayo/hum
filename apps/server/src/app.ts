@@ -1381,7 +1381,6 @@ export function createApp({
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
-    // Crews and shifts (#157): read by the site's readers, changed by an Admin.
     const scheduleError = (c: Context, error: ScheduleError) =>
       c.json(error, SCHEDULE_STATUS[error.error]);
     const scheduleRecord = async (c: Context) => {

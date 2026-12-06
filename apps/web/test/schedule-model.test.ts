@@ -190,7 +190,6 @@ describe("the shift row and its preview", () => {
   });
 
   it("pages the narrow strip a Monday-to-Sunday week at a time over the same 14 days", () => {
-    // Thu 3 Dec: the 14 days run to Wed 16 Dec, across three weeks.
     const first = shiftWeek(dayShift, "2026-12-03", 0);
     assert.equal(first.range, "Mon 30 Nov – Sun 6 Dec");
     assert.deepEqual(
@@ -223,7 +222,6 @@ describe("the shift row and its preview", () => {
   });
 
   it("keeps a week on the pages it has, and names both months across a month end", () => {
-    // Mon 30 Nov: 14 days are exactly two weeks.
     assert.equal(shiftWeek(dayShift, "2026-11-30", 1).next, false);
     assert.equal(
       shiftWeek(dayShift, "2026-11-30", 5).range,

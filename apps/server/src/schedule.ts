@@ -60,9 +60,7 @@ export interface ScheduleService {
 }
 
 interface Versioned {
-  /** The version the person saw; another Admin's save in between is refused. */
   version: number;
-  /** True archives, false restores. */
   archived?: boolean;
 }
 export type ShiftChange = Partial<ShiftInput> & Versioned;
@@ -226,8 +224,6 @@ export function createScheduleService({
         const refused = await current(tx, "site_shift", siteId, id, version);
         if (refused) return refused;
         const was = await readShift(tx.client, id);
-        // The shift as it would be, so an edit that leaves the days alone
-        // (an archive, a rename) keeps them.
         const whole = normaliseShift({
           name: was.name,
           start_time: was.start_time,
@@ -240,7 +236,6 @@ export function createScheduleService({
         });
         const problem = shiftProblem(whole);
         if (problem) return { error: "invalid", ...problem };
-        // Only what changed, so the trail shows only that.
         const changes = Object.fromEntries(
           Object.entries(whole).filter(
             ([k, v]) =>
@@ -294,8 +289,6 @@ export function createScheduleService({
     },
   };
 }
-
-// Request bodies.
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

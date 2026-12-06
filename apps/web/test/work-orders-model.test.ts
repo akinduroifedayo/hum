@@ -711,7 +711,6 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
       offShiftReason(dayShift.id, "2026-12-06", view.shifts),
       "Day shift is off on Sun 6 Dec. It works Mon 30 Nov – Fri 4 and Mon 7 – Fri 11.",
     );
-    // Night works 4 on / 4 off from Tue 1 Dec: on 1–4, off 5–8, on 9–12.
     assert.equal(
       offShiftReason(nightShift.id, "2026-12-05", view.shifts),
       "Night shift is off on Sat 5 Dec. It works Tue 1 – Fri 4 and Wed 9 – Sat 12.",
@@ -721,7 +720,6 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
       offShiftReason(nightShift.id, "2026-12-07", view.shifts),
       "Night shift is off on Mon 7 Dec. It works Tue 1 – Fri 4 and Wed 9 – Sat 12.",
     );
-    // An archived shift gets the archived error instead, from planFacts.
     const archived = { ...nightShift, archived_at: "2026-12-01T00:00:00Z" };
     assert.equal(offShiftReason(archived.id, "2026-12-07", [archived]), null);
     const choices = shiftChoices(view.shifts, "2026-12-07");
@@ -765,21 +763,21 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
     };
     assert.deepEqual(planFacts(plan, shifts, oldCrews), both);
     assert.deepEqual(planErrors(plan, shifts, "scheduled", oldCrews), both);
-    // Assignment-only edits keep saving when an already-set shift or crew is archived (hum_work_order_plan_rules).
     const changedLead = { ...plan, lead_id: DANA };
-    assert.deepEqual(planFacts(changedLead, shifts, oldCrews, plan), {});
     assert.deepEqual(
-      planErrors(changedLead, shifts, "scheduled", oldCrews, plan),
+      planFacts(changedLead, shifts, oldCrews, { changedFrom: plan }),
       {},
     );
-    // Changing the day, shift or crew brings the archived or off-shift check back.
     assert.deepEqual(
-      planFacts(
-        { ...plan, scheduled_day: "2026-12-08" },
-        shifts,
-        oldCrews,
-        plan,
-      ),
+      planErrors(changedLead, shifts, "scheduled", oldCrews, {
+        changedFrom: plan,
+      }),
+      {},
+    );
+    assert.deepEqual(
+      planFacts({ ...plan, scheduled_day: "2026-12-08" }, shifts, oldCrews, {
+        changedFrom: plan,
+      }),
       { shift: "This shift was archived. Pick another." },
     );
     assert.deepEqual(
@@ -787,7 +785,7 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
         { ...plan, crew_id: CREW_B },
         shifts,
         [...oldCrews, { ...crewA, id: CREW_B, archived_at: gone }],
-        plan,
+        { changedFrom: plan },
       ),
       { crew: "This crew was archived. Pick another." },
     );
@@ -795,7 +793,10 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
       shift:
         "Night shift is off on Mon 7 Dec. It works Tue 1 – Fri 4 and Wed 9 – Sat 12.",
     });
-    assert.deepEqual(planFacts(changedLead, view.shifts, crews, plan), {});
+    assert.deepEqual(
+      planFacts(changedLead, view.shifts, crews, { changedFrom: plan }),
+      {},
+    );
     assert.deepEqual(planFacts(emptyPlan, view.shifts, crews), {});
   });
 
