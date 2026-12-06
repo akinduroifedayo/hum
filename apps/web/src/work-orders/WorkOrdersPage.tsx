@@ -211,6 +211,12 @@ export function WorkOrdersPage({
     const asset = w.asset_id ? assetById.get(w.asset_id) : undefined;
     return asset?.code ?? placeText(w);
   };
+  /** A narrow list row's codes: the work order's, then its asset's or place's. */
+  const rowCodes = (w: WorkOrder) => {
+    const asset = w.asset_id ? assetById.get(w.asset_id) : undefined;
+    const place = asset?.code ?? placeById.get(w.location_id)?.code;
+    return [codeOf(w), place].filter(Boolean).join(" · ");
+  };
 
   const open = (id: string) => {
     setSelected(id);
@@ -355,6 +361,7 @@ export function WorkOrdersPage({
           online={online}
           filterRef={filterRef}
           placeText={placeText}
+          rowCodes={rowCodes}
           plan={plan}
           mayCreate={mayCreate}
           onShow={setShown}
@@ -750,6 +757,7 @@ function WorkOrderList({
   online,
   filterRef,
   placeText,
+  rowCodes,
   plan,
   mayCreate,
   onShow,
@@ -776,6 +784,7 @@ function WorkOrderList({
   online: boolean;
   filterRef: RefObject<HTMLInputElement | null>;
   placeText: (w: WorkOrder) => string;
+  rowCodes: (w: WorkOrder) => string;
   plan: PlanContext;
   mayCreate: boolean;
   onShow: (view: WorkOrderView) => void;
@@ -979,6 +988,34 @@ function WorkOrderList({
               })}
             </tbody>
           </table>
+          {/* Below 768px the table becomes two-line rows (narrow web is one column). */}
+          <ul className="wo-narrow-rows">
+            {rows.map((w) => {
+              const cells = listPlanCells(w, plan);
+              return (
+                <li key={w.id}>
+                  <button
+                    type="button"
+                    className="wo-narrow-row"
+                    onClick={() => onOpen(w.id)}
+                  >
+                    <span className="wo-narrow-title">{w.title}</span>
+                    <StatusPill status={w.status} />
+                    <span className="wo-narrow-line">
+                      <span className="wo-code">{rowCodes(w)}</span>
+                      {needsDayAndShift(w) ? (
+                        <NeedsSchedule />
+                      ) : (
+                        <span>{cells.dayAndShift}</span>
+                      )}
+                    </span>
+                    <span className="wo-narrow-lead">{cells.lead}</span>
+                  </button>
+                  <ReviewBadge table="work_order" id={w.id} />
+                </li>
+              );
+            })}
+          </ul>
           <p className="wo-list-foot">
             {words.listFooter(rows.length, counts.total, shown === "open")}
           </p>
