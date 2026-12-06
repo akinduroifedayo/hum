@@ -524,11 +524,15 @@ export const shadows = {
 const tempo = {
   instant: 0,
   press: 120,
+  label: 150,
   quick: 200,
   base: 280,
   open: 320,
+  back: 240,
   slow: 500,
   reveal: 900,
+  /** Exits run at this share of their entry duration. */
+  exitRatio: 0.75,
 } as const;
 
 /** Expo / Reanimated springs (`r9/handoff/motion-spec.json`). */
@@ -542,7 +546,7 @@ const springs = {
     dismissVelocityPxPerS: 500,
   },
   drop: { duration: 280, dampingRatio: 0.9 },
-  slideToCompleteSnapBack: {
+  snapBack: {
     duration: 300,
     dampingRatio: 0.85,
     commitAt: 0.82,
@@ -556,13 +560,21 @@ export const motion = {
   easeDrawer: "cubic-bezier(0.32, 0.72, 0, 1)",
   tempo,
   springs,
-  lift: { duration: 150, scale: 1.03, dragRotateDeg: -2 },
+  lift: { duration: 150, scale: 1.03, rotateDeg: -2 },
+  drop: {
+    colourBack: 200,
+    placeholderCollapse: { duration: 200, toScale: 0.94 },
+  },
   openRecord: {
     duration: tempo.open,
+    whiteToViolet: 160,
     contentFade: 160,
     contentDelay: 80,
-    back: 240,
+    oldScreenOut: 120,
+    back: tempo.back,
+    swipeBackCommit: 0.4,
   },
+  toast: { in: 200, out: 150, holdMs: 4000, replaceDelay: 80 },
   pressDuration: tempo.press,
   pressScale: 0.97,
   popoverDuration: tempo.quick,
