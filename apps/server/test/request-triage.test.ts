@@ -6,6 +6,10 @@ import {
   approvePreview,
   criticalityOf,
   defaultPrioritySetting,
+  parsePersonWithLink,
+  parsePhoneSignIn,
+  parseReviewRow,
+  wasNowOf,
 } from "@hum/session";
 import { count, type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
@@ -374,6 +378,97 @@ describe("triage from a phone (#168, WO rule 21)", () => {
     assert.equal(order.status, "approved");
     assert.equal(order.urgency, "low");
     assert.ok(Date.now() - order.target_from.getTime() > 3_000_000);
+  });
+
+  it("keeps a restored Planner's pending approval for the Supervisor to review", async () => {
+    const id = await sent();
+    const planner = await h.person("Restored Planner");
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: planner,
+        roles: ["Planner"],
+      }),
+    );
+    const phone = await h.signIn(planner);
+    const { access } = await h.httpTransport(phone.token).pull({ cursors: {} });
+    const fields = approve();
+    const pending = {
+      change_id: randomUUID(),
+      table: "request",
+      record_id: id,
+      site_id: site,
+      op: "command" as const,
+      fields,
+      base: {},
+      made_at: new Date().toISOString(),
+      made_offline: true,
+      access,
+    };
+
+    const personPath = `/api/people/${planner}`;
+    assert.equal(
+      (await call("admin", "POST", `${personPath}/end-access`)).status,
+      200,
+    );
+    const restored = await call("admin", "POST", `${personPath}/restore`);
+    assert.equal(restored.status, 200);
+    const { link } = parsePersonWithLink(restored.body);
+    const activated = await call("admin", "POST", `/api/links/${link.token}`, {
+      password: "restored sample password",
+      client: "phone",
+      device_id: phone.device_id,
+    });
+    assert.equal(activated.status, 200);
+    const { token } = parsePhoneSignIn(activated.body);
+    const {
+      receipts: [receipt],
+    } = await h.httpTransport(token).push({ changes: [pending] });
+    assert.equal(receipt?.outcome, "late");
+
+    const queue = await call(
+      "supervisor",
+      "GET",
+      `/api/sites/${site}/conflicts`,
+    );
+    assert.equal(queue.status, 200);
+    const item = queue.body.review.find(
+      ({ row }: { row: { id: string } }) => row.id === receipt.review_id,
+    );
+    const entry = parseReviewRow(item?.row);
+    assert.ok(entry?.detail);
+    assert.equal(entry.late_reason, "access_ended");
+    assert.deepEqual(wasNowOf(entry), [
+      { field: "Request state", was: "Sent", now: "Approved" },
+      { field: "Title", was: null, now: fields.title },
+    ]);
+    assert.equal(item.record.state, "sent");
+    assert.equal(
+      await count(
+        h.pool,
+        "SELECT count(*) AS n FROM work_order WHERE id = $1",
+        [fields.work_order_id],
+      ),
+      0,
+    );
+
+    const {
+      receipts: [reviewed],
+    } = await h.httpTransport(tokens.supervisor as string).push({
+      changes: [
+        {
+          change_id: randomUUID(),
+          table: "sync_conflict",
+          record_id: receipt.review_id,
+          site_id: site,
+          op: "command",
+          fields: { kind: "accept", seen: item.record.version },
+          base: {},
+          made_at: new Date().toISOString(),
+        },
+      ],
+    });
+    assert.equal(reviewed?.outcome, "applied", JSON.stringify(reviewed));
   });
 
   it("refuses a decision from a phone whose roles don't triage", async () => {
