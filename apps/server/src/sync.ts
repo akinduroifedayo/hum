@@ -21,6 +21,8 @@ import {
   type LateReason,
   newAssetDowntimeOf,
   parseAssetCommand,
+  parseCloseOutChanges,
+  parseCloseOutCommand,
   parseConflictCommand,
   parseDowntimeCommand,
   parseFlagCommand,
@@ -70,6 +72,7 @@ import {
   readNewAsset,
 } from "./assets.ts";
 import type { Identity } from "./auth.ts";
+import { applyCloseOutCommand, checkCloseOutEdit } from "./close-out.ts";
 import {
   conflictVisibility,
   holdUndo,
@@ -391,6 +394,8 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
   "work_order",
   // Time is never refused for arriving late: it waits in review (#158).
   "work_order_time",
+  // A close-out typed after Close or Cancel waits in review too (#162).
+  "work_order_closeout",
 ]);
 
 interface RecordCommand {
@@ -446,6 +451,37 @@ function recordCommand(
       }
     );
   }
+  if (table === "work_order_closeout") {
+    const command = parseCloseOutCommand(fields);
+    return (
+      command && {
+        kind: command.kind,
+        apply: async (tx, person, id, site, at) => {
+          const done = await applyCloseOutCommand(
+            tx,
+            person,
+            id,
+            command,
+            site,
+            at,
+          );
+          if ("error" in done) return done;
+          const row = await tx.client.query<
+            Pick<RecordFields, "version" | "field_versions">
+          >(
+            "SELECT version, field_versions FROM work_order_closeout WHERE id = $1",
+            [id],
+          );
+          return {
+            row: row.rows[0] as Pick<
+              RecordFields,
+              "version" | "field_versions"
+            >,
+          };
+        },
+      }
+    );
+  }
   if (table === "work_order") {
     const command =
       parseWorkOrderMove(fields) ??
@@ -468,6 +504,12 @@ const COMMAND_SHOWS: Record<string, readonly string[]> = {
   asset_downtime: ["stopped_at", "restarted_at"],
   request: ["state"],
   work_order: ["status", "priority", "readiness"],
+  work_order_closeout: [
+    "confirmed_at",
+    "confirmed_for",
+    "confirm_reason",
+    "confirm_note",
+  ],
 };
 
 const UUID_TEXT =
@@ -671,6 +713,11 @@ export function createSyncService({
         conflicts: [],
       };
     }
+    if (
+      entry.table === "work_order_closeout" &&
+      (change.op === "create" || change.op === "update")
+    )
+      return closeOutEdit(tx, who, entry, change);
     if (change.op === "create") {
       const given =
         entry.table === "work_order" ? await workOrderGiven(tx, change) : {};
@@ -784,6 +831,67 @@ export function createSyncService({
       outcome: "applied",
       record_version: 1,
       field_versions: {},
+      conflicts: [],
+    };
+  }
+
+  /**
+   * Close-out fields typed on a phone (#162), judged by `checkCloseOutEdit`
+   * and stored as Hum keeps them. The close-out has its work order's id, so
+   * the first phone to send it makes it; a create that finds it made is an
+   * edit from no version seen, so a field someone else filled clashes in
+   * the Conflict Inbox instead of being overwritten (WO rule 19).
+   */
+  async function closeOutEdit(
+    tx: ActorTx,
+    who: Identity,
+    entry: SyncedTable,
+    change: Change,
+  ): Promise<Receipt> {
+    const changes = parseCloseOutChanges(change.fields);
+    if (!changes) return refuse(change, "invalid", "bad_request");
+    const checked = await checkCloseOutEdit(
+      tx,
+      who.person_id,
+      change.record_id,
+      changes,
+      change.site_id,
+    );
+    if ("error" in checked) return commandRefusal(change, checked);
+    const fields = checked.values as Record<string, Json>;
+    const found = await tx.client.query<{ row: JsonRow }>(
+      "SELECT to_jsonb(t) AS row FROM work_order_closeout t WHERE t.id = $1 FOR NO KEY UPDATE",
+      [change.record_id],
+    );
+    const row = found.rows[0]?.row;
+    if (row && change.op === "update")
+      return update(tx, who, entry, { ...change, fields }, row);
+    if (row) {
+      // A create saw no version: a field someone filled when they made it
+      // (version 1, which the record's field versions leave unnamed) counts
+      // as changed since.
+      const versions = { ...row.field_versions };
+      for (const field of Object.keys(fields))
+        if (row[field] !== null && versions[field] === undefined)
+          versions[field] = 1;
+      return update(
+        tx,
+        who,
+        entry,
+        { ...change, fields, base: {} },
+        { ...row, field_versions: versions },
+      );
+    }
+    const created = await createRecord(tx, entry.table, {
+      ...forDb(fields),
+      id: change.record_id,
+      site_id: change.site_id,
+    });
+    return {
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: created.version,
+      field_versions: created.field_versions,
       conflicts: [],
     };
   }
@@ -1328,7 +1436,9 @@ export function createSyncService({
       if (retiredAt) return { reason: "retired", at: retiredAt };
     }
     const orderId =
-      entry.table === "work_order" && change.op === "update"
+      (entry.table === "work_order" && change.op === "update") ||
+      (entry.table === "work_order_closeout" &&
+        (change.op === "create" || change.op === "update"))
         ? change.record_id
         : entry.table === "work_order_time" &&
             change.op === "create" &&
@@ -1386,7 +1496,11 @@ export function createSyncService({
     const record = found.rows[0];
     if (record && record.scope !== change.site_id)
       return refuse(change, "wrong_site");
-    if (record && change.op === "create")
+    if (
+      record &&
+      change.op === "create" &&
+      entry.table !== "work_order_closeout"
+    )
       return refuse(change, "invalid", "record_already_exists");
     const current = record?.row;
     const shown =
@@ -1534,6 +1648,13 @@ export function createSyncService({
     sent: Change,
     record: JsonRow | undefined,
   ): Promise<string | null> {
+    if (entry.table === "work_order_closeout") {
+      const order = await tx.client.query<{ status: string }>(
+        "SELECT status FROM work_order WHERE id = $1 AND site_id = $2 FOR NO KEY UPDATE",
+        [sent.record_id, sent.site_id],
+      );
+      return order.rows[0]?.status ?? null;
+    }
     if (entry.table !== "work_order_time") return lifecycleOf(record);
     const orderId = sent.fields.work_order_id;
     if (typeof orderId !== "string" || !UUID_TEXT.test(orderId)) return null;

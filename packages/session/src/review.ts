@@ -205,9 +205,13 @@ export function acceptEffect(
   // after a reopen when the work order is Closed (#158, WO rule 18).
   if (entry.table_name === "work_order_time")
     return recordState === "closed" ? "reopen_then_apply" : "apply";
+  // A close-out is judged by its work order's status, like the work order (#162).
+  const onWorkOrder =
+    entry.table_name === "work_order" ||
+    entry.table_name === "work_order_closeout";
   if (
     entry.late_reason === "cancelled" ||
-    (entry.table_name === "work_order" && recordState === "cancelled")
+    (onWorkOrder && recordState === "cancelled")
   )
     return "attach_as_note";
   if (
@@ -215,11 +219,7 @@ export function acceptEffect(
     (entry.table_name === "asset" && recordState === "retired")
   )
     return "keep_as_note";
-  if (
-    entry.table_name === "work_order" &&
-    entry.late_reason === "closed" &&
-    recordState === "closed"
-  )
+  if (onWorkOrder && entry.late_reason === "closed" && recordState === "closed")
     return "reopen_then_apply";
   return "apply";
 }
