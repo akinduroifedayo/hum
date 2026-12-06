@@ -1,7 +1,12 @@
 import { serve } from "@hono/node-server";
 import { nodeLabelFonts } from "@hum/labels/node-fonts";
 import pg from "pg";
-import { AiConfigError, createAiService, loadAiConfig } from "./ai.ts";
+import {
+  AiConfigError,
+  createAiGateway,
+  createAiService,
+  loadAiConfig,
+} from "./ai.ts";
 import { createApp, createDatabaseCheck } from "./app.ts";
 import { createAssetTypesService } from "./asset-types.ts";
 import { createAssetsService } from "./assets.ts";
@@ -17,6 +22,7 @@ import { createFlagsService } from "./flags.ts";
 import { createLabelsService } from "./labels.ts";
 import { createLocationsService } from "./locations.ts";
 import { createMediaService } from "./media.ts";
+import { createNameplateService } from "./nameplate.ts";
 import { createPeopleService } from "./people.ts";
 import { createSitesService } from "./sites.ts";
 import { createSyncService } from "./sync.ts";
@@ -85,6 +91,10 @@ const services = databaseUrl
       flags: createFlagsService({ pool }),
       workOrders: createWorkOrdersService({ pool }),
       media: createMediaService({ pool }),
+      nameplate: createNameplateService({
+        pool,
+        gateway: createAiGateway({ pool, config: aiConfig }),
+      }),
       people: createPeopleService({ pool, auth }),
       labels: createLabelsService({ pool, fonts: labelFonts }),
     }

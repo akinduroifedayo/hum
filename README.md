@@ -131,6 +131,11 @@ AI is off by default on self-host and on by default on Hum Cloud. Every feature 
 - Set `HUM_AI_SECRET_KEY` to 32 random bytes in base64 (`openssl rand -base64 32`). Hum encrypts each site's key or token with it. Keep it with `DATABASE_URL`; losing it means each site enters its key again.
 - `check_path` gets a GET with no body when an Admin opens AI settings or saves a provider. Hum sends the credential as `Authorization: Bearer` when configured. Answer 2xx when the connection works. Hum never follows a redirect.
 - Each feature POSTs `{ "feature": "...", "data": { ... } }` to `request_path`, with only the fields Settings › AI lists for that feature.
+- **Nameplate reading** (`"feature": "nameplate_reading"`) sends `data.photo`, a base64 JPEG of about 1 MB at most, and `data.asset_types`, one JSON text per live asset type: `{ "id", "name", "fields": [{ "id", "label", "kind", "unit"?, "options"? }] }`, where `kind` is `text`, `number`, `date`, `choice` or `boolean`, `unit` is a Number field's unit and `options` a Choice field's offered labels. Answer 2xx with one of:
+  - `{ "outcome": "unreadable", "reason": "out_of_focus" | "glare" | "no_plate" | "cut_off" }`
+  - `{ "outcome": "read", "asset_type_id"?: "<id>", "fields": [{ "key", "value", "box" }], "not_read": [{ "key", "reason", "box"? }], "also_on_plate": ["<text>"] }`. A `key` is `make`, `model`, `serial_number` or `field:<field id>` of the proposed type, each at most once across `fields` and `not_read`. `value` is the plate text (a Choice field's option label; `yes` or `no`; a date as `YYYY-MM-DD`). `box` is `{ "x", "y", "w", "h" }`, each a fraction of the photo from 0 to 1. A `not_read` reason is `glare`, `out_of_focus`, `cut_off`, `worn` or `covered`.
+
+  Hum refuses any other shape, an unknown key or a non-2xx status, and stores nothing. It keeps a value only when it fits its field: one on no field of the proposed type, or one that breaks the field's rules (a number that isn't one, an unknown choice), moves to `also_on_plate`. Hum never stores the photo.
 
 ## Run the phone app
 

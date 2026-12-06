@@ -25,9 +25,11 @@ import {
   type LocationChanges,
   type LocationError,
   MAX_MEDIA_PART_BYTES,
+  MAX_NAMEPLATE_PHOTO_CHARS,
   MEDIA_REFUSALS,
   type MediaError,
   type MediaRefusal,
+  type NameplateError,
   normalisePassword,
   type PeopleError,
   parseAddPersonRequest,
@@ -88,6 +90,7 @@ import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import type { LabelsService } from "./labels.ts";
 import type { LocationsService } from "./locations.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
+import type { NameplateService } from "./nameplate.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
 import type { PeopleService } from "./people.ts";
 import type { SitesService } from "./sites.ts";
@@ -241,6 +244,18 @@ const MEDIA_STATUS = {
   not_allowed: 403,
   not_found: 404,
 } as const satisfies Record<MediaError["error"], ContentfulStatusCode>;
+
+const NAMEPLATE_STATUS = {
+  bad_request: 400,
+  not_found: 404,
+  role_refused: 403,
+  signed_out: 401,
+  session_ended: 401,
+  ai_off: 409,
+  read_failed: 502,
+  photo_invalid: 400,
+  photo_too_large: 413,
+} as const satisfies Record<NameplateError["error"], ContentfulStatusCode>;
 
 /** A media part's path; the one write that carries raw bytes, not JSON. */
 const MEDIA_PART_PATH = /^\/api\/media\/[^/]+\/parts\/[^/]+$/;
@@ -547,6 +562,8 @@ export function createApp({
     workOrders?: WorkOrdersService;
     /** Without it, the media routes don't exist. */
     media?: MediaService;
+    /** Without it, the nameplate reading routes don't exist. */
+    nameplate?: NameplateService;
   };
 }) {
   const app = new Hono();
@@ -574,6 +591,7 @@ export function createApp({
     flags,
     workOrders,
     media,
+    nameplate,
   } = services;
 
   app.use("/api/*", csrf());
@@ -1387,6 +1405,52 @@ export function createApp({
       if (!("error" in result)) return c.json(result);
       return c.json(result, result.error === "not_found" ? 404 : 409);
     });
+
+  if (nameplate) {
+    const nameplateError = (c: Context, error: NameplateError) =>
+      c.json(error, NAMEPLATE_STATUS[error.error]);
+
+    const nameplateRequest = async (c: Context) => {
+      const who = await identify(c);
+      if (!who.ok) return { answer: deny(c, who.error, 401) };
+      const siteId = c.req.param("siteId") ?? "";
+      if (!UUID.test(siteId))
+        return { answer: nameplateError(c, { error: "not_found" }) };
+      return { personId: who.identity.person_id, siteId: siteId.toLowerCase() };
+    };
+
+    app.get("/api/sites/:siteId/nameplate-reads/availability", async (c) => {
+      const req = await nameplateRequest(c);
+      if ("answer" in req) return req.answer;
+      c.header("Cache-Control", "no-store");
+      const result = await nameplate.availability(req.personId, req.siteId);
+      return "error" in result ? nameplateError(c, result) : c.json(result);
+    });
+
+    app.post(
+      "/api/sites/:siteId/nameplate-reads",
+      bodyLimit({
+        // The photo's base64 and the JSON around it.
+        maxSize: MAX_NAMEPLATE_PHOTO_CHARS + 1024,
+        onError: (c) => nameplateError(c, { error: "photo_too_large" }),
+      }),
+      async (c) => {
+        const req = await nameplateRequest(c);
+        if ("answer" in req) return req.answer;
+        const body = await readBody(c);
+        if (!isObject(body) || Object.keys(body).join() !== "photo")
+          return nameplateError(c, { error: "bad_request" });
+        const result = await nameplate.read(
+          req.personId,
+          req.siteId,
+          body.photo,
+        );
+        return "error" in result
+          ? nameplateError(c, result)
+          : c.json(result, 201);
+      },
+    );
+  }
 
   if (ai) {
     const aiAnswer = (c: Context, result: object | AiSettingsError) => {

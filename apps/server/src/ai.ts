@@ -430,20 +430,24 @@ async function reachable(
 export type AiPayload = Record<string, string | number | boolean | string[]>;
 
 /**
- * Only the fields `AI_FEATURES` lists for `feature`, each flat: text, a
- * number, a yes or no, or a list of text. Anything else refuses the whole
+ * Only the fields `AI_FEATURES` lists for `feature`, each flat: text (at
+ * most the send's `max_chars`, else 20,000 characters), a number, a yes or
+ * no, or a list of text. Anything else refuses the whole
  * request, so a caller can't pass a record, a secret or an unlisted field.
  */
 export function projectPayload(
   feature: AiFeature,
   input: Record<string, unknown>,
 ): { ok: true; data: AiPayload } | { ok: false; field: string } {
-  const allowed = new Set(AI_FEATURES[feature].sends.map((s) => s.field));
+  const allowed = new Map(
+    AI_FEATURES[feature].sends.map((s) => [s.field, s.max_chars ?? MAX_TEXT]),
+  );
   const data: AiPayload = {};
   for (const [field, value] of Object.entries(input)) {
-    if (!allowed.has(field)) return { ok: false, field };
+    const max = allowed.get(field);
+    if (max === undefined) return { ok: false, field };
     const text = (v: unknown): v is string =>
-      typeof v === "string" && v.length <= MAX_TEXT;
+      typeof v === "string" && v.length <= max;
     if (
       text(value) ||
       typeof value === "boolean" ||
@@ -472,6 +476,12 @@ export type AiSendResult =
 
 /** The only way AI feature code reaches a provider. Nothing in the browser calls it. */
 export interface AiGateway {
+  /**
+   * Whether `feature` would be sent at the site now: AI on with a destination
+   * ready and the feature on. Off, unavailable and feature off are all false.
+   * It doesn't call the provider.
+   */
+  ready(siteId: string, feature: AiFeature): Promise<boolean>;
   send(
     siteId: string,
     feature: AiFeature,
@@ -489,6 +499,19 @@ export function createAiGateway({
   fetch?: typeof fetch;
 }): AiGateway {
   return {
+    async ready(siteId, feature) {
+      const site = await pool.query(
+        "SELECT 1 FROM site WHERE id = $1 AND deleted_at IS NULL",
+        [siteId],
+      );
+      if (site.rowCount === 0) return false;
+      const row = await readRow(pool, siteId);
+      return (
+        policyFor(config, siteId, row).kind === "ready" &&
+        featuresOf(row)[feature]
+      );
+    },
+
     async send(siteId, feature, input) {
       const response = await withActor<Response | AiSendResult>(
         pool,
