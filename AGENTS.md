@@ -12,7 +12,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 
 - Keep route handlers pure: pass I/O in (copy `createApp({ checkDatabase })` in `apps/server/src/app.ts`) so tests use `app.request()` without a network.
 - Put logic a UI needs in a plain `.ts` module and test that (copy `apps/web/src/health.ts`), rather than adding a browser test harness.
-- Biome owns formatting and lint for code and JSON. It skips `proofs/`, Markdown and the generated `packages/tokens/tokens.css`.
+- Biome owns formatting and lint for code and JSON. It skips `proofs/`, `brand/` static assets, Markdown and the generated `packages/tokens/tokens.css`.
 - Phone text is `HumText` (`apps/mobile/src/shell/ui.tsx`). A clamp is `lines={{ normal, large }}` (`Lines` in `shell/layout.ts`), each a count or `"wrap"`, with `large` applying from `largeTextScale`: names wrap there; a count, code, chip or bar item that keeps its line says why on the line above.
 - Colours, type, radius, spacing, shadow and motion come from `@hum/tokens` only: CSS custom properties on web (`var(--bg-sheet)`), `useHumAppearance()` on the phone (`apps/mobile/src/appearance.ts`), which follows the system light/dark and Reduce Motion settings. Never hard-code a hex in an app. Change a value in `DESIGN.md` and `src/tokens.ts` together, then regenerate.
 - The server build emits with `rewriteRelativeImportExtensions`, so `.ts` imports become `.js` in `dist/`.
