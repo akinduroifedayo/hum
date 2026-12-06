@@ -170,8 +170,8 @@ Decided with Ife on 2026-12-02 (map ticket "Work order lifecycle and planning ru
    | Low: can wait | 3 | 4 | 4 | 4 |
 
    Default target finish: Priority 1 within 4 hours, Priority 2 within 24 hours, Priority 3 within 7 days, Priority 4 within 30 days.
-7. **Scheduling** is to a day and shift with an estimated duration. Exact start times are optional.
-8. **Assignment:** one lead (the technician accountable for this work order; not the Team lead role), plus any number of other technicians or a crew. Each person logs their own time.
+7. **Scheduling** is to a day and shift with an estimated duration. Exact start times are optional. Moving a work order to Scheduled needs both a day and a shift, set together. A start time, when given, is not checked against the shift's hours. Moving back to Planned clears the day, shift and start time. (Product lead, 2026-12-06, #157.)
+8. **Assignment:** one lead (the technician accountable for this work order; not the Team lead role), plus any number of other technicians, a crew, or both (for example a crew plus a visiting electrician). Each person logs their own time. ("Or both": product lead, 2026-12-06, #157.)
 9. **On hold** requires a reason from a list that ships with defaults (waiting for parts, machine access, vendor, approval, information) and that an admin can change. Time on hold is counted separately from working time.
 10. **Complete, then Closed.** The technician marks Complete; a supervisor reviews and Closes. Admins can set a work type to close automatically; automatic closing waits until any drafted close-out fields are confirmed.
 11. **Close-out** for Breakdown and Corrective work requires problem, cause, remedy, time worked and parts used. Hum pre-fills these from the spoken note and photo for the technician to confirm. Admins choose required fields per work type; Preventive and Inspection default to checklist plus time. With AI off, the same fields are entered by hand. Offline with AI on, the technician records the note and photo and marks Complete; Hum drafts the fields after the phone syncs and the technician confirms them. The work order cannot be Closed until they are confirmed. If the technician cannot confirm (a guest whose access ended, someone who has left or is off sick), a Planner, Supervisor, Manager or Admin at that site can confirm in their place (Ife's pick, Q8, 2026-12-03). Until the part catalogue arrives in milestone 4, parts used are typed with a quantity, with suggestions from parts typed earlier at that site, and are kept as typed (Ife's pick, Q11, 2026-12-03). The technician can always type the fields instead. (Review fix; second review fix.)
@@ -408,7 +408,8 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Create and edit sites | no | no | no | no | no | no | no | no | yes |
 | Create, assign and schedule work orders (technicians still create on-the-spot work, WO rule 4) | no | no | no | no | yes | no | no | no | no |
 | Edit a work order's title, work type, sub-type, description and estimate | no | no | no | no | yes | no | no | no | no |
-| Start a work order and mark it Complete (until assignment narrows it to assignees and leads, WO rule 8) | no | no | yes | yes | yes | no | yes | no | no |
+| Start a work order and mark it Complete: on assigned work only its lead, other technicians and crew members, plus Supervisors (WO rule 8, #157) | no | no | yes | yes | yes | no | yes | no | no |
+| Set up crews, shifts and rotations (Settings › Crews & shifts; everyone at the site can view them) | no | no | no | no | yes | no | yes | yes | yes |
 | Close a work order, and reopen a Closed one with a reason (WO rule 12) | no | no | no | no | no | no | yes | yes | yes |
 | Move a work order back one status, or cancel it, with a reason (WO rule 24) | no | no | no | no | yes | no | yes | no | no |
 | Override a work order's priority with a reason (WO rule 6) | no | no | no | no | yes | no | no | no | no |
