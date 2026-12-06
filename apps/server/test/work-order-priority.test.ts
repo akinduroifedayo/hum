@@ -7,6 +7,7 @@ import {
   defaultTargets,
   type PrioritySetting,
   type Role,
+  siteDayTime,
   type WorkOrder,
   type WorkOrderEvent,
 } from "@hum/session";
@@ -367,6 +368,14 @@ test("a Planner overrides priority with a reason, kept in history, never on Clos
     latest?.fields.find((f) => f.name === "Priority"),
     { name: "Priority", before: "Priority 2", after: "Priority 1" },
   );
+  assert.deepEqual(
+    latest?.fields.find((f) => f.name === "Finish by"),
+    {
+      name: "Finish by",
+      before: siteDayTime(order.finish_by, "Europe/Berlin"),
+      after: siteDayTime(done.body.work_order.finish_by, "Europe/Berlin"),
+    },
+  );
 
   await s.call("Planner", "POST", `/api/work-orders/${order.id}/cancel`, {
     from: "approved",
@@ -421,6 +430,22 @@ test("an override on a new work order needs a reason and lands after the priorit
   assert.deepEqual(
     trail.map((e) => e.action),
     ["Priority changed", "Work order created"],
+  );
+  const given = new Date(
+    Date.parse(made.body.work_order.target_from) + 24 * HOUR,
+  ).toISOString();
+  assert.deepEqual(
+    trail[1]?.fields.filter(
+      (f) => f.name === "Priority given" || f.name === "Finish by",
+    ),
+    [
+      {
+        name: "Finish by",
+        before: null,
+        after: siteDayTime(given, "Europe/Berlin"),
+      },
+      { name: "Priority given", before: null, after: "Priority 2" },
+    ],
   );
 
   const same = await s.create("Planner", {

@@ -40,6 +40,7 @@ import {
   priorities,
   roles,
   siteClock,
+  siteDayTime,
   targetText,
   urgencies,
   urgencyLabels,
@@ -153,7 +154,6 @@ const INTERNAL = [
   "secret_last4",
   "priority_overridden",
   "target_from",
-  "finish_by",
 ];
 const UUID_RE =
   "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
@@ -755,6 +755,7 @@ const FIELD_NAMES: Record<string, string> = {
   sub_type_id: "Sub-type",
   estimated_hours: "Estimated duration",
   asset_id: "Asset",
+  finish_by: "Finish by",
 };
 
 function fieldName(table: string, key: string): string {
@@ -1053,6 +1054,8 @@ function fieldsOf(
         if (value === "corrected") return "Kept a corrected value";
       }
     }
+    if (key === "finish_by" && typeof value === "string")
+      return siteDayTime(value, timeZone);
     return display(key, value, names, emails);
   };
   for (const key of row.changed) {
@@ -1067,7 +1070,13 @@ function fieldsOf(
     const before = show(key, row.before_value?.[key]);
     const after = show(key, row.after_value[key]);
     if (row.action === "create" && after === null) continue;
-    fields.push({ name: fieldName(row.table_name, key), before, after });
+    const name =
+      row.table_name === "work_order" &&
+      row.action === "create" &&
+      key === "priority"
+        ? "Priority given"
+        : fieldName(row.table_name, key);
+    fields.push({ name, before, after });
   }
   return fields;
 }
