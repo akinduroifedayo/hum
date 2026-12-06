@@ -1,5 +1,29 @@
 # Hum #296 · Enamel plate shell and navigation
 
+## Web narrow per DESIGN.md › Layout › Web narrow (after 37cc6f1)
+
+Head [37cc6f1](https://github.com/akinduroifedayo/hum/commit/37cc6f13b86910ea9b1d0db65bd491b02a6cf014), stacked on #299 at [9a33863](https://github.com/akinduroifedayo/hum/commit/9a338630895fa498050910ec8b67897619dd1423), which carries Ink's spec commit [6c91e98](https://github.com/akinduroifedayo/hum/commit/6c91e9871c57c5cc6022e821a97a02e4e81c523d). Priya Nair at Dallas Plant 02 (Manager role, so the gear row reads Manage). Reference: [R9 board 97 · Responsive shell](https://github.com/akinduroifedayo/hum/blob/9a338630895fa498050910ec8b67897619dd1423/docs/design/enamel-plate/boards/97-r9-states-longtext-responsive-200pct.jpg).
+
+| Frame | Light 390 × 844 | Dark 390 × 844 |
+| --- | --- | --- |
+| Assets list at Line 3: + plate (New asset), page button steps aside | ![Assets list at Line 3: + plate (New asset), page button steps aside, light](after-37cc6f1/web-390-light-assets-list-37cc6f1.png) | ![Assets list at Line 3: + plate (New asset), page button steps aside, dark](after-37cc6f1/web-390-dark-assets-list-37cc6f1.png) |
+| Same list scrolled to the end: 96 px inset under the 36 px ground fade | ![Same list scrolled to the end: 96 px inset under the 36 px ground fade, light](after-37cc6f1/web-390-light-assets-end-37cc6f1.png) | ![Same list scrolled to the end: 96 px inset under the 36 px ground fade, dark](after-37cc6f1/web-390-dark-assets-end-37cc6f1.png) |
+| Pushed record: Back to Line 3 replaces the site button; no + plate | ![Pushed record: Back to Line 3 replaces the site button; no + plate, light](after-37cc6f1/web-390-light-record-back-37cc6f1.png) | ![Pushed record: Back to Line 3 replaces the site button; no + plate, dark](after-37cc6f1/web-390-dark-record-back-37cc6f1.png) |
+| Manage open: it lives in More, so More carries the current pill | ![Manage open: it lives in More, so More carries the current pill, light](after-37cc6f1/web-390-light-manage-more-pill-37cc6f1.png) | ![Manage open: it lives in More, so More carries the current pill, dark](after-37cc6f1/web-390-dark-manage-more-pill-37cc6f1.png) |
+| More sheet open with the current destination inside it, last row | ![More sheet open with the current destination inside it, last row, light](after-37cc6f1/web-390-light-more-sheet-37cc6f1.png) | ![More sheet open with the current destination inside it, last row, dark](after-37cc6f1/web-390-dark-more-sheet-37cc6f1.png) |
+| Work orders list: + plate (New work order) | ![Work orders list: + plate (New work order), light](after-37cc6f1/web-390-light-work-orders-37cc6f1.png) | ![Work orders list: + plate (New work order), dark](after-37cc6f1/web-390-dark-work-orders-37cc6f1.png) |
+
+### Compact 800 × 1000 and desktop 1440 × 900
+
+At 800 px all seven destinations fit as 64 px cells, so there is no More (it folds only when they don't fit).
+
+| Width | Light | Dark |
+| --- | --- | --- |
+| 800 × 1000 | ![Compact, light](after-37cc6f1/web-800-light-compact-37cc6f1.png) | ![Compact, dark](after-37cc6f1/web-800-dark-compact-37cc6f1.png) |
+| 1440 × 900 | ![Desktop, light](after-37cc6f1/web-1440-light-37cc6f1.png) | ![Desktop, dark](after-37cc6f1/web-1440-dark-37cc6f1.png) |
+
+## Earlier round (5c42099)
+
 After: [5c42099](https://github.com/akinduroifedayo/hum/commit/5c4209970967848fd9b054690a6251191f386ee3). Before: [d22aa75](https://github.com/akinduroifedayo/hum/commit/d22aa75242acfe69e6a801511593fcae45574e9e). The stack base is [6c91e98](https://github.com/akinduroifedayo/hum/commit/6c91e9871c57c5cc6022e821a97a02e4e81c523d). The before and stack base have identical app, package and dependency sources. The native before captures and installed-build receipts came from the exact-head run for #299.
 
 These comparisons cover the shell. The boards use example screens and module labels. The app captures use seeded records and the existing destinations. Web capture uses the same Drive Motor record and viewport on each side. Native capture uses the same Assets entry screen, account and device on each side.
