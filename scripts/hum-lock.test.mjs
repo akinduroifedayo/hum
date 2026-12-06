@@ -1,0 +1,211 @@
+// Runs scripts/hum-lock.mjs as a child process against a fresh lock root per test.
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const script = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "hum-lock.mjs",
+);
+const hoursAgo = (hours) => new Date(Date.now() - hours * 3_600_000);
+
+function freshRoot(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hum-lock-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+function run(root, args) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [script, ...args], {
+      env: { ...process.env, HUM_LOCK_DIR: root, HUM_LOCK_POLL_MS: "50" },
+    });
+    let stdout = "";
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    child.on("close", (code) => resolve({ code, stdout }));
+  });
+}
+
+const readHolder = (root, name = "merge") =>
+  JSON.parse(fs.readFileSync(path.join(root, name, "holder.json"), "utf8"));
+
+function writeLock(root, record) {
+  fs.mkdirSync(path.join(root, "merge"), { recursive: true });
+  fs.writeFileSync(
+    path.join(root, "merge", "holder.json"),
+    JSON.stringify(record),
+  );
+}
+
+function deadPid() {
+  const { pid } = spawnSync(process.execPath, ["-e", ""]);
+  return pid;
+}
+
+test("of eight racing acquires exactly one wins", async (t) => {
+  const root = freshRoot(t);
+  const holders = Array.from({ length: 8 }, (_, i) => `task-${i}`);
+  const results = await Promise.all(
+    holders.map((holder) => run(root, ["acquire", "merge", holder])),
+  );
+  const winners = holders.filter((_, i) => results[i].code === 0);
+  assert.equal(winners.length, 1);
+  assert.deepEqual(results.map((r) => r.code).sort(), [0, 1, 1, 1, 1, 1, 1, 1]);
+  assert.equal(readHolder(root).holder, winners[0]);
+});
+
+test("a second holder is busy, times out waiting, then gets the lock on release", async (t) => {
+  const root = freshRoot(t);
+  assert.equal((await run(root, ["acquire", "merge", "A"])).code, 0);
+  const busy = await run(root, ["acquire", "merge", "B"]);
+  assert.equal(busy.code, 1);
+  assert.match(busy.stdout, /held by A/);
+  const timedOut = await run(root, [
+    "wait",
+    "merge",
+    "B",
+    "--timeout-min",
+    "0.02",
+  ]);
+  assert.equal(timedOut.code, 3);
+  assert.equal(readHolder(root).holder, "A");
+
+  const waiting = run(root, ["wait", "merge", "B", "--timeout-min", "1"]);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal((await run(root, ["release", "merge", "A"])).code, 0);
+  const got = await waiting;
+  assert.equal(got.code, 0);
+  assert.match(got.stdout, /waiting/);
+  assert.match(got.stdout, /acquired by B/);
+  assert.equal(readHolder(root).holder, "B");
+});
+
+test("a stale lock is broken only when old, its pid is gone and it is on this host", async (t) => {
+  const host = os.hostname();
+  const cases = [
+    { why: "old, dead pid", pid: deadPid(), at: hoursAgo(2), host, code: 0 },
+    { why: "old, live pid", pid: process.pid, at: hoursAgo(2), host, code: 1 },
+    { why: "fresh, dead pid", pid: deadPid(), at: new Date(), host, code: 1 },
+    {
+      why: "old, dead pid, other host",
+      pid: deadPid(),
+      at: hoursAgo(2),
+      host: "other-host.invalid",
+      code: 1,
+    },
+  ];
+  for (const { why, pid, at, host: lockHost, code } of cases) {
+    const root = freshRoot(t);
+    writeLock(root, {
+      holder: "A",
+      pid,
+      host: lockHost,
+      acquiredAt: at.toISOString(),
+    });
+    const result = await run(root, ["acquire", "merge", "B"]);
+    assert.equal(result.code, code, why);
+    assert.equal(readHolder(root).holder, code === 0 ? "B" : "A", why);
+    if (code === 0) assert.match(result.stdout, /broke stale lock.*held by A/);
+  }
+});
+
+test("a bare lock directory is broken once its mtime is past staleMin", async (t) => {
+  const old = freshRoot(t);
+  fs.mkdirSync(path.join(old, "merge"));
+  fs.utimesSync(path.join(old, "merge"), hoursAgo(2), hoursAgo(2));
+  const broken = await run(old, ["acquire", "merge", "B"]);
+  assert.equal(broken.code, 0);
+  assert.match(broken.stdout, /unknown holder/);
+  assert.equal(readHolder(old).holder, "B");
+
+  const fresh = freshRoot(t);
+  fs.mkdirSync(path.join(fresh, "merge"));
+  const busy = await run(fresh, ["acquire", "merge", "B"]);
+  assert.equal(busy.code, 1);
+  assert.match(busy.stdout, /held by unknown holder/);
+  assert.equal(fs.existsSync(path.join(fresh, "merge", "holder.json")), false);
+});
+
+test("a release by another holder is refused and the lock stays", async (t) => {
+  const root = freshRoot(t);
+  await run(root, ["acquire", "merge", "A"]);
+  const refused = await run(root, ["release", "merge", "B"]);
+  assert.equal(refused.code, 2);
+  assert.match(refused.stdout, /held by A/);
+  assert.match((await run(root, ["status"])).stdout, /merge: held by A/);
+
+  const absent = await run(root, ["release", "device", "B"]);
+  assert.equal(absent.code, 0);
+  assert.match(absent.stdout, /not held/);
+});
+
+test("status shows free locks, holder details and matching JSON", async (t) => {
+  const root = freshRoot(t);
+  const free = await run(root, ["status"]);
+  assert.equal(free.code, 0);
+  assert.equal(free.stdout, "merge: free\ndevice: free\n");
+
+  await run(root, ["acquire", "device", "hum#301 device run", "--pid", "4242"]);
+  const held = await run(root, ["status"]);
+  assert.match(
+    held.stdout,
+    new RegExp(
+      `device: held by hum#301 device run \\(pid 4242 on ${os.hostname().replace(/\./g, "\\.")}\\) since \\S+, 0m, stale after 60m`,
+    ),
+  );
+  assert.match(held.stdout, /^merge: free$/m);
+
+  const json = JSON.parse((await run(root, ["status", "--json"])).stdout);
+  const record = readHolder(root, "device");
+  assert.deepEqual(json[0], { name: "merge", state: "free", staleMin: 90 });
+  assert.deepEqual(json[1], {
+    name: "device",
+    state: "held",
+    holder: "hum#301 device run",
+    pid: 4242,
+    host: os.hostname(),
+    acquiredAt: record.acquiredAt,
+    ageMin: 0,
+    staleMin: 60,
+    stale: false,
+  });
+});
+
+test("the same holder acquiring again succeeds and refreshes acquiredAt", async (t) => {
+  const root = freshRoot(t);
+  writeLock(root, {
+    holder: "A",
+    pid: process.pid,
+    host: os.hostname(),
+    acquiredAt: hoursAgo(1).toISOString(),
+  });
+  const again = await run(root, ["acquire", "merge", "A"]);
+  assert.equal(again.code, 0);
+  const age = Date.now() - Date.parse(readHolder(root).acquiredAt);
+  assert.ok(age < 60_000, `acquiredAt refreshed, ${age}ms old`);
+});
+
+test("bad arguments print usage and exit 2", async (t) => {
+  const root = freshRoot(t);
+  for (const args of [
+    [],
+    ["acquire", "deploy", "A"],
+    ["acquire", "merge"],
+    ["acquire", "merge", ""],
+    ["acquire", "merge", "A", "--pid", "x"],
+    ["wait", "merge", "A", "--timeout-min"],
+  ]) {
+    const result = await run(root, args);
+    assert.equal(result.code, 2, args.join(" "));
+    assert.match(result.stdout, /usage:/);
+  }
+});
