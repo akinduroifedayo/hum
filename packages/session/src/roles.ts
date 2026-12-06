@@ -158,7 +158,7 @@ export const permissions = {
   correctAssetDowntime: {
     specLabel: "Correct downtime with a reason",
     allowed: ["Supervisor"],
-    specRule: "Assets rule 3, #170",
+    specRule: "WO rule 14, #170",
   },
   // Readiness (#159): product lead's calls of 2026-12-06. A person marks a
   // check, never AI or an agent (AI rule 5).

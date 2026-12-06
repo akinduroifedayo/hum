@@ -50,6 +50,8 @@ export const roleMatrixGroups = [
       "closeWorkOrders",
       "moveBackOrCancelWorkOrders",
       "overridePriority",
+      "recordAssetDowntime",
+      "correctAssetDowntime",
       "chooseReadinessChecks",
       "markMachineOrToolsCheck",
       "markPermitOrLockoutCheck",
