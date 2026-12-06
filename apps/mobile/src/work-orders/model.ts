@@ -798,6 +798,36 @@ export function shiftDayNote(
   return null;
 }
 
+/**
+ * What Save does with the plan form: the plan's changes, a problem, or a
+ * block when the device's own shift and crew data already show Hum would
+ * refuse it (an off-shift day, an archived shift or crew), as web does.
+ * Nothing is queued then; queue-then-refuse (WO rule 21) stays for what the
+ * device can't know (product lead, #157).
+ */
+export function planSaveResult(
+  form: PlanForm,
+  order: WorkOrderPlan,
+  status: string | undefined,
+  known: { shifts: readonly SiteShift[]; crews: readonly SiteCrew[] },
+):
+  | { changes: PlanChanges }
+  | { problem: PlanProblem }
+  | { blocked: { shift: string | null; crew: string | null } } {
+  const result = planFormResult(form, order, status);
+  if ("problem" in result) return result;
+  const shift =
+    form.day.trim() === ""
+      ? null
+      : shiftDayNote(known.shifts, form.day, form.shift_id, {
+          changedFrom: order,
+        });
+  const crew = crewNote(known.crews, form.crew_id, {
+    changedFrom: order.crew_id,
+  });
+  return shift || crew ? { blocked: { shift, crew } } : result;
+}
+
 export function crewNote(
   crews: readonly SiteCrew[],
   crewId: string | null,

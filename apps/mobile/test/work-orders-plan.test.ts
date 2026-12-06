@@ -23,6 +23,7 @@ import {
   planFormOf,
   planFormResult,
   planMeta,
+  planSaveResult,
   planViewOf,
   reasonScreenOf,
   refusedCardOf,
@@ -300,6 +301,55 @@ describe("assign and schedule on the phone (#157)", () => {
       },
     );
     assert.equal(store.outbox().length, 0);
+  });
+
+  it("blocks Save on a shift or crew the phone already knows Hum would refuse, and queues nothing (product lead, #157)", () => {
+    const store = phone();
+    const [order] = workOrdersOf(store, SITE, ME, []).orders;
+    if (!order) throw new Error("no work order");
+    const known = {
+      shifts: shiftsOf(store, SITE),
+      crews: crewsOf(store, SITE),
+    };
+    const gone = "2026-12-01T00:00:00Z";
+    const save = (form: ReturnType<typeof planFormOf>, k = known) => {
+      // What the Plan form's Save does: only a clean result reaches data.plan.
+      const result = planSaveResult(form, order, order.status, k);
+      if ("changes" in result) planWorkOrder(store, ORDER, result.changes);
+      return result;
+    };
+    const form = planFormOf(order);
+    // Sat 12 Dec: Day shift is off.
+    assert.deepEqual(save({ ...form, day: "2026-12-12", shift_id: DAY }), {
+      blocked: {
+        shift:
+          "Day shift is off on Sat 12 Dec. It works Mon 7 – Fri 11 and Mon 14 – Fri 18.",
+        crew: null,
+      },
+    });
+    const archived = {
+      shifts: known.shifts.map((s) => ({ ...s, archived_at: gone })),
+      crews: known.crews.map((c) => ({ ...c, archived_at: gone })),
+    };
+    assert.deepEqual(
+      save({ ...form, day: "2026-12-03", shift_id: DAY }, archived),
+      {
+        blocked: {
+          shift: "This shift was archived. Pick another.",
+          crew: null,
+        },
+      },
+    );
+    assert.deepEqual(save({ ...form, crew_id: CREW_A }, archived), {
+      blocked: { shift: null, crew: "This crew was archived. Pick another." },
+    });
+    assert.equal(store.outbox().length, 0, "nothing queued");
+    // A working day and live crew still save and queue.
+    assert.ok(
+      "changes" in
+        save({ ...form, day: "2026-12-03", shift_id: DAY, crew_id: CREW_A }),
+    );
+    assert.equal(store.outbox().length, 1);
   });
 
   it("offers the shifts that work on the picked day first, across a 4 on / 4 off repeat, and says why one is off", () => {

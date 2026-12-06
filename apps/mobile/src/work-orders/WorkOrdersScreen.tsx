@@ -43,13 +43,17 @@ import {
 import { radius, shadows, spacing } from "@hum/tokens";
 import {
   Children,
+  type ComponentRef,
   isValidElement,
   type ReactNode,
+  type RefObject,
   useRef,
   useState,
 } from "react";
 import {
+  AccessibilityInfo,
   Alert,
+  findNodeHandle,
   KeyboardAvoidingView,
   Modal,
   ScrollView,
@@ -105,8 +109,8 @@ import {
   pageActions,
   placeOf,
   planFormOf,
-  planFormResult,
   planMeta,
+  planSaveResult,
   planViewOf,
   priorityMeta,
   type RefusedCard as RefusedCardView,
@@ -1424,10 +1428,25 @@ function PlanScreen({
   });
   // Scheduled work, or work moving there, keeps a day and a shift (WO rule 7).
   const status = schedule ? "scheduled" : order.status;
+  const crewErrorRef = useRef<ComponentRef<typeof View>>(null);
+  const shiftErrorRef = useRef<ComponentRef<typeof View>>(null);
   const submit = () => {
-    const result = planFormResult(form, order, status);
+    const result = planSaveResult(form, order, status, { shifts, crews });
     if ("problem" in result) {
       setProblem(words.planProblems[result.problem]);
+      return;
+    }
+    if ("blocked" in result) {
+      // The device already knows Hum would refuse it: save nothing, queue
+      // nothing, and take the person to the error (product lead, #157).
+      const { crew, shift } = result.blocked;
+      const node = findNodeHandle(
+        (crew ? crewErrorRef : shiftErrorRef).current,
+      );
+      if (node) AccessibilityInfo.setAccessibilityFocus(node);
+      AccessibilityInfo.announceForAccessibility(
+        [crew, shift].filter(Boolean).join(" "),
+      );
       return;
     }
     const saved = data.plan(order.id, result.changes, status);
@@ -1541,7 +1560,9 @@ function PlanScreen({
         ]}
         onChange={(crew_id) => set({ ...form, crew_id })}
       />
-      {crewProblem ? <FieldError>{crewProblem}</FieldError> : null}
+      {crewProblem ? (
+        <FieldError focusRef={crewErrorRef}>{crewProblem}</FieldError>
+      ) : null}
       <View style={styles.field}>
         <HumText type="body" color={colors.textSecondary}>
           {words.day}
@@ -1601,7 +1622,9 @@ function PlanScreen({
           onChange={(shift_id) => set({ ...form, shift_id })}
         />
       )}
-      {dayNote ? <FieldError>{dayNote}</FieldError> : null}
+      {dayNote ? (
+        <FieldError focusRef={shiftErrorRef}>{dayNote}</FieldError>
+      ) : null}
       {form.day.trim() === "" ? null : (
         <Input
           label={words.startTime}
@@ -2077,10 +2100,21 @@ function Warning({
   );
 }
 
-function FieldError({ children }: { children: string }) {
+function FieldError({
+  children,
+  focusRef,
+}: {
+  children: string;
+  focusRef?: RefObject<ComponentRef<typeof View> | null>;
+}) {
   const { colors } = useShell();
   return (
-    <View style={styles.warning}>
+    <View
+      ref={focusRef}
+      style={styles.warning}
+      accessible
+      accessibilityLabel={children}
+    >
       <Icon name="alert" size={14} color={colors.redlineText} />
       <HumText type="body" color={colors.redlineText} style={styles.shrink}>
         {children}
