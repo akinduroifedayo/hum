@@ -1,7 +1,12 @@
 import { serve } from "@hono/node-server";
 import { nodeLabelFonts } from "@hum/labels/node-fonts";
 import pg from "pg";
-import { AiConfigError, createAiService, loadAiConfig } from "./ai.ts";
+import {
+  AiConfigError,
+  createAiGateway,
+  createAiService,
+  loadAiConfig,
+} from "./ai.ts";
 import { createApp, createDatabaseCheck } from "./app.ts";
 import { createAssetTypesService } from "./asset-types.ts";
 import { createAssetsService } from "./assets.ts";
@@ -18,6 +23,11 @@ import { createFlagsService } from "./flags.ts";
 import { createLabelsService } from "./labels.ts";
 import { createLocationsService } from "./locations.ts";
 import { createMediaService } from "./media.ts";
+import {
+  createNameplateProofs,
+  createNameplateService,
+  processNameplateProofs,
+} from "./nameplate.ts";
 import { createPeopleService } from "./people.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSitesService } from "./sites.ts";
@@ -62,6 +72,25 @@ try {
   process.exit(1);
 }
 
+// `HUM_DEV_FAKE_AI=1 pnpm dev` reads nameplates with an in-process fake.
+// It loads only from source: a build (dist/) never has it.
+const devNameplateAi =
+  process.env.HUM_DEV_FAKE_AI === "1" &&
+  process.env.NODE_ENV !== "production" &&
+  import.meta.url.endsWith("/src/index.ts")
+    ? (
+        (await import(
+          new URL("../dev/fake-nameplate.ts", import.meta.url).href
+        )) as {
+          createDevNameplateAi(): {
+            config: ReturnType<typeof loadAiConfig>;
+            fetch: typeof fetch;
+          };
+        }
+      ).createDevNameplateAi()
+    : null;
+if (devNameplateAi) console.log("AI: nameplates read by the development fake");
+
 const checkDatabase = databaseUrl
   ? createDatabaseCheck(pool)
   : () => Promise.reject(new Error("DATABASE_URL is not set"));
@@ -74,6 +103,9 @@ const labelFonts = () => {
 };
 const publicUrl = process.env.HUM_PUBLIC_URL?.replace(/\/+$/, "") || undefined;
 const media = createMediaService({ pool });
+const nameplateProofs = aiConfig.secretKey
+  ? createNameplateProofs(aiConfig.secretKey)
+  : processNameplateProofs;
 const services = databaseUrl
   ? {
       auth,
@@ -81,7 +113,7 @@ const services = databaseUrl
       sites: createSitesService({ pool }),
       locations: createLocationsService({ pool }),
       assetTypes: createAssetTypesService({ pool }),
-      assets: createAssetsService({ pool }),
+      assets: createAssetsService({ pool, proofs: nameplateProofs }),
       audit: createAuditService({ pool }),
       conflicts: createConflictsService({ pool }),
       ai: createAiService({ pool, config: aiConfig }),
@@ -90,6 +122,14 @@ const services = databaseUrl
       media,
       documents: createDocumentsService({ pool }),
       requests: createRequestsService({ pool, media }),
+      nameplate: createNameplateService({
+        pool,
+        proofs: nameplateProofs,
+        gateway: createAiGateway({
+          pool,
+          ...(devNameplateAi ?? { config: aiConfig }),
+        }),
+      }),
       people: createPeopleService({ pool, auth }),
       labels: createLabelsService({ pool, fonts: labelFonts }),
     }

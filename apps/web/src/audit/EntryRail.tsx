@@ -125,6 +125,9 @@ export function EntryRail({
             <p className="audit-rail-sub">{words.clockAhead}</p>
           ) : null}
         </section>
+        {entry.ai?.line ? (
+          <p className="audit-reason">{entry.ai.line}</p>
+        ) : null}
         <WasNow fields={auditDisplayFields(entry)} clash={entry.clash} />
         {entry.reason ? (
           <section className="audit-rail-section">
