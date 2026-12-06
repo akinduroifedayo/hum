@@ -377,6 +377,31 @@ test("a Planner, Supervisor, Manager or Admin confirms for a technician who can'
   );
 });
 
+test("a Planner or Supervisor confirms for a technician too, and those who only confirm never edit (product lead, #162)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const wo = await s.inProgress();
+  await s.call("Dana", "PATCH", `/api/work-orders/${wo}/close-out`, filled);
+  for (const who of ["Planner", "Supervisor", "Admin"]) {
+    const done = await s.call(
+      who,
+      "POST",
+      `/api/work-orders/${wo}/close-out/confirm-for`,
+      { seen: filled, for: s.id("Dana"), reason: "has_left", note: null },
+    );
+    assert.equal(done.status, 200, `${who} ${JSON.stringify(done.body)}`);
+    assert.equal(done.body.closeout?.confirmed_for_name, "Dana Reyes");
+  }
+  // Editing is marking Complete's row, on the work (WO rule 8).
+  const edit = (who: string) =>
+    s.call(who, "PATCH", `/api/work-orders/${wo}/close-out`, {
+      note: "Checked",
+    });
+  assert.equal((await edit("Manager")).status, 403);
+  assert.equal((await edit("Admin")).status, 403);
+  assert.equal((await edit("Planner")).body.error, "work_order_not_assigned");
+});
+
 test("close-out settings: everyone reads the site's, an Admin changes the fields per work type and the lists, nothing is removed", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());
