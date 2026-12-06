@@ -38,9 +38,11 @@ git -C "$ROOT/checkout" checkout --detach "$REVISION"
 cd "$ROOT/checkout"
 ```
 
-Prerequisites: Node 22.18+, pnpm matching `packageManager` in `package.json`, PostgreSQL `initdb`/`pg_ctl` (found like `scripts/postgres.mjs` does, or `HUM_PG_BIN`), `git`, `ps` and `lsof`. Phone runs add the tooling in [references/ios.md](references/ios.md) or [references/android.md](references/android.md). Don't install unrelated packages or sign in to anything to get there; report what is missing.
+Prerequisites: Node 22.18+, pnpm matching `packageManager` in `package.json`, PostgreSQL `initdb`/`pg_ctl` (found like `scripts/postgres.mjs` does, or `HUM_PG_BIN`), `git`, `ps` and `lsof`. Phone runs add the tooling in [references/ios.md](references/ios.md) or [references/android.md](references/android.md). Don't install unrelated packages or sign in to anything to get there; report what is missing. A missing phone tool on a PR that changes phone code makes the verdict `FAIL` ([Verdict](#verdict)).
 
 ## 1. Launch
+
+Every bot shares this Mac ([machine load limits](</Users/ifedayoakinduro/OpenBot/Shared/Agent Operations/MACHINE-LOAD.md>)). The launcher runs an install and a dev server, so run it as medium work: put `SLOT_WHAT="verify-hum <PR> launch" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run medium --` in front of the `node` command below. Headless captures are medium too. Every iPhone or Pixel session is heavy (below).
 
 Pick three ports nobody else uses and an evidence directory that doesn't exist yet, outside the checkout:
 
@@ -82,6 +84,8 @@ node "$REPO/scripts/hum-lock.mjs" wait device "$HOLDER"      # waits its turn, t
 # ... create, boot, drive and clean up one phone (platform reference) ...
 node "$REPO/scripts/hum-lock.mjs" release device "$HOLDER"
 ```
+
+Each phone session is heavy work: run it as one script through `SLOT_WHAT="verify-hum <PR> iPhone" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <script>` (or `Pixel`), so the slot covers device lock, create, drive, cleanup and release. To drive step by step, the script can boot the device, wait until a stop file appears, then clean up. The iPhone Simulator and the Pixel emulator never run together: finish and shut down one before the other's session starts.
 
 `node "$REPO/scripts/hum-lock.mjs" status` shows who holds it. Running `acquire device "$HOLDER"` again refreshes the time on a long run, so the lock never looks stale (60 minutes with its holder process gone) while you still use it. Release it after each phone, so another task can take the next turn.
 
@@ -137,6 +141,12 @@ for port in 5867 4867 54867; do
 done
 test -s "$ROOT/evidence/run.json" && test -s "$ROOT/evidence/cleanup.txt"
 ```
+
+## Verdict
+
+Post `PASS`, `PASS+NOTES` or `FAIL` on the PR, naming the exact head SHA and each surface you ran (web, iPhone, Pixel) with its result.
+
+A PR that changes phone code (`apps/mobile/`, or a shared package the phone runs: `packages/labels`, `packages/session`, `packages/sync`, `packages/tokens`) requires both the iPhone Simulator and the Pixel steps on its exact head. If either didn't run or didn't pass, the verdict is `FAIL`, never `PASS+NOTES`, whatever the reason: "not verified", "tool missing" and "couldn't run" are all `FAIL`. Fix the tooling (prerequisites in [references/ios.md](references/ios.md) and [references/android.md](references/android.md)) and rerun. If you can't, say what is missing in the `FAIL` comment so the landing task can stop and flag it.
 
 ## Helpers
 
