@@ -1051,6 +1051,7 @@ export function SignedIn({
     max_file_bytes: siteMediaOf(
       on.record("site", currentSite(session).id)?.data,
     ).max_file_bytes,
+    time_zone: currentSite(session).time_zone,
   });
   const workOrders: PhoneWorkOrders | undefined =
     opened && mayReadRecords

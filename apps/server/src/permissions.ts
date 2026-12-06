@@ -2,6 +2,7 @@ import {
   type Action,
   ATTACH_MEDIA_ACTIONS,
   DELETE_RECORDING_ROLES,
+  MARK_MEDIA_MISSING_ROLES,
   type Role,
 } from "@hum/session";
 
@@ -191,6 +192,11 @@ export const ROUTE_RULES = {
     why: "only the file's author, whose attach sync checked",
   },
   "GET /api/media/:id/content": read,
+  "POST /api/media/:id/missing": {
+    kind: "roles",
+    roles: MARK_MEDIA_MISSING_ROLES,
+    why: "WO rule 20: a Supervisor, Manager or Admin at the site marks a file Missing",
+  },
   "POST /api/media/:id/delete": {
     kind: "roles",
     roles: DELETE_RECORDING_ROLES,

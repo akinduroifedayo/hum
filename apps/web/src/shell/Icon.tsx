@@ -211,6 +211,20 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M12 7.5V12l3 2" />
     </>
   ),
+  "image-off": (
+    <>
+      <path d="M4 4l16 16" />
+      <path d="M8.5 5H18a1 1 0 0 1 1 1v9.5M19 19H6a1 1 0 0 1-1-1V5.5" />
+      <path d="M5 16l4-4 4 4" />
+    </>
+  ),
+  "mic-off": (
+    <>
+      <path d="M4 4l16 16" />
+      <path d="M9 9v2a3 3 0 0 0 5.1 2.1M15 10.5V6a3 3 0 0 0-5.7-1.3" />
+      <path d="M5.5 11a6.5 6.5 0 0 0 10.4 5.2M18.5 11a6.5 6.5 0 0 1-.6 2.7M12 17.5V21" />
+    </>
+  ),
   ban: (
     <>
       <circle cx="12" cy="12" r="8" />

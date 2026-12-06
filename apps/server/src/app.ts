@@ -237,6 +237,7 @@ const MEDIA_STATUS = {
   media_digest_mismatch: 422,
   media_gone: 410,
   work_order_locked: 409,
+  invalid: 400,
   bad_request: 400,
   not_allowed: 403,
   not_found: 404,
@@ -1240,6 +1241,14 @@ export function createApp({
       if (range)
         c.header("Content-Range", `bytes ${start}-${end}/${file.byte_size}`);
       return c.body(new Uint8Array(bytes), range ? 206 : 200);
+    });
+
+    app.post("/api/media/:id/missing", async (c) => {
+      const req = await mediaRequest(c);
+      if ("answer" in req) return req.answer;
+      const reason = field(await readBody(c), "reason");
+      const result = await media.markMissing(req.personId, req.id, reason);
+      return "error" in result ? mediaError(c, result) : c.json(result);
     });
 
     app.post("/api/media/:id/delete", async (c) => {

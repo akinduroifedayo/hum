@@ -5,6 +5,7 @@ import {
   hoursText,
   isLocked,
   latestEvent,
+  type MediaKind,
   mayHere,
   moveFrom,
   type Session,
@@ -504,6 +505,14 @@ export function WorkOrdersPage({
                 personId,
                 timeZone: site.time_zone,
               }}
+              onMarkMissing={(media, mediaKind) =>
+                openDialog({
+                  kind: "markMissing",
+                  id: order.id,
+                  media,
+                  mediaKind,
+                })
+              }
               onDeleteRecording={(media) =>
                 openDialog({ kind: "deleteRecording", id: order.id, media })
               }
@@ -875,6 +884,7 @@ function WorkOrderSheet({
   placeText,
   viewer,
   onDeleteRecording,
+  onMarkMissing,
   onOpenAsset,
   onActivity,
 }: {
@@ -885,6 +895,7 @@ function WorkOrderSheet({
   placeText: string;
   viewer: Viewer;
   onDeleteRecording: (mediaId: string) => void;
+  onMarkMissing: (mediaId: string, kind: MediaKind) => void;
   onOpenAsset?: () => void;
   onActivity: () => void;
 }) {
@@ -955,6 +966,7 @@ function WorkOrderSheet({
         detail={detail}
         viewer={viewer}
         onDelete={onDeleteRecording}
+        onMarkMissing={onMarkMissing}
       />
     </article>
   );
@@ -988,13 +1000,19 @@ function Attachments({
   detail,
   viewer,
   onDelete,
+  onMarkMissing,
 }: {
   detail: WorkOrderDetail;
   viewer: Viewer;
   onDelete: (mediaId: string) => void;
+  onMarkMissing: (mediaId: string, kind: MediaKind) => void;
 }) {
   if (detail.media.length === 0) return null;
-  const { photos, recordings } = mediaItems(detail.media, viewer);
+  const { photos, recordings } = mediaItems(
+    detail.media,
+    viewer,
+    detail.work_order.status,
+  );
   const headingId = `wo-media-${detail.work_order.id}`;
   return (
     <section className="wo-media" aria-labelledby={headingId}>
@@ -1020,12 +1038,17 @@ function Attachments({
                   />
                 </a>
               ) : (
-                <span className="wo-photo-tile is-waiting">
-                  <Icon id="clock" size={16} />
+                <span
+                  className={`wo-photo-tile ${photo.missing ? "is-missing" : "is-waiting"}`}
+                >
+                  <Icon id={photo.missing ? "image-off" : "clock"} size={16} />
                   <span className="sr-only">{mediaCopy.photo(i + 1)}</span>
                 </span>
               )}
+              <MissingPill item={photo} />
               <span className="wo-media-line">{photo.line}</span>
+              <MediaDetail item={photo} />
+              <MarkMissing item={photo} onMarkMissing={onMarkMissing} />
             </li>
           ))}
         </ul>
@@ -1033,7 +1056,12 @@ function Attachments({
       {recordings.length > 0 ? (
         <ul className="wo-recordings">
           {recordings.map((rec) => (
-            <Recording key={rec.id} item={rec} onDelete={onDelete} />
+            <Recording
+              key={rec.id}
+              item={rec}
+              onDelete={onDelete}
+              onMarkMissing={onMarkMissing}
+            />
           ))}
         </ul>
       ) : null}
@@ -1041,18 +1069,52 @@ function Attachments({
   );
 }
 
+function MissingPill({ item }: { item: MediaItem }) {
+  return item.missing ? (
+    <span className="wo-pill is-slate">{mediaCopy.missing}</span>
+  ) : null;
+}
+
+function MediaDetail({ item }: { item: MediaItem }) {
+  return item.detail ? (
+    <span className="wo-media-line">{item.detail}</span>
+  ) : null;
+}
+
+function MarkMissing({
+  item,
+  onMarkMissing,
+}: {
+  item: MediaItem;
+  onMarkMissing: (mediaId: string, kind: MediaKind) => void;
+}) {
+  return item.markable ? (
+    <button
+      type="button"
+      className="wo-link wo-media-mark"
+      onClick={() => onMarkMissing(item.id, item.kind)}
+    >
+      {mediaCopy.markMissing}
+    </button>
+  ) : null;
+}
+
 function Recording({
   item,
   onDelete,
+  onMarkMissing,
 }: {
   item: MediaItem;
   onDelete: (mediaId: string) => void;
+  onMarkMissing: (mediaId: string, kind: MediaKind) => void;
 }) {
   return (
     <li className="wo-recording">
       <div className="wo-recording-head">
+        {item.missing ? <Icon id="mic-off" size={16} /> : null}
         <span className="wo-recording-name">{mediaCopy.recording}</span>
         {item.length ? <span className="wo-mono">{item.length}</span> : null}
+        <MissingPill item={item} />
         {item.deletable ? (
           <button
             type="button"
@@ -1069,6 +1131,8 @@ function Recording({
       ) : null}
       {item.note ? <p className="wo-media-note">{item.note}</p> : null}
       <span className="wo-media-line">{item.line}</span>
+      <MediaDetail item={item} />
+      <MarkMissing item={item} onMarkMissing={onMarkMissing} />
     </li>
   );
 }

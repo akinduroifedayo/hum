@@ -29,6 +29,8 @@ export type IconId =
   | "plus"
   | "copy"
   | "clock"
+  | "image-off"
+  | "mic-off"
   | "ban"
   | "person-plus"
   | "link-off"

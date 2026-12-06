@@ -5,6 +5,7 @@ import {
   draftFields,
   draftProblems,
   isLocked,
+  type MediaKind,
   mayHere,
   type Session,
   searchWorkOrders,
@@ -152,6 +153,7 @@ export type WorkOrderDialog =
   | { kind: "new" }
   | { kind: "edit"; id: string }
   | { kind: "deleteRecording"; id: string; media: string }
+  | { kind: "markMissing"; id: string; media: string; mediaKind: MediaKind }
   | {
       kind: "back" | "cancel" | "close" | "reopen";
       id: string;
