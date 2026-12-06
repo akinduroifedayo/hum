@@ -231,7 +231,7 @@ export function documentsApi(
     archive: (document: string) =>
       call(
         `/api/documents/${id(document)}/archive`,
-        { ...auth, method: "POST" },
+        { ...auth, method: "POST", body: {} },
         parseDocumentDetail,
       ),
     note: (document: string, version: string, note: string) =>

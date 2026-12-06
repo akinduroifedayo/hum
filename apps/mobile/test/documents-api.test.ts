@@ -40,6 +40,28 @@ test("an insecure custom server receives neither the bearer nor file bytes", asy
   });
 });
 
+test("archive sends a JSON request to the scoped document endpoint", async () => {
+  const api = documentsApi("https://hum.example.test", "fixture-token", {
+    fetch: async (url, init) => {
+      assert.equal(
+        url,
+        "https://hum.example.test/api/documents/doc%2F1/archive",
+      );
+      assert.equal(init.method, "POST");
+      assert.equal(
+        new Headers(init.headers).get("content-type"),
+        "application/json",
+      );
+      assert.equal(init.body, "{}");
+      return Response.json({ error: "not_found" }, { status: 404 });
+    },
+  });
+  assert.deepEqual(await api.archive("doc/1"), {
+    kind: "refused",
+    error: { error: "not_found" },
+  });
+});
+
 test("a binary part preserves its hash and raw bytes", async () => {
   const api = documentsApi("https://hum.example.test", "fixture-token", {
     fetch: async (url, init) => {
