@@ -45,12 +45,15 @@ export function DocumentViewer({
   file,
   online,
   local = null,
+  onShown,
 }: {
   api: DocumentsApi;
   file: DocumentFile;
   online: boolean;
   /** This version's whole copy on the phone, opened with no signal. */
   local?: string | null;
+  /** True once the file is on screen (or shared from Download), false while it isn't. */
+  onShown?: (shown: boolean) => void;
 }) {
   const { colors, platform } = useShell();
   const view = documentViewOf(file.mime_type);
@@ -69,6 +72,11 @@ export function DocumentViewer({
   const [loaded, setLoaded] = useState(false);
 
   const reachable = online || local !== null;
+  const [downloaded, setDownloaded] = useState(false);
+
+  useEffect(() => {
+    onShown?.(reachable && ((loaded && !error) || downloaded));
+  }, [downloaded, error, loaded, onShown, reachable]);
 
   useEffect(() => {
     if (!reachable || view === "download") return;
@@ -169,6 +177,7 @@ export function DocumentViewer({
         mimeType: file.mime_type,
         dialogTitle: copy.download,
       });
+      setDownloaded(true);
     } catch {
       setDownloadError(true);
     } finally {

@@ -189,7 +189,12 @@ describe("availability", () => {
 });
 
 describe("actions by role and connection", () => {
-  const online = { online: true, viewing: "loto-v2", keepAllowed: true };
+  const online = {
+    online: true,
+    viewing: "loto-v2",
+    shown: true,
+    keepAllowed: true,
+  };
 
   it("gives a field role nothing to change", () => {
     const list = served();
@@ -229,6 +234,17 @@ describe("actions by role and connection", () => {
     assert.deepEqual(
       rowActions(row, list, { ...online, viewing: "loto-v3" }).approve,
       { version_id: "loto-v3", number: 3, approve: true },
+    );
+  });
+
+  it("keeps Approve vN hidden until the waiting version's file has opened", () => {
+    const list = served({ approve: true });
+    const row = list.instructions[0];
+    assert.ok(row);
+    assert.equal(
+      rowActions(row, list, { ...online, viewing: "loto-v3", shown: false })
+        .approve,
+      null,
     );
   });
 
@@ -282,7 +298,12 @@ describe("actions by role and connection", () => {
     const row = list.instructions[0];
     const manual = findRow(list, "manual");
     assert.ok(row && manual);
-    const offline = { online: false, viewing: "loto-v3", keepAllowed: true };
+    const offline = {
+      online: false,
+      viewing: "loto-v3",
+      shown: true,
+      keepAllowed: true,
+    };
     assert.deepEqual(rowActions(row, list, offline), {
       approve: null,
       use: null,

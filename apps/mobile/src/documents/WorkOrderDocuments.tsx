@@ -197,6 +197,7 @@ export function WorkOrderDocumentsEntry({
       return rowActions(row, list, {
         online,
         viewing: row.open.id,
+        shown: false,
         keepAllowed: false,
       }).replace && list.maxFileBytes !== null ? (
         <UploadDocumentForm
@@ -537,7 +538,17 @@ function RowScreen({
   const [keep, setKeep] = useState(row.keepOnPhones);
   const file = version && version !== row.open.id ? other : row.open;
   const viewing = file?.id ?? row.open.id;
-  const actions = rowActions(row, list, { online, viewing, keepAllowed });
+  const [shownId, setShownId] = useState<string | null>(null);
+  const onShown = useCallback(
+    (shown: boolean) => setShownId(shown ? viewing : null),
+    [viewing],
+  );
+  const actions = rowActions(row, list, {
+    online,
+    viewing,
+    shown: shownId === viewing,
+    keepAllowed,
+  });
   const availability = availabilityOf(usePhoneCopy(viewing), online);
 
   useEffect(() => setKeep(row.keepOnPhones), [row.keepOnPhones]);
@@ -729,6 +740,7 @@ function RowScreen({
         online={online}
         file={file}
         local={localFileFor(file.id)}
+        onShown={onShown}
       />
       {actions.approve ? (
         <DocumentAction

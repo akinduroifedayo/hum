@@ -213,14 +213,20 @@ const NONE: RowActions = {
 /**
  * The actions a row's screen offers. Each needs a connection and Hum's own
  * answer, so offline or from the saved copy there are none (hidden, never
- * greyed). Approve shows only on the waiting version itself, so the
- * approver has the file in front of them. `keepAllowed` is the person's
+ * greyed). Approve shows only on the waiting version itself, and only
+ * once its file has opened (`shown`), so the approver has the file in
+ * front of them. `keepAllowed` is the person's
  * Keep on phones power for the document's owner.
  */
 export function rowActions(
   row: ReadingRow,
   list: ReadingList,
-  context: { online: boolean; viewing: string; keepAllowed: boolean },
+  context: {
+    online: boolean;
+    viewing: string;
+    shown: boolean;
+    keepAllowed: boolean;
+  },
 ): RowActions {
   if (!context.online || !list.powers) return NONE;
   if (row.kind === "technical")
@@ -234,7 +240,9 @@ export function rowActions(
   const edit = list.powers.edit && !row.archived;
   return {
     approve:
-      row.waiting?.approve && row.waiting.version_id === context.viewing
+      row.waiting?.approve &&
+      row.waiting.version_id === context.viewing &&
+      context.shown
         ? row.waiting
         : null,
     use: row.useNewest && row.issued ? row.useNewest : null,
