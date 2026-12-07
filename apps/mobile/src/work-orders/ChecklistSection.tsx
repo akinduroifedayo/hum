@@ -1,0 +1,820 @@
+import {
+  type ChecklistFollowUp,
+  type ChecklistResultInput,
+  type ChecklistStep,
+  type ChecklistValue,
+  checklistCountLine,
+  followUpFor,
+  type LateChecklistResult,
+  limitsLine,
+  MAX_CHECKLIST_NOTE,
+  readingLine,
+  type StepState,
+} from "@hum/session";
+import type { SyncState } from "@hum/sync/device";
+import { controlHeight, nativeType, radius, spacing } from "@hum/tokens";
+import { selectionAsync } from "expo-haptics";
+import { type ReactNode, useState } from "react";
+import { AccessibilityInfo, StyleSheet, TextInput, View } from "react-native";
+import { TextButton } from "../auth/ui";
+import { rowPill } from "../locations/copy.ts";
+import { Icon, type IconName } from "../shell/icons";
+import { largeTextScale } from "../shell/layout.ts";
+import { HumText, Press, useShell } from "../shell/ui";
+import {
+  type ChecklistOnPhone,
+  type ChecklistOrder,
+  checklistLoadOf,
+  followUpsByStep,
+  type RecordResult,
+  type RefusedResult,
+  readingInputOf,
+  type SignOffResult,
+  signedOffTextOf,
+  stepKindIcon,
+  stepLineOf,
+  type Tone,
+} from "./checklist.ts";
+import { closeOutCopy, checklistCopy as words, workOrderCopy } from "./copy.ts";
+import { refusalWhy } from "./model.ts";
+import type { WorkOrderNode } from "./store.ts";
+
+export interface PhoneChecklist {
+  read: (order: ChecklistOrder) => ChecklistOnPhone;
+  record: (
+    order: ChecklistOrder,
+    step: ChecklistStep,
+    input: ResultInput,
+  ) => RecordResult;
+  signOff: (order: ChecklistOrder) => SignOffResult;
+  syncFailed: boolean;
+  retry: () => void;
+  hasInboxItem: (id: string) => boolean;
+}
+
+type ResultInput = Pick<ChecklistResultInput, "outcome" | "reading" | "note">;
+
+export function ChecklistSection({
+  checklist,
+  order,
+  orders,
+  assetCode,
+  canRecord,
+  assigned,
+  canFollowUp,
+  showMissing,
+  connection,
+  timeZone,
+  personName,
+  onLayout,
+  onStepLayout,
+  onGroupLayout,
+  onGoToStep,
+  onFollowUp,
+  onOpenOrder,
+  onOpenInbox,
+  onCloseOut,
+  data,
+}: {
+  checklist: ChecklistOnPhone;
+  order: WorkOrderNode;
+  orders: readonly WorkOrderNode[];
+  assetCode: string | null;
+  canRecord: boolean;
+  assigned: boolean;
+  canFollowUp: boolean;
+  showMissing: boolean;
+  connection: "online" | "offline";
+  timeZone: string;
+  personName: string;
+  onLayout: (y: number) => void;
+  onStepLayout: (id: string, y: number) => void;
+  onGroupLayout: (name: string, y: number) => void;
+  onGoToStep: (id: string, number: number, remaining: number) => void;
+  onFollowUp: (followUp: ChecklistFollowUp) => void;
+  onOpenOrder: (id: string) => void;
+  onOpenInbox: (id: string) => void;
+  onCloseOut?: () => void;
+  data: PhoneChecklist;
+}) {
+  const { colors } = useShell();
+  const [issue, setIssue] = useState<string | null>(null);
+  const { state, pending, refused, late, signoffIssue } = checklist;
+  const load = checklistLoadOf({
+    known: checklist.known,
+    connection,
+    syncFailed: data.syncFailed,
+  });
+  const followUps = followUpsByStep(orders, order.id);
+  const steps = state.sections.flatMap((section) => section.steps);
+  const first = steps.find((row) => row.missing);
+  const knownSteps = new Set(steps.map(({ step }) => step.id));
+  const signoff = state.signoff;
+  const signOff = () => {
+    const result = data.signOff(order);
+    setIssue(result.ok ? null : words.signOffChanged);
+    AccessibilityInfo.announceForAccessibility(
+      result.ok ? words.signedOffToast : words.signOffChanged,
+    );
+  };
+
+  return (
+    <View
+      style={styles.section}
+      onLayout={(event) => onLayout(event.nativeEvent.layout.y)}
+    >
+      <HumText
+        type="body-large"
+        accessibilityRole="header"
+        color={colors.textPrimary}
+        style={styles.strong}
+      >
+        {words.title}
+      </HumText>
+      {load === "loading" ? (
+        <View
+          accessibilityRole="progressbar"
+          accessibilityLabel={words.loading}
+          style={styles.stack}
+        >
+          <HumText type="meta" color={colors.textSecondary}>
+            {words.loading}
+          </HumText>
+          {[0, 1, 2].map((row) => (
+            <View
+              key={row}
+              style={[styles.skeleton, { backgroundColor: colors.hairline }]}
+            />
+          ))}
+        </View>
+      ) : load === "error" || load === "unavailable" ? (
+        <View style={styles.stack}>
+          <HumText type="body" color={colors.textPrimary}>
+            {load === "error" ? words.errorTitle : words.unavailableTitle}
+          </HumText>
+          <HumText type="meta" color={colors.textSecondary}>
+            {load === "error" ? words.errorBody : words.unavailableBody}
+          </HumText>
+          {load === "error" ? (
+            <TextButton
+              label={words.tryAgain}
+              align="start"
+              onPress={data.retry}
+            />
+          ) : null}
+        </View>
+      ) : state.total === 0 ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {words.none}
+        </HumText>
+      ) : (
+        <HumText
+          type="meta"
+          color={colors.textSecondary}
+          accessibilityLiveRegion="polite"
+        >
+          {checklistCountLine(state)}
+        </HumText>
+      )}
+      {first && onCloseOut ? (
+        <View style={styles.stack}>
+          <Signal icon="alert" tone={showMissing ? "redline" : "secondary"}>
+            {words.holdsComplete} · {words.stepsLeft(state.required_left)}
+          </Signal>
+          <TextButton
+            label={words.goToStep(first.number)}
+            align="start"
+            onPress={() =>
+              onGoToStep(first.step.id, first.number, state.required_left)
+            }
+          />
+        </View>
+      ) : null}
+      {state.sections.map((section) => (
+        <View
+          key={section.name}
+          style={styles.stack}
+          onLayout={(e) => onGroupLayout(section.name, e.nativeEvent.layout.y)}
+        >
+          {section.name || state.sections.length > 1 ? (
+            <View style={styles.stack}>
+              {section.name ? (
+                <HumText
+                  type="body"
+                  accessibilityRole="header"
+                  color={colors.textPrimary}
+                  style={styles.strong}
+                >
+                  {section.name}
+                </HumText>
+              ) : null}
+              <HumText type="meta" color={colors.textSecondary}>
+                {checklistCountLine(section)}
+              </HumText>
+            </View>
+          ) : null}
+          {section.steps.map((row) => {
+            const linked = followUps.get(row.step.id) ?? [];
+            const offer =
+              canFollowUp && linked.length === 0
+                ? followUpFor(order, assetCode, row)
+                : null;
+            return (
+              <ChecklistRow
+                key={row.step.id}
+                row={row}
+                pending={pending}
+                refused={refused.get(row.step.id)}
+                showMissing={showMissing}
+                showPads={canRecord && !signoff}
+                sectionName={section.name}
+                onStepLayout={onStepLayout}
+                save={
+                  canRecord &&
+                  !signoff &&
+                  (!row.counted ||
+                    (row.step.kind === "pass_fail" &&
+                      linked.length === 0 &&
+                      checklist.editableResults.has(row.counted.id)))
+                    ? (input) => data.record(order, row.step, input)
+                    : undefined
+                }
+                onOpenInbox={onOpenInbox}
+                hasInboxItem={data.hasInboxItem}
+              >
+                {linked.length > 0 || offer ? (
+                  <View
+                    style={[
+                      styles.followUp,
+                      { borderTopColor: colors.hairline },
+                    ]}
+                  >
+                    {linked.map((other) => (
+                      <View key={other.id}>
+                        <Press
+                          label={other.code ?? workOrderCopy.codeOnUpload}
+                          onPress={() => onOpenOrder(other.id)}
+                          style={styles.linked}
+                        >
+                          <Icon
+                            name="work-order"
+                            size={20}
+                            color={colors.textSecondary}
+                          />
+                          <HumText
+                            type="body"
+                            color={colors.textPrimary}
+                            style={styles.fill}
+                          >
+                            {other.code ?? workOrderCopy.codeOnUpload}
+                          </HumText>
+                        </Press>
+                        {other.refusal ? (
+                          <RefusedFeedback
+                            refusal={other.refusal}
+                            onOpen={onOpenInbox}
+                            hasInboxItem={data.hasInboxItem}
+                          />
+                        ) : (
+                          <Pending state={other.sync} />
+                        )}
+                      </View>
+                    ))}
+                    {offer ? (
+                      <>
+                        <TextButton
+                          label={words.raiseFollowUp}
+                          align="start"
+                          onPress={() => onFollowUp(offer)}
+                        />
+                        <HumText type="meta" color={colors.textSecondary}>
+                          {offer.line}
+                        </HumText>
+                      </>
+                    ) : null}
+                  </View>
+                ) : null}
+              </ChecklistRow>
+            );
+          })}
+        </View>
+      ))}
+      {[...refused]
+        .filter(([id]) => !knownSteps.has(id))
+        .map(([id, refusal]) => (
+          <View key={id} style={styles.stack}>
+            <HumText type="body" color={colors.textPrimary}>
+              {resultText(refusal.result.value, null)}
+            </HumText>
+            <RefusedFeedback
+              refusal={refusal}
+              onOpen={onOpenInbox}
+              hasInboxItem={data.hasInboxItem}
+            />
+          </View>
+        ))}
+      {late
+        .filter((item) => !knownSteps.has(item.step_id))
+        .map((item) => (
+          <LateFeedback
+            key={item.review_id}
+            item={item}
+            step={null}
+            onOpen={onOpenInbox}
+            hasInboxItem={data.hasInboxItem}
+          />
+        ))}
+      {signoff ? (
+        <View style={styles.stack}>
+          <Signal icon="status-complete" tone="clear">
+            {signedOffTextOf(signoff, timeZone)}
+          </Signal>
+          <Pending state={pending.get(signoff.id)} />
+        </View>
+      ) : canRecord && assigned && checklist.canSign ? (
+        <View style={styles.stack}>
+          <TextButton label={words.signOff} align="start" onPress={signOff} />
+          <HumText type="meta" color={colors.textSecondary}>
+            {words.signOffNote(personName)}
+          </HumText>
+        </View>
+      ) : null}
+      {signoffIssue ? (
+        <View style={styles.stack}>
+          <Signal
+            icon={signoffIssue.changeId ? "alert" : "history"}
+            tone={signoffIssue.changeId ? "redline" : "secondary"}
+          >
+            {signoffIssue.text}
+          </Signal>
+          <InboxLink
+            id={signoffIssue.changeId}
+            onOpen={onOpenInbox}
+            available={data.hasInboxItem}
+          />
+        </View>
+      ) : null}
+      {issue ? (
+        <Signal icon="alert" tone="redline">
+          {issue}
+        </Signal>
+      ) : null}
+      {onCloseOut && state.total > 0 ? (
+        <TextButton
+          label={closeOutCopy.title}
+          align="start"
+          onPress={onCloseOut}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function ChecklistRow({
+  row,
+  pending,
+  refused,
+  showMissing,
+  showPads,
+  sectionName,
+  onStepLayout,
+  save,
+  onOpenInbox,
+  hasInboxItem,
+  children,
+}: {
+  row: StepState;
+  pending: ReadonlyMap<string, SyncState>;
+  refused?: RefusedResult;
+  showMissing: boolean;
+  showPads: boolean;
+  sectionName: string;
+  onStepLayout: (id: string, y: number) => void;
+  save?: (input: ResultInput) => RecordResult;
+  onOpenInbox: (id: string) => void;
+  hasInboxItem: (id: string) => boolean;
+  children: ReactNode;
+}) {
+  const { colors, fontScale, platform } = useShell();
+  const stackPads = fontScale >= largeTextScale;
+  const { step } = row;
+  const [input, setInput] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const line = stepLineOf(row, showMissing);
+  const limits = step.kind === "reading" ? limitsLine(step) : null;
+  const commit = (value: ResultInput, description: string) => {
+    const result = save?.(value);
+    const message = result?.ok
+      ? words.recorded(step.title, description)
+      : words.stepChanged;
+    setError(result?.ok ? null : message);
+    if (result?.ok) setInput("");
+    AccessibilityInfo.announceForAccessibility(message);
+  };
+  const showError = (message: string) => {
+    setError(message);
+    if (platform === "ios") AccessibilityInfo.announceForAccessibility(message);
+  };
+  const saveText = () => {
+    if (step.kind === "reading") {
+      const reading = readingInputOf(input);
+      if (reading.ok)
+        commit(
+          { reading: reading.reading },
+          readingLine(step, reading.reading),
+        );
+      else
+        showError(
+          reading.problem === "too_big"
+            ? words.readingTooBig
+            : words.readingInvalid,
+        );
+    } else {
+      const note = input.trim();
+      if (note.length > MAX_CHECKLIST_NOTE)
+        showError(words.noteTooLong(MAX_CHECKLIST_NOTE));
+      else if (note) commit({ note }, note);
+      else if (step.required) showError(words.noteRequired);
+    }
+  };
+  const showChoice = showPads && step.kind === "pass_fail";
+  return (
+    <View
+      style={[styles.step, { borderTopColor: colors.hairline }]}
+      onLayout={(event) => onStepLayout(step.id, event.nativeEvent.layout.y)}
+    >
+      <View style={styles.iconRow}>
+        <Icon
+          name={stepKindIcon[step.kind]}
+          size={20}
+          color={colors.textSecondary}
+        />
+        <View
+          style={styles.fill}
+          accessible
+          accessibilityLabel={words.stepA11y(
+            row.number,
+            step.title,
+            step.required,
+          )}
+          accessibilityHint={sectionName || undefined}
+        >
+          <HumText
+            type="body-large"
+            color={colors.textPrimary}
+            style={styles.strong}
+          >
+            {row.number}. {step.title}
+          </HumText>
+          {step.required && !(row.missing && showMissing) ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {words.required}
+            </HumText>
+          ) : null}
+        </View>
+      </View>
+      {limits || (step.kind === "reading" && step.reading_unit) ? (
+        <HumText type="meta" color={colors.textSecondary}>
+          {limits ?? step.reading_unit}
+        </HumText>
+      ) : null}
+      {line && !(showChoice && row.counted) ? (
+        <Signal icon={line.icon} tone={line.tone}>
+          {line.text}
+        </Signal>
+      ) : null}
+      {showChoice ? (
+        <View style={[styles.pads, stackPads && styles.padsStacked]}>
+          <ResultPad
+            outcome="pass"
+            title={step.title}
+            selected={row.status === "pass"}
+            stacked={stackPads}
+            onPress={
+              save ? () => commit({ outcome: "pass" }, words.pass) : undefined
+            }
+          />
+          <ResultPad
+            outcome="fail"
+            title={step.title}
+            selected={row.status === "fail"}
+            stacked={stackPads}
+            onPress={
+              save ? () => commit({ outcome: "fail" }, words.fail) : undefined
+            }
+          />
+        </View>
+      ) : null}
+      {save && step.kind !== "pass_fail" ? (
+        <>
+          <TextInput
+            accessibilityLabel={
+              step.kind === "reading"
+                ? words.readingLabel(step.title, step.reading_unit)
+                : words.noteLabel(step.title)
+            }
+            value={input}
+            onChangeText={(value) => {
+              setInput(value);
+              setError(null);
+            }}
+            placeholder={
+              step.kind === "reading"
+                ? words.readingPlaceholder
+                : words.notePlaceholder
+            }
+            placeholderTextColor={colors.textMuted}
+            keyboardType={
+              step.kind === "reading"
+                ? platform === "ios"
+                  ? "numbers-and-punctuation"
+                  : "numeric"
+                : "default"
+            }
+            multiline={step.kind === "note"}
+            selectionColor={colors.focus}
+            style={[
+              styles.input,
+              {
+                color: colors.textPrimary,
+                borderColor: error ? colors.redline : colors.hairline,
+                backgroundColor: colors.surface,
+                fontSize: nativeType[platform].body.size,
+              },
+            ]}
+          />
+          {input.trim() || step.required ? (
+            <TextButton
+              label={
+                step.kind === "reading" ? words.saveReading : words.saveNote
+              }
+              align="start"
+              onPress={saveText}
+            />
+          ) : null}
+        </>
+      ) : null}
+      {error ? (
+        <Signal icon="alert" tone="redline">
+          {error}
+        </Signal>
+      ) : null}
+      {row.results.map((result) => (
+        <Pending key={result.id} state={pending.get(result.id)} />
+      ))}
+      {refused ? (
+        <View style={styles.stack}>
+          <HumText type="body" color={colors.textPrimary}>
+            {resultText(refused.result.value, step)}
+          </HumText>
+          <RefusedFeedback
+            refusal={refused}
+            onOpen={onOpenInbox}
+            hasInboxItem={hasInboxItem}
+          />
+        </View>
+      ) : null}
+      {row.after_signoff &&
+      row.results.some((result) => result.sync_seq !== null) &&
+      !row.late.some((item) => item.late_reason === "signed_off") ? (
+        <Signal icon="history" tone="secondary">
+          {words.recordedAfterSignOff}
+        </Signal>
+      ) : null}
+      {row.late.map((item) => (
+        <LateFeedback
+          key={item.review_id}
+          item={item}
+          step={step}
+          onOpen={onOpenInbox}
+          hasInboxItem={hasInboxItem}
+        />
+      ))}
+      {children}
+    </View>
+  );
+}
+
+function ResultPad({
+  outcome,
+  title,
+  selected,
+  stacked,
+  onPress,
+}: {
+  outcome: "pass" | "fail";
+  title: string;
+  selected: boolean;
+  stacked: boolean;
+  onPress?: () => void;
+}) {
+  const { colors } = useShell();
+  const pass = outcome === "pass";
+  const ink = selected
+    ? pass
+      ? colors.clearText
+      : colors.redlineText
+    : colors.textPrimary;
+  return (
+    <Press
+      label={pass ? words.passA11y(title) : words.failA11y(title)}
+      state={{ selected, disabled: !onPress }}
+      onPress={
+        onPress &&
+        (() => {
+          if (selected) return;
+          void selectionAsync().catch(() => {});
+          onPress();
+        })
+      }
+      pressedStyle={{ backgroundColor: colors.surfaceSubtle }}
+      style={[
+        styles.pad,
+        !stacked && styles.padHalf,
+        {
+          borderColor: selected
+            ? pass
+              ? colors.clear
+              : colors.redline
+            : colors.hairline,
+          borderWidth: selected ? 1.5 : StyleSheet.hairlineWidth,
+          backgroundColor: colors.surface,
+        },
+      ]}
+    >
+      <Icon name={pass ? "status-complete" : "alert"} size={20} color={ink} />
+      <HumText type="body" color={ink} style={styles.padLabel}>
+        {pass ? words.pass : words.fail}
+      </HumText>
+    </Press>
+  );
+}
+
+function RefusedFeedback({
+  refusal,
+  onOpen,
+  hasInboxItem,
+}: {
+  refusal: Pick<RefusedResult, "reason" | "detail" | "change_id">;
+  onOpen: (id: string) => void;
+  hasInboxItem: (id: string) => boolean;
+}) {
+  return (
+    <View style={styles.stack}>
+      <Signal icon="alert" tone="redline">
+        {words.refused(workOrderCopy.why[refusalWhy(refusal, [])])}
+      </Signal>
+      <InboxLink
+        id={refusal.change_id}
+        onOpen={onOpen}
+        available={hasInboxItem}
+      />
+    </View>
+  );
+}
+
+function resultText(value: ChecklistValue, step: ChecklistStep | null): string {
+  if (value.kind === "pass_fail")
+    return value.outcome === "pass" ? words.pass : words.fail;
+  if (value.kind === "note") return value.note;
+  return readingLine(step ?? { reading_unit: null }, value.reading);
+}
+
+function LateFeedback({
+  item,
+  step,
+  onOpen,
+  hasInboxItem,
+}: {
+  item: LateChecklistResult;
+  step: ChecklistStep | null;
+  onOpen: (id: string) => void;
+  hasInboxItem: (id: string) => boolean;
+}) {
+  const heading =
+    item.late_reason === "signed_off"
+      ? words.recordedAfterSignOff
+      : item.late_reason === "access_ended"
+        ? words.afterAccessEnded
+        : item.late_at === null
+          ? null
+          : words.lateRecord;
+  const status =
+    item.status === "open"
+      ? words.inReview
+      : item.resolution === "accepted"
+        ? words.reviewAccepted
+        : item.resolution === "rejected"
+          ? words.reviewRejected
+          : words.reviewNoted;
+  return (
+    <View style={styles.stack}>
+      <Signal icon="history" tone="secondary">
+        {heading ? `${heading} · ` : ""}
+        {status}
+        {item.value ? ` · ${resultText(item.value, step)}` : ""}
+      </Signal>
+      <InboxLink id={item.review_id} onOpen={onOpen} available={hasInboxItem} />
+    </View>
+  );
+}
+
+function InboxLink({
+  id,
+  onOpen,
+  available,
+}: {
+  id: string | null;
+  onOpen: (id: string) => void;
+  available: (id: string) => boolean;
+}) {
+  return id && available(id) ? (
+    <TextButton
+      label={words.openInInbox}
+      align="start"
+      onPress={() => onOpen(id)}
+    />
+  ) : null;
+}
+
+function Pending({ state }: { state?: SyncState }) {
+  if (!state || state === "synced" || state === "needs_review") return null;
+  return (
+    <Signal icon="history" tone="secondary">
+      {rowPill[state]}
+    </Signal>
+  );
+}
+
+function Signal({
+  icon,
+  tone,
+  children,
+}: {
+  icon: IconName;
+  tone: Tone;
+  children: ReactNode;
+}) {
+  const { colors } = useShell();
+  const ink =
+    tone === "clear"
+      ? colors.clearText
+      : tone === "redline"
+        ? colors.redlineText
+        : tone === "amber"
+          ? colors.amberText
+          : colors.textSecondary;
+  return (
+    <View style={styles.iconRow} accessibilityLiveRegion="polite">
+      <Icon name={icon} size={20} color={ink} />
+      <HumText type="body" color={ink} style={styles.fill}>
+        {children}
+      </HumText>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  section: { gap: spacing.md },
+  stack: { gap: spacing.sm },
+  step: {
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  iconRow: { flexDirection: "row", gap: spacing.md, alignItems: "flex-start" },
+  fill: { flex: 1 },
+  strong: { fontWeight: "600" },
+  pads: { flexDirection: "row", gap: spacing.sm },
+  padsStacked: { flexDirection: "column" },
+  padHalf: { flex: 1 },
+  pad: {
+    minHeight: controlHeight.native.button,
+    borderRadius: radius.lg,
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: spacing.sm,
+    padding: spacing.sm,
+  },
+  padLabel: { fontWeight: "700", flexShrink: 1 },
+  input: {
+    minHeight: controlHeight.native.button,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  linked: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minHeight: controlHeight.native.button,
+  },
+  followUp: {
+    gap: spacing.unit,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: spacing.sm,
+  },
+  skeleton: { height: controlHeight.native.button, borderRadius: radius.lg },
+});

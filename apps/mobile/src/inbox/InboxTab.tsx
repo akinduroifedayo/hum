@@ -1,5 +1,6 @@
 import {
   auditMonoValue,
+  checklistValueOf,
   conflictFieldLabel,
   correctedValue,
   correctionFor,
@@ -46,6 +47,7 @@ import {
   acceptEffectOf,
   acceptsAsNote,
   type Choice,
+  correctedChecklistValue,
   type Decision,
   decisionEffect,
   type Inbox,
@@ -599,7 +601,9 @@ function LateSheet({
               ? copy.lateTitleLocked("Closed")
               : entry.late_reason === "cancelled"
                 ? copy.lateTitleLocked("Cancelled")
-                : copy.lateTitleAccess(name)}
+                : entry.late_reason === "signed_off"
+                  ? copy.resultAfterSignOff
+                  : copy.lateTitleAccess(name)}
         </HumText>
         <HumText type="body" color={colors.textSecondary}>
           {picked
@@ -1125,12 +1129,14 @@ function CorrectedField({
   onChange,
   problem,
   date,
+  numeric,
 }: {
   accessibilityLabel?: string;
   value: string;
   onChange: (text: string) => void;
   problem: string | null;
   date: boolean;
+  numeric?: boolean;
 }) {
   const { colors, platform } = useShell();
   return (
@@ -1142,6 +1148,13 @@ function CorrectedField({
         placeholder={date ? "YYYY-MM-DD" : undefined}
         placeholderTextColor={colors.textMuted}
         autoCorrect={false}
+        keyboardType={
+          numeric
+            ? platform === "ios"
+              ? "numbers-and-punctuation"
+              : "numeric"
+            : undefined
+        }
         style={[
           styles.input,
           {
@@ -1429,21 +1442,40 @@ function NotAppliedSheet({
     Object.fromEntries(
       Object.entries(change.fields).map(([k, v]) => [
         k,
-        typeof v === "string" ? v : "",
+        typeof v === "string" || typeof v === "number" ? String(v) : "",
       ]),
     ),
   );
   const [problem, setProblem] = useState<string | null>(null);
+  const checklistEntry = change.table === "checklist_result";
+  const checklistValue = checklistEntry
+    ? checklistValueOf(change.fields)
+    : null;
   const entered =
-    change.table === "sync_conflict" || change.table === "request"
+    change.table === "sync_conflict" ||
+    change.table === "request" ||
+    change.table === "checklist_signoff"
       ? []
-      : Object.entries(change.fields);
+      : checklistEntry
+        ? Object.entries(change.fields).filter(
+            ([field]) =>
+              field === checklistValue?.kind ||
+              (field === "outcome" && checklistValue?.kind === "pass_fail"),
+          )
+        : Object.entries(change.fields);
+  const labelOf = (field: string) =>
+    checklistEntry
+      ? ({ reading: "Reading", note: "Note", outcome: "Result" }[field] ??
+        field)
+      : conflictFieldLabel(change.table, field);
 
   const send = () => {
     if (!choices.correct) return;
     const fields: Record<string, Json> = {};
     for (const f of choices.fields) {
-      const value = correctedValue(change.table, f, drafts[f] ?? "");
+      const value = checklistEntry
+        ? correctedChecklistValue(f, drafts[f] ?? "")
+        : correctedValue(change.table, f, drafts[f] ?? "");
       if (!value) return setProblem(copy.correctedProblem);
       fields[f] = value.value;
     }
@@ -1476,8 +1508,14 @@ function NotAppliedSheet({
           {entered.map(([field, value]) => (
             <InfoRow
               key={field}
-              label={conflictFieldLabel(change.table, field)}
-              value={show(value)}
+              label={labelOf(field)}
+              value={
+                field === "outcome" && checklistEntry
+                  ? value === "pass"
+                    ? "Pass"
+                    : "Fail"
+                  : show(value)
+              }
             />
           ))}
         </Section>
@@ -1487,7 +1525,7 @@ function NotAppliedSheet({
           {choices.fields.map((f) => (
             <View key={f} style={styles.field}>
               <HumText type="meta" color={colors.textSecondary}>
-                {conflictFieldLabel(change.table, f)}
+                {labelOf(f)}
               </HumText>
               <CorrectedField
                 value={drafts[f] ?? ""}
@@ -1496,7 +1534,9 @@ function NotAppliedSheet({
                   setProblem(null);
                 }}
                 problem={null}
+                accessibilityLabel={labelOf(f)}
                 date={correctionFor(change.table, f) === "date"}
+                numeric={checklistEntry && f === "reading"}
               />
             </View>
           ))}
