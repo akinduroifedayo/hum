@@ -36,7 +36,7 @@ import {
   type Tone,
 } from "./checklist.ts";
 import { closeOutCopy, checklistCopy as words, workOrderCopy } from "./copy.ts";
-import { refusalWhy } from "./model.ts";
+import { refusalWhy, whyText } from "./model.ts";
 import type { WorkOrderNode } from "./store.ts";
 
 export interface PhoneChecklist {
@@ -662,7 +662,7 @@ function RefusedFeedback({
   return (
     <View style={styles.stack}>
       <Signal icon="alert" tone="redline">
-        {words.refused(workOrderCopy.why[refusalWhy(refusal, [])])}
+        {words.refused(whyText(refusalWhy(refusal, []), null))}
       </Signal>
       <InboxLink
         id={refusal.change_id}

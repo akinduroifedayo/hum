@@ -20,12 +20,14 @@ import {
   type DocumentOwner,
   type DocumentOwnerKind,
   type DocumentPowers,
+  type DocumentRefusal,
   type DocumentSummary,
   type DocumentUpload,
   documentOwnerKinds,
   documentPowers,
   documentScopeOf,
   documentTextProblem,
+  documentViewOf,
   groupAssetDocuments,
   type InstructionFile,
   type InstructionRecord,
@@ -135,10 +137,16 @@ export interface DocumentsService {
     id: string,
     input: { version_id: string; note: string },
   ): Promise<DocumentDetail | DocumentError>;
-  /** Approves a safety procedure's version (Doc rule 6); a repeat answers the current state. */
+  /**
+   * Approves a safety procedure's version (Doc rule 6). `digest` is the
+   * media digest of the file the approver's client fetched and rendered:
+   * Hum approves only when it is the stored file's, so an approval is of
+   * these exact bytes. A repeat answers the current state.
+   */
   approve(
     personId: string,
     versionId: string,
+    digest: string | null,
   ): Promise<WorkOrderDocuments | DocumentError>;
   /** The Planner's Use vN before work starts (Doc rule 5). */
   useVersion(
@@ -259,6 +267,15 @@ export function readUseVersion(
     version_id: body.version_id.toLowerCase(),
     seen: body.seen.toLowerCase(),
   };
+}
+
+/** The digest an Approve vN carries, or null when the body holds none. */
+export function readApprovalDigest(body: unknown): string | null {
+  return isObject(body) &&
+    typeof body.digest === "string" &&
+    HEX64.test(body.digest)
+    ? body.digest
+    : null;
 }
 
 export function readKeepOnPhones(body: unknown): boolean | DocumentError {
@@ -562,6 +579,8 @@ async function readDetail(
 interface VersionRow extends Scope {
   id: string;
   document_id: string;
+  /** Given when the upload is verified. */
+  number: number | null;
   file_name: string;
   mime_type: string;
   byte_size: string;
@@ -579,13 +598,37 @@ async function versionRow(
   lock = "",
 ): Promise<VersionRow | null> {
   const res = await db.query<VersionRow>(
-    `SELECT v.id, v.organisation_id, v.site_id, v.document_id, v.file_name, v.mime_type,
+    `SELECT v.id, v.organisation_id, v.site_id, v.document_id, v.number, v.file_name, v.mime_type,
             v.byte_size, v.part_size, v.part_count, v.digest, v.verified_at, v.approved_at,
             v.created_by
      FROM document_version v WHERE v.id = $1 ${lock}`,
     [id],
   );
   return res.rows[0] ?? null;
+}
+
+/**
+ * Why Hum won't approve this unapproved version, or null. A version waits
+ * until it or a newer one is approved: the one a row offers always does,
+ * and so does an older one an approver still has open (#173, 2A). Only a
+ * PDF or image can be approved, and only as the file Hum holds.
+ */
+async function approvalRefusal(
+  db: Db,
+  version: VersionRow,
+  digest: string | null,
+): Promise<DocumentRefusal | null> {
+  const newer = await db.query(
+    `SELECT 1 FROM document_version
+     WHERE document_id = $1 AND approved_at IS NOT NULL AND number > $2 LIMIT 1`,
+    [version.document_id, version.number],
+  );
+  if (newer.rows.length > 0) return "document_version_not_waiting";
+  if (documentViewOf(version.mime_type) === "download")
+    return "document_not_approvable";
+  if (!version.verified_at) return "document_version_unverified";
+  if (digest !== version.digest) return "document_digest_mismatch";
+  return null;
 }
 
 async function partsOf(db: Db, row: VersionRow): Promise<MediaParts> {
@@ -1160,26 +1203,38 @@ export function createDocumentsService({
       );
     },
 
-    async approve(personId, versionId) {
+    async approve(personId, versionId, digest) {
       return refusing(() =>
         withActor(pool, personId, async (tx) => {
           const version = await versionRow(tx.client, versionId, "FOR UPDATE");
           if (!version) return { error: "not_found" } as const;
-          const found = await opened(tx.client, personId, version.document_id);
+          // Approvals of different versions and upload verification share this document lock.
+          const found = await opened(
+            tx.client,
+            personId,
+            version.document_id,
+            "FOR UPDATE OF d",
+          );
           if (!found) return { error: "not_found" } as const;
           if (!found.access.powers.approve)
             return { error: "not_allowed" } as const;
+          if (!version.approved_at) {
+            if (found.row.archived_at)
+              return { error: "document_version_not_waiting" } as const;
+            const refused = await approvalRefusal(tx.client, version, digest);
+            if (refused) return { error: refused } as const;
+          }
+          const order =
+            found.row.safety && found.row.owner_kind === "work_order"
+              ? await workOrderRow(tx.client, found.row.owner_id)
+              : null;
+          if (!order) return { error: "document_not_safety" } as const;
           if (!version.approved_at) {
             await actAs(tx, found.access.held, "approveSafetyProcedure");
             await updateRecord(tx, "document_version", versionId, {
               approved_at: new Date(),
             });
           }
-          const order =
-            found.row.owner_kind === "work_order"
-              ? await workOrderRow(tx.client, found.row.owner_id)
-              : null;
-          if (!order) return { error: "document_not_safety" } as const;
           return workOrderAnswer(tx.client, personId, order, found.access);
         }),
       );

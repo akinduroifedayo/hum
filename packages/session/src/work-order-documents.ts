@@ -137,7 +137,11 @@ function instructionRow(
   const usable = (v: InstructionFile) => !record.safety || v.approval !== null;
   const waiting: WaitingVersion | null =
     record.safety && manages && newest.approval === null
-      ? { ...ref(newest), approve: viewer.approve && live }
+      ? {
+          ...ref(newest),
+          mime_type: newest.mime_type,
+          approve: viewer.approve && live,
+        }
       : null;
 
   let state: InstructionState;

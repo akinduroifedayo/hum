@@ -502,6 +502,11 @@ export function stepAnchor(stepId: string): string {
   return `checklist-step-${stepId}`;
 }
 
+/** The DOM id a work order's Checklist section carries, for "Go to Checklist". */
+export function checklistAnchor(orderId: string): string {
+  return `checklist-${orderId}`;
+}
+
 // Hum's refusals of a Planner's change.
 
 const REFUSALS = Object.keys(words.refused) as (keyof typeof words.refused)[];
