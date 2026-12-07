@@ -66,18 +66,26 @@ export const humWrites = {
   },
 };
 
-const replyListeners = new Set<() => void>();
+const replyListeners = new Set<{ server: string; listener: () => void }>();
+
+/** Whether `url` is a request to `server` (a base URL from `normaliseServer`). */
+const isTo = (url: string, server: string): boolean =>
+  url === server ||
+  url.startsWith(`${server}/`) ||
+  url.startsWith(`${server}?`);
 
 /**
- * Tells subscribers each time Hum replies with any HTTP status, reads and
- * refusals included (never with no connection). The phone store counts it
- * as heard from Hum, so work made before it isn't made offline (#396).
+ * Tells a server's subscribers each time it replies with any HTTP status,
+ * reads and refusals included (never with no connection). The phone store
+ * counts it as heard from Hum, so work made before it isn't made offline
+ * (#396). Replies from any other server tell it nothing.
  */
 export const humReplies = {
-  subscribe(listener: () => void): () => void {
-    replyListeners.add(listener);
+  subscribe(server: string, listener: () => void): () => void {
+    const entry = { server, listener };
+    replyListeners.add(entry);
     return () => {
-      replyListeners.delete(listener);
+      replyListeners.delete(entry);
     };
   },
 };
@@ -86,7 +94,8 @@ export const humReplies = {
 export function observeWrites(send: Fetch): Fetch {
   return async (url, init) => {
     const res = await send(url, init);
-    for (const listener of replyListeners) listener();
+    for (const { server, listener } of replyListeners)
+      if (isTo(url, server)) listener();
     const method = (init.method ?? "GET").toUpperCase();
     if (method !== "GET" && method !== "HEAD") {
       writes += 1;

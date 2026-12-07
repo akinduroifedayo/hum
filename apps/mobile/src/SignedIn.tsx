@@ -302,7 +302,9 @@ export function SignedIn({
       return;
     }
     store.current = opened;
-    const stopHearing = humReplies.subscribe(() => opened.heardFromHum());
+    const stopHearing = humReplies.subscribe(server, () =>
+      opened.heardFromHum(),
+    );
     setStoreStatus({ status: "ready", pending: pendingOf(opened) });
     const lost = (error: "signed_out" | "session_ended") => {
       if (live) callbacks.current.onLost(error);
