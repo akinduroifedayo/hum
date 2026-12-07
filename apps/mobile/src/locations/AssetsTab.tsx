@@ -78,7 +78,7 @@ import {
   screenMargin,
   touchTarget,
 } from "../shell/layout.ts";
-import { BarPill, EmptyState, NoConnection } from "../shell/parts";
+import { BarPill, EmptyState } from "../shell/parts";
 import { syncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
 import { bar } from "../sites/copy.ts";
@@ -1298,7 +1298,6 @@ function LevelTitle({
   onMessage: (text: string) => void;
 }) {
   const { colors, platform, fontScale } = useShell();
-  const status = useShellStatus();
   const [full, setFull] = useState(false);
   const [photo, setPhoto] = useState<PhotoStatus>("loading");
   const [attempt, setAttempt] = useState(0);
@@ -1377,7 +1376,6 @@ function LevelTitle({
           />
         ) : null}
       </View>
-      {status.connection === "offline" ? <NoConnection /> : null}
       {path ? (
         <Press
           label={full ? path.full : path.short}

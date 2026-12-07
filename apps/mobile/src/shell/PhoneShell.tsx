@@ -68,11 +68,11 @@ import {
   tabLabelMaxScale,
   touchTarget,
 } from "./layout.ts";
-import { BarPill, BarText, NoConnection } from "./parts";
+import { BarPill, BarText } from "./parts";
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import type { ManageOverlay } from "./sheet.ts";
-import { type ShellStatus, shownSyncError, syncPill } from "./sync.ts";
+import { shownSyncError, syncPill } from "./sync.ts";
 import {
   defaultTab,
   hasAddButton,
@@ -168,7 +168,6 @@ function InboxBar({
 
 interface HeaderProps {
   session: Session;
-  status: ShellStatus;
   title: string;
   onOpenSheet: () => void;
   onScan: (() => void) | undefined;
@@ -188,7 +187,7 @@ function HeaderBar({
   session,
   onOpenSheet,
   onScan,
-}: Omit<HeaderProps, "title" | "status">) {
+}: Omit<HeaderProps, "title">) {
   const { colors, scheme, platform, fontScale } = useShell();
   const status = useShellStatus();
   const { width } = useWindowDimensions();
@@ -263,9 +262,8 @@ function HeaderBar({
 
 function HeaderTitle({
   session,
-  status,
   title,
-}: Pick<HeaderProps, "session" | "status" | "title">) {
+}: Pick<HeaderProps, "session" | "title">) {
   const { colors } = useShell();
   const site = currentSite(session);
   const subtitle = `${site.name} · ${shortName(session.person.name)}`;
@@ -278,12 +276,9 @@ function HeaderTitle({
       >
         {title}
       </HumText>
-      <View style={styles.subtitleRow}>
-        <HumText type="body" color={colors.textSecondary}>
-          {subtitle}
-        </HumText>
-        {status.connection === "offline" ? <NoConnection /> : null}
-      </View>
+      <HumText type="body" color={colors.textSecondary}>
+        {subtitle}
+      </HumText>
     </View>
   );
 }
@@ -1081,7 +1076,6 @@ function Frame({
   const noRead = noWorkOrdersOf(session);
   const headerProps: HeaderProps = {
     session,
-    status,
     title: tab === "today" ? workOrderCopy.workOrders : tabById(tab).label,
     onOpenSheet: () => setSheetOpen(true),
     onScan: locations.labels?.scan,
@@ -1566,14 +1560,6 @@ const styles = StyleSheet.create({
   },
   headerTitle: { gap: spacing.unit },
   scrolledTitle: { marginBottom: spacing.lg },
-  subtitleRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    columnGap: spacing.md,
-    rowGap: spacing.unit,
-  },
   inboxNavigation: {
     flexDirection: "row",
     flexWrap: "wrap",

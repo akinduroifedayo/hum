@@ -413,6 +413,7 @@
     box-sizing: border-box;
     padding: 0 var(--space-md);
     border-right: 0;
+    border-bottom: var(--hairline-width) solid var(--border-hairline);
   }
   .auth-frame .dock-brand {
     width: 28px;

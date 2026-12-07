@@ -535,23 +535,16 @@ export function PlannerWeekScreen({
                       {
                         backgroundColor:
                           placement.day === d.day
-                            ? colors.focusBg
+                            ? colors.surfaceElevated
                             : colors.surface,
                         borderColor:
                           placement.day === d.day
-                            ? colors.focus
+                            ? colors.textPrimary
                             : colors.hairline,
                       },
                     ]}
                   >
-                    <HumText
-                      type="meta"
-                      color={
-                        placement.day === d.day
-                          ? colors.focus
-                          : colors.textPrimary
-                      }
-                    >
+                    <HumText type="meta" color={colors.textPrimary}>
                       {`${d.shortWeekday} ${d.dayNumber}`}
                     </HumText>
                   </Press>
@@ -584,18 +577,15 @@ export function PlannerWeekScreen({
                         styles.choiceBtn,
                         {
                           backgroundColor: selected
-                            ? colors.focusBg
+                            ? colors.surfaceElevated
                             : colors.surface,
                           borderColor: selected
-                            ? colors.focus
+                            ? colors.textPrimary
                             : colors.hairline,
                         },
                       ]}
                     >
-                      <HumText
-                        type="meta"
-                        color={selected ? colors.focus : colors.textPrimary}
-                      >
+                      <HumText type="meta" color={colors.textPrimary}>
                         {c.name}
                       </HumText>
                     </Press>
@@ -625,18 +615,15 @@ export function PlannerWeekScreen({
                             styles.choiceBtn,
                             {
                               backgroundColor: selected
-                                ? colors.focusBg
+                                ? colors.surfaceElevated
                                 : colors.surface,
                               borderColor: selected
-                                ? colors.focus
+                                ? colors.textPrimary
                                 : colors.hairline,
                             },
                           ]}
                         >
-                          <HumText
-                            type="meta"
-                            color={selected ? colors.focus : colors.textPrimary}
-                          >
+                          <HumText type="meta" color={colors.textPrimary}>
                             {w.name}
                           </HumText>
                         </Press>

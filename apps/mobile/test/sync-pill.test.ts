@@ -418,12 +418,13 @@ describe("every full screen shows the sync pill in its bar (#241, #263)", () => 
 
   it("keeps a bar's Edit whole beside the pill at every phone width and text size, iOS and Android", () => {
     const states: SyncState[] = [
+      { kind: "no-connection" },
       { kind: "synced", ago: "just-now" },
       { kind: "synced", ago: { seconds: 3599 } },
       { kind: "saved-on-device" },
-      { kind: "queued", count: 12 },
-      { kind: "uploading", done: 10, total: 12 },
-      { kind: "needs-review", count: 3 },
+      { kind: "queued", count: 1234 },
+      { kind: "uploading", done: 1234, total: 5678 },
+      { kind: "needs-review", count: 1234 },
     ];
     const phones = {
       ios: {
