@@ -473,6 +473,8 @@ export class DeviceStore {
   private readonly isOffline: (() => boolean) | undefined;
   /** Changes out in a try Hum hasn't answered; a restart forgets them. */
   private readonly sending = new Set<string>();
+  /** When Hum last answered a push or pull; a restart forgets it. */
+  private answeredAt = "";
   private closed = false;
 
   private constructor(db: SqlDriver, isOffline?: () => boolean) {
@@ -1055,7 +1057,9 @@ export class DeviceStore {
   /**
    * Ends a try: rows still Uploading go back to Queued. A try that found no
    * connection marks its first-try changes made offline, and the changes
-   * never tried yet (held behind it on their record, #396) with them.
+   * never tried yet that were made since Hum last answered (held behind it
+   * on their record, #396). A lost reply looks the same, so work done while
+   * Hum still answered stays online.
    */
   markQueued(
     changeIds: string[],
@@ -1066,7 +1070,9 @@ export class DeviceStore {
         this.db.run(
           `UPDATE outbox SET change = json_set(change, '$.made_offline', json('true'))
            WHERE attempts = 0 AND state <> 'sent'
-             AND json_type(change, '$.made_offline') = 'false'`,
+             AND json_type(change, '$.made_offline') = 'false'
+             AND json_extract(change, '$.made_at') > ?`,
+          [this.answeredAt],
         );
       for (const id of changeIds) {
         this.sending.delete(id);
@@ -1087,6 +1093,7 @@ export class DeviceStore {
   }
 
   applyReceipts(receipts: Receipt[]): void {
+    this.answeredAt = new Date().toISOString();
     this.db.transaction(() => {
       for (const receipt of receipts) {
         const row = this.db.get<OutboxRow>(
@@ -1133,6 +1140,7 @@ export class DeviceStore {
   }
 
   applyPull(response: PullResponse): void {
+    this.answeredAt = new Date().toISOString();
     this.db.transaction(() => {
       if (response.access !== undefined)
         this.db.run(
