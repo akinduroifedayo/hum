@@ -435,7 +435,7 @@ A message telling a person that something happened to a record they are involved
 _Avoid_: Alert (for the record itself), ping
 
 **Notification inbox**:
-The list of a person's notifications on web and phone. It keeps every notification, whatever the person chose for push and email.
+The list of a person's notifications on web and phone. It keeps every notification, whatever the person chose for push and email. Queue items waiting for the person (requests to triage, conflicts and review) show above it as counts and leave once settled. Requesters have none; see rule 1.
 
 **Quiet hours**:
 Hours when a person gets no pushes. Held pushes wait in the notification inbox. For a person in a crew, any time when none of their crews at that site is on shift counts as quiet hours too.
