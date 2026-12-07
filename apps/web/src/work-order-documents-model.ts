@@ -18,10 +18,14 @@ import type { IconId } from "./shell-model.ts";
  * hidden offline, never greyed.
  */
 
-/** A status in a row; `icon` null is a neutral word chip (Safety procedure has no glyph yet). */
+/**
+ * A status in a row; `icon` null is a neutral word chip (Safety procedure
+ * has no glyph yet). `attention`: the amber Needs update badge.
+ */
 export interface RowChip {
   label: string;
   icon: IconId | null;
+  attention?: true;
 }
 
 export interface InstructionRowView {
@@ -71,7 +75,7 @@ export function instructionRowView(
 export function technicalChips(document: DocumentSummary): RowChip[] {
   const chips: RowChip[] = [];
   if ((document.open_notes ?? 0) > 0)
-    chips.push({ label: words.needsUpdate, icon: "note" });
+    chips.push({ label: words.needsUpdate, icon: "note", attention: true });
   if (document.keep_on_phones)
     chips.push({ label: words.keepOnPhones, icon: "phone" });
   return chips;
@@ -116,12 +120,12 @@ export function useVersionRefusal(
   failure: DocumentsFailure,
   code: string,
 ): { where: "summary" | "confirm"; text: string } {
+  if ("issued_number" in failure)
+    return {
+      where: "summary",
+      text: words.workStarted(code, failure.issued_number),
+    };
   switch (failure.error) {
-    case "work_order_started":
-      return {
-        where: "summary",
-        text: words.workStarted(code, failure.issued_number),
-      };
     case "work_order_changed":
       return { where: "confirm", text: plannerWeekCopy.versionChanged };
     case "no_connection":

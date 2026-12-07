@@ -12,6 +12,7 @@ import type { DocumentsApi } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
 import { contentPath } from "../documents-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { showsKeepOnPhones } from "../work-order-documents-model.ts";
 import { AddDocument } from "./AddDocument.tsx";
 
 type Panel = "history" | "note" | "archive" | null;
@@ -26,11 +27,26 @@ const ZOOMS = [50, 75, 100, 125, 150, 200, 300] as const;
 export function DocumentDialog({
   api,
   documentId,
+  online,
+  version,
+  issuedVersionId = null,
+  keep,
+  approve,
   notify,
   onClose,
 }: {
   api: DocumentsApi;
   documentId: string;
+  /** Offline, replace, archive and Keep on phones are hidden. */
+  online: boolean;
+  /** The version to open first; the newest when absent. */
+  version?: string;
+  /** The version a work order was issued with, tagged in history. */
+  issuedVersionId?: string | null;
+  /** The list row's Keep on phones state, for the Planner's switch. */
+  keep?: boolean;
+  /** Approve vN with the file in view; answers the problem to show, or null once approved. */
+  approve?: { number: number; onApprove: () => Promise<string | null> };
   notify: (text: string, done?: boolean) => void;
   /** `changed`: the list behind should load again. */
   onClose: (changed: boolean) => void;
@@ -39,7 +55,8 @@ export function DocumentDialog({
   const titleId = useId();
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
   const [failed, setFailed] = useState(false);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(version ?? null);
+  const [kept, setKept] = useState(keep);
   const [panel, setPanel] = useState<Panel>(null);
   const [uploading, setUploading] = useState(false);
   const changed = useRef(false);
@@ -118,7 +135,7 @@ export function DocumentDialog({
           {words.markNeedsUpdate}
         </button>
       ) : null}
-      {powers?.edit && !archived ? (
+      {online && powers?.edit && !archived ? (
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
@@ -157,6 +174,9 @@ export function DocumentDialog({
               {file.id === newest?.id ? (
                 <span className="doc-tag">{words.newest}</span>
               ) : null}
+              {file.id === issuedVersionId ? (
+                <span className="doc-tag">{words.issuedWithWorkOrder}</span>
+              ) : null}
               {archived ? (
                 <span className="doc-tag doc-tag--muted">{words.archived}</span>
               ) : null}
@@ -185,7 +205,7 @@ export function DocumentDialog({
               </summary>
               <div className="doc-more-actions">
                 {documentActions}
-                {powers?.edit && !archived ? (
+                {online && powers?.edit && !archived ? (
                   <button
                     type="button"
                     className="hum-btn hum-btn--secondary"
@@ -225,11 +245,30 @@ export function DocumentDialog({
             {archived ? (
               <p className="doc-note-box">{words.archivedNote}</p>
             ) : null}
+            {approve && online ? (
+              <ApproveVersion
+                number={approve.number}
+                onApprove={approve.onApprove}
+              />
+            ) : null}
+            {kept !== undefined && showsKeepOnPhones(detail, online) ? (
+              <KeepOnPhones
+                keep={kept}
+                onChange={async (next) => {
+                  const result = await api.keepOnPhones(documentId, next);
+                  if (!result.ok) return words.keepFailed;
+                  changed.current = true;
+                  setKept(result.value);
+                  return null;
+                }}
+              />
+            ) : null}
             {detail.notes.length > 0 ? <Notes detail={detail} /> : null}
             {panel === "history" ? (
               <History
                 detail={detail}
                 shown={file?.id ?? null}
+                issued={issuedVersionId}
                 onPick={(v) => setPicked(v.id)}
               />
             ) : null}
@@ -254,7 +293,7 @@ export function DocumentDialog({
                 onCancel={() => setPanel(null)}
               />
             ) : null}
-            {powers?.edit && !archived ? (
+            {online && powers?.edit && !archived ? (
               panel === "archive" ? (
                 <ArchiveConfirm
                   title={detail.title}
@@ -491,10 +530,12 @@ function Notes({ detail }: { detail: DocumentDetail }) {
 function History({
   detail,
   shown,
+  issued,
   onPick,
 }: {
   detail: DocumentDetail;
   shown: string | null;
+  issued: string | null;
   onPick: (file: DocumentFile) => void;
 }) {
   const headingId = useId();
@@ -526,6 +567,9 @@ function History({
                 </span>
               </span>
               {i === 0 ? <span className="doc-tag">{words.newest}</span> : null}
+              {v.id === issued ? (
+                <span className="doc-tag">{words.issuedWithWorkOrder}</span>
+              ) : null}
             </button>
           </li>
         ))}
@@ -639,5 +683,75 @@ function ArchiveConfirm({
         </button>
       </div>
     </section>
+  );
+}
+
+function ApproveVersion({
+  number,
+  onApprove,
+}: {
+  number: number;
+  onApprove: () => Promise<string | null>;
+}) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <section className="doc-confirm" aria-label={words.approve(number)}>
+      <p className="doc-title">{words.waitingForApproval(number)}</p>
+      <p className="doc-muted">{words.approveBody(number)}</p>
+      {problem ? <p className="hum-field-error">{problem}</p> : null}
+      <div className="doc-dialog-actions">
+        <button
+          type="button"
+          className="hum-btn"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setProblem(await onApprove());
+            setBusy(false);
+          }}
+        >
+          <Icon id="approval" size={16} />
+          {words.approve(number)}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function KeepOnPhones({
+  keep,
+  onChange,
+}: {
+  keep: boolean;
+  onChange: (keep: boolean) => Promise<string | null>;
+}) {
+  const helpId = useId();
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="doc-keep">
+      <label className="doc-keep-row">
+        <span className="doc-title">{words.keepOnPhones}</span>
+        <input
+          type="checkbox"
+          role="switch"
+          className="ai-switch"
+          aria-checked={keep}
+          aria-describedby={helpId}
+          aria-busy={busy}
+          checked={keep}
+          disabled={busy}
+          onChange={async (e) => {
+            setBusy(true);
+            setProblem(await onChange(e.target.checked));
+            setBusy(false);
+          }}
+        />
+      </label>
+      <p id={helpId} className={problem ? "hum-field-error" : "doc-muted"}>
+        {problem ?? words.keepHelp}
+      </p>
+    </div>
   );
 }

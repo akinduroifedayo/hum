@@ -21,12 +21,12 @@ import {
   documentIconOf,
   type ListEvent,
   type ListState,
-  needsUpdate,
   nextListState,
   rowActionOf,
   shownList,
 } from "../documents-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { type RowChip, technicalChips } from "../work-order-documents-model.ts";
 import { AddDocument } from "./AddDocument.tsx";
 import { DocumentDialog } from "./DocumentDialog.tsx";
 
@@ -41,6 +41,60 @@ function reducer(
   return nextListState(state, event);
 }
 
+/** Geometry-matched loading rows. */
+export function SkeletonRows() {
+  return (
+    <ul className="doc-rows" aria-busy="true" aria-label={words.loading}>
+      {Array.from({ length: SKELETON_ROWS }, (_, i) => (
+        <li
+          key={`skeleton-${i}`}
+          className="doc-row doc-row--skeleton"
+          aria-hidden="true"
+        >
+          <span className="doc-icon" />
+          <span className="doc-text">
+            <span className="doc-bar doc-bar--title" />
+            <span className="doc-bar doc-bar--meta" />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A failed load or refresh; a failed refresh keeps the last list. */
+export function ListError({
+  kept,
+  onRetry,
+}: {
+  kept: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="doc-error" role="status">
+      <Icon id="alert" size={16} />
+      <span>{kept ? words.refreshFailed : words.loadFailed}</span>
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        onClick={onRetry}
+      >
+        {words.tryAgain}
+      </button>
+    </div>
+  );
+}
+
+/** Status chips; one without an icon is a neutral word chip. */
+export function Chips({ chips }: { chips: readonly RowChip[] }) {
+  return chips.map((chip) => (
+    <span key={chip.label} className={chip.attention ? "doc-badge" : "doc-tag"}>
+      {chip.icon ? <Icon id={chip.icon} size={14} /> : null}
+      {chip.label}
+    </span>
+  ));
+}
+
 /**
  * A `Documents · N` or `Technical documents · N` section (149-09, 149-10,
  * 149-11): rows by source, each opening inside Hum or downloading, with
@@ -51,17 +105,19 @@ export function DocumentsSection({
   owner,
   heading,
   load,
+  online,
   notify,
 }: {
   api: DocumentsApi;
   owner: { kind: DocumentOwnerKind; id: string };
   heading: (count: number) => string;
   load: () => Promise<DocumentsResult<DocumentsList>>;
+  online: boolean;
   notify: (text: string, done?: boolean) => void;
 }) {
   const headingId = useId();
   const [state, dispatch] = useReducer(reducer, { kind: "loading" });
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<DocumentSummary | null>(null);
   const [adding, setAdding] = useState(false);
   const loadRef = useRef(load);
   loadRef.current = load;
@@ -89,7 +145,7 @@ export function DocumentsSection({
         <h2 id={headingId} className="hum-type-title-section">
           {list ? heading(count) : heading(0).replace(/ · 0$/, "")}
         </h2>
-        {list?.powers.edit ? (
+        {online && list?.powers.edit ? (
           <button
             type="button"
             className="hum-btn hum-btn--secondary doc-add"
@@ -100,35 +156,9 @@ export function DocumentsSection({
           </button>
         ) : null}
       </div>
-      {state.kind === "loading" ? (
-        <ul className="doc-rows" aria-busy="true" aria-label={words.loading}>
-          {Array.from({ length: SKELETON_ROWS }, (_, i) => (
-            <li
-              key={`skeleton-${i}`}
-              className="doc-row doc-row--skeleton"
-              aria-hidden="true"
-            >
-              <span className="doc-icon" />
-              <span className="doc-text">
-                <span className="doc-bar doc-bar--title" />
-                <span className="doc-bar doc-bar--meta" />
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {state.kind === "loading" ? <SkeletonRows /> : null}
       {state.kind === "failed" ? (
-        <div className="doc-error" role="status">
-          <Icon id="alert" size={16} />
-          <span>{list ? words.refreshFailed : words.loadFailed}</span>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={() => void refresh()}
-          >
-            {words.tryAgain}
-          </button>
-        </div>
+        <ListError kept={list !== null} onRetry={() => void refresh()} />
       ) : null}
       {list && count === 0 ? <p className="doc-empty">{words.empty}</p> : null}
       {list?.groups.map((group) => (
@@ -137,7 +167,9 @@ export function DocumentsSection({
       {open ? (
         <DocumentDialog
           api={api}
-          documentId={open}
+          documentId={open.id}
+          online={online}
+          keep={open.keep_on_phones}
           notify={notify}
           onClose={(changed) => {
             setOpen(null);
@@ -162,24 +194,26 @@ export function DocumentsSection({
   );
 }
 
-function Group({
+export function Group({
   group,
+  level: Heading = "h3",
   onOpen,
 }: {
   group: DocumentsList["groups"][number];
-  onOpen: (id: string) => void;
+  level?: "h3" | "h4";
+  onOpen: (row: DocumentSummary) => void;
 }) {
   const headingId = useId();
   return (
     <div className="doc-group">
       {group.source ? (
-        <h3 id={headingId} className="doc-group-title hum-type-meta">
+        <Heading id={headingId} className="doc-group-title hum-type-meta">
           {words.sources[group.source]}
           <span className="hum-type-telemetry">
             {" "}
             · {group.documents.length}
           </span>
-        </h3>
+        </Heading>
       ) : null}
       <ul
         className="doc-rows"
@@ -190,7 +224,7 @@ function Group({
             key={row.id}
             row={row}
             source={group.source}
-            onOpen={() => onOpen(row.id)}
+            onOpen={() => onOpen(row)}
           />
         ))}
       </ul>
@@ -224,12 +258,7 @@ function Row({
         <span className="doc-title">{row.title}</span>
         <span className="doc-meta hum-type-telemetry">{meta}</span>
       </span>
-      {needsUpdate(row) ? (
-        <span className="doc-badge">
-          <Icon id="warning" size={14} />
-          {words.needsUpdate}
-        </span>
-      ) : null}
+      <Chips chips={technicalChips(row)} />
     </>
   );
   return (

@@ -173,11 +173,6 @@ export function rowActionOf(row: DocumentSummary): "open" | "download" {
     : "open";
 }
 
-/** Whether to show an editor the `Needs update` badge on a row. */
-export function needsUpdate(row: DocumentSummary): boolean {
-  return (row.open_notes ?? 0) > 0;
-}
-
 /**
  * A list that loads, refreshes and fails: a failed refresh keeps the last
  * list it showed and offers Try again.

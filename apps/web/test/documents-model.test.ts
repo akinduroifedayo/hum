@@ -13,7 +13,6 @@ import {
   documentIconOf,
   hexOf,
   isTooLarge,
-  needsUpdate,
   nextListState,
   ownerDocumentsList,
   partRanges,
@@ -254,7 +253,6 @@ describe("file helpers and row actions", () => {
 
     const pdfRow = sampleRow();
     assert.equal(rowActionOf(pdfRow), "open");
-    assert.equal(needsUpdate(pdfRow), false);
 
     const xlsxRow = sampleRow({
       newest: {
@@ -266,7 +264,6 @@ describe("file helpers and row actions", () => {
       open_notes: 2,
     });
     assert.equal(rowActionOf(xlsxRow), "download");
-    assert.equal(needsUpdate(xlsxRow), true);
   });
 });
 

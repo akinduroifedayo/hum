@@ -185,15 +185,13 @@ describe("technical rows", () => {
     ...over,
   });
 
-  it("shows Needs update with the note glyph and Keep on phones when marked", () => {
+  it("shows Needs update with the note glyph as attention, and Keep on phones when marked", () => {
     assert.deepEqual(technicalChips(summary({})), []);
     assert.deepEqual(
-      technicalChips(summary({ open_notes: 2, keep_on_phones: true })).map(
-        (c) => [c.label, c.icon],
-      ),
+      technicalChips(summary({ open_notes: 2, keep_on_phones: true })),
       [
-        ["Needs update", "note"],
-        ["Keep on phones", "phone"],
+        { label: "Needs update", icon: "note", attention: true },
+        { label: "Keep on phones", icon: "phone" },
       ],
     );
   });
