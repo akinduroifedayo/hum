@@ -7,6 +7,7 @@ import {
   documentViewOf,
   mayHere,
   type Session,
+  type TechnicalOwnerKind,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import {
@@ -81,7 +82,11 @@ export function useDocumentsApi() {
   return useContext(Access)?.api;
 }
 
-export function DocumentsEntry({ owner }: { owner: DocumentOwner }) {
+export function DocumentsEntry({
+  owner,
+}: {
+  owner: DocumentOwner<TechnicalOwnerKind>;
+}) {
   const access = useContext(Access);
   if (!access) return null;
   const open =
@@ -110,7 +115,7 @@ function RecordDocuments({
   owner,
   access: { api, online, session },
 }: {
-  owner: DocumentOwner;
+  owner: DocumentOwner<TechnicalOwnerKind>;
   access: DocumentsContext;
 }) {
   const { colors, platform, reduceMotion } = useShell();

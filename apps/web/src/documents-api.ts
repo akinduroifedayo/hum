@@ -70,6 +70,11 @@ function list<T>(value: unknown, item: (v: unknown) => T): T[] {
   return value.map(item);
 }
 
+function flag(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new BadAnswer();
+  return value;
+}
+
 function nullable<T>(value: unknown, item: (v: unknown) => T): T | null {
   return value === null ? null : item(value);
 }
@@ -82,7 +87,20 @@ function powersOf(value: unknown): DocumentPowers {
     typeof v.note !== "boolean"
   )
     throw new BadAnswer();
-  return { open: v.open, edit: v.edit, note: v.note };
+  if (
+    typeof v.approve !== "boolean" ||
+    typeof v.use_version !== "boolean" ||
+    typeof v.keep_on_phones !== "boolean"
+  )
+    throw new BadAnswer();
+  return {
+    open: v.open,
+    edit: v.edit,
+    note: v.note,
+    approve: v.approve,
+    use_version: v.use_version,
+    keep_on_phones: v.keep_on_phones,
+  };
 }
 
 function ownerOf(value: unknown): DocumentOwner {
@@ -106,6 +124,7 @@ function fileOf(value: unknown): DocumentFile {
     byte_size: count(v.byte_size),
     verified_at: text(v.verified_at),
     created_by_name: text(v.created_by_name),
+    digest: text(v.digest),
   };
 }
 
@@ -118,6 +137,7 @@ function summaryOf(value: unknown): DocumentSummary {
     newest: fileOf(v.newest),
     open_notes: nullable(v.open_notes, count),
     archived_at: nullable(v.archived_at, text),
+    keep_on_phones: flag(v.keep_on_phones),
   };
 }
 
@@ -143,8 +163,11 @@ export function parseAssetDocuments(body: unknown): AssetDocuments {
 
 export function parseOwnerDocuments(body: unknown): OwnerDocuments {
   const v = object(body);
+  const owner = ownerOf(v.owner);
+  if (owner.kind !== "location" && owner.kind !== "asset_type")
+    throw new BadAnswer();
   return {
-    owner: ownerOf(v.owner),
+    owner: { ...owner, kind: owner.kind },
     documents: list(v.documents, summaryOf),
     powers: powersOf(v.powers),
     max_file_bytes: count(v.max_file_bytes),

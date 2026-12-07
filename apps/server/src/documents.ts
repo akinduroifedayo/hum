@@ -730,7 +730,6 @@ async function notesFor(
       : organisation.powers.edit;
 }
 
-/** The technical documents of every owner in a chain. */
 function chainSummaries(
   db: Db,
   chain: DocumentChain,
@@ -1188,8 +1187,7 @@ export function createDocumentsService({
             "FOR UPDATE OF d",
           );
           if (
-            !found ||
-            found.row.owner_kind !== "work_order" ||
+            found?.row.owner_kind !== "work_order" ||
             found.row.owner_id !== workOrderId
           )
             return { error: "not_found" } as const;

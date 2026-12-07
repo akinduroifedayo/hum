@@ -23,11 +23,20 @@ const row: DocumentSummary = {
     byte_size: 11,
     verified_at: "2026-12-05",
     created_by_name: "Planner",
+    digest: "a".repeat(64),
   },
   open_notes: null,
   archived_at: null,
+  keep_on_phones: false,
 };
-const powers = { open: true, edit: false, note: false };
+const powers = {
+  open: true,
+  edit: false,
+  note: false,
+  approve: false,
+  use_version: false,
+  keep_on_phones: false,
+};
 
 test("asset documents follow source order, count each document once and omit archived rows", () => {
   const list = documentList({
@@ -52,8 +61,12 @@ test("asset documents follow source order, count each document once and omit arc
 
 test("owner lists show their own documents", () => {
   assert.equal(
-    documentList({ owner, documents: [row], powers, max_file_bytes: 100 })
-      .count,
+    documentList({
+      owner: { kind: "location", id: "line", name: "Line 3" },
+      documents: [row],
+      powers,
+      max_file_bytes: 100,
+    }).count,
     1,
   );
 });
