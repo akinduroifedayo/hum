@@ -1,0 +1,216 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { weekApi } from "../src/work-orders/week-api.ts";
+
+// The online-only week calls (#175) go through humFetch's options.fetch here.
+
+const SERVER = "https://hum.example.test";
+const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
+const PRIYA = "0d9c8b7a-6f5e-4d3c-8b2a-1f0e9d8c7b6a";
+const WEEK_ID = "5a000000-0000-4000-8000-000000000001";
+const B1 = "5b000000-0000-4000-8000-000000000001";
+const WO = "40000000-0000-4000-8000-00000000000a";
+
+interface Sent {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+function server(status: number, answer: unknown) {
+  const sent: Sent[] = [];
+  return {
+    sent,
+    fetch: async (url: string, init: RequestInit) => {
+      sent.push({
+        url,
+        method: init.method ?? "GET",
+        headers: init.headers as Record<string, string>,
+        body:
+          init.body === undefined ? undefined : JSON.parse(String(init.body)),
+      });
+      return new Response(JSON.stringify(answer), {
+        status,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  };
+}
+
+const week = {
+  id: WEEK_ID,
+  site_id: SITE,
+  week_start: "2026-12-07",
+  locked: true,
+  baseline_id: B1,
+  locked_at: "2026-12-04T20:20:00.000Z",
+  locked_by: PRIYA,
+  locked_by_name: "Priya Nair",
+  unlocked_at: null,
+  unlocked_by: null,
+  unlocked_by_name: null,
+  unlock_reason: null,
+  version: 1,
+};
+const baseline = {
+  id: B1,
+  site_id: SITE,
+  week_start: "2026-12-07",
+  entries: [],
+  locked_by_name: "Priya Nair",
+  created_by: PRIYA,
+  created_at: "2026-12-04T20:20:00.000Z",
+};
+
+describe("the week calls", () => {
+  it("locks with a JSON body and the session token, and reads the week back", async () => {
+    const hum = server(200, { week, baseline, changes: [], report: null });
+    const answer = await weekApi(SERVER, "tok", SITE, {
+      fetch: hum.fetch,
+    }).lock("2026-12-07");
+    assert.equal(answer.kind, "ok");
+    assert.equal(answer.kind === "ok" && answer.value.week?.locked, true);
+    const [call] = hum.sent;
+    assert.equal(
+      call?.url,
+      `${SERVER}/api/sites/${SITE}/weeks/2026-12-07/lock`,
+    );
+    assert.equal(call?.method, "POST");
+    assert.deepEqual(call?.body, {}, "the CSRF guard refuses an empty body");
+    assert.equal(call?.headers["content-type"], "application/json");
+    assert.equal(call?.headers.authorization, "Bearer tok");
+  });
+
+  it("sends the unlock reason and passes on a refusal", async () => {
+    const hum = server(400, { error: "reason_required" });
+    const answer = await weekApi(SERVER, "tok", SITE, {
+      fetch: hum.fetch,
+    }).unlock("2026-12-07", "Retool");
+    assert.deepEqual(hum.sent[0]?.body, { reason: "Retool" });
+    assert.deepEqual(answer, {
+      kind: "refused",
+      error: { error: "reason_required" },
+    });
+  });
+
+  it("is unreachable with no connection, so nothing changed", async () => {
+    const answer = await weekApi(SERVER, "tok", SITE, {
+      fetch: () => Promise.reject(new TypeError("Network request failed")),
+    }).lock("2026-12-07");
+    assert.deepEqual(answer, { kind: "unreachable" });
+  });
+
+  it("reads whether Draft week is available", async () => {
+    const hum = server(200, { available: false });
+    const answer = await weekApi(SERVER, "tok", SITE, {
+      fetch: hum.fetch,
+    }).draftAvailable("2026-12-07");
+    assert.deepEqual(answer, { kind: "ok", value: false });
+    assert.equal(hum.sent[0]?.method, "GET");
+  });
+
+  it("reads a draft as placements, and AI off or unavailable as such", async () => {
+    const row = {
+      order: { id: WO },
+      day: "2026-12-08",
+      shift_id: "s-day",
+      crew_id: null,
+      reason: "Free hours",
+    };
+    const hum = server(200, {
+      proposal: { rows: [row], leftInBacklog: [], totals: [] },
+    });
+    const api = weekApi(SERVER, "tok", SITE, { fetch: hum.fetch });
+    assert.deepEqual(await api.draft("2026-12-07"), {
+      kind: "ok",
+      value: {
+        kind: "placements",
+        placements: [
+          {
+            work_order_id: WO,
+            day: "2026-12-08",
+            shift_id: "s-day",
+            crew_id: null,
+            reason: "Free hours",
+          },
+        ],
+      },
+    });
+    assert.deepEqual(hum.sent[0]?.body, {});
+    const off = server(200, { proposal: null, reason: "ai_off" });
+    assert.deepEqual(
+      await weekApi(SERVER, "tok", SITE, { fetch: off.fetch }).draft(
+        "2026-12-07",
+      ),
+      { kind: "ok", value: { kind: "ai_off" } },
+    );
+    const down = server(200, { proposal: null, reason: "unavailable" });
+    assert.deepEqual(
+      await weekApi(SERVER, "tok", SITE, { fetch: down.fetch }).draft(
+        "2026-12-07",
+      ),
+      { kind: "ok", value: { kind: "unavailable" } },
+    );
+  });
+
+  it("reads a 409 draft_invalid with the rows that can't be scheduled", async () => {
+    const hum = server(409, {
+      error: "draft_invalid",
+      rows: [{ work_order_id: WO, reason: "No longer Planned" }],
+    });
+    const placements = [
+      {
+        work_order_id: WO,
+        version: 3,
+        day: "2026-12-08",
+        shift_id: "s",
+        crew_id: null,
+      },
+    ];
+    const answer = await weekApi(SERVER, "tok", SITE, {
+      fetch: hum.fetch,
+    }).confirm("2026-12-07", placements);
+    assert.deepEqual(hum.sent[0]?.body, { placements });
+    assert.deepEqual(answer, {
+      kind: "refused",
+      error: {
+        error: "draft_invalid",
+        rows: [{ work_order_id: WO, reason: "No longer Planned" }],
+      },
+    });
+  });
+
+  it("sends a move in a locked week with its reason on the work order PATCH", async () => {
+    const hum = server(200, {});
+    const api = weekApi(SERVER, "tok", SITE, { fetch: hum.fetch });
+    await api.move(
+      WO,
+      {
+        scheduled_day: "2026-12-10",
+        scheduled_shift_id: "s",
+        crew_id: null,
+        lead_id: null,
+      },
+      "Crew A short-handed",
+    );
+    await api.schedule(WO);
+    assert.deepEqual(
+      hum.sent.map((s) => [s.method, s.url.replace(SERVER, ""), s.body]),
+      [
+        [
+          "PATCH",
+          `/api/work-orders/${WO}`,
+          {
+            scheduled_day: "2026-12-10",
+            scheduled_shift_id: "s",
+            crew_id: null,
+            lead_id: null,
+            reason: "Crew A short-handed",
+          },
+        ],
+        ["POST", `/api/work-orders/${WO}/schedule`, { from: "planned" }],
+      ],
+    );
+  });
+});
