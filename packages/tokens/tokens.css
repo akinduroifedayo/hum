@@ -213,6 +213,8 @@
   --duration-drawer-float: 200ms;
   --duration-fade: 200ms;
   --asset-picture-fade: 150ms;
+  --asset-picture-compact-size: 72px;
+  --asset-picture-compact-icon: 32px;
   --press-scale: 0.97;
   color-scheme: light;
 }

@@ -494,7 +494,6 @@ export function WorkSheet({
             documents={assetDocuments?.(asset)}
             work={assetWork?.(asset)}
             mainPhoto={mainPhoto}
-            notify={notify}
           />
         ) : load.kind === "loading" ? (
           <SheetSkeleton />

@@ -1,5 +1,5 @@
 import { assetPicture } from "@hum/tokens";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { TypeIconSvg } from "../asset-types/Drawing.tsx";
 
 export type PictureSlot = keyof typeof assetPicture.web;
@@ -39,7 +39,10 @@ export function AssetPicture({
     if (photo) report.current?.("loading");
   }, [photo]);
 
-  const style = { width: size, height: size, borderRadius: radius };
+  const style = {
+    "--asset-picture-size": `${size}px`,
+    borderRadius: radius,
+  } as CSSProperties;
   const classes = `asset-picture${muted ? " is-muted" : ""}`;
   const link = openable && showPhoto && loaded === photo;
   const label = `Main photo of ${name}`;

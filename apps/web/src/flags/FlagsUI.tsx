@@ -300,12 +300,12 @@ export function FlagsSheet({
               <Icon id="filter" size={12} />
               {words.statusChip(state.filter.status)}
             </button>
-            <label className="flg-chip-select">
+            <label className="hum-btn hum-btn--secondary flg-chip flg-chip-select">
+              <Icon id="filter" size={12} />
               <span className="flg-visually-hidden">
                 {words.columns.location}
               </span>
               <select
-                className="hum-input"
                 value={state.filter.location ?? ""}
                 onChange={(e) =>
                   dispatch({
@@ -321,6 +321,7 @@ export function FlagsSheet({
                   </option>
                 ))}
               </select>
+              <Icon id="chevron-down" size={12} />
             </label>
           </div>
         ) : null}

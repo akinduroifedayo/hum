@@ -287,8 +287,8 @@ export const mainPhotoCopy = {
   clear: "Clear main photo",
   cancel: "Cancel",
   chosen: (name: string) => `Main photo set for ${name}.`,
-  cleared: (name: string) =>
-    `Main photo cleared for ${name}. It shows its type’s icon.`,
+  cleared: (name: string, hasType: boolean) =>
+    `Main photo cleared for ${name}.${hasType ? " It shows its type’s icon." : ""}`,
   unavailable: "That photo isn’t available any more. Choose another.",
   noConnection: "No connection. Try again when you’re back online.",
   saveFailed: "The main photo couldn’t be saved. Try again.",

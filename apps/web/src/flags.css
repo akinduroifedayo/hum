@@ -80,8 +80,25 @@
   gap: var(--space-sm);
   margin-bottom: var(--space-md);
 }
+.flg-chips .flg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  min-height: 36px;
+  height: auto;
+  padding-inline: var(--space-sm);
+}
 .flg-chip-select select {
-  height: var(--height-btn-secondary);
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.flg-chip-select option {
+  background: var(--bg-sheet);
+  color: var(--text-primary);
 }
 .flg-visually-hidden {
   position: absolute;

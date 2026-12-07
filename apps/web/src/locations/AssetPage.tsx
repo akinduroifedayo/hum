@@ -11,7 +11,7 @@ import {
   placeName,
   recentArrival,
 } from "@hum/session";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import { whenText } from "../asset-lifecycle-model.ts";
 import {
   criticalityCopy,
@@ -32,6 +32,7 @@ import {
 } from "../labels/LabelChoice.tsx";
 import { locationsCopy } from "../locations-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { Toast, type ToastMessage } from "../shell/Toast.tsx";
 import { StoppedSignal } from "../work-orders/AssetDowntime.tsx";
 import {
   ActivityList,
@@ -235,7 +236,6 @@ export function AssetPage({
   documents,
   work,
   mainPhoto,
-  notify,
 }: {
   asset: AssetRow;
   assets: Assets;
@@ -243,12 +243,18 @@ export function AssetPage({
   documents?: ReactNode;
   work?: ReactNode;
   mainPhoto?: MainPhotoAccess;
-  notify: (text: string, done?: boolean) => void;
 }) {
   const [page, setPage] = useState(0);
   const [picking, setPicking] = useState(false);
   const [photo, setPhoto] = useState<PhotoStatus>("loading");
   const [attempt, setAttempt] = useState(0);
+  const [photoToast, setPhotoToast] = useState<ToastMessage | null>(null);
+  const pickerTrigger = useRef<HTMLButtonElement>(null);
+  const clearPhotoToast = useCallback(() => setPhotoToast(null), []);
+  const closePicker = () => {
+    setPicking(false);
+    requestAnimationFrame(() => pickerTrigger.current?.focus());
+  };
   const detail = assets.activeDetail;
   const row = detail?.ok ? detail.value : asset;
   const type = assets.assetTypes.get(row.asset_type_id ?? "");
@@ -309,10 +315,12 @@ export function AssetPage({
             ) : null}
             {mainPhoto && assets.mayEdit && row.state !== "retired" ? (
               <button
+                ref={pickerTrigger}
                 type="button"
                 className="asset-inline-action asset-photo-pick"
                 onClick={() => setPicking(true)}
               >
+                <Icon id="image" size={16} />
                 {row.main_photo ? mainPhotoCopy.change : mainPhotoCopy.choose}
               </button>
             ) : null}
@@ -323,15 +331,20 @@ export function AssetPage({
             asset={row}
             timeZone={assets.timeZone}
             access={mainPhoto}
-            onClose={() => setPicking(false)}
+            onClose={closePicker}
             onChanged={(text) => {
               setAttempt(0);
               assets.reload();
               assets.reloadDetail();
-              notify(text, true);
+              setPhotoToast((last) => ({
+                id: (last?.id ?? 0) + 1,
+                text,
+                done: true,
+              }));
             }}
           />
         ) : null}
+        <Toast message={photoToast} onDone={clearPhotoToast} />
         <ul className="at-chips asset-chips">
           <li>
             <State state={row.state} />

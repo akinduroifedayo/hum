@@ -159,6 +159,7 @@ export function MainPhotoDialog({
   return (
     <Modal
       width={520}
+      className="asset-photo-dialog"
       title={words.title}
       intro={asset.name}
       busy={sending}
@@ -239,7 +240,12 @@ export function MainPhotoDialog({
               type="button"
               className="hum-btn hum-btn--secondary asset-photo-clear"
               disabled={sending}
-              onClick={() => void save(null, words.cleared(asset.name))}
+              onClick={() =>
+                void save(
+                  null,
+                  words.cleared(asset.name, asset.asset_type_id !== null),
+                )
+              }
             >
               {words.clear}
             </button>

@@ -8,7 +8,6 @@ import {
   useLayoutEffect,
   useState,
 } from "react";
-import { Drawing } from "../asset-types/Drawing.tsx";
 import { assetsCopy as assetWords } from "../assets-copy.ts";
 import type { AssetTreeRow } from "../assets-model.ts";
 import { LabelChoice, type LabelSelection } from "../labels/LabelChoice.tsx";
@@ -257,18 +256,10 @@ export function LocationTree({
             {label && labelSelection ? (
               <LabelChoice record={label} selection={labelSelection} inTree />
             ) : null}
-            {row.asset ? (
-              <Drawing
-                className="asset-row-drawing"
-                size={24}
-                id={
-                  assets.assetTypes.get(row.asset.asset_type_id ?? "")
-                    ?.drawing ?? null
-                }
-              />
-            ) : (
-              <Icon id={row.id === null ? "building" : "pin"} size={14} />
-            )}
+            <Icon
+              id={row.asset ? "cube" : row.id === null ? "building" : "pin"}
+              size={14}
+            />
             <span className="loc-row-name">{row.name}</span>
             {list && row.code ? (
               <span className="loc-count">{row.code}</span>
