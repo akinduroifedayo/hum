@@ -31,6 +31,7 @@ import { activity as activityCopy, entry as entryCopy, trail } from "./copy.ts";
 import type { LocalEdit } from "./local.ts";
 import { type AuditScope, auditMemory } from "./memory.ts";
 import {
+  auditFieldHasBefore,
   clockText,
   entryMeta,
   entryMoment,
@@ -231,9 +232,11 @@ export function WasNow({
   const rowStyle = large ? styles.stacked : styles.wasRow;
   const labelWidth = { width: large ? undefined : fontScale > 1.3 ? 36 : 32 };
   const mark = field.nameplate;
-  const firstValue = !clash && (field.before === null || field.before === "");
   const showBefore =
-    showWas && !firstValue && mark !== "confirmed" && mark !== "also";
+    showWas &&
+    auditFieldHasBefore(field, clash) &&
+    mark !== "confirmed" &&
+    mark !== "also";
   const was = clash
     ? entryCopy.alreadyInHum
     : mark === "edited" || mark === "cleared"
@@ -390,10 +393,13 @@ export function EntryRow({
         showRecord ? record : null,
         meta,
         entry.ai?.line,
-        ...fields.map(
-          (f) =>
-            `${f.name}: ${entry.clash ? entryCopy.alreadyInHum : entryCopy.was} ${f.before ?? entryCopy.empty}, ${entry.clash ? entryCopy.entered : entryCopy.now} ${f.after ?? entryCopy.empty}`,
-        ),
+        ...fields.map((field) => {
+          const before = auditFieldHasBefore(field, entry.clash === true)
+            ? `${entry.clash ? entryCopy.alreadyInHum : entryCopy.was} ${field.before ?? entryCopy.empty}, `
+            : "";
+          const after = entry.clash ? entryCopy.entered : entryCopy.now;
+          return `${field.name}: ${before}${after} ${field.after ?? entryCopy.empty}`;
+        }),
         entry.reason ? quoted : null,
         note,
       ]
