@@ -77,11 +77,14 @@ describe("drafting", () => {
   });
 
   it("says there is nothing to draft when Hum places nothing", () => {
-    const state = draftReducer({ kind: "preparing" }, {
-      type: "drafted",
-      placements: [],
-      ctx,
-    });
+    const state = draftReducer(
+      { kind: "preparing" },
+      {
+        type: "drafted",
+        placements: [],
+        ctx,
+      },
+    );
     assert.deepEqual(state, { kind: "nothing" });
   });
 
@@ -163,7 +166,11 @@ describe("editing the proposal", () => {
 
   it("leaves a placement in the backlog", () => {
     const open = opened([at(BELT, "2026-12-08"), at(PUMP, "2026-12-09")]);
-    const left = draftReducer(open, { type: "leave", workOrderId: PUMP.id, ctx });
+    const left = draftReducer(open, {
+      type: "leave",
+      workOrderId: PUMP.id,
+      ctx,
+    });
     assert.equal(left.kind, "open");
     if (left.kind !== "open") return;
     assert.deepEqual(
@@ -252,7 +259,10 @@ describe("confirming", () => {
     });
     assert.equal(failed.kind, "open");
     assert.equal(failed.kind === "open" && failed.confirming, false);
-    assert.match(failed.kind === "open" ? (failed.problem ?? "") : "", /Nothing was scheduled/);
+    assert.match(
+      failed.kind === "open" ? (failed.problem ?? "") : "",
+      /Nothing was scheduled/,
+    );
   });
 });
 

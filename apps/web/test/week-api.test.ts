@@ -213,7 +213,11 @@ describe("week API client", () => {
       value: { scheduled: 9, left_in_backlog: 2 },
     });
     assert.deepEqual(sent, [
-      { url: `${weekPath}/draft/confirm`, method: "POST", body: { placements } },
+      {
+        url: `${weekPath}/draft/confirm`,
+        method: "POST",
+        body: { placements },
+      },
     ]);
   });
 
