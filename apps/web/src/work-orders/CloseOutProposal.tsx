@@ -188,7 +188,7 @@ export function CloseOutProposal({
       </ul>
       {decide ? (
         <>
-          <div className="co-actions">
+          <div className="co-actions co-proposal-actions">
             <button
               type="button"
               className="hum-btn hum-btn--primary"

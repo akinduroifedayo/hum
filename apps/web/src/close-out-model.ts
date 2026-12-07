@@ -25,6 +25,7 @@ import {
   type PickLists,
   type PickOption,
   type PickValue,
+  type ProposalField,
   pickLists,
   pickOptions,
   type SiteCrew,
@@ -581,6 +582,16 @@ export function confirmForPeople(
   return out;
 }
 
+export function waitingForConfirmation(
+  role: CloseOutRole,
+  technicianName?: string,
+): string {
+  if (role === "edit") return words.waitingForYou;
+  return technicianName
+    ? words.waitingFor(technicianName)
+    : words.waitingForSomeone;
+}
+
 /** `Marco` from `Marco Vélez`, for the short lines. */
 export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name;
@@ -646,26 +657,31 @@ export function closeOutSummary(
   closeOut: CloseOutValues | null,
   layout: CloseOutLayout,
   provenance: Partial<Record<PickList | "parts", string>> = {},
+  pendingFields: readonly ProposalField[] = [],
 ): CloseOutSummaryRow[] {
   const rows: CloseOutSummaryRow[] = [];
   if (layout.failure) {
-    for (const which of pickLists)
+    for (const which of pickLists) {
+      if (pendingFields.includes(which)) continue;
       rows.push({
         label: closeOutFieldLabels[which],
         value: closeOut?.[which]?.text ?? words.notGiven,
         provenance: provenance[which] ?? null,
       });
-    const parts = closeOut?.parts_used ?? null;
-    rows.push({
-      label: closeOutFieldLabels.parts,
-      provenance: provenance.parts ?? null,
-      value:
-        parts === null
-          ? words.notGiven
-          : parts.length === 0
-            ? words.noPartsUsed
-            : parts.map((p) => words.partLine(p.name, p.quantity)).join(", "),
-    });
+    }
+    if (!pendingFields.includes("parts_used")) {
+      const parts = closeOut?.parts_used ?? null;
+      rows.push({
+        label: closeOutFieldLabels.parts,
+        provenance: provenance.parts ?? null,
+        value:
+          parts === null
+            ? words.notGiven
+            : parts.length === 0
+              ? words.noPartsUsed
+              : parts.map((p) => words.partLine(p.name, p.quantity)).join(", "),
+      });
+    }
   }
   if (closeOut?.note)
     rows.push({ label: words.note, value: closeOut.note, provenance: null });

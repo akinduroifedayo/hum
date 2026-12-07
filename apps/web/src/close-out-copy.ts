@@ -95,7 +95,8 @@ export const closeOutCopy = {
     "Needs a connection. Your phone can complete with no signal.",
   tryAgain: "Try again",
 
-  // Someone who can't edit (P12, #145-34).
+  // Waiting for confirmation (P12, #145-34).
+  waitingForYou: "Waiting for you to confirm",
   waitingFor: (name: string) => `Waiting for ${name} to confirm`,
   waitingForSomeone: "Waiting for the technician to confirm",
   confirmFor: (first: string) => `Confirm for ${first}…`,

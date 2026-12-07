@@ -138,6 +138,30 @@ describe("the proposal block", () => {
     );
   });
 
+  it("keeps saved and unproposed fields visible beneath the ready proposal", () => {
+    const view = proposalView({
+      draft: draft({ proposal: { ...proposal, remedy: null } }),
+      values: typedCause,
+      edits: {},
+      media: [recording()],
+      viewerId: DANA,
+    });
+    if (view?.kind !== "ready") throw new Error("expected a ready proposal");
+    const rows = closeOutSummary(
+      typedCause,
+      closeOutLayout("corrective", rule, typedCause),
+      {},
+      view.rows.map((row) => row.field),
+    );
+    assert.deepEqual(
+      rows.map((row) => [row.label, row.value]),
+      [
+        ["Cause", "Bearing seized"],
+        ["Remedy", "Not given"],
+      ],
+    );
+  });
+
   it("counts every filled field on an empty close-out, and none Hum left blank", () => {
     const view = proposalView({
       draft: draft({ proposal: { ...proposal, cause: null } }),

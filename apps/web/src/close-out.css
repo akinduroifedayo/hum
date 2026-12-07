@@ -442,6 +442,12 @@
 .co-proposal-meta .co-goto {
   font-weight: 500;
 }
+@media (width < 600px) {
+  .co-proposal-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
 .co-proposal-rows {
   margin: 0;
   padding: 0;

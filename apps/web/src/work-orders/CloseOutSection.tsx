@@ -61,6 +61,7 @@ import {
   toggleNoParts,
   typeOther,
   valuesOfDraft,
+  waitingForConfirmation,
   workedMsOf,
 } from "../close-out-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -800,7 +801,6 @@ export function CloseOutSummary({
     closeOut,
     detail.closeout_ai_fields,
   );
-  const rows = closeOutSummary(closeOut, layout, provenance);
   const known = settingOf(setting);
   const lists = known?.lists[order.work_type] ?? null;
   const confirmed = confirmedLine(closeOut, timeZone);
@@ -830,6 +830,12 @@ export function CloseOutSummary({
         viewerId: viewer.id,
       });
   const open = draftOpen(detail);
+  const rows = closeOutSummary(
+    closeOut,
+    layout,
+    provenance,
+    proposal?.kind === "ready" ? proposal.rows.map((row) => row.field) : [],
+  );
   const person = candidates.find((c) => c.id === forId) ?? candidates[0];
   const first = person ? firstName(person.name) : "";
   const reasonError = person ? confirmForError(reason, note, first) : null;
@@ -983,9 +989,7 @@ export function CloseOutSummary({
       ) : waiting ? (
         <p className="co-line">
           <Icon id="clock" size={16} />
-          {candidates[0]
-            ? words.waitingFor(candidates[0].name)
-            : words.waitingForSomeone}
+          {waitingForConfirmation(role, candidates[0]?.name)}
         </p>
       ) : null}
       {waiting && open && order.status === "complete" ? (
