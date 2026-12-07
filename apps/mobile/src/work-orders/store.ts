@@ -11,6 +11,7 @@ import {
   type CloseOutValues,
   type ConfirmReason,
   checklistGate,
+  closeOutAiFieldOf,
   closeOutChangesProblem,
   closeOutDraftOf,
   closeOutMissing,
@@ -786,6 +787,18 @@ export function closeOutDraftShown(
   return draft;
 }
 
+/** The AI decisions as pulled by the phone, oldest first. */
+export function closeOutLedgerOf(store: DeviceStore, workOrderId: string) {
+  return store
+    .records("closeout_ai_field")
+    .filter((record) => record.data.work_order_id === workOrderId)
+    .flatMap((record) => {
+      const field = closeOutAiFieldOf({ ...record.data, id: record.id });
+      return field ? [field] : [];
+    })
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+}
+
 /** A work order's close-out as the phone shows it, unsent edits included. */
 export function closeOutShown(
   store: DeviceStore,
@@ -1244,7 +1257,7 @@ export function completeWithCloseOut(
   // The technician typing it confirms it once every field is there; with
   // fields still empty, an AI draft on its way fills them (#165) and the
   // confirm waits for it.
-  if (state.unconfirmed && state.missing.length === 0) {
+  if (state.complete.unconfirmed && state.missing.length === 0) {
     const confirmed = confirmCloseOut(store, order.id);
     if (!confirmed.ok) return { ok: false, problem: "nothing_to_confirm" };
   }
