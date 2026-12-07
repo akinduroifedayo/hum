@@ -1,6 +1,13 @@
 import { radius, spacing } from "@hum/tokens";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Animated, StyleSheet, View, type ViewInstance } from "react-native";
+import {
+  Animated,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  type ViewStyle,
+} from "react-native";
 import { assetCopy } from "../assets/copy.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
@@ -13,10 +20,12 @@ export function RowPill({
   pill,
   icon,
   onPress,
+  style,
 }: {
   pill: Pill;
   icon?: IconName;
   onPress?: () => void;
+  style?: StyleProp<ViewStyle>;
 }) {
   const { colors, platform } = useShell();
   const c = toneColors(colors, pill.tone);
@@ -29,6 +38,7 @@ export function RowPill({
           backgroundColor: c.bg,
           borderRadius: platform === "ios" ? radius.sm : radius.pill,
         },
+        style,
       ]}
     >
       {icon ? <Icon name={icon} size={14} color={c.text} /> : null}

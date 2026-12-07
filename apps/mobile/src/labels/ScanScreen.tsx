@@ -503,11 +503,10 @@ function TypeCode({
   const { colors, platform } = useShell();
   const topInset = useTopInset();
   const header = topInset + spacing.sm + touchTarget[platform].size;
-  // Android's modal window resizes for the keyboard itself (adjustResize); padding too would lift the sheet twice.
+  // Lift the absolute sheet when the scanner window stays full height under the keyboard.
   return (
     <KeyboardAvoidingView
       behavior="padding"
-      enabled={platform === "ios"}
       pointerEvents="box-none"
       style={[styles.keyboardFrame, { paddingTop: header }]}
     >
