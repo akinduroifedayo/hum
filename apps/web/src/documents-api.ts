@@ -12,9 +12,16 @@ import {
   type DocumentUpload,
   documentOwnerKinds,
   documentSources,
+  type InstructionFile,
+  type InstructionRow,
+  type InstructionState,
   isDocumentRefusal,
+  isRole,
   type MediaParts,
   type OwnerDocuments,
+  type VersionRef,
+  type WaitingVersion,
+  type WorkOrderDocuments,
 } from "@hum/session";
 import * as api from "./api-call.ts";
 import type { UploadPorts } from "./documents-model.ts";
@@ -28,6 +35,7 @@ export interface DocumentsApi {
     kind: "location" | "asset_type",
     id: string,
   ): Promise<DocumentsResult<OwnerDocuments>>;
+  forWorkOrder(id: string): Promise<DocumentsResult<WorkOrderDocuments>>;
   detail(id: string): Promise<DocumentsResult<DocumentDetail>>;
   /** Ports for a new document on `owner`, or a new version of `documentId`. */
   uploadTo(
@@ -36,6 +44,8 @@ export interface DocumentsApi {
           kind: "new";
           owner: { kind: DocumentOwnerKind; id: string };
           title: string;
+          /** A work instruction's Safety procedure mark. */
+          safety?: boolean;
         }
       | { kind: "version"; documentId: string },
   ): UploadPorts<DocumentsFailure>;
@@ -44,6 +54,14 @@ export interface DocumentsApi {
     id: string,
     input: { version_id: string; note: string },
   ): Promise<DocumentsResult<DocumentDetail>>;
+  approve(versionId: string): Promise<DocumentsResult<WorkOrderDocuments>>;
+  /** Use vN: `seen` is the issued version the Planner saw. */
+  useVersion(
+    workOrderId: string,
+    documentId: string,
+    input: { version_id: string; seen: string },
+  ): Promise<DocumentsResult<WorkOrderDocuments>>;
+  keepOnPhones(id: string, keep: boolean): Promise<DocumentsResult<boolean>>;
 }
 
 class BadAnswer extends Error {}
@@ -129,6 +147,56 @@ function fileOf(value: unknown): DocumentFile {
   };
 }
 
+function instructionFileOf(value: unknown): InstructionFile {
+  const v = object(value);
+  return {
+    ...fileOf(v),
+    approval: nullable(v.approval, (a) => {
+      const approval = object(a);
+      const role = text(approval.role);
+      if (!isRole(role)) throw new BadAnswer();
+      return { at: text(approval.at), by_name: text(approval.by_name), role };
+    }),
+  };
+}
+
+function refOf(value: unknown): VersionRef {
+  const v = object(value);
+  return { version_id: text(v.version_id), number: count(v.number) };
+}
+
+function waitingOf(value: unknown): WaitingVersion {
+  const v = object(value);
+  return { ...refOf(v), approve: flag(v.approve) };
+}
+
+function stateOf(value: unknown): InstructionState {
+  const v = object(value);
+  if (v.kind === "issued")
+    return {
+      kind: "issued",
+      issued: instructionFileOf(v.issued),
+      waiting: nullable(v.waiting, waitingOf),
+    };
+  if (v.kind === "unapproved")
+    return { kind: "unapproved", waiting: waitingOf(v.waiting) };
+  throw new BadAnswer();
+}
+
+function instructionOf(value: unknown): InstructionRow {
+  const v = object(value);
+  return {
+    id: text(v.id),
+    title: text(v.title),
+    safety: flag(v.safety),
+    archived_at: nullable(v.archived_at, text),
+    state: stateOf(v.state),
+    open: instructionFileOf(v.open),
+    use_newest: nullable(v.use_newest, refOf),
+    status: list(v.status, text),
+  };
+}
+
 function summaryOf(value: unknown): DocumentSummary {
   const v = object(value);
   return {
@@ -170,6 +238,16 @@ export function parseOwnerDocuments(body: unknown): OwnerDocuments {
   return {
     owner: { ...owner, kind: owner.kind },
     documents: list(v.documents, summaryOf),
+    powers: powersOf(v.powers),
+    max_file_bytes: count(v.max_file_bytes),
+  };
+}
+
+export function parseWorkOrderDocuments(body: unknown): WorkOrderDocuments {
+  const v = object(body);
+  return {
+    instructions: list(v.instructions, instructionOf),
+    groups: list(v.groups, groupOf),
     powers: powersOf(v.powers),
     max_file_bytes: count(v.max_file_bytes),
   };
@@ -232,9 +310,14 @@ export function parseDocumentError(body: unknown): DocumentError | null {
     error === "not_found" ||
     error === "not_allowed" ||
     error === "bad_request" ||
-    error === "version_taken"
+    error === "version_taken" ||
+    error === "work_order_changed"
   )
     return { error };
+  if (error === "work_order_started")
+    return typeof b.issued_number === "number"
+      ? { error, issued_number: b.issued_number }
+      : null;
   if (!isDocumentRefusal(error)) return null;
   return typeof b.max_file_bytes === "number"
     ? { error, max_file_bytes: b.max_file_bytes }
@@ -311,6 +394,12 @@ export function createDocumentsApi(
         { method: "GET" },
         parseOwnerDocuments,
       ),
+    forWorkOrder: (workOrderId) =>
+      call(
+        `/api/work-orders/${id(workOrderId)}/documents`,
+        { method: "GET" },
+        parseWorkOrderDocuments,
+      ),
     detail: (documentId) =>
       call(
         `/api/documents/${id(documentId)}`,
@@ -323,6 +412,7 @@ export function createDocumentsApi(
           ? start("/api/documents", (file) => ({
               owner: target.owner,
               title: target.title,
+              ...(target.safety === undefined ? {} : { safety: target.safety }),
               file,
             }))
           : start(`/api/documents/${id(target.documentId)}/versions`, (m) => m),
@@ -340,6 +430,24 @@ export function createDocumentsApi(
         `/api/documents/${id(documentId)}/notes`,
         { method: "POST", body: input },
         parseDocumentDetail,
+      ),
+    approve: (versionId) =>
+      call(
+        `/api/document-versions/${id(versionId)}/approve`,
+        { method: "POST" },
+        parseWorkOrderDocuments,
+      ),
+    useVersion: (workOrderId, documentId, input) =>
+      call(
+        `/api/work-orders/${id(workOrderId)}/documents/${id(documentId)}/use`,
+        { method: "POST", body: input },
+        parseWorkOrderDocuments,
+      ),
+    keepOnPhones: (documentId, keep) =>
+      call(
+        `/api/documents/${id(documentId)}/keep-on-phones`,
+        { method: "PUT", body: { keep } },
+        (body) => flag(object(body).keep_on_phones),
       ),
   };
 }

@@ -75,6 +75,40 @@ export const words = {
   added: (title: string) => `${title} added`,
   newVersionAdded: (n: number) => `v${n} uploaded. It is now the newest.`,
   archivedToast: (title: string) => `${title} archived`,
+  instructionsAndDocuments: "Instructions and documents",
+  instructions: "Work instructions",
+  instructionsCount: (n: number) => `Work instructions · ${n}`,
+  emptyInstructions: "No work instructions yet",
+  addInstruction: "Add work instruction",
+  safetyProcedure: "Safety procedure",
+  safetyHelp:
+    "A Supervisor, Manager or Admin approves each version before field work sees it.",
+  issuedWithWorkOrder: "Issued with work order",
+  waitingForApproval: (n: number) => `v${n} waiting for approval`,
+  notShownOnFieldWork: "Waiting for approval · not shown on field work",
+  approve: (n: number) => `Approve v${n}`,
+  approveBody: (n: number) =>
+    `Check v${n} above before approving. Field work sees only approved versions.`,
+  approveFailed: "Couldn't approve this version. Try again.",
+  approvedToast: (n: number) => `v${n} approved`,
+  versionSummary: (issued: number, newest: number | null) =>
+    newest === null
+      ? `Issued v${issued}`
+      : `Issued v${issued} · Newest v${newest}`,
+  use: (n: number) => `Use v${n}`,
+  useTitle: (code: string, n: number) => `Use v${n} on ${code}?`,
+  useBody: (code: string, from: number, to: number) =>
+    `${code} moves from v${from} to v${to}. People on this work open v${to}, and v${from} stays in the history.`,
+  usedToast: (code: string, n: number) => `${code} moved to v${n}`,
+  workStarted: (code: string, n: number) =>
+    `Work started on ${code}, so it keeps v${n}.`,
+  useFailed: "Couldn't change the version. Try again.",
+  keepOnPhones: "Keep on phones",
+  keepHelp:
+    "Phones keep the newest version for the people assigned to work on this asset.",
+  keepFailed: "Couldn't change Keep on phones. Try again.",
+  offlineNote:
+    "No connection. Adding, approving and changing documents need a connection; the web keeps nothing on this computer.",
   sources: {
     asset: "This asset",
     parent: "Parent assets",
