@@ -24,6 +24,7 @@ import {
   moveNeedsDayAndShift,
   NEEDS_DAY_AND_SHIFT,
   type NewWorkOrder,
+  type OnTheSpotWork,
   type PersonStopReason,
   type PlanChanges,
   type Priority,
@@ -107,6 +108,7 @@ import {
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { WorkOrderDocumentsEntry } from "../documents/WorkOrderDocuments";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
+import type { PhoneScan } from "../labels/lookup.ts";
 import { RowPill } from "../locations/LocationRow";
 import { useBack } from "../shell/back-handler.ts";
 import { tabLabels } from "../shell/copy.ts";
@@ -247,6 +249,11 @@ export interface WorkAssetRef {
 
 export interface PhoneWorkOrders {
   today: {
+    onTheSpot?: {
+      siteId: string;
+      start: (work: OnTheSpotWork) => { ok: true; id: string } | { ok: false };
+      scan: (text: string) => PhoneScan;
+    };
     read: (now: Date) => TodayList;
     start: (id: string, checks?: readonly ReadinessCheckName[]) => StartResult;
     lastSyncedAt: number | null;
@@ -619,6 +626,7 @@ export function WorkOrdersList({
                   <HumText type="body-large" color={colors.textPrimary}>
                     {unbroken(w.title)}
                   </HumText>
+                  {w.unplanned ? <UnplannedPill /> : null}
                   {stopped ? <StoppedSignal /> : null}
                   <HumText type="body" color={colors.textSecondary}>
                     {unbroken(
@@ -1430,6 +1438,7 @@ function WorkOrderPage({
                         >
                           {typeLine}
                         </HumText>
+                        {order.unplanned ? <UnplannedPill /> : null}
                         {data.week?.breakIn?.has(order.id) ? (
                           <BreakInPill />
                         ) : null}
@@ -2097,6 +2106,17 @@ function RefusedCard({
           />
         ))}
       </View>
+    </View>
+  );
+}
+
+export function UnplannedPill() {
+  const { colors } = useShell();
+  return (
+    <View style={[styles.unplanned, { borderColor: colors.hairlineStrong }]}>
+      <HumText type="meta" color={colors.textSecondary}>
+        {t("mobile.work-orders.TodayScreen.TodayCard")}
+      </HumText>
     </View>
   );
 }
@@ -4037,6 +4057,13 @@ export function Choice<T extends string | null>({
 }
 
 const styles = StyleSheet.create({
+  unplanned: {
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.sm,
+  },
   assetPlate: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },

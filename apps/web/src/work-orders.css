@@ -2163,3 +2163,15 @@ td.wo-muted {
   color: var(--text-secondary);
   font-size: var(--type-meta-size);
 }
+
+.wo-unplanned {
+  display: inline-block;
+  width: fit-content;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-sm);
+  color: var(--text-secondary);
+}
+.wo-card-meta .wo-unplanned {
+  margin-inline-end: var(--space-sm);
+}

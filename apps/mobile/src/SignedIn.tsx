@@ -198,6 +198,7 @@ import {
   workOrdersOf,
 } from "./work-orders/store.ts";
 import {
+  createAndStartFromToday,
   startFromToday,
   type TodayInput,
   todayOf,
@@ -1224,6 +1225,28 @@ export function SignedIn({
               (role) => role === "Technician" || role === "Team lead",
             ) && mayHere(shown, "startAndCompleteWork")
               ? {
+                  ...(workRoles.includes("Technician") && {
+                    onTheSpot: {
+                      siteId: currentSite(shown).id,
+                      start: (work) =>
+                        written(
+                          createAndStartFromToday(
+                            opened,
+                            todayInput(new Date()),
+                            work,
+                          ),
+                        ),
+                      scan: (text) =>
+                        scanOnPhone({
+                          text,
+                          server,
+                          session: shown,
+                          store: opened,
+                          openSiteId: currentSite(shown).id,
+                          online: false,
+                        }),
+                    },
+                  }),
                   read: (now) => todayOf(opened, todayInput(now)),
                   start: (id, checks) =>
                     written(

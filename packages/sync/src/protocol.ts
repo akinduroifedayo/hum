@@ -23,7 +23,15 @@ export type Json =
  */
 export type Op = "create" | "update" | "remove" | "command" | "discard";
 
+export interface OnTheSpotStart {
+  person_id: string;
+  machine_stopped: boolean;
+  /** Stable stop IDs for the running intervals shown on this phone. */
+  timer_snapshot: { work_order_id: string; since: string; stop_id: string }[];
+}
+
 export interface Change {
+  on_the_spot?: OnTheSpotStart;
   /** Made on the device; the server applies a change_id once. */
   change_id: string;
   table: string;
@@ -103,6 +111,8 @@ export type Receipt = (
   | {
       change_id: string;
       outcome: "applied" | "merged" | "conflict";
+      /** The existing asset stop shared by an on-the-spot create or restarted through its provisional ID. */
+      downtime_id?: string;
       record_version: number;
       field_versions: Record<string, number>;
       conflicts: ConflictRef[];
@@ -260,6 +270,36 @@ function parseChange(value: unknown, path: string): Change {
     (nameplate && (table !== "asset" || op !== "create"))
   )
     fail(`${path}.nameplate`, "must reference a reading on an asset create");
+  let onTheSpot: OnTheSpotStart | undefined;
+  if (value.on_the_spot !== undefined) {
+    const start = value.on_the_spot;
+    if (
+      table !== "work_order" ||
+      op !== "create" ||
+      !isObject(start) ||
+      typeof start.machine_stopped !== "boolean" ||
+      !Array.isArray(start.timer_snapshot) ||
+      start.timer_snapshot.length > MAX_CHANGES_PER_PUSH
+    )
+      fail(path, "invalid on-the-spot create");
+    onTheSpot = {
+      person_id: uuid(start.person_id, path),
+      machine_stopped: start.machine_stopped,
+      timer_snapshot: start.timer_snapshot.map((pause) => {
+        if (
+          !isObject(pause) ||
+          typeof pause.since !== "string" ||
+          !Number.isFinite(Date.parse(pause.since))
+        )
+          fail(path, "invalid timer to pause");
+        return {
+          work_order_id: uuid(pause.work_order_id, path),
+          since: new Date(pause.since).toISOString(),
+          stop_id: uuid(pause.stop_id, path),
+        };
+      }),
+    };
+  }
   const reason = value.reason;
   if (reason !== undefined && typeof reason !== "string")
     fail(`${path}.reason`, "must be a string");
@@ -277,6 +317,7 @@ function parseChange(value: unknown, path: string): Change {
     op: op as Op,
     fields: fields as Record<string, Json>,
     ...(nameplate ? { nameplate } : {}),
+    ...(onTheSpot ? { on_the_spot: onTheSpot } : {}),
     base: base as Record<string, number>,
     made_at: madeAt,
     ...(typeof value.made_offline === "boolean"

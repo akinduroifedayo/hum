@@ -3,6 +3,7 @@ import {
   completionsOf,
   mayLogTime,
   moveFrom,
+  type OnTheSpotWork,
   type ReadinessCheckName,
   type Role,
   type SiteCrew,
@@ -14,12 +15,14 @@ import {
   startReadiness,
   type TodaySection,
   type TreeAsset,
+  titleProblem,
   todayLists,
   todayShiftWindow,
   type WorkOrderActor,
   type WorkOrderHold,
 } from "@hum/session";
 import type { DeviceStore, SyncState } from "@hum/sync/device";
+import { newDeviceId } from "../auth/device-id.ts";
 import {
   crewsOf,
   logTime,
@@ -131,6 +134,9 @@ function gather(store: DeviceStore, input: TodayInput): Gathered {
     timeSync.set(id, [...(timeSync.get(id) ?? []), sync]);
     if (record.data.person_id === input.actor.id) worked.add(id);
   }
+  for (const order of orders)
+    if (order.unplanned && order.lead_id === input.actor.id)
+      worked.add(order.id);
   const now = input.now.toISOString();
   const timers = new Map<string, MyTimer>();
   const myTime = new Map<string, number>();
@@ -328,4 +334,34 @@ export function startFromToday(
     at,
   });
   return { ok: true, moved: row.start === "start_work", paused };
+}
+
+export function createAndStartFromToday(
+  store: DeviceStore,
+  input: TodayInput,
+  work: OnTheSpotWork,
+) {
+  if (
+    !input.roles.includes("Technician") ||
+    titleProblem(work.title) ||
+    !input.assets.some((asset) => asset.id === work.asset_id)
+  )
+    return { ok: false } as const;
+  const { machine_stopped, ...fields } = work;
+  const timerSnapshot = [...gather(store, input).timers].flatMap(
+    ([id, timer]) =>
+      timer.state === "running"
+        ? [{ work_order_id: id, since: timer.since, stop_id: newDeviceId() }]
+        : [],
+  );
+  const id = store.createAndStart(
+    input.siteId,
+    { ...fields, title: work.title.trim() },
+    {
+      person_id: input.actor.id,
+      machine_stopped,
+      timer_snapshot: timerSnapshot,
+    },
+  );
+  return { ok: true, id } as const;
 }

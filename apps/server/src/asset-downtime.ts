@@ -136,10 +136,22 @@ export async function applyDowntimeCommand(
   site?: string,
   madeAt: Date | null = null,
 ): Promise<{ row: DowntimeRow } | DowntimeError> {
+  const shared =
+    site && command.kind === "downtime_restart"
+      ? (
+          await tx.client.query<{ id: string }>(
+            `SELECT response->>'downtime_id' AS id FROM sync_change
+       WHERE table_name='work_order' AND record_id=$1 AND site_id=$2 AND person_id=$3
+         AND outcome='applied' AND payload->>'op'='create'
+         AND payload#>>'{on_the_spot,machine_stopped}'='true' AND response ? 'downtime_id'`,
+            [id, site, person],
+          )
+        ).rows[0]
+      : undefined;
   const found = await tx.client.query<DowntimeRow>(
     `SELECT d.* FROM asset_downtime d JOIN site s ON s.id = d.site_id
      WHERE d.id = $2 AND ${siteVisibleTo("$1")} FOR NO KEY UPDATE OF d`,
-    [person, id],
+    [person, shared?.id ?? id],
   );
   const row = found.rows[0];
   if (!row) return { error: "not_found" };
@@ -149,7 +161,7 @@ export async function applyDowntimeCommand(
     person,
     row.site_id,
     row.asset_id,
-    row.work_order_id,
+    shared ? id : row.work_order_id,
     downtimeCommandAction[command.kind],
     madeAt,
   );
@@ -161,7 +173,7 @@ export async function applyDowntimeCommand(
     if (new Date(command.restarted_at) <= row.stopped_at)
       return { error: "downtime_restart_before_stop" };
     return {
-      row: await updateRecord<DowntimeRow>(tx, "asset_downtime", id, {
+      row: await updateRecord<DowntimeRow>(tx, "asset_downtime", row.id, {
         restarted_at: command.restarted_at,
       }),
     };

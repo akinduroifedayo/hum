@@ -23,6 +23,8 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 
 ## Data model
 
+- Technician on-the-spot creation (#166, 0051) uses one work_order create with on_the_spot metadata. Hum assigns the creator as lead and records the In progress order, timer switch and optional asset stop in the same transaction. Ordinary work starts Approved.
+
 - Every record table carries a scope (`site_id` referencing `site`, or `organisation_id` referencing `organisation` for organisation-wide tables), sync fields (`version`, `field_versions`, `sync_seq`, `sync_txid`, `deleted_at`) and audit fields (`created_at`, `created_by`, `updated_at`, `updated_by`). Copy the `site_member` table in `packages/db/migrations/0002_sync.sql` (0001's tables predate `sync_txid`) and end the migration with `SELECT hum_attach_record_table('<table>');`.
 - Add-only tables (readings, movements, the audit trail) carry a scope, `sync_seq`, `sync_txid`, `created_at` and `created_by`, the `hum_add_only_no_change` triggers and the `hum_add_only_stamp` trigger (`0004_add_only_actor.sql`), which sets `created_by` to the actor, ignores any supplied value and refuses an insert with no actor. Copy `sync_change` in `0002_sync.sql`, whose defaults stamp `sync_seq` and `sync_txid`.
 - `sync_txid` (`xid8`) is the transaction that last wrote the row; the triggers stamp it. A pull resumes from the oldest transaction still running when it last read, because `sync_seq` is taken at write time and can commit out of order.

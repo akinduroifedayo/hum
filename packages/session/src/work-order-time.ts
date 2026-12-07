@@ -597,7 +597,7 @@ export interface TimeSheet {
 const ms = (iso: string) => Date.parse(iso);
 
 type Mark =
-  | { at: number; createdAt: number; kind: "start" }
+  | { at: number; createdAt: number; kind: "start"; initial: boolean }
   | {
       at: number;
       createdAt: number;
@@ -606,13 +606,11 @@ type Mark =
       reason: StopReason;
     };
 
-// A hold or Complete stop follows a start with the same timestamps.
-const markOrder = (mark: Mark): number =>
-  mark.kind === "start"
-    ? 1
-    : mark.hold !== null || mark.reason === "completed"
-      ? 2
-      : 0;
+// The initial on-the-spot timer precedes every stop. A regular resume can follow a switch.
+function markOrder(mark: Mark): number {
+  if (mark.kind === "start") return mark.initial ? -1 : 1;
+  return mark.hold !== null || mark.reason === "completed" ? 2 : 0;
+}
 
 /**
  * Each person's time and the time on hold. A person's starts and stops pair
@@ -655,6 +653,7 @@ export function timeSheet(
             at: ms(e.started_at),
             createdAt: ms(e.created_at),
             kind: "start",
+            initial: e.id === e.work_order_id,
           });
         if (e.kind === "stop" && e.ended_at) {
           if (e.hold_id !== null && undone.has(e.hold_id)) continue;

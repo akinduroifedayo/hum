@@ -139,7 +139,7 @@ export const permissions = perLanguage(
         specLabel: t("session.roles.permissions.planWorkOrders.specLabel"),
         allowed: ["Planner"],
         specRule: "WO rule 4",
-        specNote: "technicians still create on-the-spot work",
+        specNote: "technicians create on-the-spot work and become its lead",
       },
       lockWeek: {
         specLabel: t("session.roles.permissions.lockWeek.specLabel"),

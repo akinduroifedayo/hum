@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createRecord, withActor } from "@hum/db";
-import { LATE_ENTRY_REOPEN_REASON, moveFrom } from "@hum/session";
+import { LATE_ENTRY_REOPEN_REASON, moveFrom, timeSheet } from "@hum/session";
 import type { Json } from "@hum/sync";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
+import { timeOf } from "../src/work-order-time.ts";
 import {
   count,
   noCloseOutRequired,
@@ -11,9 +12,9 @@ import {
   startSyncHarness,
 } from "./sync-harness.ts";
 
-async function setUp() {
+async function setUp(pageSize?: number) {
   let skew = 0;
-  const h = await startSyncHarness({ now: () => Date.now() + skew });
+  const h = await startSyncHarness({ now: () => Date.now() + skew, pageSize });
   const planner = await h.person("Priya Nair");
   const supervisor = await h.person("Sam Kim");
   const tech = await h.person("Dana Reyes");
@@ -367,4 +368,356 @@ test("an edit that arrives after Cancel is attached as a note when accepted; the
     [late?.id],
   );
   assert.equal(resolution.rows[0]?.resolution, "noted");
+});
+
+test("on-the-spot Breakdown and Safety create and start once; the planner sees the creator, device time and unplanned work", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.tech, "on-the-spot");
+  await phone.engine.syncUntilDrained();
+  const fields = {
+    title: "Motor rattles",
+    asset_id: s.motor.id,
+    location_id: s.line.id,
+    work_type: "breakdown",
+    urgency: "high",
+  } as const;
+  const start = {
+    person_id: s.tech,
+    machine_stopped: true,
+    timer_snapshot: [],
+  };
+  const first = phone.store.createAndStart(s.site.id, fields, start);
+  const [sent] = phone.store.outbox().map((e) => e.change);
+  assert.ok(sent);
+  await phone.engine.syncUntilDrained();
+  assert.equal(
+    (await phone.transport.push({ changes: [sent] })).receipts[0]?.replayed,
+    true,
+  );
+  const order = phone.store.record("work_order", first)?.data;
+  assert.equal(order?.status, "in_progress");
+  assert.equal(order.unplanned, true);
+  assert.equal(order.lead_id, s.tech);
+  assert.equal(
+    Date.parse(String(order.status_since)),
+    Date.parse(sent.made_at),
+  );
+  assert.equal(order.code, "WO-0001");
+  await s.web("planner", "PATCH", `/api/work-orders/${first}`, {
+    lead_id: s.planner,
+  });
+  const second = phone.store.createAndStart(
+    s.site.id,
+    { ...fields, work_type: "safety" },
+    {
+      ...start,
+      timer_snapshot: [
+        {
+          work_order_id: first,
+          since: sent.made_at,
+          stop_id: crypto.randomUUID(),
+        },
+      ],
+    },
+  );
+  await phone.engine.syncUntilDrained();
+  const detail = await s.web("planner", "GET", `/api/work-orders/${second}`);
+  assert.equal(detail.work_order.status, "in_progress");
+  assert.equal((detail.work_order as { unplanned?: boolean }).unplanned, true);
+  assert.equal(
+    await count(
+      s.h.pool,
+      "SELECT count(*) AS n FROM asset_downtime WHERE asset_id=$1",
+      [s.motor.id],
+    ),
+    1,
+  );
+  assert.equal(
+    await count(
+      s.h.pool,
+      "SELECT count(*) AS n FROM work_order_time WHERE work_order_id=$1 AND person_id=$2",
+      [first, s.tech],
+    ),
+    2,
+  );
+  assert.equal(
+    await count(
+      s.h.pool,
+      "SELECT count(*) AS n FROM work_order_time WHERE work_order_id=$1 AND person_id=$2",
+      [second, s.tech],
+    ),
+    1,
+  );
+  const other = await s.h.device(s.tech, "offline-spare");
+  const earlier = {
+    ...sent,
+    record_id: crypto.randomUUID(),
+    change_id: crypto.randomUUID(),
+    made_at: new Date(Date.parse(sent.made_at) - 60_000).toISOString(),
+    made_offline: true,
+    on_the_spot: { ...start, machine_stopped: false },
+  };
+  assert.equal(
+    (await other.transport.push({ changes: [earlier] })).receipts[0]?.outcome,
+    "applied",
+  );
+  assert.equal(
+    await count(
+      s.h.pool,
+      "SELECT count(*) AS n FROM work_order_time WHERE work_order_id=$1 AND stop_reason='switched'",
+      [earlier.record_id],
+    ),
+    1,
+  );
+  assert.equal(
+    await count(
+      s.h.pool,
+      "SELECT count(*) AS n FROM work_order_time WHERE work_order_id=$1 AND kind='stop'",
+      [second],
+    ),
+    0,
+  );
+  const kept = await s.h.pool.query<{ ended_at: Date }>(
+    "SELECT ended_at FROM work_order_time WHERE work_order_id=$1 AND kind='stop'",
+    [earlier.record_id],
+  );
+  assert.equal(kept.rows[0]?.ended_at.toISOString(), sent.made_at);
+  assert.equal(
+    await count(
+      s.h.pool,
+      "SELECT count(*) AS n FROM work_order_event WHERE work_order_id=$1 AND made_offline AND kind='created' AND role='Technician'",
+      [earlier.record_id],
+    ),
+    1,
+  );
+  // A collision in a derived row must roll back the work order and preceding timer switches.
+  const {
+    rows: [existingTime],
+  } = await s.h.pool.query<{ id: string }>(
+    "SELECT id FROM work_order_time WHERE work_order_id=$1 AND kind='stop'",
+    [first],
+  );
+  assert.ok(existingTime);
+  const failed = {
+    ...sent,
+    change_id: crypto.randomUUID(),
+    record_id: existingTime.id,
+    made_at: new Date().toISOString(),
+  };
+  assert.equal(
+    (await phone.transport.push({ changes: [failed] })).receipts[0]?.outcome,
+    "refused",
+  );
+  assert.equal(
+    await count(s.h.pool, "SELECT count(*) AS n FROM work_order WHERE id=$1", [
+      failed.record_id,
+    ]),
+    0,
+  );
+  assert.equal(
+    await count(
+      s.h.pool,
+      "SELECT count(*) AS n FROM work_order_time WHERE work_order_id=$1 AND kind='stop'",
+      [second],
+    ),
+    0,
+  );
+  const forged = async (change: typeof sent, token = phone.transport) =>
+    (
+      await token.push({
+        changes: [
+          {
+            ...change,
+            record_id: crypto.randomUUID(),
+            change_id: crypto.randomUUID(),
+          },
+        ],
+      })
+    ).receipts[0]?.outcome;
+  const rejected: Record<string, Json>[] = [
+    { lead_id: s.planner },
+    { work_type: "corrective" },
+    { status: "in_progress" },
+    { title: null },
+    { asset_id: null },
+    { location_id: null },
+  ];
+  for (const patch of rejected) {
+    assert.equal(
+      await forged({ ...sent, fields: { ...fields, ...patch } }),
+      "refused",
+    );
+  }
+  const planner = await s.h.device(s.planner, "planner");
+  assert.equal(
+    await forged(
+      { ...sent, on_the_spot: { ...start, person_id: s.planner } },
+      planner.transport,
+    ),
+    "refused",
+  );
+  const ordinary = planner.store.create(
+    "work_order",
+    s.site.id,
+    s.fields(),
+  ).record_id;
+  await planner.engine.syncUntilDrained();
+  assert.equal(
+    planner.store.record("work_order", ordinary)?.data.unplanned,
+    false,
+  );
+  assert.equal(
+    planner.store.record("work_order", ordinary)?.data.status,
+    "approved",
+  );
+});
+
+test("a delayed on-the-spot start inside a completed timer preserves its time and adds zero overlapping time", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.tech, "technician-phone");
+  const first = crypto.randomUUID();
+  const start = (id: string, made_at: string) => ({
+    change_id: crypto.randomUUID(),
+    record_id: id,
+    site_id: s.site.id,
+    table: "work_order",
+    op: "create" as const,
+    base: {},
+    made_at,
+    made_offline: true,
+    fields: {
+      asset_id: s.motor.id,
+      location_id: s.line.id,
+      title: "Air leak",
+      work_type: "breakdown",
+      urgency: "high",
+    },
+    on_the_spot: {
+      person_id: s.tech,
+      machine_stopped: false,
+      timer_snapshot: [],
+    },
+  });
+  const at = (minute: number) =>
+    new Date(Date.UTC(2026, 0, 1, 10, minute)).toISOString();
+  const firstChange = start(first, at(0));
+  assert.equal(
+    (await phone.transport.push({ changes: [firstChange] })).receipts[0]
+      ?.outcome,
+    "applied",
+  );
+  const completed = { ...moveFrom("in_progress", "complete") };
+  assert.equal(
+    (
+      await phone.transport.push({
+        changes: [
+          {
+            change_id: crypto.randomUUID(),
+            record_id: first,
+            site_id: s.site.id,
+            table: "work_order",
+            op: "command",
+            fields: completed,
+            base: {},
+            made_at: at(20),
+            made_offline: true,
+          },
+        ],
+      })
+    ).receipts[0]?.outcome,
+    "applied",
+  );
+  const firstTimer = await timeOf(s.h.pool, first);
+  const later = crypto.randomUUID();
+  assert.equal(
+    (await phone.transport.push({ changes: [start(later, at(10))] }))
+      .receipts[0]?.outcome,
+    "applied",
+  );
+  assert.equal(
+    (await s.web("planner", "GET", `/api/work-orders/${later}`)).work_order
+      .status,
+    "in_progress",
+  );
+  assert.deepEqual(await timeOf(s.h.pool, first), firstTimer);
+  const sheet = (rows: typeof firstTimer) =>
+    timeSheet(rows, [], at(30)).people.find((p) => p.person_id === s.tech);
+  assert.equal(sheet(firstTimer)?.total_ms, 20 * 60_000);
+  const mine = sheet(await timeOf(s.h.pool, later));
+  assert.equal(mine?.total_ms, 0);
+  assert.equal(mine?.running, null);
+  assert.equal(mine?.intervals[0]?.ended_at, at(10));
+  const boundary = crypto.randomUUID();
+  assert.equal(
+    (await phone.transport.push({ changes: [start(boundary, at(20))] }))
+      .receipts[0]?.outcome,
+    "applied",
+  );
+  assert.equal(sheet(await timeOf(s.h.pool, boundary))?.running, at(20));
+});
+
+test("an offline restart follows its shared stop after a phone restart and a paged pull", async (t) => {
+  const s = await setUp(1);
+  t.after(() => s.h.close());
+  const otherTech = await s.h.person("Morgan Vale");
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    createRecord(tx, "site_member", {
+      site_id: s.site.id,
+      person_id: otherTech,
+      roles: ["Technician"],
+    }),
+  );
+  const first = await s.h.device(otherTech, "first-reporter");
+  const phone = await s.h.device(s.tech, "offline-reporter");
+  const fields = {
+    title: "Belt jam",
+    asset_id: s.motor.id,
+    location_id: s.line.id,
+    work_type: "breakdown",
+    urgency: "high",
+  } as const;
+  const start = {
+    person_id: s.tech,
+    machine_stopped: true,
+    timer_snapshot: [],
+  };
+  const canonical = first.store.createAndStart(s.site.id, fields, {
+    ...start,
+    person_id: otherTech,
+  });
+  const alias = phone.store.createAndStart(s.site.id, fields, start);
+  const at = new Date(Date.now() + 1000).toISOString();
+  const restart = { kind: "downtime_restart", restarted_at: at };
+  phone.store.command("asset_downtime", alias, restart, s.site.id);
+  phone.restart();
+  await first.engine.syncUntilDrained();
+  await phone.engine.syncUntilDrained();
+  assert.deepEqual(phone.store.notApplied(), []);
+  assert.deepEqual(phone.store.outbox(), []);
+  const row = phone.store.record("asset_downtime", canonical)?.data;
+  assert.equal(row?.work_order_id, canonical);
+  assert.equal(Date.parse(String(row?.restarted_at)), Date.parse(at));
+  assert.equal(phone.store.record("asset_downtime", alias), undefined);
+  const third = first.store.createAndStart(s.site.id, fields, {
+    ...start,
+    person_id: otherTech,
+  });
+  await first.engine.syncUntilDrained();
+  phone.store.command(
+    "asset_downtime",
+    alias,
+    { ...restart, restarted_at: new Date(Date.parse(at) + 1000).toISOString() },
+    s.site.id,
+  );
+  await phone.engine.syncUntilDrained();
+  assert.equal(
+    phone.store.notApplied()[0]?.detail,
+    "downtime_already_restarted",
+  );
+  assert.equal(
+    phone.store.record("asset_downtime", third)?.data.restarted_at,
+    null,
+  );
 });

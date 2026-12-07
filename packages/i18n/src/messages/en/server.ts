@@ -3,6 +3,7 @@ import type { Catalog } from "../../index.ts";
 // English words for the server surface, keyed "server.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const server = {
+  "server.audit-columns.workOrder.unplanned": "Started on the spot",
   "server.request-suggestions.duplicateReason.asset":
     "Same asset. Both mention {shared}.",
   "server.request-suggestions.duplicateReason.location":

@@ -26,8 +26,35 @@ export function downtimeByAsset(
     });
     if (parsed) rows.set(record.id, parsed);
   }
+  const sharedStops = new Map<string, string>();
+  for (const change of store.onTheSpotStarts()) {
+    const asset = change.fields.asset_id;
+    const id = change.shared_downtime_id ?? change.record_id;
+    if (change.shared_downtime_id) sharedStops.set(change.record_id, id);
+    if (
+      change.site_id !== siteId ||
+      !change.on_the_spot?.machine_stopped ||
+      typeof asset !== "string" ||
+      rows.has(id) ||
+      [...rows.values()].some(
+        (row) => row.asset_id === asset && row.restarted_at === null,
+      )
+    )
+      continue;
+    rows.set(id, {
+      id,
+      site_id: siteId,
+      asset_id: asset,
+      work_order_id: change.record_id,
+      stopped_at: change.made_at,
+      restarted_at: null,
+      version: 0,
+    });
+  }
   for (const pending of store.commandsShown(table)) {
-    const existing = rows.get(pending.record_id);
+    const existing = rows.get(
+      sharedStops.get(pending.record_id) ?? pending.record_id,
+    );
     const command = existing && parseDowntimeCommand(pending.fields);
     if (!existing || !command) continue;
     rows.set(existing.id, {
@@ -65,5 +92,17 @@ export function changeAssetDowntime(
   id: string,
   input: DowntimeCommand,
 ) {
-  store.command(table, id, { ...input });
+  const pending = store
+    .onTheSpotStarts()
+    .find(
+      (change) =>
+        (change.record_id === id || change.shared_downtime_id === id) &&
+        change.on_the_spot.machine_stopped,
+    );
+  store.command(
+    table,
+    pending?.record_id ?? id,
+    { ...input },
+    pending?.site_id,
+  );
 }

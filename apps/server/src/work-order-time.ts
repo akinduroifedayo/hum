@@ -30,6 +30,7 @@ import {
   workOrderPlanOf,
   workOrderTimeOf,
 } from "@hum/session";
+import type { OnTheSpotStart } from "@hum/sync";
 import type { Pool, PoolClient } from "pg";
 import {
   actAs,
@@ -168,11 +169,13 @@ export async function holdsOf(
 export async function timeOf(
   db: Db,
   workOrderId: string,
+  person?: string,
 ): Promise<WorkOrderTime[]> {
   const res = await db.query(
     `SELECT * FROM work_order_time WHERE work_order_id = $1
+     ${person ? "AND person_id = $2" : ""}
      ORDER BY coalesce(started_at, ended_at), created_at, id`,
-    [workOrderId],
+    person ? [workOrderId, person] : [workOrderId],
   );
   return res.rows
     .map(workOrderTimeOf)
@@ -400,6 +403,76 @@ export async function stopTimersForComplete(
       });
     }
   }
+}
+
+/** A late start keeps time up to the next recorded start, or zero if that time is already logged. */
+export async function switchTimersForStart(
+  tx: ActorTx,
+  site: string,
+  person: string,
+  at: string,
+  timerSnapshot: OnTheSpotStart["timer_snapshot"],
+): Promise<string | null> {
+  // Two phones can start work for the same technician before either has pulled the other.
+  await tx.client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('work-timer:' || $1::text, 0))",
+    [person],
+  );
+  const candidates = await tx.client.query<{
+    id: string;
+    status: WorkOrder["status"];
+  }>(
+    `SELECT w.id, w.status FROM work_order w WHERE w.id IN (
+       SELECT t.work_order_id FROM work_order_time t
+       LEFT JOIN work_order_hold h ON h.id = t.hold_id
+       WHERE t.site_id = $1 AND t.person_id = $2 AND t.kind IN ('start', 'stop')
+         AND h.end_kind IS DISTINCT FROM 'undone'
+       GROUP BY t.work_order_id
+       HAVING min(t.started_at) <= $3 AND (
+         max(t.ended_at) > $3 OR max(t.started_at) >= coalesce(max(t.ended_at), '-infinity')))
+     ORDER BY w.id FOR NO KEY UPDATE`,
+    [site, person, at],
+  );
+  const next = await tx.client.query<{ at: Date | null }>(
+    "SELECT min(started_at) AS at FROM work_order_time WHERE site_id=$1 AND person_id=$2 AND kind='start' AND started_at > $3",
+    [site, person, at],
+  );
+  let switchedAt = next.rows[0]?.at?.toISOString() ?? null;
+  for (const { id: previous, status } of candidates.rows) {
+    const sheet = timeSheet(
+      await timeOf(tx.client, previous, person),
+      await holdsOf(tx.client, previous),
+      at,
+    );
+    const mine = sheet.people[0];
+    if (
+      mine?.intervals.some(
+        (interval) =>
+          !interval.manual &&
+          interval.started_at <= at &&
+          interval.ended_at !== null &&
+          at < interval.ended_at,
+      )
+    )
+      switchedAt = at;
+    const since = mine?.running;
+    if (!since || since > at || status === "complete" || isLocked(status))
+      continue;
+    const seen = timerSnapshot.find(
+      (p) => p.work_order_id === previous && p.since === since,
+    );
+    // This person's existing interval must end even if the job has since been reassigned.
+    await createRecord(tx, "work_order_time", {
+      ...(seen && { id: seen.stop_id }),
+      site_id: site,
+      work_order_id: previous,
+      person_id: person,
+      kind: "stop",
+      ended_at: at,
+      stop_reason: "switched",
+    });
+  }
+  return switchedAt;
 }
 
 /** When the work order last moved into Complete, by the device's clock when earlier. */

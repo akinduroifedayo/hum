@@ -411,6 +411,25 @@ describe("time sheet (WO rules 8 and 9)", () => {
     assert.equal(sheet.hold_count, 1);
   });
 
+  it("closes an on-the-spot initial timer switched at the same millisecond", () => {
+    const when = at("09:12");
+    const start = entry(DANA, "start", { started_at: when }, { id: WO });
+    const stop = entry(
+      DANA,
+      "stop",
+      { ended_at: when },
+      { stop_reason: "switched" },
+    );
+    for (const rows of [
+      [stop, start],
+      [start, stop],
+    ]) {
+      const sheet = timeSheet(rows, [], at("10:00"));
+      assert.equal(sheet.worked_ms, 0);
+      assert.equal(sheet.people[0]?.running, null);
+    }
+  });
+
   it("closes a start at the same time as its hold stop, regardless of input order", () => {
     const when = at("09:12");
     const start = entry(DANA, "start", { started_at: when });

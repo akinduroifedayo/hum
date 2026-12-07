@@ -98,7 +98,18 @@ export interface WorkSubType {
   name: string;
 }
 
+export interface OnTheSpotWork {
+  asset_id: string;
+  location_id: string;
+  title: string;
+  work_type: "breakdown" | "safety";
+  urgency: Urgency;
+  machine_stopped: boolean;
+}
+
 export interface WorkOrder extends WorkOrderPlan {
+  /** True only when the technician created and started the work in one move. */
+  unplanned?: boolean;
   id: string;
   site_id: string;
   code: string | null;
@@ -438,6 +449,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     target_from: from,
     finish_by: finish,
     readiness: readinessOf(row.readiness),
+    unplanned: row.unplanned === true,
     follow_up_of: id(row.follow_up_of),
     follow_up_step_id: id(row.follow_up_step_id),
     ...workOrderPlanOf(row),
