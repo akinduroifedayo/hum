@@ -265,6 +265,12 @@ test("detail props, template slots, unreadable input types count; only an i18n-i
     const i = sql\`\${x ? "asc" : ""}\`;
     // See i18n-ignore documentation
     const j = <p>Brand new words</p>;
+    const k = (
+      <p>
+        {/* i18n-ignore: a style name */}
+        <BarText label="pill" />
+      </p>
+    );
   `;
   assert.deepEqual(texts(code, "a.tsx"), [
     "No documents yet",

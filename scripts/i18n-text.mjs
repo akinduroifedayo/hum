@@ -329,7 +329,8 @@ function ignored(source, node) {
   if (/^(\s*\/\/[^\n]*\n)*\s*\/\/ i18n-ignore-file:/.test(source.text))
     return true;
   const lines = source.text.split("\n");
-  const marked = (at) => at >= 0 && /\/\/ i18n-ignore:/.test(lines[at] ?? "");
+  const marked = (at) =>
+    at >= 0 && /(\/\/|\/\*) i18n-ignore:/.test(lines[at] ?? "");
   const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
   if (marked(line) || marked(line - 1)) return true;
   for (let at = node.parent; at && !ts.isSourceFile(at); at = at.parent) {
