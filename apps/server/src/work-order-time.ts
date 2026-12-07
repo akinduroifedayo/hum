@@ -5,6 +5,8 @@ import {
   type RecordFields,
   updateRecord,
 } from "@hum/db";
+import { currentLocale } from "@hum/i18n";
+import { forReader } from "@hum/i18n/server";
 import {
   defaultHoldReasons,
   type HoldCommand,
@@ -55,14 +57,46 @@ export async function readHoldReasons(
   siteId: string,
 ): Promise<HoldReasons> {
   const res = await db.query(
-    `SELECT reasons, version FROM site_hold_reasons
+    `SELECT reasons, name_keys, version FROM site_hold_reasons
      WHERE site_id = $1 AND deleted_at IS NULL`,
     [siteId],
   );
-  if (!res.rows[0]) return defaultHoldReasons;
+  if (!res.rows[0]) return { ...defaultHoldReasons };
   const reasons = parseHoldReasons(res.rows[0]);
   if (!reasons) throw new Error("site_hold_reasons row does not read");
   return reasons;
+}
+
+type NamedEntry = { key: string; name: string };
+
+/** The Admin form posts the whole list, including untouched translated names. */
+export function restoreUneditedNames(
+  saved: NamedEntry[],
+  displayed: readonly NamedEntry[],
+  stored: readonly NamedEntry[],
+) {
+  const edited: string[] = [];
+  for (const entry of saved) {
+    const previous = displayed.find((item) => item.key === entry.key);
+    if (!previous) continue;
+    if (previous.name === entry.name) {
+      entry.name =
+        stored.find((item) => item.key === entry.key)?.name ?? entry.name;
+    } else {
+      edited.push(entry.key);
+    }
+  }
+  return edited;
+}
+
+// A reader can replace the translated label with the original English text.
+// In that case comparing the stored English before and after cannot see their edit.
+export async function setEditedStarterNames(tx: ActorTx, keys: string[]) {
+  if (keys.length)
+    await tx.client.query(
+      "SELECT set_config('hum.edited_starter_names', $1, true)",
+      [JSON.stringify(keys)],
+    );
 }
 
 /** How many holds gave each reason, for an Admin's list (`Used N times`). */
@@ -100,6 +134,15 @@ export async function saveHoldReasons(
     newKey: () => `r-${randomUUID().slice(0, 8)}`,
   });
   if ("error" in saved) return saved;
+  if (currentLocale() !== "en") {
+    await forReader("en", async () => {
+      const canonical = await readHoldReasons(tx.client, siteId);
+      await setEditedStarterNames(
+        tx,
+        restoreUneditedNames(saved, before.reasons, canonical.reasons),
+      );
+    });
+  }
   await actAs(tx, held, "editSites");
   const reasons = JSON.stringify(saved);
   if (row) await updateRecord(tx, "site_hold_reasons", row.id, { reasons });

@@ -7,6 +7,7 @@ import {
 } from "@hum/db";
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/server";
+import { recordKeyAt, recordText } from "@hum/i18n/session";
 import {
   AI_FEATURES,
   type AuditEntryView,
@@ -170,6 +171,9 @@ const INTERNAL = [
   "site_id",
   "version",
   "field_versions",
+  "name_keys",
+  "pick_message_keys",
+  "reason_message_key",
   "sync_seq",
   "sync_txid",
   "created_at",
@@ -306,6 +310,7 @@ interface Row {
   self_company_role: string | null;
   event_kind: string | null;
   event_reason: string | null;
+  event_reason_key: string | null;
   event_role: string | null;
   event_company_role: boolean | null;
   event_actor_name: string | null;
@@ -563,7 +568,7 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
   e.source_label AS source, e.code, e.label, e.actor_name, e.actor_role,
   e.actor_company_role, e.company_wide, ${WHILE_ON_HOLD_SQL} AS while_on_hold,
   coalesce(ev.kind, wev.kind) AS event_kind,
-  coalesce(ev.reason, wev.reason) AS event_reason,
+  coalesce(ev.reason, wev.reason) AS event_reason, wev.reason_message_key AS event_reason_key,
   coalesce(ev.role, wev.role) AS event_role,
   coalesce(ev.company_role, wev.company_role) AS event_company_role,
   coalesce(ev.actor_name, wev.actor_name) AS event_actor_name,
@@ -573,7 +578,7 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
           WHERE v.id = (e.after_value ->> 'issued_version_id')::uuid) END AS issued_number`;
 
 const JOIN_WORK_ORDER_EVENT_OF_STATUS_CHANGE = `LEFT JOIN LATERAL (
-       SELECT x.kind, x.reason, x.role, x.company_role, x.actor_name FROM work_order_event x
+       SELECT x.kind, x.reason, x.reason_message_key, x.role, x.company_role, x.actor_name FROM work_order_event x
        WHERE e.table_name = 'work_order' AND x.work_order_id = e.record_id
          AND x.sync_txid = e.sync_txid
          AND CASE WHEN e.action = 'create' THEN x.kind = 'created'
@@ -1054,8 +1059,14 @@ function fieldsOf(
     if (!emails && /email/i.test(key)) continue;
     const column = auditColumn(row.table_name, key);
     if (column === null || column === "hidden") continue;
-    const before = show(key, row.before_value?.[key]);
-    const after = show(key, row.after_value[key]);
+    const render = (snapshot: Record<string, unknown> | null) => {
+      const words = show(key, snapshot?.[key]);
+      return row.table_name === "work_order_closeout" && words !== null
+        ? recordText(recordKeyAt(snapshot?.pick_message_keys, key), words)
+        : words;
+    };
+    const before = render(row.before_value);
+    const after = render(row.after_value);
     if (row.action === "create" && after === null) continue;
     const name =
       row.table_name === "work_order" &&
@@ -1292,8 +1303,10 @@ function closeOutSettingFields(row: Row): AuditField[] {
 /** Each hold reason added, renamed, retired or restored, in words (#158). */
 function holdReasonFields(row: Row): AuditField[] {
   const read = (value: Record<string, unknown> | null) =>
-    parseHoldReasons({ reasons: value?.reasons ?? DEFAULT_HOLD_REASONS })
-      ?.reasons ?? [...DEFAULT_HOLD_REASONS];
+    parseHoldReasons({
+      ...value,
+      reasons: value?.reasons ?? DEFAULT_HOLD_REASONS,
+    })?.reasons ?? [...DEFAULT_HOLD_REASONS];
   const was = new Map(read(row.before_value).map((r) => [r.key, r]));
   const fields: AuditField[] = [];
   const state = (r: HoldReason) =>
@@ -1795,7 +1808,7 @@ function toView(
     offline,
     clockAhead,
     source: row.source,
-    reason: row.event_reason,
+    reason: recordText(row.event_reason_key, row.event_reason),
     ...(ledger
       ? {
           ai: {

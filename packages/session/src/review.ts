@@ -1,5 +1,5 @@
 import { perLanguage } from "@hum/i18n";
-import { t } from "@hum/i18n/session";
+import { englishRecordText, t } from "@hum/i18n/session";
 import { parseDowntimeCommand } from "./asset-downtime.ts";
 import { checklistValueOf } from "./checklist.ts";
 import { conflictFieldLabel } from "./conflicts.ts";
@@ -254,7 +254,7 @@ export function isNoteEffect(
   return effect === "keep_as_note" || effect === "attach_as_note";
 }
 
-export const LATE_ENTRY_REOPEN_REASON = t(
+export const LATE_ENTRY_REOPEN_REASON = englishRecordText(
   "session.review.LATE_ENTRY_REOPEN_REASON",
 );
 
