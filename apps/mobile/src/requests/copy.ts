@@ -31,6 +31,8 @@ export const requestsCopy = {
     count === 1 ? `Merge into ${code}` : `Merge ${count} requests into ${code}`,
   suggestion: "Hum’s suggestion",
   suggestionHelp: "Nothing changes until you decide.",
+  ai: "AI",
+  aiValue: (value: string) => `AI · ${value}`,
   aiUrgency: (urgency: string) => `AI · ${urgency}`,
   likely: (code: string) => `Likely ${code}`,
   humsMatch: "AI · Hum’s match",

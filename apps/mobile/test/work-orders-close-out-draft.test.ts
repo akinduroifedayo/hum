@@ -246,6 +246,81 @@ describe("close-out from a note on the phone (#165)", () => {
     assert.equal(state(store).ready, true);
   });
 
+  it("sends explicit omissions for a proposal field and follow-up when confirming for Dana", () => {
+    const store = phone([SITE], [draft("ready")]);
+    recordNote(store);
+    const result = confirmCloseOutDraft(
+      store,
+      WO,
+      { problem: null, follow_up: null },
+      { for: DANA, reason: "other", note: "Out sick" },
+    );
+    assert.equal(result.ok, true, JSON.stringify(result));
+    const command = store
+      .outbox()
+      .find((entry) => entry.change.fields.kind === "confirm_draft_for");
+    assert.deepEqual(command?.change.fields.edits, {
+      problem: null,
+      follow_up: null,
+    });
+    assert.equal(command?.change.fields.for, DANA);
+    assert.equal(closeOutShown(store, ORDER)?.problem, null);
+    assert.deepEqual(closeOutShown(store, ORDER)?.cause, PROPOSAL.cause);
+  });
+
+  it("keeps the typed close-out and queues neither decision if a replacement arrives before the tap", () => {
+    const store = phone([SITE], [draft("ready")]);
+    const displayed = closeOutDraftShown(store, ORDER);
+    assert.ok(displayed);
+    const cause = { key: "other", text: "Typed seal wear" };
+    assert.equal(saveCloseOut(store, WO, { cause }).ok, true);
+    const change = draft("ready", 3);
+    store.applyPull({
+      sites: [SITE],
+      pages: [
+        {
+          site_id: SITE,
+          cursor: "c2",
+          more: false,
+          rows: [
+            {
+              ...change,
+              row: {
+                ...change.row,
+                proposal: {
+                  ...PROPOSAL,
+                  follow_up: { title: "Check the spare manifold" },
+                },
+              },
+            },
+          ],
+        },
+      ],
+      close_out_drafting: [SITE],
+    });
+    assert.equal(
+      closeOutDraftShown(store, ORDER)?.proposal?.follow_up?.title,
+      "Check the spare manifold",
+    );
+    const denied = { ok: false, problem: "draft_changed" };
+    assert.deepEqual(
+      confirmCloseOutDraft(store, WO, {}, undefined, displayed),
+      denied,
+    );
+    assert.deepEqual(dismissCloseOutDraft(store, ORDER, displayed), denied);
+    assert.deepEqual(closeOutShown(store, ORDER)?.cause, cause);
+    assert.equal(
+      store
+        .outbox()
+        .some((entry) =>
+          ["confirm_draft", "dismiss_draft"].includes(
+            String(entry.change.fields.kind),
+          ),
+        ),
+      false,
+    );
+  });
+
   it("refuses an edit on a field Hum didn't offer, and confirms nothing before Hum has drafted", () => {
     const store = phone([SITE], [draft("drafting")]);
     assert.deepEqual(confirmCloseOutDraft(store, WO, {}), {
