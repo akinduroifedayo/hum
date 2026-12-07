@@ -58,11 +58,9 @@ export function ChooseSiteSheet({
                   <span className="site-name">{site.name}</span>
                   <span className="choose-role">
                     {roleShownAt(session, site.code)}
+                    {site.id === last ? ` · ${sitesCopy.lastOpened}` : null}
                   </span>
                 </span>
-                {site.id === last ? (
-                  <span className="choose-last">{sitesCopy.lastOpened}</span>
-                ) : null}
                 <Icon id="chevron-right" size={16} />
               </button>
             </li>

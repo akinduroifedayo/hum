@@ -159,7 +159,7 @@ export function SheetButton({
   tinted?: boolean;
   onPress?: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, scheme } = useShell();
   const text = (
     <View style={stacked ? styles.stackText : styles.rowText}>
       <HumText
@@ -193,7 +193,12 @@ export function SheetButton({
         styles.row,
         {
           minHeight: touchTarget[platform].size + 8,
-          backgroundColor: tinted ? colors.focusBg : undefined,
+          // Neutral selection: never a signal tint.
+          backgroundColor: tinted
+            ? scheme === "dark"
+              ? colors.surfaceElevated
+              : colors.surfaceSubtle
+            : undefined,
         },
       ]}
     >
@@ -229,7 +234,7 @@ function IconTile({ name }: { name: IconName }) {
 
 function Radio({ chosen }: { chosen: boolean }) {
   const { colors } = useShell();
-  const color = chosen ? colors.focus : colors.textSecondary;
+  const color = chosen ? colors.textPrimary : colors.textSecondary;
   return (
     <View style={[styles.radio, { borderColor: color }]}>
       {chosen ? (
@@ -329,7 +334,7 @@ function Row({
             <Radio chosen={row.current} />
           ) : null
         ) : row.current ? (
-          <Icon name="check" size={22} color={colors.focus} />
+          <Icon name="check" size={22} color={colors.textPrimary} />
         ) : null
       }
       onPress={() => onSelectSite(row.site.code)}
@@ -482,7 +487,7 @@ export function SiteSheet({
             >
               <HumText
                 type="body-large"
-                color={colors.focus}
+                color={colors.textPrimary}
                 maxScale={1}
                 style={styles.doneText}
               >

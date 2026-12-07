@@ -220,10 +220,13 @@ function KindMenu({ activity }: { activity: RecordActivityState }) {
 export function RecordActivity({
   activity,
   noteOf,
+  trailChevron = false,
 }: {
   activity: RecordActivityState;
   /** A muted line the record adds under an entry, such as `Hum gave Priority 2`. */
   noteOf?: (entry: AuditEntryView) => string | null;
+  /** `Open in audit trail` ends with a chevron (the Sites rail, B7). */
+  trailChevron?: boolean;
 }) {
   const { state, kind, label } = activity;
   const now = new Date();
@@ -233,10 +236,11 @@ export function RecordActivity({
       {activity.onOpenTrail ? (
         <button
           type="button"
-          className="audit-link"
+          className={`audit-link${trailChevron ? " has-chevron" : ""}`}
           onClick={activity.onOpenTrail}
         >
           {words.openInTrail}
+          {trailChevron ? <Icon id="chevron-right" size={14} /> : null}
         </button>
       ) : null}
     </div>
@@ -352,11 +356,13 @@ export function ActivityPanel({
   recordId,
   label,
   rail,
+  trailChevron,
 }: {
   table: AuditTable;
   recordId: string;
   label: string;
   rail: boolean;
+  trailChevron?: boolean;
 }) {
   const activity = useRecordActivity(table, recordId, label);
   if (!activity) return null;
@@ -373,7 +379,7 @@ export function ActivityPanel({
         <h2 className="audit-rail-heading">{title}</h2>
       </div>
       <div className="rail-body">
-        <RecordActivity activity={activity} />
+        <RecordActivity activity={activity} trailChevron={trailChevron} />
       </div>
     </aside>
   ) : (
@@ -382,7 +388,7 @@ export function ActivityPanel({
       aria-label={words.activityLabel(label)}
     >
       <h2 className="audit-rail-heading">{title}</h2>
-      <RecordActivity activity={activity} />
+      <RecordActivity activity={activity} trailChevron={trailChevron} />
     </section>
   );
 }

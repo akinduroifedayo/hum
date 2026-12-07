@@ -75,6 +75,23 @@ export function fieldWraps(field: {
 }
 
 /**
+ * How far the form scrolls so a focused field shows whole between the top of
+ * the form and the pinned primary above the keyboard, with `margin` to spare
+ *. Positive scrolls
+ * down. A field taller than the view keeps its top in view.
+ */
+export function revealDelta(
+  view: { top: number; height: number },
+  field: { top: number; height: number },
+  margin: number,
+): number {
+  const above = field.top - margin - view.top;
+  if (above < 0) return above;
+  const below = field.top + field.height + margin - (view.top + view.height);
+  return below > 0 ? Math.min(below, above) : 0;
+}
+
+/**
  * The line height of a field's typed text: Material Body Large 16/24 when an
  * Android field wraps (49-45), so its lines sit 24dp apart; otherwise the
  * platform's own.

@@ -7,10 +7,11 @@ import {
   roles,
   roleMatrixCopy as words,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { iconSize, radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { segmentedLook } from "../primitives.ts";
+import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
 
 export function RolesMatrix() {
@@ -49,8 +50,16 @@ export function RolesMatrix() {
                 styles.choice,
                 {
                   minHeight,
-                  borderColor: selected ? colors.focus : colors.hairlineStrong,
-                  backgroundColor: selected ? colors.focusBg : colors.surface,
+                  // Neutral selection, as the filter chips.
+                  borderColor: selected
+                    ? colors.textPrimary
+                    : colors.hairlineStrong,
+                  borderWidth: selected ? 1.5 : StyleSheet.hairlineWidth,
+                  backgroundColor: selected
+                    ? scheme === "dark"
+                      ? colors.surfaceElevated
+                      : colors.surfaceSubtle
+                    : colors.surface,
                 },
               ]}
             >
@@ -97,13 +106,25 @@ export function RolesMatrix() {
                     </HumText>
                   ) : null}
                 </View>
-                <HumText
-                  type="meta"
-                  color={value === true ? colors.clearText : colors.textMuted}
-                  style={styles.value}
-                >
-                  {value === "own" ? words.own : value ? "✓" : "—"}
-                </HumText>
+                {value === "own" ? (
+                  <HumText
+                    type="meta"
+                    color={colors.textMuted}
+                    style={styles.value}
+                  >
+                    {words.own}
+                  </HumText>
+                ) : value ? (
+                  <Icon
+                    name="check"
+                    size={iconSize.small}
+                    color={colors.clear}
+                  />
+                ) : (
+                  <View
+                    style={[styles.dash, { backgroundColor: colors.textMuted }]}
+                  />
+                )}
               </View>
             );
           })}
@@ -134,4 +155,5 @@ const styles = StyleSheet.create({
   },
   action: { flex: 1 },
   value: { maxWidth: "32%", textAlign: "right" },
+  dash: { width: spacing.sm, height: 1.8, borderRadius: 1 },
 });

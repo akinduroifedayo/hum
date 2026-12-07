@@ -189,7 +189,7 @@ function Body({
                 ) : null}
               </View>
               {current ? (
-                <Icon name="check" size={20} color={colors.focus} />
+                <Icon name="check" size={20} color={colors.textPrimary} />
               ) : null}
             </Press>
           );

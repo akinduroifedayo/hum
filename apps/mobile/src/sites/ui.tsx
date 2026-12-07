@@ -89,11 +89,11 @@ export function BarButton({
         },
       ]}
     >
-      {icon ? <Icon name={icon} size={22} color={colors.focus} /> : null}
+      {icon ? <Icon name={icon} size={22} color={colors.textPrimary} /> : null}
       {back ? null : (
         <HumText
           type="body-large"
-          color={colors.focus}
+          color={colors.textPrimary}
           maxScale={barText.maxScale[platform]}
           style={strong && styles.strong}
         >

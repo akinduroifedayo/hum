@@ -492,6 +492,7 @@ function Overview({
       >
         {summary ? (
           <div className={`ai-banner is-${current}`} role="status">
+            {current === "off" ? <Icon id="info" size={16} /> : null}
             <strong>{title}</strong>
             <span>{summary.note ?? aiCopy.manualWork}</span>
           </div>
