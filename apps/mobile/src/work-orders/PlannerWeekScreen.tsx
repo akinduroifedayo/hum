@@ -28,9 +28,28 @@ import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { ScreenBar } from "../sites/ui";
+import { BarIcon, ScreenBar, Snackbar } from "../sites/ui";
+import { DraftWeekSheet } from "./DraftWeekSheet";
+import { draftCopy } from "./draft-week.ts";
 import { codeOf, unbroken } from "./model.ts";
+import { ScheduleChangesScreen } from "./ScheduleChangesScreen";
+import { useWeekControls } from "./useWeekControls.ts";
+import { LockWeekSheet, ReasonField, UnlockWeekSheet } from "./WeekLockSheets";
+import {
+  BreakInMarker,
+  ProposalRow,
+  WeekBandGroup,
+  WeekOptionsSheet,
+} from "./WeekParts";
 import type { PhoneWorkOrders } from "./WorkOrdersScreen";
+import {
+  lockedMoveOf,
+  lockPreviewOf,
+  moveReasonMessage,
+  unlockBody,
+  unlockTitle,
+  weekCopy,
+} from "./week-lock.ts";
 
 export interface PlannerWeekScreenProps {
   data: PhoneWorkOrders;
@@ -71,6 +90,10 @@ export function PlannerWeekScreen({
   );
   const [placement, setPlacement] = useState<PhonePlacementDraft | null>(null);
   const [placeError, setPlaceError] = useState<string | null>(null);
+  // A move in a locked week asks for a reason (#175).
+  const [placeReason, setPlaceReason] = useState("");
+  const [placeReasonError, setPlaceReasonError] = useState<string | null>(null);
+  const [placeBusy, setPlaceBusy] = useState(false);
 
   const assetRefs = useMemo<PlannerPlaceRef[]>(
     () => data.assets.map((a) => ({ id: a.id, code: a.code, name: a.name })),
@@ -94,6 +117,39 @@ export function PlannerWeekScreen({
       }),
     [weekStart, data.orders, data.schedule, assetRefs, placeRefs],
   );
+
+  // Locked weeks and Draft week (#175).
+  const {
+    api,
+    lock,
+    band,
+    lockKind,
+    dialog,
+    setDialog,
+    dialogBusy,
+    dialogFailed,
+    setDialogFailed,
+    weekCall,
+    changesOpen,
+    setChangesOpen,
+    optionsOpen,
+    setOptionsOpen,
+    draft,
+    dispatch,
+    draftCtx,
+    startDraft,
+    confirmDraft,
+    toast,
+    setToast,
+    options,
+    optionsNote,
+    pickOption,
+    openOptions,
+  } = useWeekControls({
+    data,
+    weekStart,
+    backlog: week.backlogAll.map((c) => c.order),
+  });
 
   useEffect(() => {
     if (!week.days.some((d) => d.day === selectedDay)) {
@@ -120,6 +176,22 @@ export function PlannerWeekScreen({
   );
 
   useBack(() => {
+    if (draft.kind === "open") {
+      dispatch(draft.editing ? { type: "edit", id: null } : { type: "cancel" });
+      return true;
+    }
+    if (dialog) {
+      if (!dialogBusy) setDialog(null);
+      return true;
+    }
+    if (optionsOpen) {
+      setOptionsOpen(false);
+      return true;
+    }
+    if (changesOpen) {
+      setChangesOpen(false);
+      return true;
+    }
     if (placement) {
       setPlacement(null);
       setPlaceError(null);
@@ -155,10 +227,17 @@ export function PlannerWeekScreen({
     });
   }, [placement, placementOrder, data.schedule, data.orders]);
 
+  const lockedMove =
+    placement && placementOrder && lock && placementOrder.status !== "approved"
+      ? lockedMoveOf(lock.rows, placementOrder, placement.day)
+      : null;
+
   const openPlace = (orderId: string) => {
     if (!canSchedule) return;
     const order = data.orders.find((o) => o.id === orderId);
     if (!order) return;
+    setPlaceReason("");
+    setPlaceReasonError(null);
     const crewId = order.crew_id ?? activeCrews[0]?.id ?? "";
     const crew = activeCrews.find((c) => c.id === crewId);
     const shiftId =
@@ -191,14 +270,28 @@ export function PlannerWeekScreen({
       onMessage(`Saved ${codeOf(placementOrder)} as Planned.`);
       return;
     }
+    const changes = {
+      lead_id: placement.leadId || null,
+      crew_id: placement.crewId || null,
+      scheduled_day: placement.day,
+      scheduled_shift_id: placement.shiftId,
+    };
+    if (lockedMove?.reason) {
+      const problem = moveReasonMessage(placeReason);
+      if (problem) {
+        setPlaceReasonError(problem);
+        return;
+      }
+      // Online, the reason goes with the move; offline the move still
+      // saves on the device and shows as pending.
+      if (api) {
+        void moveWithReason(placementOrder, changes, preview.shift.name);
+        return;
+      }
+    }
     const res = data.plan(
       placementOrder.id,
-      {
-        lead_id: placement.leadId || null,
-        crew_id: placement.crewId || null,
-        scheduled_day: placement.day,
-        scheduled_shift_id: placement.shiftId,
-      },
+      changes,
       placementOrder.status === "planned" ? "scheduled" : undefined,
     );
     if (!res.ok) {
@@ -212,12 +305,59 @@ export function PlannerWeekScreen({
     setBacklogOpen(false);
   };
 
+  const moveWithReason = async (
+    order: NonNullable<typeof placementOrder>,
+    changes: Parameters<PhoneWorkOrders["plan"]>[1],
+    shiftName: string,
+  ) => {
+    if (!api || !changes.scheduled_day) return;
+    setPlaceBusy(true);
+    const moved = await api.move(order.id, changes, placeReason.trim());
+    const scheduled =
+      moved.kind === "ok" && order.status === "planned"
+        ? await api.schedule(order.id)
+        : moved;
+    setPlaceBusy(false);
+    if (moved.kind !== "ok") {
+      setPlaceError("Couldn’t save the move. Nothing changed.");
+      return;
+    }
+    data.week?.refresh();
+    onMessage(
+      scheduled.kind === "ok"
+        ? `Scheduled ${codeOf(order)} for ${dayLabel(changes.scheduled_day)} · ${shiftName}.`
+        : `Saved ${codeOf(order)} for ${dayLabel(changes.scheduled_day)}; it isn’t Scheduled yet.`,
+    );
+    setPlacement(null);
+    setBacklogOpen(false);
+  };
+
+  if (changesOpen && lock)
+    return (
+      <ScheduleChangesScreen
+        view={lock.view}
+        weekStart={weekStart}
+        siteName={data.siteName}
+        timeZone={data.timeZone}
+        onBack={() => setChangesOpen(false)}
+      />
+    );
+
   return (
     <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
       <ScreenBar
         kind="screen"
         title={ios ? null : "Planner’s week"}
         back={{ label: "Work orders", onPress: onClose }}
+        trailing={
+          options.length > 0 || optionsNote ? (
+            <BarIcon
+              label={weekCopy.options}
+              icon={ios ? "more-horizontal" : "more-vertical"}
+              onPress={openOptions}
+            />
+          ) : undefined
+        }
       />
 
       <ScrollView
@@ -231,10 +371,32 @@ export function PlannerWeekScreen({
           <HumText type="title-page" color={colors.textPrimary}>
             Planner’s week
           </HumText>
-          <HumText type="meta" color={colors.textSecondary}>
-            {data.siteName}
-          </HumText>
+          <View style={styles.metaLine}>
+            <HumText type="meta" color={colors.textSecondary}>
+              {lockKind === "locked" ? `${data.siteName} ·` : data.siteName}
+            </HumText>
+            {lockKind === "locked" ? (
+              <>
+                <Icon name="lock" size={14} color={colors.textSecondary} />
+                <HumText type="meta" color={colors.textSecondary}>
+                  {weekCopy.locked}
+                </HumText>
+              </>
+            ) : null}
+          </View>
         </View>
+
+        {draft.kind === "preparing" ||
+        draft.kind === "nothing" ||
+        draft.kind === "failed" ? (
+          <ProposalRow
+            state={draft.kind}
+            weekStart={weekStart}
+            onStop={() => dispatch({ type: "stop" })}
+            onRetry={() => void startDraft()}
+            onDismiss={() => dispatch({ type: "dismiss" })}
+          />
+        ) : null}
 
         {/* Week stepper */}
         <View
@@ -264,6 +426,13 @@ export function PlannerWeekScreen({
             <Icon name="chevron-right" size={18} color={colors.textPrimary} />
           </Press>
         </View>
+
+        {lockKind !== "never" ? (
+          <WeekBandGroup
+            band={band}
+            onOpenChanges={() => setChangesOpen(true)}
+          />
+        ) : null}
 
         {/* 7-day strip */}
         <View style={[styles.dayStrip, large && styles.dayStripWrap]}>
@@ -404,7 +573,7 @@ export function PlannerWeekScreen({
               ) : (
                 <Press
                   key={tile.id}
-                  label={`${codeOf(tile.order)}, ${tile.order.title}, ${formatHours(tile.hours)} hours${tile.ready ? "" : `, Not ready: ${tile.unmetLabels.join(", ")}`}`}
+                  label={`${codeOf(tile.order)}, ${tile.order.title}, ${formatHours(tile.hours)} hours${tile.ready ? "" : `, Not ready: ${tile.unmetLabels.join(", ")}`}${lock?.view.breakIn.has(tile.order.id) ? ", break-in work" : ""}`}
                   onPress={() => onOpenOrder(tile.order.id)}
                   style={[
                     styles.tile,
@@ -427,6 +596,9 @@ export function PlannerWeekScreen({
                   <HumText type="body" color={colors.textPrimary}>
                     {tile.order.title}
                   </HumText>
+                  {lock?.view.breakIn.has(tile.order.id) ? (
+                    <BreakInMarker />
+                  ) : null}
                   {!tile.ready ? (
                     <HumText type="meta" color={colors.amberText}>
                       {`▲ Not ready · ${tile.unmetLabels.join(", ")}`}
@@ -671,6 +843,32 @@ export function PlannerWeekScreen({
                 )
               ) : null}
 
+              {lockedMove?.notInBaseline ? (
+                <View style={styles.metaLine}>
+                  <Icon name="break-in" size={16} color={colors.redline} />
+                  <HumText
+                    type="meta"
+                    color={colors.textPrimary}
+                    style={styles.fill}
+                  >
+                    {weekCopy.notInBaseline}
+                  </HumText>
+                </View>
+              ) : null}
+
+              {lockedMove?.reason ? (
+                <ReasonField
+                  label={weekCopy.moveReason}
+                  helper={weekCopy.moveHelper}
+                  value={placeReason}
+                  onChange={(v) => {
+                    setPlaceReason(v);
+                    setPlaceReasonError(null);
+                  }}
+                  message={placeReasonError}
+                />
+              ) : null}
+
               {placeError ? (
                 <HumText type="meta" color={colors.redlineText}>
                   {placeError}
@@ -684,6 +882,7 @@ export function PlannerWeekScreen({
                     : "Confirm schedule"
                 }
                 disabled={!preview?.ok}
+                loading={placeBusy}
                 onPress={confirmPlacement}
               />
             </ScrollView>
@@ -840,6 +1039,74 @@ export function PlannerWeekScreen({
           </View>
         ) : null}
       </Modal>
+
+      {dialog === "lock" ? (
+        <LockWeekSheet
+          preview={lockPreviewOf({
+            week,
+            orders: data.orders,
+            weekStart,
+            siteName: data.siteName,
+            timeZone: data.timeZone,
+          })}
+          busy={dialogBusy}
+          failed={dialogFailed}
+          onLock={() => {
+            if (api) void weekCall(() => api.lock(weekStart));
+            else setDialogFailed(true);
+          }}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog === "unlock" && lock ? (
+        <UnlockWeekSheet
+          title={unlockTitle(weekStart)}
+          body={unlockBody(lock.view, data.timeZone)}
+          busy={dialogBusy}
+          failed={dialogFailed}
+          onUnlock={(reason) => {
+            if (api) void weekCall(() => api.unlock(weekStart, reason));
+            else setDialogFailed(true);
+          }}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {optionsOpen ? (
+        <WeekOptionsSheet
+          options={options}
+          note={optionsNote}
+          onPick={pickOption}
+          onClose={() => setOptionsOpen(false)}
+        />
+      ) : null}
+      {draft.kind === "open" ? (
+        <DraftWeekSheet
+          state={draft}
+          ctx={draftCtx}
+          people={data.schedule.people}
+          days={week.days.map((d) => ({
+            day: d.day,
+            label: d.label,
+            short: `${d.shortWeekday} ${d.dayNumber}`,
+          }))}
+          crews={activeCrews}
+          dispatch={dispatch}
+          onConfirm={() => void confirmDraft()}
+        />
+      ) : null}
+      {toast ? (
+        <Snackbar
+          text={toast}
+          action={{
+            label: draftCopy.openBacklog,
+            onPress: () => {
+              setToast(null);
+              setBacklogOpen(true);
+            },
+          }}
+          bottom={bottomInset + spacing.lg}
+        />
+      ) : null}
     </View>
   );
 }
@@ -852,6 +1119,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   headerBlock: { gap: 2 },
+  metaLine: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
   stepper: {
     flexDirection: "row",
     alignItems: "center",

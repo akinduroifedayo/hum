@@ -212,6 +212,8 @@ import type {
 } from "./store.ts";
 import { promptTodayStart, todayStartChanged } from "./TodayStart";
 import type { StartResult, TodayList } from "./today.ts";
+import type { WeekApi } from "./week-api.ts";
+import type { WeekAnswer, WeekLockView, WeekRows } from "./week-lock.ts";
 
 export interface WorkAssetRef {
   id: string;
@@ -299,6 +301,16 @@ export interface PhoneWorkOrders {
   media?: PhoneMedia;
   /** Close-out by hand (#162): Complete goes through its sheet. */
   closeOut?: PhoneCloseOut;
+  /** Locked weeks and Draft week (#175): the synced week rows, and the online-only calls. */
+  week?: {
+    read: (
+      weekStart: string,
+      answer: WeekAnswer | null,
+    ) => { rows: WeekRows; view: WeekLockView };
+    api: WeekApi | null;
+    /** After a call Hum answered: sync, so the phone pulls what changed. */
+    refresh: () => void;
+  };
   revision: number;
 }
 
