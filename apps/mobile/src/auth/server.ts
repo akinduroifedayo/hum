@@ -68,11 +68,13 @@ export const humWrites = {
 
 const replyListeners = new Set<{ server: string; listener: () => void }>();
 
-/** Whether `url` is a request to `server` (a base URL from `normaliseServer`). */
+/**
+ * Whether `url` is a call to `server`'s API (a base URL from
+ * `normaliseServer`). Every Hum call is under `/api/`, so another Hum on the
+ * same host under a path never matches.
+ */
 const isTo = (url: string, server: string): boolean =>
-  url === server ||
-  url.startsWith(`${server}/`) ||
-  url.startsWith(`${server}?`);
+  url.startsWith(`${server}/api/`);
 
 /**
  * Tells a server's subscribers each time it replies with any HTTP status,
