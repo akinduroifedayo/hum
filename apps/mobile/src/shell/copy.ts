@@ -16,6 +16,17 @@ export const tabLabels = {
   assets: t("mobile.shell.copy.tabLabels.assets"),
   parts: t("mobile.shell.copy.tabLabels.parts"),
   inbox: t("mobile.shell.copy.tabLabels.inbox"),
+  account: t("mobile.shell.copy.tabLabels.account"),
+};
+
+/** A guest's own account (#176): who they are, where, and until when. */
+export const guestAccount = {
+  title: t("mobile.shell.copy.guestAccount.title"),
+  badge: t("mobile.shell.copy.guestAccount.badge"),
+  site: (site: string) => t("mobile.shell.copy.guestAccount.site", { site }),
+  endsOn: (day: string) => t("mobile.shell.copy.guestAccount.endsOn", { day }),
+  boundary: t("mobile.shell.copy.guestAccount.boundary"),
+  signOut: t("mobile.shell.copy.guestAccount.signOut"),
 };
 
 export const header = {

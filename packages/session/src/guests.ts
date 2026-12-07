@@ -1,7 +1,7 @@
 import { emailProblem } from "./auth.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
 import type { IssuedLink, PersonAccess } from "./people.ts";
-import { can, type Role } from "./roles.ts";
+import { type Action, can, type Role } from "./roles.ts";
 import { isDay } from "./schedule.ts";
 import { nameProblem } from "./sites.ts";
 
@@ -112,6 +112,30 @@ export function parseInviteGuestRequest(
   )
     return null;
   return { name, email, ends_on };
+}
+
+/**
+ * What a guest may do on a work order assigned to them, and nowhere else:
+ * read it, and the technician's row (log their own time, add photos and
+ * recordings, enter the close-out, start and complete it). The server's
+ * grant and the screens' are this one list.
+ */
+export const GUEST_WORK_ACTIONS: readonly Action[] = [
+  "readSiteRecords",
+  "startAndCompleteWork",
+];
+
+/**
+ * Whether a viewer may take `action` on a work order they can see: by one
+ * of their roles, or as a guest on work assigned to them (#176).
+ */
+export function viewerMay(
+  viewer: { roles: readonly Role[]; guest?: boolean },
+  action: Action,
+): boolean {
+  return viewer.guest
+    ? GUEST_WORK_ACTIONS.includes(action)
+    : viewer.roles.some((r) => can(r, action));
 }
 
 /** Planner, Supervisor, Manager and Admin invite guests (PR #215). */

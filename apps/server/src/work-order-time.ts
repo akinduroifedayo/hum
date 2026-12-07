@@ -235,13 +235,12 @@ async function logsTime(
   held: HeldRoles,
   personId: string,
 ): Promise<boolean> {
-  // A guest's grant is for work assigned to them, so they log time there.
-  if (held.guest) return true;
   return mayLogTime(
     workOrderPlanOf(order),
     personId,
     await crewsOf(tx.client, order.site_id),
     heldList(held),
+    held.guest,
   );
 }
 

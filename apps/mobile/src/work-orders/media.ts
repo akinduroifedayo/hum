@@ -180,7 +180,7 @@ export interface AttachmentsView {
 
 export function attachmentsOf(
   items: readonly MediaItem[],
-  who: { roles: readonly Role[]; personId: string },
+  who: { roles: readonly Role[]; personId: string; guest?: boolean },
   status: WorkOrderStatus,
   site: FileLimit,
 ): AttachmentsView {
@@ -235,7 +235,10 @@ export function attachmentsOf(
       },
     ];
   });
-  return { capture: mayAttachMedia(who.roles) && !isLocked(status), rows };
+  return {
+    capture: mayAttachMedia(who.roles, who.guest) && !isLocked(status),
+    rows,
+  };
 }
 
 /**

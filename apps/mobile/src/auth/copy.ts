@@ -91,6 +91,7 @@ export const guestEnded = {
     end_date: t("mobile.auth.copy.guestEnded.reason.end_date"),
     last_work_closed: t("mobile.auth.copy.guestEnded.reason.last_work_closed"),
     ended_by_person: t("mobile.auth.copy.guestEnded.reason.ended_by_person"),
+    unsaid: t("mobile.auth.copy.guestEnded.reason.unsaid"),
   },
 };
 

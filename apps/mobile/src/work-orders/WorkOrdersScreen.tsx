@@ -312,6 +312,8 @@ export interface PhoneWorkOrders {
   /** Who is using the phone, and their roles at the site, for WO rule 8's narrowing. */
   personId: string;
   roles: readonly Role[];
+  /** A guest, whose phone holds only work assigned to them (#176). */
+  guest?: boolean;
   /** A Planner's assignment and schedule, queued with or without signal. */
   plan: (
     id: string,
@@ -908,6 +910,7 @@ function WorkOrderPage({
     id: data.personId,
     name: data.personName,
     roles: data.roles,
+    guest: data.guest,
   };
   const canHold = mayPhoneHold(
     order,
@@ -939,7 +942,7 @@ function WorkOrderPage({
     ? closeOutViewFor({
         closeOut: closeOutData,
         order,
-        viewer: { id: data.personId, roles: data.roles },
+        viewer: { id: data.personId, roles: data.roles, guest: data.guest },
         people: data.schedule.people,
         crews: data.schedule.crews,
         sheet,

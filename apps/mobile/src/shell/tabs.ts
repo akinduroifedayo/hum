@@ -36,14 +36,28 @@ export const tabs: readonly Tab[] = [
   { id: "inbox", label: tabLabels.inbox, built: true, add: null },
 ];
 
+/** A guest's own account (#176); staff reach theirs from the site sheet. */
+const accountTab: Tab = {
+  id: "account",
+  label: tabLabels.account,
+  built: true,
+  add: null,
+};
+
 export const defaultTab: TabId = "assets";
+
+/** A guest's two destinations (#176): their assigned work, and their account. */
+export const guestTabs: readonly Tab[] = [
+  ...tabs.filter((t) => t.id === "today"),
+  accountTab,
+];
 
 /** The tabs these roles see: the Inbox only for those who have one (#259). */
 export const tabsFor = (held: readonly Role[]): readonly Tab[] =>
   tabs.filter((t) => t.id !== "inbox" || hasInbox(held));
 
 export function tabById(id: TabId): Tab {
-  const tab = tabs.find((t) => t.id === id);
+  const tab = [...tabs, accountTab].find((t) => t.id === id);
   if (!tab) throw new Error(`Unknown tab ${id}`);
   return tab;
 }

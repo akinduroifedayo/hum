@@ -60,11 +60,12 @@ export function formatPhoneDuration(ms: number): string {
 
 export function mayPhoneHold(
   order: WorkOrder,
-  viewer: { id: string; roles: readonly Role[] },
+  viewer: { id: string; roles: readonly Role[]; guest?: boolean },
   may: (action: Action) => boolean,
   crews: readonly Pick<SiteCrew, "id" | "member_ids">[],
 ): boolean {
-  if (!isHoldable(order.status)) return false;
+  // Holding is a staff row; a guest logs time and completes (#176).
+  if (viewer.guest || !isHoldable(order.status)) return false;
   const rule = holdRule(order.status);
   if (!rule || !may(rule.action)) return false;
   return !rule.assigned || mayWorkOn(order, viewer.id, crews, viewer.roles);
@@ -85,11 +86,11 @@ export function mayPhoneResume(
 
 export function mayPhoneLogTime(
   order: WorkOrder,
-  viewer: { id: string; roles: readonly Role[] },
+  viewer: { id: string; roles: readonly Role[]; guest?: boolean },
   crews: readonly Pick<SiteCrew, "id" | "member_ids">[],
 ): boolean {
   if (isLocked(order.status)) return false;
-  return mayLogTime(order, viewer.id, crews, viewer.roles);
+  return mayLogTime(order, viewer.id, crews, viewer.roles, viewer.guest);
 }
 
 export interface PhoneHoldPanelView {
@@ -200,7 +201,7 @@ export function phoneTimeStripOf(
   order: WorkOrder,
   holds: readonly WorkOrderHold[],
   sheet: TimeSheet,
-  viewer: { id: string; name: string; roles: readonly Role[] },
+  viewer: { id: string; name: string; roles: readonly Role[]; guest?: boolean },
   people: readonly Pick<SitePerson, "id" | "name">[],
   crews: readonly Pick<SiteCrew, "id" | "member_ids">[],
   timeZone: string,

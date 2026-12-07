@@ -955,6 +955,8 @@ export const mobile = {
     "Your end date has passed. Ask the person who invited you if you need more time.",
   "mobile.auth.copy.guestEnded.reason.last_work_closed":
     "Your last assigned work order was closed. Ask the person who invited you if there is more work.",
+  "mobile.auth.copy.guestEnded.reason.unsaid":
+    "Ask the person who invited you if you need access again.",
   "mobile.auth.copy.guestEnded.reason.ended_by_person":
     "Your access was ended. Ask the person who invited you if you need it again.",
   "mobile.auth.copy.sessionEnded.body":
@@ -2067,6 +2069,15 @@ export const mobile = {
   "mobile.shell.copy.tabLabels.assets": "Assets",
   "mobile.shell.copy.tabLabels.parts": "Parts",
   "mobile.shell.copy.tabLabels.inbox": "Inbox",
+  "mobile.shell.copy.tabLabels.account": "Your account",
+  "mobile.shell.copy.guestAccount.title": "Your account",
+  "mobile.shell.copy.guestAccount.badge": "Guest",
+  "mobile.shell.copy.guestAccount.site": "Contractor at {site}",
+  "mobile.shell.copy.guestAccount.endsOn":
+    "Your access ends after {day}, or when your last assigned work order is closed.",
+  "mobile.shell.copy.guestAccount.boundary":
+    "You see only the work orders assigned to you.",
+  "mobile.shell.copy.guestAccount.signOut": "Sign out",
   "mobile.shell.copy.header.hum": "Hum",
   "mobile.shell.copy.header.noConnection": "No connection",
   "mobile.shell.copy.header.siteChip": "{site}, site and account",

@@ -11,7 +11,7 @@ import { createApp, createDatabaseCheck } from "./app.ts";
 import { createAssetTypesService } from "./asset-types.ts";
 import { createAssetsService } from "./assets.ts";
 import { createAuditService } from "./audit.ts";
-import { createAuthService } from "./auth.ts";
+import { createAuthService, sweepGuests } from "./auth.ts";
 import { createCloseOutDrafts } from "./close-out-draft.ts";
 import { createConflictsService } from "./conflicts.ts";
 import {
@@ -201,6 +201,18 @@ const retentionSweep = services
   : undefined;
 void sweepRecordings();
 
+// Guests past their end date lose access even while no device of theirs
+// calls in (#176); one that calls in sees the gate at once anyway.
+const endGuests = () =>
+  services &&
+  sweepGuests(pool).catch((err) =>
+    console.error("could not end expired guest access:", err),
+  );
+const guestSweep = services
+  ? setInterval(endGuests, 60 * 1000).unref()
+  : undefined;
+void endGuests();
+
 const server = serve(
   {
     fetch: createApp({
@@ -223,6 +235,7 @@ function shutdown() {
   clearInterval(auditCleanup);
   clearInterval(reviewFinalizer);
   clearInterval(retentionSweep);
+  clearInterval(guestSweep);
   server.close(() => {
     pool.end().finally(() => process.exit(0));
   });

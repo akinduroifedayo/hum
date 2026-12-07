@@ -1,4 +1,5 @@
 import type { GuestEndReason, SessionLoss } from "@hum/session";
+import type { TokenLoss } from "../sync/person-store.ts";
 import { siteChoices } from "./choose-site.ts";
 import type { Profile } from "./profile.ts";
 import type { SavedToken } from "./saved.ts";
@@ -32,8 +33,11 @@ export type AppState =
   | {
       kind: "session-ended";
       profile: Profile;
-      /** A guest's access ended (#176): why, and nothing about their work. */
-      guest?: GuestEndReason;
+      /**
+       * A guest's access ended (#176): why, when Hum has said, and nothing
+       * about their work.
+       */
+      guest?: GuestEndReason | "unsaid";
     }
   | { kind: "choose-site"; profile: Profile; token: string }
   | {
@@ -66,7 +70,7 @@ export type AppEvent =
       via: "sign-in" | "setup";
     }
   /** The server answered 401 to this phone's token. */
-  | { type: "session-lost"; error: SessionLoss }
+  | { type: "session-lost"; error: SessionLoss | TokenLoss }
   | { type: "site-chosen"; siteCode: string }
   /** The person signed out. */
   | { type: "signed-out" }
@@ -171,11 +175,17 @@ export function reduce(state: AppState, event: AppEvent): AppState {
     case "session-lost":
       if (state.kind !== "signed-in" && state.kind !== "choose-site")
         return state;
-      if (typeof event.error === "object")
+      if (
+        typeof event.error === "object" ||
+        event.error === "guest_access_ended"
+      )
         return {
           kind: "session-ended",
           profile: { ...state.profile, ended: null },
-          guest: event.error.guest_access_ended,
+          guest:
+            typeof event.error === "object"
+              ? event.error.guest_access_ended
+              : "unsaid",
         };
       return event.error === "session_ended"
         ? {

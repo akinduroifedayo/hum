@@ -53,6 +53,11 @@ export interface Completion {
 
 export interface TodayContext {
   personId: string;
+  /**
+   * A guest (#176): their Today is every work order assigned to them that
+   * isn't Closed or Cancelled, whatever its day; Complete waits in Done.
+   */
+  guest?: boolean;
   crews: readonly Pick<
     SiteCrew,
     "id" | "member_ids" | "shift_id" | "archived_at"
@@ -199,6 +204,13 @@ export function todaySection(
   ctx: TodayContext,
   window = todayShiftWindow(ctx),
 ): TodaySection | null {
+  if (ctx.guest) {
+    if (!isAssignedTo(order, ctx.personId, ctx.crews)) return null;
+    if (order.status === "closed" || order.status === "cancelled") return null;
+    if (order.status === "complete") return "done";
+    if (order.status === "in_progress") return "active";
+    return order.status === "on_hold" ? "carried_over" : "up_next";
+  }
   if (order.status === "complete" || order.status === "closed") {
     const done = ctx.completions.get(order.id);
     if (done?.by !== ctx.personId) return null;

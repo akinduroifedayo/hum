@@ -1,7 +1,8 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
+import { viewerMay } from "./guests.ts";
 import { isObject } from "./parse.ts";
-import { type Action, can, isRole, type Role } from "./roles.ts";
+import { type Action, isRole, type Role } from "./roles.ts";
 import type { ReasonProblem } from "./work-order-lifecycle.ts";
 
 /**
@@ -181,9 +182,13 @@ export const ATTACH_MEDIA_ACTIONS = [
   "moveBackOrCancelWorkOrders",
 ] as const satisfies readonly [Action, ...Action[]];
 
-export function mayAttachMedia(roles: readonly Role[]): boolean {
-  return roles.some((role) =>
-    ATTACH_MEDIA_ACTIONS.some((action) => can(role, action)),
+export function mayAttachMedia(
+  roles: readonly Role[],
+  /** A guest, on work assigned to them (#176). */
+  guest = false,
+): boolean {
+  return ATTACH_MEDIA_ACTIONS.some((action) =>
+    viewerMay({ roles, guest }, action),
   );
 }
 

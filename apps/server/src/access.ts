@@ -1,5 +1,12 @@
 import { type ActorTx, setAuditContext } from "@hum/db";
-import { type Action, can, isRole, type Role, roles } from "@hum/session";
+import {
+  type Action,
+  can,
+  GUEST_WORK_ACTIONS,
+  isRole,
+  type Role,
+  roles,
+} from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 
 /**
@@ -12,16 +19,6 @@ export interface HeldRoles {
   site: readonly Role[];
   guest?: true;
 }
-
-/**
- * What a guest may do on a work order assigned to them: read it, and the
- * technician's row (log their time, add photos and recordings, enter the
- * close-out, start and complete it). Nothing else, and nowhere else.
- */
-export const GUEST_ACTIONS: readonly Action[] = [
-  "readSiteRecords",
-  "startAndCompleteWork",
-];
 
 /** The actor that ends a guest's access on their end date or last Close. */
 export const GUEST_ACCESS_ACTOR = "system:guest-access";
@@ -160,7 +157,7 @@ export function mayDo(
   action: Action | readonly Action[],
 ): boolean {
   const actions = typeof action === "string" ? [action] : action;
-  if (held.guest) return actions.some((a) => GUEST_ACTIONS.includes(a));
+  if (held.guest) return actions.some((a) => GUEST_WORK_ACTIONS.includes(a));
   return heldList(held).some((role) => actions.some((a) => can(role, a)));
 }
 

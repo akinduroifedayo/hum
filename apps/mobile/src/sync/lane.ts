@@ -8,7 +8,7 @@ import {
   TransportError,
 } from "@hum/sync/device";
 import type { Connection } from "../shell/sync.ts";
-import { watchCall, watchSession } from "./person-store.ts";
+import { type TokenLoss, watchCall, watchSession } from "./person-store.ts";
 
 export const RETRY_MS = 5_000;
 
@@ -88,7 +88,7 @@ export function syncLane(options: {
   active: boolean;
   onStatus: (status: LaneStatus) => void;
   onSynced: () => void;
-  onLost: (error: "signed_out" | "session_ended") => void;
+  onLost: (error: TokenLoss) => void;
 }): SyncLane {
   const { store } = options;
   let { linkUp, active } = options;
@@ -160,7 +160,7 @@ export function syncLane(options: {
       }
     };
 
-  const lostSession = (error: "signed_out" | "session_ended") => {
+  const lostSession = (error: TokenLoss) => {
     if (signal.aborted) return;
     retire();
     options.onLost(error);
