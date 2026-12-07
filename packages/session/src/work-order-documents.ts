@@ -160,7 +160,12 @@ function instructionRow(
     status.push(t("session.work-order-documents.instructionRow.2"));
   if (state.kind === "unapproved")
     status.push(t("session.work-order-documents.instructionRow.3"));
-  else if (waiting) status.push(`v${waiting.number} waiting for approval`);
+  else if (waiting)
+    status.push(
+      t("session.work-order-documents.instructionRow.waiting", {
+        number: waiting.number,
+      }),
+    );
   if (!live) status.push(t("session.work-order-documents.instructionRow.4"));
 
   return {

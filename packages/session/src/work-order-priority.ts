@@ -134,7 +134,12 @@ export function targetParts(minutes: number): {
 /** `4 hours`, `24 hours`, `7 days`. */
 export function targetText(minutes: number): string {
   const { value, unit } = targetParts(minutes);
-  return `${value} ${value === 1 ? unit.slice(0, -1) : unit}`;
+  return t(
+    unit === "hours"
+      ? "session.work-order-priority.targetText.hours"
+      : "session.work-order-priority.targetText.days",
+    { count: value },
+  );
 }
 
 /** `Crit A with Normal urgency gives Priority 2.` */

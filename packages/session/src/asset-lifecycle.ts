@@ -443,16 +443,16 @@ export function assetChildrenDescription(
 ): string {
   const children = t(
     "session.asset-lifecycle.assetChildrenDescription.children",
-    { direct, value: direct === 1 ? "asset" : "assets" },
+    { count: direct },
   );
   const deeper = total - direct;
   return deeper > 0
-    ? t("session.asset-lifecycle.assetChildrenDescription", {
-        children,
-        deeper,
-        value: deeper === 1 ? "asset" : "assets",
-        value2: direct === 1 ? "it" : "them",
-      })
+    ? t(
+        direct === 1
+          ? "session.asset-lifecycle.assetChildrenDescription.underIt"
+          : "session.asset-lifecycle.assetChildrenDescription.underThem",
+        { children, count: deeper },
+      )
     : children;
 }
 

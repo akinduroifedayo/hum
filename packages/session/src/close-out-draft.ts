@@ -490,11 +490,12 @@ export function draftProvenance(
           decided_for_name: last.decided_for_name,
         })
       : "";
-    out[field] = t("session.close-out-draft.draftProvenance", {
-      decision: last.decision,
-      who,
-      forWhom,
-    });
+    out[field] = t(
+      last.decision === "confirmed"
+        ? "session.close-out-draft.draftProvenance.confirmed"
+        : "session.close-out-draft.draftProvenance.edited",
+      { who, forWhom },
+    );
   }
   return out;
 }

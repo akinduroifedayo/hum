@@ -274,7 +274,16 @@ export function cycleSummary(pattern: readonly boolean[]): string {
     if (last && last.on === on) last.n++;
     else runs.push({ on, n: 1 });
   }
-  return runs.map((r) => `${r.n} ${r.on ? "on" : "off"}`).join(" / ");
+  return runs
+    .map(({ on, n }) =>
+      t(
+        on
+          ? "session.schedule.cycleSummary.on"
+          : "session.schedule.cycleSummary.off",
+        { n },
+      ),
+    )
+    .join(" / ");
 }
 
 /** `Mon–Fri`, `4 on / 4 off`. */

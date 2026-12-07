@@ -3,6 +3,16 @@ import type { Catalog } from "../../index.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.work-order-priority.targetText.hours": {
+    one: "{count} hour",
+    other: "{count} hours",
+  },
+  "session.work-order-priority.targetText.days": {
+    one: "{count} day",
+    other: "{count} days",
+  },
+  "session.schedule.cycleSummary.on": "{n} on",
+  "session.schedule.cycleSummary.off": "{n} off",
   "session.ai.AI_FEATURES.ask_hum.label": "Ask Hum",
   "session.ai.AI_FEATURES.ask_hum.sends.label": "the question asked",
   "session.ai.AI_FEATURES.ask_hum.sends.label.2":
@@ -34,10 +44,18 @@ export const session = {
   "session.ai.AI_MODE_LABELS.off": "Off",
   "session.asset-criticality.criticalityText":
     "Crit {criticalityLevel}: {join}",
-  "session.asset-lifecycle.assetChildrenDescription.children":
-    "{direct} child {value}",
-  "session.asset-lifecycle.assetChildrenDescription":
-    "{children} and {deeper} {value} under {value2}",
+  "session.asset-lifecycle.assetChildrenDescription.children": {
+    one: "{count} child asset",
+    other: "{count} child assets",
+  },
+  "session.asset-lifecycle.assetChildrenDescription.underIt": {
+    one: "{children} and {count} asset under it",
+    other: "{children} and {count} assets under it",
+  },
+  "session.asset-lifecycle.assetChildrenDescription.underThem": {
+    one: "{children} and {count} asset under them",
+    other: "{children} and {count} assets under them",
+  },
   "session.asset-lifecycle.eventActor": " (company)",
   "session.asset-lifecycle.assetEventLine.title": "{asset} moved out to {to}",
   "session.asset-lifecycle.assetEventLine.title.2":
@@ -167,8 +185,10 @@ export const session = {
   "session.checklist.checklistCountLine.done": "{done} of {total} done",
   "session.checklist.checklistCountLine":
     "{done} · {required_left} required left",
-  "session.checklist.outsideLimitsLine":
-    "{readingLine} · {fixed} {side} the {fixed2} limit",
+  "session.checklist.outsideLimitsLine.over":
+    "{readingLine} · {fixed} over the {fixed2} limit",
+  "session.checklist.outsideLimitsLine.under":
+    "{readingLine} · {fixed} under the {fixed2} limit",
   "session.checklist.limitsLine": "Limits {fixed}–{fixed2}{unit}",
   "session.checklist.limitsLine.2": "At most {max}{unit}",
   "session.checklist.limitsLine.3": "At least {min}{unit}",
@@ -295,8 +315,16 @@ export const session = {
   "session.media.fileSizeText.3": "{max} KB",
   "session.nameplate.listed": "{join} and {at}",
   "session.nameplate.nameplateAiLine.hum": " and couldn’t read {notRead}",
-  "session.nameplate.nameplateAiLine.hum.2": "Hum read {read} {value}{value2}.",
-  "session.nameplate.nameplateAiLine": "all {read}",
+  "session.nameplate.nameplateAiLine.hum.2": {
+    one: "Hum read {count} field{value2}.",
+    other: "Hum read {count} fields{value2}.",
+  },
+  "session.nameplate.nameplateAiLine.cleared":
+    "{hum} {firstName} cleared them and typed the values.",
+  "session.nameplate.nameplateAiLine.confirmed": {
+    one: "{hum} {firstName} confirmed it as read.",
+    other: "{hum} {firstName} confirmed all {count} as read.",
+  },
   "session.nameplate.nameplateAiLine.parts": "confirmed {confirmed} as read",
   "session.nameplate.nameplateAiLine.parts.2": "edited {edited}",
   "session.nameplate.nameplateAiLine.parts.3": "typed {typed}",
@@ -362,6 +390,13 @@ export const session = {
   "session.review.REQUEST_STATES.merged": "Merged",
   "session.review.REQUEST_STATES.rejected": "Rejected",
   "session.review.wasNowOf.now": "Pass",
+  "session.review.wasNowOf.field.checklistResult": "Checklist result",
+  "session.review.wasNowOf.field.checklist": "Checklist",
+  "session.review.wasNowOf.field.requestState": "Request state",
+  "session.review.wasNowOf.field.title": "Title",
+  "session.review.wasNowOf.field.reason": "Reason",
+  "session.review.wasNowOf.field.priority": "Priority",
+  "session.review.wasNowOf.field.status": "Status",
   "session.review.wasNowOf.now.2": "Fail",
   "session.review.wasNowOf.now.3": "Signed off",
   "session.review.wasNowOf.labels": "Stopped",
@@ -375,6 +410,8 @@ export const session = {
   "session.role-matrix.roleMatrixCopy.description":
     "Roles are given per site. Read means everything at that site.",
   "session.role-matrix.roleMatrixCopy.action": "Action",
+  "session.role-matrix.roleMatrixCopy.roles": "Roles",
+  "session.role-matrix.roleMatrixCopy.allowed": "Allowed",
   "session.role-matrix.roleMatrixCopy.own": "Own requests",
   "session.role-matrix.roleMatrixCopy.denied": "Not allowed",
   "session.role-matrix.roleMatrixGroups.name": "Records",
@@ -510,6 +547,8 @@ export const session = {
   "session.work-order-documents.instructionRow.3":
     "Waiting for approval · not shown on field work",
   "session.work-order-documents.instructionRow.4": "Archived",
+  "session.work-order-documents.instructionRow.waiting":
+    "v{number} waiting for approval",
   "session.work-order-lifecycle.workOrderStatusLabels.requested": "Requested",
   "session.work-order-lifecycle.workOrderStatusLabels.approved": "Approved",
   "session.work-order-lifecycle.workOrderStatusLabels.planned": "Planned",
@@ -543,8 +582,10 @@ export const session = {
     "Tools or contractor booked",
   "session.work-order-readiness.readinessLine": "Ready",
   "session.work-order-readiness.readinessLine.2": "Not ready: {checkList}",
-  "session.work-order-readiness.readinessCount":
-    "{unmet} of {total} {value} not met",
+  "session.work-order-readiness.readinessCount": {
+    one: "{unmet} of {count} check not met",
+    other: "{unmet} of {count} checks not met",
+  },
   "session.work-order-readiness.readinessCount.2": "All {total} met",
   "session.work-order-readiness.readinessStateWords": "Doesn't apply",
   "session.work-order-readiness.readinessStateWords.2": "Met",
@@ -575,8 +616,10 @@ export const session = {
     "close-out fields already typed",
   "session.close-out-draft.draftProvenance.who": "Unknown person",
   "session.close-out-draft.draftProvenance.forWhom": " for {decided_for_name}",
-  "session.close-out-draft.draftProvenance":
-    "Drafted by Hum · {decision} by {who}{forWhom}",
+  "session.close-out-draft.draftProvenance.confirmed":
+    "Drafted by Hum · confirmed by {who}{forWhom}",
+  "session.close-out-draft.draftProvenance.edited":
+    "Drafted by Hum · edited by {who}{forWhom}",
   "session.close-out.proposalFieldLabels.problem": "Problem",
   "session.close-out.proposalFieldLabels.cause": "Cause",
   "session.close-out.proposalFieldLabels.remedy": "Remedy",

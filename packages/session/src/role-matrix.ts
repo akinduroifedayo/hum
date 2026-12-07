@@ -6,12 +6,12 @@ export const roleMatrixCopy = perLanguage(
   () =>
     ({
       people: t("session.role-matrix.roleMatrixCopy.people"),
-      roles: "Roles",
+      roles: t("session.role-matrix.roleMatrixCopy.roles"),
       title: t("session.role-matrix.roleMatrixCopy.title"),
       description: t("session.role-matrix.roleMatrixCopy.description"),
       action: t("session.role-matrix.roleMatrixCopy.action"),
       own: t("session.role-matrix.roleMatrixCopy.own"),
-      allowed: "Allowed",
+      allowed: t("session.role-matrix.roleMatrixCopy.allowed"),
       denied: t("session.role-matrix.roleMatrixCopy.denied"),
     }) as const,
 );
