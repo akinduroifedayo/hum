@@ -23,7 +23,6 @@ import {
 } from "@hum/session";
 import type { Json, RefusalReason } from "@hum/sync";
 import type { DeviceStore, SyncState } from "@hum/sync/device";
-import type { IconName } from "../shell/icons";
 import { checklistCopy as words } from "./copy.ts";
 
 // Running a work order's checklist on the phone with no signal (#171; WO
@@ -337,11 +336,11 @@ export function signOffChecklist(
 // What the screen shows.
 
 /** The step type's icon in the 20px lane (Quiet Flow states, #171). */
-export const stepKindIcon: Record<ChecklistStepKind, IconName> = {
+export const stepKindIcon = {
   pass_fail: "checklist",
   reading: "reading",
   note: "note",
-};
+} as const satisfies Record<ChecklistStepKind, string>;
 
 export type Tone = "clear" | "redline" | "amber" | "secondary";
 
@@ -349,7 +348,11 @@ export type Tone = "clear" | "redline" | "amber" | "secondary";
 export function stepLineOf(
   s: Pick<StepState, "step" | "status" | "counted">,
   showMissing: boolean,
-): { icon: IconName; tone: Tone; text: string } | null {
+): {
+  icon: "status-complete" | "alert" | "warning" | "note";
+  tone: Tone;
+  text: string;
+} | null {
   const value = s.counted?.value;
   switch (s.status) {
     case "pass":
