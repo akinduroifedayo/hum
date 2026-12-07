@@ -13,7 +13,7 @@
     "dev:mobile:ios": "node scripts/dev-mobile.mjs --ios",
     "dev:mobile:android": "node scripts/dev-mobile.mjs --android",
     "typecheck": "pnpm --filter \"./apps/*\" --filter \"./packages/*\" run typecheck",
-    "lint": "biome check .",
+    "lint": "biome check . && node scripts/i18n-text.mjs",
     "format": "biome check --write .",
     "build": "pnpm --filter @hum/server --filter @hum/web run build",
     "test:apps": "pnpm --filter \"./apps/*\" --filter \"./packages/*\" run test",
@@ -21,11 +21,12 @@
     "db:check": "pnpm --filter @hum/db run check:schema",
     "passwords:update": "node scripts/leaked-passwords.mjs",
     "test:proofs": "node scripts/run-proofs.mjs",
-    "test:scripts": "node --test scripts/hum-lock.test.mjs scripts/postgres.test.mjs",
+    "test:scripts": "node --test scripts/hum-lock.test.mjs scripts/postgres.test.mjs scripts/i18n-text.test.mjs",
     "test": "pnpm test:apps && pnpm test:scripts && pnpm test:proofs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "typescript": "^5.9.3"
   }
 }
