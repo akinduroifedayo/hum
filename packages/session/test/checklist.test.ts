@@ -487,9 +487,11 @@ describe("close-out and review", () => {
     });
     assert.deepEqual(held.missing, ["checklist"]);
     assert.deepEqual(held.checklist, {
+      attached: true,
       required_left: 1,
       first_missing_step_id: guard.id,
     });
+    assert.equal(held.checklistGap, "blank_required");
     const failed = checklistState({
       steps: [guard, vib],
       results: [
@@ -510,6 +512,99 @@ describe("close-out and review", () => {
       closeOutMissing({ closeOut: null, rule: corrective, workedMs: 0 }).ready,
       true,
     );
+  });
+
+  it("the work type's Checklist box asks for a checklist on the work order (#400)", () => {
+    const preventive = DEFAULT_CLOSE_OUT_RULES.preventive;
+    const corrective: CloseOutRule = {
+      required: [],
+      close_automatically: false,
+    };
+    const hour = 3_600_000;
+    const none = checklistGate(checklistState({ steps: [], results: [] }));
+    assert.deepEqual(none, { attached: false });
+
+    // Box on, no checklist: held, and the gap says there is none.
+    const bare = closeOutMissing({
+      closeOut: null,
+      rule: preventive,
+      workedMs: hour,
+      checklist: none,
+    });
+    assert.equal(bare.ready, false);
+    assert.deepEqual(bare.missing, ["checklist"]);
+    assert.equal(bare.checklistGap, "none");
+    // None given is a work order with no checklist.
+    assert.equal(
+      closeOutMissing({ closeOut: null, rule: preventive, workedMs: hour })
+        .checklistGap,
+      "none",
+    );
+
+    // Box on, every required step answered: ready.
+    const guard = step();
+    const answered = checklistState({
+      steps: [guard],
+      results: [result(guard, pass)],
+    });
+    const done = closeOutMissing({
+      closeOut: null,
+      rule: preventive,
+      workedMs: hour,
+      checklist: checklistGate(answered),
+    });
+    assert.equal(done.ready, true);
+    assert.equal(done.checklistGap, null);
+
+    // Box on, only optional steps, none answered: attached, so ready.
+    const optional = checklistState({
+      steps: [step({ required: false }), vibration({ required: false })],
+      results: [],
+    });
+    assert.equal(
+      closeOutMissing({
+        closeOut: null,
+        rule: preventive,
+        workedMs: hour,
+        checklist: checklistGate(optional),
+      }).ready,
+      true,
+    );
+
+    // Box off, no checklist: ready.
+    const off = closeOutMissing({
+      closeOut: null,
+      rule: corrective,
+      workedMs: 0,
+      checklist: none,
+    });
+    assert.equal(off.ready, true);
+    assert.equal(off.checklistGap, null);
+
+    // A blank required step holds Complete with the box on or off.
+    const lock = step({ title: "Lockout applied" });
+    const blank = checklistGate(checklistState({ steps: [lock], results: [] }));
+    for (const rule of [preventive, corrective]) {
+      const held = closeOutMissing({
+        closeOut: null,
+        rule,
+        workedMs: hour,
+        checklist: blank,
+      });
+      assert.equal(held.ready, false);
+      assert.deepEqual(held.missing, ["checklist"]);
+      assert.equal(held.checklistGap, "blank_required");
+    }
+
+    // A checklist not known here holds nothing: Hum judges it.
+    const unknown = closeOutMissing({
+      closeOut: null,
+      rule: preventive,
+      workedMs: hour,
+      checklist: null,
+    });
+    assert.equal(unknown.ready, true);
+    assert.equal(unknown.checklistGap, null);
   });
 
   it("an accepted late result is filed by its work order's status, and reads as words in the queue", () => {
