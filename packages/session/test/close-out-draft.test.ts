@@ -355,6 +355,7 @@ describe("the draft record and provenance", () => {
       site_id: SITE,
       state: "ready",
       source_media_id: NOTE,
+      source_digest: "ab".repeat(32),
       transcript: answer.transcript,
       spoken_language: "es",
       language: "en",

@@ -8,12 +8,14 @@ import {
   type CloseOutSettingError,
   type CloseOutSettingInput,
   type CloseOutState,
+  type CloseOutValues,
   checklistGate,
   closeOutChangesProblem,
   closeOutCommandAction,
   closeOutMissing,
   closeOutOf,
   closeOutRuleFor,
+  closeOutValuesOf,
   confirmProblem,
   defaultCloseOutSetting,
   isLocked,
@@ -142,6 +144,30 @@ export async function readCloseOut(
   return res.rows[0] ? closeOutOf(res.rows[0]) : null;
 }
 
+/** The close-out's typed values now, all null before anyone typed one. */
+export async function closeOutValuesFor(
+  db: Db,
+  workOrderId: string,
+): Promise<CloseOutValues> {
+  return (
+    closeOutValuesOf(await readCloseOut(db, workOrderId)) ?? {
+      problem: null,
+      cause: null,
+      remedy: null,
+      parts_used: null,
+      note: null,
+    }
+  );
+}
+
+/**
+ * Whether the site drafts close-outs from a recording now (#165): AI ready
+ * and Structured close-out on (`gateway.ready`). The Complete gate and pull
+ * ask it; without a gateway no site drafts.
+ */
+export type CloseOutDrafting = (siteId: string) => Promise<boolean>;
+export const NO_DRAFTING: CloseOutDrafting = () => Promise.resolve(false);
+
 /** Whether the person may type the close-out: the Start/Complete row with WO rule 8. */
 async function worksOn(
   tx: ActorTx,
@@ -262,6 +288,34 @@ async function onTheWork(
     [workOrderId, personId],
   );
   return (logged.rowCount ?? 0) > 0;
+}
+
+/**
+ * Who may act on a work order's AI draft (#165, AI rule 2): the technician
+ * who works on it (the Start/Complete row with WO rule 8), or a Planner,
+ * Supervisor, Manager or Admin who may confirm in their place (Q8). The
+ * work order is locked and not Closed or Cancelled.
+ */
+export async function lockForDraft(
+  tx: ActorTx,
+  personId: string,
+  workOrderId: string,
+  siteId?: string,
+): Promise<
+  { order: Locked; held: HeldRoles; technician: boolean } | CloseOutError
+> {
+  const locked = await lockOrder(tx, personId, workOrderId, siteId);
+  if ("error" in locked) return locked;
+  const { order, held } = locked;
+  const technician = await worksOn(tx, order, held, personId);
+  if (!technician && !mayDo(held, "confirmCloseOutForTechnician"))
+    return {
+      error: mayDo(held, "startAndCompleteWork")
+        ? "work_order_not_assigned"
+        : "role_refused",
+    };
+  if (isLocked(order.status)) return { error: "work_order_locked" };
+  return { order, held, technician };
 }
 
 /**

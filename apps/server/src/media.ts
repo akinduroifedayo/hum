@@ -171,10 +171,16 @@ async function closeWhenFree(tx: ActorTx, row: MediaRow): Promise<void> {
 export function createMediaService({
   pool,
   now = () => new Date(),
+  onRecordingVerified,
 }: {
   pool: Pool;
   /** The server's clock, for retention. */
   now?: () => Date;
+  /**
+   * Told each recording Hum verifies, once its transaction has committed:
+   * close-out drafting starts there (#165). It must not throw.
+   */
+  onRecordingVerified?: (mediaId: string) => void;
 }): MediaService {
   return {
     async parts(personId, id) {
@@ -186,8 +192,9 @@ export function createMediaService({
     },
 
     async putPart(personId, id, index, bytes, sha256) {
+      let recordingVerified = false;
       try {
-        return await withActor(pool, personId, async (tx) => {
+        const answer = await withActor(pool, personId, async (tx) => {
           // One part at a time per file, so the last one always sees the rest.
           const found = await visible(
             tx.client,
@@ -244,8 +251,11 @@ export function createMediaService({
             }),
           });
           await closeWhenFree(tx, row);
+          recordingVerified = row.kind === "recording";
           return { ...parts, verified_at: verified.verified_at.toISOString() };
         });
+        if (recordingVerified) onRecordingVerified?.(id);
+        return answer;
       } catch (err) {
         const refused = refusal(err);
         if (refused) return refused;

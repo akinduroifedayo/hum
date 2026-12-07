@@ -101,6 +101,7 @@ import {
   readCloseOutSetting,
   saveCloseOutSetting,
 } from "./close-out.ts";
+import { aiFieldsOf, readDraft } from "./close-out-draft.ts";
 import {
   createScheduleService,
   crewsOf,
@@ -304,6 +305,8 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
     late_time: await lateTimeOf(db, id),
     closeout: await readCloseOut(db, id),
     late_closeout: await lateCloseOutsOf(db, id),
+    closeout_draft: await readDraft(db, id),
+    closeout_ai_fields: await aiFieldsOf(db, id),
   };
 }
 

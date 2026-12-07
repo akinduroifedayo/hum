@@ -71,8 +71,9 @@ export interface CloseOutDraft {
   id: string;
   site_id: string;
   state: DraftState;
-  /** The recording it was drafted from. */
+  /** The recording it was drafted from, and its digest then: one draft per digest. */
   source_media_id: string;
+  source_digest: string;
   /** In the language spoken (AI rule 9); null until Hum has drafted. */
   transcript: string | null;
   spoken_language: string | null;
@@ -121,6 +122,7 @@ export function closeOutDraftOf(row: unknown): CloseOutDraft | null {
     site_id: site,
     state,
     source_media_id: media,
+    source_digest: text(row.source_digest) ?? "",
     transcript: text(row.transcript),
     spoken_language: isLanguageTag(row.spoken_language)
       ? row.spoken_language

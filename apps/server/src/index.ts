@@ -12,6 +12,7 @@ import { createAssetTypesService } from "./asset-types.ts";
 import { createAssetsService } from "./assets.ts";
 import { createAuditService } from "./audit.ts";
 import { createAuthService } from "./auth.ts";
+import { createCloseOutDrafts } from "./close-out-draft.ts";
 import { createConflictsService } from "./conflicts.ts";
 import {
   databaseLocation,
@@ -74,9 +75,9 @@ try {
   process.exit(1);
 }
 
-// `HUM_DEV_FAKE_AI=1 pnpm dev` reads nameplates with an in-process fake.
-// It loads only from source: a build (dist/) never has it.
-const devNameplateAi =
+// `HUM_DEV_FAKE_AI=1 pnpm dev` reads nameplates and drafts close-outs with
+// an in-process fake. It loads only from source: a build (dist/) never has it.
+const devAi =
   process.env.HUM_DEV_FAKE_AI === "1" &&
   process.env.NODE_ENV !== "production" &&
   import.meta.url.endsWith("/src/index.ts")
@@ -91,7 +92,10 @@ const devNameplateAi =
         }
       ).createDevNameplateAi()
     : null;
-if (devNameplateAi) console.log("AI: nameplates read by the development fake");
+if (devAi)
+  console.log(
+    "AI: nameplates and close-out drafts answered by the development fake",
+  );
 
 const checkDatabase = databaseUrl
   ? createDatabaseCheck(pool)
@@ -104,7 +108,15 @@ const labelFonts = () => {
   return fontsRead;
 };
 const publicUrl = process.env.HUM_PUBLIC_URL?.replace(/\/+$/, "") || undefined;
-const media = createMediaService({ pool });
+// Close-out drafts start when a recording is verified (#165).
+const closeOutDrafts = createCloseOutDrafts({
+  pool,
+  gateway: createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
+});
+const media = createMediaService({
+  pool,
+  onRecordingVerified: (id) => void closeOutDrafts.recordingVerified(id),
+});
 const nameplateProofs = aiConfig.secretKey
   ? createNameplateProofs(aiConfig.secretKey)
   : processNameplateProofs;
@@ -137,11 +149,12 @@ const services = databaseUrl
         proofs: nameplateProofs,
         gateway: createAiGateway({
           pool,
-          ...(devNameplateAi ?? { config: aiConfig }),
+          ...(devAi ?? { config: aiConfig }),
         }),
       }),
       people: createPeopleService({ pool, auth }),
       labels: createLabelsService({ pool, fonts: labelFonts }),
+      closeOutDrafts,
     }
   : undefined;
 
@@ -166,11 +179,16 @@ const reviewFinalizer = services
   : undefined;
 
 // Recordings past the time their site keeps them lose their bytes (AI
-// rule 9): once at start, then hourly.
-const sweepRecordings = () =>
+// rule 9), and close-out drafts cut off mid-call are sent again (#165):
+// once at start, then hourly.
+const sweepRecordings = () => {
   services?.media
     .sweep()
     .catch((err) => console.error("could not clear expired recordings:", err));
+  services?.closeOutDrafts
+    .sweep()
+    .catch((err) => console.error("could not resend close-out drafts:", err));
+};
 const retentionSweep = services
   ? setInterval(sweepRecordings, 60 * 60 * 1000).unref()
   : undefined;
