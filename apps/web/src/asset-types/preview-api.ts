@@ -1,4 +1,3 @@
-// i18n-ignore-file: development sample (dev preview data, or the design tokens page at /tokens), not product copy
 import {
   type AssetType,
   type AssetTypeActivity,
