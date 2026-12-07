@@ -28,6 +28,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Section } from "../asset-types/ui";
 import { HumText, useShell } from "../shell/ui";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { documentsApi } from "./api.ts";
@@ -291,20 +292,23 @@ function RecordDocuments({
             </HumText>
           ) : null}
           {list?.groups.map((group) => (
-            <View key={group.source}>
-              <HumText
-                accessibilityRole="header"
-                type="title-section"
-                color={colors.textPrimary}
-              >
-                {`${owner.kind === "asset" ? groupTitles[group.source] : copy.technical} · ${group.documents.length}`}
-              </HumText>
+            <Section
+              key={group.source}
+              title={
+                owner.kind === "asset"
+                  ? groupTitles[group.source]
+                  : copy.technical
+              }
+              count={group.documents.length}
+            >
               {group.documents.map((row) => (
                 <DocumentRow
                   key={row.id}
+                  grouped
                   title={row.title}
                   detail={documentProvenance(row, group.source)}
                   availability={online ? copy.onlineOnly : copy.connection}
+                  offline={!online}
                   icon={fileIcon(row.newest)}
                   trailing={
                     online &&
@@ -321,7 +325,7 @@ function RecordDocuments({
                   onPress={() => push({ kind: "document", id: row.id })}
                 />
               ))}
-            </View>
+            </Section>
           ))}
           {localPowers.edit && list?.powers.edit ? (
             <DocumentAction
@@ -366,18 +370,25 @@ function RecordDocuments({
           <HumText type="body" color={colors.textSecondary}>
             {current.title}
           </HumText>
-          {current.versions.map((version, index) => (
-            <DocumentRow
-              key={version.id}
-              title={`Version ${version.number}`}
-              detail={`${version.file_name} · ${version.created_by_name}`}
-              trailing={index === 0 ? "Newest" : undefined}
-              icon={fileIcon(version)}
-              onPress={() =>
-                push({ kind: "document", id: current.id, version: version.id })
-              }
-            />
-          ))}
+          <Section>
+            {current.versions.map((version, index) => (
+              <DocumentRow
+                key={version.id}
+                grouped
+                title={`Version ${version.number}`}
+                detail={`${version.file_name} · ${version.created_by_name}`}
+                trailing={index === 0 ? "Newest" : undefined}
+                icon={fileIcon(version)}
+                onPress={() =>
+                  push({
+                    kind: "document",
+                    id: current.id,
+                    version: version.id,
+                  })
+                }
+              />
+            ))}
+          </Section>
         </>
       );
     }
