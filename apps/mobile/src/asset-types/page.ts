@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AssetType,
   type AssetTypeActivity,
@@ -141,16 +142,16 @@ export function timeLabel(iso: string, timeZone: string): string {
 }
 
 const actionLabels: Record<string, string> = {
-  create: "Created the type",
-  "edit-type": "Changed the name or drawing",
-  "set-defaults": "Changed default criticality",
-  "add-field": "Added a field",
-  "edit-field": "Changed a field",
-  "move-field": "Reordered fields",
-  "remove-field": "Removed a field",
-  archive: "Archived the type",
-  restore: "Brought the type back",
-  update: "Changed the type",
+  create: t("mobile.asset-types.page.actionLabels.create"),
+  "edit-type": t("mobile.asset-types.page.actionLabels.edit-type"),
+  "set-defaults": t("mobile.asset-types.page.actionLabels.set-defaults"),
+  "add-field": t("mobile.asset-types.page.actionLabels.add-field"),
+  "edit-field": t("mobile.asset-types.page.actionLabels.edit-field"),
+  "move-field": t("mobile.asset-types.page.actionLabels.move-field"),
+  "remove-field": t("mobile.asset-types.page.actionLabels.remove-field"),
+  archive: t("mobile.asset-types.page.actionLabels.archive"),
+  restore: t("mobile.asset-types.page.actionLabels.restore"),
+  update: t("mobile.asset-types.page.actionLabels.update"),
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -158,13 +159,16 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 const critText = (value: unknown) => {
   const level = criticalityLevel(value as CriticalityAnswers | null);
-  return level ? `Crit ${level}` : "Not scored";
+  return level
+    ? t("mobile.asset-types.page.critText", { level })
+    : t("mobile.asset-types.page.critText.2");
 };
 
 const text = (value: unknown) => (typeof value === "string" ? value : null);
 
-const drawingText = (value: unknown) =>
-  assetTypeDrawings.find((d) => d.id === value)?.name ?? "Generic icon";
+const drawingText = (value: unknown): string =>
+  assetTypeDrawings.find((d) => d.id === value)?.name ??
+  t("mobile.asset-types.page.drawingText");
 
 /** What changed on one field between two stored copies of it. */
 function fieldEdits(

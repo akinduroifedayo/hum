@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   capacityRatioText,
   type DraftRow,
@@ -174,7 +175,9 @@ export function confirmPlanOf(
       kind: "flag",
       rows: invalid.map((r) => ({
         work_order_id: r.order.id,
-        reason: r.invalidReason ?? "Can’t be scheduled",
+        reason:
+          r.invalidReason ??
+          t("mobile.work-orders.draft-week.confirmPlanOf.rows.reason"),
       })),
     };
   return {
@@ -229,43 +232,47 @@ export interface DraftView {
 }
 
 export const draftCopy = {
-  title: "Draft week",
-  marker: "Proposal",
-  intro:
-    "Nothing is scheduled until you confirm. Hum checks each placement again when you confirm.",
-  confirm: "Confirm Draft week",
-  confirming: "Confirming…",
-  cancel: "Cancel",
-  editPlacement: "Edit placement",
-  leave: "Leave in backlog",
-  update: "Update Proposal",
-  proposalOnly: "Changes the Proposal only",
-  drafting: "Drafting…",
-  stop: "Stop drafting",
-  keepPlanning: "You can keep planning by hand.",
-  nothing: "Nothing to draft · no Planned work orders are waiting",
-  dismiss: "Dismiss",
-  failedPill: "Draft failed",
-  failedBody: "Nothing changed on the week, and planning by hand still works.",
-  tryAgain: "Try again",
-  confirmFailed: "Couldn’t confirm the draft. Nothing was scheduled.",
-  discardTitle: "Discard your edits to this draft?",
-  keepEditing: "Keep editing",
-  discard: "Discard",
-  openBacklog: "Open backlog",
+  title: t("mobile.work-orders.draft-week.draftCopy.title"),
+  marker: t("mobile.work-orders.draft-week.draftCopy.marker"),
+  intro: t("mobile.work-orders.draft-week.draftCopy.intro"),
+  confirm: t("mobile.work-orders.draft-week.draftCopy.confirm"),
+  confirming: t("mobile.work-orders.draft-week.draftCopy.confirming"),
+  cancel: t("mobile.work-orders.draft-week.draftCopy.cancel"),
+  editPlacement: t("mobile.work-orders.draft-week.draftCopy.editPlacement"),
+  leave: t("mobile.work-orders.draft-week.draftCopy.leave"),
+  update: t("mobile.work-orders.draft-week.draftCopy.update"),
+  proposalOnly: t("mobile.work-orders.draft-week.draftCopy.proposalOnly"),
+  drafting: t("mobile.work-orders.draft-week.draftCopy.drafting"),
+  stop: t("mobile.work-orders.draft-week.draftCopy.stop"),
+  keepPlanning: t("mobile.work-orders.draft-week.draftCopy.keepPlanning"),
+  nothing: t("mobile.work-orders.draft-week.draftCopy.nothing"),
+  dismiss: t("mobile.work-orders.draft-week.draftCopy.dismiss"),
+  failedPill: t("mobile.work-orders.draft-week.draftCopy.failedPill"),
+  failedBody: t("mobile.work-orders.draft-week.draftCopy.failedBody"),
+  tryAgain: t("mobile.work-orders.draft-week.draftCopy.tryAgain"),
+  confirmFailed: t("mobile.work-orders.draft-week.draftCopy.confirmFailed"),
+  discardTitle: t("mobile.work-orders.draft-week.draftCopy.discardTitle"),
+  keepEditing: t("mobile.work-orders.draft-week.draftCopy.keepEditing"),
+  discard: t("mobile.work-orders.draft-week.draftCopy.discard"),
+  openBacklog: t("mobile.work-orders.draft-week.draftCopy.openBacklog"),
   day: "Day",
-  shiftAndCrew: "Shift and crew",
-  lead: "Lead",
-  noLead: "No lead",
-  startTime: "Start time (optional)",
-  startTimeHelp: "Use 24-hour time in HH:MM.",
-  invalidStartTime: "Enter a time in HH:MM, such as 07:30.",
-  noCrew: "No crew with free hours",
-  leftByYou: "You left it in the backlog",
+  shiftAndCrew: t("mobile.work-orders.draft-week.draftCopy.shiftAndCrew"),
+  lead: t("mobile.work-orders.draft-week.draftCopy.lead"),
+  noLead: t("mobile.work-orders.draft-week.draftCopy.noLead"),
+  startTime: t("mobile.work-orders.draft-week.draftCopy.startTime"),
+  startTimeHelp: t("mobile.work-orders.draft-week.draftCopy.startTimeHelp"),
+  invalidStartTime: t(
+    "mobile.work-orders.draft-week.draftCopy.invalidStartTime",
+  ),
+  noCrew: t("mobile.work-orders.draft-week.draftCopy.noCrew"),
+  leftByYou: t("mobile.work-orders.draft-week.draftCopy.leftByYou"),
 } as const;
 
 export function preparingLine(weekStart: string): string {
-  return `${draftCopy.marker} · Hum is drafting week ${isoWeekNumber(weekStart)}…`;
+  return t("mobile.work-orders.draft-week.preparingLine", {
+    marker: draftCopy.marker,
+    isoWeekNumber: isoWeekNumber(weekStart),
+  });
 }
 
 export function draftViewOf(
@@ -284,13 +291,22 @@ export function draftViewOf(
         shortDay(row.day),
         ctx.shifts.find((x) => x.id === row.shift_id)?.name,
         ctx.crews.find((c) => c.id === row.crew_id)?.name,
-        lead ? `Lead ${lead.name}` : null,
+        lead
+          ? t("mobile.work-orders.draft-week.draftViewOf.rows.line", {
+              name: lead.name,
+            })
+          : null,
         row.start_time,
       ]
         .filter(Boolean)
         .join(" · "),
       hours: `${formatHours(hoursOf(row))} h`,
-      notReady: unmet.length > 0 ? `Not ready · ${unmet.join(", ")}` : null,
+      notReady:
+        unmet.length > 0
+          ? t("mobile.work-orders.draft-week.draftViewOf.rows.notReady", {
+              join: unmet.join(", "),
+            })
+          : null,
       problem: flags[row.order.id] ?? null,
     };
   });
@@ -298,11 +314,20 @@ export function draftViewOf(
   const hours = proposal.rows.reduce((sum, r) => sum + hoursOf(r), 0);
   return {
     title: draftCopy.title,
-    summary: `${proposal.rows.length} placement${s(proposal.rows.length)} · ${formatHours(hours)} h`,
+    summary: t("mobile.work-orders.draft-week.draftViewOf.summary", {
+      length: proposal.rows.length,
+      s: s(proposal.rows.length),
+      formatHours: formatHours(hours),
+    }),
     flagged:
       flaggedCount === 0
         ? null
-        : `${flaggedCount} placement${s(flaggedCount)} changed since Hum drafted. Fix ${flaggedCount === 1 ? "it" : "them"} or leave ${flaggedCount === 1 ? "it" : "them"} in the backlog, then confirm again.`,
+        : t("mobile.work-orders.draft-week.draftViewOf.flagged", {
+            flaggedCount,
+            s: s(flaggedCount),
+            value: flaggedCount === 1 ? "it" : "them",
+            value2: flaggedCount === 1 ? "it" : "them",
+          }),
     rows: [...rows.filter((r) => r.problem), ...rows.filter((r) => !r.problem)],
     left: proposal.leftInBacklog.map((order): LeftRowView => {
       const unmet = unmetChecks(order.readiness);
@@ -312,7 +337,9 @@ export function draftViewOf(
         return {
           order,
           icon: "warning",
-          reason: `Not ready · ${unmet.map((c) => readinessCheckLabels[c]).join(", ")}`,
+          reason: t("mobile.work-orders.draft-week.draftViewOf.left.reason", {
+            join: unmet.map((c) => readinessCheckLabels[c]).join(", "),
+          }),
         };
       return { order, icon: "crew", reason: draftCopy.noCrew };
     }),
@@ -367,7 +394,9 @@ export function editPreviewOf(
         preview.message,
         ...(preview.availableShifts.length > 0
           ? [
-              `Working that day: ${preview.availableShifts.map((x) => x.name).join(", ")}`,
+              t("mobile.work-orders.draft-week.editPreviewOf.lines", {
+                join: preview.availableShifts.map((x) => x.name).join(", "),
+              }),
             ]
           : []),
       ],
@@ -378,14 +407,23 @@ export function editPreviewOf(
       `${preview.crew?.name ?? preview.shift.name} · ${shortDay(preview.day)} · ${capacityRatioText(preview.beforePlanned, preview.availableHours)} → ${capacityRatioText(preview.afterPlanned, preview.availableHours)}`,
       ...(preview.ready
         ? []
-        : [`Not ready · ${preview.unmetLabels.join(", ")}`]),
+        : [
+            t("mobile.work-orders.draft-week.editPreviewOf.lines.2", {
+              join: preview.unmetLabels.join(", "),
+            }),
+          ]),
     ],
   };
 }
 
 /** The toast after a confirm. */
 export function confirmedText(scheduled: number, left: number): string {
-  return `Draft week confirmed · ${scheduled} work order${s(scheduled)} scheduled · ${left} ${left === 1 ? "stays" : "stay"} in the backlog`;
+  return t("mobile.work-orders.draft-week.confirmedText", {
+    scheduled,
+    s: s(scheduled),
+    left,
+    value: left === 1 ? "stays" : "stay",
+  });
 }
 
 /** Nothing to draft: no Approved or Planned work waits in the backlog. */

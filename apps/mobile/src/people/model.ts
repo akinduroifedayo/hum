@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   can,
   type IssuedLink,
@@ -73,7 +74,7 @@ export function mayOpenPerson(
 
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? "";
 
-const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+const MONTHS = t("mobile.people.model.MONTHS").split(" ");
 
 /** `Nov 14`, on the phone's calendar. */
 export function shortDate(iso: string): string {

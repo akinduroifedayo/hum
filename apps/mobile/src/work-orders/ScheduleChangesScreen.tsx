@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { isoWeekNumber } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
@@ -48,7 +49,12 @@ export function ScheduleChangesScreen({
       <ScreenBar
         kind="screen"
         title={`${weekCopy.changes} · ${view.changeCount}`}
-        back={{ label: "Planner’s week", onPress: onBack }}
+        back={{
+          label: t(
+            "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.back.label",
+          ),
+          onPress: onBack,
+        }}
       />
       <ScrollView
         style={styles.fill}
@@ -66,13 +72,22 @@ export function ScheduleChangesScreen({
             {`${weekCopy.changes} · ${view.changeCount}`}
           </HumText>
           <HumText type="meta" color={colors.textSecondary}>
-            {`Week ${isoWeekNumber(weekStart)} · ${siteName} · ${siteTimeWords(timeZone)}`}
+            {t(
+              "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen",
+              {
+                isoWeekNumber: isoWeekNumber(weekStart),
+                siteName,
+                siteTimeWords: siteTimeWords(timeZone),
+              },
+            )}
           </HumText>
         </View>
 
         {failed ? (
           <DialogFailure
-            text="Couldn’t load schedule changes."
+            text={t(
+              "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.text",
+            )}
             onRetry={onRetry}
           />
         ) : loading ? (
@@ -103,7 +118,11 @@ export function ScheduleChangesScreen({
           ))
         ) : (
           <>
-            <Section title="Baselines">
+            <Section
+              title={t(
+                "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.title",
+              )}
+            >
               {view.baselines.map((b) => (
                 <View
                   key={b.number}
@@ -134,7 +153,12 @@ export function ScheduleChangesScreen({
               ))}
             </Section>
 
-            <Section title={`Changes since baseline ${number}`}>
+            <Section
+              title={t(
+                "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.title.2",
+                { number },
+              )}
+            >
               {view.changes.length === 0 ? (
                 <HumText type="body" color={colors.textSecondary}>
                   {weekCopy.noChanges}
@@ -149,7 +173,10 @@ export function ScheduleChangesScreen({
               return (
                 <View key={group.number} style={styles.section}>
                   <Press
-                    label={`Changes during baseline ${group.number}, ${group.rows.length}`}
+                    label={t(
+                      "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.label",
+                      { number: group.number, length: group.rows.length },
+                    )}
                     state={{ expanded: shown }}
                     onPress={() =>
                       setOpen((s) => {
@@ -166,7 +193,10 @@ export function ScheduleChangesScreen({
                       color={colors.textPrimary}
                       style={[styles.fill, styles.bold]}
                     >
-                      {`Changes during baseline ${group.number} · ${group.rows.length}`}
+                      {t(
+                        "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.2",
+                        { number: group.number, length: group.rows.length },
+                      )}
                     </HumText>
                     <Icon
                       name={shown ? "chevron-down" : "chevron-right"}
@@ -249,7 +279,9 @@ function Change({ row }: { row: ChangeRow }) {
         ) : null}
         {row.reason ? (
           <HumText type="meta" color={colors.textSecondary}>
-            {`Reason: ${row.reason}`}
+            {t("mobile.work-orders.ScheduleChangesScreen.Change", {
+              reason: row.reason,
+            })}
           </HumText>
         ) : null}
         {row.breakIn ? <BreakInPill /> : null}

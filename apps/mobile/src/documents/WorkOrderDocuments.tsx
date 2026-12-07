@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type DocumentFile,
   documentFileLine,
@@ -279,7 +280,9 @@ export function WorkOrderDocumentsEntry({
               title={null}
               leading={
                 <BarButton
-                  label="Back"
+                  label={t(
+                    "mobile.documents.WorkOrderDocuments.WorkOrderDocumentsEntry.leading.label",
+                  )}
                   icon={platform === "ios" ? "chevron-left" : "arrow-left"}
                   disabled={busy}
                   onPress={back}
@@ -364,7 +367,9 @@ function ReadingListScreen({
       ) : null}
       {online && !list && !failed ? (
         <View
-          accessibilityLabel="Loading documents"
+          accessibilityLabel={t(
+            "mobile.documents.WorkOrderDocuments.ReadingListScreen.accessibilityLabel",
+          )}
           accessibilityRole="progressbar"
         >
           {[0, 1, 2].map((key) => (
@@ -624,10 +629,13 @@ function RowScreen({
 
   function archive() {
     Alert.alert(
-      "Archive document?",
-      "It will leave everyday views. Version history is retained.",
+      t("mobile.documents.WorkOrderDocuments.RowScreen.archive"),
+      t("mobile.documents.WorkOrderDocuments.RowScreen.archive.2"),
       [
-        { text: "Cancel", style: "cancel" },
+        {
+          text: t("mobile.documents.WorkOrderDocuments.RowScreen.archive.text"),
+          style: "cancel",
+        },
         {
           text: documentCopy.archive,
           style: "destructive",
@@ -637,7 +645,9 @@ function RowScreen({
               if (answer.kind === "ok") onArchived();
               else
                 setProblem(
-                  "Couldn’t archive document. Check your connection and try again.",
+                  t(
+                    "mobile.documents.WorkOrderDocuments.RowScreen.archive.onPress",
+                  ),
                 );
             }),
         },
@@ -648,12 +658,18 @@ function RowScreen({
   if (!file)
     return otherFailed || !online ? (
       <DocumentProblem
-        text={online ? "Couldn’t load document." : documentCopy.connection}
+        text={
+          online
+            ? t("mobile.documents.WorkOrderDocuments.RowScreen.text")
+            : documentCopy.connection
+        }
         offline={!online}
       />
     ) : (
       <ActivityIndicator
-        accessibilityLabel="Loading document"
+        accessibilityLabel={t(
+          "mobile.documents.WorkOrderDocuments.RowScreen.accessibilityLabel",
+        )}
         color={colors.textSecondary}
       />
     );
@@ -744,7 +760,10 @@ function RowScreen({
           title={copy.waitingVersion(row.waiting.number)}
           status={[
             {
-              text: `v${row.waiting.number} waiting for approval`,
+              text: t(
+                "mobile.documents.WorkOrderDocuments.RowScreen.status.text",
+                { number: row.waiting.number },
+              ),
               icon: "approval",
             },
           ]}

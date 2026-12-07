@@ -2,4 +2,3286 @@ import type { Catalog } from "../../index.ts";
 
 // English words for the mobile surface, keyed "mobile.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
-export const mobile = {} as const satisfies Catalog;
+export const mobile = {
+  "mobile.SignedIn.SignedIn.workOrders.media.content.headers.authorization":
+    "Bearer {token}",
+  "mobile.SignedIn.SignedIn.content.sheetFooter.syncState": "Live",
+  "mobile.asset-types.copy.plural": "{one}s",
+  "mobile.asset-types.copy.typesScreen.title": "Asset types",
+  "mobile.asset-types.copy.typesScreen.back": "Manage",
+  "mobile.asset-types.copy.typesScreen.newType": "New asset type",
+  "mobile.asset-types.copy.typesScreen.find": "Find an asset type",
+  "mobile.asset-types.copy.typesScreen.clearSearch": "Clear search",
+  "mobile.asset-types.copy.typesScreen.all": "All",
+  "mobile.asset-types.copy.typesScreen.starter": "Starter",
+  "mobile.asset-types.copy.typesScreen.custom": "Custom",
+  "mobile.asset-types.copy.typesScreen.archived": "Archived",
+  "mobile.asset-types.copy.typesScreen.summary":
+    "{org} · {starter} starter, {custom} custom",
+  "mobile.asset-types.copy.typesScreen.rowLine": "field",
+  "mobile.asset-types.copy.typesScreen.rowLine.2": "asset",
+  "mobile.asset-types.copy.typesScreen.rowLine.3": "Custom",
+  "mobile.asset-types.copy.typesScreen.crit": "Crit {level}",
+  "mobile.asset-types.copy.typesScreen.notScored": "Not scored",
+  "mobile.asset-types.copy.typesScreen.readOnly":
+    "Read-only · Company-level Manager or Admin can edit",
+  "mobile.asset-types.copy.typesScreen.showArchived": "Archived types · {n}",
+  "mobile.asset-types.copy.typesScreen.archivedHelp":
+    "Archived types are hidden from lists and pickers. Nothing was deleted.",
+  "mobile.asset-types.copy.typesScreen.archivedBack": "Asset types",
+  "mobile.asset-types.copy.typesScreen.loading": "Loading…",
+  "mobile.asset-types.copy.emptyTypes.customTitle": "No custom asset types yet",
+  "mobile.asset-types.copy.emptyTypes.customBody":
+    "Custom types are shared across your organisation, alongside the 34 starter types.",
+  "mobile.asset-types.copy.emptyTypes.browseStarter":
+    "Browse {n} starter types",
+  "mobile.asset-types.copy.emptyTypes.noMatchTitle":
+    'No asset types match "{query}"',
+  "mobile.asset-types.copy.emptyTypes.noMatchBody":
+    "Check the spelling, or reset the search.",
+  "mobile.asset-types.copy.emptyTypes.resetSearch": "Reset search",
+  "mobile.asset-types.copy.emptyTypes.newNamed": 'New type "{query}"',
+  "mobile.asset-types.copy.emptyTypes.archivedTitle": "No archived types",
+  "mobile.asset-types.copy.emptyTypes.archivedBody":
+    "A custom type with no assets can be archived from its page.",
+  "mobile.asset-types.copy.emptyTypes.firstTitle":
+    "Asset types haven't loaded yet",
+  "mobile.asset-types.copy.emptyTypes.firstBody":
+    "Connect to the internet once to see your organisation's asset types on this phone.",
+  "mobile.asset-types.copy.loadError.title": "Couldn’t refresh.",
+  "mobile.asset-types.copy.loadError.body": "Showing what this phone saved.",
+  "mobile.asset-types.copy.loadError.action": "Try again",
+  "mobile.asset-types.copy.noConnection.title": "No connection.",
+  "mobile.asset-types.copy.noConnection.body": "Asset types are read-only.",
+  "mobile.asset-types.copy.typePage.back": "Asset types",
+  "mobile.asset-types.copy.typePage.more": "More actions",
+  "mobile.asset-types.copy.typePage.details": "Details",
+  "mobile.asset-types.copy.typePage.activity": "Activity",
+  "mobile.asset-types.copy.typePage.activityCount":
+    "Activity · {toLocaleString}",
+  "mobile.asset-types.copy.typePage.starterType": "Starter type",
+  "mobile.asset-types.copy.typePage.customType": "Custom type",
+  "mobile.asset-types.copy.typePage.subline": "Starter type",
+  "mobile.asset-types.copy.typePage.subline.2": "Custom type",
+  "mobile.asset-types.copy.typePage.subline.3": "asset",
+  "mobile.asset-types.copy.typePage.subline.4": "{value} · {plural} at {site}",
+  "mobile.asset-types.copy.typePage.archivedSubline": "asset",
+  "mobile.asset-types.copy.typePage.archivedSubline.2":
+    "Custom type · {plural} · Hidden from pickers",
+  "mobile.asset-types.copy.typePage.archivedTag": "Archived",
+  "mobile.asset-types.copy.typePage.archivedTitle":
+    "Archived on {when} by {who}",
+  "mobile.asset-types.copy.typePage.archivedTitle.2": "Archived on {when}",
+  "mobile.asset-types.copy.typePage.archivedBody":
+    "Hidden from asset type lists and pickers. Nothing was deleted; bring it back any time.",
+  "mobile.asset-types.copy.typePage.archivedFoot":
+    "Read-only while archived. Bring {type} back to edit its fields or use it on new assets.",
+  "mobile.asset-types.copy.typePage.bringBack": "Bring back",
+  "mobile.asset-types.copy.typePage.extraFields": "{type} extra fields",
+  "mobile.asset-types.copy.typePage.extraFieldsShort": "Extra fields",
+  "mobile.asset-types.copy.typePage.addField": "Add field",
+  "mobile.asset-types.copy.typePage.fieldsFootEdit":
+    "Every asset also has Make, Model, Serial number and Installed. Tap a field to rename, reorder or remove it.",
+  "mobile.asset-types.copy.typePage.fieldsFoot":
+    "Every asset also has Make, Model, Serial number and Installed.",
+  "mobile.asset-types.copy.typePage.noFields": "No extra fields yet.",
+  "mobile.asset-types.copy.typePage.fieldLine": "Required",
+  "mobile.asset-types.copy.typePage.usage": "{used} of {total}",
+  "mobile.asset-types.copy.typePage.usageSpoken": "asset",
+  "mobile.asset-types.copy.typePage.usageSpoken.2": "has",
+  "mobile.asset-types.copy.typePage.usageSpoken.3": "have",
+  "mobile.asset-types.copy.typePage.usageSpoken.4": "{plural} {value} a value",
+  "mobile.asset-types.copy.typePage.usageSpoken.5":
+    "{used} of {total} assets have a value",
+  "mobile.asset-types.copy.typePage.criticalityGroup": "Default criticality",
+  "mobile.asset-types.copy.typePage.criticalityRow": "Default criticality",
+  "mobile.asset-types.copy.typePage.criticalityFoot":
+    "Used for new {type} assets with no parent asset. Child assets start from their parent's answers.",
+  "mobile.asset-types.copy.typePage.notScoredTitle":
+    "No default criticality answers",
+  "mobile.asset-types.copy.typePage.notScoredBody":
+    "New {type} assets with no parent asset start as Not scored and are treated as C for priority.",
+  "mobile.asset-types.copy.typePage.editDefaults": "Edit defaults",
+  "mobile.asset-types.copy.typePage.setDefaults": "Set defaults",
+  "mobile.asset-types.copy.typePage.laterGroup": "Added in a later version",
+  "mobile.asset-types.copy.typePage.defaultPms": "Default PMs",
+  "mobile.asset-types.copy.typePage.spareParts": "Spare parts list",
+  "mobile.asset-types.copy.typePage.nothingYet": "Nothing yet",
+  "mobile.asset-types.copy.typePage.drawingGroup": "Icon",
+  "mobile.asset-types.copy.typePage.noDrawing": "Generic icon",
+  "mobile.asset-types.copy.typePage.chooseDrawing": "Choose icon",
+  "mobile.asset-types.copy.typePage.changeDrawing": "Change",
+  "mobile.asset-types.copy.typePage.source": "Source",
+  "mobile.asset-types.copy.typePage.starterSource":
+    "Built-in Hum library · Cannot be archived",
+  "mobile.asset-types.copy.typePage.scope": "Scope",
+  "mobile.asset-types.copy.typePage.scopeValue": "Shared across {org}",
+  "mobile.asset-types.copy.typePage.scopeEdit":
+    "Company-level Manager or Admin can edit",
+  "mobile.asset-types.copy.typePage.assetsUsing": "Assets using this type",
+  "mobile.asset-types.copy.typePage.assetsUsingValue": "asset",
+  "mobile.asset-types.copy.typePage.assetsUsingValue.2":
+    "{plural} at {siteName} · {total} across all sites",
+  "mobile.asset-types.copy.typePage.lastUpdated": "Last updated",
+  "mobile.asset-types.copy.typePage.editType": "Edit type",
+  "mobile.asset-types.copy.typePage.archive": "Archive",
+  "mobile.asset-types.copy.typePage.moveUp": "Move up",
+  "mobile.asset-types.copy.typePage.moveDown": "Move down",
+  "mobile.asset-types.copy.typePage.renameOrEdit": "Rename or edit",
+  "mobile.asset-types.copy.typePage.removeField": "Remove field",
+  "mobile.asset-types.copy.typePage.cancel": "Cancel",
+  "mobile.asset-types.copy.typePage.noActivity": "No changes yet.",
+  "mobile.asset-types.copy.typePage.pageOffline":
+    "This type opens on this phone once it has been seen with a connection.",
+  "mobile.asset-types.copy.typePage.activityOffline":
+    "Activity shows once this phone has opened the type with a connection.",
+  "mobile.asset-types.copy.typePage.removedGroup": "Removed fields",
+  "mobile.asset-types.copy.typePage.removedLine":
+    "{line} · Removed on {when} by {who}",
+  "mobile.asset-types.copy.typePage.removedKept": "No saved values",
+  "mobile.asset-types.copy.typePage.removedKept.2": "asset",
+  "mobile.asset-types.copy.typePage.removedKept.3":
+    "{plural} keep saved values",
+  "mobile.asset-types.copy.typePage.removedFoot":
+    "Removed fields no longer show on {type} forms. Assets with a saved value keep it read-only, in exports and in the audit trail.",
+  "mobile.asset-types.copy.typePage.laterNote":
+    "Default PMs and spare parts lists are added in a later version of Hum.",
+  "mobile.asset-types.copy.typePage.about": "About this type",
+  "mobile.asset-types.copy.typePage.moving": "Moving…",
+  "mobile.asset-types.copy.criticality.title": "Default criticality",
+  "mobile.asset-types.copy.criticality.save": "Save",
+  "mobile.asset-types.copy.criticality.setsLevel": "Sets the level",
+  "mobile.asset-types.copy.criticality.levelTitle":
+    "Default Criticality {level}",
+  "mobile.asset-types.copy.criticality.levelBody":
+    "Set by the highest answer: {question} {answer}. 5 is A, 4 is B, 3 is C, 1 or 2 is D.",
+  "mobile.asset-types.copy.criticality.unsetTitle": "Not scored yet",
+  "mobile.asset-types.copy.criticality.unsetBody":
+    "Answer all four questions to set a default level.",
+  "mobile.asset-types.copy.criticality.info": "{type} asset",
+  "mobile.asset-types.copy.criticality.info.2":
+    "Default answers apply only to new {type} assets that have no parent asset. Child assets start from their parent's answers. Existing {plural} keep the answers they already have.",
+  "mobile.asset-types.copy.criticality.incomplete":
+    "Answer all four questions.",
+  "mobile.asset-types.copy.criticality.questions.safety":
+    "If it fails, could someone get hurt?",
+  "mobile.asset-types.copy.criticality.questions.production":
+    "If it stops, how much output is lost?",
+  "mobile.asset-types.copy.criticality.questions.quality":
+    "If it runs badly, does product quality suffer?",
+  "mobile.asset-types.copy.criticality.questions.repairCost":
+    "How costly is a repair or replacement?",
+  "mobile.asset-types.copy.fieldForm.addTitle": "Add extra field",
+  "mobile.asset-types.copy.fieldForm.editTitle": "Rename or edit field",
+  "mobile.asset-types.copy.fieldForm.add": "Add",
+  "mobile.asset-types.copy.fieldForm.save": "Save",
+  "mobile.asset-types.copy.fieldForm.close": "Close",
+  "mobile.asset-types.copy.fieldForm.name": "Field name",
+  "mobile.asset-types.copy.fieldForm.nameHelp":
+    "Shown on {type} assets, forms and exports.",
+  "mobile.asset-types.copy.fieldForm.was": 'Was "{old}"',
+  "mobile.asset-types.copy.fieldForm.kind": "Field type",
+  "mobile.asset-types.copy.fieldForm.unit": "Unit",
+  "mobile.asset-types.copy.fieldForm.unitHelp":
+    "Optional. For example mm, kW or psi.",
+  "mobile.asset-types.copy.fieldForm.choices": "Choices",
+  "mobile.asset-types.copy.fieldForm.choicesHelp":
+    "Separate choices with commas.",
+  "mobile.asset-types.copy.fieldForm.choicesKept":
+    "Existing choices keep their saved values when renamed.",
+  "mobile.asset-types.copy.fieldForm.choiceLabel": "Choice {n}",
+  "mobile.asset-types.copy.fieldForm.addChoice": "Add choice",
+  "mobile.asset-types.copy.fieldForm.removeChoice": "Remove choice {n}",
+  "mobile.asset-types.copy.fieldForm.moveChoice": "Move choice {n} {direction}",
+  "mobile.asset-types.copy.fieldForm.required": "Required on new assets",
+  "mobile.asset-types.copy.fieldForm.requiredHelp":
+    "Asked when creating or editing a {type}.",
+  "mobile.asset-types.copy.fieldForm.locked": "{type} asset",
+  "mobile.asset-types.copy.fieldForm.locked.2": "has",
+  "mobile.asset-types.copy.fieldForm.locked.3": "have",
+  "mobile.asset-types.copy.fieldForm.locked.4":
+    "Locked because {plural} already {value} saved values here.",
+  "mobile.asset-types.copy.fieldForm.impactAddTitle":
+    "What happens to existing {type} assets ({n})",
+  "mobile.asset-types.copy.fieldForm.impactAddOptional": "{type} asset",
+  "mobile.asset-types.copy.fieldForm.impactAddOptional.2":
+    "Existing {plural} start with {field} blank. Nothing else changes.",
+  "mobile.asset-types.copy.fieldForm.impactAddRequired": "{type} asset",
+  "mobile.asset-types.copy.fieldForm.impactAddRequired.2":
+    "Existing {plural} keep working with {field} blank. People are asked to fill it in only when they edit one of those assets or add a new {type}.",
+  "mobile.asset-types.copy.fieldForm.impactEditTitle":
+    "What happens to existing assets",
+  "mobile.asset-types.copy.fieldForm.impactEdit": "{type} asset",
+  "mobile.asset-types.copy.fieldForm.impactEdit.2": "saved value",
+  "mobile.asset-types.copy.fieldForm.impactEdit.3":
+    "Renaming updates the label on all {plural} right away. All {plural2} stay intact — nothing is cleared. The previous name stays in the audit trail.",
+  "mobile.asset-types.copy.fieldForm.audit": "Goes in the audit trail.",
+  "mobile.asset-types.copy.fieldForm.thisField": "this field",
+  "mobile.asset-types.copy.fieldForm.errorSummary": "Fix 1 thing to save.",
+  "mobile.asset-types.copy.fieldForm.errorSummary.2": "Fix {n} things to save.",
+  "mobile.asset-types.copy.fieldForm.pickKind": "Field type",
+  "mobile.asset-types.copy.removeField.title": "Remove field",
+  "mobile.asset-types.copy.removeField.heading":
+    'Remove "{field}" from {type}?',
+  "mobile.asset-types.copy.removeField.sub":
+    "Changes apply across {org} and go in the audit trail.",
+  "mobile.asset-types.copy.removeField.impact": "{type} asset",
+  "mobile.asset-types.copy.removeField.impact.2": "{used} of {plural}",
+  "mobile.asset-types.copy.removeField.impact.3": "has",
+  "mobile.asset-types.copy.removeField.impact.4": "have",
+  "mobile.asset-types.copy.removeField.impact.5":
+    "{value} {value2} a saved value",
+  "mobile.asset-types.copy.removeField.none":
+    "No {type} assets have a saved value for this field.",
+  "mobile.asset-types.copy.removeField.more": "and {n} more {type} assets",
+  "mobile.asset-types.copy.removeField.rulesTitle":
+    "What happens to existing assets",
+  "mobile.asset-types.copy.removeField.ruleStops":
+    "{field} stops showing on {type} forms and blank assets.",
+  "mobile.asset-types.copy.removeField.ruleKept": "asset",
+  "mobile.asset-types.copy.removeField.ruleKept.2":
+    "On those {plural}, saved values stay read-only under Removed fields on the asset page, in exports and in the audit trail.",
+  "mobile.asset-types.copy.removeField.ruleNothing":
+    "Nothing is deleted. Retired assets stay untouched.",
+  "mobile.asset-types.copy.removeField.ruleReAdd":
+    "Adding a field with the same name later starts it as a new field.",
+  "mobile.asset-types.copy.removeField.confirm": "Remove field",
+  "mobile.asset-types.copy.removeField.keep": "Keep field",
+  "mobile.asset-types.copy.archiveType.title": 'Archive "{type}"?',
+  "mobile.asset-types.copy.archiveType.body":
+    "{type} has no assets across {org}. Archiving hides {type2} from asset type lists and pickers. Its fields and audit trail stay in Hum, and a company-level Manager or Admin can bring it back any time. Nothing is deleted.",
+  "mobile.asset-types.copy.archiveType.keep": "Keep active",
+  "mobile.asset-types.copy.archiveType.confirm": "Archive type",
+  "mobile.asset-types.copy.archiveType.blockedTitle": 'Can\'t archive "{type}"',
+  "mobile.asset-types.copy.archiveType.blockedBody": "asset",
+  "mobile.asset-types.copy.archiveType.blockedBody.2":
+    "{plural} at {org} still use {type}. Only a custom type with no assets can be archived. Change those assets to another type first.",
+  "mobile.asset-types.copy.archiveType.close": "Close",
+  "mobile.asset-types.copy.newType.title": "New asset type",
+  "mobile.asset-types.copy.newType.editTitle": "Edit type",
+  "mobile.asset-types.copy.newType.create": "Create",
+  "mobile.asset-types.copy.newType.save": "Save",
+  "mobile.asset-types.copy.newType.close": "Close",
+  "mobile.asset-types.copy.newType.name": "Asset type name",
+  "mobile.asset-types.copy.newType.namePlaceholder":
+    "For example, Washdown station",
+  "mobile.asset-types.copy.newType.nameHelp":
+    "Shared across {org}. Must be unique.",
+  "mobile.asset-types.copy.newType.fields": "Extra fields",
+  "mobile.asset-types.copy.newType.startBlank": "Start blank",
+  "mobile.asset-types.copy.newType.copyFrom": "Copy from {type}",
+  "mobile.asset-types.copy.newType.pickCopy": "Copy extra fields from",
+  "mobile.asset-types.copy.newType.drawing": "Icon",
+  "mobile.asset-types.copy.newType.noDrawing": "Generic icon",
+  "mobile.asset-types.copy.newType.criticalityNote":
+    "Default criticality starts as Not scored. Set it on the type page.",
+  "mobile.asset-types.copy.newType.audit": "Goes in the audit trail.",
+  "mobile.asset-types.copy.saveError.conflict":
+    "Someone else changed this type a moment ago. Hum loaded their version; check it and try again.",
+  "mobile.asset-types.copy.saveError.noConnection":
+    "No connection. Changing a type needs a connection.",
+  "mobile.asset-types.copy.saveError.tryAgain": "Try again",
+  "mobile.asset-types.copy.activity.created": "extra field",
+  "mobile.asset-types.copy.activity.created.2": "Started with {plural}",
+  "mobile.asset-types.copy.activity.added": 'Added field "{field}"',
+  "mobile.asset-types.copy.activity.removed":
+    'Removed field "{field}" · Saved values kept',
+  "mobile.asset-types.copy.activity.renamed": 'Renamed field "{from}" → "{to}"',
+  "mobile.asset-types.copy.activity.required": "required",
+  "mobile.asset-types.copy.activity.required.2": "optional",
+  "mobile.asset-types.copy.activity.required.3":
+    '"{field}" is now {value} on new assets',
+  "mobile.asset-types.copy.activity.unit": "none",
+  "mobile.asset-types.copy.activity.unit.2":
+    '"{field}" unit: {value} → {value2}',
+  "mobile.asset-types.copy.activity.kind": '"{field}" type: {from} → {to}',
+  "mobile.asset-types.copy.activity.choices":
+    'Changed the choices on "{field}"',
+  "mobile.asset-types.copy.activity.order": "New order: {join}",
+  "mobile.asset-types.copy.activity.name": 'Name: "{from}" → "{to}"',
+  "mobile.asset-types.copy.activity.drawing": "Icon: {from} → {to}",
+  "mobile.asset-types.copy.activity.defaults":
+    "Default criticality: {from} → {to}",
+  "mobile.asset-types.page.actionLabels.create": "Created the type",
+  "mobile.asset-types.page.actionLabels.edit-type":
+    "Changed the name or drawing",
+  "mobile.asset-types.page.actionLabels.set-defaults":
+    "Changed default criticality",
+  "mobile.asset-types.page.actionLabels.add-field": "Added a field",
+  "mobile.asset-types.page.actionLabels.edit-field": "Changed a field",
+  "mobile.asset-types.page.actionLabels.move-field": "Reordered fields",
+  "mobile.asset-types.page.actionLabels.remove-field": "Removed a field",
+  "mobile.asset-types.page.actionLabels.archive": "Archived the type",
+  "mobile.asset-types.page.actionLabels.restore": "Brought the type back",
+  "mobile.asset-types.page.actionLabels.update": "Changed the type",
+  "mobile.asset-types.page.critText": "Crit {level}",
+  "mobile.asset-types.page.critText.2": "Not scored",
+  "mobile.asset-types.page.drawingText": "Generic icon",
+  "mobile.assets.AssetDetails.AssetRow.label": "Stopped",
+  "mobile.assets.AssetForm.AssetForm.entry.options.label": "Yes",
+  "mobile.assets.AssetForm.AssetForm.entry.options.label.2": "No",
+  "mobile.assets.AssetForm.AssetForm.addLabel": "Confirm and add asset",
+  "mobile.assets.AssetForm.AssetForm.label": "Keep this photo on the asset",
+  "mobile.assets.AssetForm.AssetForm.hint":
+    "Connection needed to keep the photo.",
+  "mobile.assets.AssetForm.AssetForm": " · Connection needed",
+  "mobile.assets.AssetForm.AssetForm.2": "Keep this photo on the asset{value}",
+  "mobile.assets.DowntimePanel.StoppedSignal": "● Stopped",
+  "mobile.assets.DowntimePanel.AssetDowntimePanel":
+    "Stopped {siteStepTime} · Restarted {value}",
+  "mobile.assets.DowntimePanel.AssetDowntimePanel.label":
+    "Open linked work order",
+  "mobile.assets.DowntimePanel.AssetDowntimePanel.label.2": "Record restart",
+  "mobile.assets.DowntimePanel.AssetDowntimePanel.label.3": "Record downtime",
+  "mobile.assets.DowntimePanel.AssetDowntimePanel.label.4": "Correct downtime",
+  "mobile.assets.DowntimePanel.DowntimeForm.save":
+    "Enter a valid stop and a later restart in the site’s time zone.",
+  "mobile.assets.DowntimePanel.DowntimeForm.save.2":
+    "Enter a reason for the correction.",
+  "mobile.assets.DowntimePanel.DowntimeForm.field.placeholder":
+    "YYYY-MM-DD HH:MM",
+  "mobile.assets.DowntimePanel.DowntimeForm.title": "Downtime on {name}",
+  "mobile.assets.DowntimePanel.DowntimeForm.leading.label": "Cancel",
+  "mobile.assets.DowntimePanel.DowntimeForm":
+    "Enter times in the site’s time zone ({timeZone}).",
+  "mobile.assets.DowntimePanel.DowntimeForm.2": "Stopped",
+  "mobile.assets.DowntimePanel.DowntimeForm.3": "Restarted",
+  "mobile.assets.DowntimePanel.DowntimeForm.4":
+    "{name} shows Stopped until a restart time is saved.",
+  "mobile.assets.DowntimePanel.DowntimeForm.label":
+    "Restarted now? Set it to {siteClock}.",
+  "mobile.assets.DowntimePanel.DowntimeForm.5": "Reason for correction",
+  "mobile.assets.DowntimePanel.DowntimeForm.label.2": "Save downtime",
+  "mobile.assets.MainPhotoScreen.MainPhotoScreen.leading.label": "Cancel",
+  "mobile.assets.MainPhotoScreen.MainPhotoScreen.meta": "Version {number}",
+  "mobile.assets.NameplatePanel.notReadReason.cut_off": "it’s cut off",
+  "mobile.assets.NameplatePanel.notReadReason.glare": "glare covers it",
+  "mobile.assets.NameplatePanel.notReadReason.covered": "something covers it",
+  "mobile.assets.NameplatePanel.notReadReason.worn": "it’s worn away",
+  "mobile.assets.NameplatePanel.notReadReason.out_of_focus":
+    "it’s out of focus",
+  "mobile.assets.NameplatePanel.unreadable.cut_off":
+    "The plate is cut off. Fit the whole plate in the frame.",
+  "mobile.assets.NameplatePanel.unreadable.glare":
+    "Glare covers the plate. Try again from straight on without glare.",
+  "mobile.assets.NameplatePanel.unreadable.out_of_focus":
+    "The plate is out of focus. Hold the phone still and try again.",
+  "mobile.assets.NameplatePanel.unreadable.no_plate":
+    "Hum couldn’t find a nameplate. Try again closer to the plate.",
+  "mobile.assets.NameplatePanel.nameplateFieldReview.label":
+    "{label} · AI · {n}",
+  "mobile.assets.NameplatePanel.nameplateFieldReview.label.2": "{label} · AI",
+  "mobile.assets.NameplatePanel.nameplateFieldReview.help":
+    "Hum inferred the asset type from the plate.",
+  "mobile.assets.NameplatePanel.nameplateFieldReview.help.2":
+    "Hum read {formatRead}.",
+  "mobile.assets.NameplatePanel.nameplateFieldReview.label.3":
+    "{label} · Not read · {n}",
+  "mobile.assets.NameplatePanel.nameplateFieldReview.help.3":
+    "Hum couldn’t read this field because {notReadReason}. You can type it from the plate.",
+  "mobile.assets.NameplatePanel.NameplatePanel.libraryLabel":
+    "Choose from Photos",
+  "mobile.assets.NameplatePanel.NameplatePanel.libraryLabel.2": "Choose photo",
+  "mobile.assets.NameplatePanel.NameplatePanel.note":
+    "Check each numbered field against the matching box on the photo.",
+  "mobile.assets.NameplatePanel.NameplatePanel.note.2":
+    "You cleared what Hum read. Fill in the fields from the photo.",
+  "mobile.assets.NameplatePanel.NameplatePanel.note.3":
+    "Reading the nameplate… Keep filling in the form. Hum only fills empty fields.",
+  "mobile.assets.NameplatePanel.NameplatePanel.note.4":
+    "{unreadable} Nothing was filled in.",
+  "mobile.assets.NameplatePanel.NameplatePanel.note.5":
+    "No connection. You can fill in the fields from the photo and add the asset on this phone.",
+  "mobile.assets.NameplatePanel.NameplatePanel.note.6":
+    "Hum doesn’t read photos at this site. Fill in the fields from the photo.",
+  "mobile.assets.NameplatePanel.NameplatePanel.note.7":
+    "This photo is too large to read. Take a new photo, choose a smaller one, or fill in the fields yourself.",
+  "mobile.assets.NameplatePanel.NameplatePanel.note.8":
+    "Hum couldn’t read the photo just now. Try again or fill in the fields yourself.",
+  "mobile.assets.NameplatePanel.NameplatePanel.note.9":
+    "Read the nameplate when you’re ready, or fill in the fields from the photo.",
+  "mobile.assets.NameplatePanel.NameplatePanel.accessibilityLabel":
+    "Nameplate photo",
+  "mobile.assets.NameplatePanel.NameplatePanel.label": "Photo mark {n}",
+  "mobile.assets.NameplatePanel.NameplatePanel":
+    "Also on the plate · not added",
+  "mobile.assets.NameplatePanel.NameplatePanel.label.2": "Stop reading",
+  "mobile.assets.NameplatePanel.NameplatePanel.label.3": "Clear what Hum read",
+  "mobile.assets.NameplatePanel.NameplatePanel.label.4": "Read the nameplate",
+  "mobile.assets.NameplatePanel.NameplatePanel.label.5": "Retake photo",
+  "mobile.assets.NameplatePanel.NameplatePanel.label.6": "Remove photo",
+  "mobile.assets.NameplatePanel.NameplatePanel.2":
+    "Start from a nameplate photo",
+  "mobile.assets.NameplatePanel.NameplatePanel.3":
+    "Get the whole plate, straight on, with no glare. You can also fill in the fields yourself.",
+  "mobile.assets.NameplatePanel.NameplatePanel.label.7": "Take photo",
+  "mobile.assets.NameplatePanel.NameplatePanel.4":
+    "Hum couldn’t open that photo. Choose another or fill in the fields yourself.",
+  "mobile.assets.NameplatePanel.NameplateCamera.accessibilityLabel":
+    "Captured nameplate photo",
+  "mobile.assets.NameplatePanel.NameplateCamera":
+    "Allow camera access to take a nameplate photo.",
+  "mobile.assets.NameplatePanel.NameplateCamera.label": "Open settings",
+  "mobile.assets.NameplatePanel.NameplateCamera.label.2": "Allow camera",
+  "mobile.assets.NameplatePanel.NameplateCamera.2":
+    "Hum couldn’t take that photo. Try again.",
+  "mobile.assets.NameplatePanel.NameplateCamera.3":
+    "Fit the whole plate in the frame. Straight on, no glare, held still.",
+  "mobile.assets.NameplatePanel.NameplateCamera.label.3": "Take photo",
+  "mobile.assets.NameplatePanel.NameplateCamera.label.4": "Use photo",
+  "mobile.assets.NameplatePanel.NameplateCamera.label.5": "Cancel",
+  "mobile.assets.NameplatePanel.NameplateCamera.label.6": "Retake",
+  "mobile.assets.NameplatePanel.NameplateCamera.label.7": "Turn torch off",
+  "mobile.assets.NameplatePanel.NameplateCamera.label.8": "Turn torch on",
+  "mobile.assets.copy.assetCopy.photoFailed": "Main photo didn’t load",
+  "mobile.assets.copy.assetCopy.photoRetry": "Try again",
+  "mobile.assets.copy.assetCopy.mainPhoto": "Main photo",
+  "mobile.assets.copy.assetCopy.chooseMainPhoto": "Choose main photo",
+  "mobile.assets.copy.assetCopy.changeMainPhoto": "Change main photo",
+  "mobile.assets.copy.assetCopy.useMainPhoto": "Use as main photo",
+  "mobile.assets.copy.assetCopy.clearMainPhoto": "Clear main photo",
+  "mobile.assets.copy.assetCopy.uploadMainPhoto": "Upload a photo",
+  "mobile.assets.copy.assetCopy.mainPhotoChosen": "Main photo saved",
+  "mobile.assets.copy.assetCopy.mainPhotoCleared": "Main photo cleared",
+  "mobile.assets.copy.assetCopy.loadingPhotos": "Loading photos…",
+  "mobile.assets.copy.assetCopy.noMainPhotoSources":
+    "No verified photos for this asset yet.",
+  "mobile.assets.copy.assetCopy.photoReadOnly":
+    "You can view this asset’s photo.",
+  "mobile.assets.copy.assetCopy.photoConnection":
+    "Connect to change the main photo.",
+  "mobile.assets.copy.assetCopy.photoChoicesFailed": "Photos didn’t load.",
+  "mobile.assets.copy.assetCopy.photoChoiceFailed":
+    "Main photo didn’t save. Try again.",
+  "mobile.assets.copy.assetCopy.name": "Name",
+  "mobile.assets.copy.assetCopy.code": "Code",
+  "mobile.assets.copy.assetCopy.none": "None",
+  "mobile.assets.copy.assetCopy.noType": "No type",
+  "mobile.assets.copy.assetCopy.type": "Asset type",
+  "mobile.assets.copy.assetCopy.typeFields": "{name} fields",
+  "mobile.assets.copy.assetCopy.nameplate": "Nameplate",
+  "mobile.assets.copy.assetCopy.basics": "Basics",
+  "mobile.assets.copy.assetCopy.section": "Assets",
+  "mobile.assets.copy.assetCopy.state": "Asset state",
+  "mobile.assets.copy.assetCopy.location": "Location",
+  "mobile.assets.copy.assetCopy.parent": "Parent asset",
+  "mobile.assets.copy.assetCopy.optionalParent": "Parent asset (optional)",
+  "mobile.assets.copy.assetCopy.pickLocation": "Choose location",
+  "mobile.assets.copy.assetCopy.pickParent": "Choose parent asset",
+  "mobile.assets.copy.assetCopy.findLocation": "Find a location",
+  "mobile.assets.copy.assetCopy.findParent": "Find a parent asset",
+  "mobile.assets.copy.assetCopy.noMatchingPlaces": "No matches.",
+  "mobile.assets.copy.assetCopy.placeUnavailable": "Location unavailable",
+  "mobile.assets.copy.assetCopy.place": "Place in the trees",
+  "mobile.assets.copy.assetCopy.children": "Child assets",
+  "mobile.assets.copy.assetCopy.childCount": "asset",
+  "mobile.assets.copy.assetCopy.childCount.2": "assets",
+  "mobile.assets.copy.assetCopy.childCount.3": "{n} child {value}",
+  "mobile.assets.copy.assetCopy.assetCount": "asset",
+  "mobile.assets.copy.assetCopy.assetCount.2": "assets",
+  "mobile.assets.copy.assetCopy.noChildren": "No child assets yet.",
+  "mobile.assets.copy.assetCopy.atLocation": "Assets directly on {name}",
+  "mobile.assets.copy.assetCopy.empty": "Nothing inside {name} yet.",
+  "mobile.assets.copy.assetCopy.edit": "Edit asset",
+  "mobile.assets.copy.assetCopy.actions": "Asset actions",
+  "mobile.assets.copy.assetCopy.newAsset": "New asset",
+  "mobile.assets.copy.assetCopy.newIn": "New asset in {name}",
+  "mobile.assets.copy.assetCopy.newChild": "Add child asset",
+  "mobile.assets.copy.assetCopy.add": "Add",
+  "mobile.assets.copy.assetCopy.addIn": "Add to {name}",
+  "mobile.assets.copy.assetCopy.save": "Save",
+  "mobile.assets.copy.assetCopy.blank":
+    "Give the asset a name so people can find it.",
+  "mobile.assets.copy.assetCopy.long": "Use 200 characters or fewer.",
+  "mobile.assets.copy.assetCopy.date":
+    "Enter a real date in YYYY-MM-DD format.",
+  "mobile.assets.copy.assetCopy.dateHint": "YYYY-MM-DD",
+  "mobile.assets.copy.assetCopy.removedFields": "Removed fields",
+  "mobile.assets.copy.assetCopy.removed": "Removed · Read-only",
+  "mobile.assets.copy.assetCopy.removedChoice": "Removed choice · Read-only",
+  "mobile.assets.copy.assetCopy.retired": "This retired asset is read-only.",
+  "mobile.assets.copy.assetCopy.typeUnavailable":
+    "Asset types haven’t been downloaded. Connect to use type fields.",
+  "mobile.assets.copy.assetCopy.unknownType": "Type unavailable on this phone",
+  "mobile.assets.copy.assetCopy.offline":
+    "Works with no signal. It uploads when you’re back online.",
+  "mobile.assets.copy.assetCopy.codeHelp":
+    "Only Hum’s server gives codes, so two phones never pick the same one.",
+  "mobile.assets.copy.nameplateLabels.make": "Make",
+  "mobile.assets.copy.nameplateLabels.model": "Model",
+  "mobile.assets.copy.nameplateLabels.serial_number": "Serial number",
+  "mobile.assets.copy.nameplateLabels.installed_on": "Installed",
+  "mobile.assets.copy.assetEditProblem.asset_place_missing":
+    "The place for this asset is no longer on this phone.",
+  "mobile.assets.copy.assetEditProblem.not_allowed":
+    "Your role doesn’t allow changing assets.",
+  "mobile.assets.copy.assetRefusal":
+    "Changed on another device at the same time. It waits for review.",
+  "mobile.assets.copy.assetRefusal.2": "You no longer belong to this site.",
+  "mobile.assets.copy.assetRefusal.3":
+    "This asset or its parent was retired before the change uploaded.",
+  "mobile.assets.copy.assetRefusal.4":
+    "The location or parent asset isn’t at this site any more.",
+  "mobile.assets.copy.assetRefusal.5":
+    "The selected asset type was archived before this change uploaded.",
+  "mobile.assets.copy.assetRefusal.6":
+    "One of the asset type fields was removed before this change uploaded.",
+  "mobile.assets.copy.assetRefusal.7":
+    "Not moved: someone moved it first. It shows where it is now.",
+  "mobile.assets.copy.assetRefusal.8":
+    "State not changed: someone changed it first.",
+  "mobile.assets.copy.assetRefusal.9":
+    "Not retired: its child assets changed before this uploaded.",
+  "mobile.assets.copy.assetRefusal.10": "Not restored: it was restored first.",
+  "mobile.assets.copy.assetRefusal.11":
+    "Not scored: someone scored it first. It shows their answers.",
+  "mobile.assets.copy.assetRefusal.12":
+    "Not moved: an asset can’t go inside one of its own child assets.",
+  "mobile.assets.copy.assetRefusal.13":
+    "Hum couldn’t save this asset change as it was entered.",
+  "mobile.assets.copy.lifecycleCopy.actions": "Asset actions",
+  "mobile.assets.copy.lifecycleCopy.edit": "Edit asset",
+  "mobile.assets.copy.lifecycleCopy.changeState": "Change state",
+  "mobile.assets.copy.lifecycleCopy.move": "Move to another place",
+  "mobile.assets.copy.lifecycleCopy.retire": "Retire asset",
+  "mobile.assets.copy.lifecycleCopy.stateTitle": "Asset state",
+  "mobile.assets.copy.lifecycleCopy.save": "Save",
+  "mobile.assets.copy.lifecycleCopy.stateHelp.in_service":
+    "Working and in use.",
+  "mobile.assets.copy.lifecycleCopy.stateHelp.out_of_service":
+    "Broken down or taken out of use for now. Its PMs pause until it’s back in service.",
+  "mobile.assets.copy.lifecycleCopy.stateHelp.in_storage":
+    "Kept for later and not in use. Its PMs pause too.",
+  "mobile.assets.copy.lifecycleCopy.now": "Now",
+  "mobile.assets.copy.lifecycleCopy.retireRow": "Retire…",
+  "mobile.assets.copy.lifecycleCopy.retireRowHelp":
+    "Left use for good. You give a reason and choose what happens to any child assets.",
+  "mobile.assets.copy.lifecycleCopy.retireOnlyManagers":
+    "Only a Manager or Admin can retire an asset.",
+  "mobile.assets.copy.lifecycleCopy.stateNote":
+    "Asset state is separate from condition. Condition comes from readings.",
+  "mobile.assets.copy.lifecycleCopy.reason": "Reason",
+  "mobile.assets.copy.lifecycleCopy.reasonOptional": "Reason (optional)",
+  "mobile.assets.copy.lifecycleCopy.reasonHelp":
+    "For In service, Out of service and In storage. Retiring always asks for a reason.",
+  "mobile.assets.copy.lifecycleCopy.stateSaved": "State saved on this phone",
+  "mobile.assets.copy.lifecycleCopy.moveTitle": "Move {name}",
+  "mobile.assets.copy.lifecycleCopy.moveHere": "Move here",
+  "mobile.assets.copy.lifecycleCopy.findPlace": "Find a location or asset",
+  "mobile.assets.copy.lifecycleCopy.hereNow": "Here now",
+  "mobile.assets.copy.lifecycleCopy.openPlace": "Open {name}",
+  "mobile.assets.copy.lifecycleCopy.moveChildCount": "No child assets",
+  "mobile.assets.copy.lifecycleCopy.newPath": "New path: {path}",
+  "mobile.assets.copy.lifecycleCopy.noPlaces": "No locations or assets match.",
+  "mobile.assets.copy.lifecycleCopy.movePath": "From {from} to {to}",
+  "mobile.assets.copy.lifecycleCopy.moveHistory":
+    "History stays with {name}. {from} and {to} both show the move.",
+  "mobile.assets.copy.lifecycleCopy.moveChildren": "moves",
+  "mobile.assets.copy.lifecycleCopy.moveChildren.2": "move",
+  "mobile.assets.copy.lifecycleCopy.moveChildren.3":
+    "Its {assetChildrenDescription} {value} with it.",
+  "mobile.assets.copy.lifecycleCopy.moved": "{name} moved to {place}.",
+  "mobile.assets.copy.lifecycleCopy.retireTitle": "Retire asset",
+  "mobile.assets.copy.lifecycleCopy.retireConfirm": "Retire",
+  "mobile.assets.copy.lifecycleCopy.retireIntro":
+    "{name} leaves use for good. Its record becomes read-only and stays in Hum with its history and audit trail. Nothing is deleted.",
+  "mobile.assets.copy.lifecycleCopy.itsChildren": "asset",
+  "mobile.assets.copy.lifecycleCopy.itsChildren.2": "assets",
+  "mobile.assets.copy.lifecycleCopy.itsChildren.3": "Its {n} child {value}",
+  "mobile.assets.copy.lifecycleCopy.moveUp": "Move them up to {place}",
+  "mobile.assets.copy.lifecycleCopy.moveUpHelp":
+    "They stay in use, directly in {place}. Each keeps its history.",
+  "mobile.assets.copy.lifecycleCopy.defaultTag": "Default",
+  "mobile.assets.copy.lifecycleCopy.retireToo": "Retire these too",
+  "mobile.assets.copy.lifecycleCopy.retireTooHelp":
+    "All {value} become read-only. That includes {name}, its {assetChildrenDescription}.",
+  "mobile.assets.copy.lifecycleCopy.retireTooHelp.2":
+    "All {value} become read-only, with the same reason.",
+  "mobile.assets.copy.lifecycleCopy.lateEntries":
+    "Readings or work saved offline that arrive after this go to the review queue, not onto the asset.",
+  "mobile.assets.copy.lifecycleCopy.retired": "{name} retired.",
+  "mobile.assets.copy.lifecycleCopy.restoreRow": "Restore to In storage",
+  "mobile.assets.copy.lifecycleCopy.restoreRowFoot":
+    "You give a reason. It comes back In storage, and the restore shows in Activity.",
+  "mobile.assets.copy.lifecycleCopy.restoreTitle": "Restore",
+  "mobile.assets.copy.lifecycleCopy.restoreConfirm": "Restore asset",
+  "mobile.assets.copy.lifecycleCopy.restoreIntro":
+    "{name} comes back as In storage, so nothing restarts by itself. Any PMs that ended stay ended and must be set up again.",
+  "mobile.assets.copy.lifecycleCopy.restoreTo": "Restore to",
+  "mobile.assets.copy.lifecycleCopy.restoreToHelp":
+    "A restored asset always comes back In storage.",
+  "mobile.assets.copy.lifecycleCopy.restoreNote":
+    "Goes in Activity and the audit trail.",
+  "mobile.assets.copy.lifecycleCopy.restored": "{name} restored to In storage.",
+  "mobile.assets.copy.lifecycleCopy.restoreParentFirst":
+    "Restore {parent} first. A child asset comes back only under a parent asset that is in use.",
+  "mobile.assets.copy.lifecycleCopy.openParent": "Open {parent}",
+  "mobile.assets.copy.lifecycleCopy.retiredOn": "Retired on {day} by {who}",
+  "mobile.assets.copy.lifecycleCopy.retiredBefore":
+    "This asset is retired and read-only.",
+  "mobile.assets.copy.lifecycleCopy.arrived": "today",
+  "mobile.assets.copy.lifecycleCopy.arrived.2": "on {day}",
+  "mobile.assets.copy.lifecycleCopy.arrived.3":
+    "Moved here from {from} {value} at {time} by {who}. Its history came with it.",
+  "mobile.assets.copy.lifecycleCopy.movedFrom": "Moved from {from} · {when}",
+  "mobile.assets.copy.lifecycleCopy.movedOut": "Moved out",
+  "mobile.assets.copy.lifecycleCopy.movedOutRow":
+    "→ {to} · {when} · {who} · Shows until {until}",
+  "mobile.assets.copy.lifecycleCopy.movedOutNote":
+    "Moved-out assets show here for 7 days. Their history went with them, and the move stays in Activity.",
+  "mobile.assets.copy.lifecycleCopy.details": "Details",
+  "mobile.assets.copy.lifecycleCopy.activity": "Activity",
+  "mobile.assets.copy.lifecycleCopy.today": "Today",
+  "mobile.assets.copy.criticalityCopy.criticality": "Criticality",
+  "mobile.assets.copy.criticalityCopy.scoreCriticality": "Score criticality",
+  "mobile.assets.copy.criticalityCopy.sheetTitle": "Criticality",
+  "mobile.assets.copy.criticalityCopy.save": "Save",
+  "mobile.assets.copy.criticalityCopy.levelTitle": "Criticality {level}",
+  "mobile.assets.copy.criticalityCopy.setsLevel":
+    "{question} {answer} sets the level",
+  "mobile.assets.copy.criticalityCopy.unscoredTitle": "Criticality not scored",
+  "mobile.assets.copy.criticalityCopy.unscoredBody":
+    "Nothing is blocked. Until someone answers the four questions, Hum treats {name} as C when it sets priority.",
+  "mobile.assets.copy.criticalityCopy.answerAll":
+    "Answer all four questions to set a level.",
+  "mobile.assets.copy.criticalityCopy.fromParent":
+    "{name} is a child asset of {parent}, so its answers start from {parent2}’s answers. Change any that differ.",
+  "mobile.assets.copy.criticalityCopy.fromType":
+    "{name} has no parent asset, so its answers start from the {type} type’s defaults.",
+  "mobile.assets.copy.criticalityCopy.tagType": "{type} default",
+  "mobile.assets.copy.criticalityCopy.tagParent": "From {parent}",
+  "mobile.assets.copy.criticalityCopy.tagChanged": "Changed by {name}",
+  "mobile.assets.copy.criticalityCopy.foot": "Changes go in the audit trail.",
+  "mobile.assets.copy.criticalityCopy.saved": "Criticality saved on this phone",
+  "mobile.assets.copy.criticalityCopy.scoredFirst":
+    "Someone scored it first. Close and reopen to see the latest answers.",
+  "mobile.assets.copy.criticalityCopy.previewFromType":
+    "Starts from the {type} type’s default answers. Score it after adding to change any.",
+  "mobile.assets.copy.criticalityCopy.previewFromParent":
+    "Starts from {parent}’s answers, because it’s a child asset. Score it after adding to change any.",
+  "mobile.assets.copy.criticalityCopy.previewNone":
+    "Starts Not scored: no parent asset and no type defaults. Hum treats it as C until someone scores it.",
+  "mobile.assets.copy.commandProblemText.asset_place_missing":
+    "That place is no longer on this phone. Choose another.",
+  "mobile.assets.copy.commandProblemText.asset_retired":
+    "This retired asset is read-only.",
+  "mobile.assets.copy.commandProblemText.asset_not_retired":
+    "It isn’t retired.",
+  "mobile.assets.copy.commandProblemText.asset_parent_retired":
+    "Its parent asset is retired. Restore the parent asset first.",
+  "mobile.assets.copy.commandProblemText.asset_move_cycle":
+    "An asset can’t go inside itself or one of its child assets.",
+  "mobile.assets.copy.commandProblemText.reason_blank":
+    "Give a reason so people know why.",
+  "mobile.assets.copy.commandProblemText.reason_too_long":
+    "Use 500 characters or fewer.",
+  "mobile.assets.copy.commandProblemText.not_allowed":
+    "Your role doesn’t allow this.",
+  "mobile.assets.nameplate-keep.keepNameplatePhoto.result.title":
+    "Nameplate photo",
+  "mobile.assets.picture.usePhotoSources.online.headers.authorization":
+    "Bearer {token}",
+  "mobile.assets.picture.AssetPicture.label": "Main photo of {name}",
+  "mobile.assets.picture.AssetPicture.leading.label": "Close",
+  "mobile.assets.pictures.keepPictures.headers.authorization": "Bearer {token}",
+  "mobile.audit.AuditTrailScreen.AuditTrailScreen.options.leading.label": "all",
+  "mobile.audit.api.auditApi.fileCall.res.headers.authorization":
+    "Bearer {token}",
+  "mobile.audit.copy.trail.title": "Audit trail",
+  "mobile.audit.copy.trail.back": "Manage",
+  "mobile.audit.copy.trail.subtitle":
+    "Every change at {site}: who, when, and the value before and after. Entries are kept for good and can’t be edited.",
+  "mobile.audit.copy.trail.entries": "entry",
+  "mobile.audit.copy.trail.entries.2": "entries",
+  "mobile.audit.copy.trail.asOf": "· as of {time}",
+  "mobile.audit.copy.trail.matches": "match",
+  "mobile.audit.copy.trail.matches.2": "matches",
+  "mobile.audit.copy.trail.search": "Find by code or name",
+  "mobile.audit.copy.trail.clearSearch": "Clear search",
+  "mobile.audit.copy.trail.loading": "Loading the audit trail",
+  "mobile.audit.copy.trail.loadingOlder": "Loading older entries",
+  "mobile.audit.copy.trail.olderFailed": "Couldn’t load older entries.",
+  "mobile.audit.copy.trail.tryAgain": "Try again",
+  "mobile.audit.copy.trail.end": "entry",
+  "mobile.audit.copy.trail.end.2": "entries",
+  "mobile.audit.copy.trail.end.3": "That’s all {plural} for these filters.",
+  "mobile.audit.copy.trail.lookFurther": "Look further back",
+  "mobile.audit.copy.trail.olderOffline":
+    "Older entries load when you’re back online.",
+  "mobile.audit.copy.trail.offlineLead": "No connection",
+  "mobile.audit.copy.trail.offlineBody":
+    "Showing entries loaded before {time}. New entries and Export come back when you’re online.",
+  "mobile.audit.copy.trail.offlineNothing":
+    "The audit trail loads when you’re back online. Nothing was lost; every entry is still kept.",
+  "mobile.audit.copy.trail.refreshFailed": "Couldn’t refresh activity.",
+  "mobile.audit.copy.trail.showingLoaded": "Showing what was loaded at {time}.",
+  "mobile.audit.copy.trail.errorTitle": "Couldn’t load the audit trail",
+  "mobile.audit.copy.trail.errorBody":
+    "Hum didn’t hear back from the server. Nothing was lost; every entry is still kept.",
+  "mobile.audit.copy.trail.emptyTitle": "No changes yet",
+  "mobile.audit.copy.trail.emptyBody":
+    "When someone adds or changes an asset, location, person’s roles or a setting at {site}, it shows here with the value before and after. Company-wide changes show here too.",
+  "mobile.audit.copy.trail.noMatchTitle": "No changes match these filters",
+  "mobile.audit.copy.trail.clearFilters": "Clear filters",
+  "mobile.audit.copy.trail.noHitsTitle": "No entries for “{q}”",
+  "mobile.audit.copy.trail.noHitsBody":
+    "Search looks at record codes and names. To find a person, use the Person filter.",
+  "mobile.audit.copy.trail.today": "Today",
+  "mobile.audit.copy.filters.date": "Date",
+  "mobile.audit.copy.filters.person": "Person",
+  "mobile.audit.copy.filters.record": "Record",
+  "mobile.audit.copy.filters.change": "Change",
+  "mobile.audit.copy.filters.source": "Source",
+  "mobile.audit.copy.filters.all": "All",
+  "mobile.audit.copy.filters.anyone": "Anyone",
+  "mobile.audit.copy.filters.allRecords": "All records",
+  "mobile.audit.copy.filters.allChanges": "All changes",
+  "mobile.audit.copy.filters.allSources": "All sources",
+  "mobile.audit.copy.filters.done": "Done",
+  "mobile.audit.copy.filters.clear": "Clear {label}",
+  "mobile.audit.copy.filters.sources": "All",
+  "mobile.audit.copy.filters.sources.2": "{length} sources",
+  "mobile.audit.copy.filters.ranges.any": "Any time",
+  "mobile.audit.copy.filters.ranges.today": "Today",
+  "mobile.audit.copy.filters.ranges.week": "Last 7 days",
+  "mobile.audit.copy.filters.ranges.month": "Last 30 days",
+  "mobile.audit.copy.filters.rangePhrase.today": "today",
+  "mobile.audit.copy.filters.rangePhrase.week": "in the last 7 days",
+  "mobile.audit.copy.filters.rangePhrase.month": "in the last 30 days",
+  "mobile.audit.copy.noMatchSentence": " or ",
+  "mobile.audit.copy.noMatchSentence.2":
+    "No {join} has made changes at {site}{value}.",
+  "mobile.audit.copy.noMatchSentence.bits": "by {person}",
+  "mobile.audit.copy.noMatchSentence.bits.2": "to {toLowerCase}",
+  "mobile.audit.copy.noMatchSentence.bits.3": "on {record}",
+  "mobile.audit.copy.noMatchSentence.3": "Nothing at {site} matches.",
+  "mobile.audit.copy.noMatchSentence.4": "No changes {join}.",
+  "mobile.audit.copy.entry.title": "Entry",
+  "mobile.audit.copy.entry.back": "Back",
+  "mobile.audit.copy.entry.who": "Who",
+  "mobile.audit.copy.entry.when": "When",
+  "mobile.audit.copy.entry.source": "Source",
+  "mobile.audit.copy.entry.reason": "Reason",
+  "mobile.audit.copy.entry.record": "Record",
+  "mobile.audit.copy.entry.madeOffline": "Made offline",
+  "mobile.audit.copy.entry.companyWide": "Company-wide",
+  "mobile.audit.copy.entry.company": "{role} (company)",
+  "mobile.audit.copy.entry.roleThen": "{role} at {site} when this happened",
+  "mobile.audit.copy.entry.received": "Received by Hum {when}",
+  "mobile.audit.copy.entry.clockAhead":
+    "Device clock was ahead; showing when Hum received it.",
+  "mobile.audit.copy.entry.lock":
+    "Entries can’t be edited or deleted. Every entry is in the export.",
+  "mobile.audit.copy.entry.was": "Was",
+  "mobile.audit.copy.entry.now": "Now",
+  "mobile.audit.copy.entry.alreadyInHum": "Already in Hum",
+  "mobile.audit.copy.entry.entered": "Entered",
+  "mobile.audit.copy.entry.empty": "Empty",
+  "mobile.audit.copy.entry.showFull": "Show full value",
+  "mobile.audit.copy.entry.moreFields": "more field",
+  "mobile.audit.copy.entry.moreFields.2": "more fields",
+  "mobile.audit.copy.entry.open": "Open {name}",
+  "mobile.audit.copy.activity.activity": "Activity",
+  "mobile.audit.copy.activity.count": "Activity · {grouped}",
+  "mobile.audit.copy.activity.all": "All",
+  "mobile.audit.copy.activity.kinds": "Kind of change",
+  "mobile.audit.copy.activity.onPhone": "On this phone, not sent yet",
+  "mobile.audit.copy.activity.inHum": "In Hum · as of {time}",
+  "mobile.audit.copy.activity.queuedNote":
+    "Goes into the audit trail when Hum receives it.",
+  "mobile.audit.copy.activity.review": "Review in Conflict Inbox",
+  "mobile.audit.copy.activity.reviewLater":
+    "The Conflict Inbox is coming in a later version.",
+  "mobile.audit.copy.activity.openTrail": "Open in audit trail",
+  "mobile.audit.copy.activity.noCache":
+    "Activity shows once this phone has opened it with a connection. Changes made on this phone show above.",
+  "mobile.audit.copy.activity.noKindTitle": "No changes of this kind",
+  "mobile.audit.copy.activity.noKind":
+    "No {toLowerCase} have been made on {name}. They show here when they are.",
+  "mobile.audit.copy.activity.noKind.2":
+    "{name} hasn’t changed state or moved. Changes show here when it does.",
+  "mobile.audit.copy.activity.noKind.3":
+    "No flags have been raised on {name}. They show here when they are.",
+  "mobile.audit.copy.activity.noKind.4":
+    "No conflicts have been settled on {name}. They show here when they are.",
+  "mobile.audit.copy.activity.noKind.5":
+    "{name}’s roles and access haven’t changed. Changes show here when they do.",
+  "mobile.audit.copy.activity.noKind.6":
+    "No {toLowerCase} changes on {name} yet. They show here when they happen.",
+  "mobile.audit.copy.activity.showAll": "Show all activity",
+  "mobile.audit.copy.local.added": "Added",
+  "mobile.audit.copy.local.edited": "Edited",
+  "mobile.audit.copy.local.removed": "Removed",
+  "mobile.audit.copy.local.state": "State changed",
+  "mobile.audit.copy.local.moved": "Moved",
+  "mobile.audit.copy.local.retired": "Retired",
+  "mobile.audit.copy.local.restored": "Restored",
+  "mobile.audit.copy.local.priority": "Priority changed",
+  "mobile.audit.copy.local.fields.name": "Name",
+  "mobile.audit.copy.local.fields.code": "Code",
+  "mobile.audit.copy.local.fields.make": "Make",
+  "mobile.audit.copy.local.fields.model": "Model",
+  "mobile.audit.copy.local.fields.serial_number": "Serial number",
+  "mobile.audit.copy.local.fields.installed_on": "Installed",
+  "mobile.audit.copy.local.fields.asset_type_id": "Asset type",
+  "mobile.audit.copy.local.fields.field_values": "Type fields",
+  "mobile.audit.copy.local.fields.parent_id": "Parent",
+  "mobile.audit.copy.local.fields.location_id": "Location",
+  "mobile.audit.copy.local.fields.state": "Asset state",
+  "mobile.audit.copy.local.fields.criticality": "Criticality",
+  "mobile.audit.copy.local.fields.reason": "Reason",
+  "mobile.audit.copy.local.fields.priority": "Priority",
+  "mobile.audit.copy.local.changedValues": "Changed",
+  "mobile.audit.copy.exporting.action": "Export",
+  "mobile.audit.copy.exporting.title": "Export audit trail",
+  "mobile.audit.copy.exporting.body":
+    "A CSV file with every entry that matches your filters. Entries stay in Hum after you export.",
+  "mobile.audit.copy.exporting.largeBody":
+    "This is a large export, so Hum prepares it in the background. You can keep working or leave this page; you’ll get a download link here when the file is ready. Entries stay in Hum after you export.",
+  "mobile.audit.copy.exporting.summary": "None",
+  "mobile.audit.copy.exporting.summary.2":
+    "Site: {site}\nFilters: {value}\nEntries: {grouped}",
+  "mobile.audit.copy.exporting.rowFields": ", Email",
+  "mobile.audit.copy.exporting.rowFields.2":
+    "Each row has: When made (site time and UTC), Received by Hum, Made offline, Company-wide, Source, Run, Who and their role at the time{value}, Record code and name, Change, Field, Was, Now, AI decision, Reason.",
+  "mobile.audit.copy.exporting.timeZone":
+    "Times are in {zone}, with UTC alongside in each row.",
+  "mobile.audit.copy.exporting.cancel": "Cancel",
+  "mobile.audit.copy.exporting.now": "entry",
+  "mobile.audit.copy.exporting.now.2": "entries",
+  "mobile.audit.copy.exporting.now.3": "Export {plural}",
+  "mobile.audit.copy.exporting.prepare": "entry",
+  "mobile.audit.copy.exporting.prepare.2": "entries",
+  "mobile.audit.copy.exporting.prepare.3": "Prepare {plural}",
+  "mobile.audit.copy.exporting.preparingChip": "Preparing export…",
+  "mobile.audit.copy.exporting.preparingTitle": "entry",
+  "mobile.audit.copy.exporting.preparingTitle.2": "entries",
+  "mobile.audit.copy.exporting.preparingTitle.3":
+    "Preparing your export of {plural}",
+  "mobile.audit.copy.exporting.preparingBody":
+    "Started {time}. You can keep working or leave this page; we’ll tell you when it’s ready.",
+  "mobile.audit.copy.exporting.readyTitle": "Your export is ready",
+  "mobile.audit.copy.exporting.readyBody": "entry",
+  "mobile.audit.copy.exporting.readyBody.2": "entries",
+  "mobile.audit.copy.exporting.readyBody.3": "{plural} · CSV · {time}",
+  "mobile.audit.copy.exporting.download": "Download CSV",
+  "mobile.audit.copy.exporting.downloadAgain": "Download again",
+  "mobile.audit.copy.exporting.downloadOffline":
+    "Download when you’re back online",
+  "mobile.audit.copy.exporting.readyBanner": "Audit trail export is ready",
+  "mobile.audit.copy.exporting.readyAction": "Download",
+  "mobile.audit.copy.exporting.dismiss": "Dismiss",
+  "mobile.audit.copy.exporting.failedTitle": "Couldn’t prepare the export",
+  "mobile.audit.copy.exporting.failedBody":
+    "Nothing was lost; every entry is still kept.",
+  "mobile.audit.copy.exporting.expiredTitle": "This download has expired",
+  "mobile.audit.copy.exporting.expiredBody":
+    "Prepare it again with the same filters.",
+  "mobile.audit.copy.exporting.prepareAgain": "Prepare again",
+  "mobile.audit.copy.exporting.couldNotStart":
+    "Hum didn’t hear back from the server, so nothing was exported. Try again when you’re online.",
+  "mobile.audit.copy.exporting.ok": "OK",
+  "mobile.audit.local.valueText": "Yes",
+  "mobile.audit.local.valueText.2": "No",
+  "mobile.audit.local.describe.fields.now": "Priority {to}",
+  "mobile.audit.model.entryWho": "Hum",
+  "mobile.audit.model.kindChips.label": "All",
+  "mobile.audit.share-csv.shareAuditCsv.dialogTitle": "Export audit trail",
+  "mobile.audit.ui.monoFields": "Code",
+  "mobile.audit.ui.monoFields.2": "Serial number",
+  "mobile.audit.ui.WasNow.was": "Hum",
+  "mobile.audit.ui.WasNow.decision": "confirmed as read",
+  "mobile.audit.ui.WasNow.decision.2": "typed, not read",
+  "mobile.audit.ui.Chip.label": "Clear {label}",
+  "mobile.audit.ui.EntryScreen": "Also added",
+  "mobile.auth.api.apiCaller.res.headers.authorization": "Bearer {token}",
+  "mobile.auth.copy.changes": "1 change",
+  "mobile.auth.copy.changes.2": "{n} changes",
+  "mobile.auth.copy.signIn.title": "Hum",
+  "mobile.auth.copy.signIn.title.2": "Sign in to {value}",
+  "mobile.auth.copy.signIn.help": "Use the email your admin added you with.",
+  "mobile.auth.copy.signIn.signedOut":
+    "You signed out. Sign in again when you’re ready.",
+  "mobile.auth.copy.signIn.alreadySetUp":
+    "This server is already set up. Sign in instead.",
+  "mobile.auth.copy.signIn.footer":
+    "New to Hum? Ask your admin for an invite link.",
+  "mobile.auth.copy.signIn.email": "Email",
+  "mobile.auth.copy.signIn.password": "Password",
+  "mobile.auth.copy.signIn.passwordPlaceholder": "Required",
+  "mobile.auth.copy.signIn.showPassword": "Show password",
+  "mobile.auth.copy.signIn.forgot": "Forgot password?",
+  "mobile.auth.copy.signIn.primary": "Sign in",
+  "mobile.auth.copy.signIn.loading": "Signing in…",
+  "mobile.auth.copy.signIn.wrongDetails":
+    "That email and password don’t match. Check both and try again.",
+  "mobile.auth.copy.signIn.paused.title": "Sign-in is paused",
+  "mobile.auth.copy.signIn.paused.body":
+    "Too many wrong tries. Wait 15 minutes, or try again after your admin unlocks sign-in.",
+  "mobile.auth.copy.signIn.paused.retry": "Try again",
+  "mobile.auth.copy.signIn.noConnection.title": "No connection",
+  "mobile.auth.copy.signIn.noConnection.body":
+    "Signing in needs signal or Wi-Fi the first time on this phone. After that, Hum opens without signal.",
+  "mobile.auth.copy.server.label": "Server",
+  "mobile.auth.copy.server.humCloud": "Hum Cloud",
+  "mobile.auth.copy.server.change": "Change",
+  "mobile.auth.copy.server.androidRow": "Server: {name}",
+  "mobile.auth.copy.server.spokenRow": "Server: {name}. Change",
+  "mobile.auth.copy.server.address": "Server address",
+  "mobile.auth.copy.server.help":
+    "For a company that runs Hum on its own server. Your admin has the address. You type it once on this phone.",
+  "mobile.auth.copy.server.useHumCloud": "Use Hum Cloud",
+  "mobile.auth.copy.server.inviteFooter":
+    "Have an invite link? Open it on this phone and the server fills in for you.",
+  "mobile.auth.copy.server.unreachable":
+    "Hum can’t find a server at {address}. Check the address with your admin.",
+  "mobile.auth.copy.server.insecure":
+    "Hum can’t connect securely to {address}. Check the address with your admin.",
+  "mobile.auth.copy.server.badAddress":
+    "Type the address your admin gave you, like hum.yourcompany.com.",
+  "mobile.auth.copy.forgotPassword.title": "Forgot your password?",
+  "mobile.auth.copy.forgotPassword.body":
+    "Ask your admin for a reset link. They copy it from People & roles and send it to you. The link works once, for 24 hours.",
+  "mobile.auth.copy.forgotPassword.back": "Back to sign in",
+  "mobile.auth.copy.forgotPassword.note":
+    "When your site has email set up, Hum sends reset links for you.",
+  "mobile.auth.copy.sessionEnded.title": "Your session ended",
+  "mobile.auth.copy.sessionEnded.body":
+    "This phone hasn’t connected to Hum for 30 days. Sign in to {organisation} again to carry on.",
+  "mobile.auth.copy.sessionEnded.queuedChip": "Queued · {n}",
+  "mobile.auth.copy.sessionEnded.queuedBody": "is",
+  "mobile.auth.copy.sessionEnded.queuedBody.2": "are",
+  "mobile.auth.copy.sessionEnded.queuedBody.3":
+    "{changes} {value} safe on this phone. They upload as soon as you sign in.",
+  "mobile.auth.copy.sessionEnded.notYou": "Not {firstName}?",
+  "mobile.auth.copy.sessionEnded.differentEmail":
+    "Sign in with a different email.",
+  "mobile.auth.copy.signOut.title": "hasn’t",
+  "mobile.auth.copy.signOut.title.2": "haven’t",
+  "mobile.auth.copy.signOut.title.3": "{changes} {value} uploaded yet",
+  "mobile.auth.copy.signOut.body":
+    "They stay on this phone and upload when you sign in here again. Nobody else who signs in on this phone sees them.",
+  "mobile.auth.copy.signOut.confirm": "Sign out",
+  "mobile.auth.copy.signOut.cancel": "Cancel",
+  "mobile.auth.copy.noSite.title": "You don’t belong to a site yet",
+  "mobile.auth.copy.noSite.body":
+    "Ask your admin to add you to a site, then sign in again.",
+  "mobile.auth.copy.firstRun.stepOf": "Step {n} of 3",
+  "mobile.auth.copy.firstRun.noConnection.title": "No connection",
+  "mobile.auth.copy.firstRun.noConnection.body":
+    "Setting up Hum needs a connection. Check Wi-Fi or the network, then try again.",
+  "mobile.auth.copy.firstRun.back": "Back",
+  "mobile.auth.copy.firstRun.next": "Continue",
+  "mobile.auth.copy.firstRun.steps.title": "Set up Hum",
+  "mobile.auth.copy.firstRun.steps.intro":
+    "This server is new. Create your organisation, your admin login and your first site.",
+  "mobile.auth.copy.firstRun.steps.footer":
+    "Joining a company that already uses Hum? Ask your admin for an invite link.",
+  "mobile.auth.copy.firstRun.steps.title.2": "Create your admin login",
+  "mobile.auth.copy.firstRun.steps.intro.2":
+    "You’ll be the first Admin of {organisation}. You can invite everyone else later.",
+  "mobile.auth.copy.firstRun.steps.title.3": "Add your first site",
+  "mobile.auth.copy.firstRun.steps.intro.3":
+    "A site is one plant or facility, with its own assets, storerooms, crews, time zone and currency. You can add more sites later.",
+  "mobile.auth.copy.firstRun.organisation": "Organisation name",
+  "mobile.auth.copy.firstRun.organisationPlaceholder":
+    "For example, Northfield Foods",
+  "mobile.auth.copy.firstRun.organisationHelp":
+    "The company using Hum. Every site and person sits inside it.",
+  "mobile.auth.copy.firstRun.units": "Units",
+  "mobile.auth.copy.firstRun.unitNames.us": "US",
+  "mobile.auth.copy.firstRun.unitNames.metric": "Metric",
+  "mobile.auth.copy.firstRun.unitsHelp":
+    "Sets starter asset type units (in, psi, °F or mm, bar, °C). You can change any field’s unit later.",
+  "mobile.auth.copy.firstRun.name": "Name",
+  "mobile.auth.copy.firstRun.namePlaceholder": "Your full name",
+  "mobile.auth.copy.firstRun.email": "Email",
+  "mobile.auth.copy.firstRun.password": "Password",
+  "mobile.auth.copy.firstRun.passwordHelp":
+    "At least 12 characters. Hum checks it against lists of leaked passwords.",
+  "mobile.auth.copy.firstRun.siteName": "Site name",
+  "mobile.auth.copy.firstRun.siteNamePlaceholder":
+    "For example, Dallas Plant 02",
+  "mobile.auth.copy.firstRun.siteNameInlinePlaceholder": "Dallas Plant 02",
+  "mobile.auth.copy.firstRun.siteCode": "Short code",
+  "mobile.auth.copy.firstRun.siteCodePlaceholder": "D02",
+  "mobile.auth.copy.firstRun.siteCodeHelp":
+    "Shown on the site chip at the top of the app. 2 to 4 characters.",
+  "mobile.auth.copy.firstRun.timeZone": "Time zone",
+  "mobile.auth.copy.firstRun.currency": "Currency",
+  "mobile.auth.copy.firstRun.fromPhone":
+    "Filled in from this phone. Change them if the site is somewhere else.",
+  "mobile.auth.copy.firstRun.choose": "Choose",
+  "mobile.auth.copy.firstRun.find": "Find a {toLowerCase}",
+  "mobile.auth.copy.firstRun.use": "Use “{value}”",
+  "mobile.auth.copy.firstRun.create": "Create organisation and site",
+  "mobile.auth.copy.firstRun.creating": "Creating {organisation}…",
+  "mobile.auth.copy.firstRun.done": "{organisation} and {site} are set up.",
+  "mobile.auth.copy.firstRun.problems.blank.organisation_name":
+    "Enter the organisation name.",
+  "mobile.auth.copy.firstRun.problems.blank.admin_name": "Enter your name.",
+  "mobile.auth.copy.firstRun.problems.blank.admin_email": "Enter your email.",
+  "mobile.auth.copy.firstRun.problems.blank.admin_password":
+    "Enter a password.",
+  "mobile.auth.copy.firstRun.problems.blank.site_name": "Enter the site name.",
+  "mobile.auth.copy.firstRun.problems.blank.site_code": "Enter a short code.",
+  "mobile.auth.copy.firstRun.problems.blank.site_time_zone":
+    "Choose a time zone from the list.",
+  "mobile.auth.copy.firstRun.problems.blank.site_currency":
+    "Choose a currency.",
+  "mobile.auth.copy.firstRun.problems.tooLong": "Use 200 characters or fewer.",
+  "mobile.auth.copy.firstRun.problems.badEmail":
+    "Enter a full email address, with an @.",
+  "mobile.auth.copy.firstRun.problems.passwordTooShort":
+    "Use at least 12 characters.",
+  "mobile.auth.copy.firstRun.problems.passwordTooLong":
+    "Use 1,000 characters or fewer.",
+  "mobile.auth.copy.firstRun.problems.passwordLeaked":
+    "This password is on a list of leaked passwords, so anyone could guess it. Choose a different one.",
+  "mobile.auth.copy.firstRun.problems.badCode":
+    "Use 2–4 letters, numbers or hyphens.",
+  "mobile.auth.copy.firstRun.problems.badTimeZone":
+    "Choose a time zone from the list.",
+  "mobile.auth.copy.firstRun.problems.badCurrency": "Choose a currency.",
+  "mobile.auth.copy.firstRun.problems.badUnits": "Choose US or metric.",
+  "mobile.auth.copy.firstRun.problems.failed":
+    "Hum couldn’t set up this phone. Try again.",
+  "mobile.auth.copy.chooseSite.title": "Choose a site",
+  "mobile.auth.copy.chooseSite.help":
+    "You belong to {sites} sites at {organisation}. You can switch later by tapping the site code at the top.",
+  "mobile.auth.copy.chooseSite.lastOpened": "Last opened",
+  "mobile.auth.copy.chooseSite.signedInAs": "Signed in as {email}",
+  "mobile.auth.copy.chooseSite.signOut": "Sign out",
+  "mobile.auth.first-run.timeZoneLabel": "Central Time (Chicago)",
+  "mobile.documents.DocumentForms.UploadDocumentForm.pick":
+    "Choose a file that contains data.",
+  "mobile.documents.DocumentForms.UploadDocumentForm.pick.2":
+    "Couldn’t choose a file.",
+  "mobile.documents.DocumentForms.UploadDocumentForm.upload":
+    "You no longer have permission to upload this document.",
+  "mobile.documents.DocumentForms.UploadDocumentForm.label": "Change photo",
+  "mobile.documents.DocumentForms.UploadDocumentForm.label.2": "Choose photo",
+  "mobile.documents.DocumentForms.UploadDocumentForm.label.3": "Change file",
+  "mobile.documents.DocumentForms.UploadDocumentForm.label.4": "Choose file",
+  "mobile.documents.DocumentForms.UploadDocumentForm.label.5": "Title",
+  "mobile.documents.DocumentForms.UploadDocumentForm": "Preparing upload…",
+  "mobile.documents.DocumentForms.UploadDocumentForm.2":
+    "Uploading · {percent}%",
+  "mobile.documents.DocumentForms.DocumentNoteForm.submit":
+    "You no longer have permission to send this note.",
+  "mobile.documents.DocumentForms.DocumentNoteForm.submit.2":
+    "Couldn’t send note. Your note is still here.",
+  "mobile.documents.DocumentForms.DocumentNoteForm.label":
+    "What needs to change?",
+  "mobile.documents.DocumentForms.DocumentNoteForm.label.2": "Cancel",
+  "mobile.documents.DocumentForms.DocumentNoteForm.label.3": "Sending…",
+  "mobile.documents.DocumentForms.DocumentNoteForm.label.4": "Send note",
+  "mobile.documents.DocumentViewer.DocumentViewer.downloadAction.label":
+    "Downloading…",
+  "mobile.documents.DocumentViewer.DocumentViewer.label": "Zoom out",
+  "mobile.documents.DocumentViewer.DocumentViewer.label.2": "Zoom in",
+  "mobile.documents.DocumentViewer.DocumentViewer.label.3": "Fit",
+  "mobile.documents.DocumentViewer.DocumentViewer.text":
+    "Couldn’t download file.",
+  "mobile.documents.DocumentViewer.DocumentViewer":
+    "Download to open this file type.",
+  "mobile.documents.DocumentViewer.DocumentViewer.text.2":
+    "Couldn’t open file.",
+  "mobile.documents.DocumentViewer.DocumentViewer.accessibilityLabel":
+    "Document image",
+  "mobile.documents.DocumentViewer.DocumentViewer.accessibilityLabel.2":
+    "PDF preview",
+  "mobile.documents.DocumentViewer.DocumentViewer.accessibilityLabel.3":
+    "Loading preview",
+  "mobile.documents.DocumentViewer.DocumentViewer.2": "Page {page} of {pages}",
+  "mobile.documents.DocumentViewer.DocumentViewer.label.4": "Previous page",
+  "mobile.documents.DocumentViewer.DocumentViewer.label.5": "Next page",
+  "mobile.documents.DocumentsEntry.RecordDocuments.archive":
+    "Archive document?",
+  "mobile.documents.DocumentsEntry.RecordDocuments.archive.2":
+    "It will leave everyday views. Version history is retained.",
+  "mobile.documents.DocumentsEntry.RecordDocuments.archive.text": "Cancel",
+  "mobile.documents.DocumentsEntry.RecordDocuments.archive.onPress":
+    "Couldn’t archive document.",
+  "mobile.documents.DocumentsEntry.RecordDocuments.archive.onPress.2":
+    "Check your connection and try again.",
+  "mobile.documents.DocumentsEntry.RecordDocuments.content.text":
+    "Couldn’t refresh documents. Showing the last list.",
+  "mobile.documents.DocumentsEntry.RecordDocuments.content.text.2":
+    "Couldn’t load documents. Check your connection and try again.",
+  "mobile.documents.DocumentsEntry.RecordDocuments.content.accessibilityLabel":
+    "Loading documents",
+  "mobile.documents.DocumentsEntry.RecordDocuments.content.text.3":
+    "Couldn’t load document.",
+  "mobile.documents.DocumentsEntry.RecordDocuments.content.accessibilityLabel.2":
+    "Loading document",
+  "mobile.documents.DocumentsEntry.RecordDocuments.content.title":
+    "Version {number}",
+  "mobile.documents.DocumentsEntry.RecordDocuments.content.trailing": "Newest",
+  "mobile.documents.DocumentsEntry.RecordDocuments.content":
+    "{title} · v{number}",
+  "mobile.documents.DocumentsEntry.RecordDocuments.content.onSaved":
+    "Note sent",
+  "mobile.documents.DocumentsEntry.RecordDocuments.content.2": "Archived",
+  "mobile.documents.DocumentsEntry.RecordDocuments.content.text.4":
+    "Couldn’t refresh document.",
+  "mobile.documents.DocumentsEntry.RecordDocuments.content.3":
+    "{created_by_name} · v{version_number}",
+  "mobile.documents.DocumentsEntry.RecordDocuments.leading.label": "Back",
+  "mobile.documents.WorkOrderDocuments.WorkOrderDocumentsEntry.leading.label":
+    "Back",
+  "mobile.documents.WorkOrderDocuments.ReadingListScreen.accessibilityLabel":
+    "Loading documents",
+  "mobile.documents.WorkOrderDocuments.RowScreen.archive": "Archive document?",
+  "mobile.documents.WorkOrderDocuments.RowScreen.archive.2":
+    "It will leave everyday views. Version history is retained.",
+  "mobile.documents.WorkOrderDocuments.RowScreen.archive.text": "Cancel",
+  "mobile.documents.WorkOrderDocuments.RowScreen.archive.onPress":
+    "Couldn’t archive document. Check your connection and try again.",
+  "mobile.documents.WorkOrderDocuments.RowScreen.text":
+    "Couldn’t load document.",
+  "mobile.documents.WorkOrderDocuments.RowScreen.accessibilityLabel":
+    "Loading document",
+  "mobile.documents.WorkOrderDocuments.RowScreen.status.text":
+    "v{number} waiting for approval",
+  "mobile.documents.api.documentsApi.headers.authorization": "Bearer {token}",
+  "mobile.documents.model.documentCopy.documents": "Documents",
+  "mobile.documents.model.documentCopy.technical": "Technical documents",
+  "mobile.documents.model.documentCopy.add": "Add technical document",
+  "mobile.documents.model.documentCopy.empty": "No technical documents yet",
+  "mobile.documents.model.documentCopy.connection": "Connection needed",
+  "mobile.documents.model.documentCopy.onlineOnly": "Online only",
+  "mobile.documents.model.documentCopy.retry": "Try again",
+  "mobile.documents.model.documentCopy.needsUpdate": "Needs update",
+  "mobile.documents.model.documentCopy.download": "Download",
+  "mobile.documents.model.documentCopy.history": "Version history",
+  "mobile.documents.model.documentCopy.replace": "Upload new version",
+  "mobile.documents.model.documentCopy.archive": "Archive document",
+  "mobile.documents.model.documentCopy.upload": "Upload",
+  "mobile.documents.model.documentCopy.uploadError":
+    "Upload failed. Your file and title are still here.",
+  "mobile.documents.model.documentCopy.tooLarge":
+    "File is too large. File size limit: {fileSizeText}.",
+  "mobile.documents.model.documentCopy.limit":
+    "File size limit: {fileSizeText}",
+  "mobile.documents.model.groupTitles.asset": "On this asset",
+  "mobile.documents.model.groupTitles.parent": "Parent assets",
+  "mobile.documents.model.groupTitles.asset_type": "Asset type",
+  "mobile.documents.model.groupTitles.location": "Location",
+  "mobile.documents.phone-copies.phoneCopies.keep.headers.authorization":
+    "Bearer {token}",
+  "mobile.documents.ui.monoFamily": "JetBrainsMono",
+  "mobile.documents.ui.DocumentMeta.loader": "ExpoFontLoader",
+  "mobile.documents.ui.DocumentProblem.label": "Try again",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.entry":
+    "Instructions and documents",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.instructions":
+    "Work instructions",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.technical":
+    "Technical documents",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.emptyInstructions":
+    "No work instructions yet",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.emptyTechnical":
+    "No technical documents yet",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.add":
+    "Add work instruction",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.safety":
+    "Safety procedure",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.onPhone":
+    "On this phone",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.failed":
+    "Couldn't save to this phone. Try again.",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.deviceFull":
+    "Not enough space on this phone to keep this file.",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.connection":
+    "Connection needed",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.approve":
+    "Approve v{number}",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.use":
+    "Use v{number}",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.useTitle":
+    "Use v{number} on {code}?",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.useBody":
+    "People on {code} will open v{to} instead of v{from}. If work starts first, it keeps v{from2}.",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.keepVersion":
+    "Keep v{number}",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.issuedWith":
+    "Issued with work order · v{number}",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.waitingVersion":
+    "Version {number}",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.keepOnPhones":
+    "Keep on phones",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.started":
+    "Work started on {code}, so it keeps v{number}.",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.changed":
+    "Someone changed this work order since you opened it. Close and try again.",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.offlineLead":
+    "No connection.",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.offlineBody":
+    "Showing what this phone saved. You can approve, switch versions, keep files on phones and add instructions when you're back online.",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.loadError":
+    "Couldn’t load documents. Check your connection and try again.",
+  "mobile.documents.work-order-documents.workOrderDocumentsCopy.refreshError":
+    "Couldn’t refresh documents. Showing what this phone saved.",
+  "mobile.documents.work-order-documents.useVersionProblem":
+    "You no longer have permission to change this version.",
+  "mobile.documents.work-order-documents.useVersionProblem.2":
+    "Couldn’t change the version. Check your connection and try again.",
+  "mobile.documents.work-order-documents.approveProblem":
+    "You no longer have permission to approve this version.",
+  "mobile.documents.work-order-documents.approveProblem.2":
+    "Couldn’t approve. Check your connection and try again.",
+  "mobile.documents.work-order-documents.keepProblem":
+    "You no longer have permission to change Keep on phones.",
+  "mobile.documents.work-order-documents.keepProblem.2":
+    "Couldn’t change Keep on phones. Check your connection and try again.",
+  "mobile.documents.work-order-documents.technicalGroupTitle": "From {name}",
+  "mobile.documents.work-order-documents.technicalGroupTitle.2":
+    "From asset type {name}",
+  "mobile.documents.work-order-documents.technicalGroupTitle.3":
+    "From location {name}",
+  "mobile.flags.FlagsScreen.SyncNote.text": "Needs review",
+  "mobile.flags.FlagsScreen.SyncNote.text.2": "Saved on device",
+  "mobile.flags.FlagsScreen.SyncNote.text.3": "Uploading",
+  "mobile.flags.FlagsScreen.SyncNote.text.4": "Queued",
+  "mobile.flags.FlagsScreen.AddForm.add":
+    "Check {name} before adding the asset.",
+  "mobile.flags.FlagsScreen.AddForm.add.2": "Check the asset fields.",
+  "mobile.flags.FlagsScreen.AddForm.label.make": "Make",
+  "mobile.flags.FlagsScreen.AddForm.label.model": "Model",
+  "mobile.flags.FlagsScreen.AddForm.label.serial_number": "Serial number",
+  "mobile.flags.FlagsScreen.AddForm.label.installed_on": "Installed",
+  "mobile.flags.FlagsScreen.AddForm.options.label": "Yes",
+  "mobile.flags.FlagsScreen.AddForm.options.label.2": "No",
+  "mobile.flags.FlagsScreen.AddForm.label": "Confirm and add asset",
+  "mobile.flags.api.flagPhotoSource.headers.authorization": "Bearer {token}",
+  "mobile.flags.copy.flagCopy.flagEquipment": "Flag equipment",
+  "mobile.flags.copy.flagCopy.flagNotInHum": "Flag equipment that isn’t in Hum",
+  "mobile.flags.copy.flagCopy.flagQuery": "Flag “{query}”",
+  "mobile.flags.copy.flagCopy.noHitsOffer":
+    "Can you see it, but it isn’t in Hum? Flag it. Someone who adds assets will add it or dismiss it with a reason. You’ll see which in Your flags.",
+  "mobile.flags.copy.flagCopy.noHitsOfferHandler":
+    "Can you see it, but you can’t add it now? Flag it, and it waits in Flags to handle until you or someone else adds it.",
+  "mobile.flags.copy.flagCopy.toHandle": "Flags to handle",
+  "mobile.flags.copy.flagCopy.yours": "Your flags",
+  "mobile.flags.copy.flagCopy.status.waiting": "Waiting",
+  "mobile.flags.copy.flagCopy.status.added": "Added",
+  "mobile.flags.copy.flagCopy.status.dismissed": "Dismissed",
+  "mobile.flags.copy.flagCopy.waitingGroup": "Waiting {n}",
+  "mobile.flags.copy.flagCopy.handledGroup": "Added and dismissed {n}",
+  "mobile.flags.copy.flagCopy.showHandled": "Show added and dismissed flags",
+  "mobile.flags.copy.flagCopy.showWaiting": "Show waiting flags",
+  "mobile.flags.copy.flagCopy.emptyTitle": "No flags waiting",
+  "mobile.flags.copy.flagCopy.emptyBody":
+    "When someone finds equipment with no record in Hum, their flag shows up here so you can add it as an asset or dismiss it.",
+  "mobile.flags.copy.flagCopy.emptyYours": "You haven’t flagged anything yet.",
+  "mobile.flags.copy.flagCopy.back": "Back",
+  "mobile.flags.copy.flagCopy.close": "Close",
+  "mobile.flags.copy.flagCopy.formTitle": "Flag equipment",
+  "mobile.flags.copy.flagCopy.editTitle": "Edit flag",
+  "mobile.flags.copy.flagCopy.formIntro":
+    "For equipment with no record in Hum. Someone who adds assets at {site} will add it or dismiss it with a reason. You’ll see which in Your flags.",
+  "mobile.flags.copy.flagCopy.editIntro":
+    "You can change your flag while it’s waiting. Whoever handles it sees the latest version.",
+  "mobile.flags.copy.flagCopy.name": "Name",
+  "mobile.flags.copy.flagCopy.nameHelp":
+    "In your own words: what it is, or what’s written on it.",
+  "mobile.flags.copy.flagCopy.location": "Location",
+  "mobile.flags.copy.flagCopy.whereIsIt": "Where is it?",
+  "mobile.flags.copy.flagCopy.useLocation": "Use {name}",
+  "mobile.flags.copy.flagCopy.useLocation.2": "Use location",
+  "mobile.flags.copy.flagCopy.scanLocation": "Scan a location label",
+  "mobile.flags.copy.flagCopy.scanNotLocation":
+    "That isn’t a location label at {site}. The location didn’t change.",
+  "mobile.flags.copy.flagCopy.near": "Found on or near (optional)",
+  "mobile.flags.copy.flagCopy.nearDetail": "Found on or near",
+  "mobile.flags.copy.flagCopy.nearNone": "None",
+  "mobile.flags.copy.flagCopy.nearFooter":
+    "Filled in because you flagged from its page. Clear it if it isn’t on or near {asset}.",
+  "mobile.flags.copy.flagCopy.photo": "Photo (optional)",
+  "mobile.flags.copy.flagCopy.takePhoto": "Take a photo",
+  "mobile.flags.copy.flagCopy.retake": "Retake",
+  "mobile.flags.copy.flagCopy.removePhoto": "Remove",
+  "mobile.flags.copy.flagCopy.shoot": "Take photo",
+  "mobile.flags.copy.flagCopy.cameraDenied":
+    "Hum can’t use the camera. Allow it in Settings to add a photo.",
+  "mobile.flags.copy.flagCopy.openSettings": "Open Settings",
+  "mobile.flags.copy.flagCopy.note": "Note (optional)",
+  "mobile.flags.copy.flagCopy.noteDetail": "Note",
+  "mobile.flags.copy.flagCopy.submit": "Flag equipment",
+  "mobile.flags.copy.flagCopy.saveChanges": "Save changes",
+  "mobile.flags.copy.flagCopy.cancel": "Cancel",
+  "mobile.flags.copy.flagCopy.footnote":
+    "Works with no signal. It uploads when you’re back online.",
+  "mobile.flags.copy.flagCopy.savedTitle": "Flag saved on this phone",
+  "mobile.flags.copy.flagCopy.savedOffline":
+    "No signal. It uploads when you’re back online.",
+  "mobile.flags.copy.flagCopy.edited": "Flag changed",
+  "mobile.flags.copy.flagCopy.view": "View",
+  "mobile.flags.copy.flagCopy.tipBody":
+    "For example, a part of {asset} that isn’t listed. The flag opens with {asset2} and {location} filled in.",
+  "mobile.flags.copy.flagCopy.youFlagged": "You flagged this on {date}.",
+  "mobile.flags.copy.flagCopy.whatYouSent": "What you sent",
+  "mobile.flags.copy.flagCopy.whatRaiserSent": "What {name} sent",
+  "mobile.flags.copy.flagCopy.whyDismissed": "Why it was dismissed",
+  "mobile.flags.copy.flagCopy.withdrawnBy": "Withdrawn by {name}",
+  "mobile.flags.copy.flagCopy.addedAs": "Added as {asset}",
+  "mobile.flags.copy.flagCopy.kept":
+    "The flag stays in Hum with this reason. Nothing was deleted.",
+  "mobile.flags.copy.flagCopy.editFlag": "Edit flag",
+  "mobile.flags.copy.flagCopy.withdrawFlag": "Withdraw flag",
+  "mobile.flags.copy.flagCopy.changeHint":
+    "You can change or withdraw it while it’s waiting. A withdrawn flag stays in Hum as dismissed.",
+  "mobile.flags.copy.flagCopy.withdrawTitle": "Withdraw this flag?",
+  "mobile.flags.copy.flagCopy.withdrawBody":
+    "It shows as dismissed, withdrawn by you. Nothing is deleted, and nobody needs to handle it.",
+  "mobile.flags.copy.flagCopy.withdraw": "Withdraw",
+  "mobile.flags.copy.flagCopy.addFromFlag": "Add asset from this flag",
+  "mobile.flags.copy.flagCopy.attach": "Attach to an asset already added",
+  "mobile.flags.copy.flagCopy.dismissWithReason": "Dismiss with a reason",
+  "mobile.flags.copy.flagCopy.wherePut": "Where {name} said it is.",
+  "mobile.flags.copy.flagCopy.parent": "Parent asset",
+  "mobile.flags.copy.flagCopy.parentNone": "No parent",
+  "mobile.flags.copy.flagCopy.parentFromFlag":
+    "Found on or near it, from the flag.",
+  "mobile.flags.copy.flagCopy.codeNext": "Next free code.",
+  "mobile.flags.copy.flagCopy.keepPhoto": "Keep the flag’s photo on the asset",
+  "mobile.flags.copy.flagCopy.addNote":
+    "You can fill in the type’s fields and score criticality on the asset page once it’s added.",
+  "mobile.flags.copy.flagCopy.addFooter":
+    "{name} will see the flag as added, with a link to this asset.",
+  "mobile.flags.copy.flagCopy.addAsset": "Add asset",
+  "mobile.flags.copy.flagCopy.dismissTitle": "Dismiss this flag?",
+  "mobile.flags.copy.flagCopy.dismissBody":
+    "{name} sees your reason on the flag. The flag is kept with your reason; nothing is deleted.",
+  "mobile.flags.copy.flagCopy.reason": "Reason",
+  "mobile.flags.copy.flagCopy.reasonPlaceholder":
+    "For example: already in Hum as AST-0388, or not plant equipment.",
+  "mobile.flags.copy.flagCopy.dismissFlag": "Dismiss flag",
+  "mobile.flags.copy.flagCopy.attachSearch":
+    "Find any asset at {site} by name or code",
+  "mobile.flags.copy.flagCopy.attachHere":
+    "In {location}, where {name} flagged it · {n}",
+  "mobile.flags.copy.flagCopy.attachElsewhere": "Elsewhere at {site} · {n}",
+  "mobile.flags.copy.flagCopy.attachedAssetOrigin":
+    "Added {date} from {name}’s flag",
+  "mobile.flags.copy.flagCopy.attachNone": "No assets match.",
+  "mobile.flags.copy.flagCopy.attachNote":
+    "Nothing is merged by itself. Both flags stay on the asset’s activity.",
+  "mobile.flags.copy.flagCopy.attachTo": "this asset",
+  "mobile.flags.copy.flagCopy.attachTo.2": "Attach to {value}",
+  "mobile.flags.copy.flagCopy.needsReview": "1 needs review",
+  "mobile.flags.copy.flagCopy.refusedTitle":
+    "Your change to this flag wasn’t applied",
+  "mobile.flags.copy.flagCopy.refusedBody":
+    "{name} {what} it at {when}, before your change reached Hum. The first action stands.",
+  "mobile.flags.copy.flagCopy.refusedWhat": "added",
+  "mobile.flags.copy.flagCopy.refusedWhat.2": "dismissed",
+  "mobile.flags.copy.flagCopy.refusedWhat.3": "changed",
+  "mobile.flags.copy.flagCopy.refusedNotAllowed":
+    "Your role here doesn’t allow that change.",
+  "mobile.flags.copy.flagCopy.refusedAssetStays":
+    "The asset stays in Hum. You can attach the flag to it, or leave the flag dismissed.",
+  "mobile.flags.copy.flagCopy.attachThis": "it",
+  "mobile.flags.copy.flagCopy.attachThis.2": "Attach this flag to {value}",
+  "mobile.flags.copy.flagCopy.leaveIt": "Leave it",
+  "mobile.flags.copy.flagCopy.photoAlt": "Photo flagged as {name}",
+  "mobile.flags.copy.flagCopy.assetFlags": "From flags",
+  "mobile.flags.copy.flagCopy.assetFlagLine": "Added from {name}’s flag",
+  "mobile.flags.copy.flagCopy.assetFlagLine.2": "{name}’s flag attached",
+  "mobile.flags.copy.flagCopy.keptPhotoAlt":
+    "Photo kept on this asset from a flag",
+  "mobile.flags.copy.flagProblemText": "They",
+  "mobile.flags.copy.flagProblemText.2":
+    "Write what it is, in your own words, so someone can find it.",
+  "mobile.flags.copy.flagProblemText.3": "Keep it to 200 characters.",
+  "mobile.flags.copy.flagProblemText.4": "Keep the note to 2,000 characters.",
+  "mobile.flags.copy.flagProblemText.5":
+    "Write a reason. {raiser} sees it on the flag.",
+  "mobile.flags.copy.flagProblemText.6": "Keep the reason to 500 characters.",
+  "mobile.flags.copy.flagProblemText.7":
+    "That place is no longer on this phone. Pick another.",
+  "mobile.flags.copy.flagProblemText.8":
+    "Someone acted on this flag first. The first action stands.",
+  "mobile.flags.copy.flagProblemText.9":
+    "That photo couldn’t be used. Take it again.",
+  "mobile.flags.photo.pictureSizeFor": "Medium",
+  "mobile.inbox.InboxTab.rowLine": "{field} · {value} vs {value2} · {at}",
+  "mobile.inbox.InboxTab.CorrectedField.placeholder": "YYYY-MM-DD",
+  "mobile.inbox.InboxTab.ClashSheet.serverWas": "{show} at {at}",
+  "mobile.inbox.InboxTab.ClashSheet.serverWas.2": ", then ",
+  "mobile.inbox.InboxTab.ClashSheet.serverWas.3": "Was {show}, then {join}",
+  "mobile.inbox.InboxTab.ClashSheet.serverWas.4": "Was {show}",
+  "mobile.inbox.InboxTab.ClashSheet.who": "Someone",
+  "mobile.inbox.InboxTab.ClashSheet.who.2": " with {noSignal}",
+  "mobile.inbox.InboxTab.ClashSheet.who.3":
+    "{value} changed it {inSentence} at {at}{value2}. {value3} changed it in Hum at {at2}. Nothing changes until someone chooses.",
+  "mobile.inbox.InboxTab.ClashSheet.meta":
+    "Made {at} on the device{value}{value2}",
+  "mobile.inbox.InboxTab.ClashSheet.meta.2": "Reached Hum {at}",
+  "mobile.inbox.InboxTab.ClashSheet.was": "Was {show}",
+  "mobile.inbox.InboxTab.NotAppliedSheet.labelOf.reading": "Reading",
+  "mobile.inbox.InboxTab.NotAppliedSheet.labelOf.note": "Note",
+  "mobile.inbox.InboxTab.NotAppliedSheet.labelOf.outcome": "Result",
+  "mobile.inbox.InboxTab.NotAppliedSheet.body":
+    "Hum couldn’t verify the nameplate reading. You can add the same values as a manual asset.",
+  "mobile.inbox.InboxTab.NotAppliedSheet.value": "Pass",
+  "mobile.inbox.InboxTab.NotAppliedSheet.value.2": "Fail",
+  "mobile.inbox.InboxTab.NotAppliedSheet.label": "Add as manual asset",
+  "mobile.inbox.InboxTab.SettledFirstSheet.meta": "Made {at}{value}",
+  "mobile.inbox.copy.inboxCopy.yourDecision": "Your decision",
+  "mobile.inbox.copy.inboxCopy.section": "Needs review",
+  "mobile.inbox.copy.inboxCopy.notAppliedYours": "Not applied · yours",
+  "mobile.inbox.copy.inboxCopy.needsReview": "Needs review",
+  "mobile.inbox.copy.inboxCopy.noCode": "No code yet",
+  "mobile.inbox.copy.inboxCopy.settledFirstPill":
+    "Settled first by someone else",
+  "mobile.inbox.copy.inboxCopy.openRecord": "Open {noun}",
+  "mobile.inbox.copy.inboxCopy.emptyTitle": "Nothing to review",
+  "mobile.inbox.copy.inboxCopy.emptyBody":
+    "When two values clash, or Hum can’t apply a change, it shows here. Nothing changes until someone chooses.",
+  "mobile.inbox.copy.inboxCopy.device": "Device",
+  "mobile.inbox.copy.inboxCopy.server": "Server",
+  "mobile.inbox.copy.inboxCopy.alreadyInHum": "Already in Hum",
+  "mobile.inbox.copy.inboxCopy.keepDevice": "Keep device",
+  "mobile.inbox.copy.inboxCopy.keepServer": "Keep server",
+  "mobile.inbox.copy.inboxCopy.neither": "Neither is right?",
+  "mobile.inbox.copy.inboxCopy.enterCorrected": "Enter corrected value",
+  "mobile.inbox.copy.inboxCopy.correctedHelp":
+    "This value replaces both, and both stay in the audit trail.",
+  "mobile.inbox.copy.inboxCopy.correctedProblem": "Enter a value Hum can keep.",
+  "mobile.inbox.copy.inboxCopy.cancel": "Cancel",
+  "mobile.inbox.copy.inboxCopy.saveCorrected": "Save corrected value",
+  "mobile.inbox.copy.inboxCopy.undo": "Undo",
+  "mobile.inbox.copy.inboxCopy.noSignal": "no signal",
+  "mobile.inbox.copy.inboxCopy.clashFooter":
+    "Your choice, both values and your name go in the audit trail.",
+  "mobile.inbox.copy.inboxCopy.chosenWaiting":
+    "Chosen · sends when this phone syncs",
+  "mobile.inbox.copy.inboxCopy.chosenSending": "Chosen · sending to Hum",
+  "mobile.inbox.copy.inboxCopy.chosen": "Chosen · keeps {value} from {from}",
+  "mobile.inbox.copy.inboxCopy.fromDevice": "the device",
+  "mobile.inbox.copy.inboxCopy.fromHum": "Hum",
+  "mobile.inbox.copy.inboxCopy.whatYouEntered": "What you entered",
+  "mobile.inbox.copy.inboxCopy.correctAndResend": "Correct and resend",
+  "mobile.inbox.copy.inboxCopy.correctHelp":
+    "Fix what you entered and send it again.",
+  "mobile.inbox.copy.inboxCopy.discard": "Discard",
+  "mobile.inbox.copy.inboxCopy.discardHelp":
+    "Drop your change. Hum keeps what it has.",
+  "mobile.inbox.copy.inboxCopy.resend": "Send again",
+  "mobile.inbox.copy.inboxCopy.notAppliedFooter":
+    "Only you see this item. Your choice and the reason go in the audit trail.",
+  "mobile.inbox.copy.inboxCopy.kept": "Kept",
+  "mobile.inbox.copy.inboxCopy.notApplied": "Not applied",
+  "mobile.inbox.copy.inboxCopy.ok": "OK",
+  "mobile.inbox.copy.inboxCopy.editField": "Edit {toLowerCase}",
+  "mobile.inbox.copy.inboxCopy.settledFirstFooter":
+    "Both choices are in the audit trail.",
+  "mobile.inbox.copy.inboxCopy.none": "None",
+  "mobile.inbox.copy.inboxCopy.clockAhead": "device clock was ahead",
+  "mobile.inbox.copy.inboxCopy.reviewQueue": "Review queue",
+  "mobile.inbox.copy.inboxCopy.sentForReview": "Sent for review",
+  "mobile.inbox.copy.inboxCopy.lateEntry": "Late entry",
+  "mobile.inbox.copy.inboxCopy.afterRetired": "After it was Retired",
+  "mobile.inbox.copy.inboxCopy.afterAccessEnded": "After access ended",
+  "mobile.inbox.copy.inboxCopy.afterClosed": "After it was Closed",
+  "mobile.inbox.copy.inboxCopy.afterCancelled": "After it was Cancelled",
+  "mobile.inbox.copy.inboxCopy.lateTitleLocked":
+    "Arrived after this work order was {status}",
+  "mobile.inbox.copy.inboxCopy.lateTitleRetired":
+    "Arrived after this {noun} was Retired",
+  "mobile.inbox.copy.inboxCopy.lateTitleAccess":
+    "Arrived after {name}’s access ended",
+  "mobile.inbox.copy.inboxCopy.lateBody":
+    " Nothing changes until someone decides.",
+  "mobile.inbox.copy.inboxCopy.lateBody.2":
+    "{name} made this at {made} and it reached Hum at {received}.{value}",
+  "mobile.inbox.copy.inboxCopy.lateChoiceBody":
+    " Nothing changes until someone decides.",
+  "mobile.inbox.copy.inboxCopy.lateChoiceBody.2":
+    "{name} picked {value} in the Conflict Inbox at {made}. It reached Hum at {received}.{value2}",
+  "mobile.inbox.copy.inboxCopy.newRecord": "New record",
+  "mobile.inbox.copy.inboxCopy.wasLabel": "Was",
+  "mobile.inbox.copy.inboxCopy.nowLabel": "Now",
+  "mobile.inbox.copy.inboxCopy.currentLabel": "Already in Hum",
+  "mobile.inbox.copy.inboxCopy.pickedLabel": "{name} picked",
+  "mobile.inbox.copy.inboxCopy.whyItsLate": "Why it’s late",
+  "mobile.inbox.copy.inboxCopy.pickedOffline": "Value picked offline",
+  "mobile.inbox.copy.inboxCopy.pickedOnDevice": "Value picked on the device",
+  "mobile.inbox.copy.inboxCopy.choiceReceived": "Choice received by Hum",
+  "mobile.inbox.copy.inboxCopy.recordedOffline": "Recorded offline",
+  "mobile.inbox.copy.inboxCopy.recordedOnDevice": "Recorded on the device",
+  "mobile.inbox.copy.inboxCopy.retiredAt": "Retired",
+  "mobile.inbox.copy.inboxCopy.accessEndedAt": "Access ended",
+  "mobile.inbox.copy.inboxCopy.closedAt": "Closed",
+  "mobile.inbox.copy.inboxCopy.cancelledAt": "Cancelled",
+  "mobile.inbox.copy.inboxCopy.signedOffAt": "Signed off",
+  "mobile.inbox.copy.inboxCopy.receivedByHum": "Received by Hum",
+  "mobile.inbox.copy.inboxCopy.keepAsNote": "Keep as note (fields unchanged)",
+  "mobile.inbox.copy.inboxCopy.acceptAndReopen": "Accept & reopen",
+  "mobile.inbox.copy.inboxCopy.acceptAndAttach":
+    "Accept & attach (status unchanged)",
+  "mobile.inbox.copy.inboxCopy.accept": "Accept",
+  "mobile.inbox.copy.inboxCopy.rejectWithReason": "Reject with reason",
+  "mobile.inbox.copy.inboxCopy.editedFields": "Fields edited",
+  "mobile.inbox.copy.inboxCopy.valuePicked": "{field} value picked in a clash",
+  "mobile.inbox.copy.inboxCopy.editToRetired": "edit to a Retired asset",
+  "mobile.inbox.copy.inboxCopy.editToClosed": "edit to a Closed work order",
+  "mobile.inbox.copy.inboxCopy.editToCancelled":
+    "edit to a Cancelled work order",
+  "mobile.inbox.copy.inboxCopy.resultAfterSignOff":
+    "result recorded after sign-off",
+  "mobile.inbox.copy.inboxCopy.waitingSupervisor": "waiting for a supervisor",
+  "mobile.inbox.copy.inboxCopy.sentOutcome":
+    "Sent {at} · you see the outcome here",
+  "mobile.inbox.copy.inboxCopy.outcomeHere": "Sent {at} · decision available",
+  "mobile.inbox.copy.inboxCopy.backTo": "Back to {screen}",
+  "mobile.inbox.copy.inboxCopy.rejected": "Rejected",
+  "mobile.inbox.copy.inboxCopy.accepted": "Accepted",
+  "mobile.inbox.copy.inboxCopy.keptAsNote": "Kept as a note",
+  "mobile.inbox.copy.inboxCopy.staysRetired": "{name} stays Retired.",
+  "mobile.inbox.copy.inboxCopy.fieldStays": "{field} stays {value}.",
+  "mobile.inbox.copy.inboxCopy.sentFinalFooter":
+    "Your entry stays in the audit trail.",
+  "mobile.inbox.copy.inboxCopy.noteHelp":
+    "{name}’s edit is kept on the asset as a note, with their name and time. The asset’s fields stay unchanged.",
+  "mobile.inbox.copy.inboxCopy.acceptHelp":
+    "Hum applies it as {name}’s change, with the usual checks.",
+  "mobile.inbox.copy.inboxCopy.acceptChoiceHelp":
+    "Hum keeps {value} for {field} and settles the clash as {name}’s choice.",
+  "mobile.inbox.copy.inboxCopy.rejectChoiceEffect":
+    "An open clash stays in Needs review.",
+  "mobile.inbox.copy.inboxCopy.rejectHelp":
+    "{name} sees your reason on the {noun} and in the Inbox. The entry stays in the audit trail.",
+  "mobile.inbox.copy.inboxCopy.rejectReason":
+    "Reason · required, {name} sees this",
+  "mobile.inbox.copy.inboxCopy.rejectEntry": "Reject entry",
+  "mobile.inbox.copy.inboxCopy.rejectProblem":
+    "Enter a reason to reject this entry.",
+  "mobile.inbox.copy.inboxCopy.rejectTooLong":
+    "Keep the reason to 500 characters.",
+  "mobile.inbox.copy.inboxCopy.decidedWaiting":
+    "Decided · sends when this phone syncs",
+  "mobile.inbox.copy.inboxCopy.decidedSending": "Decided · sending to Hum",
+  "mobile.inbox.copy.inboxCopy.decidedNote": "Kept as note · fields unchanged",
+  "mobile.inbox.copy.inboxCopy.decidedAccept":
+    "Accepted · applies as {name}’s change",
+  "mobile.inbox.copy.inboxCopy.decidedReject": "Rejected · {reason}",
+  "mobile.inbox.copy.inboxCopy.decisionSends": "Sends when this phone syncs",
+  "mobile.inbox.copy.inboxCopy.decisionSending": "Sending to Hum",
+  "mobile.inbox.copy.inboxCopy.waitingForReview":
+    "Waiting for a Supervisor, Manager or Admin",
+  "mobile.inbox.copy.inboxCopy.reviewFooter":
+    "Your decision and your name go in the audit trail. {name} sees what you decided.",
+  "mobile.inbox.copy.inboxCopy.sentFooter":
+    "Hum kept your entry. A Supervisor, Manager or Admin decides; you see what they decide here and on the record.",
+  "mobile.inbox.copy.inboxCopy.lateWaiting":
+    "A late entry is waiting in the review queue",
+  "mobile.inbox.copy.inboxCopy.lateWaitingMany":
+    "{n} late entries are waiting in the review queue",
+  "mobile.inbox.copy.inboxCopy.openInReviewQueue": "Open in review queue",
+  "mobile.inbox.copy.inboxCopy.yourLateRejected":
+    "Your late entry was rejected: {reason}",
+  "mobile.inbox.copy.NOUNS.location": "location",
+  "mobile.inbox.copy.NOUNS.asset": "asset",
+  "mobile.inbox.copy.NOUNS.work_order": "work order",
+  "mobile.inbox.copy.NOUNS.checklist_result": "checklist result",
+  "mobile.inbox.copy.NOUNS.checklist_signoff": "checklist sign-off",
+  "mobile.inbox.copy.NOUNS.asset_downtime": "downtime record",
+  "mobile.inbox.copy.noun": "record",
+  "mobile.inbox.copy.deviceLabel": "On this phone",
+  "mobile.inbox.copy.deviceLabel.name": "Someone",
+  "mobile.inbox.copy.deviceLabel.2": "On {name}’s web browser",
+  "mobile.inbox.copy.deviceLabel.3": "On {name}’s phone",
+  "mobile.inbox.copy.clashTitle":
+    "{conflictFieldLabel} was changed in two places",
+  "mobile.inbox.copy.notAppliedTitle": "Your choice wasn’t applied",
+  "mobile.inbox.copy.notAppliedTitle.2": "Your decision wasn’t applied",
+  "mobile.inbox.copy.notAppliedTitle.3": "This {noun} wasn’t added",
+  "mobile.inbox.copy.notAppliedTitle.4":
+    "Your change to {toLowerCase} wasn’t applied",
+  "mobile.inbox.copy.notAppliedTitle.5": "Your change wasn’t applied",
+  "mobile.inbox.copy.DECIDED_WORDS.approved": "approved it into a work order",
+  "mobile.inbox.copy.DECIDED_WORDS.merged": "merged it into a work order",
+  "mobile.inbox.copy.DECIDED_WORDS.rejected": "rejected it",
+  "mobile.inbox.copy.requestRefusal.who": "Someone",
+  "mobile.inbox.copy.requestRefusal.what": "decided it",
+  "mobile.inbox.copy.requestRefusal":
+    "{who} {what} before your decision reached Hum. The first decision stands.",
+  "mobile.inbox.copy.requestRefusal.2":
+    "The related request was already decided. Decide again on the remaining request.",
+  "mobile.inbox.copy.requestRefusal.3":
+    "That work order is Closed or Cancelled now. Decide again on the request.",
+  "mobile.inbox.copy.requestRefusal.4":
+    "That work order isn’t at this site any more. Decide again on the request.",
+  "mobile.inbox.copy.requestRefusal.5":
+    "The asset is Retired, so it can’t take new work. Reject or merge instead.",
+  "mobile.inbox.copy.requestRefusal.6":
+    "Your role doesn’t allow triaging requests.",
+  "mobile.inbox.copy.requestRefusal.7": "Hum couldn’t apply this decision.",
+  "mobile.inbox.copy.decisionText": "Approve into a new work order: {trim}",
+  "mobile.inbox.copy.decisionText.2": "Merge into a work order",
+  "mobile.inbox.copy.decisionText.3": "Reject: {trim}",
+  "mobile.inbox.copy.notAppliedReason":
+    "The value in Hum changed after you chose. Choose again with what’s there now.",
+  "mobile.inbox.copy.notAppliedReason.2":
+    "Too late to undo: the choice was kept.",
+  "mobile.inbox.copy.notAppliedReason.3":
+    "Your role doesn’t allow settling this conflict.",
+  "mobile.inbox.copy.notAppliedReason.4": "Hum couldn’t apply this choice.",
+  "mobile.inbox.copy.settledFirstTitle": "Someone",
+  "mobile.inbox.copy.settledFirstTitle.2": "{value} settled this first",
+  "mobile.inbox.copy.settledFirstBody.who": "Someone",
+  "mobile.inbox.copy.settledFirstBody":
+    "You chose {choice} on this phone. {who} chose before your choice reached Hum, so yours wasn’t applied. If {value} is right, edit the field as normal.",
+  "mobile.inbox.copy.reviewTitle": "Your change wasn’t applied",
+  "mobile.inbox.copy.reviewTitle.2": "{conflictFieldLabel} needs review",
+  "mobile.inbox.copy.reviewTitle.3": "{length} fields need review",
+  "mobile.inbox.copy.settleInInbox": "Settle in Conflict Inbox",
+  "mobile.inbox.copy.clashCopy.mark": "Needs review · 2 values",
+  "mobile.inbox.copy.clashCopy.markLabel":
+    "{field} needs review, 2 values. Show in Activity",
+  "mobile.inbox.copy.clashCopy.clashed": "Two values clashed",
+  "mobile.inbox.copy.clashCopy.review": "Review in Conflict Inbox",
+  "mobile.labels.copy.labelCopy.scan": "Scan QR label",
+  "mobile.labels.copy.labelCopy.scanAt": "Scan QR label · {site}",
+  "mobile.labels.copy.labelCopy.point": "Point at a Hum QR label",
+  "mobile.labels.copy.labelCopy.opening": "Opening label…",
+  "mobile.labels.copy.labelCopy.opened": "Opened from QR scan · {code}",
+  "mobile.labels.copy.labelCopy.opened.2": "Opened from QR scan",
+  "mobile.labels.copy.labelCopy.openedTyped":
+    "Opened from saved record · {code}",
+  "mobile.labels.copy.labelCopy.openedTyped.2": "Opened from saved record",
+  "mobile.labels.copy.labelCopy.openedOffline":
+    "No connection · Opened from saved record",
+  "mobile.labels.copy.labelCopy.scanNext": "Scan next",
+  "mobile.labels.copy.labelCopy.dismiss": "Dismiss scan message",
+  "mobile.labels.copy.labelCopy.close": "Close scanner",
+  "mobile.labels.copy.labelCopy.typeCode": "Type code",
+  "mobile.labels.copy.labelCopy.torch": "Torch",
+  "mobile.labels.copy.labelCopy.typeTitle": "Type code",
+  "mobile.labels.copy.labelCopy.typeHint":
+    "Find a saved asset or location by code or name.",
+  "mobile.labels.copy.labelCopy.typePlaceholder": "AST-0304",
+  "mobile.labels.copy.labelCopy.noMatch": "No saved record here has “{code}”.",
+  "mobile.labels.copy.labelCopy.printOne": "Print QR label",
+  "mobile.labels.copy.labelCopy.printMany": "Print QR labels",
+  "mobile.labels.copy.labelCopy.printTitle": "Print QR labels",
+  "mobile.labels.copy.labelCopy.back": "Back",
+  "mobile.labels.copy.labelCopy.sizes.small": "Small",
+  "mobile.labels.copy.labelCopy.sizes.standard": "Standard",
+  "mobile.labels.copy.labelCopy.sizes.sheet": "Office sheet",
+  "mobile.labels.copy.labelCopy.editCode": "Edit code",
+  "mobile.labels.copy.labelCopy.code": "Code",
+  "mobile.labels.copy.labelCopy.saveCode": "Save code",
+  "mobile.labels.copy.labelCopy.codeUnavailable":
+    "This record’s code can’t be changed here.",
+  "mobile.labels.copy.labelCopy.addMore": "Add more",
+  "mobile.labels.copy.labelCopy.doneChoosing": "Done choosing labels",
+  "mobile.labels.copy.labelCopy.findLabel": "Find a label by code or name",
+  "mobile.labels.copy.labelCopy.stock.avery_5163": "5163 · Letter",
+  "mobile.labels.copy.labelCopy.stock.avery_l7173": "L7173 · A4",
+  "mobile.labels.copy.labelCopy.cutGuides": "Print cut guides (plain paper)",
+  "mobile.labels.copy.labelCopy.copiesOf": "Copies of {name}",
+  "mobile.labels.copy.labelCopy.fewer": "One fewer copy",
+  "mobile.labels.copy.labelCopy.more": "One more copy",
+  "mobile.labels.copy.labelCopy.remove": "Remove {name}",
+  "mobile.labels.copy.labelCopy.noCodeYet": "No code yet",
+  "mobile.labels.copy.labelCopy.queued": "Queued",
+  "mobile.labels.copy.labelCopy.queuedNote":
+    "{name} hasn’t uploaded yet, so its label prints with the QR code and name, no code. It opens the record once it reaches Hum; no need to reprint.",
+  "mobile.labels.copy.labelCopy.print": "Print 1 label",
+  "mobile.labels.copy.labelCopy.print.2": "Print {n} labels",
+  "mobile.labels.copy.labelCopy.share": "Share PDF",
+  "mobile.labels.copy.labelCopy.preparing": "Preparing PDF…",
+  "mobile.labels.copy.labelCopy.failed": "Couldn’t prepare PDF for print.",
+  "mobile.labels.copy.labelCopy.tryAgain": "Try again",
+  "mobile.labels.copy.labelCopy.handedOff": "PDF sent to the print dialog.",
+  "mobile.labels.copy.labelCopy.shared": "PDF shared.",
+  "mobile.labels.copy.labelCopy.nothingChosen": "No labels selected",
+  "mobile.labels.copy.labelCopy.results.unknownCode": "Code not recognised",
+  "mobile.labels.copy.labelCopy.results.unknownCodeBody":
+    "This QR code isn’t a Hum label for this server.",
+  "mobile.labels.copy.labelCopy.results.scanAgain": "Scan again",
+  "mobile.labels.copy.labelCopy.results.typeInstead": "Type code instead",
+  "mobile.labels.copy.labelCopy.results.notYet":
+    "Hum doesn’t know this label yet",
+  "mobile.labels.copy.labelCopy.results.notYetBody":
+    "If it was printed recently on a device with no signal, it opens once that device syncs.",
+  "mobile.labels.copy.labelCopy.results.needsReview": "Needs review",
+  "mobile.labels.copy.labelCopy.results.noAccess":
+    "You don’t have access to this site",
+  "mobile.labels.copy.labelCopy.results.noAccessBody":
+    "This label belongs to a site you’re not part of.",
+  "mobile.labels.copy.labelCopy.results.offline":
+    "Can’t look up this code offline",
+  "mobile.labels.copy.labelCopy.results.offlineBody":
+    "This phone has no connection and no saved record for this label yet.",
+  "mobile.labels.copy.labelCopy.results.searchSaved": "Search saved records",
+  "mobile.labels.copy.labelCopy.results.atSite": "Asset",
+  "mobile.labels.copy.labelCopy.results.atSite.2": "Location",
+  "mobile.labels.copy.labelCopy.results.atSite.3": "{value} is at {site}",
+  "mobile.labels.copy.labelCopy.results.queuedStays":
+    "Anything queued at this site stays saved on the phone.",
+  "mobile.labels.copy.labelCopy.results.switchOpen": "Switch to {site} & open",
+  "mobile.labels.copy.labelCopy.results.closeScanner": "Close",
+  "mobile.labels.copy.labelCopy.camera.off": "Camera access is turned off",
+  "mobile.labels.copy.labelCopy.camera.offBody":
+    "Turn on camera access for Hum in Settings to scan QR labels.",
+  "mobile.labels.copy.labelCopy.camera.settings": "Open Settings",
+  "mobile.labels.copy.labelCopy.refusedLabel":
+    "A QR label may have been printed for it. That label opens nothing. Take it off the machine.",
+  "mobile.labels.handoff.preparePdf.dialogTitle": "Hum QR labels",
+  "mobile.locations.AssetsTab.AssetsTab.onSaved":
+    "The nameplate photo couldn’t be saved. Add it from Documents once the asset has synced.",
+  "mobile.locations.copy.codeLater": "Code given when it uploads",
+  "mobile.locations.copy.count": "No locations inside",
+  "mobile.locations.copy.count.2": "1 location",
+  "mobile.locations.copy.count.3": "{n} locations",
+  "mobile.locations.copy.locations.section": "Locations",
+  "mobile.locations.copy.locations.back": "Back",
+  "mobile.locations.copy.locations.noCode": "No code yet",
+  "mobile.locations.copy.locations.insideCount": "1 location inside",
+  "mobile.locations.copy.locations.insideCount.2": "{n} locations inside",
+  "mobile.locations.copy.locations.showPath": "Show full path",
+  "mobile.locations.copy.locations.hidePath": "Show short path",
+  "mobile.locations.copy.locations.emptyLevel":
+    "No locations inside {name} yet.",
+  "mobile.locations.copy.locations.addInside": "Add location inside {name}",
+  "mobile.locations.copy.locations.addToSite": "Add location to {site}",
+  "mobile.locations.copy.locations.rename": "Rename",
+  "mobile.locations.copy.locations.move": "Move to another location…",
+  "mobile.locations.copy.locations.actions": "Actions for {name}",
+  "mobile.locations.copy.locations.holdForActions":
+    "Touch and hold for actions",
+  "mobile.locations.copy.locations.reasonHint": "Shows why",
+  "mobile.locations.copy.emptySite.title": "No locations or assets yet",
+  "mobile.locations.copy.emptySite.canAdd":
+    "Tap + to add the first location for {site}. It works without signal.",
+  "mobile.locations.copy.emptySite.readOnly":
+    "No locations have been added to {site} yet.",
+  "mobile.locations.copy.emptySite.add": "Add location",
+  "mobile.locations.copy.search.placeholder": "Find location, asset or code",
+  "mobile.locations.copy.search.label":
+    "Find a location or asset by name or code",
+  "mobile.locations.copy.search.clear": "Clear search",
+  "mobile.locations.copy.search.cancel": "Cancel",
+  "mobile.locations.copy.search.close": "Close search",
+  "mobile.locations.copy.search.everywhere": "Searching all of {site}",
+  "mobile.locations.copy.search.noResults": "No results for “{query}”",
+  "mobile.locations.copy.search.help":
+    "Search finds location and asset names and codes, like LOC-0213 or AST-0304.",
+  "mobile.locations.copy.search.reset": "Reset search",
+  "mobile.locations.copy.rowPill.saved_on_device": "Saved on device",
+  "mobile.locations.copy.rowPill.queued": "Queued",
+  "mobile.locations.copy.rowPill.uploading": "Uploading",
+  "mobile.locations.copy.rowPill.needs_review": "Needs review",
+  "mobile.locations.copy.recordSynced": "Synced",
+  "mobile.locations.copy.refusalText":
+    "Changed on another device at the same time. It waits for review.",
+  "mobile.locations.copy.refusalText.2":
+    "Your role doesn’t allow changing locations.",
+  "mobile.locations.copy.refusalText.3": "You no longer belong to this site.",
+  "mobile.locations.copy.refusalText.4": "Can’t move a location inside itself.",
+  "mobile.locations.copy.refusalText.5":
+    "The location it goes inside isn’t at this site any more.",
+  "mobile.locations.copy.refusalText.6":
+    "The location it goes inside is at another site.",
+  "mobile.locations.copy.refusalText.7":
+    "Hum couldn’t save this change as it was entered.",
+  "mobile.locations.copy.refusalText.8":
+    "The Hum server didn’t apply this change.",
+  "mobile.locations.copy.locationForm.title": "New location",
+  "mobile.locations.copy.locationForm.add": "Add",
+  "mobile.locations.copy.locationForm.cancel": "Cancel",
+  "mobile.locations.copy.locationForm.close": "Close",
+  "mobile.locations.copy.locationForm.name": "Name",
+  "mobile.locations.copy.locationForm.namePlaceholder": "For example, Line 3",
+  "mobile.locations.copy.locationForm.nameInlinePlaceholder": "Required",
+  "mobile.locations.copy.locationForm.code": "Code",
+  "mobile.locations.copy.locationForm.inside": "Inside",
+  "mobile.locations.copy.locationForm.noCodeYet": "No code yet",
+  "mobile.locations.copy.locationForm.codeHelp":
+    "Code given when it uploads. Hum gives the next free code; you can change it later.",
+  "mobile.locations.copy.locationForm.noSignal.title": "No signal.",
+  "mobile.locations.copy.locationForm.noSignal.body":
+    "Adding works anyway. It uploads when you’re back online.",
+  "mobile.locations.copy.renameDialog.title": "Rename location",
+  "mobile.locations.copy.renameDialog.name": "Name",
+  "mobile.locations.copy.renameDialog.keepsCode": "Code {code} stays the same.",
+  "mobile.locations.copy.renameDialog.keepsCode.2":
+    "It gets its code when it uploads.",
+  "mobile.locations.copy.renameDialog.cancel": "Cancel",
+  "mobile.locations.copy.renameDialog.rename": "Rename",
+  "mobile.locations.copy.movePicker.title": "Move {name}",
+  "mobile.locations.copy.movePicker.nowIn": "Now in",
+  "mobile.locations.copy.movePicker.nowHere": "Now here",
+  "mobile.locations.copy.movePicker.topLevel": "Top level",
+  "mobile.locations.copy.movePicker.insideItself":
+    "A location can’t move inside itself",
+  "mobile.locations.copy.movePicker.open": "Open {name}",
+  "mobile.locations.copy.movePicker.up": "Up one level",
+  "mobile.locations.copy.movePicker.newPath": "New path",
+  "mobile.locations.copy.movePicker.choose": "Choose where {name} goes.",
+  "mobile.locations.copy.movePicker.history": "History stays with {name}.",
+  "mobile.locations.copy.movePicker.moveHere": "Move here",
+  "mobile.locations.copy.movePicker.cancel": "Cancel",
+  "mobile.locations.copy.movePicker.close": "Close",
+  "mobile.locations.copy.movePicker.moved": "{name} moved to {into}.",
+  "mobile.people.copy.peopleScreen.title": "People & roles",
+  "mobile.people.copy.peopleScreen.back": "Back",
+  "mobile.people.copy.peopleScreen.addPerson": "Add person",
+  "mobile.people.copy.peopleScreen.filter": "Filter name or email",
+  "mobile.people.copy.peopleScreen.clearFilter": "Clear filter",
+  "mobile.people.copy.peopleScreen.loading": "Loading people",
+  "mobile.people.copy.peopleScreen.you": "(you)",
+  "mobile.people.copy.peopleScreen.invited": "Invited",
+  "mobile.people.copy.peopleScreen.everySite": "Every site",
+  "mobile.people.copy.peopleScreen.accessEnded": "Access ended",
+  "mobile.people.copy.peopleScreen.linkExpired": "Link expired",
+  "mobile.people.copy.peopleScreen.noMatch": "No one matches “{query}”.",
+  "mobile.people.copy.noConnection.title": "No connection",
+  "mobile.people.copy.noConnection.body":
+    "People and roles change only with a connection.",
+  "mobile.people.copy.noConnection.saved":
+    "People and roles change only with a connection. You’re seeing what this phone saved at {time}.",
+  "mobile.people.copy.loadError.title": "Showing what this phone saved",
+  "mobile.people.copy.loadError.body":
+    "Saved at {time}. People and roles can’t be changed until the latest list loads.",
+  "mobile.people.copy.loadError.snackbar": "Couldn’t load the latest people",
+  "mobile.people.copy.loadError.nothingSaved": "Couldn’t load people.",
+  "mobile.people.copy.loadError.action": "Try again",
+  "mobile.people.copy.personScreen.title": "Person",
+  "mobile.people.copy.personScreen.back": "Back",
+  "mobile.people.copy.personScreen.active": "Active",
+  "mobile.people.copy.personScreen.companyRole": "Company-level role",
+  "mobile.people.copy.personScreen.companyApplies": "Applies at every site",
+  "mobile.people.copy.personScreen.none": "None",
+  "mobile.people.copy.personScreen.noCompanyRole":
+    "Roles apply only at the sites below",
+  "mobile.people.copy.personScreen.rolesBySite": "Roles by site",
+  "mobile.people.copy.personScreen.moreThanOne": "More than one is fine",
+  "mobile.people.copy.personScreen.inherited": "{role} · company",
+  "mobile.people.copy.personScreen.signIn": "Sign-in and access",
+  "mobile.people.copy.personScreen.shareInvite": "Share invite link",
+  "mobile.people.copy.personScreen.shareReset": "Share reset link",
+  "mobile.people.copy.personScreen.shared": "Shared",
+  "mobile.people.copy.personScreen.endAccess": "End access",
+  "mobile.people.copy.personScreen.locked.badge": "Locked",
+  "mobile.people.copy.personScreen.locked.title": "Sign-in locked until {time}",
+  "mobile.people.copy.personScreen.locked.body":
+    "Too many wrong passwords. It unlocks by itself at {time}.",
+  "mobile.people.copy.personScreen.locked.unlock": "Unlock now",
+  "mobile.people.copy.personScreen.locked.sooner":
+    "An Admin for all of {first}’s sites can unlock it sooner.",
+  "mobile.people.copy.personScreen.locked.onlyAdmin":
+    "Only an Admin for all of {first}’s sites can share {first2} a reset link, unlock sign-in or end access.",
+  "mobile.people.copy.personScreen.locked.offline":
+    "Unlocking, reset links and ending access come back when this phone reconnects.",
+  "mobile.people.copy.personScreen.locked.unlocked":
+    "{first} can sign in again.",
+  "mobile.people.copy.personScreen.inviteExpired.title":
+    "{first}’s invite link expired on {date}",
+  "mobile.people.copy.personScreen.inviteExpired.body":
+    "{first} hasn’t set a password yet. Invite links work once, for 7 days. Share a new link with {first2} yourself. The old link stops working.",
+  "mobile.people.copy.personScreen.inviteExpired.action":
+    "Share new invite link",
+  "mobile.people.copy.personScreen.inviteExpired.help":
+    "The new link works once, for 7 days.",
+  "mobile.people.copy.personScreen.ended.title": "Access ended {date}",
+  "mobile.people.copy.personScreen.ended.body": "{by} ended it. ",
+  "mobile.people.copy.personScreen.ended.body.2":
+    "{value}{first}’s work orders, readings and history stay in Hum.",
+  "mobile.people.copy.personScreen.ended.rolesHad": "Roles {first} had",
+  "mobile.people.copy.personScreen.ended.restoredWith": "Restored with access",
+  "mobile.people.copy.personScreen.ended.restore": "Restore access",
+  "mobile.people.copy.personScreen.ended.restoreHelp":
+    "{first} sets a new password from a reset link you share next",
+  "mobile.people.copy.endAccess.title": "End {name}’s access?",
+  "mobile.people.copy.endAccess.body":
+    "{first} is signed out everywhere: at once on devices that are online, the next time the others connect. Unsynced work stays on the phone. {first2}’s work and history stay.",
+  "mobile.people.copy.endAccess.rolesThatEnd": "Roles that end",
+  "mobile.people.copy.endAccess.confirm": "End access",
+  "mobile.people.copy.endAccess.keep": "Keep access",
+  "mobile.people.copy.addPerson.title": "Add person",
+  "mobile.people.copy.addPerson.cancel": "Cancel",
+  "mobile.people.copy.addPerson.close": "Close",
+  "mobile.people.copy.addPerson.name": "Full name",
+  "mobile.people.copy.addPerson.email": "Email",
+  "mobile.people.copy.addPerson.site": "Site",
+  "mobile.people.copy.addPerson.rolesAt": "Roles at {site}",
+  "mobile.people.copy.addPerson.pickOneOrMore": "Pick one or more",
+  "mobile.people.copy.addPerson.anotherSite": "Give a role at another site",
+  "mobile.people.copy.addPerson.removeSite": "Remove this site",
+  "mobile.people.copy.addPerson.giveCompanyRole": "Give a company-level role",
+  "mobile.people.copy.addPerson.companyRole": "Company-level role",
+  "mobile.people.copy.addPerson.companyApplies": "Applies at every site",
+  "mobile.people.copy.addPerson.removeCompanyRole": "Remove company-level role",
+  "mobile.people.copy.addPerson.helper":
+    "You share an invite link with {first} next",
+  "mobile.people.copy.addPerson.helper.2": "You share an invite link next",
+  "mobile.people.copy.addPerson.problems.nameBlank": "Enter their full name.",
+  "mobile.people.copy.addPerson.problems.emailBlank": "Enter their email.",
+  "mobile.people.copy.addPerson.problems.noRole": "Pick at least one role.",
+  "mobile.people.copy.addPerson.problems.duplicateSite":
+    "Give each site its roles once.",
+  "mobile.people.copy.addPerson.problems.emailTaken":
+    "This email belongs to someone in {organisation}.",
+  "mobile.people.copy.addPerson.problems.failed":
+    "Hum couldn’t add this person. Try again.",
+  "mobile.people.copy.addPerson.taken.title": "This email belongs to {name}",
+  "mobile.people.copy.addPerson.taken.ended": "{roles} · Access ended {date}",
+  "mobile.people.copy.addPerson.taken.body":
+    "One email is one person at {organisation}. Restore {first}’s access instead of adding a second person. {first2}’s work and history are still here.",
+  "mobile.people.copy.addPerson.taken.rolesHad": "Roles {first} had",
+  "mobile.people.copy.addPerson.taken.restore": "Restore {first}’s access",
+  "mobile.people.copy.addPerson.taken.restoreHelp":
+    "{first} comes back with the same roles",
+  "mobile.people.copy.addPerson.taken.here": "{name} is already here",
+  "mobile.people.copy.addPerson.taken.open": "Open {first}’s page",
+  "mobile.people.copy.linkStep.addedTitle": "Person added",
+  "mobile.people.copy.linkStep.done": "Done",
+  "mobile.people.copy.linkStep.close": "Close",
+  "mobile.people.copy.linkStep.added": "{name} is added",
+  "mobile.people.copy.linkStep.restored": "{name}’s access is restored",
+  "mobile.people.copy.linkStep.rolesAt": "{roles} at {site}",
+  "mobile.people.copy.linkStep.everySite": "{role} at every site",
+  "mobile.people.copy.linkStep.invited": "Invited",
+  "mobile.people.copy.linkStep.invite.card": "Send {first} this invite link",
+  "mobile.people.copy.linkStep.invite.body":
+    "Send it yourself by message or email. {first} opens it, sets a password and signs in.",
+  "mobile.people.copy.linkStep.invite.help":
+    "The link works once, for 7 days. Hum emails invites itself once this site has a mail service set up.",
+  "mobile.people.copy.linkStep.invite.share": "Share invite link",
+  "mobile.people.copy.linkStep.reset.card": "Send {first} this reset link",
+  "mobile.people.copy.linkStep.reset.body":
+    "Send it yourself by message or email. {first} opens it, sets a new password and signs in.",
+  "mobile.people.copy.linkStep.reset.help":
+    "The link works once, for 24 hours.",
+  "mobile.people.copy.linkStep.reset.share": "Share reset link",
+  "mobile.people.copy.linkStep.shared": "Shared",
+  "mobile.people.copy.linkStep.addAnother": "Add another person",
+  "mobile.people.copy.linkStep.shareTitle": "Join {organisation} on Hum",
+  "mobile.people.copy.refusedAction.open": "open People & roles",
+  "mobile.people.copy.refusedAction.add": "add people",
+  "mobile.people.copy.refusedAction.link": "share a link for this person",
+  "mobile.people.copy.refusedAction.end": "end this person’s access",
+  "mobile.people.copy.refusedAction.restore": "restore this person’s access",
+  "mobile.people.copy.refusedAction.unlock": "unlock this person’s sign-in",
+  "mobile.people.copy.refusedAction.roles": "change this person’s roles",
+  "mobile.people.copy.roleSheet.changeAt": "Change roles at {site}",
+  "mobile.people.copy.roleSheet.changeCompany": "Change company-level role",
+  "mobile.people.copy.roleSheet.giveAt": "Give a role at {site}",
+  "mobile.people.copy.roleSheet.save": "Save",
+  "mobile.people.copy.roleSheet.removeSiteRoles": "Remove site roles",
+  "mobile.people.copy.roleSheet.companyRoleStillApplies":
+    "The company-level role still applies at this site.",
+  "mobile.people.copy.roleSheet.staleRoles":
+    "Someone changed these roles while the editor was open. Review the current roles before saving again.",
+  "mobile.people.copy.roleSheet.changed": "{first}’s roles changed",
+  "mobile.people.copy.roleSheet.lastAdmin":
+    "Hum needs at least one company-level Admin. Give someone else Admin first.",
+  "mobile.people.model.MONTHS":
+    "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec",
+  "mobile.requests.RequestsSection.codeOf": "WO-…",
+  "mobile.requests.RequestsSection.RequestSheet.detail": "Priority {priority}",
+  "mobile.requests.copy.requestsCopy.section": "Requests",
+  "mobile.requests.copy.requestsCopy.backTo": "Requests",
+  "mobile.requests.copy.requestsCopy.photos": "No photo",
+  "mobile.requests.copy.requestsCopy.photos.2": "1 photo",
+  "mobile.requests.copy.requestsCopy.photos.3": "{n} photos",
+  "mobile.requests.copy.requestsCopy.openWork": "Open work {code}",
+  "mobile.requests.copy.requestsCopy.sent": "Sent {at}",
+  "mobile.requests.copy.requestsCopy.fromLabel": "From the QR label",
+  "mobile.requests.copy.requestsCopy.photoNote":
+    "Photos open on the web workbench.",
+  "mobile.requests.copy.requestsCopy.approve": "Approve into work order",
+  "mobile.requests.copy.requestsCopy.merge": "Merge into a work order",
+  "mobile.requests.copy.requestsCopy.reject": "Reject",
+  "mobile.requests.copy.requestsCopy.cancel": "Cancel",
+  "mobile.requests.copy.requestsCopy.title": "Title",
+  "mobile.requests.copy.requestsCopy.titleHelp":
+    "From the request’s words. The full request stays on the work order.",
+  "mobile.requests.copy.requestsCopy.titleBlank":
+    "Give the work order a title.",
+  "mobile.requests.copy.requestsCopy.titleTooLong":
+    "Keep the title to 200 characters.",
+  "mobile.requests.copy.requestsCopy.workType": "Work type",
+  "mobile.requests.copy.requestsCopy.urgencyRequired":
+    "Pick an urgency to approve.",
+  "mobile.requests.copy.requestsCopy.priorityLine":
+    "Priority {p} · Crit {level} with {urgency} urgency.",
+  "mobile.requests.copy.requestsCopy.startsApproved":
+    "The new work order starts Approved.",
+  "mobile.requests.copy.requestsCopy.approveAndCreate":
+    "Approve and create work order",
+  "mobile.requests.copy.requestsCopy.pickTarget":
+    "Pick the work order to merge into.",
+  "mobile.requests.copy.requestsCopy.noOpenWork":
+    "No open work orders at this site.",
+  "mobile.requests.copy.requestsCopy.mergeInto": "Merge into {code}",
+  "mobile.requests.copy.requestsCopy.mergeInto.2":
+    "Merge {countText} requests into {code}",
+  "mobile.requests.copy.requestsCopy.suggestion": "Hum’s suggestion",
+  "mobile.requests.copy.requestsCopy.suggestionHelp":
+    "Nothing changes until you decide.",
+  "mobile.requests.copy.requestsCopy.aiUrgency": "AI · {urgency}",
+  "mobile.requests.copy.requestsCopy.likely": "Likely {code}",
+  "mobile.requests.copy.requestsCopy.humsMatch": "AI · Hum’s match",
+  "mobile.requests.copy.requestsCopy.sources":
+    "Sources: This request · {place}",
+  "mobile.requests.copy.requestsCopy.sources.2": "Source: This request",
+  "mobile.requests.copy.requestsCopy.alsoMerge":
+    "Also merge the request sent {at}",
+  "mobile.requests.copy.requestsCopy.mergeNote":
+    "{code} keeps Priority {p}. Merging doesn’t change its priority or schedule.",
+  "mobile.requests.copy.requestsCopy.reasonLabel": "Reason the requester sees",
+  "mobile.requests.copy.requestsCopy.reasonBlank":
+    "Write a reason to reject. The requester sees it on their link.",
+  "mobile.requests.copy.requestsCopy.reasonTooLong":
+    "Keep the reason to 500 characters.",
+  "mobile.requests.copy.requestsCopy.rejectRequest": "Reject request",
+  "mobile.requests.copy.requestsCopy.queued.approve":
+    "Approving · sends when this phone syncs",
+  "mobile.requests.copy.requestsCopy.queued.merge":
+    "Merging · sends when this phone syncs",
+  "mobile.requests.copy.requestsCopy.queued.reject":
+    "Rejecting · sends when this phone syncs",
+  "mobile.requests.copy.requestsCopy.takeBack": "Take back",
+  "mobile.requests.copy.requestsCopy.offlineNote":
+    "Saved on this phone and sent when it syncs. If someone decides first, theirs stands and yours shows in Needs review.",
+  "mobile.shell.PhoneShell.Frame.label": "Back to Today",
+  "mobile.shell.copy.comingLater.parts": "Parts are coming in a later version.",
+  "mobile.shell.copy.comingLater.account":
+    "Your account is coming in a later version.",
+  "mobile.shell.copy.sheetLinks.settings.label": "Settings",
+  "mobile.shell.copy.sheetLinks.settings.message":
+    "Settings are coming in a later version.",
+  "mobile.shell.copy.tabLabels.today": "Today",
+  "mobile.shell.copy.tabLabels.assets": "Assets",
+  "mobile.shell.copy.tabLabels.parts": "Parts",
+  "mobile.shell.copy.tabLabels.inbox": "Inbox",
+  "mobile.shell.copy.header.hum": "Hum",
+  "mobile.shell.copy.header.noConnection": "No connection",
+  "mobile.shell.copy.header.siteChip": "{site}, site and account",
+  "mobile.shell.copy.header.scan": "Scan QR label",
+  "mobile.shell.copy.syncError.title": "Couldn’t sync with the Hum server",
+  "mobile.shell.copy.syncError.body":
+    "Nothing on this phone is waiting to upload.",
+  "mobile.shell.copy.syncError.body.2":
+    "1 change is queued on this phone and stays here until Hum syncs.",
+  "mobile.shell.copy.syncError.body.3":
+    "{queued} changes are queued on this phone and stay here until Hum syncs.",
+  "mobile.shell.copy.syncError.action": "Try again",
+  "mobile.shell.copy.toast.ok": "OK",
+  "mobile.shell.copy.sheet.done": "Done",
+  "mobile.shell.copy.sheet.close": "Close",
+  "mobile.shell.copy.sheet.siteGroup": "Site",
+  "mobile.shell.copy.sheet.sites": "Sites",
+  "mobile.shell.copy.sheet.people": "People & roles",
+  "mobile.shell.copy.sheet.locations": "Locations",
+  "mobile.shell.copy.sheet.assetTypes": "Asset types",
+  "mobile.shell.copy.sheet.audit": "Audit trail",
+  "mobile.shell.copy.sheet.assetTypesNote":
+    "Company-level Manager and Admin can create and change asset types.",
+  "mobile.shell.copy.sheet.allSites": "all sites",
+  "mobile.shell.copy.sheet.currentSite": "Current site",
+  "mobile.shell.copy.sheet.manageGroup": "Manage",
+  "mobile.shell.copy.sheet.devGroup": "Development",
+  "mobile.shell.copy.sheet.devRole": "Role: {role}",
+  "mobile.shell.copy.sheet.devSync": "Sync state: {state}",
+  "mobile.shell.copy.sheet.designTokens": "Design tokens",
+  "mobile.shell.copy.sheet.signOut": "Sign out",
+  "mobile.shell.copy.storeLine": "Phone store: Opening...",
+  "mobile.shell.copy.storeLine.2": "1 change",
+  "mobile.shell.copy.storeLine.3": "{pending} changes",
+  "mobile.shell.copy.storeLine.4": "Phone store: Ready · {value} waiting",
+  "mobile.shell.copy.storeLine.5": "Phone store: Failed ({error})",
+  "mobile.shell.sync.changes": "{countText} changes",
+  "mobile.shell.sync.syncPill.pill.spokenLabel": "Sync: {spoken}",
+  "mobile.shell.sync.syncPill": "Saved on device",
+  "mobile.shell.sync.syncPill.2": "Queued · {countText}",
+  "mobile.shell.sync.syncPill.3": "Queued",
+  "mobile.shell.sync.syncPill.4": "Queued, {changes}",
+  "mobile.shell.sync.syncPill.5": "Uploading · {countText} of {countText2}",
+  "mobile.shell.sync.syncPill.6": "Uploading",
+  "mobile.shell.sync.syncPill.7": "Uploading, {countText} of {changes} sent",
+  "mobile.shell.sync.syncPill.8": "Synced · Just now",
+  "mobile.shell.sync.syncPill.9": "Synced",
+  "mobile.shell.sync.syncPill.10": "Synced, just now",
+  "mobile.shell.sync.syncPill.11": "Synced · {agoShort}",
+  "mobile.shell.sync.syncPill.12": "Synced, {agoSpoken}",
+  "mobile.shell.sync.syncPill.13": "{countText} {verb} review",
+  "mobile.shell.sync.syncPill.14": "Needs review",
+  "mobile.shell.sync.previewStatuses.name": "Synced",
+  "mobile.shell.sync.previewStatuses.name.2": "Saved on device",
+  "mobile.shell.sync.previewStatuses.name.3": "Queued",
+  "mobile.shell.sync.previewStatuses.name.4": "Uploading",
+  "mobile.shell.sync.previewStatuses.name.5": "Needs review",
+  "mobile.shell.sync.previewStatuses.name.6": "Offline",
+  "mobile.shell.sync.previewStatuses.name.7": "Sync error",
+  "mobile.sites.copy.notOnDevice.title": "{site} isn’t on this device yet",
+  "mobile.sites.copy.notOnDevice.body":
+    "Connect to the internet once to open it. You can keep working at {current}.",
+  "mobile.sites.copy.notOnDevice.ok": "OK",
+  "mobile.sites.copy.bar.backTo": "Back to {parent}",
+  "mobile.sites.copy.sitesScreen.title": "Sites",
+  "mobile.sites.copy.sitesScreen.back": "Back",
+  "mobile.sites.copy.sitesScreen.manage": "Manage",
+  "mobile.sites.copy.sitesScreen.newSite": "New site",
+  "mobile.sites.copy.sitesScreen.current": "Current",
+  "mobile.sites.copy.sitesScreen.onlySite.title": "{site} is your only site.",
+  "mobile.sites.copy.sitesScreen.onlySite.body":
+    "Add a site when you run more than one plant. Each site keeps its own assets, people, time zone and currency.",
+  "mobile.sites.copy.loadError.title": "Couldn’t refresh.",
+  "mobile.sites.copy.loadError.body": "Showing what this phone saved.",
+  "mobile.sites.copy.loadError.action": "Try again",
+  "mobile.sites.copy.noConnection.title": "No connection.",
+  "mobile.sites.copy.noConnection.body": "Sites need a connection to change.",
+  "mobile.sites.copy.siteForm.newTitle": "New site",
+  "mobile.sites.copy.siteForm.editTitle": "Edit site",
+  "mobile.sites.copy.siteForm.save": "Save",
+  "mobile.sites.copy.siteForm.cancel": "Cancel",
+  "mobile.sites.copy.siteForm.close": "Close",
+  "mobile.sites.copy.siteForm.name": "Name",
+  "mobile.sites.copy.siteForm.namePlaceholder": "For example, Dallas Plant 02",
+  "mobile.sites.copy.siteForm.nameInlinePlaceholder": "Dallas Plant 02",
+  "mobile.sites.copy.siteForm.code": "Short code",
+  "mobile.sites.copy.siteForm.codePlaceholder": "D02",
+  "mobile.sites.copy.siteForm.codeHelp":
+    "Shown on the site chip at the top of the app. 2 to 4 characters.",
+  "mobile.sites.copy.siteForm.timeZone": "Time zone",
+  "mobile.sites.copy.siteForm.currency": "Currency",
+  "mobile.sites.copy.siteForm.adminNote": "You’ll be the Admin of this site.",
+  "mobile.sites.copy.siteForm.codeTaken": "another site",
+  "mobile.sites.copy.siteForm.codeTaken.2":
+    "{code} is already used by {value}. Choose another code.",
+  "mobile.sites.copy.siteForm.failed":
+    "Hum couldn’t save this site. Try again.",
+  "mobile.sites.copy.discard.title": "Discard your changes?",
+  "mobile.sites.copy.discard.body": "This site isn’t saved yet.",
+  "mobile.sites.copy.discard.body.2": "Your edits to {site} aren’t saved.",
+  "mobile.sites.copy.discard.keep": "Keep editing",
+  "mobile.sites.copy.discard.discard": "Discard",
+  "mobile.sites.copy.refused.title": "Your roles changed",
+  "mobile.sites.copy.refused.body":
+    "Your roles at {site} no longer let you {action}. Nothing was changed. This screen now shows what you can do.",
+  "mobile.sites.copy.refused.addSites": "add sites",
+  "mobile.sites.copy.refused.editSite": "edit this site",
+  "mobile.sites.copy.refused.ok": "OK",
+  "mobile.work-orders.DraftWeekSheet.DraftWeekSheet": "Placements · {length}",
+  "mobile.work-orders.DraftWeekSheet.DraftWeekSheet.2":
+    "Left in the backlog · {length}",
+  "mobile.work-orders.DraftWeekSheet.EditPlacement.label": "{name} · No crew",
+  "mobile.work-orders.DraftWeekSheet.EditPlacement.placeholder": "HH:MM",
+  "mobile.work-orders.HoldSection.PhoneHoldPanel.accessibilityLabel":
+    "On hold: {reason}, {duration}, {heldByAt}",
+  "mobile.work-orders.HoldSection.PhoneHoldPanel": "On hold",
+  "mobile.work-orders.HoldSection.PhoneHoldPanel.2": "Time on hold",
+  "mobile.work-orders.HoldSection.PhoneHoldPanel.3": " · Saved on device",
+  "mobile.work-orders.HoldSection.PhoneTimeStrip": "Time worked",
+  "mobile.work-orders.HoldSection.PhoneTimeStrip.2": "Timers stopped",
+  "mobile.work-orders.HoldSection.PhoneTimeStrip.3": "On hold",
+  "mobile.work-orders.HoldSection.PhoneTimeStrip.4": "· counted separately",
+  "mobile.work-orders.HoldSection.PhoneTimeStrip.5": "No time logged yet.",
+  "mobile.work-orders.HoldSection.PhoneTimeStrip.6": " (you)",
+  "mobile.work-orders.HoldSection.PhoneTimeStrip.7": "Running",
+  "mobile.work-orders.HoldSection.PhoneTimeStrip.8": "Stopped",
+  "mobile.work-orders.HoldSection.PhoneTimeStrip.9": " · Logged while on hold",
+  "mobile.work-orders.HoldSection.PhoneTimeStrip.label": "Start timer",
+  "mobile.work-orders.HoldSection.PhoneTimeStrip.10": "Start timer",
+  "mobile.work-orders.HoldSection.PhoneTimeStrip.label.2": "Stop timer",
+  "mobile.work-orders.HoldSection.PhoneTimeStrip.11": "Stop timer",
+  "mobile.work-orders.HoldSection.PhoneTimeStrip.label.3": "Add time",
+  "mobile.work-orders.HoldSection.PhoneTimeStrip.12": "Add time",
+  "mobile.work-orders.HoldSection.PutOnHoldSheet.confirm":
+    "Choose a reason before putting this work order on hold.",
+  "mobile.work-orders.HoldSection.PutOnHoldSheet.confirm.2":
+    "Keep the note under 1,000 characters.",
+  "mobile.work-orders.HoldSection.PutOnHoldSheet": "Put {codeOf} on hold",
+  "mobile.work-orders.HoldSection.PutOnHoldSheet.label": "Cancel",
+  "mobile.work-orders.HoldSection.PutOnHoldSheet.2":
+    "Time on hold is counted separately. When you take this work order off hold, it returns to {workOrderStatusLabels}.",
+  "mobile.work-orders.HoldSection.PutOnHoldSheet.3":
+    "Why is the work stopping?",
+  "mobile.work-orders.HoldSection.PutOnHoldSheet.4":
+    "An admin can change this list for {siteName}.",
+  "mobile.work-orders.HoldSection.PutOnHoldSheet.5": "Note (optional)",
+  "mobile.work-orders.HoldSection.PutOnHoldSheet.placeholder":
+    "Supplier ETA, permit number, or context",
+  "mobile.work-orders.HoldSection.PutOnHoldSheet.label.2": "Retry",
+  "mobile.work-orders.HoldSection.PutOnHoldSheet.label.3":
+    "Put on hold · {name}",
+  "mobile.work-orders.HoldSection.PutOnHoldSheet.label.4": "Put on hold",
+  "mobile.work-orders.HoldSection.ManualTimeSheet.confirm":
+    "Enter a duration between 1 minute and 24 hours.",
+  "mobile.work-orders.HoldSection.ManualTimeSheet": "Add time to {codeOf}",
+  "mobile.work-orders.HoldSection.ManualTimeSheet.label": "Cancel",
+  "mobile.work-orders.HoldSection.ManualTimeSheet.2":
+    "Add a stretch of your own time worked. Saved on this phone first, then synced.",
+  "mobile.work-orders.HoldSection.ManualTimeSheet.3": "Hours",
+  "mobile.work-orders.HoldSection.ManualTimeSheet.4": "Minutes",
+  "mobile.work-orders.HoldSection.ManualTimeSheet.label.2": "Add time",
+  "mobile.work-orders.HoldSection.PhoneHoldUndoBar.label": "Undo hold",
+  "mobile.work-orders.HoldSection.PhoneHoldUndoBar": "Undo",
+  "mobile.work-orders.HoldSection.PhoneHoldUndoBar.label.2": "Dismiss",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.confirmPlacement":
+    "Couldn’t save as Planned.",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.confirmPlacement.2":
+    "Saved {codeOf} as Planned.",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.confirmPlacement.3":
+    "Couldn’t queue placement.",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.confirmPlacement.4":
+    "Placement saved. Couldn’t queue the move to Scheduled.",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.confirmPlacement.5":
+    "Scheduled {codeOf} for {dayLabel} · {name}.",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.moveWithReason":
+    "Couldn’t save the move. Nothing changed.",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.moveWithReason.2":
+    "Scheduled {codeOf} for {dayLabel} · {shiftName}.",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.moveWithReason.3":
+    "Saved {codeOf} for {dayLabel}; it isn’t Scheduled yet.",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.title":
+    "Planner’s week",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.back.label":
+    "Work orders",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen": "Planner’s week",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label":
+    "Previous week",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.2": "Next week",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.text":
+    "Couldn’t load the week’s reports",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.2":
+    "Planned / available",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.3":
+    "{assetName}, {length} PMs grouped, {formatHours} hours",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.3": "{formatHours} h",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.4":
+    "{length} PMs · Grouped",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.4":
+    ", Not ready: {join}",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.5":
+    ", break-in work",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.6":
+    "{codeOf}, {title}, {formatHours} hours{value}{value2}",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.5":
+    "▲ Not ready · {join}",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.6": "Off shift",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.7":
+    "Backlog, {length} work orders, {formatHours} hours",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.7":
+    "Backlog · {length} · {formatHours} h",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.8":
+    "Plan {codeOf} first",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.9":
+    "Schedule {codeOf}",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.8": "Cancel",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.10": "Day",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.11": "Crew & Shift",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.12": "Lead",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.9":
+    "Save as Planned",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.10":
+    "Confirm schedule",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.13":
+    "Backlog · {length}",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.11": "Close",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.14":
+    "Backlog is clear.",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.12":
+    "Open work order",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.13":
+    "Plan work order",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.14":
+    "Choose shift",
+  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.15":
+    "{formatHours} h · {workOrderStatusLabels}",
+  "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.back.label":
+    "Planner’s week",
+  "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen":
+    "Week {isoWeekNumber} · {siteName} · {siteTimeWords}",
+  "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.text":
+    "Couldn’t load schedule changes.",
+  "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.title":
+    "Baselines",
+  "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.title.2":
+    "Changes since baseline {number}",
+  "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.label":
+    "Changes during baseline {number}, {length}",
+  "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.2":
+    "Changes during baseline {number} · {length}",
+  "mobile.work-orders.ScheduleChangesScreen.Change": "Reason: {reason}",
+  "mobile.work-orders.TodayScreen.TodayScreen": "Today",
+  "mobile.work-orders.TodayScreen.TodayScreen.2": " at {savedAt}",
+  "mobile.work-orders.TodayScreen.TodayScreen.3":
+    "Couldn't refresh. Showing what this phone saved{value}. Starting work and logging time still work.",
+  "mobile.work-orders.TodayScreen.TodayScreen.4":
+    "Couldn't refresh. Showing what this phone saved.",
+  "mobile.work-orders.TodayScreen.TodayScreen.label": "Try again",
+  "mobile.work-orders.TodayScreen.TodayScreen.title": "In progress",
+  "mobile.work-orders.TodayScreen.TodayScreen.title.2": "Next",
+  "mobile.work-orders.TodayScreen.TodayScreen.title.3": "Priority {priority}",
+  "mobile.work-orders.TodayScreen.TodayScreen.title.4": "On hold · {length}",
+  "mobile.work-orders.TodayScreen.TodayScreen.title.5":
+    "Up next · {length} · by priority",
+  "mobile.work-orders.TodayScreen.TodayScreen.title.6": "Done today · {length}",
+  "mobile.work-orders.TodayScreen.TodayScreen.accessibilityLabel":
+    "Loading today’s work",
+  "mobile.work-orders.TodayScreen.TodayScreen.5": "Nothing on your list today",
+  "mobile.work-orders.TodayScreen.TodayScreen.6":
+    "Work assigned to you, or to {name} on {name2} ({shiftHoursLabel}), shows here.",
+  "mobile.work-orders.TodayScreen.TodayScreen.7":
+    "Work assigned to you shows here.",
+  "mobile.work-orders.TodayScreen.TodayScreen.label.2": "All work orders",
+  "mobile.work-orders.TodayScreen.TodayCard.unmet":
+    "Not ready · {readinessCheckLabels}",
+  "mobile.work-orders.TodayScreen.TodayCard.carried": "Scheduled {dayLabel}",
+  "mobile.work-orders.TodayScreen.TodayCard.meta": "Complete {siteDayTime}",
+  "mobile.work-orders.TodayScreen.TodayCard.meta.2": "Priority {priority}",
+  "mobile.work-orders.TodayScreen.TodayCard.timerLine": "Your timer paused",
+  "mobile.work-orders.TodayScreen.TodayCard.timerLine.2":
+    "My time worked · Timer running",
+  "mobile.work-orders.TodayScreen.TodayCard.timerLine.3":
+    "My time worked · Timer stopped by hold",
+  "mobile.work-orders.TodayScreen.TodayCard.timerLine.4":
+    "My time worked · Timer stopped",
+  "mobile.work-orders.TodayScreen.TodayCard.timerLine.5": "My time worked",
+  "mobile.work-orders.TodayScreen.TodayCard.accessibilityLabel":
+    "Asset stopped",
+  "mobile.work-orders.TodayScreen.TodayCard": "Unplanned",
+  "mobile.work-orders.TodayScreen.TodayCard.label": "Start work",
+  "mobile.work-orders.TodayScreen.TodayCard.label.2": "Start my timer",
+  "mobile.work-orders.TodayScreen.TodayCard.label.3": "Put on hold",
+  "mobile.work-orders.TodayScreen.TodayCard.label.4": "More",
+  "mobile.work-orders.TodayScreen.TodayCard.2": "Put on hold…",
+  "mobile.work-orders.TodayStart.todayStartChanged":
+    "Couldn't start this work order. Check its current status and readiness.",
+  "mobile.work-orders.TodayStart.promptTodayStart.apply":
+    "Your previous timer paused. Your timer is running here.",
+  "mobile.work-orders.TodayStart.promptTodayStart.apply.2":
+    "Your timer is running.",
+  "mobile.work-orders.TodayStart.promptTodayStart.switching":
+    "Starting this pauses your timer on {codeOf}. That work order stays In progress.",
+  "mobile.work-orders.TodayStart.promptTodayStart.saved":
+    "Based on what this phone saved at {siteClock}.",
+  "mobile.work-orders.TodayStart.promptTodayStart.saved.2":
+    "Based on what this phone saved.",
+  "mobile.work-orders.TodayStart.promptTodayStart":
+    "Your timer runs on one work order at a time",
+  "mobile.work-orders.TodayStart.promptTodayStart.text": "Start work",
+  "mobile.work-orders.TodayStart.promptTodayStart.text.2": "Start my timer",
+  "mobile.work-orders.WeekParts.WeekBandGroup.accessibilityLabel":
+    "Loading the week’s reports",
+  "mobile.work-orders.WeekParts.WeekBandGroup.hint": "Opens {changes}",
+  "mobile.work-orders.WeekParts.WeekOptionsSheet.label": "Close week options",
+  "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label": "Planner’s week",
+  "mobile.work-orders.WorkOrdersScreen.WorkOrdersList": "Planner’s week",
+  "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label.2": "Asset stopped",
+  "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label.3": "Break-in work",
+  "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold":
+    "That hold reason is no longer offered at this site.",
+  "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold.2":
+    "Couldn't put this work order on hold. Try again.",
+  "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold.3":
+    "On hold. Your timer stopped.",
+  "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold.4":
+    "Work order put on hold.",
+  "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleResume":
+    "Resumed. {workOrderStatusLabels}. Timers stay stopped until each person starts their own.",
+  "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleResume.2":
+    "{code} resumed · back to {workOrderStatusLabels}.",
+  "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleUndoHold":
+    "Hold couldn't be undone because something changed since. Use Resume work instead.",
+  "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleUndoHold.2":
+    "{code} hold undone. Timers restored.",
+  "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleTimer":
+    "Your timer is running.",
+  "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleTimer.2":
+    "Your timer stopped.",
+  "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleManualTime":
+    "Added {duration} to your time worked.",
+  "mobile.work-orders.WorkOrdersScreen.MoveSheet.label":
+    "Put on hold. Choose why. Time on hold is counted apart from time worked.",
+  "mobile.work-orders.WorkOrdersScreen.MoveSheet": "Put on hold…",
+  "mobile.work-orders.WorkOrdersScreen.MoveSheet.2":
+    "Choose why. Time on hold is counted apart from time worked.",
+  "mobile.work-orders.WorkOrdersScreen.PhoneWorkOrderDowntime.title":
+    "Asset downtime",
+  "mobile.work-orders.WorkOrdersScreen.PhoneAssetDowntime.title":
+    "Choose the work order for this downtime",
+  "mobile.work-orders.close-out-model.joinWords": "{join} and {at}",
+  "mobile.work-orders.copy.workOrderCopy.workOrders": "Work orders",
+  "mobile.work-orders.copy.workOrderCopy.back": "Work orders",
+  "mobile.work-orders.copy.workOrderCopy.resumeWork": "Resume work",
+  "mobile.work-orders.copy.workOrderCopy.startWork": "Start work",
+  "mobile.work-orders.copy.workOrderCopy.startWorkNote":
+    "Moves {code} to In progress and starts your timer. Each person logs their own time.",
+  "mobile.work-orders.copy.workOrderCopy.search": "Find a work order",
+  "mobile.work-orders.copy.workOrderCopy.open": "Open {n}",
+  "mobile.work-orders.copy.workOrderCopy.closedAndCancelled":
+    "Closed and cancelled {n}",
+  "mobile.work-orders.copy.workOrderCopy.views": "Work order views",
+  "mobile.work-orders.copy.workOrderCopy.codeOnUpload":
+    "Code given when it uploads",
+  "mobile.work-orders.copy.workOrderCopy.noCodeYet": "No code yet",
+  "mobile.work-orders.copy.workOrderCopy.noOpenTitle": "All caught up",
+  "mobile.work-orders.copy.workOrderCopy.noOpenBody":
+    "No open work orders at {site}. New work shows up here as Approved.",
+  "mobile.work-orders.copy.workOrderCopy.noClosedTitle":
+    "Nothing closed or cancelled yet",
+  "mobile.work-orders.copy.workOrderCopy.noClosedBody":
+    "Closed and cancelled work orders are kept here for good.",
+  "mobile.work-orders.copy.workOrderCopy.noMatches":
+    "No work orders match “{query}”.",
+  "mobile.work-orders.copy.workOrderCopy.noReadTitle": "No work orders to show",
+  "mobile.work-orders.copy.workOrderCopy.noReadBody":
+    "Your role at {site} doesn’t include work orders.",
+  "mobile.work-orders.copy.workOrderCopy.newWorkOrder": "New work order",
+  "mobile.work-orders.copy.workOrderCopy.followUpTitle":
+    "New follow-up work order",
+  "mobile.work-orders.copy.workOrderCopy.raiseFollowUp":
+    "Raise follow-up work order",
+  "mobile.work-orders.copy.workOrderCopy.followUps": "Follow-up work orders",
+  "mobile.work-orders.copy.workOrderCopy.noFollowUps": "None yet",
+  "mobile.work-orders.copy.workOrderCopy.followUpOf":
+    "Follow-up of {code} {title}",
+  "mobile.work-orders.copy.workOrderCopy.followUpAsset":
+    "Same asset as {code}. You can change it.",
+  "mobile.work-orders.copy.workOrderCopy.followUpLinks":
+    "Linked both ways. The new work order lands in the planner’s queue as Approved.",
+  "mobile.work-orders.copy.workOrderCopy.status": "Status",
+  "mobile.work-orders.copy.workOrderCopy.since": "since {when}",
+  "mobile.work-orders.copy.workOrderCopy.locked": "locked",
+  "mobile.work-orders.copy.workOrderCopy.history": "Status history",
+  "mobile.work-orders.copy.workOrderCopy.plan": "Plan",
+  "mobile.work-orders.copy.workOrderCopy.asset": "Asset",
+  "mobile.work-orders.copy.workOrderCopy.location": "Location",
+  "mobile.work-orders.copy.workOrderCopy.estimatedDuration":
+    "Estimated duration",
+  "mobile.work-orders.copy.workOrderCopy.problem": "Problem",
+  "mobile.work-orders.copy.workOrderCopy.changeStatus": "Change status",
+  "mobile.work-orders.copy.workOrderCopy.reopenAction": "Reopen…",
+  "mobile.work-orders.copy.workOrderCopy.edit": "Edit",
+  "mobile.work-orders.copy.workOrderCopy.activity": "Activity",
+  "mobile.work-orders.copy.workOrderCopy.madeOffline": "Made offline",
+  "mobile.work-orders.copy.workOrderCopy.cancelledBy": "{when} by {who}",
+  "mobile.work-orders.copy.workOrderCopy.cancelledNote":
+    "Locked and kept. It doesn’t count as open work.",
+  "mobile.work-orders.copy.workOrderCopy.cancelledForGood":
+    "A cancelled work order is locked and kept with its history. It can’t be reopened. To do the work later, raise a new work order.",
+  "mobile.work-orders.copy.workOrderCopy.noSignal":
+    "No signal. Saved on this phone. It uploads when you’re back online.",
+  "mobile.work-orders.copy.workOrderCopy.refusedTitle":
+    "Your change wasn’t applied",
+  "mobile.work-orders.copy.workOrderCopy.refusedMove":
+    "You moved {code} to {workOrderStatusLabels} on this phone at {time}. {why} Nothing else changed.",
+  "mobile.work-orders.copy.workOrderCopy.refusedPriority":
+    "You changed {code} to Priority {to} on this phone at {time}. {why} Nothing else changed.",
+  "mobile.work-orders.copy.workOrderCopy.refusedReadiness":
+    "You changed the readiness checks on {code} on this phone at {time}. {why} Nothing else changed.",
+  "mobile.work-orders.copy.workOrderCopy.refusedReadiness.2": "met",
+  "mobile.work-orders.copy.workOrderCopy.refusedReadiness.3": "not met",
+  "mobile.work-orders.copy.workOrderCopy.refusedReadiness.4":
+    "You marked {check} {value} on {code} on this phone at {time}. {why} Nothing else changed.",
+  "mobile.work-orders.copy.workOrderCopy.refusedEdit":
+    "You changed {code} on this phone at {time}. {why} Nothing else changed.",
+  "mobile.work-orders.copy.workOrderCopy.discard": "Discard",
+  "mobile.work-orders.copy.workOrderCopy.why.cancelled":
+    "It had already been cancelled, and it’s locked.",
+  "mobile.work-orders.copy.workOrderCopy.why.closed":
+    "It had already been closed, and it’s locked.",
+  "mobile.work-orders.copy.workOrderCopy.why.locked":
+    "It was already locked when it reached Hum.",
+  "mobile.work-orders.copy.workOrderCopy.why.moved":
+    "Someone had already moved it, so the move no longer fits.",
+  "mobile.work-orders.copy.workOrderCopy.why.role":
+    "Your role doesn’t allow that change.",
+  "mobile.work-orders.copy.workOrderCopy.why.invalid":
+    "Hum couldn’t take one of the values.",
+  "mobile.work-orders.copy.workOrderCopy.why.gone":
+    "It isn’t at this site any more.",
+  "mobile.work-orders.copy.workOrderCopy.why.followUpMissing":
+    "The original work order isn’t available at this site.",
+  "mobile.work-orders.copy.workOrderCopy.why.media":
+    "Hum hadn’t verified every photo and recording on it yet.",
+  "mobile.work-orders.copy.workOrderCopy.why.priority":
+    "Someone had already changed its priority.",
+  "mobile.work-orders.copy.workOrderCopy.why.permit":
+    "Permit or lockout wasn’t met when it reached Hum. A person must meet it before work starts.",
+  "mobile.work-orders.copy.workOrderCopy.why.readiness":
+    "The readiness checks had already changed, so the change no longer fits.",
+  "mobile.work-orders.copy.workOrderCopy.why.readinessNotAssigned":
+    "It’s assigned to other people. Its lead, others, crew, a team lead, planner or supervisor mark Permit or lockout.",
+  "mobile.work-orders.copy.workOrderCopy.why.shiftOff":
+    "That shift doesn’t work on the day picked.",
+  "mobile.work-orders.copy.workOrderCopy.why.scheduleIncomplete":
+    "A day needs a shift, and a start time needs a day.",
+  "mobile.work-orders.copy.workOrderCopy.why.needsSchedule":
+    "It needed a day and shift to be Scheduled.",
+  "mobile.work-orders.copy.workOrderCopy.why.person":
+    "Someone picked can’t be given work at this site any more.",
+  "mobile.work-orders.copy.workOrderCopy.why.crew":
+    "That crew is archived or isn’t at this site.",
+  "mobile.work-orders.copy.workOrderCopy.why.shift":
+    "That shift is archived or isn’t at this site.",
+  "mobile.work-orders.copy.workOrderCopy.why.leadTwice":
+    "The lead was also picked as another technician.",
+  "mobile.work-orders.copy.workOrderCopy.why.notAssigned":
+    "It’s assigned to other people. Its lead, others, crew or a supervisor start and complete it.",
+  "mobile.work-orders.copy.workOrderCopy.why.stepRemoved":
+    "That step was taken off the checklist.",
+  "mobile.work-orders.copy.workOrderCopy.why.signedOff":
+    "The checklist was already signed off.",
+  "mobile.work-orders.copy.workOrderCopy.readiness": "Readiness",
+  "mobile.work-orders.copy.workOrderCopy.ready": "Ready",
+  "mobile.work-orders.copy.workOrderCopy.notReady": "Not ready",
+  "mobile.work-orders.copy.workOrderCopy.readinessNone":
+    "No readiness checks apply.",
+  "mobile.work-orders.copy.workOrderCopy.met": "Met",
+  "mobile.work-orders.copy.workOrderCopy.notMet": "Not met",
+  "mobile.work-orders.copy.workOrderCopy.metBy":
+    "Met by {name}, {role} · {time}",
+  "mobile.work-orders.copy.workOrderCopy.setBackBy":
+    "Set back to not met by {name}, {role} · {time}",
+  "mobile.work-orders.copy.workOrderCopy.addedBy":
+    "Added by {name}, {role} · {time}",
+  "mobile.work-orders.copy.workOrderCopy.markMet": "Mark met",
+  "mobile.work-orders.copy.workOrderCopy.setBack": "Set back to not met",
+  "mobile.work-orders.copy.workOrderCopy.chooseChecks": "Choose checks",
+  "mobile.work-orders.copy.workOrderCopy.chooseTitle":
+    "Readiness checks for {code}",
+  "mobile.work-orders.copy.workOrderCopy.chooseIntro":
+    "Tick the checks this work order needs before it starts. Nothing applies until you tick it.",
+  "mobile.work-orders.copy.workOrderCopy.saveChecks": "Save checks",
+  "mobile.work-orders.copy.workOrderCopy.checksSaved":
+    "Readiness checks saved on {code}.",
+  "mobile.work-orders.copy.workOrderCopy.setBackTitle":
+    "Set {check} back to not met?",
+  "mobile.work-orders.copy.workOrderCopy.setBackIntro":
+    "{code} shows Not ready until someone marks it met again.",
+  "mobile.work-orders.copy.workOrderCopy.note": "Note (optional)",
+  "mobile.work-orders.copy.workOrderCopy.noteHelp":
+    "Say why, so the next person knows.",
+  "mobile.work-orders.copy.workOrderCopy.noteLong":
+    "Keep the note to 500 characters.",
+  "mobile.work-orders.copy.workOrderCopy.markedMet": "{check} marked met.",
+  "mobile.work-orders.copy.workOrderCopy.setBackDone":
+    "{check} set back to not met.",
+  "mobile.work-orders.copy.workOrderCopy.startTitle":
+    "Start {code} while not ready?",
+  "mobile.work-orders.copy.workOrderCopy.startWarn":
+    "These checks aren’t met: {checks}. You can still start it.",
+  "mobile.work-orders.copy.workOrderCopy.startAnyway": "Start anyway",
+  "mobile.work-orders.copy.workOrderCopy.dontStart": "Don’t start",
+  "mobile.work-orders.copy.workOrderCopy.startHeldTitle":
+    "{code} can’t start yet",
+  "mobile.work-orders.copy.workOrderCopy.startHeld": " Also not met: {others}.",
+  "mobile.work-orders.copy.workOrderCopy.startHeld.2":
+    "Permit or lockout isn’t met. A person must meet it before work starts.{value}",
+  "mobile.work-orders.copy.workOrderCopy.ok": "OK",
+  "mobile.work-orders.copy.workOrderCopy.moveTitle": "Change status",
+  "mobile.work-orders.copy.workOrderCopy.moveHeader":
+    "Move {code} from {workOrderStatusLabels} to",
+  "mobile.work-orders.copy.workOrderCopy.moveMeta":
+    "{code} · {workOrderStatusLabels} since {since}",
+  "mobile.work-orders.copy.workOrderCopy.forward.planned":
+    "The work is planned. Next it is scheduled.",
+  "mobile.work-orders.copy.workOrderCopy.forward.scheduled":
+    "It’s scheduled. Next someone starts it.",
+  "mobile.work-orders.copy.workOrderCopy.forward.in_progress":
+    "Work starts now.",
+  "mobile.work-orders.copy.workOrderCopy.forward.complete":
+    "The work is done. A supervisor, manager or admin closes it next.",
+  "mobile.work-orders.copy.workOrderCopy.forward.closed":
+    "Locks the work order. A supervisor, manager or admin can reopen it with a reason.",
+  "mobile.work-orders.copy.workOrderCopy.backTo":
+    "Back to {workOrderStatusLabels}…",
+  "mobile.work-orders.copy.workOrderCopy.requiresReason": "Asks for a reason",
+  "mobile.work-orders.copy.workOrderCopy.cancelAction": "Cancel work order…",
+  "mobile.work-orders.copy.workOrderCopy.cancelEffect":
+    "Cancelled and locked, kept with its history.",
+  "mobile.work-orders.copy.workOrderCopy.sheetFooter":
+    "Each move keeps its own date in the status history.",
+  "mobile.work-orders.copy.workOrderCopy.cancel": "Cancel",
+  "mobile.work-orders.copy.workOrderCopy.moved":
+    "{code} moved to {workOrderStatusLabels}.",
+  "mobile.work-orders.copy.workOrderCopy.backTitle":
+    "Move {code} back to {workOrderStatusLabels}?",
+  "mobile.work-orders.copy.workOrderCopy.backIntro":
+    "The reason stays in Activity.",
+  "mobile.work-orders.copy.workOrderCopy.backOffDay":
+    "This takes it off {dayShift}. The reason stays in Activity.",
+  "mobile.work-orders.copy.workOrderCopy.reason": "Reason",
+  "mobile.work-orders.copy.workOrderCopy.reasonPlaceholder":
+    "Why is it moving back?",
+  "mobile.work-orders.copy.workOrderCopy.moveBack": "Move back",
+  "mobile.work-orders.copy.workOrderCopy.cancelTitle": "Cancel {code}?",
+  "mobile.work-orders.copy.workOrderCopy.cancelIntro":
+    "It becomes Cancelled and locked. It stays in Hum with its history and no longer counts as open work. Nothing is deleted.",
+  "mobile.work-orders.copy.workOrderCopy.cancelReason":
+    "Why is this work order cancelled?",
+  "mobile.work-orders.copy.workOrderCopy.cancelReasonBlank":
+    "Give a reason. People who open {code} later will see it.",
+  "mobile.work-orders.copy.workOrderCopy.keepWorkOrder": "Keep work order",
+  "mobile.work-orders.copy.workOrderCopy.cancelWorkOrder": "Cancel work order",
+  "mobile.work-orders.copy.workOrderCopy.cancelled": "{code} cancelled.",
+  "mobile.work-orders.copy.workOrderCopy.closeTitle": "Close {code}?",
+  "mobile.work-orders.copy.workOrderCopy.closeBody":
+    "Closing locks the work order. If something comes up later, a supervisor, manager or admin can reopen it with a reason.",
+  "mobile.work-orders.copy.workOrderCopy.closeWorkOrder": "Close work order",
+  "mobile.work-orders.copy.workOrderCopy.closed": "{code} closed.",
+  "mobile.work-orders.copy.workOrderCopy.reopenTitle": "Reopen {code}?",
+  "mobile.work-orders.copy.workOrderCopy.reopenIntro":
+    "Closed work orders are locked. Reopening unlocks it and moves it back to In progress. The reason stays in its history for good.",
+  "mobile.work-orders.copy.workOrderCopy.keepClosed": "Keep closed",
+  "mobile.work-orders.copy.workOrderCopy.reopenWorkOrder": "Reopen work order",
+  "mobile.work-orders.copy.workOrderCopy.reopened":
+    "{code} reopened. It’s In progress.",
+  "mobile.work-orders.copy.workOrderCopy.reasonBlank":
+    "Give a reason. It stays in Activity.",
+  "mobile.work-orders.copy.workOrderCopy.reasonLong":
+    "Keep the reason to 500 characters.",
+  "mobile.work-orders.copy.workOrderCopy.newTitle": "New work order",
+  "mobile.work-orders.copy.workOrderCopy.editTitle": "Edit {code}",
+  "mobile.work-orders.copy.workOrderCopy.create": "Create",
+  "mobile.work-orders.copy.workOrderCopy.save": "Save",
+  "mobile.work-orders.copy.workOrderCopy.close": "Close",
+  "mobile.work-orders.copy.workOrderCopy.workIsOn": "Work is on",
+  "mobile.work-orders.copy.workOrderCopy.anAsset": "An asset",
+  "mobile.work-orders.copy.workOrderCopy.aLocation": "A location",
+  "mobile.work-orders.copy.workOrderCopy.locationNote":
+    "Work on a location with no asset is treated as Crit C when Hum sets priority.",
+  "mobile.work-orders.copy.workOrderCopy.chooseAsset": "Choose an asset",
+  "mobile.work-orders.copy.workOrderCopy.chooseLocation": "Choose a location",
+  "mobile.work-orders.copy.workOrderCopy.pickAsset":
+    "Choose the asset the work is on.",
+  "mobile.work-orders.copy.workOrderCopy.pickLocation":
+    "Choose the location the work is on.",
+  "mobile.work-orders.copy.workOrderCopy.workType": "Work type",
+  "mobile.work-orders.copy.workOrderCopy.subType": "Sub-type",
+  "mobile.work-orders.copy.workOrderCopy.noSubType": "None",
+  "mobile.work-orders.copy.workOrderCopy.title": "Title",
+  "mobile.work-orders.copy.workOrderCopy.hoursLabel":
+    "Estimated duration (hours)",
+  "mobile.work-orders.copy.workOrderCopy.hoursHelp": "For example 2.5",
+  "mobile.work-orders.copy.workOrderCopy.problemOptional": "Problem (optional)",
+  "mobile.work-orders.copy.workOrderCopy.urgency": "Urgency",
+  "mobile.work-orders.copy.workOrderCopy.pickUrgency":
+    "Choose how urgent it is.",
+  "mobile.work-orders.copy.workOrderCopy.priority": "Priority {n}",
+  "mobile.work-orders.copy.workOrderCopy.priorityLevel": "Priority",
+  "mobile.work-orders.copy.workOrderCopy.finishWithin":
+    "Finish within {target}",
+  "mobile.work-orders.copy.workOrderCopy.finishByMeta":
+    "Priority {n} · Finish by {when}",
+  "mobile.work-orders.copy.workOrderCopy.priorityChanged":
+    "Priority changed from {from} to {to}",
+  "mobile.work-orders.copy.workOrderCopy.usePriority": "Use Priority {n}",
+  "mobile.work-orders.copy.workOrderCopy.overrideNote":
+    "The reason goes in Activity with the priority Hum gave.",
+  "mobile.work-orders.copy.workOrderCopy.humGave": "Hum gave Priority {n}",
+  "mobile.work-orders.copy.workOrderCopy.changePriorityAction":
+    "Change priority…",
+  "mobile.work-orders.copy.workOrderCopy.changePriorityTitle":
+    "Change priority of {code}?",
+  "mobile.work-orders.copy.workOrderCopy.changePriority": "Change priority",
+  "mobile.work-orders.copy.workOrderCopy.keepPriority": "Keep Priority {n}",
+  "mobile.work-orders.copy.workOrderCopy.finishByLine":
+    "Finish by {when} · {target} from when it was created.",
+  "mobile.work-orders.copy.workOrderCopy.alreadyPast": "That’s already past.",
+  "mobile.work-orders.copy.workOrderCopy.priorityToast":
+    "{code} is Priority {n}.",
+  "mobile.work-orders.copy.workOrderCopy.formFooter":
+    "Starts as Approved, open in the planner’s queue. Saved on this phone first, then synced.",
+  "mobile.work-orders.copy.workOrderCopy.editFooter":
+    "Saved on this phone first, then synced. Changes go in Activity.",
+  "mobile.work-orders.copy.workOrderCopy.createdToast":
+    "Work order saved. It gets its code when it uploads.",
+  "mobile.work-orders.copy.workOrderCopy.savedToast": "{code} saved.",
+  "mobile.work-orders.copy.workOrderCopy.problems.title_blank":
+    "Give the work order a title so people can find it.",
+  "mobile.work-orders.copy.workOrderCopy.problems.title_too_long":
+    "Keep the title to 200 characters.",
+  "mobile.work-orders.copy.workOrderCopy.problems.description_too_long":
+    "Keep the problem to 4,000 characters.",
+  "mobile.work-orders.copy.workOrderCopy.problems.estimated_hours_not_hours":
+    "Give the hours as a number above 0, like 2.5.",
+  "mobile.work-orders.copy.workOrderCopy.problems.reason_blank":
+    "Give a reason. It stays in Activity.",
+  "mobile.work-orders.copy.workOrderCopy.problems.reason_too_long":
+    "Keep the reason to 500 characters.",
+  "mobile.work-orders.copy.workOrderCopy.dayAndShift": "Day and shift",
+  "mobile.work-orders.copy.workOrderCopy.notScheduled": "Not scheduled yet",
+  "mobile.work-orders.copy.workOrderCopy.lead": "Lead",
+  "mobile.work-orders.copy.workOrderCopy.noLead": "No lead yet",
+  "mobile.work-orders.copy.workOrderCopy.with": "With",
+  "mobile.work-orders.copy.workOrderCopy.nobodyElse": "Nobody else yet",
+  "mobile.work-orders.copy.workOrderCopy.ownTime":
+    "Each person logs their own time",
+  "mobile.work-orders.copy.workOrderCopy.plannerOnly":
+    "Only the planner changes it.",
+  "mobile.work-orders.copy.workOrderCopy.planAction": "Assign and schedule…",
+  "mobile.work-orders.copy.workOrderCopy.planTitle":
+    "Assign and schedule {code}",
+  "mobile.work-orders.copy.workOrderCopy.savePlan": "Save plan",
+  "mobile.work-orders.copy.workOrderCopy.keepPlan": "Keep as it was",
+  "mobile.work-orders.copy.workOrderCopy.planFooter":
+    "Saved on this phone first, then synced. Changes go in Activity.",
+  "mobile.work-orders.copy.workOrderCopy.planToast": "{code} plan saved.",
+  "mobile.work-orders.copy.workOrderCopy.scheduleTitle": "Schedule {code}",
+  "mobile.work-orders.copy.workOrderCopy.scheduleAct": "Schedule",
+  "mobile.work-orders.copy.workOrderCopy.scheduleIntro":
+    "Scheduled work needs a day and a shift. Pick both.",
+  "mobile.work-orders.copy.workOrderCopy.pickDayFirst":
+    "Pick a day and shift for {code}, then move it back to Scheduled.",
+  "mobile.work-orders.copy.workOrderCopy.pickLead": "Choose the lead",
+  "mobile.work-orders.copy.workOrderCopy.leadHelp":
+    "The technician accountable for this work order.",
+  "mobile.work-orders.copy.workOrderCopy.otherTechnicians": "Other technicians",
+  "mobile.work-orders.copy.workOrderCopy.crew": "Crew",
+  "mobile.work-orders.copy.workOrderCopy.noCrew": "No crew",
+  "mobile.work-orders.copy.workOrderCopy.day": "Day",
+  "mobile.work-orders.copy.workOrderCopy.noDay": "Not scheduled",
+  "mobile.work-orders.copy.workOrderCopy.typedDay":
+    "Or type a day (YYYY-MM-DD)",
+  "mobile.work-orders.copy.workOrderCopy.shift": "Shift",
+  "mobile.work-orders.copy.workOrderCopy.pickShift": "Choose a shift",
+  "mobile.work-orders.copy.workOrderCopy.offShift": "Off shift",
+  "mobile.work-orders.copy.workOrderCopy.startTime": "Start time (optional)",
+  "mobile.work-orders.copy.workOrderCopy.startTimeHelp":
+    "HH:MM, for example 07:30. Leave it empty if the shift is enough.",
+  "mobile.work-orders.copy.workOrderCopy.shiftOffDay":
+    "{shift} is off on {day}.",
+  "mobile.work-orders.copy.workOrderCopy.shiftOffDay.2":
+    "{shift} is off on {day}. It works {runs}.",
+  "mobile.work-orders.copy.workOrderCopy.shiftArchived":
+    "This shift was archived. Pick another.",
+  "mobile.work-orders.copy.workOrderCopy.crewArchived":
+    "This crew was archived. Pick another.",
+  "mobile.work-orders.copy.workOrderCopy.noLongerHere":
+    "No longer at this site",
+  "mobile.work-orders.copy.workOrderCopy.withNoLongerHere":
+    "{name} (No longer at this site)",
+  "mobile.work-orders.copy.workOrderCopy.noShiftThatDay":
+    "No shift works on {day}.",
+  "mobile.work-orders.copy.workOrderCopy.noShiftsYet":
+    "This site has no shifts yet. An admin sets them up on the web.",
+  "mobile.work-orders.copy.workOrderCopy.planProblems.not_day":
+    "Give the day as YYYY-MM-DD, for example 2026-12-03.",
+  "mobile.work-orders.copy.workOrderCopy.planProblems.not_time":
+    "Give the start time as HH:MM, for example 07:30.",
+  "mobile.work-orders.copy.workOrderCopy.planProblems.schedule_incomplete":
+    "Pick a shift for the day, or clear the day.",
+  "mobile.work-orders.copy.workOrderCopy.planProblems.needs_schedule":
+    "Scheduled work needs a day and a shift. Pick both.",
+  "mobile.work-orders.copy.workOrderCopy.planProblems.lead_twice":
+    "The lead is already on the work order. Pick someone else.",
+  "mobile.work-orders.copy.workOrderCopy.planProblems.duplicate_person":
+    "Pick each technician once.",
+  "mobile.work-orders.copy.workOrderCopy.leadMeta": "Lead {name}",
+  "mobile.work-orders.copy.workOrderCopy.openWork": "Open work",
+  "mobile.work-orders.copy.workOrderCopy.workHistory": "Work history",
+  "mobile.work-orders.copy.workOrderCopy.includesChildren": "asset",
+  "mobile.work-orders.copy.workOrderCopy.includesChildren.2": "assets",
+  "mobile.work-orders.copy.workOrderCopy.includesChildren.3":
+    "Includes its {n} child {value}",
+  "mobile.work-orders.copy.workOrderCopy.noOpenWork":
+    "No open work on this asset.",
+  "mobile.work-orders.copy.workOrderCopy.noWorkHistory":
+    "No closed or cancelled work yet.",
+  "mobile.work-orders.copy.workOrderCopy.photosAndRecordings":
+    "Photos and recordings",
+  "mobile.work-orders.copy.workOrderCopy.photo": "Photo",
+  "mobile.work-orders.copy.workOrderCopy.voiceNote": "Voice note",
+  "mobile.work-orders.copy.workOrderCopy.stopRecording": "Stop recording",
+  "mobile.work-orders.copy.workOrderCopy.recordingNow": "Recording",
+  "mobile.work-orders.copy.workOrderCopy.stoppedAfter": "second",
+  "mobile.work-orders.copy.workOrderCopy.stoppedAfter.2": "seconds",
+  "mobile.work-orders.copy.workOrderCopy.stoppedAfter.3":
+    "Stopped, {seconds} {value}",
+  "mobile.work-orders.copy.workOrderCopy.voiceNoteRow": "Voice note, {length}",
+  "mobile.work-orders.copy.workOrderCopy.playVoiceNote":
+    "Play voice note, {length}",
+  "mobile.work-orders.copy.workOrderCopy.pauseVoiceNote": "Pause voice note",
+  "mobile.work-orders.copy.workOrderCopy.uploadingVerified": "file",
+  "mobile.work-orders.copy.workOrderCopy.uploadingVerified.2": "files",
+  "mobile.work-orders.copy.workOrderCopy.uploadingVerified.3":
+    "Uploading · {verified} of {total} {value} verified",
+  "mobile.work-orders.copy.workOrderCopy.closeWaits":
+    "Close work order waits until every photo and recording is uploaded and verified, or marked missing.",
+  "mobile.work-orders.copy.workOrderCopy.tooLarge":
+    "This {what} is {size}. {site} takes files up to {max}.",
+  "mobile.work-orders.copy.workOrderCopy.notSaved":
+    "The {what} didn’t save. Try again.",
+  "mobile.work-orders.copy.workOrderCopy.aPhoto": "photo",
+  "mobile.work-orders.copy.workOrderCopy.aVoiceNote": "voice note",
+  "mobile.work-orders.copy.workOrderCopy.takePhoto": "Take photo",
+  "mobile.work-orders.copy.workOrderCopy.cameraDenied":
+    "Hum can’t use the camera. Allow it in Settings to add a photo.",
+  "mobile.work-orders.copy.workOrderCopy.microphoneDenied":
+    "Hum can’t use the microphone. Allow it in Settings to record a voice note.",
+  "mobile.work-orders.copy.workOrderCopy.allowCamera": "Allow camera",
+  "mobile.work-orders.copy.workOrderCopy.openSettings": "Open Settings",
+  "mobile.work-orders.copy.workOrderCopy.fileNotWhole":
+    "The file didn’t arrive whole at Hum.",
+  "mobile.work-orders.copy.workOrderCopy.fileMissing":
+    "The file is no longer on this phone.",
+  "mobile.work-orders.copy.workOrderCopy.fileChanged":
+    "The file changed on this phone after it was saved.",
+  "mobile.work-orders.copy.workOrderCopy.fileLimit":
+    "{site} takes files up to {max}.",
+  "mobile.work-orders.copy.workOrderCopy.fileRole":
+    "Your role doesn’t allow adding it.",
+  "mobile.work-orders.copy.workOrderCopy.fileLocked":
+    "The work order was already locked.",
+  "mobile.work-orders.copy.workOrderCopy.fileRefused":
+    "Hum couldn’t take this file.",
+  "mobile.work-orders.copy.workOrderCopy.missing": "Missing",
+  "mobile.work-orders.copy.workOrderCopy.markedBy":
+    "Marked missing by {name}, {role} · {time}",
+  "mobile.work-orders.copy.closeOutCopy.title": "Close out",
+  "mobile.work-orders.copy.closeOutCopy.cancel": "Cancel",
+  "mobile.work-orders.copy.closeOutCopy.back": "Back",
+  "mobile.work-orders.copy.closeOutCopy.done": "Done",
+  "mobile.work-orders.copy.closeOutCopy.metaLine": "Priority {priority}",
+  "mobile.work-orders.copy.closeOutCopy.aiOff":
+    "AI drafting is off at {site}. A voice note is kept as an attachment, with no transcript and no draft.",
+  "mobile.work-orders.copy.closeOutCopy.noConnection": "No connection.",
+  "mobile.work-orders.copy.closeOutCopy.noLists":
+    " This phone hasn’t saved {site}’s lists yet, so type each one. Hum keeps it as Other, in your words.",
+  "mobile.work-orders.copy.closeOutCopy.gettingLists":
+    "Getting {site}’s lists. Photo and voice note already work.",
+  "mobile.work-orders.copy.closeOutCopy.whatHappened": "What happened",
+  "mobile.work-orders.copy.closeOutCopy.requiredCount":
+    "{filled} of {of} required",
+  "mobile.work-orders.copy.closeOutCopy.required": "Required",
+  "mobile.work-orders.copy.closeOutCopy.optional": "Optional",
+  "mobile.work-orders.copy.closeOutCopy.other": "Other",
+  "mobile.work-orders.copy.closeOutCopy.keptAsOther": "kept as Other",
+  "mobile.work-orders.copy.closeOutCopy.chooseFromList":
+    "Choose from the site list",
+  "mobile.work-orders.copy.closeOutCopy.typePlaceholder.problem":
+    "Type what you found",
+  "mobile.work-orders.copy.closeOutCopy.typePlaceholder.cause":
+    "Type the cause",
+  "mobile.work-orders.copy.closeOutCopy.typePlaceholder.remedy":
+    "Type what you did",
+  "mobile.work-orders.copy.closeOutCopy.fieldName.problem": "Problem",
+  "mobile.work-orders.copy.closeOutCopy.fieldName.cause": "Cause",
+  "mobile.work-orders.copy.closeOutCopy.fieldName.remedy": "Remedy",
+  "mobile.work-orders.copy.closeOutCopy.fieldName.time": "Time",
+  "mobile.work-orders.copy.closeOutCopy.fieldName.parts": "Parts used",
+  "mobile.work-orders.copy.closeOutCopy.fieldName.checklist": "Checklist",
+  "mobile.work-orders.copy.closeOutCopy.listIntro":
+    "{site}’s list for {types} work. An admin edits it in work settings.",
+  "mobile.work-orders.copy.closeOutCopy.otherPlaceholder":
+    "Say it in your own words",
+  "mobile.work-orders.copy.closeOutCopy.partsUsed": "Parts used",
+  "mobile.work-orders.copy.closeOutCopy.partCount": "1 part",
+  "mobile.work-orders.copy.closeOutCopy.partCount.2": "{n} parts",
+  "mobile.work-orders.copy.closeOutCopy.addPart": "Add a part",
+  "mobile.work-orders.copy.closeOutCopy.partNamePlaceholder":
+    "Type the part name",
+  "mobile.work-orders.copy.closeOutCopy.addThisPart": "Add",
+  "mobile.work-orders.copy.closeOutCopy.noPartsUsed": "No parts used",
+  "mobile.work-orders.copy.closeOutCopy.typedBefore":
+    "Typed at {siteCode} before · kept as typed",
+  "mobile.work-orders.copy.closeOutCopy.suggestion":
+    "Use {name}, typed here before",
+  "mobile.work-orders.copy.closeOutCopy.fewer": "One fewer {name}",
+  "mobile.work-orders.copy.closeOutCopy.removePart": "Remove {name}",
+  "mobile.work-orders.copy.closeOutCopy.more": "One more {name}",
+  "mobile.work-orders.copy.closeOutCopy.quantityOf": "{name}, quantity {n}",
+  "mobile.work-orders.copy.closeOutCopy.time": "Time",
+  "mobile.work-orders.copy.closeOutCopy.fromTimer":
+    "From your timer · not editable here",
+  "mobile.work-orders.copy.closeOutCopy.myTime": "My time worked",
+  "mobile.work-orders.copy.closeOutCopy.noneLogged": "None logged",
+  "mobile.work-orders.copy.closeOutCopy.downtimeOn": "Downtime on {asset}",
+  "mobile.work-orders.copy.closeOutCopy.noneRecorded": "None recorded",
+  "mobile.work-orders.copy.closeOutCopy.stillStopped": "still stopped",
+  "mobile.work-orders.copy.closeOutCopy.checklist": "Checklist",
+  "mobile.work-orders.copy.closeOutCopy.noChecklist":
+    "No checklist on this work order",
+  "mobile.work-orders.copy.closeOutCopy.needsChecklist":
+    "{type} work needs a checklist first. Ask a planner to add one.",
+  "mobile.work-orders.copy.closeOutCopy.note": "Note",
+  "mobile.work-orders.copy.closeOutCopy.notePlaceholder":
+    "Anything the next person should know",
+  "mobile.work-orders.copy.closeOutCopy.routineNote":
+    "{type} work needs the checklist and your time. No failure fields.",
+  "mobile.work-orders.copy.closeOutCopy.closesItself":
+    " At {site} it closes itself once Hum has it; an admin set this in work settings.",
+  "mobile.work-orders.copy.closeOutCopy.slide": "Slide to complete",
+  "mobile.work-orders.copy.closeOutCopy.completeButton":
+    "Complete with a button",
+  "mobile.work-orders.copy.closeOutCopy.completeA11y": "Complete {code}",
+  "mobile.work-orders.copy.closeOutCopy.slideHint":
+    "Slide right, or double-tap, to complete.",
+  "mobile.work-orders.copy.closeOutCopy.confirmTitle": "Complete {code}?",
+  "mobile.work-orders.copy.closeOutCopy.confirmBody":
+    "Hum saves your close-out as confirmed by you and marks it Complete. It works with no signal.",
+  "mobile.work-orders.copy.closeOutCopy.confirmAct": "Complete",
+  "mobile.work-orders.copy.closeOutCopy.completed": "{code} marked Complete.",
+  "mobile.work-orders.copy.closeOutCopy.completeFailed":
+    "Couldn’t mark it Complete. Try again.",
+  "mobile.work-orders.copy.closeOutCopy.gapsTitle": "field",
+  "mobile.work-orders.copy.closeOutCopy.gapsTitle.2": "fields",
+  "mobile.work-orders.copy.closeOutCopy.gapsTitle.3":
+    "{n} {value} needed to complete",
+  "mobile.work-orders.copy.closeOutCopy.gapsBody": "{type} work needs {list}.",
+  "mobile.work-orders.copy.closeOutCopy.goTo": "Go to {field}",
+  "mobile.work-orders.copy.closeOutCopy.gapWord.problem": "a problem",
+  "mobile.work-orders.copy.closeOutCopy.gapWord.cause": "a cause",
+  "mobile.work-orders.copy.closeOutCopy.gapWord.remedy": "a remedy",
+  "mobile.work-orders.copy.closeOutCopy.gapWord.time": "time worked",
+  "mobile.work-orders.copy.closeOutCopy.gapWord.parts": "the parts used",
+  "mobile.work-orders.copy.closeOutCopy.gapWord.checklist": "the checklist",
+  "mobile.work-orders.copy.closeOutCopy.fieldError.problem":
+    "Add a problem. Pick one, or choose Other and say it in your own words.",
+  "mobile.work-orders.copy.closeOutCopy.fieldError.cause":
+    "Add a cause. Pick one, or choose Other and say it in your own words.",
+  "mobile.work-orders.copy.closeOutCopy.fieldError.remedy":
+    "Add a remedy. Pick one, or choose Other and say it in your own words.",
+  "mobile.work-orders.copy.closeOutCopy.fieldError.time":
+    "No time logged yet. Start your timer or add time on the work order.",
+  "mobile.work-orders.copy.closeOutCopy.fieldError.parts":
+    "Add a part, or choose No parts used.",
+  "mobile.work-orders.copy.closeOutCopy.fieldError.checklist":
+    "Finish the checklist.",
+  "mobile.work-orders.copy.closeOutCopy.otherBlank":
+    "Say it in your own words, or pick from the list.",
+  "mobile.work-orders.copy.closeOutCopy.tooLong":
+    "Keep it under {toLocaleString} characters.",
+  "mobile.work-orders.copy.closeOutCopy.entryUnknown":
+    "That choice is no longer on the site’s list. Pick again.",
+  "mobile.work-orders.copy.closeOutCopy.partNameBlank": "Name the part.",
+  "mobile.work-orders.copy.closeOutCopy.quantity": "Use a quantity above 0.",
+  "mobile.work-orders.copy.closeOutCopy.tooManyParts": "Up to {max} parts.",
+  "mobile.work-orders.copy.closeOutCopy.savedOnDevice":
+    "Saved on device · {time}",
+  "mobile.work-orders.copy.closeOutCopy.madeOffline":
+    "Hum closes it once it has it.",
+  "mobile.work-orders.copy.closeOutCopy.madeOffline.2":
+    "A supervisor reviews and closes it after.",
+  "mobile.work-orders.copy.closeOutCopy.madeOffline.3":
+    "Made offline. It uploads when the phone reconnects. {value}",
+  "mobile.work-orders.copy.closeOutCopy.parts": "Parts",
+  "mobile.work-orders.copy.closeOutCopy.savedNotConfirmed":
+    "Close-out saved · not confirmed yet",
+  "mobile.work-orders.copy.closeOutCopy.continueCloseOut": "Continue close out",
+  "mobile.work-orders.copy.closeOutCopy.waitingFor":
+    "Waiting for {name} to confirm",
+  "mobile.work-orders.copy.closeOutCopy.cantCloseYet": "Can’t be Closed yet",
+  "mobile.work-orders.copy.closeOutCopy.lockNote":
+    "You can confirm for {first}, but not change a field. Only someone who may complete this work order can edit it.",
+  "mobile.work-orders.copy.closeOutCopy.lockNoteNoConfirm":
+    "Only someone who may complete this work order can edit or confirm it.",
+  "mobile.work-orders.copy.closeOutCopy.confirmFor": "Confirm for {first}…",
+  "mobile.work-orders.copy.closeOutCopy.confirmForLine":
+    "Only when {first} can’t · your name and reason are recorded",
+  "mobile.work-orders.copy.closeOutCopy.confirmForTitle": "Confirm for {name}",
+  "mobile.work-orders.copy.closeOutCopy.confirmForIntro":
+    "Only when {first} can’t confirm. Your name and the reason are recorded.",
+  "mobile.work-orders.copy.closeOutCopy.whyCant": "Why {first} can’t",
+  "mobile.work-orders.copy.closeOutCopy.chooseWhy":
+    "Choose why {first} can’t confirm.",
+  "mobile.work-orders.copy.closeOutCopy.reason": "Reason",
+  "mobile.work-orders.copy.closeOutCopy.reasonHelp":
+    "Required with Other. Type why {first} can’t confirm.",
+  "mobile.work-orders.copy.closeOutCopy.recordedAs":
+    "Recorded as “Confirmed by {me} for {name}{value}” in Activity and the audit trail.",
+  "mobile.work-orders.copy.closeOutCopy.confirmForAct": "Confirm for {first}",
+  "mobile.work-orders.copy.closeOutCopy.confirmedFor": "Confirmed for {name}.",
+  "mobile.work-orders.copy.closeOutCopy.confirmChanged":
+    "The close-out changed since you opened it. Read it again, then confirm.",
+  "mobile.work-orders.copy.closeOutCopy.lateTitle":
+    "Confirmed after it was closed",
+  "mobile.work-orders.copy.closeOutCopy.lateBody":
+    "Kept as recorded and sent to the supervisor review queue.",
+  "mobile.work-orders.copy.checklistCopy.title": "Checklist",
+  "mobile.work-orders.copy.checklistCopy.required": "Required",
+  "mobile.work-orders.copy.checklistCopy.pass": "Pass",
+  "mobile.work-orders.copy.checklistCopy.fail": "Fail",
+  "mobile.work-orders.copy.checklistCopy.outsideLimits": "Outside limits",
+  "mobile.work-orders.copy.checklistCopy.stepA11y": ", required",
+  "mobile.work-orders.copy.checklistCopy.stepA11y.2":
+    "Step {n}, {title}{value}",
+  "mobile.work-orders.copy.checklistCopy.passA11y": "Pass, {title}",
+  "mobile.work-orders.copy.checklistCopy.failA11y": "Fail, {title}",
+  "mobile.work-orders.copy.checklistCopy.readingLabel":
+    "{title}, reading in {unit}",
+  "mobile.work-orders.copy.checklistCopy.readingLabel.2": "{title}, reading",
+  "mobile.work-orders.copy.checklistCopy.readingPlaceholder":
+    "Enter the reading",
+  "mobile.work-orders.copy.checklistCopy.readingInvalid":
+    "Enter a number, like 12.4.",
+  "mobile.work-orders.copy.checklistCopy.readingTooBig":
+    "That number is too large to record.",
+  "mobile.work-orders.copy.checklistCopy.noteLabel": "{title}, note",
+  "mobile.work-orders.copy.checklistCopy.notePlaceholder": "Add a note",
+  "mobile.work-orders.copy.checklistCopy.noteRequired": "Enter a note.",
+  "mobile.work-orders.copy.checklistCopy.noteTooLong":
+    "Use {toLocaleString} characters or fewer.",
+  "mobile.work-orders.copy.checklistCopy.recorded": "{title}: {what}. Saved.",
+  "mobile.work-orders.copy.checklistCopy.none":
+    "No checklist on this work order.",
+  "mobile.work-orders.copy.checklistCopy.unavailableTitle":
+    "Checklist unavailable on this phone",
+  "mobile.work-orders.copy.checklistCopy.unavailableBody":
+    "This phone hasn’t saved this checklist yet. Reconnect once to get it; then it works with no signal.",
+  "mobile.work-orders.copy.checklistCopy.loading": "Getting the checklist",
+  "mobile.work-orders.copy.checklistCopy.errorTitle":
+    "Couldn’t get the checklist",
+  "mobile.work-orders.copy.checklistCopy.errorBody":
+    "Hum couldn’t be reached. Check the connection and try again.",
+  "mobile.work-orders.copy.checklistCopy.tryAgain": "Try again",
+  "mobile.work-orders.copy.checklistCopy.signOff": "Sign off checklist",
+  "mobile.work-orders.copy.checklistCopy.signoffRefused":
+    "Hum didn’t take this sign-off. It’s kept on this phone.",
+  "mobile.work-orders.copy.checklistCopy.signoffByFinisher":
+    "The technician who completed the checklist must sign off.",
+  "mobile.work-orders.copy.checklistCopy.signoffLate":
+    "Sign-off sent to the supervisor review queue.",
+  "mobile.work-orders.copy.checklistCopy.saveReading": "Save reading",
+  "mobile.work-orders.copy.checklistCopy.saveNote": "Save note",
+  "mobile.work-orders.copy.checklistCopy.stepChanged":
+    "This step changed before your result could be saved.",
+  "mobile.work-orders.copy.checklistCopy.signOffChanged":
+    "Check the required steps before signing off.",
+  "mobile.work-orders.copy.checklistCopy.followUpSaved":
+    "Follow-up saved on this phone",
+  "mobile.work-orders.copy.checklistCopy.reviewAccepted": "Accepted in review",
+  "mobile.work-orders.copy.checklistCopy.reviewNoted":
+    "Kept as a note in review",
+  "mobile.work-orders.copy.checklistCopy.reviewRejected": "Rejected in review",
+  "mobile.work-orders.copy.checklistCopy.lateRecord":
+    "Recorded after the work order was locked",
+  "mobile.work-orders.copy.checklistCopy.afterAccessEnded":
+    "Recorded after access ended",
+  "mobile.work-orders.copy.checklistCopy.signOffNote":
+    "Recorded with your name, {name}, and the time. It works with no signal.",
+  "mobile.work-orders.copy.checklistCopy.signedOffToast":
+    "Checklist signed off.",
+  "mobile.work-orders.copy.checklistCopy.recordedAfterSignOff":
+    "Recorded after sign-off",
+  "mobile.work-orders.copy.checklistCopy.inReview":
+    "In the supervisor review queue",
+  "mobile.work-orders.copy.checklistCopy.raiseFollowUp": "Raise a follow-up",
+  "mobile.work-orders.copy.checklistCopy.openInInbox": "Open in Inbox",
+  "mobile.work-orders.copy.checklistCopy.refused":
+    "Hum didn’t take this result. {why} It’s kept on this phone.",
+  "mobile.work-orders.copy.checklistCopy.goToStep": "Go to step {n}",
+  "mobile.work-orders.copy.checklistCopy.stepsLeft": "1 required step left",
+  "mobile.work-orders.copy.checklistCopy.stepsLeft.2":
+    "{n} required steps left",
+  "mobile.work-orders.copy.checklistCopy.holdsComplete":
+    "Required steps hold Complete",
+  "mobile.work-orders.copy.checklistCopy.missingAnnounce": "1 required step",
+  "mobile.work-orders.copy.checklistCopy.missingAnnounce.2":
+    "{n} required steps",
+  "mobile.work-orders.copy.checklistCopy.missingAnnounce.3":
+    "{value} left. Step {step}.",
+  "mobile.work-orders.draft-week.confirmPlanOf.rows.reason":
+    "Can’t be scheduled",
+  "mobile.work-orders.draft-week.draftCopy.title": "Draft week",
+  "mobile.work-orders.draft-week.draftCopy.marker": "Proposal",
+  "mobile.work-orders.draft-week.draftCopy.intro":
+    "Nothing is scheduled until you confirm. Hum checks each placement again when you confirm.",
+  "mobile.work-orders.draft-week.draftCopy.confirm": "Confirm Draft week",
+  "mobile.work-orders.draft-week.draftCopy.confirming": "Confirming…",
+  "mobile.work-orders.draft-week.draftCopy.cancel": "Cancel",
+  "mobile.work-orders.draft-week.draftCopy.editPlacement": "Edit placement",
+  "mobile.work-orders.draft-week.draftCopy.leave": "Leave in backlog",
+  "mobile.work-orders.draft-week.draftCopy.update": "Update Proposal",
+  "mobile.work-orders.draft-week.draftCopy.proposalOnly":
+    "Changes the Proposal only",
+  "mobile.work-orders.draft-week.draftCopy.drafting": "Drafting…",
+  "mobile.work-orders.draft-week.draftCopy.stop": "Stop drafting",
+  "mobile.work-orders.draft-week.draftCopy.keepPlanning":
+    "You can keep planning by hand.",
+  "mobile.work-orders.draft-week.draftCopy.nothing":
+    "Nothing to draft · no Planned work orders are waiting",
+  "mobile.work-orders.draft-week.draftCopy.dismiss": "Dismiss",
+  "mobile.work-orders.draft-week.draftCopy.failedPill": "Draft failed",
+  "mobile.work-orders.draft-week.draftCopy.failedBody":
+    "Nothing changed on the week, and planning by hand still works.",
+  "mobile.work-orders.draft-week.draftCopy.tryAgain": "Try again",
+  "mobile.work-orders.draft-week.draftCopy.confirmFailed":
+    "Couldn’t confirm the draft. Nothing was scheduled.",
+  "mobile.work-orders.draft-week.draftCopy.discardTitle":
+    "Discard your edits to this draft?",
+  "mobile.work-orders.draft-week.draftCopy.keepEditing": "Keep editing",
+  "mobile.work-orders.draft-week.draftCopy.discard": "Discard",
+  "mobile.work-orders.draft-week.draftCopy.openBacklog": "Open backlog",
+  "mobile.work-orders.draft-week.draftCopy.shiftAndCrew": "Shift and crew",
+  "mobile.work-orders.draft-week.draftCopy.lead": "Lead",
+  "mobile.work-orders.draft-week.draftCopy.noLead": "No lead",
+  "mobile.work-orders.draft-week.draftCopy.startTime": "Start time (optional)",
+  "mobile.work-orders.draft-week.draftCopy.startTimeHelp":
+    "Use 24-hour time in HH:MM.",
+  "mobile.work-orders.draft-week.draftCopy.invalidStartTime":
+    "Enter a time in HH:MM, such as 07:30.",
+  "mobile.work-orders.draft-week.draftCopy.noCrew": "No crew with free hours",
+  "mobile.work-orders.draft-week.draftCopy.leftByYou":
+    "You left it in the backlog",
+  "mobile.work-orders.draft-week.preparingLine":
+    "{marker} · Hum is drafting week {isoWeekNumber}…",
+  "mobile.work-orders.draft-week.draftViewOf.rows.line": "Lead {name}",
+  "mobile.work-orders.draft-week.draftViewOf.rows.notReady":
+    "Not ready · {join}",
+  "mobile.work-orders.draft-week.draftViewOf.summary":
+    "{length} placement{s} · {formatHours} h",
+  "mobile.work-orders.draft-week.draftViewOf.flagged":
+    "{flaggedCount} placement{s} changed since Hum drafted. Fix {value} or leave {value2} in the backlog, then confirm again.",
+  "mobile.work-orders.draft-week.draftViewOf.left.reason": "Not ready · {join}",
+  "mobile.work-orders.draft-week.editPreviewOf.lines":
+    "Working that day: {join}",
+  "mobile.work-orders.draft-week.editPreviewOf.lines.2": "Not ready · {join}",
+  "mobile.work-orders.draft-week.confirmedText":
+    "Draft week confirmed · {scheduled} work order{s} scheduled · {left} {value} in the backlog",
+  "mobile.work-orders.hold-model.formatPhoneDuration": "{safe} min",
+  "mobile.work-orders.hold-model.formatPhoneDuration.2": "{hours} h {mins} min",
+  "mobile.work-orders.hold-model.phoneHoldPanelOf.consequence":
+    "Back to {target} · both timers stay stopped",
+  "mobile.work-orders.hold-model.phoneHoldPanelOf.consequence.2":
+    "Back to {target} · timer stays stopped",
+  "mobile.work-orders.hold-model.phoneHoldPanelOf.consequence.3":
+    "Back to {target} · timers stay stopped",
+  "mobile.work-orders.hold-model.phoneHoldPanelOf.heldByAt":
+    "by {held_by_name} · {siteDayTime}",
+  "mobile.work-orders.hold-model.phoneHoldPanelOf.unmetSummary":
+    "{length} of {length2} checks not met · {checkList}",
+  "mobile.work-orders.hold-model.resolveName": "Team member",
+  "mobile.work-orders.hold-model.phoneTimeStripOf.rows.stoppedByHoldLine":
+    "Stopped at {siteClock}: put on hold by {held_by_name} ({reason}).",
+  "mobile.work-orders.hold-model.phoneTimersWarning.text":
+    "Your timer stops at {at}.",
+  "mobile.work-orders.hold-model.phoneTimersWarning.text.2":
+    "Your timer and {otherName}'s stop at {at}.",
+  "mobile.work-orders.hold-model.phoneTimersWarning.text.3":
+    "Your timer and {length} other timers stop at {at}.",
+  "mobile.work-orders.hold-model.phoneTimersWarning.text.4":
+    "{otherName}'s timer stops at {at}.",
+  "mobile.work-orders.hold-model.phoneTimersWarning.text.5":
+    "{length} running timers stop at {at}.",
+  "mobile.work-orders.hold-model.phoneHoldToastText": "On hold · {reason}.",
+  "mobile.work-orders.hold-model.phoneHoldToastText.2":
+    "On hold · {reason}. 1 timer stopped at {at}.",
+  "mobile.work-orders.hold-model.phoneHoldToastText.3":
+    "On hold · {reason}. {stoppedCount} timers stopped at {at}.",
+  "mobile.work-orders.model.WEEKDAY_LONG": "Monday",
+  "mobile.work-orders.model.WEEKDAY_LONG.2": "Tuesday",
+  "mobile.work-orders.model.WEEKDAY_LONG.3": "Wednesday",
+  "mobile.work-orders.model.WEEKDAY_LONG.4": "Thursday",
+  "mobile.work-orders.model.WEEKDAY_LONG.5": "Friday",
+  "mobile.work-orders.model.WEEKDAY_LONG.6": "Saturday",
+  "mobile.work-orders.model.WEEKDAY_LONG.7": "Sunday",
+  "mobile.work-orders.model.MONTH_LONG": "January",
+  "mobile.work-orders.model.MONTH_LONG.2": "February",
+  "mobile.work-orders.model.MONTH_LONG.3": "March",
+  "mobile.work-orders.model.MONTH_LONG.4": "April",
+  "mobile.work-orders.model.MONTH_LONG.5": "May",
+  "mobile.work-orders.model.MONTH_LONG.6": "June",
+  "mobile.work-orders.model.MONTH_LONG.7": "July",
+  "mobile.work-orders.model.MONTH_LONG.8": "August",
+  "mobile.work-orders.model.MONTH_LONG.9": "September",
+  "mobile.work-orders.model.MONTH_LONG.10": "October",
+  "mobile.work-orders.model.MONTH_LONG.11": "November",
+  "mobile.work-orders.model.MONTH_LONG.12": "December",
+  "mobile.work-orders.model.shiftDayNote": " and ",
+  "mobile.work-orders.week-lock.weekCopy.locked": "Locked",
+  "mobile.work-orders.week-lock.weekCopy.options": "Week options",
+  "mobile.work-orders.week-lock.weekCopy.draftWeek": "Draft week",
+  "mobile.work-orders.week-lock.weekCopy.lockWeek": "Lock week…",
+  "mobile.work-orders.week-lock.weekCopy.unlockWeek": "Unlock week…",
+  "mobile.work-orders.week-lock.weekCopy.changes": "Schedule changes",
+  "mobile.work-orders.week-lock.weekCopy.needsConnection":
+    "Locking and Draft week need a connection",
+  "mobile.work-orders.week-lock.weekCopy.compliance": "Schedule compliance",
+  "mobile.work-orders.week-lock.weekCopy.breakIn": "Break-in work",
+  "mobile.work-orders.week-lock.weekCopy.baseline": "Baseline",
+  "mobile.work-orders.week-lock.weekCopy.noBaselineWork":
+    "No work in the baseline",
+  "mobile.work-orders.week-lock.weekCopy.outsideBaseline":
+    "done outside the baseline",
+  "mobile.work-orders.week-lock.weekCopy.lockBody":
+    "Hum measures schedule compliance and break-in work against this baseline. You can still move work; each move asks for a reason.",
+  "mobile.work-orders.week-lock.weekCopy.lockNote":
+    "Locking needs a connection. Work done offline is never made late by a lock.",
+  "mobile.work-orders.week-lock.weekCopy.emptyBaselineRow":
+    "No work orders in the baseline",
+  "mobile.work-orders.week-lock.weekCopy.emptyBaselineNote":
+    "Compliance shows no percentage until the baseline has work.",
+  "mobile.work-orders.week-lock.weekCopy.lockAction": "Lock week",
+  "mobile.work-orders.week-lock.weekCopy.locking": "Locking…",
+  "mobile.work-orders.week-lock.weekCopy.lockFailed":
+    "Couldn’t lock the week. Nothing changed.",
+  "mobile.work-orders.week-lock.weekCopy.tryAgain": "Try again",
+  "mobile.work-orders.week-lock.weekCopy.cancel": "Cancel",
+  "mobile.work-orders.week-lock.weekCopy.keepLocked": "Keep locked",
+  "mobile.work-orders.week-lock.weekCopy.unlockAction": "Unlock week",
+  "mobile.work-orders.week-lock.weekCopy.unlocking": "Unlocking…",
+  "mobile.work-orders.week-lock.weekCopy.unlockFailed":
+    "Couldn’t unlock the week. Nothing changed.",
+  "mobile.work-orders.week-lock.weekCopy.reason": "Reason",
+  "mobile.work-orders.week-lock.weekCopy.unlockReasonMissing":
+    "Add a reason to unlock.",
+  "mobile.work-orders.week-lock.weekCopy.moveReason": "Reason for the change",
+  "mobile.work-orders.week-lock.weekCopy.moveHelper":
+    "The baseline stays as it was.",
+  "mobile.work-orders.week-lock.weekCopy.moveReasonMissing":
+    "Add a reason for the change.",
+  "mobile.work-orders.week-lock.weekCopy.notInBaseline":
+    "Not in the baseline · counts as break-in work when it’s done this week",
+  "mobile.work-orders.week-lock.weekCopy.noChanges":
+    "No changes since the lock.",
+  "mobile.work-orders.week-lock.weekCopy.waiting": "Waiting for the server",
+  "mobile.work-orders.week-lock.weekCopy.backlog": "Backlog",
+  "mobile.work-orders.week-lock.weekCopy.weekLocked": "Week locked",
+  "mobile.work-orders.week-lock.weekCopy.weekUnlocked": "Week unlocked",
+  "mobile.work-orders.week-lock.weekCopy.syncWords.saved_on_device":
+    "Saved on device",
+  "mobile.work-orders.week-lock.weekCopy.syncWords.queued": "Queued",
+  "mobile.work-orders.week-lock.weekCopy.syncWords.uploading": "Uploading",
+  "mobile.work-orders.week-lock.weekLockOf.baselines.title":
+    "Baseline {number} · Current",
+  "mobile.work-orders.week-lock.weekLockOf.baselines.title.2":
+    "Baseline {number}",
+  "mobile.work-orders.week-lock.weekLockOf.baselines.meta":
+    "Locked {siteMoment} by {locked_by_name}",
+  "mobile.work-orders.week-lock.weekLockOf.baselines.meta.2":
+    "Unlocked {siteMoment} by {unlockedBy}",
+  "mobile.work-orders.week-lock.weekLockOf.baselines.meta.3":
+    "{completedCount} / {baselineCount} complete",
+  "mobile.work-orders.week-lock.weekBandOf.lock":
+    "Locked {siteMoment} by {locked_by_name}",
+  "mobile.work-orders.week-lock.weekBandOf.baseline":
+    "Baseline {number} · Unlocked {siteMoment} by {unlocked_by_name}",
+  "mobile.work-orders.week-lock.weekBandOf.baseline.2":
+    "Baseline {number} · {lock}",
+  "mobile.work-orders.week-lock.siteTimeWords": "site time, {city}",
+  "mobile.work-orders.week-lock.lockPreviewOf.title":
+    "Lock week {isoWeekNumber}?",
+  "mobile.work-orders.week-lock.lockPreviewOf.rows.text":
+    "{countText} work order{value} in the baseline",
+  "mobile.work-orders.week-lock.lockPreviewOf.rows.text.2":
+    "{crews} crew{value} · {capacityRatioText}",
+  "mobile.work-orders.week-lock.lockPreviewOf.rows.text.3":
+    "{backlog} left in the backlog",
+  "mobile.work-orders.week-lock.unlockTitle": "Unlock week {isoWeekNumber}?",
+  "mobile.work-orders.week-lock.unlockBody.from":
+    "The baseline from {siteMoment}",
+  "mobile.work-orders.week-lock.unlockBody.from.2": "The baseline",
+  "mobile.work-orders.week-lock.unlockBody":
+    "{from} and its history stay. Hum keeps reporting against it until you lock again.",
+  "mobile.work-orders.week-lock.unlockReason.message":
+    "Keep the reason under {MAX_UNLOCK_REASON_LENGTH} characters.",
+  "mobile.work-orders.week-lock.moveReasonMessage":
+    "Keep the reason under {MAX_WORK_ORDER_REASON_LENGTH} characters.",
+  "mobile.work-orders.week-options.ios.showWeekOptions.options": "Cancel",
+  "mobile.inbox.copy.lockedStatus.closed": "Closed",
+  "mobile.inbox.copy.lockedStatus.cancelled": "Cancelled",
+  "mobile.documents.DocumentViewer.imageAlt": "Document image",
+} as const satisfies Catalog;

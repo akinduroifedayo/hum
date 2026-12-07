@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { type ConflictDetail, conflictFieldLabel } from "@hum/session";
 import type { RefusedChange } from "@hum/sync/device";
 import { assetRefusal } from "../assets/copy.ts";
@@ -6,64 +7,78 @@ import { checklistCopy, workOrderCopy } from "../work-orders/copy.ts";
 
 /** Every word the phone's Conflict Inbox shows (DESIGN.md "Conflict Inbox (#57)"). */
 export const inboxCopy = {
-  yourDecision: "Your decision",
-  section: "Needs review",
-  notAppliedYours: "Not applied · yours",
-  needsReview: "Needs review",
-  noCode: "No code yet",
-  settledFirstPill: "Settled first by someone else",
-  openRecord: (noun: string) => `Open ${noun}`,
-  emptyTitle: "Nothing to review",
-  emptyBody:
-    "When two values clash, or Hum can’t apply a change, it shows here. Nothing changes until someone chooses.",
-  device: "Device",
-  server: "Server",
-  alreadyInHum: "Already in Hum",
-  keepDevice: "Keep device",
-  keepServer: "Keep server",
-  neither: "Neither is right?",
-  enterCorrected: "Enter corrected value",
-  correctedHelp: "This value replaces both, and both stay in the audit trail.",
-  correctedProblem: "Enter a value Hum can keep.",
-  cancel: "Cancel",
-  saveCorrected: "Save corrected value",
-  undo: "Undo",
-  noSignal: "no signal",
-  clashFooter: "Your choice, both values and your name go in the audit trail.",
-  chosenWaiting: "Chosen · sends when this phone syncs",
-  chosenSending: "Chosen · sending to Hum",
+  yourDecision: t("mobile.inbox.copy.inboxCopy.yourDecision"),
+  section: t("mobile.inbox.copy.inboxCopy.section"),
+  notAppliedYours: t("mobile.inbox.copy.inboxCopy.notAppliedYours"),
+  needsReview: t("mobile.inbox.copy.inboxCopy.needsReview"),
+  noCode: t("mobile.inbox.copy.inboxCopy.noCode"),
+  settledFirstPill: t("mobile.inbox.copy.inboxCopy.settledFirstPill"),
+  openRecord: (noun: string) =>
+    t("mobile.inbox.copy.inboxCopy.openRecord", { noun }),
+  emptyTitle: t("mobile.inbox.copy.inboxCopy.emptyTitle"),
+  emptyBody: t("mobile.inbox.copy.inboxCopy.emptyBody"),
+  device: t("mobile.inbox.copy.inboxCopy.device"),
+  server: t("mobile.inbox.copy.inboxCopy.server"),
+  alreadyInHum: t("mobile.inbox.copy.inboxCopy.alreadyInHum"),
+  keepDevice: t("mobile.inbox.copy.inboxCopy.keepDevice"),
+  keepServer: t("mobile.inbox.copy.inboxCopy.keepServer"),
+  neither: t("mobile.inbox.copy.inboxCopy.neither"),
+  enterCorrected: t("mobile.inbox.copy.inboxCopy.enterCorrected"),
+  correctedHelp: t("mobile.inbox.copy.inboxCopy.correctedHelp"),
+  correctedProblem: t("mobile.inbox.copy.inboxCopy.correctedProblem"),
+  cancel: t("mobile.inbox.copy.inboxCopy.cancel"),
+  saveCorrected: t("mobile.inbox.copy.inboxCopy.saveCorrected"),
+  undo: t("mobile.inbox.copy.inboxCopy.undo"),
+  noSignal: t("mobile.inbox.copy.inboxCopy.noSignal"),
+  clashFooter: t("mobile.inbox.copy.inboxCopy.clashFooter"),
+  chosenWaiting: t("mobile.inbox.copy.inboxCopy.chosenWaiting"),
+  chosenSending: t("mobile.inbox.copy.inboxCopy.chosenSending"),
   chosen: (value: string, from: string) =>
-    `Chosen · keeps ${value} from ${from}`,
-  fromDevice: "the device",
-  fromHum: "Hum",
-  whatYouEntered: "What you entered",
-  correctAndResend: "Correct and resend",
-  correctHelp: "Fix what you entered and send it again.",
-  discard: "Discard",
-  discardHelp: "Drop your change. Hum keeps what it has.",
-  resend: "Send again",
-  notAppliedFooter:
-    "Only you see this item. Your choice and the reason go in the audit trail.",
-  kept: "Kept",
-  notApplied: "Not applied",
-  ok: "OK",
-  editField: (field: string) => `Edit ${field.toLowerCase()}`,
-  settledFirstFooter: "Both choices are in the audit trail.",
-  none: "None",
-  clockAhead: "device clock was ahead",
-  reviewQueue: "Review queue",
-  sentForReview: "Sent for review",
-  lateEntry: "Late entry",
-  afterRetired: "After it was Retired",
-  afterAccessEnded: "After access ended",
-  afterClosed: "After it was Closed",
-  afterCancelled: "After it was Cancelled",
-  lateTitleLocked: (status: "Closed" | "Cancelled") =>
-    `Arrived after this work order was ${status}`,
-  lateTitleRetired: (noun: string) => `Arrived after this ${noun} was Retired`,
-  lateTitleAccess: (name: string) => `Arrived after ${name}’s access ended`,
+    t("mobile.inbox.copy.inboxCopy.chosen", { value, from }),
+  fromDevice: t("mobile.inbox.copy.inboxCopy.fromDevice"),
+  fromHum: t("mobile.inbox.copy.inboxCopy.fromHum"),
+  whatYouEntered: t("mobile.inbox.copy.inboxCopy.whatYouEntered"),
+  correctAndResend: t("mobile.inbox.copy.inboxCopy.correctAndResend"),
+  correctHelp: t("mobile.inbox.copy.inboxCopy.correctHelp"),
+  discard: t("mobile.inbox.copy.inboxCopy.discard"),
+  discardHelp: t("mobile.inbox.copy.inboxCopy.discardHelp"),
+  resend: t("mobile.inbox.copy.inboxCopy.resend"),
+  notAppliedFooter: t("mobile.inbox.copy.inboxCopy.notAppliedFooter"),
+  kept: t("mobile.inbox.copy.inboxCopy.kept"),
+  notApplied: t("mobile.inbox.copy.inboxCopy.notApplied"),
+  ok: t("mobile.inbox.copy.inboxCopy.ok"),
+  editField: (field: string) =>
+    t("mobile.inbox.copy.inboxCopy.editField", {
+      toLowerCase: field.toLowerCase(),
+    }),
+  settledFirstFooter: t("mobile.inbox.copy.inboxCopy.settledFirstFooter"),
+  none: t("mobile.inbox.copy.inboxCopy.none"),
+  clockAhead: t("mobile.inbox.copy.inboxCopy.clockAhead"),
+  reviewQueue: t("mobile.inbox.copy.inboxCopy.reviewQueue"),
+  sentForReview: t("mobile.inbox.copy.inboxCopy.sentForReview"),
+  lateEntry: t("mobile.inbox.copy.inboxCopy.lateEntry"),
+  afterRetired: t("mobile.inbox.copy.inboxCopy.afterRetired"),
+  afterAccessEnded: t("mobile.inbox.copy.inboxCopy.afterAccessEnded"),
+  afterClosed: t("mobile.inbox.copy.inboxCopy.afterClosed"),
+  afterCancelled: t("mobile.inbox.copy.inboxCopy.afterCancelled"),
+  lateTitleLocked: (status: "closed" | "cancelled") =>
+    t("mobile.inbox.copy.inboxCopy.lateTitleLocked", {
+      status:
+        status === "closed"
+          ? t("mobile.inbox.copy.lockedStatus.closed")
+          : t("mobile.inbox.copy.lockedStatus.cancelled"),
+    }),
+  lateTitleRetired: (noun: string) =>
+    t("mobile.inbox.copy.inboxCopy.lateTitleRetired", { noun }),
+  lateTitleAccess: (name: string) =>
+    t("mobile.inbox.copy.inboxCopy.lateTitleAccess", { name }),
   lateBody: (name: string, made: string, received: string, waiting: boolean) =>
-    `${name} made this at ${made} and it reached Hum at ${received}.${waiting ? " Nothing changes until someone decides." : ""}`,
+    t("mobile.inbox.copy.inboxCopy.lateBody.2", {
+      name,
+      made,
+      received,
+      value: waiting ? t("mobile.inbox.copy.inboxCopy.lateBody") : "",
+    }),
   lateChoiceBody: (
     name: string,
     value: string,
@@ -71,121 +86,147 @@ export const inboxCopy = {
     received: string,
     waiting: boolean,
   ) =>
-    `${name} picked ${value} in the Conflict Inbox at ${made}. It reached Hum at ${received}.${waiting ? " Nothing changes until someone decides." : ""}`,
-  newRecord: "New record",
-  wasLabel: "Was",
-  nowLabel: "Now",
-  currentLabel: "Already in Hum",
-  pickedLabel: (name: string) => `${name} picked`,
-  whyItsLate: "Why it’s late",
-  pickedOffline: "Value picked offline",
-  pickedOnDevice: "Value picked on the device",
-  choiceReceived: "Choice received by Hum",
-  recordedOffline: "Recorded offline",
-  recordedOnDevice: "Recorded on the device",
-  retiredAt: "Retired",
-  accessEndedAt: "Access ended",
-  closedAt: "Closed",
-  cancelledAt: "Cancelled",
-  signedOffAt: "Signed off",
-  receivedByHum: "Received by Hum",
-  keepAsNote: "Keep as note (fields unchanged)",
-  acceptAndReopen: "Accept & reopen",
-  acceptAndAttach: "Accept & attach (status unchanged)",
-  accept: "Accept",
-  rejectWithReason: "Reject with reason",
-  editedFields: "Fields edited",
-  valuePicked: (field: string) => `${field} value picked in a clash`,
-  editToRetired: "edit to a Retired asset",
-  editToClosed: "edit to a Closed work order",
-  editToCancelled: "edit to a Cancelled work order",
-  resultAfterSignOff: "result recorded after sign-off",
-  waitingSupervisor: "waiting for a supervisor",
-  sentOutcome: (at: string) => `Sent ${at} · you see the outcome here`,
-  outcomeHere: (at: string) => `Sent ${at} · decision available`,
-  backTo: (screen: string) => `Back to ${screen}`,
-  rejected: "Rejected",
-  accepted: "Accepted",
-  keptAsNote: "Kept as a note",
-  staysRetired: (name: string) => `${name} stays Retired.`,
-  fieldStays: (field: string, value: string) => `${field} stays ${value}.`,
-  sentFinalFooter: "Your entry stays in the audit trail.",
+    t("mobile.inbox.copy.inboxCopy.lateChoiceBody.2", {
+      name,
+      value,
+      made,
+      received,
+      value2: waiting ? t("mobile.inbox.copy.inboxCopy.lateChoiceBody") : "",
+    }),
+  newRecord: t("mobile.inbox.copy.inboxCopy.newRecord"),
+  wasLabel: t("mobile.inbox.copy.inboxCopy.wasLabel"),
+  nowLabel: t("mobile.inbox.copy.inboxCopy.nowLabel"),
+  currentLabel: t("mobile.inbox.copy.inboxCopy.currentLabel"),
+  pickedLabel: (name: string) =>
+    t("mobile.inbox.copy.inboxCopy.pickedLabel", { name }),
+  whyItsLate: t("mobile.inbox.copy.inboxCopy.whyItsLate"),
+  pickedOffline: t("mobile.inbox.copy.inboxCopy.pickedOffline"),
+  pickedOnDevice: t("mobile.inbox.copy.inboxCopy.pickedOnDevice"),
+  choiceReceived: t("mobile.inbox.copy.inboxCopy.choiceReceived"),
+  recordedOffline: t("mobile.inbox.copy.inboxCopy.recordedOffline"),
+  recordedOnDevice: t("mobile.inbox.copy.inboxCopy.recordedOnDevice"),
+  retiredAt: t("mobile.inbox.copy.inboxCopy.retiredAt"),
+  accessEndedAt: t("mobile.inbox.copy.inboxCopy.accessEndedAt"),
+  closedAt: t("mobile.inbox.copy.inboxCopy.closedAt"),
+  cancelledAt: t("mobile.inbox.copy.inboxCopy.cancelledAt"),
+  signedOffAt: t("mobile.inbox.copy.inboxCopy.signedOffAt"),
+  receivedByHum: t("mobile.inbox.copy.inboxCopy.receivedByHum"),
+  keepAsNote: t("mobile.inbox.copy.inboxCopy.keepAsNote"),
+  acceptAndReopen: t("mobile.inbox.copy.inboxCopy.acceptAndReopen"),
+  acceptAndAttach: t("mobile.inbox.copy.inboxCopy.acceptAndAttach"),
+  accept: t("mobile.inbox.copy.inboxCopy.accept"),
+  rejectWithReason: t("mobile.inbox.copy.inboxCopy.rejectWithReason"),
+  editedFields: t("mobile.inbox.copy.inboxCopy.editedFields"),
+  valuePicked: (field: string) =>
+    t("mobile.inbox.copy.inboxCopy.valuePicked", { field }),
+  editToRetired: t("mobile.inbox.copy.inboxCopy.editToRetired"),
+  editToClosed: t("mobile.inbox.copy.inboxCopy.editToClosed"),
+  editToCancelled: t("mobile.inbox.copy.inboxCopy.editToCancelled"),
+  resultAfterSignOff: t("mobile.inbox.copy.inboxCopy.resultAfterSignOff"),
+  waitingSupervisor: t("mobile.inbox.copy.inboxCopy.waitingSupervisor"),
+  sentOutcome: (at: string) =>
+    t("mobile.inbox.copy.inboxCopy.sentOutcome", { at }),
+  outcomeHere: (at: string) =>
+    t("mobile.inbox.copy.inboxCopy.outcomeHere", { at }),
+  backTo: (screen: string) =>
+    t("mobile.inbox.copy.inboxCopy.backTo", { screen }),
+  rejected: t("mobile.inbox.copy.inboxCopy.rejected"),
+  accepted: t("mobile.inbox.copy.inboxCopy.accepted"),
+  keptAsNote: t("mobile.inbox.copy.inboxCopy.keptAsNote"),
+  staysRetired: (name: string) =>
+    t("mobile.inbox.copy.inboxCopy.staysRetired", { name }),
+  fieldStays: (field: string, value: string) =>
+    t("mobile.inbox.copy.inboxCopy.fieldStays", { field, value }),
+  sentFinalFooter: t("mobile.inbox.copy.inboxCopy.sentFinalFooter"),
   quotedReason: (reason: string) => `“${reason}”`,
   noteHelp: (name: string) =>
-    `${name}’s edit is kept on the asset as a note, with their name and time. The asset’s fields stay unchanged.`,
+    t("mobile.inbox.copy.inboxCopy.noteHelp", { name }),
   acceptHelp: (name: string) =>
-    `Hum applies it as ${name}’s change, with the usual checks.`,
+    t("mobile.inbox.copy.inboxCopy.acceptHelp", { name }),
   acceptChoiceHelp: (name: string, field: string, value: string) =>
-    `Hum keeps ${value} for ${field} and settles the clash as ${name}’s choice.`,
-  rejectChoiceEffect: "An open clash stays in Needs review.",
+    t("mobile.inbox.copy.inboxCopy.acceptChoiceHelp", { value, field, name }),
+  rejectChoiceEffect: t("mobile.inbox.copy.inboxCopy.rejectChoiceEffect"),
   rejectHelp: (name: string, noun: string) =>
-    `${name} sees your reason on the ${noun} and in the Inbox. The entry stays in the audit trail.`,
-  rejectReason: (name: string) => `Reason · required, ${name} sees this`,
+    t("mobile.inbox.copy.inboxCopy.rejectHelp", { name, noun }),
+  rejectReason: (name: string) =>
+    t("mobile.inbox.copy.inboxCopy.rejectReason", { name }),
   reasonCount: (length: number, max: number) => `${length} / ${max}`,
-  rejectEntry: "Reject entry",
-  rejectProblem: "Enter a reason to reject this entry.",
-  rejectTooLong: "Keep the reason to 500 characters.",
-  decidedWaiting: "Decided · sends when this phone syncs",
-  decidedSending: "Decided · sending to Hum",
-  decidedNote: "Kept as note · fields unchanged",
-  decidedAccept: (name: string) => `Accepted · applies as ${name}’s change`,
-  decidedReject: (reason: string) => `Rejected · ${reason}`,
-  decisionSends: "Sends when this phone syncs",
-  decisionSending: "Sending to Hum",
-  waitingForReview: "Waiting for a Supervisor, Manager or Admin",
+  rejectEntry: t("mobile.inbox.copy.inboxCopy.rejectEntry"),
+  rejectProblem: t("mobile.inbox.copy.inboxCopy.rejectProblem"),
+  rejectTooLong: t("mobile.inbox.copy.inboxCopy.rejectTooLong"),
+  decidedWaiting: t("mobile.inbox.copy.inboxCopy.decidedWaiting"),
+  decidedSending: t("mobile.inbox.copy.inboxCopy.decidedSending"),
+  decidedNote: t("mobile.inbox.copy.inboxCopy.decidedNote"),
+  decidedAccept: (name: string) =>
+    t("mobile.inbox.copy.inboxCopy.decidedAccept", { name }),
+  decidedReject: (reason: string) =>
+    t("mobile.inbox.copy.inboxCopy.decidedReject", { reason }),
+  decisionSends: t("mobile.inbox.copy.inboxCopy.decisionSends"),
+  decisionSending: t("mobile.inbox.copy.inboxCopy.decisionSending"),
+  waitingForReview: t("mobile.inbox.copy.inboxCopy.waitingForReview"),
   reviewFooter: (name: string) =>
-    `Your decision and your name go in the audit trail. ${name} sees what you decided.`,
-  sentFooter:
-    "Hum kept your entry. A Supervisor, Manager or Admin decides; you see what they decide here and on the record.",
-  lateWaiting: "A late entry is waiting in the review queue",
+    t("mobile.inbox.copy.inboxCopy.reviewFooter", { name }),
+  sentFooter: t("mobile.inbox.copy.inboxCopy.sentFooter"),
+  lateWaiting: t("mobile.inbox.copy.inboxCopy.lateWaiting"),
   lateWaitingMany: (n: number) =>
-    `${n} late entries are waiting in the review queue`,
-  openInReviewQueue: "Open in review queue",
+    t("mobile.inbox.copy.inboxCopy.lateWaitingMany", { n }),
+  openInReviewQueue: t("mobile.inbox.copy.inboxCopy.openInReviewQueue"),
   yourLateRejected: (reason: string) =>
-    `Your late entry was rejected: ${reason}`,
+    t("mobile.inbox.copy.inboxCopy.yourLateRejected", { reason }),
 } as const;
 
 const NOUNS: Record<string, string> = {
-  location: "location",
-  asset: "asset",
-  work_order: "work order",
-  checklist_result: "checklist result",
-  checklist_signoff: "checklist sign-off",
-  asset_downtime: "downtime record",
+  location: t("mobile.inbox.copy.NOUNS.location"),
+  asset: t("mobile.inbox.copy.NOUNS.asset"),
+  work_order: t("mobile.inbox.copy.NOUNS.work_order"),
+  checklist_result: t("mobile.inbox.copy.NOUNS.checklist_result"),
+  checklist_signoff: t("mobile.inbox.copy.NOUNS.checklist_signoff"),
+  asset_downtime: t("mobile.inbox.copy.NOUNS.asset_downtime"),
 };
 
-export const noun = (table: string) => NOUNS[table] ?? "record";
+export const noun = (table: string) =>
+  NOUNS[table] ?? t("mobile.inbox.copy.noun");
 
 /** `On this phone`, `On Pia's phone`, `On the web`: where the device value was entered. */
 export function deviceLabel(
   conflict: ConflictDetail,
   thisDevice: string,
 ): string {
-  if (conflict.client_device_id === thisDevice) return "On this phone";
-  const name = conflict.client_name ?? "Someone";
+  if (conflict.client_device_id === thisDevice)
+    return t("mobile.inbox.copy.deviceLabel");
+  const name = conflict.client_name ?? t("mobile.inbox.copy.deviceLabel.name");
   return conflict.client_device === "web"
-    ? `On ${name}’s web browser`
-    : `On ${name}’s phone`;
+    ? t("mobile.inbox.copy.deviceLabel.2", { name })
+    : t("mobile.inbox.copy.deviceLabel.3", { name });
 }
 
 export const clashTitle = (c: ConflictDetail) =>
-  `${conflictFieldLabel(c.table_name, c.field)} was changed in two places`;
+  t("mobile.inbox.copy.clashTitle", {
+    conflictFieldLabel: conflictFieldLabel(c.table_name, c.field),
+  });
 
 export function notAppliedTitle(refusal: RefusedChange): string {
   const { change } = refusal;
-  if (change.table === "sync_conflict") return "Your choice wasn’t applied";
-  if (change.table === "request") return "Your decision wasn’t applied";
-  if (change.op === "create") return `This ${noun(change.table)} wasn’t added`;
+  if (change.table === "sync_conflict")
+    return t("mobile.inbox.copy.notAppliedTitle");
+  if (change.table === "request")
+    return t("mobile.inbox.copy.notAppliedTitle.2");
+  if (change.op === "create")
+    return t("mobile.inbox.copy.notAppliedTitle.3", {
+      noun: noun(change.table),
+    });
   const fields = Object.keys(change.fields);
   if (change.op === "update" && fields.length === 1 && fields[0])
-    return `Your change to ${conflictFieldLabel(change.table, fields[0]).toLowerCase()} wasn’t applied`;
-  return "Your change wasn’t applied";
+    return t("mobile.inbox.copy.notAppliedTitle.4", {
+      toLowerCase: conflictFieldLabel(change.table, fields[0]).toLowerCase(),
+    });
+  return t("mobile.inbox.copy.notAppliedTitle.5");
 }
 
 const DECIDED_WORDS: Record<string, string> = {
-  approved: "approved it into a work order",
-  merged: "merged it into a work order",
-  rejected: "rejected it",
+  approved: t("mobile.inbox.copy.DECIDED_WORDS.approved"),
+  merged: t("mobile.inbox.copy.DECIDED_WORDS.merged"),
+  rejected: t("mobile.inbox.copy.DECIDED_WORDS.rejected"),
 };
 
 /**
@@ -198,24 +239,25 @@ export function requestRefusal(
 ): string {
   switch (refusal.detail) {
     case "request_decided": {
-      const who = decided?.by ?? "Someone";
+      const who = decided?.by ?? t("mobile.inbox.copy.requestRefusal.who");
       const what = decided
-        ? (DECIDED_WORDS[decided.state] ?? "decided it")
-        : "decided it";
-      return `${who} ${what} before your decision reached Hum. The first decision stands.`;
+        ? (DECIDED_WORDS[decided.state] ??
+          t("mobile.inbox.copy.requestRefusal.what"))
+        : t("mobile.inbox.copy.requestRefusal.what");
+      return t("mobile.inbox.copy.requestRefusal", { who, what });
     }
     case "related_request_unavailable":
-      return "The related request was already decided. Decide again on the remaining request.";
+      return t("mobile.inbox.copy.requestRefusal.2");
     case "request_work_order_locked":
-      return "That work order is Closed or Cancelled now. Decide again on the request.";
+      return t("mobile.inbox.copy.requestRefusal.3");
     case "request_work_order_missing":
-      return "That work order isn’t at this site any more. Decide again on the request.";
+      return t("mobile.inbox.copy.requestRefusal.4");
     case "work_order_asset_retired":
-      return "The asset is Retired, so it can’t take new work. Reject or merge instead.";
+      return t("mobile.inbox.copy.requestRefusal.5");
     default:
       return refusal.reason === "not_allowed"
-        ? "Your role doesn’t allow triaging requests."
-        : "Hum couldn’t apply this decision.";
+        ? t("mobile.inbox.copy.requestRefusal.6")
+        : t("mobile.inbox.copy.requestRefusal.7");
   }
 }
 
@@ -223,11 +265,15 @@ export function requestRefusal(
 export function decisionText(fields: Record<string, unknown>): string {
   switch (fields.kind) {
     case "approve":
-      return `Approve into a new work order: ${String(fields.title ?? "").trim()}`;
+      return t("mobile.inbox.copy.decisionText", {
+        trim: String(fields.title ?? "").trim(),
+      });
     case "merge":
-      return "Merge into a work order";
+      return t("mobile.inbox.copy.decisionText.2");
     case "reject":
-      return `Reject: ${String(fields.reason ?? "").trim()}`;
+      return t("mobile.inbox.copy.decisionText.3", {
+        trim: String(fields.reason ?? "").trim(),
+      });
     default:
       return "";
   }
@@ -257,13 +303,13 @@ export function notAppliedReason(
   if (refusal.change.table === "sync_conflict")
     switch (refusal.detail) {
       case "conflict_changed":
-        return "The value in Hum changed after you chose. Choose again with what’s there now.";
+        return t("mobile.inbox.copy.notAppliedReason");
       case "undo_unavailable":
-        return "Too late to undo: the choice was kept.";
+        return t("mobile.inbox.copy.notAppliedReason.2");
       default:
         return refusal.reason === "not_allowed"
-          ? "Your role doesn’t allow settling this conflict."
-          : "Hum couldn’t apply this choice.";
+          ? t("mobile.inbox.copy.notAppliedReason.3")
+          : t("mobile.inbox.copy.notAppliedReason.4");
     }
   return refusal.change.table === "asset"
     ? assetRefusal(shown)
@@ -271,7 +317,9 @@ export function notAppliedReason(
 }
 
 export function settledFirstTitle(c: ConflictDetail | null): string {
-  return `${c?.resolved_name ?? "Someone"} settled this first`;
+  return t("mobile.inbox.copy.settledFirstTitle.2", {
+    value: c?.resolved_name ?? t("mobile.inbox.copy.settledFirstTitle"),
+  });
 }
 
 /** `choice` is the button the person pressed; `value` what it would have kept. */
@@ -280,25 +328,27 @@ export function settledFirstBody(
   choice: string,
   value: string,
 ): string {
-  const who = c?.resolved_name ?? "Someone";
-  return `You chose ${choice} on this phone. ${who} chose before your choice reached Hum, so yours wasn’t applied. If ${value} is right, edit the field as normal.`;
+  const who = c?.resolved_name ?? t("mobile.inbox.copy.settledFirstBody.who");
+  return t("mobile.inbox.copy.settledFirstBody", { choice, who, value });
 }
 
 /** The record banner's title: `<Field> needs review`, or that a change wasn't applied. */
 export function reviewTitle(table: string, fields: string[]): string {
   const [first] = fields;
-  if (!first) return "Your change wasn’t applied";
+  if (!first) return t("mobile.inbox.copy.reviewTitle");
   return fields.length === 1
-    ? `${conflictFieldLabel(table, first)} needs review`
-    : `${fields.length} fields need review`;
+    ? t("mobile.inbox.copy.reviewTitle.2", {
+        conflictFieldLabel: conflictFieldLabel(table, first),
+      })
+    : t("mobile.inbox.copy.reviewTitle.3", { length: fields.length });
 }
 
-export const settleInInbox = "Settle in Conflict Inbox";
+export const settleInInbox = t("mobile.inbox.copy.settleInInbox");
 
 export const clashCopy = {
-  mark: "Needs review · 2 values",
+  mark: t("mobile.inbox.copy.clashCopy.mark"),
   markLabel: (field: string) =>
-    `${field} needs review, 2 values. Show in Activity`,
-  clashed: "Two values clashed",
-  review: "Review in Conflict Inbox",
+    t("mobile.inbox.copy.clashCopy.markLabel", { field }),
+  clashed: t("mobile.inbox.copy.clashCopy.clashed"),
+  review: t("mobile.inbox.copy.clashCopy.review"),
 } as const;

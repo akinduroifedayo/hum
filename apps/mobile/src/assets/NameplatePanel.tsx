@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   MAX_NAMEPLATE_PHOTO_CHARS,
   type NameplateKey,
@@ -16,18 +17,17 @@ import { HumText, Press, useShell } from "../shell/ui";
 import type { PlateForm, PlatePhoto } from "./nameplate.ts";
 
 const notReadReason: Record<NotReadReason, string> = {
-  cut_off: "it’s cut off",
-  glare: "glare covers it",
-  covered: "something covers it",
-  worn: "it’s worn away",
-  out_of_focus: "it’s out of focus",
+  cut_off: t("mobile.assets.NameplatePanel.notReadReason.cut_off"),
+  glare: t("mobile.assets.NameplatePanel.notReadReason.glare"),
+  covered: t("mobile.assets.NameplatePanel.notReadReason.covered"),
+  worn: t("mobile.assets.NameplatePanel.notReadReason.worn"),
+  out_of_focus: t("mobile.assets.NameplatePanel.notReadReason.out_of_focus"),
 };
 const unreadable: Record<UnreadableReason, string> = {
-  cut_off: "The plate is cut off. Fit the whole plate in the frame.",
-  glare: "Glare covers the plate. Try again from straight on without glare.",
-  out_of_focus:
-    "The plate is out of focus. Hold the phone still and try again.",
-  no_plate: "Hum couldn’t find a nameplate. Try again closer to the plate.",
+  cut_off: t("mobile.assets.NameplatePanel.unreadable.cut_off"),
+  glare: t("mobile.assets.NameplatePanel.unreadable.glare"),
+  out_of_focus: t("mobile.assets.NameplatePanel.unreadable.out_of_focus"),
+  no_plate: t("mobile.assets.NameplatePanel.unreadable.no_plate"),
 };
 
 /** The native pickers return a cache copy. The draft only keeps an in-memory preview. */
@@ -67,23 +67,39 @@ export function nameplateFieldReview(
   const found = read.result.fields.find((field) => field.key === key);
   if (found && read.filled[key] !== undefined)
     return found.box
-      ? { label: `${label} · AI · ${found.n}`, n: found.n }
+      ? {
+          label: t("mobile.assets.NameplatePanel.nameplateFieldReview.label", {
+            label,
+            n: found.n,
+          }),
+          n: found.n,
+        }
       : {
-          label: `${label} · AI`,
-          help: "Hum inferred the asset type from the plate.",
+          label: t(
+            "mobile.assets.NameplatePanel.nameplateFieldReview.label.2",
+            { label },
+          ),
+          help: t("mobile.assets.NameplatePanel.nameplateFieldReview.help"),
         };
   if (found)
     return {
       label,
       n: found.box ? found.n : undefined,
-      help: `Hum read ${formatRead(String(found.value))}.`,
+      help: t("mobile.assets.NameplatePanel.nameplateFieldReview.help.2", {
+        formatRead: formatRead(String(found.value)),
+      }),
     };
   const missed = read.result.not_read.find((field) => field.key === key);
   if (missed && !value.trim())
     return {
-      label: `${label} · Not read · ${missed.n}`,
+      label: t("mobile.assets.NameplatePanel.nameplateFieldReview.label.3", {
+        label,
+        n: missed.n,
+      }),
       n: missed.n,
-      help: `Hum couldn’t read this field because ${notReadReason[missed.reason]}. You can type it from the plate.`,
+      help: t("mobile.assets.NameplatePanel.nameplateFieldReview.help.3", {
+        notReadReason: notReadReason[missed.reason],
+      }),
     };
   return { label, n: missed?.n };
 }
@@ -125,7 +141,9 @@ export function NameplatePanel({
     };
   }, []);
   const libraryLabel =
-    platform === "ios" ? "Choose from Photos" : "Choose photo";
+    platform === "ios"
+      ? t("mobile.assets.NameplatePanel.NameplatePanel.libraryLabel")
+      : t("mobile.assets.NameplatePanel.NameplatePanel.libraryLabel.2");
   const usePhoto = (next: PlatePhoto) => {
     setProblem(false);
     setCamera(false);
@@ -164,23 +182,22 @@ export function NameplatePanel({
   const proposal = read.kind === "review" && !read.cleared;
   const pending = read.kind === "reading";
   const note = (() => {
-    if (proposal)
-      return "Check each numbered field against the matching box on the photo.";
+    if (proposal) return t("mobile.assets.NameplatePanel.NameplatePanel.note");
     if (read.kind === "review")
-      return "You cleared what Hum read. Fill in the fields from the photo.";
-    if (pending)
-      return "Reading the nameplate… Keep filling in the form. Hum only fills empty fields.";
+      return t("mobile.assets.NameplatePanel.NameplatePanel.note.2");
+    if (pending) return t("mobile.assets.NameplatePanel.NameplatePanel.note.3");
     if (read.kind === "unreadable")
-      return `${unreadable[read.reason]} Nothing was filled in.`;
-    if (offline)
-      return "No connection. You can fill in the fields from the photo and add the asset on this phone.";
+      return t("mobile.assets.NameplatePanel.NameplatePanel.note.4", {
+        unreadable: unreadable[read.reason],
+      });
+    if (offline) return t("mobile.assets.NameplatePanel.NameplatePanel.note.5");
     if (read.kind === "off")
-      return "Hum doesn’t read photos at this site. Fill in the fields from the photo.";
+      return t("mobile.assets.NameplatePanel.NameplatePanel.note.6");
     if (read.kind === "too_large")
-      return "This photo is too large to read. Take a new photo, choose a smaller one, or fill in the fields yourself.";
+      return t("mobile.assets.NameplatePanel.NameplatePanel.note.7");
     if (read.kind === "failed")
-      return "Hum couldn’t read the photo just now. Try again or fill in the fields yourself.";
-    return "Read the nameplate when you’re ready, or fill in the fields from the photo.";
+      return t("mobile.assets.NameplatePanel.NameplatePanel.note.8");
+    return t("mobile.assets.NameplatePanel.NameplatePanel.note.9");
   })();
   const ratio =
     photo && photo.width > 0 && photo.height > 0
@@ -217,7 +234,9 @@ export function NameplatePanel({
               ]}
             >
               <Image
-                accessibilityLabel="Nameplate photo"
+                accessibilityLabel={t(
+                  "mobile.assets.NameplatePanel.NameplatePanel.accessibilityLabel",
+                )}
                 source={{ uri: photo.uri }}
                 resizeMode="stretch"
                 style={StyleSheet.absoluteFill}
@@ -233,7 +252,10 @@ export function NameplatePanel({
                 return (
                   <Press
                     key={n}
-                    label={`Photo mark ${n}`}
+                    label={t(
+                      "mobile.assets.NameplatePanel.NameplatePanel.label",
+                      { n },
+                    )}
                     state={{ selected: selected === n }}
                     onPress={() => onSelect(n)}
                     style={{
@@ -274,7 +296,7 @@ export function NameplatePanel({
           {proposal && read.result.also_on_plate.length > 0 ? (
             <View>
               <HumText type="meta" color={colors.textSecondary}>
-                Also on the plate · not added
+                {t("mobile.assets.NameplatePanel.NameplatePanel")}
               </HumText>
               <HumText type="body" color={colors.textPrimary}>
                 {read.result.also_on_plate.join(" · ")}
@@ -283,28 +305,44 @@ export function NameplatePanel({
           ) : null}
           <View style={styles.actions}>
             {pending ? (
-              <TextButton label="Stop reading" onPress={onStop} />
+              <TextButton
+                label={t("mobile.assets.NameplatePanel.NameplatePanel.label.2")}
+                onPress={onStop}
+              />
             ) : null}
             {proposal ? (
-              <TextButton label="Clear what Hum read" onPress={onClear} />
+              <TextButton
+                label={t("mobile.assets.NameplatePanel.NameplatePanel.label.3")}
+                onPress={onClear}
+              />
             ) : null}
             {!offline &&
             (read.kind === "idle" ||
               read.kind === "failed" ||
               read.kind === "off") ? (
               <TextButton
-                label="Read the nameplate"
+                label={t("mobile.assets.NameplatePanel.NameplatePanel.label.4")}
                 onPress={() => onRead(photo)}
               />
             ) : null}
             {fixedPhoto ? null : (
               <>
-                <TextButton label="Retake photo" onPress={openCamera} />
+                <TextButton
+                  label={t(
+                    "mobile.assets.NameplatePanel.NameplatePanel.label.5",
+                  )}
+                  onPress={openCamera}
+                />
                 <TextButton
                   label={libraryLabel}
                   onPress={() => void choose()}
                 />
-                <TextButton label="Remove photo" onPress={onRemove} />
+                <TextButton
+                  label={t(
+                    "mobile.assets.NameplatePanel.NameplatePanel.label.6",
+                  )}
+                  onPress={onRemove}
+                />
               </>
             )}
           </View>
@@ -316,22 +354,23 @@ export function NameplatePanel({
             accessibilityRole="header"
             color={colors.textPrimary}
           >
-            Start from a nameplate photo
+            {t("mobile.assets.NameplatePanel.NameplatePanel.2")}
           </HumText>
           <HumText type="body" color={colors.textSecondary}>
-            Get the whole plate, straight on, with no glare. You can also fill
-            in the fields yourself.
+            {t("mobile.assets.NameplatePanel.NameplatePanel.3")}
           </HumText>
           <View style={styles.actions}>
-            <TextButton label="Take photo" onPress={openCamera} />
+            <TextButton
+              label={t("mobile.assets.NameplatePanel.NameplatePanel.label.7")}
+              onPress={openCamera}
+            />
             <TextButton label={libraryLabel} onPress={() => void choose()} />
           </View>
         </>
       )}
       {problem ? (
         <HumText type="body" color={colors.textSecondary}>
-          Hum couldn’t open that photo. Choose another or fill in the fields
-          yourself.
+          {t("mobile.assets.NameplatePanel.NameplatePanel.4")}
         </HumText>
       ) : null}
       {camera ? (
@@ -396,7 +435,9 @@ function NameplateCamera({
       >
         {photo ? (
           <Image
-            accessibilityLabel="Captured nameplate photo"
+            accessibilityLabel={t(
+              "mobile.assets.NameplatePanel.NameplateCamera.accessibilityLabel",
+            )}
             source={{ uri: photo.uri }}
             resizeMode="contain"
             style={styles.fill}
@@ -432,13 +473,13 @@ function NameplateCamera({
         ) : (
           <View style={[styles.fill, styles.controls]}>
             <HumText type="body" color={colors.textPrimary}>
-              Allow camera access to take a nameplate photo.
+              {t("mobile.assets.NameplatePanel.NameplateCamera")}
             </HumText>
             <PrimaryButton
               label={
                 permission?.canAskAgain === false
-                  ? "Open settings"
-                  : "Allow camera"
+                  ? t("mobile.assets.NameplatePanel.NameplateCamera.label")
+                  : t("mobile.assets.NameplatePanel.NameplateCamera.label.2")
               }
               onPress={() => {
                 if (permission?.canAskAgain === false)
@@ -451,17 +492,18 @@ function NameplateCamera({
         <View style={[styles.controls, { paddingBottom: inset + spacing.md }]}>
           {problem ? (
             <HumText type="body" color={colors.textPrimary}>
-              Hum couldn’t take that photo. Try again.
+              {t("mobile.assets.NameplatePanel.NameplateCamera.2")}
             </HumText>
           ) : null}
           {!photo && permission?.granted ? (
             <>
               <HumText type="body" color={colors.textPrimary}>
-                Fit the whole plate in the frame. Straight on, no glare, held
-                still.
+                {t("mobile.assets.NameplatePanel.NameplateCamera.3")}
               </HumText>
               <PrimaryButton
-                label="Take photo"
+                label={t(
+                  "mobile.assets.NameplatePanel.NameplateCamera.label.3",
+                )}
                 loading={busy}
                 disabled={!ready}
                 onPress={() => void take()}
@@ -469,16 +511,31 @@ function NameplateCamera({
             </>
           ) : null}
           {photo ? (
-            <PrimaryButton label="Use photo" onPress={() => onUse(photo)} />
+            <PrimaryButton
+              label={t("mobile.assets.NameplatePanel.NameplateCamera.label.4")}
+              onPress={() => onUse(photo)}
+            />
           ) : null}
           <View style={styles.actions}>
-            <CameraAction label="Cancel" onPress={onClose} />
+            <CameraAction
+              label={t("mobile.assets.NameplatePanel.NameplateCamera.label.5")}
+              onPress={onClose}
+            />
             <CameraAction label={libraryLabel} onPress={onChoose} />
             {photo ? (
-              <CameraAction label="Retake" onPress={() => setPhoto(null)} />
+              <CameraAction
+                label={t(
+                  "mobile.assets.NameplatePanel.NameplateCamera.label.6",
+                )}
+                onPress={() => setPhoto(null)}
+              />
             ) : permission?.granted ? (
               <CameraAction
-                label={torch ? "Turn torch off" : "Turn torch on"}
+                label={
+                  torch
+                    ? t("mobile.assets.NameplatePanel.NameplateCamera.label.7")
+                    : t("mobile.assets.NameplatePanel.NameplateCamera.label.8")
+                }
                 onPress={() => setTorch(!torch)}
               />
             ) : null}

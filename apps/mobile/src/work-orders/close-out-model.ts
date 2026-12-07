@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type CloseOut,
   type CloseOutChanges,
@@ -188,7 +189,10 @@ export function gapsFromMissing(missing: readonly CloseOutField[]) {
 const joinWords = (list: readonly string[]) =>
   list.length <= 1
     ? (list[0] ?? "")
-    : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
+    : t("mobile.work-orders.close-out-model.joinWords", {
+        join: list.slice(0, -1).join(", "),
+        at: String(list.at(-1)),
+      });
 
 const typeLabel = (workType: string) =>
   isWorkType(workType) ? workTypeLabels[workType] : workType;

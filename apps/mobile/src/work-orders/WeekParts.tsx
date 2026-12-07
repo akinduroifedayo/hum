@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { radius, shadows, spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
 import {
@@ -95,7 +96,12 @@ export function WeekBandGroup({
   ];
   if (!band)
     return (
-      <View style={group} accessibilityLabel="Loading the week’s reports">
+      <View
+        style={group}
+        accessibilityLabel={t(
+          "mobile.work-orders.WeekParts.WeekBandGroup.accessibilityLabel",
+        )}
+      >
         {[0, 1, 2].map((i) => (
           <View
             key={i}
@@ -200,7 +206,9 @@ export function WeekBandGroup({
       </View>
       <Press
         label={`${weekCopy.breakIn}, ${breakIn.value}, ${breakIn.qualifier}`}
-        hint={`Opens ${weekCopy.changes}`}
+        hint={t("mobile.work-orders.WeekParts.WeekBandGroup.hint", {
+          changes: weekCopy.changes,
+        })}
         onPress={onOpenChanges}
       >
         {row(
@@ -224,7 +232,9 @@ export function WeekBandGroup({
       </Press>
       <Press
         label={`${weekCopy.baseline}, ${band.baseline}`}
-        hint={`Opens ${weekCopy.changes}`}
+        hint={t("mobile.work-orders.WeekParts.WeekBandGroup.hint", {
+          changes: weekCopy.changes,
+        })}
         onPress={onOpenChanges}
       >
         {row(
@@ -455,7 +465,11 @@ export function WeekOptionsSheet({
       <View
         style={[styles.backdrop, { backgroundColor: shadows[scheme].scrim }]}
       >
-        <Press label="Close week options" onPress={onClose} style={styles.fill}>
+        <Press
+          label={t("mobile.work-orders.WeekParts.WeekOptionsSheet.label")}
+          onPress={onClose}
+          style={styles.fill}
+        >
           <View />
         </Press>
         <View
