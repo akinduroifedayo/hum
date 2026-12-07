@@ -223,6 +223,7 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_time_kept",
   "work_order_time_not_own",
   // Close-out by hand (#162).
+  "work_order_closeout_no_checklist",
   "work_order_closeout_incomplete",
   "work_order_closeout_unconfirmed",
   "work_order_closeout_changed",

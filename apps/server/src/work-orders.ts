@@ -555,6 +555,10 @@ export async function applyWorkOrderCommand(
   // WO rules 10 and 11: Complete and Close wait for the close-out.
   if (step.to === "complete" || step.to === "closed") {
     const closeOut = await closeOutStateOf(tx.client, id, current);
+    // The checklist the work type requires comes first (#400): the
+    // technician can't attach one.
+    if (closeOut.checklistGap === "none")
+      return { error: "work_order_closeout_no_checklist" };
     if (closeOut.missing.length > 0)
       return { error: "work_order_closeout_incomplete" };
     if (closeOut.unconfirmed)
