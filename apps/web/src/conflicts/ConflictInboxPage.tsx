@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   auditMonoValue,
   type ConflictDetail,
@@ -957,7 +958,12 @@ function InboxRows({
             <span className="inbox-what">{description}</span>
             {i.kind === "clash" ? (
               <span className="inbox-who">
-                {`${i.conflict.client_name ?? copy.someone} vs ${i.conflict.server_steps.at(-1)?.name ?? copy.alreadyInHum} · ${clock(i.conflict.created_at, timeZone)}`}
+                {t("web.conflicts.ConflictInboxPage.InboxRows.row", {
+                  value: i.conflict.client_name ?? copy.someone,
+                  value2:
+                    i.conflict.server_steps.at(-1)?.name ?? copy.alreadyInHum,
+                  clock: clock(i.conflict.created_at, timeZone),
+                })}
               </span>
             ) : when ? (
               <span className="inbox-who">{copy.reachedHum(when)}</span>
@@ -1076,7 +1082,7 @@ function ClashSheet({
           c.server_steps
             .slice(0, -1)
             .map((s) => copy.stepAt(show(s.value), at(s.at)))
-            .join(", then "),
+            .join(t("web.conflicts.ConflictInboxPage.ClashSheet.serverWas")),
         )
       : copy.was(show(c.base_value));
   const deviceName = deviceLabel(c, deviceId);
@@ -1118,7 +1124,19 @@ function ClashSheet({
         {copy.changedInTwo(field)}
       </h2>
       <p className="inbox-who-line">
-        {`${c.client_name ?? copy.someone} changed it ${inSentence(deviceName)} at ${at(made.at)}${c.client_made_offline ? ` with ${copy.noSignal}` : ""}. ${last?.name ?? copy.someone} changed it in Hum at ${at(last?.at ?? c.created_at)}. ${copy.nothingChanges}`}
+        {t("web.conflicts.ConflictInboxPage.ClashSheet.2", {
+          value: c.client_name ?? copy.someone,
+          inSentence: inSentence(deviceName),
+          at: at(made.at),
+          value2: c.client_made_offline
+            ? t("web.conflicts.ConflictInboxPage.ClashSheet", {
+                noSignal: copy.noSignal,
+              })
+            : "",
+          value3: last?.name ?? copy.someone,
+          at2: at(last?.at ?? c.created_at),
+          nothingChanges: copy.nothingChanges,
+        })}
       </p>
       <div className="inbox-cards">
         <section className="inbox-card">
@@ -1199,7 +1217,13 @@ function ClashSheet({
                   // biome-ignore lint/a11y/noAutofocus: the person asked to enter it
                   autoFocus
                   value={text}
-                  placeholder={kind === "date" ? "YYYY-MM-DD" : undefined}
+                  placeholder={
+                    kind === "date"
+                      ? t(
+                          "web.conflicts.ConflictInboxPage.ClashSheet.placeholder",
+                        )
+                      : undefined
+                  }
                   aria-invalid={problem}
                   onChange={(e) => {
                     setText(e.target.value);

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import { isRole, type Role } from "@hum/session";
 
 export type IconId =
@@ -93,11 +94,36 @@ export interface ShellModule {
 }
 
 export const modules: readonly ShellModule[] = [
-  { id: "work-orders", label: "Work orders", icon: "doc", built: true },
-  { id: "pms", label: "PMs", icon: "calendar", built: false },
-  { id: "assets", label: "Assets", icon: "motor", built: true },
-  { id: "parts", label: "Parts", icon: "cube", built: false },
-  { id: "reports", label: "Reports", icon: "bars", built: false },
+  {
+    id: "work-orders",
+    label: t("web.shell-model.modules.label"),
+    icon: "doc",
+    built: true,
+  },
+  {
+    id: "pms",
+    label: t("web.shell-model.modules.label.2"),
+    icon: "calendar",
+    built: false,
+  },
+  {
+    id: "assets",
+    label: t("web.shell-model.modules.label.3"),
+    icon: "motor",
+    built: true,
+  },
+  {
+    id: "parts",
+    label: t("web.shell-model.modules.label.4"),
+    icon: "cube",
+    built: false,
+  },
+  {
+    id: "reports",
+    label: t("web.shell-model.modules.label.5"),
+    icon: "bars",
+    built: false,
+  },
 ];
 
 export const barModules = modules.slice(0, 3);
@@ -113,8 +139,8 @@ export function moduleTooltip(module: ShellModule): Tooltip {
   if (module.built) return { title: module.label };
   return {
     title: module.label,
-    badge: "Coming later",
-    body: `${module.label} will be added in a later version. Sites, locations, assets, and people are ready now.`,
+    badge: t("web.shell-model.moduleTooltip.badge"),
+    body: t("web.shell-model.moduleTooltip.body", { label: module.label }),
   };
 }
 
@@ -127,8 +153,8 @@ export function moduleMessage(module: ShellModule): string | null {
 export type LaterFeature = "commandMenu" | "manage";
 
 const laterMessages: Record<LaterFeature, string> = {
-  commandMenu: "The command menu is coming in a later version.",
-  manage: "The Manage menu is coming in a later version.",
+  commandMenu: t("web.shell-model.laterMessages.commandMenu"),
+  manage: t("web.shell-model.laterMessages.manage"),
 };
 
 export function laterVersionMessage(feature: LaterFeature): string {
@@ -147,45 +173,56 @@ export type SyncTone = "amber" | "focus" | "clear" | "redline";
 export function syncPill(state: SyncState): { text: string; tone: SyncTone } {
   switch (state.kind) {
     case "saved_on_device":
-      return { text: "Saved on device", tone: "amber" };
+      return { text: t("web.shell-model.syncPill.text"), tone: "amber" };
     case "queued":
-      return { text: `Queued · ${state.count}`, tone: "amber" };
+      return {
+        text: t("web.shell-model.syncPill.text.2", { countText: state.count }),
+        tone: "amber",
+      };
     case "uploading":
       return {
-        text: `Uploading · ${state.done} of ${state.total}`,
+        text: t("web.shell-model.syncPill.text.3", {
+          done: state.done,
+          total: state.total,
+        }),
         tone: "focus",
       };
     case "synced":
-      return { text: "Synced", tone: "clear" };
+      return { text: t("web.shell-model.syncPill.text.4"), tone: "clear" };
     case "needs_review":
       return {
-        text: `${state.count} ${state.count === 1 ? "needs" : "need"} review`,
+        text: t("web.shell-model.syncPill.text.5", {
+          countText: state.count,
+          value: state.count === 1 ? "needs" : "need",
+        }),
         tone: "redline",
       };
   }
 }
 
 export const copy = {
-  modulesNav: "Modules",
-  hum: "Hum",
-  siteBadgeLabel: (code: string, name: string) => `Site ${code}, ${name}`,
-  manage: "Manage",
-  settings: "Settings",
-  accountLabel: (name: string) => `Your account, ${name}`,
+  modulesNav: t("web.shell-model.copy.modulesNav"),
+  hum: t("web.shell-model.copy.hum"),
+  siteBadgeLabel: (code: string, name: string) =>
+    t("web.shell-model.copy.siteBadgeLabel", { code, name }),
+  manage: t("web.shell-model.copy.manage"),
+  settings: t("web.shell-model.copy.settings"),
+  accountLabel: (name: string) =>
+    t("web.shell-model.copy.accountLabel", { name }),
   roleAtSite: (role: string, site: string) => `${role} · ${site}`,
-  signOut: "Sign out",
-  dismiss: "Dismiss",
-  commandMenu: "Command menu",
-  searchAndCommands: "Search and commands",
+  signOut: t("web.shell-model.copy.signOut"),
+  dismiss: t("web.shell-model.copy.dismiss"),
+  commandMenu: t("web.shell-model.copy.commandMenu"),
+  searchAndCommands: t("web.shell-model.copy.searchAndCommands"),
   commandKey: "⌘K",
-  assets: "Assets",
-  clearFilter: "Clear filter",
-  breadcrumb: "Breadcrumb",
+  assets: t("web.shell-model.copy.assets"),
+  clearFilter: t("web.shell-model.copy.clearFilter"),
+  breadcrumb: t("web.shell-model.copy.breadcrumb"),
   emptyValue: "—",
-  syncLabel: "Sync status: ",
-  noConnection: "No connection",
-  conflictInbox: "Conflict Inbox",
-  more: "More",
+  syncLabel: t("web.shell-model.copy.syncLabel"),
+  noConnection: t("web.shell-model.copy.noConnection"),
+  conflictInbox: t("web.shell-model.copy.conflictInbox"),
+  more: t("web.shell-model.copy.more"),
 } as const;
 
 export type Layout = "wide" | "compact";

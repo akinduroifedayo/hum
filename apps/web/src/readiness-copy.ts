@@ -1,62 +1,85 @@
+import { t } from "@hum/i18n/web";
 /** Words for readiness on the work order page (#159). Never a status, and never "Blocked". */
 export const readinessCopy = {
-  heading: "Readiness",
-  ready: "Ready",
-  notReady: "Not ready",
-  notChecked: "Not checked once work is Complete",
-  none: "No readiness checks apply.",
-  met: "Met",
-  notMet: "Not met",
+  heading: t("web.readiness-copy.readinessCopy.heading"),
+  ready: t("web.readiness-copy.readinessCopy.ready"),
+  notReady: t("web.readiness-copy.readinessCopy.notReady"),
+  notChecked: t("web.readiness-copy.readinessCopy.notChecked"),
+  none: t("web.readiness-copy.readinessCopy.none"),
+  met: t("web.readiness-copy.readinessCopy.met"),
+  notMet: t("web.readiness-copy.readinessCopy.notMet"),
   metBy: (name: string, role: string, time: string) =>
-    `Met by ${name}, ${role} · ${time}`,
+    t("web.readiness-copy.readinessCopy.metBy", { name, role, time }),
   setBackBy: (name: string, role: string, time: string) =>
-    `Set back to not met by ${name}, ${role} · ${time}`,
+    t("web.readiness-copy.readinessCopy.setBackBy", { name, role, time }),
   addedBy: (name: string, role: string, time: string) =>
-    `Added by ${name}, ${role} · ${time}`,
+    t("web.readiness-copy.readinessCopy.addedBy", { name, role, time }),
   quoted: (note: string) => `“${note}”`,
-  markMet: "Mark met",
-  setBack: "Set back to not met",
-  choose: "Choose checks…",
+  markMet: t("web.readiness-copy.readinessCopy.markMet"),
+  setBack: t("web.readiness-copy.readinessCopy.setBack"),
+  choose: t("web.readiness-copy.readinessCopy.choose"),
 
-  chooseTitle: (code: string) => `Readiness checks for ${code}`,
-  chooseIntro:
-    "Tick the checks this work order needs before it starts. Nothing applies until you tick it.",
-  chooseLegend: "Checks that apply",
-  saveChecks: "Save checks",
-  saving: "Saving…",
-  cancel: "Cancel",
-  checksSaved: (code: string) => `Readiness checks saved on ${code}.`,
+  chooseTitle: (code: string) =>
+    t("web.readiness-copy.readinessCopy.chooseTitle", { code }),
+  chooseIntro: t("web.readiness-copy.readinessCopy.chooseIntro"),
+  chooseLegend: t("web.readiness-copy.readinessCopy.chooseLegend"),
+  saveChecks: t("web.readiness-copy.readinessCopy.saveChecks"),
+  saving: t("web.readiness-copy.readinessCopy.saving"),
+  cancel: t("web.readiness-copy.readinessCopy.cancel"),
+  checksSaved: (code: string) =>
+    t("web.readiness-copy.readinessCopy.checksSaved", { code }),
 
-  setBackTitle: (check: string) => `Set ${check} back to not met?`,
+  setBackTitle: (check: string) =>
+    t("web.readiness-copy.readinessCopy.setBackTitle", { check }),
   setBackIntro: (code: string) =>
-    `${code} shows Not ready until someone marks it met again.`,
-  note: "Note (optional)",
-  noteHelp: "Say why, so the next person knows.",
-  noteLong: "Keep the note to 500 characters.",
-  confirmSetBack: "Set back to not met",
-  markedMet: (check: string) => `${check} marked met.`,
-  setBackDone: (check: string) => `${check} set back to not met.`,
+    t("web.readiness-copy.readinessCopy.setBackIntro", { code }),
+  note: t("web.readiness-copy.readinessCopy.note"),
+  noteHelp: t("web.readiness-copy.readinessCopy.noteHelp"),
+  noteLong: t("web.readiness-copy.readinessCopy.noteLong"),
+  confirmSetBack: t("web.readiness-copy.readinessCopy.confirmSetBack"),
+  markedMet: (check: string) =>
+    t("web.readiness-copy.readinessCopy.markedMet", { check }),
+  setBackDone: (check: string) =>
+    t("web.readiness-copy.readinessCopy.setBackDone", { check }),
 
-  startTitle: (code: string) => `Start ${code} while not ready?`,
+  startTitle: (code: string) =>
+    t("web.readiness-copy.readinessCopy.startTitle", { code }),
   startWarn: (checks: string) =>
-    `These checks aren’t met: ${checks}. You can still start it.`,
-  startAnyway: "Start anyway",
-  dontStart: "Don’t start",
-  startHeldTitle: (code: string) => `${code} can’t start yet`,
+    t("web.readiness-copy.readinessCopy.startWarn", { checks }),
+  startAnyway: t("web.readiness-copy.readinessCopy.startAnyway"),
+  dontStart: t("web.readiness-copy.readinessCopy.dontStart"),
+  startHeldTitle: (code: string) =>
+    t("web.readiness-copy.readinessCopy.startHeldTitle", { code }),
   startHeld: (others: string | null) =>
-    `Permit or lockout isn’t met. A person must meet it before work starts.${others ? ` Also not met: ${others}.` : ""}`,
-  close: "Close",
-  started: (code: string) => `${code} started.`,
+    t("web.readiness-copy.readinessCopy.startHeld.2", {
+      value: others
+        ? t("web.readiness-copy.readinessCopy.startHeld", { others })
+        : "",
+    }),
+  close: t("web.readiness-copy.readinessCopy.close"),
+  started: (code: string) =>
+    t("web.readiness-copy.readinessCopy.started", { code }),
 
   refused: {
     work_order_permit_not_met: (code: string) =>
-      `${code} can’t start until Permit or lockout is met. Nothing was changed.`,
+      t("web.readiness-copy.readinessCopy.refused.work_order_permit_not_met", {
+        code,
+      }),
     work_order_readiness_not_applicable: (code: string) =>
-      `That check no longer applies to ${code}. Nothing was changed.`,
+      t(
+        "web.readiness-copy.readinessCopy.refused.work_order_readiness_not_applicable",
+        { code },
+      ),
     work_order_readiness_choice_status: (code: string) =>
-      `Checks on ${code} can only be chosen before work starts. Nothing was changed.`,
+      t(
+        "web.readiness-copy.readinessCopy.refused.work_order_readiness_choice_status",
+        { code },
+      ),
     work_order_readiness_not_assigned: (code: string) =>
-      `Only the people on ${code}, a team lead, planner or supervisor mark Permit or lockout. Nothing was changed.`,
+      t(
+        "web.readiness-copy.readinessCopy.refused.work_order_readiness_not_assigned",
+        { code },
+      ),
   },
-  noConnection: "No connection. Readiness changes need Hum.",
+  noConnection: t("web.readiness-copy.readinessCopy.noConnection"),
 } as const;

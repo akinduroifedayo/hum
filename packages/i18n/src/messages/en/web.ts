@@ -2,4 +2,4261 @@ import type { Catalog } from "../../index.ts";
 
 // English words for the web surface, keyed "web.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
-export const web = {} as const satisfies Catalog;
+export const web = {
+  "web.App.App": "Hum",
+  "web.App.App.2": "Server",
+  "web.App.App.3": "Database",
+  "web.App.App.4": "Re-check",
+  "web.ai-copy.aiCopy.ai": "AI settings",
+  "web.ai-copy.aiCopy.settings": "Settings",
+  "web.ai-copy.aiCopy.providerSetup": "AI provider setup",
+  "web.ai-copy.aiCopy.providerSetupRow": "Provider setup",
+  "web.ai-copy.aiCopy.noTraining":
+    "Customer data is never used for model training.",
+  "web.ai-copy.aiCopy.onTitle": "AI is on",
+  "web.ai-copy.aiCopy.offTitle": "AI is off for this site",
+  "web.ai-copy.aiCopy.unavailableTitle": "AI provider couldn’t be reached",
+  "web.ai-copy.aiCopy.manualWork":
+    "Every feature works with AI off. People can enter close-out fields by hand.",
+  "web.ai-copy.aiCopy.atSite": "AI at this site",
+  "web.ai-copy.aiCopy.provider": "Provider in use",
+  "web.ai-copy.aiCopy.providerGroup": "Provider",
+  "web.ai-copy.aiCopy.providerOptions":
+    "On · Own key · Own agent · Local model on self-host · Off",
+  "web.ai-copy.aiCopy.noProvider": "None",
+  "web.ai-copy.aiCopy.notConfigured":
+    "Hum’s AI provider isn’t set up for this installation yet, so nothing is sent. Manual work is unaffected.",
+  "web.ai-copy.aiCopy.profileRemoved":
+    "{provider} is no longer offered on this installation, so nothing is sent. Choose another provider.",
+  "web.ai-copy.aiCopy.unreachable":
+    "Close-out and other work are still available by hand.",
+  "web.ai-copy.aiCopy.siteChanged": "on",
+  "web.ai-copy.aiCopy.siteChanged.2": "off",
+  "web.ai-copy.aiCopy.siteChanged.3": "AI turned {value} at this site.",
+  "web.ai-copy.aiCopy.features": "Features",
+  "web.ai-copy.aiCopy.sends": "Sends {format}.",
+  "web.ai-copy.aiCopy.sendsNothingOff": "Off. Sends nothing.",
+  "web.ai-copy.aiCopy.sendsNothingSite":
+    "Sends nothing while AI is off at this site.",
+  "web.ai-copy.aiCopy.sendsNothingUnavailable":
+    "Sends nothing while the provider is unavailable.",
+  "web.ai-copy.aiCopy.featureSaved": "on",
+  "web.ai-copy.aiCopy.featureSaved.2": "off",
+  "web.ai-copy.aiCopy.featureSaved.3": "{feature} turned {value}.",
+  "web.ai-copy.aiCopy.useFeature.structured_close_out":
+    "Use AI for structured close-out",
+  "web.ai-copy.aiCopy.useFeature.ask_hum": "Use Ask Hum",
+  "web.ai-copy.aiCopy.useFeature.triage_suggestions":
+    "Use AI for triage suggestions",
+  "web.ai-copy.aiCopy.useFeature.pm_drafts": "Use AI for PM drafts",
+  "web.ai-copy.aiCopy.useFeature.week_drafts": "Use AI for week drafts",
+  "web.ai-copy.aiCopy.useFeature.purchase_suggestions":
+    "Use AI for purchase suggestions",
+  "web.ai-copy.aiCopy.useFeature.nameplate_reading":
+    "Use AI for nameplate reading",
+  "web.ai-copy.aiCopy.dataSent": "Data sent to {provider}",
+  "web.ai-copy.aiCopy.saveFeature": "Save feature setting",
+  "web.ai-copy.aiCopy.proposalNote":
+    "A Proposal does nothing until someone with permission selects Confirm.",
+  "web.ai-copy.aiCopy.loading": "Loading AI settings",
+  "web.ai-copy.aiCopy.loadFailed": "Couldn’t load AI settings",
+  "web.ai-copy.aiCopy.tryAgain": "Try again",
+  "web.ai-copy.aiCopy.noConnection": "No connection",
+  "web.ai-copy.aiCopy.offlineBody":
+    "Connect to change AI settings. You can still read them here.",
+  "web.ai-copy.aiCopy.serverError": "Hum couldn’t save that. Try again.",
+  "web.ai-copy.aiCopy.refusedTitle": "Your role changed",
+  "web.ai-copy.aiCopy.refusedBody":
+    "You no longer manage AI settings at {site}. Ask an Admin there if you need access.",
+  "web.ai-copy.aiCopy.staleBody":
+    "Another Admin changed AI settings. Review the latest settings, then save again.",
+  "web.ai-copy.aiCopy.dataFollows": "Data follows the provider",
+  "web.ai-copy.aiCopy.dataFollowsBody":
+    "A local model on self-host keeps AI processing on site. Review what each feature sends before saving.",
+  "web.ai-copy.aiCopy.modes": "Provider mode",
+  "web.ai-copy.aiCopy.selected": "Selected",
+  "web.ai-copy.aiCopy.setUp": "Set up",
+  "web.ai-copy.aiCopy.selfHostOnly": "Self-host only",
+  "web.ai-copy.aiCopy.cloudOnly": "Hum Cloud only",
+  "web.ai-copy.aiCopy.modeDetail.on": "Hum’s provider for Hum Cloud.",
+  "web.ai-copy.aiCopy.modeDetail.own_key":
+    "Your organisation’s account with an approved provider.",
+  "web.ai-copy.aiCopy.modeDetail.own_agent":
+    "An agent your server operator connected.",
+  "web.ai-copy.aiCopy.modeDetail.local":
+    "A model server inside your building. Nothing leaves it.",
+  "web.ai-copy.aiCopy.modeDetail.off":
+    "No AI at this site. Every feature works by hand.",
+  "web.ai-copy.aiCopy.save": "Save provider mode",
+  "web.ai-copy.aiCopy.checking": "Checking connection…",
+  "web.ai-copy.aiCopy.cancel": "Cancel",
+  "web.ai-copy.aiCopy.saved": "AI now uses {mode} for {site}.",
+  "web.ai-copy.aiCopy.show": "Show",
+  "web.ai-copy.aiCopy.choose": "Choose…",
+  "web.ai-copy.aiCopy.onlyNoTraining":
+    "Only destinations that don’t train on your data are listed.",
+  "web.ai-copy.aiCopy.replace": "Replace",
+  "web.ai-copy.aiCopy.fields.own_key.profile": "Provider",
+  "web.ai-copy.aiCopy.fields.own_key.secret": "API key",
+  "web.ai-copy.aiCopy.fields.own_agent.profile": "Agent",
+  "web.ai-copy.aiCopy.fields.own_agent.secret": "Access token",
+  "web.ai-copy.aiCopy.fields.local.profile": "Model server",
+  "web.ai-copy.aiCopy.fields.local.secret": "Access token (optional)",
+  "web.ai-copy.aiCopy.secretHelp.own_key":
+    "Hum stores the key encrypted. After saving, only its last 4 characters show.",
+  "web.ai-copy.aiCopy.secretHelp.own_agent":
+    "Your agent receives the same data each feature lists below.",
+  "web.ai-copy.aiCopy.secretHelp.local":
+    "Leave the token empty if your model server doesn’t use one.",
+  "web.ai-copy.aiCopy.savedSecret.own_key": "Key ending in",
+  "web.ai-copy.aiCopy.savedSecret.own_agent": "Token ending in",
+  "web.ai-copy.aiCopy.savedSecret.local": "Token ending in",
+  "web.ai-copy.aiCopy.savedSecretShort.own_key": "Key saved",
+  "web.ai-copy.aiCopy.savedSecretShort.own_agent": "Token saved",
+  "web.ai-copy.aiCopy.savedSecretShort.local": "Token saved",
+  "web.ai-copy.aiCopy.empty.own_key":
+    "No providers are set up for this installation yet. Your server operator adds them.",
+  "web.ai-copy.aiCopy.empty.own_agent":
+    "No agents are set up for this installation yet. Your server operator adds them.",
+  "web.ai-copy.aiCopy.empty.local":
+    "No model servers are set up for this installation yet. Your server operator adds them.",
+  "web.ai-copy.aiCopy.chooseProfile.own_key": "Choose a provider.",
+  "web.ai-copy.aiCopy.chooseProfile.own_agent": "Choose an agent.",
+  "web.ai-copy.aiCopy.chooseProfile.local": "Choose a model server.",
+  "web.ai-copy.aiCopy.enterSecret.own_key": "Enter the API key.",
+  "web.ai-copy.aiCopy.enterSecret.own_agent": "Enter the access token.",
+  "web.ai-copy.aiCopy.enterSecret.local": "Enter the access token.",
+  "web.ai-copy.aiCopy.secretTooLong": "That’s too long for a key or token.",
+  "web.ai-copy.aiCopy.checkFailed.own_key":
+    "Hum couldn’t reach {p} with this key. Check the key and try again.",
+  "web.ai-copy.aiCopy.checkFailed.own_agent":
+    "Hum couldn’t reach {p} with this token. Check the token and try again.",
+  "web.ai-copy.aiCopy.checkFailed.local":
+    "Hum couldn’t reach {p}. Ask your server operator to check it, then try again.",
+  "web.ai-copy.aiCopy.back": "Back to AI",
+  "web.ai.AiSettingsPage.Overview": "Hum-managed",
+  "web.asset-types-copy.assets": "asset",
+  "web.asset-types-copy.assets.2": "assets",
+  "web.asset-types-copy.fields": "field",
+  "web.asset-types-copy.fields.2": "fields",
+  "web.asset-types-copy.fields.3": "{number} extra {value}",
+  "web.asset-types-copy.typeAssets": "asset",
+  "web.asset-types-copy.typeAssets.2": "assets",
+  "web.asset-types-copy.types": "type",
+  "web.asset-types-copy.types.2": "types",
+  "web.asset-types-copy.checkNetwork": "Check your connection and try again.",
+  "web.asset-types-copy.assetTypesCopy.manage": "Manage",
+  "web.asset-types-copy.assetTypesCopy.assetTypes": "Asset types",
+  "web.asset-types-copy.assetTypesCopy.custom": "Custom",
+  "web.asset-types-copy.assetTypesCopy.starter": "Starter",
+  "web.asset-types-copy.assetTypesCopy.all": "All",
+  "web.asset-types-copy.assetTypesCopy.archived": "Archived",
+  "web.asset-types-copy.assetTypesCopy.filterLabel": "Show asset types",
+  "web.asset-types-copy.assetTypesCopy.findLabel": "Find an asset type",
+  "web.asset-types-copy.assetTypesCopy.typesButton": "Types",
+  "web.asset-types-copy.assetTypesCopy.openTypes": "Open the asset types list",
+  "web.asset-types-copy.assetTypesCopy.closeTypes":
+    "Close the asset types list",
+  "web.asset-types-copy.assetTypesCopy.typesLabel": "Asset types",
+  "web.asset-types-copy.assetTypesCopy.breadcrumb": "Breadcrumb",
+  "web.asset-types-copy.assetTypesCopy.footCount": "{types} · {number} starter",
+  "web.asset-types-copy.assetTypesCopy.archivedGroup": "Archived · {number}",
+  "web.asset-types-copy.assetTypesCopy.rowCount": "{assets} at {site}",
+  "web.asset-types-copy.assetTypesCopy.loading": "Loading asset types",
+  "web.asset-types-copy.assetTypesCopy.noMatches":
+    "No asset types match “{query}”",
+  "web.asset-types-copy.assetTypesCopy.noMatchesHint":
+    "Search checks all {number} starter types and your custom types by name.",
+  "web.asset-types-copy.assetTypesCopy.resetSearch": "Reset search",
+  "web.asset-types-copy.assetTypesCopy.newTypeNamed": "New type “{query}”",
+  "web.asset-types-copy.assetTypesCopy.noCustomTitle":
+    "No custom asset types yet",
+  "web.asset-types-copy.assetTypesCopy.noCustomBody":
+    "Hum ships with {number} starter types. Add a custom type when your plant runs assets with their own fields or default criticality.",
+  "web.asset-types-copy.assetTypesCopy.browseStarter":
+    "Browse {number} starter types",
+  "web.asset-types-copy.assetTypesCopy.archive": "Archive",
+  "web.asset-types-copy.assetTypesCopy.editType": "Edit type",
+  "web.asset-types-copy.assetTypesCopy.newAssetType": "New asset type",
+  "web.asset-types-copy.assetTypesCopy.bringBack": "Bring back",
+  "web.asset-types-copy.assetTypesCopy.bringingBack": "Bringing back…",
+  "web.asset-types-copy.assetTypesCopy.starterType": "Starter type",
+  "web.asset-types-copy.assetTypesCopy.customType": "Custom type",
+  "web.asset-types-copy.assetTypesCopy.subtitle": "Starter",
+  "web.asset-types-copy.assetTypesCopy.subtitle.2": "Custom",
+  "web.asset-types-copy.assetTypesCopy.subtitle.3":
+    "{value} type · Shared across {org} · {assets} at {site}",
+  "web.asset-types-copy.assetTypesCopy.archivedChip":
+    "Archived · Hidden from pickers",
+  "web.asset-types-copy.assetTypesCopy.fallbackChip": "Generic icon",
+  "web.asset-types-copy.assetTypesCopy.notScored": "Not scored",
+  "web.asset-types-copy.assetTypesCopy.treatedAsC": "Treated as C until scored",
+  "web.asset-types-copy.assetTypesCopy.crit": "Crit {level}",
+  "web.asset-types-copy.assetTypesCopy.setsLevel":
+    "{question} {answer} sets the level",
+  "web.asset-types-copy.assetTypesCopy.readOnly":
+    "Read-only · Company-level Manager or Admin can edit",
+  "web.asset-types-copy.assetTypesCopy.archivedTitle":
+    "Archived on {when} by {by}",
+  "web.asset-types-copy.assetTypesCopy.archivedTitle.2": "Archived on {when}",
+  "web.asset-types-copy.assetTypesCopy.archivedBody":
+    "{name} is hidden from asset type lists and pickers. Its fields and audit trail stay in Hum; nothing was deleted.",
+  "web.asset-types-copy.assetTypesCopy.archivedBodyEditable":
+    "{name} is hidden from asset type lists and pickers. Its fields and audit trail stay in Hum; nothing was deleted. Bring it back any time to use it again.",
+  "web.asset-types-copy.assetTypesCopy.extraFields": "Extra fields",
+  "web.asset-types-copy.assetTypesCopy.addField": "Add field",
+  "web.asset-types-copy.assetTypesCopy.extraFieldsNote":
+    "Shown on every {name} asset alongside the standard fields every asset has (Make, Model, Serial number, Installed).",
+  "web.asset-types-copy.assetTypesCopy.noFields":
+    "{name} has no extra fields yet. Its assets have only the standard fields.",
+  "web.asset-types-copy.assetTypesCopy.columns.name": "Field name",
+  "web.asset-types-copy.assetTypesCopy.columns.kind": "Type",
+  "web.asset-types-copy.assetTypesCopy.columns.unit": "Unit",
+  "web.asset-types-copy.assetTypesCopy.columns.required": "Required",
+  "web.asset-types-copy.assetTypesCopy.columns.usedOn": "Used on",
+  "web.asset-types-copy.assetTypesCopy.required": "Required",
+  "web.asset-types-copy.assetTypesCopy.optional": "Optional",
+  "web.asset-types-copy.assetTypesCopy.usedOn": "{number} of {number2}",
+  "web.asset-types-copy.assetTypesCopy.fieldActions": "Actions for {name}",
+  "web.asset-types-copy.assetTypesCopy.renameOrEdit": "Rename or edit",
+  "web.asset-types-copy.assetTypesCopy.moveUp": "Move up",
+  "web.asset-types-copy.assetTypesCopy.moveDown": "Move down",
+  "web.asset-types-copy.assetTypesCopy.removeField": "Remove field",
+  "web.asset-types-copy.assetTypesCopy.removedFields": "Removed fields",
+  "web.asset-types-copy.assetTypesCopy.removedNote":
+    "No longer on forms. Assets that saved a value keep it read-only on the asset page, in exports and in the audit trail.",
+  "web.asset-types-copy.assetTypesCopy.removedOn": "Removed on {when} by {by}",
+  "web.asset-types-copy.assetTypesCopy.valuesKept": "No saved values",
+  "web.asset-types-copy.assetTypesCopy.valuesKept.2": "value",
+  "web.asset-types-copy.assetTypesCopy.valuesKept.3": "values",
+  "web.asset-types-copy.assetTypesCopy.valuesKept.4":
+    "{number} saved {value} kept",
+  "web.asset-types-copy.assetTypesCopy.defaultsTitle":
+    "Default criticality answers",
+  "web.asset-types-copy.assetTypesCopy.editDefaults": "Edit defaults",
+  "web.asset-types-copy.assetTypesCopy.defaultsNote":
+    "Used when a new {name} has no parent asset. Child assets start from their parent’s answers instead.",
+  "web.asset-types-copy.assetTypesCopy.levelTitle":
+    "Default Criticality {level}",
+  "web.asset-types-copy.assetTypesCopy.levelBody":
+    "Set by the highest answer: {question} {answer}. 5 is A, 4 is B, 3 is C, 1 or 2 is D.",
+  "web.asset-types-copy.assetTypesCopy.levelSetsTag": "Sets the level",
+  "web.asset-types-copy.assetTypesCopy.noDefaultsTitle":
+    "No default criticality answers",
+  "web.asset-types-copy.assetTypesCopy.noDefaultsBody":
+    "New {name} assets with no parent asset start as Not scored and are treated as C for priority.",
+  "web.asset-types-copy.assetTypesCopy.laterTitle":
+    "Default PMs and spare parts list",
+  "web.asset-types-copy.assetTypesCopy.defaultPms": "Default PMs",
+  "web.asset-types-copy.assetTypesCopy.spareParts": "Spare parts list",
+  "web.asset-types-copy.assetTypesCopy.nothingYet": "Nothing yet",
+  "web.asset-types-copy.assetTypesCopy.laterNote":
+    "Default PMs and spare parts lists are added in a later version of Hum. They will apply to new {name} assets.",
+  "web.asset-types-copy.assetTypesCopy.details": "Details",
+  "web.asset-types-copy.assetTypesCopy.activity": "Activity",
+  "web.asset-types-copy.assetTypesCopy.activityCount": "Activity · {number}",
+  "web.asset-types-copy.assetTypesCopy.railLabel":
+    "{name} details and activity",
+  "web.asset-types-copy.assetTypesCopy.railTabs": "Details or activity",
+  "web.asset-types-copy.assetTypesCopy.source": "Source",
+  "web.asset-types-copy.assetTypesCopy.builtIn":
+    "Built-in Hum library · Cannot be archived",
+  "web.asset-types-copy.assetTypesCopy.addedBy": "Added by {name}",
+  "web.asset-types-copy.assetTypesCopy.canBringBack":
+    "Archived · Can be brought back",
+  "web.asset-types-copy.assetTypesCopy.lineDrawing": "Icon",
+  "web.asset-types-copy.assetTypesCopy.change": "Change",
+  "web.asset-types-copy.assetTypesCopy.chooseDrawing": "Choose icon",
+  "web.asset-types-copy.assetTypesCopy.drawingNote":
+    "Shown on assets of this type with no main photo",
+  "web.asset-types-copy.assetTypesCopy.fallbackName": "Generic icon",
+  "web.asset-types-copy.assetTypesCopy.fallbackNote":
+    "Shown until you pick an icon",
+  "web.asset-types-copy.assetTypesCopy.scope": "Scope",
+  "web.asset-types-copy.assetTypesCopy.sharedAcross": "Shared across {org}",
+  "web.asset-types-copy.assetTypesCopy.whoEdits":
+    "Company-level Manager or Admin can edit",
+  "web.asset-types-copy.assetTypesCopy.assetsUsing": "Assets using this type",
+  "web.asset-types-copy.assetTypesCopy.atSite": "at {site}",
+  "web.asset-types-copy.assetTypesCopy.acrossSites":
+    "{number} across all sites",
+  "web.asset-types-copy.assetTypesCopy.requiredCount": "({number} required)",
+  "web.asset-types-copy.assetTypesCopy.defaultCriticality":
+    "Default criticality",
+  "web.asset-types-copy.assetTypesCopy.edit": "Edit",
+  "web.asset-types-copy.assetTypesCopy.lastUpdated": "Last updated",
+  "web.asset-types-copy.assetTypesCopy.noActivity": "No changes yet.",
+  "web.asset-types-copy.assetTypesCopy.activityLoading": "Loading activity",
+  "web.asset-types-copy.assetTypesCopy.activityFailed":
+    "Couldn’t load activity.",
+  "web.asset-types-copy.assetTypesCopy.offlineTitle":
+    "No connection · Asset types are read-only",
+  "web.asset-types-copy.assetTypesCopy.offlineBody":
+    "Asset types need a connection to change. You can browse saved types and their fields while offline. Changes to assets and locations still queue.",
+  "web.asset-types-copy.assetTypesCopy.savedCopy":
+    "Couldn’t refresh asset types",
+  "web.asset-types-copy.assetTypesCopy.savedCopyBody":
+    "Showing what this browser saved. Try again when you’re back online.",
+  "web.asset-types-copy.assetTypesCopy.loadFailedTitle":
+    "Couldn’t load asset types",
+  "web.asset-types-copy.assetTypesCopy.loadNoConnection":
+    "Asset types need a connection the first time they load in this browser. Check Wi-Fi or the network, then try again.",
+  "web.asset-types-copy.assetTypesCopy.serverErrorBody":
+    "Hum couldn’t answer just now. Try again in a moment.",
+  "web.asset-types-copy.assetTypesCopy.tryAgain": "Try again",
+  "web.asset-types-copy.assetTypesCopy.saveFailedTitle":
+    "Couldn’t save “{what}” to {type}",
+  "web.asset-types-copy.assetTypesCopy.saveFailedBody":
+    "Your change wasn’t saved. {checkNetwork}",
+  "web.asset-types-copy.assetTypesCopy.conflictTitle":
+    "{type} changed while you were editing",
+  "web.asset-types-copy.assetTypesCopy.conflictBody":
+    "Someone else saved a change first. You’re now seeing the latest version, so check it and make your change again.",
+  "web.asset-types-copy.assetTypesCopy.refusedTitle":
+    "Only a company-level Manager or Admin can change asset types",
+  "web.asset-types-copy.assetTypesCopy.refusedBody":
+    "Nothing was saved. Asset types are read-only for you.",
+  "web.asset-types-copy.assetTypesCopy.goneTitle":
+    "This asset type is no longer available",
+  "web.asset-types-copy.assetTypesCopy.goneBody":
+    "It may have been archived or removed. The list now shows the latest.",
+  "web.asset-types-copy.assetTypesCopy.ok": "OK",
+  "web.asset-types-copy.assetTypesCopy.dismiss": "Dismiss",
+  "web.asset-types-copy.assetTypesCopy.close": "Close",
+  "web.asset-types-copy.assetTypesCopy.cancel": "Cancel",
+  "web.asset-types-copy.assetTypesCopy.auditFoot": "Goes in the audit trail.",
+  "web.asset-types-copy.assetTypesCopy.changesAuditFoot":
+    "Changes go in the audit trail.",
+  "web.asset-types-copy.assetTypesCopy.noConnectionNote":
+    "No connection. Asset types need a connection to change.",
+  "web.asset-types-copy.assetTypesCopy.serverErrorNote":
+    "Hum couldn’t save this just now. Try again in a moment.",
+  "web.asset-types-copy.assetTypesCopy.addTitle": "Add extra field · {type}",
+  "web.asset-types-copy.assetTypesCopy.addIntro":
+    "Extra fields show on every {type} asset and form.",
+  "web.asset-types-copy.assetTypesCopy.editTitle":
+    "Rename or edit field · {type}",
+  "web.asset-types-copy.assetTypesCopy.editIntro":
+    "Changes apply to every {type} asset across {org}.",
+  "web.asset-types-copy.assetTypesCopy.fieldName": "Field name",
+  "web.asset-types-copy.assetTypesCopy.fieldNameHelp":
+    "Shown on {type} assets, forms and exports.",
+  "web.asset-types-copy.assetTypesCopy.was": "Was “{name}”.",
+  "web.asset-types-copy.assetTypesCopy.fieldType": "Field type",
+  "web.asset-types-copy.assetTypesCopy.lockedKind": "has a saved value",
+  "web.asset-types-copy.assetTypesCopy.lockedKind.2": "have saved values",
+  "web.asset-types-copy.assetTypesCopy.lockedKind.3":
+    "Locked because {typeAssets} already {value} here.",
+  "web.asset-types-copy.assetTypesCopy.unit": "Unit (optional)",
+  "web.asset-types-copy.assetTypesCopy.unitHelp":
+    "Shown after the number on assets and forms. Existing values keep their numbers.",
+  "web.asset-types-copy.assetTypesCopy.choices":
+    "Choices (one per line or separated by commas)",
+  "web.asset-types-copy.assetTypesCopy.choicesHelp":
+    "Separate choices with commas or new lines. You can add more later.",
+  "web.asset-types-copy.assetTypesCopy.choicesEdit": "Choices",
+  "web.asset-types-copy.assetTypesCopy.choiceLabel": "Choice {n}",
+  "web.asset-types-copy.assetTypesCopy.takeOutChoice": "Take out {label}",
+  "web.asset-types-copy.assetTypesCopy.addChoice": "Add choice",
+  "web.asset-types-copy.assetTypesCopy.choicesKeptHelp":
+    "Assets that already hold a choice you take out keep it as a saved value.",
+  "web.asset-types-copy.assetTypesCopy.requiredLabel": "Required on new assets",
+  "web.asset-types-copy.assetTypesCopy.requiredHelp":
+    "People must fill this in when adding a new {type} or editing an existing one.",
+  "web.asset-types-copy.assetTypesCopy.impactTitle":
+    "What happens to existing {type} assets ({number})",
+  "web.asset-types-copy.assetTypesCopy.impactAddOptional":
+    "Existing {type} assets keep working with {field} blank. Nothing is filled in for them.",
+  "web.asset-types-copy.assetTypesCopy.impactAddRequired":
+    "Existing {type} assets keep working with {field} blank. People are asked to fill it in only the next time they edit one of those assets, or when adding a new {type2}.",
+  "web.asset-types-copy.assetTypesCopy.impactRename":
+    "Renaming updates the label on all {typeAssets} right away. No asset has a saved value here yet, so nothing is cleared. The previous name “{was}” stays in the audit trail.",
+  "web.asset-types-copy.assetTypesCopy.impactRename.2": "value stays",
+  "web.asset-types-copy.assetTypesCopy.impactRename.3": "values stay",
+  "web.asset-types-copy.assetTypesCopy.impactRename.4":
+    "Renaming updates the label on all {typeAssets} right away. All {number} saved {value} intact — nothing is cleared. The previous name “{was}” stays in the audit trail.",
+  "web.asset-types-copy.assetTypesCopy.impactEdit":
+    "This updates the field on all {typeAssets} right away. No asset has a saved value here yet, so nothing is cleared.",
+  "web.asset-types-copy.assetTypesCopy.impactEdit.2": "value stays",
+  "web.asset-types-copy.assetTypesCopy.impactEdit.3": "values stay",
+  "web.asset-types-copy.assetTypesCopy.impactEdit.4":
+    "This updates the field on all {typeAssets} right away. All {number} saved {value} intact — nothing is cleared.",
+  "web.asset-types-copy.assetTypesCopy.thisField": "this field",
+  "web.asset-types-copy.assetTypesCopy.saveField": "Save field",
+  "web.asset-types-copy.assetTypesCopy.savingField": "Saving…",
+  "web.asset-types-copy.assetTypesCopy.addingField": "Adding…",
+  "web.asset-types-copy.assetTypesCopy.fixProblems": "1 problem",
+  "web.asset-types-copy.assetTypesCopy.fixProblems.2": "{number} problems",
+  "web.asset-types-copy.assetTypesCopy.fixProblems.3": "adding",
+  "web.asset-types-copy.assetTypesCopy.fixProblems.4": "saving",
+  "web.asset-types-copy.assetTypesCopy.fixProblems.5":
+    "Fix {value} before {value2} this field",
+  "web.asset-types-copy.assetTypesCopy.problems.nameBlank":
+    "Give the field a name.",
+  "web.asset-types-copy.assetTypesCopy.problems.nameTooLong":
+    "Keep the name to 80 characters or fewer.",
+  "web.asset-types-copy.assetTypesCopy.problems.nameTaken":
+    "{name} is already a field on {type}. Choose a different name, or edit {name2} instead.",
+  "web.asset-types-copy.assetTypesCopy.problems.choicesFew":
+    "Add at least two choices so people can pick one.",
+  "web.asset-types-copy.assetTypesCopy.problems.choicesRepeat":
+    "“{label}” is listed twice.",
+  "web.asset-types-copy.assetTypesCopy.problems.unitTooLong":
+    "Keep the unit to 16 characters or fewer.",
+  "web.asset-types-copy.assetTypesCopy.summary.name": "Field name",
+  "web.asset-types-copy.assetTypesCopy.summary.choices": "Choices",
+  "web.asset-types-copy.assetTypesCopy.summary.unit": "Unit",
+  "web.asset-types-copy.assetTypesCopy.removeTitle":
+    "Remove “{field}” from {type}?",
+  "web.asset-types-copy.assetTypesCopy.removeIntro":
+    "This changes the {type} asset type across {org}.",
+  "web.asset-types-copy.assetTypesCopy.removeCount": "has",
+  "web.asset-types-copy.assetTypesCopy.removeCount.2": "have",
+  "web.asset-types-copy.assetTypesCopy.removeCount.3":
+    "{number} of {typeAssets} {value} a saved value for {field}",
+  "web.asset-types-copy.assetTypesCopy.removeCountAll": "has",
+  "web.asset-types-copy.assetTypesCopy.removeCountAll.2": "have",
+  "web.asset-types-copy.assetTypesCopy.removeCountAll.3":
+    "{typeAssets} {value} a saved value for {field}",
+  "web.asset-types-copy.assetTypesCopy.removeNone":
+    "No {type} assets have a saved value for {field}",
+  "web.asset-types-copy.assetTypesCopy.removeNoneBody":
+    "Nothing is kept or lost on any asset.",
+  "web.asset-types-copy.assetTypesCopy.removeMore": "asset",
+  "web.asset-types-copy.assetTypesCopy.removeMore.2": "assets",
+  "web.asset-types-copy.assetTypesCopy.removeMore.3":
+    "and {number} more {type} {value}",
+  "web.asset-types-copy.assetTypesCopy.removeWhat":
+    "What happens when you remove this field",
+  "web.asset-types-copy.assetTypesCopy.removeRuleForms":
+    "{field} stops showing on {type} create and edit forms, and on {type2} assets where it is blank.",
+  "web.asset-types-copy.assetTypesCopy.removeRuleKept":
+    "On the {assets} with a saved value, the value is kept read-only under “Removed fields” on the asset page, in exports and in the audit trail. Nothing is deleted.",
+  "web.asset-types-copy.assetTypesCopy.removeRuleRetired":
+    "Retired {type} assets are untouched. Adding a field named “{field}” later starts as a new field.",
+  "web.asset-types-copy.assetTypesCopy.keepField": "Keep field",
+  "web.asset-types-copy.assetTypesCopy.removing": "Removing…",
+  "web.asset-types-copy.assetTypesCopy.defaultsDialogTitle":
+    "Default criticality · {type}",
+  "web.asset-types-copy.assetTypesCopy.defaultsDialogIntro":
+    "Answer four questions, each from 1 to 5. The highest single answer sets the level.",
+  "web.asset-types-copy.assetTypesCopy.defaultsInfo":
+    "Default answers apply only to new {type} assets that have no parent asset. Child assets start from their parent’s answers. Existing {typeAssets} keep the answers they already have.",
+  "web.asset-types-copy.assetTypesCopy.questions.safety":
+    "If it fails, could someone get hurt?",
+  "web.asset-types-copy.assetTypesCopy.questions.production":
+    "If it stops, how much output is lost?",
+  "web.asset-types-copy.assetTypesCopy.questions.quality":
+    "If it runs badly, does product quality suffer?",
+  "web.asset-types-copy.assetTypesCopy.questions.repairCost":
+    "How costly is a repair or replacement?",
+  "web.asset-types-copy.assetTypesCopy.answerAll":
+    "Answer all four questions to set a level.",
+  "web.asset-types-copy.assetTypesCopy.saveDefaults": "Save defaults",
+  "web.asset-types-copy.assetTypesCopy.savingDefaults": "Saving…",
+  "web.asset-types-copy.assetTypesCopy.newTitle": "New asset type",
+  "web.asset-types-copy.assetTypesCopy.newIntro":
+    "Custom types work the same as starter types across {org}.",
+  "web.asset-types-copy.assetTypesCopy.typeName": "Asset type name",
+  "web.asset-types-copy.assetTypesCopy.typeNameHelp": "Unique across {org}.",
+  "web.asset-types-copy.assetTypesCopy.startFields": "Extra fields",
+  "web.asset-types-copy.assetTypesCopy.startBlank":
+    "Start blank (add fields next)",
+  "web.asset-types-copy.assetTypesCopy.copyFrom": "Copy from {name} ({fields})",
+  "web.asset-types-copy.assetTypesCopy.startFieldsHelp":
+    "Or copy extra fields from an existing starter type.",
+  "web.asset-types-copy.assetTypesCopy.drawing": "Icon",
+  "web.asset-types-copy.assetTypesCopy.drawingsAvailable":
+    "Generic icon or one of {number}",
+  "web.asset-types-copy.assetTypesCopy.noDrawing": "Generic icon",
+  "web.asset-types-copy.assetTypesCopy.noDrawingHelp":
+    "Used until you pick one of the starter icons.",
+  "web.asset-types-copy.assetTypesCopy.newNotScoredTitle":
+    "Default criticality: Not scored",
+  "web.asset-types-copy.assetTypesCopy.newNotScoredBody":
+    "You can set the four default criticality answers on the type page after creating it. Until then, new {name} assets with no parent asset start as Not scored (treated as C).",
+  "web.asset-types-copy.assetTypesCopy.newTypePlaceholder": "this type",
+  "web.asset-types-copy.assetTypesCopy.createType": "Create asset type",
+  "web.asset-types-copy.assetTypesCopy.creatingType": "Creating…",
+  "web.asset-types-copy.assetTypesCopy.typeProblems.nameBlank":
+    "Give the asset type a name.",
+  "web.asset-types-copy.assetTypesCopy.typeProblems.nameTooLong":
+    "Keep the name to 80 characters or fewer.",
+  "web.asset-types-copy.assetTypesCopy.typeProblems.nameTaken":
+    "{name} is already an asset type at {org}. Choose a different name.",
+  "web.asset-types-copy.assetTypesCopy.editTypeTitle": "Edit type · {type}",
+  "web.asset-types-copy.assetTypesCopy.editTypeIntro":
+    "The name and drawing change everywhere across {org}.",
+  "web.asset-types-copy.assetTypesCopy.saveType": "Save type",
+  "web.asset-types-copy.assetTypesCopy.savingType": "Saving…",
+  "web.asset-types-copy.assetTypesCopy.archiveTitle": "Archive “{type}”?",
+  "web.asset-types-copy.assetTypesCopy.archiveIntro":
+    "Custom asset type · 0 assets across all sites.",
+  "web.asset-types-copy.assetTypesCopy.archiveCardTitle":
+    "{type} has no assets across {org}",
+  "web.asset-types-copy.assetTypesCopy.archiveCardBody":
+    "Archiving hides {type} from asset type lists and pickers. Its fields and audit trail stay in Hum, and a company-level Manager or Admin can bring it back any time. Nothing is deleted.",
+  "web.asset-types-copy.assetTypesCopy.starterNever":
+    "Starter types can never be archived or deleted.",
+  "web.asset-types-copy.assetTypesCopy.keepActive": "Keep active",
+  "web.asset-types-copy.assetTypesCopy.archiveType": "Archive type",
+  "web.asset-types-copy.assetTypesCopy.archiving": "Archiving…",
+  "web.asset-types-copy.assetTypesCopy.blockedTitle": "Can’t archive “{type}”",
+  "web.asset-types-copy.assetTypesCopy.blockedIntro":
+    "A type in use by existing assets cannot be archived.",
+  "web.asset-types-copy.assetTypesCopy.blockedCardTitle":
+    "{assets} at {org} still use {type}",
+  "web.asset-types-copy.assetTypesCopy.blockedCardBody":
+    "{number} at {site}. Only a custom type with no assets can be archived.",
+  "web.asset-types-copy.assetTypesCopy.blockedGuide": "that asset",
+  "web.asset-types-copy.assetTypesCopy.blockedGuide.2": "those {number} assets",
+  "web.asset-types-copy.assetTypesCopy.blockedGuide.3":
+    "Change {value} to another type first, or leave {type} active. Nothing was changed.",
+  "web.asset-types-copy.assetTypesCopy.starterNeverFull":
+    "Starter types can never be archived or deleted; their extra fields and defaults can still be changed.",
+  "web.asset-types-copy.assetTypesCopy.nothingChanged": "Nothing was changed.",
+  "web.asset-types-copy.assetTypesCopy.toastAdded": "{field} added to {type}.",
+  "web.asset-types-copy.assetTypesCopy.toastSaved": "{field} saved.",
+  "web.asset-types-copy.assetTypesCopy.toastRemoved":
+    "{field} removed from {type}. Saved values are kept.",
+  "web.asset-types-copy.assetTypesCopy.toastMoved": "{field} moved.",
+  "web.asset-types-copy.assetTypesCopy.toastDefaults":
+    "Default criticality saved for {type}.",
+  "web.asset-types-copy.assetTypesCopy.toastCreated": "{type} created.",
+  "web.asset-types-copy.assetTypesCopy.toastTypeSaved": "{type} saved.",
+  "web.asset-types-copy.assetTypesCopy.toastArchived": "{type} archived.",
+  "web.asset-types-copy.assetTypesCopy.toastRestored":
+    "{type} is back in lists and pickers.",
+  "web.asset-types-copy.assetTypesCopy.saveLabels.defaults":
+    "Default criticality",
+  "web.asset-types-copy.assetTypesCopy.saveLabels.order": "Field order",
+  "web.asset-types-copy.assetTypesCopy.saveLabels.archive": "Archive",
+  "web.asset-types-copy.assetTypesCopy.saveLabels.restore": "Bring back",
+  "web.asset-types-copy.assetTypesCopy.activityActions.created": "Created",
+  "web.asset-types-copy.assetTypesCopy.activityActions.renamed": "Renamed",
+  "web.asset-types-copy.assetTypesCopy.activityActions.drawing":
+    "Changed the icon",
+  "web.asset-types-copy.assetTypesCopy.activityActions.edited":
+    "Changed the type",
+  "web.asset-types-copy.assetTypesCopy.activityActions.defaults":
+    "Changed default criticality",
+  "web.asset-types-copy.assetTypesCopy.activityActions.fieldAdded":
+    "Added {field}",
+  "web.asset-types-copy.assetTypesCopy.activityActions.fieldEdited":
+    "Changed {field}",
+  "web.asset-types-copy.assetTypesCopy.activityActions.fieldsReordered":
+    "Changed the field order",
+  "web.asset-types-copy.assetTypesCopy.activityActions.fieldRemoved":
+    "Removed {field}",
+  "web.asset-types-copy.assetTypesCopy.activityActions.archived": "Archived",
+  "web.asset-types-copy.assetTypesCopy.activityActions.restored":
+    "Brought back",
+  "web.asset-types-copy.assetTypesCopy.systemActor": "Hum",
+  "web.asset-types-copy.assetTypesCopy.activityValuesKept": "Saved values kept",
+  "web.asset-types-copy.assetTypesCopy.activityOrder": "New order: {join}",
+  "web.asset-types-copy.assetTypesCopy.activityField.kind":
+    "Field type: {change}",
+  "web.asset-types-copy.assetTypesCopy.activityField.unit": "Unit: {change}",
+  "web.asset-types-copy.assetTypesCopy.activityField.choices":
+    "Choices: {change}",
+  "web.asset-types-copy.assetTypesCopy.activityField.none": "none",
+  "web.assets-copy.assetsCopy.tree": "Tree",
+  "web.assets-copy.assetsCopy.list": "List",
+  "web.assets-copy.assetsCopy.view": "Assets view",
+  "web.assets-copy.assetsCopy.find": "Find location, asset or code",
+  "web.assets-copy.assetsCopy.searchHint":
+    "Search finds location and asset names and codes, like LOC-0213 or AST-0304.",
+  "web.assets-copy.assetsCopy.treeLabel": "Locations and assets at {site}",
+  "web.assets-copy.assetsCopy.count": "asset",
+  "web.assets-copy.assetsCopy.count.2": "assets",
+  "web.assets-copy.assetsCopy.childCount": "asset",
+  "web.assets-copy.assetsCopy.childCount.2": "assets",
+  "web.assets-copy.assetsCopy.childCount.3": "{toLocaleString} child {value}",
+  "web.assets-copy.assetsCopy.inside": "asset",
+  "web.assets-copy.assetsCopy.inside.2": "assets",
+  "web.assets-copy.assetsCopy.inside.3":
+    "{toLocaleString} {value} directly inside · {toLocaleString2} in all",
+  "web.assets-copy.assetsCopy.inAll": "Assets in all",
+  "web.assets-copy.assetsCopy.childAssets": "Child assets",
+  "web.assets-copy.assetsCopy.noAssets": "No assets yet",
+  "web.assets-copy.assetsCopy.noChildAssets": "No child assets yet.",
+  "web.assets-copy.assetsCopy.newAsset": "New asset",
+  "web.assets-copy.assetsCopy.addAsset": "Add asset",
+  "web.assets-copy.assetsCopy.newAssetIn": "New asset in {name}",
+  "web.assets-copy.assetsCopy.addChild": "Add child asset",
+  "web.assets-copy.assetsCopy.addChildTo": "Add child asset to {name}",
+  "web.assets-copy.assetsCopy.edit": "Edit",
+  "web.assets-copy.assetsCopy.editName": "Edit {name}",
+  "web.assets-copy.assetsCopy.created": "{name} added.",
+  "web.assets-copy.assetsCopy.updated": "{name} saved.",
+  "web.assets-copy.assetsCopy.emptyTitle": "No locations or assets yet",
+  "web.assets-copy.assetsCopy.emptyBody":
+    "Add a location to start organising the assets in this site.",
+  "web.assets-copy.assetsCopy.noneInside": "Nothing inside {name} yet.",
+  "web.assets-copy.assetsCopy.formLocationFirst":
+    "Add a location to this site before adding an asset.",
+  "web.assets-copy.assetsCopy.place": "Location",
+  "web.assets-copy.assetsCopy.parent": "Parent asset",
+  "web.assets-copy.assetsCopy.optionalParent": "Parent asset (optional)",
+  "web.assets-copy.assetsCopy.parentHelp":
+    "Choose one to add this as a child asset.",
+  "web.assets-copy.assetsCopy.findParent":
+    "Find a parent asset by name or code",
+  "web.assets-copy.assetsCopy.noParentMatches": "No parent assets match.",
+  "web.assets-copy.assetsCopy.locationPath": "Location path",
+  "web.assets-copy.assetsCopy.assetPath": "Asset path",
+  "web.assets-copy.assetsCopy.noParent": "None",
+  "web.assets-copy.assetsCopy.noType": "No type",
+  "web.assets-copy.assetsCopy.type": "Asset type",
+  "web.assets-copy.assetsCopy.state": "Asset state",
+  "web.assets-copy.assetsCopy.typeColumn": "Type",
+  "web.assets-copy.assetsCopy.rowActions": "Row actions",
+  "web.assets-copy.assetsCopy.detailsLabel": "Asset details",
+  "web.assets-copy.assetsCopy.stateColumn": "State",
+  "web.assets-copy.assetsCopy.added": "Added",
+  "web.assets-copy.assetsCopy.basics": "Basics",
+  "web.assets-copy.assetsCopy.name": "Name",
+  "web.assets-copy.assetsCopy.code": "Code",
+  "web.assets-copy.assetsCopy.nameplate": "Nameplate",
+  "web.assets-copy.assetsCopy.typeFields": "{type} fields",
+  "web.assets-copy.assetsCopy.fromType": "From the {type} asset type",
+  "web.assets-copy.assetsCopy.typeHelp": "The type brings the fields below.",
+  "web.assets-copy.assetsCopy.placeHelp":
+    "The asset stays in this location when you save.",
+  "web.assets-copy.assetsCopy.codeGiven": "Assigned when you add the asset",
+  "web.assets-copy.assetsCopy.required": "required",
+  "web.assets-copy.assetsCopy.removed": "Removed",
+  "web.assets-copy.assetsCopy.removedFields": "Removed fields",
+  "web.assets-copy.assetsCopy.removedChoice": "Removed choice",
+  "web.assets-copy.assetsCopy.notSet": "Not set",
+  "web.assets-copy.assetsCopy.yes": "Yes",
+  "web.assets-copy.assetsCopy.no": "No",
+  "web.assets-copy.assetsCopy.chooseLocation": "Choose a location.",
+  "web.assets-copy.assetsCopy.enterName":
+    "Give the asset a name so people can find it.",
+  "web.assets-copy.assetsCopy.tooLong": "Use 200 characters or fewer.",
+  "web.assets-copy.assetsCopy.badDate": "Enter a real date.",
+  "web.assets-copy.assetsCopy.typeUnavailable":
+    "This asset type didn’t load. Try again.",
+  "web.assets-copy.assetsCopy.chooseAnotherType":
+    "That asset type changed. Choose an available asset type.",
+  "web.assets-copy.assetsCopy.save": "Save changes",
+  "web.assets-copy.assetsCopy.saving": "Saving…",
+  "web.assets-copy.assetsCopy.adding": "Adding…",
+  "web.assets-copy.assetsCopy.cancel": "Cancel",
+  "web.assets-copy.assetsCopy.retry": "Try again",
+  "web.assets-copy.assetsCopy.photoFailed": "Main photo didn’t load",
+  "web.assets-copy.assetsCopy.offline": "No connection",
+  "web.assets-copy.assetsCopy.offlineBody":
+    "Adding and editing assets need a connection. Nothing is saved on this computer.",
+  "web.assets-copy.assetsCopy.offlineDraft":
+    "Adding and editing assets need a connection. What you typed stays here. Check Wi-Fi or the network, then try again.",
+  "web.assets-copy.assetsCopy.writeFailed":
+    "The asset couldn’t be saved. Try again.",
+  "web.assets-copy.assetsCopy.writeRefused":
+    "Your role at this site can’t add or edit assets.",
+  "web.assets-copy.assetsCopy.assetGone":
+    "This asset is no longer available. Choose another record.",
+  "web.assets-copy.assetsCopy.parentGone":
+    "This parent asset is no longer available for new child assets.",
+  "web.assets-copy.assetsCopy.placeGone":
+    "This location is no longer available. Choose another location.",
+  "web.assets-copy.assetsCopy.retired": "This asset is retired and read-only.",
+  "web.assets-copy.assetsCopy.loadList": "Loading assets",
+  "web.assets-copy.assetsCopy.loadDetail": "Loading asset details",
+  "web.assets-copy.assetsCopy.listFailed": "Assets didn’t load",
+  "web.assets-copy.assetsCopy.detailFailed": "Asset details didn’t load",
+  "web.assets-copy.assetsCopy.problems": "Check these fields before saving",
+  "web.assets-copy.assetsCopy.prev": "Previous",
+  "web.assets-copy.assetsCopy.next": "Next",
+  "web.assets-copy.assetsCopy.page": "{first}–{last} of {toLocaleString}",
+  "web.assets-copy.lifecycleCopy.more": "More actions",
+  "web.assets-copy.lifecycleCopy.changeState": "Change state",
+  "web.assets-copy.lifecycleCopy.move": "Move",
+  "web.assets-copy.lifecycleCopy.retire": "Retire",
+  "web.assets-copy.lifecycleCopy.restore": "Restore",
+  "web.assets-copy.lifecycleCopy.change": "Change",
+  "web.assets-copy.lifecycleCopy.now": "Now",
+  "web.assets-copy.lifecycleCopy.queued": "Queued",
+  "web.assets-copy.lifecycleCopy.stateHelp.in_service": "Working and in use.",
+  "web.assets-copy.lifecycleCopy.stateHelp.out_of_service":
+    "Broken down or taken out of use for now. Its PMs pause until it’s back in service.",
+  "web.assets-copy.lifecycleCopy.stateHelp.in_storage":
+    "Kept for later and not in use. Its PMs pause too.",
+  "web.assets-copy.lifecycleCopy.reason": "Reason",
+  "web.assets-copy.lifecycleCopy.reasonOptional": "Reason (optional)",
+  "web.assets-copy.lifecycleCopy.reasonHelp":
+    "For In service, Out of service and In storage. Retiring always asks for a reason.",
+  "web.assets-copy.lifecycleCopy.retireRow": "Retire…",
+  "web.assets-copy.lifecycleCopy.retireRowHelp":
+    "Left use for good. Opens the retire confirm: you give a reason and choose what happens to any child assets.",
+  "web.assets-copy.lifecycleCopy.retireOnlyManagers":
+    "Only a Manager or Admin can retire an asset.",
+  "web.assets-copy.lifecycleCopy.stateNote":
+    "Asset state is separate from condition. Condition comes from readings.",
+  "web.assets-copy.lifecycleCopy.saveState": "Save state",
+  "web.assets-copy.lifecycleCopy.stateSaved": "{name} is now {state}.",
+  "web.assets-copy.lifecycleCopy.moveTitle": "Move {name}",
+  "web.assets-copy.lifecycleCopy.findPlace": "Find a location or asset",
+  "web.assets-copy.lifecycleCopy.hereNow": "Here now",
+  "web.assets-copy.lifecycleCopy.noPlaces": "No locations or assets match.",
+  "web.assets-copy.lifecycleCopy.from": "From",
+  "web.assets-copy.lifecycleCopy.to": "To",
+  "web.assets-copy.lifecycleCopy.moveHistory":
+    "History stays with {name}. {from} and {to} both show the move.",
+  "web.assets-copy.lifecycleCopy.moveChildren": "moves",
+  "web.assets-copy.lifecycleCopy.moveChildren.2": "move",
+  "web.assets-copy.lifecycleCopy.moveChildren.3":
+    "Its {assetChildrenDescription} {value} with it.",
+  "web.assets-copy.lifecycleCopy.moveHere": "Move here",
+  "web.assets-copy.lifecycleCopy.moved": "{name} moved to {place}.",
+  "web.assets-copy.lifecycleCopy.retireTitle": "Retire {name}?",
+  "web.assets-copy.lifecycleCopy.retireIntro":
+    "{name} leaves use for good. Its record becomes read-only and stays in Hum with its history and audit trail. Nothing is deleted.",
+  "web.assets-copy.lifecycleCopy.itsChildren": "asset",
+  "web.assets-copy.lifecycleCopy.itsChildren.2": "assets",
+  "web.assets-copy.lifecycleCopy.itsChildren.3": "Its {n} child {value}",
+  "web.assets-copy.lifecycleCopy.childrenChoice": "What happens to them",
+  "web.assets-copy.lifecycleCopy.moveUp": "Move them up to {place}",
+  "web.assets-copy.lifecycleCopy.moveUpHelp":
+    "They stay in use, directly in {place}. Each keeps its history.",
+  "web.assets-copy.lifecycleCopy.defaultTag": "Default",
+  "web.assets-copy.lifecycleCopy.retireToo": "Retire these too",
+  "web.assets-copy.lifecycleCopy.retireTooHelp":
+    "All {value} become read-only. That includes {name}, its {assetChildrenDescription}.",
+  "web.assets-copy.lifecycleCopy.retireTooHelp.2":
+    "All {value} become read-only, with the same reason.",
+  "web.assets-copy.lifecycleCopy.lateEntries":
+    "Readings or work saved offline that arrive after this go to the review queue, not onto the asset.",
+  "web.assets-copy.lifecycleCopy.keepInUse": "Keep in use",
+  "web.assets-copy.lifecycleCopy.retireAsset": "Retire asset",
+  "web.assets-copy.lifecycleCopy.retired": "{name} retired.",
+  "web.assets-copy.lifecycleCopy.restoreTitle": "Restore {name}?",
+  "web.assets-copy.lifecycleCopy.restoreIntro":
+    "{name} comes back as In storage, so nothing restarts by itself. Any PMs that ended stay ended and must be set up again.",
+  "web.assets-copy.lifecycleCopy.restoreTo": "Restore to",
+  "web.assets-copy.lifecycleCopy.restoreToHelp":
+    "A restored asset always comes back In storage.",
+  "web.assets-copy.lifecycleCopy.restoreNote":
+    "Goes in Activity and the audit trail.",
+  "web.assets-copy.lifecycleCopy.restoreAsset": "Restore asset",
+  "web.assets-copy.lifecycleCopy.restored": "{name} restored to In storage.",
+  "web.assets-copy.lifecycleCopy.restoreParentFirst":
+    "Restore {parent} first. A child asset comes back only under a parent asset that is in use.",
+  "web.assets-copy.lifecycleCopy.openParent": "Open {parent}",
+  "web.assets-copy.lifecycleCopy.retiredOn": "Retired on {day} by {who}",
+  "web.assets-copy.lifecycleCopy.retiredBefore":
+    "This asset is retired and read-only.",
+  "web.assets-copy.lifecycleCopy.arrived": "today",
+  "web.assets-copy.lifecycleCopy.arrived.2": "on {day}",
+  "web.assets-copy.lifecycleCopy.arrived.3":
+    "Moved here from {from} {value} at {time} by {who}. Its history came with it.",
+  "web.assets-copy.lifecycleCopy.seeActivity": "See in Activity",
+  "web.assets-copy.lifecycleCopy.movedFrom": "Moved from {from} · {when}",
+  "web.assets-copy.lifecycleCopy.movedOut": "Moved out",
+  "web.assets-copy.lifecycleCopy.lastMove": "Last move",
+  "web.assets-copy.lifecycleCopy.movedOutNote":
+    "Moved-out assets show here for 7 days. Their history went with them, and the move stays in Activity.",
+  "web.assets-copy.lifecycleCopy.showsUntil": "Shows until {day}",
+  "web.assets-copy.lifecycleCopy.details": "Details",
+  "web.assets-copy.lifecycleCopy.activity": "Activity",
+  "web.assets-copy.lifecycleCopy.activityCount": "Activity · {toLocaleString}",
+  "web.assets-copy.lifecycleCopy.railTabs": "Details or activity",
+  "web.assets-copy.lifecycleCopy.noActivity": "No state changes or moves yet.",
+  "web.assets-copy.lifecycleCopy.activityFailed": "Activity didn’t load.",
+  "web.assets-copy.lifecycleCopy.activityLoading": "Loading activity",
+  "web.assets-copy.lifecycleCopy.today": "Today",
+  "web.assets-copy.lifecycleCopy.retry": "Try again",
+  "web.assets-copy.lifecycleCopy.cancel": "Cancel",
+  "web.assets-copy.lifecycleCopy.saving": "Saving…",
+  "web.assets-copy.lifecycleCopy.noConnection":
+    "No connection. Nothing changed. Try again when you’re back online.",
+  "web.assets-copy.lifecycleCopy.refused":
+    "Your role no longer allows this. The page now shows what you may do.",
+  "web.assets-copy.lifecycleCopy.stateChanged":
+    "Someone changed its state first. The page now shows its state.",
+  "web.assets-copy.lifecycleCopy.movedFirst":
+    "Someone moved it first. The page now shows where it is.",
+  "web.assets-copy.lifecycleCopy.childrenChanged":
+    "Its child assets changed while this was open. Check the list and try again.",
+  "web.assets-copy.lifecycleCopy.retiredFirst":
+    "It was retired first, so it’s read-only now.",
+  "web.assets-copy.lifecycleCopy.restoredFirst": "It was restored first.",
+  "web.assets-copy.lifecycleCopy.parentRetired":
+    "Its parent asset is retired. Restore the parent asset first, then this one.",
+  "web.assets-copy.lifecycleCopy.intoRetired":
+    "That parent asset is retired. Choose another place.",
+  "web.assets-copy.lifecycleCopy.cycle":
+    "An asset can’t go inside itself or one of its child assets.",
+  "web.assets-copy.lifecycleCopy.placeGone":
+    "That place is no longer available. Choose another.",
+  "web.assets-copy.lifecycleCopy.reasonBlank":
+    "Give a reason so people know why.",
+  "web.assets-copy.lifecycleCopy.reasonLong": "Use 500 characters or fewer.",
+  "web.assets-copy.lifecycleCopy.failed":
+    "The change couldn’t be saved. Try again.",
+  "web.assets-copy.criticalityCopy.criticality": "Criticality",
+  "web.assets-copy.criticalityCopy.column": "Criticality",
+  "web.assets-copy.criticalityCopy.crit": "Crit {level}",
+  "web.assets-copy.criticalityCopy.critLabel": "Criticality {level}",
+  "web.assets-copy.criticalityCopy.notScored": "Not scored",
+  "web.assets-copy.criticalityCopy.setsLevel":
+    "{question} {answer} sets the level",
+  "web.assets-copy.criticalityCopy.score": "Score",
+  "web.assets-copy.criticalityCopy.scoreCriticality": "Score criticality",
+  "web.assets-copy.criticalityCopy.scoreTitle": "Score criticality · {name}",
+  "web.assets-copy.criticalityCopy.unscoredTitle": "Criticality not scored",
+  "web.assets-copy.criticalityCopy.unscoredBody":
+    "Nothing is blocked. Until someone answers the four questions, Hum treats {name} as C when it sets priority.",
+  "web.assets-copy.criticalityCopy.levelTitle": "Criticality {level}",
+  "web.assets-copy.criticalityCopy.intro":
+    "Answer four questions, each from 1 to 5. The highest single answer sets the level.",
+  "web.assets-copy.criticalityCopy.fromParent":
+    "{name} is a child asset of {parent}, so its answers start from {parent2}’s answers. Change any that differ.",
+  "web.assets-copy.criticalityCopy.fromType":
+    "{name} has no parent asset, so its answers start from the {type} type’s defaults.",
+  "web.assets-copy.criticalityCopy.tagType": "{type} default",
+  "web.assets-copy.criticalityCopy.tagParent": "From {parent}",
+  "web.assets-copy.criticalityCopy.tagChanged": "Changed by {name}",
+  "web.assets-copy.criticalityCopy.fromTypeDefaults": "{type} type defaults",
+  "web.assets-copy.criticalityCopy.changedCount": "answer",
+  "web.assets-copy.criticalityCopy.changedCount.2": "answers",
+  "web.assets-copy.criticalityCopy.changedCount.3":
+    "{countText} {value} changed by {name}{value2}",
+  "web.assets-copy.criticalityCopy.changedQuestions": " on {day}",
+  "web.assets-copy.criticalityCopy.changedQuestions.2":
+    "{name} changed {questions}{value}.",
+  "web.assets-copy.criticalityCopy.foot": "Changes go in the audit trail.",
+  "web.assets-copy.criticalityCopy.save": "Save criticality",
+  "web.assets-copy.criticalityCopy.saved": "{name} is now Crit {level}.",
+  "web.assets-copy.criticalityCopy.scoredFirst":
+    "Someone scored it first. Close and reopen to see the latest answers.",
+  "web.assets-copy.criticalityCopy.previewFromType":
+    "Starts from the {type} type’s default answers. Score it after adding to change any.",
+  "web.assets-copy.criticalityCopy.previewFromParent":
+    "Starts from {parent}’s answers, because it’s a child asset. Score it after adding to change any.",
+  "web.assets-copy.criticalityCopy.previewNone":
+    "Starts Not scored: no parent asset and no type defaults. Hum treats it as C until someone scores it.",
+  "web.assets-copy.mainPhotoCopy.choose": "Choose main photo",
+  "web.assets-copy.mainPhotoCopy.change": "Change main photo",
+  "web.assets-copy.mainPhotoCopy.title": "Main photo",
+  "web.assets-copy.mainPhotoCopy.loading": "Loading photos…",
+  "web.assets-copy.mainPhotoCopy.loadFailed": "The photos didn’t load.",
+  "web.assets-copy.mainPhotoCopy.retry": "Try again",
+  "web.assets-copy.mainPhotoCopy.readOnly":
+    "You can see this asset’s picture, but not change it.",
+  "web.assets-copy.mainPhotoCopy.none":
+    "No photos yet. Upload one, or add a photo to a work order on this asset.",
+  "web.assets-copy.mainPhotoCopy.current": "Now",
+  "web.assets-copy.mainPhotoCopy.version": "Version {n}",
+  "web.assets-copy.mainPhotoCopy.upload": "Upload a photo",
+  "web.assets-copy.mainPhotoCopy.uploading": "Uploading… {percent}%",
+  "web.assets-copy.mainPhotoCopy.uploadHelp":
+    "Kept with this asset’s documents. JPEG, PNG, WebP or GIF.",
+  "web.assets-copy.mainPhotoCopy.note":
+    "Everyone sees it wherever this asset shows. The change goes in Activity.",
+  "web.assets-copy.mainPhotoCopy.use": "Use this photo",
+  "web.assets-copy.mainPhotoCopy.saving": "Saving…",
+  "web.assets-copy.mainPhotoCopy.clear": "Clear main photo",
+  "web.assets-copy.mainPhotoCopy.cancel": "Cancel",
+  "web.assets-copy.mainPhotoCopy.chosen": "Main photo set for {name}.",
+  "web.assets-copy.mainPhotoCopy.cleared": " It shows its type’s icon.",
+  "web.assets-copy.mainPhotoCopy.cleared.2":
+    "Main photo cleared for {name}.{value}",
+  "web.assets-copy.mainPhotoCopy.unavailable":
+    "That photo isn’t available any more. Choose another.",
+  "web.assets-copy.mainPhotoCopy.noConnection":
+    "No connection. Try again when you’re back online.",
+  "web.assets-copy.mainPhotoCopy.saveFailed":
+    "The main photo couldn’t be saved. Try again.",
+  "web.assets-copy.mainPhotoCopy.uploadFailed":
+    "The photo couldn’t be uploaded. Try again.",
+  "web.assets-copy.mainPhotoCopy.tooLarge":
+    "That photo is larger than this site allows.",
+  "web.assets-copy.nameplateLabels.make": "Make",
+  "web.assets-copy.nameplateLabels.model": "Model",
+  "web.assets-copy.nameplateLabels.serial_number": "Serial number",
+  "web.assets-copy.nameplateLabels.installed_on": "Installed",
+  "web.audit-api.parseField.name": "field name",
+  "web.audit-api.parseField.before": "field before",
+  "web.audit-api.parseField.after": "field after",
+  "web.audit-api.parseAuditPage.people.id": "person id",
+  "web.audit-api.parseAuditPage.people.name": "person name",
+  "web.audit-api.parseAuditExport.state": "export state",
+  "web.audit-api.parseAuditExport.id": "export id",
+  "web.audit-api.parseAuditExport.count": "export count",
+  "web.audit-api.parseAuditExport.startedAt": "export startedAt",
+  "web.audit-api.parseAuditExport.finishedAt": "export finishedAt",
+  "web.audit-copy.auditCopy.auditTrail": "Audit trail",
+  "web.audit-copy.auditCopy.manage": "Manage",
+  "web.audit-copy.auditCopy.breadcrumb": "Breadcrumb",
+  "web.audit-copy.auditCopy.manageNav": "Manage",
+  "web.audit-copy.auditCopy.closeManageTray": "Close Manage",
+  "web.audit-copy.auditCopy.openManageTray": "Open Manage",
+  "web.audit-copy.auditCopy.subtitle":
+    "Every change at {site}: who, when, and the value before and after. Entries are kept for good and can’t be edited.",
+  "web.audit-copy.auditCopy.entries": "entry",
+  "web.audit-copy.auditCopy.entries.2": "entries",
+  "web.audit-copy.auditCopy.matches": "match",
+  "web.audit-copy.auditCopy.matches.2": "matches",
+  "web.audit-copy.auditCopy.asOf": "as of {time}",
+  "web.audit-copy.auditCopy.filters": "Filters",
+  "web.audit-copy.auditCopy.search": "Find by code or name",
+  "web.audit-copy.auditCopy.clearSearch": "Clear search",
+  "web.audit-copy.auditCopy.date": "Date",
+  "web.audit-copy.auditCopy.person": "Person",
+  "web.audit-copy.auditCopy.record": "Record",
+  "web.audit-copy.auditCopy.change": "Change",
+  "web.audit-copy.auditCopy.source": "Source",
+  "web.audit-copy.auditCopy.clear": "Clear {chip}",
+  "web.audit-copy.auditCopy.dates.any": "Any time",
+  "web.audit-copy.auditCopy.dates.today": "Today",
+  "web.audit-copy.auditCopy.dates.week": "Last 7 days",
+  "web.audit-copy.auditCopy.dates.month": "Last 30 days",
+  "web.audit-copy.auditCopy.anyone": "Anyone",
+  "web.audit-copy.auditCopy.anyRecord": "Any record",
+  "web.audit-copy.auditCopy.anyChange": "Any change",
+  "web.audit-copy.auditCopy.allSources": "All sources",
+  "web.audit-copy.auditCopy.sourceChip": "Source: All",
+  "web.audit-copy.auditCopy.sourceChip.2": "Source: {join}",
+  "web.audit-copy.auditCopy.sourceChip.3": "Source: {length} sources",
+  "web.audit-copy.auditCopy.moreFilters": "More filters ({countText})",
+  "web.audit-copy.auditCopy.ledgerLabel": "Audit trail for {site}",
+  "web.audit-copy.auditCopy.columns.when": "When",
+  "web.audit-copy.auditCopy.columns.who": "Who",
+  "web.audit-copy.auditCopy.columns.record": "Record",
+  "web.audit-copy.auditCopy.columns.change": "Change",
+  "web.audit-copy.auditCopy.columns.beforeAfter": "Before → After",
+  "web.audit-copy.auditCopy.today": "Today",
+  "web.audit-copy.auditCopy.dayHeader": "Today · {day}",
+  "web.audit-copy.auditCopy.moreFields": "more field",
+  "web.audit-copy.auditCopy.moreFields.2": "more fields",
+  "web.audit-copy.auditCopy.showing": "Showing {n} of {n2} · newest first",
+  "web.audit-copy.auditCopy.loadOlder": "Load older entries",
+  "web.audit-copy.auditCopy.loading": "Loading…",
+  "web.audit-copy.auditCopy.olderFailed": "Couldn’t load older entries.",
+  "web.audit-copy.auditCopy.tryAgain": "Try again",
+  "web.audit-copy.auditCopy.allShown": "entry",
+  "web.audit-copy.auditCopy.allShown.2": "entries",
+  "web.audit-copy.auditCopy.allShown.3":
+    "That’s all {plural} for these filters.",
+  "web.audit-copy.auditCopy.lookFurther": "Look further back",
+  "web.audit-copy.auditCopy.olderOffline":
+    "Older entries load when you’re back online.",
+  "web.audit-copy.auditCopy.madeOffline": "Made offline",
+  "web.audit-copy.auditCopy.companyWide": "Company-wide",
+  "web.audit-copy.auditCopy.was": "Was",
+  "web.audit-copy.auditCopy.hum": "Hum",
+  "web.audit-copy.auditCopy.now": "Now",
+  "web.audit-copy.auditCopy.confirmedAsRead": "confirmed as read",
+  "web.audit-copy.auditCopy.edited": "edited",
+  "web.audit-copy.auditCopy.cleared": "cleared",
+  "web.audit-copy.auditCopy.typedNotRead": "typed, not read",
+  "web.audit-copy.auditCopy.alsoAdded": "Also added",
+  "web.audit-copy.auditCopy.alreadyInHum": "Already in Hum",
+  "web.audit-copy.auditCopy.entered": "Entered",
+  "web.audit-copy.auditCopy.empty": "Empty",
+  "web.audit-copy.auditCopy.showFull": "Show full value",
+  "web.audit-copy.auditCopy.companyRole": "{role} (company)",
+  "web.audit-copy.auditCopy.entry": "Entry",
+  "web.audit-copy.auditCopy.closeEntry": "Close entry",
+  "web.audit-copy.auditCopy.who": "Who",
+  "web.audit-copy.auditCopy.when": "When",
+  "web.audit-copy.auditCopy.roleThen": "{role} at {site} when this happened",
+  "web.audit-copy.auditCopy.receivedBy": "Received by Hum {time}",
+  "web.audit-copy.auditCopy.clockAhead":
+    "Device clock was ahead; showing when Hum received it.",
+  "web.audit-copy.auditCopy.reason": "Reason",
+  "web.audit-copy.auditCopy.open": "Open {record}",
+  "web.audit-copy.auditCopy.locked":
+    "Entries can’t be edited or deleted. Every entry is in the export.",
+  "web.audit-copy.auditCopy.exportCsv": "Export CSV",
+  "web.audit-copy.auditCopy.exportTitle": "Export audit trail",
+  "web.audit-copy.auditCopy.exportBody":
+    "A CSV file with every entry that matches your filters. Entries stay in Hum after you export.",
+  "web.audit-copy.auditCopy.exportBodyLarge":
+    "This is a large export, so Hum prepares it in the background. You can keep working or leave this page; you’ll get a download link here when the file is ready. Entries stay in Hum after you export.",
+  "web.audit-copy.auditCopy.summarySite": "Site",
+  "web.audit-copy.auditCopy.summaryFilters": "Filters",
+  "web.audit-copy.auditCopy.summaryEntries": "Entries",
+  "web.audit-copy.auditCopy.noFilters": "None",
+  "web.audit-copy.auditCopy.rowHas": "Each row has",
+  "web.audit-copy.auditCopy.rowFields": "When made (site time and UTC)",
+  "web.audit-copy.auditCopy.rowFields.2": "Received by Hum",
+  "web.audit-copy.auditCopy.rowFields.3": "Made offline",
+  "web.audit-copy.auditCopy.rowFields.4": "Company-wide",
+  "web.audit-copy.auditCopy.rowFields.5": "Source",
+  "web.audit-copy.auditCopy.rowFields.6": "Run",
+  "web.audit-copy.auditCopy.rowFields.7": "Who and their role at the time",
+  "web.audit-copy.auditCopy.rowFields.8": "Email",
+  "web.audit-copy.auditCopy.rowFields.9": "Record code and name",
+  "web.audit-copy.auditCopy.rowFields.10": "Change",
+  "web.audit-copy.auditCopy.rowFields.11": "Field",
+  "web.audit-copy.auditCopy.rowFields.12": "Was",
+  "web.audit-copy.auditCopy.rowFields.13": "Now",
+  "web.audit-copy.auditCopy.rowFields.14": "AI decision",
+  "web.audit-copy.auditCopy.rowFields.15": "Reason",
+  "web.audit-copy.auditCopy.zoneNote":
+    "Times are {site} time, {zone}. Nobody can edit or delete an entry.",
+  "web.audit-copy.auditCopy.timeZoneNote":
+    "Times are in {zone}, the site’s time zone. Each row adds UTC.",
+  "web.audit-copy.auditCopy.cancel": "Cancel",
+  "web.audit-copy.auditCopy.exportNow": "entry",
+  "web.audit-copy.auditCopy.exportNow.2": "entries",
+  "web.audit-copy.auditCopy.exportNow.3": "Export {plural}",
+  "web.audit-copy.auditCopy.prepare": "entry",
+  "web.audit-copy.auditCopy.prepare.2": "entries",
+  "web.audit-copy.auditCopy.prepare.3": "Prepare {plural}",
+  "web.audit-copy.auditCopy.exporting": "Exporting…",
+  "web.audit-copy.auditCopy.exportFailed":
+    "Couldn’t export. Nothing was lost; every entry is still kept.",
+  "web.audit-copy.auditCopy.exportOffline":
+    "Export comes back when you’re online.",
+  "web.audit-copy.auditCopy.exportRefused":
+    "You can no longer export this site’s audit trail.",
+  "web.audit-copy.auditCopy.downloaded": "Audit trail exported",
+  "web.audit-copy.auditCopy.preparingChip": "Preparing export…",
+  "web.audit-copy.auditCopy.preparingTitle": "entry",
+  "web.audit-copy.auditCopy.preparingTitle.2": "entries",
+  "web.audit-copy.auditCopy.preparingTitle.3":
+    "Preparing your export of {plural}",
+  "web.audit-copy.auditCopy.preparingBody":
+    "Started {time}. You can keep working or leave this page; we’ll tell you when it’s ready.",
+  "web.audit-copy.auditCopy.readyTitle": "Your export is ready",
+  "web.audit-copy.auditCopy.readyBody": "entry",
+  "web.audit-copy.auditCopy.readyBody.2": "entries",
+  "web.audit-copy.auditCopy.readyBody.3": "{plural} · CSV · {time}",
+  "web.audit-copy.auditCopy.downloadCsv": "Download CSV",
+  "web.audit-copy.auditCopy.downloadAgain": "Download again",
+  "web.audit-copy.auditCopy.downloadOffline":
+    "Download when you’re back online",
+  "web.audit-copy.auditCopy.readyToast": "Audit trail export is ready",
+  "web.audit-copy.auditCopy.readyToastAction": "Download",
+  "web.audit-copy.auditCopy.failedTitle": "Couldn’t prepare the export",
+  "web.audit-copy.auditCopy.failedBody":
+    "Nothing was lost; every entry is still kept.",
+  "web.audit-copy.auditCopy.expiredTitle": "This download has expired",
+  "web.audit-copy.auditCopy.expiredBody":
+    "Prepare it again with the same filters.",
+  "web.audit-copy.auditCopy.prepareAgain": "Prepare again",
+  "web.audit-copy.auditCopy.noMatchTitle": "No changes match these filters",
+  "web.audit-copy.auditCopy.clearFilters": "Clear filters",
+  "web.audit-copy.auditCopy.noHits": "No entries for “{query}”",
+  "web.audit-copy.auditCopy.noHitsBody":
+    "Search looks at record codes and names. To find a person, use the Person filter.",
+  "web.audit-copy.auditCopy.newTitle": "No changes yet",
+  "web.audit-copy.auditCopy.newBody":
+    "When someone adds or changes an asset, location, person’s roles or a setting at {site}, it shows here with the value before and after. Company-wide changes show here too.",
+  "web.audit-copy.auditCopy.failedLoadTitle": "Couldn’t load the audit trail",
+  "web.audit-copy.auditCopy.failedLoadBody":
+    "Hum didn’t hear back from the server. Nothing was lost; every entry is still kept.",
+  "web.audit-copy.auditCopy.offlineTitle": "No connection",
+  "web.audit-copy.auditCopy.offlineBody":
+    "Showing entries loaded before {time}. New entries and Export come back when you’re online.",
+  "web.audit-copy.auditCopy.offlineNothing":
+    "The audit trail loads when you’re back online. Nothing was lost; every entry is still kept.",
+  "web.audit-copy.auditCopy.refusedTitle":
+    "Audit trail is for Managers and Admins",
+  "web.audit-copy.auditCopy.refusedBody":
+    "Your roles at {site} changed, so this page closed. Ask an Admin if you need it back.",
+  "web.audit-copy.auditCopy.filterSentence.person":
+    "{name} hasn’t made changes",
+  "web.audit-copy.auditCopy.filterSentence.anyone": "No one has made changes",
+  "web.audit-copy.auditCopy.filterSentence.noSource":
+    "No {sources} has made changes at {site}",
+  "web.audit-copy.auditCopy.filterSentence.kind": " to {toLowerCase}",
+  "web.audit-copy.auditCopy.filterSentence.source": " from {sources}",
+  "web.audit-copy.auditCopy.filterSentence.record": " on {record}",
+  "web.audit-copy.auditCopy.filterSentence.when.today": " today",
+  "web.audit-copy.auditCopy.filterSentence.when.week": " in the last 7 days",
+  "web.audit-copy.auditCopy.filterSentence.when.month": " in the last 30 days",
+  "web.audit-copy.auditCopy.activity": "Activity",
+  "web.audit-copy.auditCopy.activityCount": "Activity · {n}",
+  "web.audit-copy.auditCopy.activityLabel": "Activity on {record}",
+  "web.audit-copy.auditCopy.activityLoading": "Loading activity",
+  "web.audit-copy.auditCopy.activityFailed": "Couldn’t load activity.",
+  "web.audit-copy.auditCopy.kind": "Kind",
+  "web.audit-copy.auditCopy.kindChip": "All",
+  "web.audit-copy.auditCopy.kindChip.2": "Kind: {value}",
+  "web.audit-copy.auditCopy.all": "All",
+  "web.audit-copy.auditCopy.emptyKindTitle": "No changes of this kind",
+  "web.audit-copy.auditCopy.emptyKind":
+    "No {toLowerCase} on {record} yet. They show here when they are.",
+  "web.audit-copy.auditCopy.showAll": "Show all activity",
+  "web.audit-copy.auditCopy.openInTrail": "Open in audit trail",
+  "web.audit-copy.auditCopy.noActivity": "No activity yet.",
+  "web.audit-copy.auditCopy.inHumAsOf": "In Hum · as of {time}",
+  "web.audit-model.listWords": "{join} or {at}",
+  "web.audit-model.recordKinds.asset": "Field edits",
+  "web.audit-model.recordKinds.asset.2": "State and moves",
+  "web.audit-model.recordKinds.asset.3": "Flags",
+  "web.audit-model.recordKinds.asset.4": "Documents",
+  "web.audit-model.recordKinds.asset.5": "Conflicts",
+  "web.audit-model.recordKinds.location": "Field edits",
+  "web.audit-model.recordKinds.location.2": "State and moves",
+  "web.audit-model.recordKinds.location.3": "Flags",
+  "web.audit-model.recordKinds.location.4": "Documents",
+  "web.audit-model.recordKinds.location.5": "Conflicts",
+  "web.audit-model.recordKinds.asset_type": "Fields",
+  "web.audit-model.recordKinds.asset_type.2": "Defaults and drawing",
+  "web.audit-model.recordKinds.asset_type.3": "Archive",
+  "web.audit-model.recordKinds.asset_type.4": "Documents",
+  "web.audit-model.recordKinds.person": "Roles and access",
+  "web.audit-model.recordKinds.person.2": "Details",
+  "web.audit.AuditEntry.whoText": "Hum",
+  "web.auth-copy.authCopy.hum": "Hum",
+  "web.auth-copy.authCopy.noConnection": "No connection",
+  "web.auth-copy.authCopy.signInTo": "Sign in to {organisation}",
+  "web.auth-copy.authCopy.signInHelp":
+    "Use the email your admin added you with.",
+  "web.auth-copy.authCopy.signedOutHelp":
+    "You signed out. Sign in again when you’re ready.",
+  "web.auth-copy.authCopy.sessionEndedTitle": "Your session ended",
+  "web.auth-copy.authCopy.sessionEndedHelp":
+    "This device hasn’t connected to Hum for 30 days. Sign in to {organisation} again to carry on.",
+  "web.auth-copy.authCopy.notYou": "Not {firstName}?",
+  "web.auth-copy.authCopy.differentEmail": "Sign in with a different email.",
+  "web.auth-copy.authCopy.newToHum":
+    "New to Hum? Ask your admin for an invite link.",
+  "web.auth-copy.authCopy.email": "Email",
+  "web.auth-copy.authCopy.password": "Password",
+  "web.auth-copy.authCopy.forgotLink": "Forgot password?",
+  "web.auth-copy.authCopy.showPassword": "Show password",
+  "web.auth-copy.authCopy.signIn": "Sign in",
+  "web.auth-copy.authCopy.signingIn": "Signing in…",
+  "web.auth-copy.authCopy.wrongDetails":
+    "That email and password don’t match. Check both and try again.",
+  "web.auth-copy.authCopy.pausedTitle": "Sign-in is paused",
+  "web.auth-copy.authCopy.pausedBody":
+    "Too many wrong tries. Wait 15 minutes, or try again after your admin unlocks sign-in.",
+  "web.auth-copy.authCopy.noConnectionBody":
+    "Signing in needs a connection. Check Wi-Fi or the network, then try again.",
+  "web.auth-copy.authCopy.setupNoConnectionBody":
+    "Setting up Hum needs a connection. Check Wi-Fi or the network, then try again.",
+  "web.auth-copy.authCopy.serverErrorTitle": "Hum’s server didn’t answer",
+  "web.auth-copy.authCopy.serverErrorBody":
+    "Try again in a moment. If it keeps happening, tell your admin.",
+  "web.auth-copy.authCopy.forgotTitle": "Forgot your password?",
+  "web.auth-copy.authCopy.forgotBody":
+    "Ask your admin for a reset link. They copy it from People & roles and send it to you. The link works once, for 24 hours.",
+  "web.auth-copy.authCopy.backToSignIn": "Back to sign in",
+  "web.auth-copy.authCopy.forgotNote":
+    "When your site has email set up, Hum sends reset links for you.",
+  "web.auth-copy.authCopy.stepOf": "Step {step} of 3",
+  "web.auth-copy.authCopy.setupTitles": "Set up Hum",
+  "web.auth-copy.authCopy.setupTitles.2": "Create your admin login",
+  "web.auth-copy.authCopy.setupTitles.3": "Add your first site",
+  "web.auth-copy.authCopy.setupIntro":
+    "This server is new. Create your organisation, your admin login and your first site.",
+  "web.auth-copy.authCopy.adminIntro":
+    "You’ll be the first Admin of {organisation}. You can invite everyone else later.",
+  "web.auth-copy.authCopy.siteIntro":
+    "A site is one plant or facility, with its own assets, storerooms, crews, time zone and currency. You can add more sites later.",
+  "web.auth-copy.authCopy.organisationName": "Organisation name",
+  "web.auth-copy.authCopy.organisationExample": "For example, Northfield Foods",
+  "web.auth-copy.authCopy.organisationHelp":
+    "The company using Hum. Every site and person sits inside it.",
+  "web.auth-copy.authCopy.units": "Units",
+  "web.auth-copy.authCopy.us": "US",
+  "web.auth-copy.authCopy.metric": "Metric",
+  "web.auth-copy.authCopy.unitsHelp":
+    "Sets starter asset type units (in, psi, °F or mm, bar, °C). You can change any field’s unit later.",
+  "web.auth-copy.authCopy.name": "Name",
+  "web.auth-copy.authCopy.newPasswordHelp":
+    "At least 12 characters. Hum checks it against lists of leaked passwords.",
+  "web.auth-copy.authCopy.siteName": "Site name",
+  "web.auth-copy.authCopy.siteNameExample": "For example, Dallas Plant 02",
+  "web.auth-copy.authCopy.shortCode": "Short code",
+  "web.auth-copy.authCopy.shortCodeExample": "D02",
+  "web.auth-copy.authCopy.shortCodeHelp":
+    "Shown on the site badge in the dock. 2 to 4 characters.",
+  "web.auth-copy.authCopy.timeZone": "Time zone",
+  "web.auth-copy.authCopy.currency": "Currency",
+  "web.auth-copy.authCopy.chooseCurrency": "Choose a currency",
+  "web.auth-copy.authCopy.continue": "Continue",
+  "web.auth-copy.authCopy.back": "Back",
+  "web.auth-copy.authCopy.createOrganisation": "Create organisation and site",
+  "web.auth-copy.authCopy.creating": "Creating {organisation}…",
+  "web.auth-copy.authCopy.setUp": "{organisation} and {site} are set up.",
+  "web.auth-copy.authCopy.joinTitle": "Join {organisation} on Hum",
+  "web.auth-copy.authCopy.yourName": "Your name",
+  "web.auth-copy.authCopy.setPasswordAndJoin": "Set password and join",
+  "web.auth-copy.authCopy.notInvitee":
+    "Not {firstName}? Ask your admin to check the invite.",
+  "web.auth-copy.authCopy.resetTitle": "Set a new password",
+  "web.auth-copy.authCopy.resetHelp":
+    "This reset link works once, for 24 hours. Your old password stops working when you save.",
+  "web.auth-copy.authCopy.newPassword": "New password",
+  "web.auth-copy.authCopy.savePasswordAndSignIn": "Save password and sign in",
+  "web.auth-copy.authCopy.notResetHolder":
+    "Not {firstName}? Ask your admin to check the link.",
+  "web.auth-copy.authCopy.savingPassword": "Saving password…",
+  "web.auth-copy.authCopy.inviteBrokenTitle":
+    "This invite link no longer works",
+  "web.auth-copy.authCopy.inviteBrokenBody":
+    "Invite links work once, for 7 days. Ask your admin to copy you a new one. If you already set a password, sign in instead.",
+  "web.auth-copy.authCopy.resetBrokenTitle": "This reset link no longer works",
+  "web.auth-copy.authCopy.resetBrokenBody":
+    "Reset links work once, for 24 hours. Ask your admin to copy you a new one.",
+  "web.auth-copy.authCopy.goToSignIn": "Go to sign in",
+  "web.auth-copy.authCopy.linkNoConnectionBody":
+    "Setting a password needs a connection. Check Wi-Fi or the network, then try again.",
+  "web.auth-copy.authCopy.tryAgain": "Try again",
+  "web.auth-copy.authCopy.noSiteTitle": "You don’t belong to a site yet",
+  "web.auth-copy.authCopy.noSiteBody":
+    "Ask your admin to add you to a site, then sign in again.",
+  "web.auth-copy.authCopy.signedInAs": "Signed in as {email}",
+  "web.auth-copy.authCopy.signOut": "Sign out",
+  "web.auth-copy.authCopy.signOutNeedsConnection":
+    "Signing out needs a connection. Check Wi-Fi or the network, then try again.",
+  "web.auth-copy.blank.organisation_name": "Enter the organisation name.",
+  "web.auth-copy.blank.admin_name": "Enter your name.",
+  "web.auth-copy.blank.admin_email": "Enter your email.",
+  "web.auth-copy.blank.admin_password": "Enter a password.",
+  "web.auth-copy.blank.site_name": "Enter the site name.",
+  "web.auth-copy.blank.site_code": "Enter a short code.",
+  "web.auth-copy.blank.site_time_zone": "Choose a time zone from the list.",
+  "web.auth-copy.blank.site_currency": "Choose a currency.",
+  "web.auth-copy.problems.too_long": "Use 200 characters or fewer.",
+  "web.auth-copy.problems.bad_email": "Enter a full email address, with an @.",
+  "web.auth-copy.problems.password_too_short": "Use at least 12 characters.",
+  "web.auth-copy.problems.password_too_long": "Use 1,000 characters or fewer.",
+  "web.auth-copy.problems.password_leaked":
+    "This password is on a list of leaked passwords, so anyone could guess it. Choose a different one.",
+  "web.auth-copy.problems.bad_code": "Use 2–4 letters, numbers or hyphens.",
+  "web.auth-copy.problems.bad_time_zone": "Choose a time zone from the list.",
+  "web.auth-copy.problems.bad_currency": "Choose a currency.",
+  "web.auth-copy.problems.bad_units": "Choose US or metric.",
+  "web.auth-copy.joinHelp.finish": "Set a password to finish.",
+  "web.auth-copy.joinHelp.roles": "{join} and {at}",
+  "web.auth-copy.joinHelp.article": "an",
+  "web.auth-copy.joinHelp.article.2": "a",
+  "web.auth-copy.joinHelp":
+    "{added_by} added you as {article} {roles} at {name}. {finish}",
+  "web.checklist-copy.checklistCopy.heading": "Checklist",
+  "web.checklist-copy.checklistCopy.empty":
+    "No steps yet. Add the first step, or start from a template.",
+  "web.checklist-copy.checklistCopy.emptyRead":
+    "No checklist on this work order",
+  "web.checklist-copy.checklistCopy.required": "Required",
+  "web.checklist-copy.checklistCopy.stepLabel": "Step {n}",
+  "web.checklist-copy.checklistCopy.noSection": "Steps",
+  "web.checklist-copy.checklistCopy.addStep": "Add step",
+  "web.checklist-copy.checklistCopy.editStep": "Edit step {n}",
+  "web.checklist-copy.checklistCopy.removeStep": "Remove step {n}",
+  "web.checklist-copy.checklistCopy.section": "Section",
+  "web.checklist-copy.checklistCopy.title": "Step",
+  "web.checklist-copy.checklistCopy.titlePlaceholder": "What to check",
+  "web.checklist-copy.checklistCopy.type": "Type",
+  "web.checklist-copy.checklistCopy.requiredLabel": "Required before Complete",
+  "web.checklist-copy.checklistCopy.minimum": "Minimum",
+  "web.checklist-copy.checklistCopy.maximum": "Maximum",
+  "web.checklist-copy.checklistCopy.unit": "Unit",
+  "web.checklist-copy.checklistCopy.optional": "optional",
+  "web.checklist-copy.checklistCopy.saveStep": "Save step",
+  "web.checklist-copy.checklistCopy.saving": "Saving…",
+  "web.checklist-copy.checklistCopy.cancel": "Cancel",
+  "web.checklist-copy.checklistCopy.needsConnection":
+    "Needs a connection. What you typed stays here until you’re back online.",
+  "web.checklist-copy.checklistCopy.added": "Step {n} added.",
+  "web.checklist-copy.checklistCopy.addedOutOfOrder":
+    "The step was saved at the end. Its position couldn’t be changed.",
+  "web.checklist-copy.checklistCopy.saved": "Step {n} saved.",
+  "web.checklist-copy.checklistCopy.removed": "Step {n} removed.",
+  "web.checklist-copy.checklistCopy.titleBlank": "Say what to check.",
+  "web.checklist-copy.checklistCopy.titleLong":
+    "Keep the step under 200 characters.",
+  "web.checklist-copy.checklistCopy.sectionLong":
+    "Keep the section under 120 characters.",
+  "web.checklist-copy.checklistCopy.unitLong":
+    "Keep the unit under 20 characters.",
+  "web.checklist-copy.checklistCopy.notNumber":
+    "Enter a number, or leave it empty.",
+  "web.checklist-copy.checklistCopy.outOfRange": "That number is too large.",
+  "web.checklist-copy.checklistCopy.limitsReversed":
+    "The maximum can’t be below the minimum.",
+  "web.checklist-copy.checklistCopy.saveTemplate": "Save as template",
+  "web.checklist-copy.checklistCopy.templateName": "Template name",
+  "web.checklist-copy.checklistCopy.saveTemplateAction": "Save template",
+  "web.checklist-copy.checklistCopy.templateSaved": "Saved template “{name}”.",
+  "web.checklist-copy.checklistCopy.templateNameBlank": "Name the template.",
+  "web.checklist-copy.checklistCopy.templateNameLong":
+    "Keep the name under 120 characters.",
+  "web.checklist-copy.checklistCopy.useTemplate": "Use a template",
+  "web.checklist-copy.checklistCopy.template": "Template",
+  "web.checklist-copy.checklistCopy.chooseTemplate": "Choose a template…",
+  "web.checklist-copy.checklistCopy.templateOption": "1 step",
+  "web.checklist-copy.checklistCopy.templateOption.2": "{steps} steps",
+  "web.checklist-copy.checklistCopy.applyTemplate": "Add its steps",
+  "web.checklist-copy.checklistCopy.applied": "1 step",
+  "web.checklist-copy.checklistCopy.applied.2": "{steps} steps",
+  "web.checklist-copy.checklistCopy.applied.3": "Added {value} from “{name}”.",
+  "web.checklist-copy.checklistCopy.noTemplates":
+    "No templates at {site} yet. Save one from a checklist.",
+  "web.checklist-copy.checklistCopy.loadingTemplates": "Getting templates…",
+  "web.checklist-copy.checklistCopy.templatesFailed":
+    "Couldn’t get the templates.",
+  "web.checklist-copy.checklistCopy.applyHelp":
+    "Its steps go on the end. Later changes to the template leave this checklist as it is.",
+  "web.checklist-copy.checklistCopy.pass": "Pass",
+  "web.checklist-copy.checklistCopy.fail": "Fail",
+  "web.checklist-copy.checklistCopy.withinLimits": "Within limits",
+  "web.checklist-copy.checklistCopy.outsideLimits": "Outside limits",
+  "web.checklist-copy.checklistCopy.noted": "Note",
+  "web.checklist-copy.checklistCopy.reading": "Reading",
+  "web.checklist-copy.checklistCopy.saveResult": "Record result",
+  "web.checklist-copy.checklistCopy.signOff": "Sign off",
+  "web.checklist-copy.checklistCopy.signedOffToast": "Checklist signed off.",
+  "web.checklist-copy.checklistCopy.signOffHelp":
+    "Sign-off records your name and the time and closes the checklist to new results.",
+  "web.checklist-copy.checklistCopy.readingInvalid": "Enter a valid reading.",
+  "web.checklist-copy.checklistCopy.noteInvalid":
+    "Enter a note of 2,000 characters or fewer.",
+  "web.checklist-copy.checklistCopy.raiseFollowUp": "Raise a follow-up",
+  "web.checklist-copy.checklistCopy.followUpUploading":
+    "Code given when it uploads",
+  "web.checklist-copy.checklistCopy.loading": "Getting the checklist…",
+  "web.checklist-copy.checklistCopy.failed": "Couldn’t get the checklist.",
+  "web.checklist-copy.checklistCopy.offlineNever":
+    "Connect to load the checklist.",
+  "web.checklist-copy.checklistCopy.tryAgain": "Try again",
+  "web.checklist-copy.checklistCopy.blockTitle":
+    "1 required step left on the checklist",
+  "web.checklist-copy.checklistCopy.blockTitle.2":
+    "{n} required steps left on the checklist",
+  "web.checklist-copy.checklistCopy.blockBody":
+    "Each required step needs a result before Complete.",
+  "web.checklist-copy.checklistCopy.goToStep": "Go to step {n}",
+  "web.checklist-copy.checklistCopy.refused.checklist_signed_off":
+    "This checklist has already been signed off.",
+  "web.checklist-copy.checklistCopy.refused.checklist_signer_required":
+    "The technician who completed the checklist must sign off.",
+  "web.checklist-copy.checklistCopy.refused.checklist_incomplete":
+    "Record a result for every required step before signing off.",
+  "web.checklist-copy.checklistCopy.refused.checklist_result_invalid":
+    "This result no longer fits the step. Check the checklist and try again.",
+  "web.checklist-copy.checklistCopy.refused.checklist_step_removed":
+    "This step was removed while you were looking.",
+  "web.checklist-copy.checklistCopy.refused.checklist_frozen":
+    "Results came in while you were editing, so existing steps stay as they are. You can still add steps.",
+  "web.checklist-copy.checklistCopy.refused.checklist_order_changed":
+    "The checklist changed while you were looking. Check it again.",
+  "web.checklist-copy.checklistCopy.refused.checklist_empty":
+    "Add a step before saving a template.",
+  "web.checklist-copy.checklistCopy.refused.checklist_step_invalid":
+    "A step couldn’t be read. Check the steps again.",
+  "web.checklist-copy.checklistCopy.refused.checklist_template_retired":
+    "That template is no longer offered.",
+  "web.checklist-copy.checklistCopy.refused.checklist_template_name_taken":
+    "A template at this site already has that name.",
+  "web.close-out-copy.closeOutCopy.heading": "Close out",
+  "web.close-out-copy.closeOutCopy.needs":
+    "{type} needs nothing more to complete",
+  "web.close-out-copy.closeOutCopy.needs.2": "{type} needs {listOf}",
+  "web.close-out-copy.closeOutCopy.required": "Required",
+  "web.close-out-copy.closeOutCopy.optional": "optional",
+  "web.close-out-copy.closeOutCopy.pickCount": "{filled} of {of} required",
+  "web.close-out-copy.closeOutCopy.choose": "Choose…",
+  "web.close-out-copy.closeOutCopy.otherLabel": "{field} in your own words",
+  "web.close-out-copy.closeOutCopy.otherPlaceholder":
+    "Say it in your own words",
+  "web.close-out-copy.closeOutCopy.retiredOption":
+    "{name} (no longer on the list)",
+  "web.close-out-copy.closeOutCopy.partsHelp":
+    "Typed until the parts catalogue arrives · suggestions from parts typed at {siteCode}",
+  "web.close-out-copy.closeOutCopy.partName": "Part name",
+  "web.close-out-copy.closeOutCopy.partNameLabel": "Part {n} name",
+  "web.close-out-copy.closeOutCopy.quantityLabel": "Part {n} quantity",
+  "web.close-out-copy.closeOutCopy.removePart": "Remove {trim}",
+  "web.close-out-copy.closeOutCopy.removePart.2": "Remove part {n}",
+  "web.close-out-copy.closeOutCopy.addPart": "Add a part",
+  "web.close-out-copy.closeOutCopy.noPartsUsed": "No parts used",
+  "web.close-out-copy.closeOutCopy.checklist": "Checklist",
+  "web.close-out-copy.closeOutCopy.noChecklist":
+    "No checklist on this work order",
+  "web.close-out-copy.closeOutCopy.needsChecklist":
+    "{type} work needs a checklist first. Add one in Checklist.",
+  "web.close-out-copy.closeOutCopy.needsChecklist.2":
+    "{type} work needs a checklist first. Ask a planner to add one.",
+  "web.close-out-copy.closeOutCopy.goToChecklist": "Go to Checklist",
+  "web.close-out-copy.closeOutCopy.note": "Note",
+  "web.close-out-copy.closeOutCopy.notePlaceholder":
+    "Anything the next person should know",
+  "web.close-out-copy.closeOutCopy.myTime": "My time worked",
+  "web.close-out-copy.closeOutCopy.fromYourTimer": "from your timer",
+  "web.close-out-copy.closeOutCopy.teamTime": "Time worked",
+  "web.close-out-copy.closeOutCopy.everyone": "everyone on it",
+  "web.close-out-copy.closeOutCopy.eachTimer": "from each person’s timer",
+  "web.close-out-copy.closeOutCopy.notEditable":
+    "From each timer · not editable here",
+  "web.close-out-copy.closeOutCopy.downtimeOn": "Downtime on {asset}",
+  "web.close-out-copy.closeOutCopy.stoppedAndRestarted":
+    "stopped and restarted",
+  "web.close-out-copy.closeOutCopy.stillStopped": "stopped",
+  "web.close-out-copy.closeOutCopy.stillStoppedValue": "now",
+  "web.close-out-copy.closeOutCopy.complete": "Complete",
+  "web.close-out-copy.closeOutCopy.completing": "Completing…",
+  "web.close-out-copy.closeOutCopy.cancel": "Cancel",
+  "web.close-out-copy.closeOutCopy.reviewer":
+    "{name} reviews and closes it after.",
+  "web.close-out-copy.closeOutCopy.aSupervisor":
+    "A supervisor reviews and closes it after.",
+  "web.close-out-copy.closeOutCopy.autoClose":
+    "{type} work closes automatically once it’s complete.",
+  "web.close-out-copy.closeOutCopy.completed": "{code} marked Complete.",
+  "web.close-out-copy.closeOutCopy.loadingLists": "Getting {site}’s lists…",
+  "web.close-out-copy.closeOutCopy.listsFailed": "Couldn’t get {site}’s lists.",
+  "web.close-out-copy.closeOutCopy.needed": "1 field needed to complete",
+  "web.close-out-copy.closeOutCopy.needed.2": "{n} fields needed to complete",
+  "web.close-out-copy.closeOutCopy.neededBody": "Fix the fields marked below.",
+  "web.close-out-copy.closeOutCopy.neededBody.2": "{type} work needs {listOf}.",
+  "web.close-out-copy.closeOutCopy.goTo": "Go to {field}",
+  "web.close-out-copy.closeOutCopy.nouns.problem": "a problem",
+  "web.close-out-copy.closeOutCopy.nouns.cause": "a cause",
+  "web.close-out-copy.closeOutCopy.nouns.remedy": "a remedy",
+  "web.close-out-copy.closeOutCopy.nouns.time": "time worked",
+  "web.close-out-copy.closeOutCopy.nouns.parts": "the parts used",
+  "web.close-out-copy.closeOutCopy.nouns.checklist": "the checklist",
+  "web.close-out-copy.closeOutCopy.missingPick":
+    "Add {noun}. Pick one, or choose Other and say it in your own words.",
+  "web.close-out-copy.closeOutCopy.otherBlank":
+    "Say it in your own words, or pick from the list.",
+  "web.close-out-copy.closeOutCopy.otherLong": "Keep it under 200 characters.",
+  "web.close-out-copy.closeOutCopy.entryGone":
+    "That choice is no longer on the list. Pick again.",
+  "web.close-out-copy.closeOutCopy.missingParts":
+    "Add a part, or choose No parts used.",
+  "web.close-out-copy.closeOutCopy.partBlank":
+    "Name each part, or remove the row.",
+  "web.close-out-copy.closeOutCopy.partLong":
+    "Keep each part name under 200 characters.",
+  "web.close-out-copy.closeOutCopy.quantity":
+    "Enter a quantity above 0, with up to 3 decimals.",
+  "web.close-out-copy.closeOutCopy.tooManyParts":
+    "Up to 100 parts on one work order.",
+  "web.close-out-copy.closeOutCopy.missingTime":
+    "Log your time with the timer before completing.",
+  "web.close-out-copy.closeOutCopy.noteLong":
+    "Keep the note under 2000 characters.",
+  "web.close-out-copy.closeOutCopy.offlineBody":
+    "You can read this work order. Completing needs a connection; the web keeps nothing on this computer. Your phone can complete with no signal.",
+  "web.close-out-copy.closeOutCopy.offlineTitle": "No connection.",
+  "web.close-out-copy.closeOutCopy.needsConnection":
+    "Needs a connection. Your phone can complete with no signal.",
+  "web.close-out-copy.closeOutCopy.tryAgain": "Try again",
+  "web.close-out-copy.closeOutCopy.waitingFor": "Waiting for {name} to confirm",
+  "web.close-out-copy.closeOutCopy.waitingForSomeone":
+    "Waiting for the technician to confirm",
+  "web.close-out-copy.closeOutCopy.confirmFor": "Confirm for {first}…",
+  "web.close-out-copy.closeOutCopy.confirmForLine":
+    "Only when {first} can’t · your name and reason are recorded",
+  "web.close-out-copy.closeOutCopy.panelTitle": "Confirm for {name}",
+  "web.close-out-copy.closeOutCopy.panelIntro":
+    "Only when {first} can’t confirm. Your name and the reason are recorded.",
+  "web.close-out-copy.closeOutCopy.confirmingFor": "Confirming for",
+  "web.close-out-copy.closeOutCopy.why": "Why {first} can’t",
+  "web.close-out-copy.closeOutCopy.reason": "Reason",
+  "web.close-out-copy.closeOutCopy.reasonHelp":
+    "Required with Other. Type why {first} can’t confirm.",
+  "web.close-out-copy.closeOutCopy.reasonBlank":
+    "Type why {first} can’t confirm.",
+  "web.close-out-copy.closeOutCopy.reasonLong":
+    "Keep the reason under 500 characters.",
+  "web.close-out-copy.closeOutCopy.recorded":
+    "Recorded as “{line}” in Activity and the audit trail",
+  "web.close-out-copy.closeOutCopy.confirmedForLine":
+    "Confirmed by {by} for {forName} · {reason}{value}",
+  "web.close-out-copy.closeOutCopy.confirmAllFor": "Confirm for {first}",
+  "web.close-out-copy.closeOutCopy.confirming": "Confirming…",
+  "web.close-out-copy.closeOutCopy.confirmNeedsConnection":
+    "Needs a connection.",
+  "web.close-out-copy.closeOutCopy.confirmedToast":
+    "Close-out confirmed for {name}.",
+  "web.close-out-copy.closeOutCopy.confirmedBy": "Confirmed by {name} · {at}",
+  "web.close-out-copy.closeOutCopy.notConfirmed": "Not confirmed yet",
+  "web.close-out-copy.closeOutCopy.someone": "Someone",
+  "web.close-out-copy.closeOutCopy.confirmOwn": "Confirm close-out",
+  "web.close-out-copy.closeOutCopy.confirmedOwnToast": "Close-out confirmed.",
+  "web.close-out-copy.closeOutCopy.notGiven": "Not given",
+  "web.close-out-copy.closeOutCopy.late.confirm": "Confirmed",
+  "web.close-out-copy.closeOutCopy.late.confirm_for": "Confirmed for someone",
+  "web.close-out-copy.closeOutCopy.late.edit": "Changed",
+  "web.close-out-copy.closeOutCopy.lateWhen": "after it was cancelled",
+  "web.close-out-copy.closeOutCopy.lateWhen.2": "after their access ended",
+  "web.close-out-copy.closeOutCopy.lateWhen.3": "after it was closed",
+  "web.close-out-copy.closeOutCopy.lateKept": "kept as recorded",
+  "web.close-out-copy.closeOutCopy.lateOpen":
+    "sent to the supervisor review queue",
+  "web.close-out-copy.closeOutCopy.lateDecided.accepted":
+    "accepted in the supervisor review queue",
+  "web.close-out-copy.closeOutCopy.lateDecided.noted":
+    "kept as a note in the supervisor review queue",
+  "web.close-out-copy.closeOutCopy.lateDecided.rejected":
+    "rejected in the supervisor review queue",
+  "web.close-out-copy.closeOutCopy.refused.work_order_closeout_incomplete":
+    "Fill in the required close-out fields first.",
+  "web.close-out-copy.closeOutCopy.refused.work_order_closeout_unconfirmed":
+    "The close-out needs confirming before this can move on.",
+  "web.close-out-copy.closeOutCopy.refused.work_order_closeout_changed":
+    "The close-out changed while you were looking. Check it again, then confirm.",
+  "web.close-out-copy.closeOutCopy.refused.work_order_closeout_entry_invalid":
+    "A choice is no longer on the site’s list. Pick again.",
+  "web.close-out-copy.closeOutCopy.refused.work_order_closeout_confirm_for_invalid":
+    "That person isn’t on this work order, so you can’t confirm for them.",
+  "web.close-out-copy.closeOutCopy.refused.work_order_closeout_invalid":
+    "Hum couldn’t read the close-out. Try again.",
+  "web.close-out-copy.closeOutCopy.refused.work_order_closeout_kept":
+    "Hum couldn’t read the close-out. Try again.",
+  "web.close-out-copy.listOf": "{join} and {at}",
+  "web.close-out-settings-copy.closeOutSettingsCopy.title": "Close-out",
+  "web.close-out-settings-copy.closeOutSettingsCopy.navLabel": "Close-out",
+  "web.close-out-settings-copy.closeOutSettingsCopy.navHelper":
+    "Required fields and pick lists per work type",
+  "web.close-out-settings-copy.closeOutSettingsCopy.scope":
+    "Applies to work completed at {siteName} from now on. Past close-outs keep what was recorded.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.workTypes": "Work type",
+  "web.close-out-settings-copy.closeOutSettingsCopy.requiredHeading":
+    "Required to complete",
+  "web.close-out-settings-copy.closeOutSettingsCopy.requiredHelp":
+    "Marking Complete waits for these. Time worked comes from each person’s timer.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.closeAutomatically":
+    "Close automatically",
+  "web.close-out-settings-copy.closeOutSettingsCopy.closeAutomaticallyHelp":
+    "Closes once it’s Complete, its close-out is ready and no file is still uploading. Off: a supervisor reviews and closes it.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.closeAutomaticallyLater":
+    "Applies from now on. Work already Complete closes once a later confirmation or file change leaves it ready with no file still uploading. Or close it by hand.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.humDefault": "Hum default",
+  "web.close-out-settings-copy.closeOutSettingsCopy.changed": "Changed",
+  "web.close-out-settings-copy.closeOutSettingsCopy.reset": "Reset",
+  "web.close-out-settings-copy.closeOutSettingsCopy.resetLabel":
+    "Reset {type} to Hum’s default",
+  "web.close-out-settings-copy.closeOutSettingsCopy.listHeading.problem":
+    "Problem list",
+  "web.close-out-settings-copy.closeOutSettingsCopy.listHeading.cause":
+    "Cause list",
+  "web.close-out-settings-copy.closeOutSettingsCopy.listHeading.remedy":
+    "Remedy list",
+  "web.close-out-settings-copy.closeOutSettingsCopy.listCount":
+    "{value} of {max} choices · Other is always last",
+  "web.close-out-settings-copy.closeOutSettingsCopy.otherRow": "Other",
+  "web.close-out-settings-copy.closeOutSettingsCopy.otherHelp":
+    "Always last. Asks for the words.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.addLabel.problem":
+    "New problem",
+  "web.close-out-settings-copy.closeOutSettingsCopy.addLabel.cause":
+    "New cause",
+  "web.close-out-settings-copy.closeOutSettingsCopy.addLabel.remedy":
+    "New remedy",
+  "web.close-out-settings-copy.closeOutSettingsCopy.addPlaceholder.problem":
+    "e.g. Seized",
+  "web.close-out-settings-copy.closeOutSettingsCopy.addPlaceholder.cause":
+    "e.g. Overload",
+  "web.close-out-settings-copy.closeOutSettingsCopy.addPlaceholder.remedy":
+    "e.g. Rebuilt",
+  "web.close-out-settings-copy.closeOutSettingsCopy.add": "Add",
+  "web.close-out-settings-copy.closeOutSettingsCopy.listFull":
+    "A list holds {max} choices, Other included. Retire one to add another.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.moveUp": "Move {name} up",
+  "web.close-out-settings-copy.closeOutSettingsCopy.moveDown":
+    "Move {name} down",
+  "web.close-out-settings-copy.closeOutSettingsCopy.rename": "Rename",
+  "web.close-out-settings-copy.closeOutSettingsCopy.renameLabel":
+    "Rename {name}",
+  "web.close-out-settings-copy.closeOutSettingsCopy.saveName": "Keep",
+  "web.close-out-settings-copy.closeOutSettingsCopy.cancelName": "Cancel",
+  "web.close-out-settings-copy.closeOutSettingsCopy.retire": "Retire",
+  "web.close-out-settings-copy.closeOutSettingsCopy.retireLabel":
+    "Retire {name}",
+  "web.close-out-settings-copy.closeOutSettingsCopy.restore": "Restore",
+  "web.close-out-settings-copy.closeOutSettingsCopy.restoreLabel":
+    "Restore {name}",
+  "web.close-out-settings-copy.closeOutSettingsCopy.retiredNote":
+    "Retired choices aren’t offered on new close-outs and stay on past ones.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.save": "Save changes",
+  "web.close-out-settings-copy.closeOutSettingsCopy.saving": "Saving…",
+  "web.close-out-settings-copy.closeOutSettingsCopy.discard": "Discard",
+  "web.close-out-settings-copy.closeOutSettingsCopy.retry": "Try again",
+  "web.close-out-settings-copy.closeOutSettingsCopy.reload": "Reload settings",
+  "web.close-out-settings-copy.closeOutSettingsCopy.savedToast":
+    "Close-out settings saved for {siteName}.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.loadFailedTitle":
+    "Couldn’t load close-out settings",
+  "web.close-out-settings-copy.closeOutSettingsCopy.loadFailedBody":
+    "Hum didn’t answer. Try loading them again.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.offlineNote":
+    "No connection. Changing close-out settings needs a connection; the web keeps nothing on this computer.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.staleError":
+    "Someone else changed close-out settings while you were editing. Reload to see their changes.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.blankError":
+    "Give every choice on the {type} {list} a name.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.tooLongError":
+    "Keep each choice on the {type} {list} under 120 characters.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.duplicateError":
+    "Two choices on the {type} {list} read the same. “Other” is taken too.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.fullError":
+    "The {type} {list} holds {max} choices at most, Other included.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.nameTakenError":
+    "Two choices on one list read the same, or one reads “Other”. Rename one and save again.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.keptError":
+    "Hum keeps every choice a list ever had. Reload and try again.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.genericError":
+    "Couldn’t save close-out settings. Try again.",
+  "web.close-out.CloseOutSettingsPage.CloseOutSettingsPage.title":
+    "No connection",
+  "web.close-out.CloseOutSettingsPage.CloseOutSettingsPage": "Loading…",
+  "web.conflicts-copy.conflictsCopy.title": "Conflict Inbox",
+  "web.conflicts-copy.conflictsCopy.intro":
+    "Values that clashed or weren’t applied. Nothing changes until someone chooses.",
+  "web.conflicts-copy.conflictsCopy.needsReview": "Needs review",
+  "web.conflicts-copy.conflictsCopy.everyones": "Everyone’s",
+  "web.conflicts-copy.conflictsCopy.mine": "Mine",
+  "web.conflicts-copy.conflictsCopy.yours": "Needs review · yours",
+  "web.conflicts-copy.conflictsCopy.clashed": "Two values clashed",
+  "web.conflicts-copy.conflictsCopy.twoValues": "Needs review · 2 values",
+  "web.conflicts-copy.conflictsCopy.reviewInInbox": "Review in Conflict Inbox",
+  "web.conflicts-copy.conflictsCopy.openClashes": "Open clashes",
+  "web.conflicts-copy.conflictsCopy.settledFirstGroup":
+    "Settled first by someone else",
+  "web.conflicts-copy.conflictsCopy.settledFirstPill":
+    "Settled first by someone else",
+  "web.conflicts-copy.conflictsCopy.of": "{n} of {toLocaleString}",
+  "web.conflicts-copy.conflictsCopy.previous": "Previous",
+  "web.conflicts-copy.conflictsCopy.next": "Next",
+  "web.conflicts-copy.conflictsCopy.openRecord": "Open {noun}",
+  "web.conflicts-copy.conflictsCopy.changedInTwo":
+    "{field} was changed in two places",
+  "web.conflicts-copy.conflictsCopy.nothingChanges":
+    "Nothing changes until someone chooses.",
+  "web.conflicts-copy.conflictsCopy.onPhone": "On {name}’s phone",
+  "web.conflicts-copy.conflictsCopy.onWeb": "On {name}’s web browser",
+  "web.conflicts-copy.conflictsCopy.onThisBrowser": "In this browser",
+  "web.conflicts-copy.conflictsCopy.device": "Device",
+  "web.conflicts-copy.conflictsCopy.server": "Server",
+  "web.conflicts-copy.conflictsCopy.alreadyInHum": "Already in Hum",
+  "web.conflicts-copy.conflictsCopy.was": "Was {value}",
+  "web.conflicts-copy.conflictsCopy.wasThen": "Was {value}, then {steps}",
+  "web.conflicts-copy.conflictsCopy.stepAt": "{value} at {at}",
+  "web.conflicts-copy.conflictsCopy.madeOnDevice":
+    "Made {at} by the device’s clock",
+  "web.conflicts-copy.conflictsCopy.clockAhead":
+    "device clock was ahead, shown as received",
+  "web.conflicts-copy.conflictsCopy.reachedHum": "Reached Hum {at}",
+  "web.conflicts-copy.conflictsCopy.noSignal": "no signal",
+  "web.conflicts-copy.conflictsCopy.keepDevice": "Keep device",
+  "web.conflicts-copy.conflictsCopy.keepServer": "Keep server",
+  "web.conflicts-copy.conflictsCopy.keepThisValue": "Keep this value",
+  "web.conflicts-copy.conflictsCopy.inbox": "Inbox",
+  "web.conflicts-copy.conflictsCopy.neither": "Neither is right?",
+  "web.conflicts-copy.conflictsCopy.neitherHelp":
+    "Enter the {toLowerCase} that should replace both.",
+  "web.conflicts-copy.conflictsCopy.enterCorrected": "Enter corrected value",
+  "web.conflicts-copy.conflictsCopy.correctedHelp":
+    "This value replaces both, and both stay in the audit trail.",
+  "web.conflicts-copy.conflictsCopy.correctedProblem":
+    "Enter a value Hum can keep.",
+  "web.conflicts-copy.conflictsCopy.cancel": "Cancel",
+  "web.conflicts-copy.conflictsCopy.saveCorrected": "Save corrected value",
+  "web.conflicts-copy.conflictsCopy.footer":
+    "Your choice, both values and your name go in the audit trail. {a} and {b} see what was kept.",
+  "web.conflicts-copy.conflictsCopy.history": "{field} · history",
+  "web.conflicts-copy.conflictsCopy.edited": "Edited {field}",
+  "web.conflicts-copy.conflictsCopy.madeOffline": "Made offline",
+  "web.conflicts-copy.conflictsCopy.noCode": "No code yet",
+  "web.conflicts-copy.conflictsCopy.whoCanSettle":
+    "Who can settle this: the person whose device made the change, and a Supervisor, Manager or Admin at this site.",
+  "web.conflicts-copy.conflictsCopy.keys": "Keys",
+  "web.conflicts-copy.conflictsCopy.keyChoices":
+    "1 · 2 · 3 keep device / keep server / enter",
+  "web.conflicts-copy.conflictsCopy.keyMove": "J · K next / previous",
+  "web.conflicts-copy.conflictsCopy.keyUndo": "⌘Z undo the last choice",
+  "web.conflicts-copy.conflictsCopy.settled":
+    "Settled · kept {value} from {from}",
+  "web.conflicts-copy.conflictsCopy.fromDevice": "the device",
+  "web.conflicts-copy.conflictsCopy.fromHum": "Hum",
+  "web.conflicts-copy.conflictsCopy.undo": "Undo",
+  "web.conflicts-copy.conflictsCopy.settledFirstTitle":
+    "{name} settled this first",
+  "web.conflicts-copy.conflictsCopy.settledFirstBody":
+    "You chose {choice} in this browser. {name} chose before your choice reached Hum, so yours wasn’t applied. If {value} is right, edit the field as normal.",
+  "web.conflicts-copy.conflictsCopy.kept": "Kept",
+  "web.conflicts-copy.conflictsCopy.notApplied": "Not applied",
+  "web.conflicts-copy.conflictsCopy.notAppliedYours": "Not applied · yours",
+  "web.conflicts-copy.conflictsCopy.whatYouEntered": "What you entered",
+  "web.conflicts-copy.conflictsCopy.wasntAdded": "This {record} wasn’t added",
+  "web.conflicts-copy.conflictsCopy.wasntChanged": "Your change wasn’t applied",
+  "web.conflicts-copy.conflictsCopy.refusedInvalid":
+    "Hum couldn’t accept what you entered.",
+  "web.conflicts-copy.conflictsCopy.refusedPermission":
+    "Your role at this site no longer allows this change.",
+  "web.conflicts-copy.conflictsCopy.refusedMissing":
+    "This record is no longer available at this site.",
+  "web.conflicts-copy.conflictsCopy.correctAndResend": "Correct and resend",
+  "web.conflicts-copy.conflictsCopy.resend": "Send again",
+  "web.conflicts-copy.conflictsCopy.choosePlace": "Choose where it goes",
+  "web.conflicts-copy.conflictsCopy.discard": "Discard",
+  "web.conflicts-copy.conflictsCopy.correctionHelp":
+    "Fix what you entered and send it again.",
+  "web.conflicts-copy.conflictsCopy.discardHelp":
+    "Drop your change. Hum keeps what it has.",
+  "web.conflicts-copy.conflictsCopy.refusalFooter":
+    "Only you see this item. Your choice and the reason go in the audit trail.",
+  "web.conflicts-copy.conflictsCopy.details": "Details",
+  "web.conflicts-copy.conflictsCopy.made": "Made",
+  "web.conflicts-copy.conflictsCopy.refused": "Refused",
+  "web.conflicts-copy.conflictsCopy.why": "Why",
+  "web.conflicts-copy.conflictsCopy.byYou": "By you",
+  "web.conflicts-copy.conflictsCopy.refusedBy": "Hum · {at}",
+  "web.conflicts-copy.conflictsCopy.whyRole": "Role doesn’t allow it",
+  "web.conflicts-copy.conflictsCopy.whyMissing": "Record no longer here",
+  "web.conflicts-copy.conflictsCopy.whyInvalid": "Value not accepted",
+  "web.conflicts-copy.conflictsCopy.printedLabel":
+    "If you printed a QR label for this asset, take it off the machine. The label opens nothing.",
+  "web.conflicts-copy.conflictsCopy.ok": "OK",
+  "web.conflicts-copy.conflictsCopy.edit": "Edit {toLowerCase}",
+  "web.conflicts-copy.conflictsCopy.bothInTrail":
+    "Both choices are in the audit trail.",
+  "web.conflicts-copy.conflictsCopy.emptyTitle": "Nothing to review",
+  "web.conflicts-copy.conflictsCopy.emptyBody":
+    "When two values clash, or Hum can’t apply a change, it shows here. Nothing changes until someone chooses.",
+  "web.conflicts-copy.conflictsCopy.loadFailedTitle":
+    "Couldn’t load the Conflict Inbox",
+  "web.conflicts-copy.conflictsCopy.loadFailedBody":
+    "Your choices so far are saved. Nothing was lost.",
+  "web.conflicts-copy.conflictsCopy.tryAgain": "Try again",
+  "web.conflicts-copy.conflictsCopy.offline":
+    "No connection. Showing the inbox as of {at}. Reconnect to choose; phones keep working offline.",
+  "web.conflicts-copy.conflictsCopy.none": "None",
+  "web.conflicts-copy.conflictsCopy.timeUnavailable": "Time unavailable",
+  "web.conflicts-copy.conflictsCopy.someone": "Someone",
+  "web.conflicts-copy.conflictsCopy.changed":
+    "Changed the value in Hum since you looked. Choose again with what’s there now.",
+  "web.conflicts-copy.conflictsCopy.failed": "Hum couldn’t apply that choice.",
+  "web.conflicts-copy.conflictsCopy.tooLateToUndo":
+    "Too late to undo: the choice was kept.",
+  "web.conflicts-copy.conflictsCopy.recordNeedsReview": "{field} needs review",
+  "web.conflicts-copy.conflictsCopy.showFieldActivity":
+    "{field} needs review, 2 values. Show in Activity",
+  "web.conflicts-copy.conflictsCopy.fieldsNeedReview": "{n} fields need review",
+  "web.conflicts-copy.conflictsCopy.settleInInbox": "Settle in Conflict Inbox",
+  "web.conflicts-copy.conflictsCopy.noun": "location",
+  "web.conflicts-copy.conflictsCopy.noun.2": "asset",
+  "web.conflicts-copy.conflictsCopy.noun.3": "work order",
+  "web.conflicts-copy.conflictsCopy.noun.4": "downtime record",
+  "web.conflicts-copy.conflictsCopy.noun.5": "record",
+  "web.conflicts-copy.conflictsCopy.reviewQueue": "Review queue",
+  "web.conflicts-copy.conflictsCopy.lateEntry": "Late entry",
+  "web.conflicts-copy.conflictsCopy.lateEntries": "Late entries",
+  "web.conflicts-copy.conflictsCopy.whyLate": "Why late",
+  "web.conflicts-copy.conflictsCopy.record": "Record",
+  "web.conflicts-copy.conflictsCopy.filterChip": "All",
+  "web.conflicts-copy.conflictsCopy.reviewFilters": "Filter late entries",
+  "web.conflicts-copy.conflictsCopy.anyReason": "Any reason",
+  "web.conflicts-copy.conflictsCopy.anyRecord": "Any record",
+  "web.conflicts-copy.conflictsCopy.assets": "Assets",
+  "web.conflicts-copy.conflictsCopy.locations": "Locations",
+  "web.conflicts-copy.conflictsCopy.afterRetired": "After it was Retired",
+  "web.conflicts-copy.conflictsCopy.afterAccessEnded": "After access ended",
+  "web.conflicts-copy.conflictsCopy.afterClosed": "After it was Closed",
+  "web.conflicts-copy.conflictsCopy.afterCancelled": "After it was Cancelled",
+  "web.conflicts-copy.conflictsCopy.afterSignedOff": "Recorded after sign-off",
+  "web.conflicts-copy.conflictsCopy.workOrders": "Work orders",
+  "web.conflicts-copy.conflictsCopy.lateTitleRetired":
+    "Arrived after this {noun} was Retired",
+  "web.conflicts-copy.conflictsCopy.lateTitleAccess":
+    "Arrived after {name}’s access ended",
+  "web.conflicts-copy.conflictsCopy.lateTitleLocked":
+    "Arrived after this work order was {status}",
+  "web.conflicts-copy.conflictsCopy.workOrderWas": "{name} was {status}",
+  "web.conflicts-copy.conflictsCopy.lateBody":
+    "{name} made this at {made} and it reached Hum at {received}. Nothing changes until someone decides.",
+  "web.conflicts-copy.conflictsCopy.lateChoiceBody":
+    " Nothing changes until someone decides.",
+  "web.conflicts-copy.conflictsCopy.lateChoiceBody.2":
+    "{name} picked {value} in the Conflict Inbox at {made}. It reached Hum at {received}.{value2}",
+  "web.conflicts-copy.conflictsCopy.newRecord": "New record",
+  "web.conflicts-copy.conflictsCopy.wasLabel": "Was",
+  "web.conflicts-copy.conflictsCopy.nowLabel": "Now",
+  "web.conflicts-copy.conflictsCopy.currentLabel": "Already in Hum",
+  "web.conflicts-copy.conflictsCopy.pickedLabel": "{name} picked",
+  "web.conflicts-copy.conflictsCopy.sent": "Sent",
+  "web.conflicts-copy.conflictsCopy.whyItsLate": "Why it’s late",
+  "web.conflicts-copy.conflictsCopy.keepAsNote":
+    "Keep as note (fields unchanged)",
+  "web.conflicts-copy.conflictsCopy.acceptAndReopen": "Accept & reopen",
+  "web.conflicts-copy.conflictsCopy.acceptAndAttach":
+    "Accept & attach (status unchanged)",
+  "web.conflicts-copy.conflictsCopy.accept": "Accept",
+  "web.conflicts-copy.conflictsCopy.reject": "Reject",
+  "web.conflicts-copy.conflictsCopy.rejectWithReason": "Reject with reason",
+  "web.conflicts-copy.conflictsCopy.reviewIntro":
+    "Late entries wait here for a Supervisor, Manager or Admin. Nothing in them is applied until someone accepts.",
+  "web.conflicts-copy.conflictsCopy.lateEntriesExplained":
+    "An entry is late when it reaches Hum after its asset was Retired or after its author’s access ended.",
+  "web.conflicts-copy.conflictsCopy.fieldEdited": "{field} edited",
+  "web.conflicts-copy.conflictsCopy.fieldsEdited": "{countText} fields edited",
+  "web.conflicts-copy.conflictsCopy.valuePicked":
+    "{field} value picked in a clash",
+  "web.conflicts-copy.conflictsCopy.keepNoteTitle": "Keep as a note",
+  "web.conflicts-copy.conflictsCopy.stateRemains": "{record} stays Retired.",
+  "web.conflicts-copy.conflictsCopy.fieldRemains": "{field} stays {value}.",
+  "web.conflicts-copy.conflictsCopy.authorNote": "{name}’s note",
+  "web.conflicts-copy.conflictsCopy.editedOnPhone": "{name} edits on a phone",
+  "web.conflicts-copy.conflictsCopy.editedOnWeb": "{name} edits on the web",
+  "web.conflicts-copy.conflictsCopy.editedOnDevice": "{name} edits on a device",
+  "web.conflicts-copy.conflictsCopy.lateNoSignal": "No signal",
+  "web.conflicts-copy.conflictsCopy.byRetirer": "{actor} retires {record}",
+  "web.conflicts-copy.conflictsCopy.assetWasRetired": "{record} was Retired",
+  "web.conflicts-copy.conflictsCopy.authorAccessEnded": "{name}’s access ended",
+  "web.conflicts-copy.conflictsCopy.pickedOnPhone":
+    "{name} picks a value on a phone",
+  "web.conflicts-copy.conflictsCopy.pickedOnDevice":
+    "{name} picks a value on a device",
+  "web.conflicts-copy.conflictsCopy.choiceReceived":
+    "{name}’s choice reaches Hum",
+  "web.conflicts-copy.conflictsCopy.editReceived": "{name}’s edit reaches Hum",
+  "web.conflicts-copy.conflictsCopy.editHeld": "Held here. Nothing applied.",
+  "web.conflicts-copy.conflictsCopy.noteHelp":
+    "{name}’s edit is kept on the asset as a note, with their name and time.",
+  "web.conflicts-copy.conflictsCopy.acceptHelp":
+    "Hum applies it as {name}’s change, with the usual checks.",
+  "web.conflicts-copy.conflictsCopy.acceptChoiceHelp":
+    "Hum keeps {value} for {field} and settles the clash as {name}’s choice.",
+  "web.conflicts-copy.conflictsCopy.rejectChoiceEffect":
+    "An open clash stays in Needs review.",
+  "web.conflicts-copy.conflictsCopy.rejectHelp":
+    "{name} sees your reason on the {noun} and in the Inbox. The entry stays in the audit trail.",
+  "web.conflicts-copy.conflictsCopy.rejectChoiceTitle":
+    "Reject {name}’s choice for {record}?",
+  "web.conflicts-copy.conflictsCopy.rejectTitle":
+    "Reject {name}’s edit to {record}?",
+  "web.conflicts-copy.conflictsCopy.rejectReason": "Reason",
+  "web.conflicts-copy.conflictsCopy.rejectReasonHint":
+    "· required, {name} sees this",
+  "web.conflicts-copy.conflictsCopy.rejectEntry": "Reject entry",
+  "web.conflicts-copy.conflictsCopy.rejectProblem":
+    "Enter a reason to reject this entry.",
+  "web.conflicts-copy.conflictsCopy.rejectTooLong":
+    "Keep the reason to 500 characters.",
+  "web.conflicts-copy.conflictsCopy.reviewFooter":
+    "Your decision and your name go in the audit trail. {name} sees what you decided.",
+  "web.conflicts-copy.conflictsCopy.reviewEmptyTitle":
+    "Nothing in the review queue",
+  "web.conflicts-copy.conflictsCopy.reviewEmptyBody":
+    "When an offline entry reaches Hum late, it waits here for a Supervisor, Manager or Admin.",
+  "web.conflicts-copy.conflictsCopy.reviewChanged":
+    "The record changed since you looked. Check what it holds now, then decide.",
+  "web.conflicts-copy.conflictsCopy.authorNotAllowed":
+    "{name}’s roles at this site no longer allow this change. Reject it with a reason instead.",
+  "web.conflicts-copy.conflictsCopy.reviewFailed":
+    "Hum couldn’t apply that decision.",
+  "web.conflicts-copy.conflictsCopy.lateWaiting":
+    "A late entry is waiting in the review queue",
+  "web.conflicts-copy.conflictsCopy.lateWaitingMany":
+    "{n} late entries are waiting in the review queue",
+  "web.conflicts-copy.conflictsCopy.openInReviewQueue": "Open in review queue",
+  "web.conflicts-copy.conflictsCopy.yourLateRejected":
+    "{name} rejected your late entry: {reason}",
+  "web.conflicts.ConflictInboxPage.InboxRows.row":
+    "{value} vs {value2} · {clock}",
+  "web.conflicts.ConflictInboxPage.ClashSheet.serverWas": ", then ",
+  "web.conflicts.ConflictInboxPage.ClashSheet": " with {noSignal}",
+  "web.conflicts.ConflictInboxPage.ClashSheet.2":
+    "{value} changed it {inSentence} at {at}{value2}. {value3} changed it in Hum at {at2}. {nothingChanges}",
+  "web.conflicts.ConflictInboxPage.ClashSheet.placeholder": "YYYY-MM-DD",
+  "web.conflicts.RefusalSheet.RefusalSheet.placeholder": "YYYY-MM-DD",
+  "web.documents-copy.words.documents": "Documents",
+  "web.documents-copy.words.documentsCount": "Documents · {n}",
+  "web.documents-copy.words.technical": "Technical documents",
+  "web.documents-copy.words.technicalCount": "Technical documents · {n}",
+  "web.documents-copy.words.empty": "No technical documents yet",
+  "web.documents-copy.words.add": "Add technical document",
+  "web.documents-copy.words.loading": "Loading documents",
+  "web.documents-copy.words.onlineOnly": "Online only",
+  "web.documents-copy.words.refreshFailed":
+    "Couldn't refresh documents. Showing the last list.",
+  "web.documents-copy.words.loadFailed": "Couldn't load documents.",
+  "web.documents-copy.words.tryAgain": "Try again",
+  "web.documents-copy.words.download": "Download",
+  "web.documents-copy.words.open": "Open {title}",
+  "web.documents-copy.words.openShort": "Open",
+  "web.documents-copy.words.downloadTitle": "Download {title}",
+  "web.documents-copy.words.needsUpdate": "Needs update",
+  "web.documents-copy.words.close": "Close",
+  "web.documents-copy.words.moreActions": "More document actions",
+  "web.documents-copy.words.versionHistory": "Version history",
+  "web.documents-copy.words.newest": "Newest",
+  "web.documents-copy.words.archived": "Archived",
+  "web.documents-copy.words.archivedNote":
+    "This document is archived. It is out of everyday views, and its versions still open from history.",
+  "web.documents-copy.words.version": "v{n}",
+  "web.documents-copy.words.openVersion": "Open v{n}",
+  "web.documents-copy.words.versionBy": "Someone",
+  "web.documents-copy.words.uploadNewVersion": "Upload new version",
+  "web.documents-copy.words.archive": "Archive document",
+  "web.documents-copy.words.archiveTitle": "Archive this document?",
+  "web.documents-copy.words.archiveBody":
+    "{title} leaves everyday views. Nothing is deleted: every version stays in its history and the audit trail.",
+  "web.documents-copy.words.cancel": "Cancel",
+  "web.documents-copy.words.archiveFailed":
+    "Couldn't archive the document. Try again.",
+  "web.documents-copy.words.fit": "Fit",
+  "web.documents-copy.words.zoomIn": "Zoom in",
+  "web.documents-copy.words.zoomOut": "Zoom out",
+  "web.documents-copy.words.viewerLoading": "Loading file",
+  "web.documents-copy.words.viewerFailed": "Couldn't open this file.",
+  "web.documents-copy.words.downloadOnly": "This file type opens outside Hum.",
+  "web.documents-copy.words.notesTitle": "1 open note",
+  "web.documents-copy.words.notesTitle.2": "{n} open notes",
+  "web.documents-copy.words.noteAgainst": "Someone",
+  "web.documents-copy.words.noteAgainst.2": "On v{version} · {value}",
+  "web.documents-copy.words.notesSettle":
+    "Uploading a new version settles these notes.",
+  "web.documents-copy.words.markNeedsUpdate": "Mark Needs update",
+  "web.documents-copy.words.noteLabel": "What needs to change",
+  "web.documents-copy.words.noteHelp":
+    "People who can change this document see your note.",
+  "web.documents-copy.words.sendNote": "Send note",
+  "web.documents-copy.words.noteSent":
+    "Note sent. People who can change this document will see it.",
+  "web.documents-copy.words.noteFailed": "Couldn't send the note. Try again.",
+  "web.documents-copy.words.chooseFile": "Choose file",
+  "web.documents-copy.words.changeFile": "Change file",
+  "web.documents-copy.words.titleLabel": "Title",
+  "web.documents-copy.words.siteLimit":
+    "Files up to {fileSizeText} on this site.",
+  "web.documents-copy.words.tooLarge":
+    "File is too large. This site accepts files up to {fileSizeText}.",
+  "web.documents-copy.words.upload": "Upload",
+  "web.documents-copy.words.uploading": "Uploading · {percent}%",
+  "web.documents-copy.words.uploadFailed":
+    "Upload stopped. Your file and title are kept. Try again to send the rest.",
+  "web.documents-copy.words.noConnection":
+    "No connection. Your file and title are kept.",
+  "web.documents-copy.words.added": "{title} added",
+  "web.documents-copy.words.newVersionAdded":
+    "v{n} uploaded. It is now the newest.",
+  "web.documents-copy.words.archivedToast": "{title} archived",
+  "web.documents-copy.words.sources.asset": "This asset",
+  "web.documents-copy.words.sources.parent": "Parent assets",
+  "web.documents-copy.words.sources.asset_type": "Asset type",
+  "web.documents-copy.words.sources.location": "Location",
+  "web.documents-copy.words.problems.required": "Enter a title.",
+  "web.documents-copy.words.problems.required.2": "Enter a note.",
+  "web.documents-copy.words.problems.too_long":
+    "Use {MAX_DOCUMENT_TITLE} characters or fewer.",
+  "web.documents-copy.words.problems.too_long.2":
+    "Use {MAX_DOCUMENT_NOTE} characters or fewer.",
+  "web.flags-copy.flagsCopy.flagEquipment": "Flag equipment",
+  "web.flags-copy.flagsCopy.flagHere": "Flag equipment here",
+  "web.flags-copy.flagsCopy.flagNotInHum": "Flag equipment that isn’t in Hum",
+  "web.flags-copy.flagsCopy.flagQuery": "Flag “{query}”",
+  "web.flags-copy.flagsCopy.noHitsOffer":
+    "Can you see it, but it isn’t in Hum? Flag it. Someone who adds assets will add it or dismiss it with a reason. You’ll see which in Your flags.",
+  "web.flags-copy.flagsCopy.noHitsOfferHandler":
+    "Can you see it, but you can’t add it now? Flag it, and it waits in Flags to handle until you or someone else adds it.",
+  "web.flags-copy.flagsCopy.toHandle": "Flags to handle",
+  "web.flags-copy.flagsCopy.yours": "Your flags",
+  "web.flags-copy.flagsCopy.status.waiting": "Waiting",
+  "web.flags-copy.flagsCopy.status.added": "Added",
+  "web.flags-copy.flagsCopy.status.dismissed": "Dismissed",
+  "web.flags-copy.flagsCopy.statusChip": "Status: Waiting",
+  "web.flags-copy.flagsCopy.statusChip.2": "Status: All",
+  "web.flags-copy.flagsCopy.locationChip": "All",
+  "web.flags-copy.flagsCopy.locationChip.2": "Location: {value}",
+  "web.flags-copy.flagsCopy.showHandled": "Show added and dismissed flags",
+  "web.flags-copy.flagsCopy.waitingGroup": "Waiting {n}",
+  "web.flags-copy.flagsCopy.handledGroup": "Added and dismissed {n}",
+  "web.flags-copy.flagsCopy.columns.name": "Name, in their words",
+  "web.flags-copy.flagsCopy.columns.location": "Location",
+  "web.flags-copy.flagsCopy.columns.by": "Flagged by",
+  "web.flags-copy.flagsCopy.columns.when": "Flagged",
+  "web.flags-copy.flagsCopy.columns.photo": "Photo",
+  "web.flags-copy.flagsCopy.columns.status": "Status",
+  "web.flags-copy.flagsCopy.emptyTitle": "No flags waiting",
+  "web.flags-copy.flagsCopy.emptyBody":
+    "When someone finds equipment with no record in Hum, their flag shows up here so you can add it as an asset or dismiss it.",
+  "web.flags-copy.flagsCopy.emptyYours": "You haven’t flagged anything yet.",
+  "web.flags-copy.flagsCopy.loadFailed": "Flags didn’t load.",
+  "web.flags-copy.flagsCopy.tryAgain": "Try again",
+  "web.flags-copy.flagsCopy.formTitle": "Flag equipment",
+  "web.flags-copy.flagsCopy.editTitle": "Edit flag",
+  "web.flags-copy.flagsCopy.formIntro":
+    "For equipment with no record in Hum. Someone who adds assets at {site} will add it or dismiss it with a reason. You’ll see which in Your flags.",
+  "web.flags-copy.flagsCopy.editIntro":
+    "You can change your flag while it’s waiting. Whoever handles it sees the latest version.",
+  "web.flags-copy.flagsCopy.name": "Name",
+  "web.flags-copy.flagsCopy.nameHelp":
+    "In your own words: what it is, or what’s written on it.",
+  "web.flags-copy.flagsCopy.nameBlank":
+    "Write what it is, in your own words, so someone can find it.",
+  "web.flags-copy.flagsCopy.nameLong": "Keep it to 200 characters.",
+  "web.flags-copy.flagsCopy.location": "Location",
+  "web.flags-copy.flagsCopy.near": "Found on or near (optional)",
+  "web.flags-copy.flagsCopy.nearNone": "None",
+  "web.flags-copy.flagsCopy.photo": "Photo (optional)",
+  "web.flags-copy.flagsCopy.takePhoto": "Take a photo",
+  "web.flags-copy.flagsCopy.retake": "Retake",
+  "web.flags-copy.flagsCopy.removePhoto": "Remove",
+  "web.flags-copy.flagsCopy.photoBad":
+    "That photo couldn’t be used. Try a JPEG or PNG under 1 MB once shrunk.",
+  "web.flags-copy.flagsCopy.note": "Note (optional)",
+  "web.flags-copy.flagsCopy.noteLong": "Keep the note to 2,000 characters.",
+  "web.flags-copy.flagsCopy.submit": "Flag equipment",
+  "web.flags-copy.flagsCopy.saveChanges": "Save changes",
+  "web.flags-copy.flagsCopy.saving": "Saving…",
+  "web.flags-copy.flagsCopy.cancel": "Cancel",
+  "web.flags-copy.flagsCopy.raised": "Flag sent",
+  "web.flags-copy.flagsCopy.edited": "Flag changed",
+  "web.flags-copy.flagsCopy.youFlagged": "You flagged this on {date}.",
+  "web.flags-copy.flagsCopy.you": "You",
+  "web.flags-copy.flagsCopy.noteDetail": "Note",
+  "web.flags-copy.flagsCopy.whatYouSent": "What you sent",
+  "web.flags-copy.flagsCopy.whyDismissed": "Why it was dismissed",
+  "web.flags-copy.flagsCopy.withdrawnBy": "Withdrawn by {name}",
+  "web.flags-copy.flagsCopy.addedAs": "Added as {join}",
+  "web.flags-copy.flagsCopy.kept":
+    "The flag stays in Hum with this reason. Nothing was deleted.",
+  "web.flags-copy.flagsCopy.editFlag": "Edit flag",
+  "web.flags-copy.flagsCopy.withdrawFlag": "Withdraw flag",
+  "web.flags-copy.flagsCopy.changeHint":
+    "You can change or withdraw it while it’s waiting. A withdrawn flag stays in Hum as dismissed.",
+  "web.flags-copy.flagsCopy.withdrawTitle": "Withdraw this flag?",
+  "web.flags-copy.flagsCopy.withdrawBody":
+    "It shows as dismissed, withdrawn by you. Nothing is deleted, and nobody needs to handle it.",
+  "web.flags-copy.flagsCopy.withdraw": "Withdraw",
+  "web.flags-copy.flagsCopy.withdrawn": "Flag withdrawn",
+  "web.flags-copy.flagsCopy.addFromFlag": "Add asset from this flag",
+  "web.flags-copy.flagsCopy.attach": "Attach to an asset already added",
+  "web.flags-copy.flagsCopy.dismissWithReason": "Dismiss with a reason",
+  "web.flags-copy.flagsCopy.addTitle": "Add asset from this flag",
+  "web.flags-copy.flagsCopy.wherePut": "Where {name} said it is.",
+  "web.flags-copy.flagsCopy.parent": "Parent asset",
+  "web.flags-copy.flagsCopy.parentNone": "No parent",
+  "web.flags-copy.flagsCopy.parentFromFlag":
+    "Found on or near it, from the flag.",
+  "web.flags-copy.flagsCopy.keepPhoto": "Keep the flag’s photo on the asset",
+  "web.flags-copy.flagsCopy.addNote":
+    "You can fill in the type’s fields and score criticality on the asset page once it’s added.",
+  "web.flags-copy.flagsCopy.addFooter":
+    "{name} will see the flag as added, with a link to this asset.",
+  "web.flags-copy.flagsCopy.addAsset": "Add asset",
+  "web.flags-copy.flagsCopy.added": "Asset added from the flag",
+  "web.flags-copy.flagsCopy.dismissTitle": "Dismiss this flag?",
+  "web.flags-copy.flagsCopy.dismissBody":
+    "{name} sees your reason on the flag. The flag is kept with your reason; nothing is deleted.",
+  "web.flags-copy.flagsCopy.reason": "Reason",
+  "web.flags-copy.flagsCopy.reasonPlaceholder":
+    "For example: already in Hum as AST-0388, or not plant equipment.",
+  "web.flags-copy.flagsCopy.reasonBlank":
+    "Write a reason. {name} sees it on the flag.",
+  "web.flags-copy.flagsCopy.reasonLong": "Keep the reason to 500 characters.",
+  "web.flags-copy.flagsCopy.dismissFlag": "Dismiss flag",
+  "web.flags-copy.flagsCopy.dismissed": "Flag dismissed",
+  "web.flags-copy.flagsCopy.attachTitle": "Attach to an asset already added",
+  "web.flags-copy.flagsCopy.attachSearch":
+    "Find any asset at {site} by name or code",
+  "web.flags-copy.flagsCopy.attachHere":
+    "In {location}, where {name} flagged it {n}",
+  "web.flags-copy.flagsCopy.attachElsewhere": "Elsewhere at {site} {n}",
+  "web.flags-copy.flagsCopy.attachedAssetOrigin":
+    "Added {date} from {name}’s flag",
+  "web.flags-copy.flagsCopy.attachNote":
+    "Nothing is merged by itself. Both flags stay on the asset’s activity.",
+  "web.flags-copy.flagsCopy.attachTo": "this asset",
+  "web.flags-copy.flagsCopy.attachTo.2": "Attach to {value}",
+  "web.flags-copy.flagsCopy.attachNone": "No assets match.",
+  "web.flags-copy.flagsCopy.attached": "Flag attached",
+  "web.flags-copy.flagsCopy.needsReview": "1 needs review",
+  "web.flags-copy.flagsCopy.refusedTitle":
+    "Your change to this flag wasn’t applied",
+  "web.flags-copy.flagsCopy.refusedBody":
+    "{name} {what} it at {when}, before your change reached Hum. The first action stands.",
+  "web.flags-copy.flagsCopy.refusedWhat.added": "added",
+  "web.flags-copy.flagsCopy.refusedWhat.dismissed": "dismissed",
+  "web.flags-copy.flagsCopy.refusedAsset": "You added {asset}.",
+  "web.flags-copy.flagsCopy.refusedAssetStays":
+    "The asset stays in Hum. You can attach the flag to it, or leave the flag dismissed.",
+  "web.flags-copy.flagsCopy.attachThis": "it",
+  "web.flags-copy.flagsCopy.attachThis.2": "Attach this flag to {value}",
+  "web.flags-copy.flagsCopy.leaveIt": "Leave it",
+  "web.flags-copy.flagsCopy.assetFlags": "From flags",
+  "web.flags-copy.flagsCopy.assetFlagLine": "Added from {name}’s flag",
+  "web.flags-copy.flagsCopy.assetFlagLine.2": "{name}’s flag attached",
+  "web.flags-copy.flagsCopy.photoAlt": "Photo flagged as {name}",
+  "web.flags-copy.flagsCopy.keptPhotoAlt":
+    "Photo kept on this asset from a flag",
+  "web.flags-copy.flagsCopy.noConnection":
+    "No connection. Try again when you’re back online.",
+  "web.flags-copy.flagErrorText": "They",
+  "web.flags-copy.flagErrorText.2":
+    "Someone acted on this flag first. The first action stands.",
+  "web.flags-copy.flagErrorText.3":
+    "That location is no longer in Hum. Pick another.",
+  "web.flags-copy.flagErrorText.4":
+    "That asset is no longer in Hum. Pick another.",
+  "web.flags-copy.flagErrorText.5": "That didn’t work. Try again.",
+  "web.flags.FlagsUI.AddDialog.body.label.make": "Make",
+  "web.flags.FlagsUI.AddDialog.body.label.model": "Model",
+  "web.flags.FlagsUI.AddDialog.body.label.serial_number": "Serial number",
+  "web.flags.FlagsUI.AddDialog.body.label.installed_on": "Installed",
+  "web.flags.FlagsUI.AddDialog.body.options.label": "Yes",
+  "web.flags.FlagsUI.AddDialog.body.options.label.2": "No",
+  "web.health.fetchHealth.error": "Server answered HTTP {status}",
+  "web.health.summarizeHealth.server": "Checking...",
+  "web.health.summarizeHealth.database": "Checking...",
+  "web.health.summarizeHealth.message": "Checking the Hum server.",
+  "web.health.summarizeHealth.server.2": "Unreachable",
+  "web.health.summarizeHealth.database.2": "Unknown",
+  "web.health.summarizeHealth.message.2":
+    "Hum can't reach its server ({error}). Is pnpm dev running?",
+  "web.health.summarizeHealth.server.3": "Reachable",
+  "web.health.summarizeHealth.database.3": "Reachable ({shortVersion})",
+  "web.health.summarizeHealth.message.3": "Server and database are both up.",
+  "web.health.summarizeHealth.database.4": "Unreachable",
+  "web.health.summarizeHealth.message.4":
+    "The server is up but can't reach the database{value}.",
+  "web.health.shortVersion": "version unknown",
+  "web.hold-reasons-copy.holdReasonsCopy.title": "Hold reasons",
+  "web.hold-reasons-copy.holdReasonsCopy.navLabel": "Hold reasons",
+  "web.hold-reasons-copy.holdReasonsCopy.navHelper":
+    "Reasons offered when putting work on hold",
+  "web.hold-reasons-copy.holdReasonsCopy.scope":
+    "Applies to new holds at {siteName}. Existing holds keep the reason recorded at the time.",
+  "web.hold-reasons-copy.holdReasonsCopy.addLabel": "New hold reason",
+  "web.hold-reasons-copy.holdReasonsCopy.addPlaceholder":
+    "e.g. Waiting for crane",
+  "web.hold-reasons-copy.holdReasonsCopy.addButton": "Add reason",
+  "web.hold-reasons-copy.holdReasonsCopy.activeHeading":
+    "Offered on work orders",
+  "web.hold-reasons-copy.holdReasonsCopy.retiredHeading": "Retired reasons",
+  "web.hold-reasons-copy.holdReasonsCopy.retiredNote":
+    "Retired reasons are not offered for new holds, but stay in history on past work orders.",
+  "web.hold-reasons-copy.holdReasonsCopy.usedCount": "Not used yet",
+  "web.hold-reasons-copy.holdReasonsCopy.usedCount.2": "Used once",
+  "web.hold-reasons-copy.holdReasonsCopy.usedCount.3": "Used {n} times",
+  "web.hold-reasons-copy.holdReasonsCopy.rename": "Rename",
+  "web.hold-reasons-copy.holdReasonsCopy.renameLabel": "Rename {name}",
+  "web.hold-reasons-copy.holdReasonsCopy.saveName": "Save",
+  "web.hold-reasons-copy.holdReasonsCopy.cancelName": "Cancel",
+  "web.hold-reasons-copy.holdReasonsCopy.retire": "Retire",
+  "web.hold-reasons-copy.holdReasonsCopy.restore": "Restore",
+  "web.hold-reasons-copy.holdReasonsCopy.moveUp": "Move {name} up",
+  "web.hold-reasons-copy.holdReasonsCopy.moveDown": "Move {name} down",
+  "web.hold-reasons-copy.holdReasonsCopy.save": "Save changes",
+  "web.hold-reasons-copy.holdReasonsCopy.saving": "Saving…",
+  "web.hold-reasons-copy.holdReasonsCopy.discard": "Discard",
+  "web.hold-reasons-copy.holdReasonsCopy.retry": "Try again",
+  "web.hold-reasons-copy.holdReasonsCopy.savedToast":
+    "Hold reasons saved for {siteName}.",
+  "web.hold-reasons-copy.holdReasonsCopy.loadFailedTitle":
+    "Couldn't load hold reasons",
+  "web.hold-reasons-copy.holdReasonsCopy.loadFailedBody":
+    "Hum didn't answer. Try loading the list again.",
+  "web.hold-reasons-copy.holdReasonsCopy.offlineNote":
+    "No connection. Changing hold reasons needs a connection; the web keeps nothing on this computer.",
+  "web.hold-reasons-copy.holdReasonsCopy.staleError":
+    "Someone else updated hold reasons while you were editing. Reload to see their changes.",
+  "web.hold-reasons-copy.holdReasonsCopy.reload": "Reload list",
+  "web.hold-reasons-copy.holdReasonsCopy.blankError":
+    "Enter a name for every hold reason.",
+  "web.hold-reasons-copy.holdReasonsCopy.tooLongError":
+    "Keep each reason under 120 characters.",
+  "web.hold-reasons-copy.holdReasonsCopy.duplicateError":
+    "Two active hold reasons can't have the same name.",
+  "web.hold-reasons-copy.holdReasonsCopy.noneLiveError":
+    "Keep at least one active hold reason.",
+  "web.hold-reasons-copy.holdReasonsCopy.genericError":
+    "Couldn't save hold reasons. Try again.",
+  "web.hold-reasons-copy.holdReasonsCopy.unsavedTitle":
+    "Discard unsaved changes?",
+  "web.hold-reasons-copy.holdReasonsCopy.unsavedBody":
+    "Your edits to hold reasons haven't been saved yet.",
+  "web.hold-reasons-copy.holdReasonsCopy.keepEditing": "Keep editing",
+  "web.hold-reasons-copy.holdReasonsCopy.discardAndLeave": "Discard changes",
+  "web.hold-reasons.HoldReasonsPage.HoldReasonsPage.title": "No connection",
+  "web.hold-reasons.HoldReasonsPage.HoldReasonsPage": "Loading…",
+  "web.labels-copy.labelsCopy.printOne": "Print QR label",
+  "web.labels-copy.labelsCopy.printMany": "Print QR labels",
+  "web.labels-copy.labelsCopy.title": "Print QR labels",
+  "web.labels-copy.labelsCopy.breadcrumb": "Assets",
+  "web.labels-copy.labelsCopy.pureBw": "Pure B&W preview",
+  "web.labels-copy.labelsCopy.pageOf": "Page {n} of {n2}",
+  "web.labels-copy.labelsCopy.prevPage": "Previous page",
+  "web.labels-copy.labelsCopy.nextPage": "Next page",
+  "web.labels-copy.labelsCopy.openBatch": "Open batch print",
+  "web.labels-copy.labelsCopy.chooseLabels": "Choose labels · {n}",
+  "web.labels-copy.labelsCopy.pickerTitle": "Choose labels",
+  "web.labels-copy.labelsCopy.labelCount": "label",
+  "web.labels-copy.labelsCopy.labelCount.2": "labels",
+  "web.labels-copy.labelsCopy.pickedKinds": "location",
+  "web.labels-copy.labelsCopy.pickedKinds.2": "locations",
+  "web.labels-copy.labelsCopy.pickedKinds.3": "asset",
+  "web.labels-copy.labelsCopy.pickedKinds.4": "assets",
+  "web.labels-copy.labelsCopy.clearShort": "Clear",
+  "web.labels-copy.labelsCopy.copiesLabel": "Copies",
+  "web.labels-copy.labelsCopy.singleNote": "the code",
+  "web.labels-copy.labelsCopy.singleNote.2":
+    "Carries a permanent link so editing {value} or its name never breaks this label. Need many labels?",
+  "web.labels-copy.labelsCopy.pickLocation": "Select {name} ({n})",
+  "web.labels-copy.labelsCopy.close": "Close",
+  "web.labels-copy.labelsCopy.qrCard": "QR label",
+  "web.labels-copy.labelsCopy.permanentLink":
+    "Permanent link. Editing the code or name never breaks printed labels.",
+  "web.labels-copy.labelsCopy.publicRequests": "Public requests",
+  "web.labels-copy.labelsCopy.openRequestLinks": "Open",
+  "web.labels-copy.labelsCopy.openRequestLinksLabel":
+    "Open Settings › Request links",
+  "web.labels-copy.labelsCopy.requestsLine": "Checking this code…",
+  "web.labels-copy.labelsCopy.requestsLine.2":
+    "Couldn’t check this code · See Settings › Request links",
+  "web.labels-copy.labelsCopy.requestsLine.3":
+    "Paused for this code · Resume in Settings › Request links",
+  "web.labels-copy.labelsCopy.requestsLine.4":
+    "Sign-in required at this site · Change in Settings › Request links",
+  "web.labels-copy.labelsCopy.requestsLine.5":
+    "On for this code · Pause in Settings › Request links",
+  "web.labels-copy.labelsCopy.filters.all": "All",
+  "web.labels-copy.labelsCopy.filters.assets": "Assets",
+  "web.labels-copy.labelsCopy.filters.locations": "Locations",
+  "web.labels-copy.labelsCopy.find": "Find location, asset or code",
+  "web.labels-copy.labelsCopy.includeChildren":
+    "Include child assets & locations",
+  "web.labels-copy.labelsCopy.choose": "Choose {name}",
+  "web.labels-copy.labelsCopy.copiesOf": "Copies of {name}",
+  "web.labels-copy.labelsCopy.fewer": "One fewer copy",
+  "web.labels-copy.labelsCopy.more": "One more copy",
+  "web.labels-copy.labelsCopy.selected.kinds": "location",
+  "web.labels-copy.labelsCopy.selected.kinds.2": "locations",
+  "web.labels-copy.labelsCopy.selected.kinds.3": "asset",
+  "web.labels-copy.labelsCopy.selected.kinds.4": "assets",
+  "web.labels-copy.labelsCopy.selected.selected": "{n} selected",
+  "web.labels-copy.labelsCopy.clear": "Clear selection",
+  "web.labels-copy.labelsCopy.noLabels": "No labels selected",
+  "web.labels-copy.labelsCopy.noResults": "No results for “{query}”",
+  "web.labels-copy.labelsCopy.resetSearch": "Reset search",
+  "web.labels-copy.labelsCopy.searchScope":
+    "Search finds names and codes at this site.",
+  "web.labels-copy.labelsCopy.size": "Size",
+  "web.labels-copy.labelsCopy.labelSize": "Label size",
+  "web.labels-copy.labelsCopy.sizes.small.name": "Small sticker",
+  "web.labels-copy.labelsCopy.sizes.small.use":
+    "Thermal: PDF at exact label size",
+  "web.labels-copy.labelsCopy.sizes.standard.name": "Standard label",
+  "web.labels-copy.labelsCopy.sizes.standard.use":
+    "Default plant tag for machines",
+  "web.labels-copy.labelsCopy.sizes.sheet.name": "Office printer sheet",
+  "web.labels-copy.labelsCopy.sizes.sheet.use":
+    "Laser printer, Letter or A4 stock",
+  "web.labels-copy.labelsCopy.rollMeasure.small.metric": "25 × 50 mm",
+  "web.labels-copy.labelsCopy.rollMeasure.small.both": "25 × 50 mm · 1 × 2 in",
+  "web.labels-copy.labelsCopy.rollMeasure.standard.metric": "50 × 75 mm",
+  "web.labels-copy.labelsCopy.rollMeasure.standard.both":
+    "50 × 75 mm · 2 × 3 in",
+  "web.labels-copy.labelsCopy.sheetMeasure.avery_5163":
+    "Avery 5163 · 4 × 2 in · 10 / page",
+  "web.labels-copy.labelsCopy.sheetMeasure.avery_l7173":
+    "Avery L7173 · 99.1 × 57 mm · 10 / page",
+  "web.labels-copy.labelsCopy.sheetRow": "Avery L7173",
+  "web.labels-copy.labelsCopy.sheetRow.2": "Avery 5163",
+  "web.labels-copy.labelsCopy.sheetRow.3": "label",
+  "web.labels-copy.labelsCopy.sheetRow.4": "labels",
+  "web.labels-copy.labelsCopy.bedHeading.small":
+    "Small sticker · 25 × 50 mm · 1 × 2 in · 1 per page",
+  "web.labels-copy.labelsCopy.bedHeading.standard":
+    "Standard label · 50 × 75 mm · 2 × 3 in · 1 per page",
+  "web.labels-copy.labelsCopy.bedHeading.avery_5163":
+    "Avery 5163 · US Letter · 4 × 2 in · 10 per sheet",
+  "web.labels-copy.labelsCopy.bedHeading.avery_l7173":
+    "Avery L7173 · A4 · 99.1 × 57 mm · 10 per sheet",
+  "web.labels-copy.labelsCopy.paperGuides": "Paper & guides",
+  "web.labels-copy.labelsCopy.stockLabel": "Paper stock",
+  "web.labels-copy.labelsCopy.stocks.avery_5163": "5163 · Letter",
+  "web.labels-copy.labelsCopy.stocks.avery_l7173": "L7173 · A4",
+  "web.labels-copy.labelsCopy.stockNote": "metric",
+  "web.labels-copy.labelsCopy.stockNote.2": "US",
+  "web.labels-copy.labelsCopy.stockNote.3":
+    "Picked because your organisation uses {value} units. Avery 5163 on Letter, Avery L7173 on A4; both 10 labels a page.",
+  "web.labels-copy.labelsCopy.cutGuides": "Print cut guides (plain paper)",
+  "web.labels-copy.labelsCopy.printedOnEvery": "Printed on every label",
+  "web.labels-copy.labelsCopy.printedOnEveryBody":
+    "QR code (permanent link), code, and name in pure black and white. Editing a code or name later never breaks printed labels.",
+  "web.labels-copy.labelsCopy.batchTotal": "Batch total",
+  "web.labels-copy.labelsCopy.total": "label",
+  "web.labels-copy.labelsCopy.total.2": "labels",
+  "web.labels-copy.labelsCopy.total.3": "page",
+  "web.labels-copy.labelsCopy.total.4": "pages",
+  "web.labels-copy.labelsCopy.print": "Print 1 label",
+  "web.labels-copy.labelsCopy.print.2": "Print {n} labels",
+  "web.labels-copy.labelsCopy.download": "Download PDF",
+  "web.labels-copy.labelsCopy.preparing": "Preparing PDF…",
+  "web.labels-copy.labelsCopy.tooMany":
+    "That’s more than one PDF can hold. Print fewer labels at a time.",
+  "web.labels-copy.labelsCopy.preview": "Label preview",
+  "web.labels-copy.labelsCopy.problems.no_connection": "label stays",
+  "web.labels-copy.labelsCopy.problems.no_connection.2": "labels stay",
+  "web.labels-copy.labelsCopy.problems.no_connection.3":
+    "No connection. Making the print PDF needs a connection. Your {plural} chosen here. Check Wi‑Fi or the network, then try again.",
+  "web.labels-copy.labelsCopy.problems.failed":
+    "Couldn’t prepare the print sheet",
+  "web.labels-copy.labelsCopy.problems.role_refused":
+    "Your roles at this site no longer let you print QR labels.",
+  "web.labels-copy.labelsCopy.problems.missing":
+    "Some of these records were removed or moved to another site. Choose again.",
+  "web.labels-copy.labelsCopy.problems.signed_out":
+    "You’re signed out. Sign in again to print.",
+  "web.labels-copy.labelsCopy.tryAgain": "Try again",
+  "web.labels-copy.labelsCopy.printed": "label",
+  "web.labels-copy.labelsCopy.printed.2": "labels",
+  "web.labels-copy.labelsCopy.printed.3": "Print PDF for {plural} is open.",
+  "web.labels-copy.labelsCopy.downloaded": "label",
+  "web.labels-copy.labelsCopy.downloaded.2": "labels",
+  "web.labels-copy.labelsCopy.downloaded.3": "PDF for {plural} downloaded.",
+  "web.labels-copy.labelsCopy.editCode": "Edit code",
+  "web.labels-copy.labelsCopy.codeLabel": "Code",
+  "web.labels-copy.labelsCopy.codeHelp":
+    "Letters, numbers and hyphens. Unique at this site.",
+  "web.labels-copy.labelsCopy.save": "Save",
+  "web.labels-copy.labelsCopy.cancel": "Cancel",
+  "web.labels-copy.labelsCopy.codeSaved": "Code changed to {code}.",
+  "web.labels-copy.labelsCopy.codeOffline":
+    "Editing a code needs a connection.",
+  "web.labels-copy.labelsCopy.scan.opened": "Opened from QR scan · {code}",
+  "web.labels-copy.labelsCopy.scan.otherSite": "This label is at {site}",
+  "web.labels-copy.labelsCopy.scan.switchOpen": "Switch to {site} & open",
+  "web.labels-copy.labelsCopy.scan.noAccess":
+    "You don’t have access to this site",
+  "web.labels-copy.labelsCopy.scan.noAccessBody":
+    "This label belongs to a site you’re not part of. Ask an Admin if you need it.",
+  "web.labels-copy.labelsCopy.scan.unknown": "Hum doesn’t know this label yet",
+  "web.labels-copy.labelsCopy.scan.unknownBody":
+    "If it was printed recently on a device with no signal, it opens once that device syncs.",
+  "web.labels-copy.labelsCopy.scan.offline":
+    "No connection. Opening a label needs a connection on the web.",
+  "web.labels-copy.labelsCopy.scan.checking": "Opening label…",
+  "web.labels.LabelChoice.SelectAllLabels.aria-label":
+    "Select all labels in contents",
+  "web.locations-copy.locations": "location",
+  "web.locations-copy.locations.2": "locations",
+  "web.locations-copy.checkNetwork":
+    "Check Wi-Fi or the network, then try again.",
+  "web.locations-copy.locationsCopy.tree": "Tree",
+  "web.locations-copy.locationsCopy.openTree": "Open the location tree",
+  "web.locations-copy.locationsCopy.closeTree": "Close the location tree",
+  "web.locations-copy.locationsCopy.treeLabel": "Locations at {site}",
+  "web.locations-copy.locationsCopy.findLabel": "Find a location",
+  "web.locations-copy.locationsCopy.findPlaceholder": "Find location or code",
+  "web.locations-copy.locationsCopy.searching": "Searching all of {site}",
+  "web.locations-copy.locationsCopy.noResults": "No results for “{query}”",
+  "web.locations-copy.locationsCopy.noResultsHint":
+    "Search finds location names and codes, like LOC-0213.",
+  "web.locations-copy.locationsCopy.resetSearch": "Reset search",
+  "web.locations-copy.locationsCopy.moreMatches":
+    "Showing {shown} of {all} matches. Keep typing to narrow it.",
+  "web.locations-copy.locationsCopy.expand": "Open {name}",
+  "web.locations-copy.locationsCopy.collapse": "Close {name}",
+  "web.locations-copy.locationsCopy.breadcrumb": "Breadcrumb",
+  "web.locations-copy.locationsCopy.location": "Location",
+  "web.locations-copy.locationsCopy.site": "Site",
+  "web.locations-copy.locationsCopy.inside": "{locations} directly inside",
+  "web.locations-copy.locationsCopy.inside.2":
+    "{locations} directly inside · {number} in all",
+  "web.locations-copy.locationsCopy.columns.code": "Code",
+  "web.locations-copy.locationsCopy.columns.name": "Name",
+  "web.locations-copy.locationsCopy.columns.inside": "Inside",
+  "web.locations-copy.locationsCopy.rowActions": "Actions for {name}",
+  "web.locations-copy.locationsCopy.nothingInside":
+    "No locations inside {name} yet.",
+  "web.locations-copy.locationsCopy.emptyTitle": "No locations yet",
+  "web.locations-copy.locationsCopy.emptyBody":
+    "Add the places in this site first, like areas and lines. Locations nest to any depth.",
+  "web.locations-copy.locationsCopy.emptyBodyReadOnly":
+    "No locations have been added to {site} yet.",
+  "web.locations-copy.locationsCopy.addLocation": "Add location",
+  "web.locations-copy.locationsCopy.addInside": "Add location inside {name}",
+  "web.locations-copy.locationsCopy.rename": "Rename",
+  "web.locations-copy.locationsCopy.renameKey": "F2",
+  "web.locations-copy.locationsCopy.move": "Move to another location…",
+  "web.locations-copy.locationsCopy.newLocationName": "New location name",
+  "web.locations-copy.locationsCopy.addHelp":
+    "New location inside {name}. Hum assigns a code when you add the location.",
+  "web.locations-copy.locationsCopy.keysHelpAdd":
+    "Enter to add, Esc to cancel.",
+  "web.locations-copy.locationsCopy.adding": "Adding…",
+  "web.locations-copy.locationsCopy.locationName": "Name of {code}",
+  "web.locations-copy.locationsCopy.renameHelp": "Code {code} stays the same.",
+  "web.locations-copy.locationsCopy.keysHelpRename":
+    "Enter to save, Esc to cancel.",
+  "web.locations-copy.locationsCopy.saveName": "Save name",
+  "web.locations-copy.locationsCopy.saving": "Saving…",
+  "web.locations-copy.locationsCopy.cancel": "Cancel",
+  "web.locations-copy.locationsCopy.moveTitle": "Move {name}",
+  "web.locations-copy.locationsCopy.moveIntro": "Choose where {name} goes.",
+  "web.locations-copy.locationsCopy.moveIntro.2":
+    "Choose where {name} goes. Its {locations} move with it.",
+  "web.locations-copy.locationsCopy.findMoveTarget": "Find a location",
+  "web.locations-copy.locationsCopy.moveTargets": "Places to move to",
+  "web.locations-copy.locationsCopy.nowHere": "Now here",
+  "web.locations-copy.locationsCopy.cannotMoveIntoItself":
+    "Can’t move into itself",
+  "web.locations-copy.locationsCopy.insideItself": "Inside {name}",
+  "web.locations-copy.locationsCopy.afterMove": "After the move",
+  "web.locations-copy.locationsCopy.historyStays": "History stays with {name}.",
+  "web.locations-copy.locationsCopy.moveHere": "Move here",
+  "web.locations-copy.locationsCopy.moveTo": "Move to {name}",
+  "web.locations-copy.locationsCopy.moving": "Moving…",
+  "web.locations-copy.locationsCopy.noMoveMatches":
+    "No locations match “{query}”",
+  "web.locations-copy.locationsCopy.details": "Details",
+  "web.locations-copy.locationsCopy.detailsLabel": "Location details",
+  "web.locations-copy.locationsCopy.rows.code": "Code",
+  "web.locations-copy.locationsCopy.rows.inside": "Inside",
+  "web.locations-copy.locationsCopy.rows.directlyInside":
+    "Locations directly inside",
+  "web.locations-copy.locationsCopy.rows.inAll": "Locations in all",
+  "web.locations-copy.locationsCopy.fullPathHeading": "Full path",
+  "web.locations-copy.locationsCopy.loading": "Loading locations",
+  "web.locations-copy.locationsCopy.loadFailedTitle": "Locations didn’t load",
+  "web.locations-copy.locationsCopy.loadNoConnection":
+    "Locations need a connection to load. {checkNetwork}",
+  "web.locations-copy.locationsCopy.tryAgain": "Try again",
+  "web.locations-copy.locationsCopy.offlineBody":
+    "Adding, renaming and moving need a connection. Nothing is saved on this computer. {checkNetwork}",
+  "web.locations-copy.locationsCopy.noConnection": "No connection.",
+  "web.locations-copy.locationsCopy.addOffline":
+    "Adding a location needs a connection. What you typed stays here. {checkNetwork}",
+  "web.locations-copy.locationsCopy.renameOffline":
+    "Renaming needs a connection. What you typed stays here. {checkNetwork}",
+  "web.locations-copy.locationsCopy.moveOffline":
+    "Moving needs a connection. {checkNetwork}",
+  "web.locations-copy.locationsCopy.refusedBody":
+    "add, rename or move locations",
+  "web.locations-copy.locationsCopy.cycle":
+    "{name} can’t move there: that place is inside {name2} now. Nothing was changed.",
+  "web.locations-copy.locationsCopy.parentGone":
+    "That place was changed by someone else. Nothing was changed. The tree now shows the latest.",
+  "web.locations-copy.locationsCopy.locationGone":
+    "That location was changed by someone else. Nothing was changed. The tree now shows the latest.",
+  "web.locations.AssetDialogs.MoveAssetDialog.intro": "the new location",
+  "web.locations.AssetPicture.AssetPicture.label": "Main photo of {name}",
+  "web.locations.LocationTree.LocationTree.aria-keyshortcuts": "Space",
+  "web.main.Preview.sites.organisation": "Northfield Foods",
+  "web.media-copy.mediaCopy.headingCount": "Photos and recordings · {n}",
+  "web.media-copy.mediaCopy.photo": "Photo {n}",
+  "web.media-copy.mediaCopy.openPhoto": "Open photo {n} full size",
+  "web.media-copy.mediaCopy.recording": "Recording",
+  "web.media-copy.mediaCopy.verifiedAt": "Uploaded and verified {time}",
+  "web.media-copy.mediaCopy.uploading": "Uploading",
+  "web.media-copy.mediaCopy.cleared":
+    "Removed after the time this site keeps recordings.",
+  "web.media-copy.mediaCopy.deletedByAdmin": "Deleted by an admin.",
+  "web.media-copy.mediaCopy.playOnly":
+    "Only the speaker and the site’s Supervisors, Managers and Admins can play this recording.",
+  "web.media-copy.mediaCopy.uploadingTitle.parts": "photo",
+  "web.media-copy.mediaCopy.uploadingTitle.parts.2": "photos",
+  "web.media-copy.mediaCopy.uploadingTitle.parts.3": "recording",
+  "web.media-copy.mediaCopy.uploadingTitle.parts.4": "recordings",
+  "web.media-copy.mediaCopy.uploadingTitle": " and ",
+  "web.media-copy.mediaCopy.uploadingTitle.2": "Uploading {join}",
+  "web.media-copy.mediaCopy.verifiedCount": "file",
+  "web.media-copy.mediaCopy.verifiedCount.2": "files",
+  "web.media-copy.mediaCopy.verifiedCount.3":
+    "{verified} of {total} {value} verified",
+  "web.media-copy.mediaCopy.closeWaits":
+    "Close work order waits until every photo and recording is uploaded and verified, or marked missing.",
+  "web.media-copy.mediaCopy.deleteRecording": "Delete recording…",
+  "web.media-copy.mediaCopy.deleteTitle": "Delete this recording?",
+  "web.media-copy.mediaCopy.deleteIntro":
+    "Hum removes the recording for everyone. The delete stays in the audit trail. It can’t be undone.",
+  "web.media-copy.mediaCopy.keepRecording": "Keep recording",
+  "web.media-copy.mediaCopy.confirmDelete": "Delete recording",
+  "web.media-copy.mediaCopy.deleting": "Deleting…",
+  "web.media-copy.mediaCopy.deleted": "Recording deleted.",
+  "web.media-copy.mediaCopy.deleteRefused":
+    "Your role no longer allows this. Nothing was changed.",
+  "web.media-copy.mediaCopy.deleteFailed":
+    "Hum couldn’t delete this recording. Try again.",
+  "web.media-copy.mediaCopy.noConnection":
+    "No connection. Nothing is deleted until Hum answers; the web keeps nothing on this computer.",
+  "web.media-copy.mediaCopy.markMissing": "Mark missing…",
+  "web.media-copy.mediaCopy.markTitle": "Mark this {kind} missing?",
+  "web.media-copy.mediaCopy.markIntro":
+    "Use this when the file can’t arrive, for example the phone was lost or broken. Nothing is deleted. If it arrives later, Hum attaches it and clears the mark.",
+  "web.media-copy.mediaCopy.reason": "Reason",
+  "web.media-copy.mediaCopy.markReasonHelp":
+    "People who open {code} later will see it.",
+  "web.media-copy.mediaCopy.markReasonBlank":
+    "Give a reason. People who open {code} later will see it.",
+  "web.media-copy.mediaCopy.keepWaiting": "Keep waiting",
+  "web.media-copy.mediaCopy.confirmMark": "Mark missing",
+  "web.media-copy.mediaCopy.marking": "Marking…",
+  "web.media-copy.mediaCopy.marked":
+    "Marked missing. Close no longer waits for it.",
+  "web.media-copy.mediaCopy.missing": "Missing",
+  "web.media-copy.mediaCopy.markedBy":
+    "Marked missing by {name}, {role} · {time}",
+  "web.media-copy.mediaCopy.arrivedAfterMissing":
+    "Arrived after it was marked missing",
+  "web.media-copy.mediaCopy.markRefused":
+    "Your role no longer allows this. Nothing was changed.",
+  "web.media-copy.mediaCopy.markArrived":
+    "The file arrived, so it isn’t missing. Nothing was changed.",
+  "web.media-copy.mediaCopy.markTaken":
+    "Someone else marked it missing first. Nothing was changed.",
+  "web.media-copy.mediaCopy.markLocked":
+    "This work order is closed or cancelled, so its files can’t be marked. Nothing was changed.",
+  "web.media-copy.mediaCopy.markFailed":
+    "Hum couldn’t mark this file missing. Try again.",
+  "web.media-copy.mediaCopy.markNoConnection":
+    "No connection. Nothing is marked until Hum answers; the web keeps nothing on this computer.",
+  "web.nameplate-copy.fields": "field",
+  "web.nameplate-copy.fields.2": "fields",
+  "web.nameplate-copy.notReadBecause.glare": "glare covers it",
+  "web.nameplate-copy.notReadBecause.out_of_focus": "it’s out of focus",
+  "web.nameplate-copy.notReadBecause.cut_off":
+    "it’s cut off at the edge of the photo",
+  "web.nameplate-copy.notReadBecause.worn": "it’s worn away",
+  "web.nameplate-copy.notReadBecause.covered": "something covers it",
+  "web.nameplate-copy.unreadableBecause.out_of_focus":
+    "The plate is out of focus",
+  "web.nameplate-copy.unreadableBecause.glare": "Glare covers the plate",
+  "web.nameplate-copy.unreadableBecause.cut_off":
+    "The plate is cut off at the edge of the photo",
+  "web.nameplate-copy.nameplateCopy.panel": "Nameplate photo",
+  "web.nameplate-copy.nameplateCopy.startTitle": "Start from a nameplate photo",
+  "web.nameplate-copy.nameplateCopy.startBody":
+    "Hum reads the make, model, serial number and ratings, and shows where it read each one. You check them before adding the asset.",
+  "web.nameplate-copy.nameplateCopy.choosePhoto": "Choose photo",
+  "web.nameplate-copy.nameplateCopy.orDrop": "or drop it here",
+  "web.nameplate-copy.nameplateCopy.hint":
+    "Best results: the whole plate, straight on, no glare. JPG, PNG or HEIC.",
+  "web.nameplate-copy.nameplateCopy.noPhoto":
+    "No photo? Fill in the fields yourself. Everything works without one.",
+  "web.nameplate-copy.nameplateCopy.undecodable":
+    "This browser can’t open that photo. Choose a JPG or PNG, or fill in the fields yourself.",
+  "web.nameplate-copy.nameplateCopy.photoAlt": "The nameplate photo",
+  "web.nameplate-copy.nameplateCopy.reading": "Reading the nameplate…",
+  "web.nameplate-copy.nameplateCopy.stopReading": "Stop reading",
+  "web.nameplate-copy.nameplateCopy.readingNote":
+    "Hum needs a connection to read the plate. Usually a few seconds. Keep filling in the form: nothing you type is replaced.",
+  "web.nameplate-copy.nameplateCopy.readNameplate": "Read the nameplate",
+  "web.nameplate-copy.nameplateCopy.readingUnavailable":
+    "This reading is no longer available. Choose the photo again or remove it and add the asset by hand.",
+  "web.nameplate-copy.nameplateCopy.stopped":
+    "Hum stopped reading. Nothing was filled in.",
+  "web.nameplate-copy.nameplateCopy.bannerTitle":
+    "Hum read {fields} from the nameplate photo",
+  "web.nameplate-copy.nameplateCopy.bannerBody":
+    "They’re a proposal, marked AI. Check each against the photo and fix any that’s wrong. Hum adds the asset when you confirm.",
+  "web.nameplate-copy.nameplateCopy.bannerMarked":
+    "None are marked AI now. Review the fields before adding the asset.",
+  "web.nameplate-copy.nameplateCopy.bannerMarked.2": "is",
+  "web.nameplate-copy.nameplateCopy.bannerMarked.3": "are",
+  "web.nameplate-copy.nameplateCopy.bannerMarked.4":
+    "{marked} {value} still marked AI. Check each against the photo and fix any that’s wrong. Hum adds the asset when you confirm.",
+  "web.nameplate-copy.nameplateCopy.clear": "Clear what Hum read",
+  "web.nameplate-copy.nameplateCopy.clearedTitle": "You cleared what Hum read",
+  "web.nameplate-copy.nameplateCopy.clearedBody":
+    "Every field is yours to fill in.",
+  "web.nameplate-copy.nameplateCopy.pairing":
+    "Each number on the photo matches a field. Point at a field to see where Hum read it.",
+  "web.nameplate-copy.nameplateCopy.retake": "Retake",
+  "web.nameplate-copy.nameplateCopy.remove": "Remove",
+  "web.nameplate-copy.nameplateCopy.keepPhoto": "Keep this photo on the asset",
+  "web.nameplate-copy.nameplateCopy.keepPhotoFailed":
+    "The nameplate photo couldn’t be saved. Add it from Documents.",
+  "web.nameplate-copy.nameplateCopy.aiChip": "AI · {n}",
+  "web.nameplate-copy.nameplateCopy.aiChipLabel": "Read by Hum, mark {n}",
+  "web.nameplate-copy.nameplateCopy.notReadChip": "Not read · {n}",
+  "web.nameplate-copy.nameplateCopy.notReadPlaceholder":
+    "Type it from the plate",
+  "web.nameplate-copy.nameplateCopy.notReadHelp":
+    "Hum couldn’t read the {field}: {notReadBecause}. Type it from the plate, or leave it empty.",
+  "web.nameplate-copy.nameplateCopy.editedHelp":
+    "Edited by you. Hum read {read}.",
+  "web.nameplate-copy.nameplateCopy.alsoTitle": "Also on the plate · not added",
+  "web.nameplate-copy.nameplateCopy.alsoBody":
+    "The {type} type has no fields for these. They stay on the photo.",
+  "web.nameplate-copy.nameplateCopy.alsoBody.2":
+    "No field holds these. They stay on the photo.",
+  "web.nameplate-copy.nameplateCopy.confirm": "Confirm and add asset",
+  "web.nameplate-copy.nameplateCopy.confirmNote":
+    "{fields} marked AI. Confirm and add asset accepts them as you see them, in your name. Edit a field and its AI mark goes.",
+  "web.nameplate-copy.nameplateCopy.unreadableTitle":
+    "Hum couldn’t read this photo",
+  "web.nameplate-copy.nameplateCopy.unreadableBody":
+    "{unreadableBecause}, so nothing was filled in. Hum doesn’t guess. Take it again, or fill in the fields yourself.",
+  "web.nameplate-copy.nameplateCopy.noPlateTitle":
+    "Hum couldn’t find a nameplate in this photo",
+  "web.nameplate-copy.nameplateCopy.noPlateBody":
+    "No plate is in view, so nothing was filled in. Hum doesn’t guess. Take it again closer to the plate, or fill in the fields yourself.",
+  "web.nameplate-copy.nameplateCopy.tip":
+    "Tip: the whole plate, straight on, no glare, held still.",
+  "web.nameplate-copy.nameplateCopy.retakePhoto": "Retake photo",
+  "web.nameplate-copy.nameplateCopy.removePhoto": "Remove photo",
+  "web.nameplate-copy.nameplateCopy.nothingRead":
+    "Nothing was read from the photo. Every field is yours to fill in.",
+  "web.nameplate-copy.nameplateCopy.failedTitle":
+    "Hum couldn’t read the photo just now",
+  "web.nameplate-copy.nameplateCopy.failedBody":
+    "Reading didn’t finish, so nothing was filled in. Try again, or fill in the fields from the photo.",
+  "web.nameplate-copy.nameplateCopy.readAgain": "Read again",
+  "web.nameplate-copy.nameplateCopy.aiOffTitle":
+    "Hum doesn’t read photos at {site}",
+  "web.nameplate-copy.nameplateCopy.aiOffBody":
+    "No AI marks, no proposal: everything here is what you typed.",
+  "web.nameplate-copy.nameplateCopy.offlineTitle":
+    "No connection, so Hum can’t read it yet",
+  "web.nameplate-copy.nameplateCopy.offlineBody":
+    "Reading the plate needs a connection. Your photo stays here. When you’re back online, choose Read the nameplate and check what Hum reads. Or fill in the fields from the photo now.",
+  "web.nameplate-copy.nameplateCopy.offlineIntro":
+    "No connection, so Add asset is off. What you type and the photo stay here, and it turns back on when you’re online.",
+  "web.nameplate-keep.NAMEPLATE_DOCUMENT_TITLE": "Nameplate photo",
+  "web.people-copy.refusedAction.open": "add people and give roles",
+  "web.people-copy.refusedAction.roles": "change this person’s roles",
+  "web.people-copy.peopleCopy.peopleAndRoles": "People & roles",
+  "web.people-copy.peopleCopy.filter": "Filter name or email",
+  "web.people-copy.peopleCopy.role": "Role:",
+  "web.people-copy.peopleCopy.access": "Access:",
+  "web.people-copy.peopleCopy.all": "All",
+  "web.people-copy.peopleCopy.accessStates.active": "Active",
+  "web.people-copy.peopleCopy.accessStates.invited": "Invited",
+  "web.people-copy.peopleCopy.accessStates.ended": "Access ended",
+  "web.people-copy.peopleCopy.you": "(you)",
+  "web.people-copy.peopleCopy.everySite": "Every site",
+  "web.people-copy.peopleCopy.linkExpired": "Link expired",
+  "web.people-copy.peopleCopy.peopleAt": "People at {site}",
+  "web.people-copy.peopleCopy.noMatches": "No results for “{query}”",
+  "web.people-copy.peopleCopy.noFilterMatches": "No one matches these filters.",
+  "web.people-copy.peopleCopy.openPeopleTray": "Open people",
+  "web.people-copy.peopleCopy.closePeopleTray": "Close people",
+  "web.people-copy.peopleCopy.loading": "Loading people",
+  "web.people-copy.peopleCopy.addPerson": "Add person",
+  "web.people-copy.peopleCopy.rolesBySite": "Roles by site",
+  "web.people-copy.peopleCopy.moreThanOne":
+    "A person can hold more than one role at a site",
+  "web.people-copy.peopleCopy.getsAfterPassword":
+    "{first} gets these after setting a password",
+  "web.people-copy.peopleCopy.companyRole": "Company-level role",
+  "web.people-copy.peopleCopy.appliesEverywhere": "Applies at every site",
+  "web.people-copy.peopleCopy.none": "None",
+  "web.people-copy.peopleCopy.inherited": "{role} · company",
+  "web.people-copy.peopleCopy.changeRoles": "Change",
+  "web.people-copy.peopleCopy.changeRolesAt": "Change roles at {site}",
+  "web.people-copy.peopleCopy.changeCompanyRole": "Change company-level role",
+  "web.people-copy.peopleCopy.companyRoleAside": "One role, at every site",
+  "web.people-copy.peopleCopy.noCompanyRole": "No company-level role",
+  "web.people-copy.peopleCopy.saveRoles": "Save roles",
+  "web.people-copy.peopleCopy.removeSiteRoles": "Remove site roles",
+  "web.people-copy.peopleCopy.companyRoleStillApplies":
+    "The company-level role still applies at this site.",
+  "web.people-copy.peopleCopy.staleRoles":
+    "Someone changed these roles while the editor was open. Review the current roles before saving again.",
+  "web.people-copy.peopleCopy.rolesChanged": "{first}’s roles changed",
+  "web.people-copy.peopleCopy.rolesOffline":
+    "Roles change when this computer reconnects.",
+  "web.people-copy.peopleCopy.lastAdmin":
+    "Hum needs at least one company-level Admin. Give someone else Admin first.",
+  "web.people-copy.peopleCopy.canDoAt": "What {first} can do at {site}",
+  "web.people-copy.peopleCopy.may": "May",
+  "web.people-copy.peopleCopy.mayNot": "May not",
+  "web.people-copy.peopleCopy.signInAndAccess": "Sign-in and access",
+  "web.people-copy.peopleCopy.forgottenPassword": "Forgotten password",
+  "web.people-copy.peopleCopy.forgottenHelp":
+    "Copy a reset link and send it to {first} yourself.",
+  "web.people-copy.peopleCopy.copyResetLink": "Copy reset link",
+  "web.people-copy.peopleCopy.endAccess": "End access",
+  "web.people-copy.peopleCopy.endActiveHelp":
+    "Signs {first} out on every device. Work and history stay.",
+  "web.people-copy.peopleCopy.endInvitedHelp":
+    "{first} can’t join with any link. The record and history stay.",
+  "web.people-copy.peopleCopy.accessOffline":
+    "Reset links and ending access come back when this computer reconnects.",
+  "web.people-copy.peopleCopy.lockedOffline":
+    "Unlocking, reset links and ending access come back when this computer reconnects.",
+  "web.people-copy.peopleCopy.lockedUntil": "Sign-in locked until {time}",
+  "web.people-copy.peopleCopy.lockedBody":
+    "Too many wrong passwords. It unlocks by itself at {time}.",
+  "web.people-copy.peopleCopy.lockedBadge": "Locked",
+  "web.people-copy.peopleCopy.unlockNow": "Unlock now",
+  "web.people-copy.peopleCopy.unlockSooner":
+    "An Admin for all of {first}’s sites can unlock it sooner.",
+  "web.people-copy.peopleCopy.onlyAdminForAll":
+    "Only an Admin for all of {first}’s sites can copy {first2} a reset link, unlock sign-in or end access.",
+  "web.people-copy.peopleCopy.canSignInAgain": "{first} can sign in again.",
+  "web.people-copy.peopleCopy.copied": "Copied",
+  "web.people-copy.peopleCopy.copyFailed":
+    "Copy the link below and send it yourself.",
+  "web.people-copy.peopleCopy.inviteExpiredTitle":
+    "{first}’s invite link expired on {day}",
+  "web.people-copy.peopleCopy.inviteExpiredBody":
+    "{first} hasn’t set a password yet. Invite links work once, for 7 days. Copy a new link and send it to {first2} yourself. The old link stops working.",
+  "web.people-copy.peopleCopy.inviteLiveTitle":
+    "{first}’s invite link works until {day}",
+  "web.people-copy.peopleCopy.inviteLiveBody":
+    "{first} hasn’t set a password yet. Copy a new link if the first one is lost, and send it to {first2} yourself. The old link stops working.",
+  "web.people-copy.peopleCopy.copyNewInviteLink": "Copy new invite link",
+  "web.people-copy.peopleCopy.newInviteHelp":
+    "The new link works once, for 7 days.",
+  "web.people-copy.peopleCopy.endTitle": "End {name}’s access?",
+  "web.people-copy.peopleCopy.endBody":
+    "{first} is signed out everywhere: at once on devices that are online, the next time the others connect. Unsynced work stays on the phone. {first2}’s work and history stay.",
+  "web.people-copy.peopleCopy.rolesThatEnd": "Roles that end",
+  "web.people-copy.peopleCopy.keepAccess": "Keep access",
+  "web.people-copy.peopleCopy.accessEndedOn": "Access ended {day}",
+  "web.people-copy.peopleCopy.endedBy":
+    "{by} ended it. {first}’s work orders, readings and history stay in Hum.",
+  "web.people-copy.peopleCopy.endedStays":
+    "{first}’s work orders, readings and history stay in Hum.",
+  "web.people-copy.peopleCopy.rolesHad": "Roles {first} had",
+  "web.people-copy.peopleCopy.restoredWithAccess": "Restored with access",
+  "web.people-copy.peopleCopy.changeAfterRestoring":
+    "You can change {first}’s roles after restoring.",
+  "web.people-copy.peopleCopy.restoreAccess": "Restore access",
+  "web.people-copy.peopleCopy.restoreHelp":
+    "{first} sets a new password from a reset link you copy next",
+  "web.people-copy.peopleCopy.addIntro":
+    "You’ll get an invite link to copy and send. They set their own password.",
+  "web.people-copy.peopleCopy.fullName": "Full name",
+  "web.people-copy.peopleCopy.email": "Email",
+  "web.people-copy.peopleCopy.site": "Site",
+  "web.people-copy.peopleCopy.rolesAt": "Roles at {site}",
+  "web.people-copy.peopleCopy.pickOneOrMore": "Pick one or more",
+  "web.people-copy.peopleCopy.giveAnotherSite": "Give a role at another site",
+  "web.people-copy.peopleCopy.giveCompanyRole": "Give a company-level role",
+  "web.people-copy.peopleCopy.pickOne": "Pick one",
+  "web.people-copy.peopleCopy.remove": "Remove",
+  "web.people-copy.peopleCopy.cancel": "Cancel",
+  "web.people-copy.peopleCopy.adding": "Adding…",
+  "web.people-copy.peopleCopy.takenTitle": "This email belongs to {name}",
+  "web.people-copy.peopleCopy.takenEnded": "{role} · Access ended {day}",
+  "web.people-copy.peopleCopy.takenEnded.2": "Access ended {day}",
+  "web.people-copy.peopleCopy.takenBody":
+    "One email is one person at {organisation}. Restore {first}’s access instead of adding a second person. {first2}’s work and history are still here.",
+  "web.people-copy.peopleCopy.restoreThem": "Restore {first}’s access",
+  "web.people-copy.peopleCopy.sameRoles":
+    "{first} comes back with the same roles",
+  "web.people-copy.peopleCopy.restoring": "Restoring…",
+  "web.people-copy.peopleCopy.alreadyHere": "{name} is already here",
+  "web.people-copy.peopleCopy.openPage": "Open {first}’s page",
+  "web.people-copy.peopleCopy.emailTaken":
+    "This email belongs to someone at {organisation}.",
+  "web.people-copy.peopleCopy.isAdded": "{name} is added",
+  "web.people-copy.peopleCopy.roleAtSite": "{roles} at {site}",
+  "web.people-copy.peopleCopy.roleEverySite": "{role} at every site",
+  "web.people-copy.peopleCopy.sendInvite": "Send {first} this invite link",
+  "web.people-copy.peopleCopy.sendInviteBody":
+    "Send it yourself by message or email. {first} opens it, sets a password and signs in.",
+  "web.people-copy.peopleCopy.copyInviteLink": "Copy invite link",
+  "web.people-copy.peopleCopy.inviteHelp":
+    "The link works once, for 7 days. Hum emails invites itself once this site has a mail service set up.",
+  "web.people-copy.peopleCopy.sendReset": "Send {first} this reset link",
+  "web.people-copy.peopleCopy.sendResetBody":
+    "Send it yourself by message or email. {first} opens it, sets a new password and signs in.",
+  "web.people-copy.peopleCopy.resetHelp": "The link works once, for 24 hours.",
+  "web.people-copy.peopleCopy.addAnother": "Add another person",
+  "web.people-copy.peopleCopy.onlyYouTitle": "Only you are here so far",
+  "web.people-copy.peopleCopy.onlyYouBody":
+    "Add the people who work at {site}. You give each person a role at each site, then copy an invite link for them. They open it and set a password.",
+  "web.people-copy.peopleCopy.onlyYouSteps":
+    "Add a person with their name and email",
+  "web.people-copy.peopleCopy.onlyYouSteps.2":
+    "Pick their roles at this site. A person can hold more than one.",
+  "web.people-copy.peopleCopy.onlyYouSteps.3":
+    "Copy the invite link and send it to them yourself",
+  "web.people-copy.peopleCopy.offlineTitle": "No connection",
+  "web.people-copy.peopleCopy.offlineSaved":
+    "People and roles change only with a connection. This is what was saved on this computer at {time}.",
+  "web.people-copy.peopleCopy.offlineChange":
+    "People and roles change only with a connection.",
+  "web.people-copy.peopleCopy.loadNoConnection":
+    "People need a connection to load. Check Wi-Fi or the network, then try again.",
+  "web.people-copy.peopleCopy.tryAgain": "Try again",
+  "web.people-copy.peopleCopy.refusedTitle": "Your roles changed",
+  "web.people-copy.peopleCopy.refusedBody":
+    "Your roles at {site} no longer let you {action}. Nothing was changed. This screen now shows what you can do.",
+  "web.people-copy.peopleCopy.ok": "OK",
+  "web.people-copy.blank.name": "Enter their full name.",
+  "web.people-copy.blank.email": "Enter their email.",
+  "web.people-copy.problems.no_role": "Pick at least one role.",
+  "web.people-copy.problems.bad_role": "Pick roles from the list.",
+  "web.people-copy.problems.duplicate_site": "Pick each site once.",
+  "web.planner-week-copy.plannerWeekCopy.title": "Planner’s week",
+  "web.planner-week-copy.plannerWeekCopy.tabLabel": "Planner’s week",
+  "web.planner-week-copy.plannerWeekCopy.siteTime":
+    "{siteName} · Site time, {zone}",
+  "web.planner-week-copy.plannerWeekCopy.prevWeek": "Previous week",
+  "web.planner-week-copy.plannerWeekCopy.nextWeek": "Next week",
+  "web.planner-week-copy.plannerWeekCopy.today": "This week",
+  "web.planner-week-copy.plannerWeekCopy.plannedAvailable":
+    "Planned / available",
+  "web.planner-week-copy.plannerWeekCopy.crewsCount": "crew",
+  "web.planner-week-copy.plannerWeekCopy.crewsCount.2": "crews",
+  "web.planner-week-copy.plannerWeekCopy.allCrews": "All crews",
+  "web.planner-week-copy.plannerWeekCopy.allShifts": "All shifts",
+  "web.planner-week-copy.plannerWeekCopy.crewFilterLabel": "Filter by crew",
+  "web.planner-week-copy.plannerWeekCopy.shiftFilterLabel": "Filter by shift",
+  "web.planner-week-copy.plannerWeekCopy.backlogTitle": "Backlog",
+  "web.planner-week-copy.plannerWeekCopy.closeBacklog": "Close backlog",
+  "web.planner-week-copy.plannerWeekCopy.backlogToggle": "Backlog {countText}",
+  "web.planner-week-copy.plannerWeekCopy.backlogSearch": "Search backlog…",
+  "web.planner-week-copy.plannerWeekCopy.backlogFilterAll": "All",
+  "web.planner-week-copy.plannerWeekCopy.backlogFilterReady": "Ready",
+  "web.planner-week-copy.plannerWeekCopy.backlogFilterNotReady": "Not ready",
+  "web.planner-week-copy.plannerWeekCopy.resetSearch": "Reset search",
+  "web.planner-week-copy.plannerWeekCopy.noBacklogTitle": "Backlog is clear",
+  "web.planner-week-copy.plannerWeekCopy.noBacklogBody":
+    "All open work orders are already placed or in progress.",
+  "web.planner-week-copy.plannerWeekCopy.noFilteredBacklogTitle":
+    "No matching work orders",
+  "web.planner-week-copy.plannerWeekCopy.noFilteredBacklogBody":
+    "Try clearing your search or readiness filter.",
+  "web.planner-week-copy.plannerWeekCopy.emptyWeekTitle":
+    "No crews or shifts set up yet",
+  "web.planner-week-copy.plannerWeekCopy.emptyWeekBody":
+    "Set up shifts and crews in Settings so work orders can be scheduled onto the week.",
+  "web.planner-week-copy.plannerWeekCopy.openCrewsAndShifts":
+    "Crews and shifts",
+  "web.planner-week-copy.plannerWeekCopy.crewHeaderTitle": "Crew within shift",
+  "web.planner-week-copy.plannerWeekCopy.crewHeaderSub": "Site-local time",
+  "web.planner-week-copy.plannerWeekCopy.capacityLegend":
+    "Capacity · Planned / available",
+  "web.planner-week-copy.plannerWeekCopy.offShift": "Off shift",
+  "web.planner-week-copy.plannerWeekCopy.offShiftCrews": "Off shift",
+  "web.planner-week-copy.plannerWeekCopy.notReady": "Not ready",
+  "web.planner-week-copy.plannerWeekCopy.chooseShift": "Choose shift",
+  "web.planner-week-copy.plannerWeekCopy.planWorkOrder": "Plan work order",
+  "web.planner-week-copy.plannerWeekCopy.openWorkOrder": "Open work order",
+  "web.planner-week-copy.plannerWeekCopy.reschedule": "Reschedule",
+  "web.planner-week-copy.plannerWeekCopy.groupedPms":
+    "{countText} PMs · Grouped",
+  "web.planner-week-copy.plannerWeekCopy.groupedDialogTitle":
+    "Grouped PMs · {assetLabel}",
+  "web.planner-week-copy.plannerWeekCopy.groupedDialogBody":
+    "Same-asset preventive work orders due on this shift stay separate records.",
+  "web.planner-week-copy.plannerWeekCopy.readOnlyHint":
+    "Only the planner schedules work orders.",
+  "web.planner-week-copy.plannerWeekCopy.offlineBanner":
+    "No connection. Showing saved week from {loadedAt}. Scheduling needs a connection.",
+  "web.planner-week-copy.plannerWeekCopy.offlineBanner.2":
+    "No connection. Showing saved week read-only. Scheduling needs a connection.",
+  "web.planner-week-copy.plannerWeekCopy.tryAgain": "Try again",
+  "web.planner-week-copy.plannerWeekCopy.loadFailedTitle":
+    "Couldn’t load the planner’s week",
+  "web.planner-week-copy.plannerWeekCopy.loadFailedBody":
+    "Check your connection and try again.",
+  "web.planner-week-copy.plannerWeekCopy.roleChanged": "Your roles changed.",
+  "web.planner-week-copy.plannerWeekCopy.placementTitle": "Schedule {code}",
+  "web.planner-week-copy.plannerWeekCopy.placementPlanTitle":
+    "Plan {code} first",
+  "web.planner-week-copy.plannerWeekCopy.placementApprovedNote":
+    "Only Planned work can enter the schedule. Save this work order as Planned first, then confirm its shift.",
+  "web.planner-week-copy.plannerWeekCopy.saveAsPlanned": "Save as Planned",
+  "web.planner-week-copy.plannerWeekCopy.confirmSchedule": "Confirm schedule",
+  "web.planner-week-copy.plannerWeekCopy.cancel": "Cancel",
+  "web.planner-week-copy.plannerWeekCopy.dayLabel": "Day",
+  "web.planner-week-copy.plannerWeekCopy.shiftLabel": "Shift",
+  "web.planner-week-copy.plannerWeekCopy.crewLabel": "Crew",
+  "web.planner-week-copy.plannerWeekCopy.noCrew": "No crew",
+  "web.planner-week-copy.plannerWeekCopy.leadLabel": "Lead",
+  "web.planner-week-copy.plannerWeekCopy.noLead": "No lead yet",
+  "web.planner-week-copy.plannerWeekCopy.startTimeLabel":
+    "Start time (optional)",
+  "web.planner-week-copy.plannerWeekCopy.capacityPreviewLabel":
+    "Shift capacity",
+  "web.planner-week-copy.plannerWeekCopy.readinessWarningTitle":
+    "Not ready yet",
+  "web.planner-week-copy.plannerWeekCopy.readinessPermitNote":
+    "Permit or lockout is not met. You can schedule it now, but starting work stays blocked until a person marks it met.",
+  "web.planner-week-copy.plannerWeekCopy.readinessOtherNote":
+    "Starting work will show a warning naming the unmet checks.",
+  "web.planner-week-copy.plannerWeekCopy.offShiftDropTitle":
+    "Cannot drop on an off-shift cell",
+  "web.planner-week-copy.plannerWeekCopy.availableShiftsPrompt":
+    "Working shifts on this day:",
+  "web.planner-week-copy.plannerWeekCopy.pickWorkingShift":
+    "Place on {shiftName} ({hours})",
+  "web.planner-week-copy.plannerWeekCopy.dismiss": "Dismiss",
+  "web.planner-week-copy.plannerWeekCopy.scheduledToast":
+    "Scheduled {code} for {day} · {shift}.",
+  "web.planner-week-copy.plannerWeekCopy.movedToast":
+    "Moved {code} to {day} · {shift}.",
+  "web.planner-week-copy.plannerWeekCopy.plannedToast":
+    "Saved {code} as Planned.",
+  "web.planner-week-copy.plannerWeekCopy.saveFailed":
+    "Hum couldn’t save this placement. Try again.",
+  "web.planner-week-copy.plannerWeekCopy.versionChanged":
+    "Someone changed this work order since you opened it. Close and try again.",
+  "web.planner.PlannerWeekPage.PlannerWeekPage.backlogPanel":
+    "{length} · {formatHours} h",
+  "web.planner.PlannerWeekPage.PlannerWeekPage.backlogPanel.2":
+    "Backlog filter",
+  "web.planner.PlannerWeekPage.PlannerWeekPage.backlogPanel.3":
+    "{formatHours} h",
+  "web.planner.PlannerWeekPage.PlannerWeekPage.aria-label":
+    "Week capacity summary",
+  "web.planner.PlannerWeekPage.PlannerWeekPage.aria-label.2": "Day agenda",
+  "web.planner.PlannerWeekPage.PlannerWeekPage": "Days of week",
+  "web.planner.PlannerWeekPage.PlannerWeekPage.2": "{formatHours} h",
+  "web.planner.PlannerWeekPage.PlannerWeekPage.3":
+    "{backlogTitle} · {length} · {formatHours} h",
+  "web.planner.PlannerWeekPage.PlannerWeekPage.4":
+    "{formatHours} h · {workOrderStatusLabels}",
+  "web.priority-copy.priorityCopy.priority": "Priority",
+  "web.priority-copy.priorityCopy.trayHelp":
+    "Priority table and target finish times",
+  "web.priority-copy.priorityCopy.tableTitle": "Priority table",
+  "web.priority-copy.priorityCopy.targetsTitle": "Target finish times",
+  "web.priority-copy.priorityCopy.targetsRow": "Target finish times",
+  "web.priority-copy.priorityCopy.scope":
+    "Changes apply to new work orders at {site}. Existing work orders keep their priority and Finish by.",
+  "web.priority-copy.priorityCopy.tableIntro":
+    "Hum reads the asset’s criticality and the urgency someone picks. An unscored asset, or a location with no asset, counts as Crit C.",
+  "web.priority-copy.priorityCopy.targetsIntro":
+    "How long each priority has to finish, counted from when the work order is created.",
+  "web.priority-copy.priorityCopy.urgency": "Urgency",
+  "web.priority-copy.priorityCopy.crit": "Crit {level}",
+  "web.priority-copy.priorityCopy.cellLabel": "{urgency} urgency, Crit {level}",
+  "web.priority-copy.priorityCopy.finishWithin": "Priority {p} finish within",
+  "web.priority-copy.priorityCopy.hours": "Hours",
+  "web.priority-copy.priorityCopy.days": "Days",
+  "web.priority-copy.priorityCopy.unit": "Priority {p} unit",
+  "web.priority-copy.priorityCopy.notWhole":
+    "Give a whole number above 0, like 4 or 24.",
+  "web.priority-copy.priorityCopy.tooLong": "Keep it to 365 days or less.",
+  "web.priority-copy.priorityCopy.fixTargets":
+    "Fix the target finish times before saving.",
+  "web.priority-copy.priorityCopy.saveChanges": "Save changes",
+  "web.priority-copy.priorityCopy.saving": "Saving…",
+  "web.priority-copy.priorityCopy.discard": "Discard",
+  "web.priority-copy.priorityCopy.saved": "Priority settings saved for {site}.",
+  "web.priority-copy.priorityCopy.loading": "Loading priority settings",
+  "web.priority-copy.priorityCopy.loadFailed":
+    "Couldn’t load priority settings",
+  "web.priority-copy.priorityCopy.tryAgain": "Try again",
+  "web.priority-copy.priorityCopy.noConnection": "No connection",
+  "web.priority-copy.priorityCopy.offlineBody":
+    "Connect to change priority settings. You can still read them here.",
+  "web.priority-copy.priorityCopy.serverError":
+    "Hum couldn’t save that. Try again.",
+  "web.priority-copy.priorityCopy.refusedTitle": "Your role changed",
+  "web.priority-copy.priorityCopy.refusedBody":
+    "You no longer manage priority settings at {site}. Ask an Admin there if you need access.",
+  "web.priority-copy.priorityCopy.staleBody":
+    "Another Admin changed these settings. Hum shows their values, with your changes on top. Review them, then save again.",
+  "web.priority-copy.priorityCopy.leaveTitle": "Leave without saving?",
+  "web.priority-copy.priorityCopy.leaveIntro":
+    "Your changes to priority at {site} aren’t saved. Leaving discards them.",
+  "web.priority-copy.priorityCopy.keepEditing": "Keep editing",
+  "web.priority-copy.priorityCopy.leave": "Discard and leave",
+  "web.priority.PrioritySettingsPage.TablePage.cell": "Priority {p}",
+  "web.readiness-copy.readinessCopy.heading": "Readiness",
+  "web.readiness-copy.readinessCopy.ready": "Ready",
+  "web.readiness-copy.readinessCopy.notReady": "Not ready",
+  "web.readiness-copy.readinessCopy.notChecked":
+    "Not checked once work is Complete",
+  "web.readiness-copy.readinessCopy.none": "No readiness checks apply.",
+  "web.readiness-copy.readinessCopy.met": "Met",
+  "web.readiness-copy.readinessCopy.notMet": "Not met",
+  "web.readiness-copy.readinessCopy.metBy": "Met by {name}, {role} · {time}",
+  "web.readiness-copy.readinessCopy.setBackBy":
+    "Set back to not met by {name}, {role} · {time}",
+  "web.readiness-copy.readinessCopy.addedBy":
+    "Added by {name}, {role} · {time}",
+  "web.readiness-copy.readinessCopy.markMet": "Mark met",
+  "web.readiness-copy.readinessCopy.setBack": "Set back to not met",
+  "web.readiness-copy.readinessCopy.choose": "Choose checks…",
+  "web.readiness-copy.readinessCopy.chooseTitle": "Readiness checks for {code}",
+  "web.readiness-copy.readinessCopy.chooseIntro":
+    "Tick the checks this work order needs before it starts. Nothing applies until you tick it.",
+  "web.readiness-copy.readinessCopy.chooseLegend": "Checks that apply",
+  "web.readiness-copy.readinessCopy.saveChecks": "Save checks",
+  "web.readiness-copy.readinessCopy.saving": "Saving…",
+  "web.readiness-copy.readinessCopy.cancel": "Cancel",
+  "web.readiness-copy.readinessCopy.checksSaved":
+    "Readiness checks saved on {code}.",
+  "web.readiness-copy.readinessCopy.setBackTitle":
+    "Set {check} back to not met?",
+  "web.readiness-copy.readinessCopy.setBackIntro":
+    "{code} shows Not ready until someone marks it met again.",
+  "web.readiness-copy.readinessCopy.note": "Note (optional)",
+  "web.readiness-copy.readinessCopy.noteHelp":
+    "Say why, so the next person knows.",
+  "web.readiness-copy.readinessCopy.noteLong":
+    "Keep the note to 500 characters.",
+  "web.readiness-copy.readinessCopy.confirmSetBack": "Set back to not met",
+  "web.readiness-copy.readinessCopy.markedMet": "{check} marked met.",
+  "web.readiness-copy.readinessCopy.setBackDone":
+    "{check} set back to not met.",
+  "web.readiness-copy.readinessCopy.startTitle":
+    "Start {code} while not ready?",
+  "web.readiness-copy.readinessCopy.startWarn":
+    "These checks aren’t met: {checks}. You can still start it.",
+  "web.readiness-copy.readinessCopy.startAnyway": "Start anyway",
+  "web.readiness-copy.readinessCopy.dontStart": "Don’t start",
+  "web.readiness-copy.readinessCopy.startHeldTitle": "{code} can’t start yet",
+  "web.readiness-copy.readinessCopy.startHeld": " Also not met: {others}.",
+  "web.readiness-copy.readinessCopy.startHeld.2":
+    "Permit or lockout isn’t met. A person must meet it before work starts.{value}",
+  "web.readiness-copy.readinessCopy.close": "Close",
+  "web.readiness-copy.readinessCopy.started": "{code} started.",
+  "web.readiness-copy.readinessCopy.refused.work_order_permit_not_met":
+    "{code} can’t start until Permit or lockout is met. Nothing was changed.",
+  "web.readiness-copy.readinessCopy.refused.work_order_readiness_not_applicable":
+    "That check no longer applies to {code}. Nothing was changed.",
+  "web.readiness-copy.readinessCopy.refused.work_order_readiness_choice_status":
+    "Checks on {code} can only be chosen before work starts. Nothing was changed.",
+  "web.readiness-copy.readinessCopy.refused.work_order_readiness_not_assigned":
+    "Only the people on {code}, a team lead, planner or supervisor mark Permit or lockout. Nothing was changed.",
+  "web.readiness-copy.readinessCopy.noConnection":
+    "No connection. Readiness changes need Hum.",
+  "web.request-links-copy.requestLinksCopy.requestLinks": "Request links",
+  "web.request-links-copy.requestLinksCopy.scope":
+    "Changes apply to new requests at {site}. Requests already sent keep going.",
+  "web.request-links-copy.requestLinksCopy.requireSignIn": "Require sign-in",
+  "web.request-links-copy.requestLinksCopy.requireSignInDetail":
+    "Only this site’s people can send a request. Anyone else who scans a label is asked to sign in.",
+  "web.request-links-copy.requestLinksCopy.limits": "Limits",
+  "web.request-links-copy.requestLinksCopy.perCode":
+    "Requests per QR code an hour",
+  "web.request-links-copy.requestLinksCopy.perDevice":
+    "Requests per device an hour",
+  "web.request-links-copy.requestLinksCopy.photos": "Photos per request",
+  "web.request-links-copy.requestLinksCopy.range": "{min} to {max}",
+  "web.request-links-copy.requestLinksCopy.whole": "Enter a whole number.",
+  "web.request-links-copy.requestLinksCopy.outOfRange":
+    "Enter a number from {min} to {max}.",
+  "web.request-links-copy.requestLinksCopy.save": "Save changes",
+  "web.request-links-copy.requestLinksCopy.saving": "Saving…",
+  "web.request-links-copy.requestLinksCopy.discard": "Discard",
+  "web.request-links-copy.requestLinksCopy.saved":
+    "Request links saved for {site}.",
+  "web.request-links-copy.requestLinksCopy.qrCodes": "QR codes",
+  "web.request-links-copy.requestLinksCopy.codeCounts":
+    "{active} active · {paused} paused",
+  "web.request-links-copy.requestLinksCopy.noCodes":
+    "No QR codes at this site yet.",
+  "web.request-links-copy.requestLinksCopy.active": "Active",
+  "web.request-links-copy.requestLinksCopy.paused": "Paused",
+  "web.request-links-copy.requestLinksCopy.pause": "Pause",
+  "web.request-links-copy.requestLinksCopy.resume": "Resume",
+  "web.request-links-copy.requestLinksCopy.pauseRow": "Pause {name}",
+  "web.request-links-copy.requestLinksCopy.resumeRow": "Resume {name}",
+  "web.request-links-copy.requestLinksCopy.pauseTitle":
+    "Pause requests from {name}?",
+  "web.request-links-copy.requestLinksCopy.pauseBody":
+    "People who scan this label can’t send a request until you resume it. The label still opens the record for this site’s people.",
+  "web.request-links-copy.requestLinksCopy.resumeTitle":
+    "Resume requests from {name}?",
+  "web.request-links-copy.requestLinksCopy.resumeBody":
+    "Anyone who scans this label can send a request again, within this site’s limits.",
+  "web.request-links-copy.requestLinksCopy.confirmPause": "Pause label",
+  "web.request-links-copy.requestLinksCopy.confirmResume": "Resume label",
+  "web.request-links-copy.requestLinksCopy.cancel": "Cancel",
+  "web.request-links-copy.requestLinksCopy.pausedToast":
+    "Requests from {name} paused.",
+  "web.request-links-copy.requestLinksCopy.resumedToast":
+    "Requests from {name} resumed.",
+  "web.request-links-copy.requestLinksCopy.leaveTitle":
+    "Discard unsaved changes?",
+  "web.request-links-copy.requestLinksCopy.leaveBody":
+    "Your changes to request links aren’t saved.",
+  "web.request-links-copy.requestLinksCopy.keepEditing": "Keep editing",
+  "web.request-links-copy.requestLinksCopy.loading": "Loading request links",
+  "web.request-links-copy.requestLinksCopy.loadFailed":
+    "Couldn’t load request links",
+  "web.request-links-copy.requestLinksCopy.tryAgain": "Try again",
+  "web.request-links-copy.requestLinksCopy.noConnection": "No connection",
+  "web.request-links-copy.requestLinksCopy.offlineBody":
+    "Connect to change request links. You can still read them here.",
+  "web.request-links-copy.requestLinksCopy.serverError":
+    "Hum couldn’t save that. Try again.",
+  "web.request-links-copy.requestLinksCopy.refusedTitle": "Your role changed",
+  "web.request-links-copy.requestLinksCopy.refusedBody":
+    "You no longer manage request links at {site}. Ask an Admin there if you need access.",
+  "web.requests-copy.count": "{one}s",
+  "web.requests-copy.uploadedText": "{toFixed} / {toFixed2} MB",
+  "web.requests-copy.requestsCopy.hum": "Hum",
+  "web.requests-copy.requestsCopy.noAccount": "No account needed",
+  "web.requests-copy.requestsCopy.title": "Report a problem",
+  "web.requests-copy.requestsCopy.steps": "Say what’s wrong",
+  "web.requests-copy.requestsCopy.steps.2": "Add a photo if you can",
+  "web.requests-copy.requestsCopy.steps.3": "Keep the link to follow it",
+  "web.requests-copy.requestsCopy.addPhoto": "Add photo",
+  "web.requests-copy.requestsCopy.photoCount": "{n} of {limit}",
+  "web.requests-copy.requestsCopy.removePhoto": "Remove {name}",
+  "web.requests-copy.requestsCopy.preparingPhoto": "Getting the photo ready…",
+  "web.requests-copy.requestsCopy.unreadablePhoto":
+    "Hum couldn’t read that photo. Try another one.",
+  "web.requests-copy.requestsCopy.required": "· required",
+  "web.requests-copy.requestsCopy.whatsWrong": "What’s wrong?",
+  "web.requests-copy.requestsCopy.whatsWrongHint":
+    "What you see, hear or smell, and when it started.",
+  "web.requests-copy.requestsCopy.tooLong": "character",
+  "web.requests-copy.requestsCopy.tooLong.2":
+    "Keep it to {max} characters. Remove {countText}.",
+  "web.requests-copy.requestsCopy.send": "Send request",
+  "web.requests-copy.requestsCopy.sending": "Sending…",
+  "web.requests-copy.requestsCopy.sendFrom": "Send from {time}",
+  "web.requests-copy.requestsCopy.sendHint":
+    "You get a link to follow it. No account, no app.",
+  "web.requests-copy.requestsCopy.emptyHint":
+    "Say what’s wrong to send. A photo helps the planner.",
+  "web.requests-copy.requestsCopy.creating":
+    "Sending your request · Keep this page open",
+  "web.requests-copy.requestsCopy.uploading": "photo",
+  "web.requests-copy.requestsCopy.uploading.2": "photos",
+  "web.requests-copy.requestsCopy.uploading.3":
+    "Uploading {value} · {uploadedText} · Keep this page open",
+  "web.requests-copy.requestsCopy.finding": "Finding this label…",
+  "web.requests-copy.requestsCopy.tryAgain": "Try again",
+  "web.requests-copy.requestsCopy.sentTitle": "Request sent",
+  "web.requests-copy.requestsCopy.sentBody":
+    "A planner at {site} will look at it. This link shows what they decide.",
+  "web.requests-copy.requestsCopy.keepLink": "Keep this link",
+  "web.requests-copy.requestsCopy.copyLink": "Copy link",
+  "web.requests-copy.requestsCopy.anyoneWithLink":
+    "Anyone with this link can see this page.",
+  "web.requests-copy.requestsCopy.reportAnother": "Report another problem",
+  "web.requests-copy.requestsCopy.noConnection":
+    "Couldn’t send. No connection.",
+  "web.requests-copy.requestsCopy.serverError":
+    "Couldn’t send. Hum had a problem.",
+  "web.requests-copy.requestsCopy.browserKeeps":
+    "A phone browser can’t keep it for later. The Hum app can. Keep this page open and try again.",
+  "web.requests-copy.requestsCopy.deviceLimitTitle": "request",
+  "web.requests-copy.requestsCopy.deviceLimitTitle.2":
+    "This phone has sent {countText} in the last hour",
+  "web.requests-copy.requestsCopy.deviceLimitBody":
+    "That’s this site’s limit for one phone right now. Your words and photos are still here. You can send from {time}.",
+  "web.requests-copy.requestsCopy.networkLimitTitle":
+    "This network has sent a lot of requests",
+  "web.requests-copy.requestsCopy.networkLimitBody":
+    "Your words and photos are still here. You can send from {time}.",
+  "web.requests-copy.requestsCopy.urgentShort":
+    "Urgent or unsafe? Tell your supervisor now.",
+  "web.requests-copy.requestsCopy.tooManyPhotos": "photo",
+  "web.requests-copy.requestsCopy.tooManyPhotos.2":
+    "This site allows {countText} per request. You picked {picked}, so Hum kept the first {kept}. Remove one to add another.",
+  "web.requests-copy.requestsCopy.photoLimitReached": "photo",
+  "web.requests-copy.requestsCopy.photoLimitReached.2":
+    "This site allows {countText} per request. Remove one to add another.",
+  "web.requests-copy.requestsCopy.fileTooLarge":
+    "A photo is larger than this site takes ({size}). Remove it, then send.",
+  "web.requests-copy.requestsCopy.invalid":
+    "Hum couldn’t read this request. Check what you wrote, then send.",
+  "web.requests-copy.requestsCopy.signInTitle": "Sign in to report a problem",
+  "web.requests-copy.requestsCopy.signInBody":
+    "This site takes requests from its people only.",
+  "web.requests-copy.requestsCopy.signIn": "Sign in",
+  "web.requests-copy.requestsCopy.signInHelp":
+    "No account? Ask your supervisor or the site’s admin to add you.",
+  "web.requests-copy.requestsCopy.pausedTitle":
+    "Requests from this label are paused",
+  "web.requests-copy.requestsCopy.pausedBody":
+    "An admin at {site} has paused this label for now. To report a problem with {place}, tell your supervisor or the maintenance team.",
+  "web.requests-copy.requestsCopy.pausedOther":
+    "Other labels at this site still work.",
+  "web.requests-copy.requestsCopy.labelLimitTitle":
+    "This label has had a lot of requests",
+  "web.requests-copy.requestsCopy.labelLimitBody":
+    "It’s had {limit} in the last hour. That’s this site’s limit for one label right now. Someone has probably reported this already. You can send yours from {time}.",
+  "web.requests-copy.requestsCopy.urgent":
+    "Urgent or unsafe? Tell your supervisor now. Don’t wait for this page.",
+  "web.requests-copy.requestsCopy.noAccessTitle":
+    "You don’t have access to this site",
+  "web.requests-copy.requestsCopy.noAccessBody":
+    "This label belongs to a site that takes requests only from its people.",
+  "web.requests-copy.requestsCopy.openMySite": "Open my site",
+  "web.requests-copy.requestsCopy.unknownTitle":
+    "Hum doesn’t know this label yet",
+  "web.requests-copy.requestsCopy.unknownBody":
+    "If it was printed recently on a device with no signal, it opens once that device syncs.",
+  "web.requests-copy.requestsCopy.lookupFailedTitle":
+    "Couldn’t open this label",
+  "web.requests-copy.requestsCopy.lookupOffline":
+    "No connection. Check your signal, then try again.",
+  "web.requests-copy.requestsCopy.lookupError":
+    "Hum had a problem. Try again in a moment.",
+  "web.requests-copy.requestsCopy.requestAbout": "Your request about",
+  "web.requests-copy.requestsCopy.states.sent": "Sent",
+  "web.requests-copy.requestsCopy.states.approved": "Approved",
+  "web.requests-copy.requestsCopy.states.merged": "Merged",
+  "web.requests-copy.requestsCopy.states.rejected": "Rejected",
+  "web.requests-copy.requestsCopy.headline.sent":
+    "A planner will look at your request.",
+  "web.requests-copy.requestsCopy.headline.approved":
+    "A planner approved your request.",
+  "web.requests-copy.requestsCopy.headline.merged":
+    "Added to work already planned.",
+  "web.requests-copy.requestsCopy.headline.rejected":
+    "A planner rejected your request, with this reason:",
+  "web.requests-copy.requestsCopy.workStatus": "Work status",
+  "web.requests-copy.requestsCopy.rejectedAt": "Rejected {when} · {site} time",
+  "web.requests-copy.requestsCopy.reportAgain":
+    "Still happening? Report it again",
+  "web.requests-copy.requestsCopy.youWrote": "What you wrote",
+  "web.requests-copy.requestsCopy.photos": "Photos",
+  "web.requests-copy.requestsCopy.photoUploading": "Photo still uploading",
+  "web.requests-copy.requestsCopy.photoOf": "Photo {n} of {total}",
+  "web.requests-copy.requestsCopy.timeline": "What’s happened",
+  "web.requests-copy.requestsCopy.timesAre": "Times are {site} local time.",
+  "web.requests-copy.requestsCopy.statusLoading": "Loading your request",
+  "web.requests-copy.requestsCopy.notFoundTitle": "Hum can’t find this request",
+  "web.requests-copy.requestsCopy.notFoundBody":
+    "Check the link is complete. A request link is the whole address you copied.",
+  "web.requests-copy.requestsCopy.statusFailedTitle":
+    "Couldn’t load this request",
+  "web.requests.TriagePage.BoardSwitch.label": "Week",
+  "web.requests.TriagePage.BoardSwitch.aria-label": "Planner’s week",
+  "web.requests.TriagePage.RequestAssetMeta": "Crit {level}",
+  "web.requests.TriagePage.RequestAssetMeta.2": "Not scored",
+  "web.requests.TriagePage.RequestCard": "AI · {urgencyLabels}",
+  "web.requests.TriagePage.RequestSheet": "AI",
+  "web.requests.TriagePage.RequestSheet.2":
+    "{workOrderStatusLabels} · Priority {priority}",
+  "web.requests.photo.preparePhoto.name": "Photo",
+  "web.review-undo.reviewUndoCopy.note": "Kept as note · fields unchanged",
+  "web.review-undo.reviewUndoCopy.accepted":
+    "Accepted · applies as {author}’s change",
+  "web.review-undo.reviewUndoCopy.rejected": "Rejected · {reason}",
+  "web.schedule-copy.scheduleCopy.crewsAndShifts": "Crews & shifts",
+  "web.schedule-copy.scheduleCopy.trayHelp":
+    "Shifts, rotations and crews for this site",
+  "web.schedule-copy.scheduleCopy.scope":
+    "Shifts and crews belong to {site}. Planners schedule work to a day and shift.",
+  "web.schedule-copy.scheduleCopy.timeZone": "Site time zone: {zone}",
+  "web.schedule-copy.scheduleCopy.shifts": "Shifts",
+  "web.schedule-copy.scheduleCopy.crews": "Crews",
+  "web.schedule-copy.scheduleCopy.archived": "Archived",
+  "web.schedule-copy.scheduleCopy.addShift": "Add shift",
+  "web.schedule-copy.scheduleCopy.addCrew": "Add crew",
+  "web.schedule-copy.scheduleCopy.edit": "Edit",
+  "web.schedule-copy.scheduleCopy.archive": "Archive",
+  "web.schedule-copy.scheduleCopy.restore": "Restore",
+  "web.schedule-copy.scheduleCopy.noShifts": "No shifts yet",
+  "web.schedule-copy.scheduleCopy.noShiftsBody":
+    "Add the site’s shifts so planners can schedule work to them.",
+  "web.schedule-copy.scheduleCopy.noCrews": "No crews yet",
+  "web.schedule-copy.scheduleCopy.noCrewsBody":
+    "Group the people who work together, with the shift they work.",
+  "web.schedule-copy.scheduleCopy.readOnly":
+    "Only a planner, supervisor, manager or admin changes crews and shifts.",
+  "web.schedule-copy.scheduleCopy.takesEffect": "Takes effect {day}",
+  "web.schedule-copy.scheduleCopy.previewLabel": "{name}: the next 14 days",
+  "web.schedule-copy.scheduleCopy.previousWeek": "Previous week",
+  "web.schedule-copy.scheduleCopy.nextWeek": "Next week",
+  "web.schedule-copy.scheduleCopy.works": "On",
+  "web.schedule-copy.scheduleCopy.off": "Off",
+  "web.schedule-copy.scheduleCopy.repeats": "Repeats",
+  "web.schedule-copy.scheduleCopy.dayState": "on shift",
+  "web.schedule-copy.scheduleCopy.dayState.2": "off shift",
+  "web.schedule-copy.scheduleCopy.dayState.3": ", the pattern starts again",
+  "web.schedule-copy.scheduleCopy.defaultShift": "Default shift: {name}",
+  "web.schedule-copy.scheduleCopy.noDefaultShift": "No default shift",
+  "web.schedule-copy.scheduleCopy.members": "1 member",
+  "web.schedule-copy.scheduleCopy.members.2": "{n} members",
+  "web.schedule-copy.scheduleCopy.noMembers": "No members yet",
+  "web.schedule-copy.scheduleCopy.shiftTitleNew": "Add shift",
+  "web.schedule-copy.scheduleCopy.shiftTitleEdit": "Edit {name}",
+  "web.schedule-copy.scheduleCopy.shiftIntro":
+    "Times are the site’s. A shift that ends before it starts ends the next day.",
+  "web.schedule-copy.scheduleCopy.crewTitleNew": "Add crew",
+  "web.schedule-copy.scheduleCopy.crewTitleEdit": "Edit {name}",
+  "web.schedule-copy.scheduleCopy.crewIntro":
+    "Members are people at this site who start and complete work.",
+  "web.schedule-copy.scheduleCopy.name": "Name",
+  "web.schedule-copy.scheduleCopy.starts": "Starts",
+  "web.schedule-copy.scheduleCopy.ends": "Ends",
+  "web.schedule-copy.scheduleCopy.nextDay": "Ends the next day",
+  "web.schedule-copy.scheduleCopy.rotation": "Rotation",
+  "web.schedule-copy.scheduleCopy.weekly": "Same days each week",
+  "web.schedule-copy.scheduleCopy.cycle": "Repeating cycle",
+  "web.schedule-copy.scheduleCopy.days": "Days",
+  "web.schedule-copy.scheduleCopy.cycleDays": "Cycle",
+  "web.schedule-copy.scheduleCopy.cycleHelp":
+    "Each day from the day it takes effect, then the cycle repeats. Weekends count.",
+  "web.schedule-copy.scheduleCopy.cycleDay": "Day {n}",
+  "web.schedule-copy.scheduleCopy.addDay": "Add a day",
+  "web.schedule-copy.scheduleCopy.removeDay": "Remove the last day",
+  "web.schedule-copy.scheduleCopy.effectiveOn": "Takes effect",
+  "web.schedule-copy.scheduleCopy.shift": "Default shift",
+  "web.schedule-copy.scheduleCopy.none": "None",
+  "web.schedule-copy.scheduleCopy.membersLabel": "Members",
+  "web.schedule-copy.scheduleCopy.cancel": "Cancel",
+  "web.schedule-copy.scheduleCopy.save": "Save",
+  "web.schedule-copy.scheduleCopy.saving": "Saving…",
+  "web.schedule-copy.scheduleCopy.saved": "{name} saved.",
+  "web.schedule-copy.scheduleCopy.archivedToast": "{name} archived.",
+  "web.schedule-copy.scheduleCopy.restoredToast": "{name} restored.",
+  "web.schedule-copy.scheduleCopy.problems.name_blank": "Give it a name.",
+  "web.schedule-copy.scheduleCopy.problems.name_too_long":
+    "Keep the name to 80 characters.",
+  "web.schedule-copy.scheduleCopy.problems.time": "Give a time like 06:00.",
+  "web.schedule-copy.scheduleCopy.problems.same_time":
+    "A shift can’t end when it starts.",
+  "web.schedule-copy.scheduleCopy.problems.no_days": "Pick at least one day.",
+  "web.schedule-copy.scheduleCopy.problems.cycle_length":
+    "A cycle is 2 to 28 days.",
+  "web.schedule-copy.scheduleCopy.problems.no_on_day":
+    "Mark at least one day on.",
+  "web.schedule-copy.scheduleCopy.problems.not_day":
+    "Give the day it takes effect.",
+  "web.schedule-copy.scheduleCopy.problems.duplicate":
+    "Each person can be on a crew once.",
+  "web.schedule-copy.scheduleCopy.problems.name_taken":
+    "This site already has one with that name.",
+  "web.schedule-copy.scheduleCopy.problems.member_invalid":
+    "Someone picked can’t work at this site any more. Take them off and save again.",
+  "web.schedule-copy.scheduleCopy.problems.shift_invalid":
+    "That shift is archived or not at this site.",
+  "web.schedule-copy.scheduleCopy.problems.stale":
+    "Another admin changed this since you opened it. Close and try again.",
+  "web.schedule-copy.scheduleCopy.problems.refused":
+    "Your role no longer allows this. Nothing was changed.",
+  "web.schedule-copy.scheduleCopy.problems.noConnection":
+    "No connection. Nothing is saved until Hum answers.",
+  "web.schedule-copy.scheduleCopy.problems.other":
+    "Hum couldn’t save this. Try again.",
+  "web.schedule-copy.scheduleCopy.loading": "Loading crews and shifts",
+  "web.schedule-copy.scheduleCopy.loadFailed": "Couldn’t load crews and shifts",
+  "web.schedule-copy.scheduleCopy.loadFailedBody":
+    "Hum couldn’t load crews and shifts. Try again.",
+  "web.schedule-copy.scheduleCopy.tryAgain": "Try again",
+  "web.schedule-copy.scheduleCopy.noConnection": "No connection",
+  "web.schedule-copy.scheduleCopy.offlineBody":
+    "Connect to change crews and shifts. You can still read them here.",
+  "web.shell-model.modules.label": "Work orders",
+  "web.shell-model.modules.label.2": "PMs",
+  "web.shell-model.modules.label.3": "Assets",
+  "web.shell-model.modules.label.4": "Parts",
+  "web.shell-model.modules.label.5": "Reports",
+  "web.shell-model.moduleTooltip.badge": "Coming later",
+  "web.shell-model.moduleTooltip.body":
+    "{label} will be added in a later version. Sites, locations, assets, and people are ready now.",
+  "web.shell-model.laterMessages.commandMenu":
+    "The command menu is coming in a later version.",
+  "web.shell-model.laterMessages.manage":
+    "The Manage menu is coming in a later version.",
+  "web.shell-model.syncPill.text": "Saved on device",
+  "web.shell-model.syncPill.text.2": "Queued · {countText}",
+  "web.shell-model.syncPill.text.3": "Uploading · {done} of {total}",
+  "web.shell-model.syncPill.text.4": "Synced",
+  "web.shell-model.syncPill.text.5": "{countText} {value} review",
+  "web.shell-model.copy.modulesNav": "Modules",
+  "web.shell-model.copy.hum": "Hum",
+  "web.shell-model.copy.siteBadgeLabel": "Site {code}, {name}",
+  "web.shell-model.copy.manage": "Manage",
+  "web.shell-model.copy.settings": "Settings",
+  "web.shell-model.copy.accountLabel": "Your account, {name}",
+  "web.shell-model.copy.signOut": "Sign out",
+  "web.shell-model.copy.dismiss": "Dismiss",
+  "web.shell-model.copy.commandMenu": "Command menu",
+  "web.shell-model.copy.searchAndCommands": "Search and commands",
+  "web.shell-model.copy.assets": "Assets",
+  "web.shell-model.copy.clearFilter": "Clear filter",
+  "web.shell-model.copy.breadcrumb": "Breadcrumb",
+  "web.shell-model.copy.syncLabel": "Sync status: ",
+  "web.shell-model.copy.noConnection": "No connection",
+  "web.shell-model.copy.conflictInbox": "Conflict Inbox",
+  "web.shell-model.copy.more": "More",
+  "web.sites-copy.sites": "site",
+  "web.sites-copy.sites.2": "sites",
+  "web.sites-copy.sitesCopy.switchSite": "Switch site",
+  "web.sites-copy.sitesCopy.findSite": "Find a site",
+  "web.sites-copy.sitesCopy.yourSites": "Your sites · {n}",
+  "web.sites-copy.sitesCopy.noSiteMatches": "No results for “{query}”",
+  "web.sites-copy.sitesCopy.manageSites": "Manage sites",
+  "web.sites-copy.sitesCopy.settings": "Settings",
+  "web.sites-copy.sitesCopy.settingsNav": "Settings",
+  "web.sites-copy.sitesCopy.you": "You",
+  "web.sites-copy.sitesCopy.yourProfile": "Your profile",
+  "web.sites-copy.sitesCopy.profileLater":
+    "Your profile is coming in a later version.",
+  "web.sites-copy.sitesCopy.sites": "Sites",
+  "web.sites-copy.sitesCopy.sitesIntro":
+    "Each site keeps its own assets, people, time zone and currency.",
+  "web.sites-copy.sitesCopy.openSettingsTray": "Open settings",
+  "web.sites-copy.sitesCopy.closeSettingsTray": "Close settings",
+  "web.sites-copy.sitesCopy.columns.code": "Code",
+  "web.sites-copy.sitesCopy.columns.name": "Name",
+  "web.sites-copy.sitesCopy.columns.timeZone": "Time zone",
+  "web.sites-copy.sitesCopy.columns.currency": "Currency",
+  "web.sites-copy.sitesCopy.columns.people": "People",
+  "web.sites-copy.sitesCopy.current": "Current",
+  "web.sites-copy.sitesCopy.createdToday": "Created today",
+  "web.sites-copy.sitesCopy.currentSite": "Current site",
+  "web.sites-copy.sitesCopy.created": "Created {day} by {by}",
+  "web.sites-copy.sitesCopy.created.2": "Created {day}",
+  "web.sites-copy.sitesCopy.today": "today",
+  "web.sites-copy.sitesCopy.editSite": "Edit site",
+  "web.sites-copy.sitesCopy.newSite": "New site",
+  "web.sites-copy.sitesCopy.siteDetails": "{name} details",
+  "web.sites-copy.sitesCopy.closeDetails": "Close details",
+  "web.sites-copy.sitesCopy.rows.shortCode": "Short code",
+  "web.sites-copy.sitesCopy.rows.timeZone": "Time zone",
+  "web.sites-copy.sitesCopy.rows.currency": "Currency",
+  "web.sites-copy.sitesCopy.rows.people": "People",
+  "web.sites-copy.sitesCopy.rows.yourRole": "Your role",
+  "web.sites-copy.sitesCopy.emptySite":
+    "No assets yet. Switch to {name} from the site badge to add its first locations and assets.",
+  "web.sites-copy.sitesCopy.onlySiteTitle": "{name} is your only site.",
+  "web.sites-copy.sitesCopy.onlySiteBody":
+    "Add a site when you run more than one plant. Each site keeps its own assets, people, time zone and currency.",
+  "web.sites-copy.sitesCopy.loading": "Loading sites",
+  "web.sites-copy.sitesCopy.tryAgain": "Try again",
+  "web.sites-copy.sitesCopy.loadNoConnection":
+    "Sites need a connection to load. Check Wi-Fi or the network, then try again.",
+  "web.sites-copy.sitesCopy.newSiteTitle": "New site",
+  "web.sites-copy.sitesCopy.newSiteIntro":
+    "One plant or facility in {organisation}. It keeps its own assets, people, time zone and currency.",
+  "web.sites-copy.sitesCopy.editSiteTitle": "Edit site",
+  "web.sites-copy.sitesCopy.name": "Name",
+  "web.sites-copy.sitesCopy.codePreview": "Site badge preview: {code}",
+  "web.sites-copy.sitesCopy.timeZoneHelp":
+    "Due dates and reports at this site use this time zone.",
+  "web.sites-copy.sitesCopy.currencyHelp":
+    "Costs at this site are recorded in this currency.",
+  "web.sites-copy.sitesCopy.adminFooter": "You’ll be the Admin of this site.",
+  "web.sites-copy.sitesCopy.cancel": "Cancel",
+  "web.sites-copy.sitesCopy.close": "Close",
+  "web.sites-copy.sitesCopy.createSite": "Create site",
+  "web.sites-copy.sitesCopy.creatingSite": "Creating site…",
+  "web.sites-copy.sitesCopy.saveChanges": "Save changes",
+  "web.sites-copy.sitesCopy.saving": "Saving…",
+  "web.sites-copy.sitesCopy.offlineTitle": "No connection.",
+  "web.sites-copy.sitesCopy.offlineBody": "Sites need a connection to change.",
+  "web.sites-copy.sitesCopy.codeTaken": "another site",
+  "web.sites-copy.sitesCopy.codeTaken.2":
+    "{code} is already used by {value}. Choose another code.",
+  "web.sites-copy.sitesCopy.refusedTitle": "Your roles changed",
+  "web.sites-copy.sitesCopy.refusedBody":
+    "Your roles at {site} no longer let you {action}. Nothing was changed. This screen now shows what you can do.",
+  "web.sites-copy.sitesCopy.refusedCreate": "add sites",
+  "web.sites-copy.sitesCopy.refusedEdit": "edit this site",
+  "web.sites-copy.sitesCopy.ok": "OK",
+  "web.sites-copy.sitesCopy.chooseTitle": "Choose a site",
+  "web.sites-copy.sitesCopy.chooseBody":
+    "You belong to {n} sites at {organisation}. You can switch later from the site code in the dock.",
+  "web.sites-copy.sitesCopy.lastOpened": "Last opened",
+  "web.triage-copy.triageCopy.requests": "Requests",
+  "web.triage-copy.triageCopy.workOrders": "Work orders",
+  "web.triage-copy.triageCopy.switchLabel": "Requests or work orders",
+  "web.triage-copy.triageCopy.queueLabel": "Requests waiting at {site}",
+  "web.triage-copy.triageCopy.openQueue": "Open the request queue",
+  "web.triage-copy.triageCopy.closeQueue": "Close the request queue",
+  "web.triage-copy.triageCopy.queueButton": "Requests {n}",
+  "web.triage-copy.triageCopy.search": "Find a request",
+  "web.triage-copy.triageCopy.searchLabel": "Find a request by place or words",
+  "web.triage-copy.triageCopy.waiting": "{n} waiting",
+  "web.triage-copy.triageCopy.oldestFirst": "Oldest first",
+  "web.triage-copy.triageCopy.footer": "Oldest first · {n} waiting",
+  "web.triage-copy.triageCopy.suggestedFooter":
+    "By urgency, then oldest · {n} waiting",
+  "web.triage-copy.triageCopy.likelyDuplicate": "Likely {code}",
+  "web.triage-copy.triageCopy.allFilter": "All {n}",
+  "web.triage-copy.triageCopy.filtersLabel": "Show requests",
+  "web.triage-copy.triageCopy.likelyFilter": "Likely duplicate {n}",
+  "web.triage-copy.triageCopy.suggestion": "Hum’s suggestion",
+  "web.triage-copy.triageCopy.suggestionHelp":
+    "Nothing changes until you decide.",
+  "web.triage-copy.triageCopy.why": "Why: {reason}",
+  "web.triage-copy.triageCopy.requestSource": "Request text",
+  "web.triage-copy.triageCopy.humsMatch": "AI · Hum’s match",
+  "web.triage-copy.triageCopy.beforeToday": "Before today",
+  "web.triage-copy.triageCopy.today": "Today",
+  "web.triage-copy.triageCopy.oldest": "oldest {age}",
+  "web.triage-copy.triageCopy.photos": "No photo",
+  "web.triage-copy.triageCopy.photos.2": "1 photo",
+  "web.triage-copy.triageCopy.photos.3": "{n} photos",
+  "web.triage-copy.triageCopy.openWork": "Open work {code}",
+  "web.triage-copy.triageCopy.emptyTitle": "No requests waiting",
+  "web.triage-copy.triageCopy.emptyBody":
+    "New ones show up here within seconds of being sent.",
+  "web.triage-copy.triageCopy.decidedToday": "Decided today {n}",
+  "web.triage-copy.triageCopy.decidedLine":
+    "Approved {a} · Merged {m} · Rejected {r}",
+  "web.triage-copy.triageCopy.noMatches": "No waiting requests match “{q}”.",
+  "web.triage-copy.triageCopy.loading": "Loading requests",
+  "web.triage-copy.triageCopy.loadFailedTitle": "Requests didn’t load",
+  "web.triage-copy.triageCopy.loadFailedBody":
+    "Hum couldn’t reach the request list. Your filters are kept.",
+  "web.triage-copy.triageCopy.stillFailing":
+    "Still not loading. Check the status bar, or tell your admin.",
+  "web.triage-copy.triageCopy.tryAgain": "Try again",
+  "web.triage-copy.triageCopy.lastUpdated": "Last updated {at}",
+  "web.triage-copy.triageCopy.states.sent": "Sent",
+  "web.triage-copy.triageCopy.states.approved": "Approved",
+  "web.triage-copy.triageCopy.states.merged": "Merged",
+  "web.triage-copy.triageCopy.states.rejected": "Rejected",
+  "web.triage-copy.triageCopy.waitingSince":
+    "Waiting for triage · sent {at}, {ago}",
+  "web.triage-copy.triageCopy.fromLabel": "From the QR label, no account",
+  "web.triage-copy.triageCopy.fromPerson": "From the QR label, signed in",
+  "web.triage-copy.triageCopy.requesterSees":
+    "The requester sees the request’s state, and the work order’s status, on their link. Nothing is sent to them.",
+  "web.triage-copy.triageCopy.photo": "Photo {n}",
+  "web.triage-copy.triageCopy.openPhoto": "Open photo {n}",
+  "web.triage-copy.triageCopy.photoWaiting": "Photo still uploading",
+  "web.triage-copy.triageCopy.approve": "Approve into work order",
+  "web.triage-copy.triageCopy.merge": "Merge…",
+  "web.triage-copy.triageCopy.reject": "Reject…",
+  "web.triage-copy.triageCopy.keyHint": "Key {key}",
+  "web.triage-copy.triageCopy.cancel": "Cancel",
+  "web.triage-copy.triageCopy.approveTitle": "Approve into a work order",
+  "web.triage-copy.triageCopy.title": "Title",
+  "web.triage-copy.triageCopy.titleHelp":
+    "From the request’s words. The full request stays on the work order.",
+  "web.triage-copy.triageCopy.workType": "Work type",
+  "web.triage-copy.triageCopy.urgency": "Urgency",
+  "web.triage-copy.triageCopy.urgencyRequired": "Pick an urgency to approve.",
+  "web.triage-copy.triageCopy.priorityLine":
+    "Priority {p} · Crit {level} with {urgency} urgency.",
+  "web.triage-copy.triageCopy.finishLine": "Finish within {within}, by {by}.",
+  "web.triage-copy.triageCopy.openWorkNote":
+    "{asset} already has open work, {code} ({status}, Priority {p}). Approving makes a second work order on it. If it is the same problem, merge instead.",
+  "web.triage-copy.triageCopy.startsApproved":
+    "The new work order starts Approved. Nothing is saved until you approve.",
+  "web.triage-copy.triageCopy.approveAndCreate":
+    "Approve and create work order",
+  "web.triage-copy.triageCopy.titleBlank": "Give the work order a title.",
+  "web.triage-copy.triageCopy.titleTooLong":
+    "Keep the title to 200 characters.",
+  "web.triage-copy.triageCopy.mergeTitle": "Merge into a work order",
+  "web.triage-copy.triageCopy.mergeSearch": "Find an open work order",
+  "web.triage-copy.triageCopy.mergeSearchLabel":
+    "Find an open work order by code or title",
+  "web.triage-copy.triageCopy.onThisAsset": "Open work on this asset",
+  "web.triage-copy.triageCopy.otherOpen": "Other open work",
+  "web.triage-copy.triageCopy.noOpenWork": "No open work orders match.",
+  "web.triage-copy.triageCopy.mergeNote":
+    "{code} keeps Priority {p}. Merging doesn’t change its priority or schedule.",
+  "web.triage-copy.triageCopy.mergeInto": "Merge into {code}",
+  "web.triage-copy.triageCopy.mergePair": "Merge 2 requests into {code}",
+  "web.triage-copy.triageCopy.mergeRelated": "Also merge the {at} request",
+  "web.triage-copy.triageCopy.relatedUnavailable":
+    "The related request is no longer waiting. You can still merge this request.",
+  "web.triage-copy.triageCopy.pickTarget": "Pick the work order to merge into.",
+  "web.triage-copy.triageCopy.rejectTitle": "Reject the request",
+  "web.triage-copy.triageCopy.reasonLabel": "Reason the requester sees",
+  "web.triage-copy.triageCopy.reasonBlank":
+    "Write a reason to reject. The requester sees it on their link.",
+  "web.triage-copy.triageCopy.reasonTooLong":
+    "Keep the reason to 500 characters.",
+  "web.triage-copy.triageCopy.starters": "Starters",
+  "web.triage-copy.triageCopy.preview": "What the requester sees",
+  "web.triage-copy.triageCopy.rejectRequest": "Reject request",
+  "web.triage-copy.triageCopy.approved":
+    "Approved. {code} made from the {place} request, Priority {p}.",
+  "web.triage-copy.triageCopy.merged":
+    "Merged. The {place} request is now on {code}.",
+  "web.triage-copy.triageCopy.rejected":
+    "Rejected. The {place} request shows your reason on its link.",
+  "web.triage-copy.triageCopy.openOrder": "Open {code}",
+  "web.triage-copy.triageCopy.decidedFirst": "{who} {what} at {at}.",
+  "web.triage-copy.triageCopy.decidedWhat.approved":
+    "approved this request into {code}",
+  "web.triage-copy.triageCopy.decidedWhat.merged":
+    "merged this request into {code}",
+  "web.triage-copy.triageCopy.decidedWhat.rejected": "rejected this request",
+  "web.triage-copy.triageCopy.decidedNote":
+    "First decision to reach Hum stands. Nothing you started was saved.",
+  "web.triage-copy.triageCopy.nextRequest": "Next request",
+  "web.triage-copy.triageCopy.noConnection":
+    "No connection. Your reason stays in the box; decide when Hum is back. Nothing is saved or sent from this browser.",
+  "web.triage-copy.triageCopy.roleChanged":
+    "Your roles changed. Only a Planner triages requests.",
+  "web.triage-copy.triageCopy.gone":
+    "This request isn’t at this site any more.",
+  "web.triage-copy.triageCopy.locked":
+    "{code} is Closed or Cancelled. Pick an open work order.",
+  "web.triage-copy.triageCopy.retired":
+    "The asset is Retired, so it can’t take new work. Reject or merge instead.",
+  "web.triage-copy.triageCopy.failed": "Hum couldn’t save that. Try again.",
+  "web.triage-copy.triageCopy.railAsset": "Asset",
+  "web.triage-copy.triageCopy.railPlace": "Place",
+  "web.triage-copy.triageCopy.railOpenWork": "Open work on this asset",
+  "web.triage-copy.triageCopy.railWaiting": "Waiting requests on this asset",
+  "web.triage-copy.triageCopy.railHistory": "Work history · 90 days",
+  "web.triage-copy.triageCopy.railNone": "None",
+  "web.triage-copy.triageCopy.railLabel": "Request context",
+  "web.triage-model.ago": "just now",
+  "web.triage-model.ago.2": "{minutes} min ago",
+  "web.triage-model.ago.3": "{hours} h ago",
+  "web.triage-model.ago.4": "{floor} d ago",
+  "web.triage-model.decidedFirstText.who": "Someone",
+  "web.triage-model.failureText": "That work order",
+  "web.week-copy.weekCopy.draftWeek": "Draft week",
+  "web.week-copy.weekCopy.drafting": "Drafting…",
+  "web.week-copy.weekCopy.lockWeek": "Lock week…",
+  "web.week-copy.weekCopy.unlockWeek": "Unlock week…",
+  "web.week-copy.weekCopy.locked": "Locked",
+  "web.week-copy.weekCopy.unlocked": "Unlocked",
+  "web.week-copy.weekCopy.weekOptions": "Week options",
+  "web.week-copy.weekCopy.scheduleChanges": "Schedule changes · {n}",
+  "web.week-copy.weekCopy.proposal": "Proposal",
+  "web.week-copy.weekCopy.needsConnection":
+    "Locking and Draft week need a connection",
+  "web.week-copy.weekCopy.cancel": "Cancel",
+  "web.week-copy.weekCopy.tryAgain": "Try again",
+  "web.week-copy.weekCopy.dismiss": "Dismiss",
+  "web.week-copy.weekCopy.close": "Close",
+  "web.week-copy.weekCopy.lockTitle": "Lock week {week}?",
+  "web.week-copy.weekCopy.weekSpan": "{span} · site time, {zone}",
+  "web.week-copy.weekCopy.inBaseline": "No work orders in the baseline",
+  "web.week-copy.weekCopy.inBaseline.2": "work order",
+  "web.week-copy.weekCopy.inBaseline.3": "work orders",
+  "web.week-copy.weekCopy.inBaseline.4": "{n} {value} in the baseline",
+  "web.week-copy.weekCopy.crewsHours": "crew",
+  "web.week-copy.weekCopy.crewsHours.2": "crews",
+  "web.week-copy.weekCopy.leftInBacklogCount": "{n} left in the backlog",
+  "web.week-copy.weekCopy.lockBody":
+    "Hum measures schedule compliance and break-in work against this baseline. You can still move work; each move asks for a reason.",
+  "web.week-copy.weekCopy.lockNote":
+    "Locking needs a connection. Work done offline is never made late by a lock.",
+  "web.week-copy.weekCopy.emptyBaselineNote":
+    "Compliance shows no percentage until the baseline has work.",
+  "web.week-copy.weekCopy.lockAction": "Lock week",
+  "web.week-copy.weekCopy.locking": "Locking…",
+  "web.week-copy.weekCopy.lockFailed":
+    "Couldn’t lock the week. Nothing changed.",
+  "web.week-copy.weekCopy.unlockTitle": "Unlock week {week}?",
+  "web.week-copy.weekCopy.unlockBody":
+    "The baseline from {lockedAt} and its history stay. Hum keeps reporting against it until you lock again.",
+  "web.week-copy.weekCopy.reasonLabel": "Reason",
+  "web.week-copy.weekCopy.unlockReasonMissing": "Add a reason to unlock.",
+  "web.week-copy.weekCopy.keepLocked": "Keep locked",
+  "web.week-copy.weekCopy.unlockAction": "Unlock week",
+  "web.week-copy.weekCopy.unlocking": "Unlocking…",
+  "web.week-copy.weekCopy.unlockFailed":
+    "Couldn’t unlock the week. Nothing changed.",
+  "web.week-copy.weekCopy.bandLabel": "Week reports",
+  "web.week-copy.weekCopy.compliance": "Schedule compliance",
+  "web.week-copy.weekCopy.complianceQualifier":
+    "baseline work orders complete · {percent}%",
+  "web.week-copy.weekCopy.noBaselineWork": "No work in the baseline",
+  "web.week-copy.weekCopy.breakInWork": "Break-in work",
+  "web.week-copy.weekCopy.breakInQualifier": "done outside the baseline",
+  "web.week-copy.weekCopy.baseline": "Baseline",
+  "web.week-copy.weekCopy.baselineNumber": "Baseline {number}",
+  "web.week-copy.weekCopy.lockedBy": "Locked {at} by {name}",
+  "web.week-copy.weekCopy.unlockedBy": "Unlocked {at} by {name}",
+  "web.week-copy.weekCopy.bandFailed": "Couldn’t load the week’s reports",
+  "web.week-copy.weekCopy.breakIn": "Break-in",
+  "web.week-copy.weekCopy.breakInName": "break-in work",
+  "web.week-copy.weekCopy.changeReasonLabel": "Reason for the change",
+  "web.week-copy.weekCopy.changeReasonHelper": "The baseline stays as it was.",
+  "web.week-copy.weekCopy.changeReasonMissing": "Add a reason for the change.",
+  "web.week-copy.weekCopy.notInBaseline":
+    "Not in the baseline · counts as break-in work when it’s done this week",
+  "web.week-copy.weekCopy.changesSubtitle":
+    "Week {week} · {site} · site time, {zone}",
+  "web.week-copy.weekCopy.baselines": "Baselines",
+  "web.week-copy.weekCopy.currentBaseline": "Baseline {number} · Current",
+  "web.week-copy.weekCopy.complete": "{done} / {total} complete",
+  "web.week-copy.weekCopy.changesSince": "Changes since baseline {number}",
+  "web.week-copy.weekCopy.changesDuring":
+    "Changes during baseline {number} · {countText}",
+  "web.week-copy.weekCopy.backlog": "Backlog",
+  "web.week-copy.weekCopy.reasonLine": "Reason: {reason}",
+  "web.week-copy.weekCopy.noChanges": "No changes since the lock.",
+  "web.week-copy.weekCopy.changesFailed": "Couldn’t load schedule changes.",
+  "web.week-copy.weekCopy.draftingRow": "Hum is drafting week {week}…",
+  "web.week-copy.weekCopy.keepPlanning": "You can keep planning by hand.",
+  "web.week-copy.weekCopy.stopDrafting": "Stop drafting",
+  "web.week-copy.weekCopy.nothingToDraft":
+    "Nothing to draft · no Planned work orders are waiting",
+  "web.week-copy.weekCopy.draftFailed": "Draft failed",
+  "web.week-copy.weekCopy.draftFailedBody":
+    "Nothing changed on the week, and planning by hand still works.",
+  "web.week-copy.weekCopy.draftNote":
+    "Nothing is scheduled until you confirm. Hum checks each placement again when you confirm.",
+  "web.week-copy.weekCopy.draftSummary": "placement",
+  "web.week-copy.weekCopy.draftSummary.2": "placements",
+  "web.week-copy.weekCopy.draftSummary.3": "{n} {value} · {hours} h",
+  "web.week-copy.weekCopy.placements": "Placements · {n}",
+  "web.week-copy.weekCopy.leftInBacklog": "Left in the backlog · {n}",
+  "web.week-copy.weekCopy.noCrewHours": "No crew with free hours",
+  "web.week-copy.weekCopy.editPlacement": "Edit placement",
+  "web.week-copy.weekCopy.leaveInBacklog": "Leave in backlog",
+  "web.week-copy.weekCopy.confirmDraft": "Confirm Draft week",
+  "web.week-copy.weekCopy.confirming": "Confirming…",
+  "web.week-copy.weekCopy.dayLabel": "Day",
+  "web.week-copy.weekCopy.shiftAndCrew": "Shift and crew",
+  "web.week-copy.weekCopy.noCrew": "No crew",
+  "web.week-copy.weekCopy.changesProposalOnly": "Changes the Proposal only",
+  "web.week-copy.weekCopy.updateProposal": "Update Proposal",
+  "web.week-copy.weekCopy.invalidSummary": "placement",
+  "web.week-copy.weekCopy.invalidSummary.2": "placements",
+  "web.week-copy.weekCopy.invalidSummary.3":
+    "{n} {value} changed since Hum drafted. Fix them or leave them in the backlog, then confirm again.",
+  "web.week-copy.weekCopy.confirmFailed":
+    "Couldn’t confirm the Draft week. Nothing was scheduled.",
+  "web.week-copy.weekCopy.discardTitle": "Discard your edits to this draft?",
+  "web.week-copy.weekCopy.keepEditing": "Keep editing",
+  "web.week-copy.weekCopy.discard": "Discard",
+  "web.week-copy.weekCopy.confirmedToast": "order",
+  "web.week-copy.weekCopy.confirmedToast.2": "orders",
+  "web.week-copy.weekCopy.confirmedToast.3": "stays",
+  "web.week-copy.weekCopy.confirmedToast.4": "stay",
+  "web.week-copy.weekCopy.confirmedToast.5":
+    "Draft week confirmed · {scheduled} work {value} scheduled · {left} {value2} in the backlog",
+  "web.week-copy.weekCopy.openBacklog": "Open backlog",
+  "web.week-copy.weekCopy.lead": "Lead {name}",
+  "web.week-draft-model.draftSheetOf.rows.notReady": "Not ready · {checkList}",
+  "web.week-draft-model.draftSheetOf.left.reason": "Not ready · {checkList}",
+  "web.week-draft-model.editorPreview.notReady": "Not ready · {checkList}",
+  "web.week-model.MONTHS": "Jan",
+  "web.week-model.MONTHS.2": "Feb",
+  "web.week-model.MONTHS.3": "Mar",
+  "web.week-model.MONTHS.4": "Apr",
+  "web.week-model.MONTHS.5": "May",
+  "web.week-model.MONTHS.6": "Jun",
+  "web.week-model.MONTHS.7": "Jul",
+  "web.week-model.MONTHS.8": "Aug",
+  "web.week-model.MONTHS.9": "Sep",
+  "web.week-model.MONTHS.10": "Oct",
+  "web.week-model.MONTHS.11": "Nov",
+  "web.week-model.MONTHS.12": "Dec",
+  "web.work-order-hold-copy.holdCopy.onHold": "On hold",
+  "web.work-order-hold-copy.holdCopy.holdDurationLabel": "Time on hold",
+  "web.work-order-hold-copy.holdCopy.heldByAt": "by {name} · {at}",
+  "web.work-order-hold-copy.holdCopy.resumeWork": "Resume work",
+  "web.work-order-hold-copy.holdCopy.resumeConsequence":
+    "Back to {target} · both timers stay stopped",
+  "web.work-order-hold-copy.holdCopy.resumeConsequence.2":
+    "Back to {target} · timer stays stopped",
+  "web.work-order-hold-copy.holdCopy.resumeConsequence.3":
+    "Back to {target} · timers stay stopped",
+  "web.work-order-hold-copy.holdCopy.resumeAnnouncement":
+    "Resumed. {workOrderStatusLabels}. Timers stay stopped until each person starts their own.",
+  "web.work-order-hold-copy.holdCopy.holdAnnouncement":
+    "On hold. Your timer stopped.",
+  "web.work-order-hold-copy.holdCopy.holdAnnouncement.2":
+    "Work order put on hold.",
+  "web.work-order-hold-copy.holdCopy.timerStartedAnnouncement":
+    "Your timer is running.",
+  "web.work-order-hold-copy.holdCopy.timerStoppedAnnouncement":
+    "Your timer stopped.",
+  "web.work-order-hold-copy.holdCopy.timeWorked": "Time worked",
+  "web.work-order-hold-copy.holdCopy.onHoldLabel": "On hold",
+  "web.work-order-hold-copy.holdCopy.timersStopped": "Timers stopped",
+  "web.work-order-hold-copy.holdCopy.timeSeparateNote":
+    "Time on hold is counted separately from time worked.",
+  "web.work-order-hold-copy.holdCopy.noTimeYet": "No time logged yet.",
+  "web.work-order-hold-copy.holdCopy.youSuffix": "(you)",
+  "web.work-order-hold-copy.holdCopy.running": "Running",
+  "web.work-order-hold-copy.holdCopy.stopped": "Stopped",
+  "web.work-order-hold-copy.holdCopy.loggedWhileOnHold": "Logged while on hold",
+  "web.work-order-hold-copy.holdCopy.startTimer": "Start timer",
+  "web.work-order-hold-copy.holdCopy.stopTimer": "Stop timer",
+  "web.work-order-hold-copy.holdCopy.addTime": "Add time",
+  "web.work-order-hold-copy.holdCopy.stoppedByHold":
+    "Stopped at {at}: put on hold by {by} ({reason}).",
+  "web.work-order-hold-copy.holdCopy.lateTimeHeading":
+    "Late time waiting for review",
+  "web.work-order-hold-copy.holdCopy.lateTimeStatus": "Needs supervisor review",
+  "web.work-order-hold-copy.holdCopy.lateTimeStatus.2": "Accepted",
+  "web.work-order-hold-copy.holdCopy.lateTimeStatus.3": "Rejected",
+  "web.work-order-hold-copy.holdCopy.putOnHoldAction": "Put on hold…",
+  "web.work-order-hold-copy.holdCopy.putOnHoldTitle": "Put {code} on hold",
+  "web.work-order-hold-copy.holdCopy.putOnHoldIntro":
+    "Time on hold is counted separately. When you take this work order off hold, it returns to {workOrderStatusLabels}.",
+  "web.work-order-hold-copy.holdCopy.reasonLegend": "Why is the work stopping?",
+  "web.work-order-hold-copy.holdCopy.reasonRequired":
+    "Choose a reason before putting this work order on hold.",
+  "web.work-order-hold-copy.holdCopy.reasonListNote":
+    "An admin can change this list for {siteName}.",
+  "web.work-order-hold-copy.holdCopy.noteLabel": "Note (optional)",
+  "web.work-order-hold-copy.holdCopy.notePlaceholder":
+    "Supplier ETA, permit number, or context for the team",
+  "web.work-order-hold-copy.holdCopy.noteTooLong":
+    "Keep the note under 1,000 characters.",
+  "web.work-order-hold-copy.holdCopy.keepStatus":
+    "Keep {workOrderStatusLabels}",
+  "web.work-order-hold-copy.holdCopy.confirmHold": "Put on hold",
+  "web.work-order-hold-copy.holdCopy.confirmHoldNamed":
+    "Put on hold · {reason}",
+  "web.work-order-hold-copy.holdCopy.saving": "Saving…",
+  "web.work-order-hold-copy.holdCopy.retry": "Try again",
+  "web.work-order-hold-copy.holdCopy.offlineHoldNote":
+    "No connection. Changing status needs a connection; the web keeps nothing on this computer.",
+  "web.work-order-hold-copy.holdCopy.offlineTimeNote":
+    "No connection. Logging time needs a connection; the web keeps nothing on this computer.",
+  "web.work-order-hold-copy.holdCopy.stopsYourTimer":
+    "Your timer stops at {at}.",
+  "web.work-order-hold-copy.holdCopy.stopsOtherTimer":
+    "{name}'s timer stops at {at}.",
+  "web.work-order-hold-copy.holdCopy.stopsYourAndOther":
+    "Your timer and {other}'s stop at {at}.",
+  "web.work-order-hold-copy.holdCopy.stopsYourAndMany":
+    "Your timer and {othersCount} other timers stop at {at}.",
+  "web.work-order-hold-copy.holdCopy.stopsManyTimers":
+    "{countText} running timers stop at {at}.",
+  "web.work-order-hold-copy.holdCopy.holdToast": "On hold · {reason}.",
+  "web.work-order-hold-copy.holdCopy.holdToast.2":
+    "On hold · {reason}. 1 timer stopped at {at}.",
+  "web.work-order-hold-copy.holdCopy.holdToast.3":
+    "On hold · {reason}. {stoppedCount} timers stopped at {at}.",
+  "web.work-order-hold-copy.holdCopy.undo": "Undo",
+  "web.work-order-hold-copy.holdCopy.undoneToast":
+    "{code} hold undone. Timers restored.",
+  "web.work-order-hold-copy.holdCopy.undoRefusedToast":
+    "Hold couldn't be undone because something changed since. Use Resume work instead.",
+  "web.work-order-hold-copy.holdCopy.resumedToast":
+    "{code} resumed · back to {workOrderStatusLabels}.",
+  "web.work-order-hold-copy.holdCopy.manualTimeTitle": "Add time to {code}",
+  "web.work-order-hold-copy.holdCopy.manualTimeIntro":
+    "Add a stretch of your own time worked. Time entries are add-only and never overwrite earlier entries.",
+  "web.work-order-hold-copy.holdCopy.hoursLabel": "Hours",
+  "web.work-order-hold-copy.holdCopy.minutesLabel": "Minutes",
+  "web.work-order-hold-copy.holdCopy.manualTimeInvalid":
+    "Enter a duration between 1 minute and 24 hours.",
+  "web.work-order-hold-copy.holdCopy.manualTimeSubmit": "Add time",
+  "web.work-order-hold-copy.holdCopy.manualTimeToast":
+    "Added {duration} to your time worked.",
+  "web.work-order-hold-copy.holdCopy.cancel": "Cancel",
+  "web.work-order-hold-copy.holdCopy.genericError":
+    "Couldn't save that change. Try again.",
+  "web.work-order-hold-copy.holdCopy.statusChangedError":
+    "This work order's status changed before your request arrived. Refresh and try again.",
+  "web.work-order-hold-copy.holdCopy.lockedError":
+    "This work order is locked and can't be changed.",
+  "web.work-order-hold-copy.holdCopy.roleRefusedError":
+    "Your role doesn't allow this action on this work order.",
+  "web.work-order-hold-copy.holdCopy.reasonNotOfferedError":
+    "That hold reason is no longer offered at this site. Choose another reason.",
+  "web.work-order-hold-copy.holdCopy.timerAlreadyRunning":
+    "Your timer is already running on this work order.",
+  "web.work-order-hold-copy.holdCopy.timerNotRunning":
+    "Your timer isn't running on this work order.",
+  "web.work-order-hold-model.formatDuration": "{safe} min",
+  "web.work-order-hold-model.formatDuration.2": "{hours} h {mins} min",
+  "web.work-order-hold-model.holdPanelOf.unmetSummary":
+    "{length} of {length2} checks not met · {checkList}",
+  "web.work-order-hold-model.personName": "Team member",
+  "web.work-order-hold-model.lateDetail": "{formatDuration} added offline",
+  "web.work-order-hold-model.lateDetail.2": "Timer start at {siteDayTime}",
+  "web.work-order-hold-model.lateDetail.3": "Timer stop at {siteDayTime}",
+  "web.work-order-hold-model.lateDetail.4": "Late offline time entry",
+  "web.work-orders-copy.workOrdersCopy.workOrders": "Work orders",
+  "web.work-orders-copy.workOrdersCopy.queueLabel": "Work orders at {site}",
+  "web.work-orders-copy.workOrdersCopy.openQueue": "Open the work order queue",
+  "web.work-orders-copy.workOrdersCopy.closeQueue":
+    "Close the work order queue",
+  "web.work-orders-copy.workOrdersCopy.queueButton": "Queue {n}",
+  "web.work-orders-copy.workOrdersCopy.search": "Find a work order",
+  "web.work-orders-copy.workOrdersCopy.searchLabel":
+    "Find a work order by code or title",
+  "web.work-orders-copy.workOrdersCopy.open": "Open",
+  "web.work-orders-copy.workOrdersCopy.closedAndCancelled":
+    "Closed and cancelled",
+  "web.work-orders-copy.workOrdersCopy.views": "Work order views",
+  "web.work-orders-copy.workOrdersCopy.openCount": "{n} open",
+  "web.work-orders-copy.workOrdersCopy.closedCount": "{n} closed and cancelled",
+  "web.work-orders-copy.workOrdersCopy.filteredCount": "{shown} of {total}",
+  "web.work-orders-copy.workOrdersCopy.listFooter.kind": "open",
+  "web.work-orders-copy.workOrdersCopy.listFooter.kind.2":
+    "closed and cancelled",
+  "web.work-orders-copy.workOrdersCopy.listFooter.kind.3": "work order",
+  "web.work-orders-copy.workOrdersCopy.listFooter.kind.4": "work orders",
+  "web.work-orders-copy.workOrdersCopy.listFooter.sort":
+    "sorted by priority, then day",
+  "web.work-orders-copy.workOrdersCopy.listFooter.sort.2": "latest first",
+  "web.work-orders-copy.workOrdersCopy.listFooter":
+    "{shown} of {total} {kind} match · {sort}",
+  "web.work-orders-copy.workOrdersCopy.priorityChip": "Priority",
+  "web.work-orders-copy.workOrdersCopy.priorityChipOn": "Priority: {levels}",
+  "web.work-orders-copy.workOrdersCopy.clearFilters": "Clear filters",
+  "web.work-orders-copy.workOrdersCopy.newWorkOrder": "New work order",
+  "web.work-orders-copy.workOrdersCopy.columns.id": "ID",
+  "web.work-orders-copy.workOrdersCopy.columns.workOrder": "Work order",
+  "web.work-orders-copy.workOrdersCopy.columns.status": "Status",
+  "web.work-orders-copy.workOrdersCopy.columns.type": "Type",
+  "web.work-orders-copy.workOrdersCopy.columns.priority": "Priority",
+  "web.work-orders-copy.workOrdersCopy.columns.dayAndShift": "Day and shift",
+  "web.work-orders-copy.workOrdersCopy.columns.lead": "Lead",
+  "web.work-orders-copy.workOrdersCopy.backToList": "Back to work orders",
+  "web.work-orders-copy.workOrdersCopy.breadcrumb": "Breadcrumb",
+  "web.work-orders-copy.workOrdersCopy.noMatches":
+    "No work orders match “{query}”.",
+  "web.work-orders-copy.workOrdersCopy.clearSearch": "Clear search",
+  "web.work-orders-copy.workOrdersCopy.noFilterMatches":
+    "No work orders match these filters.",
+  "web.work-orders-copy.workOrdersCopy.emptyOpenTitle": "All caught up",
+  "web.work-orders-copy.workOrdersCopy.emptyOpenBody":
+    "No open work orders at {site}. New work shows up here as Approved.",
+  "web.work-orders-copy.workOrdersCopy.emptyClosedTitle":
+    "Nothing closed or cancelled yet",
+  "web.work-orders-copy.workOrdersCopy.emptyClosedBody":
+    "Closed and cancelled work orders are kept here for good.",
+  "web.work-orders-copy.workOrdersCopy.loading": "Loading work orders",
+  "web.work-orders-copy.workOrdersCopy.noReadTitle": "No work orders to show",
+  "web.work-orders-copy.workOrdersCopy.noReadBody":
+    "Your role at {site} doesn’t include work orders.",
+  "web.work-orders-copy.workOrdersCopy.loadFailedTitle":
+    "Couldn’t load work orders",
+  "web.work-orders-copy.workOrdersCopy.loadFailedBody":
+    "Hum didn’t answer. Work orders you’ve opened before still open.",
+  "web.work-orders-copy.workOrdersCopy.tryAgain": "Try again",
+  "web.work-orders-copy.workOrdersCopy.status": "Status",
+  "web.work-orders-copy.workOrdersCopy.since": "since {when}",
+  "web.work-orders-copy.workOrdersCopy.locked": "locked",
+  "web.work-orders-copy.workOrdersCopy.stepper": "Status history",
+  "web.work-orders-copy.workOrdersCopy.changeStatus": "Change status",
+  "web.work-orders-copy.workOrdersCopy.moreActions": "More actions",
+  "web.work-orders-copy.workOrdersCopy.priority": "Priority {p}",
+  "web.work-orders-copy.workOrdersCopy.finishBy": "Finish by {when}",
+  "web.work-orders-copy.workOrdersCopy.urgency": "Urgency",
+  "web.work-orders-copy.workOrdersCopy.reopenAction": "Reopen…",
+  "web.work-orders-copy.workOrdersCopy.edit": "Edit",
+  "web.work-orders-copy.workOrdersCopy.plan": "Plan",
+  "web.work-orders-copy.workOrdersCopy.dayAndShift": "Day and shift",
+  "web.work-orders-copy.workOrdersCopy.notScheduled": "Not scheduled",
+  "web.work-orders-copy.workOrdersCopy.lead": "Lead",
+  "web.work-orders-copy.workOrdersCopy.noLead": "No lead yet",
+  "web.work-orders-copy.workOrdersCopy.with": "With",
+  "web.work-orders-copy.workOrdersCopy.nobodyElse": "Nobody else yet",
+  "web.work-orders-copy.workOrdersCopy.crewNamed": "Crew: {name}",
+  "web.work-orders-copy.workOrdersCopy.eachLogs":
+    "Each person logs their own time",
+  "web.work-orders-copy.workOrdersCopy.notSet": "Not set",
+  "web.work-orders-copy.workOrdersCopy.onlyPlanner":
+    "Only the planner changes it.",
+  "web.work-orders-copy.workOrdersCopy.assignAction": "Assign and schedule…",
+  "web.work-orders-copy.workOrdersCopy.assignTitle":
+    "Assign and schedule {code}",
+  "web.work-orders-copy.workOrdersCopy.scheduleTitle": "Schedule {code}",
+  "web.work-orders-copy.workOrdersCopy.scheduleIntro":
+    "Scheduled work needs a day and a shift. Pick both, then it moves to Scheduled.",
+  "web.work-orders-copy.workOrdersCopy.backPlanIntro":
+    "Scheduled work needs a day and a shift. Pick both, then give the reason for moving it back.",
+  "web.work-orders-copy.workOrdersCopy.scheduleAction": "Schedule",
+  "web.work-orders-copy.workOrdersCopy.pickDayAndShiftFirst":
+    "Asks for a day and shift first.",
+  "web.work-orders-copy.workOrdersCopy.backPickFirst":
+    "Asks for a day and shift, then a reason.",
+  "web.work-orders-copy.workOrdersCopy.scheduledNeedsBoth":
+    "Scheduled work needs a day and a shift. Choose both.",
+  "web.work-orders-copy.workOrdersCopy.crewsAndShiftsLink": "Crews and shifts",
+  "web.work-orders-copy.workOrdersCopy.assignIntro":
+    "One lead is accountable. Others and a crew can join; each logs their own time.",
+  "web.work-orders-copy.workOrdersCopy.otherTechnicians": "Other technicians",
+  "web.work-orders-copy.workOrdersCopy.noWorkers":
+    "No one at this site starts work yet.",
+  "web.work-orders-copy.workOrdersCopy.crew": "Crew",
+  "web.work-orders-copy.workOrdersCopy.noCrew": "No crew",
+  "web.work-orders-copy.workOrdersCopy.day": "Day",
+  "web.work-orders-copy.workOrdersCopy.shift": "Shift",
+  "web.work-orders-copy.workOrdersCopy.chooseShift": "Choose a shift",
+  "web.work-orders-copy.workOrdersCopy.shiftsThatDay": "Working that day",
+  "web.work-orders-copy.workOrdersCopy.otherShifts": "Off that day",
+  "web.work-orders-copy.workOrdersCopy.startTime": "Start time",
+  "web.work-orders-copy.workOrdersCopy.optional": "Optional",
+  "web.work-orders-copy.workOrdersCopy.clearSchedule": "Clear day and shift",
+  "web.work-orders-copy.workOrdersCopy.offShift": "{shift} is off on {day}.",
+  "web.work-orders-copy.workOrdersCopy.offShift.2":
+    "{shift} is off on {day}. It works {runs}.",
+  "web.work-orders-copy.workOrdersCopy.shiftArchived":
+    "This shift was archived. Pick another.",
+  "web.work-orders-copy.workOrdersCopy.crewArchived":
+    "This crew was archived. Pick another.",
+  "web.work-orders-copy.workOrdersCopy.noLongerHere": "No longer at this site",
+  "web.work-orders-copy.workOrdersCopy.withNoLongerHere":
+    "{name} (No longer at this site)",
+  "web.work-orders-copy.workOrdersCopy.shiftWeekly":
+    "{shift} works {days}, {hours}",
+  "web.work-orders-copy.workOrdersCopy.shiftEveryDay":
+    "{shift} works every day, {hours}",
+  "web.work-orders-copy.workOrdersCopy.shiftCycle":
+    "{shift} works {cycle} from {from}, {hours}",
+  "web.work-orders-copy.workOrdersCopy.pickShift": "Pick a shift for this day.",
+  "web.work-orders-copy.workOrdersCopy.pickDay": "Pick a day for this shift.",
+  "web.work-orders-copy.workOrdersCopy.startNeedsDay":
+    "Choose a day and shift before a start time.",
+  "web.work-orders-copy.workOrdersCopy.leadTwice":
+    "The lead is already on the work order. Take them off the others.",
+  "web.work-orders-copy.workOrdersCopy.planned":
+    "{code} assigned and scheduled.",
+  "web.work-orders-copy.workOrdersCopy.backIntroScheduled":
+    "This takes it off {dayShift}. The reason stays in Activity.",
+  "web.work-orders-copy.workOrdersCopy.estimatedDuration": "Estimated duration",
+  "web.work-orders-copy.workOrdersCopy.problem": "Problem",
+  "web.work-orders-copy.workOrdersCopy.workIsOn": "Work is on",
+  "web.work-orders-copy.workOrdersCopy.asset": "Asset",
+  "web.work-orders-copy.workOrdersCopy.location": "Location",
+  "web.work-orders-copy.workOrdersCopy.details": "Details",
+  "web.work-orders-copy.workOrdersCopy.railTabs":
+    "Work order details and activity",
+  "web.work-orders-copy.workOrdersCopy.activity": "Activity",
+  "web.work-orders-copy.workOrdersCopy.activityCount": "Activity",
+  "web.work-orders-copy.workOrdersCopy.activityCount.2":
+    "Activity · {toLocaleString}",
+  "web.work-orders-copy.workOrdersCopy.workType": "Work type",
+  "web.work-orders-copy.workOrdersCopy.subType": "Sub-type",
+  "web.work-orders-copy.workOrdersCopy.created": "Created",
+  "web.work-orders-copy.workOrdersCopy.createdBy": "{when} by {name}",
+  "web.work-orders-copy.workOrdersCopy.railLabel": "{code} details",
+  "web.work-orders-copy.workOrdersCopy.codeOnUpload":
+    "Code given when it uploads",
+  "web.work-orders-copy.workOrdersCopy.cancelledBy": "{when} by {who}",
+  "web.work-orders-copy.workOrdersCopy.cancelledNote":
+    "Locked and kept. It doesn’t count as open work.",
+  "web.work-orders-copy.workOrdersCopy.historyLine": "Dated history",
+  "web.work-orders-copy.workOrdersCopy.refreshTitle":
+    "Couldn’t load the latest for {code}",
+  "web.work-orders-copy.workOrdersCopy.refreshBody":
+    "You’re seeing it as Hum had it at {time}. Changes since then may be missing. Changing it needs Hum to answer; the web keeps nothing on this computer.",
+  "web.work-orders-copy.workOrdersCopy.openFailedTitle": "Couldn’t open {code}",
+  "web.work-orders-copy.workOrdersCopy.openFailedBody":
+    "Hum didn’t answer, and this computer has nothing saved for {code} yet. Work orders you’ve opened before still open.",
+  "web.work-orders-copy.workOrdersCopy.lastTried": "Last tried {time}",
+  "web.work-orders-copy.workOrdersCopy.thisWorkOrder": "this work order",
+  "web.work-orders-copy.workOrdersCopy.noConnectionBanner":
+    "No connection. You can read this work order. Changing its status needs a connection; the web keeps nothing on this computer.",
+  "web.work-orders-copy.workOrdersCopy.gone":
+    "This work order isn’t at this site any more.",
+  "web.work-orders-copy.workOrdersCopy.moveHeader":
+    "Move {code} from {workOrderStatusLabels} to",
+  "web.work-orders-copy.workOrdersCopy.forward.planned":
+    "The work is planned. Next it is scheduled.",
+  "web.work-orders-copy.workOrdersCopy.forward.scheduled":
+    "It’s scheduled. Next someone starts it.",
+  "web.work-orders-copy.workOrdersCopy.forward.in_progress": "Work starts now.",
+  "web.work-orders-copy.workOrdersCopy.forward.complete":
+    "The work is done. A supervisor, manager or admin closes it next.",
+  "web.work-orders-copy.workOrdersCopy.forward.closed":
+    "Locks the work order. A supervisor, manager or admin can reopen it with a reason.",
+  "web.work-orders-copy.workOrdersCopy.backTo":
+    "Back to {workOrderStatusLabels}…",
+  "web.work-orders-copy.workOrdersCopy.requiresReason": "Requires a reason",
+  "web.work-orders-copy.workOrdersCopy.cancelWorkOrderAction":
+    "Cancel work order…",
+  "web.work-orders-copy.workOrdersCopy.cancelEffect":
+    "Cancelled and locked, kept with its history.",
+  "web.work-orders-copy.workOrdersCopy.moved":
+    "{code} moved to {workOrderStatusLabels}.",
+  "web.work-orders-copy.workOrdersCopy.backTitle":
+    "Move {code} back to {workOrderStatusLabels}?",
+  "web.work-orders-copy.workOrdersCopy.backIntro":
+    "The reason stays in Activity.",
+  "web.work-orders-copy.workOrdersCopy.reason": "Reason",
+  "web.work-orders-copy.workOrdersCopy.reasonBlank":
+    "Give a reason. It stays in Activity.",
+  "web.work-orders-copy.workOrdersCopy.reasonLong":
+    "Keep the reason to 500 characters.",
+  "web.work-orders-copy.workOrdersCopy.cancel": "Cancel",
+  "web.work-orders-copy.workOrdersCopy.moveBack": "Move back",
+  "web.work-orders-copy.workOrdersCopy.cancelTitle": "Cancel {code}?",
+  "web.work-orders-copy.workOrdersCopy.cancelIntro":
+    "It becomes Cancelled and locked. It stays in Hum with its history and no longer counts as open work. Nothing is deleted.",
+  "web.work-orders-copy.workOrdersCopy.cancelReason":
+    "Why is this work order cancelled?",
+  "web.work-orders-copy.workOrdersCopy.cancelReasonBlank":
+    "Give a reason. People who open {code} later will see it.",
+  "web.work-orders-copy.workOrdersCopy.keepWorkOrder": "Keep work order",
+  "web.work-orders-copy.workOrdersCopy.cancelWorkOrder": "Cancel work order",
+  "web.work-orders-copy.workOrdersCopy.cancelled": "{code} cancelled.",
+  "web.work-orders-copy.workOrdersCopy.closeTitle": "Close {code}?",
+  "web.work-orders-copy.workOrdersCopy.closeIntro":
+    "Closing locks the work order. If something comes up later, a supervisor, manager or admin can reopen it with a reason.",
+  "web.work-orders-copy.workOrdersCopy.closeWorkOrder": "Close work order",
+  "web.work-orders-copy.workOrdersCopy.closed": "{code} closed.",
+  "web.work-orders-copy.workOrdersCopy.reopenTitle": "Reopen {code}?",
+  "web.work-orders-copy.workOrdersCopy.reopenIntro":
+    "Closed work orders are locked. Reopening unlocks it and moves it back to In progress. The reason stays in its history for good.",
+  "web.work-orders-copy.workOrdersCopy.keepClosed": "Keep closed",
+  "web.work-orders-copy.workOrdersCopy.reopenWorkOrder": "Reopen work order",
+  "web.work-orders-copy.workOrdersCopy.reopened":
+    "{code} reopened. It’s In progress.",
+  "web.work-orders-copy.workOrdersCopy.newTitle": "New work order",
+  "web.work-orders-copy.workOrdersCopy.followUpAction": "Follow-up work order",
+  "web.work-orders-copy.workOrdersCopy.followUpTitle":
+    "New follow-up work order",
+  "web.work-orders-copy.workOrdersCopy.raiseFollowUp":
+    "Raise follow-up work order",
+  "web.work-orders-copy.workOrdersCopy.followUps": "Follow-up work orders",
+  "web.work-orders-copy.workOrdersCopy.noFollowUps": "None yet",
+  "web.work-orders-copy.workOrdersCopy.followUpOf":
+    "Follow-up of {code} {title}",
+  "web.work-orders-copy.workOrdersCopy.followUpAsset":
+    "Same asset as {code}. You can change it.",
+  "web.work-orders-copy.workOrdersCopy.followUpLinks":
+    "Linked both ways. The new work order lands in the planner’s queue as Approved.",
+  "web.work-orders-copy.workOrdersCopy.newIntro":
+    "A Planner’s work order, on an asset or a location.",
+  "web.work-orders-copy.workOrdersCopy.editTitle": "Edit {code}",
+  "web.work-orders-copy.workOrdersCopy.editIntro":
+    "Changes go in Activity and the audit trail.",
+  "web.work-orders-copy.workOrdersCopy.anAsset": "An asset",
+  "web.work-orders-copy.workOrdersCopy.aLocation": "A location",
+  "web.work-orders-copy.workOrdersCopy.locationNote":
+    "Work on a location with no asset is treated as Crit C when Hum sets priority.",
+  "web.work-orders-copy.workOrdersCopy.chooseAsset": "Choose an asset",
+  "web.work-orders-copy.workOrdersCopy.chooseLocation": "Choose a location",
+  "web.work-orders-copy.workOrdersCopy.pickAsset":
+    "Choose the asset the work is on.",
+  "web.work-orders-copy.workOrdersCopy.pickLocation":
+    "Choose the location the work is on.",
+  "web.work-orders-copy.workOrdersCopy.noSubType": "None",
+  "web.work-orders-copy.workOrdersCopy.hours": "Hours",
+  "web.work-orders-copy.workOrdersCopy.hoursHelp": "For example 2.5",
+  "web.work-orders-copy.workOrdersCopy.hoursProblem":
+    "Give the hours as a number above 0, like 2.5.",
+  "web.work-orders-copy.workOrdersCopy.title": "Title",
+  "web.work-orders-copy.workOrdersCopy.titleBlank":
+    "Give the work order a title so people can find it.",
+  "web.work-orders-copy.workOrdersCopy.titleLong":
+    "Keep the title to 200 characters.",
+  "web.work-orders-copy.workOrdersCopy.problemOptional": "Problem (optional)",
+  "web.work-orders-copy.workOrdersCopy.problemLong":
+    "Keep the problem to 4,000 characters.",
+  "web.work-orders-copy.workOrdersCopy.urgencyMissing":
+    "Choose an urgency so Hum can set the priority.",
+  "web.work-orders-copy.workOrdersCopy.finishWithin": "Finish within {target}",
+  "web.work-orders-copy.workOrdersCopy.priorityLevels": "Priority level",
+  "web.work-orders-copy.workOrdersCopy.priorityChanged":
+    "Priority changed from {from} to {to}",
+  "web.work-orders-copy.workOrdersCopy.usePriority": "Use Priority {p}",
+  "web.work-orders-copy.workOrdersCopy.overrideHelp":
+    "The reason goes in Activity with the priority Hum gave.",
+  "web.work-orders-copy.workOrdersCopy.finishLine":
+    "Finish by {when} · {target} from when it was created.",
+  "web.work-orders-copy.workOrdersCopy.alreadyPast": "That’s already past.",
+  "web.work-orders-copy.workOrdersCopy.humGave": "Hum gave Priority {p}",
+  "web.work-orders-copy.workOrdersCopy.changePriorityAction":
+    "Change priority…",
+  "web.work-orders-copy.workOrdersCopy.changePriorityTitle":
+    "Change priority of {code}?",
+  "web.work-orders-copy.workOrdersCopy.changePriorityIntro":
+    "The target counts from when the work order was created. The reason stays in Activity.",
+  "web.work-orders-copy.workOrdersCopy.keepPriority": "Keep Priority {p}",
+  "web.work-orders-copy.workOrdersCopy.changePriority": "Change priority",
+  "web.work-orders-copy.workOrdersCopy.priorityChangedToast":
+    "{code} is Priority {p} now.",
+  "web.work-orders-copy.workOrdersCopy.startsApproved":
+    "Starts as Approved. Open in the planner’s queue.",
+  "web.work-orders-copy.workOrdersCopy.createWorkOrder": "Create work order",
+  "web.work-orders-copy.workOrdersCopy.saveChanges": "Save changes",
+  "web.work-orders-copy.workOrdersCopy.saving": "Saving…",
+  "web.work-orders-copy.workOrdersCopy.createdToast":
+    "{code} created. It’s Approved.",
+  "web.work-orders-copy.workOrdersCopy.saved": "{code} saved.",
+  "web.work-orders-copy.workOrdersCopy.noConnectionNote":
+    "No connection. Nothing is saved until Hum answers; the web keeps nothing on this computer.",
+  "web.work-orders-copy.workOrdersCopy.serverErrorNote":
+    "Hum couldn’t save this. Try again.",
+  "web.work-orders-copy.workOrdersCopy.refused.work_order_status_changed":
+    "Someone moved {code} since you opened it. It’s {workOrderStatusLabels} now.",
+  "web.work-orders-copy.workOrdersCopy.refused.work_order_priority_changed":
+    "Someone changed the priority of {code} since you opened it. Nothing was changed.",
+  "web.work-orders-copy.workOrdersCopy.refused.work_order_locked":
+    "{code} is locked. Nothing was changed.",
+  "web.work-orders-copy.workOrdersCopy.refused.work_order_media_uploading":
+    "Close work order waits until every photo and recording is uploaded and verified, or marked missing. Nothing was changed.",
+  "web.work-orders-copy.workOrdersCopy.refused.role_refused":
+    "Your role no longer allows this. Nothing was changed.",
+  "web.work-orders-copy.workOrdersCopy.refused.sub_type":
+    "That sub-type isn’t under this work type. Choose another.",
+  "web.work-orders-copy.workOrdersCopy.refused.asset":
+    "That asset can’t take new work. Choose another.",
+  "web.work-orders-copy.workOrdersCopy.refused.location":
+    "That location isn’t at this site any more.",
+  "web.work-orders-copy.workOrdersCopy.refused.followUp":
+    "The original work order isn’t available at this site. Nothing was created.",
+  "web.work-orders-copy.workOrdersCopy.refused.other":
+    "Hum couldn’t make this change. Nothing was changed.",
+  "web.work-orders-copy.workOrdersCopy.refused.work_order_shift_off":
+    "That shift doesn’t work on the day chosen. Pick a shift that works that day.",
+  "web.work-orders-copy.workOrdersCopy.refused.work_order_needs_schedule":
+    "{code} needs a day and a shift to be Scheduled. Pick both, then try again. Nothing was changed.",
+  "web.work-orders-copy.workOrdersCopy.refused.work_order_schedule_incomplete":
+    "A day needs a shift, and a start time needs both. Nothing was changed.",
+  "web.work-orders-copy.workOrdersCopy.refused.work_order_person_invalid":
+    "Someone picked can’t work at this site any more. Take them off and save again.",
+  "web.work-orders-copy.workOrdersCopy.refused.work_order_crew_invalid":
+    "This crew was archived. Pick another.",
+  "web.work-orders-copy.workOrdersCopy.refused.work_order_shift_invalid":
+    "This shift was archived. Pick another.",
+  "web.work-orders-copy.workOrdersCopy.refused.work_order_lead_twice":
+    "The lead is already one of the others. Take them off the others.",
+  "web.work-orders-copy.workOrdersCopy.refused.work_order_not_assigned":
+    "Only the people on this work order, or a supervisor, start and complete it. Nothing was changed.",
+  "web.work-orders-copy.workOrdersCopy.openWork": "Open work",
+  "web.work-orders-copy.workOrdersCopy.workHistory": "Work history",
+  "web.work-orders-copy.workOrdersCopy.includesChildren": "asset",
+  "web.work-orders-copy.workOrdersCopy.includesChildren.2": "assets",
+  "web.work-orders-copy.workOrdersCopy.includesChildren.3":
+    "Includes its {n} child {value}",
+  "web.work-orders-copy.workOrdersCopy.noOpenWork":
+    "No open work on this asset.",
+  "web.work-orders-copy.workOrdersCopy.noWorkHistory":
+    "No closed or cancelled work yet.",
+  "web.work-orders-copy.workOrdersCopy.workLoadFailed":
+    "Couldn’t load the work on this asset.",
+  "web.work-orders-copy.workOrdersCopy.openWorkOrder": "Open {code}",
+  "web.work-orders-model.statusLabel.requested": "Requested",
+  "web.work-orders-model.statusLabel.approved": "Approved",
+  "web.work-orders-model.statusLabel.planned": "Planned",
+  "web.work-orders-model.statusLabel.scheduled": "Scheduled",
+  "web.work-orders-model.statusLabel.in_progress": "In progress",
+  "web.work-orders-model.statusLabel.on_hold": "On hold",
+  "web.work-orders-model.statusLabel.complete": "Complete",
+  "web.work-orders-model.statusLabel.closed": "Closed",
+  "web.work-orders-model.statusLabel.cancelled": "Cancelled",
+  "web.work-orders-model.offShiftReason": " and ",
+  "web.work-orders.AssetDowntime.problems.downtime_already_stopped":
+    "Another stop is already open on this asset. Open it and record the restart there.",
+  "web.work-orders.AssetDowntime.problems.downtime_already_restarted":
+    "Someone else has already recorded the restart. Reopen the asset to see it.",
+  "web.work-orders.AssetDowntime.problems.downtime_changed":
+    "This record changed. Reopen it to see the latest times.",
+  "web.work-orders.AssetDowntime.problems.downtime_not_assigned":
+    "Only a technician assigned to the linked work order can record downtime.",
+  "web.work-orders.AssetDowntime.problems.role_refused":
+    "Your role doesn’t allow this downtime change.",
+  "web.work-orders.AssetDowntime.problems.no_connection":
+    "Reconnect before saving downtime here.",
+  "web.work-orders.AssetDowntime.StoppedSignal": "Stopped",
+  "web.work-orders.AssetDowntime.AssetDowntimePanel":
+    "Stopped {siteStepTime} · Restarted {value}",
+  "web.work-orders.AssetDowntime.AssetDowntimePanel.2":
+    "Open linked work order",
+  "web.work-orders.AssetDowntime.AssetDowntimePanel.3": "Record restart",
+  "web.work-orders.AssetDowntime.AssetDowntimePanel.4": "Record downtime",
+  "web.work-orders.AssetDowntime.AssetDowntimePanel.5": "Correct downtime",
+  "web.work-orders.AssetDowntime.DowntimeDialog.submit":
+    "Enter a valid stop and a later restart in the site’s time zone.",
+  "web.work-orders.AssetDowntime.DowntimeDialog.submit.2":
+    "Enter a reason for the correction, up to {MAX_WORK_ORDER_REASON_LENGTH} characters.",
+  "web.work-orders.AssetDowntime.DowntimeDialog.submit.3":
+    "Hum couldn’t save the downtime. Check the times and try again.",
+  "web.work-orders.AssetDowntime.DowntimeDialog.title": "Downtime on {name}",
+  "web.work-orders.AssetDowntime.DowntimeDialog.body.label": "Stopped",
+  "web.work-orders.AssetDowntime.DowntimeDialog.body.label.2": "Restarted",
+  "web.work-orders.AssetDowntime.DowntimeDialog.body.help":
+    "Not yet. Still stopped.",
+  "web.work-orders.AssetDowntime.DowntimeDialog.body":
+    "Restarted now? Set it to {siteClock}.",
+  "web.work-orders.AssetDowntime.DowntimeDialog.body.label.3":
+    "Reason for correction",
+  "web.work-orders.AssetDowntime.DowntimeDialog.note":
+    "{name} shows Stopped until a restart time is saved.",
+  "web.work-orders.AssetDowntime.DowntimeDialog.actions": "Cancel",
+  "web.work-orders.AssetDowntime.DowntimeDialog.actions.2": "Saving…",
+  "web.work-orders.AssetDowntime.DowntimeDialog.actions.3": "Save downtime",
+  "web.work-orders.AssetWork.AssetWork": "Downtime now",
+  "web.work-orders.AssetWork.AssetWork.2": "Asset downtime",
+  "web.work-orders.AssetWork.AssetWork.3":
+    "Choose the work order for this downtime.",
+  "web.work-orders.ChecklistSection.StepRowView.aria-label":
+    "Move step {number} up",
+  "web.work-orders.ChecklistSection.StepRowView.aria-label.2":
+    "Move step {number} down",
+  "web.work-orders.CloseOutSection.CloseOutEditor": "See checklist below",
+  "web.work-orders.WorkOrderDialogs.StatusPopover": "Put on hold…",
+  "web.work-orders.WorkOrderDialogs.StatusPopover.2":
+    "Choose why. Time on hold is counted apart from time worked.",
+  "web.work-orders.WorkOrdersPage.WorkOrderSheet": "Asset downtime",
+  "web.conflicts-copy.lockedStatus.closed": "Closed",
+  "web.conflicts-copy.lockedStatus.cancelled": "Cancelled",
+} as const satisfies Catalog;

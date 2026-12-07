@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   addDays,
   buildPlannerWeek,
@@ -98,18 +99,18 @@ export function siteMoment(at: string, timeZone: string): string {
 }
 
 const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
+  t("web.week-model.MONTHS"),
+  t("web.week-model.MONTHS.2"),
+  t("web.week-model.MONTHS.3"),
+  t("web.week-model.MONTHS.4"),
+  t("web.week-model.MONTHS.5"),
+  t("web.week-model.MONTHS.6"),
+  t("web.week-model.MONTHS.7"),
+  t("web.week-model.MONTHS.8"),
+  t("web.week-model.MONTHS.9"),
+  t("web.week-model.MONTHS.10"),
+  t("web.week-model.MONTHS.11"),
+  t("web.week-model.MONTHS.12"),
 ];
 
 /** `Tue 8`. */

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   conflictFieldLabel,
   correctedValue,
@@ -206,7 +207,7 @@ export function RefusalSheet({
                   aria-invalid={problem === field}
                   placeholder={
                     correctionFor(table_name, field) === "date"
-                      ? "YYYY-MM-DD"
+                      ? t("web.conflicts.RefusalSheet.RefusalSheet.placeholder")
                       : undefined
                   }
                   onChange={(event) => {

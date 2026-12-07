@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   CHECKLIST_FROZEN_LINE,
   type ChecklistFollowUp,
@@ -640,7 +641,10 @@ function StepRowView({
             <button
               type="button"
               className="co-icon-button"
-              aria-label={`Move step ${row.number} up`}
+              aria-label={t(
+                "web.work-orders.ChecklistSection.StepRowView.aria-label",
+                { number: row.number },
+              )}
               onClick={onMoveEarlier}
             >
               <Icon id="arrow-up" size={16} />
@@ -650,7 +654,10 @@ function StepRowView({
             <button
               type="button"
               className="co-icon-button"
-              aria-label={`Move step ${row.number} down`}
+              aria-label={t(
+                "web.work-orders.ChecklistSection.StepRowView.aria-label.2",
+                { number: row.number },
+              )}
               onClick={onMoveLater}
             >
               <Icon id="arrow-down" size={16} />

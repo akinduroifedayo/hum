@@ -1,3 +1,4 @@
+// i18n-ignore-file: development sample (dev preview data, or the design tokens page at /tokens), not product copy
 import type { ButtonState, ButtonVariant, InputState } from "@hum/tokens";
 import { useState } from "react";
 import { buildSample, buttonLabels } from "./tokens-sample.ts";
