@@ -269,8 +269,8 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     addOnly: true,
   },
   // Locked weeks (#175): locked and unlocked online only, by the Planner.
-  // Phones read the lock, its baselines and the changes recorded against
-  // them to show the week and its report offline.
+  // Phones read the lock, its baselines, the changes recorded against them
+  // and every lock and unlock to show the week and its report offline.
   {
     table: "planner_week",
     scope: "site_id",
@@ -286,6 +286,13 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
   },
   {
     table: "planner_week_change",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+    addOnly: true,
+  },
+  {
+    table: "planner_week_event",
     scope: "site_id",
     ops: [],
     writable: [],
