@@ -35,6 +35,9 @@ export function flagPhotoSource(
   if (!mayCarryCredentials(baseUrl, dev)) return null;
   return {
     uri: `${baseUrl}/api/flag-photos/${encodeURIComponent(photoId)}`,
-    headers: { authorization: `Bearer ${token}` },
+    headers: {
+      // i18n-ignore: HTTP authorization scheme
+      authorization: `Bearer ${token}`,
+    },
   };
 }

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type Action,
   addDays,
@@ -737,27 +738,27 @@ export function planFormResult(
 }
 
 const WEEKDAY_LONG = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
+  t("mobile.work-orders.model.WEEKDAY_LONG"),
+  t("mobile.work-orders.model.WEEKDAY_LONG.2"),
+  t("mobile.work-orders.model.WEEKDAY_LONG.3"),
+  t("mobile.work-orders.model.WEEKDAY_LONG.4"),
+  t("mobile.work-orders.model.WEEKDAY_LONG.5"),
+  t("mobile.work-orders.model.WEEKDAY_LONG.6"),
+  t("mobile.work-orders.model.WEEKDAY_LONG.7"),
 ];
 const MONTH_LONG = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
+  t("mobile.work-orders.model.MONTH_LONG"),
+  t("mobile.work-orders.model.MONTH_LONG.2"),
+  t("mobile.work-orders.model.MONTH_LONG.3"),
+  t("mobile.work-orders.model.MONTH_LONG.4"),
+  t("mobile.work-orders.model.MONTH_LONG.5"),
+  t("mobile.work-orders.model.MONTH_LONG.6"),
+  t("mobile.work-orders.model.MONTH_LONG.7"),
+  t("mobile.work-orders.model.MONTH_LONG.8"),
+  t("mobile.work-orders.model.MONTH_LONG.9"),
+  t("mobile.work-orders.model.MONTH_LONG.10"),
+  t("mobile.work-orders.model.MONTH_LONG.11"),
+  t("mobile.work-orders.model.MONTH_LONG.12"),
 ];
 
 /** `Thursday 3 December 2026`, the full day and date for a screen reader. */
@@ -839,7 +840,9 @@ export function shiftDayNote(
     return words.shiftOffDay(
       picked.name,
       dayLabel(d),
-      workingRunsAround(picked, d).join(" and "),
+      workingRunsAround(picked, d).join(
+        t("mobile.work-orders.model.shiftDayNote"),
+      ),
     );
   if (!picked && shiftsWorkingOn(shifts, d).length === 0)
     return words.noShiftThatDay(dayLabel(d));

@@ -84,7 +84,12 @@ export function apiCaller<E>(
           ...(init.body === undefined
             ? {}
             : { "content-type": "application/json" }),
-          ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
+          ...(init.token
+            ? {
+                // i18n-ignore: HTTP authorization scheme
+                authorization: `Bearer ${init.token}`,
+              }
+            : {}),
         },
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
       });

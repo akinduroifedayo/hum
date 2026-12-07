@@ -163,7 +163,10 @@ export function phoneCopies(shelf: DocumentShelf) {
       send: Fetch;
     }): Promise<void> {
       if (stopped) return;
-      const headers = { authorization: `Bearer ${options.token}` };
+      const headers = {
+        // i18n-ignore: HTTP authorization scheme
+        authorization: `Bearer ${options.token}`,
+      };
       let next: PhoneDocuments;
       try {
         const res = await options.send(

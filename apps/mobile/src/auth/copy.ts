@@ -1,181 +1,214 @@
 /** Every word the phone's sign-in and first-run screens show (DESIGN.md "Sign in & First Run"). */
 
+import { t } from "@hum/i18n/mobile";
 import { currencyLabel, type Units } from "@hum/session";
 
-const changes = (n: number) => (n === 1 ? "1 change" : `${n} changes`);
+const changes = (n: number) =>
+  n === 1
+    ? t("mobile.auth.copy.changes")
+    : t("mobile.auth.copy.changes.2", { n });
 
 export const signIn = {
-  title: (organisation: string | null) => `Sign in to ${organisation ?? "Hum"}`,
-  help: "Use the email your admin added you with.",
-  signedOut: "You signed out. Sign in again when you’re ready.",
-  alreadySetUp: "This server is already set up. Sign in instead.",
-  footer: "New to Hum? Ask your admin for an invite link.",
-  email: "Email",
-  password: "Password",
+  title: (organisation: string | null) =>
+    t("mobile.auth.copy.signIn.title.2", {
+      value: organisation ?? t("mobile.auth.copy.signIn.title"),
+    }),
+  help: t("mobile.auth.copy.signIn.help"),
+  signedOut: t("mobile.auth.copy.signIn.signedOut"),
+  alreadySetUp: t("mobile.auth.copy.signIn.alreadySetUp"),
+  footer: t("mobile.auth.copy.signIn.footer"),
+  email: t("mobile.auth.copy.signIn.email"),
+  password: t("mobile.auth.copy.signIn.password"),
   emailPlaceholder: "name@company.com",
   /** iOS only, as in Settings rows. */
-  passwordPlaceholder: "Required",
-  showPassword: "Show password",
-  forgot: "Forgot password?",
-  primary: "Sign in",
-  loading: "Signing in…",
-  wrongDetails:
-    "That email and password don’t match. Check both and try again.",
+  passwordPlaceholder: t("mobile.auth.copy.signIn.passwordPlaceholder"),
+  showPassword: t("mobile.auth.copy.signIn.showPassword"),
+  forgot: t("mobile.auth.copy.signIn.forgot"),
+  primary: t("mobile.auth.copy.signIn.primary"),
+  loading: t("mobile.auth.copy.signIn.loading"),
+  wrongDetails: t("mobile.auth.copy.signIn.wrongDetails"),
   paused: {
-    title: "Sign-in is paused",
-    body: "Too many wrong tries. Wait 15 minutes, or try again after your admin unlocks sign-in.",
-    retry: "Try again",
+    title: t("mobile.auth.copy.signIn.paused.title"),
+    body: t("mobile.auth.copy.signIn.paused.body"),
+    retry: t("mobile.auth.copy.signIn.paused.retry"),
   },
   noConnection: {
-    title: "No connection",
-    body: "Signing in needs signal or Wi-Fi the first time on this phone. After that, Hum opens without signal.",
+    title: t("mobile.auth.copy.signIn.noConnection.title"),
+    body: t("mobile.auth.copy.signIn.noConnection.body"),
   },
 };
 
 export const server = {
-  label: "Server",
-  humCloud: "Hum Cloud",
-  change: "Change",
-  androidRow: (name: string) => `Server: ${name}`,
-  spokenRow: (name: string) => `Server: ${name}. Change`,
+  label: t("mobile.auth.copy.server.label"),
+  humCloud: t("mobile.auth.copy.server.humCloud"),
+  change: t("mobile.auth.copy.server.change"),
+  androidRow: (name: string) =>
+    t("mobile.auth.copy.server.androidRow", { name }),
+  spokenRow: (name: string) => t("mobile.auth.copy.server.spokenRow", { name }),
   /** Android's floating label; iOS uses `label` in its inline column. */
-  address: "Server address",
+  address: t("mobile.auth.copy.server.address"),
   placeholder: "hum.yourcompany.com",
-  help: "For a company that runs Hum on its own server. Your admin has the address. You type it once on this phone.",
-  useHumCloud: "Use Hum Cloud",
-  inviteFooter:
-    "Have an invite link? Open it on this phone and the server fills in for you.",
+  help: t("mobile.auth.copy.server.help"),
+  useHumCloud: t("mobile.auth.copy.server.useHumCloud"),
+  inviteFooter: t("mobile.auth.copy.server.inviteFooter"),
   unreachable: (address: string) =>
-    `Hum can’t find a server at ${address}. Check the address with your admin.`,
+    t("mobile.auth.copy.server.unreachable", { address }),
   insecure: (address: string) =>
-    `Hum can’t connect securely to ${address}. Check the address with your admin.`,
-  badAddress: "Type the address your admin gave you, like hum.yourcompany.com.",
+    t("mobile.auth.copy.server.insecure", { address }),
+  badAddress: t("mobile.auth.copy.server.badAddress"),
 };
 
 export const forgotPassword = {
-  title: "Forgot your password?",
-  body: "Ask your admin for a reset link. They copy it from People & roles and send it to you. The link works once, for 24 hours.",
-  back: "Back to sign in",
-  note: "When your site has email set up, Hum sends reset links for you.",
+  title: t("mobile.auth.copy.forgotPassword.title"),
+  body: t("mobile.auth.copy.forgotPassword.body"),
+  back: t("mobile.auth.copy.forgotPassword.back"),
+  note: t("mobile.auth.copy.forgotPassword.note"),
 };
 
 export const sessionEnded = {
-  title: "Your session ended",
+  title: t("mobile.auth.copy.sessionEnded.title"),
   body: (organisation: string) =>
-    `This phone hasn’t connected to Hum for 30 days. Sign in to ${organisation} again to carry on.`,
-  queuedChip: (n: number) => `Queued · ${n}`,
+    t("mobile.auth.copy.sessionEnded.body", { organisation }),
+  queuedChip: (n: number) =>
+    t("mobile.auth.copy.sessionEnded.queuedChip", { n }),
   queuedBody: (n: number) =>
-    `${changes(n)} ${n === 1 ? "is" : "are"} safe on this phone. They upload as soon as you sign in.`,
-  notYou: (firstName: string) => `Not ${firstName}?`,
-  differentEmail: "Sign in with a different email.",
+    t("mobile.auth.copy.sessionEnded.queuedBody.3", {
+      changes: changes(n),
+      value:
+        n === 1
+          ? t("mobile.auth.copy.sessionEnded.queuedBody")
+          : t("mobile.auth.copy.sessionEnded.queuedBody.2"),
+    }),
+  notYou: (firstName: string) =>
+    t("mobile.auth.copy.sessionEnded.notYou", { firstName }),
+  differentEmail: t("mobile.auth.copy.sessionEnded.differentEmail"),
 };
 
 export const signOut = {
   title: (n: number) =>
-    `${changes(n)} ${n === 1 ? "hasn’t" : "haven’t"} uploaded yet`,
-  body: "They stay on this phone and upload when you sign in here again. Nobody else who signs in on this phone sees them.",
-  confirm: "Sign out",
-  cancel: "Cancel",
+    t("mobile.auth.copy.signOut.title.3", {
+      changes: changes(n),
+      value:
+        n === 1
+          ? t("mobile.auth.copy.signOut.title")
+          : t("mobile.auth.copy.signOut.title.2"),
+    }),
+  body: t("mobile.auth.copy.signOut.body"),
+  confirm: t("mobile.auth.copy.signOut.confirm"),
+  cancel: t("mobile.auth.copy.signOut.cancel"),
 };
 
 export const noSite = {
-  title: "You don’t belong to a site yet",
-  body: "Ask your admin to add you to a site, then sign in again.",
+  title: t("mobile.auth.copy.noSite.title"),
+  body: t("mobile.auth.copy.noSite.body"),
 };
 
 export const firstRun = {
-  stepOf: (n: number) => `Step ${n} of 3`,
+  stepOf: (n: number) => t("mobile.auth.copy.firstRun.stepOf", { n }),
   noConnection: {
-    title: "No connection",
-    body: "Setting up Hum needs a connection. Check Wi-Fi or the network, then try again.",
+    title: t("mobile.auth.copy.firstRun.noConnection.title"),
+    body: t("mobile.auth.copy.firstRun.noConnection.body"),
   },
-  back: "Back",
-  next: "Continue",
+  back: t("mobile.auth.copy.firstRun.back"),
+  next: t("mobile.auth.copy.firstRun.next"),
   steps: [
     {
-      title: "Set up Hum",
+      title: t("mobile.auth.copy.firstRun.steps.title"),
       intro: (_organisation: string) =>
-        "This server is new. Create your organisation, your admin login and your first site.",
-      footer:
-        "Joining a company that already uses Hum? Ask your admin for an invite link.",
+        t("mobile.auth.copy.firstRun.steps.intro"),
+      footer: t("mobile.auth.copy.firstRun.steps.footer"),
     },
     {
-      title: "Create your admin login",
+      title: t("mobile.auth.copy.firstRun.steps.title.2"),
       intro: (organisation: string) =>
-        `You’ll be the first Admin of ${organisation}. You can invite everyone else later.`,
+        t("mobile.auth.copy.firstRun.steps.intro.2", { organisation }),
       footer: null,
     },
     {
-      title: "Add your first site",
+      title: t("mobile.auth.copy.firstRun.steps.title.3"),
       intro: (_organisation: string) =>
-        "A site is one plant or facility, with its own assets, storerooms, crews, time zone and currency. You can add more sites later.",
+        t("mobile.auth.copy.firstRun.steps.intro.3"),
       footer: null,
     },
   ] as const,
-  organisation: "Organisation name",
-  organisationPlaceholder: "For example, Northfield Foods",
-  organisationHelp:
-    "The company using Hum. Every site and person sits inside it.",
-  units: "Units",
-  unitNames: { us: "US", metric: "Metric" } satisfies Record<Units, string>,
-  unitsHelp:
-    "Sets starter asset type units (in, psi, °F or mm, bar, °C). You can change any field’s unit later.",
-  name: "Name",
-  namePlaceholder: "Your full name",
-  email: "Email",
-  password: "Password",
-  passwordHelp:
-    "At least 12 characters. Hum checks it against lists of leaked passwords.",
-  siteName: "Site name",
-  siteNamePlaceholder: "For example, Dallas Plant 02",
-  siteNameInlinePlaceholder: "Dallas Plant 02",
-  siteCode: "Short code",
-  siteCodePlaceholder: "D02",
-  siteCodeHelp:
-    "Shown on the site chip at the top of the app. 2 to 4 characters.",
-  timeZone: "Time zone",
-  currency: "Currency",
+  organisation: t("mobile.auth.copy.firstRun.organisation"),
+  organisationPlaceholder: t(
+    "mobile.auth.copy.firstRun.organisationPlaceholder",
+  ),
+  organisationHelp: t("mobile.auth.copy.firstRun.organisationHelp"),
+  units: t("mobile.auth.copy.firstRun.units"),
+  unitNames: {
+    us: t("mobile.auth.copy.firstRun.unitNames.us"),
+    metric: t("mobile.auth.copy.firstRun.unitNames.metric"),
+  } satisfies Record<Units, string>,
+  unitsHelp: t("mobile.auth.copy.firstRun.unitsHelp"),
+  name: t("mobile.auth.copy.firstRun.name"),
+  namePlaceholder: t("mobile.auth.copy.firstRun.namePlaceholder"),
+  email: t("mobile.auth.copy.firstRun.email"),
+  password: t("mobile.auth.copy.firstRun.password"),
+  passwordHelp: t("mobile.auth.copy.firstRun.passwordHelp"),
+  siteName: t("mobile.auth.copy.firstRun.siteName"),
+  siteNamePlaceholder: t("mobile.auth.copy.firstRun.siteNamePlaceholder"),
+  siteNameInlinePlaceholder: t(
+    "mobile.auth.copy.firstRun.siteNameInlinePlaceholder",
+  ),
+  siteCode: t("mobile.auth.copy.firstRun.siteCode"),
+  siteCodePlaceholder: t("mobile.auth.copy.firstRun.siteCodePlaceholder"),
+  siteCodeHelp: t("mobile.auth.copy.firstRun.siteCodeHelp"),
+  timeZone: t("mobile.auth.copy.firstRun.timeZone"),
+  currency: t("mobile.auth.copy.firstRun.currency"),
   /** `US dollar (USD)`, or the bare code when the phone has no name for it. */
-  currencyValue: (code: string) => currencyLabel(code, "en"),
-  fromPhone:
-    "Filled in from this phone. Change them if the site is somewhere else.",
-  choose: "Choose",
-  find: (what: string) => `Find a ${what.toLowerCase()}`,
-  use: (value: string) => `Use “${value}”`,
-  create: "Create organisation and site",
-  creating: (organisation: string) => `Creating ${organisation}…`,
+  currencyValue: (code: string) =>
+    // i18n-ignore: a locale code, not words
+    currencyLabel(code, "en"),
+  fromPhone: t("mobile.auth.copy.firstRun.fromPhone"),
+  choose: t("mobile.auth.copy.firstRun.choose"),
+  find: (what: string) =>
+    t("mobile.auth.copy.firstRun.find", { toLowerCase: what.toLowerCase() }),
+  use: (value: string) => t("mobile.auth.copy.firstRun.use", { value }),
+  create: t("mobile.auth.copy.firstRun.create"),
+  creating: (organisation: string) =>
+    t("mobile.auth.copy.firstRun.creating", { organisation }),
   done: (organisation: string, site: string) =>
-    `${organisation} and ${site} are set up.`,
+    t("mobile.auth.copy.firstRun.done", { organisation, site }),
   problems: {
     blank: {
-      "organisation.name": "Enter the organisation name.",
-      "admin.name": "Enter your name.",
-      "admin.email": "Enter your email.",
-      "admin.password": "Enter a password.",
-      "site.name": "Enter the site name.",
-      "site.code": "Enter a short code.",
-      "site.time_zone": "Choose a time zone from the list.",
-      "site.currency": "Choose a currency.",
+      "organisation.name": t(
+        "mobile.auth.copy.firstRun.problems.blank.organisation_name",
+      ),
+      "admin.name": t("mobile.auth.copy.firstRun.problems.blank.admin_name"),
+      "admin.email": t("mobile.auth.copy.firstRun.problems.blank.admin_email"),
+      "admin.password": t(
+        "mobile.auth.copy.firstRun.problems.blank.admin_password",
+      ),
+      "site.name": t("mobile.auth.copy.firstRun.problems.blank.site_name"),
+      "site.code": t("mobile.auth.copy.firstRun.problems.blank.site_code"),
+      "site.time_zone": t(
+        "mobile.auth.copy.firstRun.problems.blank.site_time_zone",
+      ),
+      "site.currency": t(
+        "mobile.auth.copy.firstRun.problems.blank.site_currency",
+      ),
     } as Partial<Record<string, string>>,
-    tooLong: "Use 200 characters or fewer.",
-    badEmail: "Enter a full email address, with an @.",
-    passwordTooShort: "Use at least 12 characters.",
-    passwordTooLong: "Use 1,000 characters or fewer.",
-    passwordLeaked:
-      "This password is on a list of leaked passwords, so anyone could guess it. Choose a different one.",
-    badCode: "Use 2–4 letters, numbers or hyphens.",
-    badTimeZone: "Choose a time zone from the list.",
-    badCurrency: "Choose a currency.",
-    badUnits: "Choose US or metric.",
-    failed: "Hum couldn’t set up this phone. Try again.",
+    tooLong: t("mobile.auth.copy.firstRun.problems.tooLong"),
+    badEmail: t("mobile.auth.copy.firstRun.problems.badEmail"),
+    passwordTooShort: t("mobile.auth.copy.firstRun.problems.passwordTooShort"),
+    passwordTooLong: t("mobile.auth.copy.firstRun.problems.passwordTooLong"),
+    passwordLeaked: t("mobile.auth.copy.firstRun.problems.passwordLeaked"),
+    badCode: t("mobile.auth.copy.firstRun.problems.badCode"),
+    badTimeZone: t("mobile.auth.copy.firstRun.problems.badTimeZone"),
+    badCurrency: t("mobile.auth.copy.firstRun.problems.badCurrency"),
+    badUnits: t("mobile.auth.copy.firstRun.problems.badUnits"),
+    failed: t("mobile.auth.copy.firstRun.problems.failed"),
   },
 };
 
 export const chooseSite = {
-  title: "Choose a site",
+  title: t("mobile.auth.copy.chooseSite.title"),
   help: (sites: number, organisation: string) =>
-    `You belong to ${sites} sites at ${organisation}. You can switch later by tapping the site code at the top.`,
-  lastOpened: "Last opened",
-  signedInAs: (email: string) => `Signed in as ${email}`,
-  signOut: "Sign out",
+    t("mobile.auth.copy.chooseSite.help", { sites, organisation }),
+  lastOpened: t("mobile.auth.copy.chooseSite.lastOpened"),
+  signedInAs: (email: string) =>
+    t("mobile.auth.copy.chooseSite.signedInAs", { email }),
+  signOut: t("mobile.auth.copy.chooseSite.signOut"),
 };

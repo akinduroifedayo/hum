@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { File, Paths } from "expo-file-system";
 import { newDeviceId } from "../auth/device-id.ts";
 import type { DocumentsApi } from "../documents/api.ts";
@@ -38,7 +39,9 @@ export async function keepNameplatePhoto(
       {
         kind: "new",
         owner: { kind: "asset", id: assetId },
-        title: "Nameplate photo",
+        title: t(
+          "mobile.assets.nameplate-keep.keepNameplatePhoto.result.title",
+        ),
       },
       api,
       readPart,

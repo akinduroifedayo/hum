@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { labelsPdf } from "@hum/labels/pdf";
 import {
   type AssetTypesView,
@@ -1340,7 +1341,10 @@ export function SignedIn({
               mayCarryCredentials(server, devBuild)
                 ? {
                     uri: `${server}/api/media/${encodeURIComponent(id)}/content`,
-                    headers: { authorization: `Bearer ${token}` },
+                    headers: {
+                      // i18n-ignore: HTTP authorization scheme
+                      authorization: `Bearer ${token}`,
+                    },
                   }
                 : null,
           },
@@ -1437,6 +1441,7 @@ export function SignedIn({
                 {
                   method: "POST",
                   headers: {
+                    // i18n-ignore: HTTP authorization scheme
                     authorization: `Bearer ${token}`,
                     "content-type": "application/json",
                   },
@@ -1699,7 +1704,10 @@ export function SignedIn({
                 <DevGroup
                   server={server}
                   role={role ?? currentRole(session)}
-                  syncState={preview?.name ?? "Live"}
+                  syncState={
+                    preview?.name ??
+                    t("mobile.SignedIn.SignedIn.content.sheetFooter.syncState")
+                  }
                   store={storeStatus}
                   onNextRole={() =>
                     setRole(next(roles, role ?? currentRole(session)))

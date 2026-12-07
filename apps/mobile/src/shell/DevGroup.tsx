@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import type { HealthResponse } from "@hum/server/health";
 import { useCallback, useEffect, useState } from "react";
 import { humFetch } from "../auth/server.ts";
@@ -24,13 +25,19 @@ async function fetchHealth(server: string): Promise<HealthState> {
 function healthLine(server: string, state: HealthState): string {
   switch (state.status) {
     case "checking":
-      return "Server: Checking...";
+      return t("mobile.shell.DevGroup.healthLine");
     case "failed":
-      return `Server: Unreachable (${server}, ${state.error}). Is pnpm dev running?`;
+      return t("mobile.shell.DevGroup.healthLine.2", {
+        server,
+        error: state.error,
+      });
     case "loaded":
-      return `Server: Reachable · Database: ${
-        state.body.database === "reachable" ? "Reachable" : "Unreachable"
-      }`;
+      return t("mobile.shell.DevGroup.healthLine.5", {
+        value:
+          state.body.database === "reachable"
+            ? t("mobile.shell.DevGroup.healthLine.3")
+            : t("mobile.shell.DevGroup.healthLine.4"),
+      });
   }
 }
 

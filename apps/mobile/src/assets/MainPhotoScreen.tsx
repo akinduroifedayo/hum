@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AssetPhotos,
   type MainPhoto,
@@ -128,7 +129,15 @@ export function MainPhotoScreen({
         <ScreenBar
           kind="sheet"
           title={upload ? words.uploadMainPhoto : words.mainPhoto}
-          leading={<BarButton label="Cancel" disabled={busy} onPress={close} />}
+          leading={
+            <BarButton
+              label={t(
+                "mobile.assets.MainPhotoScreen.MainPhotoScreen.leading.label",
+              )}
+              disabled={busy}
+              onPress={close}
+            />
+          }
         />
         <ScrollView
           contentContainerStyle={styles.body}
@@ -180,7 +189,10 @@ export function MainPhotoScreen({
                   choice.code ??
                     (choice.number === null
                       ? null
-                      : `Version ${choice.number}`),
+                      : t(
+                          "mobile.assets.MainPhotoScreen.MainPhotoScreen.meta",
+                          { number: choice.number },
+                        )),
                   date.format(new Date(choice.added_at)),
                 ]
                   .filter(Boolean)

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type CloseOutDraft as AiDraft,
   type AssetDowntime,
@@ -2225,7 +2226,7 @@ export function CloseOutAiProposal({
             return mayDecide ? (
               <Press
                 key={field}
-                label={`${label}. ${value}. ${edited ? ai.edited : "AI"}`}
+                label={`${label}. ${value}. ${edited ? ai.edited : t("mobile.work-orders.CloseOutSheet.CloseOutAiProposal.label")}`}
                 onPress={() => setEditing(field)}
                 style={style}
               >

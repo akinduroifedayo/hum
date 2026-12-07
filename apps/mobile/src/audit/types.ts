@@ -81,6 +81,7 @@ function parseField(value: unknown, path: string): AuditField {
   const o = object(value, path);
   const mark = o.nameplate;
   return {
+    ...(o.format === "code" ? { format: "code" } : {}),
     ...(mark === "confirmed" ||
     mark === "edited" ||
     mark === "cleared" ||

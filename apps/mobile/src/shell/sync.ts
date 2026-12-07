@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { header } from "./copy.ts";
 
 export type SyncState =
@@ -21,7 +22,9 @@ export interface SyncPill {
 
 const countText = (n: number) => n.toLocaleString("en-US");
 const changes = (n: number) =>
-  n === 1 ? "1 change" : `${countText(n)} changes`;
+  n === 1
+    ? "1 change"
+    : t("mobile.shell.sync.changes", { countText: countText(n) });
 
 function agoShort(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
@@ -45,7 +48,12 @@ export function syncPill(state: SyncState): SyncPill {
     word: string,
     tone: Tone,
     spoken: string,
-  ): SyncPill => ({ label, word, tone, spokenLabel: `Sync: ${spoken}` });
+  ): SyncPill => ({
+    label,
+    word,
+    tone,
+    spokenLabel: t("mobile.shell.sync.syncPill.pill.spokenLabel", { spoken }),
+  });
   switch (state.kind) {
     case "no-connection":
       return pill(
@@ -56,40 +64,57 @@ export function syncPill(state: SyncState): SyncPill {
       );
     case "saved-on-device":
       return pill(
-        "Saved on device",
-        "Saved on device",
+        t("mobile.shell.sync.syncPill"),
+        t("mobile.shell.sync.syncPill"),
         "amber",
-        "Saved on device",
+        t("mobile.shell.sync.syncPill"),
       );
     case "queued":
       return pill(
-        `Queued · ${countText(state.count)}`,
-        "Queued",
+        t("mobile.shell.sync.syncPill.2", {
+          countText: countText(state.count),
+        }),
+        t("mobile.shell.sync.syncPill.3"),
         "amber",
-        `Queued, ${changes(state.count)}`,
+        t("mobile.shell.sync.syncPill.4", { changes: changes(state.count) }),
       );
     case "uploading":
       return pill(
-        `Uploading · ${countText(state.done)} of ${countText(state.total)}`,
-        "Uploading",
+        t("mobile.shell.sync.syncPill.5", {
+          countText: countText(state.done),
+          countText2: countText(state.total),
+        }),
+        t("mobile.shell.sync.syncPill.6"),
         "focus",
-        `Uploading, ${countText(state.done)} of ${changes(state.total)} sent`,
+        t("mobile.shell.sync.syncPill.7", {
+          countText: countText(state.done),
+          changes: changes(state.total),
+        }),
       );
     case "synced":
       return state.ago === "just-now"
-        ? pill("Synced · Just now", "Synced", "clear", "Synced, just now")
-        : pill(
-            `Synced · ${agoShort(state.ago.seconds)}`,
-            "Synced",
+        ? pill(
+            t("mobile.shell.sync.syncPill.8"),
+            t("mobile.shell.sync.syncPill.9"),
             "clear",
-            `Synced, ${agoSpoken(state.ago.seconds)}`,
+            t("mobile.shell.sync.syncPill.10"),
+          )
+        : pill(
+            t("mobile.shell.sync.syncPill.11", {
+              agoShort: agoShort(state.ago.seconds),
+            }),
+            t("mobile.shell.sync.syncPill.9"),
+            "clear",
+            t("mobile.shell.sync.syncPill.12", {
+              agoSpoken: agoSpoken(state.ago.seconds),
+            }),
           );
     case "needs-review": {
       const verb = state.count === 1 ? "needs" : "need";
       const count = countText(state.count);
       return pill(
-        `${count} ${verb} review`,
-        "Needs review",
+        t("mobile.shell.sync.syncPill.13", { countText: count, verb }),
+        t("mobile.shell.sync.syncPill.14"),
         "redline",
         `${count} record${state.count === 1 ? "" : "s"} ${verb} review`,
       );
@@ -167,28 +192,28 @@ export interface Preview {
 }
 
 export const previewStatuses: readonly [Preview, ...Preview[]] = [
-  { name: "Synced", status: sampleStatus },
+  { name: t("mobile.shell.sync.previewStatuses.name"), status: sampleStatus },
   {
-    name: "Saved on device",
+    name: t("mobile.shell.sync.previewStatuses.name.2"),
     status: { ...sampleStatus, sync: { kind: "saved-on-device" } },
   },
   {
-    name: "Queued",
+    name: t("mobile.shell.sync.previewStatuses.name.3"),
     status: { ...sampleStatus, sync: { kind: "queued", count: 3 } },
   },
   {
-    name: "Uploading",
+    name: t("mobile.shell.sync.previewStatuses.name.4"),
     status: {
       ...sampleStatus,
       sync: { kind: "uploading", done: 2, total: 3 },
     },
   },
   {
-    name: "Needs review",
+    name: t("mobile.shell.sync.previewStatuses.name.5"),
     status: { ...sampleStatus, sync: { kind: "needs-review", count: 1 } },
   },
   {
-    name: "Offline",
+    name: t("mobile.shell.sync.previewStatuses.name.6"),
     status: {
       sync: { kind: "no-connection" },
       connection: "offline",
@@ -196,7 +221,7 @@ export const previewStatuses: readonly [Preview, ...Preview[]] = [
     },
   },
   {
-    name: "Sync error",
+    name: t("mobile.shell.sync.previewStatuses.name.7"),
     status: {
       sync: { kind: "queued", count: 2 },
       connection: "online",

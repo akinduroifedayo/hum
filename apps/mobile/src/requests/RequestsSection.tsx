@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   approvePreview,
   bySuggestedUrgency,
@@ -58,7 +59,8 @@ export interface PhoneRequests extends TriageContext {
 /** The Inbox item id a request opens under. */
 export const requestItemId = (id: string) => `request:${id}`;
 
-const codeOf = (w: TriageOrder) => w.code ?? "WO-…";
+const codeOf = (w: TriageOrder) =>
+  w.code ?? t("mobile.requests.RequestsSection.codeOf");
 
 export function RequestsSection({
   requests,
@@ -435,7 +437,9 @@ export function RequestSheet({
                   label={`${codeOf(w)} · ${w.title}`}
                   detail={[
                     workOrderStatusLabels[w.status],
-                    `Priority ${w.priority}`,
+                    t("mobile.requests.RequestsSection.RequestSheet.detail", {
+                      priority: w.priority,
+                    }),
                     w.id === match?.id ? words.humsMatch : null,
                   ]
                     .filter(Boolean)

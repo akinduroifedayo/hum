@@ -354,7 +354,10 @@ export function documentsApi(
 ) {
   const call = apiCaller(server, parseDocumentError, options);
   const send = credentialFetch(server, devBuild, options.fetch);
-  const headers = { authorization: `Bearer ${token}` };
+  const headers = {
+    // i18n-ignore: HTTP authorization scheme
+    authorization: `Bearer ${token}`,
+  };
   const auth = { secret: true, token } as const;
   const partsPath = (version: string) =>
     `/api/document-versions/${id(version)}/parts`;

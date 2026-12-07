@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   assetStateLabels,
   criticalityText,
@@ -39,7 +40,10 @@ function valueText(
   if (field === "state" && isAssetState(value)) return assetStateLabels[value];
   if (typeof value === "string") return value;
   if (typeof value === "number") return String(value);
-  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "boolean")
+    return value
+      ? t("mobile.audit.local.valueText")
+      : t("mobile.audit.local.valueText.2");
   return local.changedValues;
 }
 
@@ -69,7 +73,10 @@ function describe(
     return {
       title: local.priority,
       fields: [
-        { label: local.fields.priority ?? "", now: `Priority ${priority.to}` },
+        {
+          label: local.fields.priority ?? "",
+          now: t("mobile.audit.local.describe.fields.now", { to: priority.to }),
+        },
         { label: local.fields.reason ?? "", now: priority.reason },
       ],
     };

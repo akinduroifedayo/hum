@@ -26,40 +26,99 @@ import type { PhoneCopy } from "./phone-copies.ts";
  */
 
 export const workOrderDocumentsCopy = {
-  entry: "Instructions and documents",
-  instructions: "Work instructions",
-  technical: "Technical documents",
-  emptyInstructions: "No work instructions yet",
-  emptyTechnical: "No technical documents yet",
-  add: "Add work instruction",
-  safety: "Safety procedure",
-  onPhone: "On this phone",
-  saving: (percent: number) => `Saving · ${percent}%`,
-  failed: "Couldn't save to this phone. Try again.",
-  deviceFull: "Not enough space on this phone to keep this file.",
-  connection: "Connection needed",
-  approve: (number: number) => `Approve v${number}`,
-  approveNeedsPdf: "Upload this procedure as a PDF or image to approve it.",
+  entry: t(
+    "mobile.documents.work-order-documents.workOrderDocumentsCopy.entry",
+  ),
+  instructions: t(
+    "mobile.documents.work-order-documents.workOrderDocumentsCopy.instructions",
+  ),
+  technical: t(
+    "mobile.documents.work-order-documents.workOrderDocumentsCopy.technical",
+  ),
+  emptyInstructions: t(
+    "mobile.documents.work-order-documents.workOrderDocumentsCopy.emptyInstructions",
+  ),
+  emptyTechnical: t(
+    "mobile.documents.work-order-documents.workOrderDocumentsCopy.emptyTechnical",
+  ),
+  add: t("mobile.documents.work-order-documents.workOrderDocumentsCopy.add"),
+  safety: t(
+    "mobile.documents.work-order-documents.workOrderDocumentsCopy.safety",
+  ),
+  onPhone: t(
+    "mobile.documents.work-order-documents.workOrderDocumentsCopy.onPhone",
+  ),
+  saving: (percent: number) =>
+    t("mobile.documents.work-order-documents.workOrderDocumentsCopy.saving", {
+      percent,
+    }),
+  failed: t(
+    "mobile.documents.work-order-documents.workOrderDocumentsCopy.failed",
+  ),
+  deviceFull: t(
+    "mobile.documents.work-order-documents.workOrderDocumentsCopy.deviceFull",
+  ),
+  connection: t(
+    "mobile.documents.work-order-documents.workOrderDocumentsCopy.connection",
+  ),
+  approve: (number: number) =>
+    t("mobile.documents.work-order-documents.workOrderDocumentsCopy.approve", {
+      number,
+    }),
+  approveNeedsPdf: t("mobile.documents.approveNeedsPdf"),
   approveRefused: t("mobile.documents.approveRefused"),
   approveMismatch: t("mobile.documents.approveMismatch"),
-  approveFailed: "Couldn't approve this version. Try again.",
-  review: (number: number) => `Review v${number}`,
-  use: (number: number) => `Use v${number}`,
-  useTitle: (number: number, code: string) => `Use v${number} on ${code}?`,
+  approveFailed: t("mobile.documents.approveFailed"),
+  review: (number: number) => t("mobile.documents.reviewVersion", { number }),
+  use: (number: number) =>
+    t("mobile.documents.work-order-documents.workOrderDocumentsCopy.use", {
+      number,
+    }),
+  useTitle: (number: number, code: string) =>
+    t("mobile.documents.work-order-documents.workOrderDocumentsCopy.useTitle", {
+      number,
+      code,
+    }),
   useBody: (code: string, from: number, to: number) =>
-    `People on ${code} will open v${to} instead of v${from}. If work starts first, it keeps v${from}.`,
-  keepVersion: (number: number) => `Keep v${number}`,
-  issuedWith: (number: number) => `Issued with work order · v${number}`,
-  keepOnPhones: "Keep on phones",
+    t("mobile.documents.work-order-documents.workOrderDocumentsCopy.useBody", {
+      code,
+      to,
+      from,
+      from2: from,
+    }),
+  keepVersion: (number: number) =>
+    t(
+      "mobile.documents.work-order-documents.workOrderDocumentsCopy.keepVersion",
+      { number },
+    ),
+  issuedWith: (number: number) =>
+    t(
+      "mobile.documents.work-order-documents.workOrderDocumentsCopy.issuedWith",
+      { number },
+    ),
+  keepOnPhones: t(
+    "mobile.documents.work-order-documents.workOrderDocumentsCopy.keepOnPhones",
+  ),
   started: (code: string, number: number) =>
-    `Work started on ${code}, so it keeps v${number}.`,
-  changed:
-    "Someone changed this work order since you opened it. Close and try again.",
-  offlineLead: "No connection.",
-  offlineBody:
-    "Showing what this phone saved. You can approve, switch versions, keep files on phones and add instructions when you're back online.",
-  loadError: "Couldn’t load documents. Check your connection and try again.",
-  refreshError: "Couldn’t refresh documents. Showing what this phone saved.",
+    t("mobile.documents.work-order-documents.workOrderDocumentsCopy.started", {
+      code,
+      number,
+    }),
+  changed: t(
+    "mobile.documents.work-order-documents.workOrderDocumentsCopy.changed",
+  ),
+  offlineLead: t(
+    "mobile.documents.work-order-documents.workOrderDocumentsCopy.offlineLead",
+  ),
+  offlineBody: t(
+    "mobile.documents.work-order-documents.workOrderDocumentsCopy.offlineBody",
+  ),
+  loadError: t(
+    "mobile.documents.work-order-documents.workOrderDocumentsCopy.loadError",
+  ),
+  refreshError: t(
+    "mobile.documents.work-order-documents.workOrderDocumentsCopy.refreshError",
+  ),
 };
 
 const copy = workOrderDocumentsCopy;
@@ -379,9 +438,9 @@ export function useVersionProblem(answer: Refused, code: string): string {
       return copy.started(code, answer.error.issued_number);
     if (answer.error.error === "work_order_changed") return copy.changed;
     if (answer.error.error === "not_allowed")
-      return "You no longer have permission to change this version.";
+      return t("mobile.documents.work-order-documents.useVersionProblem");
   }
-  return "Couldn’t change the version. Check your connection and try again.";
+  return t("mobile.documents.work-order-documents.useVersionProblem.2");
 }
 
 /**
@@ -409,8 +468,8 @@ export function approveProblem(answer: Refused) {
 
 export function keepProblem(answer: Refused): string {
   return answer.kind === "refused" && answer.error.error === "not_allowed"
-    ? "You no longer have permission to change Keep on phones."
-    : "Couldn’t change Keep on phones. Check your connection and try again.";
+    ? t("mobile.documents.work-order-documents.keepProblem")
+    : t("mobile.documents.work-order-documents.keepProblem.2");
 }
 
 /**
@@ -429,9 +488,17 @@ export function technicalGroupTitle(group: {
   ];
   const name = names.length === 1 ? names[0] : null;
   if (group.source === "asset" || !name) return groupTitles[group.source];
-  if (group.source === "parent") return `From ${name}`;
-  if (group.source === "asset_type") return `From asset type ${name}`;
-  return `From location ${name}`;
+  if (group.source === "parent")
+    return t("mobile.documents.work-order-documents.technicalGroupTitle", {
+      name,
+    });
+  if (group.source === "asset_type")
+    return t("mobile.documents.work-order-documents.technicalGroupTitle.2", {
+      name,
+    });
+  return t("mobile.documents.work-order-documents.technicalGroupTitle.3", {
+    name,
+  });
 }
 
 /**

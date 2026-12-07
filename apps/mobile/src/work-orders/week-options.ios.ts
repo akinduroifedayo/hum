@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { ActionSheetIOS } from "react-native";
 import type { WeekOption } from "./WeekParts";
 
@@ -13,7 +14,10 @@ export function showWeekOptions(
     {
       title,
       ...(note ? { message: note } : {}),
-      options: [...shown.map((o) => o.label), "Cancel"],
+      options: [
+        ...shown.map((o) => o.label),
+        t("mobile.work-orders.week-options.ios.showWeekOptions.options"),
+      ],
       cancelButtonIndex: shown.length,
     },
     (i) => {

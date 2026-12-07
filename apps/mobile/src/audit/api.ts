@@ -71,6 +71,7 @@ export function auditApi(
         signal: abort.signal,
         headers: {
           accept: "text/csv, application/json",
+          // i18n-ignore: HTTP authorization scheme
           authorization: `Bearer ${token}`,
           ...(init.body === undefined
             ? {}
