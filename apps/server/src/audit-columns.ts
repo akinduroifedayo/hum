@@ -332,7 +332,7 @@ const mainPhoto: Shown = {
 };
 
 const drawing: Shown = {
-  name: "Drawing",
+  name: "Icon",
   show: (v) => assetTypeDrawings.find((d) => d.id === v)?.name ?? UNSHOWN,
 };
 

@@ -1957,3 +1957,22 @@ td.wo-muted {
 .wo-hold-add-input {
   flex: 1 1 auto;
 }
+
+.wo-asset-plate {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+  min-width: 0;
+}
+.wo-asset-plate p {
+  margin: 0;
+}
+.wo-asset-plate-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.wo-asset-plate-meta {
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+}

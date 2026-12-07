@@ -269,7 +269,7 @@ function DrawingPicker({
                   styles.cell,
                   {
                     width: `${100 / columns - 3}%`,
-                    borderColor: chosen ? colors.focus : colors.hairline,
+                    borderColor: chosen ? colors.textPrimary : colors.hairline,
                     borderWidth: chosen ? 2 : StyleSheet.hairlineWidth,
                     backgroundColor:
                       scheme === "dark"

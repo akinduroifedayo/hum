@@ -226,7 +226,10 @@ async function pathOf(
 }
 
 function pictureOf(row: LabelRow): PublicAssetPicture {
-  if (row.has_photo) return { kind: "photo" };
+  if (row.has_photo)
+    return row.typed
+      ? { kind: "photo", fallback: { drawing: row.drawing } }
+      : { kind: "photo" };
   if (row.typed) return { kind: "icon", drawing: row.drawing };
   return { kind: "none" };
 }

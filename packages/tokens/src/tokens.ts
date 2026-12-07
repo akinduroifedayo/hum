@@ -476,6 +476,28 @@ export const peopleStyle = {
   },
 } as const;
 
+/**
+ * DESIGN.md "Asset picture (#298)": each surface's slot, corner and icon,
+ * in px on web and pt on phones.
+ */
+export const assetPicture = {
+  fadeDuration: 150,
+  web: {
+    header: { size: 88, radius: 16, icon: 40 },
+    plate: { size: 64, radius: 16, icon: 32 },
+    work: { size: 56, radius: 12, icon: 28 },
+    row: { size: 40, radius: 12, icon: 24 },
+  },
+  native: {
+    header: { size: 72, radius: 16, icon: 32 },
+    card: { size: 72, radius: 16, icon: 32 },
+    plate: { size: 64, radius: 16, icon: 32 },
+    work: { size: 48, radius: 12, icon: 24 },
+    row: { size: 48, radius: 12, icon: 24 },
+  },
+  iconTileRatio: 0.62,
+} as const;
+
 /** Native sheet dimensions in dp. See DESIGN.md, Layout. */
 export const nativeSheet = {
   androidRadius: 28,

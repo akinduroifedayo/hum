@@ -1,7 +1,9 @@
 import {
   type AssetFlagsView,
   currentSite,
+  documentPowersIn,
   type Flag,
+  type LabelKind,
   type LabelRecord,
   mayHere,
   type Session,
@@ -64,6 +66,7 @@ import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
 import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
 import { AssetRail } from "../locations/AssetPage.tsx";
+import type { MainPhotoAccess } from "../locations/MainPhotoDialog.tsx";
 import { MoveDialog } from "../locations/MoveDialog.tsx";
 import { RowMenu } from "../locations/RowMenu.tsx";
 import { useAssets } from "../locations/useAssets.ts";
@@ -209,6 +212,23 @@ export function Shell({
   const nav = useNav();
   const site = currentSite(session);
   const roleMayEdit = mayHere(session, "editAssetsAndLocations");
+  const mayAddAssetDocuments = documentPowersIn(session, "asset").edit;
+  const mainPhoto = useMemo<MainPhotoAccess>(
+    () => ({
+      photos: assetsApi.photos,
+      choose: (id, photo) => assetsApi.edit(id, { main_photo: photo }),
+      upload:
+        documents && mayAddAssetDocuments
+          ? (id, title) =>
+              documents.api.uploadTo({
+                kind: "new",
+                owner: { kind: "asset", id },
+                title,
+              })
+          : undefined,
+    }),
+    [assetsApi, documents, mayAddAssetDocuments],
+  );
   const [page, setPageState] = useState<ShellPage>("assets");
   const locations = useLocations({
     api: locationsApi,
@@ -595,14 +615,36 @@ export function Shell({
     onSignedOut: sites.onSitesChanged,
     onSwitchSite: sites.onSwitchSite,
   });
-  const admin = (session.rolesAt[session.currentSiteCode] ?? []).includes(
-    "Admin",
+  const loadQrRequests = useCallback(
+    async (kind: LabelKind, id: string) => {
+      const [codes, listed] = await Promise.all([
+        requestLinksApi.codes(site.id),
+        sites.api.list(),
+      ]);
+      const code = codes.ok
+        ? codes.value.find((c) => c.kind === kind && c.id === id)
+        : undefined;
+      const here = listed.ok
+        ? listed.value.sites.find((s) => s.id === site.id)
+        : undefined;
+      if (!code || !here) return null;
+      return {
+        kind: "loaded" as const,
+        paused: code.paused,
+        signInRequired: here.requests.request_sign_in_required,
+      };
+    },
+    [requestLinksApi, sites.api, site.id],
   );
   const qrCard = (record: LabelRecord | null) =>
     labels && record ? (
       <QrCard
         record={record}
-        admin={admin}
+        requests={
+          onRequestLinks
+            ? { load: loadQrRequests, onOpen: onRequestLinks }
+            : undefined
+        }
         onPrint={
           labelActions.print
             ? () => labelActions.print?.([record], "single")
@@ -898,6 +940,7 @@ export function Shell({
               api={workOrders.api}
               triage={workOrders.triage}
               assets={assets.rows}
+              assetTypes={assets.assetTypes}
               places={flagPlaces}
               online={sites.online}
               layout={layout}
@@ -1282,6 +1325,7 @@ export function Shell({
                     )
                   : undefined
               }
+              mainPhoto={mainPhoto}
               locationDocuments={
                 documents
                   ? (locationId) => (

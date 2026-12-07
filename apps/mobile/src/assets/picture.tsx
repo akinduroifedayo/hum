@@ -1,0 +1,293 @@
+import {
+  assetTypeIconShapes,
+  type MainPhoto,
+  mainPhotoPath,
+} from "@hum/session";
+import { assetPicture } from "@hum/tokens";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  Animated,
+  Easing,
+  Image,
+  type ImageSourcePropType,
+  Modal,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import Svg, { Circle, Path, Rect } from "react-native-svg";
+import { Press, useShell } from "../shell/ui";
+import { BarButton, ScreenBar } from "../sites/ui";
+import { keptPictureUri } from "./picture-shelf.ts";
+
+export function TypeIconSvg({
+  drawing,
+  size,
+  color,
+}: {
+  drawing: string | null;
+  size: number;
+  color: string;
+}) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {assetTypeIconShapes(drawing).map((shape) => {
+        const key = JSON.stringify(shape);
+        if (shape.kind === "path") return <Path key={key} d={shape.d} />;
+        if (shape.kind === "circle")
+          return <Circle key={key} cx={shape.cx} cy={shape.cy} r={shape.r} />;
+        return (
+          <Rect
+            key={key}
+            x={shape.x}
+            y={shape.y}
+            width={shape.width}
+            height={shape.height}
+            rx={shape.rx}
+          />
+        );
+      })}
+    </Svg>
+  );
+}
+
+export type PictureSlot = keyof typeof assetPicture.native;
+
+interface PictureAccessValue {
+  server: string;
+  token: string;
+  personId: string;
+  online: boolean;
+  onChanged: () => void;
+}
+
+const Access = createContext<PictureAccessValue | null>(null);
+
+export function usePictureAccess() {
+  return useContext(Access);
+}
+
+export function PictureAccess({
+  children,
+  ...value
+}: PictureAccessValue & { children: ReactNode }) {
+  return <Access.Provider value={value}>{children}</Access.Provider>;
+}
+
+/**
+ * The kept file of a photo on the person's assigned work, else Hum's
+ * protected route with the session while online, else none.
+ */
+function usePhotoSource(
+  assetId: string,
+  photo: MainPhoto | null,
+): { uri: string; headers?: Record<string, string> } | null {
+  const access = useContext(Access);
+  if (!access || !photo) return null;
+  const kept = keptPictureUri(access.server, access.personId, assetId, photo);
+  if (kept) return { uri: kept };
+  if (!access.online) return null;
+  return {
+    uri: `${access.server}${mainPhotoPath(assetId, photo)}`,
+    headers: { authorization: `Bearer ${access.token}` },
+  };
+}
+
+export type PhotoStatus = "loading" | "shown" | "failed";
+
+export function AssetPicture({
+  assetId,
+  name,
+  mainPhoto,
+  type,
+  slot,
+  lane = false,
+  muted = false,
+  attempt = 0,
+  onStatus,
+  openable = false,
+  style,
+}: {
+  assetId: string;
+  name: string;
+  mainPhoto: MainPhoto | null | undefined;
+  type: { drawing: string | null } | null;
+  slot: PictureSlot;
+  lane?: boolean;
+  muted?: boolean;
+  attempt?: number;
+  onStatus?: (status: PhotoStatus) => void;
+  openable?: boolean;
+  style?: ViewStyle;
+}) {
+  const { colors } = useShell();
+  const { size, radius, icon } = assetPicture.native[slot];
+  const source = usePhotoSource(assetId, mainPhoto ?? null);
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [viewing, setViewing] = useState(false);
+  const report = useRef(onStatus);
+  report.current = onStatus;
+  const box = { width: size, height: size, borderRadius: radius };
+  const photoKey = mainPhoto
+    ? `${mainPhoto.kind}:${mainPhoto.id}:${attempt}:${source?.uri ?? ""}`
+    : null;
+  const unavailable = photoKey !== null && source === null;
+  const showPhoto = photoKey !== null && !unavailable && failedKey !== photoKey;
+  const label = `Main photo of ${name}`;
+  const canOpen = openable && showPhoto && loadedKey === photoKey;
+
+  useEffect(() => {
+    if (unavailable) report.current?.("failed");
+  }, [unavailable]);
+
+  if (!showPhoto && !type)
+    return lane ? <View style={{ width: size }} /> : null;
+  const image = (
+    <View
+      style={[styles.slot, box, muted ? styles.muted : null]}
+      accessible={showPhoto && !canOpen}
+      accessibilityRole={showPhoto && !canOpen ? "image" : undefined}
+      accessibilityLabel={showPhoto && !canOpen ? label : undefined}
+      importantForAccessibility={
+        showPhoto && !canOpen ? "yes" : "no-hide-descendants"
+      }
+    >
+      {type ? (
+        <View
+          style={[
+            styles.tile,
+            box,
+            {
+              backgroundColor: colors.surfaceElevated,
+              borderColor: colors.hairline,
+            },
+          ]}
+        >
+          <TypeIconSvg
+            drawing={type.drawing}
+            size={icon}
+            color={colors.textSecondary}
+          />
+        </View>
+      ) : null}
+      {showPhoto && source ? (
+        <PhotoLayer
+          key={photoKey}
+          source={source}
+          box={box}
+          onStatus={(status) => {
+            if (status === "failed") setFailedKey(photoKey);
+            if (status === "shown") setLoadedKey(photoKey);
+            report.current?.(status);
+          }}
+        />
+      ) : null}
+    </View>
+  );
+  if (!openable) return image;
+  const close = () => setViewing(false);
+  return (
+    <View style={[styles.inline, style]}>
+      {image}
+      {canOpen ? (
+        <Press
+          label={label}
+          onPress={() => setViewing(true)}
+          style={StyleSheet.absoluteFill}
+        >
+          <View />
+        </Press>
+      ) : null}
+      {viewing && canOpen && source ? (
+        <Modal
+          animationType="none"
+          onRequestClose={close}
+          presentationStyle="fullScreen"
+        >
+          <SafeAreaView
+            edges={["left", "right", "bottom"]}
+            style={[styles.viewer, { backgroundColor: colors.canvas }]}
+          >
+            <ScreenBar
+              kind="screen"
+              title={null}
+              leading={<BarButton label="Close" onPress={close} />}
+            />
+            <Image
+              source={source}
+              resizeMode="contain"
+              accessibilityLabel={label}
+              style={styles.fullImage}
+            />
+          </SafeAreaView>
+        </Modal>
+      ) : null}
+    </View>
+  );
+}
+
+function PhotoLayer({
+  source,
+  box,
+  onStatus,
+}: {
+  source: ImageSourcePropType;
+  box: { width: number; height: number; borderRadius: number };
+  onStatus: (status: PhotoStatus) => void;
+}) {
+  const { reduceMotion } = useShell();
+  const fade = useRef(new Animated.Value(0)).current;
+  const report = useRef(onStatus);
+  report.current = onStatus;
+  useEffect(() => {
+    report.current("loading");
+  }, []);
+  return (
+    <Animated.Image
+      source={source}
+      resizeMode="cover"
+      style={[StyleSheet.absoluteFill, box, { opacity: fade }]}
+      onLoad={() => {
+        Animated.timing(fade, {
+          toValue: 1,
+          duration: reduceMotion ? 0 : assetPicture.fadeDuration,
+          easing: Easing.bezier(0.23, 1, 0.32, 1),
+          useNativeDriver: true,
+        }).start();
+        report.current("shown");
+      }}
+      onError={() => report.current("failed")}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  slot: { flexShrink: 0, overflow: "hidden" },
+  inline: { flexShrink: 0, alignSelf: "flex-start" },
+  viewer: { flex: 1 },
+  fullImage: { width: "100%", flex: 1 },
+  muted: { opacity: 0.6 },
+  tile: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+});

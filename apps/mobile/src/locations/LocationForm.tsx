@@ -129,9 +129,9 @@ export function LocationForm({
                 <Field
                   label={locationForm.code}
                   value=""
-                  placeholder={locationForm.codeLater}
+                  placeholder={locationForm.noCodeYet}
                   editable={false}
-                  help={ios ? undefined : locationForm.codeNote("")}
+                  help={ios ? undefined : locationForm.codeHelp}
                 />
                 <Field
                   label={locationForm.inside}
@@ -139,7 +139,7 @@ export function LocationForm({
                   editable={false}
                 />
               </FieldGroup>
-              {ios ? <Footnote>{locationForm.codeNote(name)}</Footnote> : null}
+              {ios ? <Footnote>{locationForm.codeHelp}</Footnote> : null}
             </ScrollView>
           </KeyboardAvoidingView>
         </View>
@@ -239,7 +239,7 @@ export function RenameDialog({
             >
               <HumText
                 type="body-large"
-                color={ios ? colors.focus : colors.textPrimary}
+                color={colors.textPrimary}
                 style={styles.strong}
               >
                 {renameDialog.cancel}

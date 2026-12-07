@@ -501,7 +501,10 @@ describe("serving the main photo (#298)", () => {
 
     const form = await call(null, "GET", label);
     assert.equal(form.body.outcome, "form");
-    assert.deepEqual(form.body.form.place.picture, { kind: "photo" });
+    assert.deepEqual(form.body.form.place.picture, {
+      kind: "photo",
+      fallback: { drawing: "02" },
+    });
     assert.ok(!JSON.stringify(form.body).includes(work.photo.id));
     const photo = await call(null, "GET", `${label}/photo`);
     assert.equal(photo.status, 200);

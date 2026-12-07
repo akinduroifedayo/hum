@@ -92,10 +92,9 @@ export const locationForm = {
   code: "Code",
   codeLater,
   inside: "Inside",
-  codeNote: (name: string) =>
-    name.trim()
-      ? `Only Hum’s server gives codes, so two phones never pick the same one. ${name.trim()} gets the next free code when it uploads.`
-      : "Only Hum’s server gives codes, so two phones never pick the same one.",
+  noCodeYet: "No code yet",
+  codeHelp:
+    "Code given when it uploads. Hum gives the next free code; you can change it later.",
   noSignal: {
     title: "No signal.",
     body: "Adding works anyway. It uploads when you’re back online.",

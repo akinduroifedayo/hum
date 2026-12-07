@@ -1,9 +1,16 @@
 import type { AssetRow, LabelRecord, LocationRow } from "@hum/session";
-import { type ReactNode, type RefObject, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   assetsCopy as assetWords,
   lifecycleCopy as lifecycleWords,
 } from "../assets-copy.ts";
+import { anyPicture } from "../assets-model.ts";
 import { FieldMark } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { flagsCopy as flagWords } from "../flags-copy.ts";
@@ -20,6 +27,7 @@ import {
   tablePageSize,
 } from "../locations/AssetPage.tsx";
 import { DraftForm } from "../locations/DraftForm.tsx";
+import type { MainPhotoAccess } from "../locations/MainPhotoDialog.tsx";
 import type { Assets } from "../locations/useAssets.ts";
 import type { Locations } from "../locations/useLocations.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
@@ -105,6 +113,7 @@ export function WorkSheet({
   assetWork,
   assetDocuments,
   locationDocuments,
+  mainPhoto,
 }: {
   siteName: string;
   siteCode: string;
@@ -137,6 +146,7 @@ export function WorkSheet({
   assetWork?: (asset: AssetRow) => ReactNode;
   assetDocuments?: (asset: AssetRow) => ReactNode;
   locationDocuments?: (locationId: string) => ReactNode;
+  mainPhoto?: MainPhotoAccess;
 }) {
   const { state, dispatch, editable, startAdd } = locations;
   const { load, selected, edit, notice } = state;
@@ -152,7 +162,14 @@ export function WorkSheet({
   const confirmAi =
     form?.kind === "create" && aiMarks.form === form && aiMarks.marked > 0;
   const saving = form !== null && savingTarget === form;
+  const sheet = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const recordId = asset ? `asset:${asset.id}` : `location:${selected ?? ""}`;
+  useLayoutEffect(() => {
+    void recordId;
+    sheet.current?.scrollTo(0, 0);
+    body.current?.scrollTo(0, 0);
+  }, [recordId]);
   const mayEditAsset =
     assets.editable &&
     assets.activeDetail?.ok &&
@@ -217,7 +234,7 @@ export function WorkSheet({
     load.kind === "loaded" && load.rows.length === 0 && edit.kind !== "adding";
 
   return (
-    <main className="shell-sheet loc-sheet">
+    <main ref={sheet} className="shell-sheet loc-sheet">
       <header className="sheet-head">
         {drawer ? (
           <button
@@ -489,6 +506,7 @@ export function WorkSheet({
             labelSelection={labels?.selection}
             documents={assetDocuments?.(asset)}
             work={assetWork?.(asset)}
+            mainPhoto={mainPhoto}
           />
         ) : load.kind === "loading" ? (
           <SheetSkeleton />
@@ -604,6 +622,7 @@ function Contents({
   const kids = tree.children(selected);
   const direct = kids.length;
   const roots = selected === null ? [] : assets.tree.roots(selected);
+  const assetLane = anyPicture(roots, assets.assetTypes);
   const count = direct + roots.length;
   const [page, setPage] = useState(0);
   const currentPage = Math.min(
@@ -737,6 +756,7 @@ function Contents({
               <AssetRowView
                 key={asset.id}
                 row={asset}
+                lane={assetLane}
                 type={assets.assetTypes.get(asset.asset_type_id ?? "")}
                 childrenBelow={assets.tree.children(asset.id).length}
                 onOpen={() => onOpenAsset(asset)}

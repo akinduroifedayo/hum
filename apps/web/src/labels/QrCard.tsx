@@ -1,16 +1,30 @@
 import { PRINT_INK } from "@hum/labels";
-import { defaultLabelOptions, type LabelRecord } from "@hum/session";
+import {
+  defaultLabelOptions,
+  type LabelKind,
+  type LabelRecord,
+} from "@hum/session";
+import { useEffect, useState } from "react";
 import { labelsCopy as words } from "../labels-copy.ts";
+import type { QrRequests } from "../labels-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { PagePreview } from "./LabelPreview.tsx";
 
+export interface QrRequestLinks {
+  load: (
+    kind: LabelKind,
+    id: string,
+  ) => Promise<Extract<QrRequests, { kind: "loaded" }> | null>;
+  onOpen: () => void;
+}
+
 export function QrCard({
   record,
-  admin,
+  requests,
   onPrint,
 }: {
   record: LabelRecord;
-  admin: boolean;
+  requests?: QrRequestLinks;
   onPrint?: () => void;
 }) {
   return (
@@ -41,16 +55,47 @@ export function QrCard({
           {words.printOne}
         </button>
       ) : null}
-      {admin ? (
-        <div className="lbl-pause">
-          <p className="lbl-pause-head">
-            <Icon id="pause" size={14} />
-            <span>{words.pauseCode}</span>
-            <span className="lbl-muted">{words.comingLater}</span>
-          </p>
-          <p className="lbl-muted">{words.pauseNote}</p>
-        </div>
-      ) : null}
+      {requests ? <RequestsRow record={record} requests={requests} /> : null}
     </section>
+  );
+}
+
+function RequestsRow({
+  record,
+  requests: { load, onOpen },
+}: {
+  record: LabelRecord;
+  requests: QrRequestLinks;
+}) {
+  const { kind, id } = record;
+  const [state, setState] = useState<QrRequests>({ kind: "loading" });
+  useEffect(() => {
+    let live = true;
+    setState({ kind: "loading" });
+    load(kind, id).then((found) => {
+      if (live) setState(found ?? { kind: "failed" });
+    });
+    return () => {
+      live = false;
+    };
+  }, [load, kind, id]);
+  return (
+    <div className="lbl-requests">
+      <Icon id="link" size={16} />
+      <p>
+        <span className="lbl-requests-title">{words.publicRequests}</span>
+        <span className="lbl-muted" role="status">
+          {words.requestsLine(state)}
+        </span>
+      </p>
+      <button
+        type="button"
+        className="asset-inline-action lbl-requests-open"
+        aria-label={words.openRequestLinksLabel}
+        onClick={onOpen}
+      >
+        {words.openRequestLinks}
+      </button>
+    </div>
   );
 }

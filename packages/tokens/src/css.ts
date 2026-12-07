@@ -1,4 +1,5 @@
 import {
+  assetPicture,
   type ColorTokenName,
   colorTokenNames,
   colorTokens,
@@ -127,6 +128,13 @@ export function generateCss(): string {
   root.push(`--duration-drawer-edge: ${motion.drawerEdgeDuration}ms;`);
   root.push(`--duration-drawer-float: ${motion.drawerFloatDuration}ms;`);
   root.push(`--duration-fade: ${motion.reducedFadeDuration}ms;`);
+  root.push(`--asset-picture-fade: ${assetPicture.fadeDuration}ms;`);
+  root.push(
+    `--asset-picture-compact-size: ${assetPicture.native.header.size}px;`,
+  );
+  root.push(
+    `--asset-picture-compact-icon: ${assetPicture.native.header.icon}px;`,
+  );
   root.push(`--press-scale: ${motion.pressScale};`);
   root.push("color-scheme: light;");
 

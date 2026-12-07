@@ -78,6 +78,7 @@ export const assetsCopy = {
   adding: "Adding…",
   cancel: "Cancel",
   retry: "Try again",
+  photoFailed: "Main photo didn’t load",
   offline: "No connection",
   offlineBody:
     "Adding and editing assets need a connection. Nothing is saved on this computer.",
@@ -257,6 +258,42 @@ export const criticalityCopy = {
     `Starts from ${parent}’s answers, because it’s a child asset. Score it after adding to change any.`,
   previewNone:
     "Starts Not scored: no parent asset and no type defaults. Hum treats it as C until someone scores it.",
+} as const;
+
+export const mainPhotoCopy = {
+  choose: "Choose main photo",
+  change: "Change main photo",
+  title: "Main photo",
+  loading: "Loading photos…",
+  loadFailed: "The photos didn’t load.",
+  retry: "Try again",
+  readOnly: "You can see this asset’s picture, but not change it.",
+  none: "No photos yet. Upload one, or add a photo to a work order on this asset.",
+  current: "Now",
+  version: (n: number) => `Version ${n}`,
+  verified: (iso: string, timeZone: string) =>
+    new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone,
+    }).format(new Date(iso)),
+  upload: "Upload a photo",
+  uploading: (percent: number) => `Uploading… ${percent}%`,
+  uploadHelp: "Kept with this asset’s documents. JPEG, PNG, WebP or GIF.",
+  note: "Everyone sees it wherever this asset shows. The change goes in Activity.",
+  use: "Use this photo",
+  saving: "Saving…",
+  clear: "Clear main photo",
+  cancel: "Cancel",
+  chosen: (name: string) => `Main photo set for ${name}.`,
+  cleared: (name: string, hasType: boolean) =>
+    `Main photo cleared for ${name}.${hasType ? " It shows its type’s icon." : ""}`,
+  unavailable: "That photo isn’t available any more. Choose another.",
+  noConnection: "No connection. Try again when you’re back online.",
+  saveFailed: "The main photo couldn’t be saved. Try again.",
+  uploadFailed: "The photo couldn’t be uploaded. Try again.",
+  tooLarge: "That photo is larger than this site allows.",
 } as const;
 
 export const nameplateLabels: Record<NameplateField, string> = {
