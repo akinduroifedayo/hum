@@ -111,6 +111,7 @@ export function Mark() {
 
 export function PrimaryButton({
   label,
+  leading,
   loadingLabel,
   loading = false,
   disabled = false,
@@ -118,6 +119,7 @@ export function PrimaryButton({
   onPress,
 }: {
   label: string;
+  leading?: ReactNode;
   loadingLabel?: string;
   loading?: boolean;
   disabled?: boolean;
@@ -166,7 +168,7 @@ export function PrimaryButton({
           : null,
       ]}
     >
-      {loading ? <ActivityIndicator size="small" color={fg} /> : null}
+      {loading ? <ActivityIndicator size="small" color={fg} /> : leading}
       <HumText type="body-large" color={fg} style={styles.strong}>
         {shown}
       </HumText>
