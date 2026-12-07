@@ -12,7 +12,7 @@ import {
   type WorkOrderDocumentsView,
 } from "@hum/session";
 import type { Answer } from "../auth/api.ts";
-import { groupTitles } from "./model.ts";
+import { documentCopy, groupTitles } from "./model.ts";
 import type { PhoneCopy } from "./phone-copies.ts";
 
 /**
@@ -27,6 +27,7 @@ export const workOrderDocumentsCopy = {
   instructions: "Work instructions",
   technical: "Technical documents",
   emptyInstructions: "No work instructions yet",
+  emptyTechnical: "No technical documents yet",
   add: "Add work instruction",
   safety: "Safety procedure",
   onPhone: "On this phone",
@@ -125,7 +126,7 @@ export function readingList(
         safety: false,
         muted: false,
         archived: false,
-        status: [],
+        status: document.open_notes ? [documentCopy.needsUpdate] : [],
         issued: null,
         waiting: null,
         useNewest: null,
@@ -149,8 +150,9 @@ export function readingList(
 /** DESIGN.md "Work order states (#173)": every status word keeps its glyph. */
 export function statusIcon(
   word: string,
-): "work-order" | "approval" | "history" {
+): "work-order" | "approval" | "history" | "note" {
   if (word === "Issued with work order") return "work-order";
+  if (word === documentCopy.needsUpdate) return "note";
   if (word === "Archived") return "history";
   return "approval";
 }

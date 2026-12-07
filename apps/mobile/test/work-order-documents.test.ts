@@ -387,3 +387,33 @@ describe("Use vN confirmation", () => {
     assert.equal(copy.use(3), "Use v3");
   });
 });
+
+describe("technical rows", () => {
+  it("marks a document with open notes Needs update, with the note glyph", () => {
+    const list = readingList(
+      {
+        instructions: [],
+        groups: [
+          {
+            source: "asset",
+            documents: [
+              {
+                id: "manual",
+                title: "Packer manual",
+                owner: { kind: "asset", id: "packer", name: "Packer" },
+                newest: file("manual-v1", 1),
+                open_notes: 1,
+                archived_at: null,
+                keep_on_phones: false,
+              },
+            ],
+          },
+        ],
+      },
+      null,
+    );
+    const row = list.groups[0]?.rows[0];
+    assert.deepEqual(row?.status, ["Needs update"]);
+    assert.equal(statusIcon("Needs update"), "note");
+  });
+});

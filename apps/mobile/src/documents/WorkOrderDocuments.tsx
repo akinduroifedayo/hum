@@ -400,6 +400,17 @@ function ReadingListScreen({
           )}
         </Section>
       ) : null}
+      {list && list.groups.length === 0 ? (
+        <Section title={copy.technical} count={0}>
+          <HumText
+            type="body"
+            color={colors.textSecondary}
+            style={styles.empty}
+          >
+            {copy.emptyTechnical}
+          </HumText>
+        </Section>
+      ) : null}
       {list?.groups.map((group) => (
         <Section
           key={group.source}
