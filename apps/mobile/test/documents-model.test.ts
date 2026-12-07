@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { DocumentSummary } from "@hum/session";
 import {
   documentCopy,
+  documentEditActions,
   documentList,
   fileIcon,
   planParts,
@@ -70,6 +71,29 @@ test("owner lists show their own documents", () => {
     }).count,
     1,
   );
+});
+
+test("record documents show Add and the Replace/Archive group only online with the matching power", () => {
+  assert.deepEqual(documentEditActions(false, true, true), {
+    add: false,
+    edit: false,
+  });
+  assert.deepEqual(documentEditActions(true, true, true), {
+    add: true,
+    edit: true,
+  });
+  assert.deepEqual(documentEditActions(true, false, true), {
+    add: false,
+    edit: true,
+  });
+  assert.deepEqual(documentEditActions(true, true, false), {
+    add: true,
+    edit: false,
+  });
+  assert.deepEqual(documentEditActions(true, false, false), {
+    add: false,
+    edit: false,
+  });
 });
 
 test("XLSX downloads use the table icon", () => {

@@ -77,6 +77,14 @@ export function documentList(answer: AssetDocuments | OwnerDocuments) {
   };
 }
 
+export function documentEditActions(
+  online: boolean,
+  mayAdd: boolean,
+  mayEdit: boolean,
+) {
+  return { add: online && mayAdd, edit: online && mayEdit };
+}
+
 export function fileIcon(file: { mime_type: string; file_name: string }) {
   if (documentViewOf(file.mime_type) === "image") return "image";
   return /\.(xlsx?|csv|ods)$/i.test(file.file_name) ? "table" : "file";

@@ -38,6 +38,7 @@ import { DocumentNoteForm, UploadDocumentForm } from "./DocumentForms";
 import { DocumentViewer } from "./DocumentViewer";
 import {
   documentCopy as copy,
+  documentEditActions,
   documentList,
   fileIcon,
   groupTitles,
@@ -151,6 +152,11 @@ function RecordDocuments({
     !current.archived_at &&
     current.powers.edit &&
     openedPowers.edit;
+  const actions = documentEditActions(
+    online,
+    localPowers.edit && list?.powers.edit === true,
+    canEdit,
+  );
   const canNote =
     !!current &&
     !current.archived_at &&
@@ -352,11 +358,10 @@ function RecordDocuments({
               ))}
             </Section>
           ))}
-          {localPowers.edit && list?.powers.edit ? (
+          {actions.add ? (
             <DocumentAction
               label={copy.add}
               onPress={() => push({ kind: "add" })}
-              disabled={!online}
               primary
             />
           ) : null}
@@ -529,19 +534,20 @@ function RecordDocuments({
                 ))}
               </View>
             ) : null}
-            <View style={documentStyles.actions}>
-              <DocumentAction
-                label={copy.replace}
-                onPress={() => push({ kind: "replace", id: current.id })}
-                disabled={!online}
-              />
-              <DocumentAction
-                label={copy.archive}
-                onPress={() => archive(current.id)}
-                disabled={!online || busy}
-                destructive
-              />
-            </View>
+            {actions.edit ? (
+              <View style={documentStyles.actions}>
+                <DocumentAction
+                  label={copy.replace}
+                  onPress={() => push({ kind: "replace", id: current.id })}
+                />
+                <DocumentAction
+                  label={copy.archive}
+                  onPress={() => archive(current.id)}
+                  disabled={busy}
+                  destructive
+                />
+              </View>
+            ) : null}
           </>
         ) : null}
       </>
