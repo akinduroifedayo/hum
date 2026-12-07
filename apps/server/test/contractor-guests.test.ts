@@ -331,18 +331,24 @@ describe("inviting a contractor guest (#176, PR #215)", () => {
     assert.equal((await call(as("Dana"), "GET", path)).status, 403);
 
     // A guest never gets a role, even from an Admin.
-    const roles = await call(
-      as("Admin"),
-      "PATCH",
-      `/api/people/${invited.body.guest.id}/roles`,
+    for (const change of [
       {
         scope: "site",
         site_id: site.id,
         roles: ["Technician"],
         from: [],
       },
-    );
-    assert.notEqual(roles.status, 200);
+      { scope: "company", role: "Admin", from: null },
+    ]) {
+      const roles = await call(
+        as("Admin"),
+        "PATCH",
+        `/api/people/${invited.body.guest.id}/roles`,
+        change,
+      );
+      assert.equal(roles.status, 403);
+      assert.deepEqual(roles.body, { error: "not_allowed" });
+    }
   });
 });
 

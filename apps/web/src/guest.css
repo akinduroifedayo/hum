@@ -87,6 +87,15 @@
   font-weight: var(--type-row-title-weight);
   overflow-wrap: anywhere;
 }
+.guest-row > .wo-pill {
+  justify-self: start;
+}
+.guest-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
 .guest-row-meta,
 .guest-note {
   margin: 0;

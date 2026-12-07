@@ -905,6 +905,7 @@ export function createPeopleService({
           const access = await readPersonAccess(tx.client, actorId, personId);
           if ("error" in access) return access;
           const { actor, record } = access;
+          if (record.login_kind === "guest") return NOT_ALLOWED;
           const sites = await sitesOf(tx.client, actorId, actor, personId);
           if (!mayViewPerson(actor, companyRole(record), sites))
             return NOT_ALLOWED;

@@ -262,7 +262,10 @@ function Today({
                     >
                       <span className="guest-row-title">{row.title}</span>
                       <span className="guest-row-meta">
-                        {[row.code, row.place].filter(Boolean).join(" · ")}
+                        {row.code ? (
+                          <span className="hum-tag-id">{row.code}</span>
+                        ) : null}
+                        {row.place ? <span>{row.place}</span> : null}
                       </span>
                       <StatusPill status={row.status} />
                     </button>
@@ -490,7 +493,8 @@ function Work({
       {back}
       <header className="guest-work-head">
         <p className="guest-row-meta">
-          {[order.code, site.name].filter(Boolean).join(" · ")}
+          {order.code ? <span className="hum-tag-id">{order.code}</span> : null}
+          <span>{site.name}</span>
         </p>
         <h1 className="guest-title">{order.title}</h1>
         <StatusPill status={order.status} />
@@ -514,7 +518,11 @@ function Work({
             <button
               key={label(action)}
               type="button"
-              className="hum-btn hum-btn--primary"
+              className={
+                editing
+                  ? "hum-btn hum-btn--secondary"
+                  : "hum-btn hum-btn--primary"
+              }
               disabled={!online || busy}
               onClick={() => void act(action)}
             >
@@ -524,13 +532,13 @@ function Work({
         </div>
       </section>
 
-      <section className="guest-group" aria-labelledby={`${order.id}-photos`}>
-        <h2 id={`${order.id}-photos`} className="guest-group-title">
-          {guestCopy.photos}
-        </h2>
+      <section className="guest-group" aria-label={guestCopy.photos}>
         <UploadCard detail={value} />
         {value.media.length === 0 ? (
-          <p className="guest-note">{guestCopy.noPhotos}</p>
+          <>
+            <h2 className="guest-group-title">{guestCopy.photos}</h2>
+            <p className="guest-note">{guestCopy.noPhotos}</p>
+          </>
         ) : (
           <Attachments
             detail={value}
