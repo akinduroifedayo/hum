@@ -11,6 +11,7 @@ import { Icon, type IconName } from "../shell/icons";
 import {
   barText,
   chevronOnly,
+  frostedBack,
   screenBarPillLayout,
   touchTarget,
 } from "../shell/layout.ts";
@@ -25,6 +26,7 @@ export function BarButton({
   strong = false,
   disabled = false,
   align = "start",
+  frosted = false,
   onPress,
 }: {
   label: string;
@@ -32,9 +34,46 @@ export function BarButton({
   strong?: boolean;
   disabled?: boolean;
   align?: "start" | "end";
+  /**
+   * The iOS back pill (WO-1039): chevron and the parent's name in ink on the
+   * frosted fill of the round More control. The name shows at every size.
+   */
+  frosted?: boolean;
   onPress: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, fontScale, scheme } = useShell();
+  if (frosted)
+    return (
+      <Press
+        label={bar.backTo(label)}
+        onPress={onPress}
+        hitSlop={(frostedBack.hit - frostedBack.height) / 2}
+        largeContentTitle={label}
+        style={[
+          styles.frosted,
+          {
+            backgroundColor:
+              scheme === "dark" ? colors.surfaceElevated : colors.surface,
+          },
+        ]}
+      >
+        <Icon
+          name="chevron-left"
+          size={frostedBack.chevron}
+          color={colors.textPrimary}
+        />
+        {/* A bar item: one line at its 1× cap; a long press shows it whole. */}
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          maxScale={barText.maxScale.ios}
+          lines={{ normal: 1, large: 1 }}
+          style={styles.shrink}
+        >
+          {label}
+        </HumText>
+      </Press>
+    );
   const back = icon === "chevron-left" && chevronOnly(platform, fontScale);
   return (
     <Press
@@ -94,14 +133,20 @@ export function ScreenBar(props: ScreenBarProps) {
   );
 }
 
-interface ScreenBarProps {
+type ScreenBarProps = {
   kind: "screen" | "sheet";
   title: string | null;
   placeholder?: string;
-  leading: React.ReactNode;
   trailing?: React.ReactNode;
   action?: Parameters<typeof BarButton>[0];
-}
+} & (
+  | { leading: React.ReactNode; back?: never }
+  | {
+      /** Back to `label`: the frosted pill on iOS, the arrow on Android. */
+      back: { label: string; onPress: () => void };
+      leading?: never;
+    }
+);
 
 function PillBar(props: ScreenBarProps) {
   const { platform, fontScale } = useShell();
@@ -116,6 +161,7 @@ function PillBar(props: ScreenBarProps) {
     trailing: props.trailing !== undefined,
     pillLabel: pill.label,
     pillWord: pill.word,
+    back: props.back?.label,
   });
   return <Bar {...props} layout={layout} />;
 }
@@ -124,6 +170,7 @@ function Bar({
   title,
   placeholder,
   leading,
+  back,
   trailing,
   action,
   layout,
@@ -133,6 +180,19 @@ function Bar({
   const { colors, platform } = useShell();
   const topInset = useTopInset();
   const ios = platform === "ios";
+  const start = back ? (
+    ios ? (
+      <BarButton frosted label={back.label} onPress={back.onPress} />
+    ) : (
+      <BarIcon
+        label={bar.backTo(back.label)}
+        icon="arrow-left"
+        onPress={back.onPress}
+      />
+    )
+  ) : (
+    leading
+  );
   const end = action ? (
     <View style={[styles.actionSlot, layout && { minWidth: layout.action }]}>
       <BarButton {...action} />
@@ -147,7 +207,7 @@ function Bar({
         { paddingTop: topInset + (ios ? 0 : spacing.sm) },
       ]}
     >
-      <View style={ios ? styles.iosSide : null}>{leading}</View>
+      <View style={ios ? styles.iosSide : null}>{start}</View>
       {title && (!layout || layout.title) ? (
         <HumText
           type={ios ? "title-section" : "title-page"}
@@ -329,6 +389,17 @@ const styles = StyleSheet.create({
     gap: 2,
     paddingHorizontal: spacing.sm,
     marginHorizontal: -spacing.sm,
+  },
+  shrink: { flexShrink: 1 },
+  frosted: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: frostedBack.gap,
+    height: frostedBack.height,
+    paddingLeft: frostedBack.padStart,
+    paddingRight: frostedBack.padEnd,
+    borderRadius: radius.pill,
   },
   barIcon: {
     width: 48,

@@ -32,6 +32,10 @@ export type RefusalReasonText =
 export const workOrderCopy = {
   workOrders: "Work orders",
   back: "Work orders",
+  resumeWork: "Resume work",
+  startWork: "Start work",
+  startWorkNote: (code: string) =>
+    `Moves ${code} to In progress and starts your timer. Each person logs their own time.`,
   search: "Find a work order",
   open: (n: number) => `Open ${n}`,
   closedAndCancelled: (n: number) => `Closed and cancelled ${n}`,

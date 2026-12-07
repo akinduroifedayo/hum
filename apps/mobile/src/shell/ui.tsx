@@ -23,7 +23,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { type HumAppearance, useHumAppearance } from "../appearance";
-import { type Lines, linesAt } from "./layout.ts";
+import { type Lines, linesAt, recordTextMaxScale } from "./layout.ts";
 import type { ShellStatus } from "./sync.ts";
 import { TextScaleOverride } from "./textScale.ts";
 
@@ -176,7 +176,12 @@ export function RecordTag({ code }: { code: string }) {
         style={[recordTag.dot, { backgroundColor: colors.textMuted }]}
         importantForAccessibility="no"
       />
-      <HumText type="meta" mono color={colors.textPrimary}>
+      <HumText
+        type="meta"
+        mono
+        color={colors.textPrimary}
+        maxScale={recordTextMaxScale}
+      >
         {code}
       </HumText>
     </View>
