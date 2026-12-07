@@ -1010,7 +1010,7 @@ export function LevelBanner({
           { backgroundColor: dark ? colors.focus : colors.dock },
         ]}
       >
-        <HumText type="title-page" color={colors.textOnHero} maxScale={1.5}>
+        <HumText type="title-page" color={colors.textOnFill} maxScale={1.5}>
           {level}
         </HumText>
       </View>

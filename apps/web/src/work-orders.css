@@ -1654,7 +1654,7 @@ td.wo-muted {
 }
 
 [data-theme="dark"] .wo-hold-reason-option:has(input:focus-visible) {
-  outline-color: var(--signal-focus-on-hero);
+  outline-color: var(--focus-ring);
 }
 
 .wo-hold-option-icon {

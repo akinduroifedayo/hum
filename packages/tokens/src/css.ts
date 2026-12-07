@@ -33,20 +33,13 @@ function media(query: string, selector: string, lines: string[]): string {
   return `@media ${query} {\n${block(selector, lines, "  ")}\n}`;
 }
 
-/**
- * Shadow and scrim lines for a scheme. The Quiet Flow names are aliases,
- * declared again in each block so a nested `data-theme` resolves them there.
- */
 function shadowLines(scheme: "light" | "dark"): string[] {
   const s = shadows[scheme];
   return [
-    `--shadow-plate: ${s.plate};`,
-    `--shadow-raised: ${s.raised};`,
-    `--shadow-drag: ${s.drag};`,
+    `--shadow-sheet: ${s.sheet};`,
+    `--shadow-float: ${s.float};`,
+    `--shadow-modal: ${s.modal};`,
     `--scrim: ${s.scrim};`,
-    "--shadow-sheet: var(--shadow-plate);",
-    "--shadow-float: var(--shadow-raised);",
-    "--shadow-modal: var(--shadow-raised);",
   ];
 }
 
@@ -63,7 +56,7 @@ const typeRoles = Object.keys(webType) as TypeRole[];
 
 /**
  * Generates `tokens.css`: primitives, semantic and component colours for Light
- * Daylight on `:root`; Neutral Night dark when the system prefers dark (unless
+ * Daylight on `:root`; OLED dark when the system prefers dark (unless
  * `data-theme="light"` forces light) or when `data-theme="dark"` forces dark;
  * type, radius, spacing, shadow and motion tokens; and the Reduce Motion and
  * Reduce Transparency overrides.

@@ -85,7 +85,7 @@ export function useShellStatus(): ShellStatus {
 export function inverse(colors: HumColors, scheme: Scheme) {
   return scheme === "dark"
     ? { bg: colors.textPrimary, fg: colors.canvas }
-    : { bg: colors.dock, fg: colors.textOnHero };
+    : { bg: colors.dock, fg: colors.textOnFill };
 }
 
 /**

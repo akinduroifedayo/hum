@@ -60,7 +60,7 @@ export function buttonLook(
       variant === "primary"
         ? colors.ctaPrimaryFg
         : variant === "ai-confirm"
-          ? colors.textOnHero
+          ? colors.textOnFill
           : colors.textPrimary,
     borderColor: variant === "secondary" ? colors.hairlineStrong : fill,
     borderWidth: 1,

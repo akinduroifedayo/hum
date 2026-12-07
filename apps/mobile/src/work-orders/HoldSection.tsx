@@ -655,7 +655,7 @@ export function PhoneHoldUndoBar({
       ]}
       accessibilityLiveRegion="polite"
     >
-      <HumText type="body" color={colors.textOnHero} style={styles.flex}>
+      <HumText type="body" color={colors.textOnFill} style={styles.flex}>
         {text}
       </HumText>
       <Press label="Undo hold" onPress={onUndo} style={styles.undoAction}>
@@ -664,7 +664,7 @@ export function PhoneHoldUndoBar({
         </HumText>
       </Press>
       <Press label="Dismiss" onPress={onDismiss} style={styles.undoAction}>
-        <Icon name="close" size={16} color={colors.textOnHero} />
+        <Icon name="close" size={16} color={colors.textOnFill} />
       </Press>
     </View>
   );

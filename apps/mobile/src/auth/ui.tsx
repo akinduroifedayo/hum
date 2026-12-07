@@ -108,7 +108,7 @@ export function PrimaryButton({
     ? colors.ctaPrimaryFg
     : scheme === "dark"
       ? colors.dock
-      : colors.textOnHero;
+      : colors.textOnFill;
   return (
     <Press
       label={shown}
