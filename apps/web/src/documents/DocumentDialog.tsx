@@ -10,7 +10,11 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { humFetch } from "../api-call.ts";
 import type { DocumentsApi } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
-import { contentPath, showsNewestTag } from "../documents-model.ts";
+import {
+  contentPath,
+  looksLikeWholePdf,
+  showsNewestTag,
+} from "../documents-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
   showsApprove,
@@ -200,6 +204,7 @@ export function DocumentDialog({
               className="hum-btn hum-btn--secondary"
               href={contentPath(file.id, true)}
               download={file.file_name}
+              onClick={() => setShownId(file.id)}
             >
               <Icon id="download" size={16} />
               {words.download}
@@ -413,17 +418,17 @@ function Viewer({
   useEffect(() => {
     if (view !== "pdf") return;
     const request = new AbortController();
-    void humFetch(src, {
-      method: "HEAD",
-      headers: { range: "bytes=0-0" },
-      signal: request.signal,
-    })
-      .then((response) => {
-        if (
+    const read = (range: string) =>
+      humFetch(src, { headers: { range }, signal: request.signal }).then(
+        async (response) =>
           response.ok &&
           response.headers.get("content-type") === "application/pdf"
-        )
-          setPdfReady(true);
+            ? new Uint8Array(await response.arrayBuffer())
+            : null,
+      );
+    void Promise.all([read("bytes=0-4"), read("bytes=-1024")])
+      .then(([head, tail]) => {
+        if (head && tail && looksLikeWholePdf(head, tail)) setPdfReady(true);
         else setFailed(true);
       })
       .catch(() => {

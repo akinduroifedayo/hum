@@ -15,6 +15,7 @@ import {
   groupTitle,
   hexOf,
   isTooLarge,
+  looksLikeWholePdf,
   nextListState,
   ownerDocumentsList,
   partRanges,
@@ -474,5 +475,24 @@ describe("Use vN words", () => {
     );
     assert.equal(words.keepVersion(2), "Keep v2");
     assert.equal(words.use(3), "Use v3");
+  });
+});
+
+describe("a PDF ready to approve", () => {
+  const bytes = (text: string) => new TextEncoder().encode(text);
+
+  it("starts with the PDF header and ends with its end-of-file marker", () => {
+    assert.equal(
+      looksLikeWholePdf(bytes("%PDF-"), bytes("trailer\n%%EOF\n")),
+      true,
+    );
+  });
+
+  it("isn't, when the file was cut short or isn't a PDF", () => {
+    assert.equal(
+      looksLikeWholePdf(bytes("%PDF-"), bytes("stream\nxref 0 4")),
+      false,
+    );
+    assert.equal(looksLikeWholePdf(bytes("<html"), bytes("%%EOF")), false);
   });
 });

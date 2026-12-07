@@ -260,3 +260,13 @@ export function showsNewestTag(
 ): boolean {
   return !(versions.length === 1 && versions[0]?.id === issuedVersionId);
 }
+
+/**
+ * Whether a PDF's first bytes and last KiB look like a whole file: the
+ * browser's viewer shows its own error page for a damaged one, and the
+ * page can't tell, so Approve vN would otherwise follow an unreadable file.
+ */
+export function looksLikeWholePdf(head: Uint8Array, tail: Uint8Array): boolean {
+  const text = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes);
+  return text(head).startsWith("%PDF-") && text(tail).includes("%%EOF");
+}
