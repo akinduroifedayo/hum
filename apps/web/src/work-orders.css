@@ -180,8 +180,8 @@
 }
 .wo-priority-chip {
   padding: 2px 6px;
+  border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sm);
-  background: var(--bg-tray);
   color: var(--text-primary);
   font-size: 11px;
   font-weight: 600;
@@ -382,6 +382,29 @@
   max-width: 48ch;
   white-space: nowrap;
 }
+.wo-crumb-path {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 4px;
+  font-size: var(--type-meta-size);
+}
+
+.wo-crumb-ancestors {
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wo-crumb-name {
+  min-width: 0;
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .wo-actions {
   display: flex;
   align-items: center;

@@ -352,11 +352,12 @@ export function WorkOrdersPage({
     setSelected(id);
     if (compact) closeQueue();
   };
-  const openDialog = (next: WorkOrderDialog) => {
+  const openDialog = (next: WorkOrderDialog, trigger?: HTMLElement | null) => {
     returnTo.current =
-      document.activeElement instanceof HTMLElement
+      trigger ??
+      (document.activeElement instanceof HTMLElement
         ? document.activeElement
-        : null;
+        : null);
     setPopover(false);
     setMore(false);
     setDialog(next);
@@ -804,6 +805,18 @@ export function WorkOrdersPage({
       ? () => openDialog({ kind: "new", source: order })
       : undefined;
   const reopenable = order ? mayReopen(order.status, may) : false;
+  const selectedAsset = order?.asset_id
+    ? assetById.get(order.asset_id)
+    : undefined;
+  const selectedPlace = order ? placeById.get(order.location_id) : undefined;
+  const editOrder =
+    order && mayEdit(order, may)
+      ? () =>
+          openDialog(
+            { kind: "edit", id: order.id },
+            pinned ? moreRef.current : undefined,
+          )
+      : undefined;
   const showActivity = () => {
     setRailTab("activity");
     requestAnimationFrame(() => {
@@ -950,9 +963,22 @@ export function WorkOrdersPage({
               </li>
               {order ? (
                 <li aria-current="page">
-                  <span className="at-crumb" title={placeText(order)}>
-                    {placeText(order)}
-                  </span>
+                  {pinned && selectedAsset ? (
+                    <span className="wo-crumb-path" title={placeText(order)}>
+                      {selectedPlace ? (
+                        <span className="wo-crumb-ancestors">
+                          <bdi>{selectedPlace.name} ›</bdi>
+                        </span>
+                      ) : null}
+                      <span className="wo-crumb-name">
+                        {selectedAsset.name}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="at-crumb" title={placeText(order)}>
+                      {placeText(order)}
+                    </span>
+                  )}
                 </li>
               ) : null}
             </ol>
@@ -968,12 +994,12 @@ export function WorkOrdersPage({
                   {words.followUpAction}
                 </button>
               ) : null}
-              {mayEdit(order, may) ? (
+              {editOrder && !pinned ? (
                 <button
                   type="button"
                   className="hum-btn hum-btn--secondary"
                   disabled={!online}
-                  onClick={() => openDialog({ kind: "edit", id: order.id })}
+                  onClick={editOrder}
                 >
                   <Icon id="pencil" size={14} />
                   {words.edit}
@@ -981,6 +1007,7 @@ export function WorkOrdersPage({
               ) : null}
               {mayChangePriority(order, may) ||
               planning ||
+              (pinned && editOrder) ||
               (compact && raiseFollowUp) ? (
                 <div className="wo-status-anchor">
                   <button
@@ -997,6 +1024,8 @@ export function WorkOrdersPage({
                   {more ? (
                     <MoreMenu
                       anchor={moreRef}
+                      onEdit={pinned ? editOrder : undefined}
+                      editDisabled={!online}
                       onFollowUp={compact ? raiseFollowUp : undefined}
                       onAssign={
                         planning

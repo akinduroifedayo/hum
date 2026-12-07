@@ -422,6 +422,7 @@
   width: 200px;
   min-width: 200px;
   max-width: 200px;
+  text-align: left;
   background: var(--bg-sheet);
   padding: var(--space-md) var(--space-md);
 }
@@ -627,6 +628,31 @@
   flex-direction: column;
   gap: var(--space-md);
   padding: var(--space-lg);
+}
+
+.pw-backlog-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: 80dvh;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 0 env(safe-area-inset-bottom);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+}
+
+.pw-backlog-sheet::backdrop {
+  background: var(--scrim);
+}
+
+.pw-backlog-sheet .pw-backlog {
+  width: 100%;
+  border-right: 0;
+  background: var(--bg-sheet);
 }
 
 .pw-day-strip {
