@@ -209,6 +209,7 @@ export type ShellPage =
   | "audit"
   | "ai"
   | "priority"
+  | "hold-reasons"
   | "request-links"
   | "crews"
   | "conflicts";

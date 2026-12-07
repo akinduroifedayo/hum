@@ -1,0 +1,41 @@
+export const holdReasonsCopy = {
+  title: "Hold reasons",
+  navLabel: "Hold reasons",
+  navHelper: "Reasons offered when putting work on hold",
+  scope: (siteName: string) =>
+    `Applies to new holds at ${siteName}. Existing holds keep the reason recorded at the time.`,
+  addLabel: "New hold reason",
+  addPlaceholder: "e.g. Waiting for crane",
+  addButton: "Add reason",
+  activeHeading: "Offered on work orders",
+  retiredHeading: "Retired reasons",
+  retiredNote:
+    "Retired reasons are not offered for new holds, but stay in history on past work orders.",
+  usedCount: (n: number) =>
+    n === 0 ? "Not used yet" : n === 1 ? "Used once" : `Used ${n} times`,
+  retire: "Retire",
+  restore: "Restore",
+  moveUp: (name: string) => `Move ${name} up`,
+  moveDown: (name: string) => `Move ${name} down`,
+  save: "Save changes",
+  saving: "Saving…",
+  discard: "Discard",
+  retry: "Try again",
+  savedToast: (siteName: string) => `Hold reasons saved for ${siteName}.`,
+  loadFailedTitle: "Couldn't load hold reasons",
+  loadFailedBody: "Hum didn't answer. Try loading the list again.",
+  offlineNote:
+    "No connection. Changing hold reasons needs a connection; the web keeps nothing on this computer.",
+  staleError:
+    "Someone else updated hold reasons while you were editing. Reload to see their changes.",
+  reload: "Reload list",
+  blankError: "Enter a name for every hold reason.",
+  tooLongError: "Keep each reason under 120 characters.",
+  duplicateError: "Two active hold reasons can't have the same name.",
+  noneLiveError: "Keep at least one active hold reason.",
+  genericError: "Couldn't save hold reasons. Try again.",
+  unsavedTitle: "Discard unsaved changes?",
+  unsavedBody: "Your edits to hold reasons haven't been saved yet.",
+  keepEditing: "Keep editing",
+  discardAndLeave: "Discard changes",
+} as const;
