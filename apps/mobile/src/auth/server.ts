@@ -66,10 +66,27 @@ export const humWrites = {
   },
 };
 
-/** `send` that moves `humWrites` when Hum answers a write. */
+const replyListeners = new Set<() => void>();
+
+/**
+ * Tells subscribers each time Hum replies with any HTTP status, reads and
+ * refusals included (never with no connection). The phone store counts it
+ * as heard from Hum, so work made before it isn't made offline (#396).
+ */
+export const humReplies = {
+  subscribe(listener: () => void): () => void {
+    replyListeners.add(listener);
+    return () => {
+      replyListeners.delete(listener);
+    };
+  },
+};
+
+/** `send` that tells `humReplies` of every reply and moves `humWrites` when Hum answers a write. */
 export function observeWrites(send: Fetch): Fetch {
   return async (url, init) => {
     const res = await send(url, init);
+    for (const listener of replyListeners) listener();
     const method = (init.method ?? "GET").toUpperCase();
     if (method !== "GET" && method !== "HEAD") {
       writes += 1;

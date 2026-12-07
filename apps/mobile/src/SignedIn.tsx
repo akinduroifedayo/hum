@@ -65,6 +65,7 @@ import type { Profile } from "./auth/profile.ts";
 import {
   credentialFetch,
   devBuild,
+  humReplies,
   humWrites,
   mayCarryCredentials,
 } from "./auth/server.ts";
@@ -301,6 +302,7 @@ export function SignedIn({
       return;
     }
     store.current = opened;
+    const stopHearing = humReplies.subscribe(() => opened.heardFromHum());
     setStoreStatus({ status: "ready", pending: pendingOf(opened) });
     const lost = (error: "signed_out" | "session_ended") => {
       if (live) callbacks.current.onLost(error);
@@ -401,6 +403,7 @@ export function SignedIn({
       askAgain.current = () => {};
       lane.current = null;
       store.current = null;
+      stopHearing();
       opened.close();
     };
   }, [server, personId, token, via]);
