@@ -11,6 +11,7 @@
     "test": "node --test test/*.test.ts"
   },
   "dependencies": {
+    "@hum/i18n": "workspace:*",
     "@hum/tokens": "workspace:*"
   },
   "devDependencies": {

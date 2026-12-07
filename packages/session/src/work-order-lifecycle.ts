@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import type { Action } from "./roles.ts";
 
@@ -15,15 +16,17 @@ export const workOrderStatuses = [
 export type WorkOrderStatus = (typeof workOrderStatuses)[number];
 
 export const workOrderStatusLabels: Record<WorkOrderStatus, string> = {
-  requested: "Requested",
-  approved: "Approved",
-  planned: "Planned",
-  scheduled: "Scheduled",
-  in_progress: "In progress",
-  on_hold: "On hold",
-  complete: "Complete",
-  closed: "Closed",
-  cancelled: "Cancelled",
+  requested: t("session.work-order-lifecycle.workOrderStatusLabels.requested"),
+  approved: t("session.work-order-lifecycle.workOrderStatusLabels.approved"),
+  planned: t("session.work-order-lifecycle.workOrderStatusLabels.planned"),
+  scheduled: t("session.work-order-lifecycle.workOrderStatusLabels.scheduled"),
+  in_progress: t(
+    "session.work-order-lifecycle.workOrderStatusLabels.in_progress",
+  ),
+  on_hold: t("session.work-order-lifecycle.workOrderStatusLabels.on_hold"),
+  complete: t("session.work-order-lifecycle.workOrderStatusLabels.complete"),
+  closed: t("session.work-order-lifecycle.workOrderStatusLabels.closed"),
+  cancelled: t("session.work-order-lifecycle.workOrderStatusLabels.cancelled"),
 };
 
 export const stepperStatuses: readonly WorkOrderStatus[] = [

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import { isRole, type Role } from "./roles.ts";
 
@@ -104,20 +105,28 @@ export function siteToday(now: Date, timeZone: string): string {
   }).format(now);
 }
 
-export const WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const WEEKDAY_SHORT = [
+  t("session.schedule.WEEKDAY_SHORT"),
+  t("session.schedule.WEEKDAY_SHORT.2"),
+  t("session.schedule.WEEKDAY_SHORT.3"),
+  t("session.schedule.WEEKDAY_SHORT.4"),
+  t("session.schedule.WEEKDAY_SHORT.5"),
+  t("session.schedule.WEEKDAY_SHORT.6"),
+  t("session.schedule.WEEKDAY_SHORT.7"),
+];
 const MONTH_SHORT = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
+  t("session.schedule.MONTH_SHORT"),
+  t("session.schedule.MONTH_SHORT.2"),
+  t("session.schedule.MONTH_SHORT.3"),
+  t("session.schedule.MONTH_SHORT.4"),
+  t("session.schedule.MONTH_SHORT.5"),
+  t("session.schedule.MONTH_SHORT.6"),
+  t("session.schedule.MONTH_SHORT.7"),
+  t("session.schedule.MONTH_SHORT.8"),
+  t("session.schedule.MONTH_SHORT.9"),
+  t("session.schedule.MONTH_SHORT.10"),
+  t("session.schedule.MONTH_SHORT.11"),
+  t("session.schedule.MONTH_SHORT.12"),
 ];
 
 /** `Thu 3 Dec`. */
@@ -141,7 +150,7 @@ export function isOvernight(
 export function shiftHoursLabel(
   shift: Pick<SiteShift, "start_time" | "end_time">,
 ): string {
-  return `${shift.start_time}–${shift.end_time}${isOvernight(shift) ? " next day" : ""}`;
+  return `${shift.start_time}–${shift.end_time}${isOvernight(shift) ? t("session.schedule.shiftHoursLabel") : ""}`;
 }
 
 const minutes = (clock: string) =>
@@ -238,7 +247,7 @@ export function workingRunsAround(shift: Rotation, day: string): string[] {
 }
 
 function weekdayRuns(days: readonly number[]): string {
-  if (days.length === 7) return "Every day";
+  if (days.length === 7) return t("session.schedule.weekdayRuns");
   const runs: number[][] = [];
   for (const d of days) {
     const last = runs.at(-1);
@@ -679,7 +688,7 @@ export function moveNeedsDayAndShift(
   return to === "scheduled" && !hasDayAndShift(order);
 }
 
-export const NEEDS_DAY_AND_SHIFT = "Needs a day and shift";
+export const NEEDS_DAY_AND_SHIFT = t("session.schedule.NEEDS_DAY_AND_SHIFT");
 
 export function planOf(order: WorkOrderPlan): WorkOrderPlan {
   return {
@@ -807,8 +816,10 @@ export function shiftTimeLine(
   if (!shift) return null;
   return `${shiftHoursLabel(shift)} · ${
     plan.scheduled_start_time === null
-      ? "start time not set"
-      : `starts ${plan.scheduled_start_time}`
+      ? t("session.schedule.shiftTimeLine")
+      : t("session.schedule.shiftTimeLine.2", {
+          scheduled_start_time: plan.scheduled_start_time,
+        })
   }`;
 }
 

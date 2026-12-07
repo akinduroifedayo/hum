@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import {
   type CriticalityAnswers,
   type CriticalityLevel,
@@ -23,17 +24,17 @@ export const urgencies = ["emergency", "high", "normal", "low"] as const;
 export type Urgency = (typeof urgencies)[number];
 
 export const urgencyLabels: Record<Urgency, string> = {
-  emergency: "Emergency",
-  high: "High",
-  normal: "Normal",
-  low: "Low",
+  emergency: t("session.work-order-priority.urgencyLabels.emergency"),
+  high: t("session.work-order-priority.urgencyLabels.high"),
+  normal: t("session.work-order-priority.urgencyLabels.normal"),
+  low: t("session.work-order-priority.urgencyLabels.low"),
 };
 
 export const urgencyLines: Record<Urgency, string> = {
-  emergency: "Someone could be hurt, or production is stopped",
-  high: "Will stop production or cause harm soon",
-  normal: "Needs doing, nothing is at risk yet",
-  low: "Can wait",
+  emergency: t("session.work-order-priority.urgencyLines.emergency"),
+  high: t("session.work-order-priority.urgencyLines.high"),
+  normal: t("session.work-order-priority.urgencyLines.normal"),
+  low: t("session.work-order-priority.urgencyLines.low"),
 };
 
 export function isUrgency(value: unknown): value is Urgency {
@@ -141,7 +142,11 @@ export function priorityRuleText(
   urgency: Urgency,
   priority: Priority,
 ): string {
-  return `Crit ${level} with ${urgencyLabels[urgency]} urgency gives Priority ${priority}.`;
+  return t("session.work-order-priority.priorityRuleText", {
+    level,
+    urgencyLabels: urgencyLabels[urgency],
+    priority,
+  });
 }
 
 export const MAX_TARGET_MINUTES = 365 * DAY;
