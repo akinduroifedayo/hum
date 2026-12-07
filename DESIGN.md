@@ -390,7 +390,7 @@ New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFi
 ## Typography
 
 **Web UI font:** `Geist` (fallback `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`) for everything except page titles.
-**Native Expo UI font:** system sans (`SF Pro` on iOS, `Roboto` on Android) mapped to native text roles so Dynamic Type and Android `sp` scaling work (`allowFontScaling` always `true`).
+**Native Expo UI font:** `Geist` for body and UI roles. Keep `allowFontScaling` enabled so iOS Dynamic Type and Android `sp` scaling apply. Use `Barlow Semi Condensed` for page and record titles.
 **Page titles (all platforms):** `Barlow Semi Condensed 700`, page and record titles only (see *Hum accents*). Already bundled on web and phones by #299.
 **Telemetry font (all platforms):** `JetBrains Mono` with `tabular-nums`, for clocks, readings, capacity ratios, stock counts and record IDs.
 
