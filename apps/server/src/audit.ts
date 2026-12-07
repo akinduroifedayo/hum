@@ -541,6 +541,7 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
 
 function where(c: Conditions): string {
   const parts = Object.values(c).filter(Boolean);
+  // i18n-ignore: SQL keyword
   return parts.length === 0 ? "TRUE" : parts.join(" AND ");
 }
 
