@@ -47,9 +47,12 @@ function sampleRow(overrides: Partial<DocumentSummary> = {}): DocumentSummary {
       byte_size: 4096,
       verified_at: "2026-12-05T12:00:00Z",
       created_by_name: "Dana Reyes",
+      digest: "a".repeat(64),
+      part_size: 1048576,
     },
     open_notes: null,
     archived_at: null,
+    keep_on_phones: false,
     ...overrides,
   };
 }
@@ -295,7 +298,14 @@ describe("list state and owner shaping", () => {
     const base: OwnerDocuments = {
       owner: { kind: "location", id: "loc-1", name: "Line 3" },
       documents: [],
-      powers: { open: true, edit: false, note: false },
+      powers: {
+        open: true,
+        edit: false,
+        note: false,
+        approve: false,
+        use_version: false,
+        keep_on_phones: false,
+      },
       max_file_bytes: 100 * 1024 * 1024,
     };
     assert.deepEqual(ownerDocumentsList(base).groups, []);
@@ -333,16 +343,30 @@ describe("document API parsers", () => {
     const asset = parseAssetDocuments({
       groups: [{ source: "asset", documents: [row] }],
       count: 1,
-      powers: { open: true, edit: true, note: true },
+      powers: {
+        open: true,
+        edit: true,
+        note: true,
+        approve: false,
+        use_version: false,
+        keep_on_phones: false,
+      },
       max_file_bytes: 104_857_600,
     });
     assert.equal(asset.count, 1);
     assert.equal(asset.groups[0]?.source, "asset");
 
     const owner = parseOwnerDocuments({
-      owner: row.owner,
+      owner: { kind: "location", id: "l-1", name: "Line 3" },
       documents: [row],
-      powers: { open: true, edit: false, note: true },
+      powers: {
+        open: true,
+        edit: false,
+        note: true,
+        approve: false,
+        use_version: false,
+        keep_on_phones: false,
+      },
       max_file_bytes: 104_857_600,
     });
     assert.equal(owner.documents.length, 1);
@@ -362,7 +386,14 @@ describe("document API parsers", () => {
           created_by_name: "Sam Chen",
         },
       ],
-      powers: { open: true, edit: true, note: true },
+      powers: {
+        open: true,
+        edit: true,
+        note: true,
+        approve: false,
+        use_version: false,
+        keep_on_phones: false,
+      },
       max_file_bytes: 104_857_600,
     });
     assert.equal(detail.notes[0]?.note, "Update torque spec");

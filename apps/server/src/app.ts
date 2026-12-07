@@ -127,7 +127,9 @@ import {
   type DocumentsService,
   readDocumentFile,
   readDocumentNote,
+  readKeepOnPhones,
   readNewDocument,
+  readUseVersion,
 } from "./documents.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
@@ -419,6 +421,7 @@ const DOCUMENT_STATUS = {
   part_hash_wrong: 400,
   document_digest_mismatch: 422,
   version_taken: 409,
+  work_order_changed: 409,
   invalid: 400,
   bad_request: 400,
   not_allowed: 403,
@@ -2170,6 +2173,55 @@ export function createApp({
         if ("answer" in req) return req.answer;
         return answer(c, await documents.forOwner(req.personId, kind, req.id));
       });
+
+    app.get("/api/work-orders/:id/documents", async (c) => {
+      const req = await documentRequest(c);
+      if ("answer" in req) return req.answer;
+      return answer(c, await documents.forWorkOrder(req.personId, req.id));
+    });
+
+    app.post("/api/work-orders/:id/documents/:documentId/use", async (c) => {
+      const req = await documentRequest(c);
+      if ("answer" in req) return req.answer;
+      const documentId = c.req.param("documentId");
+      if (!UUID.test(documentId))
+        return documentError(c, { error: "not_found" });
+      const input = readUseVersion(await readBody(c));
+      if ("error" in input) return documentError(c, input);
+      return answer(
+        c,
+        await documents.useVersion(
+          req.personId,
+          req.id,
+          documentId.toLowerCase(),
+          input,
+        ),
+      );
+    });
+
+    app.get("/api/phone-documents", async (c) => {
+      c.header("Cache-Control", "no-store");
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      return c.json(await documents.phoneDocuments(who.identity.person_id));
+    });
+
+    app.put("/api/documents/:id/keep-on-phones", async (c) => {
+      const req = await documentRequest(c);
+      if ("answer" in req) return req.answer;
+      const keep = readKeepOnPhones(await readBody(c));
+      if (typeof keep !== "boolean") return documentError(c, keep);
+      return answer(
+        c,
+        await documents.keepOnPhones(req.personId, req.id, keep),
+      );
+    });
+
+    app.post("/api/document-versions/:id/approve", async (c) => {
+      const req = await documentRequest(c);
+      if ("answer" in req) return req.answer;
+      return answer(c, await documents.approve(req.personId, req.id));
+    });
 
     app.post("/api/documents", async (c) => {
       const who = await identify(c);

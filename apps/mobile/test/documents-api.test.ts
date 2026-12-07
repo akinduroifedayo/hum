@@ -17,7 +17,14 @@ test("document calls use scoped bearer credentials and parse the answer", async 
         count: 0,
         groups: [],
         max_file_bytes: 1000,
-        powers: { open: true, edit: false, note: false },
+        powers: {
+          open: true,
+          edit: false,
+          note: false,
+          approve: false,
+          use_version: false,
+          keep_on_phones: false,
+        },
       });
     },
   });

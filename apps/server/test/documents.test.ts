@@ -230,13 +230,23 @@ describe("who adds, opens and notes documents (Doc rule 4, #172)", () => {
       open: true,
       edit: false,
       note: false,
+      approve: false,
+      use_version: false,
+      keep_on_phones: false,
     });
     const tech = await call(
       as("Technician"),
       "GET",
       `/api/assets/${s.asset}/documents`,
     );
-    assert.deepEqual(tech.body.powers, { open: true, edit: false, note: true });
+    assert.deepEqual(tech.body.powers, {
+      open: true,
+      edit: false,
+      note: true,
+      approve: false,
+      use_version: false,
+      keep_on_phones: false,
+    });
     // Rows carry open notes only for someone who may change the document.
     assert.equal(seen.body.groups[0].documents[0].open_notes, null);
     const planner = await call(
@@ -291,6 +301,9 @@ describe("who adds, opens and notes documents (Doc rule 4, #172)", () => {
       open: true,
       edit: false,
       note: true,
+      approve: false,
+      use_version: false,
+      keep_on_phones: false,
     });
     const managerHere = await call(
       as("Manager"),

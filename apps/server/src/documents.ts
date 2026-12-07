@@ -9,7 +9,9 @@ import {
 } from "@hum/db";
 import {
   type Action,
+  type AssetDocumentChain,
   type AssetDocuments,
+  type DocumentChain,
   type DocumentDetail,
   type DocumentError,
   type DocumentFile,
@@ -25,15 +27,26 @@ import {
   documentScopeOf,
   documentTextProblem,
   groupAssetDocuments,
+  type InstructionFile,
+  type InstructionRecord,
   isDocumentRefusal,
+  isRole,
+  keepsDocumentsOf,
   MAX_DOCUMENT_NOTE,
   MAX_DOCUMENT_TITLE,
   MAX_MEDIA_PART_BYTES,
   type MediaParts,
   MIN_MEDIA_PART_BYTES,
+  managesDocuments,
   type OwnerDocuments,
+  type PhoneDocuments,
+  type PhoneWorkOrder,
   partCountOf,
   partLengthOf,
+  phoneDocumentsToKeep,
+  type WorkOrderDocuments,
+  type WorkOrderDocumentsInput,
+  workOrderDocumentsView,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import {
@@ -42,6 +55,7 @@ import {
   heldAt,
   heldList,
   personRoles,
+  siteVisibleTo,
 } from "./access.ts";
 
 type Db = Pool | PoolClient;
@@ -58,6 +72,8 @@ export interface DocumentContent {
 export interface NewDocument {
   owner: { kind: DocumentOwnerKind; id: string };
   title: string;
+  /** A safety procedure: only a work order's instruction (Doc rule 1). */
+  safety: boolean;
   file: DocumentFileInput;
 }
 
@@ -67,6 +83,11 @@ export interface DocumentsService {
     personId: string,
     assetId: string,
   ): Promise<AssetDocuments | DocumentError>;
+  /** A work order's instructions, then its asset's and location's technical documents (#173). */
+  forWorkOrder(
+    personId: string,
+    workOrderId: string,
+  ): Promise<WorkOrderDocuments | DocumentError>;
   /** A location's or asset type's own documents. */
   forOwner(
     personId: string,
@@ -114,6 +135,26 @@ export interface DocumentsService {
     id: string,
     input: { version_id: string; note: string },
   ): Promise<DocumentDetail | DocumentError>;
+  /** Approves a safety procedure's version (Doc rule 6); a repeat answers the current state. */
+  approve(
+    personId: string,
+    versionId: string,
+  ): Promise<WorkOrderDocuments | DocumentError>;
+  /** The Planner's Use vN before work starts (Doc rule 5). */
+  useVersion(
+    personId: string,
+    workOrderId: string,
+    documentId: string,
+    input: { version_id: string; seen: string },
+  ): Promise<WorkOrderDocuments | DocumentError>;
+  /** Doc rule 7: a technical document kept on phones for assigned work. */
+  keepOnPhones(
+    personId: string,
+    id: string,
+    keep: boolean,
+  ): Promise<{ document_id: string; keep_on_phones: boolean } | DocumentError>;
+  /** What the person's phone keeps for their open assigned work, at every site they read. */
+  phoneDocuments(personId: string): Promise<PhoneDocuments>;
 }
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -172,23 +213,58 @@ export function readDocumentFile(body: unknown): DocumentFileInput | null {
   };
 }
 
+/**
+ * A new document from a request body. The owner decides its kind: a work
+ * order's is an instruction and anything else's technical, so a `kind` that
+ * says otherwise, or `safety` on a technical document, is malformed.
+ */
 export function readNewDocument(body: unknown): NewDocument | DocumentError {
   if (!isObject(body) || !isObject(body.owner)) return { error: "bad_request" };
   const { kind, id } = body.owner;
   const file = readDocumentFile(body.file);
+  const instruction = kind === "work_order";
+  const safety = body.safety ?? false;
   if (
     !(documentOwnerKinds as readonly unknown[]).includes(kind) ||
     typeof id !== "string" ||
     !UUID.test(id) ||
     typeof body.title !== "string" ||
-    !file
+    !file ||
+    (body.kind !== undefined &&
+      body.kind !== (instruction ? "instruction" : "technical")) ||
+    typeof safety !== "boolean" ||
+    (safety && !instruction)
   )
     return { error: "bad_request" };
   return {
     owner: { kind: kind as DocumentOwnerKind, id: id.toLowerCase() },
     title: body.title,
+    safety,
     file,
   };
+}
+
+export function readUseVersion(
+  body: unknown,
+): { version_id: string; seen: string } | DocumentError {
+  if (
+    !isObject(body) ||
+    typeof body.version_id !== "string" ||
+    !UUID.test(body.version_id) ||
+    typeof body.seen !== "string" ||
+    !UUID.test(body.seen)
+  )
+    return { error: "bad_request" };
+  return {
+    version_id: body.version_id.toLowerCase(),
+    seen: body.seen.toLowerCase(),
+  };
+}
+
+export function readKeepOnPhones(body: unknown): boolean | DocumentError {
+  return isObject(body) && typeof body.keep === "boolean"
+    ? body.keep
+    : { error: "bad_request" };
 }
 
 export function readDocumentNote(
@@ -231,7 +307,14 @@ interface Access {
   held: HeldRoles;
 }
 
-const NO_POWERS: DocumentPowers = { open: false, edit: false, note: false };
+const NO_POWERS: DocumentPowers = {
+  open: false,
+  edit: false,
+  note: false,
+  approve: false,
+  use_version: false,
+  keep_on_phones: false,
+};
 
 async function accessIn(
   db: Db,
@@ -271,7 +354,7 @@ async function actIn(
 ): Promise<void> {
   if (
     scope.site_id === null &&
-    action === "editDocuments" &&
+    (action === "editDocuments" || action === "planWorkOrders") &&
     access.held.company
   ) {
     await setAuditContext(tx, {
@@ -289,16 +372,21 @@ interface DocumentRow extends Scope {
   owner_id: string;
   owner_name: string;
   archived_at: Date | null;
+  safety: boolean;
+  issued_version_id: string | null;
+  keep_on_phones: boolean;
 }
 
 const OWNER_SQL = `CASE WHEN d.asset_id IS NOT NULL THEN 'asset'
                        WHEN d.location_id IS NOT NULL THEN 'location'
+                       WHEN d.work_order_id IS NOT NULL THEN 'work_order'
                        ELSE 'asset_type' END AS owner_kind,
-  coalesce(d.asset_id, d.location_id, d.asset_type_id)::text AS owner_id,
-  coalesce(a.name, l.name, t.name) AS owner_name`;
+  coalesce(d.asset_id, d.location_id, d.work_order_id, d.asset_type_id)::text AS owner_id,
+  coalesce(a.name, l.name, w.title, t.name) AS owner_name`;
 
 const OWNER_JOINS = `LEFT JOIN asset a ON a.id = d.asset_id
   LEFT JOIN location l ON l.id = d.location_id
+  LEFT JOIN work_order w ON w.id = d.work_order_id
   LEFT JOIN asset_type t ON t.id = d.asset_type_id`;
 
 async function documentRow(
@@ -307,7 +395,8 @@ async function documentRow(
   lock = "",
 ): Promise<DocumentRow | null> {
   const res = await db.query<DocumentRow>(
-    `SELECT d.id, d.organisation_id, d.site_id, d.title, d.archived_at, ${OWNER_SQL}
+    `SELECT d.id, d.organisation_id, d.site_id, d.title, d.archived_at, d.safety,
+            d.issued_version_id, d.keep_on_phones, ${OWNER_SQL}
      FROM document d ${OWNER_JOINS}
      WHERE d.id = $1 ${lock}`,
     [id],
@@ -329,6 +418,8 @@ interface FileRow {
   byte_size: string;
   verified_at: Date;
   created_by_name: string | null;
+  digest: string;
+  part_size: number;
 }
 
 const fileOf = (row: FileRow): DocumentFile => ({
@@ -339,9 +430,11 @@ const fileOf = (row: FileRow): DocumentFile => ({
   byte_size: Number(row.byte_size),
   verified_at: row.verified_at.toISOString(),
   created_by_name: row.created_by_name ?? "",
+  digest: row.digest,
+  part_size: row.part_size,
 });
 
-const FILE_COLUMNS = `v.id, v.number, v.file_name, v.mime_type, v.byte_size, v.verified_at,
+const FILE_COLUMNS = `v.id, v.number, v.file_name, v.mime_type, v.byte_size, v.verified_at, v.digest, v.part_size,
   (SELECT p.name FROM person p WHERE p.id::text = v.created_by) AS created_by_name`;
 
 async function maxBytes(db: Db, scope: Scope): Promise<number> {
@@ -371,14 +464,18 @@ async function summaries(
       v_byte_size: string;
       v_verified_at: Date;
       v_created_by_name: string | null;
+      v_digest: string;
+      v_part_size: number;
     }
   >(
-    `SELECT d.id, d.organisation_id, d.site_id, d.title, d.archived_at, ${OWNER_SQL},
+    `SELECT d.id, d.organisation_id, d.site_id, d.title, d.archived_at, d.safety,
+            d.issued_version_id, d.keep_on_phones, ${OWNER_SQL},
             (SELECT count(*)::int FROM document_note n
              WHERE n.document_id = d.id AND n.settled_at IS NULL) AS open_notes,
             v.id AS v_id, v.number AS v_number, v.file_name AS v_file_name,
             v.mime_type AS v_mime_type, v.byte_size AS v_byte_size,
-            v.verified_at AS v_verified_at, v.created_by_name AS v_created_by_name
+            v.verified_at AS v_verified_at, v.created_by_name AS v_created_by_name,
+            v.digest AS v_digest, v.part_size AS v_part_size
      FROM document d ${OWNER_JOINS}
      JOIN LATERAL (SELECT ${FILE_COLUMNS} FROM document_version v
                    WHERE v.document_id = d.id AND v.verified_at IS NOT NULL
@@ -401,9 +498,12 @@ async function summaries(
       byte_size: r.v_byte_size,
       verified_at: r.v_verified_at,
       created_by_name: r.v_created_by_name,
+      digest: r.v_digest,
+      part_size: r.v_part_size,
     }),
     open_notes: notesFor(r.owner_kind) ? r.open_notes : null,
     archived_at: r.archived_at?.toISOString() ?? null,
+    keep_on_phones: r.keep_on_phones,
   }));
 }
 
@@ -414,8 +514,14 @@ async function readDetail(
 ): Promise<DocumentDetail> {
   const versions = await db.query<FileRow>(
     `SELECT ${FILE_COLUMNS} FROM document_version v
-     WHERE v.document_id = $1 AND v.verified_at IS NOT NULL ORDER BY v.number DESC`,
-    [row.id],
+     WHERE v.document_id = $1 AND v.verified_at IS NOT NULL
+       AND ($2 OR (v.approved_at IS NOT NULL AND v.id = $3))
+     ORDER BY v.number DESC`,
+    [
+      row.id,
+      !row.safety || managesDocuments(access.powers),
+      row.issued_version_id,
+    ],
   );
   const notes = access.powers.edit
     ? await db.query<{
@@ -463,6 +569,7 @@ interface VersionRow extends Scope {
   part_count: number;
   digest: string;
   verified_at: Date | null;
+  approved_at: Date | null;
   created_by: string;
 }
 
@@ -473,7 +580,8 @@ async function versionRow(
 ): Promise<VersionRow | null> {
   const res = await db.query<VersionRow>(
     `SELECT v.id, v.organisation_id, v.site_id, v.document_id, v.file_name, v.mime_type,
-            v.byte_size, v.part_size, v.part_count, v.digest, v.verified_at, v.created_by
+            v.byte_size, v.part_size, v.part_count, v.digest, v.verified_at, v.approved_at,
+            v.created_by
      FROM document_version v WHERE v.id = $1 ${lock}`,
     [id],
   );
@@ -533,7 +641,8 @@ async function lockedUploadReceipt(
       !document ||
       document.owner_kind !== target.owner.kind ||
       document.owner_id !== target.owner.id ||
-      document.title !== target.title.trim()
+      document.title !== target.title.trim() ||
+      document.safety !== target.safety
     )
       return { error: "version_taken" };
   }
@@ -578,9 +687,180 @@ async function ownerScope(
                WHERE l.id = $1 AND l.deleted_at IS NULL AND s.deleted_at IS NULL`,
     asset_type: `SELECT t.organisation_id, NULL::uuid AS site_id, t.name FROM asset_type t
                  WHERE t.id = $1 AND t.deleted_at IS NULL`,
+    work_order: `SELECT s.organisation_id, w.site_id, w.title AS name FROM work_order w
+                 JOIN site s ON s.id = w.site_id
+                 WHERE w.id = $1 AND w.deleted_at IS NULL AND s.deleted_at IS NULL`,
   }[kind];
   const res = await db.query<Scope & { name: string }>(sql, [id]);
   return res.rows[0] ?? null;
+}
+
+/** An asset's places its documents come from, with its scope. */
+async function assetChain(
+  db: Db,
+  assetId: string,
+): Promise<(AssetDocumentChain & Scope & { site_id: string }) | null> {
+  const res = await db.query<AssetDocumentChain & Scope & { site_id: string }>(
+    `WITH RECURSIVE up AS (
+       SELECT p.id, p.name, p.parent_id, 1 AS depth FROM asset a JOIN asset p ON p.id = a.parent_id
+       WHERE a.id = $1
+       UNION ALL
+       SELECT p.id, p.name, p.parent_id, up.depth + 1 FROM up JOIN asset p ON p.id = up.parent_id)
+     SELECT json_build_object('id', a.id, 'name', a.name) AS asset,
+            coalesce((SELECT json_agg(json_build_object('id', up.id, 'name', up.name) ORDER BY up.depth)
+                      FROM up), '[]') AS parents,
+            CASE WHEN t.id IS NOT NULL THEN json_build_object('id', t.id, 'name', t.name) END AS type,
+            json_build_object('id', l.id, 'name', l.name) AS location,
+            s.organisation_id, a.site_id
+     FROM asset a JOIN site s ON s.id = a.site_id
+     JOIN location l ON l.id = a.location_id
+     LEFT JOIN asset_type t ON t.id = a.asset_type_id
+     WHERE a.id = $1 AND a.deleted_at IS NULL AND s.deleted_at IS NULL`,
+    [assetId],
+  );
+  return res.rows[0] ?? null;
+}
+
+/** Whose open notes a list counts: a site document's for site editors, an asset type's for company ones. */
+async function notesFor(
+  db: Db,
+  personId: string,
+  scope: Scope,
+  site: Access,
+): Promise<(kind: DocumentOwnerKind) => boolean> {
+  const organisation = await accessIn(db, personId, {
+    organisation_id: scope.organisation_id,
+    site_id: null,
+  });
+  return (kind) =>
+    documentScopeOf(kind) === "site"
+      ? site.powers.edit
+      : organisation.powers.edit;
+}
+
+function chainSummaries(
+  db: Db,
+  chain: DocumentChain,
+  notesFor: (kind: DocumentOwnerKind) => boolean,
+): Promise<DocumentSummary[]> {
+  return summaries(
+    db,
+    {
+      asset: chain.asset
+        ? [chain.asset.id, ...chain.parents.map((p) => p.id)]
+        : [],
+      location: [chain.location.id],
+      asset_type: chain.type ? [chain.type.id] : [],
+    },
+    notesFor,
+  );
+}
+
+interface WorkOrderRow extends Scope {
+  id: string;
+  site_id: string;
+  asset_id: string | null;
+  location_id: string;
+  status: string;
+  lead_id: string | null;
+  assignee_ids: string[];
+  crew_id: string | null;
+  started: boolean;
+}
+
+const WORK_ORDER_SQL = `SELECT w.id, w.site_id, s.organisation_id, w.asset_id, w.location_id, w.status,
+  w.lead_id, w.assignee_ids, w.crew_id, hum_work_order_started(w.id) AS started
+  FROM work_order w JOIN site s ON s.id = w.site_id
+  WHERE w.deleted_at IS NULL AND s.deleted_at IS NULL`;
+
+async function workOrderRow(db: Db, id: string): Promise<WorkOrderRow | null> {
+  const res = await db.query<WorkOrderRow>(`${WORK_ORDER_SQL} AND w.id = $1`, [
+    id,
+  ]);
+  return res.rows[0] ?? null;
+}
+
+/** A work order's instructions, each with every verified version. */
+async function instructionsOf(
+  db: Db,
+  workOrderId: string,
+): Promise<InstructionRecord[]> {
+  const documents = await db.query<{
+    id: string;
+    title: string;
+    safety: boolean;
+    archived_at: Date | null;
+    issued_version_id: string | null;
+  }>(
+    `SELECT d.id, d.title, d.safety, d.archived_at, d.issued_version_id FROM document d
+     WHERE d.work_order_id = $1 AND d.deleted_at IS NULL
+     ORDER BY lower(d.title), d.created_at, d.id`,
+    [workOrderId],
+  );
+  const versions = await db.query<
+    FileRow & {
+      document_id: string;
+      approved_at: Date | null;
+      approved_by_name: string | null;
+      approved_role: string | null;
+    }
+  >(
+    `SELECT v.document_id, v.approved_at, v.approved_by_name, v.approved_role, ${FILE_COLUMNS}
+     FROM document_version v
+     WHERE v.document_id = ANY ($1::uuid[]) AND v.verified_at IS NOT NULL`,
+    [documents.rows.map((d) => d.id)],
+  );
+  return documents.rows.map((d) => ({
+    id: d.id,
+    title: d.title,
+    safety: d.safety,
+    archived_at: d.archived_at?.toISOString() ?? null,
+    issued_version_id: d.issued_version_id,
+    versions: versions.rows
+      .filter((v) => v.document_id === d.id)
+      .map(
+        (v): InstructionFile => ({
+          ...fileOf(v),
+          approval:
+            v.approved_at && v.approved_role && isRole(v.approved_role)
+              ? {
+                  at: v.approved_at.toISOString(),
+                  by_name: v.approved_by_name ?? "",
+                  role: v.approved_role,
+                }
+              : null,
+        }),
+      ),
+  }));
+}
+
+/** Everything `workOrderDocumentsView` reads about one work order. */
+async function workOrderInput(
+  db: Db,
+  order: WorkOrderRow,
+  notesFor: (kind: DocumentOwnerKind) => boolean,
+): Promise<WorkOrderDocumentsInput> {
+  let chain: DocumentChain | null = order.asset_id
+    ? await assetChain(db, order.asset_id)
+    : null;
+  if (!chain) {
+    const place = await db.query<{ id: string; name: string }>(
+      "SELECT id, name FROM location WHERE id = $1",
+      [order.location_id],
+    );
+    chain = {
+      asset: null,
+      parents: [],
+      type: null,
+      location: place.rows[0] ?? { id: order.location_id, name: "" },
+    };
+  }
+  return {
+    issued_fixed: order.started || order.status === "cancelled",
+    instructions: await instructionsOf(db, order.id),
+    chain,
+    technical: await chainSummaries(db, chain, notesFor),
+  };
 }
 
 export function createDocumentsService({
@@ -596,58 +876,49 @@ export function createDocumentsService({
     return access.powers.open ? { row, access } : null;
   }
 
+  /** The work order's documents as `access` sees them. */
+  async function workOrderAnswer(
+    db: Db,
+    personId: string,
+    order: WorkOrderRow,
+    access: Access,
+  ): Promise<WorkOrderDocuments> {
+    const input = await workOrderInput(
+      db,
+      order,
+      await notesFor(db, personId, order, access),
+    );
+    return {
+      ...workOrderDocumentsView(input, access.powers),
+      powers: access.powers,
+      max_file_bytes: await maxBytes(db, order),
+    };
+  }
+
   return {
     async forAsset(personId, assetId) {
-      const chain = await pool.query<{
-        asset: { id: string; name: string };
-        parents: Array<{ id: string; name: string }>;
-        type: { id: string; name: string } | null;
-        location: { id: string; name: string };
-        organisation_id: string;
-        site_id: string;
-      }>(
-        `WITH RECURSIVE up AS (
-           SELECT p.id, p.name, p.parent_id, 1 AS depth FROM asset a JOIN asset p ON p.id = a.parent_id
-           WHERE a.id = $1
-           UNION ALL
-           SELECT p.id, p.name, p.parent_id, up.depth + 1 FROM up JOIN asset p ON p.id = up.parent_id)
-         SELECT json_build_object('id', a.id, 'name', a.name) AS asset,
-                coalesce((SELECT json_agg(json_build_object('id', up.id, 'name', up.name) ORDER BY up.depth)
-                          FROM up), '[]') AS parents,
-                CASE WHEN t.id IS NOT NULL THEN json_build_object('id', t.id, 'name', t.name) END AS type,
-                json_build_object('id', l.id, 'name', l.name) AS location,
-                s.organisation_id, a.site_id
-         FROM asset a JOIN site s ON s.id = a.site_id
-         JOIN location l ON l.id = a.location_id
-         LEFT JOIN asset_type t ON t.id = a.asset_type_id
-         WHERE a.id = $1 AND a.deleted_at IS NULL AND s.deleted_at IS NULL`,
-        [assetId],
-      );
-      const found = chain.rows[0];
+      const found = await assetChain(pool, assetId);
       if (!found) return { error: "not_found" };
       const site = await accessIn(pool, personId, found);
       if (!site.powers.open) return { error: "not_found" };
-      const organisation = await accessIn(pool, personId, {
-        organisation_id: found.organisation_id,
-        site_id: null,
-      });
-      const rows = await summaries(
+      const rows = await chainSummaries(
         pool,
-        {
-          asset: [found.asset.id, ...found.parents.map((p) => p.id)],
-          location: [found.location.id],
-          asset_type: found.type ? [found.type.id] : [],
-        },
-        (kind) =>
-          documentScopeOf(kind) === "site"
-            ? site.powers.edit
-            : organisation.powers.edit,
+        found,
+        await notesFor(pool, personId, found, site),
       );
       return {
         ...groupAssetDocuments(found, rows),
         powers: site.powers,
         max_file_bytes: await maxBytes(pool, found),
       };
+    },
+
+    async forWorkOrder(personId, workOrderId) {
+      const order = await workOrderRow(pool, workOrderId);
+      if (!order) return { error: "not_found" };
+      const access = await accessIn(pool, personId, order);
+      if (!access.powers.open) return { error: "not_found" };
+      return workOrderAnswer(pool, personId, order, access);
     },
 
     async forOwner(personId, kind, id) {
@@ -704,6 +975,9 @@ export function createDocumentsService({
             organisation_id: scope.organisation_id,
             site_id: scope.site_id,
             [`${input.owner.kind}_id`]: input.owner.id,
+            kind:
+              input.owner.kind === "work_order" ? "instruction" : "technical",
+            safety: input.safety,
             title: input.title.trim(),
           });
           return {
@@ -805,6 +1079,13 @@ export function createDocumentsService({
       if (!row?.verified_at) return { error: "not_found" };
       const access = await accessIn(pool, personId, row);
       if (!access.powers.open) return { error: "not_found" };
+      const document = await documentRow(pool, row.document_id);
+      if (
+        document?.safety &&
+        !managesDocuments(access.powers) &&
+        (!row.approved_at || document.issued_version_id !== row.id)
+      )
+        return { error: "not_found" };
       return {
         id: row.id,
         file_name: row.file_name,
@@ -877,6 +1158,152 @@ export function createDocumentsService({
           return readDetail(tx.client, found.row, found.access);
         }),
       );
+    },
+
+    async approve(personId, versionId) {
+      return refusing(() =>
+        withActor(pool, personId, async (tx) => {
+          const version = await versionRow(tx.client, versionId, "FOR UPDATE");
+          if (!version) return { error: "not_found" } as const;
+          const found = await opened(tx.client, personId, version.document_id);
+          if (!found) return { error: "not_found" } as const;
+          if (!found.access.powers.approve)
+            return { error: "not_allowed" } as const;
+          if (!version.approved_at) {
+            await actAs(tx, found.access.held, "approveSafetyProcedure");
+            await updateRecord(tx, "document_version", versionId, {
+              approved_at: new Date(),
+            });
+          }
+          const order =
+            found.row.owner_kind === "work_order"
+              ? await workOrderRow(tx.client, found.row.owner_id)
+              : null;
+          if (!order) return { error: "document_not_safety" } as const;
+          return workOrderAnswer(tx.client, personId, order, found.access);
+        }),
+      );
+    },
+
+    async useVersion(personId, workOrderId, documentId, input) {
+      return refusing(() =>
+        withActor(pool, personId, async (tx) => {
+          const found = await opened(
+            tx.client,
+            personId,
+            documentId,
+            "FOR UPDATE OF d",
+          );
+          if (
+            found?.row.owner_kind !== "work_order" ||
+            found.row.owner_id !== workOrderId
+          )
+            return { error: "not_found" } as const;
+          if (!found.access.powers.use_version)
+            return { error: "not_allowed" } as const;
+          // The trigger takes the same lock, so work can't start in between.
+          await tx.client.query(
+            "SELECT 1 FROM work_order WHERE id = $1 FOR SHARE",
+            [workOrderId],
+          );
+          const order = await workOrderRow(tx.client, workOrderId);
+          if (!order) return { error: "not_found" } as const;
+          const answer = () =>
+            workOrderAnswer(tx.client, personId, order, found.access);
+          const issued = found.row.issued_version_id;
+          if (issued === input.version_id) return answer();
+          if (issued !== input.seen)
+            return { error: "work_order_changed" } as const;
+          if (order.status === "cancelled")
+            return { error: "work_order_locked" } as const;
+          if (order.started) {
+            const number = await tx.client.query<{ number: number }>(
+              "SELECT number FROM document_version WHERE id = $1",
+              [issued],
+            );
+            return {
+              error: "work_order_started",
+              issued_number: number.rows[0]?.number ?? 0,
+            } as const;
+          }
+          await actAs(tx, found.access.held, "planWorkOrders");
+          await updateRecord(tx, "document", documentId, {
+            issued_version_id: input.version_id,
+          });
+          return answer();
+        }),
+      );
+    },
+
+    async keepOnPhones(personId, id, keep) {
+      return refusing(() =>
+        withActor(pool, personId, async (tx) => {
+          const found = await opened(
+            tx.client,
+            personId,
+            id,
+            "FOR UPDATE OF d",
+          );
+          if (!found) return { error: "not_found" } as const;
+          if (!found.access.powers.keep_on_phones)
+            return { error: "not_allowed" } as const;
+          if (found.row.keep_on_phones !== keep) {
+            await actIn(tx, found.row, found.access, "planWorkOrders");
+            await updateRecord(tx, "document", id, { keep_on_phones: keep });
+          }
+          return { document_id: id, keep_on_phones: keep };
+        }),
+      );
+    },
+
+    async phoneDocuments(personId) {
+      const person = await personRoles(pool, personId);
+      if (person.ended) return { work_orders: [], keep: [] };
+      const visible = await pool.query<{ id: string }>(
+        `SELECT s.id FROM site s WHERE ${siteVisibleTo("$1")}`,
+        [personId],
+      );
+      const sites = visible.rows
+        .map((s) => s.id)
+        .filter(
+          (site) =>
+            documentPowers("site", heldList(heldAt(person, site)), null).open,
+        );
+      const crews = await pool.query<{ id: string; member_ids: string[] }>(
+        `SELECT id, member_ids FROM site_crew
+         WHERE site_id = ANY ($1::uuid[]) AND deleted_at IS NULL`,
+        [sites],
+      );
+      const open = await pool.query<WorkOrderRow>(
+        `${WORK_ORDER_SQL} AND w.site_id = ANY ($1::uuid[])
+         AND w.status NOT IN ('closed', 'cancelled')
+         ORDER BY w.site_id, w.code`,
+        [sites],
+      );
+      const orders: PhoneWorkOrder[] = [];
+      for (const order of open.rows) {
+        const plan = {
+          lead_id: order.lead_id,
+          assignee_ids: order.assignee_ids,
+          crew_id: order.crew_id,
+        };
+        if (
+          !keepsDocumentsOf(
+            { status: order.status, plan },
+            personId,
+            crews.rows,
+          )
+        )
+          continue;
+        orders.push({
+          id: order.id,
+          site_id: order.site_id,
+          status: order.status,
+          plan,
+          documents: await workOrderInput(pool, order, () => false),
+        });
+      }
+      return phoneDocumentsToKeep(personId, orders, crews.rows);
     },
   };
 }
