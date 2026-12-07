@@ -205,6 +205,15 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
     personId: string,
     siteId: string,
   ): Promise<CloseOutSetting | WorkOrderError>;
+  /**
+   * The close-out setting of a work order's site, to whoever may reach the
+   * work order: its site's readers, and a guest assigned to it (#176), who
+   * reads no other site setting.
+   */
+  closeOutSettingFor(
+    personId: string,
+    workOrderId: string,
+  ): Promise<CloseOutSetting | WorkOrderError>;
   saveCloseOutSetting(
     personId: string,
     siteId: string,
@@ -1280,6 +1289,12 @@ export function createWorkOrdersService({
       if (!(await readableSite(pool, personId, siteId)))
         return { error: "not_found" };
       return readCloseOutSetting(pool, siteId);
+    },
+
+    async closeOutSettingFor(personId, workOrderId) {
+      const visible = await visibleOrder(personId, workOrderId);
+      if (!visible) return { error: "not_found" };
+      return readCloseOutSetting(pool, visible.site_id);
     },
 
     async saveCloseOutSetting(personId, siteId, input) {

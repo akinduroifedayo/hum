@@ -17,7 +17,10 @@ export function StatusBar({
   commandRef,
   notify,
   onReview,
+  command: showCommand = true,
 }: {
+  /** The command menu; a guest has none, as they have no search (#152). */
+  command?: boolean;
   sync: SyncState;
   online: boolean;
   siteName: string;
@@ -63,7 +66,7 @@ export function StatusBar({
       )}
     </span>
   );
-  const command = (
+  const command = !showCommand ? null : (
     <button
       ref={commandRef}
       type="button"

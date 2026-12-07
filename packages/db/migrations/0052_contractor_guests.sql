@@ -140,19 +140,28 @@ CREATE TRIGGER hum_a_site_guest_rules BEFORE INSERT OR UPDATE ON site_guest
   FOR EACH ROW EXECUTE FUNCTION hum_site_guest_rules();
 SELECT hum_attach_record_table('site_guest');
 
--- Ends a guest's access for `reason` when it holds: the end date has passed
--- (`end_date`), or every work order assigned to them that isn't Cancelled is
--- Closed and at least one is (`last_work_closed`). The same steps as an
--- Admin ending access (Foundation rule 10): every session ends, the link is
--- cleared and `access_generation` goes up, so entries queued before the end
--- reach the review queue (WO rule 18). Locks the person first, so a close,
--- an expiry and a push or sign-in on the same guest run one at a time, and
--- checks again under the lock; true when it ended access. Writes as
--- `system:guest-access` and puts the caller's actor and audit context back.
+-- Ends a guest's access when it holds, as Hum. The end date wins whenever it
+-- has passed, whatever `reason` asked: access ended at its cutoff (the start
+-- of the day after `ends_on` at the site, so the day itself is included),
+-- and that cutoff is the time stored, so a last Close that reaches Hum after
+-- the date but before the sweep records the earlier end. Otherwise
+-- `last_work_closed` holds when every work order assigned to them that isn't
+-- Cancelled is Closed and at least one is: Cancelled work neither keeps
+-- access open nor ends it, and a guest with no active work keeps access
+-- until the end date. The same steps as an Admin ending access (Foundation
+-- rule 10): every session ends, the link is cleared and `access_generation`
+-- goes up, so entries queued before the end reach the review queue (WO rule
+-- 18). Locks the person first, so a close, an expiry and a push or sign-in
+-- on the same guest run one at a time, and checks again under the lock;
+-- true when it ended access. Writes as `system:guest-access` and puts the
+-- caller's actor and audit context back.
 CREATE FUNCTION hum_end_guest_access(who uuid, reason text) RETURNS boolean
 LANGUAGE plpgsql AS $$
 DECLARE
   g site_guest%ROWTYPE;
+  cutoff timestamptz;
+  why text;
+  ended timestamptz;
   keys text[] := ARRAY['hum.actor', 'hum.actor_role', 'hum.actor_company_role',
     'hum.source', 'hum.device_id', 'hum.change_id', 'hum.made_at',
     'hum.made_offline', 'hum.reason'];
@@ -170,17 +179,22 @@ BEGIN
   IF NOT FOUND THEN
     RETURN false;
   END IF;
-  IF reason = 'end_date' AND clock_timestamp() < hum_guest_ends_at(g) THEN
+  cutoff := hum_guest_ends_at(g);
+  IF clock_timestamp() >= cutoff THEN
+    why := 'end_date';
+    ended := cutoff;
+  ELSIF reason = 'end_date' THEN
     RETURN false;
-  END IF;
-  IF reason = 'last_work_closed' AND (
-       EXISTS (SELECT 1 FROM work_order w
-               WHERE w.site_id = g.site_id AND w.assignee_ids ? who::text
-                 AND w.status NOT IN ('closed', 'cancelled'))
-       OR NOT EXISTS (SELECT 1 FROM work_order w
-                      WHERE w.site_id = g.site_id AND w.assignee_ids ? who::text
-                        AND w.status = 'closed')) THEN
+  ELSIF EXISTS (SELECT 1 FROM work_order w
+                WHERE w.site_id = g.site_id AND w.assignee_ids ? who::text
+                  AND w.status NOT IN ('closed', 'cancelled'))
+     OR NOT EXISTS (SELECT 1 FROM work_order w
+                    WHERE w.site_id = g.site_id AND w.assignee_ids ? who::text
+                      AND w.status = 'closed') THEN
     RETURN false;
+  ELSE
+    why := 'last_work_closed';
+    ended := clock_timestamp();
   END IF;
 
   saved := ARRAY(SELECT coalesce(current_setting(x, true), '') FROM unnest(keys) x);
@@ -190,11 +204,11 @@ BEGIN
   PERFORM set_config('hum.actor', 'system:guest-access', true);
   PERFORM set_config('hum.source', 'hum', true);
 
-  UPDATE person SET access_ended_at = clock_timestamp(),
+  UPDATE person SET access_ended_at = ended,
                     access_ended_by = 'system:guest-access',
                     access_generation = access_generation + 1
     WHERE id = who;
-  UPDATE site_guest SET ended_reason = reason WHERE id = g.id;
+  UPDATE site_guest SET ended_reason = why WHERE id = g.id;
   UPDATE auth_session SET deleted_at = clock_timestamp(), ended_reason = 'access_ended'
     WHERE person_id = who AND deleted_at IS NULL;
   UPDATE login SET link_hash = NULL, link_kind = NULL, link_expires_at = NULL

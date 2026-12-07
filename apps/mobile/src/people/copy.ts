@@ -14,6 +14,18 @@ export const peopleScreen = {
   loading: t("mobile.people.copy.peopleScreen.loading"),
   you: t("mobile.people.copy.peopleScreen.you"),
   invited: t("mobile.people.copy.peopleScreen.invited"),
+  guest: t("mobile.people.copy.peopleScreen.guest"),
+  guestAt: (site: string, day: string) =>
+    t("mobile.people.copy.peopleScreen.guestAt", { site, day }),
+  guestEnded: {
+    end_date: t("mobile.people.copy.peopleScreen.guestEnded.end_date"),
+    last_work_closed: t(
+      "mobile.people.copy.peopleScreen.guestEnded.last_work_closed",
+    ),
+    ended_by_person: t(
+      "mobile.people.copy.peopleScreen.guestEnded.ended_by_person",
+    ),
+  },
   everySite: t("mobile.people.copy.peopleScreen.everySite"),
   accessEnded: t("mobile.people.copy.peopleScreen.accessEnded"),
   linkExpired: t("mobile.people.copy.peopleScreen.linkExpired"),

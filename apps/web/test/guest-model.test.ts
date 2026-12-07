@@ -35,7 +35,7 @@ describe("a guest's Today on the web", () => {
     );
   });
 
-  it("offers Start, then their own timer and Complete, and nothing once Complete", () => {
+  it("offers Start, then their own timer, and nothing once Complete", () => {
     const detail = (
       status: WorkOrderDetail["work_order"]["status"],
       time: WorkOrderDetail["time"] = [],
@@ -63,9 +63,9 @@ describe("a guest's Today on the web", () => {
         created_at: "2026-12-07T14:00:00.000Z",
       },
     ] as unknown as WorkOrderDetail["time"];
+    // Mark Complete is the close-out's, never a bare move (WO rule 11).
     assert.deepEqual(guestActions(detail("in_progress", started), KAI, now), [
       { kind: "timer", entry: "stop" },
-      { kind: "move", move: { kind: "complete", from: "in_progress" } },
     ]);
     assert.equal(guestMinutes(detail("in_progress", started), KAI, now), 60);
     assert.deepEqual(guestActions(detail("complete"), KAI, now), []);

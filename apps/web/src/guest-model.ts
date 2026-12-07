@@ -30,7 +30,11 @@ export function guestToday(rows: readonly GuestWorkRow[]): GuestToday {
   };
 }
 
-/** What a guest may do on one of their work orders now. */
+/**
+ * What a guest may do on one of their work orders now, besides the
+ * close-out: Start, then their own timer. Mark Complete is the close-out's
+ * (WO rule 11), as for staff.
+ */
 export type GuestAction =
   | { kind: "move"; move: WorkOrderMove }
   | { kind: "timer"; entry: "start" | "stop" };
@@ -48,10 +52,7 @@ export function guestActions(
     case "scheduled":
       return [{ kind: "move", move: { kind: "start", from: "scheduled" } }];
     case "in_progress":
-      return [
-        { kind: "timer", entry: mine?.running ? "stop" : "start" },
-        { kind: "move", move: { kind: "complete", from: "in_progress" } },
-      ];
+      return [{ kind: "timer", entry: mine?.running ? "stop" : "start" }];
     default:
       return [];
   }

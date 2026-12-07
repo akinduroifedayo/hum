@@ -1844,6 +1844,15 @@ export const mobile = {
   "mobile.people.copy.peopleScreen.loading": "Loading people",
   "mobile.people.copy.peopleScreen.you": "(you)",
   "mobile.people.copy.peopleScreen.invited": "Invited",
+  "mobile.people.copy.peopleScreen.guest": "Guest",
+  "mobile.people.copy.peopleScreen.guestAt":
+    "Contractor guest at {site}. Access ends after {day}, or when their last assigned work order is closed.",
+  "mobile.people.copy.peopleScreen.guestEnded.end_date":
+    "Their end date passed. Their work and history stay.",
+  "mobile.people.copy.peopleScreen.guestEnded.last_work_closed":
+    "Their last assigned work order was closed. Their work and history stay.",
+  "mobile.people.copy.peopleScreen.guestEnded.ended_by_person":
+    "An Admin ended their access. Their work and history stay.",
   "mobile.people.copy.peopleScreen.everySite": "Every site",
   "mobile.people.copy.peopleScreen.accessEnded": "Access ended",
   "mobile.people.copy.peopleScreen.linkExpired": "Link expired",
@@ -2778,6 +2787,39 @@ export const mobile = {
   "mobile.work-orders.copy.workOrderCopy.noLongerHere":
     "No longer at this site",
   "mobile.work-orders.copy.workOrderCopy.guestBadge": "Guest",
+  "mobile.work-orders.copy.workOrderCopy.contractors": "Contractors",
+  "mobile.work-orders.copy.workOrderCopy.inviteGuest":
+    "Invite a contractor as a guest",
+  "mobile.work-orders.copy.workOrderCopy.inviteGuestHelp":
+    "They see only the work orders assigned to them, until the end date you choose.",
+  "mobile.work-orders.copy.workOrderCopy.guestName": "Name",
+  "mobile.work-orders.copy.workOrderCopy.guestEmail": "Email",
+  "mobile.work-orders.copy.workOrderCopy.guestEndsOn":
+    "Access ends after (YYYY-MM-DD)",
+  "mobile.work-orders.copy.workOrderCopy.guestEndsOnHelp":
+    "Or when their last assigned work order is closed, whichever comes first.",
+  "mobile.work-orders.copy.workOrderCopy.sendGuestInvite": "Invite guest",
+  "mobile.work-orders.copy.workOrderCopy.shareGuestInvite": "Share invite link",
+  "mobile.work-orders.copy.workOrderCopy.guestInviteShared": "Invite link shared",
+  "mobile.work-orders.copy.workOrderCopy.guestInvited":
+    "{name} is invited and ticked. Share the link so they can set a password.",
+  "mobile.work-orders.copy.workOrderCopy.guestAlready":
+    "{name} is already a guest here and is now ticked.",
+  "mobile.work-orders.copy.workOrderCopy.guestEmailTaken":
+    "Someone in Hum already has this email. An Admin can find them in People & roles.",
+  "mobile.work-orders.copy.workOrderCopy.guestNameBlank": "Type their name.",
+  "mobile.work-orders.copy.workOrderCopy.guestEmailBad":
+    "Type an email like name@company.com.",
+  "mobile.work-orders.copy.workOrderCopy.guestDateBlank": "Type an end date.",
+  "mobile.work-orders.copy.workOrderCopy.guestDateBad":
+    "Type the date as YYYY-MM-DD.",
+  "mobile.work-orders.copy.workOrderCopy.guestDatePassed":
+    "Choose today or a later day.",
+  "mobile.work-orders.copy.workOrderCopy.guestInviteOffline":
+    "Inviting a guest needs a connection. Nothing was sent.",
+  "mobile.work-orders.copy.workOrderCopy.guestInviteRefused":
+    "Hum didn’t take the invite. Try again.",
+  "mobile.work-orders.copy.workOrderCopy.guestShareTitle": "Hum guest invite",
   "mobile.work-orders.copy.workOrderCopy.withNoLongerHere":
     "{name} (No longer at this site)",
   "mobile.work-orders.copy.workOrderCopy.noShiftThatDay":

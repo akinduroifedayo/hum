@@ -167,6 +167,20 @@ async function assign(woId: string, assignees: string[]) {
   });
 }
 
+/** Scheduled, started and completed by Dana, its lead. */
+async function toComplete(woId: string): Promise<void> {
+  await scheduled(woId);
+  for (const [kind, from] of [
+    ["start", "scheduled"],
+    ["complete", "in_progress"],
+  ])
+    assert.equal(
+      (await call(as("Dana"), "POST", `/api/work-orders/${woId}/${kind}`, { from }))
+        .status,
+      200,
+    );
+}
+
 function push(token: string, change: Omit<Change, "change_id" | "base">) {
   return call(token, "POST", "/api/sync/push", {
     changes: [
@@ -590,6 +604,31 @@ describe("a guest's work on assigned work orders (#176)", () => {
     );
     assert.notEqual(hold.status, 200);
 
+    // The site's close-out lists come with assigned work only, never as a
+    // site setting.
+    const lists = await call(
+      kai.token,
+      "GET",
+      `/api/work-orders/${mine}/close-out-settings`,
+    );
+    assert.equal(lists.status, 200);
+    assert.ok(lists.body.lists.corrective);
+    for (const path of [
+      `/api/work-orders/${theirs}/close-out-settings`,
+      `/api/sites/${site.id}/close-out-settings`,
+    ])
+      assert.equal((await call(kai.token, "GET", path)).status, 404, path);
+    assert.equal(
+      (
+        await call(
+          as("Dana"),
+          "GET",
+          `/api/work-orders/${theirs}/close-out-settings`,
+        )
+      ).status,
+      200,
+    );
+
     const closeOut = await call(
       kai.token,
       "PATCH",
@@ -713,6 +752,99 @@ describe("when a guest's access ends (#176)", () => {
       [row.login, row.roles, row.access],
       ["guest", [], "ended"],
     );
+  });
+
+  it("records the earlier end date when the final work order closes after it has passed", async () => {
+    const site = await plant("Earlier Plant");
+    const wo = await workOrder(site);
+    const kai = await guest(site, "Kai Earlier");
+    await assign(wo, [kai.id]);
+    await toComplete(wo);
+    // The date passes and no sweep or request of theirs has recorded it.
+    await withActor(h.pool, "system:migration", (tx) =>
+      tx.client.query(
+        "UPDATE site_guest SET ends_on = current_date - 2 WHERE person_id = $1",
+        [kai.id],
+      ),
+    );
+    const closed = await call(
+      as("Supervisor"),
+      "POST",
+      `/api/work-orders/${wo}/close`,
+      { from: "complete" },
+    );
+    assert.equal(closed.status, 200, JSON.stringify(closed.body));
+    const ended = await h.pool.query(
+      `SELECT g.ended_reason, p.access_ended_at = hum_guest_ends_at(g) AS at_cutoff,
+              p.access_generation
+       FROM site_guest g JOIN person p ON p.id = g.person_id WHERE p.id = $1`,
+      [kai.id],
+    );
+    assert.deepEqual(ended.rows[0], {
+      ended_reason: "end_date",
+      at_cutoff: true,
+      access_generation: 1,
+    });
+    const gate = await call(kai.token, "GET", "/api/session");
+    assert.deepEqual(gate.body, {
+      error: "guest_access_ended",
+      reason: "end_date",
+    });
+  });
+
+  it("keeps access through a cancel or an unassign, and Cancelled work doesn't hold it open", async () => {
+    const site = await plant("Cancel Plant");
+    const cancelled = await workOrder(site);
+    const last = await workOrder(site);
+    const dropped = await workOrder(site);
+    const kai = await guest(site, "Kai Cancel");
+    for (const wo of [cancelled, last, dropped]) await assign(wo, [kai.id]);
+    const cancel = await call(
+      as("Planner"),
+      "POST",
+      `/api/work-orders/${cancelled}/cancel`,
+      { from: "approved", reason: "Duplicate of another request" },
+    );
+    assert.equal(cancel.status, 200, JSON.stringify(cancel.body));
+    assert.equal((await assign(dropped, [])).status, 200);
+    assert.equal((await call(kai.token, "GET", "/api/session")).status, 200);
+
+    await toComplete(last);
+    assert.equal(
+      (
+        await call(as("Supervisor"), "POST", `/api/work-orders/${last}/close`, {
+          from: "complete",
+        })
+      ).status,
+      200,
+    );
+    const gate = await call(kai.token, "GET", "/api/session");
+    assert.deepEqual(gate.body, {
+      error: "guest_access_ended",
+      reason: "last_work_closed",
+    });
+  });
+
+  it("keeps a guest with no active work until their end date", async () => {
+    const site = await plant("Idle Plant");
+    const wo = await workOrder(site);
+    const kai = await guest(site, "Kai Idle", "2099-12-31");
+    await assign(wo, [kai.id]);
+    await call(as("Planner"), "POST", `/api/work-orders/${wo}/cancel`, {
+      from: "approved",
+      reason: "No longer needed",
+    });
+    assert.equal(await sweepGuests(h.pool), 0);
+    assert.equal((await call(kai.token, "GET", "/api/session")).status, 200);
+    // The end date itself still counts: access ends the day after.
+    await withActor(h.pool, "system:migration", (tx) =>
+      tx.client.query(
+        `UPDATE site_guest g SET ends_on = (now() AT TIME ZONE s.time_zone)::date
+         FROM site s WHERE s.id = g.site_id AND g.person_id = $1`,
+        [kai.id],
+      ),
+    );
+    assert.equal((await call(kai.token, "GET", "/api/session")).status, 200);
   });
 
   it("closing two of their work orders at once ends their access exactly once", async () => {

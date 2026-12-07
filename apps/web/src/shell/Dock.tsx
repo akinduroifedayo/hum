@@ -259,6 +259,111 @@ function AccountMenu({
   );
 }
 
+/** A contractor guest's two destinations (#152, #176). */
+export type GuestPage = "today" | "account";
+
+/**
+ * The dock for a contractor guest (#152 board 09): the Hum mark, their one
+ * site's code (no switcher: a guest belongs to one site), and only Today
+ * and Your account. Narrow screens get the same two as a bottom bar.
+ */
+export function GuestDock({
+  session,
+  nav,
+  page,
+  labels,
+  narrowStatus,
+  onPage,
+}: {
+  session: Session;
+  nav: ShellNav;
+  page: GuestPage;
+  labels: Record<GuestPage, string>;
+  narrowStatus?: ReactNode;
+  onPage: (page: GuestPage) => void;
+}) {
+  const site = currentSite(session);
+  const [tip, setTip] = useState<string | null>(null);
+  const destinations: { key: GuestPage; icon: IconId }[] = [
+    { key: "today", icon: "calendar" },
+    { key: "account", icon: "person" },
+  ];
+  if (nav === "bar")
+    return (
+      <>
+        <header className="shell-narrow-head" data-theme="dark">
+          <div className="dock-brand" role="img" aria-label={copy.hum}>
+            <HumMark height={20} />
+          </div>
+          <span className="narrow-title">{labels[page]}</span>
+          {narrowStatus}
+          <span className="dock-badge" title={site.name}>
+            {site.code}
+          </span>
+        </header>
+        <nav
+          className="shell-bar"
+          aria-label={copy.modulesNav}
+          onKeyDown={moveBetween}
+        >
+          {destinations.map((d) => (
+            <button
+              key={d.key}
+              type="button"
+              data-nav-item=""
+              className={`bar-tab${page === d.key ? " is-active" : ""}`}
+              aria-current={page === d.key ? "page" : undefined}
+              onClick={() => onPage(d.key)}
+            >
+              <Icon id={d.icon} size={20} />
+              <span>{labels[d.key]}</span>
+            </button>
+          ))}
+        </nav>
+      </>
+    );
+  return (
+    <nav
+      className="shell-dock"
+      data-theme="dark"
+      aria-label={copy.modulesNav}
+      onKeyDown={moveBetween}
+    >
+      <div className="dock-brand" role="img" aria-label={copy.hum}>
+        <HumMark height={20} />
+      </div>
+      <span
+        className="dock-badge"
+        role="img"
+        aria-label={copy.siteBadgeLabel(site.code, site.name)}
+      >
+        {site.code}
+      </span>
+      <ul className="dock-modules">
+        {destinations.map((d, i) => (
+          <li key={d.key}>
+            <DockButton
+              tooltip={{ title: labels[d.key] }}
+              className={`dock-tile${page === d.key ? " is-active" : ""}`}
+              current={page === d.key}
+              order={i + 1}
+              navItem
+              tipOpen={tip === d.key}
+              onTip={(show) =>
+                setTip((open) => (show ? d.key : open === d.key ? null : open))
+              }
+              onPress={() => onPage(d.key)}
+            >
+              <Icon id={d.icon} size={20} />
+              <span className="dock-label">{labels[d.key]}</span>
+            </DockButton>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 export type ShellPage =
   | "work-orders"
   | "assets"

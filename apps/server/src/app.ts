@@ -1910,6 +1910,13 @@ export function createApp({
       );
     });
 
+    app.get("/api/work-orders/:id/close-out-settings", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.closeOutSettingFor(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
     app.get("/api/sites/:siteId/close-out-settings", async (c) => {
       const req = await workOrderRequest(c, "siteId");
       if ("answer" in req) return req.answer;

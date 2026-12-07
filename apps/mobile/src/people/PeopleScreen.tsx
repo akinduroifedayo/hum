@@ -517,6 +517,7 @@ function Row({
           </View>
         ) : null}
       </View>
+      {row.login === "guest" ? <Badge label={peopleScreen.guest} /> : null}
       {invited && !large ? <Badge label={peopleScreen.invited} /> : null}
       {lockedUntil && !large ? (
         <Badge icon="lock" label={personScreen.locked.badge} />

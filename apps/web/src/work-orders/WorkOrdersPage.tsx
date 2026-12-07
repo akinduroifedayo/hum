@@ -2353,7 +2353,7 @@ function WorkOrderSheet({
   );
 }
 
-function UploadCard({ detail }: { detail: WorkOrderDetail }) {
+export function UploadCard({ detail }: { detail: WorkOrderDetail }) {
   const card = uploadCardOf(detail.media, detail.work_order.status);
   if (!card) return null;
   return (
@@ -2377,7 +2377,7 @@ function UploadCard({ detail }: { detail: WorkOrderDetail }) {
   );
 }
 
-function Attachments({
+export function Attachments({
   detail,
   viewer,
   onDelete,

@@ -32,7 +32,8 @@ export function mayManagePeople(roles: readonly Role[]): boolean {
 
 export interface PeopleFilter {
   query: string;
-  role: Role | "all";
+  /** `guest`: contractor guests (#152), who hold no role. */
+  role: Role | "guest" | "all";
   access: PersonAccess | "all";
 }
 
@@ -53,8 +54,10 @@ export function filterPeople(
         p.name.toLowerCase().includes(wanted) ||
         p.email.toLowerCase().includes(wanted)) &&
       (filter.role === "all" ||
-        p.roles.includes(filter.role) ||
-        p.company_role === filter.role) &&
+        (filter.role === "guest"
+          ? p.login === "guest"
+          : p.roles.includes(filter.role) ||
+            p.company_role === filter.role)) &&
       (filter.access === "all" || p.access === filter.access),
   );
 }
@@ -64,7 +67,11 @@ export function onlyYou(view: PeopleView): boolean {
   return view.people.every((p) => p.you);
 }
 
-/** The row's second line: site roles, a company role at every site (once), then its state. */
+/**
+ * The row's second line: site roles, a company role at every site (once),
+ * then its state. A guest's role text stays empty; the Guest badge says it
+ * (#152).
+ */
 export function rowMeta(row: PersonRow): string {
   const parts: string[] = row.roles.filter((r) => r !== row.company_role);
   if (row.company_role) parts.push(row.company_role, peopleCopy.everySite);
@@ -183,6 +190,7 @@ export function failureEffect(failure: PeopleFailure): FailureEffect {
     case "not_ended":
     case "access_ended":
     case "roles_changed":
+    case "guest_end_date_passed":
       return "stale";
     case "last_admin":
       return "last_admin";

@@ -120,13 +120,13 @@ function subscribeWidth(query: string) {
 const subscribeLayout = subscribeWidth("(min-width: 1280px)");
 const subscribeNav = subscribeWidth("(min-width: 768px)");
 
-function useLayout(): Layout {
+export function useLayout(): Layout {
   return useSyncExternalStore(subscribeLayout, () =>
     layoutFor(window.innerWidth),
   );
 }
 
-function useNav(): ShellNav {
+export function useNav(): ShellNav {
   return useSyncExternalStore(subscribeNav, () => navFor(window.innerWidth));
 }
 

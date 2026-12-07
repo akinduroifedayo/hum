@@ -221,14 +221,17 @@ describe("contractor guests in the database", () => {
     assert.equal(await end("end_date"), true);
     assert.equal(await end("end_date"), false);
     const person = await db.pool.query(
-      `SELECT p.access_ended_by, p.access_generation, g.ended_reason
+      `SELECT p.access_ended_by, p.access_generation, g.ended_reason,
+              p.access_ended_at = hum_guest_ends_at(g) AS at_cutoff
        FROM person p JOIN site_guest g ON g.person_id = p.id WHERE p.id = $1`,
       [guest],
     );
+    // Access ended at the date's cutoff, not when Hum noticed (#176).
     assert.deepEqual(person.rows[0], {
       access_ended_by: "system:guest-access",
       access_generation: 1,
       ended_reason: "end_date",
+      at_cutoff: true,
     });
     const audit = await db.pool.query(
       "SELECT created_by FROM audit_entry WHERE table_name = 'person' AND record_id = $1 ORDER BY created_at DESC LIMIT 1",

@@ -1,4 +1,5 @@
 import {
+  dayWithYear,
   mayMakeRoleEdit,
   openRoleEdit,
   type PersonDetail,
@@ -11,6 +12,7 @@ import {
   type Site,
   signInLockedUntil,
   siteClock,
+  siteToday,
 } from "@hum/session";
 import { iconSize, peopleStyle } from "@hum/tokens";
 import {
@@ -561,6 +563,8 @@ export function PersonPage({
   const [linkShown, setLinkShown] = useState(issued !== null);
   const sending = useRef(false);
   const detailRequest = useRef(0);
+  // A guest's restore needs an end date still ahead (#176).
+  const [guestEndsOn, setGuestEndsOn] = useState("");
 
   const load = useCallback(() => {
     const request = ++detailRequest.current;
@@ -625,7 +629,7 @@ export function PersonPage({
           ? api.endAccess(id)
           : action === "unlock"
             ? api.unlock(id)
-            : api.restore(id);
+            : api.restore(id, page.person.guest ? guestEndsOn : undefined);
     return call.then((result) => {
       answered(result, action);
       return result;
@@ -678,8 +682,25 @@ export function PersonPage({
           <h1 className="hum-type-title-page person-name">{person.name}</h1>
           <p className="person-email">{person.email}</p>
         </div>
+        {person.guest ? (
+          <span className="access-pill guest-pill">{peopleCopy.guestBadge}</span>
+        ) : null}
         <AccessPill access={person.access} />
       </header>
+
+      {person.guest ? (
+        <section className="person-section">
+          <p className="person-note">
+            {peopleCopy.guestAt(person.guest.site.name)}
+          </p>
+          {person.access !== "ended" ? (
+            <p className="person-note">
+              {peopleCopy.guestEndsOn(dayWithYear(person.guest.ends_on))}
+            </p>
+          ) : null}
+          <p className="person-note">{peopleCopy.guestNoRoles}</p>
+        </section>
+      ) : null}
 
       {locked ? (
         <LockCard
@@ -771,17 +792,22 @@ export function PersonPage({
           <Icon id="ban" />
           <div>
             <h2 className="ended-card-title">
-              {peopleCopy.accessEndedOn(shortDay(person.ended.at, now))}
+              {person.guest
+                ? peopleCopy.guestEndedTitle(shortDay(person.ended.at, now))
+                : peopleCopy.accessEndedOn(shortDay(person.ended.at, now))}
             </h2>
             <p className="ended-card-body">
-              {person.ended.by_name
-                ? peopleCopy.endedBy(person.ended.by_name, first)
-                : peopleCopy.endedStays(first)}
+              {person.guest?.ended_reason
+                ? peopleCopy.guestEndedReason[person.guest.ended_reason]
+                : person.ended.by_name
+                  ? peopleCopy.endedBy(person.ended.by_name, first)
+                  : peopleCopy.endedStays(first)}
             </p>
           </div>
         </section>
       ) : null}
 
+      {person.guest ? null : (
       <RolesSection
         person={person}
         openSiteId={site.id}
@@ -797,8 +823,9 @@ export function PersonPage({
         onSave={saveRoles}
         onCancel={() => dispatch({ type: "edit_closed" })}
       />
+      )}
 
-      {person.access === "active" && !compact ? (
+      {person.access === "active" && !compact && !person.guest ? (
         <CanDo person={person} site={site} />
       ) : null}
 
@@ -830,11 +857,35 @@ export function PersonPage({
               {person.access === "ended" ? (
                 <AccessRow
                   title={peopleCopy.restoreAccess}
-                  help={peopleCopy.restoreHelp(first)}
+                  help={
+                    person.guest
+                      ? peopleCopy.guestNewEndDateHelp
+                      : peopleCopy.restoreHelp(first)
+                  }
                 >
+                  {person.guest ? (
+                    <label className="person-guest-date">
+                      <span className="at-label">
+                        {peopleCopy.guestNewEndDate}
+                      </span>
+                      <input
+                        type="date"
+                        className="hum-input at-input"
+                        min={siteToday(now, site.time_zone)}
+                        value={guestEndsOn}
+                        onChange={(e) => setGuestEndsOn(e.target.value)}
+                      />
+                    </label>
+                  ) : null}
                   <button
                     type="button"
                     className="hum-btn hum-btn--primary"
+                    disabled={
+                      person.guest !== undefined &&
+                      person.guest !== null &&
+                      (guestEndsOn === "" ||
+                        guestEndsOn < siteToday(now, site.time_zone))
+                    }
                     aria-busy={busy === "restore"}
                     onClick={() => {
                       run("restore")?.then((result) => {

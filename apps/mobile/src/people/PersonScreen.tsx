@@ -1,4 +1,5 @@
 import {
+  dayWithYear,
   mayMakeRoleEdit,
   openRoleEdit,
   type PersonDetail,
@@ -859,10 +860,20 @@ function Ended({ detail, siteId }: { detail: PersonDetail; siteId: string }) {
               {personScreen.ended.title(shortDate(detail.ended.at))}
             </HumText>
             <HumText type="body" color={colors.textSecondary}>
-              {personScreen.ended.body(first, detail.ended.by_name)}
+              {detail.guest?.ended_reason
+                ? peopleScreen.guestEnded[detail.guest.ended_reason]
+                : personScreen.ended.body(first, detail.ended.by_name)}
             </HumText>
           </View>
         </View>
+      ) : null}
+      {detail.guest && !detail.ended ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {peopleScreen.guestAt(
+            detail.guest.site.name,
+            dayWithYear(detail.guest.ends_on),
+          )}
+        </HumText>
       ) : null}
       <View style={styles.section}>
         <SectionTitle

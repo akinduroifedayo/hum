@@ -10,6 +10,7 @@ import {
   defaultPrioritySetting,
   flagsHeld,
   GUEST_WORK_ACTIONS,
+  type InviteGuestRequest,
   type LabelRecord,
   labelRecordsUnder,
   mayHere,
@@ -19,6 +20,7 @@ import {
   type SessionLoss,
   sessionFromView,
   siteMediaOf,
+  siteToday,
 } from "@hum/session";
 import { type DeviceStore, httpTransport } from "@hum/sync/device";
 import type { NativePlatform } from "@hum/tokens";
@@ -132,6 +134,7 @@ import { refusalText } from "./locations/copy.ts";
 import { editLocations, locationsOf } from "./locations/store.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
+import { shareLink } from "./people/ui";
 import {
   requestsOf,
   decisionFields as triageDecisionFields,
@@ -162,6 +165,11 @@ import {
   signOffChecklist,
 } from "./work-orders/checklist.ts";
 import { draftRefusal } from "./work-orders/close-out-draft-model.ts";
+import { workOrderCopy } from "./work-orders/copy.ts";
+import {
+  guestInviteOutcome,
+  inviteGuestApi,
+} from "./work-orders/guest-invite.ts";
 import { attachFile, readPart } from "./work-orders/media-files.ts";
 import { emptySchedule } from "./work-orders/model.ts";
 import {
@@ -1342,6 +1350,22 @@ export function SignedIn({
           personId,
           roles: workRoles,
           guest,
+          ...(!guest &&
+            mayHere(shown, "inviteContractorGuest") && {
+              inviteGuest: {
+                today: siteToday(new Date(), currentSite(shown).time_zone),
+                invite: async (request: InviteGuestRequest) =>
+                  guestInviteOutcome(
+                    server,
+                    await inviteGuestApi(server, token)(
+                      currentSite(shown).id,
+                      request,
+                    ),
+                  ),
+                share: (url: string) =>
+                  shareLink(url, workOrderCopy.guestShareTitle),
+              },
+            }),
           plan: (id, changes, status, reason) =>
             written(planWorkOrder(opened, id, changes, status, reason)),
           discard: (order) => {

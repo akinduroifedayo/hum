@@ -1,40 +1,40 @@
-/* A contractor guest's web (#176, DESIGN.md "Contractors as Guests"): Today and Your account. */
+/*
+ * A contractor guest's web (#152 boards 09–14 and 26, #176): the staff
+ * shell's dock, status bar and sheet (shell.css) with Today and Your account
+ * only; this file styles the sheet's contents.
+ */
 
 .guest-shell {
-  display: grid;
-  grid-template-rows: auto 1fr;
-  min-height: 100vh;
-  background: var(--bg-ground);
   color: var(--text-primary);
   font-family: var(--font-sans);
 }
-.guest-dock {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-lg);
-  background: var(--bg-dock);
+.guest-sheet {
+  overflow-y: auto;
 }
-.guest-site {
-  margin-inline-end: auto;
-  color: var(--text-on-fill);
+.shell.is-narrow .guest-sheet {
+  grid-row: 2;
+}
+.guest-access {
+  display: grid;
+  gap: var(--space-unit);
+  padding: var(--space-md);
+  border: var(--hairline-width) solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+.guest-access-title {
+  margin: 0;
   font-size: var(--type-row-title-size);
   font-weight: var(--type-row-title-weight);
 }
-.guest-tab {
-  min-height: 44px;
-  padding: 0 var(--space-md);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--text-on-fill);
-  font: inherit;
-  font-size: var(--type-body-size);
+.guest-work-head {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-unit);
 }
-.guest-tab[aria-current="page"] {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
+.guest-row.is-skeleton {
+  min-height: 72px;
+  background: var(--bg-tray);
 }
 .guest-main {
   display: grid;

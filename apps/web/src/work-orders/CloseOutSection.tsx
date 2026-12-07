@@ -88,7 +88,10 @@ interface Shared {
   people: readonly SitePerson[];
   timeRows: readonly CloseOutTimeRow[];
   online: boolean;
-  works: WorkOrders;
+  works: Pick<
+    WorkOrders,
+    "partSuggestions" | "editCloseOut" | "confirmCloseOut" | "move" | "retryDraft"
+  >;
   notify: (text: string, done?: boolean) => void;
   onRefused: () => void;
   /** The work order's checklist as read (#171); null when not read yet. */
@@ -121,8 +124,14 @@ export function CloseOutEditor({
   onChecklistBlocked,
   checklistReady,
   mayDecideDraft,
+  saveForLater = false,
   ...shared
 }: Shared & {
+  /**
+   * `Save for later` beside Complete: keeps what is typed without
+   * confirming or completing (a guest's web, #152 board 13).
+   */
+  saveForLater?: boolean;
   onCancel: () => void;
   onCompleted: () => void;
   onRetryLists: () => void;
@@ -309,6 +318,19 @@ export function CloseOutEditor({
     if (!moved.ok) return fail(moved.error);
     setBusy(false);
     notify(words.completed(codeOf(moved.value.work_order)), true);
+    onCompleted();
+  };
+
+  const saveLater = async () => {
+    if (!online || busy) return;
+    const changes = closeOutChanges(detail.closeout, values);
+    if (Object.keys(changes).length === 0) return onCancel();
+    setBusy(true);
+    setProblem(null);
+    const edited = await works.editCloseOut(order.id, changes);
+    if (!edited.ok) return fail(edited.error);
+    setBusy(false);
+    notify(words.savedForLater, true);
     onCompleted();
   };
 
@@ -710,6 +732,16 @@ export function CloseOutEditor({
               ? words.completing
               : words.complete}
         </button>
+        {saveForLater && !completed ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={!online || busy}
+            onClick={() => void saveLater()}
+          >
+            {words.saveForLater}
+          </button>
+        ) : null}
         <button
           type="button"
           className="hum-btn hum-btn--secondary"

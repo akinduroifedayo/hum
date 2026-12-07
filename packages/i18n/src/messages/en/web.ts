@@ -1130,10 +1130,19 @@ export const web = {
   "web.guest-copy.guestCopy.start": "Start work",
   "web.guest-copy.guestCopy.startTimer": "Start my timer",
   "web.guest-copy.guestCopy.stopTimer": "Stop my timer",
-  "web.guest-copy.guestCopy.complete": "Mark Complete",
   "web.guest-copy.guestCopy.yourTime": "Your time: {minutes} min",
-  "web.guest-copy.guestCopy.closeOutOnPhone":
-    "This work order needs its close-out first. Enter it in the Hum phone app, then mark Complete.",
+  "web.guest-copy.guestCopy.accessTitle": "Guest access",
+  "web.guest-copy.guestCopy.accessBody":
+    "You see only the work orders assigned to you. Your access ends after {day}, or when your last assigned work order is closed.",
+  "web.guest-copy.guestCopy.timeWorked": "Time worked",
+  "web.guest-copy.guestCopy.photos": "Photos",
+  "web.guest-copy.guestCopy.noPhotos": "No floor photos yet",
+  "web.guest-copy.guestCopy.addPhoto": "Add photo",
+  "web.guest-copy.guestCopy.photoAdded": "Photo uploaded and verified",
+  "web.guest-copy.guestCopy.photoUnreadable":
+    "That file isn’t a photo Hum can read. Choose a JPEG, PNG or HEIC.",
+  "web.guest-copy.guestCopy.photoTooLarge":
+    "That photo is larger than this site takes.",
   "web.guest-copy.guestCopy.refused":
     "Hum didn’t take that. Reload and try again.",
   "web.guest-copy.guestCopy.back": "Back to Today",
@@ -1434,6 +1443,9 @@ export const web = {
   "web.close-out-copy.closeOutCopy.complete": "Complete",
   "web.close-out-copy.closeOutCopy.completing": "Completing…",
   "web.close-out-copy.closeOutCopy.cancel": "Cancel",
+  "web.close-out-copy.closeOutCopy.saveForLater": "Save for later",
+  "web.close-out-copy.closeOutCopy.savedForLater":
+    "Close-out saved. Mark Complete when the work is done.",
   "web.close-out-copy.closeOutCopy.reviewer":
     "{name} reviews and closes it after.",
   "web.close-out-copy.closeOutCopy.aSupervisor":
@@ -2716,6 +2728,23 @@ export const web = {
   "web.people-copy.peopleCopy.lockedBody":
     "Too many wrong passwords. It unlocks by itself at {time}.",
   "web.people-copy.peopleCopy.lockedBadge": "Locked",
+  "web.people-copy.peopleCopy.guestBadge": "Guest",
+  "web.people-copy.peopleCopy.guests": "Guests",
+  "web.people-copy.peopleCopy.guestAt": "Contractor guest at {site}",
+  "web.people-copy.peopleCopy.guestEndsOn":
+    "Access ends after {day}, or when their last assigned work order is closed.",
+  "web.people-copy.peopleCopy.guestEndedTitle": "Guest access ended {day}",
+  "web.people-copy.peopleCopy.guestEndedReason.end_date":
+    "Their end date passed. Their work and history stay.",
+  "web.people-copy.peopleCopy.guestEndedReason.last_work_closed":
+    "Their last assigned work order was closed. Their work and history stay.",
+  "web.people-copy.peopleCopy.guestEndedReason.ended_by_person":
+    "An Admin ended their access. Their work and history stay.",
+  "web.people-copy.peopleCopy.guestNoRoles":
+    "A guest holds no role. They see only the work orders assigned to them.",
+  "web.people-copy.peopleCopy.guestNewEndDate": "New end date",
+  "web.people-copy.peopleCopy.guestNewEndDateHelp":
+    "Restoring needs an end date of today or later at this site.",
   "web.people-copy.peopleCopy.unlockNow": "Unlock now",
   "web.people-copy.peopleCopy.unlockSooner":
     "An Admin for all of {first}’s sites can unlock it sooner.",

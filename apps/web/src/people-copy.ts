@@ -80,6 +80,26 @@ export const peopleCopy = {
   lockedBody: (time: string) =>
     t("web.people-copy.peopleCopy.lockedBody", { time }),
   lockedBadge: t("web.people-copy.peopleCopy.lockedBadge"),
+  guestBadge: t("web.people-copy.peopleCopy.guestBadge"),
+  guests: t("web.people-copy.peopleCopy.guests"),
+  guestAt: (site: string) =>
+    t("web.people-copy.peopleCopy.guestAt", { site }),
+  guestEndsOn: (day: string) =>
+    t("web.people-copy.peopleCopy.guestEndsOn", { day }),
+  guestEndedTitle: (day: string) =>
+    t("web.people-copy.peopleCopy.guestEndedTitle", { day }),
+  guestEndedReason: {
+    end_date: t("web.people-copy.peopleCopy.guestEndedReason.end_date"),
+    last_work_closed: t(
+      "web.people-copy.peopleCopy.guestEndedReason.last_work_closed",
+    ),
+    ended_by_person: t(
+      "web.people-copy.peopleCopy.guestEndedReason.ended_by_person",
+    ),
+  },
+  guestNoRoles: t("web.people-copy.peopleCopy.guestNoRoles"),
+  guestNewEndDate: t("web.people-copy.peopleCopy.guestNewEndDate"),
+  guestNewEndDateHelp: t("web.people-copy.peopleCopy.guestNewEndDateHelp"),
   unlockNow: t("web.people-copy.peopleCopy.unlockNow"),
   unlockSooner: (first: string) =>
     t("web.people-copy.peopleCopy.unlockSooner", { first }),
