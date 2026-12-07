@@ -1722,6 +1722,7 @@ It uses redline everywhere, and is ink or `--text-secondary` only when the count
 **Who sees what.** Only the Planner sees `Draft week`, `Lock week…`, `Unlock week…` and the reason fields. The read-only Manager and the `Viewer` see the Locked pill, the band and `Schedule changes`, with no action buttons (never disabled ones). `Lock week…`, `Unlock week…` and `Draft week` need a connection, so offline they are hidden on every platform. Instead, one muted line reads `Locking and Draft week need a connection` in the week options (phone), or it sits under the web offline footer state.
 
 **Web header, right side.** All header buttons are secondary. The header has no Marigold: the dialogs carry the view's one primary.
+
 | Week state | Order |
 |---|---|
 | Unlocked, never locked | week navigator · `Draft week` (secondary with the `Proposal` marker) · `Lock week…` (`lock` icon) · `Backlog N` |
