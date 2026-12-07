@@ -18,24 +18,23 @@ import {
   type Role,
   type SiteCrew,
   type SitePerson,
-  siteClock,
   siteLanguageLabels,
+  siteStepTime,
   type WorkOrderEvent,
   type WorkOrderPlan,
 } from "@hum/session";
+import type { MediaItem } from "@hum/sync/device";
 import { closeOutCopy as words } from "./copy.ts";
-
-export type DraftSource = {
-  speaker: string | null;
-  durationMs: number | null;
-  by: string | null;
-  offline: boolean;
-};
 
 export type DraftRecording = {
   speaker: string | null;
   durationMs: number | null;
   verifiedAt: string | null;
+};
+
+export type DraftSource = DraftRecording & {
+  by: string | null;
+  offline: boolean;
 };
 
 export function closeOutSourceOf(
@@ -46,10 +45,11 @@ export function closeOutSourceOf(
   recordedOffline: boolean,
 ): DraftSource {
   const speaker = recording?.speaker ?? null;
-  const verifiedAt = recording?.verifiedAt;
+  const verifiedAt = recording?.verifiedAt ?? null;
   return {
     speaker,
     durationMs: recording?.durationMs ?? null,
+    verifiedAt,
     by: people.find(({ id }) => id === speaker)?.name ?? null,
     offline:
       speaker === viewerId &&
@@ -188,16 +188,49 @@ export function offeredEdits(
   );
 }
 
+/** A local file can be promised for sync once its capture was saved and accepted by the device. */
+export function offlineCaptureLine(
+  items: readonly Pick<
+    MediaItem,
+    "data" | "path" | "verified" | "refusal" | "missing" | "failure"
+  >[],
+) {
+  const local = items.filter(
+    (item) =>
+      item.path &&
+      !item.verified &&
+      !item.refusal &&
+      !item.missing &&
+      !item.failure,
+  );
+  const photos = local.filter((item) => item.data.kind === "photo").length;
+  const notes = local.filter((item) => item.data.kind === "recording").length;
+  return words.ai.offline(photos, notes);
+}
+
+export function draftWaitingLine(mayDecide: boolean, source: DraftSource) {
+  return !mayDecide && source.by ? words.waitingFor(source.by) : null;
+}
+
+/** Q8 may confirm the fields, but keeping a follow-up also needs Planner permission. */
+export function standInNeedsFollowUpOmission(
+  proposal: DraftProposal | null,
+  edits: DraftEdits,
+  mayPlan: boolean,
+) {
+  return !mayPlan && proposal?.follow_up != null && edits.follow_up !== null;
+}
+
 export function afterSyncLine(
   draft: CloseOutDraft | null,
   source: DraftSource,
   timeZone: string,
 ) {
-  if (draft?.state !== "ready" || !draft.updated_at || !source.offline)
+  if (draft?.state !== "ready" || !source.verifiedAt || !source.offline)
     return null;
   return words.ai.afterSync(
     source.durationMs === null ? null : durationText(source.durationMs),
-    siteClock(draft.updated_at, timeZone),
+    siteStepTime(source.verifiedAt, timeZone),
     source.by === null ? null : firstNameOf(source.by),
   );
 }

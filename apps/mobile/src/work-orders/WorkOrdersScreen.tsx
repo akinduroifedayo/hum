@@ -4,6 +4,7 @@ import {
   type ChecklistFollowUp,
   type CriticalityAnswers,
   checkList,
+  type DraftEdits,
   dayAndShift,
   draftChanges,
   draftOf,
@@ -137,7 +138,11 @@ import {
   DraftRefusedCard,
   type PhoneCloseOut,
 } from "./CloseOutSheet";
-import { closeOutSourceOf, draftDecisionOf } from "./close-out-draft-model.ts";
+import {
+  closeOutSourceOf,
+  draftDecisionOf,
+  standInNeedsFollowUpOmission,
+} from "./close-out-draft-model.ts";
 import type { WaitingFor } from "./close-out-model.ts";
 import { checklistCopy, closeOutCopy, workOrderCopy as words } from "./copy.ts";
 import {
@@ -211,6 +216,7 @@ import {
   startAlertOf,
 } from "./readiness.ts";
 import type {
+  DraftIdentity,
   HoldResult,
   MoveResult,
   PlanResult,
@@ -727,7 +733,11 @@ type Step =
   | { kind: "manualTime" }
   | { kind: "activity" }
   | { kind: "closeOut" }
-  | { kind: "confirmFor"; who: WaitingFor; draftVersion?: number };
+  | {
+      kind: "confirmFor";
+      who: WaitingFor;
+      draft?: { identity: DraftIdentity; edits: DraftEdits };
+    };
 
 function WorkOrderPage({
   data,
@@ -959,11 +969,17 @@ function WorkOrderPage({
   });
   const openDraftStandIn =
     draftDecision.kind === "standIn" && aiDraft
-      ? () =>
+      ? (edits: DraftEdits) =>
           setStep({
             kind: "confirmFor",
             who: draftDecision.who,
-            draftVersion: aiDraft.version,
+            draft: {
+              identity: {
+                version: aiDraft.version,
+                source_digest: aiDraft.source_digest,
+              },
+              edits,
+            },
           })
       : undefined;
   const timersWarning = phoneTimersWarning(
@@ -1430,6 +1446,10 @@ function WorkOrderPage({
                   online={status.connection === "online"}
                   mayDecide={draftDecision.kind === "own"}
                   onConfirmFor={openDraftStandIn}
+                  onDraftChanged={() =>
+                    onMessage(closeOutCopy.ai.refusalChanged)
+                  }
+                  mayKeepFollowUp={mayPlan}
                   waitingFor={
                     draftDecision.kind === "standIn"
                       ? draftDecision.who
@@ -1727,6 +1747,7 @@ function WorkOrderPage({
           onChecklistBlocked={() => setShowMissingSteps(true)}
           mayDecideDraft={draftDecision.kind === "own"}
           onConfirmForDraft={openDraftStandIn}
+          mayKeepFollowUp={mayPlan}
           draftWaitingFor={
             draftDecision.kind === "standIn" ? draftDecision.who : undefined
           }
@@ -1748,15 +1769,25 @@ function WorkOrderPage({
           me={data.personName}
           onSubmit={(reason, note) => {
             const input = { for: step.who.id, reason, note };
-            const result =
-              step.draftVersion !== undefined
-                ? aiDraft?.state === "ready" &&
-                  aiDraft.version === step.draftVersion &&
-                  draftDecision.kind === "standIn" &&
-                  draftDecision.who.id === step.who.id
-                  ? closeOutData.confirmDraft(order, {}, input)
-                  : { ok: false as const, problem: "not_ready" as const }
-                : closeOutData.confirmFor(order.id, input);
+            const result = step.draft
+              ? aiDraft?.state === "ready" &&
+                aiDraft.version === step.draft.identity.version &&
+                aiDraft.source_digest === step.draft.identity.source_digest &&
+                draftDecision.kind === "standIn" &&
+                draftDecision.who.id === step.who.id &&
+                !standInNeedsFollowUpOmission(
+                  aiDraft.proposal,
+                  step.draft.edits,
+                  mayPlan,
+                )
+                ? closeOutData.confirmDraft(
+                    order,
+                    step.draft.identity,
+                    step.draft.edits,
+                    input,
+                  )
+                : { ok: false as const, problem: "draft_changed" as const }
+              : closeOutData.confirmFor(order.id, input);
             if (result.ok) {
               setStep({ kind: "page" });
               onMessage(closeOutCopy.confirmedFor(step.who.name));

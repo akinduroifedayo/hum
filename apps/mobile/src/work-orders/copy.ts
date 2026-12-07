@@ -437,13 +437,26 @@ export const closeOutCopy = {
     titleBlank: "Enter a follow-up title.",
     titleLong: "Keep the follow-up title to 200 characters.",
     leaveOut: "Leave out",
+    leaveOutFollowUp: "Leave out follow-up",
+    restoreFollowUp: "Keep proposed follow-up",
+    standInFollowUp:
+      "Keeping the follow-up when you confirm for someone requires permission to plan work. Leave it out to confirm the other fields.",
     needsConnection: "Needs a connection.",
-    offline:
-      "Your note and photos are saved on this phone. Hum drafts the fields after sync.",
+    offline: (photos: number, notes: number) => {
+      if (!photos && !notes)
+        return "You can take photos and record a note offline. Hum drafts from the note after sync.";
+      const photo = photos === 1 ? "photo" : "photos";
+      const note = notes === 1 ? "note" : "notes";
+      if (notes && photos)
+        return `Your ${note} and ${photo} are saved on this phone. Hum drafts the fields after sync.`;
+      return notes
+        ? `Your ${note} ${notes === 1 ? "is" : "are"} saved on this phone. Hum drafts the fields after sync.`
+        : `Your ${photo} ${photos === 1 ? "is" : "are"} saved on this phone. Record a note to let Hum draft the fields after sync.`;
+    },
     saved: "Saved on device",
     afterSyncTitle: "Drafted after sync — waiting for you to confirm",
     afterSync: (length: string | null, at: string, who: string | null) =>
-      `Hum drafted these from your ${length === null ? "note" : `${length} note`} when the phone reconnected at ${at}.${who ? ` Your supervisor sees “waiting for ${who} to confirm”.` : ""}`,
+      `Hum drafted these from your ${length === null ? "note" : `${length} note`} which Hum received and verified on ${at}.${who ? ` Your supervisor sees “waiting for ${who} to confirm”.` : ""}`,
     review: "Review close-out",
     waiting: "Close waits for the close-out.",
     refused: "Your change wasn’t applied",
