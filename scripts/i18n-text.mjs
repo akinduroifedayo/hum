@@ -278,8 +278,7 @@ function isTextAttribute(attribute) {
     (other) => ts.isJsxAttribute(other) && other.name.getText() === "type",
   );
   // A type Hum can't read here (an expression or a spread) may be a button.
-  if (!type)
-    return attribute.parent.properties.some(ts.isJsxSpreadAttribute);
+  if (!type) return attribute.parent.properties.some(ts.isJsxSpreadAttribute);
   const literal = type.initializer && stringOf(literalIn(type.initializer));
   if (literal === undefined) return true;
   return ["submit", "button", "reset"].includes(literal.toLowerCase());
