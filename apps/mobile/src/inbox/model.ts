@@ -134,13 +134,15 @@ function recordRef(
   };
 }
 
-/** Checklist entries link back to the work order that contains the step. */
+/** Entries belonging to a work order link back to that work order. */
 function entryRecord(
   store: InboxStore,
   table: string,
   id: string,
   fields: Record<string, unknown>,
 ): RecordRef | null {
+  if (table === "work_order_closeout")
+    return recordRef(store, "work_order", id);
   return (table === "checklist_result" || table === "checklist_signoff") &&
     typeof fields.work_order_id === "string"
     ? recordRef(store, "work_order", fields.work_order_id)

@@ -11,6 +11,7 @@ import {
   type CloseOutValues,
   type ConfirmReason,
   checklistGate,
+  closeOutAiFieldOf,
   closeOutChangesProblem,
   closeOutDraftOf,
   closeOutMissing,
@@ -786,6 +787,18 @@ export function closeOutDraftShown(
   return draft;
 }
 
+/** The AI decisions as pulled by the phone, oldest first. */
+export function closeOutLedgerOf(store: DeviceStore, workOrderId: string) {
+  return store
+    .records("closeout_ai_field")
+    .filter((record) => record.data.work_order_id === workOrderId)
+    .flatMap((record) => {
+      const field = closeOutAiFieldOf({ ...record.data, id: record.id });
+      return field ? [field] : [];
+    })
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+}
+
 /** A work order's close-out as the phone shows it, unsent edits included. */
 export function closeOutShown(
   store: DeviceStore,
@@ -977,9 +990,18 @@ export function confirmCloseOutFor(
   });
 }
 
+export type DraftIdentity = Pick<CloseOutDraft, "source_digest" | "version">;
+
+function sameDraft(draft: CloseOutDraft | null, expected: DraftIdentity) {
+  return (
+    draft?.source_digest === expected.source_digest &&
+    draft.version === expected.version
+  );
+}
+
 export type DraftCommandResult =
   | { ok: true; change_id: string }
-  | { ok: false; problem: "no_draft" | "not_ready" }
+  | { ok: false; problem: "no_draft" | "not_ready" | "draft_changed" }
   | ({ ok: false } & DraftConfirmProblem)
   | { ok: false; field: "note"; problem: ReasonProblem };
 
@@ -994,8 +1016,11 @@ export function confirmCloseOutDraft(
   order: { id: string; site_id: string; work_type: string },
   edits: DraftEdits,
   standIn?: { for: string; reason: ConfirmReason; note: string | null },
+  expected?: DraftIdentity,
 ): DraftCommandResult {
   const draft = closeOutDraftShown(store, order.id);
+  if (expected && !sameDraft(draft, expected))
+    return { ok: false, problem: "draft_changed" };
   if (!draft) return { ok: false, problem: "no_draft" };
   if (draft.state !== "ready" || !draft.proposal)
     return { ok: false, problem: "not_ready" };
@@ -1057,8 +1082,11 @@ export function confirmCloseOutDraft(
 export function dismissCloseOutDraft(
   store: DeviceStore,
   workOrderId: string,
+  expected?: DraftIdentity,
 ): DraftCommandResult {
   const draft = closeOutDraftShown(store, workOrderId);
+  if (expected && !sameDraft(draft, expected))
+    return { ok: false, problem: "draft_changed" };
   if (!draft) return { ok: false, problem: "no_draft" };
   if (draft.state === "dismissed" || draft.state === "confirmed")
     return { ok: false, problem: "not_ready" };
@@ -1244,7 +1272,7 @@ export function completeWithCloseOut(
   // The technician typing it confirms it once every field is there; with
   // fields still empty, an AI draft on its way fills them (#165) and the
   // confirm waits for it.
-  if (state.unconfirmed && state.missing.length === 0) {
+  if (state.complete.unconfirmed && state.missing.length === 0) {
     const confirmed = confirmCloseOut(store, order.id);
     if (!confirmed.ok) return { ok: false, problem: "nothing_to_confirm" };
   }

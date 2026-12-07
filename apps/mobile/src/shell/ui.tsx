@@ -216,6 +216,8 @@ export function Press({
   state,
   onPress,
   onLongPress,
+  onPressIn,
+  onPressOut,
   hitSlop,
   largeContentTitle,
   style,
@@ -228,6 +230,8 @@ export function Press({
   state?: AccessibilityState;
   onPress?: () => void;
   onLongPress?: () => void;
+  onPressIn?: () => void;
+  onPressOut?: () => void;
   hitSlop?: number;
   largeContentTitle?: string;
   style?: StyleProp<ViewStyle>;
@@ -253,10 +257,12 @@ export function Press({
       onLongPress={onLongPress}
       disabled={onPress === undefined && onLongPress === undefined}
       onPressIn={() => {
+        onPressIn?.();
         if (pressedStyle) setPressed(true);
         to(motion.pressScale);
       }}
       onPressOut={() => {
+        onPressOut?.();
         if (pressedStyle) setPressed(false);
         to(1);
       }}
