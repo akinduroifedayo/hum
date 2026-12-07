@@ -94,5 +94,12 @@ export function documentKeeper(options: {
       }
     })();
   };
-  return { refresh, stop: showPhoneCopies(copies, refresh) };
+  const hide = showPhoneCopies(copies, refresh);
+  return {
+    refresh,
+    stop() {
+      copies.stop();
+      hide();
+    },
+  };
 }

@@ -203,9 +203,15 @@ function hum(answer: () => PhoneDocuments) {
       throw new TypeError("Network request failed");
     return new Response(bytes.slice(start, Number(to) + 1), { status: 206 });
   };
-  const keep = (copies: ReturnType<typeof phoneCopies>) =>
-    copies.keep({ server: SERVER, token: "phone-token", send });
-  return { served, asked, net, keep };
+  const server = {
+    served,
+    asked,
+    net,
+    send,
+    keep: (copies: ReturnType<typeof phoneCopies>) =>
+      copies.keep({ server: SERVER, token: "phone-token", send: server.send }),
+  };
+  return server;
 }
 
 const loto1 = bytesOf(1000, 1);
@@ -397,6 +403,38 @@ describe("document copies on the phone (#173)", () => {
     assert.equal(row?.open.id, LOTO_V1);
     assert.deepEqual(row?.copy, { kind: "connection_needed" });
     assert.equal(copies.fileFor(LOTO_V1), null);
+  });
+
+  it("reads a file another run finished as On this phone, without downloading it again", async () => {
+    const { files, shelf } = memoryShelf();
+    const server = served(hum(() => manifest(LOTO_1, MANUAL_3)));
+    const copies = phoneCopies(shelf);
+    files.set(LOTO_V1, loto1);
+
+    await server.keep(copies);
+
+    assert.deepEqual(copies.copyOf(LOTO_V1), { kind: "on_phone" });
+    assert.equal(copies.fileFor(LOTO_V1), `file:///copies/${LOTO_V1}`);
+    assert.ok(!contentAsks(server.asked).some((url) => url.includes(LOTO_V1)));
+  });
+
+  it("stops a download at sign-out and keeps nothing of it", async () => {
+    const { files, shelf } = memoryShelf();
+    const server = served(hum(() => manifest(LOTO_1, MANUAL_3)));
+    const copies = phoneCopies(shelf);
+    const send = server.send;
+    let parts = 0;
+    server.send = async (url, init) => {
+      if (url.includes(`${MANUAL_V3}/content`) && ++parts === 2) copies.stop();
+      return send(url, init);
+    };
+
+    await server.keep(copies);
+
+    assert.ok(![...files.keys()].some((name) => name.startsWith(MANUAL_V3)));
+    server.asked.length = 0;
+    await server.keep(copies);
+    assert.deepEqual(server.asked, [], "a stopped keeper asks Hum nothing");
   });
 
   it("shows only the signed-in person's copies, and none after sign-out", async () => {

@@ -102,6 +102,7 @@ export function phoneCopies(shelf: DocumentShelf) {
   const held = new Set(shelf.names());
   const attempts = new Map<string, PhoneCopy>();
   const listeners = new Set<() => void>();
+  let stopped = false;
   const changed = () => {
     for (const listener of listeners) listener();
   };
@@ -140,6 +141,11 @@ export function phoneCopies(shelf: DocumentShelf) {
       };
     },
 
+    /** Ends this person's runs at sign-out: a download in flight stops before its next part and keeps nothing. */
+    stop(): void {
+      stopped = true;
+    },
+
     /** The whole, checked file of this exact version, or null. */
     fileFor(versionId: string): string | null {
       return held.has(versionId) ? shelf.uri(versionId) : null;
@@ -156,6 +162,7 @@ export function phoneCopies(shelf: DocumentShelf) {
       token: string;
       send: Fetch;
     }): Promise<void> {
+      if (stopped) return;
       const headers = { authorization: `Bearer ${options.token}` };
       let next: PhoneDocuments;
       try {
@@ -172,12 +179,15 @@ export function phoneCopies(shelf: DocumentShelf) {
       } catch {
         return;
       }
+      if (stopped) return;
       manifest = next;
-      const plan = planCopies(next.keep, shelf.names());
-      for (const name of plan.drop) {
-        shelf.remove(name);
-        held.delete(name);
-      }
+      const names = shelf.names();
+      const plan = planCopies(next.keep, names);
+      for (const name of plan.drop) shelf.remove(name);
+      held.clear();
+      const onShelf = new Set(names);
+      for (const file of next.keep)
+        if (onShelf.has(file.version_id)) held.add(file.version_id);
       attempts.clear();
       for (const file of plan.fetch)
         attempts.set(file.version_id, { kind: "saving", percent: 0 });
@@ -207,6 +217,7 @@ export function phoneCopies(shelf: DocumentShelf) {
         try {
           writer = shelf.open(file.version_id);
           for (let index = 0; index < parts; index++) {
+            if (stopped) return "lost";
             const start = index * file.part_size;
             const end = Math.min(file.byte_size, start + file.part_size);
             let bytes: Uint8Array;
@@ -230,6 +241,7 @@ export function phoneCopies(shelf: DocumentShelf) {
             changed();
           }
           if (mediaDigest(hashes) !== file.digest) return FAILED;
+          if (stopped) return "lost";
           writer.keep();
           kept = true;
           return ON_PHONE;
