@@ -1,3 +1,4 @@
+import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import {
   type CriticalityAnswers,
@@ -23,19 +24,19 @@ import { type HoldCommand, holdCommandAction } from "./work-order-time.ts";
 export const urgencies = ["emergency", "high", "normal", "low"] as const;
 export type Urgency = (typeof urgencies)[number];
 
-export const urgencyLabels: Record<Urgency, string> = {
+export const urgencyLabels: Record<Urgency, string> = perLanguage(() => ({
   emergency: t("session.work-order-priority.urgencyLabels.emergency"),
   high: t("session.work-order-priority.urgencyLabels.high"),
   normal: t("session.work-order-priority.urgencyLabels.normal"),
   low: t("session.work-order-priority.urgencyLabels.low"),
-};
+}));
 
-export const urgencyLines: Record<Urgency, string> = {
+export const urgencyLines: Record<Urgency, string> = perLanguage(() => ({
   emergency: t("session.work-order-priority.urgencyLines.emergency"),
   high: t("session.work-order-priority.urgencyLines.high"),
   normal: t("session.work-order-priority.urgencyLines.normal"),
   low: t("session.work-order-priority.urgencyLines.low"),
-};
+}));
 
 export function isUrgency(value: unknown): value is Urgency {
   return (urgencies as readonly unknown[]).includes(value);

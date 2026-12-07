@@ -1,3 +1,4 @@
+import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import {
   addDays,
@@ -193,7 +194,7 @@ export type PlacementPreview =
       alreadyScheduled: boolean;
     };
 
-const MONTH_SHORT = [
+const MONTH_SHORT = perLanguage(() => [
   t("session.planner-week.MONTH_SHORT"),
   t("session.planner-week.MONTH_SHORT.2"),
   t("session.planner-week.MONTH_SHORT.3"),
@@ -206,7 +207,7 @@ const MONTH_SHORT = [
   t("session.planner-week.MONTH_SHORT.10"),
   t("session.planner-week.MONTH_SHORT.11"),
   t("session.planner-week.MONTH_SHORT.12"),
-];
+]);
 
 /** Monday (`YYYY-MM-DD`) of the ISO week containing `day`. */
 export function weekStartOf(day: string): string {

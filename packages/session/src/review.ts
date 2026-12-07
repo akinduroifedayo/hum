@@ -1,3 +1,4 @@
+import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import { parseDowntimeCommand } from "./asset-downtime.ts";
 import { checklistValueOf } from "./checklist.ts";
@@ -285,12 +286,12 @@ const COMMAND_FIELDS: Record<string, Array<[string, string]>> = {
   score: [["criticality", "to"]],
 };
 
-const COMMAND_LABELS: Record<string, string> = {
+const COMMAND_LABELS: Record<string, string> = perLanguage(() => ({
   state: t("session.review.COMMAND_LABELS.state"),
   location_id: t("session.review.COMMAND_LABELS.location_id"),
   parent_id: t("session.review.COMMAND_LABELS.parent_id"),
   criticality: t("session.review.COMMAND_LABELS.criticality"),
-};
+}));
 
 function commandValue(fields: Record<string, unknown>, path: string): unknown {
   if (path === "retired" || path === "in_storage") return path;
@@ -331,12 +332,15 @@ export function commandFields(
   );
 }
 
-const REQUEST_STATES = {
-  sent: t("session.review.REQUEST_STATES.sent"),
-  approved: t("session.review.REQUEST_STATES.approved"),
-  merged: t("session.review.REQUEST_STATES.merged"),
-  rejected: t("session.review.REQUEST_STATES.rejected"),
-} as const;
+const REQUEST_STATES = perLanguage(
+  () =>
+    ({
+      sent: t("session.review.REQUEST_STATES.sent"),
+      approved: t("session.review.REQUEST_STATES.approved"),
+      merged: t("session.review.REQUEST_STATES.merged"),
+      rejected: t("session.review.REQUEST_STATES.rejected"),
+    }) as const,
+);
 
 const TRIAGE_STATES = {
   approve: "approved",
