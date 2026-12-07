@@ -507,7 +507,7 @@ Added on 2026-12-02 at Ife's request: people must be able to attach assembly dra
 
 Added on 2026-12-07 (Atlas gap, decision 12). The defaults are the product lead's calls; Ife can change any of them.
 
-1. **Channels.** Every person has a notification inbox on web and phone. Phones also get push. Email is used when the site has a mail service (Foundation rule 1) and the person has chosen it for that event. Slack and Teams come in Launch 2; until then, webhooks reach other tools.
+1. **Channels.** Every signed-in person except a Requester has a notification inbox on web and phone. A Requester follows their requests in *My requests* and on the status page, where a request with a new decision or message carries an unread mark. Phones also get push. Email is used when the site has a mail service (Foundation rule 1) and the person has chosen it for that event. Slack and Teams come in Launch 2; until then, webhooks reach other tools.
 2. **One event list.** Notifications, webhooks and automation rules work from the same list of events (Implementation Decisions). Each milestone adds the events of its own records.
 3. **Who is told by default.**
 
@@ -517,7 +517,7 @@ Added on 2026-12-07 (Atlas gap, decision 12). The defaults are the product lead'
    | Work I'm on is put on hold, moved back, cancelled or reopened, or its day or shift changes | The same people: push and inbox |
    | An on-the-spot Breakdown or Safety work order is raised | Planners and Supervisors at the site: push and inbox |
    | A Priority 1 work order is created | Supervisors at the site: push and inbox |
-   | A new request is waiting for triage | Planners: inbox |
+   | A new request is waiting for triage | Planners: inbox (the Requests count) |
    | My request is decided, or a message is posted to me on it | The requester: on the status page, and by email if they gave one |
    | My work is due today, or overdue | The lead: inbox, with one push at the start of their shift |
    | An approval is waiting for me | The approver: push and inbox |
@@ -530,7 +530,7 @@ Added on 2026-12-07 (Atlas gap, decision 12). The defaults are the product lead'
    | PM work orders are created (milestone 3) | Planners: one daily summary |
    | An automation rule's "notify" action | Whoever the rule names |
 
-4. **Each person chooses.** For each event a person turns push and email on or off; the inbox always keeps everything. An Admin sets the site's defaults.
+4. **Each person chooses.** For each event a person turns push and email on or off; the inbox keeps every notification. Queue items (a new request waiting for triage; a change of mine that needs review or my conflict waiting) show at the top of the inbox as counts under *Waiting for you*, not as notification rows, and leave the count once settled. An Admin sets the site's defaults.
 5. **Quiet hours and shifts.** A person in a crew gets no pushes when none of their crews at that site is on shift; a person in no crew has no shift-based quiet hours. Anyone can also set quiet hours. Held pushes wait in the inbox. A person can opt in to Priority 1 and on-the-spot Safety notifications at any hour (for example while on call).
 6. **Never twice, never your own.** One notification per event per person, however many roles or crews put them in it. The first event on a record pushes at once; further events on it for the same person within 2 minutes join that notification in the inbox, with no new push. Reading it on one device marks it read on all. Nobody is told about their own action.
 7. **Only what you may read.** Hum checks, when it sends, that the person can read the record now. A person whose access has ended gets nothing.
