@@ -145,7 +145,7 @@ test("work order documents, approve, Use vN and Keep on phones reach their route
     },
   });
   assert.equal((await api.workOrder("wo")).kind, "ok");
-  assert.equal((await api.approve("v3")).kind, "ok");
+  assert.equal((await api.approve("v3", "d".repeat(64))).kind, "ok");
   assert.equal(
     (await api.useVersion("wo", "doc", { version_id: "v3", seen: "v2" })).kind,
     "ok",
@@ -156,7 +156,7 @@ test("work order documents, approve, Use vN and Keep on phones reach their route
   });
   assert.deepEqual(calls, [
     ["/api/work-orders/wo/documents", "GET", undefined],
-    ["/api/document-versions/v3/approve", "POST", {}],
+    ["/api/document-versions/v3/approve", "POST", { digest: "d".repeat(64) }],
     [
       "/api/work-orders/wo/documents/doc/use",
       "POST",
@@ -164,6 +164,64 @@ test("work order documents, approve, Use vN and Keep on phones reach their route
     ],
     ["/api/documents/doc/keep-on-phones", "PUT", { keep: true }],
   ]);
+});
+
+test("a waiting version carries its file type when Hum sends one", async () => {
+  const version = {
+    id: "v1",
+    number: 1,
+    file_name: "lockout.docx",
+    mime_type: "application/msword",
+    byte_size: 10,
+    verified_at: "2026-12-05T10:00:00Z",
+    created_by_name: "Avery Planner",
+    digest: "a".repeat(64),
+    part_size: 65536,
+    approval: null,
+  };
+  const answerWith = (waiting: object) => ({
+    instructions: [
+      {
+        id: "loto",
+        title: "Lockout P-101",
+        safety: true,
+        archived_at: null,
+        state: { kind: "unapproved", waiting },
+        open: version,
+        use_newest: null,
+        status: [],
+      },
+    ],
+    groups: [],
+    max_file_bytes: 1000,
+    powers: {
+      open: true,
+      edit: false,
+      note: false,
+      approve: true,
+      use_version: false,
+      keep_on_phones: false,
+    },
+  });
+  const waiting = { version_id: "v1", number: 1, approve: true };
+  const read = async (sent: object) => {
+    const api = documentsApi("https://hum.example.test", "fixture-token", {
+      fetch: async () => Response.json(answerWith(sent)),
+    });
+    const answer = await api.workOrder("wo");
+    return answer.kind === "ok"
+      ? answer.value.instructions[0]?.state.waiting
+      : answer.kind;
+  };
+  assert.deepEqual(
+    await read({ ...waiting, mime_type: "application/msword" }),
+    {
+      ...waiting,
+      mime_type: "application/msword",
+    },
+  );
+  assert.deepEqual(await read(waiting), waiting);
+  assert.equal(await read({ ...waiting, mime_type: 7 }), "unreachable");
 });
 
 test("Use vN refusals keep the issued number and the clash", async () => {
