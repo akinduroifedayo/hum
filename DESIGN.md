@@ -2087,7 +2087,7 @@ Approved by Ife on 2026-12-07 (relayed by the product lead: “I agree with ever
   - A self-hosted push that can’t fetch its text in time says `New activity in Hum` (rule 10).
   - Tapping a push before the record is on the phone shows `WO-1042 isn’t on this phone yet`, `Hum is fetching it. It opens here by itself when it arrives.`, a `Fetching · WO-1042` sync pill and `Back to Inbox` (rule 9).
   - Staff email: one event per email, with the same title and a button to open the record (sign-in needed).
-  - Requester email (rule 8 exception), **only if the requester gave an email** (rule 3): the request state, plus any *To requester* message word for word, with a link to the status page (no sign-in). With no email, nothing is sent and the status page is the only place they see it.
+  - Requester email (rule 8 exception), **only if the requester gave an email** (rule 3): the request state, plus any *To requester* message word for word, with a link to the status page (no sign-in). Without an email address, a Requester follows updates on the status page. Signed-in Requesters also see the decision and unread mark in `My requests`.
   - The full table of events and copy, including the milestone 3 and 4 events, is on board `409-02`.
 - **Defaults (Ife, 2026-12-07, as drawn):** a new request reaches Planners in the inbox only (as the `Requests` count), with no push. A Viewer gets mentions only (they can read the record), with no *Waiting for you* rows, except the `Conflicts and review` row while they hold their own refused change (*Not applied · yours* with `Discard` only; #259, rule 3 “A change of mine needs review”). Access ended: nothing is sent (rule 7). Imports and restores raise nothing (rule 12).
 - **Settings:**
@@ -2123,7 +2123,7 @@ Approved by Ife on 2026-12-07 (relayed by the product lead: “I agree with ever
 
 Approved by Ife on 2026-12-07 (relayed by the product lead), direction A, “One timeline”, including the `340px` Activity rail. Spec: `specs/hum-v1.md` › Comments rules 1–11 (#405), plus Notifications rule 8 for the requester email. Boards: `docs/design/atlas-gap/410/` (`410-00` variants, `410-01` thread, `410-02` corrections and states, `410-03` to the requester, `410-04` Atlas), each in light and dark, drawn as HTML on the #296 kit.
 
-**This replaces a locked rule.** On web at `≥1280px`, the right rail is **`340px`**, not `260px`, on these views: the Work orders workbench, the Technician’s day on web (#145) and Request triage (#147). It fits: `76px` sidebar + `300px` tray + `540px` minimum sheet + `340px` rail = `1256px`. Assets, PMs and purchase orders take comments in their milestones (Comments rule 1); each moves to `340px` only when it is listed here. Every other view keeps `260px`. Below `1280px` nothing changes: the rail stacks or folds as each section says.
+**This replaces a locked rule.** On web at `≥1280px`, the right rail is **`340px`**, not `260px`, on these views: the Work orders workbench, the Technician’s day on web (#145) and Request triage (#147). It fits: `76px` sidebar + `300px` tray + `540px` minimum sheet + `340px` rail = `1256px`. Assets, PMs and purchase orders take comments in their milestones (Comments rule 1); each moves to `340px` only when it is listed here. Every other view keeps its existing rail width. Below `1280px` nothing changes: the rail stacks or folds as each section says.
 
 - **Where it lives:**
   - Comments sit in `Activity` among the changes around them (Comments rule 11). There’s no new tab. The rail keeps its two tabs, `Details` | `Activity · N`.
@@ -2163,9 +2163,9 @@ Approved by Ife on 2026-12-07 (relayed by the product lead), direction A, “One
   - With `To requester` chosen, the box gets an ink edge, a line saying `<first name> sees this on their status page and by email.` (with no email: `Shown on the status page. No email: the requester didn’t give one.`), and the button becomes `Send to requester`. It sends at once, with no undo.
   - Sent messages carry the `toRequester` icon + `To requester` label.
   - The public status page lists them under `Messages from the maintenance team`; the request page shows `Message from the maintenance team`.
-  - **Carry-over (rule 9):** a request’s comments show on the work order it was approved or merged into, under `From request · <asset or location>`. Order comments and other Activity entries by device time, newest first (Comments rule 5). Anchor the group at the decision entry, with its comments newest first.
-    - **Approved into a new work order:** the group follows the change entry `<Planner> approved the request into this work order`.
-    - **Merged into a work order already planned:** the group lands at the merge, after the change entry `<Planner> merged a request into this work order`. The work order’s own earlier entries stay below the group and its newer entries go above it.
+  - **Carry-over (rules 5 and 9):** a request’s comments appear in the receiving work order’s Activity at their original device times, newest first among the work order’s own entries. Label each contiguous run of carried comments `From request · <asset or location>`. The decision itself stays at its own timestamp. Comments made after the approval or merge appear above it, and comments made before it appear below.
+    - **Approved into a new work order:** the change entry reads `<Planner> approved the request into this work order`.
+    - **Merged into a work order already planned:** the change entry reads `<Planner> merged a request into this work order`. Keep the existing work order’s entries in the same chronological order as the carried comments.
 - **Corrections:**
   - **Edited:** `edited` in the meta line. The latest version to reach Hum shows (rule 6). Earlier versions show only to Supervisors, Managers and Admins, in the comment history and in the audit trail. `History` opens a `Comment history` panel in the rail: `Now showing`, then `Version N`, each timed.
   - **Withdrawn:** `withdraw` icon + `Withdrawn by <name> · time` in muted text. The body is gone from the timeline and kept in History (rule 6).
