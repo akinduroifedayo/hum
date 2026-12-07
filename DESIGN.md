@@ -543,8 +543,7 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 - **`8px` (`--radius-md`):** Primary/secondary buttons, `38px`/`34px` Interlock Bar, Planner shift cards, AI diff panel, text inputs.
 - **`5px` (`--radius-tag`):** the Asset-tag ID chip.
 - **`6px` (`--radius-sm`):** Inline chips (`Clear →`, `NOW`, `⌘K` keycaps).
-- **`6px` status pills:** status, readiness and hold-reason pills are `22px` tall with radius `6px` (the approved WO-1039 board governs; #296 kit).
-- **`9999px` (`--radius-pill`):** `Queued · N` pill, mobile floating tab bar, `56×56pt` `+` FAB, `5px` readiness pips.
+- **`9999px` (`--radius-pill`):** Status pills, `Queued · N` pill, mobile floating tab bar, `56×56pt` `+` FAB, `5px` readiness pips.
 - **`1px` Hairlines:** Separate procedure steps, close-out PCR fields, and right-rail sections with `1px solid var(--border-hairline)`—never boxed cards inside bordered cards.
 
 ---
@@ -719,6 +718,7 @@ Feature sections below were written for Quiet Flow and touched by #299. Read the
 ### Rollout kit (#296)
 
 Every #296 batch and every new board copies its shell and components from the kit `Shell + components kit · Quiet Flow + Hum (copy from here)`. Don't redraw them. It lives in OpenBot `Shared/Hum/design/296-rollout/kit/` (HTML source + light and dark PNGs; Paper copy to follow), and the batch references sit beside it (`b3-work-orders/` to `b7-admin/`; the #298 picture states on every surface, light and dark, are `b4-assets/b4-00-asset-picture` and `b4-00b-asset-picture-lists`, which replace R9 boards 105/106 for the new finish). The kit supersedes the Enamel `Shell kit (copy from here)`. Calls the kit settles:
+- Status, readiness and hold-reason pills are `22px` tall with radius `6px`: the approved WO-1039 board governs where *Shapes* lists status pills under `9999px`. `--radius-pill` itself is unchanged and still serves the `Queued · N` pill, the floating tab bar, the FAB and the pips.
 - Hold-reason chips are neutral (icon + words) everywhere except the hold panel and the On hold row, where they turn amber.
 - Read-only fields use `--bg-elevated` with a hairline and `--text-secondary`, one step lighter than editable fields in both themes (#257).
 - Toasts are compact: `44px` minimum height, `10px` radius, the message beside one outlined action. On narrow web and phones they run full width with `16px` insets, and the message wraps beside a Dismiss that is always visible, never clipped (#295).
