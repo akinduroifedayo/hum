@@ -694,6 +694,60 @@ describe("Complete from the sheet on the phone, with no signal (#162)", () => {
     assert.deepEqual(sent, [false, false, false]);
   });
 
+  it("remembers across a restart that Hum answered after the close-out (#396)", async () => {
+    let store = phone([], true, () => false);
+    const file = path.join(dirs.at(-1) ?? "", "phone.sqlite");
+    logTime(store, WO, MARCO, {
+      kind: "manual",
+      started_at: at("08:00"),
+      ended_at: at("09:40"),
+    });
+    assert.ok(completeWithCloseOut(store, WO, typed, holds(store), now()).ok);
+    const pulls: Transport = {
+      push: () => Promise.reject(new TransportError("not needed")),
+      pull: async () => ({
+        sites: [SITE],
+        pages: [{ site_id: SITE, cursor: "c2", more: false, rows: [] }],
+      }),
+    };
+    assert.equal(await new SyncEngine(store, pulls).pull(), true);
+    store.close();
+    store = DeviceStore.open(nodeSqliteDriver(file), () => false);
+    const noConnection: Transport = {
+      push: () => Promise.reject(new TransportError("push failed: offline")),
+      pull: () => Promise.reject(new TransportError("pull failed: offline")),
+    };
+    assert.equal(await new SyncEngine(store, noConnection).push(), false);
+
+    const sent: [string, boolean][] = [];
+    const back: Transport = {
+      async push({ changes }) {
+        for (const c of changes) sent.push([c.table, c.made_offline === true]);
+        return {
+          receipts: changes.map((c) => ({
+            change_id: c.change_id,
+            outcome: "applied" as const,
+            record_version: 1,
+            field_versions: {},
+            conflicts: [],
+          })),
+        };
+      },
+      pull: () => Promise.reject(new TransportError("not needed")),
+    };
+    assert.equal(await new SyncEngine(store, back).push(), true);
+    // The first try's own changes keep the first-try rule; the ones held
+    // behind it were made before Hum answered.
+    assert.deepEqual(
+      sent.filter(([table]) => table !== "work_order_time").slice(1),
+      [
+        ["work_order_closeout", false],
+        ["work_order", false],
+      ],
+    );
+    store.close();
+  });
+
   it("keeps made_offline false when the first upload try reaches Hum", async () => {
     const store = phone([], true, () => false);
     logTime(store, WO, MARCO, {
