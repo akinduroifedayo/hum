@@ -296,6 +296,8 @@ interface Row {
   event_company_role: boolean | null;
   event_actor_name: string | null;
   current_name: string | null;
+  /** A document entry's issued version's number (#173). */
+  issued_number: number | null;
   actor_email: string | null;
   company_wide: boolean;
   while_on_hold: boolean | null;
@@ -542,7 +544,10 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
   coalesce(ev.role, wev.role) AS event_role,
   coalesce(ev.company_role, wev.company_role) AS event_company_role,
   coalesce(ev.actor_name, wev.actor_name) AS event_actor_name,
-  ap.name AS current_name`;
+  ap.name AS current_name,
+  CASE WHEN e.table_name = 'document' AND e.after_value ->> 'issued_version_id' IS NOT NULL
+    THEN (SELECT v.number FROM document_version v
+          WHERE v.id = (e.after_value ->> 'issued_version_id')::uuid) END AS issued_number`;
 
 const JOIN_WORK_ORDER_EVENT_OF_STATUS_CHANGE = `LEFT JOIN LATERAL (
        SELECT x.kind, x.reason, x.role, x.company_role, x.actor_name FROM work_order_event x
@@ -1256,14 +1261,20 @@ function mediaFields(row: Row, show: Show): AuditField[] {
 /** A document's title, a version's file and size, a note's text; never the bytes. */
 function documentFields(row: Row, show: Show): AuditField[] {
   const values = row.after_value;
-  const field = (column: string): AuditField => ({
+  const field = (column: string, before: unknown = null): AuditField => ({
     name: columnName(row.table_name, column),
-    before: null,
+    before: before === null ? null : show(column, before),
     after: show(column, values[column]),
   });
   switch (row.table_name) {
     case "document":
-      return row.action === "create" ? [field("title")] : [];
+      if (row.action === "create")
+        return values.kind === "instruction"
+          ? [field("title"), field("safety")]
+          : [field("title")];
+      return ["issued_version_id", "keep_on_phones"]
+        .filter((column) => row.changed.includes(column))
+        .map((column) => field(column, row.before_value?.[column] ?? null));
     case "document_version":
       return row.action === "create"
         ? [field("file_name"), field("byte_size")]
@@ -1343,12 +1354,24 @@ function actionOf(row: Row, viewer: Viewer): string {
       return `${what} uploaded and verified`;
     }
     case "document":
-      if (row.action === "create") return "Document added";
+      if (row.action === "create")
+        return after.kind === "instruction"
+          ? "Work instruction added"
+          : "Document added";
       if (changed.has("archived_at")) return "Document archived";
+      if (changed.has("issued_version_id"))
+        return before.issued_version_id
+          ? `Work order moved to version ${row.issued_number}`
+          : `Issued with version ${row.issued_number}`;
+      if (changed.has("keep_on_phones"))
+        return after.keep_on_phones
+          ? "Kept on phones"
+          : "No longer kept on phones";
       return "Document edited";
     case "document_version":
       if (row.action === "create") return "New version upload started";
       if (changed.has("verified_at")) return "Version uploaded and verified";
+      if (changed.has("approved_at")) return "Safety procedure approved";
       return "Version edited";
     case "document_note":
       if (row.action === "create") return "Marked Needs update";
