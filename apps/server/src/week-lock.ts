@@ -3,6 +3,7 @@ import {
   type NumberedBaseline,
   type PlannerWeekLock,
   plannerWeekLockOf,
+  siteWeekBounds,
   type WeekBaseline,
   type WeekLockEvent,
   type WeekReport,
@@ -13,6 +14,7 @@ import {
   weekLockEventOf,
   weekScheduleChangeOf,
   workOrderEventOf,
+  workOrderHoldOf,
   workOrderTimeOf,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -159,20 +161,58 @@ async function readWeek(
                  BETWEEN $2::date - 2 AND $2::date + 9))`,
     [siteId, weekStart, planned],
   );
-  const times = await db.query(
-    `SELECT t.* FROM work_order_time t
-     WHERE t.site_id = $1 AND t.kind = 'start'
-       AND least(t.started_at, t.created_at) BETWEEN $2::date - 2 AND $2::date + 9`,
-    [siteId, weekStart],
-  );
   const site = await db.query<{ time_zone: string }>(
     "SELECT time_zone FROM site WHERE id = $1",
     [siteId],
   );
-  const moved = [
-    ...events.rows.map((e) => e.work_order_id as string),
-    ...times.rows.map((t) => t.work_order_id as string),
-  ];
+  const timeZone = site.rows[0]?.time_zone ?? "UTC";
+  const { start, end } = siteWeekBounds(weekStart, timeZone);
+  // Read manual overlaps and the timer history only for a person/order pair
+  // with a start in the week or a stop that can close a crossing interval.
+  const times = (
+    await db.query(
+      `WITH timer_candidates AS (
+         SELECT DISTINCT t.work_order_id, t.person_id
+         FROM work_order_time t
+         WHERE t.site_id = $1
+           AND (
+             (t.kind = 'start'
+               AND least(t.started_at, t.created_at) >= $2
+               AND least(t.started_at, t.created_at) < $3)
+             OR (t.kind = 'stop' AND t.ended_at > $2 AND EXISTS (
+               SELECT 1 FROM work_order_time started
+               WHERE started.work_order_id = t.work_order_id
+                 AND started.person_id = t.person_id
+                 AND started.kind = 'start'
+                 AND started.started_at < $3
+             ))
+           )
+       )
+       SELECT t.* FROM timer_candidates c
+       JOIN work_order_time t USING (work_order_id, person_id)
+       WHERE t.kind IN ('start', 'stop')
+       UNION ALL
+       SELECT t.* FROM work_order_time t
+       WHERE t.site_id = $1 AND t.kind = 'manual'
+         AND t.ended_at > $2 AND t.started_at < $3
+       ORDER BY created_at, id`,
+      [siteId, start, end],
+    )
+  ).rows
+    .map(workOrderTimeOf)
+    .filter((entry) => entry !== null);
+  const timed = [...new Set(times.map((entry) => entry.work_order_id))];
+  const holds = timed.length
+    ? (
+        await db.query(
+          "SELECT * FROM work_order_hold WHERE work_order_id = ANY ($1::uuid[])",
+          [timed],
+        )
+      ).rows
+        .map(workOrderHoldOf)
+        .filter((hold) => hold !== null)
+    : [];
+  const moved = events.rows.map((e) => e.work_order_id as string);
   const orders = await db.query<{
     id: string;
     status: string;
@@ -182,7 +222,7 @@ async function readWeek(
      FROM work_order w
      WHERE w.site_id = $1
        AND (w.scheduled_day BETWEEN $2::date AND $2::date + 6 OR w.id = ANY ($3::uuid[]))`,
-    [siteId, weekStart, [...planned, ...moved]],
+    [siteId, weekStart, [...new Set([...planned, ...moved, ...timed])]],
   );
   const history = weekHistory({
     baselines,
@@ -190,10 +230,11 @@ async function readWeek(
     changes,
     report: {
       weekStart,
-      timeZone: site.rows[0]?.time_zone ?? "UTC",
+      timeZone,
       orders: orders.rows as WeekReportInput["orders"],
       events: events.rows.map(workOrderEventOf).filter((e) => e !== null),
-      times: times.rows.map(workOrderTimeOf).filter((t) => t !== null),
+      times,
+      holds,
     },
   });
   const latest = history.baselines[0];
