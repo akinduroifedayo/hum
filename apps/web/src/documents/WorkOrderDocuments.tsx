@@ -34,7 +34,7 @@ type Opened = {
   version?: string;
   issued?: string | null;
   keep?: boolean;
-  approve?: VersionRef;
+  approve?: { number: number; onApprove: () => Promise<string | null> };
 };
 
 type Confirm = {
@@ -111,12 +111,24 @@ export function WorkOrderDocuments({
     void refresh();
   };
 
+  const approveVersion = (version: VersionRef) => ({
+    number: version.number,
+    onApprove: async () => {
+      const result = await api.approve(version.version_id);
+      if (!result.ok) return words.approveFailed;
+      dispatch({ kind: "loaded", value: result.value });
+      notify(words.approvedToast(version.number), true);
+      setOpen(null);
+      return null;
+    },
+  });
+
   const openInstruction = (row: InstructionRow, approve?: VersionRef) =>
     setOpen({
       id: row.id,
       version: approve?.version_id ?? row.open.id,
       issued: row.state.kind === "issued" ? row.state.issued.id : null,
-      ...(approve ? { approve } : {}),
+      ...(approve ? { approve: approveVersion(approve) } : {}),
     });
 
   const openTechnical = (row: DocumentSummary) =>
@@ -217,22 +229,7 @@ export function WorkOrderDocuments({
           {...(open.version ? { version: open.version } : {})}
           issuedVersionId={open.issued ?? null}
           {...(open.keep === undefined ? {} : { keep: open.keep })}
-          {...(open.approve
-            ? {
-                approve: {
-                  number: open.approve.number,
-                  onApprove: async () => {
-                    const version = open.approve as VersionRef;
-                    const result = await api.approve(version.version_id);
-                    if (!result.ok) return words.approveFailed;
-                    dispatch({ kind: "loaded", value: result.value });
-                    notify(words.approvedToast(version.number), true);
-                    setOpen(null);
-                    return null;
-                  },
-                },
-              }
-            : {})}
+          {...(open.approve ? { approve: open.approve } : {})}
           notify={notify}
           onClose={(changed) => {
             setOpen(null);
@@ -286,11 +283,13 @@ function Instruction({
   onConfirm: (c: Confirm) => void;
   onCancel: (c: Confirm) => void;
 }) {
-  const view = instructionRowView(row, online);
+  const { muted, chips, waiting, summary } = instructionRowView(row, online);
+  const approve = waiting?.approve ?? null;
+  const use = summary?.use ?? null;
   const meta = documentFileLine(row.open);
   const issued = row.state.kind === "issued" ? row.state.issued : null;
   return (
-    <li className={`doc-row doc-row--stack${view.muted ? " is-muted" : ""}`}>
+    <li className={`doc-row doc-row--stack${muted ? " is-muted" : ""}`}>
       <button
         type="button"
         className="doc-row-main"
@@ -309,46 +308,40 @@ function Instruction({
           <span className="doc-meta hum-type-telemetry">{meta}</span>
         </span>
         <span className="doc-chips">
-          <Chips chips={view.chips} />
+          <Chips chips={chips} />
         </span>
         <span className="doc-trail" aria-hidden="true">
           <span className="doc-trail-button">{words.openShort}</span>
         </span>
       </button>
-      {view.waiting ? (
+      {waiting ? (
         <div className="doc-subline">
           <Icon id="approval" size={14} />
-          <span>{view.waiting.text}</span>
-          {view.waiting.approve ? (
+          <span>{waiting.text}</span>
+          {approve ? (
             <button
               type="button"
               className="hum-btn hum-btn--secondary doc-subline-action"
-              onClick={() => onOpen(view.waiting?.approve ?? undefined)}
+              onClick={() => onOpen(approve)}
             >
-              {words.approve(view.waiting.approve.number)}
+              {words.approve(approve.number)}
             </button>
           ) : null}
         </div>
       ) : null}
-      {issued && (view.summary || refused) ? (
+      {issued && (use || refused) ? (
         <div className="doc-subline doc-version-summary">
           <Icon id="history" size={14} />
           <span className="hum-type-telemetry">
-            {words.versionSummary(
-              issued.number,
-              view.summary?.use?.number ?? null,
-            )}
+            {words.versionSummary(issued.number, use?.number ?? null)}
           </span>
-          {view.summary?.use && !confirm ? (
+          {use && !confirm ? (
             <button
               type="button"
               className="hum-btn hum-btn--secondary doc-subline-action"
-              onClick={() =>
-                view.summary?.use &&
-                onUse(view.summary.use, issued.number, issued.id)
-              }
+              onClick={() => onUse(use, issued.number, issued.id)}
             >
-              {words.use(view.summary.use.number)}
+              {words.use(use.number)}
             </button>
           ) : null}
           {refused ? (

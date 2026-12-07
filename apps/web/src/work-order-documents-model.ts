@@ -35,7 +35,7 @@ export interface InstructionRowView {
   /** The quiet approval sub-line, and the version Approve acts on when this person may. */
   waiting: { text: string; approve: VersionRef | null } | null;
   /** The issued and newest versions, shown with the Planner's Use vN. */
-  summary: { issued: number; use: VersionRef | null } | null;
+  summary: { issued: number; use: VersionRef } | null;
 }
 
 export function instructionRowView(
@@ -71,7 +71,6 @@ export function instructionRowView(
   };
 }
 
-/** A technical document's statuses on the work order. */
 export function technicalChips(document: DocumentSummary): RowChip[] {
   const chips: RowChip[] = [];
   if ((document.open_notes ?? 0) > 0)
@@ -98,7 +97,6 @@ export function sectionActions(
   };
 }
 
-/** Keep on phones in the document dialog: the Planner's, on a live technical document, online. */
 export function showsKeepOnPhones(
   detail: Pick<DocumentDetail, "owner" | "powers" | "archived_at">,
   online: boolean,
