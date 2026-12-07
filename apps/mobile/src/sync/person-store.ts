@@ -29,6 +29,11 @@ export function picturesFolderName(server: string, personId: string): string {
   return `hum-pictures-${shortHash(server)}-${personId.replace(/[^A-Za-z0-9-]/g, "")}`;
 }
 
+/** The folder of document copies kept for a person's assigned work, by the same rule (#173). */
+export function documentsFolderName(server: string, personId: string): string {
+  return `hum-documents-${shortHash(server)}-${personId.replace(/[^A-Za-z0-9-]/g, "")}`;
+}
+
 /**
  * Tells the app when the server refuses the token. A 401 `session_ended`
  * means the session ended; any other 401 means signed out. A dropped
