@@ -42,7 +42,7 @@ type TriageChoice =
       work_type: WorkType;
       urgency: Urgency;
     }
-  | { kind: "merge"; work_order_id: string }
+  | { kind: "merge"; work_order_id: string; related_request_id?: string }
   | { kind: "reject"; reason: string };
 
 /** The exact displayed proposal, when there was one. The human choice is still required. */
@@ -73,6 +73,7 @@ export const TRIAGE_REFUSALS = [
   "request_work_order_missing",
   "request_work_order_not_new",
   "request_work_order_locked",
+  "related_request_unavailable",
 ] as const;
 export type TriageRefusal = (typeof TRIAGE_REFUSALS)[number];
 
@@ -113,8 +114,13 @@ export function parseTriageDecision(value: unknown): TriageDecision | null {
   if (!isObject(value)) return null;
   const kind = value.kind;
   if (kind !== "approve" && kind !== "merge" && kind !== "reject") return null;
-  const { suggestion_id, ...fields } = value;
+  const { suggestion_id, related_request_id, ...fields } = value;
   if (suggestion_id !== undefined && !isId(suggestion_id)) return null;
+  if (
+    related_request_id !== undefined &&
+    (kind !== "merge" || !suggestion_id || !isId(related_request_id))
+  )
+    return null;
   const suggestion = suggestion_id
     ? { suggestion_id: suggestion_id.toLowerCase() }
     : {};
@@ -147,6 +153,9 @@ export function parseTriageDecision(value: unknown): TriageDecision | null {
         kind,
         ...suggestion,
         work_order_id: value.work_order_id.toLowerCase(),
+        ...(related_request_id
+          ? { related_request_id: related_request_id.toLowerCase() }
+          : {}),
       };
     case "reject":
       if (!isText(value.reason, 4 * MAX_TRIAGE_REASON_LENGTH)) return null;

@@ -1,5 +1,5 @@
 import { isObject } from "./parse.ts";
-import { isUrgency, type Urgency } from "./work-order-priority.ts";
+import { isUrgency, type Urgency, urgencies } from "./work-order-priority.ts";
 
 export const MAX_SUGGESTION_REASON_LENGTH = 500;
 
@@ -67,4 +67,16 @@ export function requestSuggestionOf(value: unknown): RequestSuggestion | null {
     duplicate,
     related_request_id: duplicate ? id(value.related_request_id) : null,
   };
+}
+
+/** Keep arrival order between equal urgencies and when Hum had no suggestion. */
+export function bySuggestedUrgency<T extends { id: string }>(
+  rows: readonly T[],
+  suggestions: Readonly<Record<string, RequestSuggestion | null | undefined>>,
+): T[] {
+  const rank = (row: T) => {
+    const urgency = suggestions[row.id]?.urgency?.value;
+    return urgency ? urgencies.indexOf(urgency) : urgencies.length;
+  };
+  return [...rows].sort((a, b) => rank(a) - rank(b));
 }

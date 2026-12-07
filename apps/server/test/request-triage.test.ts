@@ -583,4 +583,46 @@ describe("triage from a phone (#168, WO rule 21)", () => {
     });
     assert.equal(sends, 1);
   });
+
+  it("lets a Planner merge the suggested related request in the same decision", async () => {
+    await openOrder();
+    const related = await sent("Bearing check, purple witness marks vibrate.");
+    const main = await sent("Bearing check, purple witness marks vibrate.");
+    const suggestions = createRequestSuggestions({
+      pool: h.pool,
+      gateway: {
+        ready: async () => true,
+        send: async () => ({ sent: true, status: 200, body: null }),
+      },
+    });
+    const result = await suggestions.read(ids.planner as string, site, main);
+    assert.ok("suggestion" in result && result.suggestion?.duplicate);
+    const suggestion = result.suggestion;
+    assert.equal(suggestion.related_request_id, related);
+    const decision = {
+      kind: "merge",
+      work_order_id: suggestion.duplicate?.work_order_id,
+      suggestion_id: suggestion.id,
+      related_request_id: related,
+    };
+    const wrongRelated = await decide("planner", main, {
+      ...decision,
+      related_request_id: randomUUID(),
+    });
+    assert.equal(wrongRelated.body.error, "related_request_unavailable");
+    assert.equal((await decide("planner", main, decision)).status, 200);
+    assert.equal((await decide("planner", main, decision)).status, 200);
+    const both = await h.pool.query<{ state: string; work_order_id: string }>(
+      "SELECT state, work_order_id FROM request WHERE id = ANY($1::uuid[])",
+      [[main, related]],
+    );
+    assert.equal(both.rows.length, 2);
+    assert.ok(
+      both.rows.every(
+        (row) =>
+          row.state === "merged" &&
+          row.work_order_id === decision.work_order_id,
+      ),
+    );
+  });
 });

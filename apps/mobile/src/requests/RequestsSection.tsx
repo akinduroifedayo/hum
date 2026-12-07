@@ -1,5 +1,7 @@
 import {
   approvePreview,
+  bySuggestedUrgency,
+  type RequestSuggestion,
   rejectStarters,
   type SiteRequest,
   type TriageDecision,
@@ -39,6 +41,7 @@ import {
 /** What the Inbox's Requests section needs from the signed-in phone. */
 export interface PhoneRequests extends TriageContext {
   data: RequestsInbox;
+  suggestions: Readonly<Record<string, RequestSuggestion | undefined>>;
   orders: readonly TriageOrder[];
   placeOf: (request: SiteRequest) => string;
   timeZone: string;
@@ -62,9 +65,17 @@ export function RequestsSection({
   onOpen: (itemId: string) => void;
 }) {
   if (requests.data.rows.length === 0) return null;
+  const rows = bySuggestedUrgency(
+    requests.data.rows.map((row) => ({ ...row, id: row.request.id })),
+    Object.fromEntries(
+      requests.data.rows
+        .filter(({ queued }) => !queued)
+        .map(({ request }) => [request.id, requests.suggestions[request.id]]),
+    ),
+  );
   return (
     <Section title={words.section} count={requests.data.toDecide}>
-      {requests.data.rows.map((row) => (
+      {rows.map((row) => (
         <RequestRowView
           key={row.request.id}
           row={row}
@@ -104,12 +115,27 @@ function RequestRowView({
       ]
         .filter(Boolean)
         .join(" · ");
+  const suggestion = queued ? null : requests.suggestions[request.id];
+  const match = mergeChoices(requests.orders, request).find(
+    (w) => w.id === suggestion?.duplicate?.work_order_id,
+  );
+  const urgency = suggestion?.urgency
+    ? words.aiUrgency(urgencyLabels[suggestion.urgency.value])
+    : null;
+  const likely = match ? words.likely(codeOf(match)) : null;
   const pill = queued
     ? { ...stateTag(queuedState(queued.state)), reason: null }
     : null;
   return (
     <Press
-      label={[requests.placeOf(request), request.description, meta, pill?.label]
+      label={[
+        requests.placeOf(request),
+        request.description,
+        meta,
+        urgency,
+        likely,
+        pill?.label,
+      ]
         .filter(Boolean)
         .join(", ")}
       onPress={onOpen}
@@ -132,6 +158,11 @@ function RequestRowView({
         <HumText type="meta" color={colors.textSecondary}>
           {meta}
         </HumText>
+        {urgency || likely ? (
+          <HumText type="meta" color={colors.focus}>
+            {[urgency, likely].filter(Boolean).join(" · ")}
+          </HumText>
+        ) : null}
       </View>
       {pill ? <RowPill pill={pill} /> : null}
     </Press>
@@ -145,11 +176,13 @@ export function RequestSheet({
   requests,
   now,
   onDone,
+  onOpenOrder,
 }: {
   row: RequestRow;
   requests: PhoneRequests;
   now: number;
   onDone: () => void;
+  onOpenOrder: (order: TriageOrder) => void;
 }) {
   const { colors } = useShell();
   const { request, queued } = row;
@@ -158,13 +191,29 @@ export function RequestSheet({
     titleFromRequest(request.description),
   );
   const [workType, setWorkType] = useState<WorkType>("corrective");
-  const [urgency, setUrgency] = useState<Urgency | null>(null);
-  const [target, setTarget] = useState<string | null>(null);
+  const [ownUrgency, setUrgency] = useState<Urgency | null>(null);
+  const [ownTarget, setTarget] = useState<string | null>(null);
+  const [includeRelated, setIncludeRelated] = useState(false);
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
   const [workOrderId] = useState(() => newDeviceId());
-  const choices = mergeChoices(requests.orders, request);
+  const suggestion = queued ? null : requests.suggestions[request.id];
+  const openChoices = mergeChoices(requests.orders, request);
+  const match = openChoices.find(
+    (w) => w.id === suggestion?.duplicate?.work_order_id,
+  );
+  const choices = match
+    ? [match, ...openChoices.filter((w) => w.id !== match.id)]
+    : openChoices;
+  const urgency = ownUrgency ?? suggestion?.urgency?.value ?? null;
+  const target = ownTarget ?? match?.id ?? null;
   const picked = choices.find((w) => w.id === target);
+  const related =
+    match && picked?.id === match.id
+      ? requests.data.rows.find(
+          (r) => !r.queued && r.request.id === suggestion?.related_request_id,
+        )?.request
+      : null;
 
   const titleError = (() => {
     const p = tried ? titleProblem(title) : null;
@@ -192,7 +241,10 @@ export function RequestSheet({
     : null;
 
   const decide = (decision: TriageDecision) => {
-    requests.decide(request.id, decision);
+    requests.decide(request.id, {
+      ...decision,
+      ...(suggestion ? { suggestion_id: suggestion.id } : {}),
+    });
     onDone();
   };
   const open = (next: Panel) => {
@@ -228,6 +280,45 @@ export function RequestSheet({
         ) : null}
       </View>
 
+      {!queued && (suggestion?.urgency || match) ? (
+        <View style={[styles.suggestion, { borderColor: colors.hairline }]}>
+          <HumText
+            type="title-section"
+            color={colors.textPrimary}
+            accessibilityRole="header"
+          >
+            {words.suggestion}
+          </HumText>
+          <HumText type="meta" color={colors.textSecondary}>
+            {words.suggestionHelp}
+          </HumText>
+          {suggestion?.urgency ? (
+            <>
+              <HumText type="body" color={colors.focus}>
+                {words.aiUrgency(urgencyLabels[suggestion.urgency.value])}
+              </HumText>
+              <HumText type="body" color={colors.textSecondary}>
+                {suggestion.urgency.reason}
+              </HumText>
+              <HumText type="meta" color={colors.textMuted}>
+                {words.sources(requests.placeOf(request))}
+              </HumText>
+            </>
+          ) : null}
+          {match && suggestion?.duplicate ? (
+            <>
+              <InfoRow
+                label={`${codeOf(match)} · ${match.title}`}
+                detail={words.humsMatch}
+                onPress={() => onOpenOrder(match)}
+              />
+              <HumText type="body" color={colors.textSecondary}>
+                {suggestion.duplicate.reason}
+              </HumText>
+            </>
+          ) : null}
+        </View>
+      ) : null}
       {queued ? (
         <View style={styles.stack}>
           <RowPill
@@ -331,7 +422,13 @@ export function RequestSheet({
                 <InfoRow
                   key={w.id}
                   label={`${codeOf(w)} · ${w.title}`}
-                  detail={`${workOrderStatusLabels[w.status]} · Priority ${w.priority}`}
+                  detail={[
+                    workOrderStatusLabels[w.status],
+                    `Priority ${w.priority}`,
+                    w.id === match?.id ? words.humsMatch : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                   trailing={
                     w.id === target ? (
                       <Icon name="check" size={16} color={colors.focus} />
@@ -352,13 +449,50 @@ export function RequestSheet({
               {words.mergeNote(codeOf(picked), picked.priority)}
             </HumText>
           ) : null}
+          {related ? (
+            <Press
+              label={words.alsoMerge(
+                timeText(related.created_at, new Date(now), requests.timeZone),
+              )}
+              onPress={() => setIncludeRelated((value) => !value)}
+              role="checkbox"
+              state={{ checked: includeRelated }}
+              style={styles.related}
+            >
+              <HumText type="body" color={colors.textPrimary}>
+                {words.alsoMerge(
+                  timeText(
+                    related.created_at,
+                    new Date(now),
+                    requests.timeZone,
+                  ),
+                )}
+              </HumText>
+              {includeRelated ? (
+                <Icon name="check" size={16} color={colors.focus} />
+              ) : null}
+            </Press>
+          ) : null}
           <WideButton
-            label={picked ? words.mergeInto(codeOf(picked)) : words.pickTarget}
+            label={
+              picked
+                ? words.mergeInto(
+                    codeOf(picked),
+                    includeRelated && related ? 2 : 1,
+                  )
+                : words.pickTarget
+            }
             disabled={choices.length === 0}
             onPress={() => {
               setTried(true);
-              if (!target) return;
-              decide({ kind: "merge", work_order_id: target });
+              if (!picked) return;
+              decide({
+                kind: "merge",
+                work_order_id: picked.id,
+                ...(includeRelated && related
+                  ? { related_request_id: related.id }
+                  : {}),
+              });
             }}
           />
           <WideButton
@@ -425,6 +559,18 @@ const styles = StyleSheet.create({
   sheet: { gap: spacing.lg, paddingHorizontal: screenMargin },
   heading: { gap: spacing.sm },
   stack: { gap: spacing.md },
+  suggestion: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    gap: spacing.sm,
+    padding: spacing.md,
+  },
+  related: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   chip: {
     minHeight: 36,

@@ -2,6 +2,8 @@ import {
   isTriageRefusal,
   isWorkOrderRefusal,
   type Priority,
+  type RequestSuggestion,
+  requestSuggestionOf,
   SessionViewError,
   type SiteRequest,
   siteRequestOf,
@@ -42,6 +44,10 @@ export type TriageResultOf<T> = api.Result<T, TriageRefused>;
 
 export interface TriageApi {
   list(siteId: string): Promise<TriageResultOf<SiteRequest[]>>;
+  suggest?(
+    siteId: string,
+    requestId: string,
+  ): Promise<TriageResultOf<RequestSuggestion | null>>;
   decide(
     requestId: string,
     decision: TriageDecision,
@@ -127,6 +133,13 @@ export function createTriageApi(
         `/api/sites/${encodeURIComponent(siteId)}/requests`,
         { method: "GET" },
         requestsOf,
+      ),
+    suggest: (siteId, requestId) =>
+      call(
+        `/api/sites/${encodeURIComponent(siteId)}/requests/${encodeURIComponent(requestId)}/suggestion`,
+        { method: "POST" },
+        (body) =>
+          isObject(body) ? requestSuggestionOf(body.suggestion) : null,
       ),
     decide: (requestId, body) =>
       call(

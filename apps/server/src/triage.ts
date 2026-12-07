@@ -168,6 +168,18 @@ export async function applyTriageDecision(
   | { row: Pick<Row, "version" | "field_versions">; repeated: boolean }
   | TriageCommandError
 > {
+  const related =
+    decision.kind === "merge" ? decision.related_request_id : undefined;
+  if (related) {
+    // Lock the same pair in the same order, even if two devices name it
+    // in opposite order. Both decisions commit in one transaction.
+    await tx.client.query(
+      `SELECT r.id FROM request r JOIN site s ON s.id = r.site_id
+       WHERE r.id = ANY($2::uuid[]) AND ${siteVisibleTo("$1")}
+       ORDER BY r.id FOR NO KEY UPDATE OF r`,
+      [personId, [requestId, related]],
+    );
+  }
   const found = await tx.client.query<Row>(
     `SELECT ${REQUEST_COLUMNS} FROM request r JOIN site s ON s.id = r.site_id
      WHERE r.id = $2::uuid AND r.deleted_at IS NULL AND ${siteVisibleTo("$1")}
@@ -183,10 +195,29 @@ export async function applyTriageDecision(
   if (!mayDo(held, "triageRequests")) return { error: "role_refused" };
   const problem = triageProblem(decision);
   if (problem) return { error: "invalid", ...problem };
-  if (row.state !== "sent")
-    return sameDecision(row, personId, decision)
-      ? { row, repeated: true }
-      : { error: "request_decided" };
+  if (row.state !== "sent") {
+    if (!sameDecision(row, personId, decision))
+      return { error: "request_decided" };
+    if (related && decision.kind === "merge") {
+      const replay = await tx.client.query(
+        `SELECT 1 FROM request WHERE site_id = $1 AND id = $2
+         AND state = 'merged' AND work_order_id = $3 AND decided_by = $4`,
+        [row.site_id, related, decision.work_order_id, personId],
+      );
+      if (!replay.rowCount) return { error: "request_decided" };
+    }
+    return { row, repeated: true };
+  }
+
+  if (related) {
+    const matched = await tx.client.query(
+      `SELECT 1 FROM request_suggestion p JOIN request r ON r.id = p.related_request_id AND r.site_id = p.site_id
+       WHERE p.id = $1 AND p.site_id = $2 AND p.request_id = $3 AND r.id = $4
+         AND r.state = 'sent' AND r.deleted_at IS NULL`,
+      [decision.suggestion_id, row.site_id, requestId, related],
+    );
+    if (!matched.rowCount) return { error: "related_request_unavailable" };
+  }
 
   await actAs(tx, held, "triageRequests", { siteId: row.site_id, madeAt });
   let changes: Record<string, unknown>;
@@ -230,6 +261,11 @@ export async function applyTriageDecision(
     ...changes,
     ...(await suggestionDecision(tx.client, row, decision)),
   });
+  if (decision.kind === "merge" && related)
+    await updateRecord(tx, "request", related, {
+      state: "merged",
+      work_order_id: decision.work_order_id,
+    });
   return { row: updated, repeated: false };
 }
 
