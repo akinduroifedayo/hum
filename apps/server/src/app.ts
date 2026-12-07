@@ -84,6 +84,7 @@ import {
   siteRequestChangesOf,
   TRIAGE_REFUSALS,
   type TriageError,
+  unlockReasonOf,
   WORK_ORDER_REFUSALS,
   type WorkOrderError,
   type WorkOrderRefusal,
@@ -154,6 +155,7 @@ import {
 import type { SitesService } from "./sites.ts";
 import { AccessEnded, type SyncService } from "./sync.ts";
 import { readDraftConfirm, type WeekDraftsService } from "./week-draft.ts";
+import type { WeekLockError } from "./week-lock.ts";
 import {
   readNewWorkOrder,
   readWorkOrderChanges,
@@ -325,6 +327,13 @@ const SCHEDULE_STATUS = {
   role_refused: 403,
   not_found: 404,
 } as const satisfies Record<ScheduleError["error"], ContentfulStatusCode>;
+
+const WEEK_LOCK_STATUS = {
+  bad_request: 400,
+  reason_required: 400,
+  role_refused: 403,
+  not_found: 404,
+} as const satisfies Record<WeekLockError["error"], ContentfulStatusCode>;
 
 const MEDIA_STATUS = {
   ...(Object.fromEntries(MEDIA_REFUSALS.map((r) => [r, 409])) as Record<
@@ -1777,6 +1786,51 @@ export function createApp({
         change,
       );
       return "error" in result ? scheduleError(c, result) : c.json(result);
+    });
+
+    // Locked weeks (#175): online only, never queued.
+    const weekError = (c: Context, error: WeekLockError) =>
+      c.json(error, WEEK_LOCK_STATUS[error.error]);
+    const weekRequest = async (c: Context) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return { answer: req.answer };
+      const weekStart = c.req.param("weekStart");
+      if (!isWeekStart(weekStart))
+        return { answer: weekError(c, { error: "bad_request" }) };
+      return { ...req, weekStart };
+    };
+
+    app.get("/api/sites/:siteId/weeks/:weekStart", async (c) => {
+      const req = await weekRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.week(req.personId, req.id, req.weekStart);
+      return "error" in result ? weekError(c, result) : c.json(result);
+    });
+
+    app.post("/api/sites/:siteId/weeks/:weekStart/lock", async (c) => {
+      const req = await weekRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.lockWeek(
+        req.personId,
+        req.id,
+        req.weekStart,
+      );
+      return "error" in result ? weekError(c, result) : c.json(result);
+    });
+
+    app.post("/api/sites/:siteId/weeks/:weekStart/unlock", async (c) => {
+      const req = await weekRequest(c);
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const reason = unlockReasonOf(isObject(body) ? body.reason : null);
+      if (!reason) return weekError(c, { error: "reason_required" });
+      const result = await workOrders.unlockWeek(
+        req.personId,
+        req.id,
+        req.weekStart,
+        reason,
+      );
+      return "error" in result ? weekError(c, result) : c.json(result);
     });
 
     app.get("/api/assets/:id/work-orders", async (c) => {

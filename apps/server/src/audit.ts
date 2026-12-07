@@ -136,9 +136,9 @@ const DOCUMENT_TABLES_SQL = "('document', 'document_version', 'document_note')";
 const DOCUMENT_OWNER_SQL = `hum_document_owner(CASE WHEN e.table_name = 'document' THEN e.record_id
   ELSE (e.after_value ->> 'document_id')::uuid END)`;
 
-/** A site's settings: their entries are about the site, kind Settings. */
+/** A site's settings and locked weeks (#175): their entries are about the site. */
 const SITE_SETTING_SQL =
-  "('site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew')";
+  "('site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week')";
 
 const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
@@ -151,6 +151,7 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "site_closeout_setting",
   "site_shift",
   "site_crew",
+  "planner_week",
   ...DOCUMENT_TABLES,
 ];
 /** Columns that are bookkeeping, never a field of the change. */
@@ -204,7 +205,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'work_order' THEN 'Work orders' WHEN 'media' THEN 'Work orders'
   WHEN 'work_order_time' THEN 'Work orders' WHEN 'work_order_closeout' THEN 'Work orders'
   WHEN 'asset_downtime' THEN 'Assets'
-  WHEN 'request' THEN 'Work orders'
+  WHEN 'request' THEN 'Work orders' WHEN 'planner_week' THEN 'Work orders'
   WHEN 'document' THEN 'Documents' WHEN 'document_version' THEN 'Documents'
   WHEN 'document_note' THEN 'Documents'
   ELSE 'People and roles' END`;
@@ -393,7 +394,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
         OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean
                 ELSE ${editsSiteDocuments}::boolean END)
       AND ((e.site_id = ${site}::uuid
-            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
+            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'asset_downtime', 'document', 'document_version', 'document_note')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state'))
@@ -914,6 +915,25 @@ function fieldsOf(
       ...(values.size === "sheet" ? [once("stock")] : []),
     ];
   }
+  if (row.table_name === "planner_week") {
+    const values = row.after_value;
+    return [
+      {
+        name: columnName(row.table_name, "week_start"),
+        before: null,
+        after: show("week_start", values.week_start),
+      },
+      ...(values.locked
+        ? []
+        : [
+            {
+              name: columnName(row.table_name, "unlock_reason"),
+              before: null,
+              after: show("unlock_reason", values.unlock_reason),
+            },
+          ]),
+    ];
+  }
   if (row.table_name === "equipment_flag") return flagFields(row, show);
   if (row.table_name === "media") return mediaFields(row, show);
   if (DOCUMENT_TABLES.includes(row.table_name))
@@ -1386,6 +1406,8 @@ function actionOf(row: Row, viewer: Viewer): string {
       return "Asset restarted";
     case "site_closeout_setting":
       return "Close-out settings changed";
+    case "planner_week":
+      return after.locked ? "Week locked" : "Week unlocked";
     case "work_order_closeout":
       // Q8: "Confirmed by Sam Kim for Dana Reyes" in Activity and the trail.
       if (after.confirmed_at && changed.has("confirmed_at"))
