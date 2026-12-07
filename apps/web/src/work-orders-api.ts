@@ -1,5 +1,10 @@
 import {
   type AssetWorkView,
+  type CloseOutChanges,
+  type CloseOutCommand,
+  type CloseOutSetting,
+  type CloseOutSettingError,
+  type CloseOutSettingInput,
   type HoldableStatus,
   type HoldReasonInput,
   type HoldReasons,
@@ -11,6 +16,7 @@ import {
   type Priority,
   type PrioritySetting,
   parseAssetWorkView,
+  parseCloseOutSetting,
   parseHoldReasons,
   parsePrioritySetting,
   parseWorkOrderDetail,
@@ -71,6 +77,22 @@ export type HoldReasonsApiError =
 export type HoldReasonsResult = api.Result<
   SiteHoldReasonsView,
   HoldReasonsApiError
+>;
+
+/** #162: an Admin's close-out settings save (`editSites`). */
+export type CloseOutSettingApiError =
+  | CloseOutSettingError
+  | {
+      error:
+        | "closeout_setting_changed"
+        | "not_found"
+        | "role_refused"
+        | "bad_request";
+    };
+
+export type CloseOutSettingResult = api.Result<
+  CloseOutSetting,
+  CloseOutSettingApiError
 >;
 
 export interface PutOnHoldInput {
@@ -143,6 +165,27 @@ export interface WorkOrdersApi {
     met: boolean,
     note: string | null,
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  /** #162: typed close-out fields, by whoever may Complete (WO rule 8). */
+  editCloseOut(
+    id: string,
+    changes: CloseOutChanges,
+  ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  /** #162: confirming the close-out, by the technician or in their place (Q8). */
+  confirmCloseOut(
+    id: string,
+    command: CloseOutCommand,
+  ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  /** #162: the site's required fields, Close automatically and pick lists. */
+  closeOutSetting(siteId: string): Promise<CloseOutSettingResult>;
+  saveCloseOutSetting(
+    siteId: string,
+    input: CloseOutSettingInput,
+  ): Promise<CloseOutSettingResult>;
+  /** #162: part names typed earlier at the site (Q11). */
+  partSuggestions(
+    siteId: string,
+    typed: string,
+  ): Promise<WorkOrdersResult<string[]>>;
   /** AI rule 9: an Admin at the site deletes a recording. */
   deleteRecording(mediaId: string): Promise<DeleteRecordingResult>;
   /** WO rule 20: a Supervisor, Manager or Admin marks a file that can't arrive Missing. */
@@ -260,6 +303,40 @@ function parseHoldReasonsError(body: unknown): HoldReasonsApiError | null {
   return null;
 }
 
+const CLOSE_OUT_SETTING_SIMPLE = new Set([
+  "closeout_setting_changed",
+  "closeout_entry_kept",
+  "closeout_entry_name_taken",
+  "not_found",
+  "role_refused",
+  "bad_request",
+]);
+
+export function parseCloseOutSettingError(
+  body: unknown,
+): CloseOutSettingApiError | null {
+  if (typeof body !== "object" || body === null || !("error" in body))
+    return null;
+  const { error } = body as { error: unknown };
+  if (typeof error !== "string") return null;
+  if (CLOSE_OUT_SETTING_SIMPLE.has(error))
+    return { error } as CloseOutSettingApiError;
+  if (error === "invalid") {
+    const { field, problem } = body as { field?: unknown; problem?: unknown };
+    if (field === "name" && (problem === "blank" || problem === "too_long"))
+      return { error, field, problem };
+  }
+  return null;
+}
+
+function parseSuggestions(body: unknown): string[] | null {
+  if (typeof body !== "object" || body === null) return null;
+  const list = (body as { suggestions?: unknown }).suggestions;
+  return Array.isArray(list) && list.every((s) => typeof s === "string")
+    ? list
+    : null;
+}
+
 function parseSiteHoldReasonsView(body: unknown): SiteHoldReasonsView | null {
   const base = parseHoldReasons(body);
   if (!base || typeof body !== "object" || body === null) return null;
@@ -278,12 +355,18 @@ export function createWorkOrdersApi(
 ): WorkOrdersApi {
   const call = api.createCaller(fetchImpl, parseWorkOrderError);
   const callHoldReasons = api.createCaller(fetchImpl, parseHoldReasonsError);
+  const callCloseOutSetting = api.createCaller(
+    fetchImpl,
+    parseCloseOutSettingError,
+  );
   const callMedia = api.createCaller(fetchImpl, parseDeleteError);
   const callMark = api.createCaller(fetchImpl, parseMarkError);
   const orderPath = (id: string) =>
     `/api/work-orders/${encodeURIComponent(id)}`;
   const settingPath = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}/priority-setting`;
+  const closeOutSettingPath = (siteId: string) =>
+    `/api/sites/${encodeURIComponent(siteId)}/close-out-settings`;
   const holdReasonsPath = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}/hold-reasons`;
   const detail = parsed(parseWorkOrderDetail);
@@ -355,6 +438,32 @@ export function createWorkOrdersApi(
         `${orderPath(id)}/readiness/${encodeURIComponent(check)}/mark`,
         { method: "POST", body: { met, note } },
         detail,
+      ),
+    editCloseOut: (id, body) =>
+      call(`${orderPath(id)}/close-out`, { method: "PATCH", body }, detail),
+    confirmCloseOut: (id, { kind, ...body }) =>
+      call(
+        `${orderPath(id)}/close-out/${kind === "confirm" ? "confirm" : "confirm-for"}`,
+        { method: "POST", body },
+        detail,
+      ),
+    closeOutSetting: (siteId) =>
+      callCloseOutSetting(
+        closeOutSettingPath(siteId),
+        { method: "GET" },
+        parsed(parseCloseOutSetting),
+      ),
+    saveCloseOutSetting: (siteId, body) =>
+      callCloseOutSetting(
+        closeOutSettingPath(siteId),
+        { method: "PUT", body },
+        parsed(parseCloseOutSetting),
+      ),
+    partSuggestions: (siteId, typed) =>
+      call(
+        `/api/sites/${encodeURIComponent(siteId)}/part-suggestions?q=${encodeURIComponent(typed)}`,
+        { method: "GET" },
+        parsed(parseSuggestions),
       ),
     prioritySetting: (siteId) =>
       call(

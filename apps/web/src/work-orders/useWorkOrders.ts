@@ -1,4 +1,6 @@
 import type {
+  CloseOutChanges,
+  CloseOutCommand,
   PlanChanges,
   ReadinessCheckName,
   TimeEntryInput,
@@ -9,6 +11,7 @@ import type {
 } from "@hum/session";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
+  CloseOutSettingResult,
   CreateWorkOrder,
   DeleteRecordingResult,
   HoldReasonsResult,
@@ -83,6 +86,17 @@ export interface WorkOrders {
     met: boolean,
     note: string | null,
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+  /** #162: close-out by hand. */
+  editCloseOut: (
+    id: string,
+    changes: CloseOutChanges,
+  ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+  confirmCloseOut: (
+    id: string,
+    command: CloseOutCommand,
+  ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+  closeOutSetting: () => Promise<CloseOutSettingResult>;
+  partSuggestions: (typed: string) => Promise<WorkOrdersResult<string[]>>;
   deleteRecording: (mediaId: string) => Promise<DeleteRecordingResult>;
   markMissing: (mediaId: string, reason: string) => Promise<MarkMissingResult>;
 }
@@ -188,6 +202,11 @@ export function useWorkOrders({
       answer(id, api.setReadinessApplies(id, check, applies)),
     markReadiness: (id, check, met, note) =>
       answer(id, api.markReadiness(id, check, met, note)),
+    editCloseOut: (id, changes) => answer(id, api.editCloseOut(id, changes)),
+    confirmCloseOut: (id, command) =>
+      answer(id, api.confirmCloseOut(id, command)),
+    closeOutSetting: () => api.closeOutSetting(siteId),
+    partSuggestions: (typed) => api.partSuggestions(siteId, typed),
     deleteRecording: (mediaId) => api.deleteRecording(mediaId),
     markMissing: (mediaId, reason) => api.markMissing(mediaId, reason),
   };
