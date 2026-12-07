@@ -1423,7 +1423,11 @@ export function createApp({
     app.get("/api/sites/:siteId/work-orders", async (c) => {
       const req = await workOrderRequest(c, "siteId");
       if ("answer" in req) return req.answer;
-      const result = await workOrders.list(req.personId, req.id);
+      const result = await workOrders.list(
+        req.personId,
+        req.id,
+        c.req.query("break_in") === "1",
+      );
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
