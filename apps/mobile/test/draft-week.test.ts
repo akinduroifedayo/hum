@@ -304,6 +304,40 @@ describe("confirming a Draft week", () => {
     });
   });
 
+  it("sends an edited start time and an explicitly cleared lead", () => {
+    const opened = draftReducer(
+      { kind: "preparing" },
+      { type: "received", proposal },
+    );
+    const edited = draftReducer(opened, {
+      type: "update",
+      id: BELT.id,
+      to: {
+        day: "2026-12-07",
+        shiftId: "s-day",
+        crewId: "c-a",
+        leadId: null,
+        startTime: "08:30",
+      },
+      ctx,
+    });
+    assert.equal(edited.kind, "open");
+    const plan = confirmPlanOf(edited.proposal);
+    assert.equal(plan.kind, "send");
+    assert.deepEqual(
+      plan.placements.find((p) => p.work_order_id === BELT.id),
+      {
+        work_order_id: BELT.id,
+        version: 3,
+        day: "2026-12-07",
+        shift_id: "s-day",
+        crew_id: "c-a",
+        lead_id: null,
+        scheduled_start_time: "08:30",
+      },
+    );
+  });
+
   it("flags rows the phone already knows can't be scheduled, without asking the server", () => {
     const approved = order({
       id: "wo-new",

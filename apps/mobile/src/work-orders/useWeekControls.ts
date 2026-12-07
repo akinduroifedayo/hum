@@ -1,5 +1,5 @@
 import { proposeWeekDraft, type WorkOrder } from "@hum/session";
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
 import type { Answer } from "../auth/api.ts";
 import { useShellStatus } from "../shell/ui";
@@ -37,7 +37,7 @@ export function useWeekControls({
   backlog: readonly WorkOrder[];
 }) {
   const canSchedule = data.may("planWorkOrders");
-  const { connection } = useShellStatus();
+  const { connection, syncError } = useShellStatus();
   const api = data.week?.api ?? null;
   const online = connection === "online" && api !== null;
   const [answer, setAnswer] = useState<WeekAnswer | null>(null);
@@ -55,12 +55,18 @@ export function useWeekControls({
   const [changesOpen, setChangesOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [draft, dispatch] = useReducer(draftReducer, idleDraft);
+  const draftRequest = useRef<Promise<unknown> | null>(null);
+  const stopDraft = () => {
+    draftRequest.current = null;
+    dispatch({ type: "stop" });
+  };
   const [draftAvailable, setDraftAvailable] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // A draft belongs to its week; another week starts with none.
   useEffect(() => {
     void weekStart;
+    draftRequest.current = null;
     dispatch({ type: "stop" });
   }, [weekStart]);
 
@@ -114,7 +120,11 @@ export function useWeekControls({
       dispatch({ type: "nothing" });
       return;
     }
-    const res = await api.draft(weekStart);
+    const request = api.draft(weekStart);
+    draftRequest.current = request;
+    const res = await request;
+    if (request !== draftRequest.current) return;
+    draftRequest.current = null;
     if (res.kind !== "ok" || res.value.kind === "unavailable") {
       dispatch({ type: "failed" });
       return;
@@ -228,6 +238,7 @@ export function useWeekControls({
     api,
     lock,
     band,
+    reportFailed: syncError !== null && lockKind !== "never" && band === null,
     lockKind,
     dialog,
     setDialog,
@@ -243,6 +254,7 @@ export function useWeekControls({
     dispatch,
     draftCtx,
     startDraft,
+    stopDraft,
     confirmDraft,
     toast,
     setToast,

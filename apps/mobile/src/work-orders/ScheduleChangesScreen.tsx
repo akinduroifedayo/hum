@@ -7,7 +7,7 @@ import { Icon } from "../shell/icons";
 import { toneColors } from "../shell/parts";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
-import { BreakInPill } from "./WeekParts";
+import { BreakInPill, DialogFailure } from "./WeekParts";
 import {
   type ChangeRow,
   siteTimeWords,
@@ -26,12 +26,16 @@ export function ScheduleChangesScreen({
   siteName,
   timeZone,
   onBack,
+  failed,
+  onRetry,
 }: {
   view: WeekLockView;
   weekStart: string;
   siteName: string;
   timeZone: string;
   onBack: () => void;
+  failed: boolean;
+  onRetry: () => void;
 }) {
   const { colors } = useShell();
   const bottomInset = useBottomInset();
@@ -66,7 +70,12 @@ export function ScheduleChangesScreen({
           </HumText>
         </View>
 
-        {loading ? (
+        {failed ? (
+          <DialogFailure
+            text="Couldn’t load schedule changes."
+            onRetry={onRetry}
+          />
+        ) : loading ? (
           [0, 1, 2].map((i) => (
             <View
               key={i}

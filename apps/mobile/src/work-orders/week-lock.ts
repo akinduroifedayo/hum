@@ -7,9 +7,10 @@ import {
   MAX_UNLOCK_REASON_LENGTH,
   MAX_WORK_ORDER_REASON_LENGTH,
   moveReasonProblem,
+  type NumberedBaseline,
   type PlannerWeekLock,
   type PlannerWeekModel,
-  planFields,
+  placementFields,
   plannerWeekLockOf,
   type SiteCrew,
   type SiteShift,
@@ -18,15 +19,20 @@ import {
   siteToday,
   unlockReasonOf,
   type WeekBaseline,
+  type WeekHistoryItem,
+  type WeekLockEvent,
   type WeekReport,
   type WeekReportInput,
   type WeekScheduleChange,
   type WorkOrder,
   weekBaselineOf,
+  weekHistory,
+  weekLockEventOf,
   weekReport,
   weekScheduleChangeOf,
   weekStartOf,
   workOrderEventOf,
+  workOrderOf,
   workOrderTimeOf,
 } from "@hum/session";
 import type { DeviceStore, SyncState } from "@hum/sync/device";
@@ -34,7 +40,7 @@ import type { DeviceStore, SyncState } from "@hum/sync/device";
 /**
  * Locked weeks on the phone (#175; WO rules 17 and 18). The lock, its
  * baselines and the recorded changes come from the synced `planner_week`,
- * `planner_week_baseline` and `planner_week_change` rows, so they show
+ * `planner_week_baseline`, `planner_week_change` and `planner_week_event` rows, so they show
  * offline. The report counts only what the server has: a move still on the
  * device shows in Schedule changes as pending and never in the band.
  */
@@ -44,16 +50,22 @@ export interface WeekRows {
   weeks: PlannerWeekLock[];
   baselines: WeekBaseline[];
   changes: WeekScheduleChange[];
+  events: WeekLockEvent[];
 }
 
 /** What `GET`, `POST …/lock` and `POST …/unlock` answer. */
 export interface WeekAnswer {
   week: PlannerWeekLock | null;
-  baseline: WeekBaseline | null;
+  baselines: NumberedBaseline[];
   changes: WeekScheduleChange[];
+  events: WeekLockEvent[];
 }
 
 export type PendingSync = Exclude<SyncState, "synced" | "needs_review">;
+export interface PendingMove {
+  sync: PendingSync;
+  reason: string | null;
+}
 
 export type WeekLockState =
   | { kind: "never" }
@@ -143,6 +155,7 @@ export const weekCopy = {
   noChanges: "No changes since the lock.",
   waiting: "Waiting for the server",
   backlog: "Backlog",
+  weekLocked: "Week locked",
   weekUnlocked: "Week unlocked",
   syncWords: {
     saved_on_device: "Saved on device",
@@ -162,7 +175,7 @@ const rowOf = (r: {
 export function weekRowsOf(store: DeviceStore, siteId: string): WeekRows {
   const read = <T>(table: string, parse: (row: unknown) => T | null): T[] =>
     store
-      .records(table)
+      .confirmedRecords(table)
       .filter((r) => r.site_id === siteId)
       .map((r) => parse(rowOf(r)))
       .filter((x): x is T => x !== null);
@@ -170,62 +183,82 @@ export function weekRowsOf(store: DeviceStore, siteId: string): WeekRows {
     weeks: read("planner_week", plannerWeekLockOf),
     baselines: read("planner_week_baseline", weekBaselineOf),
     changes: read("planner_week_change", weekScheduleChangeOf),
+    events: read("planner_week_event", weekLockEventOf),
   };
 }
 
 /** The rows with a lock or unlock answer on top, until the pull catches up. */
 export function withAnswer(rows: WeekRows, answer: WeekAnswer): WeekRows {
-  const { week, baseline } = answer;
+  const { week } = answer;
   const stored = week && rows.weeks.find((w) => w.id === week.id);
-  const weeks =
-    !week || (stored && stored.version >= week.version)
-      ? rows.weeks
-      : [...rows.weeks.filter((w) => w.id !== week.id), week];
-  const baselines =
-    baseline && !rows.baselines.some((b) => b.id === baseline.id)
-      ? [...rows.baselines, baseline]
-      : rows.baselines;
-  const known = new Set(rows.changes.map((c) => c.id));
+  const merge = <T extends { id: string }>(pulled: T[], latest: T[]): T[] => {
+    const known = new Set(pulled.map((row) => row.id));
+    return [...pulled, ...latest.filter((row) => !known.has(row.id))];
+  };
   return {
-    weeks,
-    baselines,
-    changes: [
-      ...rows.changes,
-      ...answer.changes.filter((c) => !known.has(c.id)),
-    ],
+    weeks:
+      !week || (stored && stored.version >= week.version)
+        ? rows.weeks
+        : [...rows.weeks.filter((w) => w.id !== week.id), week],
+    baselines: merge(
+      rows.baselines,
+      answer.baselines.map((b) => b.baseline),
+    ),
+    changes: merge(rows.changes, answer.changes),
+    events: merge(rows.events, answer.events),
   };
 }
 
 /** Work orders with a plan change still on the device, and its sync state. */
-export function pendingMovesOf(store: DeviceStore): Map<string, PendingSync> {
-  const plan = new Set<string>(planFields);
-  const out = new Map<string, PendingSync>();
+export function pendingMovesOf(
+  store: DeviceStore,
+  siteId: string,
+): Map<string, PendingMove> {
+  const plan = new Set<string>(placementFields);
+  const out = new Map<string, PendingMove>();
   for (const entry of store.outbox()) {
     const { change } = entry;
     if (
-      entry.state === "sent" ||
+      change.site_id !== siteId ||
+      (entry.state === "sent" && !entry.awaitingCopy) ||
       change.table !== "work_order" ||
       change.op !== "update" ||
       !Object.keys(change.fields).some((f) => plan.has(f))
     )
       continue;
-    out.set(change.record_id, entry.state);
+    out.set(change.record_id, {
+      sync: entry.state === "sent" ? "uploading" : entry.state,
+      reason: change.reason ?? null,
+    });
   }
   return out;
 }
 
-/** Status moves and time the server has, for `weekReport`. */
+export type ConfirmedWeekOrder = Pick<
+  WorkOrder,
+  | "id"
+  | "scheduled_day"
+  | "scheduled_shift_id"
+  | "crew_id"
+  | "status"
+  | "estimated_hours"
+>;
+
+/** The site's pulled work orders, status events, and time for the reports. */
 export function reportInputsOf(
   store: DeviceStore,
-): Pick<WeekReportInput, "events" | "times"> {
+  siteId: string,
+): Pick<WeekLockInput, "confirmedOrders" | "events" | "times"> {
+  const read = (table: string) =>
+    store.confirmedRecords(table).filter((r) => r.site_id === siteId);
   return {
-    events: store
-      .records("work_order_event")
-      .map((r) => workOrderEventOf(r.data))
+    confirmedOrders: read("work_order")
+      .map((r) => workOrderOf(rowOf(r)))
+      .filter((o) => o !== null),
+    events: read("work_order_event")
+      .map((r) => workOrderEventOf(rowOf(r)))
       .filter((e) => e !== null),
-    times: store
-      .records("work_order_time")
-      .filter((r) => r.version > 0)
+    times: read("work_order_time")
       .map((r) => workOrderTimeOf(rowOf(r)))
       .filter((t) => t !== null),
   };
@@ -237,9 +270,38 @@ export interface WeekLockInput
   timeZone: string;
   rows: WeekRows;
   orders: readonly WorkOrder[];
-  pending: ReadonlyMap<string, PendingSync>;
+  confirmedOrders: readonly ConfirmedWeekOrder[];
+  pending: ReadonlyMap<string, PendingMove>;
+  answer: WeekAnswer | null;
   shifts: readonly SiteShift[];
   crews: readonly SiteCrew[];
+}
+
+/** The record and search pills reflect work in any week that is still locked. */
+export function breakInOrdersOf(
+  rows: WeekRows,
+  timeZone: string,
+  {
+    confirmedOrders,
+    events,
+    times,
+  }: Pick<WeekLockInput, "confirmedOrders" | "events" | "times">,
+): ReadonlySet<string> {
+  const baselines = new Map(rows.baselines.map((b) => [b.id, b]));
+  const ids = new Set<string>();
+  for (const week of rows.weeks) {
+    if (!week.locked) continue;
+    const report = weekReport({
+      weekStart: week.week_start,
+      timeZone,
+      baseline: baselines.get(week.baseline_id) ?? null,
+      orders: confirmedOrders,
+      events,
+      times,
+    });
+    for (const item of report?.breakIn ?? []) ids.add(item.work_order_id);
+  }
+  return ids;
 }
 
 /** `Sat 5 Dec 11:40` at the site. */
@@ -265,157 +327,152 @@ function placementText(
 }
 
 export function weekLockOf(input: WeekLockInput): WeekLockView {
-  const { weekStart, timeZone, rows, orders, pending } = input;
+  const { weekStart, timeZone, rows, orders, pending, confirmedOrders } = input;
   const week = rows.weeks.find((w) => w.week_start === weekStart) ?? null;
-  const ordered = rows.baselines
-    .filter((b) => b.week_start === weekStart)
-    .sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const current = week
-    ? (ordered.find((b) => b.id === week.baseline_id) ?? null)
-    : null;
-  const number = current ? ordered.indexOf(current) + 1 : ordered.length || 1;
+  const history = weekHistory({
+    baselines: rows.baselines.filter((b) => b.week_start === weekStart),
+    events: rows.events.filter((e) => e.week_start === weekStart),
+    changes: rows.changes.filter((c) => c.week_start === weekStart),
+    report: {
+      weekStart,
+      timeZone,
+      orders: confirmedOrders,
+      events: input.events,
+      times: input.times,
+    },
+  });
+  const current = history.baselines.find(
+    (b) => b.baseline.id === week?.baseline_id,
+  );
+  const number = current?.number ?? 1;
   const state: WeekLockState = week
     ? {
         kind: week.locked ? "locked" : "unlocked",
         week,
-        baseline: current,
+        baseline: current?.baseline ?? null,
         number,
       }
     : { kind: "never" };
-
-  // A move still on the device never counts until the server has it.
-  const reportOf = (baseline: WeekBaseline) =>
-    weekReport({
-      weekStart,
-      timeZone,
-      baseline,
-      orders: orders.filter((o) => !pending.has(o.id)),
-      events: input.events,
-      times: input.times,
-    });
+  const reportOf = (b: NumberedBaseline) =>
+    input.answer?.baselines.find((row) => row.baseline.id === b.baseline.id)
+      ?.report ?? b.report;
   const report = current ? reportOf(current) : null;
-  const breakIn = new Set(report?.breakIn.map((b) => b.work_order_id));
+  const breakIn = new Set(
+    week?.locked ? report?.breakIn.map((b) => b.work_order_id) : [],
+  );
   const byId = new Map(orders.map((o) => [o.id, o]));
-  const breakInHours = [...breakIn].reduce(
-    (sum, id) => sum + (byId.get(id)?.estimated_hours ?? 0),
+  const confirmedById = new Map(confirmedOrders.map((o) => [o.id, o]));
+  const breakInHours = (report?.breakIn ?? []).reduce(
+    (sum, item) =>
+      sum + (confirmedById.get(item.work_order_id)?.estimated_hours ?? 0),
     0,
   );
 
-  const baselines: BaselineRow[] = ordered
-    .map((b, i) => {
-      const isCurrent = b === current;
-      const done = reportOf(b);
-      return {
-        number: i + 1,
-        current: isCurrent,
-        title: isCurrent ? `Baseline ${i + 1} · Current` : `Baseline ${i + 1}`,
-        meta: [
-          `Locked ${siteMoment(b.created_at, timeZone)} by ${b.locked_by_name}`,
-          isCurrent && week?.unlocked_at
-            ? `Unlocked ${siteMoment(week.unlocked_at, timeZone)} by ${week.unlocked_by_name}`
-            : null,
-          done
-            ? `${done.completedCount} / ${done.baselineCount} complete`
-            : null,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-        unlockReason:
-          isCurrent && week?.unlock_reason ? `“${week.unlock_reason}”` : null,
-      };
-    })
-    .reverse();
-
-  const baselineAt = (at: string) => {
-    let found = ordered[0];
-    for (const b of ordered) if (b.created_at <= at) found = b;
-    return found;
-  };
-  const changeRow = (c: WeekScheduleChange): ChangeRow => {
-    const order = byId.get(c.work_order_id);
-    const entry = baselineAt(c.created_at)?.entries.find(
-      (e) => e.work_order_id === c.work_order_id,
+  const baselines = history.baselines.map((b): BaselineRow => {
+    const isCurrent = b === current;
+    const unlock = rows.events.find(
+      (e) => e.baseline_id === b.baseline.id && e.kind === "unlocked",
     );
+    const unlockedAt =
+      unlock?.created_at ?? (isCurrent ? week?.unlocked_at : null);
+    const unlockedBy =
+      unlock?.actor_name ?? (isCurrent ? week?.unlocked_by_name : null);
+    const unlockReason =
+      unlock?.reason ?? (isCurrent ? week?.unlock_reason : null);
+    const done = reportOf(b);
+    return {
+      number: b.number,
+      current: isCurrent,
+      title: isCurrent
+        ? `Baseline ${b.number} · Current`
+        : `Baseline ${b.number}`,
+      meta: [
+        `Locked ${siteMoment(b.baseline.created_at, timeZone)} by ${b.baseline.locked_by_name}`,
+        unlockedAt
+          ? `Unlocked ${siteMoment(unlockedAt, timeZone)} by ${unlockedBy}`
+          : null,
+        `${done.completedCount} / ${done.baselineCount} complete`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      unlockReason: unlockReason ? `“${unlockReason}”` : null,
+    };
+  });
+
+  const byNumber = new Map(history.baselines.map((b) => [b.number, b]));
+  const changeRow = (item: WeekHistoryItem): ChangeRow => {
+    if (item.kind === "event") {
+      const { event } = item;
+      return {
+        id: event.id,
+        icon: "lock",
+        code: null,
+        title:
+          event.kind === "locked" ? weekCopy.weekLocked : weekCopy.weekUnlocked,
+        line: `${weekCopy.baseline} ${item.baseline}`,
+        who: `${event.actor_name} · ${siteMoment(event.created_at, timeZone)}`,
+        reason: event.reason,
+        breakIn: false,
+        sync: null,
+      };
+    }
+    const c = item.change;
+    const order = byId.get(c.work_order_id);
+    const entry = byNumber
+      .get(item.baseline)
+      ?.baseline.entries.find((e) => e.work_order_id === c.work_order_id);
+    const added = !entry;
     return {
       id: c.id,
-      icon: entry ? "history" : "break-in",
+      icon: added ? "break-in" : "history",
       code: order?.code ?? entry?.code ?? null,
       title: order?.title ?? entry?.title ?? "",
       line: `${placementText(c.from_day, c.from_shift_id, c.from_crew_id, input)} → ${placementText(c.to_day, c.to_shift_id, c.to_crew_id, input)}`,
       who: `${c.actor_name} · ${siteMoment(shownAt(c), timeZone)}`,
       reason: c.reason,
-      breakIn: breakIn.has(c.work_order_id),
+      breakIn: added,
       sync: null,
     };
   };
-  const recorded = rows.changes
-    .filter((c) => c.week_start === weekStart)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
 
-  // A pending move reads from the last placement the server recorded.
   const weekEnd = addDays(weekStart, 6);
-  const inWeek = (day: string | null) =>
-    day !== null && day >= weekStart && day <= weekEnd;
+  const inWeek = (day: string | null | undefined) =>
+    day != null && day >= weekStart && day <= weekEnd;
   const pendingRows: ChangeRow[] = week
     ? orders.flatMap((order): ChangeRow[] => {
-        const sync = pending.get(order.id);
-        const entry = current?.entries.find(
+        const move = pending.get(order.id);
+        const from = confirmedById.get(order.id);
+        if (
+          !move ||
+          !(week.locked || move.reason) ||
+          !(inWeek(order.scheduled_day) || inWeek(from?.scheduled_day))
+        )
+          return [];
+        const added = !current?.baseline.entries.some(
           (e) => e.work_order_id === order.id,
         );
-        if (!sync || !(inWeek(order.scheduled_day) || entry)) return [];
-        const last = recorded.find((c) => c.work_order_id === order.id);
-        const from = last
-          ? placementText(last.to_day, last.to_shift_id, last.to_crew_id, input)
-          : entry
-            ? placementText(entry.day, entry.shift_id, entry.crew_id, input)
-            : weekCopy.backlog;
         return [
           {
             id: `pending:${order.id}`,
-            icon: entry ? "history" : "break-in",
+            icon: added ? "break-in" : "history",
             code: order.code,
             title: order.title,
-            line: `${from} → ${placementText(order.scheduled_day, order.scheduled_shift_id, order.crew_id, input)}`,
+            line: `${placementText(from?.scheduled_day ?? null, from?.scheduled_shift_id ?? null, from?.crew_id ?? null, input)} → ${placementText(order.scheduled_day, order.scheduled_shift_id, order.crew_id, input)}`,
             who: null,
-            reason: null,
+            reason: move.reason,
             breakIn: false,
-            sync,
+            sync: move.sync,
           },
         ];
       })
     : [];
 
-  const since = current?.created_at ?? "";
-  const unlockRow: ChangeRow[] =
-    week && !week.locked && week.unlocked_at
-      ? [
-          {
-            id: `unlock:${week.id}`,
-            icon: "lock",
-            code: null,
-            title: weekCopy.weekUnlocked,
-            line: `${weekCopy.baseline} ${number}`,
-            who: `${week.unlocked_by_name} · ${siteMoment(week.unlocked_at, timeZone)}`,
-            reason: week.unlock_reason,
-            breakIn: false,
-            sync: null,
-          },
-        ]
-      : [];
-  const changes = [
-    ...pendingRows,
-    ...unlockRow,
-    ...recorded.filter((c) => c.created_at >= since).map(changeRow),
-  ];
-  const earlier = ordered
-    .filter((b) => b !== current && b.created_at < since)
-    .map((b) => ({
-      number: ordered.indexOf(b) + 1,
-      rows: recorded
-        .filter((c) => c.created_at < since && baselineAt(c.created_at) === b)
-        .map(changeRow),
-    }))
-    .reverse();
+  const rowsFor = (n: number) =>
+    history.items.filter((item) => item.baseline === n).map(changeRow);
+  const changes = [...pendingRows, ...rowsFor(number)];
+  const earlier = history.baselines
+    .filter((b) => b !== current)
+    .map((b) => ({ number: b.number, rows: rowsFor(b.number) }));
 
   return {
     state,
@@ -425,7 +482,7 @@ export function weekLockOf(input: WeekLockInput): WeekLockView {
     baselines,
     changes,
     earlier,
-    changeCount: recorded.length + pendingRows.length,
+    changeCount: history.items.length + pendingRows.length,
   };
 }
 

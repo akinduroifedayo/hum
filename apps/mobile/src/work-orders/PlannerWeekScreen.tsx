@@ -37,6 +37,7 @@ import { useWeekControls } from "./useWeekControls.ts";
 import { LockWeekSheet, ReasonField, UnlockWeekSheet } from "./WeekLockSheets";
 import {
   BreakInMarker,
+  DialogFailure,
   ProposalRow,
   WeekBandGroup,
   WeekOptionsSheet,
@@ -123,6 +124,7 @@ export function PlannerWeekScreen({
     api,
     lock,
     band,
+    reportFailed,
     lockKind,
     dialog,
     setDialog,
@@ -138,6 +140,7 @@ export function PlannerWeekScreen({
     dispatch,
     draftCtx,
     startDraft,
+    stopDraft,
     confirmDraft,
     toast,
     setToast,
@@ -293,10 +296,21 @@ export function PlannerWeekScreen({
       placementOrder.id,
       changes,
       placementOrder.status === "planned" ? "scheduled" : undefined,
+      lockedMove?.reason ? placeReason.trim() : undefined,
     );
     if (!res.ok) {
       setPlaceError("Couldn’t queue placement.");
       return;
+    }
+    if (placementOrder.status === "planned") {
+      const scheduled = data.move(placementOrder.id, {
+        kind: "schedule",
+        from: "planned",
+      });
+      if (!scheduled.ok) {
+        setPlaceError("Placement saved. Couldn’t queue the move to Scheduled.");
+        return;
+      }
     }
     onMessage(
       `Scheduled ${codeOf(placementOrder)} for ${dayLabel(placement.day)} · ${preview.shift.name}.`,
@@ -340,6 +354,8 @@ export function PlannerWeekScreen({
         siteName={data.siteName}
         timeZone={data.timeZone}
         onBack={() => setChangesOpen(false)}
+        failed={reportFailed}
+        onRetry={() => data.week?.refresh()}
       />
     );
 
@@ -392,7 +408,7 @@ export function PlannerWeekScreen({
           <ProposalRow
             state={draft.kind}
             weekStart={weekStart}
-            onStop={() => dispatch({ type: "stop" })}
+            onStop={stopDraft}
             onRetry={() => void startDraft()}
             onDismiss={() => dispatch({ type: "dismiss" })}
           />
@@ -427,7 +443,12 @@ export function PlannerWeekScreen({
           </Press>
         </View>
 
-        {lockKind !== "never" ? (
+        {reportFailed ? (
+          <DialogFailure
+            text="Couldn’t load the week’s reports"
+            onRetry={() => data.week?.refresh()}
+          />
+        ) : lockKind !== "never" ? (
           <WeekBandGroup
             band={band}
             onOpenChanges={() => setChangesOpen(true)}

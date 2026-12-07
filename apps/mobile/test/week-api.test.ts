@@ -65,12 +65,41 @@ const baseline = {
 
 describe("the week calls", () => {
   it("locks with a JSON body and the session token, and reads the week back", async () => {
-    const hum = server(200, { week, baseline, changes: [], report: null });
+    const report = {
+      baselineCount: 0,
+      completedCount: 0,
+      compliance: null,
+      complianceText: "No work in the plan",
+      breakIn: [],
+      breakInCount: 0,
+    };
+    const event = {
+      id: "5d000000-0000-4000-8000-000000000001",
+      site_id: SITE,
+      week_start: week.week_start,
+      kind: "locked",
+      baseline_id: B1,
+      reason: null,
+      actor_name: week.locked_by_name,
+      created_by: PRIYA,
+      created_at: week.locked_at,
+    };
+    const baselines = [{ number: 1, baseline, report }];
+    const hum = server(200, {
+      week,
+      baseline,
+      changes: [],
+      report,
+      baselines,
+      events: [event],
+    });
     const answer = await weekApi(SERVER, "tok", SITE, {
       fetch: hum.fetch,
     }).lock("2026-12-07");
     assert.equal(answer.kind, "ok");
     assert.equal(answer.kind === "ok" && answer.value.week?.locked, true);
+    assert.deepEqual(answer.kind === "ok" && answer.value.baselines, baselines);
+    assert.deepEqual(answer.kind === "ok" && answer.value.events, [event]);
     const [call] = hum.sent;
     assert.equal(
       call?.url,
@@ -166,6 +195,8 @@ describe("the week calls", () => {
         day: "2026-12-08",
         shift_id: "s",
         crew_id: null,
+        lead_id: PRIYA,
+        scheduled_start_time: "08:30",
       },
     ];
     const answer = await weekApi(SERVER, "tok", SITE, {

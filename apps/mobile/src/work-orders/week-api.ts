@@ -1,10 +1,12 @@
 import {
   type DraftPlacement,
+  type NumberedBaseline,
   type PlanChanges,
   plannerWeekLockOf,
-  type WeekScheduleChange,
+  type WeekReport,
   weekBaselineOf,
   weekDraftOf,
+  weekLockEventOf,
   weekScheduleChangeOf,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
@@ -31,6 +33,8 @@ export interface ConfirmPlacement {
   day: string;
   shift_id: string;
   crew_id: string | null;
+  lead_id?: string | null;
+  scheduled_start_time?: string | null;
 }
 
 export type DraftAnswer =
@@ -79,20 +83,57 @@ export function parseWeekError(body: unknown): WeekError | null {
   return { error: body.error };
 }
 
+function parseReport(value: unknown): WeekReport {
+  if (
+    !isRecord(value) ||
+    typeof value.baselineCount !== "number" ||
+    typeof value.completedCount !== "number" ||
+    !(value.compliance === null || typeof value.compliance === "number") ||
+    typeof value.complianceText !== "string" ||
+    typeof value.breakInCount !== "number" ||
+    !Array.isArray(value.breakIn)
+  )
+    throw new Error("not a week report");
+  const breakIn = value.breakIn.map((item): WeekReport["breakIn"][number] => {
+    if (
+      !isRecord(item) ||
+      typeof item.work_order_id !== "string" ||
+      (item.why !== "added" && item.why !== "worked")
+    )
+      throw new Error("not a break-in work order");
+    return { work_order_id: item.work_order_id, why: item.why };
+  });
+  return {
+    baselineCount: value.baselineCount,
+    completedCount: value.completedCount,
+    compliance: value.compliance,
+    complianceText: value.complianceText,
+    breakInCount: value.breakInCount,
+    breakIn,
+  };
+}
+
 export function parseWeekAnswer(body: unknown): WeekAnswer {
-  if (!isRecord(body) || !Array.isArray(body.changes))
+  if (
+    !isRecord(body) ||
+    !Array.isArray(body.baselines) ||
+    !Array.isArray(body.changes) ||
+    !Array.isArray(body.events)
+  )
     throw new Error("not a week");
   const week = body.week === null ? null : plannerWeekLockOf(body.week);
-  const baseline =
-    body.baseline === null ? null : weekBaselineOf(body.baseline);
-  if ((body.week !== null && !week) || (body.baseline !== null && !baseline))
-    throw new Error("not a week");
+  if (body.week !== null && !week) throw new Error("not a week");
   return {
     week,
-    baseline,
-    changes: body.changes
-      .map(weekScheduleChangeOf)
-      .filter((c): c is WeekScheduleChange => c !== null),
+    baselines: body.baselines.map((row): NumberedBaseline => {
+      if (!isRecord(row) || typeof row.number !== "number")
+        throw new Error("not a numbered baseline");
+      const baseline = weekBaselineOf(row.baseline);
+      if (!baseline) throw new Error("not a baseline");
+      return { number: row.number, baseline, report: parseReport(row.report) };
+    }),
+    changes: body.changes.map(weekScheduleChangeOf).filter((c) => c !== null),
+    events: body.events.map(weekLockEventOf).filter((e) => e !== null),
   };
 }
 

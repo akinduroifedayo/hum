@@ -212,6 +212,7 @@ import type {
 } from "./store.ts";
 import { promptTodayStart, todayStartChanged } from "./TodayStart";
 import type { StartResult, TodayList } from "./today.ts";
+import { BreakInPill } from "./WeekParts";
 import type { WeekApi } from "./week-api.ts";
 import type { WeekAnswer, WeekLockView, WeekRows } from "./week-lock.ts";
 
@@ -303,6 +304,7 @@ export interface PhoneWorkOrders {
   closeOut?: PhoneCloseOut;
   /** Locked weeks and Draft week (#175): the synced week rows, and the online-only calls. */
   week?: {
+    breakIn?: ReadonlySet<string>;
     read: (
       weekStart: string,
       answer: WeekAnswer | null,
@@ -551,6 +553,7 @@ export function WorkOrdersList({
       ) : (
         <Group>
           {rows.map((w) => {
+            const breakIn = data.week?.breakIn?.has(w.id);
             const stopped =
               data.assets.find((asset) => asset.id === w.asset_id)?.downtime
                 ?.restarted_at === null;
@@ -562,6 +565,7 @@ export function WorkOrdersList({
                   w.title,
                   workOrderStatusLabels[w.status],
                   stopped ? "Asset stopped" : null,
+                  breakIn ? "Break-in work" : null,
                 ]
                   .filter(Boolean)
                   .join(", ")}
@@ -589,6 +593,7 @@ export function WorkOrdersList({
                 </View>
                 <View style={large ? styles.rowEndStacked : styles.rowEnd}>
                   <StatusChip status={w.status} />
+                  {breakIn ? <BreakInPill /> : null}
                   <SyncTag order={w} />
                 </View>
               </Press>
@@ -1174,6 +1179,7 @@ function WorkOrderPage({
                   >
                     {typeLine}
                   </HumText>
+                  {data.week?.breakIn?.has(order.id) ? <BreakInPill /> : null}
                   <SyncTag order={order} />
                 </View>
                 <RecordTitle text={order.title} />
