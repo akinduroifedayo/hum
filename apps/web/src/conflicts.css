@@ -289,8 +289,49 @@
   width: var(--height-btn-secondary);
   padding: 0;
 }
+.inbox-back .shell-icon {
+  transform: rotate(180deg);
+}
 .inbox-step.is-back .shell-icon {
   transform: rotate(180deg);
+}
+
+/* Compact pushed detail: `‹ Inbox` and the pager stay on top as it scrolls. */
+.inbox-pushed-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--space-sm) var(--space-2xl) 0;
+  background: var(--bg-sheet);
+}
+.inbox-sheet.is-detail .inbox-work {
+  padding-top: var(--space-lg);
+}
+.inbox-sheet-head.is-pushed {
+  padding-bottom: var(--space-sm);
+}
+.inbox-sheet-head.is-pushed .inbox-position {
+  margin-inline-start: auto;
+}
+.inbox-sheet-head.is-pushed .inbox-step {
+  width: 44px;
+  height: 44px;
+}
+.inbox-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  margin-inline-start: -6px;
+  padding: 0 var(--space-sm) 0 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
 }
 .inbox-record {
   display: flex;
@@ -395,6 +436,11 @@
 .inbox-card .hum-btn {
   justify-self: start;
 }
+/* Equal value cards: each `Keep this value` fills its card. */
+.inbox-card .hum-btn.inbox-keep {
+  justify-self: stretch;
+  min-width: 0;
+}
 .inbox-card-head {
   display: flex;
   justify-content: space-between;
@@ -456,6 +502,24 @@ kbd {
 }
 .inbox-neither span {
   flex: 1;
+  color: var(--text-secondary);
+}
+/* A refusal's choices: a helper line and its button, inline, no card. */
+.inbox-keep kbd {
+  margin-inline-start: var(--space-unit);
+}
+.inbox-inline-actions {
+  display: grid;
+  gap: var(--space-sm);
+}
+.inbox-inline-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+}
+.inbox-inline-action > span {
+  flex: 1 1 220px;
   color: var(--text-secondary);
 }
 .inbox-correct {
@@ -773,17 +837,31 @@ kbd {
   font-weight: 600;
   white-space: nowrap;
 }
+/* The audit trail's filter chips; on one line, so the last menu opens leftwards inside the tray. */
 .review-filters {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
   gap: var(--space-sm);
+  min-width: 0;
+  margin: 0;
   padding: 0 var(--space-md) var(--space-sm);
+  border: 0;
+}
+.review-filters .audit-chip-wrap,
+.review-filters .audit-chip,
+.review-filters .audit-chip-text {
+  min-width: 0;
+  max-width: 100%;
+}
+.review-filters .audit-chip-wrap:last-child .audit-menu {
+  right: 0;
+  left: auto;
 }
 .review-retired {
   padding: 2px var(--space-sm);
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
   background: var(--bg-tray);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
   font-size: 12px;
 }
 .review-wasnow {
@@ -848,6 +926,11 @@ kbd {
 }
 .review-decision > div {
   flex: 1 1 230px;
+}
+.inbox-kv.is-rail > div {
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: var(--space-sm);
+  font-size: 12px;
 }
 .review-decision h3 {
   margin: 0 0 var(--space-unit);
@@ -914,7 +997,8 @@ kbd {
 .inbox-chip:focus-visible,
 .inbox-segment:focus-visible,
 .inbox-row:focus-visible,
-.inbox-link:focus-visible {
+.inbox-link:focus-visible,
+.inbox-back:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }

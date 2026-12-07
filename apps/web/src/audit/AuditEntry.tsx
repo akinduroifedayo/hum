@@ -228,6 +228,54 @@ export function InlineChange({ entry }: { entry: AuditEntryView }) {
   );
 }
 
+/**
+ * The narrow list's Was and Now (below 768px): the row's first field
+ * stacked, a first value as Now alone, then `+N more fields`. Long values
+ * clamp; the entry's rail shows them in full.
+ */
+export function StackedChange({ entry }: { entry: AuditEntryView }) {
+  if (entry.ai?.summary)
+    return <p className="audit-stacked-more is-mono">{entry.ai.summary}</p>;
+  const { field, more } = changeSummary({
+    ...entry,
+    fields: [...auditDisplayFields(entry)],
+  });
+  const row = field ? auditFieldRows([field], entry.clash)[0] : undefined;
+  if (!row) return null;
+  const value = (text: string | null, strong: boolean) => {
+    const shown = valueText(text);
+    return shown.empty ? (
+      <span className="audit-empty">{words.empty}</span>
+    ) : (
+      <span
+        className={`audit-value is-clamped${auditMonoValue(row.field.name, shown.text) ? " is-mono" : ""}${strong ? " is-now" : ""}`}
+      >
+        {shown.text}
+      </span>
+    );
+  };
+  return (
+    <div className={`audit-stacked${entry.clash ? " is-clash" : ""}`}>
+      {entry.clash || row.field.nameplate !== undefined ? (
+        <p className="audit-field-label">{row.label}</p>
+      ) : null}
+      <dl>
+        {row.beforeLabel !== null ? (
+          <div>
+            <dt>{row.beforeLabel}</dt>
+            <dd>{value(row.field.before, entry.clash === true)}</dd>
+          </div>
+        ) : null}
+        <div>
+          <dt>{row.afterLabel}</dt>
+          <dd>{value(row.field.after, true)}</dd>
+        </div>
+      </dl>
+      {more ? <p className="audit-stacked-more">{more}</p> : null}
+    </div>
+  );
+}
+
 const activityIcon: Record<string, IconId> = {
   "Field edits": "pencil",
   Fields: "pencil",

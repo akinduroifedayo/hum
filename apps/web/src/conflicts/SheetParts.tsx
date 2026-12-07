@@ -1,28 +1,48 @@
+import type { Ref } from "react";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 
+/**
+ * The sheet's header: the breadcrumb on wide web, or on a compact pushed
+ * detail a `‹ Inbox` back button in its place. Both keep `1 of N` and the
+ * previous/next buttons.
+ */
 export function SheetHead({
-  crumbs,
+  crumbs = [],
+  back,
   position,
   onMove,
 }: {
-  crumbs: readonly (string | null)[];
+  crumbs?: readonly (string | null)[];
+  back?: { onBack: () => void; ref?: Ref<HTMLButtonElement> };
   position?: { at: number; total: number };
   onMove?: (step: number) => void;
 }) {
   const shown = crumbs.filter((c): c is string => Boolean(c));
   return (
-    <header className="inbox-sheet-head">
-      <ol className="inbox-crumbs">
-        {shown.map((crumb, at) => (
-          <li
-            key={crumb}
-            aria-current={at === shown.length - 1 ? "page" : undefined}
-          >
-            {crumb}
-          </li>
-        ))}
-      </ol>
+    <header className={`inbox-sheet-head${back ? " is-pushed" : ""}`}>
+      {back ? (
+        <button
+          ref={back.ref}
+          type="button"
+          className="inbox-back"
+          onClick={back.onBack}
+        >
+          <Icon id="chevron-right" size={18} />
+          {copy.inbox}
+        </button>
+      ) : (
+        <ol className="inbox-crumbs">
+          {shown.map((crumb, at) => (
+            <li
+              key={crumb}
+              aria-current={at === shown.length - 1 ? "page" : undefined}
+            >
+              {crumb}
+            </li>
+          ))}
+        </ol>
+      )}
       {position && onMove ? (
         <>
           <span className="inbox-position">

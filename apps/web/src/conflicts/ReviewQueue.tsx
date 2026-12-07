@@ -5,6 +5,7 @@ import {
 } from "@hum/session";
 import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
+import { ChipMenu, MenuOption } from "../audit/AuditTrailPage.tsx";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import {
   acceptLabel,
@@ -30,6 +31,64 @@ function clock(iso: string | null, timeZone: string): string {
 
 function recordIcon(table: string): IconId {
   return table === "location" ? "pin" : table === "work_order" ? "doc" : "cube";
+}
+
+const WHY_CHOICES: ReadonlyArray<[WhyLateFilter, string]> = [
+  ["any", copy.anyReason],
+  ["retired", copy.afterRetired],
+  ["access_ended", copy.afterAccessEnded],
+  ["closed", copy.afterClosed],
+  ["cancelled", copy.afterCancelled],
+];
+
+const RECORD_CHOICES: ReadonlyArray<[RecordFilter, string]> = [
+  ["any", copy.anyRecord],
+  ["asset", copy.assets],
+  ["location", copy.locations],
+  ["work_order", copy.workOrders],
+];
+
+/**
+ * One filter as the audit trail's chip and menu. The first choice is `any`:
+ * the chip reads `All` until something else is picked, and `×` goes back to it.
+ */
+function FilterChip<T extends string>({
+  name,
+  value,
+  choices,
+  onPick,
+}: {
+  name: string;
+  value: T;
+  choices: ReadonlyArray<[T, string]>;
+  onPick: (value: T) => void;
+}) {
+  const all = choices[0]?.[0];
+  const picked =
+    value === all ? null : (choices.find(([v]) => v === value)?.[1] ?? null);
+  return (
+    <ChipMenu
+      label={copy.filterChip(name, picked)}
+      active={picked !== null}
+      onClear={() => {
+        if (all !== undefined) onPick(all);
+      }}
+    >
+      {(close) =>
+        choices.map(([v, label]) => (
+          <MenuOption
+            key={v}
+            label={label}
+            checked={value === v}
+            onPick={() => {
+              onPick(v);
+              close();
+            }}
+          />
+        ))
+      }
+    </ChipMenu>
+  );
 }
 
 function recordName(item: ReviewItem): string {
@@ -58,35 +117,21 @@ export function ReviewRows({
 }) {
   return (
     <div className="inbox-rows-wrap">
-      <div className="review-filters">
-        <label className="hum-field">
-          <span>{copy.whyLate}</span>
-          <select
-            className="hum-input"
-            value={why}
-            onChange={(e) => onWhy(e.target.value as WhyLateFilter)}
-          >
-            <option value="any">{copy.anyReason}</option>
-            <option value="retired">{copy.afterRetired}</option>
-            <option value="access_ended">{copy.afterAccessEnded}</option>
-            <option value="closed">{copy.afterClosed}</option>
-            <option value="cancelled">{copy.afterCancelled}</option>
-          </select>
-        </label>
-        <label className="hum-field">
-          <span>{copy.record}</span>
-          <select
-            className="hum-input"
-            value={record}
-            onChange={(e) => onRecord(e.target.value as RecordFilter)}
-          >
-            <option value="any">{copy.anyRecord}</option>
-            <option value="asset">{copy.assets}</option>
-            <option value="location">{copy.locations}</option>
-            <option value="work_order">{copy.workOrders}</option>
-          </select>
-        </label>
-      </div>
+      <fieldset className="review-filters">
+        <legend className="sr-only">{copy.reviewFilters}</legend>
+        <FilterChip
+          name={copy.whyLate}
+          value={why}
+          choices={WHY_CHOICES}
+          onPick={onWhy}
+        />
+        <FilterChip
+          name={copy.record}
+          value={record}
+          choices={RECORD_CHOICES}
+          onPick={onRecord}
+        />
+      </fieldset>
       {items.length > 0 ? (
         <>
           <p className="inbox-group">
@@ -102,6 +147,7 @@ export function ReviewRows({
                   type="button"
                   className={`inbox-row${item.entry.id === selected ? " is-selected" : ""}`}
                   aria-current={item.entry.id === selected ? "true" : undefined}
+                  data-row-id={item.entry.id}
                   onClick={() => onSelect(item.entry.id)}
                 >
                   <span className="inbox-row-line">
@@ -228,6 +274,7 @@ export function ReviewSheet({
   timeZone,
   path,
   online,
+  headless = false,
   show,
   onMove,
   onAccept,
@@ -239,6 +286,8 @@ export function ReviewSheet({
   timeZone: string;
   path?: string;
   online: boolean;
+  /** A compact pushed detail: the page draws the `‹ Inbox` header instead. */
+  headless?: boolean;
   show: (value: unknown) => string;
   onMove: (step: number) => void;
   onAccept: () => void;
@@ -319,11 +368,13 @@ export function ReviewSheet({
     typeof entry.fields.reason === "string" ? entry.fields.reason : null;
   return (
     <article className="inbox-sheet-body" aria-labelledby={`late-${entry.id}`}>
-      <SheetHead
-        crumbs={[copy.reviewQueue, item.record?.code ?? record]}
-        position={position}
-        onMove={onMove}
-      />
+      {headless ? null : (
+        <SheetHead
+          crumbs={[copy.reviewQueue, item.record?.code ?? record]}
+          position={position}
+          onMove={onMove}
+        />
+      )}
       <div className="inbox-record">
         <span className="inbox-record-tile" aria-hidden="true">
           <Icon id={recordIcon(entry.table_name)} size={22} />

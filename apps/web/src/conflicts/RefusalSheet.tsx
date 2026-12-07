@@ -23,6 +23,7 @@ export function RefusalSheet({
   locationTree,
   siteName,
   online,
+  headless = false,
   show,
   onAction,
   onOpenRecord,
@@ -33,6 +34,8 @@ export function RefusalSheet({
   locationTree: LocationTree;
   siteName: string;
   online: boolean;
+  /** A compact pushed detail: the page draws the `‹ Inbox` header instead. */
+  headless?: boolean;
   show: (value: unknown) => string;
   onAction: (change: InboxChange) => void;
   onOpenRecord: (table: string, id: string) => void;
@@ -105,13 +108,15 @@ export function RefusalSheet({
   };
   return (
     <article className="inbox-sheet-body">
-      <SheetHead
-        crumbs={[
-          copy.title,
-          copy.notAppliedYours,
-          record?.code ?? refusalName(refusal),
-        ]}
-      />
+      {headless ? null : (
+        <SheetHead
+          crumbs={[
+            copy.title,
+            copy.notAppliedYours,
+            record?.code ?? refusalName(refusal),
+          ]}
+        />
+      )}
       <div className="inbox-record">
         <span className="inbox-record-tile" aria-hidden="true">
           <Icon id={table_name === "location" ? "pin" : "cube"} size={22} />
@@ -234,10 +239,10 @@ export function RefusalSheet({
         </form>
       ) : null}
       {online && !edit ? (
-        <div className="inbox-cards">
+        <div className="inbox-inline-actions">
           {mayCorrect ? (
-            <section className="inbox-card">
-              <p>{copy.correctionHelp}</p>
+            <div className="inbox-inline-action">
+              <span>{copy.correctionHelp}</span>
               <button
                 type="button"
                 className="hum-btn"
@@ -251,10 +256,10 @@ export function RefusalSheet({
               >
                 {copy.correctAndResend}
               </button>
-            </section>
+            </div>
           ) : null}
-          <section className="inbox-card">
-            <p>{copy.discardHelp}</p>
+          <div className="inbox-inline-action">
+            <span>{copy.discardHelp}</span>
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
@@ -269,7 +274,7 @@ export function RefusalSheet({
             >
               {copy.discard}
             </button>
-          </section>
+          </div>
         </div>
       ) : null}
       <p className="inbox-footer">

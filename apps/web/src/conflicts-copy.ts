@@ -34,6 +34,8 @@ export const conflictsCopy = {
   noSignal: "no signal",
   keepDevice: "Keep device",
   keepServer: "Keep server",
+  keepThisValue: "Keep this value",
+  inbox: "Inbox",
   neither: "Neither is right?",
   neitherHelp: (field: string) =>
     `Enter the ${field.toLowerCase()} that should replace both.`,
@@ -79,6 +81,15 @@ export const conflictsCopy = {
   discardHelp: "Drop your change. Hum keeps what it has.",
   refusalFooter:
     "Only you see this item. Your choice and the reason go in the audit trail.",
+  details: "Details",
+  made: "Made",
+  refused: "Refused",
+  why: "Why",
+  byYou: "By you",
+  refusedBy: (at: string) => `Hum · ${at}`,
+  whyRole: "Role doesn’t allow it",
+  whyMissing: "Record no longer here",
+  whyInvalid: "Value not accepted",
   printedLabel:
     "If you printed a QR label for this asset, take it off the machine. The label opens nothing.",
   ok: "OK",
@@ -119,6 +130,9 @@ export const conflictsCopy = {
   lateEntries: "Late entries",
   whyLate: "Why late",
   record: "Record",
+  filterChip: (chip: string, picked: string | null) =>
+    `${chip}: ${picked ?? "All"}`,
+  reviewFilters: "Filter late entries",
   anyReason: "Any reason",
   anyRecord: "Any record",
   assets: "Assets",

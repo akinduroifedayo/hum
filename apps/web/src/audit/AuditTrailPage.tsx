@@ -7,6 +7,7 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { assetTypesCopy } from "../asset-types-copy.ts";
 import {
@@ -44,13 +45,34 @@ import { peopleCopy } from "../people-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId, Layout } from "../shell-model.ts";
 import { sitesCopy } from "../sites-copy.ts";
-import { InlineChange, Marks, SourceGlyph } from "./AuditEntry.tsx";
+import {
+  InlineChange,
+  Marks,
+  SourceGlyph,
+  StackedChange,
+} from "./AuditEntry.tsx";
 import { EntryRail } from "./EntryRail.tsx";
 import { ExportDialog } from "./ExportDialog.tsx";
 import type { AuditExports } from "./useAuditExport.ts";
 import { useAuditTrail } from "./useAuditTrail.ts";
 
 const SKELETON_AFTER_MS = 300;
+
+// Below 768px the ledger is a list of entries, never a table (B6-03).
+const phoneQuery = "(max-width: 767px)";
+
+function subscribePhone(onChange: () => void) {
+  const media = window.matchMedia(phoneQuery);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function usePhoneList(): boolean {
+  return useSyncExternalStore(
+    subscribePhone,
+    () => window.matchMedia(phoneQuery).matches,
+  );
+}
 
 function useDelayed(on: boolean, ms: number): boolean {
   const [shown, setShown] = useState(false);
@@ -192,7 +214,7 @@ export function ChipMenu({
   );
 }
 
-function MenuOption({
+export function MenuOption({
   label,
   checked,
   onPick,
@@ -277,6 +299,19 @@ function SkeletonRows({ count, wide }: { count: number; wide: boolean }) {
   );
 }
 
+function PhoneSkeleton({ count }: { count: number }) {
+  return (
+    <>
+      {Array.from({ length: count }, (_, i) => (
+        <li key={i} className="audit-phone-entry is-skeleton">
+          <span className="skeleton" style={{ width: 150 }} />
+          <span className="skeleton" style={{ width: 110 }} />
+        </li>
+      ))}
+    </>
+  );
+}
+
 export interface AuditTrailPageProps {
   session: Session;
   organisation: string;
@@ -338,7 +373,9 @@ export function AuditTrailPage({
   const drawerId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLTableSectionElement | null>(null);
+  const phoneBodyRef = useRef<HTMLOListElement | null>(null);
   const focusFrom = useRef<number | null>(null);
+  const phone = usePhoneList();
   const now = new Date();
 
   const selected = state.entries.find((e) => e.id === selectedId) ?? null;
@@ -361,10 +398,16 @@ export function AuditTrailPage({
     const from = focusFrom.current;
     if (from === null || state.more === "loading") return;
     focusFrom.current = null;
-    bodyRef.current
+    (bodyRef.current ?? phoneBodyRef.current)
       ?.querySelector<HTMLElement>(`[data-index="${from}"] .audit-row-select`)
       ?.focus();
   }, [state.more]);
+
+  const toggle = (id: string) =>
+    setSelectedId((was) => (was === id ? null : id));
+  // The one primary: Export CSV, unless the export strip's own button is.
+  const stripPrimary =
+    strip.kind === "ready" || (strip.kind === "failed" && online);
 
   const set = (patch: Partial<typeof filters>) => {
     setSelectedId(null);
@@ -446,7 +489,7 @@ export function AuditTrailPage({
           ) : online && state.status === "loaded" && state.total > 0 ? (
             <button
               type="button"
-              className="hum-btn hum-btn--secondary audit-export-button"
+              className={`hum-btn${stripPrimary ? " hum-btn--secondary" : ""} audit-export-button`}
               onClick={() => {
                 exports.clearRun();
                 setExporting(true);
@@ -768,6 +811,91 @@ export function AuditTrailPage({
                 </button>
               )}
             </div>
+          ) : phone ? (
+            <section
+              className="audit-phone"
+              aria-label={words.ledgerLabel(site.name)}
+              aria-busy={state.status === "loading" ? true : undefined}
+            >
+              {state.status === "loading" ? (
+                showSkeleton ? (
+                  <ol className="audit-phone-list">
+                    <PhoneSkeleton count={6} />
+                  </ol>
+                ) : null
+              ) : (
+                groups.map((group, g) => {
+                  const offset = groups
+                    .slice(0, g)
+                    .reduce((sum, x) => sum + x.entries.length, 0);
+                  const last = g === groups.length - 1;
+                  const match = searchTerm(applied.query) !== null;
+                  return (
+                    <section
+                      key={group.key}
+                      className="audit-phone-group"
+                      aria-labelledby={`audit-day-${group.key}`}
+                    >
+                      <h2
+                        id={`audit-day-${group.key}`}
+                        className="audit-phone-day"
+                      >
+                        {group.label}
+                      </h2>
+                      <ol
+                        ref={last ? phoneBodyRef : undefined}
+                        className="audit-phone-list"
+                      >
+                        {group.entries.map((entry, i) => {
+                          const isSelected = entry.id === selectedId;
+                          return (
+                            <li
+                              key={entry.id}
+                              data-index={offset + i}
+                              className={`audit-phone-entry${isSelected ? " is-selected" : ""}`}
+                            >
+                              <div className="audit-phone-top">
+                                <button
+                                  type="button"
+                                  className="audit-row-select audit-phone-title"
+                                  aria-pressed={isSelected}
+                                  onClick={() => toggle(entry.id)}
+                                >
+                                  {auditEntryTitle(entry, true)}
+                                </button>
+                                <time
+                                  className="audit-phone-time is-mono"
+                                  dateTime={shownTime(entry)}
+                                >
+                                  {clockText(shownTime(entry), timeZone)}
+                                </time>
+                              </div>
+                              <WhoCell entry={entry} />
+                              <span
+                                className={`audit-record${match ? " is-match" : ""}`}
+                              >
+                                <Icon id={recordIcon(entry.table)} size={14} />
+                                {entry.code ? (
+                                  <span className="is-mono">{entry.code}</span>
+                                ) : null}
+                                <span className="audit-record-name">
+                                  {entry.name}
+                                </span>
+                              </span>
+                              <Marks entry={entry} />
+                              <StackedChange entry={entry} />
+                            </li>
+                          );
+                        })}
+                        {last && state.more === "loading" ? (
+                          <PhoneSkeleton count={3} />
+                        ) : null}
+                      </ol>
+                    </section>
+                  );
+                })
+              )}
+            </section>
           ) : (
             <table
               className={`audit-ledger${wideTable ? "" : " is-narrow"}`}

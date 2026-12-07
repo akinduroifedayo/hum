@@ -13,6 +13,8 @@ import {
   fieldReviews,
   holdSettled,
   inboxKey,
+  inboxKeyOn,
+  inboxScreen,
   madeAt,
   okChange,
   parentChoices,
@@ -338,6 +340,26 @@ describe("the web Conflict Inbox (#76)", () => {
     assert.equal(at("k"), "previous");
     assert.equal(at("z", true), "undo");
     assert.equal(at("1", false, "input"), null);
+  });
+
+  it("pushes an item over the compact list, back to it when gone", () => {
+    assert.equal(inboxScreen("wide", false, true), "split");
+    assert.equal(inboxScreen("wide", true, true), "split");
+    assert.equal(inboxScreen("compact", false, true), "list");
+    assert.equal(inboxScreen("compact", true, true), "detail");
+    // Settled the last one, or the list failed to load: back to the list.
+    assert.equal(inboxScreen("compact", true, false), "list");
+  });
+
+  it("never settles from the compact list, where no values show", () => {
+    for (const key of ["keep_device", "keep_server", "enter"] as const) {
+      assert.equal(inboxKeyOn("list", key), null);
+      assert.equal(inboxKeyOn("detail", key), key);
+      assert.equal(inboxKeyOn("split", key), key);
+    }
+    for (const key of ["next", "previous", "undo"] as const)
+      assert.equal(inboxKeyOn("list", key), key);
+    assert.equal(inboxKeyOn("detail", null), null);
   });
 
   it("sends choices through the sync push route", async () => {
