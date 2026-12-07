@@ -158,6 +158,16 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "planWorkOrders",
   },
+  // Any reader asks; only a Planner at a site with week drafts on hears yes (#175).
+  "GET /api/sites/:siteId/weeks/:weekStart/draft": read,
+  "POST /api/sites/:siteId/weeks/:weekStart/draft": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
+  "POST /api/sites/:siteId/weeks/:weekStart/draft/confirm": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
   "POST /api/sites/:siteId/asset-downtime": {
     kind: "action",
     action: "recordAssetDowntime",

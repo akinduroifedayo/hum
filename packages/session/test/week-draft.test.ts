@@ -1,0 +1,446 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  type DraftPlacement,
+  editDraftPlacement,
+  isWeekStart,
+  proposeWeekDraft,
+  type SiteCrew,
+  type SiteShift,
+  type WorkOrder,
+  weekDraftOf,
+  weekDraftPayload,
+} from "../src/index.ts";
+
+// Draft week (#175): Hum's AI proposes, the Planner edits; nothing here schedules.
+
+const WEEK = "2026-12-07";
+
+function shift(over: Partial<SiteShift>): SiteShift {
+  return {
+    id: "s-day",
+    site_id: "site-1",
+    name: "Day",
+    start_time: "06:00",
+    end_time: "18:00",
+    rotation_kind: "weekly",
+    days_of_week: [1, 2, 3, 4],
+    cycle_pattern: null,
+    effective_on: "2026-11-30",
+    archived_at: null,
+    version: 1,
+    ...over,
+  };
+}
+
+const SHIFTS = [
+  shift({}),
+  shift({
+    id: "s-night",
+    name: "Night",
+    start_time: "18:00",
+    end_time: "06:00",
+  }),
+];
+
+const CREWS: SiteCrew[] = [
+  {
+    id: "c-a",
+    site_id: "site-1",
+    name: "Crew A",
+    shift_id: "s-day",
+    member_ids: ["p-1"],
+    archived_at: null,
+    version: 1,
+  },
+  {
+    id: "c-b",
+    site_id: "site-1",
+    name: "Crew B",
+    shift_id: "s-night",
+    member_ids: ["p-2"],
+    archived_at: null,
+    version: 1,
+  },
+];
+
+function order(over: Partial<WorkOrder>): WorkOrder {
+  return {
+    id: "wo-1",
+    site_id: "site-1",
+    code: "WO-1001",
+    asset_id: "a-1",
+    location_id: "loc-1",
+    follow_up_of: null,
+    title: "Inspect belt",
+    work_type: "corrective",
+    sub_type_id: null,
+    description: null,
+    estimated_hours: 4,
+    urgency: "normal",
+    priority: 3,
+    priority_overridden: false,
+    target_from: "2026-12-07T00:00:00Z",
+    finish_by: "2026-12-14T00:00:00Z",
+    status: "planned",
+    status_since: "2026-12-07T00:00:00Z",
+    lead_id: null,
+    assignee_ids: [],
+    crew_id: null,
+    scheduled_day: null,
+    scheduled_shift_id: null,
+    scheduled_start_time: null,
+    readiness: [],
+    created_at: "2026-12-06T00:00:00Z",
+    created_by: "p-1",
+    version: 1,
+    ...over,
+  };
+}
+
+const UNKITTED: WorkOrder["readiness"] = [
+  {
+    check: "parts_kitted",
+    met: false,
+    note: null,
+    applied_by_name: "Pat Planner",
+    applied_by_role: "Planner",
+    applied_at: "2026-12-06T09:00:00Z",
+    marked_by: null,
+    marked_by_name: null,
+    marked_by_role: null,
+    marked_at: null,
+  },
+];
+
+const BELT = order({ id: "wo-belt", code: "WO-1001", estimated_hours: 8 });
+const PUMP = order({
+  id: "wo-pump",
+  code: "WO-1002",
+  title: "Rebuild pump seal",
+  estimated_hours: 6,
+});
+const FAN = order({
+  id: "wo-fan",
+  code: "WO-1003",
+  title: "Balance fan",
+  estimated_hours: 2,
+});
+
+const ctx = (orders: WorkOrder[]) => ({
+  weekStart: WEEK,
+  orders,
+  shifts: SHIFTS,
+  crews: CREWS,
+});
+
+function at(
+  o: WorkOrder,
+  day: string,
+  crew: "c-a" | "c-b" | null = "c-a",
+  shiftId = crew === "c-b" ? "s-night" : "s-day",
+): DraftPlacement {
+  return {
+    work_order_id: o.id,
+    day,
+    shift_id: shiftId,
+    crew_id: crew,
+    reason: null,
+  };
+}
+
+describe("week draft payload (#175)", () => {
+  it("sends one line per backlog work order and per working cell, with only the listed fields", () => {
+    const orders = [
+      order({
+        id: "wo-a",
+        code: "WO-1010",
+        title: "Replace guard",
+        work_type: "safety",
+        priority: 1,
+        estimated_hours: 2.5,
+        status: "approved",
+        description: "Call Jo Bloggs before starting",
+        lead_id: "p-9",
+        readiness: UNKITTED,
+      }),
+      order({
+        id: "wo-b",
+        code: null,
+        title: "Grease bearings",
+        work_type: "preventive",
+        priority: 2,
+        estimated_hours: null,
+      }),
+      order({
+        id: "wo-c",
+        code: "WO-1012",
+        status: "scheduled",
+        estimated_hours: 3,
+        crew_id: "c-a",
+        scheduled_day: "2026-12-08",
+        scheduled_shift_id: "s-day",
+      }),
+      order({ id: "wo-d", code: "WO-1013", status: "closed" }),
+    ];
+    const payload = weekDraftPayload(ctx(orders));
+    assert.deepEqual(Object.keys(payload).sort(), [
+      "crew_hours",
+      "due_pms",
+      "open_work",
+    ]);
+    assert.deepEqual(payload.due_pms, []);
+    assert.deepEqual(payload.open_work, [
+      "wo-a | WO-1010 | Replace guard | Safety | P1 | 2.5 h | Not ready: Parts kitted",
+      "wo-b | - | Grease bearings | Preventive | P2 | - | Ready",
+    ]);
+    assert.equal(payload.crew_hours.length, 8);
+    assert.deepEqual(payload.crew_hours.slice(0, 4), [
+      "2026-12-07 | s-day | Day | c-a | Crew A | 12 h | 0 h",
+      "2026-12-07 | s-night | Night | c-b | Crew B | 12 h | 0 h",
+      "2026-12-08 | s-day | Day | c-a | Crew A | 12 h | 3 h",
+      "2026-12-08 | s-night | Night | c-b | Crew B | 12 h | 0 h",
+    ]);
+    const sent = JSON.stringify(payload);
+    for (const hidden of [
+      "Jo Bloggs",
+      "Pat Planner",
+      "p-9",
+      "p-1",
+      "wo-c",
+      "wo-d",
+    ])
+      assert.ok(!sent.includes(hidden), hidden);
+  });
+
+  it("knows a week starts on a Monday", () => {
+    assert.equal(isWeekStart("2026-12-07"), true);
+    assert.equal(isWeekStart("2026-12-08"), false);
+    assert.equal(isWeekStart("2026-02-30"), false);
+    assert.equal(isWeekStart("next week"), false);
+  });
+});
+
+describe("reading the provider's draft (#175)", () => {
+  it("drops malformed rows and refuses anything not shaped as placements", () => {
+    assert.equal(weekDraftOf(null), null);
+    assert.equal(weekDraftOf("place everything Monday"), null);
+    assert.equal(weekDraftOf({ placements: "all" }), null);
+    assert.equal(weekDraftOf([{ work_order_id: "wo-belt" }]), null);
+    assert.deepEqual(
+      weekDraftOf({
+        placements: [
+          {
+            work_order_id: "wo-belt",
+            day: "2026-12-09",
+            shift_id: "s-day",
+            crew_id: "c-a",
+            reason: "  Crew A has room on Wednesday. ",
+          },
+          { work_order_id: "wo-pump", day: "2026-12-09", shift_id: "s-day" },
+          { work_order_id: "wo-fan", day: "Wednesday", shift_id: "s-day" },
+          { work_order_id: "", day: "2026-12-09", shift_id: "s-day" },
+          { work_order_id: "wo-x", day: "2026-12-09", shift_id: 4 },
+          {
+            work_order_id: "wo-y",
+            day: "2026-12-09",
+            shift_id: "s-day",
+            crew_id: 7,
+          },
+          {
+            work_order_id: "wo-z",
+            day: "2026-12-09",
+            shift_id: "s-day",
+            reason: { why: "x" },
+          },
+          "wo-belt on Wednesday",
+        ],
+      }),
+      [
+        {
+          work_order_id: "wo-belt",
+          day: "2026-12-09",
+          shift_id: "s-day",
+          crew_id: "c-a",
+          reason: "Crew A has room on Wednesday.",
+        },
+        {
+          work_order_id: "wo-pump",
+          day: "2026-12-09",
+          shift_id: "s-day",
+          crew_id: null,
+          reason: null,
+        },
+      ],
+    );
+  });
+});
+
+describe("proposing a draft week (#175)", () => {
+  it("counts each row's hours into the rows after it, and an overload only warns", () => {
+    const proposal = proposeWeekDraft({
+      ...ctx([BELT, PUMP, FAN]),
+      placements: [at(BELT, "2026-12-09"), at(PUMP, "2026-12-09")],
+    });
+    const [belt, pump] = proposal.rows;
+    assert.ok(belt?.preview.ok && pump?.preview.ok);
+    assert.equal(belt.preview.beforePlanned, 0);
+    assert.equal(belt.preview.afterPlanned, 8);
+    assert.deepEqual(belt.warnings, []);
+    assert.equal(pump.preview.beforePlanned, 8);
+    assert.equal(pump.preview.afterPlanned, 14);
+    assert.deepEqual(pump.warnings, ["2 h over"]);
+    assert.equal(pump.valid, true);
+    assert.deepEqual(
+      proposal.totals.find((t) => t.day === "2026-12-09" && t.crewId === "c-a"),
+      {
+        day: "2026-12-09",
+        shiftId: "s-day",
+        crewId: "c-a",
+        plannedHours: 14,
+        availableHours: 12,
+        overloaded: true,
+      },
+    );
+    assert.deepEqual(
+      proposal.leftInBacklog.map((o) => o.id),
+      ["wo-fan"],
+    );
+  });
+
+  it("marks an off-shift placement invalid with the preview's words and counts no hours for it", () => {
+    const proposal = proposeWeekDraft({
+      ...ctx([BELT]),
+      placements: [at(BELT, "2026-12-12")],
+    });
+    const [row] = proposal.rows;
+    assert.equal(row?.valid, false);
+    assert.match(row?.invalidReason ?? "", /^Day is off on Sat 12 Dec\./);
+    assert.ok(proposal.totals.every((t) => t.plannedHours === 0));
+    assert.deepEqual(proposal.leftInBacklog, []);
+  });
+
+  it("marks an unknown shift, a crew on another shift and Approved work invalid", () => {
+    const approved = order({
+      id: "wo-new",
+      status: "approved",
+      readiness: UNKITTED,
+    });
+    const proposal = proposeWeekDraft({
+      ...ctx([BELT, PUMP, approved]),
+      placements: [
+        at(BELT, "2026-12-08", null, "s-gone"),
+        at(PUMP, "2026-12-08", "c-b", "s-day"),
+        at(approved, "2026-12-08"),
+      ],
+    });
+    assert.deepEqual(
+      proposal.rows.map((r) => [r.order.id, r.valid, r.invalidReason]),
+      [
+        ["wo-belt", false, "Pick a shift that works on this day."],
+        ["wo-pump", false, "Crew B isn't on Day"],
+        ["wo-new", false, "Plan it first"],
+      ],
+    );
+    assert.deepEqual(proposal.rows[2]?.warnings, ["Not ready: Parts kitted"]);
+  });
+
+  it("drops work outside the backlog, days outside the week and repeats", () => {
+    const scheduled = order({
+      id: "wo-done",
+      status: "scheduled",
+      scheduled_day: "2026-12-08",
+      scheduled_shift_id: "s-day",
+    });
+    const proposal = proposeWeekDraft({
+      ...ctx([BELT, PUMP, scheduled]),
+      placements: [
+        at(BELT, "2026-12-08"),
+        at(BELT, "2026-12-09"),
+        at(scheduled, "2026-12-09"),
+        { ...at(BELT, "2026-12-09"), work_order_id: "wo-unknown" },
+        at(PUMP, "2026-12-14"),
+      ],
+    });
+    assert.deepEqual(
+      proposal.rows.map((r) => [r.order.id, r.day]),
+      [["wo-belt", "2026-12-08"]],
+    );
+    assert.deepEqual(
+      proposal.leftInBacklog.map((o) => o.id),
+      ["wo-pump"],
+    );
+  });
+});
+
+describe("editing a draft week (#175)", () => {
+  const base = () =>
+    proposeWeekDraft({
+      ...ctx([BELT, PUMP, FAN]),
+      placements: [
+        { ...at(BELT, "2026-12-09"), reason: "Room on Wednesday" },
+        { ...at(PUMP, "2026-12-09"), reason: "Same line as the belt" },
+      ],
+    });
+
+  it("moves a row and works every preview out again", () => {
+    const edited = editDraftPlacement(
+      base(),
+      "wo-pump",
+      { day: "2026-12-10", shiftId: "s-day", crewId: "c-a" },
+      ctx([BELT, PUMP, FAN]),
+    );
+    const [belt, pump] = edited.rows;
+    assert.ok(belt?.preview.ok && pump?.preview.ok);
+    assert.equal(belt.preview.afterPlanned, 8);
+    assert.equal(belt.reason, "Room on Wednesday");
+    assert.equal(pump.day, "2026-12-10");
+    assert.equal(pump.preview.beforePlanned, 0);
+    assert.equal(pump.preview.afterPlanned, 6);
+    assert.deepEqual(pump.warnings, []);
+    assert.equal(pump.reason, null);
+    const wed = edited.totals.find(
+      (t) => t.day === "2026-12-09" && t.crewId === "c-a",
+    );
+    assert.equal(wed?.plannedHours, 8);
+    assert.equal(wed?.overloaded, false);
+  });
+
+  it("puts a removed row's work back in the backlog, and adds backlog work to the draft", () => {
+    const removed = editDraftPlacement(
+      base(),
+      "wo-belt",
+      null,
+      ctx([BELT, PUMP, FAN]),
+    );
+    assert.deepEqual(
+      removed.rows.map((r) => r.order.id),
+      ["wo-pump"],
+    );
+    assert.equal(
+      removed.rows[0]?.preview.ok && removed.rows[0].preview.afterPlanned,
+      6,
+    );
+    assert.deepEqual(
+      removed.leftInBacklog.map((o) => o.id),
+      ["wo-belt", "wo-fan"],
+    );
+    const added = editDraftPlacement(
+      removed,
+      "wo-fan",
+      { day: "2026-12-07", shiftId: "s-night", crewId: "c-b" },
+      ctx([BELT, PUMP, FAN]),
+    );
+    assert.deepEqual(
+      added.rows.map((r) => [r.order.id, r.valid]),
+      [
+        ["wo-pump", true],
+        ["wo-fan", true],
+      ],
+    );
+    assert.deepEqual(
+      added.leftInBacklog.map((o) => o.id),
+      ["wo-belt"],
+    );
+  });
+});

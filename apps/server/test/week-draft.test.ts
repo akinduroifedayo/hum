@@ -1,0 +1,441 @@
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import { createRecord, type RecordFields, withActor } from "@hum/db";
+import type { AiGateway, AiSendResult } from "../src/ai.ts";
+import { createApp } from "../src/app.ts";
+import { createWeekDrafts } from "../src/week-draft.ts";
+import {
+  type SyncHarness,
+  services,
+  startSyncHarness,
+} from "./sync-harness.ts";
+
+// Draft week (#175; WO rule 16, AI rules 1 and 11): Hum's AI proposes a week
+// for the Planner, nothing is stored until they confirm, and confirming
+// schedules through the same checks as planning by hand, AI on or off.
+
+const WEEK = "2026-12-14";
+const WED = "2026-12-16";
+const THU = "2026-12-17";
+
+let h: SyncHarness;
+let app: ReturnType<typeof createApp>;
+const tokens: Record<string, string> = {};
+const ids: Record<string, string> = {};
+
+let enabled = true;
+let sends: { feature: string; fields: Record<string, unknown> }[] = [];
+let answer: (fields: Record<string, unknown>) => AiSendResult = () => ({
+  sent: true,
+  status: 200,
+  body: { placements: [] },
+});
+
+const gateway: AiGateway = {
+  ready: async () => enabled,
+  async send(_site, feature, fields) {
+    sends.push({ feature, fields });
+    return answer(fields);
+  },
+};
+
+// biome-ignore lint/suspicious/noExplicitAny: test answers are read loosely
+type Body = any;
+
+async function call(
+  who: string,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<{ status: number; body: Body }> {
+  const res = await app.request(`http://hum.test${path}`, {
+    method,
+    headers: {
+      ...h.bearer(tokens[who] as string),
+      "content-type": "application/json",
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+interface Site {
+  id: string;
+  line: string;
+  day: string;
+  night: string;
+  crewA: string;
+  crewB: string;
+  draft: string;
+}
+
+/** A site of its own with a day and a night shift, a crew on each, and nothing planned. */
+async function freshSite(): Promise<Site> {
+  const made = await h.createSite("Dallas Plant 02", []);
+  await withActor(h.pool, h.admin, async (tx) => {
+    for (const [key, roles] of [
+      ["planner", ["Planner"]],
+      ["tech", ["Technician"]],
+    ] as const)
+      await createRecord(tx, "site_member", {
+        site_id: made.id,
+        person_id: ids[key],
+        roles,
+      });
+  });
+  const line = await withActor(h.pool, h.admin, (tx) =>
+    createRecord<RecordFields>(tx, "location", {
+      site_id: made.id,
+      name: "Line 3",
+    }),
+  );
+  const shift = async (name: string, start: string, end: string) => {
+    const res = await call("planner", "POST", `/api/sites/${made.id}/shifts`, {
+      name,
+      start_time: start,
+      end_time: end,
+      rotation_kind: "weekly",
+      days_of_week: [1, 2, 3, 4, 5],
+      effective_on: "2026-11-30",
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.id as string;
+  };
+  const day = await shift("Day shift", "06:00", "14:00");
+  const night = await shift("Night shift", "22:00", "06:00");
+  const crew = async (name: string, shiftId: string) => {
+    const res = await call("planner", "POST", `/api/sites/${made.id}/crews`, {
+      name,
+      shift_id: shiftId,
+      member_ids: [ids.tech],
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.id as string;
+  };
+  return {
+    id: made.id,
+    line: line.id as string,
+    day,
+    night,
+    crewA: await crew("Crew A", day),
+    crewB: await crew("Crew B", night),
+    draft: `/api/sites/${made.id}/weeks/${WEEK}/draft`,
+  };
+}
+
+/** A work order at the site, Planned unless asked for Approved; its id and version. */
+async function workOrder(
+  site: Site,
+  title: string,
+  hours: number,
+  status: "approved" | "planned" = "planned",
+): Promise<{ id: string; version: number }> {
+  const made = await call(
+    "planner",
+    "POST",
+    `/api/sites/${site.id}/work-orders`,
+    {
+      asset_id: null,
+      location_id: site.line,
+      title,
+      work_type: "corrective",
+      estimated_hours: hours,
+      urgency: "normal",
+    },
+  );
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const id = made.body.work_order.id as string;
+  if (status === "approved")
+    return { id, version: made.body.work_order.version };
+  const planned = await call("planner", "POST", `/api/work-orders/${id}/plan`, {
+    from: "approved",
+  });
+  assert.equal(planned.status, 200, JSON.stringify(planned.body));
+  return { id, version: planned.body.work_order.version };
+}
+
+const read = async (id: string) =>
+  (await call("planner", "GET", `/api/work-orders/${id}`)).body.work_order;
+
+/** The provider places every open work order on Wednesday with Crew A. */
+function placeAllOnWednesday(site: Site) {
+  return (fields: Record<string, unknown>): AiSendResult => ({
+    sent: true,
+    status: 200,
+    body: {
+      placements: (fields.open_work as string[]).map((line) => ({
+        work_order_id: line.split(" | ")[0],
+        day: WED,
+        shift_id: site.day,
+        crew_id: site.crewA,
+        reason: "Crew A has the hours on Wednesday.",
+      })),
+    },
+  });
+}
+
+before(async () => {
+  h = await startSyncHarness();
+  app = createApp({
+    checkDatabase: async () => ({ version: "test" }),
+    services: {
+      ...services(h.appPool),
+      weekDrafts: createWeekDrafts({ pool: h.appPool, gateway }),
+    },
+  });
+  for (const [key, name] of [
+    ["planner", "Priya Nair"],
+    ["tech", "Dana Reyes"],
+    ["outsider", "Olu Outsider"],
+  ] as const) {
+    ids[key] = await h.person(name);
+    tokens[key] = (await h.signIn(ids[key] as string)).token;
+  }
+});
+
+after(() => h.close());
+
+describe("asking for a draft week (#175)", () => {
+  it("is not offered and never calls the provider while the site's AI or the feature is off", async () => {
+    const site = await freshSite();
+    await workOrder(site, "Replace belt", 4);
+    enabled = false;
+    sends = [];
+    const offered = await call("planner", "GET", site.draft);
+    assert.equal(offered.status, 200);
+    assert.deepEqual(offered.body, { available: false });
+    const asked = await call("planner", "POST", site.draft);
+    assert.equal(asked.status, 200);
+    assert.deepEqual(asked.body, { proposal: null, reason: "ai_off" });
+    assert.equal(sends.length, 0);
+    enabled = true;
+  });
+
+  it("proposes the backlog from the provider's answer and stores nothing", async () => {
+    const site = await freshSite();
+    const belt = await workOrder(site, "Replace belt", 5);
+    const seal = await workOrder(site, "Rebuild pump seal", 4);
+    const guard = await workOrder(site, "Fit new guard", 2, "approved");
+    enabled = true;
+    sends = [];
+    answer = placeAllOnWednesday(site);
+
+    assert.deepEqual((await call("planner", "GET", site.draft)).body, {
+      available: true,
+    });
+    assert.deepEqual((await call("tech", "GET", site.draft)).body, {
+      available: false,
+    });
+
+    const asked = await call("planner", "POST", site.draft);
+    assert.equal(asked.status, 200, JSON.stringify(asked.body));
+    assert.equal(sends.length, 1);
+    assert.equal(sends[0]?.feature, "week_drafts");
+    assert.deepEqual(Object.keys(sends[0]?.fields ?? {}).sort(), [
+      "crew_hours",
+      "due_pms",
+      "open_work",
+    ]);
+    assert.ok(!JSON.stringify(sends[0]?.fields).includes("Dana Reyes"));
+
+    const rows = asked.body.proposal.rows as Body[];
+    const byId = new Map(rows.map((r) => [r.order.id, r]));
+    assert.equal(rows.length, 3);
+    assert.equal(byId.get(belt.id)?.valid, true);
+    assert.equal(
+      byId.get(belt.id)?.reason,
+      "Crew A has the hours on Wednesday.",
+    );
+    assert.equal(byId.get(seal.id)?.valid, true);
+    assert.deepEqual(byId.get(seal.id)?.warnings, ["1 h over"]);
+    assert.equal(byId.get(guard.id)?.valid, false);
+    assert.equal(byId.get(guard.id)?.invalidReason, "Plan it first");
+    assert.deepEqual(asked.body.proposal.leftInBacklog, []);
+
+    for (const id of [belt.id, seal.id]) {
+      const order = await read(id);
+      assert.equal(order.status, "planned");
+      assert.equal(order.scheduled_day, null);
+    }
+  });
+
+  it("answers unavailable when the provider fails, refuses or talks nonsense", async () => {
+    const site = await freshSite();
+    await workOrder(site, "Replace belt", 4);
+    enabled = true;
+    for (const failed of [
+      (): AiSendResult => ({ sent: false, reason: "unreachable" }),
+      (): AiSendResult => ({ sent: true, status: 502, body: null }),
+      (): AiSendResult => ({
+        sent: true,
+        status: 200,
+        body: { text: "Put it all on Monday" },
+      }),
+    ]) {
+      answer = failed;
+      const asked = await call("planner", "POST", site.draft);
+      assert.equal(asked.status, 200);
+      assert.deepEqual(asked.body, { proposal: null, reason: "unavailable" });
+    }
+  });
+
+  it("is the Planner's: others are refused, an unseen site is not found, a week starts on a Monday", async () => {
+    const site = await freshSite();
+    sends = [];
+    const tech = await call("tech", "POST", site.draft);
+    assert.equal(tech.status, 403);
+    assert.equal(tech.body.error, "role_refused");
+    const techConfirm = await call("tech", "POST", `${site.draft}/confirm`, {
+      placements: [],
+    });
+    assert.equal(techConfirm.status, 403);
+    assert.equal((await call("outsider", "GET", site.draft)).status, 404);
+    assert.equal((await call("outsider", "POST", site.draft)).status, 404);
+    const tuesday = await call(
+      "planner",
+      "POST",
+      `/api/sites/${site.id}/weeks/2026-12-15/draft`,
+    );
+    assert.equal(tuesday.status, 400);
+    assert.equal(sends.length, 0);
+  });
+});
+
+describe("confirming a draft week (#175)", () => {
+  it("schedules every Planned placement with its day, shift and crew", async () => {
+    const site = await freshSite();
+    const belt = await workOrder(site, "Replace belt", 5);
+    const seal = await workOrder(site, "Rebuild pump seal", 4);
+    await workOrder(site, "Paint rails", 1);
+    const res = await call("planner", "POST", `${site.draft}/confirm`, {
+      placements: [
+        {
+          work_order_id: belt.id,
+          version: belt.version,
+          day: WED,
+          shift_id: site.day,
+          crew_id: site.crewA,
+        },
+        {
+          work_order_id: seal.id,
+          version: seal.version,
+          day: THU,
+          shift_id: site.night,
+          crew_id: null,
+        },
+      ],
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body, { scheduled: 2, left_in_backlog: 1 });
+    const placedBelt = await read(belt.id);
+    assert.equal(placedBelt.status, "scheduled");
+    assert.equal(placedBelt.scheduled_day, WED);
+    assert.equal(placedBelt.scheduled_shift_id, site.day);
+    assert.equal(placedBelt.crew_id, site.crewA);
+    const activity = await call(
+      "planner",
+      "GET",
+      `/api/work-orders/${belt.id}`,
+    );
+    const scheduled = (activity.body.events as Body[]).at(-1);
+    assert.equal(scheduled.kind, "moved");
+    assert.equal(scheduled.from_status, "planned");
+    assert.equal(scheduled.to_status, "scheduled");
+    assert.equal(scheduled.role, "Planner");
+    assert.equal(scheduled.actor_name, "Priya Nair");
+    const placedSeal = await read(seal.id);
+    assert.equal(placedSeal.status, "scheduled");
+    assert.equal(placedSeal.scheduled_day, THU);
+    assert.equal(placedSeal.scheduled_shift_id, site.night);
+    assert.equal(placedSeal.crew_id, null);
+  });
+
+  it("applies nothing when one work order changed since the draft, and names it", async () => {
+    const site = await freshSite();
+    const belt = await workOrder(site, "Replace belt", 5);
+    const seal = await workOrder(site, "Rebuild pump seal", 4);
+    const edited = await call(
+      "planner",
+      "PATCH",
+      `/api/work-orders/${seal.id}`,
+      {
+        title: "Rebuild pump seal and shaft",
+      },
+    );
+    assert.equal(edited.status, 200, JSON.stringify(edited.body));
+    const res = await call("planner", "POST", `${site.draft}/confirm`, {
+      placements: [belt, seal].map((o) => ({
+        work_order_id: o.id,
+        version: o.version,
+        day: WED,
+        shift_id: site.day,
+        crew_id: site.crewA,
+      })),
+    });
+    assert.equal(res.status, 409);
+    assert.deepEqual(res.body, {
+      error: "draft_invalid",
+      rows: [{ work_order_id: seal.id, reason: "Changed since the draft" }],
+    });
+    for (const id of [belt.id, seal.id]) {
+      const order = await read(id);
+      assert.equal(order.status, "planned");
+      assert.equal(order.scheduled_day, null);
+      assert.equal(order.crew_id, null);
+    }
+  });
+
+  it("refuses Approved work and a crew on another shift, row by row", async () => {
+    const site = await freshSite();
+    const guard = await workOrder(site, "Fit new guard", 2, "approved");
+    const belt = await workOrder(site, "Replace belt", 5);
+    const res = await call("planner", "POST", `${site.draft}/confirm`, {
+      placements: [
+        {
+          work_order_id: guard.id,
+          version: guard.version,
+          day: WED,
+          shift_id: site.day,
+          crew_id: site.crewA,
+        },
+        {
+          work_order_id: belt.id,
+          version: belt.version,
+          day: WED,
+          shift_id: site.day,
+          crew_id: site.crewB,
+        },
+      ],
+    });
+    assert.equal(res.status, 409);
+    assert.deepEqual(res.body.rows, [
+      { work_order_id: guard.id, reason: "Plan it first" },
+      { work_order_id: belt.id, reason: "Crew B isn't on Day shift" },
+    ]);
+    assert.equal((await read(guard.id)).status, "approved");
+    assert.equal((await read(belt.id)).status, "planned");
+  });
+
+  it("takes a Planner's own placements with AI off", async () => {
+    const site = await freshSite();
+    const belt = await workOrder(site, "Replace belt", 5);
+    enabled = false;
+    sends = [];
+    const res = await call("planner", "POST", `${site.draft}/confirm`, {
+      placements: [
+        {
+          work_order_id: belt.id,
+          version: belt.version,
+          day: WED,
+          shift_id: site.day,
+          crew_id: site.crewA,
+        },
+      ],
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body, { scheduled: 1, left_in_backlog: 0 });
+    assert.equal((await read(belt.id)).status, "scheduled");
+    assert.equal(sends.length, 0);
+    enabled = true;
+  });
+});

@@ -29,6 +29,7 @@ import {
   isDeviceId,
   isRequestToken,
   isUnits,
+  isWeekStart,
   type LabelError,
   type LinkError,
   type LocationChanges,
@@ -147,6 +148,7 @@ import {
 } from "./schedule.ts";
 import type { SitesService } from "./sites.ts";
 import { AccessEnded, type SyncService } from "./sync.ts";
+import { readDraftConfirm, type WeekDraftsService } from "./week-draft.ts";
 import {
   readNewWorkOrder,
   readWorkOrderChanges,
@@ -781,6 +783,8 @@ export function createApp({
     /** Without it, the request routes don't exist. */
     requests?: RequestsService;
     requestSuggestions?: ReturnType<typeof createRequestSuggestions>;
+    /** Without it, the Draft week routes don't exist. */
+    weekDrafts?: WeekDraftsService;
     /** Without it, the nameplate reading routes don't exist. */
     nameplate?: NameplateService;
   };
@@ -813,6 +817,7 @@ export function createApp({
     documents,
     requests,
     requestSuggestions,
+    weekDrafts,
     nameplate,
   } = services;
 
@@ -2001,6 +2006,61 @@ export function createApp({
       if ("error" in result)
         return c.json(result, result.error === "role_refused" ? 403 : 404);
       return c.json(result);
+    });
+  }
+
+  if (weekDrafts) {
+    const draftPath = "/api/sites/:siteId/weeks/:weekStart/draft";
+    const draftRequest = async (c: Context) => {
+      const who = await identify(c);
+      if (!who.ok) return { answer: deny(c, who.error, 401) };
+      const { siteId, weekStart } = c.req.param();
+      if (!siteId || !UUID.test(siteId))
+        return { answer: c.json({ error: "not_found" }, 404) };
+      if (!isWeekStart(weekStart))
+        return { answer: c.json({ error: "bad_request" }, 400) };
+      return {
+        personId: who.identity.person_id,
+        siteId: siteId.toLowerCase(),
+        weekStart,
+      };
+    };
+    const draftError = (c: Context, error: "not_found" | "role_refused") =>
+      c.json({ error }, error === "role_refused" ? 403 : 404);
+
+    app.get(draftPath, async (c) => {
+      const req = await draftRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await weekDrafts.available(req.personId, req.siteId);
+      return "error" in result ? draftError(c, result.error) : c.json(result);
+    });
+
+    app.post(draftPath, async (c) => {
+      const req = await draftRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await weekDrafts.draft(
+        req.personId,
+        req.siteId,
+        req.weekStart,
+      );
+      return "error" in result ? draftError(c, result.error) : c.json(result);
+    });
+
+    app.post(`${draftPath}/confirm`, async (c) => {
+      const req = await draftRequest(c);
+      if ("answer" in req) return req.answer;
+      const placements = readDraftConfirm(await readBody(c));
+      if (!placements) return c.json({ error: "bad_request" }, 400);
+      const result = await weekDrafts.confirm(
+        req.personId,
+        req.siteId,
+        req.weekStart,
+        placements,
+      );
+      if (!("error" in result)) return c.json(result);
+      return result.error === "draft_invalid"
+        ? c.json(result, 409)
+        : draftError(c, result.error);
     });
   }
 

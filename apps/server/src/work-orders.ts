@@ -334,7 +334,7 @@ async function lateTimeOf(db: Db, id: string): Promise<LateTime[]> {
     .filter((l): l is LateTime => l !== null);
 }
 
-function refusal(err: unknown): WorkOrderError | null {
+export function refusal(err: unknown): WorkOrderError | null {
   if (!(err instanceof pg.DatabaseError) || err.code !== "P0001") return null;
   return isWorkOrderRefusal(err.message) ? { error: err.message } : null;
 }
@@ -754,6 +754,76 @@ function stored(
 
 const PLAN_KEYS: readonly string[] = planFields;
 
+/**
+ * An edit of a work order's fields or plan, the one path for `PATCH
+ * /api/work-orders/:id` and a confirmed Draft week (#175): the fields need
+ * editWorkOrders, the plan planWorkOrders, and WO rule 7's day and shift.
+ */
+export async function applyWorkOrderUpdate(
+  tx: ActorTx,
+  personId: string,
+  id: string,
+  changes: WorkOrderChanges & PlanChanges,
+): Promise<{ row: WorkOrderRow } | WorkOrderError> {
+  const problem = workOrderFieldsProblem(changes);
+  if (problem) return { error: "invalid", ...problem };
+  const found = await tx.client.query(
+    `SELECT ${COLUMNS} FROM work_order w JOIN site s ON s.id = w.site_id
+     WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
+     FOR NO KEY UPDATE OF w`,
+    [personId, id],
+  );
+  if (!found.rows[0]) return { error: "not_found" };
+  const current = toRow(found.rows[0]);
+  const held = await rolesAt(tx.client, personId, current.site_id);
+  if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+  const plans = Object.keys(changes).some((k) => PLAN_KEYS.includes(k));
+  const edits = Object.keys(changes).some((k) => !PLAN_KEYS.includes(k));
+  if (
+    (edits && !mayDo(held, "editWorkOrders")) ||
+    (plans && !mayDo(held, "planWorkOrders"))
+  )
+    return { error: "role_refused" };
+  if (isLocked(current.status)) return { error: "work_order_locked" };
+  if (plans) {
+    const plan = planProblem(
+      { ...planOf(current), ...changes },
+      current.status,
+    );
+    if (plan === "needs_schedule")
+      return { error: "work_order_needs_schedule" };
+    if (plan === "schedule_incomplete")
+      return { error: "work_order_schedule_incomplete" };
+    if (plan === "lead_twice") return { error: "work_order_lead_twice" };
+    if (plan !== null) return { error: "bad_request" };
+  }
+  const next = Object.fromEntries(
+    Object.entries(stored(changes)).filter(
+      ([field, value]) =>
+        !isDeepStrictEqual(current[field as keyof WorkOrder], value ?? null),
+    ),
+  );
+  if (Object.keys(next).length === 0) return { row: current };
+  if ("assignee_ids" in next)
+    next.assignee_ids = JSON.stringify(next.assignee_ids);
+  await actAs(tx, held, edits ? "editWorkOrders" : "planWorkOrders");
+  await updateRecord(tx, "work_order", id, next);
+  return { row: await readRow(tx.client, id) };
+}
+
+/** Every work order at the site, newest first. */
+export async function workOrdersAt(
+  db: Db,
+  siteId: string,
+): Promise<WorkOrder[]> {
+  const orders = await db.query(
+    `SELECT ${COLUMNS} FROM work_order w WHERE w.site_id = $1
+     ORDER BY w.created_at DESC, w.id`,
+    [siteId],
+  );
+  return orders.rows.map((r) => toOrder(toRow(r)));
+}
+
 export function createWorkOrdersService({
   pool,
   now = Date.now,
@@ -851,11 +921,6 @@ export function createWorkOrdersService({
     async list(personId, siteId) {
       if (!(await readableSite(pool, personId, siteId)))
         return { error: "not_found" };
-      const orders = await pool.query(
-        `SELECT ${COLUMNS} FROM work_order w WHERE w.site_id = $1
-         ORDER BY w.created_at DESC, w.id`,
-        [siteId],
-      );
       const subTypes = await pool.query(
         `SELECT t.id, t.organisation_id, t.work_type, t.name, t.deleted_at
          FROM work_sub_type t JOIN site s ON s.organisation_id = t.organisation_id
@@ -863,7 +928,7 @@ export function createWorkOrdersService({
         [siteId],
       );
       return {
-        work_orders: orders.rows.map((r) => toOrder(toRow(r))),
+        work_orders: await workOrdersAt(pool, siteId),
         sub_types: subTypes.rows
           .map(workSubTypeOf)
           .filter((t): t is WorkSubType => t !== null),
@@ -970,57 +1035,9 @@ export function createWorkOrdersService({
     },
 
     async update(personId, id, changes) {
-      const problem = workOrderFieldsProblem(changes);
-      if (problem) return { error: "invalid", ...problem };
       return write(personId, async (tx) => {
-        const found = await tx.client.query(
-          `SELECT ${COLUMNS} FROM work_order w JOIN site s ON s.id = w.site_id
-           WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
-           FOR NO KEY UPDATE OF w`,
-          [personId, id],
-        );
-        if (!found.rows[0]) return { error: "not_found" as const };
-        const current = toRow(found.rows[0]);
-        const held = await rolesAt(tx.client, personId, current.site_id);
-        if (!mayDo(held, "readSiteRecords"))
-          return { error: "not_found" as const };
-        const plans = Object.keys(changes).some((k) => PLAN_KEYS.includes(k));
-        const edits = Object.keys(changes).some((k) => !PLAN_KEYS.includes(k));
-        if (
-          (edits && !mayDo(held, "editWorkOrders")) ||
-          (plans && !mayDo(held, "planWorkOrders"))
-        )
-          return { error: "role_refused" as const };
-        if (isLocked(current.status))
-          return { error: "work_order_locked" as const };
-        if (plans) {
-          const plan = planProblem(
-            { ...planOf(current), ...changes },
-            current.status,
-          );
-          if (plan === "needs_schedule")
-            return { error: "work_order_needs_schedule" as const };
-          if (plan === "schedule_incomplete")
-            return { error: "work_order_schedule_incomplete" as const };
-          if (plan === "lead_twice")
-            return { error: "work_order_lead_twice" as const };
-          if (plan !== null) return { error: "bad_request" as const };
-        }
-        const next = Object.fromEntries(
-          Object.entries(stored(changes)).filter(
-            ([field, value]) =>
-              !isDeepStrictEqual(
-                current[field as keyof WorkOrder],
-                value ?? null,
-              ),
-          ),
-        );
-        if (Object.keys(next).length === 0) return readDetail(tx.client, id);
-        if ("assignee_ids" in next)
-          next.assignee_ids = JSON.stringify(next.assignee_ids);
-        await actAs(tx, held, edits ? "editWorkOrders" : "planWorkOrders");
-        await updateRecord(tx, "work_order", id, next);
-        return readDetail(tx.client, id);
+        const updated = await applyWorkOrderUpdate(tx, personId, id, changes);
+        return "error" in updated ? updated : readDetail(tx.client, id);
       });
     },
 
