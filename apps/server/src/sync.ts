@@ -2368,6 +2368,7 @@ export function createSyncService({
         WHERE ch.site_id = $1 AND ch.person_id = ${params.person} AND ch.sync_txid >= $2::xid8
           AND ($3::bigint IS NULL OR ch.sync_seq > $3::bigint)
           AND hum_refusal_target(ch) IS NOT NULL`);
+    // i18n-ignore: SQL keyword
     return `${parts.join("\nUNION ALL\n")}\nORDER BY sync_seq LIMIT $4`;
   })();
 

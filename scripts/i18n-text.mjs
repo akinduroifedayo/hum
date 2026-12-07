@@ -29,11 +29,8 @@ export const SURFACES = [
   { dir: "packages/labels/src", surface: "server" },
 ];
 
-// Generated drawings, not words.
-const SKIP_FILES = new Set([
-  "packages/session/src/asset-type-icons.ts",
-  "packages/session/src/asset-type-drawings.ts",
-]);
+// Generated icon outlines, not words.
+const SKIP_FILES = new Set(["packages/session/src/asset-type-icons.ts"]);
 
 // JSX props that carry words. Any other prop (className, href, kind, ...) is
 // code, so its string is left alone.
@@ -89,10 +86,9 @@ export function isWords(text, shown = false) {
   const shape = value.replace(/\{\}/g, "x1");
   if (shown)
     return (
-      /[A-Za-z]/.test(value) &&
-      !SHOWN_CODE.some((pattern) => pattern.test(shape))
+      /\p{L}/u.test(value) && !SHOWN_CODE.some((pattern) => pattern.test(shape))
     );
-  if (!/[A-Za-z]{2,}/.test(value)) return false;
+  if (!/\p{L}{2,}/u.test(value)) return false;
   if (CODE_TEXT.some((pattern) => pattern.test(shape))) return false;
   if (CODE_TOKEN.some((pattern) => pattern.test(shape))) return false;
   const tokens = shape.split(/\s+/);
@@ -125,6 +121,7 @@ function calleeName(call) {
 }
 
 function propName(name) {
+  if (ts.isComputedPropertyName(name)) return stringOf(name.expression) ?? "";
   if (
     ts.isIdentifier(name) ||
     ts.isStringLiteral(name) ||
@@ -149,8 +146,33 @@ function isCodeCall(call, argument) {
   return CODE_CALL.test(name);
 }
 
+// Type-only wrappers (`as const`, `satisfies`, `!`, parentheses) that leave a
+// string where it was.
+function isWrapper(node) {
+  return (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isTypeAssertionExpression(node) ||
+    ts.isNonNullExpression(node)
+  );
+}
+
+function outermost(node) {
+  let at = node;
+  while (isWrapper(at.parent)) at = at.parent;
+  return at;
+}
+
+function innermost(node) {
+  let at = node;
+  while (isWrapper(at)) at = at.expression;
+  return at;
+}
+
 // Whether the string at `node` sits where code, not a person, reads it.
-function isCodePlace(node) {
+function isCodePlace(literal) {
+  const node = outermost(literal);
   const parent = node.parent;
   if (
     ts.isImportDeclaration(parent) ||
@@ -228,7 +250,7 @@ function isCodePlace(node) {
 
 function literalIn(initializer) {
   return ts.isJsxExpression(initializer) && initializer.expression
-    ? initializer.expression
+    ? innermost(initializer.expression)
     : initializer;
 }
 
@@ -255,7 +277,7 @@ function isShownPlace(source, node) {
   if (COPY_FILE.test(source.fileName)) return true;
   let at = node;
   while (
-    ts.isParenthesizedExpression(at.parent) ||
+    isWrapper(at.parent) ||
     (ts.isConditionalExpression(at.parent) && at.parent.condition !== at) ||
     (ts.isBinaryExpression(at.parent) &&
       [
@@ -274,7 +296,7 @@ function isShownPlace(source, node) {
   if (ts.isPropertyAssignment(parent) && parent.initializer === at)
     return TEXT_PROP.test(propName(parent.name));
   if (ts.isCallExpression(parent) && calleeName(parent) === "join")
-    return /[a-z]/.test(stringOf(at) ?? "");
+    return /\p{L}/u.test(stringOf(innermost(at)) ?? "");
   return false;
 }
 
@@ -304,7 +326,7 @@ export function textNodes(source) {
   const found = [];
   const visit = (node) => {
     if (ts.isJsxText(node)) {
-      if (/[A-Za-z]/.test(node.text) && !ignored(source, node))
+      if (/\p{L}/u.test(node.text) && !ignored(source, node))
         found.push({ node, text: node.text });
       return;
     }

@@ -153,3 +153,23 @@ test("in a shown place only links and code-shaped tokens are not words", () => {
     ["A"],
   );
 });
+
+test("type wrappers, computed keys, capital joiners and any script keep their place", () => {
+  assert.deepEqual(
+    texts(
+      `const a = <><button aria-label={"OK" as const}>{"Go" as const}</button><input type={"submit" as const} value="Send maintenance request" /><b aria-label="Sí">是</b></>;`,
+    ),
+    ["OK", "Go", "Send maintenance request", "Sí", "是"],
+  );
+  assert.deepEqual(
+    texts(
+      `const x = { title: "ready" as const }; const y = { ["label"]: "ready" }; const z = { label: "next" satisfies string }; const d = days.join(" OR " as const);`,
+      "a.ts",
+    ),
+    ["ready", "ready", "next", "OR"],
+  );
+  assert.deepEqual(
+    texts(`if (kind === ("On hold" as const)) go();`, "a.ts"),
+    [],
+  );
+});
