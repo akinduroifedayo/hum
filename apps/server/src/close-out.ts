@@ -8,6 +8,7 @@ import {
   type CloseOutSettingError,
   type CloseOutSettingInput,
   type CloseOutState,
+  checklistGate,
   closeOutChangesProblem,
   closeOutCommandAction,
   closeOutMissing,
@@ -36,6 +37,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { checklistStateOf } from "./checklists.ts";
 import { crewsOf } from "./schedule.ts";
 import { holdsOf, timeOf } from "./work-order-time.ts";
 
@@ -321,7 +323,7 @@ export async function applyCloseOutCommand(
 
 /**
  * What a work order still needs before Complete or Close, judged on
- * everything Hum holds now (WO rules 10 and 11).
+ * everything Hum holds now (WO rules 10, 11 and 22).
  */
 export async function closeOutStateOf(
   db: Db,
@@ -338,6 +340,7 @@ export async function closeOutStateOf(
     closeOut: await readCloseOut(db, workOrderId),
     rule: closeOutRuleFor(setting, order.work_type),
     workedMs: sheet.worked_ms,
+    checklist: checklistGate(await checklistStateOf(db, workOrderId)),
   });
 }
 

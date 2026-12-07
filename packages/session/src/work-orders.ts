@@ -1,3 +1,4 @@
+import type { ChecklistStepField, ChecklistStepProblem } from "./checklist.ts";
 import {
   type CloseOut,
   closeOutOf,
@@ -111,6 +112,8 @@ export interface WorkOrder extends WorkOrderPlan {
   /** The readiness checks that apply, met or not (#159); none is Ready. */
   readiness: ReadinessCheck[];
   follow_up_of?: string | null;
+  /** The checklist step it was raised from, on the work order it follows up (#171). */
+  follow_up_step_id?: string | null;
   created_by: string;
   created_at: string;
   version: number;
@@ -118,6 +121,7 @@ export interface WorkOrder extends WorkOrderPlan {
 
 export interface NewWorkOrder {
   follow_up_of?: string;
+  follow_up_step_id?: string;
   asset_id: string | null;
   location_id: string;
   title: string;
@@ -226,6 +230,18 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_closeout_confirm_for_invalid",
   "work_order_closeout_invalid",
   "work_order_closeout_kept",
+  // Checklists (#171).
+  "checklist_frozen",
+  "checklist_step_invalid",
+  "checklist_step_removed",
+  "checklist_result_invalid",
+  "checklist_signed_off",
+  "checklist_empty",
+  "checklist_incomplete",
+  "checklist_order_changed",
+  "checklist_template_kept",
+  "checklist_template_retired",
+  "checklist_template_name_taken",
 ] as const;
 export type WorkOrderRefusal = (typeof WORK_ORDER_REFUSALS)[number];
 
@@ -234,6 +250,8 @@ export function isWorkOrderRefusal(value: unknown): value is WorkOrderRefusal {
 }
 
 export type WorkOrderField =
+  | ChecklistStepField
+  | "name"
   | "title"
   | "description"
   | "estimated_hours"
@@ -244,6 +262,7 @@ export type WorkOrderField =
   | "remedy"
   | "parts_used";
 export type WorkOrderProblem =
+  | ChecklistStepProblem
   | "blank"
   | "too_long"
   | "not_hours"
@@ -398,6 +417,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     finish_by: finish,
     readiness: readinessOf(row.readiness),
     follow_up_of: id(row.follow_up_of),
+    follow_up_step_id: id(row.follow_up_step_id),
     ...workOrderPlanOf(row),
     created_by: createdBy,
     created_at: createdAt,

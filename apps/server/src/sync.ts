@@ -12,6 +12,7 @@ import {
 import {
   type AcceptEffect,
   acceptEffect,
+  CHECKLIST_TABLES,
   type ConflictCommand,
   correctionFor,
   type FlagCommand,
@@ -21,6 +22,8 @@ import {
   type LateReason,
   newAssetDowntimeOf,
   parseAssetCommand,
+  parseChecklistResultInput,
+  parseChecklistSignoffInput,
   parseCloseOutChanges,
   parseCloseOutCommand,
   parseConflictCommand,
@@ -72,6 +75,11 @@ import {
   readNewAsset,
 } from "./assets.ts";
 import type { Identity } from "./auth.ts";
+import {
+  applyChecklistResult,
+  applyChecklistSignoff,
+  workOrderCreateAction,
+} from "./checklists.ts";
 import { applyCloseOutCommand, checkCloseOutEdit } from "./close-out.ts";
 import {
   conflictVisibility,
@@ -396,6 +404,9 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
   "work_order_time",
   // A close-out typed after Close or Cancel waits in review too (#162).
   "work_order_closeout",
+  // A checklist result after the sign-off, Close or Cancel, and a sign-off
+  // after Close or Cancel (#171).
+  ...CHECKLIST_TABLES,
 ]);
 
 interface RecordCommand {
@@ -693,6 +704,8 @@ export function createSyncService({
   ): Promise<Receipt> {
     if (change.op === "create" && entry.table === "work_order_time")
       return timeEntry(tx, who, change, late);
+    if (change.op === "create" && CHECKLIST_TABLES.includes(entry.table))
+      return checklistEntry(tx, who, entry, change, late);
     if (change.op === "create" && entry.table === "asset_downtime") {
       const input = newAssetDowntimeOf(change.fields);
       if (!input) return refuse(change, "invalid", "downtime_times_invalid");
@@ -722,6 +735,28 @@ export function createSyncService({
       const given =
         entry.table === "work_order" ? await workOrderGiven(tx, change) : {};
       if (given === null) return refuse(change, "invalid", "urgency_invalid");
+      if (entry.table === "work_order") {
+        // A Planner makes any; a person on the work, a step's follow-up (#171).
+        const held = await rolesAt(tx.client, who.person_id, change.site_id);
+        const { follow_up_of, follow_up_step_id } = change.fields;
+        const allowed = await workOrderCreateAction(
+          tx,
+          held,
+          who.person_id,
+          change.site_id,
+          {
+            ...(typeof follow_up_of === "string" ? { follow_up_of } : {}),
+            ...(typeof follow_up_step_id === "string"
+              ? { follow_up_step_id }
+              : {}),
+          },
+        );
+        if ("error" in allowed) return commandRefusal(change, allowed);
+        await actAs(tx, held, allowed.action, {
+          siteId: change.site_id,
+          madeAt: deviceTime(change.made_at),
+        });
+      }
       const created = change.nameplate
         ? await createReviewedAsset(tx, who.person_id, change, proofs)
         : await createRecord(tx, entry.table, {
@@ -826,6 +861,62 @@ export function createSyncService({
       },
     );
     if ("error" in result) return commandRefusal(change, result);
+    return {
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: 1,
+      field_versions: {},
+      conflicts: [],
+    };
+  }
+
+  /**
+   * A checklist result or sign-off from a device (#171, WO rule 22): only
+   * ever added, never a clash, judged by `applyChecklistResult` or
+   * `applyChecklistSignoff`. One that arrives late waited in the review
+   * queue; `late` is an accepted one. Otherwise a refusal shows on the phone
+   * as Needs review.
+   */
+  async function checklistEntry(
+    tx: ActorTx,
+    who: Identity,
+    entry: SyncedTable,
+    change: Change,
+    late: boolean,
+  ): Promise<Receipt> {
+    const { work_order_id, ...rest } = change.fields;
+    if (typeof work_order_id !== "string" || !UUID_TEXT.test(work_order_id))
+      return refuse(change, "invalid", "bad_request");
+    const options = {
+      siteId: change.site_id,
+      madeAt: deviceTime(change.made_at),
+      offline: change.made_offline === true,
+      late,
+    };
+    const workOrderId = work_order_id.toLowerCase();
+    let result: { error: string } | object;
+    if (entry.table === "checklist_result") {
+      const input = parseChecklistResultInput(rest);
+      if (!input || !UUID_TEXT.test(input.step_id))
+        return refuse(change, "invalid", "bad_request");
+      result = await applyChecklistResult(
+        tx,
+        who.person_id,
+        { ...input, id: change.record_id, work_order_id: workOrderId },
+        options,
+      );
+    } else {
+      const input = parseChecklistSignoffInput(rest);
+      if (!input) return refuse(change, "invalid", "bad_request");
+      result = await applyChecklistSignoff(
+        tx,
+        who.person_id,
+        { ...input, id: change.record_id, work_order_id: workOrderId },
+        options,
+      );
+    }
+    if ("error" in result)
+      return commandRefusal(change, result as WorkOrderCommandError);
     return {
       change_id: change.change_id,
       outcome: "applied",
@@ -1001,7 +1092,15 @@ export function createSyncService({
     table: string,
     id: string,
   ): Promise<Pick<RecordFields, "version" | "field_versions">> {
-    if (!tables.has(table)) return { version: 0, field_versions: {} };
+    const entry = tables.get(table);
+    if (!entry) return { version: 0, field_versions: {} };
+    if ("addOnly" in entry && entry.addOnly) {
+      const kept = await tx.client.query(
+        `SELECT 1 FROM ${ident(table)} WHERE id = $1`,
+        [id],
+      );
+      return { version: (kept.rowCount ?? 0) > 0 ? 1 : 0, field_versions: {} };
+    }
     const found = await tx.client.query<
       Pick<RecordFields, "version" | "field_versions">
     >(`SELECT version, field_versions FROM ${ident(table)} WHERE id = $1`, [
@@ -1440,7 +1539,8 @@ export function createSyncService({
       // A close-out's edits and its confirms alike (#162).
       entry.table === "work_order_closeout"
         ? change.record_id
-        : entry.table === "work_order_time" &&
+        : (entry.table === "work_order_time" ||
+              CHECKLIST_TABLES.includes(entry.table)) &&
             change.op === "create" &&
             typeof change.fields.work_order_id === "string" &&
             UUID_TEXT.test(change.fields.work_order_id)
@@ -1458,6 +1558,18 @@ export function createSyncService({
       const locked = order.rows[0];
       if (locked?.status === "closed" || locked?.status === "cancelled")
         return { reason: locked.status, at: locked.status_since };
+      // A result that reaches Hum after the sign-off (WO rule 22); a replay
+      // of a result Hum already holds is answered by its authority.
+      if (entry.table === "checklist_result" && locked) {
+        const signed = await tx.client.query<{ created_at: Date }>(
+          `SELECT o.created_at FROM checklist_signoff o
+           WHERE o.work_order_id = $1
+             AND NOT EXISTS (SELECT 1 FROM checklist_result r WHERE r.id = $2)`,
+          [orderId, change.record_id],
+        );
+        const at = signed.rows[0]?.created_at;
+        if (at) return { reason: "signed_off", at };
+      }
     }
     if (!(await queuedBeforeAccessEnded(tx, who, change, author))) return null;
     return { reason: "access_ended", at: await accessEndedAt(tx, who) };
@@ -1655,7 +1767,11 @@ export function createSyncService({
       );
       return order.rows[0]?.status ?? null;
     }
-    if (entry.table !== "work_order_time") return lifecycleOf(record);
+    if (
+      entry.table !== "work_order_time" &&
+      !CHECKLIST_TABLES.includes(entry.table)
+    )
+      return lifecycleOf(record);
     const orderId = sent.fields.work_order_id;
     if (typeof orderId !== "string" || !UUID_TEXT.test(orderId)) return null;
     const order = await tx.client.query<{ status: string }>(
@@ -1888,7 +2004,8 @@ export function createSyncService({
       return refuse(decision, "not_allowed", "author_not_allowed");
     if (effect === "reopen_then_apply") {
       const orderId =
-        entry.table === "work_order_time"
+        entry.table === "work_order_time" ||
+        CHECKLIST_TABLES.includes(entry.table)
           ? String(sent.fields.work_order_id)
           : conflict.record_id;
       const reopened = await reopenForLateEntry(

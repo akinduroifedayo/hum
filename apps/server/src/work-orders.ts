@@ -84,6 +84,11 @@ import {
 } from "./access.ts";
 import { createDowntimeService } from "./asset-downtime.ts";
 import {
+  type ChecklistsService,
+  createChecklistsService,
+  workOrderCreateAction,
+} from "./checklists.ts";
+import {
   AUTO_CLOSE_ACTOR,
   applyCloseOutCommand,
   applyCloseOutEdit,
@@ -116,6 +121,8 @@ import {
 
 export interface WorkOrdersService extends ScheduleService, WeekLockService {
   downtime: ReturnType<typeof createDowntimeService>;
+  /** Checklists: building, templates, results and the sign-off (#171). */
+  checklists: ChecklistsService;
   list(
     personId: string,
     siteId: string,
@@ -229,7 +236,7 @@ const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.status, w.status_since, w.urgency, w.priority, w.priority_overridden,
   w.target_from, w.finish_by, w.lead_id, w.assignee_ids, w.crew_id,
   w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id, w.scheduled_start_time,
-  w.readiness, w.follow_up_of, w.created_by, w.created_at, w.version, w.field_versions`;
+  w.readiness, w.follow_up_of, w.follow_up_step_id, w.created_by, w.created_at, w.version, w.field_versions`;
 
 const EVENT_COLUMNS = `e.id, e.site_id, e.work_order_id, e.kind, e.from_status,
   e.to_status, e.from_priority, e.to_priority, e.reason, e.role, e.company_role,
@@ -337,6 +344,14 @@ async function lateTimeOf(db: Db, id: string): Promise<LateTime[]> {
       }),
     )
     .filter((l): l is LateTime => l !== null);
+}
+
+class CreateRefused extends Error {
+  readonly refusal: WorkOrderError;
+  constructor(refusal: WorkOrderError) {
+    super(refusal.error);
+    this.refusal = refusal;
+  }
 }
 
 export function refusal(err: unknown): WorkOrderError | null {
@@ -732,6 +747,9 @@ export async function insertWorkOrder(
     asset_id: input.asset_id,
     location_id: input.location_id,
     ...(input.follow_up_of ? { follow_up_of: input.follow_up_of } : {}),
+    ...(input.follow_up_step_id
+      ? { follow_up_step_id: input.follow_up_step_id }
+      : {}),
     status: "approved",
     urgency: input.urgency,
     ...given,
@@ -890,6 +908,7 @@ export function createWorkOrdersService({
       site_id: siteId,
       asset_id: input.asset_id,
       follow_up_of: input.follow_up_of ?? null,
+      follow_up_step_id: input.follow_up_step_id ?? null,
       ...(input.asset_id === null ? { location_id: input.location_id } : {}),
       urgency: input.urgency,
       ...stored(fieldsOf(input)),
@@ -938,6 +957,7 @@ export function createWorkOrdersService({
     ...createScheduleService({ pool }),
     ...createWeekLockService({ pool }),
     downtime: createDowntimeService(pool),
+    checklists: createChecklistsService({ pool }),
 
     async list(personId, siteId) {
       if (!(await readableSite(pool, personId, siteId)))
@@ -1013,7 +1033,12 @@ export function createWorkOrdersService({
     async create(personId, siteId, input) {
       const held = await readableSite(pool, personId, siteId);
       if (!held) return { error: "not_found" };
-      if (!mayDo(held, "planWorkOrders")) return { error: "role_refused" };
+      // A Planner, or a person on the work raising a step's follow-up (#171).
+      if (
+        !mayDo(held, "planWorkOrders") &&
+        !(input.follow_up_step_id && mayDo(held, "startAndCompleteWork"))
+      )
+        return { error: "role_refused" };
       const problem = workOrderFieldsProblem(fieldsOf(input));
       if (problem) return { error: "invalid", ...problem };
       const reason = input.override && moveReasonProblem(input.override.reason);
@@ -1038,7 +1063,15 @@ export function createWorkOrdersService({
       if (!locationId) return { error: "bad_request" };
       try {
         return await write(personId, async (tx) => {
-          await actAs(tx, held, "planWorkOrders");
+          const allowed = await workOrderCreateAction(
+            tx,
+            held,
+            personId,
+            siteId,
+            input,
+          );
+          if ("error" in allowed) throw new CreateRefused(allowed);
+          await actAs(tx, held, allowed.action);
           const made = await insertWorkOrder(tx, personId, siteId, {
             ...input,
             location_id: locationId,
@@ -1049,6 +1082,7 @@ export function createWorkOrdersService({
           };
         });
       } catch (err) {
+        if (err instanceof CreateRefused) return err.refusal;
         if (input.id && isIdTaken(err))
           return earlierCreate(personId, siteId, input);
         throw err;
@@ -1266,6 +1300,7 @@ const lower = (v: string | null | undefined) => (v ? v.toLowerCase() : null);
 const CREATE_KEYS = [
   "id",
   "follow_up_of",
+  "follow_up_step_id",
   "asset_id",
   "location_id",
   "urgency",
@@ -1296,7 +1331,7 @@ export function readNewWorkOrder(
   )
     return { error: "bad_request" };
   const { id, asset_id, location_id, title, work_type, sub_type_id } = body;
-  const { follow_up_of } = body;
+  const { follow_up_of, follow_up_step_id } = body;
   const { description, estimated_hours, urgency } = body;
   const override = readOverride(body.override);
   if (
@@ -1304,6 +1339,8 @@ export function readNewWorkOrder(
     override === null ||
     !optionalId(id) ||
     !optionalId(follow_up_of) ||
+    !optionalId(follow_up_step_id) ||
+    (follow_up_step_id && !follow_up_of) ||
     !optionalId(asset_id) ||
     !optionalId(location_id) ||
     (!asset_id && !location_id) ||
@@ -1317,6 +1354,9 @@ export function readNewWorkOrder(
   return {
     ...(id ? { id: id.toLowerCase() } : {}),
     ...(follow_up_of ? { follow_up_of: follow_up_of.toLowerCase() } : {}),
+    ...(follow_up_step_id
+      ? { follow_up_step_id: follow_up_step_id.toLowerCase() }
+      : {}),
     asset_id: lower(asset_id),
     location_id: lower(location_id),
     title,

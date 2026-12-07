@@ -1,3 +1,4 @@
+import type { ChecklistGate } from "./checklist.ts";
 import { isObject } from "./parse.ts";
 import { type Action, can, type Role } from "./roles.ts";
 import { mayWorkOn, type SiteCrew, type WorkOrderPlan } from "./schedule.ts";
@@ -629,25 +630,28 @@ export interface CloseOutState {
   /** A typed field is required and no one has confirmed the close-out. */
   unconfirmed: boolean;
   ready: boolean;
+  /** Required checklist steps with no result, and the first, for "Complete" to link to. */
+  checklist: ChecklistGate;
 }
 
 /**
- * What a work order still needs before Complete or Close (WO rules 10 and
- * 11): each required field filled (an explicit "No parts used" counts, an
- * empty field never does; time worked is the time people logged), and a
- * close-out with typed fields confirmed. No checklist exists yet (#171), so
- * a required checklist never holds Complete back.
+ * What a work order still needs before Complete or Close (WO rules 10, 11
+ * and 22): each required field filled (an explicit "No parts used" counts,
+ * an empty field never does; time worked is the time people logged), a
+ * close-out with typed fields confirmed, and every required checklist step
+ * with a result, whatever the work type's fields (`checklistGate` from
+ * `checklistState`; none given is a work order with no checklist).
  */
 export function closeOutMissing({
   closeOut,
   rule,
   workedMs,
-  checklistDone = true,
+  checklist = NO_CHECKLIST,
 }: {
   closeOut: CloseOutValues | null;
   rule: CloseOutRule;
   workedMs: number;
-  checklistDone?: boolean;
+  checklist?: ChecklistGate;
 }): CloseOutState {
   const filled: Record<CloseOutField, boolean> = {
     problem: closeOut?.problem != null,
@@ -655,10 +659,10 @@ export function closeOutMissing({
     remedy: closeOut?.remedy != null,
     parts: closeOut?.parts_used != null,
     time: workedMs > 0,
-    checklist: checklistDone,
+    checklist: checklist.required_left === 0,
   };
   const missing = closeOutFields.filter(
-    (f) => rule.required.includes(f) && !filled[f],
+    (f) => (rule.required.includes(f) || f === "checklist") && !filled[f],
   );
   const confirmed =
     closeOut !== null &&
@@ -666,8 +670,18 @@ export function closeOutMissing({
     (closeOut as CloseOut).confirmed_at !== null;
   const unconfirmed =
     rule.required.some((f) => TYPED.includes(f)) && !confirmed;
-  return { missing, unconfirmed, ready: missing.length === 0 && !unconfirmed };
+  return {
+    missing,
+    unconfirmed,
+    ready: missing.length === 0 && !unconfirmed,
+    checklist,
+  };
 }
+
+const NO_CHECKLIST: ChecklistGate = {
+  required_left: 0,
+  first_missing_step_id: null,
+};
 
 // Confirming.
 

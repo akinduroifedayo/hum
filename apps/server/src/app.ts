@@ -41,11 +41,15 @@ import {
   type MediaRefusal,
   type NameplateError,
   newAssetDowntimeOf,
+  newStepFields,
   normalisePassword,
   type PeopleError,
   parseAddPersonRequest,
   parseAssetCommand,
   parseAuditFilter,
+  parseChecklistResultInput,
+  parseChecklistSignoffInput,
+  parseChecklistStepChanges,
   parseCloseOutChanges,
   parseCloseOutCommand,
   parseCloseOutSettingInput,
@@ -117,6 +121,7 @@ import {
 } from "./assets.ts";
 import type { AuditService } from "./audit.ts";
 import type { AuthService, Identity } from "./auth.ts";
+import { type ChecklistError, readTemplateChanges } from "./checklists.ts";
 import type { ConflictsService } from "./conflicts.ts";
 import {
   type DocumentsService,
@@ -1599,6 +1604,203 @@ export function createApp({
           ? workOrderError(c, result)
           : c.json(result.detail);
       });
+
+    // Checklists (#171; WO rule 22). A Planner builds the steps and the
+    // site's templates; results and the sign-off come from phones through
+    // sync, or here, through the same authority.
+    const checklistError = (c: Context, error: ChecklistError) =>
+      error.error === "wrong_site"
+        ? c.json({ error: "not_found" }, 404)
+        : workOrderError(c, error);
+    const checklistAnswer = <T extends object>(
+      c: Context,
+      result: T | ChecklistError,
+      status: 200 | 201 = 200,
+    ) =>
+      "error" in result
+        ? checklistError(c, result as ChecklistError)
+        : c.json(result, status);
+    const stepParam = (c: Context): string | null => {
+      const id = c.req.param("stepId") ?? "";
+      return UUID.test(id) ? id.toLowerCase() : null;
+    };
+
+    app.get("/api/work-orders/:id/checklist", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.read(req.personId, req.id),
+      );
+    });
+
+    app.post("/api/work-orders/:id/checklist/steps", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const changes = parseChecklistStepChanges(await readBody(c));
+      const fields = changes && newStepFields(changes);
+      if (!fields) return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.addStep(req.personId, req.id, fields),
+        201,
+      );
+    });
+
+    app.patch("/api/work-orders/:id/checklist/steps/:stepId", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const stepId = stepParam(c);
+      if (!stepId) return workOrderError(c, { error: "not_found" });
+      const changes = parseChecklistStepChanges(await readBody(c));
+      if (!changes || Object.keys(changes).length === 0)
+        return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.editStep(
+          req.personId,
+          req.id,
+          stepId,
+          changes,
+        ),
+      );
+    });
+
+    app.post(
+      "/api/work-orders/:id/checklist/steps/:stepId/remove",
+      async (c) => {
+        const req = await workOrderRequest(c, "id");
+        if ("answer" in req) return req.answer;
+        const stepId = stepParam(c);
+        if (!stepId) return workOrderError(c, { error: "not_found" });
+        return checklistAnswer(
+          c,
+          await workOrders.checklists.removeStep(req.personId, req.id, stepId),
+        );
+      },
+    );
+
+    app.put("/api/work-orders/:id/checklist/order", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const order =
+        isObject(body) && Object.keys(body).length === 1 ? body.order : null;
+      if (
+        !Array.isArray(order) ||
+        !order.every((s) => typeof s === "string" && UUID.test(s))
+      )
+        return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.reorder(
+          req.personId,
+          req.id,
+          order.map((s: string) => s.toLowerCase()),
+        ),
+      );
+    });
+
+    app.post("/api/work-orders/:id/checklist/results", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const { id, ...rest } = isObject(body) ? body : {};
+      const input = parseChecklistResultInput(rest);
+      if (typeof id !== "string" || !UUID.test(id) || !input)
+        return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.record(req.personId, req.id, {
+          ...input,
+          id: id.toLowerCase(),
+        }),
+        201,
+      );
+    });
+
+    app.post("/api/work-orders/:id/checklist/sign-off", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const { id, ...rest } = isObject(body) ? body : {};
+      const input = parseChecklistSignoffInput(rest);
+      if (typeof id !== "string" || !UUID.test(id) || !input)
+        return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.signOff(req.personId, req.id, {
+          ...input,
+          id: id.toLowerCase(),
+        }),
+        201,
+      );
+    });
+
+    app.post("/api/work-orders/:id/checklist/template", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      if (
+        !isObject(body) ||
+        Object.keys(body).length !== 1 ||
+        typeof body.name !== "string"
+      )
+        return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.saveTemplate(
+          req.personId,
+          req.id,
+          body.name,
+        ),
+        201,
+      );
+    });
+
+    app.post("/api/work-orders/:id/checklist/apply-template", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const templateId =
+        isObject(body) && Object.keys(body).length === 1
+          ? body.template_id
+          : null;
+      if (typeof templateId !== "string" || !UUID.test(templateId))
+        return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.applyTemplate(
+          req.personId,
+          req.id,
+          templateId.toLowerCase(),
+        ),
+      );
+    });
+
+    app.get("/api/sites/:siteId/checklist-templates", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.templates(req.personId, req.id),
+      );
+    });
+
+    app.patch("/api/checklist-templates/:id", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const changes = readTemplateChanges(await readBody(c));
+      if (!changes) return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.changeTemplate(
+          req.personId,
+          req.id,
+          changes,
+        ),
+      );
+    });
 
     app.get("/api/sites/:siteId/close-out-settings", async (c) => {
       const req = await workOrderRequest(c, "siteId");
