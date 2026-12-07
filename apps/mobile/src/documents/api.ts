@@ -12,9 +12,17 @@ import {
   type DocumentUpload,
   documentOwnerKinds,
   documentSources,
+  type InstructionFile,
+  type InstructionRow,
+  type InstructionState,
   isDocumentRefusal,
+  isRole,
+  type KeptDocumentFile,
   type MediaParts,
   type OwnerDocuments,
+  type PhoneDocuments,
+  type VersionRef,
+  type WaitingVersion,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import {
@@ -173,6 +181,89 @@ export function parseDocumentDetail(body: unknown): DocumentDetail {
     }),
     powers: powersOf(v.powers),
     max_file_bytes: count(v.max_file_bytes),
+  };
+}
+
+function instructionFileOf(value: unknown): InstructionFile {
+  const approval = object(value).approval;
+  return {
+    ...fileOf(value),
+    approval: nullable(approval, (a) => {
+      const v = object(a);
+      const role = text(v.role);
+      if (!isRole(role)) throw new BadAnswer();
+      return { at: text(v.at), by_name: text(v.by_name), role };
+    }),
+  };
+}
+
+function versionRefOf(value: unknown): VersionRef {
+  const v = object(value);
+  return { version_id: text(v.version_id), number: count(v.number) };
+}
+
+function waitingOf(value: unknown): WaitingVersion {
+  return { ...versionRefOf(value), approve: flag(object(value).approve) };
+}
+
+function instructionStateOf(value: unknown): InstructionState {
+  const v = object(value);
+  if (v.kind === "issued")
+    return {
+      kind: "issued",
+      issued: instructionFileOf(v.issued),
+      waiting: nullable(v.waiting, waitingOf),
+    };
+  if (v.kind === "unapproved")
+    return { kind: "unapproved", waiting: waitingOf(v.waiting) };
+  throw new BadAnswer();
+}
+
+function instructionRowOf(value: unknown): InstructionRow {
+  const v = object(value);
+  return {
+    id: text(v.id),
+    title: text(v.title),
+    safety: flag(v.safety),
+    archived_at: nullable(v.archived_at, text),
+    state: instructionStateOf(v.state),
+    open: instructionFileOf(v.open),
+    use_newest: nullable(v.use_newest, versionRefOf),
+    status: list(v.status, text),
+  };
+}
+
+function keptFileOf(value: unknown): KeptDocumentFile {
+  const v = object(value);
+  const digest = text(v.digest);
+  if (!/^[0-9a-f]{64}$/.test(digest)) throw new BadAnswer();
+  return {
+    version_id: text(v.version_id),
+    document_id: text(v.document_id),
+    file_name: text(v.file_name),
+    mime_type: text(v.mime_type),
+    byte_size: count(v.byte_size),
+    digest,
+  };
+}
+
+/** `GET /api/phone-documents`; throws on anything else. */
+export function parsePhoneDocuments(body: unknown): PhoneDocuments {
+  const v = object(body);
+  return {
+    work_orders: list(v.work_orders, (w) => {
+      const order = object(w);
+      const view = object(order.view);
+      return {
+        work_order_id: text(order.work_order_id),
+        site_id: text(order.site_id),
+        view: {
+          instructions: list(view.instructions, instructionRowOf),
+          groups: list(view.groups, groupOf),
+        },
+      };
+    }),
+    keep: list(v.keep, keptFileOf),
   };
 }
 
