@@ -163,7 +163,7 @@ async function workPhoto(siteId: string, asset: string, upload = true) {
   const pushed = await call(as("Technician"), "POST", "/api/sync/push", {
     changes: [change],
   });
-  assert.equal(pushed.body.receipts[0].outcome, "applied");
+  assert.equal(pushed.body.receipts[0]?.outcome, "applied");
   if (upload)
     for (const [i, part] of parts.entries())
       await call(as("Technician"), "PUT", `/api/media/${id}/parts/${i}`, part, {
@@ -297,9 +297,11 @@ describe("picking the main photo (#298)", () => {
       .filter((field) => field !== undefined)
       .reverse();
     assert.equal(shown.length, 3, "a repeat writes nothing");
-    assert.match(shown[0].after, /^Work photo on WO-\d+ Seal leak at pump$/);
-    assert.equal(shown[1].after, "Nameplate photo, version 1");
-    assert.equal(shown[2].before, "Nameplate photo, version 1");
+    const [first, changedPhoto, removed] = shown;
+    assert.ok(first && changedPhoto && removed);
+    assert.match(first.after, /^Work photo on WO-\d+ Seal leak at pump$/);
+    assert.equal(changedPhoto.after, "Nameplate photo, version 1");
+    assert.equal(removed.before, "Nameplate photo, version 1");
     assertWordsOnly(
       shown.flatMap((f) => [
         { where: "asset", field: f.name, value: f.before },
@@ -449,9 +451,11 @@ describe("picking the main photo (#298)", () => {
       planner.body.photos.map((p) => p.photo),
       [plate.photo, work.photo],
     );
-    assert.equal(planner.body.photos[0].title, "Nameplate photo");
-    assert.equal(planner.body.photos[0].number, 1);
-    assert.match(planner.body.photos[1].code ?? "", /^WO-\d+$/);
+    const [nameplate, job] = planner.body.photos;
+    assert.ok(nameplate && job);
+    assert.equal(nameplate.title, "Nameplate photo");
+    assert.equal(nameplate.number, 1);
+    assert.match(job.code ?? "", /^WO-\d+$/);
     assert.equal(planner.body.may_edit, true);
     assert.equal(planner.body.main_photo, null);
     const tech = await call(as("Technician"), "GET", photos);
