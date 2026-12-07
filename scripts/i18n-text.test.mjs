@@ -287,6 +287,18 @@ test("input spread captions follow nested branches and the last effective props"
   assert.deepEqual(texts(code), ["send", "go", "retry"]);
 });
 
+test("type and value stay paired through inline spread branches", () => {
+  const code = `
+    const a = <input {...(ready ? { type: "button", value: t("web.button.send") } : { type: "text", value: "typed" })} />;
+    const b = <input type="text" value="typed" {...(ready && { type: "button", value: "send" })} />;
+    const c = <input {...{ [typeProp]: "button" }} value="go" />;
+    const d = <input {...{ ["type" as const]: "button", ["value" as const]: "retry" }} />;
+    const e = <input type="text" value="typed" {...(ready ? undefined : null)} />;
+    const f = <input type={ready ? "text" : "email"} value="typed" />;
+  `;
+  assert.deepEqual(texts(code), ["send", "go", "retry"]);
+});
+
 test("only actual comments with a reason can suppress text", () => {
   const code = `
     // i18n-ignore-file: no file-wide suppression

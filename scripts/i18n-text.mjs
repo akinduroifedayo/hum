@@ -131,7 +131,10 @@ function calleeName(call) {
 }
 
 function propName(name) {
-  if (ts.isComputedPropertyName(name)) return stringOf(name.expression) ?? "";
+  if (ts.isComputedPropertyName(name)) {
+    const expression = innermost(name.expression);
+    return ts.isStringLiteralLike(expression) ? expression.text : "";
+  }
   if (ts.isPrivateIdentifier(name)) return name.text.slice(1);
   if (ts.isIdentifier(name) || ts.isStringLiteral(name)) return name.text;
   return "";
@@ -265,51 +268,87 @@ function literalIn(initializer) {
 
 const inputValues = new WeakMap();
 
-// The last prop that provides a key wins. Undefined means no key, and null
-// means a spread whose properties aren't visible to this file's scanner.
-function effectiveProps(properties, key, candidates) {
-  let values = [undefined];
+// Keep type and value together through a spread branch. Across unrelated
+// expressions the scanner conservatively keeps every possible pair.
+function inputVariants(properties, variants, candidates) {
   for (const prop of properties) {
-    let next;
     if (ts.isJsxSpreadAttribute(prop) || ts.isSpreadAssignment(prop)) {
-      next = spreadProps(prop.expression, key, candidates);
-    } else if (prop.name && propName(prop.name) === key) {
-      candidates?.add(prop);
-      next = [prop];
-    } else {
+      variants = spreadVariants(prop.expression, variants, candidates);
       continue;
     }
-    values = [
-      ...new Set(
-        next.flatMap((value) => (value === undefined ? values : [value])),
-      ),
-    ];
+    if (!prop.name) continue;
+    const name = propName(prop.name);
+    if (name === "type") {
+      variants = variants.map((variant) => ({ ...variant, type: prop }));
+    } else if (name === "value") {
+      candidates.add(prop);
+      variants = variants.map((variant) => ({ ...variant, value: prop }));
+    } else if (!name && ts.isComputedPropertyName(prop.name)) {
+      candidates.add(prop);
+      variants = variants.flatMap((variant) => [
+        variant,
+        { ...variant, type: prop },
+        { ...variant, value: prop },
+      ]);
+    }
+    variants = uniqueVariants(variants);
   }
-  return values;
+  return variants;
 }
 
-function spreadProps(expression, key, candidates) {
+function uniqueVariants(variants) {
+  const byType = new Map();
+  return variants.filter(({ type, value }) => {
+    if (!byType.has(type)) byType.set(type, new Set());
+    const seen = byType.get(type);
+    if (seen.has(value)) return false;
+    seen.add(value);
+    return true;
+  });
+}
+
+function spreadVariants(expression, variants, candidates) {
   const spread = innermost(expression);
   if (ts.isObjectLiteralExpression(spread))
-    return effectiveProps(spread.properties, key, candidates);
+    return inputVariants(spread.properties, variants, candidates);
   if (ts.isConditionalExpression(spread))
-    return [
-      ...spreadProps(spread.whenTrue, key, candidates),
-      ...spreadProps(spread.whenFalse, key, candidates),
-    ];
+    return uniqueVariants([
+      ...spreadVariants(spread.whenTrue, variants, candidates),
+      ...spreadVariants(spread.whenFalse, variants, candidates),
+    ]);
   if (ts.isBinaryExpression(spread)) {
     switch (spread.operatorToken.kind) {
       case ts.SyntaxKind.BarBarToken:
       case ts.SyntaxKind.QuestionQuestionToken:
-        return [
-          ...spreadProps(spread.left, key, candidates),
-          ...spreadProps(spread.right, key, candidates),
-        ];
+        return uniqueVariants([
+          ...spreadVariants(spread.left, variants, candidates),
+          ...spreadVariants(spread.right, variants, candidates),
+        ]);
       case ts.SyntaxKind.AmpersandAmpersandToken:
-        return [undefined, ...spreadProps(spread.right, key, candidates)];
+        return uniqueVariants([
+          ...variants,
+          ...spreadVariants(spread.right, variants, candidates),
+        ]);
     }
   }
-  return [null, undefined];
+  if (
+    ts.isLiteralExpression(spread) ||
+    ts.isArrayLiteralExpression(spread) ||
+    ts.isVoidExpression(spread) ||
+    [
+      ts.SyntaxKind.TrueKeyword,
+      ts.SyntaxKind.FalseKeyword,
+      ts.SyntaxKind.NullKeyword,
+    ].includes(spread.kind) ||
+    (ts.isIdentifier(spread) && spread.text === "undefined")
+  )
+    return variants;
+
+  // Opaque spreads may override the type or leave every prop as it was.
+  return uniqueVariants([
+    ...variants,
+    ...variants.map((variant) => ({ ...variant, type: null })),
+  ]);
 }
 
 function mayBeButton(type) {
@@ -317,20 +356,39 @@ function mayBeButton(type) {
   if (type === null) return true;
   const initializer = type.initializer;
   if (!initializer) return !ts.isJsxAttribute(type);
-  const value = innermost(literalIn(initializer));
+  return buttonType(
+    innermost(literalIn(initializer)),
+    ts.isJsxAttribute(type) && ts.isStringLiteral(initializer),
+  );
+}
+
+function buttonType(value, attribute = false) {
+  if (ts.isConditionalExpression(value))
+    return (
+      buttonType(innermost(value.whenTrue)) ||
+      buttonType(innermost(value.whenFalse))
+    );
   if (!ts.isStringLiteral(value) && !ts.isNoSubstitutionTemplateLiteral(value))
-    return true;
-  const text =
-    ts.isJsxAttribute(type) && value === initializer
-      ? value.text.replace(/&#(x[0-9a-f]+|[0-9]+);/gi, (entity, digits) => {
-          const hex = digits[0].toLowerCase() === "x";
-          const code = Number.parseInt(
-            hex ? digits.slice(1) : digits,
-            hex ? 16 : 10,
-          );
-          return code < 128 ? String.fromCharCode(code) : entity;
-        })
-      : value.text;
+    return !(
+      ts.isLiteralExpression(value) ||
+      ts.isVoidExpression(value) ||
+      [
+        ts.SyntaxKind.TrueKeyword,
+        ts.SyntaxKind.FalseKeyword,
+        ts.SyntaxKind.NullKeyword,
+      ].includes(value.kind) ||
+      (ts.isIdentifier(value) && value.text === "undefined")
+    );
+  const text = attribute
+    ? value.text.replace(/&#(x[0-9a-f]+|[0-9]+);/gi, (entity, digits) => {
+        const hex = digits[0].toLowerCase() === "x";
+        const code = Number.parseInt(
+          hex ? digits.slice(1) : digits,
+          hex ? 16 : 10,
+        );
+        return code < 128 ? String.fromCharCode(code) : entity;
+      })
+    : value.text;
   return ["submit", "button", "reset"].includes(text.toLowerCase());
 }
 
@@ -343,7 +401,7 @@ function inputValueShown(node) {
   const parent = initializer.parent;
   if (
     (!ts.isJsxAttribute(parent) && !ts.isPropertyAssignment(parent)) ||
-    propName(parent.name) !== "value" ||
+    (ts.isJsxAttribute(parent) && propName(parent.name) !== "value") ||
     parent.initializer !== initializer
   )
     return undefined;
@@ -353,11 +411,12 @@ function inputValueShown(node) {
   if (attributes?.parent.tagName?.getText() !== "input") return undefined;
   if (!inputValues.has(attributes)) {
     const candidates = new Set();
-    const values = effectiveProps(attributes.properties, "value", candidates);
-    const button = effectiveProps(attributes.properties, "type").some(
-      mayBeButton,
+    const variants = inputVariants(attributes.properties, [{}], candidates);
+    const shown = new Set(
+      variants
+        .filter(({ type }) => mayBeButton(type))
+        .map(({ value }) => value),
     );
-    const shown = new Set(button ? values : []);
     inputValues.set(attributes, { candidates, shown });
   }
   const { candidates, shown } = inputValues.get(attributes);
