@@ -2,7 +2,6 @@ import {
   type AssetCommand,
   type AssetMoveTarget,
   type AssetRow,
-  type AssetState,
   assetReasonProblem,
   assetStateLabels,
   criticalityLevel,
@@ -25,15 +24,8 @@ import { criticalityCopy, lifecycleCopy as words } from "../assets-copy.ts";
 import { draftOrigin, scoreInfo } from "../criticality-model.ts";
 import { labelsCopy as labelWords } from "../labels-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
-import type { IconId } from "../shell-model.ts";
+import { stateIcon } from "./AssetStatePill.tsx";
 import type { Assets } from "./useAssets.ts";
-
-export const stateIcon: Record<AssetState, IconId> = {
-  in_service: "power",
-  out_of_service: "pause",
-  in_storage: "cube",
-  retired: "archive",
-};
 
 export function AssetDialogs({
   assets,

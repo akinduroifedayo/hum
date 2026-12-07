@@ -195,7 +195,6 @@ export const conflictsCopy = {
   choiceReceived: (name: string) => `${name}’s choice reaches Hum`,
   editReceived: (name: string) => `${name}’s edit reaches Hum`,
   editHeld: "Held here. Nothing applied.",
-  retired: "Retired",
   reasonCount: (count: number, max: number) => `${count} / ${max}`,
   noteHelp: (name: string) =>
     `${name}’s edit is kept on the asset as a note, with their name and time.`,

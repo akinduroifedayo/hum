@@ -194,6 +194,9 @@
   font-size: 12px;
   line-height: 16px;
 }
+.asset-state.is-retired {
+  color: var(--text-secondary);
+}
 .asset-state svg {
   color: var(--text-muted);
 }

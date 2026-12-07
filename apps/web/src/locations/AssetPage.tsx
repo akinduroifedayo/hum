@@ -1,6 +1,5 @@
 import {
   type AssetRow,
-  type AssetState,
   type AssetType,
   assetFieldsOf,
   assetStateLabels,
@@ -41,8 +40,8 @@ import {
   RailTabs,
   RetiredBanner,
 } from "./AssetActivity.tsx";
-import { stateIcon } from "./AssetDialogs.tsx";
 import { AssetPicture, type PhotoStatus } from "./AssetPicture.tsx";
+import { AssetStatePill } from "./AssetStatePill.tsx";
 import { type MainPhotoAccess, MainPhotoDialog } from "./MainPhotoDialog.tsx";
 import type { Assets } from "./useAssets.ts";
 
@@ -53,15 +52,6 @@ const dateText = (value: string, timeZone = "UTC") =>
     year: "numeric",
     timeZone,
   }).format(new Date(value));
-
-function State({ state }: { state: AssetState }) {
-  return (
-    <span className="asset-state">
-      <Icon id={stateIcon[state]} size={13} />
-      {assetStateLabels[state]}
-    </span>
-  );
-}
 
 export function CritChip({
   answers,
@@ -347,7 +337,7 @@ export function AssetPage({
         <Toast message={photoToast} onDone={clearPhotoToast} />
         <ul className="at-chips asset-chips">
           <li>
-            <State state={row.state} />
+            <AssetStatePill state={row.state} />
           </li>
           {row.downtime?.restarted_at === null ? (
             <li>
@@ -646,7 +636,7 @@ export function AssetRail({
                   : undefined
               }
             >
-              <State state={detail?.state ?? asset.state} />
+              <AssetStatePill state={detail?.state ?? asset.state} />
             </Value>
             <Value
               label={criticalityCopy.criticality}

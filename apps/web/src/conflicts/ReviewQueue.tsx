@@ -7,6 +7,7 @@ import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { ChipMenu, MenuOption } from "../audit/AuditTrailPage.tsx";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
+import { AssetStatePill } from "../locations/AssetStatePill.tsx";
 import {
   acceptLabel,
   acceptsAsNote,
@@ -386,7 +387,7 @@ export function ReviewSheet({
             ) : null}
             <span className="inbox-name">{record}</span>
             {item.record?.state === "retired" ? (
-              <span className="review-retired">{copy.retired}</span>
+              <AssetStatePill state="retired" />
             ) : null}
           </span>
           {path ? <span className="inbox-meta">{path}</span> : null}
