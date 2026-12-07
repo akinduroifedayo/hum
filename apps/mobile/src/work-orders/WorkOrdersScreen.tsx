@@ -114,6 +114,7 @@ import {
   sheetLayout,
   titleWordMinScale,
 } from "../shell/layout.ts";
+import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import {
   HumText,
   Press,
@@ -709,7 +710,6 @@ function WorkOrderPage({
   onSettle: (itemId: string) => void;
 }) {
   const { colors, platform, fontScale, reduceMotion } = useShell();
-  const bottomInset = useBottomInset();
   const status = useShellStatus();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
@@ -746,14 +746,15 @@ function WorkOrderPage({
     }, ms);
   };
   const scroll = useRef<ScrollViewInstance>(null);
-  const view = useRef({ height: 0, offset: 0, attachments: 0 });
+  const view = useRef({ height: 0, offset: 0, attachments: 0, clear: 0 });
   /** Scrolls a message in the attachments section fully clear of the pinned bar. */
   const reveal = (y: number, height: number) => {
     const bottom = view.current.attachments + y + height + spacing.lg;
-    const visible = view.current.offset + view.current.height;
-    if (bottom > visible)
+    // The bar and its fade float over the scroll view's end.
+    const shown = view.current.height - view.current.clear;
+    if (bottom > view.current.offset + shown)
       scroll.current?.scrollTo({
-        y: bottom - view.current.height,
+        y: bottom - shown,
         animated: !reduceMotion,
       });
   };
@@ -1082,6 +1083,91 @@ function WorkOrderPage({
     if (result.ok) onMessage(words.markedMet(readinessCheckLabels[check]));
   };
 
+  const bar = barHidden ? null : large ? (
+    // Large text keeps one full-width action pinned; Activity and the
+    // consequence lines sit in the scroll by what they explain.
+    <PinnedActionBar style={styles.footerStacked}>
+      {pinned === "resume" && holdPanel ? (
+        <PinnedAction
+          label={words.resumeWork}
+          accessibilityLabel={`${words.resumeWork}. ${holdPanel.resumeConsequence}`}
+          onPress={handleResume}
+        />
+      ) : pinned === "reopen" ? (
+        <PinnedAction label={words.reopenAction} onPress={openReopen} />
+      ) : pinned === "start" ? (
+        <PinnedAction label={words.startWork} onPress={handleTodayStart} />
+      ) : (
+        <PinnedAction
+          label={words.changeStatus}
+          onPress={() => setStep({ kind: "sheet" })}
+        />
+      )}
+    </PinnedActionBar>
+  ) : (
+    <PinnedActionBar style={styles.footer}>
+      {showActivity ? (
+        <ActivityLink
+          label={activityTabLabel(activity)}
+          iconOnly={platform === "android"}
+          onPress={openActivity}
+        />
+      ) : null}
+      {pinned === "resume" && holdPanel ? (
+        <View style={styles.fill}>
+          <Press
+            label={`${words.resumeWork}. ${holdPanel.resumeConsequence}`}
+            onPress={handleResume}
+            style={{
+              minHeight: 56,
+              borderRadius: 12,
+              backgroundColor: colors.ctaPrimaryBg,
+              alignItems: "center",
+              justifyContent: "center",
+              paddingHorizontal: spacing.md,
+            }}
+          >
+            <HumText
+              type="body-large"
+              color={colors.ctaPrimaryFg}
+              style={styles.strong}
+            >
+              {words.resumeWork}
+            </HumText>
+          </Press>
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            style={{ marginTop: 4, textAlign: "center" }}
+          >
+            {holdPanel.resumeConsequence}
+          </HumText>
+        </View>
+      ) : pinned === "reopen" ? (
+        <View style={styles.fill}>
+          <PrimaryButton label={words.reopenAction} onPress={openReopen} />
+        </View>
+      ) : pinned === "start" ? (
+        <View style={styles.fill}>
+          <PrimaryButton label={words.startWork} onPress={handleTodayStart} />
+          <HumText type="meta" color={colors.textSecondary}>
+            {words.startWorkNote(code)}
+          </HumText>
+          <TextButton
+            label={words.changeStatus}
+            onPress={() => setStep({ kind: "sheet" })}
+          />
+        </View>
+      ) : pinned === "status" ? (
+        <View style={styles.fill}>
+          <PrimaryButton
+            label={words.changeStatus}
+            onPress={() => setStep({ kind: "sheet" })}
+          />
+        </View>
+      ) : null}
+    </PinnedActionBar>
+  );
   return (
     <Modal
       animationType="slide"
@@ -1119,343 +1205,246 @@ function WorkOrderPage({
             ) : undefined
           }
         />
-        <ScrollView
-          ref={scroll}
-          style={[styles.fill, platform === "android" && styles.clipDetail]}
-          contentContainerStyle={[
-            styles.body,
-            { paddingBottom: spacing["3xl"] },
-          ]}
-          scrollEventThrottle={64}
-          onLayout={(e) => {
-            view.current.height = e.nativeEvent.layout.height;
-          }}
-          onScroll={(e) => {
-            view.current.offset = e.nativeEvent.contentOffset.y;
-          }}
-        >
-          {step.kind === "activity" && data.audit ? (
-            <ActivityPanel
-              activity={activity}
-              access={data.audit}
-              name={order.title}
-              code={order.code}
-              noteOf={(entry) =>
-                activityNote(entry.action, humGave(order, events))
-              }
-            />
-          ) : (
-            <>
-              <View style={styles.titleBlock}>
-                <View style={styles.metaRow}>
-                  {order.code === null ? (
-                    <HumText type="meta" color={colors.textMuted}>
-                      {unbroken(code)}
-                    </HumText>
-                  ) : (
-                    <RecordTag code={unbroken(code)} />
-                  )}
-                  <HumText
-                    type="meta"
-                    color={colors.textSecondary}
-                    style={styles.shrink}
-                  >
-                    {typeLine}
-                  </HumText>
-                  <SyncTag order={order} />
-                </View>
-                <RecordTitle text={order.title} />
-                <WorkAssetPlate data={data} assetId={order.asset_id}>
-                  <HumText
-                    type="body"
-                    color={colors.textSecondary}
-                    style={styles.shrink}
-                  >
-                    {unbroken(
-                      `${placeIn(data, order)} · ${priorityMeta(order, data.timeZone)}`,
-                    )}
-                  </HumText>
-                </WorkAssetPlate>
-                {source ? (
-                  <TextButton
-                    align="start"
-                    label={`${words.followUpOf(codeOf(source), source.title)} · ${workOrderStatusLabels[source.status]}`}
-                    onPress={() => onOpen({ kind: "page", id: source.id })}
+        <PinnedBarScope bar={bar}>
+          {(clearance) => {
+            view.current.clear = clearance ?? 0;
+            return (
+              <ScrollView
+                ref={scroll}
+                style={[
+                  styles.fill,
+                  platform === "android" && styles.clipDetail,
+                ]}
+                contentContainerStyle={[
+                  styles.body,
+                  { paddingBottom: clearance ?? spacing["3xl"] },
+                ]}
+                scrollEventThrottle={64}
+                onLayout={(e) => {
+                  view.current.height = e.nativeEvent.layout.height;
+                }}
+                onScroll={(e) => {
+                  view.current.offset = e.nativeEvent.contentOffset.y;
+                }}
+              >
+                {step.kind === "activity" && data.audit ? (
+                  <ActivityPanel
+                    activity={activity}
+                    access={data.audit}
+                    name={order.title}
+                    code={order.code}
+                    noteOf={(entry) =>
+                      activityNote(entry.action, humGave(order, events))
+                    }
                   />
-                ) : null}
-              </View>
-              {order.sync === "saved_on_device" ? (
-                <HumText type="body" color={colors.amberText}>
-                  {words.noSignal}
-                </HumText>
-              ) : null}
-              {refused.card ? (
-                <RefusedCard
-                  card={refused.card}
-                  onDiscard={() => data.discard(order)}
-                  onSettle={onSettle}
-                />
-              ) : null}
-              <ReviewBanner
-                table="work_order"
-                review={refused.banner}
-                late={data.late("work_order", order.id)}
-                onSettle={onSettle}
-              />
-              {undoBanner ? (
-                <PhoneHoldUndoBar
-                  text={undoBanner.text}
-                  onUndo={handleUndoHold}
-                  onDismiss={() => setUndoBanner(null)}
-                />
-              ) : null}
-              {startError ? <FieldError>{startError}</FieldError> : null}
-              {holdPanel ? <PhoneHoldPanel panel={holdPanel} /> : null}
-              {large && pinned === "resume" && holdPanel ? (
-                <HumText type="body" color={colors.textSecondary}>
-                  {holdPanel.resumeConsequence}
-                </HumText>
-              ) : null}
-              <StatusCard
-                order={order}
-                events={events}
-                timeZone={data.timeZone}
-              />
-              {data.closeOut && closing ? (
-                <CloseOutBlock
-                  closeOut={data.closeOut}
-                  order={order}
-                  {...closing}
-                  events={events}
-                  timeZone={data.timeZone}
-                  onContinue={() => setStep({ kind: "closeOut" })}
-                  onConfirmFor={(who) => setStep({ kind: "confirmFor", who })}
-                />
-              ) : null}
-              {large && pinned === "start" ? (
-                <View>
-                  <HumText type="body" color={colors.textSecondary}>
-                    {words.startWorkNote(code)}
-                  </HumText>
-                  <TextButton
-                    align="start"
-                    label={words.changeStatus}
-                    onPress={() => setStep({ kind: "sheet" })}
-                  />
-                </View>
-              ) : null}
-              {large && showActivity ? (
-                <ActivityLink
-                  row
-                  label={activityTabLabel(activity)}
-                  onPress={openActivity}
-                />
-              ) : null}
-              <PhoneTimeStrip
-                strip={timeStrip}
-                startGuarded={startGuarded}
-                onStartTimer={() => handleTimer("start")}
-                onStopTimer={() => handleTimer("stop")}
-                onAddTime={() => setStep({ kind: "manualTime" })}
-              />
-              <ReadinessGroup
-                data={data}
-                order={order}
-                onMarkMet={markMet}
-                onSetBack={(check) => setStep({ kind: "setBack", check })}
-                onChoose={() => setStep({ kind: "checks" })}
-              />
-              <Group title={words.followUps}>
-                {followUps.length ? (
-                  followUps.map((other) => (
-                    <TextButton
-                      key={other.id}
-                      align="start"
-                      label={`${codeOf(other)} · ${other.title} · ${workOrderStatusLabels[other.status]}`}
-                      onPress={() => onOpen({ kind: "page", id: other.id })}
-                    />
-                  ))
                 ) : (
-                  <HumText type="body" color={colors.textSecondary}>
-                    {words.noFollowUps}
-                  </HumText>
+                  <>
+                    <View style={styles.titleBlock}>
+                      <View style={styles.metaRow}>
+                        {order.code === null ? (
+                          <HumText type="meta" color={colors.textMuted}>
+                            {unbroken(code)}
+                          </HumText>
+                        ) : (
+                          <RecordTag code={unbroken(code)} />
+                        )}
+                        <HumText
+                          type="meta"
+                          color={colors.textSecondary}
+                          style={styles.shrink}
+                        >
+                          {typeLine}
+                        </HumText>
+                        <SyncTag order={order} />
+                      </View>
+                      <RecordTitle text={order.title} />
+                      <WorkAssetPlate data={data} assetId={order.asset_id}>
+                        <HumText
+                          type="body"
+                          color={colors.textSecondary}
+                          style={styles.shrink}
+                        >
+                          {unbroken(
+                            `${placeIn(data, order)} · ${priorityMeta(order, data.timeZone)}`,
+                          )}
+                        </HumText>
+                      </WorkAssetPlate>
+                      {source ? (
+                        <TextButton
+                          align="start"
+                          label={`${words.followUpOf(codeOf(source), source.title)} · ${workOrderStatusLabels[source.status]}`}
+                          onPress={() =>
+                            onOpen({ kind: "page", id: source.id })
+                          }
+                        />
+                      ) : null}
+                    </View>
+                    {order.sync === "saved_on_device" ? (
+                      <HumText type="body" color={colors.amberText}>
+                        {words.noSignal}
+                      </HumText>
+                    ) : null}
+                    {refused.card ? (
+                      <RefusedCard
+                        card={refused.card}
+                        onDiscard={() => data.discard(order)}
+                        onSettle={onSettle}
+                      />
+                    ) : null}
+                    <ReviewBanner
+                      table="work_order"
+                      review={refused.banner}
+                      late={data.late("work_order", order.id)}
+                      onSettle={onSettle}
+                    />
+                    {undoBanner ? (
+                      <PhoneHoldUndoBar
+                        text={undoBanner.text}
+                        onUndo={handleUndoHold}
+                        onDismiss={() => setUndoBanner(null)}
+                      />
+                    ) : null}
+                    {startError ? <FieldError>{startError}</FieldError> : null}
+                    {holdPanel ? <PhoneHoldPanel panel={holdPanel} /> : null}
+                    {large && pinned === "resume" && holdPanel ? (
+                      <HumText type="body" color={colors.textSecondary}>
+                        {holdPanel.resumeConsequence}
+                      </HumText>
+                    ) : null}
+                    <StatusCard
+                      order={order}
+                      events={events}
+                      timeZone={data.timeZone}
+                    />
+                    {data.closeOut && closing ? (
+                      <CloseOutBlock
+                        closeOut={data.closeOut}
+                        order={order}
+                        {...closing}
+                        events={events}
+                        timeZone={data.timeZone}
+                        onContinue={() => setStep({ kind: "closeOut" })}
+                        onConfirmFor={(who) =>
+                          setStep({ kind: "confirmFor", who })
+                        }
+                      />
+                    ) : null}
+                    {large && pinned === "start" ? (
+                      <View>
+                        <HumText type="body" color={colors.textSecondary}>
+                          {words.startWorkNote(code)}
+                        </HumText>
+                        <TextButton
+                          align="start"
+                          label={words.changeStatus}
+                          onPress={() => setStep({ kind: "sheet" })}
+                        />
+                      </View>
+                    ) : null}
+                    {large && showActivity ? (
+                      <ActivityLink
+                        row
+                        label={activityTabLabel(activity)}
+                        onPress={openActivity}
+                      />
+                    ) : null}
+                    <PhoneTimeStrip
+                      strip={timeStrip}
+                      startGuarded={startGuarded}
+                      onStartTimer={() => handleTimer("start")}
+                      onStopTimer={() => handleTimer("stop")}
+                      onAddTime={() => setStep({ kind: "manualTime" })}
+                    />
+                    <ReadinessGroup
+                      data={data}
+                      order={order}
+                      onMarkMet={markMet}
+                      onSetBack={(check) => setStep({ kind: "setBack", check })}
+                      onChoose={() => setStep({ kind: "checks" })}
+                    />
+                    <Group title={words.followUps}>
+                      {followUps.length ? (
+                        followUps.map((other) => (
+                          <TextButton
+                            key={other.id}
+                            align="start"
+                            label={`${codeOf(other)} · ${other.title} · ${workOrderStatusLabels[other.status]}`}
+                            onPress={() =>
+                              onOpen({ kind: "page", id: other.id })
+                            }
+                          />
+                        ))
+                      ) : (
+                        <HumText type="body" color={colors.textSecondary}>
+                          {words.noFollowUps}
+                        </HumText>
+                      )}
+                      {mayPlan && order.status !== "cancelled" ? (
+                        <TextButton
+                          align="start"
+                          label={words.raiseFollowUp}
+                          onPress={() => onOpen({ kind: "new", source: order })}
+                        />
+                      ) : null}
+                    </Group>
+                    {asset ? (
+                      <PhoneWorkOrderDowntime
+                        data={data}
+                        asset={asset}
+                        order={order}
+                        onOpenOrder={(id) => onOpen({ kind: "page", id })}
+                      />
+                    ) : null}
+                    <Group title={words.plan} note={plan.plannerNote}>
+                      <Fact
+                        key="day"
+                        label={words.dayAndShift}
+                        value={plan.dayShift}
+                        sub={plan.hours}
+                        warn={plan.needsDayAndShift}
+                      />
+                      <Fact
+                        key="duration"
+                        label={words.estimatedDuration}
+                        value={plan.duration}
+                      />
+                      <Fact key="lead" label={words.lead} value={plan.lead} />
+                      <Fact
+                        key="with"
+                        label={words.with}
+                        value={plan.with}
+                        sub={plan.ownTime}
+                      />
+                      <Fact
+                        key="place"
+                        label={order.asset_id ? words.asset : words.location}
+                        value={placeIn(data, order)}
+                      />
+                      <Fact
+                        key="problem"
+                        label={words.problem}
+                        value={order.description ?? words.none}
+                      />
+                    </Group>
+                    {data.media ? (
+                      <View
+                        onLayout={(e) => {
+                          view.current.attachments = e.nativeEvent.layout.y;
+                        }}
+                      >
+                        <Attachments
+                          media={data.media}
+                          order={order}
+                          onReveal={reveal}
+                        />
+                      </View>
+                    ) : null}
+                  </>
                 )}
-                {mayPlan && order.status !== "cancelled" ? (
-                  <TextButton
-                    align="start"
-                    label={words.raiseFollowUp}
-                    onPress={() => onOpen({ kind: "new", source: order })}
-                  />
-                ) : null}
-              </Group>
-              {asset ? (
-                <PhoneWorkOrderDowntime
-                  data={data}
-                  asset={asset}
-                  order={order}
-                  onOpenOrder={(id) => onOpen({ kind: "page", id })}
-                />
-              ) : null}
-              <Group title={words.plan} note={plan.plannerNote}>
-                <Fact
-                  key="day"
-                  label={words.dayAndShift}
-                  value={plan.dayShift}
-                  sub={plan.hours}
-                  warn={plan.needsDayAndShift}
-                />
-                <Fact
-                  key="duration"
-                  label={words.estimatedDuration}
-                  value={plan.duration}
-                />
-                <Fact key="lead" label={words.lead} value={plan.lead} />
-                <Fact
-                  key="with"
-                  label={words.with}
-                  value={plan.with}
-                  sub={plan.ownTime}
-                />
-                <Fact
-                  key="place"
-                  label={order.asset_id ? words.asset : words.location}
-                  value={placeIn(data, order)}
-                />
-                <Fact
-                  key="problem"
-                  label={words.problem}
-                  value={order.description ?? words.none}
-                />
-              </Group>
-              {data.media ? (
-                <View
-                  onLayout={(e) => {
-                    view.current.attachments = e.nativeEvent.layout.y;
-                  }}
-                >
-                  <Attachments
-                    media={data.media}
-                    order={order}
-                    onReveal={reveal}
-                  />
-                </View>
-              ) : null}
-            </>
-          )}
-        </ScrollView>
-        {barHidden ? null : large ? (
-          // Large text keeps one full-width action pinned; Activity and the
-          // consequence lines sit in the scroll by what they explain.
-          <View
-            style={[
-              styles.footer,
-              styles.footerStacked,
-              {
-                paddingBottom: bottomInset + spacing.md,
-                borderTopColor: colors.hairline,
-                backgroundColor: colors.canvas,
-              },
-            ]}
-          >
-            {pinned === "resume" && holdPanel ? (
-              <PinnedAction
-                label={words.resumeWork}
-                accessibilityLabel={`${words.resumeWork}. ${holdPanel.resumeConsequence}`}
-                onPress={handleResume}
-              />
-            ) : pinned === "reopen" ? (
-              <PinnedAction label={words.reopenAction} onPress={openReopen} />
-            ) : pinned === "start" ? (
-              <PinnedAction
-                label={words.startWork}
-                onPress={handleTodayStart}
-              />
-            ) : (
-              <PinnedAction
-                label={words.changeStatus}
-                onPress={() => setStep({ kind: "sheet" })}
-              />
-            )}
-          </View>
-        ) : (
-          <View
-            style={[
-              styles.footer,
-              {
-                paddingBottom: bottomInset + spacing.md,
-                borderTopColor: colors.hairline,
-                backgroundColor: colors.canvas,
-              },
-            ]}
-          >
-            {showActivity ? (
-              <ActivityLink
-                label={activityTabLabel(activity)}
-                iconOnly={platform === "android"}
-                onPress={openActivity}
-              />
-            ) : null}
-            {pinned === "resume" && holdPanel ? (
-              <View style={styles.fill}>
-                <Press
-                  label={`${words.resumeWork}. ${holdPanel.resumeConsequence}`}
-                  onPress={handleResume}
-                  style={{
-                    minHeight: 56,
-                    borderRadius: 12,
-                    backgroundColor: colors.ctaPrimaryBg,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    paddingHorizontal: spacing.md,
-                  }}
-                >
-                  <HumText
-                    type="body-large"
-                    color={colors.ctaPrimaryFg}
-                    style={styles.strong}
-                  >
-                    {words.resumeWork}
-                  </HumText>
-                </Press>
-                <HumText
-                  type="meta"
-                  color={colors.textSecondary}
-                  style={{ marginTop: 4, textAlign: "center" }}
-                >
-                  {holdPanel.resumeConsequence}
-                </HumText>
-              </View>
-            ) : pinned === "reopen" ? (
-              <View style={styles.fill}>
-                <PrimaryButton
-                  label={words.reopenAction}
-                  onPress={openReopen}
-                />
-              </View>
-            ) : pinned === "start" ? (
-              <View style={styles.fill}>
-                <PrimaryButton
-                  label={words.startWork}
-                  onPress={handleTodayStart}
-                />
-                <HumText type="meta" color={colors.textSecondary}>
-                  {words.startWorkNote(code)}
-                </HumText>
-                <TextButton
-                  label={words.changeStatus}
-                  onPress={() => setStep({ kind: "sheet" })}
-                />
-              </View>
-            ) : pinned === "status" ? (
-              <View style={styles.fill}>
-                <PrimaryButton
-                  label={words.changeStatus}
-                  onPress={() => setStep({ kind: "sheet" })}
-                />
-              </View>
-            ) : null}
-          </View>
-        )}
+              </ScrollView>
+            );
+          }}
+        </PinnedBarScope>
       </View>
       {step.kind === "sheet" ? (
         <MoveSheet
@@ -2344,7 +2333,6 @@ function ReasonFrame({
 }) {
   const { colors, platform } = useShell();
   const topInset = useTopInset();
-  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const dialog = (
     <KeyboardAvoidingView
@@ -2370,20 +2358,27 @@ function ReasonFrame({
           {title}
         </HumText>
       </View>
-      <View style={styles.reasonViewport}>
-        <ScrollView
-          contentContainerStyle={styles.body}
-          keyboardShouldPersistTaps="handled"
-        >
-          {children}
-        </ScrollView>
-      </View>
-      <View
-        style={[styles.formFooter, { paddingBottom: bottomInset + spacing.md }]}
+      <PinnedBarScope
+        style={styles.reasonViewport}
+        bar={
+          <PinnedActionBar>
+            <PrimaryButton label={act} tone={tone} onPress={onSubmit} />
+            <TextButton label={keep} tone="neutral" onPress={onCancel} />
+          </PinnedActionBar>
+        }
       >
-        <PrimaryButton label={act} tone={tone} onPress={onSubmit} />
-        <TextButton label={keep} tone="neutral" onPress={onCancel} />
-      </View>
+        {(clearance) => (
+          <ScrollView
+            contentContainerStyle={[
+              styles.body,
+              clearance === null ? null : { paddingBottom: clearance },
+            ]}
+            keyboardShouldPersistTaps="handled"
+          >
+            {children}
+          </ScrollView>
+        )}
+      </PinnedBarScope>
     </KeyboardAvoidingView>
   );
   if (!ios) return <View style={StyleSheet.absoluteFill}>{dialog}</View>;
@@ -3845,16 +3840,7 @@ const styles = StyleSheet.create({
   assetWork: { gap: spacing.md },
   inset: { marginHorizontal: screenMargin },
   clipDetail: { overflow: "hidden" },
-  footer: {
-    zIndex: 1,
-    flexShrink: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: screenMargin,
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
+  footer: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   footerStacked: { flexDirection: "column", alignItems: "stretch" },
   scrim: { flex: 1, backgroundColor: shadows.scrim },
   sheet: {
@@ -3873,11 +3859,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   reasonViewport: { flex: 1, overflow: "hidden" },
-  formFooter: {
-    flexShrink: 0,
-    paddingHorizontal: screenMargin,
-    gap: spacing.sm,
-  },
   field: { gap: spacing.unit },
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   input: {
