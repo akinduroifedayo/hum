@@ -265,6 +265,10 @@ export function CloseOutSheet({
     }
     if ("closeout" in result) {
       const found = gapsFromMissing(result.closeout.missing);
+      if (found.length === 0) {
+        setError(words.completeFailed);
+        return false;
+      }
       setTried(true);
       setHubGaps(found);
       const first = gapSummaryOf(found, order.work_type);

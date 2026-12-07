@@ -35,7 +35,7 @@ export function CompleteBar({
   onComplete: () => boolean;
   onButton: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors } = useShell();
   const bottomInset = useBottomInset();
   return (
     <View
@@ -65,11 +65,8 @@ export function CompleteBar({
       </View>
       <SlideTrack code={code} disabled={disabled} onComplete={onComplete} />
       <Press
-        label={
-          platform === "android"
-            ? `${words.completeButton}. ${words.completeA11y(code)}`
-            : words.completeButton
-        }
+        label={words.completeButton}
+        hint={words.completeA11y(code)}
         onPress={disabled ? undefined : onButton}
         state={{ disabled }}
         style={[styles.button, disabled && styles.disabled]}
@@ -114,8 +111,9 @@ function SlideTrack({
       }).start();
   };
   const finish = () => {
-    void notificationAsync(NotificationFeedbackType.Success).catch(() => {});
-    if (!live.current.onComplete()) back();
+    if (live.current.onComplete())
+      void notificationAsync(NotificationFeedbackType.Success).catch(() => {});
+    else back();
   };
   const travel = Math.max(0, width - size.thumbWidth - 2 * size.inset);
 
