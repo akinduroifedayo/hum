@@ -16,6 +16,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { AuditAccess } from "../audit/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
+import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
 import type { Connection } from "../shell/sync.ts";
@@ -40,7 +41,6 @@ import {
   CritChip,
   Fab,
   fabHeight,
-  PinnedBar,
   Section,
   Segments,
   SkeletonRows,
@@ -408,119 +408,125 @@ function ListFrame({
           )
         }
       />
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          ios ? styles.iosBody : styles.androidBody,
-          {
-            paddingBottom:
-              bottomInset +
-              spacing["3xl"] +
-              (showNew ? fabHeight + (ios ? spacing["3xl"] : 0) : 0),
-          },
-        ]}
-      >
-        {ios || !barShowsTitle(platform, fontScale) ? (
-          <View style={[styles.titleBlock, ios ? null : styles.margin]}>
-            <HumText
-              type="large-title"
-              color={colors.textPrimary}
-              accessibilityRole="header"
-            >
-              {title}
-            </HumText>
-            {ios && list && !inArchive ? (
-              <HumText type="body" color={colors.textSecondary}>
-                {list.summary}
-              </HumText>
-            ) : null}
-          </View>
-        ) : null}
-        {banner}
-        {inArchive ? (
-          <HumText
-            type="body"
-            color={colors.textSecondary}
-            style={styles.margin}
-          >
-            {typesScreen.archivedHelp}
-          </HumText>
-        ) : list && !loading ? (
-          <>
-            <View style={ios ? null : styles.margin}>
-              <Segments
-                label={typesScreen.title}
-                stackLarge
-                value={filter}
-                onChange={onFilter}
-                choices={[
-                  {
-                    value: "all",
-                    label: typesScreen.segment(
-                      typesScreen.all,
-                      list.counts.all,
-                    ),
-                  },
-                  {
-                    value: "starter",
-                    label: typesScreen.segment(
-                      typesScreen.starter,
-                      list.counts.starter,
-                    ),
-                  },
-                  {
-                    value: "custom",
-                    label: typesScreen.segment(
-                      typesScreen.custom,
-                      list.counts.custom,
-                    ),
-                  },
-                ]}
+      <PinnedBarScope
+        bar={
+          showNew && ios ? (
+            <PinnedActionBar background={background}>
+              <WideButton
+                label={typesScreen.newType}
+                icon="plus"
+                onPress={() => onNew("")}
               />
-            </View>
-            <SearchField value={query} onChange={onQuery} />
-            {ios ? null : (
-              <HumText
-                type="meta"
-                color={colors.textSecondary}
-                style={[styles.margin, styles.strong]}
-              >
-                {list.summary}
-              </HumText>
-            )}
-            {mayEdit ? null : (
-              <View style={[styles.readOnly, ios ? null : styles.margin]}>
-                <Icon name="lock" size={16} color={colors.textMuted} />
+            </PinnedActionBar>
+          ) : null
+        }
+      >
+        {(clearance) => (
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[
+              ios ? styles.iosBody : styles.androidBody,
+              {
+                paddingBottom:
+                  clearance ??
+                  bottomInset + spacing["3xl"] + (showNew ? fabHeight : 0),
+              },
+            ]}
+          >
+            {ios || !barShowsTitle(platform, fontScale) ? (
+              <View style={[styles.titleBlock, ios ? null : styles.margin]}>
                 <HumText
-                  type="body"
-                  color={colors.textSecondary}
-                  style={styles.fill}
+                  type="large-title"
+                  color={colors.textPrimary}
+                  accessibilityRole="header"
                 >
-                  {typesScreen.readOnly}
+                  {title}
                 </HumText>
+                {ios && list && !inArchive ? (
+                  <HumText type="body" color={colors.textSecondary}>
+                    {list.summary}
+                  </HumText>
+                ) : null}
               </View>
-            )}
-          </>
-        ) : null}
-        {body}
-        {!inArchive && list && list.archived > 0 ? (
-          <Section>
-            <ArchivedLink
-              count={list.archived}
-              onPress={() => onBrowse("archived")}
-            />
-          </Section>
-        ) : null}
-      </ScrollView>
-      {showNew && ios ? (
-        <PinnedBar>
-          <WideButton
-            label={typesScreen.newType}
-            icon="plus"
-            onPress={() => onNew("")}
-          />
-        </PinnedBar>
-      ) : null}
+            ) : null}
+            {banner}
+            {inArchive ? (
+              <HumText
+                type="body"
+                color={colors.textSecondary}
+                style={styles.margin}
+              >
+                {typesScreen.archivedHelp}
+              </HumText>
+            ) : list && !loading ? (
+              <>
+                <View style={ios ? null : styles.margin}>
+                  <Segments
+                    label={typesScreen.title}
+                    stackLarge
+                    value={filter}
+                    onChange={onFilter}
+                    choices={[
+                      {
+                        value: "all",
+                        label: typesScreen.segment(
+                          typesScreen.all,
+                          list.counts.all,
+                        ),
+                      },
+                      {
+                        value: "starter",
+                        label: typesScreen.segment(
+                          typesScreen.starter,
+                          list.counts.starter,
+                        ),
+                      },
+                      {
+                        value: "custom",
+                        label: typesScreen.segment(
+                          typesScreen.custom,
+                          list.counts.custom,
+                        ),
+                      },
+                    ]}
+                  />
+                </View>
+                <SearchField value={query} onChange={onQuery} />
+                {ios ? null : (
+                  <HumText
+                    type="meta"
+                    color={colors.textSecondary}
+                    style={[styles.margin, styles.strong]}
+                  >
+                    {list.summary}
+                  </HumText>
+                )}
+                {mayEdit ? null : (
+                  <View style={[styles.readOnly, ios ? null : styles.margin]}>
+                    <Icon name="lock" size={16} color={colors.textMuted} />
+                    <HumText
+                      type="body"
+                      color={colors.textSecondary}
+                      style={styles.fill}
+                    >
+                      {typesScreen.readOnly}
+                    </HumText>
+                  </View>
+                )}
+              </>
+            ) : null}
+            {body}
+            {!inArchive && list && list.archived > 0 ? (
+              <Section>
+                <ArchivedLink
+                  count={list.archived}
+                  onPress={() => onBrowse("archived")}
+                />
+              </Section>
+            ) : null}
+          </ScrollView>
+        )}
+      </PinnedBarScope>
       {showNew && !ios ? (
         <>
           <View

@@ -643,26 +643,6 @@ export function WideButton({
   );
 }
 
-/** A bar of the bottom of a screen holding one wide button over the home indicator. */
-export function PinnedBar({ children }: { children: ReactNode }) {
-  const { colors } = useShell();
-  const bottomInset = useBottomInset();
-  return (
-    <View
-      style={[
-        styles.pinned,
-        {
-          paddingBottom: Math.max(bottomInset, spacing.lg),
-          backgroundColor: colors.canvas,
-          borderTopColor: colors.hairline,
-        },
-      ]}
-    >
-      {children}
-    </View>
-  );
-}
-
 export interface SheetOption {
   id: string;
   label: string;
@@ -1204,11 +1184,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     alignSelf: "stretch",
-  },
-  pinned: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
   },
   grabber: {
     alignSelf: "center",
