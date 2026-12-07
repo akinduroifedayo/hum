@@ -1,0 +1,997 @@
+import {
+  buildPlannerWeek,
+  capacityRatioText,
+  dayAgendaOf,
+  dayLabel,
+  defaultAgendaDay,
+  excessDeltaText,
+  formatHours,
+  liveCrews,
+  liveShifts,
+  overCapacityText,
+  type PlannerPlaceRef,
+  previewPlacement,
+  shiftHoursLabel,
+  shiftWeek,
+  siteToday,
+  siteWorkers,
+  type WeekGroupedPmTile,
+  weekStartOf,
+  workOrderStatusLabels,
+} from "@hum/session";
+import { radius, spacing } from "@hum/tokens";
+import { useEffect, useMemo, useState } from "react";
+import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { PrimaryButton, TextButton } from "../auth/ui";
+import { useBack } from "../shell/back-handler.ts";
+import { useBottomInset } from "../shell/frame";
+import { Icon } from "../shell/icons";
+import { largeTextScale } from "../shell/layout.ts";
+import { HumText, Press, useShell } from "../shell/ui";
+import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
+import { codeOf, unbroken } from "./model.ts";
+import type { PhoneWorkOrders } from "./WorkOrdersScreen";
+
+export interface PlannerWeekScreenProps {
+  data: PhoneWorkOrders;
+  onClose: () => void;
+  onOpenOrder: (id: string) => void;
+  onMessage: (text: string) => void;
+}
+
+interface PhonePlacementDraft {
+  orderId: string;
+  day: string;
+  shiftId: string;
+  crewId: string;
+  leadId: string;
+}
+
+export function PlannerWeekScreen({
+  data,
+  onClose,
+  onOpenOrder,
+  onMessage,
+}: PlannerWeekScreenProps) {
+  const { colors, platform, fontScale } = useShell();
+  const bottomInset = useBottomInset();
+  const ios = platform === "ios";
+  const large = fontScale >= largeTextScale;
+  const canSchedule = data.may("planWorkOrders");
+
+  const today = useMemo(
+    () => siteToday(new Date(), data.timeZone),
+    [data.timeZone],
+  );
+  const [weekStart, setWeekStart] = useState<string>(() => weekStartOf(today));
+  const [selectedDay, setSelectedDay] = useState<string>(today);
+  const [backlogOpen, setBacklogOpen] = useState(false);
+  const [groupedModal, setGroupedModal] = useState<WeekGroupedPmTile | null>(
+    null,
+  );
+  const [placement, setPlacement] = useState<PhonePlacementDraft | null>(null);
+  const [placeError, setPlaceError] = useState<string | null>(null);
+
+  const assetRefs = useMemo<PlannerPlaceRef[]>(
+    () => data.assets.map((a) => ({ id: a.id, code: a.code, name: a.name })),
+    [data.assets],
+  );
+  const placeRefs = useMemo<PlannerPlaceRef[]>(
+    () => data.places.map((p) => ({ id: p.id, code: p.code, name: p.name })),
+    [data.places],
+  );
+
+  const week = useMemo(
+    () =>
+      buildPlannerWeek({
+        weekStart,
+        orders: data.orders,
+        shifts: data.schedule.shifts,
+        crews: data.schedule.crews,
+        people: data.schedule.people,
+        assets: assetRefs,
+        places: placeRefs,
+      }),
+    [weekStart, data.orders, data.schedule, assetRefs, placeRefs],
+  );
+
+  useEffect(() => {
+    if (!week.days.some((d) => d.day === selectedDay)) {
+      setSelectedDay(defaultAgendaDay(week, today));
+    }
+  }, [week, selectedDay, today]);
+
+  const agenda = useMemo(
+    () => dayAgendaOf(week, selectedDay),
+    [week, selectedDay],
+  );
+
+  const activeShifts = useMemo(
+    () => liveShifts(data.schedule.shifts),
+    [data.schedule.shifts],
+  );
+  const activeCrews = useMemo(
+    () => liveCrews(data.schedule.crews),
+    [data.schedule.crews],
+  );
+  const workers = useMemo(
+    () => siteWorkers(data.schedule.people),
+    [data.schedule.people],
+  );
+
+  useBack(() => {
+    if (placement) {
+      setPlacement(null);
+      setPlaceError(null);
+      return true;
+    }
+    if (groupedModal) {
+      setGroupedModal(null);
+      return true;
+    }
+    if (backlogOpen) {
+      setBacklogOpen(false);
+      return true;
+    }
+    onClose();
+    return true;
+  }, true);
+
+  const placementOrder = placement
+    ? (data.orders.find((o) => o.id === placement.orderId) ?? null)
+    : null;
+
+  const preview = useMemo(() => {
+    if (!placement || !placementOrder) return null;
+    return previewPlacement({
+      order: placementOrder,
+      day: placement.day,
+      shiftId: placement.shiftId || null,
+      crewId: placement.crewId || null,
+      shifts: data.schedule.shifts,
+      crews: data.schedule.crews,
+      orders: data.orders,
+    });
+  }, [placement, placementOrder, data.schedule, data.orders]);
+
+  const openPlace = (orderId: string) => {
+    if (!canSchedule) return;
+    const order = data.orders.find((o) => o.id === orderId);
+    if (!order) return;
+    const crewId = order.crew_id ?? activeCrews[0]?.id ?? "";
+    const crew = activeCrews.find((c) => c.id === crewId);
+    const shiftId =
+      order.scheduled_shift_id ?? crew?.shift_id ?? activeShifts[0]?.id ?? "";
+    setPlaceError(null);
+    setPlacement({
+      orderId,
+      day: order.scheduled_day ?? selectedDay,
+      shiftId,
+      crewId,
+      leadId: order.lead_id ?? "",
+    });
+  };
+
+  const confirmPlacement = () => {
+    if (!placement || !placementOrder || !preview) return;
+    if (!preview.ok) {
+      setPlaceError(preview.message);
+      return;
+    }
+    if (preview.needsPlanFirst) {
+      const moved = data.move(placementOrder.id, {
+        kind: "plan",
+        from: placementOrder.status,
+      });
+      if (!moved.ok) {
+        setPlaceError("Couldn’t save as Planned.");
+        return;
+      }
+      onMessage(`Saved ${codeOf(placementOrder)} as Planned.`);
+      return;
+    }
+    const res = data.plan(
+      placementOrder.id,
+      {
+        lead_id: placement.leadId || null,
+        crew_id: placement.crewId || null,
+        scheduled_day: placement.day,
+        scheduled_shift_id: placement.shiftId,
+      },
+      placementOrder.status === "planned" ? "scheduled" : undefined,
+    );
+    if (!res.ok) {
+      setPlaceError("Couldn’t queue placement.");
+      return;
+    }
+    onMessage(
+      `Scheduled ${codeOf(placementOrder)} for ${dayLabel(placement.day)} · ${preview.shift.name}.`,
+    );
+    setPlacement(null);
+    setBacklogOpen(false);
+  };
+
+  return (
+    <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
+      <ScreenBar
+        kind="screen"
+        title={ios ? null : "Planner’s week"}
+        leading={
+          ios ? (
+            <BarButton
+              label="Work orders"
+              icon="chevron-left"
+              onPress={onClose}
+            />
+          ) : (
+            <BarIcon label="Work orders" icon="arrow-left" onPress={onClose} />
+          )
+        }
+      />
+
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={[
+          styles.body,
+          { paddingBottom: bottomInset + spacing["2xl"] },
+        ]}
+      >
+        <View style={styles.headerBlock}>
+          <HumText type="title-page" color={colors.textPrimary}>
+            Planner’s week
+          </HumText>
+          <HumText type="meta" color={colors.textSecondary}>
+            {data.siteName}
+          </HumText>
+        </View>
+
+        {/* Week stepper */}
+        <View
+          style={[
+            styles.stepper,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.hairlineStrong,
+            },
+          ]}
+        >
+          <Press
+            label="Previous week"
+            onPress={() => setWeekStart((w) => shiftWeek(w, -1))}
+            style={styles.stepBtn}
+          >
+            <Icon name="chevron-left" size={18} color={colors.textPrimary} />
+          </Press>
+          <HumText type="meta" mono color={colors.textPrimary}>
+            {week.rangeLabel}
+          </HumText>
+          <Press
+            label="Next week"
+            onPress={() => setWeekStart((w) => shiftWeek(w, 1))}
+            style={styles.stepBtn}
+          >
+            <Icon name="chevron-right" size={18} color={colors.textPrimary} />
+          </Press>
+        </View>
+
+        {/* 7-day strip */}
+        <View style={[styles.dayStrip, large && styles.dayStripWrap]}>
+          {week.days.map((d) => {
+            const active = d.day === selectedDay;
+            return (
+              <Press
+                key={d.day}
+                label={`${d.label}, ${capacityRatioText(d.plannedHours, d.availableHours)}${d.overloaded ? `, ${overCapacityText(d.excessHours)}` : ""}`}
+                state={{ selected: active }}
+                onPress={() => setSelectedDay(d.day)}
+                style={[
+                  styles.dayCell,
+                  {
+                    backgroundColor: active
+                      ? colors.textPrimary
+                      : colors.surface,
+                    borderColor: active ? colors.textPrimary : colors.hairline,
+                  },
+                ]}
+              >
+                <HumText
+                  type="meta"
+                  color={active ? colors.surface : colors.textSecondary}
+                >
+                  {d.shortWeekday}
+                </HumText>
+                <HumText
+                  type="body"
+                  mono
+                  color={active ? colors.surface : colors.textPrimary}
+                >
+                  {String(d.dayNumber)}
+                </HumText>
+              </Press>
+            );
+          })}
+        </View>
+
+        {/* Selected day overload summary */}
+        <View
+          style={[
+            styles.daySummary,
+            { borderBottomColor: colors.hairline },
+            large && styles.stackGap,
+          ]}
+        >
+          <View>
+            <HumText type="title-section" color={colors.textPrimary}>
+              {agenda.day.label}
+            </HumText>
+            <HumText type="meta" color={colors.textSecondary}>
+              Planned / available
+            </HumText>
+          </View>
+          <View style={large ? undefined : styles.rightAlign}>
+            <HumText type="title-section" mono color={colors.textPrimary}>
+              {capacityRatioText(
+                agenda.day.plannedHours,
+                agenda.day.availableHours,
+              )}
+            </HumText>
+            {agenda.day.overloaded ? (
+              <HumText type="meta" mono color={colors.redlineText}>
+                {`▲ ${overCapacityText(agenda.day.excessHours)}`}
+              </HumText>
+            ) : null}
+          </View>
+        </View>
+
+        {/* Working crews in web grid order */}
+        {agenda.workingCrews.map((crew) => (
+          <View
+            key={crew.rowId}
+            style={[
+              styles.crewCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.hairline,
+              },
+            ]}
+          >
+            <View style={[styles.crewHeader, large && styles.stackGap]}>
+              <View style={styles.fill}>
+                <HumText
+                  type="body"
+                  color={colors.textPrimary}
+                  style={styles.bold}
+                >
+                  {crew.name}
+                </HumText>
+                <HumText type="meta" color={colors.textSecondary}>
+                  {crew.shiftLabel}
+                  {crew.hoursLabel ? ` · ${crew.hoursLabel}` : ""}
+                </HumText>
+              </View>
+              <View style={large ? undefined : styles.rightAlign}>
+                <HumText type="meta" mono color={colors.textPrimary}>
+                  {capacityRatioText(crew.plannedHours, crew.availableHours)}
+                </HumText>
+                {crew.overloaded ? (
+                  <HumText type="meta" mono color={colors.redlineText}>
+                    {`▲ ${excessDeltaText(crew.excessHours)}`}
+                  </HumText>
+                ) : null}
+              </View>
+            </View>
+
+            {crew.tiles.map((tile) =>
+              tile.kind === "pm_group" ? (
+                <Press
+                  key={tile.id}
+                  label={`${tile.assetName}, ${tile.orders.length} PMs grouped, ${formatHours(tile.hours)} hours`}
+                  onPress={() => setGroupedModal(tile)}
+                  style={[
+                    styles.tile,
+                    {
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: colors.focus,
+                    },
+                  ]}
+                >
+                  <View style={styles.tileTop}>
+                    <HumText type="meta" mono color={colors.textPrimary}>
+                      {unbroken(tile.assetCode ?? tile.assetName)}
+                    </HumText>
+                    <HumText type="meta" mono color={colors.textSecondary}>
+                      {`${formatHours(tile.hours)} h`}
+                    </HumText>
+                  </View>
+                  <HumText type="body" color={colors.textPrimary}>
+                    {tile.assetName}
+                  </HumText>
+                  <HumText type="meta" color={colors.focus}>
+                    {`${tile.orders.length} PMs · Grouped`}
+                  </HumText>
+                </Press>
+              ) : (
+                <Press
+                  key={tile.id}
+                  label={`${codeOf(tile.order)}, ${tile.order.title}, ${formatHours(tile.hours)} hours${tile.ready ? "" : `, Not ready: ${tile.unmetLabels.join(", ")}`}`}
+                  onPress={() => onOpenOrder(tile.order.id)}
+                  style={[
+                    styles.tile,
+                    {
+                      backgroundColor: tile.ready
+                        ? colors.surfaceSubtle
+                        : colors.amberBg,
+                      borderColor: tile.ready ? colors.hairline : colors.amber,
+                    },
+                  ]}
+                >
+                  <View style={styles.tileTop}>
+                    <HumText type="meta" mono color={colors.textPrimary}>
+                      {unbroken(codeOf(tile.order))}
+                    </HumText>
+                    <HumText type="meta" mono color={colors.textSecondary}>
+                      {`${formatHours(tile.hours)} h`}
+                    </HumText>
+                  </View>
+                  <HumText type="body" color={colors.textPrimary}>
+                    {tile.order.title}
+                  </HumText>
+                  {!tile.ready ? (
+                    <HumText type="meta" color={colors.amberText}>
+                      {`▲ Not ready · ${tile.unmetLabels.join(", ")}`}
+                    </HumText>
+                  ) : null}
+                </Press>
+              ),
+            )}
+          </View>
+        ))}
+
+        {/* Combined off-shift crews line */}
+        {agenda.offShiftLine ? (
+          <View
+            style={[
+              styles.offLine,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.hairline,
+              },
+            ]}
+          >
+            <HumText type="meta" color={colors.textSecondary}>
+              {agenda.offShiftLine}
+            </HumText>
+            <HumText type="meta" color={colors.textMuted}>
+              Off shift
+            </HumText>
+          </View>
+        ) : null}
+
+        {/* Backlog button */}
+        <Press
+          label={`Backlog, ${week.backlogAll.length} work orders, ${formatHours(week.backlogHours)} hours`}
+          onPress={() => setBacklogOpen(true)}
+          style={[
+            styles.backlogBar,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.hairlineStrong,
+            },
+          ]}
+        >
+          <HumText type="body" color={colors.textPrimary} style={styles.bold}>
+            {`Backlog · ${week.backlogAll.length} · ${formatHours(week.backlogHours)} h`}
+          </HumText>
+          <Icon name="chevron-right" size={18} color={colors.textSecondary} />
+        </Press>
+      </ScrollView>
+
+      {/* Backlog modal */}
+      <Modal
+        visible={backlogOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setBacklogOpen(false)}
+      >
+        <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
+          <View
+            style={[
+              styles.modalHead,
+              {
+                borderBottomColor: colors.hairline,
+                backgroundColor: colors.surface,
+              },
+            ]}
+          >
+            <HumText type="title-section" color={colors.textPrimary}>
+              {`Backlog · ${week.backlogAll.length}`}
+            </HumText>
+            <TextButton label="Close" onPress={() => setBacklogOpen(false)} />
+          </View>
+          <ScrollView
+            style={styles.fill}
+            contentContainerStyle={[
+              styles.body,
+              { paddingBottom: bottomInset + spacing["2xl"] },
+            ]}
+          >
+            {week.backlogAll.length === 0 ? (
+              <HumText type="body" color={colors.textSecondary}>
+                Backlog is clear.
+              </HumText>
+            ) : (
+              week.backlogAll.map((card) => (
+                <View
+                  key={card.order.id}
+                  style={[
+                    styles.crewCard,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.hairline,
+                    },
+                  ]}
+                >
+                  <View style={styles.tileTop}>
+                    <HumText type="meta" mono color={colors.textPrimary}>
+                      {unbroken(codeOf(card.order))}
+                    </HumText>
+                    <HumText type="meta" mono color={colors.textSecondary}>
+                      {`${formatHours(card.hours)} h`}
+                    </HumText>
+                  </View>
+                  <HumText
+                    type="body"
+                    color={colors.textPrimary}
+                    lines={{ normal: 2, large: "wrap" }}
+                  >
+                    {card.order.title}
+                  </HumText>
+                  <HumText type="meta" color={colors.textSecondary}>
+                    {workOrderStatusLabels[card.order.status]}
+                  </HumText>
+                  {!card.ready ? (
+                    <HumText type="meta" color={colors.amberText}>
+                      {`▲ Not ready · ${card.unmetLabels.join(", ")}`}
+                    </HumText>
+                  ) : null}
+                  <View style={styles.modalActions}>
+                    <TextButton
+                      label="Open work order"
+                      onPress={() => {
+                        setBacklogOpen(false);
+                        onOpenOrder(card.order.id);
+                      }}
+                    />
+                    {canSchedule ? (
+                      <PrimaryButton
+                        label={
+                          card.needsPlanFirst
+                            ? "Plan work order"
+                            : "Choose shift"
+                        }
+                        onPress={() => openPlace(card.order.id)}
+                      />
+                    ) : null}
+                  </View>
+                </View>
+              ))
+            )}
+          </ScrollView>
+        </View>
+      </Modal>
+
+      {/* Placement confirmation sheet */}
+      <Modal
+        visible={placement !== null && placementOrder !== null}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setPlacement(null)}
+      >
+        {placement && placementOrder ? (
+          <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
+            <View
+              style={[
+                styles.modalHead,
+                {
+                  borderBottomColor: colors.hairline,
+                  backgroundColor: colors.surface,
+                },
+              ]}
+            >
+              <HumText type="title-section" color={colors.textPrimary}>
+                {placementOrder.status === "approved"
+                  ? `Plan ${codeOf(placementOrder)} first`
+                  : `Schedule ${codeOf(placementOrder)}`}
+              </HumText>
+              <TextButton label="Cancel" onPress={() => setPlacement(null)} />
+            </View>
+            <ScrollView
+              style={styles.fill}
+              contentContainerStyle={[
+                styles.body,
+                { paddingBottom: bottomInset + spacing["2xl"] },
+              ]}
+            >
+              <HumText
+                type="body"
+                color={colors.textPrimary}
+                style={styles.bold}
+              >
+                {placementOrder.title}
+              </HumText>
+
+              <HumText type="meta" color={colors.textSecondary}>
+                Day
+              </HumText>
+              <View style={styles.choiceWrap}>
+                {week.days.map((d) => (
+                  <Press
+                    key={d.day}
+                    label={d.label}
+                    state={{ selected: placement.day === d.day }}
+                    onPress={() =>
+                      setPlacement((p) => (p ? { ...p, day: d.day } : p))
+                    }
+                    style={[
+                      styles.choiceBtn,
+                      {
+                        backgroundColor:
+                          placement.day === d.day
+                            ? colors.focusBg
+                            : colors.surface,
+                        borderColor:
+                          placement.day === d.day
+                            ? colors.focus
+                            : colors.hairline,
+                      },
+                    ]}
+                  >
+                    <HumText
+                      type="meta"
+                      color={
+                        placement.day === d.day
+                          ? colors.focus
+                          : colors.textPrimary
+                      }
+                    >
+                      {`${d.shortWeekday} ${d.dayNumber}`}
+                    </HumText>
+                  </Press>
+                ))}
+              </View>
+
+              <HumText type="meta" color={colors.textSecondary}>
+                Crew & Shift
+              </HumText>
+              <View style={styles.choiceWrap}>
+                {activeCrews.map((c) => {
+                  const selected = placement.crewId === c.id;
+                  return (
+                    <Press
+                      key={c.id}
+                      label={c.name}
+                      state={{ selected }}
+                      onPress={() =>
+                        setPlacement((p) =>
+                          p
+                            ? {
+                                ...p,
+                                crewId: c.id,
+                                shiftId: c.shift_id ?? p.shiftId,
+                              }
+                            : p,
+                        )
+                      }
+                      style={[
+                        styles.choiceBtn,
+                        {
+                          backgroundColor: selected
+                            ? colors.focusBg
+                            : colors.surface,
+                          borderColor: selected
+                            ? colors.focus
+                            : colors.hairline,
+                        },
+                      ]}
+                    >
+                      <HumText
+                        type="meta"
+                        color={selected ? colors.focus : colors.textPrimary}
+                      >
+                        {c.name}
+                      </HumText>
+                    </Press>
+                  );
+                })}
+              </View>
+
+              {workers.length > 0 ? (
+                <>
+                  <HumText type="meta" color={colors.textSecondary}>
+                    Lead
+                  </HumText>
+                  <View style={styles.choiceWrap}>
+                    {workers.map((w) => {
+                      const selected = placement.leadId === w.id;
+                      return (
+                        <Press
+                          key={w.id}
+                          label={w.name}
+                          state={{ selected }}
+                          onPress={() =>
+                            setPlacement((p) =>
+                              p ? { ...p, leadId: selected ? "" : w.id } : p,
+                            )
+                          }
+                          style={[
+                            styles.choiceBtn,
+                            {
+                              backgroundColor: selected
+                                ? colors.focusBg
+                                : colors.surface,
+                              borderColor: selected
+                                ? colors.focus
+                                : colors.hairline,
+                            },
+                          ]}
+                        >
+                          <HumText
+                            type="meta"
+                            color={selected ? colors.focus : colors.textPrimary}
+                          >
+                            {w.name}
+                          </HumText>
+                        </Press>
+                      );
+                    })}
+                  </View>
+                </>
+              ) : null}
+
+              {preview ? (
+                preview.ok ? (
+                  <View
+                    style={[
+                      styles.crewCard,
+                      {
+                        backgroundColor: colors.surfaceSubtle,
+                        borderColor: colors.hairline,
+                      },
+                    ]}
+                  >
+                    <HumText type="meta" color={colors.textSecondary}>
+                      {`${preview.dayLabel} · ${preview.shift.name} (${shiftHoursLabel(preview.shift)})`}
+                    </HumText>
+                    <HumText
+                      type="body"
+                      mono
+                      color={
+                        preview.overloadedAfter
+                          ? colors.redlineText
+                          : colors.textPrimary
+                      }
+                    >
+                      {`${capacityRatioText(preview.beforePlanned, preview.availableHours)} → ${capacityRatioText(preview.afterPlanned, preview.availableHours)}${preview.overloadedAfter ? ` · ${excessDeltaText(preview.excessAfter)}` : ""}`}
+                    </HumText>
+                    {!preview.ready ? (
+                      <HumText type="meta" color={colors.amberText}>
+                        {`▲ Not ready · ${preview.unmetLabels.join(", ")}`}
+                      </HumText>
+                    ) : null}
+                  </View>
+                ) : (
+                  <HumText type="meta" color={colors.redlineText}>
+                    {preview.message}
+                  </HumText>
+                )
+              ) : null}
+
+              {placeError ? (
+                <HumText type="meta" color={colors.redlineText}>
+                  {placeError}
+                </HumText>
+              ) : null}
+
+              <PrimaryButton
+                label={
+                  placementOrder.status === "approved"
+                    ? "Save as Planned"
+                    : "Confirm schedule"
+                }
+                disabled={!preview?.ok}
+                onPress={confirmPlacement}
+              />
+            </ScrollView>
+          </View>
+        ) : null}
+      </Modal>
+
+      {/* Grouped PMs modal */}
+      <Modal
+        visible={groupedModal !== null}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setGroupedModal(null)}
+      >
+        {groupedModal ? (
+          <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
+            <View
+              style={[
+                styles.modalHead,
+                {
+                  borderBottomColor: colors.hairline,
+                  backgroundColor: colors.surface,
+                },
+              ]}
+            >
+              <HumText type="title-section" color={colors.textPrimary}>
+                {groupedModal.assetName}
+              </HumText>
+              <TextButton label="Close" onPress={() => setGroupedModal(null)} />
+            </View>
+            <ScrollView
+              style={styles.fill}
+              contentContainerStyle={[
+                styles.body,
+                { paddingBottom: bottomInset + spacing["2xl"] },
+              ]}
+            >
+              {groupedModal.orders.map((wo) => (
+                <Press
+                  key={wo.id}
+                  label={`${codeOf(wo)}, ${wo.title}`}
+                  onPress={() => {
+                    setGroupedModal(null);
+                    onOpenOrder(wo.id);
+                  }}
+                  style={[
+                    styles.crewCard,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.hairline,
+                    },
+                  ]}
+                >
+                  <View style={styles.tileTop}>
+                    <HumText type="meta" mono color={colors.textPrimary}>
+                      {unbroken(codeOf(wo))}
+                    </HumText>
+                    <HumText type="meta" mono color={colors.textSecondary}>
+                      {`${formatHours(wo.estimated_hours ?? 0)} h · ${workOrderStatusLabels[wo.status]}`}
+                    </HumText>
+                  </View>
+                  <HumText type="body" color={colors.textPrimary}>
+                    {wo.title}
+                  </HumText>
+                </Press>
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  body: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    gap: spacing.md,
+  },
+  headerBlock: { gap: 2 },
+  stepper: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.unit,
+    minHeight: 48,
+  },
+  stepBtn: {
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dayStrip: {
+    flexDirection: "row",
+    gap: 4,
+  },
+  dayStripWrap: {
+    flexWrap: "wrap",
+  },
+  dayCell: {
+    flex: 1,
+    minWidth: 44,
+    minHeight: 50,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+  },
+  daySummary: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  stackGap: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: spacing.unit,
+  },
+  rightAlign: { alignItems: "flex-end" },
+  crewCard: {
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  crewHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
+  bold: { fontWeight: "600" },
+  tile: {
+    borderWidth: 1,
+    borderRadius: radius.sm,
+    padding: spacing.sm,
+    gap: 4,
+    minHeight: 48,
+  },
+  tileTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
+  offLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  backlogBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    minHeight: 50,
+  },
+  modalHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  modalActions: {
+    gap: spacing.sm,
+    marginTop: spacing.unit,
+  },
+  choiceWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.unit,
+  },
+  choiceBtn: {
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

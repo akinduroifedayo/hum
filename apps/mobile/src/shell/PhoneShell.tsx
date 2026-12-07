@@ -1196,6 +1196,7 @@ function Frame({
                 <WorkOrdersList
                   data={workOrders}
                   onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
+                  onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
                 />
               ) : noRead ? (
                 <NoWorkOrders icon="today" {...noRead} />
