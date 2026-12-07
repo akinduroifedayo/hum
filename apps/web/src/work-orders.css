@@ -391,6 +391,46 @@
 .wo-status-anchor {
   position: relative;
 }
+@media (min-width: 600px) and (max-width: 767px) {
+  .wo-actions {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
+}
+
+.wo-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: grid;
+  gap: var(--space-sm);
+  flex-shrink: 0;
+  padding: 10px var(--space-lg);
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-sheet);
+}
+.wo-bar-row {
+  display: flex;
+  gap: var(--space-sm);
+}
+.wo-bar .hum-btn {
+  width: 100%;
+  height: 44px;
+}
+.wo-bar-row > .hum-btn {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.wo-bar-row > .wo-status-anchor {
+  flex: 1.4 1 0;
+  min-width: 0;
+}
+.wo-bar-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  background: var(--scrim);
+}
 .wo-body {
   flex: 1;
   display: grid;
@@ -481,7 +521,7 @@
   flex-wrap: wrap;
   gap: var(--space-sm);
 }
-.wo-readiness {
+.wo-readiness-summary {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -489,7 +529,7 @@
   border-inline-start: 1px solid var(--border-hairline);
   padding-inline-start: var(--space-sm);
 }
-.wo-readiness .wo-pill {
+.wo-readiness-summary .wo-pill {
   transition: none;
 }
 .wo-status-label {
@@ -552,7 +592,8 @@
   left: -2px;
   width: 12px;
   height: 12px;
-  border-color: var(--signal-focus);
+  border-color: var(--text-primary);
+  background: var(--bg-sheet);
 }
 .wo-step-name {
   color: var(--text-muted);
@@ -567,6 +608,43 @@
   color: var(--text-muted);
   font-family: var(--font-mono);
   font-size: 11px;
+}
+.wo-status {
+  container: wo-status / inline-size;
+}
+@container wo-status (width < 33.75rem) {
+  .wo-stepper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wo-step {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-md);
+    min-height: 28px;
+    padding: 0 0 0 22px;
+  }
+  .wo-step::before {
+    top: 18px;
+    bottom: -10px;
+    left: 4px;
+    right: auto;
+    border-top: 0;
+    border-left: 2px dashed var(--border-strong);
+  }
+  .wo-step.is-done::before {
+    border-left-style: solid;
+    border-left-color: var(--text-primary);
+  }
+  .wo-step-dot {
+    top: 10px;
+  }
+  .wo-step.is-current .wo-step-dot {
+    top: 8px;
+  }
+  .wo-step-at {
+    min-height: 0;
+    text-align: right;
+  }
 }
 
 .wo-reason {
@@ -772,13 +850,16 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--signal-focus);
+  color: var(--text-primary);
   font: inherit;
   text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 .wo-link:hover {
-  text-decoration: underline;
+  text-decoration-color: currentColor;
 }
 
 .wo-rail-inner {
@@ -845,6 +926,30 @@
     }
   }
 }
+.wo-bar .wo-popover {
+  position: fixed;
+  inset: auto 0 0;
+  width: auto;
+  max-width: none;
+  max-height: 80dvh;
+  overflow-y: auto;
+  padding: var(--space-sm);
+  padding-bottom: calc(var(--space-sm) + env(safe-area-inset-bottom));
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  transform-origin: bottom center;
+  animation-name: wo-sheet-up;
+}
+@keyframes wo-sheet-up {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wo-bar .wo-popover {
+    animation-name: wo-fade;
+  }
+}
 .wo-popover-head {
   margin: 0;
   padding: var(--space-sm) 10px;
@@ -863,6 +968,9 @@
   color: var(--text-primary);
   text-align: left;
   cursor: pointer;
+}
+.wo-bar .wo-popover-item {
+  min-height: 48px;
 }
 .wo-popover-item:hover,
 .wo-popover-item:focus-visible {
@@ -1348,18 +1456,22 @@ td.wo-muted {
   white-space: normal;
 }
 
+.wo-bar .wo-resume-group {
+  display: grid;
+  align-items: stretch;
+}
+.wo-bar .wo-resume-consequence {
+  text-align: center;
+}
+
 .wo-hold-panel {
   border: 1px solid var(--border-hairline);
   border-radius: 12px;
-  background: var(--bg-ground);
+  background: var(--hold-panel-bg);
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-[data-theme="dark"] .wo-hold-panel {
-  background: var(--bg-elevated);
 }
 
 .wo-hold-head {

@@ -15,7 +15,13 @@ import { PrimaryButton, TextButton } from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
-import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
+import {
+  HumText,
+  Press,
+  RecordTag,
+  useShell,
+  useShellStatus,
+} from "../shell/ui";
 import {
   formatPhoneDuration,
   mayPhoneHold,
@@ -415,14 +421,7 @@ function TodayCard({
       <Press label={accessibilityLabel} onPress={open} style={styles.cardMain}>
         <View style={[styles.metaRow, large && styles.stackMeta]}>
           <View style={styles.badges}>
-            <HumText
-              type="meta"
-              mono
-              color={colors.textPrimary}
-              style={[styles.code, { borderColor: colors.hairlineStrong }]}
-            >
-              {code}
-            </HumText>
+            <RecordTag code={code} />
             {active || hold ? <StatusChip status={order.status} /> : null}
           </View>
           {order.scheduled_start_time && !featured ? (
@@ -569,11 +568,6 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     alignItems: "center",
     gap: spacing.unit,
-  },
-  code: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.unit,
   },
   strong: { fontWeight: "600" },
   featuredTitle: { fontSize: 20 },

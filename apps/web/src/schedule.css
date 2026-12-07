@@ -33,16 +33,18 @@
   display: grid;
   gap: var(--space-sm);
   margin: 0;
-  padding: 0;
+  padding: var(--space-sm);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-tray);
   list-style: none;
 }
 .sch-row {
   display: grid;
-  gap: var(--space-sm);
+  gap: 10px;
   padding: var(--space-lg);
   border: 1px solid var(--sch-plate-edge);
-  border-radius: calc(var(--radius-md) + var(--space-unit));
-  background: var(--bg-elevated);
+  border-radius: var(--radius-action);
+  background: var(--bg-sheet);
 }
 .sch-row.is-archived {
   background: var(--bg-sheet);

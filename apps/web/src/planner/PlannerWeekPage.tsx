@@ -38,6 +38,7 @@ import { Icon } from "../shell/Icon.tsx";
 import type { Layout } from "../shell-model.ts";
 import type { ListState } from "../work-orders/useWorkOrders.ts";
 import type { WorkAsset, WorkPlace } from "../work-orders/WorkOrderDialogs.tsx";
+import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import type { WorkOrdersResult } from "../work-orders-api.ts";
 import { codeOf, refusalText } from "../work-orders-model.ts";
 
@@ -571,7 +572,9 @@ export function PlannerWeekPage({
                       ⋮⋮
                     </span>
                   ) : null}
-                  <span className="pw-code">{codeOf(card.order)}</span>
+                  <span className="hum-tag-id pw-code">
+                    {codeOf(card.order)}
+                  </span>
                 </span>
                 <span className="pw-hours">{formatHours(card.hours)} h</span>
               </div>
@@ -584,7 +587,7 @@ export function PlannerWeekPage({
                 {card.order.title}
               </button>
               <span className="pw-card-status">
-                {workOrderStatusLabels[card.order.status]}
+                <StatusPill status={card.order.status} />
               </span>
               {!card.ready ? (
                 <div className="pw-not-ready">
@@ -877,7 +880,7 @@ export function PlannerWeekPage({
                       onClick={() => setGroupedModal(tile)}
                     >
                       <div className="pw-card-top">
-                        <span className="pw-code">
+                        <span className="hum-tag-id pw-code">
                           {tile.assetCode ?? tile.assetName}
                         </span>
                         <span className="pw-hours">
@@ -897,7 +900,9 @@ export function PlannerWeekPage({
                       onClick={() => onOpenOrder(tile.order.id)}
                     >
                       <div className="pw-card-top">
-                        <span className="pw-code">{codeOf(tile.order)}</span>
+                        <span className="hum-tag-id pw-code">
+                          {codeOf(tile.order)}
+                        </span>
                         <span className="pw-hours">
                           {formatHours(tile.hours)} h
                         </span>
@@ -1060,7 +1065,7 @@ export function PlannerWeekPage({
                                       onClick={() => setGroupedModal(tile)}
                                     >
                                       <div className="pw-card-top">
-                                        <span className="pw-code">
+                                        <span className="hum-tag-id pw-code">
                                           {tile.assetCode ?? tile.assetName}
                                         </span>
                                         <span className="pw-hours">
@@ -1088,7 +1093,7 @@ export function PlannerWeekPage({
                                       onClick={() => onOpenOrder(tile.order.id)}
                                     >
                                       <div className="pw-card-top">
-                                        <span className="pw-code">
+                                        <span className="hum-tag-id pw-code">
                                           {codeOf(tile.order)}
                                         </span>
                                         <span className="pw-hours">
@@ -1375,7 +1380,7 @@ export function PlannerWeekPage({
                   }}
                 >
                   <div className="pw-card-top">
-                    <span className="pw-code">{codeOf(wo)}</span>
+                    <span className="hum-tag-id pw-code">{codeOf(wo)}</span>
                     <span className="pw-hours">
                       {formatHours(wo.estimated_hours ?? 0)} h ·{" "}
                       {workOrderStatusLabels[wo.status]}
