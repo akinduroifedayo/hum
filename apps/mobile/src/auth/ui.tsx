@@ -25,7 +25,6 @@ import {
 } from "react";
 import {
   ActivityIndicator,
-  Keyboard,
   KeyboardAvoidingView,
   ScrollView,
   type ScrollViewInstance,
@@ -38,10 +37,16 @@ import {
 } from "react-native";
 import { buttonLook, segmentedLook } from "../primitives.ts";
 import { header as shellCopy } from "../shell/copy.ts";
-import { Screen, useBottomInset } from "../shell/frame";
+import { Screen } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumMarkTile } from "../shell/mark";
+import {
+  PinnedActionBar,
+  PinnedBarScope,
+  useKeyboardShown,
+} from "../shell/pinned-bar";
+import { pinnedBar } from "../shell/pinned-bar-surface.ts";
 import { TextScaleOverride } from "../shell/textScale.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { firstRun, server as serverCopy, signIn } from "./copy.ts";
@@ -66,26 +71,6 @@ const RevealField = createContext<(field: Focused, on: boolean) => void>(
 );
 /** iOS: the inset group a field sits in, shown whole when it fits. */
 const GroupView = createContext<RefObject<ViewInstance | null> | null>(null);
-
-/** Whether the keyboard is up: iOS as it starts to rise, Android once it has. */
-function useKeyboardShown(ios: boolean): boolean {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const show = Keyboard.addListener(
-      ios ? "keyboardWillShow" : "keyboardDidShow",
-      () => setShown(true),
-    );
-    const hide = Keyboard.addListener(
-      ios ? "keyboardWillHide" : "keyboardDidHide",
-      () => setShown(false),
-    );
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, [ios]);
-  return shown;
-}
 
 /** Below the status bar: room for a native navigation bar above the mark tile. */
 const markTop = spacing["3xl"] + spacing.xl;
@@ -242,7 +227,6 @@ export function AuthFrame({
   busy?: boolean;
 }) {
   const { colors, platform, fontScale, reduceMotion } = useShell();
-  const bottomInset = useBottomInset();
   const background = useBackground();
   const size = look[platform];
   const large = fontScale >= largeTextScale;
@@ -253,11 +237,13 @@ export function AuthFrame({
   );
   // With the keyboard up the bar keeps only the primary, so the form keeps
   // the room; the footnote scrolls with the form, as at large text.
-  const keyboard = useKeyboardShown(platform === "ios");
+  const keyboard = useKeyboardShown();
   const footnoteScrolls = large || keyboard;
   const viewport = useRef<ViewInstance>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
+  // The pinned bar and its fade float over the viewport's end.
+  const clear = useRef(0);
   const focused = useRef<Focused | null>(null);
   // A focused input must stay above the pinned bar when the keyboard resizes the form.
   const reveal = useCallback(() => {
@@ -268,7 +254,7 @@ export function AuthFrame({
       const fit = (y: number, h: number) => {
         if (focused.current?.field !== target.field) return;
         const delta = revealDelta(
-          { top, height },
+          { top, height: height - clear.current },
           { top: y, height: h },
           spacing.lg,
         );
@@ -282,7 +268,7 @@ export function AuthFrame({
         target.field.measureInWindow((_fx, y, _fw, h) => fit(y, h));
       if (!target.group) return field();
       target.group.measureInWindow((_gx, y, _gw, h) =>
-        h + 2 * spacing.lg <= height ? fit(y, h) : field(),
+        h + 2 * spacing.lg <= height - clear.current ? fit(y, h) : field(),
       );
     });
   }, [reduceMotion]);
@@ -299,79 +285,94 @@ export function AuthFrame({
       <RevealField.Provider value={onFocusChange}>
         <Screen style={[styles.fill, { backgroundColor: background }]}>
           <KeyboardAvoidingView behavior="padding" style={styles.fill}>
-            <View
-              ref={viewport}
-              collapsable={false}
-              style={styles.fill}
-              onLayout={reveal}
-            >
-              <ScrollView
-                ref={scroll}
-                style={styles.fill}
-                keyboardShouldPersistTaps="handled"
-                scrollEventThrottle={16}
-                onScroll={(e) => {
-                  offset.current = e.nativeEvent.contentOffset.y;
-                }}
-                contentContainerStyle={[
-                  styles.scroll,
-                  {
-                    paddingTop: showMark ? markTop : size.headerTop,
-                    paddingHorizontal: size.margin,
-                  },
-                ]}
-              >
-                {header ? (
-                  <View style={{ marginBottom: size.afterHeader }}>
-                    {header}
-                  </View>
-                ) : null}
-                {showMark ? <Mark /> : null}
-                <View
-                  style={[styles.titleBlock, { marginBottom: size.afterTitle }]}
+            <PinnedBarScope
+              bar={
+                <PinnedActionBar
+                  background={background}
+                  style={[
+                    styles.bar,
+                    {
+                      // The bar's content lines up with the form's margin.
+                      paddingHorizontal:
+                        size.margin - pinnedBar.paddingHorizontal,
+                    },
+                  ]}
                 >
-                  <HumText
-                    type="large-title"
-                    color={colors.textPrimary}
-                    accessibilityRole="header"
-                    maxScale={largeTextScale}
-                    style={{
-                      fontSize: size.title * titleScale,
-                      lineHeight: size.titleLine * titleScale,
-                      fontWeight: size.titleWeight,
-                    }}
-                  >
-                    {title}
-                  </HumText>
-                  {help ? (
-                    <HumText
-                      type={platform === "ios" ? "body" : "body-large"}
-                      color={colors.textSecondary}
-                    >
-                      {help}
-                    </HumText>
-                  ) : null}
-                </View>
-                {children}
-                {footnoteScrolls ? footnote : null}
-              </ScrollView>
-            </View>
-            <View
-              style={[
-                styles.bar,
-                {
-                  paddingHorizontal: size.margin,
-                  // The keyboard covers the home indicator, so its inset goes.
-                  paddingBottom: (keyboard ? 0 : bottomInset) + spacing.sm,
-                  backgroundColor: background,
-                  borderTopColor: colors.hairline,
-                },
-              ]}
+                  {primary}
+                  {below}
+                  {footnoteScrolls ? null : footnote}
+                </PinnedActionBar>
+              }
             >
-              {primary}
-              {below}
-              {footnoteScrolls ? null : footnote}
-            </View>
+              {(clearance) => {
+                clear.current = clearance ?? 0;
+                return (
+                  <View
+                    ref={viewport}
+                    collapsable={false}
+                    style={styles.fill}
+                    onLayout={reveal}
+                  >
+                    <ScrollView
+                      ref={scroll}
+                      style={styles.fill}
+                      keyboardShouldPersistTaps="handled"
+                      scrollEventThrottle={16}
+                      onScroll={(e) => {
+                        offset.current = e.nativeEvent.contentOffset.y;
+                      }}
+                      contentContainerStyle={[
+                        styles.scroll,
+                        {
+                          paddingTop: showMark ? markTop : size.headerTop,
+                          paddingHorizontal: size.margin,
+                        },
+                        clearance === null
+                          ? null
+                          : { paddingBottom: clearance },
+                      ]}
+                    >
+                      {header ? (
+                        <View style={{ marginBottom: size.afterHeader }}>
+                          {header}
+                        </View>
+                      ) : null}
+                      {showMark ? <Mark /> : null}
+                      <View
+                        style={[
+                          styles.titleBlock,
+                          { marginBottom: size.afterTitle },
+                        ]}
+                      >
+                        <HumText
+                          type="large-title"
+                          color={colors.textPrimary}
+                          accessibilityRole="header"
+                          maxScale={largeTextScale}
+                          style={{
+                            fontSize: size.title * titleScale,
+                            lineHeight: size.titleLine * titleScale,
+                            fontWeight: size.titleWeight,
+                          }}
+                        >
+                          {title}
+                        </HumText>
+                        {help ? (
+                          <HumText
+                            type={platform === "ios" ? "body" : "body-large"}
+                            color={colors.textSecondary}
+                          >
+                            {help}
+                          </HumText>
+                        ) : null}
+                      </View>
+                      {children}
+                      {footnoteScrolls ? footnote : null}
+                    </ScrollView>
+                  </View>
+                );
+              }}
+            </PinnedBarScope>
           </KeyboardAvoidingView>
         </Screen>
       </RevealField.Provider>
@@ -1141,11 +1142,7 @@ const styles = StyleSheet.create({
   medium: { fontWeight: "500" },
   scroll: { paddingBottom: spacing["2xl"], gap: spacing.md },
   titleBlock: { gap: spacing.sm },
-  bar: {
-    paddingTop: spacing.md,
-    gap: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
+  bar: { gap: spacing.md },
   primary: {
     flexDirection: "row",
     alignItems: "center",

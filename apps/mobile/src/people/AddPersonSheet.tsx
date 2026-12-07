@@ -35,6 +35,7 @@ import {
 } from "../auth/ui";
 import { SheetInsets, useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
+import { PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { addRequest, newAddForm, reduceAddForm } from "./add-form.ts";
@@ -146,13 +147,13 @@ export function AddPersonSheet({
         helper={addPerson.taken.restoreHelp(firstName(taken.name))}
         label={addPerson.taken.restore(firstName(taken.name))}
         busy={status.kind === "restoring"}
-        bottom={bottomInset + spacing.sm}
+        background={background}
         onPress={() => dispatch({ type: "restore" })}
       />
     ) : (
       <PinnedPrimary
         label={addPerson.taken.open(firstName(taken.name))}
-        bottom={bottomInset + spacing.sm}
+        background={background}
         onPress={() => onOpenPerson(taken.id)}
       />
     )
@@ -161,7 +162,7 @@ export function AddPersonSheet({
       helper={addPerson.helper(first)}
       label={addPerson.title}
       busy={status.kind === "saving"}
-      bottom={bottomInset + spacing.sm}
+      background={background}
       onPress={() => dispatch({ type: "save" })}
     />
   );
@@ -200,155 +201,163 @@ export function AddPersonSheet({
       )}
       <KeyboardAvoidingView behavior="padding" style={styles.fill}>
         <BusyForm value={busy}>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={[
-              styles.body,
-              { paddingBottom: bottomInset + spacing["2xl"] },
-            ]}
-          >
-            {status.kind === "failed" ? (
-              <Note
-                tone="redline"
-                icon="alert"
-                body={addPerson.problems.failed}
-              />
-            ) : null}
-            <FieldGroup>
-              <Field
-                label={addPerson.name}
-                value={state.name}
-                onChangeText={(value) =>
-                  dispatch({ type: "typed", field: "name", value })
-                }
-                error={errorFor("name")}
-                stacked
-                autoCapitalize="words"
-                autoComplete="name"
-                autoFocus
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => emailRef.current?.focus()}
-              />
-              <Field
-                ref={emailRef}
-                label={addPerson.email}
-                value={state.email}
-                onChangeText={(value) =>
-                  dispatch({ type: "typed", field: "email", value })
-                }
-                error={errorFor("email")}
-                stacked
-                wraps
-                autoCapitalize="none"
-                autoComplete="email"
-                autoCorrect={false}
-                keyboardType="email-address"
-                returnKeyType="done"
-              />
-              <ChoiceField
-                label={addPerson.site}
-                stacked
-                value={siteName(grants[0]?.siteId ?? "")}
-                onPress={() => setPicking(0)}
-              />
-            </FieldGroup>
-            {taken ? (
-              <TakenCard person={taken} organisation={organisation} />
-            ) : (
-              <>
-                <View style={styles.section}>
-                  <SectionTitle
-                    title={addPerson.rolesAt(siteName(grants[0]?.siteId ?? ""))}
-                    aside={addPerson.pickOneOrMore}
+          <PinnedBarScope bar={primary}>
+            {(clearance) => (
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={[
+                  styles.body,
+                  { paddingBottom: clearance ?? bottomInset + spacing["2xl"] },
+                ]}
+              >
+                {status.kind === "failed" ? (
+                  <Note
+                    tone="redline"
+                    icon="alert"
+                    body={addPerson.problems.failed}
                   />
-                  <RoleList
-                    chosen={grants[0]?.roles ?? []}
-                    onToggle={(role) =>
-                      dispatch({ type: "role", index: 0, role })
+                ) : null}
+                <FieldGroup>
+                  <Field
+                    label={addPerson.name}
+                    value={state.name}
+                    onChangeText={(value) =>
+                      dispatch({ type: "typed", field: "name", value })
                     }
+                    error={errorFor("name")}
+                    stacked
+                    autoCapitalize="words"
+                    autoComplete="name"
+                    autoFocus
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => emailRef.current?.focus()}
                   />
-                  {rolesError ? <FieldError text={rolesError} /> : null}
-                </View>
-                {grants.slice(1).map((grant, offset) => {
-                  const index = offset + 1;
-                  return (
-                    <View key={grant.siteId} style={styles.section}>
-                      <FieldGroup>
-                        <ChoiceField
-                          label={addPerson.site}
-                          stacked
-                          value={siteName(grant.siteId)}
-                          onPress={() => setPicking(index)}
-                        />
-                      </FieldGroup>
+                  <Field
+                    ref={emailRef}
+                    label={addPerson.email}
+                    value={state.email}
+                    onChangeText={(value) =>
+                      dispatch({ type: "typed", field: "email", value })
+                    }
+                    error={errorFor("email")}
+                    stacked
+                    wraps
+                    autoCapitalize="none"
+                    autoComplete="email"
+                    autoCorrect={false}
+                    keyboardType="email-address"
+                    returnKeyType="done"
+                  />
+                  <ChoiceField
+                    label={addPerson.site}
+                    stacked
+                    value={siteName(grants[0]?.siteId ?? "")}
+                    onPress={() => setPicking(0)}
+                  />
+                </FieldGroup>
+                {taken ? (
+                  <TakenCard person={taken} organisation={organisation} />
+                ) : (
+                  <>
+                    <View style={styles.section}>
                       <SectionTitle
-                        title={addPerson.rolesAt(siteName(grant.siteId))}
+                        title={addPerson.rolesAt(
+                          siteName(grants[0]?.siteId ?? ""),
+                        )}
                         aside={addPerson.pickOneOrMore}
                       />
                       <RoleList
-                        chosen={grant.roles}
+                        chosen={grants[0]?.roles ?? []}
                         onToggle={(role) =>
-                          dispatch({ type: "role", index, role })
+                          dispatch({ type: "role", index: 0, role })
                         }
                       />
-                      <Card>
-                        <ActionRow
-                          icon="close"
-                          label={addPerson.removeSite}
-                          onPress={() =>
-                            dispatch({ type: "remove-site", index })
+                      {rolesError ? <FieldError text={rolesError} /> : null}
+                    </View>
+                    {grants.slice(1).map((grant, offset) => {
+                      const index = offset + 1;
+                      return (
+                        <View key={grant.siteId} style={styles.section}>
+                          <FieldGroup>
+                            <ChoiceField
+                              label={addPerson.site}
+                              stacked
+                              value={siteName(grant.siteId)}
+                              onPress={() => setPicking(index)}
+                            />
+                          </FieldGroup>
+                          <SectionTitle
+                            title={addPerson.rolesAt(siteName(grant.siteId))}
+                            aside={addPerson.pickOneOrMore}
+                          />
+                          <RoleList
+                            chosen={grant.roles}
+                            onToggle={(role) =>
+                              dispatch({ type: "role", index, role })
+                            }
+                          />
+                          <Card>
+                            <ActionRow
+                              icon="close"
+                              label={addPerson.removeSite}
+                              onPress={() =>
+                                dispatch({ type: "remove-site", index })
+                              }
+                            />
+                          </Card>
+                        </View>
+                      );
+                    })}
+                    {state.companyOpen ? (
+                      <View style={styles.section}>
+                        <SectionTitle
+                          title={addPerson.companyRole}
+                          aside={addPerson.companyApplies}
+                        />
+                        <RoleList
+                          single
+                          chosen={state.companyRole ? [state.companyRole] : []}
+                          onToggle={(role) =>
+                            dispatch({ type: "company-role", role })
                           }
                         />
-                      </Card>
-                    </View>
-                  );
-                })}
-                {state.companyOpen ? (
-                  <View style={styles.section}>
-                    <SectionTitle
-                      title={addPerson.companyRole}
-                      aside={addPerson.companyApplies}
-                    />
-                    <RoleList
-                      single
-                      chosen={state.companyRole ? [state.companyRole] : []}
-                      onToggle={(role) =>
-                        dispatch({ type: "company-role", role })
-                      }
-                    />
-                  </View>
-                ) : null}
-                <Card>
-                  {another ? (
-                    <ActionRow
-                      icon="plus"
-                      label={addPerson.anotherSite}
-                      onPress={() =>
-                        dispatch({ type: "add-site", siteId: another.id })
-                      }
-                    />
-                  ) : null}
-                  {mayGiveCompanyRole ? (
-                    <ActionRow
-                      icon={state.companyOpen ? "close" : "plus"}
-                      label={
-                        state.companyOpen
-                          ? addPerson.removeCompanyRole
-                          : addPerson.giveCompanyRole
-                      }
-                      onPress={() =>
-                        dispatch({ type: "company", open: !state.companyOpen })
-                      }
-                    />
-                  ) : null}
-                </Card>
-              </>
+                      </View>
+                    ) : null}
+                    <Card>
+                      {another ? (
+                        <ActionRow
+                          icon="plus"
+                          label={addPerson.anotherSite}
+                          onPress={() =>
+                            dispatch({ type: "add-site", siteId: another.id })
+                          }
+                        />
+                      ) : null}
+                      {mayGiveCompanyRole ? (
+                        <ActionRow
+                          icon={state.companyOpen ? "close" : "plus"}
+                          label={
+                            state.companyOpen
+                              ? addPerson.removeCompanyRole
+                              : addPerson.giveCompanyRole
+                          }
+                          onPress={() =>
+                            dispatch({
+                              type: "company",
+                              open: !state.companyOpen,
+                            })
+                          }
+                        />
+                      ) : null}
+                    </Card>
+                  </>
+                )}
+              </ScrollView>
             )}
-          </ScrollView>
+          </PinnedBarScope>
         </BusyForm>
       </KeyboardAvoidingView>
-      {primary}
       <Picker
         visible={picking !== null}
         title={addPerson.site}

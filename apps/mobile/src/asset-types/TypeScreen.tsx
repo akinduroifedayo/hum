@@ -29,6 +29,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
+import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import type { TypesSite } from "./AssetTypesScreen";
@@ -65,7 +66,6 @@ import {
   Fab,
   InfoRow,
   OptionSheet,
-  PinnedBar,
   Section,
   SkeletonRows,
   Tabs,
@@ -798,29 +798,28 @@ export function TypeScreen({
       onBack={onBack}
       onScroll={tab === "activity" ? activity.onScroll : undefined}
       menu={moreActions.length > 0 ? openMore : null}
-      bottomPad={bringBack ? spacing["3xl"] * 2 : 0}
+      bottomPad={bringBack && !ios ? spacing["3xl"] * 2 : 0}
+      bar={
+        bringBack && ios ? (
+          <PinnedActionBar>
+            <WideButton
+              label={typePage.bringBack}
+              icon="history"
+              busy={busy}
+              onPress={() => runHere({ kind: "restore" })}
+            />
+          </PinnedActionBar>
+        ) : null
+      }
       pinned={
-        bringBack ? (
-          ios ? (
-            <PinnedBar>
-              <WideButton
-                label={typePage.bringBack}
-                icon="history"
-                busy={busy}
-                onPress={() => runHere({ kind: "restore" })}
-              />
-            </PinnedBar>
-          ) : (
-            <View
-              style={[styles.fabSlot, { bottom: bottomInset + spacing.lg }]}
-            >
-              <Fab
-                label={typePage.bringBack}
-                icon="history"
-                onPress={() => runHere({ kind: "restore" })}
-              />
-            </View>
-          )
+        bringBack && !ios ? (
+          <View style={[styles.fabSlot, { bottom: bottomInset + spacing.lg }]}>
+            <Fab
+              label={typePage.bringBack}
+              icon="history"
+              onPress={() => runHere({ kind: "restore" })}
+            />
+          </View>
         ) : null
       }
     >
@@ -913,6 +912,7 @@ function Frame({
   title,
   onBack,
   menu,
+  bar = null,
   pinned,
   bottomPad = 0,
   onScroll,
@@ -922,6 +922,9 @@ function Frame({
   onBack: () => void;
   menu: (() => void) | null;
   onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  /** The pinned action bar the content scrolls under (iOS Bring back). */
+  bar?: React.ReactNode;
+  /** A floating button over the content (Android Bring back). */
   pinned?: React.ReactNode;
   bottomPad?: number;
   children: React.ReactNode;
@@ -949,16 +952,23 @@ function Frame({
         }
         trailing={menu ? <MoreButton onPress={menu} /> : undefined}
       />
-      <ScrollView
-        onScroll={onScroll}
-        scrollEventThrottle={100}
-        contentContainerStyle={[
-          ios ? styles.iosBody : styles.androidBody,
-          { paddingBottom: bottomInset + spacing["3xl"] + bottomPad },
-        ]}
-      >
-        {children}
-      </ScrollView>
+      <PinnedBarScope bar={bar}>
+        {(clearance) => (
+          <ScrollView
+            onScroll={onScroll}
+            scrollEventThrottle={100}
+            contentContainerStyle={[
+              ios ? styles.iosBody : styles.androidBody,
+              {
+                paddingBottom:
+                  clearance ?? bottomInset + spacing["3xl"] + bottomPad,
+              },
+            ]}
+          >
+            {children}
+          </ScrollView>
+        )}
+      </PinnedBarScope>
       {pinned}
     </View>
   );

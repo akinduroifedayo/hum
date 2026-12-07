@@ -1,9 +1,10 @@
 import { radius, spacing } from "@hum/tokens";
 import { Fragment, useContext } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { Screen, useBottomInset } from "../shell/frame";
+import { Screen } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
+import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { TextScaleOverride } from "../shell/textScale.ts";
 import { codeTile, HumText, Press, useShell } from "../shell/ui";
 import { type SiteChoice, siteChoices } from "./choose-site.ts";
@@ -22,7 +23,6 @@ export function ChooseSiteScreen({
   onSignOut: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const bottomInset = useBottomInset();
   const background = useBackground();
   const size = look[platform];
   const ios = platform === "ios";
@@ -33,73 +33,84 @@ export function ChooseSiteScreen({
   );
   return (
     <Screen style={[styles.fill, { backgroundColor: background }]}>
-      <ScrollView
-        style={styles.fill}
-        contentContainerStyle={[
-          styles.scroll,
-          {
-            paddingTop: size.headerTop,
-            paddingHorizontal: size.margin,
-          },
-        ]}
+      <PinnedBarScope
+        bar={
+          <PinnedActionBar background={background} style={styles.footer}>
+            <HumText type="body" color={colors.textMuted} style={styles.centre}>
+              {chooseSite.signedInAs(profile.view.person.email)}
+            </HumText>
+            <TextButton label={chooseSite.signOut} onPress={onSignOut} />
+          </PinnedActionBar>
+        }
       >
-        <View style={[styles.titleBlock, { marginBottom: size.afterTitle }]}>
-          <HumText
-            type="large-title"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-            maxScale={largeTextScale}
-            style={{
-              fontSize: size.title * titleScale,
-              lineHeight: size.titleLine * titleScale,
-              fontWeight: size.titleWeight,
-            }}
+        {(clearance) => (
+          <ScrollView
+            style={styles.fill}
+            contentContainerStyle={[
+              styles.scroll,
+              {
+                paddingTop: size.headerTop,
+                paddingHorizontal: size.margin,
+              },
+              clearance === null ? null : { paddingBottom: clearance },
+            ]}
           >
-            {chooseSite.title}
-          </HumText>
-          <HumText
-            type={ios ? "body" : "body-large"}
-            color={colors.textSecondary}
-          >
-            {chooseSite.help(choices.length, profile.view.organisation.name)}
-          </HumText>
-        </View>
-        <View
-          style={[
-            styles.group,
-            {
-              marginHorizontal: ios ? 0 : -spacing.sm,
-              backgroundColor: colors.surface,
-              borderColor:
-                ios && scheme === "light" ? "transparent" : colors.hairline,
-              borderWidth: ios ? StyleSheet.hairlineWidth : 1,
-            },
-          ]}
-        >
-          {choices.map((choice, i) => (
-            <Fragment key={choice.code}>
-              {i > 0 ? (
-                <View
-                  style={[
-                    styles.divider,
-                    { backgroundColor: colors.hairline },
-                    ios ? styles.dividerInset : null,
-                  ]}
-                />
-              ) : null}
-              <Row choice={choice} onPress={() => onChoose(choice.code)} />
-            </Fragment>
-          ))}
-        </View>
-      </ScrollView>
-      <View
-        style={[styles.footer, { paddingBottom: bottomInset + spacing.sm }]}
-      >
-        <HumText type="body" color={colors.textMuted} style={styles.centre}>
-          {chooseSite.signedInAs(profile.view.person.email)}
-        </HumText>
-        <TextButton label={chooseSite.signOut} onPress={onSignOut} />
-      </View>
+            <View
+              style={[styles.titleBlock, { marginBottom: size.afterTitle }]}
+            >
+              <HumText
+                type="large-title"
+                color={colors.textPrimary}
+                accessibilityRole="header"
+                maxScale={largeTextScale}
+                style={{
+                  fontSize: size.title * titleScale,
+                  lineHeight: size.titleLine * titleScale,
+                  fontWeight: size.titleWeight,
+                }}
+              >
+                {chooseSite.title}
+              </HumText>
+              <HumText
+                type={ios ? "body" : "body-large"}
+                color={colors.textSecondary}
+              >
+                {chooseSite.help(
+                  choices.length,
+                  profile.view.organisation.name,
+                )}
+              </HumText>
+            </View>
+            <View
+              style={[
+                styles.group,
+                {
+                  marginHorizontal: ios ? 0 : -spacing.sm,
+                  backgroundColor: colors.surface,
+                  borderColor:
+                    ios && scheme === "light" ? "transparent" : colors.hairline,
+                  borderWidth: ios ? StyleSheet.hairlineWidth : 1,
+                },
+              ]}
+            >
+              {choices.map((choice, i) => (
+                <Fragment key={choice.code}>
+                  {i > 0 ? (
+                    <View
+                      style={[
+                        styles.divider,
+                        { backgroundColor: colors.hairline },
+                        ios ? styles.dividerInset : null,
+                      ]}
+                    />
+                  ) : null}
+                  <Row choice={choice} onPress={() => onChoose(choice.code)} />
+                </Fragment>
+              ))}
+            </View>
+          </ScrollView>
+        )}
+      </PinnedBarScope>
     </Screen>
   );
 }
@@ -175,5 +186,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   text: { flex: 1, flexShrink: 1, gap: 2 },
-  footer: { alignItems: "center", gap: spacing.md, paddingTop: spacing.md },
+  footer: { alignItems: "center", gap: spacing.md },
 });
