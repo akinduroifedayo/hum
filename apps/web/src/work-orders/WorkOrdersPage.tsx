@@ -9,6 +9,7 @@ import {
   latestEvent,
   type MediaKind,
   mayHere,
+  mayRecordDowntimeOn,
   moveFrom,
   NEEDS_DAY_AND_SHIFT,
   needsDayAndShift,
@@ -98,6 +99,7 @@ import {
   type WorkOrderDialog,
   type WorkOrderView,
 } from "../work-orders-model.ts";
+import { AssetDowntimePanel, StoppedSignal } from "./AssetDowntime.tsx";
 import { useWorkOrders } from "./useWorkOrders.ts";
 import {
   MoreMenu,
@@ -128,6 +130,7 @@ export interface WorkOrdersPageProps {
   opening: string | null;
   onOpened: () => void;
   onOpenAsset: (id: string) => void;
+  onDowntimeChanged: () => void;
   /** Opens Settings › Crews & shifts, read-only for most roles (#157). */
   onCrews?: () => void;
 }
@@ -148,6 +151,7 @@ export function WorkOrdersPage({
   opening,
   onOpened,
   onOpenAsset,
+  onDowntimeChanged,
   onCrews,
 }: WorkOrdersPageProps) {
   const site = currentSite(session);
@@ -220,6 +224,10 @@ export function WorkOrdersPage({
     () => new Map(assets.map((a) => [a.id, a])),
     [assets],
   );
+  const asset = order?.asset_id ? assetById.get(order.asset_id) : undefined;
+  const isStopped = (work: WorkOrder) =>
+    work.asset_id !== null &&
+    assetById.get(work.asset_id)?.downtime?.restarted_at === null;
   const placeById = useMemo(
     () => new Map(places.map((p) => [p.id, p])),
     [places],
@@ -446,6 +454,7 @@ export function WorkOrdersPage({
           filterRef={filterRef}
           placeText={placeText}
           rowCodes={rowCodes}
+          isStopped={isStopped}
           plan={plan}
           mayCreate={mayCreate}
           onShow={setShown}
@@ -469,6 +478,7 @@ export function WorkOrdersPage({
       selected={selected}
       filterRef={filterRef}
       placeCode={placeCode}
+      isStopped={isStopped}
       plan={plan}
       onShow={setShown}
       onQuery={setQuery}
@@ -715,6 +725,28 @@ export function WorkOrdersPage({
                 (other) => other.follow_up_of === order.id,
               )}
               onOpenOrder={open}
+              downtime={
+                asset ? (
+                  <AssetDowntimePanel
+                    key={order.id}
+                    asset={asset}
+                    interval={asset.downtime}
+                    siteId={site.id}
+                    timeZone={site.time_zone}
+                    workOrderId={order.id}
+                    mayRecord={
+                      asset.state !== "retired" &&
+                      mayRecordDowntimeOn(roles, order, personId, plan.crews)
+                    }
+                    mayCorrect={
+                      asset.state !== "retired" && may("correctAssetDowntime")
+                    }
+                    online={online}
+                    onChanged={onDowntimeChanged}
+                    onOpenOrder={open}
+                  />
+                ) : null
+              }
               loading={state === undefined || state.kind === "loading"}
               subTypes={subTypes}
               timeZone={site.time_zone}
@@ -873,6 +905,7 @@ function WorkOrderList({
   filterRef,
   placeText,
   rowCodes,
+  isStopped,
   plan,
   mayCreate,
   onShow,
@@ -900,6 +933,7 @@ function WorkOrderList({
   filterRef: RefObject<HTMLInputElement | null>;
   placeText: (w: WorkOrder) => string;
   rowCodes: (w: WorkOrder) => string;
+  isStopped: (w: WorkOrder) => boolean;
   plan: PlanContext;
   mayCreate: boolean;
   onShow: (view: WorkOrderView) => void;
@@ -1078,6 +1112,7 @@ function WorkOrderList({
                       >
                         <span className="wo-row-title">{w.title}</span>
                         <span className="wo-row-meta">{placeText(w)}</span>
+                        {isStopped(w) ? <StoppedSignal /> : null}
                       </button>
                       <ReviewBadge table="work_order" id={w.id} />
                     </td>
@@ -1121,6 +1156,7 @@ function WorkOrderList({
                     <StatusPill status={w.status} />
                     <span className="wo-narrow-line">
                       <span className="wo-code">{rowCodes(w)}</span>
+                      {isStopped(w) ? <StoppedSignal /> : null}
                       <span aria-hidden="true">·</span>
                       {needsDayAndShift(w) ? (
                         <NeedsSchedule />
@@ -1160,6 +1196,7 @@ function Queue({
   selected,
   filterRef,
   placeCode,
+  isStopped,
   plan,
   onShow,
   onQuery,
@@ -1175,6 +1212,7 @@ function Queue({
   selected: string;
   filterRef: RefObject<HTMLInputElement | null>;
   placeCode: (w: WorkOrder) => string;
+  isStopped: (w: WorkOrder) => boolean;
   onShow: (view: WorkOrderView) => void;
   onQuery: (q: string) => void;
   onOpen: (id: string) => void;
@@ -1215,6 +1253,7 @@ function Queue({
             >
               <span className="wo-card-line">
                 <span className="wo-code">{codeOf(w)}</span>
+                {isStopped(w) ? <StoppedSignal /> : null}
                 <StatusPill status={w.status} />
               </span>
               <span className="wo-card-title">{w.title}</span>
@@ -1253,6 +1292,7 @@ function WorkOrderSheet({
   detail,
   source,
   followUps,
+  downtime,
   onOpenOrder,
   loading,
   subTypes,
@@ -1280,6 +1320,7 @@ function WorkOrderSheet({
   detail: WorkOrderDetail;
   source?: WorkOrder;
   followUps: readonly WorkOrder[];
+  downtime: ReactNode;
   onOpenOrder: (id: string) => void;
   loading: boolean;
   subTypes: readonly WorkSubType[];
@@ -1416,6 +1457,12 @@ function WorkOrderSheet({
           </div>
         </dl>
         <dl className="wo-plan-rows">
+          {downtime ? (
+            <div className="wo-plan-wide">
+              <dt>Asset downtime</dt>
+              <dd>{downtime}</dd>
+            </div>
+          ) : null}
           <div className="wo-plan-wide">
             <dt>{words.followUps}</dt>
             <dd>

@@ -150,6 +150,16 @@ export const permissions = {
     allowed: ["Planner"],
     specRule: "WO rule 6",
   },
+  recordAssetDowntime: {
+    specLabel: "Record an asset stop and restart on assigned work",
+    allowed: ["Technician"],
+    specRule: "WO rule 14, #170",
+  },
+  correctAssetDowntime: {
+    specLabel: "Correct downtime with a reason",
+    allowed: ["Supervisor"],
+    specRule: "WO rule 14, #170",
+  },
   // Readiness (#159): product lead's calls of 2026-12-06. A person marks a
   // check, never AI or an agent (AI rule 5).
   chooseReadinessChecks: {

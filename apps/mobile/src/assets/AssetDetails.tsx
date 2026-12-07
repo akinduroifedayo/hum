@@ -35,6 +35,7 @@ import {
   nameplateLabels,
 } from "./copy.ts";
 import { setsLevelText, sourcesText } from "./criticality.ts";
+import { StoppedSignal } from "./DowntimePanel";
 import type { AssetNode } from "./store.ts";
 
 export function assetPill(asset: AssetNode): Pill | null {
@@ -69,6 +70,7 @@ export function AssetRow({
     : assetPill(asset);
   const muted = asset.state !== "in_service";
   const state = assetStateLabels[asset.state];
+  const stopped = asset.downtime?.restarted_at === null;
   const children = childCount > 0 ? copy.childCount(childCount) : null;
   const level = criticalityLevel(asset.criticality);
   const crit = level ? typesScreen.crit(level) : typesScreen.notScored;
@@ -79,6 +81,7 @@ export function AssetRow({
         asset.name,
         asset.code ?? locations.codeLater,
         state,
+        stopped ? "Stopped" : null,
         level ? criticalityCopy.levelTitle(level) : typesScreen.notScored,
         children,
         path,
@@ -115,6 +118,7 @@ export function AssetRow({
           </HumText>
           {stateMeta}
         </HumText>
+        {stopped ? <StoppedSignal /> : null}
         {children ? (
           <HumText type="meta" color={colors.textSecondary}>
             {children}
@@ -193,6 +197,7 @@ export function AssetDetails({
                 <Tag label={rowPill[asset.sync]} />
               ) : null}
               <Tag label={assetStateLabels[asset.state]} />
+              {asset.downtime?.restarted_at === null ? <StoppedSignal /> : null}
             </View>
           }
         />

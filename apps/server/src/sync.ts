@@ -19,8 +19,10 @@ import {
   isUrgency,
   LATE_ENTRY_REOPEN_REASON,
   type LateReason,
+  newAssetDowntimeOf,
   parseAssetCommand,
   parseConflictCommand,
+  parseDowntimeCommand,
   parseFlagCommand,
   parseHoldCommand,
   parseLateChoice,
@@ -55,6 +57,11 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import {
+  applyDowntimeCommand,
+  type DowntimeError,
+  insertAssetDowntime,
+} from "./asset-downtime.ts";
 import { type AssetCommandError, applyAssetCommand } from "./assets.ts";
 import type { Identity } from "./auth.ts";
 import {
@@ -242,7 +249,11 @@ function changedSinceSeenAndDiffers(
 
 function commandRefusal(
   change: Change,
-  result: AssetCommandError | WorkOrderCommandError | TriageCommandError,
+  result:
+    | AssetCommandError
+    | DowntimeError
+    | WorkOrderCommandError
+    | TriageCommandError,
 ): Receipt {
   switch (result.error) {
     case "not_found":
@@ -344,6 +355,7 @@ function pendingDecision(c: ConflictRecord): boolean {
 /** Tables whose changes can arrive late (#77). A label print is a physical fact: it applies on arrival (WO rule 18). */
 const LATE_TABLES: ReadonlySet<string> = new Set([
   "asset",
+  "asset_downtime",
   "location",
   "request",
   "work_order",
@@ -363,6 +375,7 @@ interface RecordCommand {
   ): Promise<
     | { row: Pick<RecordFields, "version" | "field_versions"> }
     | AssetCommandError
+    | DowntimeError
     | WorkOrderCommandError
     | TriageCommandError
   >;
@@ -372,6 +385,16 @@ function recordCommand(
   table: string,
   fields: Record<string, Json>,
 ): RecordCommand | null {
+  if (table === "asset_downtime") {
+    const command = parseDowntimeCommand(fields);
+    return (
+      command && {
+        kind: command.kind,
+        apply: (tx, person, id, site, at) =>
+          applyDowntimeCommand(tx, person, id, command, site, at),
+      }
+    );
+  }
   if (table === "asset") {
     const command = parseAssetCommand(fields);
     return (
@@ -412,6 +435,7 @@ function recordCommand(
 
 const COMMAND_SHOWS: Record<string, readonly string[]> = {
   asset: ["state", "location_id", "parent_id", "criticality"],
+  asset_downtime: ["stopped_at", "restarted_at"],
   request: ["state"],
   work_order: ["status", "priority", "readiness"],
 };
@@ -595,6 +619,26 @@ export function createSyncService({
   ): Promise<Receipt> {
     if (change.op === "create" && entry.table === "work_order_time")
       return timeEntry(tx, who, change, late);
+    if (change.op === "create" && entry.table === "asset_downtime") {
+      const input = newAssetDowntimeOf(change.fields);
+      if (!input) return refuse(change, "invalid", "downtime_times_invalid");
+      const result = await insertAssetDowntime(
+        tx,
+        who.person_id,
+        change.site_id,
+        change.record_id,
+        input,
+        deviceTime(change.made_at),
+      );
+      if ("error" in result) return commandRefusal(change, result);
+      return {
+        change_id: change.change_id,
+        outcome: "applied",
+        record_version: result.row.version,
+        field_versions: result.row.field_versions,
+        conflicts: [],
+      };
+    }
     if (change.op === "create") {
       const given =
         entry.table === "work_order" ? await workOrderGiven(tx, change) : {};

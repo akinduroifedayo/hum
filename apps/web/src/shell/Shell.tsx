@@ -876,6 +876,7 @@ export function Shell({
               onRefused={sites.onSitesChanged}
               opening={workOrderOpening}
               onOpened={clearWorkOrderOpening}
+              onDowntimeChanged={assets.reload}
               onCrews={mayCrews ? () => setPage("crews") : undefined}
               onOpenAsset={(id) => {
                 const row = assets.tree.get(id);
@@ -1173,8 +1174,14 @@ export function Shell({
                   ? (asset) => (
                       <AssetWork
                         api={workOrders.api}
-                        assetId={asset.id}
-                        version={asset.version}
+                        asset={asset}
+                        timeZone={site.time_zone}
+                        online={sites.online}
+                        mayCorrect={mayHere(session, "correctAssetDowntime")}
+                        onDowntimeChanged={() => {
+                          assets.reload();
+                          assets.reloadDetail();
+                        }}
                         onOpen={openWorkOrder}
                       />
                     )

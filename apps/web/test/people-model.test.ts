@@ -185,7 +185,11 @@ describe("person page words", () => {
     );
     assert.ok(mayNot.includes("Add people and give roles"));
     assert.ok(may.includes("Override a work order’s priority with a reason"));
-    assert.equal(may.length + mayNot.length, 25);
+    assert.ok(
+      mayNot.includes("Record an asset stop and restart on assigned work"),
+    );
+    assert.ok(mayNot.includes("Correct downtime with a reason"));
+    assert.equal(may.length + mayNot.length, 27);
     assert.ok(![...may, ...mayNot].some((l) => l.includes("document")));
   });
 

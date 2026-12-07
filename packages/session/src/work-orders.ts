@@ -515,6 +515,7 @@ export interface AssetWorkView {
   work_orders: WorkOrder[];
   child_assets: number;
   cancel_reasons: Record<string, string>;
+  downtime_work_order_ids?: string[];
 }
 
 export function parseAssetWorkView(body: unknown): AssetWorkView | null {
@@ -531,6 +532,13 @@ export function parseAssetWorkView(body: unknown): AssetWorkView | null {
     work_orders: orders,
     child_assets: body.child_assets,
     cancel_reasons: Object.fromEntries(reasons) as Record<string, string>,
+    ...(Array.isArray(body.downtime_work_order_ids)
+      ? {
+          downtime_work_order_ids: body.downtime_work_order_ids.filter(
+            (value): value is string => typeof value === "string",
+          ),
+        }
+      : {}),
   };
 }
 

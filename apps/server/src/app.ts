@@ -38,11 +38,13 @@ import {
   type MediaError,
   type MediaRefusal,
   type NameplateError,
+  newAssetDowntimeOf,
   normalisePassword,
   type PeopleError,
   parseAddPersonRequest,
   parseAssetCommand,
   parseAuditFilter,
+  parseDowntimeCommand,
   parseFlagCommand,
   parseHoldCommand,
   parseHoldReasonsInput,
@@ -1338,6 +1340,47 @@ export function createApp({
       if ("answer" in req) return req.answer;
       const result = await workOrders.list(req.personId, req.id);
       return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    const downtimeStatus = (error: string) => {
+      if (error === "not_found" || error === "wrong_site") return 404;
+      if (error === "role_refused" || error === "downtime_not_assigned")
+        return 403;
+      return 409;
+    };
+
+    app.post("/api/sites/:siteId/asset-downtime", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const id = isObject(body) && typeof body.id === "string" ? body.id : "";
+      const input = newAssetDowntimeOf(body);
+      if (!UUID.test(id) || !input)
+        return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.downtime.record(
+        req.personId,
+        req.id,
+        id.toLowerCase(),
+        input,
+      );
+      return "error" in result
+        ? c.json(result, downtimeStatus(result.error))
+        : c.json({ downtime: result });
+    });
+
+    app.post("/api/asset-downtime/:id/command", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const command = parseDowntimeCommand(await readBody(c));
+      if (!command) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.downtime.command(
+        req.personId,
+        req.id,
+        command,
+      );
+      return "error" in result
+        ? c.json(result, downtimeStatus(result.error))
+        : c.json({ downtime: result });
     });
 
     app.post("/api/sites/:siteId/work-orders", async (c) => {

@@ -712,6 +712,13 @@ export const AUDIT_COLUMNS = {
     ),
     note: literal("Note"),
   },
+  asset_downtime: {
+    ...RECORD,
+    ...hidden("site_id", "asset_id", "work_order_id"),
+    stopped_at: siteTime("Stopped"),
+    restarted_at: siteTime("Restarted"),
+    correction_reason: literal("Why it was corrected"),
+  },
   work_order_time: {
     ...RECORD,
     ...hidden("site_id", "work_order_id", "hold_id"),

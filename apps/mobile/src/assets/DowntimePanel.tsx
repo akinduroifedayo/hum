@@ -1,0 +1,286 @@
+import {
+  type AssetDowntime,
+  type DowntimeCommand,
+  downtimeTimesOf,
+  moveReasonProblem,
+  type NewAssetDowntime,
+  siteClock,
+  siteDateTimeInput,
+  siteInstantOf,
+  siteStepTime,
+} from "@hum/session";
+import { useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  ScrollView,
+  TextInput,
+  View,
+} from "react-native";
+import { PrimaryButton, TextButton } from "../auth/ui";
+import { useBottomInset, useTopInset } from "../shell/frame";
+import { HumText, useShell } from "../shell/ui";
+import { BarButton, ScreenBar } from "../sites/ui";
+
+export interface DowntimeActions {
+  record: (input: NewAssetDowntime) => void;
+  change: (id: string, command: DowntimeCommand) => void;
+}
+
+export function StoppedSignal() {
+  const { colors } = useShell();
+  return (
+    <HumText type="meta" color={colors.redlineText}>
+      ● Stopped
+    </HumText>
+  );
+}
+
+type Mode = "stop" | "restart" | "correct";
+
+export function AssetDowntimePanel({
+  asset,
+  interval,
+  timeZone,
+  orderId,
+  mayRecord,
+  mayCorrect,
+  actions,
+  onOpenOrder,
+}: {
+  asset: { id: string; name: string };
+  interval?: AssetDowntime | null;
+  timeZone: string;
+  orderId?: string;
+  mayRecord: boolean;
+  mayCorrect: boolean;
+  actions: DowntimeActions;
+  onOpenOrder?: (id: string) => void;
+}) {
+  const { colors } = useShell();
+  const [mode, setMode] = useState<Mode | null>(null);
+  const stopped = interval?.restarted_at === null;
+  const mayRestart = mayRecord && interval?.work_order_id === orderId;
+  if (!interval && !mayRecord) return null;
+  return (
+    <View>
+      {stopped ? <StoppedSignal /> : null}
+      {interval ? (
+        <HumText type="body" color={colors.textSecondary} mono>
+          Stopped {siteStepTime(interval.stopped_at, timeZone)} · Restarted{" "}
+          {interval.restarted_at
+            ? siteStepTime(interval.restarted_at, timeZone)
+            : "–"}
+        </HumText>
+      ) : null}
+      {stopped && !mayRestart && onOpenOrder ? (
+        <TextButton
+          label="Open linked work order"
+          align="start"
+          onPress={() => onOpenOrder(interval.work_order_id)}
+        />
+      ) : null}
+      {(stopped ? mayRestart : mayRecord && !!orderId) ? (
+        <TextButton
+          label={stopped ? "Record restart" : "Record downtime"}
+          align="start"
+          onPress={() => setMode(stopped ? "restart" : "stop")}
+        />
+      ) : null}
+      {mayCorrect && interval && interval.version > 0 ? (
+        <TextButton
+          label="Correct downtime"
+          align="start"
+          onPress={() => setMode("correct")}
+        />
+      ) : null}
+      {mode ? (
+        <DowntimeForm
+          mode={mode}
+          asset={asset}
+          interval={interval ?? null}
+          orderId={orderId}
+          timeZone={timeZone}
+          actions={actions}
+          onClose={() => setMode(null)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function DowntimeForm({
+  mode,
+  asset,
+  interval,
+  orderId,
+  timeZone,
+  actions,
+  onClose,
+}: {
+  mode: Mode;
+  asset: { id: string; name: string };
+  interval: AssetDowntime | null;
+  orderId?: string;
+  timeZone: string;
+  actions: DowntimeActions;
+  onClose: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const top = useTopInset();
+  const bottom = useBottomInset();
+  const [originalStop] = useState(() =>
+    mode === "stop"
+      ? new Date().toISOString()
+      : (interval?.stopped_at ?? new Date().toISOString()),
+  );
+  const [stop, setStop] = useState(() => localInput(originalStop, timeZone));
+  const [restart, setRestart] = useState(() =>
+    mode === "correct" && interval?.restarted_at
+      ? localInput(interval.restarted_at, timeZone)
+      : "",
+  );
+  const [restartNow, setRestartNow] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = () => {
+    const stoppedAt =
+      stop === localInput(originalStop, timeZone)
+        ? originalStop
+        : siteInstantOf(stop.trim().replace(" ", "T"), timeZone);
+    const restartedAt =
+      restartNow ??
+      (restart
+        ? siteInstantOf(restart.trim().replace(" ", "T"), timeZone)
+        : null);
+    const times =
+      stoppedAt &&
+      downtimeTimesOf({ stopped_at: stoppedAt, restarted_at: restartedAt });
+    if (!times || (!restartedAt && (restart || mode === "restart"))) {
+      setProblem(
+        "Enter a valid stop and a later restart in the site’s time zone.",
+      );
+      return;
+    }
+    if (mode === "correct" && moveReasonProblem(reason)) {
+      setProblem("Enter a reason for the correction.");
+      return;
+    }
+    if (mode === "stop" && orderId)
+      actions.record({ asset_id: asset.id, work_order_id: orderId, ...times });
+    if (mode === "restart" && interval && restartedAt)
+      actions.change(interval.id, {
+        kind: "downtime_restart",
+        restarted_at: restartedAt,
+      });
+    if (mode === "correct" && interval)
+      actions.change(interval.id, {
+        kind: "downtime_correct",
+        from_version: interval.version,
+        ...times,
+        reason,
+      });
+    onClose();
+  };
+  const field = (
+    label: string,
+    value: string,
+    onChangeText: (text: string) => void,
+    editable = true,
+  ) => (
+    <View style={{ gap: 6 }}>
+      <HumText type="body" color={colors.textPrimary}>
+        {label}
+      </HumText>
+      <TextInput
+        accessibilityLabel={label}
+        editable={editable}
+        value={value}
+        onChangeText={onChangeText}
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholder={
+          label === "Reason for correction" ? undefined : "YYYY-MM-DD HH:MM"
+        }
+        placeholderTextColor={colors.textMuted}
+        style={{
+          color: colors.textPrimary,
+          fontSize: 16,
+          minHeight: 44,
+          paddingHorizontal: 12,
+          backgroundColor: colors.surface,
+          borderRadius: 8,
+        }}
+      />
+    </View>
+  );
+  return (
+    <Modal
+      animationType="slide"
+      presentationStyle={platform === "ios" ? "formSheet" : "fullScreen"}
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView
+        behavior="padding"
+        style={{
+          flex: 1,
+          backgroundColor: colors.canvas,
+          paddingTop: platform === "ios" ? 16 : top,
+        }}
+      >
+        <ScreenBar
+          kind={platform === "ios" ? "sheet" : "screen"}
+          title={`Downtime on ${asset.name}`}
+          leading={<BarButton label="Cancel" onPress={onClose} />}
+        />
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{
+            padding: 20,
+            paddingBottom: bottom + 20,
+            gap: 14,
+          }}
+        >
+          <HumText type="body" color={colors.textSecondary}>
+            Enter times in the site’s time zone ({timeZone}).
+          </HumText>
+          {field("Stopped", stop, setStop, mode !== "restart")}
+          {field("Restarted", restart, (value) => {
+            setRestart(value);
+            setRestartNow(null);
+          })}
+          {!restart ? (
+            <HumText type="body" color={colors.redlineText}>
+              {asset.name} shows Stopped until a restart time is saved.
+            </HumText>
+          ) : null}
+          <TextButton
+            label={`Restarted now? Set it to ${siteClock(new Date(), timeZone)}.`}
+            align="start"
+            onPress={() => {
+              const now = new Date().toISOString();
+              setRestart(localInput(now, timeZone));
+              setRestartNow(now);
+            }}
+          />
+          {mode === "correct"
+            ? field("Reason for correction", reason, setReason)
+            : null}
+          {problem ? (
+            <HumText
+              type="body"
+              color={colors.redlineText}
+              accessibilityRole="alert"
+            >
+              {problem}
+            </HumText>
+          ) : null}
+          <PrimaryButton label="Save downtime" onPress={save} />
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const localInput = (at: string, timeZone: string) =>
+  siteDateTimeInput(at, timeZone).replace("T", " ");

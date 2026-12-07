@@ -185,6 +185,37 @@ export function siteClock(instant: string | Date, timeZone: string): string {
   }).format(new Date(instant));
 }
 
+/** A local date and minute in the site's zone, for time entry. */
+export function siteDateTimeInput(
+  instant: string | Date,
+  timeZone: string,
+): string {
+  const at = new Date(instant);
+  const { year, month, day } = calendarDay(at, timeZone);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${year}-${two(month)}-${two(day)}T${siteClock(at, timeZone)}`;
+}
+
+/** Resolve a site-local entry. Refuse missing or repeated clock minutes. */
+export function siteInstantOf(value: string, timeZone: string): string | null {
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value)) return null;
+  const wall = Date.parse(`${value}:00Z`);
+  if (!Number.isFinite(wall)) return null;
+  const candidates = new Set<number>();
+  const day = 24 * 60 * 60 * 1000;
+  for (const sample of [wall - day, wall, wall + day]) {
+    const offset =
+      Date.parse(`${siteDateTimeInput(new Date(sample), timeZone)}:00Z`) -
+      sample;
+    const at = wall - offset;
+    if (siteDateTimeInput(new Date(at), timeZone) === value) candidates.add(at);
+  }
+  const [at] = candidates;
+  return candidates.size === 1 && at !== undefined
+    ? new Date(at).toISOString()
+    : null;
+}
+
 /*
  * Times are read with `format`, never `formatToParts`: Hermes on iOS leaves
  * the hour and minute out of `formatToParts`, so the phone showed

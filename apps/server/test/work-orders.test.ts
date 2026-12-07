@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
+  type AssetDetail,
+  type AssetDowntime,
   type Role,
   roles,
   type WorkOrder,
@@ -15,6 +17,8 @@ interface Answer {
   field?: string;
   problem?: string;
   work_order: WorkOrder;
+  asset?: AssetDetail;
+  downtime?: AssetDowntime;
   events: WorkOrderEvent[];
   work_orders: WorkOrder[];
   sub_types: Array<{ id: string; name: string; work_type: string }>;
@@ -260,6 +264,157 @@ test("web and queued phone follow-ups keep their original work order and start A
     new Set([web.body.work_order.id, record_id]),
   );
   assert.ok(linked.every((order) => order.status === "approved"));
+});
+
+test("assigned Technicians record and replay actual asset downtime offline, with a Supervisor correction", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const order = (await s.create("Planner")).body.work_order;
+  const tech = s.people.get("Technician") as string;
+  const site = s.site.id;
+  const now = "2026-11-26T23:55:00.000Z";
+  const restart = "2026-11-27T00:15:00.000Z";
+  const input = {
+    asset_id: s.motor.id,
+    work_order_id: order.id,
+    stopped_at: now,
+    restarted_at: null,
+  };
+  const route = `/api/sites/${site}/asset-downtime`;
+  assert.equal(
+    (await s.call("Planner", "POST", route, { id: randomUUID(), ...input }))
+      .status,
+    403,
+  );
+  assert.equal(
+    (await s.call("Technician", "POST", route, { id: randomUUID(), ...input }))
+      .body.error,
+    "downtime_not_assigned",
+  );
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    updateRecord(tx, "work_order", order.id, { lead_id: tech }),
+  );
+
+  const phone = await s.h.device(tech, "downtime-phone");
+  await phone.engine.syncUntilDrained();
+  const { record_id } = phone.store.create("asset_downtime", site, input);
+  const getAsset = () => s.call("Viewer", "GET", `/api/assets/${s.motor.id}`);
+  assert.equal((await getAsset()).body.asset?.downtime, null);
+  await phone.engine.syncUntilDrained();
+  assert.equal(phone.store.notApplied().length, 0);
+  const stopped = (await getAsset()).body.asset;
+  assert.equal(stopped?.state, "in_service");
+  assert.equal(stopped?.downtime?.id, record_id);
+  assert.equal(stopped?.downtime?.restarted_at, null);
+  assert.equal(
+    (await s.call("Technician", "POST", route, { id: randomUUID(), ...input }))
+      .body.error,
+    "downtime_already_stopped",
+  );
+  const commandPath = `/api/asset-downtime/${record_id}/command`;
+  assert.equal(
+    (
+      await s.call("Technician", "POST", commandPath, {
+        kind: "downtime_restart",
+        restarted_at: now,
+      })
+    ).body.error,
+    "downtime_restart_before_stop",
+  );
+
+  phone.store.command("asset_downtime", record_id, {
+    kind: "downtime_restart",
+    restarted_at: restart,
+  });
+  await phone.engine.syncUntilDrained();
+  assert.equal(phone.store.notApplied().length, 0);
+  const restarted = (await getAsset()).body.asset?.downtime;
+  assert.equal(restarted?.restarted_at, restart);
+  assert.equal(restarted?.stopped_at, now);
+  assert.equal(restarted?.work_order_id, order.id);
+  assert.equal(
+    (await s.call("Technician", "POST", route, { id: record_id, ...input }))
+      .body.downtime?.id,
+    record_id,
+  );
+
+  const corrected = "2026-11-27T00:19:00.000Z";
+  const reason = "Checked the actual restart against the shift log";
+  const correction = {
+    kind: "downtime_correct",
+    stopped_at: now,
+    restarted_at: corrected,
+    from_version: restarted?.version,
+    reason,
+  };
+  assert.equal(
+    (await s.call("Technician", "POST", commandPath, correction)).status,
+    403,
+  );
+  assert.equal(
+    (await s.call("Supervisor", "POST", commandPath, correction)).body.downtime
+      ?.restarted_at,
+    corrected,
+  );
+  assert.equal(
+    (await s.call("Supervisor", "POST", commandPath, correction)).body.error,
+    "downtime_changed",
+  );
+  const audit = await s.h.pool.query<{
+    created_by: string;
+    before_value: AssetDowntime;
+    after_value: AssetDowntime & { correction_reason: string | null };
+  }>(
+    "SELECT created_by, before_value, after_value FROM audit_entry WHERE table_name = 'asset_downtime' AND record_id = $1 ORDER BY id",
+    [record_id],
+  );
+  assert.equal(audit.rows.length, 3);
+  assert.equal(audit.rows[2]?.created_by, s.people.get("Supervisor"));
+  assert.equal(audit.rows[2]?.after_value.correction_reason, reason);
+  assert.equal(
+    new Date(audit.rows[2]?.before_value.restarted_at ?? 0).toISOString(),
+    restart,
+  );
+  assert.equal(
+    new Date(audit.rows[2]?.after_value.restarted_at ?? 0).toISOString(),
+    corrected,
+  );
+  for (const subject of [
+    `table=asset&record=${s.motor.id}`,
+    `table=work_order&record=${order.id}`,
+  ]) {
+    const trail = await s.call(
+      "Manager",
+      "GET",
+      `/api/sites/${site}/audit?${subject}&activity=Work`,
+    );
+    const entry = trail.body.entries?.find(
+      (entry) => entry.action === "Downtime corrected",
+    );
+    assert.equal(
+      entry?.fields.find((f) => f.name === "Why it was corrected")?.after,
+      reason,
+    );
+  }
+  assert.equal(
+    (
+      await s.call("Manager", "POST", `/api/assets/${s.motor.id}/retire`, {
+        reason: "Removed drive from service permanently",
+        children: "move_up",
+        child_ids: [s.fan.id],
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await s.call("Supervisor", "POST", commandPath, {
+        ...correction,
+        from_version: (restarted?.version ?? 0) + 1,
+      })
+    ).body.error,
+    "downtime_asset_retired",
+  );
 });
 
 test("only a Planner creates and edits; everyone who reads the site reads work orders", async (t) => {

@@ -3,6 +3,7 @@ import {
   ATTACH_MEDIA_ACTIONS,
   assetCommandAction,
   conflictCommandAction,
+  downtimeCommandAction,
   flagCommandAction,
   planFields,
   requestCommandAction,
@@ -136,6 +137,14 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     ops: [],
     writable: [],
     addOnly: true,
+  },
+  {
+    table: "asset_downtime",
+    scope: "site_id",
+    ops: ["create", "command"],
+    writable: ["asset_id", "work_order_id", "stopped_at", "restarted_at"],
+    needs: "recordAssetDowntime",
+    commands: downtimeCommandAction,
   },
   {
     table: "work_sub_type",

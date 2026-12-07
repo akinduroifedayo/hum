@@ -41,6 +41,7 @@ import { assetWorkOf } from "../work-orders/store.ts";
 import {
   AssetWorkSection,
   NoWorkOrders,
+  PhoneAssetDowntime,
   type PhoneWorkOrders,
   type WorkOrderOpen,
   WorkOrderScreens,
@@ -1099,17 +1100,28 @@ function Frame({
               ? (assetId) => (
                   <>
                     {workOrders ? (
-                      <AssetWorkSection
-                        {...assetWorkOf(
-                          workOrders.orders,
-                          assetId,
-                          workOrders.assets,
-                        )}
-                        reasonOf={(id) =>
-                          cancelReasonOf(workOrders.eventsOf(id))
-                        }
-                        onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
-                      />
+                      <>
+                        <PhoneAssetDowntime
+                          data={workOrders}
+                          assetId={assetId}
+                          onOpenOrder={(id) =>
+                            setWorkOrderOpen({ kind: "page", id })
+                          }
+                        />
+                        <AssetWorkSection
+                          {...assetWorkOf(
+                            workOrders.orders,
+                            assetId,
+                            workOrders.assets,
+                          )}
+                          reasonOf={(id) =>
+                            cancelReasonOf(workOrders.eventsOf(id))
+                          }
+                          onOpen={(id) =>
+                            setWorkOrderOpen({ kind: "page", id })
+                          }
+                        />
+                      </>
                     ) : null}
                     <AssetFlags
                       assetId={assetId}
