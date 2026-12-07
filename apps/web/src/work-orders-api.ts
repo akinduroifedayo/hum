@@ -87,9 +87,10 @@ export interface WorkOrdersApi {
     siteId: string,
     input: CreateWorkOrder,
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  /** `reason` is kept on the change record when the move touches a locked week (#175). */
   update(
     id: string,
-    changes: WorkOrderChanges & PlanChanges,
+    changes: WorkOrderChanges & PlanChanges & { reason?: string },
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
   move(
     id: string,
