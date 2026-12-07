@@ -258,8 +258,8 @@ export function createCloseOutDrafts({
   const inFlight = new Map<string, Promise<void>>();
   /** Verified recordings still being looked at, before their draft is sent. */
   const starting = new Set<Promise<void>>();
-  const drafting: CloseOutDrafting = (siteId) =>
-    gateway ? gateway.ready(siteId, FEATURE) : Promise.resolve(false);
+  const drafting: CloseOutDrafting = (siteId, db) =>
+    gateway ? gateway.ready(siteId, FEATURE, db) : Promise.resolve(false);
 
   /**
    * Sets the work order's draft drafting from `mediaId` as Hum, under the
@@ -423,7 +423,7 @@ export function createCloseOutDrafts({
       const workOrderId = media?.work_order_id;
       if (!workOrderId || media.kind !== "recording") return;
       // AI off at the site: nothing is sent and nothing is kept.
-      if (!(await drafting(media.site_id))) return;
+      if (!(await drafting(media.site_id, tx.client))) return;
       try {
         await asSystem(tx, "draft_claim", [DRAFT_ACTOR], (system) =>
           setDrafting(system, workOrderId, mediaId, fromNewRecording),

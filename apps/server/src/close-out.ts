@@ -178,7 +178,7 @@ export async function closeOutValuesFor(
  * and Structured close-out on (`gateway.ready`). The Complete gate and pull
  * ask it; without a gateway no site drafts.
  */
-export type CloseOutDrafting = (siteId: string) => Promise<boolean>;
+export type CloseOutDrafting = (siteId: string, db?: Db) => Promise<boolean>;
 export const NO_DRAFTING: CloseOutDrafting = () => Promise.resolve(false);
 
 /** Whether the person may type the close-out: the Start/Complete row with WO rule 8. */
@@ -587,7 +587,7 @@ export async function draftPendingOn(
     draftPendingFor({
       recording: (recording.rowCount ?? 0) > 0,
       draft: await readDraft(db, workOrderId),
-      drafting: (recording.rowCount ?? 0) > 0 && (await drafting(siteId)),
+      drafting: (recording.rowCount ?? 0) > 0 && (await drafting(siteId, db)),
     }) === true
   );
 }
