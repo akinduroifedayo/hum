@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import { rejectReasonProblem } from "./review.ts";
 import type { Action } from "./roles.ts";
@@ -242,37 +243,49 @@ export function correctionFor(table: string, field: string): Correction | null {
 
 /** Field names in the words the record uses (GLOSSARY.md). */
 const FIELD_LABELS: Record<string, Record<string, string>> = {
-  location: { name: "Name", code: "Code", parent_id: "Inside" },
+  location: {
+    name: t("session.conflicts.FIELD_LABELS.location.name"),
+    code: t("session.conflicts.FIELD_LABELS.location.code"),
+    parent_id: t("session.conflicts.FIELD_LABELS.location.parent_id"),
+  },
   asset: {
-    name: "Name",
-    code: "Code",
-    make: "Make",
-    model: "Model",
-    serial_number: "Serial number",
-    installed_on: "Installed",
-    asset_type_id: "Asset type",
-    field_values: "Type fields",
+    name: t("session.conflicts.FIELD_LABELS.asset.name"),
+    code: t("session.conflicts.FIELD_LABELS.asset.code"),
+    make: t("session.conflicts.FIELD_LABELS.asset.make"),
+    model: t("session.conflicts.FIELD_LABELS.asset.model"),
+    serial_number: t("session.conflicts.FIELD_LABELS.asset.serial_number"),
+    installed_on: t("session.conflicts.FIELD_LABELS.asset.installed_on"),
+    asset_type_id: t("session.conflicts.FIELD_LABELS.asset.asset_type_id"),
+    field_values: t("session.conflicts.FIELD_LABELS.asset.field_values"),
   },
   work_order: {
-    title: "Title",
-    work_type: "Work type",
+    title: t("session.conflicts.FIELD_LABELS.work_order.title"),
+    work_type: t("session.conflicts.FIELD_LABELS.work_order.work_type"),
     sub_type_id: "Sub-type",
-    description: "Description",
-    estimated_hours: "Estimated duration",
-    status: "Status",
-    lead_id: "Lead",
-    assignee_ids: "Other technicians",
-    crew_id: "Crew",
-    scheduled_day: "Day",
-    scheduled_shift_id: "Shift",
-    scheduled_start_time: "Start time",
+    description: t("session.conflicts.FIELD_LABELS.work_order.description"),
+    estimated_hours: t(
+      "session.conflicts.FIELD_LABELS.work_order.estimated_hours",
+    ),
+    status: t("session.conflicts.FIELD_LABELS.work_order.status"),
+    lead_id: t("session.conflicts.FIELD_LABELS.work_order.lead_id"),
+    assignee_ids: t("session.conflicts.FIELD_LABELS.work_order.assignee_ids"),
+    crew_id: t("session.conflicts.FIELD_LABELS.work_order.crew_id"),
+    scheduled_day: t("session.conflicts.FIELD_LABELS.work_order.scheduled_day"),
+    scheduled_shift_id: t(
+      "session.conflicts.FIELD_LABELS.work_order.scheduled_shift_id",
+    ),
+    scheduled_start_time: t(
+      "session.conflicts.FIELD_LABELS.work_order.scheduled_start_time",
+    ),
   },
   work_order_closeout: {
-    problem: "Problem",
-    cause: "Cause",
-    remedy: "Remedy",
-    parts_used: "Parts used",
-    note: "Note",
+    problem: t("session.conflicts.FIELD_LABELS.work_order_closeout.problem"),
+    cause: t("session.conflicts.FIELD_LABELS.work_order_closeout.cause"),
+    remedy: t("session.conflicts.FIELD_LABELS.work_order_closeout.remedy"),
+    parts_used: t(
+      "session.conflicts.FIELD_LABELS.work_order_closeout.parts_used",
+    ),
+    note: t("session.conflicts.FIELD_LABELS.work_order_closeout.note"),
   },
 };
 

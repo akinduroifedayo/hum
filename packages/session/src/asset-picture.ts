@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { assetPicture as assetPictureSizes } from "@hum/tokens";
 import { assetTypeDrawings } from "./asset-type-drawings.ts";
 import { type AssetTypeIconShape, assetTypeIcons } from "./asset-type-icons.ts";
@@ -195,5 +196,9 @@ export function pictureRenditionPath<P extends PicturePlatform>(
   slot: PictureSlotOf<P>,
 ): string {
   const join = original.includes("?") ? "&" : "?";
-  return `${original}${join}size=${pictureEdge(platform, slot)}`;
+  return t("session.asset-picture.pictureRenditionPath", {
+    original,
+    join,
+    pictureEdge: pictureEdge(platform, slot),
+  });
 }

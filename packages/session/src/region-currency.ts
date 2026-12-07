@@ -2,6 +2,7 @@
  * Each region's currency, from Unicode CLDR 48 supplemental currencyData
  * (Unicode License v3), as region code + currency code pairs.
  */
+// i18n-ignore: Unicode CLDR region and currency codes, data
 const PAIRS = `
   ACSHP ADEUR AEAED AFAFN AGXCD AIXCD ALALL AMAMD AOAOA ARARS ASUSD ATEUR
   AUAUD AWAWG AXEUR AZAZN BABAM BBBBD BDBDT BEEUR BFXOF BGEUR BHBHD BIBIF

@@ -196,3 +196,21 @@ test("joiners behind a condition, hints, text fields in call options and JSX arr
     ["ready"],
   );
 });
+
+test("an ignore comment above a statement covers the whole table", () => {
+  const code = `
+    // i18n-ignore: role codes stored in records; roleName() shows them
+    export const roles = [
+      "Requester",
+      "Team lead",
+    ] as const;
+    export const labels = {
+      // i18n-ignore: spec cross-reference
+      rule: [
+        "WO rule 4",
+      ],
+      title: "Still counted",
+    };
+  `;
+  assert.deepEqual(texts(code, "a.ts"), ["Still counted"]);
+});

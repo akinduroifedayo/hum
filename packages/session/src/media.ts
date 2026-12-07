@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import { type Action, can, isRole, type Role } from "./roles.ts";
 import type { ReasonProblem } from "./work-order-lifecycle.ts";
@@ -340,13 +341,19 @@ export function fileSizeText(bytes: number): string {
   const MB = 1024 * 1024;
   if (bytes >= 1024 * MB) {
     const gb = bytes / (1024 * MB);
-    return `${Number.isInteger(gb) ? gb : gb.toFixed(1)} GB`;
+    return t("session.media.fileSizeText", {
+      value: Number.isInteger(gb) ? gb : gb.toFixed(1),
+    });
   }
   if (bytes >= MB) {
     const mb = bytes / MB;
-    return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`;
+    return t("session.media.fileSizeText.2", {
+      value: Number.isInteger(mb) ? mb : mb.toFixed(1),
+    });
   }
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return t("session.media.fileSizeText.3", {
+    max: Math.max(1, Math.round(bytes / 1024)),
+  });
 }
 
 /** `0:42`, `12:05`, `1:02:09`: a recording's length. */

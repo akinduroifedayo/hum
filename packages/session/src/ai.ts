@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { MAX_NAMEPLATE_PHOTO_CHARS } from "./nameplate.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
 
@@ -27,66 +28,123 @@ export const AI_FEATURES: Record<
   { label: string; sends: readonly AiSends[] }
 > = {
   structured_close_out: {
-    label: "Structured close-out",
+    label: t("session.ai.AI_FEATURES.structured_close_out.label"),
     sends: [
-      { field: "recording", label: "the recording" },
-      { field: "transcript", label: "spoken note transcript" },
-      { field: "photos", label: "selected close-out photo" },
-      { field: "work_type", label: "work type" },
-      { field: "asset", label: "asset name and type" },
-      { field: "pick_lists", label: "problem, cause and remedy lists" },
+      {
+        field: "recording",
+        label: t("session.ai.AI_FEATURES.structured_close_out.sends.label"),
+      },
+      {
+        field: "transcript",
+        label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.2"),
+      },
+      {
+        field: "photos",
+        label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.3"),
+      },
+      {
+        field: "work_type",
+        label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.4"),
+      },
+      {
+        field: "asset",
+        label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.5"),
+      },
+      {
+        field: "pick_lists",
+        label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.6"),
+      },
     ],
   },
   ask_hum: {
-    label: "Ask Hum",
+    label: t("session.ai.AI_FEATURES.ask_hum.label"),
     sends: [
-      { field: "question", label: "the question asked" },
+      {
+        field: "question",
+        label: t("session.ai.AI_FEATURES.ask_hum.sends.label"),
+      },
       {
         field: "sources",
-        label: "records, manual pages and readings it may cite",
+        label: t("session.ai.AI_FEATURES.ask_hum.sends.label.2"),
       },
     ],
   },
   triage_suggestions: {
-    label: "Triage suggestions",
+    label: t("session.ai.AI_FEATURES.triage_suggestions.label"),
     sends: [
-      { field: "request_text", label: "request text" },
-      { field: "photos", label: "request photos" },
-      { field: "place", label: "asset and location" },
+      {
+        field: "request_text",
+        label: t("session.ai.AI_FEATURES.triage_suggestions.sends.label"),
+      },
+      {
+        field: "photos",
+        label: t("session.ai.AI_FEATURES.triage_suggestions.sends.label.2"),
+      },
+      {
+        field: "place",
+        label: t("session.ai.AI_FEATURES.triage_suggestions.sends.label.3"),
+      },
     ],
   },
   pm_drafts: {
-    label: "PM drafts",
+    label: t("session.ai.AI_FEATURES.pm_drafts.label"),
     sends: [
-      { field: "asset_type", label: "asset type and nameplate" },
-      { field: "manual_pages", label: "manual pages" },
+      {
+        field: "asset_type",
+        label: t("session.ai.AI_FEATURES.pm_drafts.sends.label"),
+      },
+      {
+        field: "manual_pages",
+        label: t("session.ai.AI_FEATURES.pm_drafts.sends.label.2"),
+      },
     ],
   },
   week_drafts: {
-    label: "Week drafts",
+    label: t("session.ai.AI_FEATURES.week_drafts.label"),
     sends: [
-      { field: "due_pms", label: "PMs due" },
-      { field: "open_work", label: "open work orders" },
-      { field: "crew_hours", label: "crew hours available" },
+      {
+        field: "due_pms",
+        label: t("session.ai.AI_FEATURES.week_drafts.sends.label"),
+      },
+      {
+        field: "open_work",
+        label: t("session.ai.AI_FEATURES.week_drafts.sends.label.2"),
+      },
+      {
+        field: "crew_hours",
+        label: t("session.ai.AI_FEATURES.week_drafts.sends.label.3"),
+      },
     ],
   },
   purchase_suggestions: {
-    label: "Purchase suggestions",
+    label: t("session.ai.AI_FEATURES.purchase_suggestions.label"),
     sends: [
-      { field: "parts_used", label: "parts used" },
-      { field: "stock", label: "stock levels" },
-      { field: "open_orders", label: "open orders" },
+      {
+        field: "parts_used",
+        label: t("session.ai.AI_FEATURES.purchase_suggestions.sends.label"),
+      },
+      {
+        field: "stock",
+        label: t("session.ai.AI_FEATURES.purchase_suggestions.sends.label.2"),
+      },
+      {
+        field: "open_orders",
+        label: t("session.ai.AI_FEATURES.purchase_suggestions.sends.label.3"),
+      },
     ],
   },
   nameplate_reading: {
-    label: "Nameplate reading",
+    label: t("session.ai.AI_FEATURES.nameplate_reading.label"),
     sends: [
       {
         field: "photo",
-        label: "nameplate photo",
+        label: t("session.ai.AI_FEATURES.nameplate_reading.sends.label"),
         max_chars: MAX_NAMEPLATE_PHOTO_CHARS,
       },
-      { field: "asset_types", label: "asset type names and their fields" },
+      {
+        field: "asset_types",
+        label: t("session.ai.AI_FEATURES.nameplate_reading.sends.label.2"),
+      },
     ],
   },
 };
@@ -104,11 +162,11 @@ export type AiMode = (typeof aiModes)[number];
 export type AiSetupMode = "own_key" | "own_agent" | "local";
 
 export const AI_MODE_LABELS: Record<AiMode, string> = {
-  on: "On",
-  own_key: "Own key",
-  own_agent: "Own agent",
-  local: "Local model",
-  off: "Off",
+  on: t("session.ai.AI_MODE_LABELS.on"),
+  own_key: t("session.ai.AI_MODE_LABELS.own_key"),
+  own_agent: t("session.ai.AI_MODE_LABELS.own_agent"),
+  local: t("session.ai.AI_MODE_LABELS.local"),
+  off: t("session.ai.AI_MODE_LABELS.off"),
 };
 
 export function isAiMode(value: unknown): value is AiMode {

@@ -39,7 +39,7 @@ const TEXT_PROP =
 
 // Object keys whose string values are code even when they look like words.
 const CODE_KEY =
-  /^(className|style|fontFamily|key|id|testID|nativeID|type|kind|tone|variant|size|icon|href|src|path|route|url|method|mime|mimeType|accept|d|viewBox|fill|stroke|transform|role|mode|table|op|field|scope|sql|query|format|encoding|lang|locale|align|textAlign|direction|position|display|justifyContent|alignItems|flexDirection|overflow|cursor|easing|pointerEvents|day|month|year|weekday|hour|minute|second|era|timeZone|timeZoneName|hourCycle|dateStyle|timeStyle|numberingSystem|currency|currencyDisplay|unitDisplay|notation|keyboardType|returnKeyType|textContentType|autoCapitalize|autoComplete|inputMode|enterKeyHint)$/;
+  /^(className|style|fontFamily|key|id|testID|nativeID|type|kind|tone|variant|size|icon|href|src|path|route|url|method|mime|mimeType|accept|d|viewBox|fill|stroke|transform|role|mode|table|op|field|scope|sql|query|specRule|specNote|format|encoding|lang|locale|align|textAlign|direction|position|display|justifyContent|alignItems|flexDirection|overflow|cursor|easing|pointerEvents|day|month|year|weekday|hour|minute|second|era|timeZone|timeZoneName|hourCycle|dateStyle|timeStyle|numberingSystem|currency|currencyDisplay|unitDisplay|notation|keyboardType|returnKeyType|textContentType|autoCapitalize|autoComplete|inputMode|enterKeyHint)$/;
 
 // Calls whose string arguments are code: lookups, comparisons, DOM and I/O.
 const CODE_CALL =
@@ -301,14 +301,22 @@ function isShownPlace(source, node) {
   return false;
 }
 
+// An `i18n-ignore` comment covers its own line, the line below, and a whole
+// statement or property that starts on the line below (a table of codes).
 function ignored(source, node) {
   if (/^(\s*\/\/[^\n]*\n)*\s*\/\/ i18n-ignore-file:/.test(source.text))
     return true;
-  const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
   const lines = source.text.split("\n");
-  return [line, line - 1].some(
-    (at) => at >= 0 && lines[at]?.includes("i18n-ignore"),
-  );
+  const marked = (at) => at >= 0 && lines[at]?.includes("i18n-ignore");
+  const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+  if (marked(line) || marked(line - 1)) return true;
+  for (let at = node.parent; at && !ts.isSourceFile(at); at = at.parent) {
+    const start = at.getStart(source);
+    const where = source.getLineAndCharacterOfPosition(start);
+    const leading = lines[where.line].slice(0, where.character);
+    if (leading.trim() === "" && marked(where.line - 1)) return true;
+  }
+  return false;
 }
 
 export function parse(fileName, text) {

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { type CodeProblem, isCodeProblem } from "./labels.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
 
@@ -75,8 +76,8 @@ export type LocationError =
 export const MAX_LOCATION_NAME_LENGTH = 200;
 
 export const LOCATION_NAME_MESSAGES: Record<LocationNameProblem, string> = {
-  blank: "Enter the location name.",
-  too_long: "Use 200 characters or fewer.",
+  blank: t("session.locations.LOCATION_NAME_MESSAGES.blank"),
+  too_long: t("session.locations.LOCATION_NAME_MESSAGES.too_long"),
 };
 
 /** The database's rule: required, at most 200 characters once trimmed. */

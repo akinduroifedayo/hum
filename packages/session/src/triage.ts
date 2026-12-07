@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import type { CriticalityAnswers, CriticalityLevel } from "./asset-types.ts";
 import { isObject } from "./parse.ts";
 import { isRequestState, type SiteRequest } from "./requests.ts";
@@ -199,9 +200,9 @@ export function triageFields(decision: TriageDecision): Record<string, string> {
 
 /** `Already fixed`, ...: starters that fill the reason and stay editable (`147-06`). */
 export const rejectStarters = [
-  "Already fixed",
-  "Not maintenance work",
-  "Not enough detail to act on",
+  t("session.triage.rejectStarters"),
+  t("session.triage.rejectStarters.2"),
+  t("session.triage.rejectStarters.3"),
 ] as const;
 
 // Reading requests -----------------------------------------------------------

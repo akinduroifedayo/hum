@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { isObject, SessionViewError, str } from "./parse.ts";
 
 /**
@@ -17,11 +18,11 @@ export const fieldKinds = [
 export type FieldKind = (typeof fieldKinds)[number];
 
 export const fieldKindLabels: Record<FieldKind, string> = {
-  text: "Text",
-  number: "Number",
-  date: "Date",
-  choice: "Choice",
-  boolean: "Yes / No",
+  text: t("session.asset-types.fieldKindLabels.text"),
+  number: t("session.asset-types.fieldKindLabels.number"),
+  date: t("session.asset-types.fieldKindLabels.date"),
+  choice: t("session.asset-types.fieldKindLabels.choice"),
+  boolean: t("session.asset-types.fieldKindLabels.boolean"),
 };
 
 export function isFieldKind(value: unknown): value is FieldKind {
@@ -46,10 +47,10 @@ export const criticalityQuestions: readonly CriticalityQuestion[] = [
 ];
 
 export const criticalityLabels: Record<CriticalityQuestion, string> = {
-  safety: "Safety",
-  production: "Production",
-  quality: "Quality",
-  repairCost: "Repair cost",
+  safety: t("session.asset-types.criticalityLabels.safety"),
+  production: t("session.asset-types.criticalityLabels.production"),
+  quality: t("session.asset-types.criticalityLabels.quality"),
+  repairCost: t("session.asset-types.criticalityLabels.repairCost"),
 };
 
 /** What 1 and 5 mean for each question (Foundation rule 11). */
@@ -57,10 +58,22 @@ export const criticalityAnchors: Record<
   CriticalityQuestion,
   { 1: string; 5: string }
 > = {
-  safety: { 1: "No risk", 5: "Serious injury possible" },
-  production: { 1: "None", 5: "The line or plant stops" },
-  quality: { 1: "No effect", 5: "Product scrapped or recalled" },
-  repairCost: { 1: "Minor", 5: "Major expense" },
+  safety: {
+    1: t("session.asset-types.criticalityAnchors.safety"),
+    5: t("session.asset-types.criticalityAnchors.safety.2"),
+  },
+  production: {
+    1: t("session.asset-types.criticalityAnchors.production"),
+    5: t("session.asset-types.criticalityAnchors.production.2"),
+  },
+  quality: {
+    1: t("session.asset-types.criticalityAnchors.quality"),
+    5: t("session.asset-types.criticalityAnchors.quality.2"),
+  },
+  repairCost: {
+    1: t("session.asset-types.criticalityAnchors.repairCost"),
+    5: t("session.asset-types.criticalityAnchors.repairCost.2"),
+  },
 };
 
 export type CriticalityLevel = "A" | "B" | "C" | "D";
@@ -119,16 +132,16 @@ export function isAssetTypeDrawingId(value: unknown): value is string {
 
 /** Fields every asset has (Foundation rule 12); never a type's extra field. */
 export const standardAssetFields: readonly string[] = [
-  "Name",
-  "Code",
-  "Location",
-  "Parent asset",
-  "Asset state",
-  "Criticality",
-  "Make",
-  "Model",
-  "Serial number",
-  "Installed",
+  t("session.asset-types.standardAssetFields"),
+  t("session.asset-types.standardAssetFields.2"),
+  t("session.asset-types.standardAssetFields.3"),
+  t("session.asset-types.standardAssetFields.4"),
+  t("session.asset-types.standardAssetFields.5"),
+  t("session.asset-types.standardAssetFields.6"),
+  t("session.asset-types.standardAssetFields.7"),
+  t("session.asset-types.standardAssetFields.8"),
+  t("session.asset-types.standardAssetFields.9"),
+  t("session.asset-types.standardAssetFields.10"),
 ];
 
 export interface AssetTypeOptionInput {
@@ -336,28 +349,41 @@ export const MAX_TEXT_VALUE_LENGTH = 1000;
 
 /** Field-level copy for each problem. */
 export const assetTypeProblemMessages: Record<AssetTypeProblem, string> = {
-  blank: "Enter a name.",
-  too_long: "Use 200 characters or fewer.",
-  taken: "Another asset type already has this name.",
-  taken_archived:
-    "An archived asset type has this name. Bring it back, or choose another name.",
-  bad_drawing: "Choose a drawing from the list.",
-  copy_missing: "Choose a type to copy from.",
-  bad_answers: "Answer every question from 1 to 5.",
-  field_taken: "This type already has a field with this name.",
-  standard_field: "Every asset already has this field.",
-  too_many_fields: "A type can have up to 100 extra fields.",
-  bad_kind: "Choose a field type.",
-  kind_locked:
-    "The field type is locked because assets already have saved values here.",
-  unit_too_long: "Use 20 characters or fewer.",
-  too_few_options: "Add at least 2 choices.",
-  too_many_options: "Use 100 choices or fewer.",
-  option_blank: "Enter a name for each choice.",
-  option_too_long: "Use 200 characters or fewer for each choice.",
-  option_taken: "Give each choice a different name.",
-  option_unknown:
-    "A choice changed while you were editing. Reload and try again.",
+  blank: t("session.asset-types.assetTypeProblemMessages.blank"),
+  too_long: t("session.asset-types.assetTypeProblemMessages.too_long"),
+  taken: t("session.asset-types.assetTypeProblemMessages.taken"),
+  taken_archived: t(
+    "session.asset-types.assetTypeProblemMessages.taken_archived",
+  ),
+  bad_drawing: t("session.asset-types.assetTypeProblemMessages.bad_drawing"),
+  copy_missing: t("session.asset-types.assetTypeProblemMessages.copy_missing"),
+  bad_answers: t("session.asset-types.assetTypeProblemMessages.bad_answers"),
+  field_taken: t("session.asset-types.assetTypeProblemMessages.field_taken"),
+  standard_field: t(
+    "session.asset-types.assetTypeProblemMessages.standard_field",
+  ),
+  too_many_fields: t(
+    "session.asset-types.assetTypeProblemMessages.too_many_fields",
+  ),
+  bad_kind: t("session.asset-types.assetTypeProblemMessages.bad_kind"),
+  kind_locked: t("session.asset-types.assetTypeProblemMessages.kind_locked"),
+  unit_too_long: t(
+    "session.asset-types.assetTypeProblemMessages.unit_too_long",
+  ),
+  too_few_options: t(
+    "session.asset-types.assetTypeProblemMessages.too_few_options",
+  ),
+  too_many_options: t(
+    "session.asset-types.assetTypeProblemMessages.too_many_options",
+  ),
+  option_blank: t("session.asset-types.assetTypeProblemMessages.option_blank"),
+  option_too_long: t(
+    "session.asset-types.assetTypeProblemMessages.option_too_long",
+  ),
+  option_taken: t("session.asset-types.assetTypeProblemMessages.option_taken"),
+  option_unknown: t(
+    "session.asset-types.assetTypeProblemMessages.option_unknown",
+  ),
 };
 
 /** Copy for the errors that are not about one field. */
@@ -365,20 +391,22 @@ export const assetTypeErrorMessages: Record<
   Exclude<AssetTypeErrorCode, "invalid">,
   string
 > = {
-  bad_request: "Hum couldn't read that change. Reload and try again.",
-  role_refused:
-    "Only a company-level Manager or Admin can change asset types. The page now shows what you can do.",
-  not_found: "This asset type isn't available. It may be at a site you left.",
-  field_not_found:
-    "This field changed while you were editing. Reload and try again.",
-  version_conflict:
-    "Someone else changed this type while you were editing. Check the latest version and try again.",
-  starter_locked: "Starter types can't be archived.",
-  type_in_use:
-    "Only a custom type with no assets can be archived. Change those assets to another type first.",
-  archived: "Bring this type back before changing it.",
-  signed_out: "Sign in again to continue.",
-  session_ended: "Sign in again to continue.",
+  bad_request: t("session.asset-types.assetTypeErrorMessages.bad_request"),
+  role_refused: t("session.asset-types.assetTypeErrorMessages.role_refused"),
+  not_found: t("session.asset-types.assetTypeErrorMessages.not_found"),
+  field_not_found: t(
+    "session.asset-types.assetTypeErrorMessages.field_not_found",
+  ),
+  version_conflict: t(
+    "session.asset-types.assetTypeErrorMessages.version_conflict",
+  ),
+  starter_locked: t(
+    "session.asset-types.assetTypeErrorMessages.starter_locked",
+  ),
+  type_in_use: t("session.asset-types.assetTypeErrorMessages.type_in_use"),
+  archived: t("session.asset-types.assetTypeErrorMessages.archived"),
+  signed_out: t("session.asset-types.assetTypeErrorMessages.signed_out"),
+  session_ended: t("session.asset-types.assetTypeErrorMessages.session_ended"),
 };
 
 function sameName(a: string, b: string): boolean {
@@ -485,11 +513,11 @@ export type AssetValueProblem =
   | "not_offered";
 
 export const assetValueProblemMessages: Record<AssetValueProblem, string> = {
-  required: "Fill in this field.",
-  wrong_kind: "Enter a value of the right kind.",
-  too_long: "Use 1,000 characters or fewer.",
-  bad_date: "Enter a real date.",
-  not_offered: "Choose one of the offered choices.",
+  required: t("session.asset-types.assetValueProblemMessages.required"),
+  wrong_kind: t("session.asset-types.assetValueProblemMessages.wrong_kind"),
+  too_long: t("session.asset-types.assetValueProblemMessages.too_long"),
+  bad_date: t("session.asset-types.assetValueProblemMessages.bad_date"),
+  not_offered: t("session.asset-types.assetValueProblemMessages.not_offered"),
 };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -539,7 +567,11 @@ export function formatAssetValue(
     case "choice":
       return field.options?.find((o) => o.id === value)?.label ?? String(value);
     case "boolean":
-      return value === true ? "Yes" : value === false ? "No" : String(value);
+      return value === true
+        ? t("session.asset-types.formatAssetValue")
+        : value === false
+          ? t("session.asset-types.formatAssetValue.2")
+          : String(value);
     case "number":
       return field.unit ? `${value} ${field.unit}` : String(value);
     default:

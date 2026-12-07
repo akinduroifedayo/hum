@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import type { AssetFieldValue, AssetValues } from "./asset-types.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
 
@@ -230,7 +231,10 @@ export function nameplateWasRead(
 
 function listed(parts: readonly string[]): string {
   if (parts.length <= 1) return parts.join("");
-  return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+  return t("session.nameplate.listed", {
+    join: parts.slice(0, -1).join(", "),
+    at: String(parts.at(-1)),
+  });
 }
 
 /**
@@ -244,17 +248,28 @@ export function nameplateAiLine(
 ): string | null {
   const c = counts(fields);
   if (c.read === 0) return null;
-  const hum = `Hum read ${c.read} ${c.read === 1 ? "field" : "fields"}${
-    c.notRead > 0 ? ` and couldn’t read ${c.notRead}` : ""
-  }.`;
+  const hum = t("session.nameplate.nameplateAiLine.hum.2", {
+    read: c.read,
+    value: c.read === 1 ? "field" : "fields",
+    value2:
+      c.notRead > 0
+        ? t("session.nameplate.nameplateAiLine.hum", { notRead: c.notRead })
+        : "",
+  });
   if (c.cleared > 0)
     return `${hum} ${firstName} cleared them and typed the values.`;
   if (c.confirmed === c.read && c.typed === 0)
-    return `${hum} ${firstName} confirmed ${c.read === 1 ? "it" : `all ${c.read}`} as read.`;
+    return `${hum} ${firstName} confirmed ${c.read === 1 ? "it" : t("session.nameplate.nameplateAiLine", { read: c.read })} as read.`;
   const parts = [
-    c.confirmed > 0 ? `confirmed ${c.confirmed} as read` : null,
-    c.edited > 0 ? `edited ${c.edited}` : null,
-    c.typed > 0 ? `typed ${c.typed}` : null,
+    c.confirmed > 0
+      ? t("session.nameplate.nameplateAiLine.parts", { confirmed: c.confirmed })
+      : null,
+    c.edited > 0
+      ? t("session.nameplate.nameplateAiLine.parts.2", { edited: c.edited })
+      : null,
+    c.typed > 0
+      ? t("session.nameplate.nameplateAiLine.parts.3", { typed: c.typed })
+      : null,
   ].filter((p) => p !== null);
   return `${hum} ${firstName} ${listed(parts)}.`;
 }
@@ -266,12 +281,22 @@ export function nameplateAiSummary(
   const c = counts(fields);
   if (c.read === 0) return null;
   return [
-    `Hum read ${c.read}`,
-    c.notRead > 0 ? `couldn’t read ${c.notRead}` : null,
-    c.confirmed > 0 ? `confirmed ${c.confirmed}` : null,
-    c.edited > 0 ? `edited ${c.edited}` : null,
-    c.cleared > 0 ? `cleared ${c.cleared}` : null,
-    c.typed > 0 ? `typed ${c.typed}` : null,
+    t("session.nameplate.nameplateAiSummary", { read: c.read }),
+    c.notRead > 0
+      ? t("session.nameplate.nameplateAiSummary.2", { notRead: c.notRead })
+      : null,
+    c.confirmed > 0
+      ? t("session.nameplate.nameplateAiSummary.3", { confirmed: c.confirmed })
+      : null,
+    c.edited > 0
+      ? t("session.nameplate.nameplateAiSummary.4", { edited: c.edited })
+      : null,
+    c.cleared > 0
+      ? t("session.nameplate.nameplateAiSummary.5", { cleared: c.cleared })
+      : null,
+    c.typed > 0
+      ? t("session.nameplate.nameplateAiSummary.6", { typed: c.typed })
+      : null,
   ]
     .filter((p) => p !== null)
     .join(" · ");
