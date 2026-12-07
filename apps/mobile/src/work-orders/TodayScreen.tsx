@@ -352,18 +352,24 @@ function TodayCard({
     : null;
   const duration =
     order.estimated_hours === null ? null : `${order.estimated_hours} h`;
-  const meta = featured
-    ? place
-    : [place, `Priority ${order.priority}`, duration]
-        .filter(Boolean)
-        .join(" · ");
+  const meta = row.completed_at
+    ? `Complete ${siteDayTime(row.completed_at, data.timeZone)}`
+    : featured
+      ? place
+      : [place, `Priority ${order.priority}`, duration]
+          .filter(Boolean)
+          .join(" · ");
   const timerLine = active
     ? [
         timer.state === "stopped" && timer.reason === "switched"
           ? "Your timer paused"
           : timer.state === "running"
             ? "My time worked · Timer running"
-            : "My time worked",
+            : timer.state === "held"
+              ? "My time worked · Timer stopped by hold"
+              : timer.state === "stopped"
+                ? "My time worked · Timer stopped"
+                : "My time worked",
         formatPhoneDuration(row.my_time_ms),
       ].join(" · ")
     : null;
