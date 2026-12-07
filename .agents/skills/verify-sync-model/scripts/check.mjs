@@ -77,6 +77,10 @@ const MUTANTS = {
   },
   refuse_late_file: { instance: "media", breaks: ["LateFileAttaches"] },
   reopen_on_arrival: { instance: "media", breaks: ["ArrivalKeepsStatus"] },
+  auto_close_while_uploading: {
+    instance: "media",
+    breaks: ["NoCloseWhileUploading"],
+  },
   media_no_access_check: {
     instance: "media",
     mutant: "no_access_check",
@@ -98,6 +102,7 @@ const WITNESSES = {
   NeverClosedWhileMissing: "media",
   NeverClearedAfterClose: "media",
   NeverLostForGood: "media",
+  NeverClosedAutomatically: "media",
 };
 
 // The code the model describes (SKILL.md's coverage table names the functions).
@@ -114,6 +119,7 @@ const COVERED = [
   "apps/mobile/src/SignedIn.tsx",
   "apps/server/src/media.ts",
   "apps/server/src/work-orders.ts",
+  "apps/server/src/close-out.ts",
   "apps/mobile/src/work-orders/media.ts",
 ];
 
