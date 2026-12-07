@@ -36,6 +36,7 @@ export const workOrderDocumentsCopy = {
   deviceFull: "Not enough space on this phone to keep this file.",
   connection: "Connection needed",
   approve: (number: number) => `Approve v${number}`,
+  approveNeedsPdf: "Upload this procedure as a PDF to approve it.",
   use: (number: number) => `Use v${number}`,
   useTitle: (number: number, code: string) => `Use v${number} on ${code}?`,
   useBody: (code: string, from: number, to: number) =>
@@ -195,6 +196,8 @@ export function availabilityOf(
 
 export interface RowActions {
   approve: VersionRef | null;
+  /** The waiting version is a type Hum can't preview, so it can't be approved here. */
+  needsPdf: boolean;
   use: VersionRef | null;
   /** The switch's value, or null when it isn't shown. */
   keep: boolean | null;
@@ -204,6 +207,7 @@ export interface RowActions {
 
 const NONE: RowActions = {
   approve: null,
+  needsPdf: false,
   use: null,
   keep: null,
   replace: false,
@@ -213,9 +217,10 @@ const NONE: RowActions = {
 /**
  * The actions a row's screen offers. Each needs a connection and Hum's own
  * answer, so offline or from the saved copy there are none (hidden, never
- * greyed). Approve shows only on the waiting version itself, and only
- * once its file has opened (`shown`), so the approver has the file in
- * front of them. `keepAllowed` is the person's
+ * greyed). Approve shows only on the waiting version itself, only when
+ * Hum can preview it (PDF or image; `previewable`), and only once its file
+ * has rendered (`shown`), so the approver has read the file being
+ * approved. A waiting version Hum can't preview asks for a PDF instead. `keepAllowed` is the person's
  * Keep on phones power for the document's owner.
  */
 export function rowActions(
@@ -224,6 +229,7 @@ export function rowActions(
   context: {
     online: boolean;
     viewing: string;
+    previewable: boolean;
     shown: boolean;
     keepAllowed: boolean;
   },
@@ -238,13 +244,12 @@ export function rowActions(
           : null,
     };
   const edit = list.powers.edit && !row.archived;
+  const approvable =
+    row.waiting?.approve === true && row.waiting.version_id === context.viewing;
   return {
     approve:
-      row.waiting?.approve &&
-      row.waiting.version_id === context.viewing &&
-      context.shown
-        ? row.waiting
-        : null,
+      approvable && context.previewable && context.shown ? row.waiting : null,
+    needsPdf: approvable && !context.previewable,
     use: row.useNewest && row.issued ? row.useNewest : null,
     keep: null,
     replace: edit,
@@ -313,4 +318,13 @@ export function technicalGroupTitle(group: {
   if (group.source === "parent") return `From ${name}`;
   if (group.source === "asset_type") return `From asset type ${name}`;
   return `From location ${name}`;
+}
+
+/** Whether a viewer's file counts as read: reachable, rendered, no error. A download doesn't count. */
+export function viewerShows(state: {
+  reachable: boolean;
+  loaded: boolean;
+  error: boolean;
+}): boolean {
+  return state.reachable && state.loaded && !state.error;
 }

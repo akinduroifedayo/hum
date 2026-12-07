@@ -16,6 +16,7 @@ import {
   DocumentProblem,
   documentStyles,
 } from "./ui";
+import { viewerShows } from "./work-order-documents.ts";
 
 const pdfAsset: number = require("./pdf-viewer.html");
 
@@ -52,7 +53,7 @@ export function DocumentViewer({
   online: boolean;
   /** This version's whole copy on the phone, opened with no signal. */
   local?: string | null;
-  /** True once the file is on screen (or shared from Download), false while it isn't. */
+  /** True once the file is rendered on screen, false while it isn't. */
   onShown?: (shown: boolean) => void;
 }) {
   const { colors, platform } = useShell();
@@ -72,11 +73,10 @@ export function DocumentViewer({
   const [loaded, setLoaded] = useState(false);
 
   const reachable = online || local !== null;
-  const [downloaded, setDownloaded] = useState(false);
 
   useEffect(() => {
-    onShown?.(reachable && ((loaded && !error) || downloaded));
-  }, [downloaded, error, loaded, onShown, reachable]);
+    onShown?.(viewerShows({ reachable, loaded, error }));
+  }, [error, loaded, onShown, reachable]);
 
   useEffect(() => {
     if (!reachable || view === "download") return;
@@ -177,7 +177,6 @@ export function DocumentViewer({
         mimeType: file.mime_type,
         dialogTitle: copy.download,
       });
-      setDownloaded(true);
     } catch {
       setDownloadError(true);
     } finally {

@@ -2,6 +2,7 @@ import {
   type DocumentFile,
   documentFileLine,
   documentPowersIn,
+  documentViewOf,
   type WorkOrderDocuments,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
@@ -197,6 +198,7 @@ export function WorkOrderDocumentsEntry({
       return rowActions(row, list, {
         online,
         viewing: row.open.id,
+        previewable: false,
         shown: false,
         keepAllowed: false,
       }).replace && list.maxFileBytes !== null ? (
@@ -546,6 +548,7 @@ function RowScreen({
   const actions = rowActions(row, list, {
     online,
     viewing,
+    previewable: file ? documentViewOf(file.mime_type) !== "download" : false,
     shown: shownId === viewing,
     keepAllowed,
   });
@@ -742,6 +745,11 @@ function RowScreen({
         local={localFileFor(file.id)}
         onShown={onShown}
       />
+      {actions.needsPdf ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {copy.approveNeedsPdf}
+        </HumText>
+      ) : null}
       {actions.approve ? (
         <DocumentAction
           label={copy.approve(actions.approve.number)}

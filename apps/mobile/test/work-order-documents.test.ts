@@ -17,6 +17,7 @@ import {
   statusIcon,
   technicalGroupTitle,
   useVersionProblem,
+  viewerShows,
 } from "../src/documents/work-order-documents.ts";
 
 // The phone's Instructions and documents on a work order (#173). Sample:
@@ -192,6 +193,7 @@ describe("actions by role and connection", () => {
   const online = {
     online: true,
     viewing: "loto-v2",
+    previewable: true,
     shown: true,
     keepAllowed: true,
   };
@@ -218,6 +220,7 @@ describe("actions by role and connection", () => {
     assert.ok(row);
     assert.deepEqual(rowActions(row, field, online), {
       approve: null,
+      needsPdf: false,
       use: null,
       keep: null,
       replace: false,
@@ -237,15 +240,96 @@ describe("actions by role and connection", () => {
     );
   });
 
-  it("keeps Approve vN hidden until the waiting version's file has opened", () => {
+  describe("when Approve vN may appear (the matrix, phone)", () => {
     const list = served({ approve: true });
     const row = list.instructions[0];
-    assert.ok(row);
-    assert.equal(
-      rowActions(row, list, { ...online, viewing: "loto-v3", shown: false })
-        .approve,
-      null,
-    );
+    const on = (over: Partial<Parameters<typeof rowActions>[2]>) => {
+      assert.ok(row);
+      return rowActions(row, list, { ...online, viewing: "loto-v3", ...over });
+    };
+    const shows = (state: {
+      reachable: boolean;
+      loaded: boolean;
+      error: boolean;
+    }) => viewerShows(state);
+
+    it("1. loading or a slow network: hidden until the file renders", () => {
+      const shown = shows({ reachable: true, loaded: false, error: false });
+      assert.equal(on({ shown }).approve, null);
+    });
+
+    it("2. failed to open: hidden; Try again that renders shows it", () => {
+      assert.equal(
+        on({ shown: shows({ reachable: true, loaded: false, error: true }) })
+          .approve,
+        null,
+      );
+      assert.equal(
+        on({ shown: shows({ reachable: true, loaded: true, error: false }) })
+          .approve?.version_id,
+        "loto-v3",
+      );
+    });
+
+    it("3. a damaged or truncated PDF: pdf.js never reports pages, so it isn't shown", () => {
+      assert.equal(
+        on({ shown: shows({ reachable: true, loaded: false, error: true }) })
+          .approve,
+        null,
+      );
+    });
+
+    it("4. a PDF or image that rendered: shown", () => {
+      assert.equal(on({}).approve?.number, 3);
+      assert.equal(on({}).needsPdf, false);
+    });
+
+    it("5. a type Hum can't preview: no Approve, asks for a PDF; a download doesn't count", () => {
+      const actions = on({ previewable: false, shown: false });
+      assert.equal(actions.approve, null);
+      assert.equal(actions.needsPdf, true);
+      assert.equal(
+        copy.approveNeedsPdf,
+        "Upload this procedure as a PDF to approve it.",
+      );
+    });
+
+    it("6. another version opened from history: hidden, and no needs-PDF line", () => {
+      const actions = on({ viewing: "loto-v2" });
+      assert.equal(actions.approve, null);
+      assert.equal(actions.needsPdf, false);
+    });
+
+    it("7. back on vN before it renders again: hidden", () => {
+      assert.equal(on({ shown: false }).approve, null);
+    });
+
+    it("8. offline, or a saved copy read with no signal: hidden", () => {
+      assert.equal(on({ online: false }).approve, null);
+      assert.equal(
+        shows({ reachable: false, loaded: true, error: false }),
+        false,
+      );
+    });
+
+    it("9. no approve offered by Hum (role, or nothing waiting): hidden", () => {
+      assert.ok(row?.waiting);
+      const notOffered = {
+        ...row,
+        waiting: { ...row.waiting, approve: false },
+      };
+      assert.equal(
+        rowActions(notOffered, list, { ...online, viewing: "loto-v3" }).approve,
+        null,
+      );
+      assert.equal(
+        rowActions({ ...row, waiting: null }, list, {
+          ...online,
+          viewing: "loto-v3",
+        }).approve,
+        null,
+      );
+    });
   });
 
   it("gives the Planner Use vN when Hum offers it, and Keep on phones on a technical document", () => {
@@ -301,11 +385,13 @@ describe("actions by role and connection", () => {
     const offline = {
       online: false,
       viewing: "loto-v3",
+      previewable: true,
       shown: true,
       keepAllowed: true,
     };
     assert.deepEqual(rowActions(row, list, offline), {
       approve: null,
+      needsPdf: false,
       use: null,
       keep: null,
       replace: false,
