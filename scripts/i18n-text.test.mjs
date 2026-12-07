@@ -212,3 +212,23 @@ test("arrays behind a condition, prose with a percentage and class text fields c
     ["100% complete", "ready"],
   );
 });
+
+test("body props, spreads, concatenation and any-case input types count; SQL and role lists are code", () => {
+  assert.deepEqual(
+    texts(
+      `const a = <><Note body="Please retry later" /><span>{[...["retry", "OK"]]}</span><input type="SUBMIT" value="Try again" /><b>{"retry" + " now"}</b></>;`,
+    ),
+    ["Please retry later", "retry", "OK", "Try again", "retry", "now"],
+  );
+  const code = `
+    const cols = \`w.id, w.site_id, w.code\`;
+    const lock = "FOR UPDATE OF d";
+    const cast = "(e.sort_at AT TIME ZONE {})::date >= {}::date";
+    const near = "site_id = $1::uuid AND ip_hash = $2";
+    const kinds = "CASE e.table_name WHEN 'asset' THEN 'Assets' ELSE 'People and roles' END";
+    const tables = "('document', 'document_version', 'document_note')";
+    const rule = { kind: "public", why: "health check, no data", allowed: ["Manager", "Admin"] };
+    const shown = ["Close-out", "Sign-in"];
+  `;
+  assert.deepEqual(texts(code, "a.ts"), ["Close-out", "Sign-in"]);
+});

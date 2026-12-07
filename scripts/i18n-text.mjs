@@ -35,11 +35,11 @@ const SKIP_FILES = new Set(["packages/session/src/asset-type-icons.ts"]);
 // JSX props that carry words. Any other prop (className, href, kind, ...) is
 // code, so its string is left alone.
 const TEXT_PROP =
-  /^(children|text|alt|title|placeholder|label|aria-label|aria-description|aria-valuetext|aria-roledescription|accessibilityLabel|accessibilityHint|accessibilityValue|hint|tooltip|caption|description|heading|subtitle|message|summary|help|prompt)$|(Label|Title|Text|Placeholder|Hint|Message|Description|Heading|Caption|Summary|Subtitle|Body|Help|Empty|Cta|Confirm|Prompt)$/;
+  /^(children|text|alt|title|placeholder|label|aria-label|aria-description|aria-valuetext|aria-roledescription|accessibilityLabel|accessibilityHint|accessibilityValue|hint|tooltip|caption|description|heading|subtitle|message|summary|help|prompt|body)$|(Label|Title|Text|Placeholder|Hint|Message|Description|Heading|Caption|Summary|Subtitle|Body|Help|Empty|Cta|Confirm|Prompt)$/;
 
 // Object keys whose string values are code even when they look like words.
 const CODE_KEY =
-  /^(className|style|fontFamily|key|id|testID|nativeID|type|kind|tone|variant|size|icon|href|src|path|route|url|method|mime|mimeType|accept|d|viewBox|fill|stroke|transform|role|mode|table|op|field|scope|sql|query|format|encoding|lang|locale|align|textAlign|direction|position|display|justifyContent|alignItems|flexDirection|overflow|cursor|easing|pointerEvents|day|month|year|weekday|hour|minute|second|era|timeZone|timeZoneName|hourCycle|dateStyle|timeStyle|numberingSystem|currency|currencyDisplay|unitDisplay|notation|keyboardType|returnKeyType|textContentType|autoCapitalize|autoComplete|inputMode|enterKeyHint)$/;
+  /^(className|style|fontFamily|key|id|testID|nativeID|type|kind|tone|variant|size|icon|href|src|path|route|url|method|mime|mimeType|accept|d|viewBox|fill|stroke|transform|role|mode|table|op|field|scope|sql|query|why|roles|allowed|ownOnly|format|encoding|lang|locale|align|textAlign|direction|position|display|justifyContent|alignItems|flexDirection|overflow|cursor|easing|pointerEvents|day|month|year|weekday|hour|minute|second|era|timeZone|timeZoneName|hourCycle|dateStyle|timeStyle|numberingSystem|currency|currencyDisplay|unitDisplay|notation|keyboardType|returnKeyType|textContentType|autoCapitalize|autoComplete|inputMode|enterKeyHint)$/;
 
 // Calls whose string arguments are code: lookups, comparisons, DOM and I/O.
 const CODE_CALL =
@@ -51,6 +51,10 @@ const CODE_TEXT = [
   /^\s*-?\d+(\.\d+)?%(\s+-?\d+(\.\d+)?%)*\s*$/,
   /^\s*(SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER|DROP|BEGIN|COMMIT|ROLLBACK|SET|LOCK)\b/,
   /\b(FROM|WHERE|JOIN|RETURNING|VALUES|UNION)\b/,
+  /::[a-z]|\$\d|\bFOR UPDATE\b|\bCASE WHEN\b|\bIS (NOT )?NULL\b|\bILIKE\b|\bAT TIME ZONE\b|\bORDER BY\b|\bLIMIT\b|\bTHEN\b|->>|<@|\bIN \(|\b(coalesce|current_setting|set_config|to_jsonb|jsonb_\w+|hum_\w+)\(/,
+  /^\s*\(?[a-z]\.[a-z_]+(\s*(,|=|<|>|AS\b)|$)/,
+  /^\('[a-z_]+'(, '[a-z_]+')*\)$/,
+  /\b[a-z]\.[a-z_]+ (=|<|>|IN|IS)\s/,
   /[?&][\w-]+=/,
   /^bytes=/,
   /\b(document|window)\.\w|\bfunction\s*\(|\b(var|let|const)\s+\w+\s*=/,
@@ -91,7 +95,12 @@ export function isWords(text, shown = false) {
     );
   if (!/\p{L}{2,}/u.test(value)) return false;
   if (CODE_TEXT.some((pattern) => pattern.test(shape))) return false;
-  if (CODE_TOKEN.some((pattern) => pattern.test(shape))) return false;
+  // A capitalised word with lower-case parts (`Close-out`, `Sign-in`) is words.
+  if (
+    !/^[A-Z][a-z]+(-[a-z]+)+$/.test(shape) &&
+    CODE_TOKEN.some((pattern) => pattern.test(shape))
+  )
+    return false;
   const tokens = shape.split(/\s+/);
   const words = tokens.filter((token) => token !== "x1");
   if (
@@ -193,9 +202,11 @@ function isCodePlace(literal) {
     parent.name === node
   )
     return true;
+  // The value of a code key, or a list under one (`allowed: ["Manager"]`).
+  const holder = ts.isArrayLiteralExpression(parent) ? parent.parent : parent;
   if (
-    ts.isPropertyAssignment(parent) &&
-    CODE_KEY.test(propName(parent.name)) &&
+    ts.isPropertyAssignment(holder) &&
+    CODE_KEY.test(propName(holder.name)) &&
     !COPY_FILE.test(node.getSourceFile().fileName)
   )
     return true;
@@ -269,7 +280,7 @@ function isTextAttribute(attribute) {
   return (
     type?.initializer !== undefined &&
     ["submit", "button", "reset"].includes(
-      stringOf(literalIn(type.initializer)) ?? "",
+      (stringOf(literalIn(type.initializer)) ?? "").toLowerCase(),
     )
   );
 }
@@ -283,6 +294,9 @@ function isShownPlace(source, node) {
   while (
     isWrapper(at.parent) ||
     ts.isArrayLiteralExpression(at.parent) ||
+    ts.isSpreadElement(at.parent) ||
+    (ts.isBinaryExpression(at.parent) &&
+      at.parent.operatorToken.kind === ts.SyntaxKind.PlusToken) ||
     (ts.isConditionalExpression(at.parent) && at.parent.condition !== at) ||
     (ts.isBinaryExpression(at.parent) &&
       [
