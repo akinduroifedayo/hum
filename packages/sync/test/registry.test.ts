@@ -99,6 +99,7 @@ describe("sync registry", () => {
       "planner_week",
       "planner_week_baseline",
       "planner_week_change",
+      "planner_week_event",
     ])
       assert.deepEqual(
         SYNC_REGISTRY.find((t) => t.table === table)?.ops,

@@ -1,13 +1,16 @@
 import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
 import {
+  type NumberedBaseline,
   type PlannerWeekLock,
   plannerWeekLockOf,
   type WeekBaseline,
+  type WeekLockEvent,
   type WeekReport,
   type WeekReportInput,
   type WeekScheduleChange,
   weekBaselineOf,
-  weekReport,
+  weekHistory,
+  weekLockEventOf,
   weekScheduleChangeOf,
   workOrderEventOf,
   workOrderTimeOf,
@@ -29,10 +32,16 @@ import {
  */
 export interface WeekView {
   week: PlannerWeekLock | null;
+  /** The latest baseline, the first of `baselines`. */
   baseline: WeekBaseline | null;
   /** Newest first. */
   changes: WeekScheduleChange[];
+  /** The latest baseline's report. */
   report: WeekReport | null;
+  /** Every baseline, numbered in lock order, newest first, each with its report. */
+  baselines: NumberedBaseline[];
+  /** Every lock and unlock, newest first. */
+  events: WeekLockEvent[];
 }
 
 export type WeekLockError = {
@@ -77,9 +86,10 @@ async function siteRoles(
 const WEEK_COLUMNS = "w.*, w.week_start::text AS week_start";
 
 /**
- * The week, its latest baseline, its changes and its report. The report
- * reads every work order that could count: the baseline's, those scheduled
- * in the week, and those moved into a status or started near it.
+ * The week, its baselines, its changes and lock events, and a report
+ * against each baseline. The reports read every work order that could
+ * count: any baseline's, those scheduled in the week, and those moved into
+ * a status or started near it.
  */
 async function readWeek(
   db: Db,
@@ -95,17 +105,15 @@ async function readWeek(
       )
     ).rows[0],
   );
-  const baseline = week
-    ? weekBaselineOf(
-        (
-          await db.query(
-            `SELECT b.*, b.week_start::text AS week_start
-             FROM planner_week_baseline b WHERE b.id = $1`,
-            [week.baseline_id],
-          )
-        ).rows[0],
-      )
-    : null;
+  const baselines = (
+    await db.query(
+      `SELECT b.*, b.week_start::text AS week_start
+       FROM planner_week_baseline b WHERE b.site_id = $1 AND b.week_start = $2`,
+      [siteId, weekStart],
+    )
+  ).rows
+    .map(weekBaselineOf)
+    .filter((b): b is WeekBaseline => b !== null);
   const changes = (
     await db.query(
       `SELECT c.*, c.week_start::text AS week_start, c.from_day::text AS from_day,
@@ -117,11 +125,31 @@ async function readWeek(
   ).rows
     .map(weekScheduleChangeOf)
     .filter((c): c is WeekScheduleChange => c !== null);
-  if (!baseline) return { week, baseline, changes, report: null };
+  const lockEvents = (
+    await db.query(
+      `SELECT e.*, e.week_start::text AS week_start
+       FROM planner_week_event e WHERE e.site_id = $1 AND e.week_start = $2
+       ORDER BY e.created_at DESC, e.sync_seq DESC`,
+      [siteId, weekStart],
+    )
+  ).rows
+    .map(weekLockEventOf)
+    .filter((e): e is WeekLockEvent => e !== null);
+  if (baselines.length === 0)
+    return {
+      week,
+      baseline: null,
+      changes,
+      report: null,
+      baselines: [],
+      events: lockEvents,
+    };
 
   // Two days either side of the week cover every time zone; weekReport
   // keeps only the site's own seven days.
-  const planned = baseline.entries.map((e) => e.work_order_id);
+  const planned = [
+    ...new Set(baselines.flatMap((b) => b.entries.map((e) => e.work_order_id))),
+  ];
   const events = await db.query(
     `SELECT e.* FROM work_order_event e
      WHERE e.site_id = $1
@@ -156,15 +184,27 @@ async function readWeek(
        AND (w.scheduled_day BETWEEN $2::date AND $2::date + 6 OR w.id = ANY ($3::uuid[]))`,
     [siteId, weekStart, [...planned, ...moved]],
   );
-  const report = weekReport({
-    weekStart,
-    timeZone: site.rows[0]?.time_zone ?? "UTC",
-    baseline,
-    orders: orders.rows as WeekReportInput["orders"],
-    events: events.rows.map(workOrderEventOf).filter((e) => e !== null),
-    times: times.rows.map(workOrderTimeOf).filter((t) => t !== null),
+  const history = weekHistory({
+    baselines,
+    events: lockEvents,
+    changes,
+    report: {
+      weekStart,
+      timeZone: site.rows[0]?.time_zone ?? "UTC",
+      orders: orders.rows as WeekReportInput["orders"],
+      events: events.rows.map(workOrderEventOf).filter((e) => e !== null),
+      times: times.rows.map(workOrderTimeOf).filter((t) => t !== null),
+    },
   });
-  return { week, baseline, changes, report };
+  const latest = history.baselines[0];
+  return {
+    week,
+    baseline: latest?.baseline ?? null,
+    changes,
+    report: latest?.report ?? null,
+    baselines: history.baselines,
+    events: lockEvents,
+  };
 }
 
 export function createWeekLockService({
