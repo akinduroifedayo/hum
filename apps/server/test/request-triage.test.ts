@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, type RecordFields, withActor } from "@hum/db";
+import { pseudo } from "@hum/i18n";
+import { forReader } from "@hum/i18n/server";
 import {
   approvePreview,
   criticalityOf,
@@ -543,6 +545,34 @@ describe("triage from a phone (#168, WO rule 21)", () => {
     assert.equal(proposal.urgency?.value, "high");
     assert.equal(proposal.duplicate?.work_order_id, order);
     assert.match(proposal.duplicate?.reason ?? "", /bearing.*check/i);
+    const stored = await h.pool.query<{
+      duplicate_reason: string;
+      duplicate_reason_key: string;
+      duplicate_reason_terms: string;
+    }>(
+      `SELECT duplicate_reason, duplicate_reason_key, duplicate_reason_terms
+         FROM request_suggestion WHERE id = $1`,
+      [proposal.id],
+    );
+    const message = stored.rows[0];
+    assert.ok(message);
+    assert.equal(message.duplicate_reason, proposal.duplicate?.reason);
+    assert.equal(
+      message.duplicate_reason_key,
+      "server.request-suggestions.duplicateReason.asset",
+    );
+    const translated = await forReader("pseudo", () =>
+      service.read(planner, site, id),
+    );
+    assert.ok("suggestion" in translated && translated.suggestion);
+    assert.equal(
+      translated.suggestion.duplicate?.reason,
+      pseudo("Same asset. Both mention {shared}.").replace(
+        "{shared}",
+        message.duplicate_reason_terms,
+      ),
+    );
+    assert.deepEqual(translated.suggestion.urgency, proposal.urgency);
     assert.equal(
       await count(
         h.pool,
