@@ -1,7 +1,9 @@
 import {
   type DocumentDetail,
+  type DocumentFile,
   type DocumentPowers,
   type DocumentSummary,
+  documentViewOf,
   type InstructionRow,
   managesDocuments,
   type VersionRef,
@@ -97,17 +99,52 @@ export function sectionActions(
   };
 }
 
+/** What a viewer says about the file it holds: opening (mounted, retrying), on screen, or not. */
+export type ViewerReport =
+  | { kind: "opening"; versionId: string }
+  | { kind: "rendered"; versionId: string }
+  | { kind: "failed"; versionId: string };
+
+/** The version whose file is rendered on screen now; only a rendered report sets it. */
+export function shownAfter(
+  _shown: string | null,
+  report: ViewerReport,
+): string | null {
+  return report.kind === "rendered" ? report.versionId : null;
+}
+
+export type ApproveOffer =
+  | { kind: "none" }
+  | { kind: "needs_pdf" }
+  | { kind: "approve"; newer: number | null };
+
 /**
- * Approve vN only once vN's own file has loaded in view, so an approver
- * can't approve a version they aren't looking at or a file that didn't open.
- * `shownVersionId` is the version whose file is on screen now, if any.
+ * Approve vN appears only online, to someone Hum offers it to, with vN on
+ * screen and rendered: the file being approved is the one being read. A
+ * safety procedure Hum can't preview (not a PDF or image) can't be
+ * approved; it asks for a PDF. `newer` is a later version, if any, so the
+ * approver knows this approves vN only.
  */
-export function showsApprove(
-  approveVersionId: string,
-  shownVersionId: string | undefined,
-  online: boolean,
-): boolean {
-  return online && shownVersionId === approveVersionId;
+export function approveOffer(input: {
+  approve: { versionId: string; number: number } | null;
+  onScreen: Pick<DocumentFile, "id" | "mime_type"> | null;
+  shown: string | null;
+  online: boolean;
+  newest: number | null;
+}): ApproveOffer {
+  const { approve, onScreen } = input;
+  if (!approve || !input.online || onScreen?.id !== approve.versionId)
+    return { kind: "none" };
+  if (documentViewOf(onScreen.mime_type) === "download")
+    return { kind: "needs_pdf" };
+  if (input.shown !== onScreen.id) return { kind: "none" };
+  return {
+    kind: "approve",
+    newer:
+      input.newest !== null && input.newest > approve.number
+        ? input.newest
+        : null,
+  };
 }
 
 export function showsKeepOnPhones(

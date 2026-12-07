@@ -89,6 +89,9 @@ export const words = {
   approveBody: (n: number) =>
     `Check v${n} before approving. Field work sees only approved versions.`,
   approveFailed: "Couldn't approve this version. Try again.",
+  approveNeedsPdf: "Upload this procedure as a PDF to approve it.",
+  approveNewer: (newer: number, n: number) =>
+    `v${newer} is newer. This approves v${n} only.`,
   approvedToast: (n: number) => `v${n} approved`,
   versionSummary: (issued: number, newest: number | null) =>
     newest === null

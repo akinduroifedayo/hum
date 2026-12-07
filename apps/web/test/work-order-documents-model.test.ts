@@ -12,13 +12,16 @@ import {
   parseDocumentError,
   parseWorkOrderDocuments,
 } from "../src/documents-api.ts";
+import { words } from "../src/documents-copy.ts";
 import {
+  approveOffer,
   instructionRowView,
   sectionActions,
-  showsApprove,
+  shownAfter,
   showsKeepOnPhones,
   technicalChips,
   useVersionRefusal,
+  type ViewerReport,
 } from "../src/work-order-documents-model.ts";
 
 // Invented sample data only.
@@ -315,18 +318,101 @@ describe("parsing the work order's documents", () => {
   });
 });
 
-describe("Approve vN in the viewer", () => {
-  it("shows only while vN's own file is on screen", () => {
-    assert.equal(showsApprove("v2", "v2", true), true);
-    assert.equal(showsApprove("v2", "v1", true), false);
+describe("when Approve vN may appear (the matrix, web)", () => {
+  const pdf = (id: string) => ({ id, mime_type: "application/pdf" });
+  const png = (id: string) => ({ id, mime_type: "image/png" });
+  const docx = (id: string) => ({
+    id,
+    mime_type:
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  });
+  const v2 = { versionId: "v2", number: 2 };
+  const shown = (...reports: ViewerReport[]) =>
+    reports.reduce<string | null>(shownAfter, null);
+  const offer = (over: Partial<Parameters<typeof approveOffer>[0]>) =>
+    approveOffer({
+      approve: v2,
+      onScreen: pdf("v2"),
+      shown: "v2",
+      online: true,
+      newest: 2,
+      ...over,
+    }).kind;
+
+  it("1. loading or a slow network: hidden until the file renders", () => {
     assert.equal(
-      showsApprove("v2", undefined, true),
-      false,
-      "file didn't load",
+      offer({ shown: shown({ kind: "opening", versionId: "v2" }) }),
+      "none",
     );
   });
 
-  it("hides offline", () => {
-    assert.equal(showsApprove("v2", "v2", false), false);
+  it("2. failed to load: hidden; Try again that renders shows it", () => {
+    const failed = shown(
+      { kind: "opening", versionId: "v2" },
+      { kind: "failed", versionId: "v2" },
+    );
+    assert.equal(offer({ shown: failed }), "none");
+    const retried = shown(
+      { kind: "failed", versionId: "v2" },
+      { kind: "opening", versionId: "v2" },
+      { kind: "rendered", versionId: "v2" },
+    );
+    assert.equal(offer({ shown: retried }), "approve");
+  });
+
+  it("3. a damaged or truncated PDF: never reported rendered, so hidden", () => {
+    assert.equal(
+      offer({ shown: shown({ kind: "failed", versionId: "v2" }) }),
+      "none",
+    );
+  });
+
+  it("4. a PDF or image that rendered: shown", () => {
+    assert.equal(offer({}), "approve");
+    assert.equal(offer({ onScreen: png("v2") }), "approve");
+  });
+
+  it("5. a type Hum can't preview: no Approve, asks for a PDF, download or not", () => {
+    assert.equal(offer({ onScreen: docx("v2"), shown: null }), "needs_pdf");
+    assert.equal(offer({ onScreen: docx("v2"), shown: "v2" }), "needs_pdf");
+  });
+
+  it("6. another version opened from history: hidden; back on vN, hidden until it renders again", () => {
+    assert.equal(offer({ onScreen: pdf("v1"), shown: "v1" }), "none");
+    const back = shown(
+      { kind: "rendered", versionId: "v2" },
+      { kind: "rendered", versionId: "v1" },
+      { kind: "opening", versionId: "v2" },
+    );
+    assert.equal(offer({ shown: back }), "none");
+  });
+
+  it("7. a late report from a version no longer on screen doesn't count", () => {
+    assert.equal(offer({ onScreen: pdf("v2"), shown: "v1" }), "none");
+  });
+
+  it("8. offline, before or after the file rendered: hidden", () => {
+    assert.equal(offer({ online: false }), "none");
+  });
+
+  it("9. a newer version arrived: Approve vN stays, with the note naming it", () => {
+    assert.deepEqual(
+      approveOffer({
+        approve: v2,
+        onScreen: pdf("v2"),
+        shown: "v2",
+        online: true,
+        newest: 3,
+      }),
+      { kind: "approve", newer: 3 },
+    );
+    assert.equal(
+      words.approveNewer(3, 2),
+      "v3 is newer. This approves v2 only.",
+    );
+  });
+
+  it("10. no approve offered by Hum (role, or nothing waiting): hidden", () => {
+    assert.equal(offer({ approve: null }), "none");
   });
 });
