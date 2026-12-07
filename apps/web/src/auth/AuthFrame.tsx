@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { authCopy } from "../auth-copy.ts";
-import { Icon } from "../shell/Icon.tsx";
+import { HumMark } from "../shell/HumMark.tsx";
 
 /**
  * The signed-out L-frame: the dock with only the mark, the status bar, the
@@ -26,7 +26,7 @@ export function AuthFrame({
     >
       <div className="shell-dock" data-theme="dark">
         <div className="dock-brand" role="img" aria-label={authCopy.hum}>
-          <Icon id="brand" size={20} />
+          <HumMark height={20} />
         </div>
       </div>
       <main className="auth-canvas">{children}</main>

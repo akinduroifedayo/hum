@@ -72,6 +72,10 @@
   background: var(--shell-brand-tile);
   color: var(--text-on-fill);
 }
+.hum-mark {
+  display: block;
+  flex-shrink: 0;
+}
 .shell-dock > * {
   flex-shrink: 0;
 }
@@ -195,11 +199,6 @@
   padding: 0 var(--space-md);
   background: var(--shell-chrome-bg);
   color: var(--text-primary);
-}
-.shell-narrow-head .dock-brand {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-md);
 }
 .narrow-title {
   flex: 1;

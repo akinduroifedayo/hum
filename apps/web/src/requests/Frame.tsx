@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { requestsCopy as words } from "../requests-copy.ts";
 import { shownPath } from "../requests-model.ts";
+import { HumMark } from "../shell/HumMark.tsx";
 import { Icon } from "../shell/Icon.tsx";
 
 export function Frame({
@@ -19,7 +20,7 @@ export function Frame({
       <header className="req-head">
         <span className="req-brand" role="img" aria-label={words.hum}>
           <span className="dock-brand" aria-hidden="true">
-            <Icon id="brand" size={18} />
+            <HumMark height={18} />
           </span>
         </span>
         {site ? (

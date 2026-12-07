@@ -1,6 +1,6 @@
+import { humMarkTiles } from "@hum/session";
 import {
   disabledOpacity,
-  humTheme,
   iconSize,
   nativeMonoFallback,
   nativeTextStyle,
@@ -36,9 +36,11 @@ import {
   type ViewInstance,
 } from "react-native";
 import { buttonLook, segmentedLook } from "../primitives.ts";
+import { header as shellCopy } from "../shell/copy.ts";
 import { Screen, useBottomInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { HumMarkTile } from "../shell/mark";
 import { TextScaleOverride } from "../shell/textScale.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { firstRun, server as serverCopy, signIn } from "./copy.ts";
@@ -95,28 +97,15 @@ export function useBackground(): string {
 }
 
 export function Mark() {
-  const { colors, platform, scheme } = useShell();
-  const size = look[platform].mark;
+  const { platform } = useShell();
+  const tile = humMarkTiles.auth[platform];
   return (
-    <View
-      accessible={false}
-      style={[
-        styles.mark,
-        {
-          width: size,
-          height: size,
-          backgroundColor:
-            scheme === "dark" ? colors.surfaceElevated : colors.dock,
-          borderRadius: platform === "ios" ? radius.lg : radius.sheet,
-        },
-      ]}
-    >
-      <Icon
-        name="waveform"
-        size={size * 0.55}
-        color={humTheme.dark.textPrimary}
-      />
-    </View>
+    <HumMarkTile
+      size={tile.tile}
+      radius={tile.radius}
+      mark={tile.mark}
+      label={shellCopy.hum}
+    />
   );
 }
 
@@ -1144,7 +1133,6 @@ const styles = StyleSheet.create({
   strong: { fontWeight: "600" },
   medium: { fontWeight: "500" },
   scroll: { paddingBottom: spacing["2xl"], gap: spacing.md },
-  mark: { alignItems: "center", justifyContent: "center" },
   titleBlock: { gap: spacing.sm },
   bar: {
     paddingTop: spacing.md,

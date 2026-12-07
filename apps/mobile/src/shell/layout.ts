@@ -1,3 +1,4 @@
+import { humMarkTiles } from "@hum/session";
 import {
   type NativePlatform,
   type NativeTypeRole,
@@ -194,8 +195,9 @@ export function headerLayout(input: {
   const room =
     input.windowWidth -
     screenMargin * 2 -
+    humMarkTiles.rootBar.tile -
     chipWidth -
-    headerGap * 2 -
+    headerGap * 3 -
     touchTarget[input.platform].size;
   return {
     pill: pillFit(input.platform, input.fontScale, input.pillLabel, room),

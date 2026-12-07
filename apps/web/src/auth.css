@@ -415,15 +415,6 @@
     border-right: 0;
     border-bottom: var(--hairline-width) solid var(--border-hairline);
   }
-  .auth-frame .dock-brand {
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-md);
-  }
-  .auth-frame .dock-brand .shell-icon {
-    width: 16px;
-    height: 16px;
-  }
   /* Unseen, not removed: its role="status" still announces No connection
      before a sheet has tried the server. */
   .auth-frame .shell-status {

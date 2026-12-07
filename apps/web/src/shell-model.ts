@@ -8,7 +8,6 @@ export type IconId =
   | "status-started"
   | "status-complete"
   | "status-closed"
-  | "brand"
   | "doc"
   | "calendar"
   | "motor"

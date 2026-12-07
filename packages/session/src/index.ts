@@ -14,6 +14,7 @@ export * from "./close-out.ts";
 export * from "./conflicts.ts";
 export * from "./documents.ts";
 export * from "./flags.ts";
+export * from "./hum-mark.ts";
 export * from "./labels.ts";
 export * from "./locations.ts";
 export * from "./manage.ts";

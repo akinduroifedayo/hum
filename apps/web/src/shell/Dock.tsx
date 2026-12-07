@@ -24,6 +24,7 @@ import {
   type Tooltip,
 } from "../shell-model.ts";
 import { managesSites } from "../sites-model.ts";
+import { HumMark } from "./HumMark.tsx";
 import { Icon } from "./Icon.tsx";
 import { SiteSwitcher } from "./SiteSwitcher.tsx";
 
@@ -409,7 +410,7 @@ export function Dock({
       <>
         <header className="shell-narrow-head" data-theme="dark">
           <div className="dock-brand" role="img" aria-label={copy.hum}>
-            <Icon id="brand" size={16} />
+            <HumMark height={20} />
           </div>
           <span className="narrow-title">{title}</span>
           {narrowStatus}
@@ -512,7 +513,7 @@ export function Dock({
         onKeyDown={moveBetween}
       >
         <div className="dock-brand" role="img" aria-label={copy.hum}>
-          <Icon id="brand" size={20} />
+          <HumMark height={20} />
         </div>
         <DockButton
           tooltip={{ title: site.name }}
