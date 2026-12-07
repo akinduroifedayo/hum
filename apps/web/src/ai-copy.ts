@@ -142,4 +142,24 @@ export const aiCopy = {
     local: (p: string) => t("web.ai-copy.aiCopy.checkFailed.local", { p }),
   } satisfies Record<AiSetupMode, (provider: string) => string>,
   back: t("web.ai-copy.aiCopy.back"),
+
+  // Recordings and language (#165, AI rule 9). Shown with AI on or off:
+  // voice notes are kept under the retention rule either way.
+  recordings: t("web.ai.recordings.heading"),
+  retention: t("web.ai.recordings.retention"),
+  retentionDetail: t("web.ai.recordings.retentionDetail"),
+  keep: {
+    days: t("web.ai.recordings.keepForSetTime"),
+    forever: t("web.ai.recordings.keepForever"),
+    until_confirmed: t("web.ai.recordings.keepUntilConfirmed"),
+  },
+  days: t("web.ai.recordings.days"),
+  daysHelp: (max: number) => t("web.ai.recordings.daysHelp", { max }),
+  daysProblem: (max: number) => t("web.ai.recordings.daysProblem", { max }),
+  language: t("web.ai.recordings.language"),
+  languageHelp: t("web.ai.recordings.languageHelp"),
+  saveRecordings: t("web.ai.recordings.save"),
+  saving: t("web.ai.recordings.saving"),
+  recordingsSaved: (site: string) => t("web.ai.recordings.saved", { site }),
+  recordingsFailed: t("web.ai.recordings.loadFailed"),
 } as const;
