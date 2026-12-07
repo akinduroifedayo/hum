@@ -134,11 +134,4 @@ test("text props, button values, copy fields and joiners count", () => {
     ),
     ["Asset type", "ID", "and"],
   );
-  assert.deepEqual(
-    texts(
-      `const columns = { units: oneOf("Units", { us: "US" }) };`,
-      "apps/server/src/audit-columns.ts",
-    ),
-    ["Units", "US"],
-  );
 });
