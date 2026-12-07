@@ -320,6 +320,77 @@ describe("checklists in the database (#171)", () => {
     assert.equal((await move(order, "complete")).status, "complete");
   });
 
+  it("holds Complete and Close for a missing checklist when the work type's Checklist box is on (#400)", async () => {
+    const rules = (inspection: string[]) =>
+      withActor(pool, SETUP, async (tx) => {
+        const row = await tx.client.query<{ id: string; rules: object }>(
+          "SELECT id, rules FROM site_closeout_setting WHERE site_id = $1",
+          [siteId],
+        );
+        const found = row.rows[0] as { id: string; rules: object };
+        await updateRecord(tx, "site_closeout_setting", found.id, {
+          rules: JSON.stringify({
+            ...found.rules,
+            inspection: { required: inspection, close_automatically: false },
+          }),
+        });
+      });
+    const refusal = async (order: string) =>
+      (
+        await pool.query<{ refusal: string | null }>(
+          "SELECT hum_closeout_refusal(w) AS refusal FROM work_order w WHERE id = $1",
+          [order],
+        )
+      ).rows[0]?.refusal ?? null;
+    const started = async () => {
+      const order = await workOrder();
+      await move(order, "planned");
+      await move(order, "scheduled");
+      await move(order, "in_progress");
+      return order;
+    };
+    try {
+      // Box off: no checklist completes and closes.
+      const free = await started();
+      assert.equal(await refusal(free), null);
+      assert.equal((await move(free, "complete")).status, "complete");
+
+      await rules(["checklist"]);
+      // Box on: a work order with no checklist is held at Complete and Close.
+      assert.equal(await refusal(free), "work_order_closeout_no_checklist");
+      await assert.rejects(
+        move(free, "closed"),
+        (err: Error) => err.message === "work_order_closeout_no_checklist",
+      );
+      const order = await started();
+      assert.equal(await refusal(order), "work_order_closeout_no_checklist");
+      await assert.rejects(
+        move(order, "complete"),
+        (err: Error) => err.message === "work_order_closeout_no_checklist",
+      );
+      // A removed step is no checklist.
+      const gone = await addStep(order, { title: "Belt tension" });
+      await withActor(pool, SETUP, (tx) =>
+        removeRecord(tx, "checklist_step", gone.id),
+      );
+      assert.equal(await refusal(order), "work_order_closeout_no_checklist");
+      // A live step with a blank required step is the other gap.
+      const guard = await addStep(order, { position: 2 });
+      assert.equal(await refusal(order), "work_order_closeout_incomplete");
+      await record(order, guard.id);
+      assert.equal(await refusal(order), null);
+      assert.equal((await move(order, "complete")).status, "complete");
+      assert.equal((await move(order, "closed")).status, "closed");
+
+      // Only optional steps is a checklist attached.
+      const optional = await started();
+      await addStep(optional, { required: false, title: "Optional" });
+      assert.equal(await refusal(optional), null);
+    } finally {
+      await rules([]);
+    }
+  });
+
   it("locks the checklist with a Cancelled work order", async () => {
     const order = await workOrder();
     const guard = await addStep(order);
