@@ -62,6 +62,7 @@ describe("schema contract", () => {
         "planner_week",
         "planner_week_baseline",
         "planner_week_change",
+        "planner_week_event",
         "request",
         "request_suggestion",
         "schema_migration",

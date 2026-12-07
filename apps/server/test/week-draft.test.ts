@@ -416,6 +416,102 @@ describe("confirming a draft week (#175)", () => {
     assert.equal((await read(belt.id)).status, "planned");
   });
 
+  it("saves the lead and start time it is given, and keeps the work order's when they're left out", async () => {
+    const site = await freshSite();
+    const belt = await workOrder(site, "Replace belt", 5);
+    const seal = await workOrder(site, "Rebuild pump seal", 4);
+    const led = await call("planner", "PATCH", `/api/work-orders/${seal.id}`, {
+      lead_id: ids.planner,
+    });
+    assert.equal(led.status, 200, JSON.stringify(led.body));
+    const res = await call("planner", "POST", `${site.draft}/confirm`, {
+      placements: [
+        {
+          work_order_id: belt.id,
+          version: belt.version,
+          day: WED,
+          shift_id: site.day,
+          crew_id: site.crewA,
+          lead_id: ids.tech,
+          scheduled_start_time: "07:30",
+        },
+        {
+          work_order_id: seal.id,
+          version: (await read(seal.id)).version,
+          day: THU,
+          shift_id: site.day,
+          crew_id: null,
+        },
+      ],
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const placedBelt = await read(belt.id);
+    assert.deepEqual(
+      [placedBelt.status, placedBelt.lead_id, placedBelt.scheduled_start_time],
+      ["scheduled", ids.tech, "07:30"],
+    );
+    const placedSeal = await read(seal.id);
+    assert.deepEqual(
+      [placedSeal.status, placedSeal.lead_id, placedSeal.scheduled_start_time],
+      ["scheduled", ids.planner, null],
+    );
+  });
+
+  it("refuses a lead who can't work at the site or is one of the others, row by row, applying nothing; a start time is HH:MM", async () => {
+    const site = await freshSite();
+    const belt = await workOrder(site, "Replace belt", 5);
+    const seal = await workOrder(site, "Rebuild pump seal", 4);
+    const fan = await workOrder(site, "Balance fan", 2);
+    const helped = await call(
+      "planner",
+      "PATCH",
+      `/api/work-orders/${fan.id}`,
+      {
+        assignee_ids: [ids.tech],
+      },
+    );
+    assert.equal(helped.status, 200, JSON.stringify(helped.body));
+    const place = (o: { id: string; version: number }, extra: object) => ({
+      work_order_id: o.id,
+      version: o.version,
+      day: WED,
+      shift_id: site.day,
+      crew_id: site.crewA,
+      ...extra,
+    });
+    const res = await call("planner", "POST", `${site.draft}/confirm`, {
+      placements: [
+        place(belt, { lead_id: ids.tech }),
+        place(seal, { lead_id: ids.outsider }),
+        place(
+          { id: fan.id, version: (await read(fan.id)).version },
+          { lead_id: ids.tech },
+        ),
+      ],
+    });
+    assert.equal(res.status, 409);
+    assert.deepEqual(res.body, {
+      error: "draft_invalid",
+      rows: [
+        {
+          work_order_id: seal.id,
+          reason: "Pick a lead who can work at this site",
+        },
+        {
+          work_order_id: fan.id,
+          reason: "The lead is already one of the others",
+        },
+      ],
+    });
+    const untouched = await read(belt.id);
+    assert.deepEqual([untouched.status, untouched.lead_id], ["planned", null]);
+
+    const late = await call("planner", "POST", `${site.draft}/confirm`, {
+      placements: [place(belt, { scheduled_start_time: "7:30am" })],
+    });
+    assert.deepEqual([late.status, late.body], [400, { error: "bad_request" }]);
+  });
+
   it("takes a Planner's own placements with AI off", async () => {
     const site = await freshSite();
     const belt = await workOrder(site, "Replace belt", 5);
