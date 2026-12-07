@@ -7,7 +7,10 @@ import { StyleSheet, TextInput, View } from "react-native";
 import { Icon, type IconName } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
 
-const monoFamily = t("mobile.documents.ui.monoFamily");
+// i18n-ignore: native font registration identifier
+const monoFamily = "JetBrainsMono";
+// i18n-ignore: Expo native module identifier
+const fontLoaderModuleName = "ExpoFontLoader";
 const monoAsset: number = require("@hum/labels/fonts/JetBrainsMono-Bold.ttf");
 let monoLoad: Promise<boolean> | undefined;
 
@@ -18,7 +21,7 @@ export function DocumentMeta(props: ComponentProps<typeof HumText>) {
     monoLoad ??= (async () => {
       const loader = requireOptionalNativeModule<{
         loadAsync: (family: string, uri: string) => Promise<void>;
-      }>(t("mobile.documents.ui.DocumentMeta.loader"));
+      }>(fontLoaderModuleName);
       if (!loader) return false;
       const asset = await Asset.fromModule(monoAsset).downloadAsync();
       if (!asset.localUri) return false;

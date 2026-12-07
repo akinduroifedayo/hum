@@ -1,4 +1,3 @@
-import { t } from "@hum/i18n/mobile";
 import {
   type AuthError,
   parseAuthError,
@@ -87,10 +86,8 @@ export function apiCaller<E>(
             : { "content-type": "application/json" }),
           ...(init.token
             ? {
-                authorization: t(
-                  "mobile.auth.api.apiCaller.res.headers.authorization",
-                  { token: init.token },
-                ),
+                // i18n-ignore: HTTP authorization scheme
+                authorization: `Bearer ${init.token}`,
               }
             : {}),
         },

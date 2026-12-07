@@ -117,10 +117,8 @@ function usePhotoSources(
       ? {
           uri: `${access.server}${path}`,
           headers: {
-            authorization: t(
-              "mobile.assets.picture.usePhotoSources.online.headers.authorization",
-              { token: access.token },
-            ),
+            // i18n-ignore: HTTP authorization scheme
+            authorization: `Bearer ${access.token}`,
           },
         }
       : null;
