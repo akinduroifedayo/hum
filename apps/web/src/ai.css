@@ -332,3 +332,32 @@
 .shell.is-compact .ai-panel > * {
   max-width: none;
 }
+
+/* Recording retention and site language (#165, AI rule 9). */
+.ai-retention {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ai-retention-legend {
+  display: grid;
+  width: 100%;
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.ai-retention > .ai-mode > .ai-row {
+  padding-left: var(--space-lg);
+}
+.ai-retention .ai-mode > p {
+  margin: 0;
+  padding: var(--space-sm) 0 var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.ai-days-input {
+  width: 6rem;
+  text-align: center;
+}
+.ai-recordings-save {
+  margin-top: var(--space-md);
+}

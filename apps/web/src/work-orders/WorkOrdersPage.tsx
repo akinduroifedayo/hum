@@ -61,6 +61,7 @@ import {
   stateOf as checklistStateOf,
   stepAnchor,
 } from "../checklist-model.ts";
+import { draftConfirmation, draftOpen } from "../close-out-draft-model.ts";
 import {
   closeOutRole,
   closeOutTimeRows,
@@ -166,6 +167,8 @@ const focusable =
   'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
 const pinnedQuery = "(width < 600px)";
+/** How often a drafting close-out is read again (#165). */
+const DRAFT_POLL_MS = 4000;
 
 function subscribePinned(onChange: () => void) {
   const media = window.matchMedia(pinnedQuery);
@@ -408,6 +411,14 @@ export function WorkOrdersPage({
   const state = selected === null ? undefined : details[selected];
   const detail = shownDetail(state, row);
   const order = detail?.work_order ?? null;
+  // While Hum drafts the close-out (#165), read the work order again until
+  // the draft is ready or failed.
+  const drafting = detail?.closeout_draft?.state === "drafting";
+  useEffect(() => {
+    if (!drafting || !online || selected === null) return;
+    const id = setInterval(() => loadDetail(selected), DRAFT_POLL_MS);
+    return () => clearInterval(id);
+  }, [drafting, online, selected, loadDetail]);
   const record = useRecordActivity(
     "work_order",
     order?.id ?? "",
@@ -932,11 +943,19 @@ export function WorkOrdersPage({
       : [];
   const planning = order ? mayPlan(order, may) : false;
   const closeRole = order ? closeOutRole(order, mayHereOrder, may) : "read";
+  const confirmation = detail
+    ? draftConfirmation(
+        detail,
+        personId,
+        closeRole,
+        may("confirmCloseOutForTechnician"),
+      )
+    : { role: closeRole, speakerId: undefined };
   const closing =
     order !== null &&
     closingOut === order.id &&
     closeRole === "edit" &&
-    order.status === "in_progress";
+    (order.status === "in_progress" || order.status === "complete");
   const viewerName =
     plan.people.find((p) => p.id === personId)?.name ?? session.person.name;
   const closeOutShared =
@@ -977,6 +996,7 @@ export function WorkOrdersPage({
       <CloseOutEditor
         key={order.id}
         {...closeOutShared}
+        mayDecideDraft={confirmation.role === "edit"}
         onCancel={() => setClosingOut(null)}
         onCompleted={() => {
           setClosingOut(null);
@@ -991,12 +1011,23 @@ export function WorkOrdersPage({
           loadDetail(order.id);
         }}
       />
-    ) : detail.closeout !== null || detail.late_closeout.length > 0 ? (
+    ) : detail.closeout !== null ||
+      detail.late_closeout.length > 0 ||
+      draftOpen(detail) ? (
       <CloseOutSummary
         key={order.id}
         {...closeOutShared}
-        role={closeRole}
-        mayConfirmOwn={closeRole === "edit" && order.status === "complete"}
+        onTypeInstead={() => {
+          setClosingOut(order.id);
+          void loadCloseOutSetting();
+          checklist.reload();
+        }}
+        role={confirmation.role}
+        mayKeepFollowUp={may("planWorkOrders")}
+        speakerId={confirmation.speakerId}
+        mayConfirmOwn={
+          confirmation.role === "edit" && order.status === "complete"
+        }
         onPanel={onConfirmPanel}
         candidates={confirmForPeople(
           order,

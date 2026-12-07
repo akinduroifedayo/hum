@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type AiSettingsView, aiFeatures } from "@hum/session";
+import {
+  type AiSettingsView,
+  aiFeatures,
+  DEFAULT_SITE_MEDIA,
+  type SiteMediaSettings,
+} from "@hum/session";
 import { createAiApi } from "../src/ai-api.ts";
 import { aiCopy } from "../src/ai-copy.ts";
 import {
@@ -10,7 +15,11 @@ import {
   aiSetupReducer,
   aiSummary,
   initialAiSetup,
+  languageLabel,
+  languageOptions,
   maySaveSetup,
+  recordingChanges,
+  recordingDraftOf,
   savedSecretLine,
   setupRequest,
   siteToggleRequest,
@@ -352,5 +361,76 @@ describe("AI settings words", () => {
     };
     walk(aiCopy);
     assertNoBannedTerms(words);
+  });
+});
+
+describe("recording retention and site language (#165)", () => {
+  const saved: SiteMediaSettings = { ...DEFAULT_SITE_MEDIA };
+
+  it("reads the saved settings back unchanged, 90 days by default", () => {
+    const draft = recordingDraftOf(saved);
+    assert.deepEqual(draft, { keep: "days", days: "90", language: "en" });
+    assert.deepEqual(recordingChanges(draft, saved), { ok: true, changes: {} });
+    assert.equal(
+      recordingDraftOf({ ...saved, recording_keep_days: null }).days,
+      "90",
+    );
+  });
+
+  it("round-trips each choice through the sites API fields", () => {
+    for (const keep of ["forever", "until_confirmed"] as const) {
+      const built = recordingChanges(
+        { ...recordingDraftOf(saved), keep, days: "not read" },
+        saved,
+      );
+      assert.deepEqual(built, { ok: true, changes: { recording_keep: keep } });
+      if (!built.ok) continue;
+      const back = { ...saved, ...built.changes };
+      assert.equal(recordingDraftOf(back).keep, keep);
+    }
+    const days = recordingChanges(
+      { keep: "days", days: " 30 ", language: "es" },
+      { ...saved, recording_keep: "forever" },
+    );
+    assert.deepEqual(days, {
+      ok: true,
+      changes: {
+        recording_keep: "days",
+        recording_keep_days: 30,
+        language: "es",
+      },
+    });
+  });
+
+  it("refuses days that aren't whole days from 1 to 3650", () => {
+    for (const typed of ["0", "3651", "2.5", "", "ninety"])
+      assert.deepEqual(
+        recordingChanges({ ...recordingDraftOf(saved), days: typed }, saved),
+        { ok: false, days: aiCopy.daysProblem(3650) },
+      );
+  });
+
+  it("lists languages by English name, each in its own words, English first by default", () => {
+    assert.deepEqual(
+      languageOptions().map((o) => o.label),
+      [
+        "Nederlands (Dutch)",
+        "English",
+        "Français (French)",
+        "Deutsch (German)",
+        "Italiano (Italian)",
+        "Polski (Polish)",
+        "Português (Portuguese)",
+        "Español (Spanish)",
+      ],
+    );
+    assert.equal(languageLabel("es"), "Español (Spanish)");
+    assert.equal(recordingDraftOf(saved).language, "en");
+    assertNoBannedTerms([
+      aiCopy.retention,
+      aiCopy.retentionDetail,
+      aiCopy.languageHelp,
+      ...Object.values(aiCopy.keep),
+    ]);
   });
 });
