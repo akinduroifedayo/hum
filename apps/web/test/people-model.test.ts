@@ -189,7 +189,8 @@ describe("person page words", () => {
       mayNot.includes("Record an asset stop and restart on assigned work"),
     );
     assert.ok(mayNot.includes("Correct downtime with a reason"));
-    assert.equal(may.length + mayNot.length, 27);
+    assert.ok(may.includes("Lock or unlock the week, with a reason to unlock"));
+    assert.equal(may.length + mayNot.length, 28);
     assert.ok(![...may, ...mayNot].some((l) => l.includes("document")));
   });
 
