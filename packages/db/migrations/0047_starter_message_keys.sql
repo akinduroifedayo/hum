@@ -101,7 +101,8 @@ $$;
 
 -- Replay the recorded setting versions in order. A history without its
 -- creation cannot prove which names were still the defaults.
-CREATE FUNCTION hum_historical_name_keys(holds boolean, site uuid, at_time timestamptz)
+CREATE FUNCTION hum_historical_name_keys(
+  holds boolean, site uuid, at_time timestamptz, through_id bigint DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql STABLE AS $$
 DECLARE
   setting_table text := CASE WHEN holds THEN 'site_hold_reasons' ELSE 'site_closeout_setting' END;
@@ -112,6 +113,7 @@ DECLARE
 BEGIN
   FOR revision IN SELECT action, after_value FROM audit_entry
     WHERE table_name = setting_table AND site_id = site AND created_at <= at_time
+      AND (through_id IS NULL OR id <= through_id)
     ORDER BY id LOOP
     IF (expected_version = 1 AND revision.action <> 'create')
        OR (revision.after_value->>'version')::integer IS DISTINCT FROM expected_version

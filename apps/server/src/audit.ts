@@ -564,15 +564,21 @@ function where(c: Conditions): string {
   return parts.length === 0 ? "TRUE" : parts.join(" AND ");
 }
 
-function locationSnapshot(column: "before_value" | "after_value"): string {
+function auditSnapshot(column: "before_value" | "after_value"): string {
   const snapshot = `e.${column}`;
-  return `CASE WHEN e.table_name = 'location' AND NOT (${snapshot} ? 'name_message_key')
+  const through = column === "before_value" ? "e.id - 1" : "e.id";
+  return `CASE
+    WHEN e.table_name = 'location' AND NOT (${snapshot} ? 'name_message_key')
     THEN ${snapshot} || jsonb_build_object('name_message_key', hum_legacy_unplaced_key(${snapshot}))
+    WHEN e.table_name IN ('site_hold_reasons', 'site_closeout_setting')
+      AND NOT (${snapshot} ? 'name_keys')
+    THEN ${snapshot} || jsonb_build_object('name_keys',
+      hum_historical_name_keys(e.table_name = 'site_hold_reasons', e.site_id, e.created_at, ${through}))
     ELSE ${snapshot} END AS ${column}`;
 }
 
 const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
-  ${locationSnapshot("before_value")}, ${locationSnapshot("after_value")},
+  ${auditSnapshot("before_value")}, ${auditSnapshot("after_value")},
   e.created_at, e.created_by, e.made_at, e.made_offline,
   to_char(e.sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at,
   e.subject_table, e.subject_id, e.changed, e.kind, e.activity,
@@ -1310,13 +1316,19 @@ function closeOutSettingFields(row: Row): AuditField[] {
       ? e.name
       : t("server.audit.closeOutSettingFields.state", { name: e.name });
   for (const type of workTypes) {
-    const before = ruleText(was.rules[type]);
-    const after = ruleText(now.rules[type]);
-    if (before !== after)
+    const before = was.rules[type];
+    const after = now.rules[type];
+    if (
+      before.close_automatically !== after.close_automatically ||
+      before.required.length !== after.required.length ||
+      before.required.some((field) => !after.required.includes(field))
+    )
       fields.push({
-        name: `${workTypeLabels[type]} close-out`,
-        before,
-        after,
+        name: t("server.audit.closeOutSettingFields.ruleName", {
+          type: workTypeLabels[type],
+        }),
+        before: ruleText(before),
+        after: ruleText(after),
       });
     for (const which of pickLists) {
       const old = new Map(was.lists[type][which].map((e) => [e.key, e]));
@@ -1324,7 +1336,10 @@ function closeOutSettingFields(row: Row): AuditField[] {
         const prior = old.get(e.key);
         if (!prior || state(prior) !== state(e))
           fields.push({
-            name: `${workTypeLabels[type]} ${closeOutFieldLabels[which].toLowerCase()}`,
+            name: t("server.audit.closeOutSettingFields.pickName", {
+              type: workTypeLabels[type],
+              field: closeOutFieldLabels[which].toLowerCase(),
+            }),
             before: prior ? state(prior) : null,
             after: state(e),
           });

@@ -73,6 +73,8 @@ export const server = {
   "server.audit.priorityFields.name.2": "Priority {p} finish within",
   "server.audit.closeOutSettingFields.ruleText": "Nothing required",
   "server.audit.closeOutSettingFields.ruleText.2": "Close automatically",
+  "server.audit.closeOutSettingFields.ruleName": "{type} close-out",
+  "server.audit.closeOutSettingFields.pickName": "{type} {field}",
   "server.audit.closeOutSettingFields.state": "{name} (retired)",
   "server.audit.holdReasonFields.state": "{name} (retired)",
   "server.audit.holdReasonFields.name": "Hold reason",

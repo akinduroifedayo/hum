@@ -230,19 +230,24 @@ describe("who adds, opens and notes documents (Doc rule 4, #172)", () => {
     const different = await put({ ...body, title_preset: undefined });
     assert.equal(different.body.error, "version_taken");
     await upload(token, made.body.version_id, file);
-    const custom = await add(
-      token,
-      owner,
-      "Nameplate photo",
-      fileOf(randomBytes(128), "nameplate.jpg", "image/jpeg"),
-    );
+    // Older servers accepted the same upload and ignored the optional preset.
+    const legacyFile = fileOf(randomBytes(128), "nameplate.jpg", "image/jpeg");
+    const legacyBody = { ...body, file: legacyFile.meta };
+    const legacy = await put({ ...legacyBody, title_preset: undefined });
+    assert.equal(legacy.status, 201);
+    const retry = await put(legacyBody);
+    assert.equal(retry.status, 200);
+    assert.equal(retry.body.document_id, legacy.body.document_id);
+    await upload(token, legacy.body.version_id, legacyFile);
     const read = (id: string) => call(token, "GET", `/api/documents/${id}`);
     await forReader("pseudo", async () => {
       assert.equal(
         (await read(made.body.document_id)).body.title,
         pseudo("Nameplate photo"),
       );
-      assert.equal((await read(custom.id)).body.title, "Nameplate photo");
+      const custom = (await read(legacy.body.document_id)).body;
+      assert.equal(custom.title, "Nameplate photo");
+      assert.equal(custom.title_message_key, undefined);
       const list = await call(token, "GET", `/api/assets/${s.asset}/documents`);
       assert.equal(
         list.body.groups[0].documents.find(

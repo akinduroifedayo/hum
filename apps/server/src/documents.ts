@@ -662,8 +662,8 @@ async function lockedUploadReceipt(
       document.owner_kind !== target.owner.kind ||
       document.owner_id !== target.owner.id ||
       document.title !== target.title.trim() ||
-      document.title_message_key !==
-        (target.title_preset ? "session.records.nameplatePhoto" : null) ||
+      (document.title_message_key !== null &&
+        target.title_preset === undefined) ||
       document.safety !== target.safety
     )
       return { error: "version_taken" };

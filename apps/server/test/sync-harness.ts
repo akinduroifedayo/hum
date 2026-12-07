@@ -136,13 +136,14 @@ export async function startSyncHarness(
   options: {
     registry?: readonly SyncedTable[];
     pageSize?: number;
+    migrationDirectory?: string;
     /** The server's clock, for the Undo time. */
     now?: () => number;
     /** Close-out drafts go to this destination (#165); without it no site drafts. */
     ai?: HarnessAi;
   } = {},
 ) {
-  const db = await freshDatabase();
+  const db = await freshDatabase(options.migrationDirectory);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hum-sync-server-"));
   const { auth, sync, ...rest } = services(
     db.appPool,

@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
 import { pseudo } from "@hum/i18n";
 import { forReader } from "@hum/i18n/server";
 import { recordText } from "@hum/i18n/session";
 import {
+  type AuditPage,
   closeOutOf,
   DEFAULT_CLOSE_OUT_RULES,
   DEFAULT_HOLD_REASONS,
@@ -21,14 +22,18 @@ import {
 import { migrate, migrationsDir } from "../../../packages/db/src/migrate.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
-test("upgrade preserves legacy records byte-for-byte for rollback and translates only proven machine values", async (t) => {
+function legacyMigrationDirectory(t: TestContext): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-before-record-keys-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const file of fs.readdirSync(migrationsDir)) {
     if (file < "0046")
       fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
   }
-  const db = await freshDatabase(dir);
+  return dir;
+}
+
+test("upgrade preserves legacy records byte-for-byte for rollback and translates only proven machine values", async (t) => {
+  const db = await freshDatabase(legacyMigrationDirectory(t));
   t.after(() => db.close());
   const actor = "sample-admin";
   const fixture = await withActor(db.pool, actor, async (tx) => {
@@ -193,6 +198,91 @@ test("upgrade preserves legacy records byte-for-byte for rollback and translates
       "Late offline entry",
     );
   });
+});
+
+test("historical settings audit shows actual edits and uses each revision's starter keys", async (t) => {
+  const h = await startSyncHarness({
+    migrationDirectory: legacyMigrationDirectory(t),
+  });
+  t.after(() => h.close());
+  const site = await h.createSite("West Plant", []);
+  const { token } = await h.signIn(h.admin);
+
+  const { holds, closeout } = await withActor(h.pool, h.admin, async (tx) => {
+    const reasons = DEFAULT_HOLD_REASONS.map((reason) => ({
+      ...reason,
+      name: reason.key === "vendor" ? "Outside service" : reason.name,
+    }));
+    const holds = await createRecord(tx, "site_hold_reasons", {
+      site_id: site.id,
+      reasons: JSON.stringify(reasons),
+    });
+    const lists = JSON.parse(
+      JSON.stringify(DEFAULT_PICK_LISTS),
+    ) as typeof DEFAULT_PICK_LISTS;
+    const problem = lists.breakdown.problem[0];
+    assert.ok(problem);
+    problem.name = "Motor won't start";
+    const closeout = await createRecord(tx, "site_closeout_setting", {
+      site_id: site.id,
+      rules: JSON.stringify(DEFAULT_CLOSE_OUT_RULES),
+      lists: JSON.stringify(lists),
+    });
+
+    const parts = reasons.find((reason) => reason.key === "parts");
+    assert.ok(parts);
+    const save = () =>
+      updateRecord(tx, "site_hold_reasons", holds.id, {
+        reasons: JSON.stringify(reasons),
+      });
+    parts.retired_at = new Date().toISOString();
+    parts.retired_by = h.admin;
+    await save();
+    parts.retired_at = null;
+    parts.retired_by = null;
+    await save();
+    parts.name = "Custom delivery";
+    await save();
+    parts.name = "Waiting for parts";
+    await save();
+    return { holds, closeout };
+  });
+
+  const snapshots = async () =>
+    (
+      await h.pool.query(
+        "SELECT id, before_value, after_value FROM audit_entry WHERE record_id = ANY($1::uuid[]) ORDER BY id",
+        [[holds.id, closeout.id]],
+      )
+    ).rows;
+  const before = await snapshots();
+  await migrate(h.pool);
+  assert.deepEqual(await snapshots(), before);
+
+  const fields = async (record: string) => {
+    const response = await forReader("pseudo", () =>
+      h.app.request(`/api/sites/${site.id}/audit?record=${record}`, {
+        headers: h.bearer(token),
+      }),
+    );
+    assert.equal(response.status, 200);
+    const page = (await response.json()) as AuditPage;
+    return page.entries
+      .reverse()
+      .map((entry) => entry.fields.map(({ before, after }) => [before, after]));
+  };
+  const parts = pseudo("Waiting for parts");
+  const retired = pseudo("{name} (retired)").replace("{name}", parts);
+  assert.deepEqual(await fields(holds.id), [
+    [[pseudo("Vendor"), "Outside service"]],
+    [[parts, retired]],
+    [[retired, parts]],
+    [[parts, "Custom delivery"]],
+    [["Custom delivery", "Waiting for parts"]],
+  ]);
+  assert.deepEqual(await fields(closeout.id), [
+    [[pseudo("Not running"), "Motor won't start"]],
+  ]);
 });
 
 test("an Admin can save translated defaults, rename one and rename it back, while a phone retains keys", async (t) => {
